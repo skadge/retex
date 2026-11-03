@@ -17,6 +17,12 @@ pub const TLNET: &str = "https://mirrors.ctan.org/systems/texlive/tlnet";
 /// The historic archive, where each past year has `tlnet-final`.
 pub const HISTORIC: &str = "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive";
 
+/// The longest a name lookup may take, in seconds.
+pub const RESOLVE_SECS: u64 = 3;
+
+/// The longest a connection may take to open, in seconds.
+pub const CONNECT_SECS: u64 = 3;
+
 /// The most a package database or a package archive may weigh: TeX
 /// Live's largest archives are below 400 MB.
 const MAX_BYTES: u64 = 1 << 30;
@@ -27,6 +33,15 @@ pub enum Error {
     /// The file is not in the repository (HTTP 404, or no such file).
     #[error("{0}: not found")]
     NotFound(String),
+    /// The network does not answer: a name lookup, connection or reply
+    /// that timed out (as on a network that drops packets).
+    #[error("{url}: {message}")]
+    Unreachable {
+        /// What was fetched.
+        url: String,
+        /// Why it failed.
+        message: String,
+    },
     /// Another network or file system failure.
     #[error("{url}: {message}")]
     Fetch {
@@ -108,9 +123,16 @@ impl Repository {
 #[cfg(not(target_family = "wasm"))]
 fn http_get(url: &str) -> Result<Vec<u8>, Error> {
     use std::time::Duration;
+    // Short limits for what a working network does in well under a
+    // second, so that a run without one is not held up for long (and
+    // the caller then stops trying for a while); a long one for the
+    // body, whose size is up to hundreds of MB.
     let config = ureq::Agent::config_builder()
-        .timeout_connect(Some(Duration::from_secs(30)))
-        .timeout_recv_body(Some(Duration::from_secs(600)))
+        .timeout_resolve(Some(Duration::from_secs(RESOLVE_SECS)))
+        .timeout_connect(Some(Duration::from_secs(CONNECT_SECS)))
+        .timeout_recv_response(Some(Duration::from_secs(20)))
+        .timeout_per_read(Some(Duration::from_secs(60)))
+        .timeout_recv_body(Some(Duration::from_secs(1800)))
         .proxy(ureq::Proxy::try_from_env())
         .user_agent(concat!("retex/", env!("CARGO_PKG_VERSION")))
         .build();
@@ -121,6 +143,10 @@ fn http_get(url: &str) -> Result<Vec<u8>, Error> {
     };
     let mut response = agent.get(url).call().map_err(|e| match e {
         ureq::Error::StatusCode(404) => Error::NotFound(url.to_owned()),
+        e @ ureq::Error::Timeout(_) => Error::Unreachable {
+            url: url.to_owned(),
+            message: e.to_string(),
+        },
         e => fail(e.to_string()),
     })?;
     let mut out = Vec::new();

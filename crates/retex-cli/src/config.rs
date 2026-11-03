@@ -8,6 +8,9 @@
 //! and `key = "string"` lines, with `#` comments:
 //!
 //! ```toml
+//! [texlive]
+//! year = "2026"        # as --tl=2026
+//!
 //! [packages]
 //! download = "never"   # or "auto"
 //! repository = "https://mirror.example.org/texlive/tlnet"
@@ -23,6 +26,11 @@ pub const SETTINGS: &[(&str, &[&str], &str)] = &[
         "packages.download",
         &["auto", "never"],
         "download missing TeX Live packages (auto, the default) or not (never)",
+    ),
+    (
+        "texlive.year",
+        &[],
+        "the TeX Live year of builds, as --tl=YEAR gives it (--tl and RETEX_TL win)",
     ),
     (
         "packages.repository",
@@ -234,6 +242,13 @@ pub fn run(args: &[String]) -> ExitCode {
             "retex config: {key} takes {}, not {v:?}",
             values.join(" or ")
         );
+        return ExitCode::from(2);
+    }
+    if key == "texlive.year"
+        && let Some(v) = value
+        && let Err(v) = retex_texlive::year::parse_year(v)
+    {
+        eprintln!("retex config: texlive.year takes a TeX Live year such as 2026, not {v:?}");
         return ExitCode::from(2);
     }
     let new = edit(&text, key, value);

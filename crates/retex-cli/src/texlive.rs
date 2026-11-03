@@ -15,10 +15,21 @@ use retex_texlive::Tree;
 
 static SELECTION: OnceLock<Selection> = OnceLock::new();
 
-/// The year asked for: `--tl`, else `RETEX_TL`.
+/// The year asked for: `--tl`, else `RETEX_TL`, else `texlive.year`
+/// in the configuration file.
 pub fn request(args: &Args) -> Result<Option<Request>, year::Error> {
+    request_from(args.tl.as_deref())
+}
+
+/// The year asked for, with `flag` the value of `--tl`.
+pub fn request_from(flag: Option<&str>) -> Result<Option<Request>, year::Error> {
     let env = std::env::var("RETEX_TL").ok();
-    Request::from_sources(args.tl.as_deref(), env.as_deref())
+    let config = crate::config::get("texlive.year").zip(crate::config::path());
+    Request::from_sources(
+        flag,
+        env.as_deref(),
+        config.as_ref().map(|(v, p)| (v.as_str(), p.as_path())),
+    )
 }
 
 /// A kpathsea for questions about the installation (the program's own
@@ -174,7 +185,7 @@ pub struct Policy {
     /// Downloads are on.
     pub enabled: bool,
     /// Where the choice comes from: `default`, `--offline`,
-    /// `RETEX_OFFLINE`, `--compat`, the configuration file, `not
+    /// `RETEX_OFFLINE`, the configuration file, `not
     /// compiled in`.
     pub source: String,
 }
@@ -196,11 +207,18 @@ impl Policy {
 
 static POLICY: OnceLock<Policy> = OnceLock::new();
 
+/// Whether a value of `RETEX_OFFLINE` turns downloads off: anything but
+/// empty, `0`, `false`, `no` and `off` (in any case).
+pub fn offline_value(v: &str) -> bool {
+    let v = v.trim().to_ascii_lowercase();
+    !matches!(v.as_str(), "" | "0" | "false" | "no" | "off")
+}
+
 /// Decides whether this run downloads packages: `--offline` and
 /// `RETEX_OFFLINE` turn it off, then the configuration file
-/// (`packages.download`) decides, else it is on; the compatibility mode
-/// never downloads (lualatex does not).
-pub fn decide_policy(offline: bool, compat: bool) -> Policy {
+/// (`packages.download`) decides, else it is on. The compatibility mode
+/// downloads as the default mode does.
+pub fn decide_policy(offline: bool) -> Policy {
     let p = if !cfg!(feature = "download") {
         Policy {
             enabled: false,
@@ -211,15 +229,10 @@ pub fn decide_policy(offline: bool, compat: bool) -> Policy {
             enabled: false,
             source: "--offline".to_owned(),
         }
-    } else if std::env::var("RETEX_OFFLINE").is_ok_and(|v| !v.is_empty() && v != "0") {
+    } else if std::env::var("RETEX_OFFLINE").is_ok_and(|v| offline_value(&v)) {
         Policy {
             enabled: false,
             source: "RETEX_OFFLINE".to_owned(),
-        }
-    } else if compat {
-        Policy {
-            enabled: false,
-            source: "--compat".to_owned(),
         }
     } else if let Some(v) = crate::config::get("packages.download") {
         let file = crate::config::path().map_or_else(String::new, |p| p.display().to_string());
@@ -242,7 +255,7 @@ pub fn policy() -> Policy {
     POLICY
         .get()
         .cloned()
-        .unwrap_or_else(|| decide_policy(false, false))
+        .unwrap_or_else(|| decide_policy(false))
 }
 
 /// retex's tree of the year in use, when there is a system TeX Live of
@@ -296,6 +309,88 @@ pub fn configured_repository() -> Option<String> {
 #[cfg(feature = "download")]
 const RUN_LIMIT: u64 = 200_000_000;
 
+/// How long downloads stay off after the network did not answer.
+#[cfg(feature = "download")]
+const PAUSE: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// The file whose modification time says when the network last did not
+/// answer: `network-down` beside the trees of the years. Runs in the next [`PAUSE`] do
+/// not try to download (an editor that runs retex at each save would
+/// otherwise wait for the network's timeouts each time).
+#[cfg(feature = "download")]
+fn pause_file() -> std::path::PathBuf {
+    crate::texlive_cache().join("network-down")
+}
+
+/// The time left before downloads are tried again, if they are paused.
+#[cfg(feature = "download")]
+fn paused() -> Option<std::time::Duration> {
+    let since = std::fs::metadata(pause_file())
+        .and_then(|m| m.modified())
+        .ok()?
+        .elapsed()
+        .unwrap_or_default();
+    PAUSE.checked_sub(since).filter(|d| !d.is_zero())
+}
+
+/// Notes the outcome of a fetch: a network that does not answer pauses
+/// downloads, anything that reached the repository ends the pause.
+#[cfg(feature = "download")]
+fn note_network<T>(
+    r: Result<T, retex_texlive::tree::Error>,
+) -> Result<T, retex_texlive::tree::Error> {
+    use retex_texlive::tree::Error;
+    let file = pause_file();
+    match &r {
+        Err(Error::Unreachable(_)) => {
+            let _ = file
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|()| std::fs::write(&file, b""));
+        }
+        Err(Error::Fetch(_)) => {}
+        _ => {
+            let _ = std::fs::remove_file(&file);
+        }
+    }
+    r
+}
+
+/// Why downloads are paused: `the network did not answer 2 min ago;
+/// retex tries again in 8 min`.
+#[cfg(feature = "download")]
+fn pause_reason(left: std::time::Duration) -> String {
+    let ago = (PAUSE - left).as_secs() / 60;
+    let ago = if ago == 0 {
+        "less than a minute ago".to_owned()
+    } else {
+        format!("{ago} min ago")
+    };
+    format!(
+        "the network did not answer {ago}; retex tries again in {} min",
+        left.as_secs().div_ceil(60)
+    )
+}
+
+/// The warning of a run in which downloads are paused.
+#[cfg(feature = "download")]
+fn paused_warning(left: std::time::Duration, what: &str) -> String {
+    format!(
+        "{what} is not downloaded: {} (`retex packages install` tries now)",
+        pause_reason(left)
+    )
+}
+
+/// A note for a file that is not found while downloads are paused.
+pub fn pause_note() -> Option<String> {
+    #[cfg(feature = "download")]
+    if policy().enabled {
+        return paused()
+            .map(|left| format!("package downloads are paused: {}", pause_reason(left)));
+    }
+    None
+}
+
 /// The state of the download hook in this process.
 #[cfg(feature = "download")]
 struct State {
@@ -308,6 +403,7 @@ struct State {
     failed: std::collections::HashSet<String>,
     downloaded: u64,
     limit_reported: bool,
+    pause_reported: bool,
 }
 
 #[cfg(feature = "download")]
@@ -367,7 +463,7 @@ pub fn fetch_tlpdb(tree: &Tree) -> Result<retex_texlive::Index, retex_texlive::t
     };
     let from = repos.first().map_or("", |r| r.base());
     notice(None, tree.year(), 0, "texlive.tlpdb", from);
-    tree.fetch_tlpdb(&repos, &keys)
+    note_network(tree.fetch_tlpdb(&repos, &keys))
 }
 
 /// Installs `package` in `tree` from the repository its database came
@@ -387,15 +483,18 @@ pub fn install(
     let repo = Repository::new(&base);
     let size = index.package(package).map_or(0, |p| p.size);
     notice(Some(package), tree.year(), size, file, repo.base());
-    // A mirror behind the redirector may be out of step: once more.
-    tree.install(index, package, &repo)
-        .or_else(|_| tree.install(index, package, &repo))
+    // A mirror behind the redirector may be out of step: once more,
+    // unless the network does not answer.
+    note_network(tree.install(index, package, &repo).or_else(|e| match e {
+        retex_texlive::tree::Error::Unreachable(_) => Err(e),
+        _ => tree.install(index, package, &repo),
+    }))
 }
 
 static TOP_UP: OnceLock<()> = OnceLock::new();
 
-/// Turns on top-up mode for the engines of this process (the default
-/// output mode; never in the compatibility mode).
+/// Turns on top-up mode for the engines of this process (in both output
+/// modes).
 pub fn enable_top_up() {
     let _ = TOP_UP.set(());
 }
@@ -421,6 +520,7 @@ pub fn install_hook(kpse: &mut retex_kpath::Kpathsea) {
                     failed: Default::default(),
                     downloaded: 0,
                     limit_reported: false,
+                    pause_reported: false,
                 });
             }
         }
@@ -432,6 +532,11 @@ pub fn install_hook(kpse: &mut retex_kpath::Kpathsea) {
             }
             if matches!(st.index, Some(None)) && enabled && !st.fetched {
                 st.fetched = true;
+                // Quietly: most misses are probes of optional files; a
+                // file the document needs gets a note (`pause_note`).
+                if paused().is_some() {
+                    return None;
+                }
                 match fetch_tlpdb(&st.tree) {
                     Ok(i) => st.index = Some(Some(i)),
                     Err(e) => warn(format!(
@@ -451,6 +556,16 @@ pub fn install_hook(kpse: &mut retex_kpath::Kpathsea) {
             }
             let package = hit.package.to_owned();
             let name = hit.path.rsplit('/').next().unwrap_or(miss.name).to_owned();
+            if let Some(left) = paused() {
+                if !st.pause_reported {
+                    st.pause_reported = true;
+                    warn(paused_warning(
+                        left,
+                        &format!("TeX Live package `{package}` (for {name})"),
+                    ));
+                }
+                return None;
+            }
             if st.downloaded >= RUN_LIMIT {
                 if !st.limit_reported {
                     st.limit_reported = true;
@@ -495,5 +610,18 @@ pub fn install_hook(kpse: &mut retex_kpath::Kpathsea) {
             let file = tree.file(&hit.path);
             file.is_file().then_some(file)
         }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn offline_values() {
+        for v in ["1", "true", "yes", "on", "TRUE"] {
+            assert!(super::offline_value(v), "{v}");
+        }
+        for v in ["", "0", "false", "No", "off"] {
+            assert!(!super::offline_value(v), "{v}");
+        }
     }
 }

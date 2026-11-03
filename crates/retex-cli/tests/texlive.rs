@@ -106,6 +106,38 @@ fn the_year_and_its_reason_in_version() {
         version(&d, &["--tl=2025"], &[("RETEX_TL", "bad")]),
         format!("TeX Live 2025: {r} (from --tl)")
     );
+    // The configuration file's texlive.year comes after both.
+    let toml = d.join("retex.toml");
+    std::fs::write(&toml, "[texlive]\nyear = \"2025\"\n").unwrap();
+    assert_eq!(
+        version(&d, &[], &[]),
+        format!(
+            "TeX Live 2025: {r} (from texlive.year in {})",
+            toml.display()
+        )
+    );
+    assert_eq!(
+        version(&d, &[], &[("RETEX_TL", "2025")]),
+        format!("TeX Live 2025: {r} (from RETEX_TL)")
+    );
+    std::fs::write(&toml, "[texlive]\nyear = \"2026\"\n").unwrap();
+    let out = retex(&d, &["-fmt=mini", "doc.tex"], &[]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("texlive.year = 2026"),
+        "{out:?}"
+    );
+    // retex config checks the year.
+    let out = retex(&d, &["config", "texlive.year", "soon"], &[]);
+    assert_eq!(out.status.code(), Some(2));
+    let out = retex(&d, &["config", "texlive.year", "2025"], &[]);
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        std::fs::read_to_string(&toml)
+            .unwrap()
+            .contains("year = \"2025\"")
+    );
+    std::fs::remove_file(&toml).unwrap();
     let first = String::from_utf8_lossy(&retex(&d, &["--version"], &[]).stdout)
         .lines()
         .next()
@@ -410,9 +442,9 @@ fn a_missing_package_is_downloaded() {
     assert!(ok && !err.contains("downloading"), "{err}");
     let (ok, err) = build(&d, "demo.sty", &["--offline"], &env);
     assert!(ok && !err.contains("downloading"), "{err}");
-    // The compatibility mode looks only where lualatex does.
-    let (ok, _) = build(&d, "demo.sty", &["--compat=lualatex"], &env);
-    assert!(!ok);
+    // The compatibility mode uses the downloaded packages too.
+    let (ok, err) = build(&d, "demo.sty", &["--compat=lualatex"], &env);
+    assert!(ok, "{err}");
 
     let out = retex(&d, &["--version"], &env);
     let version = String::from_utf8_lossy(&out.stdout);

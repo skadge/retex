@@ -2050,8 +2050,8 @@ fn run_main() -> ExitCode {
         report::early(&d);
         return ExitCode::from(1);
     }
-    // The TeX Live of the run: chosen in the default mode, which reports
-    // it, and whenever a year is asked for, which must be checked.
+    // The TeX Live of the run, in both modes (downloaded packages are
+    // found in both); only the default mode reports it.
     let request = match request {
         Ok(r) => r,
         Err(e) => {
@@ -2059,7 +2059,7 @@ fn run_main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    if friendly || request.is_some() {
+    {
         match texlive::select(request) {
             Ok(s) => {
                 if friendly {
@@ -2074,15 +2074,12 @@ fn run_main() -> ExitCode {
                     }
                 }
                 texlive::set(s);
-                let policy = texlive::decide_policy(args.offline, !friendly);
-                if friendly {
-                    texlive::enable_top_up();
-                    if args.verbose {
-                        eprintln!("retex: package downloads: {}", policy.describe());
-                        if let Some(l) = texlive::tree().as_ref().and_then(texlive::downloaded_line)
-                        {
-                            eprintln!("retex: {l}");
-                        }
+                let policy = texlive::decide_policy(args.offline);
+                texlive::enable_top_up();
+                if args.verbose {
+                    eprintln!("retex: package downloads: {}", policy.describe());
+                    if let Some(l) = texlive::tree().as_ref().and_then(texlive::downloaded_line) {
+                        eprintln!("retex: {l}");
                     }
                 }
             }
@@ -2179,7 +2176,7 @@ fn version_text(
     };
     texlive.push_str(&format!(
         "\npackage downloads: {}",
-        texlive::decide_policy(false, false).describe()
+        texlive::decide_policy(false).describe()
     ));
     if let Some(line) = texlive::tree().as_ref().and_then(texlive::downloaded_line) {
         texlive.push('\n');

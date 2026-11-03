@@ -2,7 +2,7 @@
 //! (`docs/design/package-download.md`, section 5):
 //!
 //! 1. `--tl=YEAR` on the command line, else `RETEX_TL=YEAR` in the
-//!    environment;
+//!    environment, else `texlive.year` in the user's configuration file;
 //! 2. the installed TeX Live's year: the `release-texlive.txt` file in
 //!    the root of the TeX Live that kpathsea finds (`TEXMFROOT`), or,
 //!    when a tree has no such file, the year of the LaTeX kernel's
@@ -32,6 +32,8 @@ pub enum Reason {
     Flag,
     /// `RETEX_TL` in the environment.
     Env,
+    /// `texlive.year` in the configuration file at this path.
+    Config(PathBuf),
     /// The `release-texlive.txt` file at this path.
     ReleaseFile(PathBuf),
     /// The release date of the LaTeX kernel, `date`, in the file
@@ -52,6 +54,7 @@ impl std::fmt::Display for Reason {
         match self {
             Reason::Flag => f.write_str("from --tl"),
             Reason::Env => f.write_str("from RETEX_TL"),
+            Reason::Config(p) => write!(f, "from texlive.year in {}", p.display()),
             Reason::ReleaseFile(p) => write!(f, "from {}", p.display()),
             Reason::KernelDate { root, .. } => write!(
                 f,
@@ -75,43 +78,48 @@ pub struct Installed {
     pub source: Reason,
 }
 
-/// A year asked for with `--tl` or `RETEX_TL`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A year asked for with `--tl`, `RETEX_TL` or `texlive.year`.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Request {
     /// The year.
     pub year: u16,
-    /// `true` for `--tl`, `false` for `RETEX_TL`.
-    pub flag: bool,
+    /// Where it comes from: [`Reason::Flag`], [`Reason::Env`] or
+    /// [`Reason::Config`].
+    pub source: Reason,
 }
 
 impl Request {
     /// The request of a run: `flag` (the value of `--tl`) wins over `env`
-    /// (the value of `RETEX_TL`; empty counts as unset).
-    pub fn from_sources(flag: Option<&str>, env: Option<&str>) -> Result<Option<Request>, Error> {
-        if let Some(v) = flag {
-            return parse_year(v)
-                .map(|year| Some(Request { year, flag: true }))
-                .map_err(|value| Error::BadYear {
-                    source_name: "--tl",
-                    value,
-                });
+    /// (the value of `RETEX_TL`), which wins over `config` (the value of
+    /// `texlive.year` and the file it is in); empty values count as unset.
+    pub fn from_sources(
+        flag: Option<&str>,
+        env: Option<&str>,
+        config: Option<(&str, &Path)>,
+    ) -> Result<Option<Request>, Error> {
+        fn given(v: Option<&str>) -> Option<&str> {
+            v.map(str::trim).filter(|v| !v.is_empty())
         }
-        match env.map(str::trim).filter(|v| !v.is_empty()) {
-            Some(v) => parse_year(v)
-                .map(|year| Some(Request { year, flag: false }))
-                .map_err(|value| Error::BadYear {
-                    source_name: "RETEX_TL",
-                    value,
-                }),
-            None => Ok(None),
-        }
+        let (value, source, source_name) = if let Some(v) = flag {
+            (v, Reason::Flag, "--tl")
+        } else if let Some(v) = given(env) {
+            (v, Reason::Env, "RETEX_TL")
+        } else if let Some((v, path)) = config.and_then(|(v, p)| given(Some(v)).map(|v| (v, p))) {
+            (v, Reason::Config(path.to_owned()), "texlive.year")
+        } else {
+            return Ok(None);
+        };
+        parse_year(value)
+            .map(|year| Some(Request { year, source }))
+            .map_err(|value| Error::BadYear { source_name, value })
     }
 
     fn name(&self) -> String {
-        if self.flag {
-            format!("--tl={}", self.year)
-        } else {
-            format!("RETEX_TL={}", self.year)
+        match &self.source {
+            Reason::Flag => format!("--tl={}", self.year),
+            Reason::Env => format!("RETEX_TL={}", self.year),
+            Reason::Config(p) => format!("texlive.year = {} ({})", self.year, p.display()),
+            _ => self.year.to_string(),
         }
     }
 }
@@ -119,10 +127,10 @@ impl Request {
 /// Why no year could be selected.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// `--tl` or `RETEX_TL` is not a year.
+    /// `--tl`, `RETEX_TL` or `texlive.year` is not a year.
     #[error("{source_name} takes a TeX Live year such as {DEFAULT_YEAR}, not {value:?}")]
     BadYear {
-        /// `--tl` or `RETEX_TL`.
+        /// `--tl`, `RETEX_TL` or `texlive.year`.
         source_name: &'static str,
         /// The value given.
         value: String,
@@ -167,7 +175,7 @@ impl Selection {
             (Some(r), Some(i)) if r.year == i.year => Ok(Selection {
                 year: r.year,
                 tree: Some(i.root.clone()),
-                reason: if r.flag { Reason::Flag } else { Reason::Env },
+                reason: r.source,
                 installed: Some(i),
             }),
             (Some(r), Some(i)) => Err(Error::OtherYear {
@@ -365,27 +373,58 @@ mod tests {
 
     #[test]
     fn flag_wins_over_env() {
-        let r = Request::from_sources(Some("2025"), Some("2026")).unwrap();
+        let r = Request::from_sources(Some("2025"), Some("2026"), None).unwrap();
         assert_eq!(
             r,
             Some(Request {
                 year: 2025,
-                flag: true
+                source: Reason::Flag,
             })
         );
-        let r = Request::from_sources(None, Some("2026")).unwrap();
+        let r = Request::from_sources(None, Some("2026"), None).unwrap();
         assert_eq!(
             r,
             Some(Request {
                 year: 2026,
-                flag: false
+                source: Reason::Env,
             })
         );
-        assert_eq!(Request::from_sources(None, Some("")), Ok(None));
-        let e = Request::from_sources(None, Some("new")).unwrap_err();
+        assert_eq!(Request::from_sources(None, Some(""), None), Ok(None));
+        let e = Request::from_sources(None, Some("new"), None).unwrap_err();
         assert_eq!(
             e.to_string(),
             "RETEX_TL takes a TeX Live year such as 2026, not \"new\""
+        );
+    }
+
+    #[test]
+    fn config_comes_last() {
+        let file = Path::new("/home/u/.config/retex/retex.toml");
+        let cfg = Some(("2026", file));
+        let r = Request::from_sources(None, None, cfg).unwrap().unwrap();
+        assert_eq!(r.source, Reason::Config(file.to_owned()));
+        assert_eq!(r.year, 2026);
+        let r = Request::from_sources(None, Some("2025"), cfg)
+            .unwrap()
+            .unwrap();
+        assert_eq!(r.source, Reason::Env);
+        let r = Request::from_sources(Some("2025"), None, cfg)
+            .unwrap()
+            .unwrap();
+        assert_eq!(r.source, Reason::Flag);
+        let s = Selection::choose(
+            Request::from_sources(None, None, Some(("2025", file))).unwrap(),
+            Some(inst(2025)),
+        )
+        .unwrap();
+        assert_eq!(
+            s.to_string(),
+            "TeX Live 2025: /usr/share/texlive (from texlive.year in /home/u/.config/retex/retex.toml)"
+        );
+        let e = Request::from_sources(None, None, Some(("x", file))).unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            "texlive.year takes a TeX Live year such as 2026, not \"x\""
         );
     }
 
@@ -400,7 +439,7 @@ mod tests {
         let s = Selection::choose(
             Some(Request {
                 year: 2025,
-                flag: true,
+                source: Reason::Flag,
             }),
             Some(inst(2025)),
         )
@@ -418,7 +457,7 @@ mod tests {
         let e = Selection::choose(
             Some(Request {
                 year: 2026,
-                flag: false,
+                source: Reason::Env,
             }),
             Some(inst(2025)),
         )
@@ -432,7 +471,7 @@ mod tests {
         let e = Selection::choose(
             Some(Request {
                 year: 2026,
-                flag: true,
+                source: Reason::Flag,
             }),
             None,
         )

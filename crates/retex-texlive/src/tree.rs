@@ -27,6 +27,9 @@ pub enum Error {
     /// Fetching from the repository failed.
     #[error("{0}")]
     Fetch(String),
+    /// The network does not answer ([`crate::repo::Error::Unreachable`]).
+    #[error("{0}")]
+    Unreachable(String),
     /// The database's signature or a checksum does not match.
     #[error("{0}")]
     Integrity(String),
@@ -51,6 +54,14 @@ pub enum Error {
         /// The error.
         source: std::io::Error,
     },
+}
+
+#[cfg(feature = "download")]
+fn fetch(e: crate::repo::Error) -> Error {
+    match e {
+        crate::repo::Error::Unreachable { .. } => Error::Unreachable(e.to_string()),
+        e => Error::Fetch(e.to_string()),
+    }
 }
 
 fn io(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
@@ -206,18 +217,15 @@ impl Tree {
         for r in repositories {
             let sum = match r.get("tlpkg/texlive.tlpdb.sha512") {
                 Ok(s) => s,
-                Err(e @ repo::Error::NotFound(_)) => {
-                    last = Some(Error::Fetch(e.to_string()));
-                    continue;
-                }
+                // Without a network, the other repositories do not
+                // answer either: no more waiting for them.
+                Err(e @ repo::Error::Unreachable { .. }) => return Err(fetch(e)),
                 Err(e) => {
-                    last = Some(Error::Fetch(e.to_string()));
+                    last = Some(fetch(e));
                     continue;
                 }
             };
-            let asc = r
-                .get("tlpkg/texlive.tlpdb.sha512.asc")
-                .map_err(|e| Error::Fetch(e.to_string()))?;
+            let asc = r.get("tlpkg/texlive.tlpdb.sha512.asc").map_err(fetch)?;
             crate::openpgp::verify(&sum, &asc, keys).map_err(|e| {
                 Error::Integrity(format!("{}: {e}", r.url("tlpkg/texlive.tlpdb.sha512.asc")))
             })?;
@@ -226,9 +234,7 @@ impl Tree {
                 .next()
                 .unwrap_or_default()
                 .to_ascii_lowercase();
-            let xz = r
-                .get("tlpkg/texlive.tlpdb.xz")
-                .map_err(|e| Error::Fetch(e.to_string()))?;
+            let xz = r.get("tlpkg/texlive.tlpdb.xz").map_err(fetch)?;
             let url = r.url("tlpkg/texlive.tlpdb.xz");
             let text = repo::unxz(&xz).map_err(|e| Error::Integrity(format!("{url}: {e}")))?;
             if sha512_hex(&text) != want {
@@ -289,9 +295,7 @@ impl Tree {
         }
         let rel = format!("archive/{package}.tar.xz");
         let url = repository.url(&rel);
-        let data = repository
-            .get(&rel)
-            .map_err(|e| Error::Fetch(e.to_string()))?;
+        let data = repository.get(&rel).map_err(fetch)?;
         if (info.size != 0 && data.len() as u64 != info.size)
             || (!info.checksum.is_empty() && sha512_hex(&data) != info.checksum)
         {

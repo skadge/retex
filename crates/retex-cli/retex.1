@@ -203,6 +203,9 @@ lists them;
 .B \-\-global
 is accepted (the settings are the user's).
 The settings are
+.B texlive.year
+(the year, as
+.BR \-\-tl ),
 .B packages.download
 .RB ( auto ,
 the default, or
@@ -210,6 +213,7 @@ the default, or
 and
 .B packages.repository
 (a URL or a directory with \*(TX Live's repository layout).
+Values are checked before they are written.
 .\"=====================================================================
 .SH OPTIONS
 Options may start with one dash or two, may be abbreviated to a unique
@@ -297,8 +301,10 @@ one pass.
 .TP
 .BI \-\-tl= YEAR
 The \*(TX Live year to use (also
-.BR RETEX_TL ;
-the option wins).
+.B RETEX_TL
+and the setting
+.BR texlive.year ;
+the option wins over the variable, and the variable over the setting).
 By default, the year of the installed \*(TX Live, from
 .B release\-texlive.txt
 in its root, or from the date of its \*(LX kernel when that file is
@@ -311,7 +317,8 @@ name the year, the tree and the reason.
 .TP
 .B \-\-offline
 Never download \*(TX Live packages (also
-.BR RETEX_OFFLINE=1 ;
+.BR RETEX_OFFLINE=1
+in the environment, for a whole shell session;
 see
 .BR "PACKAGE DOWNLOADS" ).
 .TP
@@ -546,10 +553,22 @@ which wins.
 .B RETEX_OFFLINE
 Set to
 .B 1
-(any value but
-.B 0
-or empty), never download \*(TX Live packages, as
+or
+.B true
+(any value but empty,
+.BR 0 ,
+.BR false ,
+.B no
+and
+.BR off ),
+never download \*(TX Live packages, as
 .BR \-\-offline .
+.TP
+.B RETEX_CONFIG
+The settings file to read instead of
+.B ~/.config/retex/retex.toml
+(see
+.BR FILES ).
 .TP
 .B RETEX_REPOSITORY
 The \*(TX Live repository packages are downloaded from: a URL
@@ -639,18 +658,33 @@ package database (inside
 .B RETEX_CACHE
 when it is set).
 .TP
+.BI ~/.cache/retex/texlive/network\-down
+When the network last did not answer a download; downloads are not
+tried in the next 10 minutes.
+.TP
 .B ~/.config/retex/retex.toml
-The user's settings
-.RB ( "retex config" ;
+The user's settings, changed with
+.B "retex config"
+(see
+.BR COMMANDS );
 .B $XDG_CONFIG_HOME/retex/retex.toml
 when that is set; on macOS
 .BR "~/Library/Application Support/retex/retex.toml" ,
 on Windows
-.BR %APPDATA%\eretex\eretex.toml ):
+.BR %APPDATA%\eretex\eretex.toml ;
+.B RETEX_CONFIG
+names another file.
+There is no file until a setting is made.
+It is TOML, of which retex reads tables and
+.B key = \(dqvalue\(dq
+lines:
 .RS
 .nf
+[texlive]
+year = "2025"         # as \-\-tl=2025; \-\-tl and RETEX_TL win
 [packages]
-download = "never"    # or "auto", the default
+download = "never"    # or "auto", the default; \-\-offline wins
+repository = "https://mirror.example.org/texlive/tlnet"
 .fi
 .RE
 .\"=====================================================================
@@ -672,13 +706,17 @@ Downloads are off with
 .BR \-\-offline ,
 .BR RETEX_OFFLINE ,
 .B "retex config packages.download never"
-(in this order of precedence), and in the compatibility mode;
+(in this order of precedence);
 .B \-\-version
 and
 .B \-\-verbose
 say whether they are on and why.
-Packages already downloaded are used in every case but the
-compatibility mode.
+The compatibility mode downloads as the default mode does, and packages
+already downloaded are always used.
+Without a network, a run gives up on a download after 3 seconds for the
+name lookup and 3 for the connection, and the runs of the next 10 minutes
+do not try again; once the package database is there, runs that need no
+new package do not use the network at all.
 .\"=====================================================================
 .SH "EXIT STATUS"
 0 if the document was typeset without errors, 1 if there were errors

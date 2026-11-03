@@ -99,8 +99,9 @@ are not downloaded with it: each file is fetched when it is needed. A
 run downloads at most 200 MB.
 
 Downloads are off with \opt{--offline} for one run, with
-\var{RETEX_OFFLINE} in the environment, or for good with the setting
-\texttt{packages.download}:
+\var{RETEX_OFFLINE} in the environment (\texttt{export RETEX\_OFFLINE=1}
+for a shell session without a network), or for good with the setting
+\texttt{packages.download} (\cref{sec:settings}):
 \begin{shell}
 $ retex config --global packages.download never
 $ retex config packages.download
@@ -109,14 +110,25 @@ $ retex config --list
 packages.download = never
 \end{shell}
 The option and the variable win over the setting; \texttt{auto} turns
-downloads back on. The settings are in \file{~/.config/retex/retex.toml}
-(\cref{sec:environment}). Downloads are always off in the compatibility
-mode (\opt{--compat=lualatex}), which also does not use downloaded
-packages, as lualatex would not find them. \opt{--version} and
+downloads back on. The compatibility mode (\opt{--compat=lualatex})
+downloads and uses packages as the default mode does. \opt{--version} and
 \opt{--verbose} say whether downloads are on, and why. With downloads
 off, the message for a missing file still names its package and the
 command that installs it on your system (\cref{sec:messages}), when the
 year's package database is there.
+
+Without a network, retex does not wait long. Most runs do not use the
+network at all: once the package database is there, a file that no
+package has is known to be missing without asking the repository, and
+nothing is fetched for the files your \TeX{} Live has. When a download
+is needed and the network does not answer, the run gives up after
+3~seconds for the name lookup and 3~seconds for the connection, and
+the runs of the next 10~minutes do not try again (the file
+\file{texlive/network-down} in the cache directory records the time).
+A missing file then gets a note that downloads are paused;
+\texttt{retex packages install} tries at once. A network that answers
+with an error (no such host, connection refused) costs a few
+milliseconds and does not pause anything.
 
 \texttt{packages.repository}, or \var{RETEX_REPOSITORY}, names another
 repository with \TeX{} Live's layout: a mirror's \texttt{tlnet}, a

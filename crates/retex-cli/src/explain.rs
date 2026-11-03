@@ -1071,6 +1071,9 @@ fn missing_file(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
                     .push("check the spelling and the path (relative to the document)".to_owned());
             }
             crate::texlive::Missing::Unknown => {
+                if let Some(note) = crate::texlive::pause_note() {
+                    d.notes.push(note);
+                }
                 if name.ends_with(".sty") || name.ends_with(".cls") {
                     d.help.push(format!(
                         "check the spelling; if it belongs to a TeX Live package that is not \

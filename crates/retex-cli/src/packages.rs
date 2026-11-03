@@ -51,9 +51,7 @@ pub fn run(args: &[String]) -> ExitCode {
             words.push(a.as_str());
         }
     }
-    let env = std::env::var("RETEX_TL").ok();
-    let selection = retex_texlive::Request::from_sources(tl.as_deref(), env.as_deref())
-        .and_then(texlive::select);
+    let selection = texlive::request_from(tl.as_deref()).and_then(texlive::select);
     let selection = match selection {
         Ok(s) => s,
         Err(e) => {
@@ -68,7 +66,7 @@ pub fn run(args: &[String]) -> ExitCode {
         return ExitCode::from(2);
     }
     texlive::set(selection);
-    let policy = texlive::decide_policy(offline, false);
+    let policy = texlive::decide_policy(offline);
     let Some(tree) = texlive::tree() else {
         return ExitCode::from(2);
     };

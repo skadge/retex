@@ -14,7 +14,11 @@ top-up mode: install on a lookup miss into `texlive/<system year>/`,
 searched after the system tree, atomic installs under a lock file,
 `--offline`, `RETEX_OFFLINE` and the setting `packages.download` in
 `retex.toml` (`retex config`), `retex packages list/which/install/update/prune`,
-off under `--compat`. All of the network code is behind the cargo
+in both output modes (the user's decision of 2026-11-03: the output
+mode and the files available are separate questions), `texlive.year`
+in `retex.toml` after `--tl` and `RETEX_TL`, and a 10-minute pause of
+downloads after a network that does not answer (3 s limits on the
+name lookup and the connection; `network-down` beside the trees). All of the network code is behind the cargo
 feature `download`. The signature check is retex's own
 (`retex-texlive/src/openpgp.rs`): TeX Live signs with a version 4 RSA
 subkey, SHA-512, in a text-mode signature. Not done yet: refreshing the
@@ -333,7 +337,7 @@ failures, so retex states it plainly:
 - `--verbose` prints the same lines at the start of every build, with
   the mode (top-up or own tree), the repository downloads come from
   (`historic/2025/tlnet-final`, or tlnet for the current year), and
-  whether downloads are on (off with `--offline` and `--compat`).
+  whether downloads are on (off with `--offline`).
 - The log file's header and the JSON messages (`--message-format=json`)
   carry the year, the tree and the reason, so a bug report shows them
   without being asked.
@@ -442,9 +446,12 @@ for users who want a prompt on a terminal.
 
 **Exceptions:**
 
-- `--compat=lualatex` (and running as `lualatex`/`luatex`): off by
-  default, since lualatex does not download and test suites rely on
-  missing files staying missing. `RETEX_PACKAGES=download` enables it.
+- `--compat=lualatex` (and running as `lualatex`/`luatex`): first
+  planned off, since lualatex does not download and test suites may
+  rely on missing files staying missing. Decided otherwise: downloads
+  follow `--offline`, `RETEX_OFFLINE` and `packages.download` in both
+  modes; a test suite that needs missing files to stay missing sets
+  `RETEX_OFFLINE=1`.
 - `--offline` / `packages.download = "never"`: misses are errors, with
   the package name and the commands above.
 - The language server never downloads on a keystroke; it offers a code

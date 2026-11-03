@@ -86,8 +86,10 @@ ignored, and unknown options are reported and skipped.
 \end{option}
 \begin{option}{--tl=YEAR}
   The \TeX{} Live year to use; also \var{RETEX_TL}, for programs that
-  run retex without passing it options (the option wins). Without
-  either, retex uses the year of the installed \TeX{} Live: the one in
+  run retex without passing it options, and the setting
+  \texttt{texlive.year} (\cref{sec:settings}), for every run. The
+  option wins over the variable, and the variable over the setting.
+  Without any of them, retex uses the year of the installed \TeX{} Live: the one in
   \file{release-texlive.txt} at the root of the tree it finds
   (\texttt{TEXMFROOT}), or, in a tree without that file, the year of
   its \LaTeX{} kernel's release, with a warning. Without a \TeX{} Live,
