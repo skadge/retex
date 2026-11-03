@@ -49,8 +49,9 @@ retex reads the variables of kpathsea (\var{TEXINPUTS}, \var{TEXMFHOME},
   retex's own (\cref{sec:makeindex}).
 \end{variable}
 \begin{variable}{RETEX_MINTED}
-  \texttt{external} runs the installed \prog{latexminted} (Python and
-  Pygments) instead of retex's own highlighting (\cref{sec:minted}).
+  \texttt{external} runs the installed \prog{latexminted} or
+  \prog{pygmentize} (Python and Pygments) instead of retex's own
+  highlighting (\cref{sec:minted}).
 \end{variable}
 \begin{variable}{RETEX_HINTS}
   \texttt{all} shows every kind of hint about the source, \texttt{0} none

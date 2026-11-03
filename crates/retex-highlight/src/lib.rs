@@ -96,6 +96,17 @@ pub struct Options {
     pub startinline: bool,
     /// The part of the code to highlight, between strings.
     pub range: Range,
+    /// Pygments' LaTeX formatter's `linenos`: numbered lines
+    /// (`numbers=left`), from `linenostart` by `linenostep` (no
+    /// `stepnumber` if it is 0). minted 3 numbers lines itself.
+    pub linenos: bool,
+    /// The first line number with `linenos`.
+    pub linenostart: i64,
+    /// The step of line numbers with `linenos`.
+    pub linenostep: i64,
+    /// Pygments' LaTeX formatter's `verboptions`: more options of the
+    /// environment, after the others.
+    pub verboptions: String,
 }
 
 /// minted's `rangestartstring`, `rangestartafterstring`,
@@ -142,6 +153,10 @@ impl Default for Options {
             extrakeywords: Vec::new(),
             startinline: false,
             range: Range::default(),
+            linenos: false,
+            linenostart: 1,
+            linenostep: 1,
+            verboptions: String::new(),
         }
     }
 }
@@ -203,6 +218,10 @@ impl Options {
             "texcomments" => self.texcomments = boolean()?,
             "tokenmerge" => self.tokenmerge = boolean()?,
             "startinline" => self.startinline = boolean()?,
+            "linenos" => self.linenos = boolean()?,
+            "linenostart" => self.linenostart = value.parse().map_err(|_| invalid())?,
+            "linenostep" => self.linenostep = value.parse().map_err(|_| invalid())?,
+            "verboptions" => self.verboptions = value.to_owned(),
             "escapeinside" => {
                 let mut c = value.chars();
                 self.escapeinside = match (c.next(), c.next(), c.next()) {

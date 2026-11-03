@@ -1,6 +1,6 @@
 //! minted without Python: retex runs latexminted's work in process
-//! (`minted.rs`), and documents of minted 2 get minted 3 through retex's
-//! `minted2.sty`, without `-shell-escape`.
+//! (`minted.rs`), and minted 2's pygmentize commands too (`minted2.rs`),
+//! without `-shell-escape`.
 //!
 //! The installed `latexminted` and `pygmentize` are hidden behind
 //! programs of the same names that leave a mark if they are run. Skipped
@@ -155,39 +155,173 @@ fn input_files_from_the_tex_tree() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The cache files of minted 2 (`_minted-doc`) in retex's directory for
+/// auxiliary files.
+fn minted2_files(dir: &Path) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for aux in std::fs::read_dir(dir.join(".retex"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        for f in std::fs::read_dir(aux.path().join("_minted-doc"))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let name = f.file_name().to_string_lossy().into_owned();
+            out.push((name, std::fs::read_to_string(f.path()).unwrap_or_default()));
+        }
+    }
+    out.sort();
+    out
+}
+
+fn log(dir: &Path) -> String {
+    std::fs::read_dir(dir.join(".retex"))
+        .unwrap()
+        .flatten()
+        .filter_map(|d| std::fs::read_to_string(d.path().join("doc.log")).ok())
+        .collect()
+}
+
+/// TeX Live's minted 2 (`minted2.sty`, version 2.9) runs pygmentize
+/// through the shell escape: retex answers its commands itself, and its
+/// test of `-shell-escape` passes, with no program run. The shell escape
+/// itself stays restricted.
 #[test]
-fn minted2_documents_get_minted_3() {
+fn minted2_highlights_in_process() {
     if !have_minted() {
         eprintln!("minted is not installed: skipped");
         return;
     }
     let dir = setup("v2");
-    // Package options of minted 2 that minted 3 refuses are left out.
+    std::fs::write(dir.join("code.py"), "if x:\n        y = 1\n").unwrap();
     let (ok, term) = typeset(
         &dir,
         &format!(
-            "\\documentclass{{article}}\n\\usepackage[outputdir=.,finalizecache,newfloat]{{minted2}}\n\
+            "\\documentclass{{article}}\n\\usepackage[cache]{{minted2}}\n\\makeatletter\n\
+             \\directlua{{texio.write_nl('log', 'SHELL ESCAPE ' .. status.shell_escape)}}\n\
+             \\typeout{{PDF SHELL ESCAPE \\the\\pdf@shellescape}}\n\
+             \\immediate\\write18{{touch ran-touch}}\n\\makeatother\n\
              \\usemintedstyle{{friendly}}\n\\newminted{{c}}{{frame=single}}\n\
-             \\begin{{document}}\n\\begin{{listing}}[h]\n\\begin{{ccode}}\n{CODE}\\end{{ccode}}\n\
-             \\caption{{A listing}}\n\\end{{listing}}\n\\listoflistings\n\\end{{document}}\n"
+             \\begin{{document}}\n\\begin{{ccode}}\n{CODE}\\end{{ccode}}\n\
+             \\begin{{minted}}[autogobble,linenos]{{python}}\n    def f():\n        pass\n\\end{{minted}}\n\
+             \\inputminted[gobble=4]{{python}}{{code.py}}\n\
+             Inline \\mintinline{{c}}{{int x = 1;}}.\n\\end{{document}}\n"
         ),
     );
     assert!(ok && !term.contains("error"), "{term}");
     no_program_ran(&dir);
-    let code = highlighted(&dir);
-    assert!(code.contains("\\PYG{k+kt}{int}"), "{code}");
+    let log = log(&dir);
+    // minted 2 itself was read.
+    assert!(log.contains("v2.9 Yet another Pygments shim"), "{log}");
+    // The shell escape is restricted, as it was.
+    assert!(log.contains("SHELL ESCAPE 2"), "{log}");
+    assert!(log.contains("PDF SHELL ESCAPE 2"), "{log}");
     assert!(
-        cache_files(&dir)
-            .iter()
-            .any(|(n, _)| n == "friendly.style.minted")
+        log.contains("runsystem(touch ran-touch)...(Command execution disabled"),
+        "{log}"
     );
-    // retex's minted2.sty was read, from retex's cache.
-    let log: String = std::fs::read_dir(dir.join(".retex"))
+    assert!(!dir.join("ran-touch").exists());
+    let files = minted2_files(&dir);
+    let code: String = files
+        .iter()
+        .filter(|(n, _)| n.ends_with(".pygtex"))
+        .map(|(_, t)| t.as_str())
+        .collect();
+    assert!(
+        code.contains("\\begin{Verbatim}[commandchars=\\\\\\{\\}]\n\\PYG{k+kt}{int}\\PYG{+w}{ }\\PYG{n+nf}{main}"),
+        "{code}"
+    );
+    // autogobble: the indentation removed.
+    assert!(
+        code.contains("\n\\PYG{k}{def}\\PYG{+w}{ }\\PYG{n+nf}{f}"),
+        "{code}"
+    );
+    // gobble, by Pygments' filter: 4 characters of each line.
+    assert!(
+        code.contains("\\PYG{p}{:}\n    \\PYG{n}{y}") && !code.contains("{if}"),
+        "{code}"
+    );
+    // The style, as `pygmentize -S` writes it.
+    assert!(
+        files
+            .iter()
+            .any(|(n, t)| n == "friendly.pygstyle" && t.starts_with("\n\\makeatletter\n")),
+        "{files:?}"
+    );
+    // minted's own files are removed at the end, as with pygmentize.
+    let aux = std::fs::read_dir(dir.join(".retex"))
         .unwrap()
         .flatten()
-        .filter_map(|d| std::fs::read_to_string(d.path().join("doc.log")).ok())
-        .collect();
-    assert!(log.contains("minted 2 on minted 3 (retex)"), "{log}");
+        .next()
+        .unwrap()
+        .path();
+    for f in ["doc.pyg", "doc.out.pyg", "doc.aex"] {
+        assert!(!aux.join(f).exists(), "{f}");
+    }
+    assert!(dir.join("doc.pdf").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// minted 2's `finalizecache` renames the cache files to `listingN`, and
+/// `frozencache` uses them without running anything (nor needing the
+/// shell escape).
+#[test]
+fn minted2_frozen_cache() {
+    if !have_minted() {
+        eprintln!("minted is not installed: skipped");
+        return;
+    }
+    let dir = setup("v2frozen");
+    let doc = |opt: &str| {
+        format!(
+            "\\documentclass{{article}}\n\\usepackage[{opt}]{{minted2}}\n\\begin{{document}}\n\
+             \\begin{{minted}}{{c}}\n{CODE}\\end{{minted}}\n\\end{{document}}\n"
+        )
+    };
+    let (ok, term) = typeset(&dir, &doc("finalizecache"));
+    assert!(ok && !term.contains("error"), "{term}");
+    let files = minted2_files(&dir);
+    assert!(
+        files.iter().any(|(n, _)| n == "listing1.pygtex"),
+        "{files:?}"
+    );
+    let (ok, term) = typeset(&dir, &doc("frozencache"));
+    assert!(ok && !term.contains("error"), "{term}");
+    no_program_ran(&dir);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Without retex's handling (`RETEX_MINTED=external`), minted 2 needs the
+/// shell escape, as with lualatex.
+#[test]
+fn minted2_external() {
+    if !have_minted() {
+        eprintln!("minted is not installed: skipped");
+        return;
+    }
+    let dir = setup("v2ext");
+    std::fs::write(
+        dir.join("doc.tex"),
+        "\\documentclass{article}\n\\usepackage{minted2}\n\\begin{document}\nx\n\\end{document}\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-interaction=nonstopmode", "doc.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .env("RETEX_MINTED", "external")
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let term =
+        String::from_utf8_lossy(&out.stderr).into_owned() + &String::from_utf8_lossy(&out.stdout);
+    assert!(!out.status.success(), "{term}");
+    assert!(
+        term.contains("minted needs to run external programs"),
+        "{term}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -97,8 +97,20 @@ pub fn latex(toks: &[Token<'_>], opts: &Options) -> String {
     out.push_str("\\begin{");
     out.push_str(&opts.literalenvname);
     out.push_str("}[commandchars=\\\\\\{\\}");
+    // Observed with pygmentize: the numbers, then the catcodes, then the
+    // options given.
+    if opts.linenos {
+        out.push_str(&format!(",numbers=left,firstnumber={}", opts.linenostart));
+        if opts.linenostep != 0 {
+            out.push_str(&format!(",stepnumber={}", opts.linenostep));
+        }
+    }
     if opts.mathescape || opts.texcomments || opts.escapeinside.is_some() {
         out.push_str(",codes={\\catcode`\\$=3\\catcode`\\^=7\\catcode`\\_=8\\relax}");
+    }
+    if !opts.verboptions.is_empty() {
+        out.push(',');
+        out.push_str(&opts.verboptions);
     }
     out.push_str("]\n");
     for t in toks {
@@ -126,4 +138,36 @@ pub fn latex(toks: &[Token<'_>], opts: &Options) -> String {
     out.push_str(&opts.literalenvname);
     out.push_str("}\n");
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Options, highlight};
+
+    /// Pygments' LaTeX formatter's options that minted 2.0 passes
+    /// (observed with `pygmentize -f latex -P linenos -P verboptions=…`).
+    #[test]
+    fn numbers_and_environment_options() {
+        let mut opts = Options {
+            lexer: "text".to_owned(),
+            literalenvname: "Verbatim".to_owned(),
+            ..Options::default()
+        };
+        for (k, v) in [
+            ("linenos", "true"),
+            ("mathescape", "true"),
+            ("verboptions", ",frame=none"),
+        ] {
+            opts.set(k, v).unwrap();
+        }
+        assert_eq!(
+            highlight("x", &opts).unwrap(),
+            "\\begin{Verbatim}[commandchars=\\\\\\{\\},numbers=left,firstnumber=1,stepnumber=1,codes={\\catcode`\\$=3\\catcode`\\^=7\\catcode`\\_=8\\relax},,frame=none]\nx\n\\end{Verbatim}\n"
+        );
+        opts.set("linenostep", "0").unwrap();
+        opts.set("linenostart", "5").unwrap();
+        assert!(highlight("x", &opts).unwrap().starts_with(
+            "\\begin{Verbatim}[commandchars=\\\\\\{\\},numbers=left,firstnumber=5,codes="
+        ));
+    }
 }

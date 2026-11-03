@@ -80,6 +80,7 @@ and the next build may well show that the error was the only problem.
 whether there were errors (\cref{sec:exit-status}).
 
 \subsection{Shell escape and the security of documents}
+\label{sec:shell-escape}
 
 As with lualatex, a document may run only the programs that
 \file{texmf.cnf} allows (\var{shell_escape_commands}: \prog{bibtex},
@@ -110,17 +111,25 @@ options work
 \texttt{autogobble}, the range options\dots), with Pygments' styles,
 except \texttt{rangeregex}.
 
-Documents written for minted~2, which ran \prog{pygmentize} and needed
-\opt{-shell-escape} (\verb|\usepackage{minted2}|), get minted~3 in
-retex's default mode, through a version of \file{minted2.sty} that loads
-it: the same commands and options, coloured in process. Their listings
-are laid out as minted~3 lays them out. In the compatibility mode
-(\opt{--compat=lualatex}), the installed \prog{latexminted} and
-minted~2 run, as with lualatex.
+minted~2 (\file{minted.sty} up to \TeX{} Live 2024,
+\verb|\usepackage{minted2}| from \TeX{} Live 2025) runs
+\prog{pygmentize} through the shell escape, and a few commands that
+manage its cache (\prog{mkdir}, \prog{rm}, \prog{mv}, a Python one-liner
+for \texttt{autogobble}). In the default mode retex answers these
+command lines itself, whatever the shell escape mode, and colours the
+code as \prog{pygmentize} does. minted~2 stops at the end of its loading
+unless the shell escape is enabled; retex makes that test pass, for
+minted~2 alone. Other commands keep the rules of the shell escape
+(\cref{sec:shell-escape}). The package options \texttt{cache},
+\texttt{outputdir}, \texttt{kpsewhich}, \texttt{finalizecache},
+\texttt{frozencache} and \texttt{draft} work as with lualatex. In the
+compatibility mode (\opt{--compat=lualatex}), the installed programs
+run, as with lualatex.
 
 \begin{variable}{RETEX_MINTED}
-  \texttt{external} runs the installed \prog{latexminted} instead of
-  retex's highlighting (it needs Python).
+  \texttt{external} runs the installed \prog{latexminted} (minted~3)
+  or \prog{pygmentize} (minted~2) instead of retex's highlighting (it
+  needs Python, and minted~2 needs \opt{-shell-escape}).
 \end{variable}
 
 \subsection{Images}

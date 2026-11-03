@@ -85,12 +85,42 @@ const PLAIN_ERRORS_KEY: &str = "retex.plainerrors";
 /// function raised the last error.
 const SETNAME_KEY: &str = "retex.plainerrors.setname";
 
+/// A command of the shell escape, for the [`CommandHook`].
+#[derive(Debug, Clone, Copy)]
+pub struct Command<'a> {
+    /// The command line.
+    pub line: &'a str,
+    /// The directory it runs in.
+    pub dir: &'a std::path::Path,
+    /// Only say whether it would run in process.
+    pub dry: bool,
+    /// Whether the shell escape mode allows it (`status.shell_escape`,
+    /// and `shell_escape_commands` in restricted mode).
+    pub permitted: bool,
+    /// Whether minted 2 is loaded (its commands are answered in process
+    /// whatever the mode).
+    pub minted2: bool,
+}
+
+/// Whether minted 2 is loaded (or loading): `\ver@minted.sty` is of
+/// version 2 (TeX Live 2025's `minted2.sty` defines it too).
+fn minted2_loaded(e: &mut Engine) -> bool {
+    let Some(cs) = e.hash.lookup(b"ver@minted.sty") else {
+        return false;
+    };
+    let Some(m) = e.eqtb.meaning(cs).mac.clone() else {
+        return false;
+    };
+    let text = e.print_to_string(|e| e.show_token_list(&m.tokens, 0, m.tokens.len(), i64::MAX));
+    text.windows(4).any(|w| w == b" v2.")
+}
+
 /// Runs a command of the shell escape in process (retex's own makeindex,
 /// where no program can be started or retex's output modes want it):
-/// given the command line, the directory it runs in, and whether to only
-/// say if it would (`dry`), its exit status and terminal output, or
-/// `None` to leave the command to the shell.
-pub type CommandHook = std::rc::Rc<dyn Fn(&str, &std::path::Path, bool) -> Option<(i32, Vec<u8>)>>;
+/// given the [`Command`], its exit status and terminal output, or `None`
+/// to leave the command to the shell (which refuses it if it is not
+/// permitted).
+pub type CommandHook = std::rc::Rc<dyn Fn(&Command) -> Option<(i32, Vec<u8>)>>;
 
 thread_local! {
     static COMMAND_HOOK: std::cell::RefCell<Option<CommandHook>> =
@@ -344,15 +374,26 @@ impl LuaTexHost {
             Ok(crate::with_engine(lua, |e| e.files.private_output_dir).unwrap_or(false))
         })?;
         // The command hook, for shell.lua: status and output, or nil.
-        let command_hook =
-            lua.create_function(|lua, (cmd, dir, dry): (mlua::String, String, bool)| {
-                let hook = COMMAND_HOOK.with(|h| h.borrow().clone());
+        let command_hook = lua.create_function(
+            |lua, (cmd, dir, dry, permitted): (mlua::String, String, bool, bool)| {
+                let Some(hook) = COMMAND_HOOK.with(|h| h.borrow().clone()) else {
+                    return Ok((None, None));
+                };
                 let cmd = cmd.to_str()?.to_owned();
-                match hook.and_then(|h| h(&cmd, std::path::Path::new(&dir), dry)) {
+                let minted2 = with_engine(lua, minted2_loaded).unwrap_or(false);
+                let call = Command {
+                    line: &cmd,
+                    dir: std::path::Path::new(&dir),
+                    dry,
+                    permitted,
+                    minted2,
+                };
+                match hook(&call) {
                     Some((status, out)) => Ok((Some(status), Some(lua.create_string(&out)?))),
                     None => Ok((None, None)),
                 }
-            })?;
+            },
+        )?;
         lua.load(include_str!("shell.lua"))
             .set_name("=shell")
             .call::<()>((output_directory, private_output_directory, command_hook))?;

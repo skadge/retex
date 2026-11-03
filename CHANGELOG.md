@@ -7,6 +7,15 @@
   with `Renderer=HarfBuzz`, as by LuaTeX: each colour glyph is its layers,
   each in its palette colour, with the box of the layers together. They
   were drawn blank, with no height (issue #11).
+* minted 2 (`minted.sty` up to TeX Live 2024, `\usepackage{minted2}`
+  from TeX Live 2025) works without `-shell-escape`. retex answers its
+  `pygmentize` command lines in process, as it does latexminted's for
+  minted 3, and the commands that manage its cache (`mkdir`, `rm`,
+  `mv`, the `autogobble` one-liner); the listings are those of
+  pygmentize, file for file. On TeX Live 2023, a document with minted
+  failed with "minted needs to run external programs". Other commands
+  keep the rules of the shell escape. retex's own `minted2.sty`, which
+  loaded minted 3, is gone: `\usepackage{minted2}` reads TeX Live's.
 
 ## 1.8.0-beta.1 (2026-11-03)
 
