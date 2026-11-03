@@ -33,6 +33,7 @@ retex-diag = { path = "crates/retex-diag", version = "1.7.0" }
 retex-lsp = { path = "crates/retex-lsp", version = "1.7.0" }
 retex-mp = { path = "crates/retex-mp", version = "1.7.0" }
 retex-pdfx = { path = "crates/retex-pdfx", version = "1.7.0" }
+retex-texlive = { path = "crates/retex-texlive", version = "1.7.0" }
 thiserror = "2.0"
 usvg = { version = "0.48.1", default-features = false, features = ["text", "svgz"] }
 flate2 = "1.1"
@@ -53,6 +54,10 @@ libc = "0.2"
 windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
 libmimalloc-sys = { version = "0.1", default-features = false }
 serde_json = "1.0"
+ureq = { version = "3.1", default-features = false, features = ["rustls"] }
+lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "xz"] }
+tar = { version = "0.4", default-features = false }
+sha2 = "0.11"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

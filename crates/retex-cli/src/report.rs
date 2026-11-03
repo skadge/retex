@@ -912,6 +912,10 @@ fn present_json(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome)
         .num("errors", Some(errors as f64))
         .num("warnings", Some(warnings as f64))
         .str("log", end.log)
+        .raw(
+            "texlive",
+            &crate::texlive::json().unwrap_or_else(|| "null".to_owned()),
+        )
         .num("version", Some(f64::from(crate::json::VERSION)))
         .emit();
     (errors, warnings)

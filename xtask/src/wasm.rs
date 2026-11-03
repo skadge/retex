@@ -65,7 +65,9 @@ pub fn run(mut args: Args) -> Result<bool> {
          -C target-feature=+exception-handling -C llvm-args=-wasm-use-legacy-eh=true",
         sysroot.join("lib/wasm32-wasip1").display()
     );
-    eprintln!("$ cargo +nightly build --release --target wasm32-wasip1 -p retex");
+    eprintln!(
+        "$ cargo +nightly build --release --target wasm32-wasip1 -p retex --no-default-features"
+    );
     let ok = Command::new("cargo")
         .args([
             "+nightly",
@@ -74,7 +76,14 @@ pub fn run(mut args: Args) -> Result<bool> {
             "--target",
             "wasm32-wasip1",
         ])
-        .args(["-Zbuild-std=std,panic_unwind", "-p", "retex"])
+        // No package downloads in the browser (section 9 of
+        // docs/design/package-download.md).
+        .args([
+            "-Zbuild-std=std,panic_unwind",
+            "-p",
+            "retex",
+            "--no-default-features",
+        ])
         .env("CC_wasm32_wasip1", sdk.join("bin/clang"))
         .env("AR_wasm32_wasip1", sdk.join("bin/llvm-ar"))
         .env(

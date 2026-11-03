@@ -13,6 +13,10 @@
 //! * `pass`: a pass is rerun: `pass` (from 2) and `reason` (the files
 //!   that changed);
 //! * `build-started` (`--watch`): `changed` (the files that changed);
+//! * `package-download`: a TeX Live package (or, with `package` `null`,
+//!   the year's package database) is downloaded: `package`, `year`,
+//!   `bytes` (the archive's size), `file` (the file that needs it),
+//!   `repository`;
 //! * `progress`: how far the build is, at each pass, page and step
 //!   between passes, and for the files read (at most every 100 ms):
 //!   `pass`, `pages` (shipped in this pass), `expected` (the pages of the
@@ -21,7 +25,9 @@
 //!   passes: `running biber`; or `null`);
 //! * `finished`: the end of a build: `status` (`ok`, `errors`, `failed`),
 //!   `output` (the file written, or `null`), `pages`, `bytes`, `seconds`,
-//!   `passes`, `errors`, `warnings`, `log`, and `version`, the version of
+//!   `passes`, `errors`, `warnings`, `log`, `texlive` (the TeX Live used:
+//!   `year`, `tree`, the root of its files or `null`, and `reason`, why
+//!   this year; `null` when not known), and `version`, the version of
 //!   this schema (2, stable: fields are only added; the language server
 //!   reads it);
 //! * `symbols` (`--symbols`), before `finished`: the document's index

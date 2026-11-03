@@ -47,6 +47,15 @@ $ cargo build --release
 \end{shell}
 The repository also has a manual page, \file{crates/retex-cli/retex.1}.
 
+retex downloads missing \TeX{} Live packages (\cref{sec:packages}).
+That needs an HTTPS client and decoders for \TeX{} Live's archives, in
+the cargo feature \texttt{download}, which is on by default. Without
+it, retex has no network code at all; it still names the package of a
+missing file, and uses packages downloaded before:
+\begin{shell}
+$ cargo install retex --no-default-features
+\end{shell}
+
 \subsection{The first run}
 
 The first time it compiles a \LaTeX{} document, retex builds its \LaTeX{}
@@ -56,10 +65,87 @@ directory, with the index of the fonts' names (\var{RETEX_CACHE},
 \begin{shell}
 $ retex --version
 retex 1.7.0 (TeX Live 2025, LaTeX 2025-11-01; LuaTeX 1.22 compatible)
+TeX Live 2025: /usr/share/texlive (from /usr/share/texlive/release-texlive.txt)
+package downloads: on (default)
 \end{shell}
 retex follows the \TeX{} Live it finds: with \TeX{} Live 2026's \LaTeX{}
 it typesets as \TeX{} Live 2026's lualatex (Lua\TeX{} 1.24) does
 (\cref{sec:tl2026}).
+
+\subsection{Missing \TeX{} Live packages}
+\label{sec:packages}
+
+When a document needs a file that your \TeX{} Live does not have, retex
+downloads the \TeX{} Live package that holds it and goes on; the file
+is found in the same run:
+\begin{shell}
+retex: downloading TeX Live package `linguex` (7 KB) for linguex.sty from
+  https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final;
+  --offline never downloads packages
+\end{shell}
+The packages are those of your \TeX{} Live's year (\opt{--tl}), from
+\TeX{} Live's own repository: the year's frozen \texttt{tlnet-final}
+for a past year, tlnet (through \texttt{mirrors.ctan.org}) for the
+current one. The first download fetches the year's package database
+(about 3 MB), checked against \TeX{} Live's signature; each package is
+checked against the database's checksum. Only the packages' run-time
+files are installed (no programs, no documentation), in
+\file{texlive/<year>/} of the cache directory, beside the version
+directories (inside \var{RETEX_CACHE} when it is set). retex searches
+there after the whole search path of your \TeX{} Live, so a downloaded
+package never hides an installed file, and once you install a package
+with your system's tools, that copy is used. A package's dependencies
+are not downloaded with it: each file is fetched when it is needed. A
+run downloads at most 200 MB.
+
+Downloads are off with \opt{--offline} for one run, with
+\var{RETEX_OFFLINE} in the environment (\texttt{export RETEX\_OFFLINE=1}
+for a shell session without a network), or for good with the setting
+\texttt{packages.download} (\cref{sec:settings}):
+\begin{shell}
+$ retex config --global packages.download never
+$ retex config packages.download
+never
+$ retex config --list
+packages.download = never
+\end{shell}
+The option and the variable win over the setting; \texttt{auto} turns
+downloads back on. The compatibility mode (\opt{--compat=lualatex})
+downloads and uses packages as the default mode does. \opt{--version} and
+\opt{--verbose} say whether downloads are on, and why. With downloads
+off, the message for a missing file still names its package and the
+command that installs it on your system (\cref{sec:messages}), when the
+year's package database is there.
+
+Without a network, retex does not wait long. Most runs do not use the
+network at all: once the package database is there, a file that no
+package has is known to be missing without asking the repository, and
+nothing is fetched for the files your \TeX{} Live has. When a download
+is needed and the network does not answer, the run gives up after
+3~seconds for the name lookup and 3~seconds for the connection, and
+the runs of the next 10~minutes do not try again (the file
+\file{texlive/network-down} in the cache directory records the time).
+A missing file then gets a note that downloads are paused;
+\texttt{retex packages install} tries at once. A network that answers
+with an error (no such host, connection refused) costs a few
+milliseconds and does not pause anything.
+
+\texttt{packages.repository}, or \var{RETEX_REPOSITORY}, names another
+repository with \TeX{} Live's layout: a mirror's \texttt{tlnet}, a
+local copy, a \TeX{} Live DVD. \texttt{retex packages} manages what was
+downloaded:
+\begin{description}
+  \item[\texttt{retex packages list}] the packages downloaded for the
+    year, with their revision and size;
+  \item[\texttt{retex packages which} \meta{file}\dots] the package
+    of each file, and whether it is installed, downloaded or neither;
+  \item[\texttt{retex packages install} \meta{package or file}\dots]
+    downloads now, to prepare a CI cache;
+  \item[\texttt{retex packages update}] fetches the package database
+    again (the current year's changes daily);
+  \item[\texttt{retex packages prune}] removes the packages your
+    \TeX{} Live now has; with \texttt{--all}, every one.
+\end{description}
 
 \subsection{Platforms}
 

@@ -71,6 +71,33 @@ command or label gets the names it was probably meant to be, a math
 command in text the formula it belongs to, a missing brace where it is
 missing. Editors apply these as quick fixes (\cref{sec:editors}).
 
+For a package or file that is not installed, retex names the \TeX{}
+Live package that holds it and the command that installs it on your
+system, when it has \TeX{} Live's package database, \file{texlive.tlpdb},
+of the year in use (\opt{--tl}):
+\begin{shell}
+error: package `xepersian` not found
+  --> paper.tex:2:21
+  |
+2 | \usepackage{xepersian}
+  |                     ^
+  │ \usepackage{xepersian} loads the file xepersian.sty, which retex cannot
+  │ find
+  │ xepersian.sty is in the TeX Live package `xepersian`
+  │ help: install it: `sudo apt install texlive-lang-arabic` (probably the
+  │       Debian package with `xepersian`; `apt-file search xepersian.sty`
+  │       tells for sure)
+\end{shell}
+The command is \prog{apt} on Debian and Ubuntu, \verb|dnf install 'tex(file)'|
+on Fedora, \prog{pacman} on Arch, and \prog{tlmgr} for a \TeX{} Live
+installed with TUG's installer (MacTeX included). retex downloads
+the database with the first missing package (\cref{sec:packages}); this
+message appears when downloads are off or the download failed. A
+\TeX{} Live installed with TUG's
+installer has its own database, of the installed packages only, which
+names the package of an installed file that has gone missing. Without a
+database, the message names \verb|tlmgr search --global --file|.
+
 \subsection{The summary line}
 
 The last line says what came out. On a terminal:

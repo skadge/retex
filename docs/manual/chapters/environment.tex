@@ -14,6 +14,32 @@ retex reads the variables of kpathsea (\var{TEXINPUTS}, \var{TEXMFHOME},
   \file{~/Library/Caches/retex/<version>}, on Windows
   \texttt{\%LOCALAPPDATA\%\textbackslash retex\textbackslash <version>}.
 \end{variable}
+\begin{variable}{RETEX_TL}
+  The \TeX{} Live year, as \opt{--tl} gives it (which wins), for
+  programs that run retex without passing it options: editors,
+  latexmk, the language server, CI scripts. It wins over the setting
+  \texttt{texlive.year}.
+\end{variable}
+\begin{variable}{RETEX_OFFLINE}
+  Never download \TeX{} Live packages, as \opt{--offline}
+  (\cref{sec:packages}): any value but empty, \texttt{0},
+  \texttt{false}, \texttt{no} and \texttt{off}, so
+  \texttt{RETEX\_OFFLINE=1} and \texttt{RETEX\_OFFLINE=true} both do.
+\end{variable}
+\begin{variable}{RETEX_REPOSITORY}
+  The \TeX{} Live repository packages come from: an \texttt{https://}
+  or \texttt{file://} URL, or a directory with \file{tlpkg/} and
+  \file{archive/}. It wins over the setting \texttt{packages.repository}.
+\end{variable}
+\begin{variable}{RETEX_CONFIG}
+  The settings file to read instead of \file{~/.config/retex/retex.toml}
+  (\cref{sec:settings}).
+\end{variable}
+\begin{variable}{RETEX_TEXLIVE_KEYRING}
+  A binary OpenPGP keyring with the keys that sign the repository's
+  package database, instead of \TeX{} Live's key, which is built into
+  retex: for a private repository signed with a key of its own.
+\end{variable}
 \begin{variable}{RETEX_BIB}
   \texttt{external} runs the installed \prog{bibtex} and \prog{biber}
   instead of retex's own (\cref{sec:bib}).
@@ -65,6 +91,58 @@ pass driver does, \var{RETEX_TIMING} reports timings,
 \var{RETEX_CHECKPOINT_MS} sets the least time, in milliseconds, between
 the page checkpoints of \opt{--watch} (150 by default).
 
+\subsection{The settings file}
+\label{sec:settings}
+
+The user's settings are in \file{retex.toml}, in the platform's
+configuration directory: \file{~/.config/retex/retex.toml} on Linux
+(\texttt{\$XDG\_CONFIG\_HOME/retex/retex.toml} when that variable is
+set), \file{~/Library/Application Support/retex/retex.toml} on macOS,
+\texttt{\%APPDATA\%\textbackslash retex\textbackslash retex.toml} on
+Windows. \var{RETEX_CONFIG} names another file. There is no file until
+a setting is made, and every setting has a default. The file is TOML;
+retex reads its tables and its \texttt{key = "value"} lines, and
+ignores comments (\texttt{\#}):
+\begin{shell}
+[texlive]
+year = "2025"           # the TeX Live year, as --tl=2025
+
+[packages]
+download = "never"      # or "auto", the default
+repository = "https://mirror.example.org/texlive/tlnet"
+\end{shell}
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+Setting & Value \\
+\midrule
+\texttt{texlive.year} & the \TeX{} Live year of every run
+  (\opt{--tl}); \opt{--tl} and \var{RETEX_TL} win over it. Default:
+  the installed \TeX{} Live's year\\
+\texttt{packages.download} & \texttt{auto} (the default) downloads
+  missing \TeX{} Live packages, \texttt{never} does not
+  (\cref{sec:packages}); \opt{--offline} and \var{RETEX_OFFLINE} win
+  over it\\
+\texttt{packages.repository} & the \TeX{} Live repository packages
+  come from: a URL or a directory; \var{RETEX_REPOSITORY} wins over it.
+  Default: \TeX{} Live's own\\
+\bottomrule
+\end{tabularx}
+\end{center}
+\texttt{retex config} reads and changes the file, keeping its comments
+and the lines it does not know, and checks the values it is given:
+\begin{shell}
+$ retex config texlive.year 2025       # set
+$ retex config texlive.year            # show
+2025
+$ retex config --unset texlive.year    # back to the default
+$ retex config --list                  # every setting in the file
+$ retex config --help                  # the settings, and the file's path
+\end{shell}
+\texttt{--global} is accepted and changes nothing: the settings are
+always the user's. A project has no settings file of its own; the
+options and variables are there for that.
+
 \subsection{Files}
 
 \begin{center}
@@ -77,6 +155,13 @@ the page checkpoints of \opt{--watch} (150 by default).
 \file{<cache>/lualatex.fmt} & the \LaTeX{} format, built at the first
   run, and again when \TeX{} Live or its \LaTeX{} kernel changes\\
 \file{<cache>/figures/} & the figure cache (\cref{sec:figure-cache})\\
+\file{<cache>/../texlive/<year>/} & the \TeX{} Live packages downloaded
+  for a year, and its package database (\cref{sec:packages}); inside
+  \var{RETEX_CACHE} when it is set\\
+\file{<cache>/../texlive/network-down} & the time the network last
+  did not answer a download; none is tried in the next 10~minutes
+  (\cref{sec:packages})\\
+\file{~/.config/retex/retex.toml} & the settings (\cref{sec:settings})\\
 \bottomrule
 \end{tabularx}
 \end{center}

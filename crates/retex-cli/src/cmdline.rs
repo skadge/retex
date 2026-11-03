@@ -124,6 +124,10 @@ pub struct Args {
     pub passes: Option<u32>,
     /// `--compat=lualatex`: terminal output exactly as LuaTeX's.
     pub compat: bool,
+    /// `--tl=YEAR`: the TeX Live year, as given.
+    pub tl: Option<String>,
+    /// `--offline`: never download TeX Live packages.
+    pub offline: bool,
     /// `--watch`: rebuild whenever an input file changes.
     pub watch: bool,
     /// `--message-format`; `None`: as `-file-line-error` says.
@@ -254,6 +258,8 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("verbose", Arg::No),
     ("no-aux-dir", Arg::No),
     ("stacks", Arg::Required),
+    ("tl", Arg::Required),
+    ("offline", Arg::No),
 ];
 
 /// The option named `key`: an exact name, or the only one it is a prefix
@@ -423,6 +429,8 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         }
         "no-aux-dir" => a.no_aux_dir = true,
         "stacks" => a.stacks = value,
+        "tl" => a.tl = value,
+        "offline" => a.offline = true,
         "compat" => match v().as_str() {
             "lualatex" | "luatex" => a.compat = true,
             other => {
@@ -557,6 +565,14 @@ mod tests {
         assert!(parse(&["--verb", "t"]).verbose);
         assert!(parse(&["--vers"]).version);
         assert!(parse(&["-halt", "t"]).halt_on_error);
+    }
+
+    #[test]
+    fn texlive_year() {
+        assert_eq!(parse(&["--tl=2025", "t"]).tl.as_deref(), Some("2025"));
+        assert_eq!(parse(&["-tl", "2026", "t"]).tl.as_deref(), Some("2026"));
+        // `-translate-file` still takes its unambiguous prefix.
+        assert!(parse(&["-tr", "x", "t"]).warnings.is_empty());
     }
 
     #[test]

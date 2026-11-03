@@ -142,6 +142,25 @@ impl Options {
     }
 }
 
+/// What a lookup that found nothing in the search path asks the miss
+/// hook ([`Kpathsea::set_miss_hook`]).
+#[derive(Debug)]
+pub struct Miss<'a> {
+    /// The name as asked for.
+    pub name: &'a str,
+    /// The names tried, in order (with the format's suffixes).
+    pub candidates: &'a [String],
+    /// The format.
+    pub format: FileFormat,
+    /// The format's search path, reduced to its elements in `TEXMFDIST`
+    /// and relative to it ([`Kpathsea::dist_search_path`]).
+    pub dist_path: &'a [String],
+}
+
+/// Called when a lookup finds nothing: it may provide the file (retex
+/// downloads TeX Live packages this way).
+pub type MissHook = Box<dyn FnMut(&Miss) -> Option<PathBuf>>;
+
 /// A configured kpathsea instance.
 pub struct Kpathsea {
     cnf: Cnf,
@@ -164,6 +183,8 @@ pub struct Kpathsea {
     /// Whether names not found are looked for in other cases
     /// (`texmf_casefold_search`).
     casefold: bool,
+    /// Asked when a lookup in the search path finds nothing.
+    miss_hook: Option<MissHook>,
 }
 
 impl std::fmt::Debug for Kpathsea {
@@ -219,6 +240,7 @@ impl Kpathsea {
             output_directory: None,
             private_directory: Vec::new(),
             casefold: false,
+            miss_hook: None,
         };
         let t0 = std::time::Instant::now();
         kpse.load_cnf()?;
@@ -470,7 +492,51 @@ impl Kpathsea {
                 return Some(found);
             }
         }
+        if self.miss_hook.is_some() {
+            let dist_path = self.dist_search_path(format);
+            let miss = Miss {
+                name,
+                candidates: &candidates,
+                format,
+                dist_path: &dist_path,
+            };
+            return self.miss_hook.as_mut().and_then(|h| h(&miss));
+        }
         None
+    }
+
+    /// Sets the hook asked when a lookup finds nothing in the search path
+    /// (not for absolute or explicitly relative names).
+    pub fn set_miss_hook(&mut self, hook: MissHook) {
+        self.miss_hook = Some(hook);
+    }
+
+    /// The search path of `format`, reduced to its elements inside
+    /// `TEXMFDIST` and made relative to it: `tex/latex//` for
+    /// `!!/usr/share/texlive/texmf-dist/tex/latex//`. Elements of other
+    /// trees (the current directory, TEXMFHOME, TEXMFLOCAL) are left out.
+    pub fn dist_search_path(&mut self, format: FileFormat) -> Vec<String> {
+        let Some(dist) = self.var_value("TEXMFDIST") else {
+            return Vec::new();
+        };
+        let dist = self.expand_tilde(dist.trim_end_matches('/'));
+        if dist.is_empty() {
+            return Vec::new();
+        }
+        self.search_path(format)
+            .iter()
+            .filter_map(|e| {
+                let e = e.strip_prefix("!!").unwrap_or(e);
+                let rest = e.strip_prefix(dist.as_str())?;
+                if rest.is_empty() {
+                    Some(String::new())
+                } else if rest.starts_with("//") {
+                    Some(rest.to_owned())
+                } else {
+                    rest.strip_prefix('/').map(str::to_owned)
+                }
+            })
+            .collect()
     }
 
     /// Searches one path element for any of `names`, returning the first

@@ -1,5 +1,9 @@
 # Design: missing packages fetched on demand (P2)
 
+The full design, which settles what these notes leave open (system
+installations, TeX Live years, reproducibility, the user interface), is
+`docs/design/package-download.md`. Where the two differ, that one holds.
+
 When the document needs a file that is not installed, retex fetches the TeX
 Live package that contains it, caches it, and goes on. A plain
 `cargo install retex` is then enough to compile most documents.

@@ -29,6 +29,13 @@ missing_docs = "warn"
 [lints.clippy]
 all = { level = "warn", priority = -1 }
 
+[features]
+default = ["download"]
+# Downloading missing TeX Live packages (retex-texlive's `download`).
+# Without it, retex builds without an HTTP client, xz or tar, and only
+# names the packages of missing files.
+download = ["retex-texlive/download"]
+
 [dependencies]
 retex-lsp.workspace = true
 serde_json.workspace = true
@@ -37,6 +44,7 @@ retex-bib.workspace = true
 retex-index.workspace = true
 retex-highlight.workspace = true
 retex-kpath.workspace = true
+retex-texlive.workspace = true
 retex-lua.workspace = true
 retex-pdf.workspace = true
 retex-font.workspace = true

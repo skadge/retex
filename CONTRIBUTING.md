@@ -3,9 +3,10 @@
 ## Ground rules
 
 * **Gate.** Every commit passes `cargo xtask ci`, which runs
-  `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`
-  and `cargo test --workspace`, except the tests marked
-  `#[ignore = "slow: ..."]`. Before a release, `cargo xtask ci --full` runs
+  `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo test --workspace` (except the tests marked
+  `#[ignore = "slow: ..."]`) and `cargo clippy -p retex --no-default-features`
+  (retex without package downloads). Before a release, `cargo xtask ci --full` runs
   those too, and checks the minimum Rust version (`cargo +1.88 check`).
 * **Releases.** A tag `X.Y.Z` (the version of `Cargo.toml`, without a `v`)
   starts the GitLab pipeline of `.gitlab-ci.yml`: the programs for Linux, Windows and
@@ -30,6 +31,18 @@
 * **Dependencies.** Only well-established, stable crates, each justified in
   `DEPENDENCIES.md`. Adding one requires an entry there.
 * **MSRV.** Rust 1.88 (`rust-version` in the workspace manifest).
+* **Package downloads are a cargo feature.** `download` (on by default in
+  the `retex` crate, which passes it to `retex-texlive`) brings the HTTP
+  client, xz, tar and the signature check. Without it
+  (`cargo build -p retex --no-default-features`, and always for the
+  browser's WebAssembly build) retex must build and pass its tests;
+  `cargo xtask ci` lints that build. Code that downloads goes under
+  `#[cfg(feature = "download")]`.
+* **Tests never use the network.** `.cargo/config.toml` sets
+  `RETEX_OFFLINE=1` for `cargo test` and `cargo run`; the tests of
+  downloads set it to 0 and use the local repository of
+  `crates/retex-texlive/testdata/` (TeX Live's layout, signed with a
+  test key; `make-repo.sh` remakes it).
 * **Style.** `rustfmt` defaults; doc comments on every public item; module
   docs explain the TeX concepts involved and cite *TeX: The Program* (§ numbers)
   or the LuaTeX manual where relevant.

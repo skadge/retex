@@ -1,2 +1,8 @@
 [alias]
 xtask = "run --quiet --package xtask --"
+
+# Tests (and `cargo run`) never download TeX Live packages: each test has
+# a cache of its own, and would fetch TeX Live's package database again.
+# The tests of downloads use a local repository and set it to 0.
+[env]
+RETEX_OFFLINE = { value = "1", force = false }

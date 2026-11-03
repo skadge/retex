@@ -1,0 +1,616 @@
+//! The TeX Live year of a run (`--tl`, `RETEX_TL`, `release-texlive.txt`,
+//! the LaTeX kernel's date, the default) and where retex reports it:
+//! `--version`, `--verbose`, the log's header, the JSON `finished`
+//! record. Each test makes a small TeX tree of its own, found through
+//! `TEXMFCNF`, so that the installed TeX Live does not matter.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+/// A TeX tree in a new directory: `texmf.cnf`, and the plain-TeX format
+/// `mini.fmt` built with it. `release` is the content of
+/// `release-texlive.txt` (none if `None`); `kernel` the date of a
+/// `latex.ltx`.
+fn tree(name: &str, release: Option<&str>, kernel: Option<&str>) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("retex-texlive-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let root = d.join("tl");
+    std::fs::create_dir_all(root.join("texmf-dist/web2c")).unwrap();
+    std::fs::create_dir_all(d.join("work")).unwrap();
+    let r = root.display();
+    let sep = if cfg!(windows) { ';' } else { ':' };
+    std::fs::write(
+        root.join("texmf-dist/web2c/texmf.cnf"),
+        format!(
+            "TEXMFROOT = {r}\nTEXMFDIST = {r}/texmf-dist\nTEXMF = {r}/texmf-dist\n\
+             TEXINPUTS = .{sep}{r}/texmf-dist/tex/{{latex,generic}}//\nTEXFORMATS = .\nTEXMFDBS =\n"
+        ),
+    )
+    .unwrap();
+    if let Some(text) = release {
+        std::fs::write(root.join("release-texlive.txt"), text).unwrap();
+    }
+    if let Some(date) = kernel {
+        let base = root.join("texmf-dist/tex/latex/base");
+        std::fs::create_dir_all(&base).unwrap();
+        std::fs::write(
+            base.join("latex.ltx"),
+            format!("\\edef\\fmtversion\n   {{{date}}}\n"),
+        )
+        .unwrap();
+    }
+    std::fs::write(
+        d.join("work/mini.ini"),
+        "\\catcode`\\{=1 \\catcode`\\}=2 \\catcode`\\#=6\n\\dump\n",
+    )
+    .unwrap();
+    std::fs::write(d.join("work/doc.tex"), "Hello.\\end\n").unwrap();
+    let out = retex(&d, &["-ini", "-interaction=nonstopmode", "mini.ini"], &[]);
+    assert!(d.join("work/mini.fmt").exists(), "{out:?}");
+    d
+}
+
+fn retex(d: &Path, args: &[&str], env: &[(&str, &str)]) -> Output {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_retex"));
+    cmd.args(args)
+        .env("TEXMFCNF", d.join("tl/texmf-dist/web2c"))
+        .env("RETEX_CACHE", d.join("cache"))
+        .env("RETEX_NO_SNAPSHOT", "1")
+        .env("RETEX_CONFIG", d.join("retex.toml"))
+        .env("RETEX_OFFLINE", "1")
+        .env_remove("RETEX_REPOSITORY")
+        .env_remove("RETEX_TL")
+        .env_remove("TEXINPUTS")
+        .current_dir(d.join("work"))
+        .stdin(std::process::Stdio::null());
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    cmd.output().unwrap()
+}
+
+fn version(d: &Path, args: &[&str], env: &[(&str, &str)]) -> String {
+    let mut a = vec!["--version"];
+    a.extend_from_slice(args);
+    let out = retex(d, &a, env);
+    assert!(out.status.success());
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .nth(1)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+const RELEASE: &str = "TeX Live (https://tug.org/texlive) version 2025\n";
+
+#[test]
+fn the_year_and_its_reason_in_version() {
+    let d = tree("version", Some(RELEASE), None);
+    let root = d.join("tl");
+    let r = root.display();
+    let file = root.join("release-texlive.txt");
+    assert_eq!(
+        version(&d, &[], &[]),
+        format!("TeX Live 2025: {r} (from {})", file.display())
+    );
+    assert_eq!(
+        version(&d, &["--tl=2025"], &[]),
+        format!("TeX Live 2025: {r} (from --tl)")
+    );
+    assert_eq!(
+        version(&d, &[], &[("RETEX_TL", "2025")]),
+        format!("TeX Live 2025: {r} (from RETEX_TL)")
+    );
+    // The option wins over the variable.
+    assert_eq!(
+        version(&d, &["--tl=2025"], &[("RETEX_TL", "bad")]),
+        format!("TeX Live 2025: {r} (from --tl)")
+    );
+    // The configuration file's texlive.year comes after both.
+    let toml = d.join("retex.toml");
+    std::fs::write(&toml, "[texlive]\nyear = \"2025\"\n").unwrap();
+    assert_eq!(
+        version(&d, &[], &[]),
+        format!(
+            "TeX Live 2025: {r} (from texlive.year in {})",
+            toml.display()
+        )
+    );
+    assert_eq!(
+        version(&d, &[], &[("RETEX_TL", "2025")]),
+        format!("TeX Live 2025: {r} (from RETEX_TL)")
+    );
+    std::fs::write(&toml, "[texlive]\nyear = \"2026\"\n").unwrap();
+    let out = retex(&d, &["-fmt=mini", "doc.tex"], &[]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("texlive.year = 2026"),
+        "{out:?}"
+    );
+    // retex config checks the year.
+    let out = retex(&d, &["config", "texlive.year", "soon"], &[]);
+    assert_eq!(out.status.code(), Some(2));
+    let out = retex(&d, &["config", "texlive.year", "2025"], &[]);
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        std::fs::read_to_string(&toml)
+            .unwrap()
+            .contains("year = \"2025\"")
+    );
+    std::fs::remove_file(&toml).unwrap();
+    let first = String::from_utf8_lossy(&retex(&d, &["--version"], &[]).stdout)
+        .lines()
+        .next()
+        .unwrap()
+        .to_owned();
+    assert!(first.contains("(TeX Live 2025; LuaTeX"), "{first}");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn another_year_is_an_error_for_now() {
+    let d = tree("other", Some(RELEASE), None);
+    let out = retex(&d, &["--tl=2026", "-fmt=mini", "doc.tex"], &[]);
+    assert_eq!(out.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("--tl=2026: the installed TeX Live is 2025")
+            && err.contains("cannot make a tree of another year yet"),
+        "{err}"
+    );
+    // Also in the compatibility mode, which otherwise does not look.
+    let out = retex(
+        &d,
+        &["--compat=lualatex", "-fmt=mini", "doc.tex"],
+        &[("RETEX_TL", "2024")],
+    );
+    assert_eq!(out.status.code(), Some(2));
+    let out = retex(&d, &["--tl=next", "-fmt=mini", "doc.tex"], &[]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .contains("--tl takes a TeX Live year such as 2026, not \"next\"")
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn verbose_log_and_json_name_the_tex_live() {
+    let d = tree("report", Some(RELEASE), None);
+    let r = d.join("tl").display().to_string();
+    let file = d.join("tl/release-texlive.txt").display().to_string();
+    let line = format!("TeX Live 2025: {r} (from {file})");
+    let out = retex(
+        &d,
+        &["--verbose", "--no-aux-dir", "-fmt=mini", "doc.tex"],
+        &[],
+    );
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.starts_with(&format!("retex: {line}\n")), "{err}");
+    let log = std::fs::read_to_string(d.join("work/doc.log")).unwrap();
+    // After the banner and the shell escape line, before the command line.
+    let lines: Vec<&str> = log.lines().collect();
+    let cmd = lines.iter().position(|l| l.starts_with("**")).unwrap();
+    assert_eq!(lines[cmd - 1], line, "{log}");
+    // Without --verbose, nothing about it on the terminal.
+    let out = retex(&d, &["--no-aux-dir", "-fmt=mini", "doc.tex"], &[]);
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("TeX Live"));
+    let out = retex(
+        &d,
+        &[
+            "--message-format=json",
+            "--no-aux-dir",
+            "-fmt=mini",
+            "doc.tex",
+        ],
+        &[],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let finished = stdout.lines().last().unwrap();
+    let (json, json_file) = (r.replace('\\', "\\\\"), file.replace('\\', "\\\\"));
+    assert!(
+        finished.contains(&format!(
+            "\"texlive\":{{\"year\":2025,\"tree\":\"{json}\",\"reason\":\"from {json_file}\"}}"
+        )),
+        "{finished}"
+    );
+    // The compatibility mode's log stays LuaTeX's.
+    let out = retex(&d, &["--compat=lualatex", "-fmt=mini", "doc.tex"], &[]);
+    assert!(out.status.success());
+    let log = std::fs::read_to_string(d.join("work/doc.log")).unwrap();
+    assert!(!log.contains("TeX Live"), "{log}");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn unusual_years_are_warned_about_once() {
+    // An old TeX Live.
+    let d = tree(
+        "old",
+        Some("TeX Live (https://tug.org/texlive) version 2022\n"),
+        None,
+    );
+    let out = retex(&d, &["--no-aux-dir", "-fmt=mini", "doc.tex"], &[]);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(err.matches("TeX Live 2022").count(), 1, "{err}");
+    assert!(err.contains("is older than the TeX Live years retex is tested with"));
+    // Not in the compatibility mode.
+    let out = retex(&d, &["--compat=lualatex", "-fmt=mini", "doc.tex"], &[]);
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("older"));
+    let _ = std::fs::remove_dir_all(&d);
+
+    // A tree without release-texlive.txt: the year of its LaTeX kernel.
+    let d = tree("kernel", None, Some("2025-11-01"));
+    let r = d.join("tl").display().to_string();
+    assert_eq!(
+        version(&d, &[], &[]),
+        format!("TeX Live 2025: {r} (from the LaTeX kernel of {r} (no release-texlive.txt))")
+    );
+    let out = retex(&d, &["--no-aux-dir", "-fmt=mini", "doc.tex"], &[]);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains(&format!(
+            "{r} has no release-texlive.txt: TeX Live 2025 is assumed from the date of its \
+             LaTeX kernel (2025-11-01)"
+        )),
+        "{err}"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn without_tex_live_the_default_year() {
+    let d = std::env::temp_dir().join(format!("retex-texlive-{}-none", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("work")).unwrap();
+    std::fs::create_dir_all(d.join("tl/texmf-dist/web2c")).unwrap();
+    // No texmf.cnf: no TeX Live.
+    assert_eq!(
+        version(&d, &[], &[]),
+        "TeX Live 2026 (no TeX Live installed: retex's default)"
+    );
+    let out = retex(&d, &["--version", "--tl=2026"], &[]);
+    assert!(
+        String::from_utf8_lossy(&out.stdout)
+            .contains("--tl=2026: no TeX Live is installed, and retex cannot make a tree")
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A package database in the form of the network repository's.
+const TLPDB: &str = "\
+name 00texlive.config
+category TLCore
+depend release/2025
+
+name collection-pictures
+category Collection
+depend pgf
+
+name pgf
+category Package
+revision 79866
+runfiles size=2
+ RELOC/tex/latex/pgf/frontendlayer/tikz.sty
+ RELOC/tex/context/third/pgf/t-tikz.tex
+";
+
+fn missing(d: &Path, file: &str) -> String {
+    std::fs::write(d.join("work/miss.tex"), format!("\\input {file}\\end\n")).unwrap();
+    let out = retex(
+        d,
+        &["--no-aux-dir", "--color=never", "-fmt=mini", "miss.tex"],
+        &[],
+    );
+    // The messages as one line: they are wrapped to the terminal's width.
+    String::from_utf8_lossy(&out.stderr)
+        .replace('│', " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[test]
+fn a_missing_file_is_found_in_the_package_database() {
+    let d = tree("tlpdb", Some(RELEASE), None);
+    // Without a database: tlmgr's search.
+    let err = missing(&d, "tikz.sty");
+    assert!(
+        err.contains("tlmgr search --global --file tikz.sty"),
+        "{err}"
+    );
+    // The repository's database, where retex keeps it.
+    let db = d.join("cache/texlive/2025/tlpdb");
+    std::fs::create_dir_all(&db).unwrap();
+    std::fs::write(db.join("texlive.tlpdb"), TLPDB).unwrap();
+    let err = missing(&d, "tikz.sty");
+    assert!(
+        err.contains("tikz.sty is in the TeX Live package `pgf`"),
+        "{err}"
+    );
+    assert!(!err.contains("tlmgr search"), "{err}");
+    // ConTeXt's files are not in LaTeX's search path.
+    let err = missing(&d, "t-tikz.tex");
+    assert!(
+        err.contains("no package of TeX Live 2025 has a file t-tikz.tex"),
+        "{err}"
+    );
+    let err = missing(&d, "nosuch.sty");
+    assert!(
+        err.contains("no package of TeX Live 2025 has a file nosuch.sty"),
+        "{err}"
+    );
+    // A database of another year is not used.
+    std::fs::write(
+        db.join("texlive.tlpdb"),
+        TLPDB.replace("release/2025", "release/2026"),
+    )
+    .unwrap();
+    let err = missing(&d, "tikz.sty");
+    assert!(
+        err.contains("tlmgr search --global --file tikz.sty"),
+        "{err}"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_file_missing_from_an_installed_package() {
+    let d = tree("installed", Some(RELEASE), None);
+    let tlpkg = d.join("tl/tlpkg");
+    std::fs::create_dir_all(&tlpkg).unwrap();
+    std::fs::write(
+        tlpkg.join("texlive.tlpdb"),
+        TLPDB.replace("RELOC/", "texmf-dist/"),
+    )
+    .unwrap();
+    let err = missing(&d, "tikz.sty");
+    assert!(
+        err.contains("belongs to the TeX Live package `pgf`, which")
+            && err.contains("tlmgr install --reinstall pgf"),
+        "{err}"
+    );
+    // Not in the installed packages: the database cannot tell.
+    let err = missing(&d, "nosuch.sty");
+    assert!(
+        err.contains("tlmgr search --global --file nosuch.sty"),
+        "{err}"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// The test repository of retex-texlive (`testdata/make-repo.sh`): TeX
+/// Live 2025's layout with the package `demo` (`demo.sty`, `demo.cfg`)
+/// and `broken` (whose checksum does not match), signed with a test key.
+fn online(d: &Path) -> Vec<(&'static str, String)> {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../retex-texlive/testdata");
+    vec![
+        ("RETEX_OFFLINE", "0".to_owned()),
+        ("RETEX_REPOSITORY", data.join("repo").display().to_string()),
+        (
+            "RETEX_TEXLIVE_KEYRING",
+            data.join("test-key.gpg").display().to_string(),
+        ),
+        ("RETEX_CONFIG", d.join("retex.toml").display().to_string()),
+    ]
+}
+
+fn env_refs<'a>(v: &'a [(&'static str, String)]) -> Vec<(&'static str, &'a str)> {
+    v.iter().map(|(k, v)| (*k, v.as_str())).collect()
+}
+
+fn build(d: &Path, file: &str, extra: &[&str], env: &[(&str, &str)]) -> (bool, String) {
+    std::fs::write(
+        d.join("work/use.tex"),
+        format!("\\def\\ProvidesPackage#1[#2]{{}}\\input {file}\\message{{[ok]}}\\end\n"),
+    )
+    .unwrap();
+    let mut args = vec!["--no-aux-dir", "--color=never", "-fmt=mini"];
+    args.extend_from_slice(extra);
+    args.push("use.tex");
+    let out = retex(d, &args, env);
+    let err = String::from_utf8_lossy(&out.stderr)
+        .replace('│', " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    (out.status.success(), err)
+}
+
+#[cfg(feature = "download")]
+#[test]
+fn a_missing_package_is_downloaded() {
+    let d = tree("download", Some(RELEASE), None);
+    let env = online(&d);
+    let env = env_refs(&env);
+    let (ok, err) = build(&d, "demo.sty", &[], &env);
+    assert!(ok, "{err}");
+    assert!(
+        err.contains("retex: downloading the package database of TeX Live 2025 from"),
+        "{err}"
+    );
+    assert!(
+        err.contains("retex: downloading TeX Live package `demo` (1 KB) for demo.sty from"),
+        "{err}"
+    );
+    assert!(err.contains("--offline never downloads packages"), "{err}");
+    let sty = d.join("cache/texlive/2025/texmf-dist/tex/latex/demo/demo.sty");
+    assert!(sty.is_file());
+    // Found without a download now, also offline, and another file of the
+    // package without another download.
+    let (ok, err) = build(&d, "demo.cfg", &[], &env);
+    assert!(ok && !err.contains("downloading"), "{err}");
+    let (ok, err) = build(&d, "demo.sty", &["--offline"], &env);
+    assert!(ok && !err.contains("downloading"), "{err}");
+    // The compatibility mode uses the downloaded packages too.
+    let (ok, err) = build(&d, "demo.sty", &["--compat=lualatex"], &env);
+    assert!(ok, "{err}");
+
+    let out = retex(&d, &["--version"], &env);
+    let version = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        version.contains("\npackage downloads: on (default)\n"),
+        "{version}"
+    );
+    assert!(
+        version.contains("packages downloaded for TeX Live 2025: ")
+            && version.contains("(1 package, 1 KB)"),
+        "{version}"
+    );
+
+    // A package whose archive does not match the database.
+    std::fs::write(d.join("work/broken.tex"), "\\input broken.sty \\end\n").unwrap();
+    let (ok, err) = build(&d, "broken.sty", &[], &env);
+    assert!(!ok);
+    assert!(
+        err.contains("cannot install TeX Live package `broken`")
+            && err.contains("not the archive the package database describes"),
+        "{err}"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[cfg(feature = "download")]
+#[test]
+fn downloads_turned_off() {
+    let d = tree("offline", Some(RELEASE), None);
+    let env = online(&d);
+    let env = env_refs(&env);
+    let (ok, err) = build(&d, "demo.sty", &["--offline"], &env);
+    assert!(!ok && !err.contains("downloading"), "{err}");
+    // RETEX_OFFLINE.
+    let mut off = env.clone();
+    off[0] = ("RETEX_OFFLINE", "1");
+    let (ok, err) = build(&d, "demo.sty", &[], &off);
+    assert!(!ok && !err.contains("downloading"), "{err}");
+    // The configuration file.
+    std::fs::write(d.join("retex.toml"), "[packages]\ndownload = \"never\"\n").unwrap();
+    let (ok, err) = build(&d, "demo.sty", &[], &env);
+    assert!(!ok && !err.contains("downloading"), "{err}");
+    let out = retex(&d, &["--version"], &env);
+    let version = String::from_utf8_lossy(&out.stdout);
+    let file = d.join("retex.toml").display().to_string();
+    assert!(
+        version.contains(&format!("package downloads: off (from {file})")),
+        "{version}"
+    );
+    // --offline wins over the file.
+    let out = retex(
+        &d,
+        &["--verbose", "--offline", "-fmt=mini", "use.tex"],
+        &env,
+    );
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .contains("retex: package downloads: off (from --offline)")
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[cfg(feature = "download")]
+#[test]
+fn the_packages_command() {
+    let d = tree("packages", Some(RELEASE), None);
+    let env = online(&d);
+    let env = env_refs(&env);
+    let run = |args: &[&str]| {
+        let mut a = vec!["packages"];
+        a.extend_from_slice(args);
+        let out = retex(&d, &a, &env);
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    };
+    let (_, out) = run(&["list"]);
+    assert!(
+        out.starts_with("no packages downloaded for TeX Live 2025"),
+        "{out}"
+    );
+    let (code, out) = run(&["which", "demo.sty", "nosuch.sty"]);
+    assert_eq!(code, Some(1));
+    assert!(
+        out.contains("demo.sty: TeX Live package demo (collection-latexextra), not installed"),
+        "{out}"
+    );
+    assert!(
+        out.contains("nosuch.sty: in no package of TeX Live 2025"),
+        "{out}"
+    );
+    let (code, out) = run(&["install", "demo.cfg"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert_eq!(out, "demo: installed (1 KB)\n");
+    let (_, out) = run(&["install", "demo"]);
+    assert_eq!(out, "demo: installed already\n");
+    let (_, out) = run(&["list"]);
+    assert!(out.starts_with("demo "), "{out}");
+    let (_, out) = run(&["which", "demo.sty"]);
+    assert!(out.contains(", downloaded: "), "{out}");
+    // Not in the system's TeX Live: kept, unless --all.
+    let (_, out) = run(&["prune"]);
+    assert_eq!(out, "");
+    let (_, out) = run(&["prune", "--all"]);
+    assert_eq!(out, "demo: removed\n");
+    assert!(
+        !d.join("cache/texlive/2025/texmf-dist/tex/latex/demo/demo.sty")
+            .exists()
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn the_config_command() {
+    let d = std::env::temp_dir().join(format!("retex-texlive-{}-config", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let file = d.join("sub/retex.toml");
+    let run = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .arg("config")
+            .args(args)
+            .env("RETEX_CONFIG", &file)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    assert_eq!(run(&["--global", "packages.download"]).0, Some(1));
+    assert_eq!(run(&["--global", "packages.download", "never"]).0, Some(0));
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "[packages]\ndownload = \"never\"\n"
+    );
+    assert_eq!(run(&["packages.download"]).1, "never\n");
+    assert_eq!(run(&["--list"]).1, "packages.download = never\n");
+    let (code, _, err) = run(&["packages.download", "sometimes"]);
+    assert_eq!(code, Some(2));
+    assert!(
+        err.contains("packages.download takes auto or never"),
+        "{err}"
+    );
+    let (code, _, err) = run(&["no.such", "x"]);
+    assert_eq!(code, Some(2));
+    assert!(err.contains("unknown setting no.such"), "{err}");
+    assert_eq!(run(&["--unset", "packages.download"]).0, Some(0));
+    assert_eq!(run(&["--list"]).1, "");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[cfg(not(feature = "download"))]
+#[test]
+fn without_the_download_feature() {
+    let d = tree("nodownload", Some(RELEASE), None);
+    let env = online(&d);
+    let env = env_refs(&env);
+    let (ok, err) = build(&d, "demo.sty", &[], &env);
+    assert!(!ok && !err.contains("downloading"), "{err}");
+    let out = retex(&d, &["--version"], &env);
+    assert!(String::from_utf8_lossy(&out.stdout).contains("package downloads: not compiled in"));
+    let out = retex(&d, &["packages", "install", "demo"], &env);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("not compiled into this retex"));
+    let _ = std::fs::remove_dir_all(&d);
+}
