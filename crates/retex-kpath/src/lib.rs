@@ -97,6 +97,30 @@ $SELFAUTOPARENT/share/texmf-local/web2c,$SELFAUTOPARENT/share/texmf-dist/web2c,\
 $SELFAUTOPARENT/share/texmf/web2c,$SELFAUTOPARENT/texmf-local/web2c,\
 $SELFAUTOPARENT/texmf-dist/web2c,$SELFAUTOPARENT/texmf/web2c}";
 
+/// The TeX Live tree of the process, when it is not an installed one
+/// (retex's own tree of a year): see [`set_tree`].
+static TREE: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
+
+/// Makes the TeX Live tree at `root` the one of every [`Kpathsea`]
+/// created afterwards in this process: `texmf.cnf` is read from
+/// `root/texmf-dist/web2c` only (`TEXMFCNF` and the installed TeX Live
+/// are ignored), and the `$SELFAUTO…` variables point into `root` as
+/// for a TeX Live installed there (`$SELFAUTOPARENT` is `root`, so
+/// `TEXMFROOT`, `TEXMFDIST` and `TEXMFSYSVAR` are in it). `None` goes
+/// back to the installed TeX Live.
+pub fn set_tree(root: Option<PathBuf>) {
+    *TREE
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = root;
+}
+
+/// The tree set by [`set_tree`].
+pub fn tree() -> Option<PathBuf> {
+    TREE.read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
 /// Source of environment variables, injectable for tests.
 pub trait Env {
     /// Returns the value of the environment variable `name`, if set.
@@ -206,9 +230,11 @@ impl Kpathsea {
     /// Initializes kpathsea with a custom environment.
     pub fn with_env(options: Options, env: Box<dyn Env>) -> Result<Self, Error> {
         let cache_dir = options.cache_dir.clone();
+        let own = tree();
         let selfautoloc = options
             .selfautoloc
             .clone()
+            .or_else(|| own.as_ref().map(|r| r.join("bin").join("retex")))
             .or_else(locate_kpsewhich_dir)
             .unwrap_or_else(|| PathBuf::from("/usr/bin"));
         let mut builtins = HashMap::new();
@@ -265,10 +291,13 @@ impl Kpathsea {
     }
 
     fn load_cnf(&mut self) -> Result<(), Error> {
-        let raw = self
-            .getenv("TEXMFCNF")
-            .map(|v| expand::expand_default(&v, &default_texmfcnf()))
-            .unwrap_or_else(default_texmfcnf);
+        let raw = if tree().is_some() {
+            "$SELFAUTOPARENT/texmf-dist/web2c".to_owned()
+        } else {
+            self.getenv("TEXMFCNF")
+                .map(|v| expand::expand_default(&v, &default_texmfcnf()))
+                .unwrap_or_else(default_texmfcnf)
+        };
         let expanded = self.expand_vars(&raw);
         let mut found_any = false;
         for dir in expand::brace_expand_path(&expanded) {

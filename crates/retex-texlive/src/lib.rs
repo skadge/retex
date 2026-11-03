@@ -12,6 +12,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod generated;
 #[cfg(feature = "download")]
 pub mod openpgp;
 #[cfg(feature = "download")]

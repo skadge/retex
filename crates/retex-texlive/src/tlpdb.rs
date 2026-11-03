@@ -67,6 +67,10 @@ pub struct Index {
     entries: Vec<Entry>,
     /// Indices into `entries`, grouped by package.
     package_files: Vec<u32>,
+    /// The `execute` lines that make generated files (`AddHyphen`,
+    /// `addMap`, `addMixedMap`), in the database's order: the package
+    /// and the line without `execute `.
+    executes: Vec<(u32, Str)>,
 }
 
 /// Where a file is in TeX Live.
@@ -141,6 +145,7 @@ impl Index {
         let mut dirs: Vec<Str> = Vec::new();
         let mut dir_ids: HashMap<&str, u32> = HashMap::new();
         let mut entries: Vec<Entry> = Vec::new();
+        let mut executes: Vec<(u32, Str)> = Vec::new();
         // Each collection's `depend` lines.
         let mut depends: Vec<(u32, Vec<&str>)> = Vec::new();
         let mut current: Option<u32> = None;
@@ -211,6 +216,12 @@ impl Index {
                     }
                 }
                 ("runfiles", Some(_)) => in_runfiles = true,
+                ("execute", Some(_))
+                    if ["AddHyphen", "addMap", "addMixedMap"]
+                        .contains(&value.split_whitespace().next().unwrap_or_default()) =>
+                {
+                    executes.push((current.unwrap_or_default(), strings.add_unique(value)));
+                }
                 _ => {}
             }
         }
@@ -255,6 +266,7 @@ impl Index {
             dirs,
             entries,
             package_files,
+            executes,
         }
     }
 
@@ -401,6 +413,12 @@ impl Index {
         for &f in &self.package_files {
             put(&mut out, f);
         }
+        put(&mut out, self.executes.len() as u32);
+        for &(p, line) in &self.executes {
+            put(&mut out, p);
+            put(&mut out, line.0);
+            put(&mut out, line.1);
+        }
         out
     }
 
@@ -444,6 +462,10 @@ impl Index {
             .collect::<Option<Vec<_>>>()?;
         let n = r.u32()? as usize;
         let package_files = (0..n).map(|_| r.u32()).collect::<Option<Vec<_>>>()?;
+        let n = r.u32()? as usize;
+        let executes = (0..n)
+            .map(|_| Some((r.u32()?, Str(r.u32()?, r.u32()?))))
+            .collect::<Option<Vec<_>>>()?;
         // Every reference must be in range, so that lookups cannot panic.
         let ok_str = |s: Str| {
             (s.0 as usize + s.1 as usize) <= strings.len()
@@ -461,7 +483,10 @@ impl Index {
                     && (e.dir as usize) < dirs.len()
                     && (e.package as usize) < packages.len()
             })
-            && package_files.iter().all(|&f| (f as usize) < entries.len());
+            && package_files.iter().all(|&f| (f as usize) < entries.len())
+            && executes
+                .iter()
+                .all(|&(p, l)| (p as usize) < packages.len() && ok_str(l));
         sound.then_some(Index {
             release: u16::try_from(release).ok().filter(|&y| y != 0),
             strings,
@@ -469,7 +494,17 @@ impl Index {
             dirs,
             entries,
             package_files,
+            executes,
         })
+    }
+
+    /// The `execute` lines that make generated files (`AddHyphen`,
+    /// `addMap` and `addMixedMap`), in the database's order: the package
+    /// and the line without `execute ` (`addMap cm.map`).
+    pub fn executes(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.executes
+            .iter()
+            .map(|&(p, l)| (self.str(self.packages[p as usize].name), self.str(l)))
     }
 
     /// The names of the packages, in the database's order.
@@ -479,7 +514,7 @@ impl Index {
 }
 
 /// The start of the binary form.
-const MAGIC: &[u8] = b"retex-tlpdb-index 1\n";
+const MAGIC: &[u8] = b"retex-tlpdb-index 2\n";
 
 struct Reader<'a>(&'a [u8]);
 
@@ -560,6 +595,9 @@ name pgf
 category Package
 revision 79866
 depend atveryend
+execute addMap pgf.map
+execute AddFormat name=x
+execute AddHyphen name=pgfish file=loadhyph-pgf.tex
 containersize 1234
 containerchecksum abc
 runfiles size=4
@@ -672,6 +710,23 @@ runfiles size=1
         let names = vec!["tikz.sty".to_owned()];
         assert_eq!(j.find(&latex_path(), &names), i.find(&latex_path(), &names));
         assert_eq!(j.package("pgf"), i.package("pgf"));
+        assert_eq!(
+            j.executes().collect::<Vec<_>>(),
+            i.executes().collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn execute_lines() {
+        let i = Index::parse(TLPDB);
+        // Only those that make generated files.
+        assert_eq!(
+            i.executes().collect::<Vec<_>>(),
+            [
+                ("pgf", "addMap pgf.map"),
+                ("pgf", "AddHyphen name=pgfish file=loadhyph-pgf.tex")
+            ]
+        );
     }
 
     #[test]
