@@ -16,6 +16,7 @@ mod flatten;
 mod meta;
 mod overprint;
 mod press;
+mod render;
 mod rgb;
 pub mod table;
 mod validate;

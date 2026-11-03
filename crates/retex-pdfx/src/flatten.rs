@@ -439,28 +439,13 @@ pub fn flatten_page(
     );
 
     // The page drawn, and the regions cut out of it.
-    let (svg_page, _) = retex_svg::convert_page(file, number)
-        .ok_or_else(|| format!("page {number} could not be drawn"))?;
-    let tree = resvg::usvg::Tree::from_str(&svg_page.svg, &resvg::usvg::Options::default())
-        .map_err(|e| format!("page {number}: {e}"))?;
+    let drawn = crate::render::Drawn::page(file, number)?;
     let scale = dpi / 72.0;
-    let (pw, ph) = (
-        (svg_page.width * scale).ceil().max(1.0) as u32,
-        (svg_page.height * scale).ceil().max(1.0) as u32,
-    );
-    let mut pixmap = resvg::tiny_skia::Pixmap::new(pw, ph)
+    let pixmap = drawn
+        .render([0.0, 0.0, drawn.width, drawn.height], scale)
         .ok_or_else(|| format!("page {number} is too large to draw"))?;
-    pixmap.fill(resvg::tiny_skia::Color::WHITE);
-    let size = tree.size();
-    resvg::render(
-        &tree,
-        resvg::tiny_skia::Transform::from_scale(
-            (svg_page.width * scale) as f32 / size.width(),
-            (svg_page.height * scale) as f32 / size.height(),
-        ),
-        &mut pixmap.as_mut(),
-    );
-    let flip = svg_page.flip;
+    let (pw, ph) = (pixmap.width(), pixmap.height());
+    let flip = drawn.flip;
     let mut patches = Vec::new();
     for (k, r) in regions.iter().enumerate() {
         // The region's pixels (page space → SVG space → pixels).
