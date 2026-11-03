@@ -39,6 +39,15 @@
   warning with its page and source line (through SyncTeX records kept
   in memory, and the line of the `\includegraphics` for images), one per
   kind and line.
+* Print checks: the bleed is checked on the rendered page, in strips
+  along the edges of the TrimBox at 100 ppi, where ink just inside the
+  trim with paper near the end of the bleed is art that stops short; the
+  warning gives the length and the places along each edge ("40 mm of
+  the right edge (120 to 160 mm from the top)"). An included graphic (a
+  form XObject) is one object for the safety margin. A drawing of many
+  small pieces that runs off the page (the magazine's lion, some 12,000
+  glyph outlines) gave hundreds of findings of both kinds and now gives
+  none.
 * `retex check --pdfx=x-4 FILE.pdf` (or `x-1a`) runs the PDF/X
   conformance checks and the print checks on any PDF; a file that is
   not a PDF/X of the variant gives exit status 1.

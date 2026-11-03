@@ -13,6 +13,8 @@
 //! width and the text state. Findings are grouped by kind and page, with
 //! a count, the worst value and the place of the worst object, so that a
 //! page of full-bleed art gives one finding, not one per object.
+//! The bleed is checked on the rendered page instead (module `edges`),
+//! and a form XObject is one object for the safety margin.
 
 use std::collections::BTreeMap;
 
@@ -102,9 +104,11 @@ pub enum Kind {
     Hairline,
     /// Registration colour (the `All` separation) inside the bleed.
     Registration,
-    /// An object less than [`SAFETY`] inside the trim.
+    /// An object less than [`SAFETY`] inside the trim; a form XObject
+    /// (an included graphic) is one object.
     NearTrim,
-    /// Art that reaches the trim and stops at it, without bleed.
+    /// Art that reaches the trim and stops before the end of the bleed
+    /// (or of [`BLEED`]), on the rendered page.
     NoBleed,
     /// A Type 3 font drawn from bitmaps (METAFONT's PK fonts).
     BitmapFont,
@@ -117,10 +121,12 @@ pub struct Finding {
     pub kind: Kind,
     /// The page, from 1.
     pub page: u32,
-    /// How many objects.
+    /// How many objects (for [`Kind::NoBleed`], places along the edges).
     pub count: usize,
     /// The worst value: pixels per inch, total ink (1.0 = 100%), text
-    /// size or line width (points), distance to the trim (points).
+    /// size or line width (points), distance to the trim (points); for
+    /// [`Kind::NoBleed`], the length of the edges where art stops short
+    /// (points).
     pub value: f64,
     /// A point of the worst object, in the page's coordinates.
     pub at: (f64, f64),
@@ -129,7 +135,10 @@ pub struct Finding {
     /// The image XObject of the worst object, for images.
     pub image: Option<u32>,
     /// More about the worst object: a font's name; for text, the size its
-    /// glyphs are drawn at when it is larger than the size it is set at.
+    /// glyphs are drawn at when it is larger than the size it is set at;
+    /// for [`Kind::NoBleed`], the edges and places (as "40 mm of the right
+    /// edge (120 to 160 mm from the top)", in millimetres from the trim's
+    /// top left corner as the page is seen).
     pub detail: Option<String>,
 }
 
@@ -787,6 +796,26 @@ struct Hit {
     detail: Option<String>,
 }
 
+/// A form XObject drawn from the page's content, judged as one object
+/// for the safety margin: the box of what it paints with ink, and
+/// whether any of it is in a known colour.
+#[derive(Default)]
+struct Unit {
+    extent: Option<Rect>,
+    known: bool,
+}
+
+impl Unit {
+    fn add(&mut self, area: Rect, unknown: bool) {
+        let e = self.extent.get_or_insert(area);
+        e[0] = e[0].min(area[0]);
+        e[1] = e[1].min(area[1]);
+        e[2] = e[2].max(area[2]);
+        e[3] = e[3].max(area[3]);
+        self.known |= !unknown;
+    }
+}
+
 /// Where the checks of a page stand.
 struct Page<'a> {
     t: &'a Table,
@@ -799,39 +828,64 @@ struct Page<'a> {
     fonts: BTreeMap<u32, Font>,
     images: &'a mut BTreeMap<u32, Option<ImageInfo>>,
     bitmap_fonts: &'a mut BTreeMap<u32, String>,
+    /// The form XObject being drawn from the page's content, if any.
+    unit: Option<Unit>,
 }
 
 /// Checks the PDF `pdf`. Returns the findings, by page and kind.
 pub fn check(pdf: &[u8]) -> Result<Vec<Finding>, Error> {
     let file = PdfFile::parse(pdf).map_err(|e| Error::Read(e.to_string()))?;
     let t = Table::read(&file)?;
-    Ok(check_table(&t))
+    let pages: Vec<(u32, (Rect, Rect, Rect))> = t
+        .pages()
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, (_, page))| Some((i as u32 + 1, boxes(&t, &page)?)))
+        .collect();
+    // The bleed on the rendered pages, beside the checks of the objects.
+    let mut out = std::thread::scope(|s| {
+        let edges = s.spawn(|| crate::edges::pages(pdf, &pages));
+        let mut out = check_table(&t);
+        out.extend(edges.join().unwrap_or_default());
+        out
+    });
+    out.sort_by_key(|f| (f.page, f.kind));
+    Ok(out)
 }
 
-/// Checks the pages of `t`.
+/// The CropBox, TrimBox and BleedBox of `page`, within its MediaBox (the
+/// TrimBox the CropBox and the BleedBox the TrimBox when they are not
+/// given).
+fn boxes(t: &Table, page: &Dict) -> Option<(Rect, Rect, Rect)> {
+    let get = |k: &[u8]| {
+        page.get(k)
+            .and_then(|b| t.resolve(b))
+            .and_then(crate::press::rect)
+    };
+    let media = get(b"MediaBox")?;
+    let crop = get(b"CropBox")
+        .and_then(|c| intersect(&c, &media))
+        .unwrap_or(media);
+    let trim = get(b"TrimBox")
+        .or_else(|| get(b"ArtBox"))
+        .and_then(|r| intersect(&r, &crop))
+        .unwrap_or(crop);
+    let bleed = get(b"BleedBox")
+        .and_then(|r| intersect(&r, &crop))
+        .unwrap_or(trim);
+    Some((crop, trim, bleed))
+}
+
+/// Checks the pages of `t`, by their objects: all but the bleed, which
+/// [`check`] looks at on the rendered pages.
 pub fn check_table(t: &Table) -> Vec<Finding> {
     let mut out = Vec::new();
     let mut images = BTreeMap::new();
     let mut bitmap_fonts = BTreeMap::new();
     for (i, (_, page)) in t.pages().into_iter().enumerate() {
-        let get = |k: &[u8]| {
-            page.get(k)
-                .and_then(|b| t.resolve(b))
-                .and_then(crate::press::rect)
-        };
-        let Some(media) = get(b"MediaBox") else {
+        let Some((crop, trim, bleed)) = boxes(t, &page) else {
             continue;
         };
-        let crop = get(b"CropBox")
-            .and_then(|c| intersect(&c, &media))
-            .unwrap_or(media);
-        let trim = get(b"TrimBox")
-            .or_else(|| get(b"ArtBox"))
-            .and_then(|r| intersect(&r, &crop))
-            .unwrap_or(crop);
-        let bleed = get(b"BleedBox")
-            .and_then(|r| intersect(&r, &crop))
-            .unwrap_or(trim);
         let mut p = Page {
             t,
             trim,
@@ -841,6 +895,7 @@ pub fn check_table(t: &Table) -> Vec<Finding> {
             fonts: BTreeMap::new(),
             images: &mut images,
             bitmap_fonts: &mut bitmap_fonts,
+            unit: None,
         };
         let res = page.get(b"Resources").and_then(|r| t.dict(r)).cloned();
         let mut data = Vec::new();
@@ -1502,15 +1557,29 @@ impl Page<'_> {
             && area[3] > b[1] + 0.01
     }
 
-    /// The checks of where something with ink is drawn: too close to the
-    /// trim, or at the trim with no bleed. `unknown`: its colour is not
-    /// known (a shading, a pattern), so it may be white.
+    /// The check of where something with ink is drawn: too close to the
+    /// trim. `unknown`: its colour is not known (a shading, a pattern),
+    /// so it may be white. Inside a form XObject drawn from the page,
+    /// the area is added to the form's extent instead, and the form is
+    /// judged as one object (see [`Page::xobject`]). Whether art at the
+    /// edge reaches into the bleed is checked on the rendered page
+    /// ([`crate::edges`]).
     fn place(&mut self, area: Rect, unknown: bool) {
         if !self.inside_bleed(&area) {
             return;
         }
+        if let Some(u) = &mut self.unit {
+            u.add(area, unknown);
+            return;
+        }
+        self.margin(area, unknown);
+    }
+
+    /// The safety margin of an object whose ink covers `area`: art that
+    /// reaches the trim (within half a point) runs off the page and is
+    /// not checked for it, nor is what may be white (`unknown`).
+    fn margin(&mut self, area: Rect, unknown: bool) {
         let t = self.trim;
-        let b = self.bleed;
         let tol = 0.5;
         // How far beyond each edge of the trim it goes (negative: inside).
         let beyond = [
@@ -1519,32 +1588,7 @@ impl Page<'_> {
             area[2] - t[2],
             area[3] - t[3],
         ];
-        // How far the bleed goes beyond each edge.
-        let room = [t[0] - b[0], t[1] - b[1], b[2] - t[2], b[3] - t[3]];
-        let mut at_edge = false;
-        let mut short = f64::MAX;
-        for i in 0..4 {
-            if beyond[i] > -tol {
-                at_edge = true;
-                // Art at the edge needs to reach the bleed, at least
-                // [`BLEED`] when the page has none.
-                let need = if room[i] > tol {
-                    room[i].min(BLEED)
-                } else {
-                    BLEED
-                };
-                if beyond[i] < need - tol {
-                    short = short.min(beyond[i].max(0.0));
-                }
-            }
-        }
-        if at_edge {
-            if short < f64::MAX && !unknown {
-                self.hit(Kind::NoBleed, short, area, None);
-            }
-            return;
-        }
-        if unknown {
+        if unknown || beyond.iter().any(|&b| b > -tol) {
             return;
         }
         let distance = (-beyond[0]).min(-beyond[1]).min(-beyond[2]).min(-beyond[3]);
@@ -1608,7 +1652,23 @@ impl Page<'_> {
                 let Ok(content) = retex_image::pdf::filter::decode(dict, data) else {
                     return;
                 };
-                self.run(&content, own.as_ref().or(res), g, depth + 1);
+                // An included graphic (a PDF or SVG file, a TikZ
+                // picture saved as a form) is placed as a form XObject:
+                // the outermost form is one object for the safety margin,
+                // with the forms and images it draws.
+                if self.unit.is_some() {
+                    self.run(&content, own.as_ref().or(res), g, depth + 1);
+                } else {
+                    self.unit = Some(Unit::default());
+                    self.run(&content, own.as_ref().or(res), g, depth + 1);
+                    if let Some(Unit {
+                        extent: Some(e),
+                        known,
+                    }) = self.unit.take()
+                    {
+                        self.margin(e, !known);
+                    }
+                }
             }
             _ => {}
         }
@@ -1888,9 +1948,40 @@ mod tests {
         assert_eq!(found(&t), vec![(Kind::Hairline, 4, 0.0)]);
     }
 
+    /// The findings of `t` written and read again, with the bleed checked
+    /// on the rendered page: the kinds, counts and values (NoBleed's in
+    /// whole millimetres), and NoBleed's places.
+    fn found_rendered(t: &Table) -> (Vec<(Kind, usize, f64)>, Vec<String>) {
+        let f = check(&t.write((1, 6))).unwrap();
+        let kinds = f
+            .iter()
+            .map(|f| {
+                let v = if f.kind == Kind::NoBleed {
+                    (f.value / MM).round()
+                } else {
+                    (f.value * 100.0).round() / 100.0
+                };
+                (f.kind, f.count, v)
+            })
+            .collect();
+        let places = f.iter().filter_map(|f| f.detail.clone()).collect();
+        (kinds, places)
+    }
+
+    /// A page of 220 by 220 points with a trim 10 points inside it and
+    /// the bleed the whole page (3.5 mm), drawing `content`.
+    fn bled(content: &str, res: Dict, extra: Vec<Entry>) -> Table {
+        let boxes: &[(&[u8], Rect)] = &[
+            (b"TrimBox", [10.0, 10.0, 210.0, 210.0]),
+            (b"BleedBox", [0.0, 0.0, 220.0, 220.0]),
+        ];
+        page(220.0, 220.0, content, boxes, res, extra)
+    }
+
     #[test]
-    fn bleed_and_safety_margin() {
-        // No bleed: a full-page fill stops at the trim.
+    fn bleed_on_the_rendered_page() {
+        // No bleed: a full-page fill stops at the trim, on all four
+        // edges (71 mm each).
         let t = page(
             200.0,
             200.0,
@@ -1899,51 +1990,121 @@ mod tests {
             Dict::default(),
             Vec::new(),
         );
-        assert_eq!(found(&t), vec![(Kind::NoBleed, 1, 0.0)]);
-        // A bleed of 10: the fill that reaches it is right, the one that
-        // stops at the trim is not; a fill 2 points inside the trim is
-        // within the safety margin.
-        let boxes: &[(&[u8], Rect)] = &[
-            (b"TrimBox", [10.0, 10.0, 210.0, 210.0]),
-            (b"BleedBox", [0.0, 0.0, 220.0, 220.0]),
-        ];
-        let t = page(
-            220.0,
-            220.0,
-            "0 0 1 0 k 0 0 220 220 re f",
-            boxes,
+        let (kinds, places) = found_rendered(&t);
+        assert_eq!(kinds, vec![(Kind::NoBleed, 4, 282.0)]);
+        assert_eq!(places, vec!["all four edges"]);
+        // A background that stops at the trim, and one that stops 1 mm
+        // into the bleed, on the right edge only.
+        for x in [210.0, 212.83] {
+            let t = bled(
+                &format!("0 0 1 0 k 0 0 {x} 220 re f"),
+                Dict::default(),
+                Vec::new(),
+            );
+            let (kinds, places) = found_rendered(&t);
+            assert_eq!(kinds, vec![(Kind::NoBleed, 1, 71.0)], "{x}");
+            assert_eq!(places, vec!["the whole right edge (71 mm)"]);
+        }
+        // Part of an edge: 20 mm, from 10 to 30 mm below the top of the
+        // trim.
+        let t = bled(
+            "0 0 1 0 k 150 125.04 60 56.69 re f",
             Dict::default(),
             Vec::new(),
         );
-        assert_eq!(found(&t), vec![]);
-        let t = page(
-            220.0,
-            220.0,
-            "0 0 1 0 k 10 10 200 200 re f",
-            boxes,
+        assert_eq!(
+            found_rendered(&t).1,
+            vec!["20 mm of the right edge (10 to 30 mm from the top)"]
+        );
+        // A background that reaches the end of the bleed.
+        let t = bled("0 0 1 0 k 0 0 220 220 re f", Dict::default(), Vec::new());
+        assert_eq!(found_rendered(&t).0, vec![]);
+        // White at the edge, alone, and over a background that reaches
+        // the end of the bleed (paper inside the trim, ink beyond it).
+        let t = bled("1 g 10 10 200 200 re f", Dict::default(), Vec::new());
+        assert_eq!(found_rendered(&t).0, vec![]);
+        let t = bled(
+            "0 0 1 0 k 0 0 220 220 re f 0 0 0 0 k 10 10 200 200 re f",
             Dict::default(),
             Vec::new(),
         );
-        assert_eq!(found(&t), vec![(Kind::NoBleed, 1, 0.0)]);
-        let t = page(
-            220.0,
-            220.0,
-            "0 0 1 0 k 12 100 20 20 re f",
-            boxes,
-            Dict::default(),
-            Vec::new(),
-        );
+        assert_eq!(found_rendered(&t).0, vec![]);
+    }
+
+    #[test]
+    fn safety_margin() {
+        // A fill 2 points inside the trim.
+        let t = bled("0 0 1 0 k 12 100 20 20 re f", Dict::default(), Vec::new());
         assert_eq!(found(&t), vec![(Kind::NearTrim, 1, 2.0)]);
-        // White needs no bleed.
-        let t = page(
-            220.0,
-            220.0,
-            "1 g 10 10 200 200 re f",
-            boxes,
-            Dict::default(),
-            Vec::new(),
+        // Text 2 mm inside the trim (its box from the descender).
+        let mut font = Dict::default();
+        set(&mut font, b"Type", name(b"Font"));
+        set(&mut font, b"Subtype", name(b"Type1"));
+        let mut fonts = Dict::default();
+        set(&mut fonts, b"F1", Object::Ref(5, 0));
+        let mut res = Dict::default();
+        set(&mut res, b"Font", Object::Dict(fonts));
+        let t = bled(
+            "BT /F1 10 Tf 0 0 0 1 k 100 17.67 Td (Near the trim) Tj ET",
+            res,
+            vec![Entry::Plain(Object::Dict(font))],
         );
-        assert_eq!(found(&t), vec![]);
+        assert_eq!(found(&t), vec![(Kind::NearTrim, 1, 5.17)]);
+    }
+
+    #[test]
+    fn a_drawing_of_small_pieces_across_the_trim() {
+        // Squares of 1 point, 1 point apart, from 150 to 218 across the
+        // right edge of the trim (210): each one that ends inside the
+        // trim is near it, and those that cross it stop short of the end
+        // of the bleed.
+        let mut pieces = String::from("0 0 1 0 k ");
+        let mut y = 20.0;
+        while y < 200.0 {
+            let mut x = 150.0;
+            while x < 218.0 {
+                pieces.push_str(&format!("{x} {y} 1 1 re f "));
+                x += 2.0;
+            }
+            y += 2.0;
+        }
+        let drawn = bled(&pieces, Dict::default(), Vec::new());
+        assert!(found(&drawn).iter().any(|f| f.0 == Kind::NearTrim));
+        assert!(
+            !found_rendered(&drawn)
+                .0
+                .iter()
+                .any(|f| f.0 == Kind::NoBleed)
+        );
+        // Placed as a form XObject (an included graphic), it is one
+        // object, which crosses the trim; on the rendered page, the
+        // pieces leave no run of a millimetre at the edge.
+        let mut form = Dict::default();
+        set(&mut form, b"Type", name(b"XObject"));
+        set(&mut form, b"Subtype", name(b"Form"));
+        set(
+            &mut form,
+            b"BBox",
+            Object::Array(vec![
+                Object::Int(0),
+                Object::Int(0),
+                Object::Int(220),
+                Object::Int(220),
+            ]),
+        );
+        let mut xo = Dict::default();
+        set(&mut xo, b"Fm1", Object::Ref(5, 0));
+        let mut res = Dict::default();
+        set(&mut res, b"XObject", Object::Dict(xo));
+        let t = bled(
+            "q /Fm1 Do Q",
+            res,
+            vec![Entry::Stream {
+                dict: form,
+                data: pieces.into_bytes(),
+            }],
+        );
+        assert_eq!(found_rendered(&t).0, vec![]);
     }
 
     #[test]
