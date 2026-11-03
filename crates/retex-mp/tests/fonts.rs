@@ -12,13 +12,17 @@ fn testdata() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/testdata")
 }
 
-/// A host that finds files in the test data directory.
+/// A host that finds files in the test data directory. The names it
+/// gives are relative to the crate (the tests' working directory), so
+/// that the transcript does not depend on where the repository is: a
+/// long path wraps the line that opens the file anywhere in its name.
 struct TestHost;
 
 impl Host for TestHost {
     fn find_file(&mut self, name: &str, mode: &str, _ftype: i32) -> Option<String> {
         let p = testdata().join(name);
-        (!mode.starts_with('r') || p.exists()).then(|| p.to_string_lossy().into_owned())
+        let short = std::path::Path::new("src/testdata").join(name);
+        (!mode.starts_with('r') || p.exists()).then(|| short.to_string_lossy().into_owned())
     }
 }
 
