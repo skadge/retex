@@ -184,6 +184,18 @@ GWG and prepress profiles (on any build):
   note. On the `pdf-x1a` builds, the images that flatten transparency
   can lie within 3 mm of the trim (`transp-fading`, `transp-png-alpha`).
 
+Black overprint: the tool asks for black text under 12 pt and black
+lines under 2 pt (strokes, and rectangles filled as rules) to overprint
+in overprint mode 1, where they lie over an object drawn before with
+other inks; over the paper, or over black ink alone, it does not ask.
+Black is DeviceCMYK with only the black component, at any tint (20% and
+91% gray are counted); 1% cyan under the black makes it a mixture,
+reported by the check of text in several inks instead. Overprint of the
+fill alone (`op`) is enough for text that is filled. retex's PDF/X
+conversion sets the overprint on all such text and lines, and its check
+reports them where the tool does; on fixtures of each kind built with
+`--no-black-overprint`, the pages reported are the same.
+
 Text sizes: the tool takes the size of text as the PDF sets it (`Tf`
 and the matrices). A CFF font of 2048 units per em is embedded as LuaTeX
 embeds it, with a FontMatrix of 1/1000 and `Tf` divided by 2.048, so

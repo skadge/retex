@@ -23,7 +23,8 @@
   below 225 ppi; one-bit images below 550 ppi), total ink above 320%, text under 12 pt in rich
   black, text under 8 pt in more than one ink, white text under 8 pt
   (sizes in PostScript points: TeX's 8 pt is 7.97 bp, below the limit),
-  white set to overprint, lines thinner
+  white set to overprint, black text under 12 pt and black lines under
+  2 pt over other inks that do not overprint, lines thinner
   than 0.25 pt, registration colour, content within 3 mm of the trim,
   art that stops at the trim without bleed, and bitmap fonts. Each is a
   warning with its page and source line (through SyncTeX records kept

@@ -308,6 +308,43 @@ fn describe(kind: Kind, value: f64, count: usize, image: Option<&str>) -> (Strin
             "the inks of a mixture misregister on small text: one ink (black, or a pure \
              cyan, magenta or yellow), or 8 bp or larger",
         ),
+        Kind::BlackTextKnockout => (
+            format!(
+                "{} of {} pt in black {}",
+                if count == 1 {
+                    "text".to_owned()
+                } else {
+                    plural(count, "text")
+                },
+                below(value, check::BLACK_TEXT),
+                if count == 1 {
+                    "knocks out the inks under it"
+                } else {
+                    "knock out the inks under them"
+                }
+            ),
+            "black text under 12 pt is set to overprint (overprint mode 1), as retex's PDF/X \
+             does unless --no-black-overprint, so that misregistration leaves no white edge",
+        ),
+        Kind::BlackLineKnockout => (
+            format!(
+                "{} {} pt in black {} the inks under {}",
+                if count == 1 {
+                    "a line of".to_owned()
+                } else {
+                    format!("{} down to", plural(count, "line"))
+                },
+                below(value, check::BLACK_LINE),
+                if count == 1 {
+                    "knocks out"
+                } else {
+                    "knock out"
+                },
+                if count == 1 { "it" } else { "them" }
+            ),
+            "black lines under 2 pt are set to overprint (overprint mode 1), as retex's PDF/X \
+             does unless --no-black-overprint, so that misregistration leaves no white edge",
+        ),
         Kind::WhiteOverprint => (
             format!(
                 "{} set to overprint: it disappears on press",
@@ -517,7 +554,10 @@ pub fn diagnostics(pdf: &[u8], sources: &Sources, main: &str) -> Vec<Diagnostic>
         d.origin = Some("print".to_owned());
         if matches!(
             kind,
-            Kind::SmallWhiteText | Kind::RichBlackText | Kind::SmallTextInks
+            Kind::SmallWhiteText
+                | Kind::RichBlackText
+                | Kind::SmallTextInks
+                | Kind::BlackTextKnockout
         ) && let Some(drawn) = &worst.finding.detail
         {
             d.notes.push(format!(
