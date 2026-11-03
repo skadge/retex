@@ -29,6 +29,7 @@ mod minted;
 #[cfg(unix)]
 mod pages;
 mod pdfout;
+mod pdfx;
 mod profile;
 mod progress;
 mod report;
@@ -516,6 +517,8 @@ Build:
   --open                 open the PDF in the viewer after the first good build
   --accessible           a tagged, accessible PDF (PDF/UA-2) with LaTeX's
                          tagging, and checks of what screen readers need
+  --output-intent=FILE   a PDF/X's printing condition, a CMYK ICC profile
+                         (default: FOGRA39L_coated.icc from TeX Live)
   --passes=N             at most N passes (1: a single run, as lualatex)
   --interactive          stop at errors and ask, as TeX does on a terminal
                          (default: report every error and go on)
@@ -526,7 +529,9 @@ Build:
   -output-format=FMT     pdf (default), dvi, svg (one SVG file), odp (an
                          OpenDocument presentation), odt (an OpenDocument
                          text document), html or md (Markdown and a
-                         directory of pictures); the last four experimental
+                         directory of pictures; these four experimental);
+                         pdf-x4, pdf-x1a (a PDF/X for the press), pdf-ua
+                         (an accessible PDF, as --accessible)
   -draftmode             typeset without writing the PDF
 Files:
   -output-directory=DIR  write all output files to DIR
@@ -943,6 +948,7 @@ fn prepare_pass(
     engine.backend = Some(Box::new(LazyPdf {
         inner: None,
         pdf_dir,
+        tidy: friendly,
     }));
     if let Some(hook) = hook {
         // LaTeX's \document: the preamble is over.
@@ -1312,11 +1318,27 @@ impl Driver {
                             .any(|t| t.severity == retex_engine::diag::Severity::Error);
                     tools.extend(found);
                 }
+                // A PDF/X for the press (`-output-format=pdf-x4`, or a
+                // document that claims to be one), from the finished PDF:
+                // the summary gives the size of the file as rewritten.
+                let mut output = r.output.clone();
+                let dir = std::path::Path::new(d.args.output_dir.as_deref().unwrap_or("."));
+                if let Some((name, _, size)) = &mut output
+                    && name.ends_with(".pdf")
+                    && let Some(variant) = pdfx::wanted(&d.args, &dir.join(&*name))
+                {
+                    let main = d.args.rest.first().cloned().unwrap_or_default();
+                    let path = dir.join(&*name);
+                    tools.extend(pdfx::make(&path, &variant, &d.args, &main));
+                    if let Ok(m) = std::fs::metadata(&path) {
+                        *size = m.len();
+                    }
+                }
                 let (errors, _) = report::present(
                     &r.diagnostics,
                     &tools,
                     &report::Outcome {
-                        output: r.output.as_ref(),
+                        output: output.as_ref(),
                         kept: kept_output(&d.args, r),
                         dir: d.args.output_dir.clone().unwrap_or_else(|| ".".to_owned()),
                         log: &r.log,
@@ -2326,6 +2348,8 @@ struct LazyPdf {
     /// The directory of the PDF file if not the output directory (the
     /// current one when auxiliary files go under `.retex/`).
     pdf_dir: Option<std::path::PathBuf>,
+    /// Small corrections to the PDF, outside the compatibility mode.
+    tidy: bool,
 }
 
 impl LazyPdf {
@@ -2347,7 +2371,9 @@ impl LazyPdf {
             {
                 path.set_extension("pdf.draft");
             }
-            pdfout::PdfBackend::new(path, name)
+            let mut b = pdfout::PdfBackend::new(path, name);
+            b.tidy = self.tidy;
+            b
         })
     }
 }

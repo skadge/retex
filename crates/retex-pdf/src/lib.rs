@@ -65,6 +65,7 @@ pub mod md5;
 pub mod num;
 pub mod object;
 pub mod pk;
+pub mod tidy;
 pub mod type1;
 pub mod writer;
 

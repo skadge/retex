@@ -1105,6 +1105,40 @@ fn auxiliary_files_go_to_a_hidden_directory() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A file the document writes and then embeds with `\pdfobj file` (as
+/// pdfx does with its XMP packet) is found in the hidden directory.
+#[test]
+fn pdf_objects_embed_files_of_the_hidden_directory() {
+    let dir = std::env::temp_dir().join(format!("retex-objfile-{}", std::process::id()));
+    setup(&dir);
+    std::fs::write(
+        dir.join("obj.tex"),
+        "\\directlua{tex.enableprimitives('', tex.extraprimitives('luatex'))}\n\
+         \\outputmode=1\n\
+         \\immediate\\openout3=meta.xmpi \\immediate\\write3{written-by-the-document}\n\
+         \\immediate\\closeout3\n\
+         \\immediate\\pdfextension obj uncompressed stream file{meta.xmpi}\n\
+         \\shipout\\hbox{}\n\
+         \\csname end\\endcsname\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-fmt=mini", "obj.tex"])
+        .env("RETEX_CACHE", &dir)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "stderr:\n{err}");
+    assert!(!dir.join("meta.xmpi").exists());
+    let pdf = std::fs::read(dir.join("obj.pdf")).unwrap();
+    assert!(
+        pdf.windows(23).any(|w| w == b"written-by-the-document"),
+        "stderr:\n{err}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// arXiv papers ship their `.bbl` file without the databases: BibTeX
 /// would replace it by an empty bibliography.
 #[test]

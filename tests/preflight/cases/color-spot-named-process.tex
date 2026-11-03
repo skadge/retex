@@ -1,0 +1,24 @@
+% Spot colours named like process inks or reserved names (Cyan, All, None).
+\DocumentMetadata{}
+\documentclass{article}
+\usepackage[paperwidth=148mm,paperheight=105mm,margin=12mm]{geometry}
+\usepackage{xcolor}
+\pagestyle{empty}
+\ExplSyntaxOn
+\color_model_new:nnn {cy} {Separation}
+  {name=Cyan, alternative-model=cmyk, alternative-values={1,0,0,0}}
+\color_set:nnn {cy-full} {cy} {1}
+\color_set:nnn {cy-tint} {cy} {0.3}
+\color_model_new:nnn {al} {Separation}
+  {name=All, alternative-model=cmyk, alternative-values={1,1,1,1}}
+\color_set:nnn {al-full} {al} {1}
+\color_set:nnn {al-tint} {al} {0.3}
+\color_model_new:nnn {no} {Separation}
+  {name=None, alternative-model=cmyk, alternative-values={0,0,0,0}}
+\color_set:nnn {no-full} {no} {1}
+\color_set:nnn {no-tint} {no} {0.3}
+\NewDocumentCommand \spot {m m} {\group_begin: \color_select:n {#1} #2 \group_end:}
+\ExplSyntaxOff
+\begin{document}
+\spot{cy-full}{named Cyan} \spot{al-full}{named All} \spot{no-full}{named None}
+\end{document}

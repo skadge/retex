@@ -1,0 +1,9 @@
+% A page with 3 mm bleed, done right: the paper 3 mm larger on each side, the TrimBox the page as designed, the BleedBox the paper.
+\documentclass{article}
+\usepackage[paperwidth=154mm,paperheight=111mm,margin=15mm]{geometry}
+\usepackage{xcolor}
+\pagestyle{empty}
+\pdfvariable pageattr{/TrimBox [8.504 8.504 428.03 306.14] /BleedBox [0 0 436.5 314.6]}
+\begin{document}
+\noindent\rule{1cm}{1cm} Content.
+\end{document}

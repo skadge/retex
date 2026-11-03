@@ -42,6 +42,7 @@ retex-pdf.workspace = true
 retex-font.workspace = true
 retex-image.workspace = true
 retex-svg.workspace = true
+retex-pdfx.workspace = true
 retex-odf.workspace = true
 resvg.workspace = true
 png.workspace = true

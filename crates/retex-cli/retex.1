@@ -211,6 +211,12 @@ fails the build (it is still written). The checks also run for documents
 that turn tagging on themselves, where they only report (and not with
 .BR \-\-compat ).
 .TP
+.BI \-\-output\-intent= file.icc
+The printing condition of a PDF/X (\fB\-output\-format=pdf\-x4\fR or
+\fBpdf\-x1a\fR): a CMYK ICC profile, found as a file
+or in TeX Live. The default is \fBFOGRA39L_coated.icc\fR (coated paper,
+from the colorprofiles package).
+.TP
 .B \-\-no\-clear
 With
 .BR \-\-watch ,
@@ -355,7 +361,7 @@ microseconds), for flame graph tools.
 Write the auxiliary files next to the document instead of under
 .BR .retex/ .
 .TP
-.BR \-output\-format= { pdf , dvi , svg , odp , odt , html , md }
+.BR \-output\-format= { pdf , pdf\-x4 , pdf\-x1a , pdf\-ua , dvi , svg , odp , odt , html , md }
 Write a PDF file (the default), a DVI file, one SVG file holding all
 pages (laid out as Inkscape lays out a multi-page document, the text as
 editable text in the fonts' families, drawn in the fonts the viewer has;
@@ -369,6 +375,27 @@ the document's fonts, two-column text in two columns, pictures as SVG)
 or as Markdown (experimental: pictures as PNG files in
 .IB job _files/
 beside it).
+.IP
+.B pdf\-x4
+and
+.B pdf\-x1a
+write a PDF/X for the press (PDF/X-4, PDF/X-1a). The finished PDF gets
+what identifies a PDF/X (the version in its XMP metadata,
+\fBTrapped\fR, an output intent with its ICC profile, a TrimBox on each
+page) and is written again; metadata the document wrote itself (with
+the \fBpdfx\fR package or \fB\\DocumentMetadata\fR) is kept and
+completed. Links, comments, form fields, actions and JavaScript are
+taken out (what prints of them is drawn into the page). Colour is
+converted to CMYK through the output intent's profile (gray and black
+to black ink alone): for PDF/X-4 all but images, which stay RGB tagged
+as sRGB, as the Ghent Workgroup's GWG 2022 specification asks; for
+PDF/X-1a images too, and transparency is flattened: what transparent
+objects cover is drawn as CMYK images at 400 dpi, while text and
+drawings above them stay as they are. A document that claims to be a
+PDF/X-4 or a PDF/X-1a itself (\fB\\DocumentMetadata{pdfstandard=X-4}\fR,
+the \fBpdfx\fR package) is made one without the option.
+.B pdf\-ua
+is \fB\-\-accessible\fR.
 .TP
 .BR \-v ", " \-\-version
 Print the version, with the \*(TX Live release and the \*(LX version

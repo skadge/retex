@@ -74,6 +74,10 @@ pub struct PdfBackend {
     /// drawn, by font file and glyph.
     glyph_images: HashMap<(usize, u16), (u32, u32)>,
     error: Option<String>,
+    /// Small corrections outside the compatibility mode
+    /// ([`retex_pdf::tidy`]): page boxes inside the MediaBox, no empty
+    /// Info entries.
+    pub tidy: bool,
 }
 
 impl PdfBackend {
@@ -103,6 +107,7 @@ impl PdfBackend {
             bitmaps: HashMap::new(),
             glyph_images: HashMap::new(),
             error: None,
+            tidy: false,
         }
     }
 
@@ -212,6 +217,7 @@ impl PdfBackend {
             omit_procset: int(163) != 0 || major >= 2,
             info,
             counter: engine.pdf.counter.clone(),
+            tidy: self.tidy,
         };
         match File::create(&self.path) {
             Ok(f) => match Document::new(BufWriter::new(f), opts) {
@@ -1318,7 +1324,9 @@ fn raw_object(engine: &Engine, obj: &PdfObject) -> RawObject {
         RawObject::Stream {
             attr: obj.attr.clone(),
             data: obj.data.clone(),
-            compress: engine.eqtb.int(bk::COMPRESS_LEVEL) > 0,
+            // `uncompressed` also leaves a stream's data as it is
+            // (observed: the XMP packet of `\DocumentMetadata`).
+            compress: !obj.uncompressed && engine.eqtb.int(bk::COMPRESS_LEVEL) > 0,
         }
     } else {
         RawObject::Plain {
@@ -1353,6 +1361,9 @@ fn set_extras(doc: &mut Document<BufWriter<File>>, engine: &Engine) {
             info.push(b' ');
         }
         info.extend_from_slice(l);
+    }
+    if doc.options().tidy {
+        info = retex_pdf::tidy::info_entries(&info);
     }
     doc.info_mut().extra = info;
     let e = doc.extras_mut();

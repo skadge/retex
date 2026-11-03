@@ -1,0 +1,13 @@
+% TikZ fill and text opacity.
+\documentclass{article}
+\usepackage[paperwidth=148mm,paperheight=105mm,margin=12mm]{geometry}
+\usepackage{xcolor}
+\pagestyle{empty}
+\usepackage{tikz}
+\begin{document}
+\begin{tikzpicture}
+\fill[blue!40] (0,0) rectangle (3,2);
+\fill[red, opacity=0.5] (1.5,1) circle (1);
+\node[text opacity=0.4] at (5,1) {Faded text};
+\end{tikzpicture}
+\end{document}

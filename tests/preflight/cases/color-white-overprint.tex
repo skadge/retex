@@ -1,0 +1,10 @@
+% White text set to overprint (it disappears on press), and black text not set to overprint.
+\documentclass{article}
+\usepackage[paperwidth=148mm,paperheight=105mm,margin=12mm]{geometry}
+\usepackage{xcolor}
+\pagestyle{empty}
+\pdfvariable pageresources{/ExtGState << /GSop << /Type /ExtGState /OP true /op true /OPM 1 >> >>}
+\begin{document}
+\colorbox[cmyk]{0,0.5,1,0}{\pdfextension literal{/GSop gs}\color{white} White text that overprints}
+\par Black text.
+\end{document}

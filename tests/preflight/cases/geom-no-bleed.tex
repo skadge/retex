@@ -1,0 +1,12 @@
+% Art that stops at the page edge, with no bleed beyond it.
+\documentclass{article}
+\usepackage[paperwidth=148mm,paperheight=105mm,margin=12mm]{geometry}
+\usepackage{xcolor}
+\pagestyle{empty}
+\usepackage{tikz}
+\begin{document}
+\begin{tikzpicture}[remember picture, overlay]
+\fill[cyan!30] (current page.south west) rectangle (current page.north east);
+\end{tikzpicture}
+Full-page background without bleed.
+\end{document}
