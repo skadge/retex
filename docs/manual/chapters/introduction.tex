@@ -25,11 +25,56 @@ It differs from lualatex in what happens around the typesetting.
     lualatex's time on most documents, and later passes resume after
     the preamble, so a full build is two to three times faster
     (\cref{sec:performance}).
-  \item It reads SVG images, and writes SVG, OpenDocument, HTML and
+  \item It reads SVG and WebP images (\cref{fig:magazine}), and writes SVG, OpenDocument, HTML and
     Markdown as well as PDF. It makes tagged, accessible PDFs. It is
     also a language server for editors, and it runs entirely in a web
     browser.
 \end{itemize}
+
+\begin{figure}[tbp]
+  \centering
+  % The four pages of the magazine's PDF/X-4 (samples/magazine; images/
+  % holds a link to it), 230.7 by 317.7 mm with the bleed and the crop
+  % marks, drawn 52 mm wide in a grid; a leader goes from a label at
+  % (x, y) to the place (u, v) of page k, in millimetres of the page as
+  % designed from its top left corner (the trim, 10.35 mm inside).
+  \newcommand\magx[1]{\ifcase#1\or21\or77\or21\or77\fi}
+  \newcommand\magy[1]{\ifcase#1\or0\or0\or-75\or-75\fi}
+  \newcommand\callout[6]{% page, u, v, label x, label y, text
+    \coordinate (t) at ({(\magx{#1}+(10.35+#2)*52/230.7)*1mm},
+      {(\magy{#1}-(10.35+#3)*52/230.7)*1mm});
+    \node[font=\sffamily\scriptsize, align=center,
+      inner sep=0pt, color=ink] (l) at (#4mm, #5mm) {#6};
+    \draw[white, line width=1.6pt] (l) -- (t);
+    \draw[coral, line width=0.5pt] (l) -- (t);
+    \fill[coral] (t) circle (0.6mm);}
+  \begin{tikzpicture}
+    \foreach \k in {1,...,4}
+      \node[anchor=north west, inner sep=0] at (\magx{\k}mm, \magy{\k}mm)
+        {\includegraphics[width=52mm, page=\k]{magazine.pdf-x4.pdf}};
+    % above
+    \callout{1}{150}{165}{47}{7}{SVG drawing\\of 12\,000 glyphs}
+    \callout{2}{37}{100}{80}{7}{TikZ clipping}
+    \callout{2}{98}{68}{113}{7}{colour emoji}
+    % left
+    \callout{1}{-6}{0}{11.5}{-3}{PDF/X-4: bleed\\and crop marks}
+    \callout{1}{38}{40}{11.5}{-25}{WebP photograph,\\full bleed}
+    \callout{1}{29}{278}{11.5}{-62}{MetaPost\\barcode}
+    \callout{3}{50}{45}{11.5}{-95}{OpenType fonts,\\HarfBuzz\\shaping}
+    % right
+    \callout{2}{60}{250}{138.5}{-40}{multiple\\columns, drop\\capitals}
+    \callout{4}{112}{60}{138.5}{-95}{Lua: two\\columns around\\a circle}
+    % below
+    \callout{3}{100}{195}{40}{-154}{Lua: lines along\\the drawing's outline}
+    \callout{4}{46}{238}{100}{-154}{MetaPost map}
+  \end{tikzpicture}
+  \caption{The magazine sample (\file{samples/magazine/magazine.tex}),
+    four pages that retex sets from one source file in one command, and
+    the features of retex they use. These are the pages of its PDF/X-4
+    for the press, which the same command writes beside the PDF, with
+    3\,mm of bleed and crop marks.}
+  \label{fig:magazine}
+\end{figure}
 
 retex is written in Rust, from scratch. It is a clean-room
 reimplementation. No code of another \TeX{} implementation was read,
