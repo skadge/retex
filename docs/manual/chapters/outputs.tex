@@ -115,6 +115,15 @@ the PDF as follows.
     are removed and the others merged into the page.
   \item It moves the page boxes inside the MediaBox, and the TrimBox
     inside the BleedBox.
+  \item It sets black text smaller than 12\,pt and black lines thinner
+    than 2\,pt to overprint, as GWG~2022 asks: the inks under them are
+    kept, so that misregistration of the plates leaves no white edge
+    around them. Black is any tint of the black ink alone (CMYK
+    $0,0,0,k$, the conversion of gray); the overprint is set in
+    overprint mode~1, in which the black still replaces the black ink
+    below. A light gray over a colour therefore prints as a mixture of
+    the two. \opt{--no-black-overprint} leaves such text and lines
+    knocking out the inks below.
 \end{itemize}
 Each change with a visible effect is reported in a note, for example
 the number of links removed or the pictures flattened.
@@ -194,20 +203,33 @@ warning (print): page 3: image photo.jpg prints at 120 ppi, below 150 ppi
 \end{shell}
 \begin{itemize}
   \item an image below 150~pixels per inch at its printed size (a
-    one-bit image below 550), and, as a note, one above 1200, which
-    makes the file larger without printing finer;
+    one-bit image below 550), and, as notes, one from 150 to 224~pixels
+    per inch, which may print soft, and one above 1200, which makes the
+    file larger without printing finer;
   \item total ink above 320\%, in a colour or in the pixels of a CMYK
     image;
-  \item text smaller than 12\,pt in rich black, and white text
-    smaller than 8\,pt;
+  \item text smaller than 12\,pt in rich black, text smaller than
+    8\,pt printed with more than one ink, and white text smaller than
+    8\,pt;
   \item a white object set to overprint, which does not print;
+  \item black text smaller than 12\,pt and black lines thinner than
+    2\,pt drawn over other inks without overprint (in overprint
+    mode~1), which happens in a PDF made with
+    \opt{--no-black-overprint} or by another program;
   \item a line thinner than 0.25\,pt, or of width~0;
   \item registration colour (the \texttt{All} separation) on the page;
   \item content less than 3\,mm inside the trim, and art that reaches
     the edge of the page without bleed;
   \item bitmap (Type~3) fonts.
 \end{itemize}
-The findings of one kind are grouped, one warning per source line, with
+Sizes and widths are compared in PostScript points (bp), the unit of
+PDF and of the specification, so that text set at 8\,pt in \TeX{}
+(7.97\,bp) is below the limit for white text; \verb|\fontsize{8bp}{10bp}|
+meets it. A CFF font whose outlines are in 2048 units per em (Playfair
+Display, for one) is embedded as Lua\TeX{} embeds it, with its glyphs
+drawn 2.048 times larger than the size the PDF sets; printers' preflight
+reads the size as set, and so do the checks of small text, with a note
+that gives the size drawn. The findings of one kind are grouped, one warning per source line, with
 the pages and their number, so that a page of full-bleed art gives one
 warning and not one per object. The place in the source comes from the
 SyncTeX records of the build, kept in memory when no SyncTeX file is

@@ -8,6 +8,10 @@
   of its page (backgrounds placed with eso-pic or TikZ) prints in the
   bleed. `--crop-marks` adds crop marks in registration colour outside
   the BleedBox. A page with its own TrimBox keeps it.
+* PDF/X: black text under 12 pt and black lines under 2 pt (any tint of
+  the black ink alone, as gray is converted) are set to overprint, in
+  overprint mode 1, as GWG 2022 asks, so that misregistration leaves no
+  white edge around them. `--no-black-overprint` turns this off.
 * `-output-format=pdf,pdf-x4` (or `pdf,pdf-x1a`) writes the PDF for the
   screen, with its links, and `NAME.pdf-x4.pdf` from one build.
 * `--output-intent` takes a registered printing condition by name
@@ -15,9 +19,12 @@
   looked for in TeX Live and the system's ICC directories, as well as a
   profile file.
 * Print checks of a PDF/X, after the Ghent Workgroup's GWG 2022
-  specification: images below 150 ppi at their printed size (one-bit
-  images below 550 ppi), total ink above 320%, text under 12 pt in rich
-  black, white text under 8 pt, white set to overprint, lines thinner
+  specification: images below 150 ppi at their printed size (a note
+  below 225 ppi; one-bit images below 550 ppi), total ink above 320%, text under 12 pt in rich
+  black, text under 8 pt in more than one ink, white text under 8 pt
+  (sizes in PostScript points: TeX's 8 pt is 7.97 bp, below the limit),
+  white set to overprint, black text under 12 pt and black lines under
+  2 pt over other inks that do not overprint, lines thinner
   than 0.25 pt, registration colour, content within 3 mm of the trim,
   art that stops at the trim without bleed, and bitmap fonts. Each is a
   warning with its page and source line (through SyncTeX records kept

@@ -556,6 +556,8 @@ Build:
   --bleed=LENGTH         a PDF/X's bleed (3mm): the page becomes the
                          TrimBox, the BleedBox is larger by LENGTH
   --crop-marks           crop marks on a PDF/X's pages, outside the bleed
+  --no-black-overprint   a PDF/X's black text under 12 pt and black lines
+                         under 2 pt knock out (default: they overprint)
   --passes=N             at most N passes (1: a single run, as lualatex)
   --interactive          stop at errors and ask, as TeX does on a terminal
                          (default: report every error and go on)

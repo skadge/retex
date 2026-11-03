@@ -148,33 +148,63 @@ an image registry and, for nicer colour notes, a colour registry.
 retex-pdfx's `check` runs on the PDF/X it writes (and on any PDF with
 `retex check`); `crates/retex-cli/tests/preflight.rs` keeps its results
 on a subset of the cases. Its limits are those of GWG 2022 for sheet-fed
-offset: contone images below 150 ppi, one-bit images below 550 ppi, total
-ink above 320%, rich black text under 12 pt, white text under 8 pt,
+offset: contone images below 150 ppi (and, as a note, below 225 ppi),
+one-bit images below 550 ppi, total
+ink above 320%, rich black text under 12 pt, text under 8 pt in more
+than one ink, white text under 8 pt (all sizes in PostScript points),
 lines under 0.25 pt, a safety margin of 3 mm, and a bleed of 3 mm for art
 at the trim. On the `pdf-x4` builds of the cases, against the tool's
 GWG and prepress profiles (on any build):
 
 - **The same cases:** `color-ink-coverage` (ink), `color-registration`
-  (rich black text), `color-rich-black-text`, `color-spot-named-process`
+  (rich black text), `color-rich-black-text` (with its 4-colour gray at
+  7.97 pt, in more than one ink), `color-spot-named-process`
   (registration colour), `color-white-overprint`, `font-tiny-text` (white
   text), `font-type3-bitmap` (bitmap fonts), `geom-near-trim`,
   `geom-no-bleed` (no bleed; the tool reports it as close to the trim),
-  `img-gray` (the one-bit image) and `lines-hairline`. The control cases
-  give nothing.
-- **Missed:** the contone images of `img-gray` and `transp-png-alpha`, at
-  190 ppi, which the tool warns about between 150 and 224 ppi; retex
-  warns below 150 ppi only, as the same RGB images at 152 to 190 ppi in
-  other cases draw no warning from the tool either. `geom-rotated-page`
+  `img-gray` (the one-bit image, and the contone one at 190 ppi, a note)
+  and `lines-hairline`. The control cases give nothing.
+- **Resolution:** the tool reports a contone image as an error below 149.5
+  ppi and as a warning below 224.5 ppi, RGB, gray or CMYK, 8 or 16 bits,
+  JPEG or Flate alike, but only on a page that draws something besides
+  the image: a page with one image and nothing else is not checked
+  (found with fixtures of one image per page, with and without a line
+  of text). This is why `img-low-resolution`, `img-cmyk-ink`,
+  `img-rgb-png` and `img-rgb-jpeg` draw no resolution finding from it,
+  and `img-gray` and `transp-png-alpha` do. retex checks every image,
+  with a warning below 150 ppi and a note below 225 ppi.
+- **Missed:** `geom-rotated-page`
   (pages that differ in orientation) and the counts of spot colours are
   not reported. `transp-fading` is close to the trim for the tool on the
   plain PDF, for its soft mask's group; retex does not look into soft
   masks.
-- **More:** `img-low-resolution` (16 ppi) and `img-cmyk-ink` (102 ppi):
-  the tool reports neither (its resolution checks pass over these
-  pictures, the first 16-bit). `color-registration` also gets a total ink
+- **More:** `img-low-resolution` (16 ppi) and `img-cmyk-ink` (102 ppi),
+  each alone on its page (see above). `color-registration` also gets a total ink
   warning for its 400% black. `img-high-resolution` (5000 ppi) gets a
   note. On the `pdf-x1a` builds, the images that flatten transparency
   can lie within 3 mm of the trim (`transp-fading`, `transp-png-alpha`).
+
+Black overprint: the tool asks for black text under 12 pt and black
+lines under 2 pt (strokes, and rectangles filled as rules) to overprint
+in overprint mode 1, where they lie over an object drawn before with
+other inks; over the paper, or over black ink alone, it does not ask.
+Black is DeviceCMYK with only the black component, at any tint (20% and
+91% gray are counted); 1% cyan under the black makes it a mixture,
+reported by the check of text in several inks instead. Overprint of the
+fill alone (`op`) is enough for text that is filled. retex's PDF/X
+conversion sets the overprint on all such text and lines, and its check
+reports them where the tool does; on fixtures of each kind built with
+`--no-black-overprint`, the pages reported are the same.
+
+Text sizes: the tool takes the size of text as the PDF sets it (`Tf`
+and the matrices). A CFF font of 2048 units per em is embedded as LuaTeX
+embeds it, with a FontMatrix of 1/1000 and `Tf` divided by 2.048, so
+its glyphs are drawn 2.048 times larger than the size set; the tool
+reports 16 pt Playfair Display as 7.8 pt text. retex's checks of small
+text use the smaller of the two sizes, as the tool does, and give the
+size drawn in a note; the black overprint of the PDF/X conversion uses
+the same size. Writing such fonts with a FontMatrix of 1/2048 and the
+true size in `Tf` would remove the difference; it is not done.
 
 On the magazine sample (with 3 mm of bleed), the checks report its
 photographs, 1024 pixels wide, at 120 ppi on the full page: two warnings.

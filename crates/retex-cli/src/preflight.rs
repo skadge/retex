@@ -195,6 +195,17 @@ fn pt(points: f64) -> String {
     s.trim_end_matches(".0").to_owned()
 }
 
+/// A size or width below `limit`, with as many decimals as it takes to
+/// show that it is below (TeX's 8 pt is 7.97 bp).
+fn below(points: f64, limit: f64) -> String {
+    let s = pt(points);
+    if points < limit && s.parse::<f64>().is_ok_and(|v| v >= limit) {
+        format!("{points:.2}")
+    } else {
+        s
+    }
+}
+
 /// The message and help of a finding (of `count` objects), about image
 /// file `image` if it is one.
 fn describe(kind: Kind, value: f64, count: usize, image: Option<&str>) -> (String, &'static str) {
@@ -217,6 +228,16 @@ fn describe(kind: Kind, value: f64, count: usize, image: Option<&str>) -> (Strin
                 check::MIN_PPI
             ),
             "print needs about 300 ppi at the printed size: a larger picture, or a smaller one",
+        ),
+        Kind::ModerateResolution => (
+            format!(
+                "{} {} at {ppi} ppi, below {} ppi",
+                img("image"),
+                if count == 1 { "prints" } else { "print" },
+                check::LOW_PPI
+            ),
+            "fine detail may print soft below about 225 ppi; print needs about 300 ppi at the \
+             printed size",
         ),
         Kind::LowResolutionBitmap => (
             format!(
@@ -257,21 +278,72 @@ fn describe(kind: Kind, value: f64, count: usize, image: Option<&str>) -> (Strin
                 } else {
                     plural(count, "text")
                 },
-                pt(value)
+                below(value, check::RICH_BLACK_TEXT)
             ),
             "inks misregister: small text is printed in black ink alone, \\color[cmyk]{0,0,0,1}",
         ),
         Kind::SmallWhiteText => (
             format!(
                 "white text of {} pt{}",
-                pt(value),
+                below(value, check::WHITE_TEXT),
                 if count > 1 {
                     format!(" ({count} texts)")
                 } else {
                     String::new()
                 }
             ),
-            "reversed out of the inks, thin strokes fill in: 8 pt or larger, or a bolder weight",
+            "reversed out of the inks, thin strokes fill in: 8 bp or larger (TeX's 8 pt is 7.97 bp), \
+             or a bolder weight",
+        ),
+        Kind::SmallTextInks => (
+            format!(
+                "{} of {} pt in more than one ink",
+                if count == 1 {
+                    "text".to_owned()
+                } else {
+                    plural(count, "text")
+                },
+                below(value, check::SMALL_TEXT_INKS)
+            ),
+            "the inks of a mixture misregister on small text: one ink (black, or a pure \
+             cyan, magenta or yellow), or 8 bp or larger",
+        ),
+        Kind::BlackTextKnockout => (
+            format!(
+                "{} of {} pt in black {}",
+                if count == 1 {
+                    "text".to_owned()
+                } else {
+                    plural(count, "text")
+                },
+                below(value, check::BLACK_TEXT),
+                if count == 1 {
+                    "knocks out the inks under it"
+                } else {
+                    "knock out the inks under them"
+                }
+            ),
+            "black text under 12 pt is set to overprint (overprint mode 1), as retex's PDF/X \
+             does unless --no-black-overprint, so that misregistration leaves no white edge",
+        ),
+        Kind::BlackLineKnockout => (
+            format!(
+                "{} {} pt in black {} the inks under {}",
+                if count == 1 {
+                    "a line of".to_owned()
+                } else {
+                    format!("{} down to", plural(count, "line"))
+                },
+                below(value, check::BLACK_LINE),
+                if count == 1 {
+                    "knocks out"
+                } else {
+                    "knock out"
+                },
+                if count == 1 { "it" } else { "them" }
+            ),
+            "black lines under 2 pt are set to overprint (overprint mode 1), as retex's PDF/X \
+             does unless --no-black-overprint, so that misregistration leaves no white edge",
         ),
         Kind::WhiteOverprint => (
             format!(
@@ -473,13 +545,28 @@ pub fn diagnostics(pdf: &[u8], sources: &Sources, main: &str) -> Vec<Diagnostic>
             describe(kind, worst.finding.value, count, worst.image.as_deref())
         };
         message = format!("{}: {message}", pages_text(&pages));
-        let severity = if kind == Kind::HighResolution {
+        let severity = if matches!(kind, Kind::HighResolution | Kind::ModerateResolution) {
             Severity::Note
         } else {
             Severity::Warning
         };
         let mut d = Diagnostic::new(severity, message);
         d.origin = Some("print".to_owned());
+        if matches!(
+            kind,
+            Kind::SmallWhiteText
+                | Kind::RichBlackText
+                | Kind::SmallTextInks
+                | Kind::BlackTextKnockout
+        ) && let Some(drawn) = &worst.finding.detail
+        {
+            d.notes.push(format!(
+                "the PDF sets this text at {} pt in a font whose glyphs are drawn larger, at \
+                 {drawn} pt (a CFF font of 2048 units per em, as LuaTeX embeds it); printers' \
+                 preflight reads the size as set",
+                pt(worst.finding.value)
+            ));
+        }
         d.help.push(help.to_owned());
         match (&file, line) {
             (Some(f), Some(l)) => {

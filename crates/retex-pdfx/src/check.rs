@@ -1,7 +1,8 @@
 //! Checks of a PDF for what printers' preflight flags beyond the PDF/X
 //! standard (the Ghent Workgroup's GWG 2022 specification and common
 //! prepress practice): images of too low a resolution at their printed
-//! size, total ink coverage, small text in rich black, small white text,
+//! size, total ink coverage, small text in rich black or in several
+//! inks, small white text,
 //! white set to overprint, hairlines, registration colour, content close
 //! to the trim, art that stops at the trim without bleed, and bitmap
 //! fonts.
@@ -25,6 +26,9 @@ use crate::table::{Entry, Table};
 /// per inch at the printed size: GWG 2022 reports images below 150 ppi
 /// as errors for offset printing.
 pub const MIN_PPI: f64 = 150.0;
+/// Below this resolution, GWG 2022 warns that a contone image may print
+/// soft (150 to 224 ppi): a note.
+pub const LOW_PPI: f64 = 225.0;
 /// The least resolution of one-bit images (GWG 2022, offset).
 pub const MIN_BITMAP_PPI: f64 = 550.0;
 /// Above this resolution, an image is far finer than any press prints.
@@ -32,15 +36,32 @@ pub const MAX_PPI: f64 = 1200.0;
 /// The total ink coverage above which inks dry poorly (GWG 2022,
 /// sheet-fed offset on coated paper: 320%).
 pub const MAX_INK: f64 = 3.2;
+// The sizes and widths below are in PostScript points (bp), the unit of
+// PDF and of GWG 2022's limits, and the limits are exact: TeX's 8 pt is
+// 7.97 bp, below 8.
+
+/// What a size may fall short of a limit by and still meet it: the
+/// rounding of the matrices that scale it (MetaPost's labels at 8 bp
+/// are 7.99999 bp).
+const NOISE: f64 = 1e-3;
+
 /// Text below this size is not printed in rich black (GWG 2022: 12 pt).
 pub const RICH_BLACK_TEXT: f64 = 12.0;
 /// White (reversed) text below this size fills in (GWG 2022, offset: 8 pt).
 pub const WHITE_TEXT: f64 = 8.0;
-/// Sizes this close to a limit are taken as at it: TeX's 8 pt is
-/// 7.97 PostScript points.
-const SIZE_TOLERANCE: f64 = 0.05;
-/// Lines thinner than this (in points) may not print (GWG 2022: 0.25 pt).
+/// Text below this size is printed in one ink (GWG 2022: 8 pt), since
+/// the inks of a mixture misregister.
+pub const SMALL_TEXT_INKS: f64 = 8.0;
+/// Lines thinner than this may not print (GWG 2022: 0.25 pt).
 pub const HAIRLINE: f64 = 0.25;
+/// Black text below this size, and black lines thinner than
+/// [`BLACK_LINE`], overprint the inks under them (GWG 2022: 12 pt, 2 pt).
+pub const BLACK_TEXT: f64 = crate::overprint::TEXT;
+/// See [`BLACK_TEXT`].
+pub const BLACK_LINE: f64 = crate::overprint::LINE;
+/// The most areas of colour remembered on a page, for the black that
+/// knocks out of them; beyond, they are merged into their bounding box.
+const MAX_AREAS: usize = 2048;
 /// The safety margin inside the trim (3 mm).
 pub const SAFETY: f64 = 3.0 * MM;
 /// The bleed art needs beyond the trim when the page has none (3 mm).
@@ -54,6 +75,8 @@ const TINY_IMAGE: u32 = 4;
 pub enum Kind {
     /// A contone image below [`MIN_PPI`] at its printed size.
     LowResolution,
+    /// A contone image from [`MIN_PPI`] to below [`LOW_PPI`] (a note).
+    ModerateResolution,
     /// A one-bit image below [`MIN_BITMAP_PPI`].
     LowResolutionBitmap,
     /// An image above [`MAX_PPI`] (a note: the file is larger than
@@ -65,8 +88,16 @@ pub enum Kind {
     RichBlackText,
     /// White text below [`WHITE_TEXT`].
     SmallWhiteText,
+    /// Text below [`SMALL_TEXT_INKS`] printed with more than one ink.
+    SmallTextInks,
     /// A white object set to overprint: it disappears on press.
     WhiteOverprint,
+    /// Black text below [`BLACK_TEXT`] (DeviceCMYK, black ink alone)
+    /// over other inks, knocking out of them instead of overprinting.
+    BlackTextKnockout,
+    /// A black line thinner than [`BLACK_LINE`] over other inks, knocking
+    /// out of them.
+    BlackLineKnockout,
     /// A line (or filled rule) thinner than [`HAIRLINE`], or of width 0.
     Hairline,
     /// Registration colour (the `All` separation) inside the bleed.
@@ -97,7 +128,8 @@ pub struct Finding {
     pub area: Rect,
     /// The image XObject of the worst object, for images.
     pub image: Option<u32>,
-    /// More about the worst object (a font's name).
+    /// More about the worst object: a font's name; for text, the size its
+    /// glyphs are drawn at when it is larger than the size it is set at.
     pub detail: Option<String>,
 }
 
@@ -169,6 +201,11 @@ struct Inks {
 }
 
 impl Colour {
+    /// Whether it is DeviceCMYK (or ICC-based CMYK) with black ink alone.
+    fn black_only(&self) -> bool {
+        matches!(self, Colour::Cmyk([c, m, y, k]) if *c <= 0.0 && *m <= 0.0 && *y <= 0.0 && *k > 0.0)
+    }
+
     fn inks(&self) -> Option<Inks> {
         let mut i = Inks {
             cmyk: [0.0; 4],
@@ -216,6 +253,16 @@ impl Inks {
         self.cmyk.iter().sum::<f64>() + self.spots as f64
     }
 
+    /// Whether it prints cyan, magenta, yellow or a spot ink.
+    fn coloured(&self) -> bool {
+        self.cmyk[..3].iter().any(|&v| v > 0.0) || self.spots > 0 || self.registration
+    }
+
+    /// The number of inks it prints with.
+    fn count(&self) -> usize {
+        self.cmyk.iter().filter(|&&v| v > 0.0).count() + self.spots
+    }
+
     /// Whether it prints no ink: white.
     fn white(&self) -> bool {
         self.total() < 0.005 && !self.registration
@@ -240,6 +287,8 @@ struct Gs {
     line_width: f64,
     overprint_fill: bool,
     overprint_stroke: bool,
+    /// Overprint mode 1: zero CMYK components leave the inks below.
+    overprint_mode1: bool,
     font: Option<u32>,
     size: f64,
     char_spacing: f64,
@@ -361,9 +410,21 @@ struct Font {
     /// CFF font's own FontMatrix (some give their glyphs in 2048 units
     /// per em) against the usual 1/1000.
     size_scale: f64,
+    /// A Type 3 font, whose FontMatrix is part of its size as set.
+    type3: bool,
 }
 
 impl Font {
+    /// The scale of the size that is checked against the set size: the
+    /// smaller of the set and the drawn size, except for Type 3 fonts.
+    fn checked_scale(&self) -> f64 {
+        if self.type3 {
+            self.size_scale
+        } else {
+            self.size_scale.min(1.0)
+        }
+    }
+
     fn read(t: &Table, d: &Dict) -> Font {
         let num = |o: Option<&Object>| o.and_then(|o| t.resolve(o)).and_then(Object::as_f64);
         let subtype = d.get(b"Subtype").and_then(Object::as_name);
@@ -416,6 +477,7 @@ impl Font {
                 default,
                 scale: 0.001,
                 size_scale,
+                type3: false,
             };
         }
         let scale = match d.get(b"FontMatrix").and_then(|m| t.resolve(m)) {
@@ -443,6 +505,7 @@ impl Font {
                 cff_scale(t, d)
             },
             scale,
+            type3: subtype == Some(b"Type3"),
         }
     }
 
@@ -474,6 +537,14 @@ impl Font {
                 .collect()
         }
     }
+}
+
+/// The scale from the size font object `n` is set at to the size the
+/// checks use: the smaller of the set size and the size its glyphs are
+/// drawn at (Type 3 fonts: the drawn size).
+pub(crate) fn font_size_scale(t: &Table, n: u32) -> f64 {
+    let d = t.get(n).and_then(Entry::dict).cloned().unwrap_or_default();
+    Font::read(t, &d).checked_scale()
 }
 
 /// The scale of a CFF font's glyphs against the usual 1/1000 of the font
@@ -722,6 +793,9 @@ struct Page<'a> {
     trim: Rect,
     bleed: Rect,
     hits: Vec<Hit>,
+    /// The areas painted so far with cyan, magenta, yellow, a spot ink or
+    /// a colour not known (images, shadings).
+    coloured: Vec<Rect>,
     fonts: BTreeMap<u32, Font>,
     images: &'a mut BTreeMap<u32, Option<ImageInfo>>,
     bitmap_fonts: &'a mut BTreeMap<u32, String>,
@@ -763,6 +837,7 @@ pub fn check_table(t: &Table) -> Vec<Finding> {
             trim,
             bleed,
             hits: Vec::new(),
+            coloured: Vec::new(),
             fonts: BTreeMap::new(),
             images: &mut images,
             bitmap_fonts: &mut bitmap_fonts,
@@ -787,6 +862,7 @@ pub fn check_table(t: &Table) -> Vec<Finding> {
             line_width: 1.0,
             overprint_fill: false,
             overprint_stroke: false,
+            overprint_mode1: false,
             font: None,
             size: 0.0,
             char_spacing: 0.0,
@@ -937,6 +1013,9 @@ impl Page<'_> {
                         if let Some(v) = b(b"op") {
                             gs.overprint_fill = v;
                         }
+                        if let Some(m) = d.get(b"OPM").and_then(Object::as_i64) {
+                            gs.overprint_mode1 = m == 1;
+                        }
                         if let Some(w) = d.get(b"LW").and_then(Object::as_f64) {
                             gs.line_width = w;
                         }
@@ -976,8 +1055,7 @@ impl Page<'_> {
                         let fills = !matches!(op, b"S" | b"s" | b"n");
                         let strokes = matches!(op, b"S" | b"s" | b"B" | b"B*" | b"b" | b"b*");
                         if fills {
-                            let thin = rects_only && thinnest < HAIRLINE;
-                            self.fill(&gs, r, thin.then_some(thinnest.max(0.0)));
+                            self.fill(&gs, r, rects_only.then_some(thinnest));
                         }
                         if strokes {
                             self.stroke(&gs, r);
@@ -1068,6 +1146,7 @@ impl Page<'_> {
                     // The shading paints the clipping region: its colour
                     // is not looked at, its place is.
                     if let Some(c) = gs.clip {
+                        self.colour_at(c);
                         self.place(c, true);
                     }
                 }
@@ -1159,16 +1238,27 @@ impl Page<'_> {
         // from the descender to the ascender.
         let h = gs.size;
         let end = apply(&invert(&start), tm[4], tm[5]).0;
-        let text_box = [0.0, -0.25 * h + gs.rise, end, 0.8 * h + gs.rise];
+        let em = h * self.font(f).size_scale.max(1.0);
+        let text_box = [0.0, -0.25 * em + gs.rise, end, 0.8 * em + gs.rise];
         let trm = concat(&start, &gs.ctm);
         let area = transform(&trm, &text_box);
         let Some(area) = gs.clip.map_or(Some(area), |c| intersect(&area, &c)) else {
             return;
         };
-        // The size as printed: the text matrix and the transformation
-        // scale the font size.
-        let size_scale = self.font(f).size_scale;
-        let size = h * size_scale * (trm[2] * trm[2] + trm[3] * trm[3]).sqrt();
+        // The size as set: the text matrix and the transformation scale
+        // the font size. The glyphs of a CFF font in 2048 units per em
+        // under a matrix of 1/1000 (as LuaTeX embeds them) are drawn
+        // 2.048 times larger; printers' preflight reads the size as set,
+        // and the smaller of the two is checked, the other given as the
+        // finding's detail.
+        let (size_scale, checked) = {
+            let font = self.font(f);
+            (font.size_scale, font.checked_scale())
+        };
+        let set_size = h * (trm[2] * trm[2] + trm[3] * trm[3]).sqrt();
+        let drawn = set_size * size_scale;
+        let size = set_size * checked;
+        let detail = (drawn > size * 1.05).then(|| format!("{drawn:.1}"));
         let colour = if gs.render == 1 { &gs.stroke } else { &gs.fill };
         let overprint = if gs.render == 1 {
             gs.overprint_stroke
@@ -1176,25 +1266,38 @@ impl Page<'_> {
             gs.overprint_fill
         };
         let Some(inks) = colour.inks() else {
+            self.colour_at(area);
             self.place(area, true);
             return;
         };
         if !self.inside_bleed(&area) {
             return;
         }
+        if size < BLACK_TEXT - NOISE
+            && colour.black_only()
+            && !(overprint && gs.overprint_mode1)
+            && self.over_colour(&area)
+        {
+            self.hit_text(Kind::BlackTextKnockout, size, area, &detail);
+        }
+        if inks.coloured() {
+            self.colour_at(area);
+        }
         if inks.white() {
             if overprint {
                 self.hit(Kind::WhiteOverprint, size, area, None);
-            } else if size < WHITE_TEXT - SIZE_TOLERANCE {
-                self.hit(Kind::SmallWhiteText, size, area, None);
+            } else if size < WHITE_TEXT - NOISE {
+                self.hit_text(Kind::SmallWhiteText, size, area, &detail);
             }
             return;
         }
         if inks.registration {
             self.hit(Kind::Registration, size, area, None);
         } else {
-            if size < RICH_BLACK_TEXT - SIZE_TOLERANCE && inks.rich_black() {
-                self.hit(Kind::RichBlackText, size, area, None);
+            if size < RICH_BLACK_TEXT - NOISE && inks.rich_black() {
+                self.hit_text(Kind::RichBlackText, size, area, &detail);
+            } else if size < SMALL_TEXT_INKS - NOISE && inks.count() > 1 {
+                self.hit_text(Kind::SmallTextInks, size, area, &detail);
             }
             if inks.total() > MAX_INK + 1e-6 {
                 self.hit(Kind::InkCoverage, inks.total(), area, None);
@@ -1265,17 +1368,19 @@ impl Page<'_> {
         }
     }
 
-    /// A fill of path box `r`; `thin`: the width of a rule thinner than
-    /// a hairline.
-    fn fill(&mut self, gs: &Gs, r: Rect, thin: Option<f64>) {
+    /// A fill of path box `r`; `line`: the width of a path of
+    /// rectangles (a rule), its thinnest side.
+    fn fill(&mut self, gs: &Gs, r: Rect, line: Option<f64>) {
         let Some(area) = gs.clip.map_or(Some(r), |c| intersect(&r, &c)) else {
             return;
         };
         let Some(inks) = gs.fill.inks() else {
+            self.colour_at(area);
             self.place(area, true);
             return;
         };
-        self.paint(&inks, gs.overprint_fill, area, thin);
+        let overprint = gs.overprint_fill && gs.overprint_mode1;
+        self.paint(&inks, &gs.fill, gs.overprint_fill, overprint, area, line);
     }
 
     /// A stroke of the path whose box is `r`.
@@ -1293,21 +1398,46 @@ impl Page<'_> {
             return;
         };
         let Some(inks) = gs.stroke.inks() else {
+            self.colour_at(area);
             self.place(area, true);
             return;
         };
+        let overprint = gs.overprint_stroke && gs.overprint_mode1;
         self.paint(
             &inks,
+            &gs.stroke,
             gs.overprint_stroke,
+            overprint,
             area,
-            (width < HAIRLINE).then_some(width),
+            Some(width),
         );
     }
 
-    /// The checks of a fill or stroke in `inks`.
-    fn paint(&mut self, inks: &Inks, overprint: bool, area: Rect, thin: Option<f64>) {
+    /// The checks of a fill or stroke in `inks` (colour `colour`), set
+    /// to overprint (`overprint`; in mode 1: `black_overprints`); `line`:
+    /// the width of a line.
+    fn paint(
+        &mut self,
+        inks: &Inks,
+        colour: &Colour,
+        overprint: bool,
+        black_overprints: bool,
+        area: Rect,
+        line: Option<f64>,
+    ) {
         if !self.inside_bleed(&area) {
             return;
+        }
+        if let Some(w) = line
+            && w < BLACK_LINE - NOISE
+            && colour.black_only()
+            && !black_overprints
+            && self.over_colour(&area)
+        {
+            self.hit(Kind::BlackLineKnockout, w.max(0.0), area, None);
+        }
+        if inks.coloured() {
+            self.colour_at(area);
         }
         if inks.white() {
             if overprint {
@@ -1320,10 +1450,46 @@ impl Page<'_> {
         } else if inks.total() > MAX_INK + 1e-6 {
             self.hit(Kind::InkCoverage, inks.total(), area, None);
         }
-        if let Some(w) = thin {
-            self.hit(Kind::Hairline, w, area, None);
+        if let Some(w) = line
+            && w < HAIRLINE
+        {
+            self.hit(Kind::Hairline, w.max(0.0), area, None);
         }
         self.place(area, false);
+    }
+
+    /// Notes that `area` has colour (other inks than black) under what
+    /// is drawn next.
+    fn colour_at(&mut self, area: Rect) {
+        if self
+            .coloured
+            .iter()
+            .any(|c| c[0] <= area[0] && c[1] <= area[1] && c[2] >= area[2] && c[3] >= area[3])
+        {
+            return;
+        }
+        self.coloured.push(area);
+        if self.coloured.len() > MAX_AREAS {
+            let all = self.coloured.iter().fold(area, |a, c| {
+                [
+                    a[0].min(c[0]),
+                    a[1].min(c[1]),
+                    a[2].max(c[2]),
+                    a[3].max(c[3]),
+                ]
+            });
+            self.coloured = vec![all];
+        }
+    }
+
+    /// Whether `area` overlaps colour drawn before.
+    fn over_colour(&self, area: &Rect) -> bool {
+        self.coloured.iter().any(|c| {
+            c[0] < area[2] - 0.01
+                && area[0] < c[2] - 0.01
+                && c[1] < area[3] - 0.01
+                && area[1] < c[3] - 0.01
+        })
     }
 
     /// Whether `area` prints: it is inside the BleedBox (crop marks and
@@ -1385,6 +1551,17 @@ impl Page<'_> {
         if distance < SAFETY {
             self.hit(Kind::NearTrim, distance, area, None);
         }
+    }
+
+    /// A finding of text of `size`, drawn at size `drawn` if it differs.
+    fn hit_text(&mut self, kind: Kind, size: f64, area: Rect, drawn: &Option<String>) {
+        self.hits.push(Hit {
+            kind,
+            value: size,
+            area,
+            image: None,
+            detail: drawn.clone(),
+        });
     }
 
     fn hit(&mut self, kind: Kind, value: f64, area: Rect, image: Option<u32>) {
@@ -1516,6 +1693,12 @@ impl Page<'_> {
         if !self.inside_bleed(&area) {
             return;
         }
+        // An image's pixels are taken as colour; a one-bit image is drawn
+        // in the fill colour.
+        let mask = info.as_ref().is_some_and(|i| i.bitmap);
+        if !mask || gs.fill.inks().is_none_or(|i| i.coloured()) {
+            self.colour_at(area);
+        }
         let Some(info) = info else {
             self.place(area, true);
             return;
@@ -1538,6 +1721,8 @@ impl Page<'_> {
                 push(self, Kind::LowResolutionBitmap);
             } else if !info.bitmap && ppi < MIN_PPI {
                 push(self, Kind::LowResolution);
+            } else if !info.bitmap && ppi < LOW_PPI {
+                push(self, Kind::ModerateResolution);
             } else if !info.bitmap && ppi > MAX_PPI {
                 push(self, Kind::HighResolution);
             }
@@ -1817,26 +2002,94 @@ mod tests {
         let mut res = Dict::default();
         set(&mut res, b"XObject", Object::Dict(xo));
         // 100 pixels over 2 inches: 50 ppi; 1000 one-bit pixels over 1
-        // inch: 1000 ppi, below 550 no; over 2 inches: 500.
+        // inch: 1000 ppi, below 550 no; over 2 inches: 500; 100 pixels
+        // over half an inch: 200 ppi, a note; over a third: 300.
         let t = page(
             400.0,
             400.0,
             "q 144 0 0 144 50 50 cm /Im1 Do Q q 72 0 0 72 250 50 cm /Im2 Do Q \
-             q 144 0 0 144 50 220 cm /Im2 Do Q",
+             q 144 0 0 144 50 220 cm /Im2 Do Q q 36 0 0 36 300 300 cm /Im1 Do Q \
+             q 24 0 0 24 350 300 cm /Im1 Do Q",
             &[],
             res,
             vec![image(100, 8), image(1000, 1)],
         );
         let f = check_table(&t);
-        assert_eq!(f.len(), 2, "{f:?}");
+        assert_eq!(f.len(), 3, "{f:?}");
         assert_eq!(
             (f[0].kind, f[0].value.round(), f[0].image),
             (Kind::LowResolution, 50.0, Some(5))
         );
         assert_eq!(
             (f[1].kind, f[1].value.round(), f[1].count),
+            (Kind::ModerateResolution, 200.0, 1)
+        );
+        assert_eq!(
+            (f[2].kind, f[2].value.round(), f[2].count),
             (Kind::LowResolutionBitmap, 500.0, 1)
         );
+    }
+
+    #[test]
+    fn black_knocking_out_other_inks() {
+        let mut font = Dict::default();
+        set(&mut font, b"Type", name(b"Font"));
+        set(&mut font, b"Subtype", name(b"Type1"));
+        let mut fonts = Dict::default();
+        set(&mut fonts, b"F1", Object::Ref(5, 0));
+        let mut op = Dict::default();
+        set(&mut op, b"op", Object::Bool(true));
+        set(&mut op, b"OP", Object::Bool(true));
+        set(&mut op, b"OPM", Object::Int(1));
+        let mut ext = Dict::default();
+        set(&mut ext, b"Op", Object::Dict(op));
+        let mut res = Dict::default();
+        set(&mut res, b"Font", Object::Dict(fonts));
+        set(&mut res, b"ExtGState", Object::Dict(ext));
+        // A cyan box and a gray (black ink) one; black text and lines
+        // over the cyan one knock out, over the gray one or beside the
+        // boxes they do not, nor where they overprint.
+        let t = page(
+            300.0,
+            300.0,
+            "0.3 0 0 0 k 20 20 120 120 re f 0 0 0 0.2 k 160 20 120 120 re f \
+             BT /F1 9 Tf 0 0 0 0.9 k 30 50 Td (over cyan) Tj ET \
+             BT /F1 9 Tf 170 50 Td (over gray) Tj ET \
+             BT /F1 9 Tf 30 200 Td (on paper) Tj ET \
+             BT /F1 14 Tf 30 100 Td (large) Tj ET \
+             0 0 0 1 K 1 w 30 80 m 130 80 l S 3 w 30 90 m 130 90 l S \
+             0 0 0 1 k 30 70 100 0.5 re f \
+             q /Op gs BT /F1 9 Tf 30 30 Td (overprints) Tj ET 0.5 w 30 25 m 130 25 l S Q",
+            &[],
+            res,
+            vec![Entry::Plain(Object::Dict(font))],
+        );
+        assert_eq!(
+            found(&t),
+            vec![
+                (Kind::BlackTextKnockout, 1, 9.0),
+                (Kind::BlackLineKnockout, 2, 0.5)
+            ]
+        );
+    }
+
+    #[test]
+    fn text_checked_at_the_smaller_of_its_set_and_drawn_sizes() {
+        let font = |size_scale, type3| Font {
+            two_bytes: false,
+            first: 0,
+            widths: Vec::new(),
+            cid_widths: Vec::new(),
+            default: 500.0,
+            scale: 0.001,
+            size_scale,
+            type3,
+        };
+        // A CFF font of 2048 units per em under a 1/1000 matrix: its set
+        // size; a Type 3 font: its FontMatrix's size.
+        assert_eq!(font(2.048, false).checked_scale(), 1.0);
+        assert_eq!(font(0.5, false).checked_scale(), 0.5);
+        assert_eq!(font(10.0, true).checked_scale(), 10.0);
     }
 
     #[test]
@@ -1855,7 +2108,12 @@ mod tests {
             "BT /F1 9 Tf 0.6 0.4 0.4 1 k 50 200 Td (Rich) Tj ET \
              BT /F1 20 Tf 50 150 Td (Large rich) Tj ET \
              BT /F1 6 Tf 0 0 0 0 k 50 100 Td (white) Tj ET \
-             BT /F1 6 Tf 0 0 0 1 k 50 50 Td (black) Tj ET",
+             BT /F1 6 Tf 0 0 0 1 k 50 50 Td (black) Tj ET \
+             BT /F1 7.97011 Tf 0 0 0 0 k 150 100 Td (8 TeX points) Tj ET \
+             BT /F1 8 Tf 0 0 0 0 k 150 50 Td (8 bp) Tj ET \
+             BT /F1 7.5 Tf 0.5 0.001 0 0 k 150 200 Td (two inks) Tj ET \
+             BT /F1 7.5 Tf 0 0 1 0 k 150 220 Td (one ink) Tj ET \
+             BT /F1 8 Tf 0.5 0.5 0 0 k 150 240 Td (8 bp) Tj ET",
             &[],
             res,
             vec![Entry::Plain(Object::Dict(font))],
@@ -1864,7 +2122,8 @@ mod tests {
             found(&t),
             vec![
                 (Kind::RichBlackText, 1, 9.0),
-                (Kind::SmallWhiteText, 1, 6.0)
+                (Kind::SmallWhiteText, 2, 6.0),
+                (Kind::SmallTextInks, 1, 7.5)
             ]
         );
     }
