@@ -226,10 +226,12 @@ Sizes and widths are compared in PostScript points (bp), the unit of
 PDF and of the specification, so that text set at 8\,pt in \TeX{}
 (7.97\,bp) is below the limit for white text; \verb|\fontsize{8bp}{10bp}|
 meets it. A CFF font whose outlines are in 2048 units per em (Playfair
-Display, for one) is embedded as Lua\TeX{} embeds it, with its glyphs
-drawn 2.048 times larger than the size the PDF sets; printers' preflight
-reads the size as set, and so do the checks of small text, with a note
-that gives the size drawn. The findings of one kind are grouped, one warning per source line, with
+Display, for one) is embedded in the PDF as Lua\TeX{} embeds it, with
+its glyphs drawn 2.048 times larger than the size the PDF sets.
+Printers' preflight reads the size as set, and so do the checks of small
+text, with a note that gives the size drawn. The PDF/X conversion writes
+such fonts with the FontMatrix of their units per em and sets their text
+at the size it is drawn at, so that in a PDF/X the two sizes agree. The findings of one kind are grouped, one warning per source line, with
 the pages and their number, so that a page of full-bleed art gives one
 warning and not one per object. The place in the source comes from the
 SyncTeX records of the build, kept in memory when no SyncTeX file is

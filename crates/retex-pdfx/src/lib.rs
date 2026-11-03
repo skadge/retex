@@ -18,6 +18,7 @@ mod overprint;
 mod press;
 mod rgb;
 pub mod table;
+mod units;
 mod validate;
 
 pub use boxes::{MM, Placed};
@@ -186,6 +187,14 @@ pub fn conform(pdf: &[u8], opts: &Options) -> Result<Outcome, Error> {
             };
             problems.extend(cmyk::convert(&mut t, &cmm, conv));
         }
+    }
+    // Before the overprint, which takes the size of text as set.
+    let n = units::true_sizes(&mut t);
+    if n > 0 {
+        notes.push(format!(
+            "text set at the size it is drawn at, in fonts written with the FontMatrix of their units per em: {n} font{}",
+            if n == 1 { "" } else { "s" }
+        ));
     }
     if opts.black_overprint {
         let n = overprint::black(&mut t);

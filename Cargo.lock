@@ -1156,6 +1156,7 @@ dependencies = [
  "jpeg-encoder",
  "moxcms",
  "resvg",
+ "retex-font",
  "retex-image",
  "retex-svg",
  "thiserror",

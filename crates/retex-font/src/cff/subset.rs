@@ -29,7 +29,9 @@
 //!   `[0.001 0 0 0.001 0 0]` (observed for fonts with 1024, 1200, 1792,
 //!   2000, 2048 and 4096 units per em, whose matrices are the inverse of
 //!   their units per em): the PDF backend scales the font size by
-//!   1000/units per em instead, and gives widths in font units.
+//!   1000/units per em instead, and gives widths in font units. The
+//!   PDF/X conversion writes the font again with the matrix of its units
+//!   per em ([`with_font_matrix`]).
 //! * The font name is `TAG+PostScriptName` with a six-letter uppercase tag.
 //!   LuaTeX's tag derivation is not reproduced; [`subset_tag`] derives one
 //!   from a hash of the name and the glyph set. It does not affect
@@ -300,6 +302,47 @@ pub fn subset_cid_with_tag(
         None => subset_tag(postscript_name, &gids),
     };
     let font_name = format!("{tag}+{postscript_name}");
+    write_cid(cff, gids, font_name, None)
+}
+
+/// CID-keyed font `cff` written again whole, with `matrix` as the
+/// `FontMatrix` of its Top DICT (put in place of the font's own, or
+/// added after the other entries). The layout and the rest of the font
+/// are as for a subset of all its glyphs under its own name.
+///
+/// The PDF/X conversion writes a font of 2048 units per em with the
+/// matrix `[1/2048 0 0 1/2048 0 0]` in place of the
+/// `[0.001 0 0 0.001 0 0]` of [`subset_cid`].
+pub fn with_font_matrix(cff: &Cff, matrix: [f64; 6]) -> Result<Vec<u8>, Error> {
+    if !cff.is_cid {
+        return Err(Error::Unsupported(
+            "name-keyed CFF in place of a CID-keyed one",
+        ));
+    }
+    let n = u16::try_from(cff.num_glyphs()).map_err(|_| Error::Unsupported("huge CFF"))?;
+    let m = matrix
+        .iter()
+        .map(|&v| {
+            if v.fract() == 0.0 && v.abs() < 1e9 {
+                Operand::Int(v as i32)
+            } else {
+                Operand::Real(v)
+            }
+        })
+        .collect();
+    Ok(write_cid(cff, (0..n).collect(), cff.name.clone(), Some(m))?.data)
+}
+
+/// The CID-keyed CFF of glyphs `gids` (sorted, with `.notdef`) of `cff`,
+/// named `font_name`. `matrix`: the `FontMatrix` to write; `None` gives
+/// LuaTeX's (an existing `FontMatrix` becomes `[0.001 0 0 0.001 0 0]`).
+fn write_cid(
+    cff: &Cff,
+    gids: Vec<u16>,
+    font_name: String,
+    matrix: Option<Vec<Operand>>,
+) -> Result<CffSubset, Error> {
+    let font_matrix = || matrix.clone().unwrap_or_else(unit_font_matrix);
 
     // Charstrings, with subroutines inlined.
     let mut charstrings = Vec::with_capacity(gids.len());
@@ -341,11 +384,14 @@ pub fn subset_cid_with_tag(
             let v = if offset_ops.contains(o) {
                 vec![Operand::Int(0)]
             } else if *o == op::FONT_MATRIX {
-                unit_font_matrix()
+                font_matrix()
             } else {
                 v.clone()
             };
             top.entries.push((*o, v));
+        }
+        if matrix.is_some() && top.get(op::FONT_MATRIX).is_none() {
+            top.entries.push((op::FONT_MATRIX, font_matrix()));
         }
         for (d, p) in &cff.fd_array {
             let mut fd = d.clone();
@@ -371,7 +417,7 @@ pub fn subset_cid_with_tag(
             match *o {
                 op::PRIVATE | op::ENCODING | op::UNIQUE_ID | op::XUID => continue,
                 o if offset_ops.contains(&o) => top.entries.push((o, vec![Operand::Int(0)])),
-                op::FONT_MATRIX => top.entries.push((op::FONT_MATRIX, unit_font_matrix())),
+                op::FONT_MATRIX => top.entries.push((op::FONT_MATRIX, font_matrix())),
                 o if sid_ops.contains(&o) => {
                     if let Some(s) = v.first().and_then(|s| cff.string(s.as_i32() as u16)) {
                         let sid = strings.sid(s.as_bytes());
