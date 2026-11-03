@@ -33,6 +33,7 @@ mod packages;
 mod pages;
 mod pdfout;
 mod pdfx;
+mod preflight;
 mod profile;
 mod progress;
 mod report;
@@ -309,8 +310,9 @@ struct JobSettings {
 
 static JOB_SETTINGS: std::sync::OnceLock<JobSettings> = std::sync::OnceLock::new();
 
-/// Integer parameters set from the command line when the job starts.
-fn start_int_params(args: &Args) -> Vec<(u32, i32)> {
+/// Integer parameters set from the command line when the job starts (in
+/// the default output mode if `friendly`).
+fn start_int_params(args: &Args, friendly: bool) -> Vec<(u32, i32)> {
     use retex_engine::primitives_gen::assign_int as ip;
     let mut v = Vec::new();
     if let Some(f) = args.output_format {
@@ -324,6 +326,8 @@ fn start_int_params(args: &Args) -> Vec<(u32, i32)> {
             ip::SYNCTEX,
             n.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
         ));
+    } else if friendly && pdfx::sources_wanted(args) {
+        v.push((ip::SYNCTEX, 1));
     }
     v
 }
@@ -530,6 +534,7 @@ Usage: retex [options] file.tex
        retex explain '\\name'... [file.tex]   what commands are, where defined
        retex packages list|which|install|update|prune   downloaded packages
        retex config [--global] KEY [VALUE]  settings (packages.download)
+       retex check --pdfx=x-4 FILE.pdf     PDF/X conformance and print checks
 
 Examples:
   retex paper.tex                compile, with as many passes as needed
@@ -713,6 +718,11 @@ struct PassResult {
     tools: Vec<retex_engine::diag::Diagnostic>,
     /// The `symbols` record (`--symbols`).
     symbols: Option<String>,
+    /// The SyncTeX records kept in memory, for the places of the PDF/X's
+    /// print checks.
+    synctex: Option<Vec<u8>>,
+    /// The images the job saved: object number, file, source line.
+    images: Vec<preflight::ImageSource>,
 }
 
 /// The engine's progress hook (default output mode): the pages shipped,
@@ -973,6 +983,9 @@ fn prepare_pass(
         .then(|| std::path::PathBuf::from("."));
     // The SyncTeX file goes next to the PDF.
     engine.synctex.dir = pdf_dir.clone();
+    // A PDF/X's print checks place their findings through SyncTeX: its
+    // records are kept in memory when the document did not ask for them.
+    engine.synctex.in_memory = friendly && pdfx::sources_wanted(args);
     // An embedded build's output directory is its temporary one, retex's
     // own too (`\include{chapters/one}` then works there).
     engine.files.private_output_dir = pdf_dir.is_some() || args.embedded;
@@ -1104,7 +1117,19 @@ fn finish_pass(
         .map(|p| p.display().to_string())
         .unwrap_or_else(|| format!("{job}.log"));
     let watched = engine.files.watched.iter().map(|p| normalize(p)).collect();
+    let images = engine
+        .images
+        .iter()
+        .map(|i| preflight::ImageSource {
+            obj: i.obj.max(0) as u32,
+            path: i.name.clone(),
+            file: i.source.as_ref().map(|s| s.0.clone()),
+            line: i.source.as_ref().map(|s| s.1),
+        })
+        .collect();
     Ok(PassResult {
+        synctex: engine.synctex.kept.take(),
+        images,
         format: format_path,
         watched,
         code,
@@ -1191,7 +1216,7 @@ impl Driver {
             line_lengths: (79, 79, 50),
             halt_on_error: args.halt_on_error,
             output_comment: args.output_comment.clone(),
-            int_params: start_int_params(&args),
+            int_params: start_int_params(&args, friendly),
         };
         // A profile is of one pass, with the auxiliary files of the last
         // build.
@@ -1388,6 +1413,13 @@ impl Driver {
                         .any(|t| t.severity == retex_engine::diag::Severity::Error);
                     tools.extend(found);
                     if let Some(m) = made {
+                        // What printers' preflight flags, in the source.
+                        let sources = preflight::Sources {
+                            synctex: r.synctex.clone(),
+                            images: r.images.clone(),
+                            pages: m.pages.clone(),
+                        };
+                        tools.extend(preflight::diagnostics(&m.data, &sources, &main));
                         if m.path == path {
                             *size = m.data.len() as u64;
                         } else {
@@ -1973,6 +2005,7 @@ fn run_main() -> ExitCode {
         match raw.first().map(String::as_str) {
             Some("config") => return config::run(&raw[1..]),
             Some("packages") => return packages::run(&raw[1..]),
+            Some("check") if raw.len() > 1 => return preflight::run(&raw[1..]),
             _ => {}
         }
     }
@@ -2336,7 +2369,7 @@ fn run_explain(mut args: Args) -> ExitCode {
         line_lengths: (79, 79, 50),
         halt_on_error: false,
         output_comment: None,
-        int_params: start_int_params(&args),
+        int_params: start_int_params(&args, false),
     };
     // The descriptions are printed, and the process ends, at
     // `\begin{document}` (see `run_pass`).

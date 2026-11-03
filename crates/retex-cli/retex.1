@@ -42,6 +42,10 @@ and readable messages
 .I KEY
 .RI [ VALUE ]
 .br
+.B retex check
+.BR \-\-pdfx=x\-4 | x\-1a
+.IR FILE\fB.pdf\fR .\|.\|.
+.br
 .B retex \-\-luaonly
 .I FILE
 .RI [ ARGS ]
@@ -190,6 +194,17 @@ every one).
 and
 .B \-\-offline
 are taken as for a build.
+.TP
+.B check
+Check PDF files, made by retex or anything else, as a PDF/X of the
+variant given by
+.BR \-\-pdfx=x\-4 " or " \-\-pdfx=x\-1a :
+what keeps each from being one (an error each: identification, output
+intent, page boxes, fonts, colour spaces, transparency, interactive
+content), and what printers' preflight flags beyond the standard (a
+warning each, by page; see
+.BR "PRINT CHECKS" ).
+The exit status is 1 if a file is not a PDF/X of the variant.
 .TP
 .B config
 Show or change the user's settings (see
@@ -603,6 +618,26 @@ Run the Lua script
 .I FILE
 and exit, like
 .BR texlua (1).
+.\"=====================================================================
+.SH PRINT CHECKS
+A PDF/X written by
+.B \-output\-format=pdf\-x4
+(or
+.BR pdf\-x1a )
+is checked for what printers' preflight reports beyond the PDF/X
+standard, after the Ghent Workgroup's GWG 2022 specification for
+sheet-fed offset; each finding is a warning with its page and, through
+the build's SyncTeX records (kept in memory when no SyncTeX file is
+asked for) and its record of images, the source line:
+images below 150 ppi at their printed size (one-bit images below
+550 ppi; a note above 1200 ppi), total ink above 320%, text under
+12 pt in rich black, white text under 8 pt, white set to overprint,
+lines thinner than 0.25 pt, registration colour, content less than
+3 mm inside the trim, art that reaches the trim without bleed, and
+bitmap (Type 3) fonts.
+Findings of one kind are grouped by source line, with their pages and
+number; crop marks and other content outside the BleedBox are not
+checked.
 .\"=====================================================================
 .SH ENVIRONMENT
 The variables of kpathsea

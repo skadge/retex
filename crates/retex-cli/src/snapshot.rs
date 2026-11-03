@@ -491,6 +491,14 @@ fn encode(r: &PassResult) -> Vec<u8> {
     }
     e.opt(&r.format, |e, p| e.path(p));
     e.opt(&r.symbols, |e, s| e.str(s));
+    e.opt(&r.synctex, |e, s| e.bytes(s));
+    e.u64(r.images.len() as u64);
+    for i in &r.images {
+        e.u64(u64::from(i.obj));
+        e.str(&i.path);
+        e.opt(&i.file, |e, f| e.str(f));
+        e.opt(&i.line, |e, l| e.u64(u64::from(*l)));
+    }
     e.0
 }
 
@@ -532,7 +540,18 @@ fn decode(data: &[u8]) -> Option<PassResult> {
     let watched = d.vec(Dec::path)?;
     let format = d.opt(Dec::path)?;
     let symbols = d.opt(Dec::str)?;
+    let synctex = d.opt(Dec::bytes)?;
+    let images = d.vec(|d| {
+        Some(crate::preflight::ImageSource {
+            obj: d.u64()? as u32,
+            path: d.str()?,
+            file: d.opt(Dec::str)?,
+            line: d.opt(|d| d.u64().map(|l| l as u32))?,
+        })
+    })?;
     Some(PassResult {
+        synctex,
+        images,
         format,
         watched,
         code,
@@ -579,6 +598,13 @@ mod tests {
             profile: None,
             tools: Vec::new(),
             symbols: Some("{}".into()),
+            synctex: Some(b"SyncTeX Version:1\n".to_vec()),
+            images: vec![crate::preflight::ImageSource {
+                obj: 7,
+                path: "a.png".into(),
+                file: Some("./a.tex".into()),
+                line: Some(4),
+            }],
         };
         let back = decode(&encode(&r)).unwrap();
         assert_eq!(encode(&back), encode(&r));

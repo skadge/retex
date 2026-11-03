@@ -346,3 +346,51 @@ fn output_intent_by_name() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The print checks of a PDF/X, reported with their source lines; and
+/// `retex check` on a PDF that is not a PDF/X, and on one that is.
+#[test]
+fn print_checks_and_retex_check() {
+    let dir = std::env::temp_dir().join(format!("retex-pdfx-checks-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let doc = "\\documentclass{article}\n\
+        \\usepackage{xcolor}\n\
+        \\begin{document}\n\
+        A hairline: \\rule{3cm}{0.1pt}\n\n\
+        {\\small\\color[cmyk]{0.6,0.4,0.4,1} Rich black text.}\n\
+        \\end{document}\n";
+    let messages = build(&dir, "checks", doc, &["--output-format=pdf,pdf-x4"]);
+    assert!(
+        messages.contains("warning (print): page 1: a line of 0.1 pt, thinner than 0.25 pt"),
+        "{messages}"
+    );
+    assert!(messages.contains("--> checks.tex:4"), "{messages}");
+    assert!(
+        messages.contains("warning (print): page 1: text of 9 pt in rich black"),
+        "{messages}"
+    );
+    assert!(messages.contains("--> checks.tex:6"), "{messages}");
+    // No SyncTeX file was asked for, and none is written.
+    assert!(!dir.join("checks.synctex.gz").exists());
+
+    let check = |file: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args(["check", "--pdfx=x-4", file])
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).into_owned()
+            + &String::from_utf8_lossy(&out.stderr);
+        (out.status.code(), text)
+    };
+    let (code, text) = check("checks.pdf");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("not a PDF/X-4: no XMP metadata"), "{text}");
+    assert!(text.contains("a line of 0.1 pt"), "{text}");
+    let (code, text) = check("checks.pdf-x4.pdf");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(!text.contains("not a PDF/X"), "{text}");
+    assert!(text.contains("a line of 0.1 pt"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

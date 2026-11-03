@@ -1,0 +1,599 @@
+//! The author checks of a PDF/X (retex-pdfx's `check`), reported as
+//! diagnostics with their places in the source: a position on a page is
+//! traced to a line through the SyncTeX records of the build (kept in
+//! memory when the document did not ask for a SyncTeX file), an image to
+//! the `\includegraphics` that read it through the engine's record of
+//! images. Findings are grouped: one diagnostic per kind and source line,
+//! with the pages and a count.
+//!
+//! `retex check --pdfx=x-4 FILE.pdf` runs the same checks on any PDF,
+//! with its pages as places.
+
+use std::collections::BTreeMap;
+use std::process::ExitCode;
+
+use retex_engine::diag::{Diagnostic, Severity};
+use retex_pdfx::check::{self, Finding, Kind};
+
+/// An image the build placed: its object number in the PDF, the file
+/// and the source line that read it.
+#[derive(Clone, Debug, Default)]
+pub struct ImageSource {
+    pub obj: u32,
+    pub path: String,
+    pub file: Option<String>,
+    pub line: Option<u32>,
+}
+
+/// What maps the PDF back to the source.
+#[derive(Default)]
+pub struct Sources {
+    /// The SyncTeX records, uncompressed.
+    pub synctex: Option<Vec<u8>>,
+    /// The images.
+    pub images: Vec<ImageSource>,
+    /// Per page: how far the PDF/X moved the content (its bleed), and
+    /// the height of the page as designed.
+    pub pages: Vec<((f64, f64), f64)>,
+}
+
+/// A record of a SyncTeX sheet: tag, line, position and, for boxes,
+/// width, height and depth (scaled points).
+struct Record {
+    tag: u32,
+    line: u32,
+    h: f64,
+    v: f64,
+    size: Option<(f64, f64, f64)>,
+}
+
+/// The SyncTeX records: input files by tag, and sheets by page.
+struct Synctex {
+    inputs: BTreeMap<u32, String>,
+    sheets: BTreeMap<u32, Vec<Record>>,
+}
+
+/// Scaled points per PostScript point.
+const SP_PER_BP: f64 = 65536.0 * 72.27 / 72.0;
+
+impl Synctex {
+    fn parse(data: &[u8]) -> Synctex {
+        let text = String::from_utf8_lossy(data);
+        let mut inputs = BTreeMap::new();
+        let mut sheets: BTreeMap<u32, Vec<Record>> = BTreeMap::new();
+        let mut page = None;
+        for l in text.lines() {
+            if let Some(rest) = l.strip_prefix("Input:") {
+                if let Some((tag, name)) = rest.split_once(':')
+                    && let Ok(tag) = tag.parse()
+                {
+                    inputs.insert(tag, name.to_owned());
+                }
+                continue;
+            }
+            let Some(c) = l.chars().next() else { continue };
+            match c {
+                '{' => page = l[1..].parse().ok(),
+                '}' => page = None,
+                '[' | '(' | 'h' | 'v' | 'x' | 'k' | 'g' | '$' | 'r' => {
+                    let Some(p) = page else { continue };
+                    let Some(r) = record(&l[1..], matches!(c, '[' | '(' | 'h' | 'v' | 'r')) else {
+                        continue;
+                    };
+                    if r.tag > 0 && r.line > 0 {
+                        sheets.entry(p).or_default().push(r);
+                    }
+                }
+                _ => {}
+            }
+        }
+        Synctex { inputs, sheets }
+    }
+
+    /// The input file and line of what lies at `at` within `area` (page
+    /// coordinates, from the bottom left; the page `height` high).
+    fn lookup(
+        &self,
+        page: u32,
+        at: (f64, f64),
+        area: [f64; 4],
+        height: f64,
+    ) -> Option<(String, u32)> {
+        let recs = self.sheets.get(&page)?;
+        let to_sp = |x: f64, y: f64| (x * SP_PER_BP, (height - y) * SP_PER_BP);
+        let (h, v) = to_sp(at.0, at.1);
+        let (x0, v1) = to_sp(area[0] - 2.0, area[1] - 2.0);
+        let (x1, v0) = to_sp(area[2] + 2.0, area[3] + 2.0);
+        let inside = |r: &Record| r.h >= x0 && r.h <= x1 && r.v >= v0 && r.v <= v1;
+        let distance = |r: &Record| (r.h - h).abs() + 3.0 * (r.v - v).abs();
+        // A point record (glyphs, glue, kerns, rules) in the area, the
+        // nearest to its centre; else the smallest box around the point;
+        // else the nearest point record within half an inch.
+        let best = recs
+            .iter()
+            .filter(|r| r.size.is_none() && inside(r))
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+            .or_else(|| {
+                recs.iter()
+                    .filter(|r| {
+                        r.size.is_some_and(|(w, ht, d)| {
+                            h >= r.h && h <= r.h + w && v >= r.v - ht && v <= r.v + d
+                        })
+                    })
+                    .min_by(|a, b| {
+                        let area = |r: &Record| r.size.map_or(0.0, |(w, h, d)| w * (h + d));
+                        area(a).total_cmp(&area(b))
+                    })
+            })
+            .or_else(|| {
+                recs.iter()
+                    .filter(|r| r.size.is_none() && distance(r) < 36.0 * SP_PER_BP)
+                    .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+            })?;
+        Some((shown(self.inputs.get(&best.tag)?), best.line))
+    }
+}
+
+/// A record's fields after its letter: `tag,line:h,v[:w,h,d]`.
+fn record(s: &str, sized: bool) -> Option<Record> {
+    let mut parts = s.split(':');
+    let (tag, line) = parts.next()?.split_once(',')?;
+    let (h, v) = parts.next()?.split_once(',')?;
+    let size = if sized {
+        let mut d = parts.next()?.split(',').map(|x| x.parse::<f64>().ok());
+        Some((d.next()??, d.next()??, d.next()??))
+    } else {
+        None
+    };
+    Some(Record {
+        tag: tag.parse().ok()?,
+        line: line.parse().ok()?,
+        h: h.parse().ok()?,
+        v: v.parse().ok()?,
+        size,
+    })
+}
+
+/// A file name of SyncTeX's `Input:` lines as messages show it: relative
+/// to the current directory.
+fn shown(name: &str) -> String {
+    let cwd = std::env::current_dir()
+        .map(|d| d.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let rel = name
+        .strip_prefix(&cwd)
+        .and_then(|r| r.strip_prefix(['/', '\\']))
+        .unwrap_or(name);
+    rel.strip_prefix("./").unwrap_or(rel).to_owned()
+}
+
+/// The pages of a diagnostic: `page 3`, `pages 1-3`, `pages 1, 4 and 7`.
+fn pages_text(pages: &[u32]) -> String {
+    match pages {
+        [p] => format!("page {p}"),
+        [a, .., b] if pages.windows(2).all(|w| w[1] == w[0] + 1) => format!("pages {a}–{b}"),
+        _ => {
+            let list: Vec<String> = pages.iter().map(u32::to_string).collect();
+            let (last, init) = list.split_last().unwrap_or((&list[0], &[]));
+            format!("pages {} and {last}", init.join(", "))
+        }
+    }
+}
+
+/// `n thing`/`n things`.
+fn plural(n: usize, s: &str) -> String {
+    format!("{n} {s}{}", if n == 1 { "" } else { "s" })
+}
+
+fn mm(points: f64) -> String {
+    let s = format!("{:.1}", points / retex_pdfx::MM);
+    s.trim_end_matches(".0").to_owned()
+}
+
+fn pt(points: f64) -> String {
+    let s = format!("{points:.1}");
+    s.trim_end_matches(".0").to_owned()
+}
+
+/// The message and help of a finding (of `count` objects), about image
+/// file `image` if it is one.
+fn describe(kind: Kind, value: f64, count: usize, image: Option<&str>) -> (String, &'static str) {
+    let img = |what: &str| match (image, count) {
+        (Some(f), 1) => format!("{what} {f}"),
+        (Some(f), n) => format!("{} (the worst: {f})", plural(n, what)),
+        (None, 1) => format!(
+            "{} {what}",
+            if what.starts_with("one") { "a" } else { "an" }
+        ),
+        (None, n) => plural(n, what),
+    };
+    let ppi = value.round();
+    match kind {
+        Kind::LowResolution => (
+            format!(
+                "{} {} at {ppi} ppi, below {} ppi",
+                img("image"),
+                if count == 1 { "prints" } else { "print" },
+                check::MIN_PPI
+            ),
+            "print needs about 300 ppi at the printed size: a larger picture, or a smaller one",
+        ),
+        Kind::LowResolutionBitmap => (
+            format!(
+                "{} {} at {ppi} ppi, below {} ppi",
+                img("one-bit image"),
+                if count == 1 { "prints" } else { "print" },
+                check::MIN_BITMAP_PPI
+            ),
+            "line art needs 550 ppi or more at the printed size; a grayscale picture needs less",
+        ),
+        Kind::HighResolution => (
+            format!(
+                "{} has {ppi} ppi at its printed size, far more than a press prints",
+                img("image")
+            ),
+            "the file is larger and slower to print than needed",
+        ),
+        Kind::InkCoverage => {
+            let what = match (image, count) {
+                (Some(f), _) => format!("image {f}"),
+                (None, 1) => "a colour".to_owned(),
+                (None, n) => plural(n, "object"),
+            };
+            (
+                format!(
+                    "{what} with {:.0}% total ink, above {:.0}%",
+                    value * 100.0,
+                    check::MAX_INK * 100.0
+                ),
+                "dark colours with that much ink dry poorly: black with less of the other inks",
+            )
+        }
+        Kind::RichBlackText => (
+            format!(
+                "{} of {} pt in rich black (black with other inks)",
+                if count == 1 {
+                    "text".to_owned()
+                } else {
+                    plural(count, "text")
+                },
+                pt(value)
+            ),
+            "inks misregister: small text is printed in black ink alone, \\color[cmyk]{0,0,0,1}",
+        ),
+        Kind::SmallWhiteText => (
+            format!(
+                "white text of {} pt{}",
+                pt(value),
+                if count > 1 {
+                    format!(" ({count} texts)")
+                } else {
+                    String::new()
+                }
+            ),
+            "reversed out of the inks, thin strokes fill in: 8 pt or larger, or a bolder weight",
+        ),
+        Kind::WhiteOverprint => (
+            format!(
+                "{} set to overprint: it disappears on press",
+                if count == 1 {
+                    "a white object".to_owned()
+                } else {
+                    plural(count, "white object")
+                }
+            ),
+            "remove the overprint (OP and op in the graphics state)",
+        ),
+        Kind::Hairline => (
+            match (count, value <= 0.0) {
+                (1, true) => "a line of width 0, the thinnest the device draws".to_owned(),
+                (1, false) => format!(
+                    "a line of {} pt, thinner than {} pt",
+                    pt(value),
+                    check::HAIRLINE
+                ),
+                (n, true) => format!(
+                    "{} thinner than {} pt, one of width 0 (the thinnest the device draws)",
+                    plural(n, "line"),
+                    check::HAIRLINE
+                ),
+                (n, false) => format!(
+                    "{} thinner than {} pt, down to {} pt",
+                    plural(n, "line"),
+                    check::HAIRLINE,
+                    pt(value)
+                ),
+            },
+            "lines thinner than 0.25 pt may break up or vanish on press",
+        ),
+        Kind::Registration => (
+            format!(
+                "registration colour (all inks at 100%) in {}",
+                if count == 1 {
+                    "an object".to_owned()
+                } else {
+                    plural(count, "object")
+                }
+            ),
+            "registration colour is for printer's marks; text and rules are printed in black",
+        ),
+        Kind::NearTrim => (
+            format!(
+                "{} {} mm from the trim, inside the {} mm safety margin",
+                if count == 1 {
+                    "content".to_owned()
+                } else {
+                    plural(count, "object")
+                },
+                mm(value.max(0.0)),
+                mm(check::SAFETY)
+            ),
+            "the cut varies by a millimetre or so: text and important content stay 3 mm or more \
+             inside the page",
+        ),
+        Kind::NoBleed => (
+            if value <= 0.01 {
+                format!(
+                    "{} the edge of the page without bleed",
+                    if count == 1 {
+                        "art reaches".to_owned()
+                    } else {
+                        format!("{} reach", plural(count, "object"))
+                    }
+                )
+            } else {
+                format!(
+                    "art at the edge of the page goes {} mm beyond it, less than the {} mm bleed",
+                    mm(value),
+                    mm(check::BLEED)
+                )
+            },
+            "art that touches the edge extends 3 mm beyond it, with --bleed=3mm: the paper is cut \
+             after printing",
+        ),
+        Kind::BitmapFont => (
+            String::new(),
+            "use an outline font: Latin Modern (\\usepackage{lmodern}) or cm-super",
+        ),
+    }
+}
+
+/// A finding with its place in the source.
+struct Placed {
+    finding: Finding,
+    file: Option<String>,
+    line: Option<u32>,
+    image: Option<String>,
+}
+
+/// The findings of `pdf` as diagnostics, placed with `sources`; `main`
+/// is the document's main file (or the PDF, for `retex check`).
+pub fn diagnostics(pdf: &[u8], sources: &Sources, main: &str) -> Vec<Diagnostic> {
+    let Ok(found) = check::check(pdf) else {
+        return Vec::new();
+    };
+    let sync = sources.synctex.as_deref().map(Synctex::parse);
+    let placed: Vec<Placed> = found
+        .into_iter()
+        .map(|mut f| {
+            let (shift, height) = sources
+                .pages
+                .get(f.page as usize - 1)
+                .copied()
+                .unwrap_or(((0.0, 0.0), 0.0));
+            f.at = (f.at.0 - shift.0, f.at.1 - shift.1);
+            f.area = [
+                f.area[0] - shift.0,
+                f.area[1] - shift.1,
+                f.area[2] - shift.0,
+                f.area[3] - shift.1,
+            ];
+            let image = f
+                .image
+                .and_then(|n| sources.images.iter().find(|i| i.obj == n));
+            let (mut file, mut line) = match image {
+                Some(i) => (i.file.clone(), i.line),
+                None => (None, None),
+            };
+            if line.is_none()
+                && f.kind != Kind::BitmapFont
+                && let Some(s) = &sync
+                && let Some((fl, l)) = s.lookup(f.page, f.at, f.area, height)
+            {
+                file = Some(fl);
+                line = Some(l);
+            }
+            Placed {
+                image: image.map(|i| i.path.clone()),
+                finding: f,
+                file,
+                line,
+            }
+        })
+        .collect();
+    // One diagnostic per kind and place (file and line, or none), with
+    // the pages it was found on.
+    type Place = (Kind, Option<String>, Option<u32>);
+    let mut groups: BTreeMap<Place, Vec<&Placed>> = BTreeMap::new();
+    for p in &placed {
+        groups
+            .entry((p.finding.kind, p.file.clone(), p.line))
+            .or_default()
+            .push(p);
+    }
+    let mut out = Vec::new();
+    // Five places of a kind at most; the others are counted in the last:
+    // the number of places of each kind, and the last one's diagnostic.
+    let mut per_kind: BTreeMap<Kind, (usize, usize)> = BTreeMap::new();
+    for ((kind, file, line), ps) in groups {
+        let n = per_kind.entry(kind).or_default();
+        n.0 += 1;
+        if n.0 > 5 {
+            continue;
+        }
+        n.1 = out.len();
+        let worst = ps
+            .iter()
+            .copied()
+            .reduce(|a, b| {
+                let higher = matches!(kind, Kind::InkCoverage | Kind::HighResolution);
+                let better = if higher {
+                    b.finding.value > a.finding.value
+                } else {
+                    b.finding.value < a.finding.value
+                };
+                if better { b } else { a }
+            })
+            .expect("a group has findings");
+        let count: usize = ps.iter().map(|p| p.finding.count).sum();
+        let mut pages: Vec<u32> = ps.iter().map(|p| p.finding.page).collect();
+        pages.sort_unstable();
+        pages.dedup();
+        let (mut message, help) = if kind == Kind::BitmapFont {
+            let names: Vec<String> = ps
+                .iter()
+                .filter_map(|p| p.finding.detail.clone())
+                .filter(|n| !n.is_empty())
+                .collect();
+            let fonts = if count == 1 {
+                "a bitmap font (Type 3)".to_owned()
+            } else {
+                format!("{count} bitmap fonts (Type 3)")
+            };
+            let names = if names.is_empty() {
+                String::new()
+            } else {
+                format!(", {}", names.join(", "))
+            };
+            (
+                format!("{fonts}{names}: the glyphs print as one-bit images"),
+                describe(kind, 0.0, count, None).1,
+            )
+        } else {
+            describe(kind, worst.finding.value, count, worst.image.as_deref())
+        };
+        message = format!("{}: {message}", pages_text(&pages));
+        let severity = if kind == Kind::HighResolution {
+            Severity::Note
+        } else {
+            Severity::Warning
+        };
+        let mut d = Diagnostic::new(severity, message);
+        d.origin = Some("print".to_owned());
+        d.help.push(help.to_owned());
+        match (&file, line) {
+            (Some(f), Some(l)) => {
+                d.source = source_line(f, l);
+                d.file = Some(f.clone());
+                d.line = Some(l);
+            }
+            _ => d.file = Some(main.to_owned()),
+        }
+        out.push(d);
+    }
+    for (n, last) in per_kind.into_values() {
+        if n > 5 {
+            out[last].notes.push(format!("and {} more places", n - 5));
+        }
+    }
+    out
+}
+
+/// Line `line` of `file`, for the excerpt of a diagnostic.
+fn source_line(file: &str, line: u32) -> Option<String> {
+    let text = std::fs::read(file).ok()?;
+    let text = String::from_utf8_lossy(&text);
+    text.lines()
+        .nth(line.checked_sub(1)? as usize)
+        .map(|l| l.trim_end().to_owned())
+}
+
+const USAGE: &str = "\
+Usage: retex check --pdfx=x-4|x-1a FILE.pdf...
+  the checks of retex's PDF/X output, on any PDF: what keeps it from being
+  a PDF/X of that variant, and what printers' preflight flags (image
+  resolution, total ink, small text, hairlines, overprint, bleed)
+";
+
+/// `retex check ARGS`.
+pub fn run(args: &[String]) -> ExitCode {
+    let mut variant = None;
+    let mut files = Vec::new();
+    for a in args {
+        if let Some(v) = a
+            .strip_prefix("--pdfx=")
+            .or_else(|| a.strip_prefix("-pdfx="))
+        {
+            match retex_pdfx::Variant::parse(v) {
+                Some(v) => variant = Some(v),
+                None => {
+                    eprintln!("retex check: unknown PDF/X variant '{v}' (x-4 or x-1a)");
+                    return ExitCode::from(2);
+                }
+            }
+        } else if a == "-h" || a == "--help" {
+            print!("{USAGE}");
+            return ExitCode::SUCCESS;
+        } else if a.starts_with('-') {
+            eprintln!("retex check: unknown option {a}\n{USAGE}");
+            return ExitCode::from(2);
+        } else {
+            files.push(a.as_str());
+        }
+    }
+    let Some(variant) = variant else {
+        eprintln!("retex check: which PDF/X? --pdfx=x-4 or --pdfx=x-1a\n{USAGE}");
+        return ExitCode::from(2);
+    };
+    if files.is_empty() {
+        eprintln!("{USAGE}");
+        return ExitCode::from(2);
+    }
+    let mut errors = 0;
+    let mut warnings = 0;
+    for f in files {
+        let data = match std::fs::read(f) {
+            Ok(d) => d,
+            Err(e) => {
+                eprintln!("retex check: {f}: {e}");
+                errors += 1;
+                continue;
+            }
+        };
+        let mut found = Vec::new();
+        match retex_pdfx::problems(&data, variant) {
+            Ok(problems) => {
+                for p in problems {
+                    let mut d =
+                        Diagnostic::new(Severity::Error, format!("not a {}: {p}", variant.name()));
+                    d.origin = Some("PDF/X".to_owned());
+                    d.file = Some(f.to_owned());
+                    found.push(d);
+                }
+            }
+            Err(e) => {
+                let mut d = Diagnostic::new(Severity::Error, e.to_string());
+                d.file = Some(f.to_owned());
+                found.push(d);
+            }
+        }
+        found.extend(diagnostics(&data, &Sources::default(), f));
+        for d in &found {
+            crate::report::early(d);
+            match d.severity {
+                Severity::Error => errors += 1,
+                Severity::Warning => warnings += 1,
+                _ => {}
+            }
+        }
+        if found.is_empty() {
+            println!("{f}: no problems found for a {}", variant.name());
+        }
+    }
+    let _ = warnings;
+    if errors > 0 {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
+}

@@ -36,6 +36,26 @@ pub fn wanted(args: &Args, pdf: &Path) -> Option<String> {
     claimed(&std::fs::read(pdf).ok()?).map(|v| v.name().to_owned())
 }
 
+/// Whether the build keeps the SyncTeX records in memory for the places
+/// of the print checks: a PDF/X is asked for, or the main file looks as
+/// if it claims to be one, and no SyncTeX file is.
+pub fn sources_wanted(args: &Args) -> bool {
+    if args.synctex.is_some() || args.ini {
+        return false;
+    }
+    if args.pdfx.is_some() {
+        return true;
+    }
+    let Some(first) = args.rest.first().filter(|f| !f.starts_with(['\\', '&'])) else {
+        return false;
+    };
+    let text = std::fs::read(first).or_else(|_| std::fs::read(format!("{first}.tex")));
+    text.is_ok_and(|t| {
+        let t = String::from_utf8_lossy(&t);
+        t.contains("pdfstandard=X") || t.contains("pdfstandard=x") || t.contains("{pdfx}")
+    })
+}
+
 /// The PDF/X variant PDF `data` claims to be, if retex makes that one.
 fn claimed(data: &[u8]) -> Option<Variant> {
     use retex_image::pdf::{Object, PdfFile};
@@ -315,6 +335,31 @@ pub struct Made {
     pub path: std::path::PathBuf,
     /// The file.
     pub data: Vec<u8>,
+    /// Per page: how far the content moved (with a bleed), and the top of
+    /// the page as designed (where SyncTeX's vertical positions start).
+    pub pages: Vec<((f64, f64), f64)>,
+}
+
+/// The top edge of each page's MediaBox in PDF `data`.
+fn page_tops(data: &[u8]) -> Vec<f64> {
+    let Ok(file) = retex_image::pdf::PdfFile::parse(data) else {
+        return Vec::new();
+    };
+    let Ok(t) = retex_pdfx::table::Table::read(&file) else {
+        return Vec::new();
+    };
+    t.pages()
+        .iter()
+        .map(
+            |(_, p)| match p.get(b"MediaBox").and_then(|b| t.resolve(b)) {
+                Some(retex_image::pdf::Object::Array(a)) => a
+                    .get(3)
+                    .and_then(retex_image::pdf::Object::as_f64)
+                    .unwrap_or(0.0),
+                _ => 0.0,
+            },
+        )
+        .collect()
 }
 
 /// Makes `pdf` a PDF/X of variant `asked`, as `args` say: in place, or
@@ -413,9 +458,15 @@ pub fn make(pdf: &Path, asked: &str, args: &Args, main: &str) -> (Vec<Diagnostic
                     format!("not a {}: {p}", variant.name()),
                 ));
             }
+            let pages = page_tops(&data)
+                .into_iter()
+                .enumerate()
+                .map(|(i, top)| (out.pages.get(i).map_or((0.0, 0.0), |p| p.shift), top))
+                .collect();
             let made = Made {
                 path: target,
                 data: out.pdf,
+                pages,
             };
             (found, Some(made))
         }
