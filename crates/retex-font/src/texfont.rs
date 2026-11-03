@@ -439,15 +439,16 @@ impl TexFont {
             .map(|g| f64::from(font.advance(g)))
             .unwrap_or(f64::from(upem) / 2.0)
             * f;
-        let x_height_units = match font.os2 {
-            Some(o) if o.x_height > 0 => f64::from(o.x_height),
-            _ => font
-                .cmap
-                .glyph(u32::from('x'))
-                .and_then(|g| font.glyph_bbox(g).ok().flatten())
-                .map(|b| b[3])
-                .unwrap_or(0.0),
-        };
+        let x_height_units = x_height_units(
+            font.os2.map_or(0, |o| o.x_height),
+            || {
+                font.cmap
+                    .glyph(u32::from('x'))
+                    .and_then(|g| font.glyph_bbox(g).ok().flatten())
+                    .map(|b| b[3])
+            },
+            font.os2.map_or(0, |o| o.typo_ascender),
+        );
         let slant = -(italic_angle.to_radians().tan());
         // Without a cap height (OS/2 before version 2) the fontloader
         // takes the ascender.
@@ -1219,4 +1220,27 @@ fn math_constants(m: &crate::math::MathTable, f: f64, size: f64) -> Vec<(&'stati
         MathValue::Scaled(2.4 * size),
     ));
     out
+}
+
+/// The x-height (`\fontdimen5`) in font units: the OS/2 x-height, else
+/// the top of the `x`, else (a font of symbols, without an `x`) half the
+/// typographic ascender, as in LuaTeX. fontspec's `Scale=MatchLowercase`
+/// divides by it.
+fn x_height_units(os2: i16, x_top: impl FnOnce() -> Option<f64>, typo_ascender: i16) -> f64 {
+    if os2 > 0 {
+        return f64::from(os2);
+    }
+    x_top().unwrap_or(f64::from(typo_ascender) / 2.0)
+}
+
+#[cfg(test)]
+mod x_height_tests {
+    #[test]
+    fn x_height_falls_back_to_half_the_ascender() {
+        // Values from LuaTeX, with fonts whose OS/2 tables were changed.
+        assert_eq!(super::x_height_units(940, || Some(1000.0), 1420), 940.0);
+        assert_eq!(super::x_height_units(0, || Some(940.0), 1500), 940.0);
+        assert_eq!(super::x_height_units(0, || None, 960), 480.0);
+        assert_eq!(super::x_height_units(0, || None, 701), 350.5);
+    }
 }
