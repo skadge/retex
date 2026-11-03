@@ -76,6 +76,35 @@ pub fn json() -> Option<String> {
     )
 }
 
+/// The error of a run that finds no TeX Live: one diagnostic, with what
+/// was searched and how to install one, instead of kpathsea's search path.
+pub fn no_texlive() -> retex_engine::diag::Diagnostic {
+    use retex_engine::diag::{Diagnostic, Severity};
+    let mut d = Diagnostic::new(Severity::Error, "no TeX Live found".to_owned());
+    d.notes.push(
+        "retex takes the LaTeX kernel, packages and fonts from a TeX Live installation".to_owned(),
+    );
+    match std::env::var("TEXMFCNF").ok().filter(|v| !v.is_empty()) {
+        Some(v) => d.notes.push(format!(
+            "TEXMFCNF is set to `{v}`, where retex found no TeX Live"
+        )),
+        None => d.notes.push(
+            "no texmf.cnf with a LaTeX kernel was found beside kpsewhich (on PATH) or in \
+             the usual places (/usr/share/texlive, /usr/local/share/texmf, /etc/texmf)"
+                .to_owned(),
+        ),
+    }
+    let system =
+        retex_texlive::System::detect(None, retex_texlive::system::os_release().as_deref());
+    d.help.push(match system.texlive_install() {
+        Some(cmd) => format!("install TeX Live: `{cmd}`"),
+        None => "install TeX Live (https://tug.org/texlive), or the TeX Live packages of \
+                 the system"
+            .to_owned(),
+    });
+    d
+}
+
 /// What TeX Live's package database says about a file that was not
 /// found.
 pub enum Missing {

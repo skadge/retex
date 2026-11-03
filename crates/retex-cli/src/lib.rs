@@ -232,6 +232,11 @@ fn make_engine(opts: &Options, term: Box<dyn std::io::Write>, installed_tree: bo
             }
             engine.kpse = Some(retex_kpath::shared(k));
         }
+        Err(retex_kpath::Error::NoConfig(_)) => {
+            eprintln!(
+                "retex: no TeX Live found (no texmf.cnf): files are looked for in the current directory only"
+            );
+        }
         Err(e) => eprintln!("retex: kpathsea: {e}"),
     }
     retex_engine::timing::mark("create: kpathsea");
@@ -2083,6 +2088,12 @@ fn run_main() -> ExitCode {
     };
     {
         match texlive::select(request) {
+            Ok(s) if s.installed.is_none() && !args.ini => {
+                // Nothing to typeset with: one readable error, before
+                // the progress line and kpathsea's own messages.
+                report::early(&texlive::no_texlive());
+                return ExitCode::from(1);
+            }
             Ok(s) => {
                 if friendly {
                     for w in s.warnings() {

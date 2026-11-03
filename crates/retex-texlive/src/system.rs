@@ -105,6 +105,23 @@ impl System {
     }
 }
 
+impl System {
+    /// The command that installs a TeX Live with which lualatex typesets
+    /// an ordinary LaTeX document (LuaTeX and the recommended LaTeX
+    /// packages and fonts), on a system without one; `None` when this
+    /// system has no known way.
+    pub fn texlive_install(self) -> Option<&'static str> {
+        match self {
+            System::Debian => Some("sudo apt install texlive-luatex texlive-latex-recommended"),
+            System::Fedora => Some(
+                "sudo dnf install texlive-collection-luatex texlive-collection-latexrecommended",
+            ),
+            System::Arch => Some("sudo pacman -S texlive-luatex texlive-latexrecommended"),
+            System::TexLive { .. } | System::Other => None,
+        }
+    }
+}
+
 /// The text of `/etc/os-release` (or `/usr/lib/os-release`), on Linux.
 pub fn os_release() -> Option<String> {
     if !cfg!(target_os = "linux") {

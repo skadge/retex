@@ -274,6 +274,21 @@ fn without_tex_live_the_default_year() {
         String::from_utf8_lossy(&out.stdout)
             .contains("--tl=2026: no TeX Live is installed, and retex cannot make a tree")
     );
+    // A document: one short error, without kpathsea's search path.
+    std::fs::write(d.join("work/doc.tex"), "\\documentclass{article}\n").unwrap();
+    let out = retex(&d, &["--color=never", "doc.tex"], &[]);
+    assert_eq!(out.status.code(), Some(1));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(err.matches("error: no TeX Live found").count(), 1, "{err}");
+    assert!(err.contains("install TeX Live"), "{err}");
+    assert!(
+        !err.contains("kpathsea") && !err.contains("SELFAUTO"),
+        "{err}"
+    );
+    // Also as lualatex.
+    let out = retex(&d, &["--compat=lualatex", "doc.tex"], &[]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("no TeX Live found"));
     let _ = std::fs::remove_dir_all(&d);
 }
 

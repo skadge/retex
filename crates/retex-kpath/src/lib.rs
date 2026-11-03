@@ -53,8 +53,9 @@ use db::{DirCache, LsR};
 /// Errors raised while setting up the search machinery.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// No `texmf.cnf` could be found.
-    #[error("no texmf.cnf found (searched: {0})")]
+    /// No `texmf.cnf` could be found. The value is the search path,
+    /// expanded (long: it is not part of the message).
+    #[error("no texmf.cnf found")]
     NoConfig(String),
     /// An I/O error while reading configuration or databases.
     #[error("reading {path}: {source}")]
