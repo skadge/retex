@@ -9,8 +9,9 @@
 //!    release date in that tree's `latex.ltx`;
 //! 3. [`DEFAULT_YEAR`], when no TeX Live is installed.
 //!
-//! Until retex can make trees of its own, a requested year other than
-//! the installed one is an error ([`Error::OtherYear`]).
+//! Without an installed TeX Live, or for a requested year other than the
+//! installed one, the run uses retex's own tree of the year
+//! ([`Selection::tree`] is `None`, [`Selection::own`] names the tree).
 
 use std::path::{Path, PathBuf};
 
@@ -61,7 +62,7 @@ impl std::fmt::Display for Reason {
                 "from the LaTeX kernel of {} (no release-texlive.txt)",
                 root.display()
             ),
-            Reason::Default => f.write_str("no TeX Live installed: retex's default"),
+            Reason::Default => f.write_str("no TeX Live installed"),
         }
     }
 }
@@ -113,15 +114,6 @@ impl Request {
             .map(|year| Some(Request { year, source }))
             .map_err(|value| Error::BadYear { source_name, value })
     }
-
-    fn name(&self) -> String {
-        match &self.source {
-            Reason::Flag => format!("--tl={}", self.year),
-            Reason::Env => format!("RETEX_TL={}", self.year),
-            Reason::Config(p) => format!("texlive.year = {} ({})", self.year, p.display()),
-            _ => self.year.to_string(),
-        }
-    }
 }
 
 /// Why no year could be selected.
@@ -135,24 +127,6 @@ pub enum Error {
         /// The value given.
         value: String,
     },
-    /// The year asked for is not the installed TeX Live's.
-    #[error(
-        "{asked}: the installed TeX Live is {} ({}), and retex cannot make a tree of \
-         another year yet; leave out {asked} to use the installed one",
-        installed.year, installed.root.display()
-    )]
-    OtherYear {
-        /// `--tl=YEAR` or `RETEX_TL=YEAR`.
-        asked: String,
-        /// The installed TeX Live.
-        installed: Installed,
-    },
-    /// A year was asked for, but no TeX Live is installed.
-    #[error("{asked}: no TeX Live is installed, and retex cannot make a tree of its own yet")]
-    NoTexLive {
-        /// `--tl=YEAR` or `RETEX_TL=YEAR`.
-        asked: String,
-    },
 }
 
 /// The TeX Live of a run.
@@ -160,8 +134,12 @@ pub enum Error {
 pub struct Selection {
     /// The year.
     pub year: u16,
-    /// The tree used: the installed TeX Live's root; `None` without one.
+    /// The installed TeX Live's root, when it is the tree used; `None`
+    /// when the run uses retex's own tree of the year.
     pub tree: Option<PathBuf>,
+    /// retex's own tree of the year, when it is the tree used (set by
+    /// the program, which knows where its trees are).
+    pub own: Option<PathBuf>,
     /// Why this year.
     pub reason: Reason,
     /// The installed TeX Live, if there is one.
@@ -175,23 +153,28 @@ impl Selection {
             (Some(r), Some(i)) if r.year == i.year => Ok(Selection {
                 year: r.year,
                 tree: Some(i.root.clone()),
+                own: None,
                 reason: r.source,
                 installed: Some(i),
             }),
-            (Some(r), Some(i)) => Err(Error::OtherYear {
-                asked: r.name(),
-                installed: i,
+            (Some(r), installed) => Ok(Selection {
+                year: r.year,
+                tree: None,
+                own: None,
+                reason: r.source,
+                installed,
             }),
-            (Some(r), None) => Err(Error::NoTexLive { asked: r.name() }),
             (None, Some(i)) => Ok(Selection {
                 year: i.year,
                 tree: Some(i.root.clone()),
+                own: None,
                 reason: i.source.clone(),
                 installed: Some(i),
             }),
             (None, None) => Ok(Selection {
                 year: DEFAULT_YEAR,
                 tree: None,
+                own: None,
                 reason: Reason::Default,
                 installed: None,
             }),
@@ -199,10 +182,24 @@ impl Selection {
     }
 
     /// The warnings a run gives once about this choice, also without
-    /// `--verbose`: a TeX Live older than [`OLDEST_SUPPORTED_YEAR`], and a
-    /// year guessed from the LaTeX kernel.
+    /// `--verbose`: a TeX Live older than [`OLDEST_SUPPORTED_YEAR`], a
+    /// year guessed from the LaTeX kernel, and an installed TeX Live
+    /// that is not used because another year was asked for.
     pub fn warnings(&self) -> Vec<String> {
         let mut out = Vec::new();
+        if let Some(i) = &self.installed
+            && self.tree.is_none()
+        {
+            out.push(format!(
+                "the installed TeX Live {} ({}) is not used: TeX Live {} ({}) comes from \
+                 retex's own tree",
+                i.year,
+                i.root.display(),
+                self.year,
+                self.reason
+            ));
+            return out;
+        }
         if let Some(i) = &self.installed {
             if i.year < OLDEST_SUPPORTED_YEAR {
                 out.push(format!(
@@ -230,15 +227,22 @@ impl std::fmt::Display for Selection {
     /// `TeX Live 2025: /usr/share/texlive (from
     /// /usr/share/texlive/release-texlive.txt)`.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match &self.tree {
-            Some(t) => write!(
+        match (&self.tree, &self.own) {
+            (Some(t), _) => write!(
                 f,
                 "TeX Live {}: {} ({})",
                 self.year,
                 t.display(),
                 self.reason
             ),
-            None => write!(f, "TeX Live {} ({})", self.year, self.reason),
+            (None, Some(o)) => write!(
+                f,
+                "TeX Live {}: {} ({}: retex's own tree)",
+                self.year,
+                o.display(),
+                self.reason
+            ),
+            (None, None) => write!(f, "TeX Live {} ({})", self.year, self.reason),
         }
     }
 }
@@ -449,34 +453,44 @@ mod tests {
             s.to_string(),
             "TeX Live 2025: /usr/share/texlive (from --tl)"
         );
-        let s = Selection::choose(None, None).unwrap();
+        let mut s = Selection::choose(None, None).unwrap();
+        assert_eq!(s.to_string(), "TeX Live 2026 (no TeX Live installed)");
+        s.own = Some("/c/texlive/2026".into());
         assert_eq!(
             s.to_string(),
-            "TeX Live 2026 (no TeX Live installed: retex's default)"
+            "TeX Live 2026: /c/texlive/2026 (no TeX Live installed: retex's own tree)"
         );
-        let e = Selection::choose(
+        // Another year than the installed one: retex's own tree.
+        let mut s = Selection::choose(
             Some(Request {
                 year: 2026,
                 source: Reason::Env,
             }),
             Some(inst(2025)),
         )
-        .unwrap_err();
+        .unwrap();
+        assert_eq!((s.year, s.tree.as_ref()), (2026, None));
+        s.own = Some("/c/texlive/2026".into());
         assert_eq!(
-            e.to_string(),
-            "RETEX_TL=2026: the installed TeX Live is 2025 (/usr/share/texlive), and retex \
-             cannot make a tree of another year yet; leave out RETEX_TL=2026 to use the \
-             installed one"
+            s.to_string(),
+            "TeX Live 2026: /c/texlive/2026 (from RETEX_TL: retex's own tree)"
         );
-        let e = Selection::choose(
+        assert_eq!(
+            s.warnings(),
+            [
+                "the installed TeX Live 2025 (/usr/share/texlive) is not used: TeX Live 2026 \
+              (from RETEX_TL) comes from retex's own tree"
+            ]
+        );
+        let s = Selection::choose(
             Some(Request {
                 year: 2026,
                 source: Reason::Flag,
             }),
             None,
         )
-        .unwrap_err();
-        assert!(matches!(e, Error::NoTexLive { .. }));
+        .unwrap();
+        assert_eq!((s.year, s.reason), (2026, Reason::Flag));
     }
 
     #[test]

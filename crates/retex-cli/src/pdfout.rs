@@ -529,6 +529,21 @@ impl PdfBackend {
         }
         let fi = engine.font(f);
         let tfm = String::from_utf8_lossy(&fi.name).into_owned();
+        // In retex's own tree, the font map lists the map files of the
+        // packages installed so far: the Type 1 font of the same name
+        // brings its package, and with it its map lines.
+        if self.font_map.as_ref()?.get(&tfm).is_none()
+            && crate::texlive::own_tree().is_some()
+            && find(&format!("{tfm}.pfb"), FileFormat::Type1).is_some()
+        {
+            let text = self
+                .font_map_file
+                .as_ref()
+                .and_then(|p| std::fs::read(p).ok())
+                .map(|b| String::from_utf8_lossy(&b).into_owned())
+                .unwrap_or_default();
+            self.font_map = Some(retex_pdf::type1::FontMap::parse(&text));
+        }
         let Some(entry) = self.font_map.as_ref()?.get(&tfm) else {
             return self.setup_pk(engine, f, &tfm);
         };

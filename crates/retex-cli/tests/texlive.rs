@@ -122,9 +122,12 @@ fn the_year_and_its_reason_in_version() {
     );
     std::fs::write(&toml, "[texlive]\nyear = \"2026\"\n").unwrap();
     let out = retex(&d, &["-fmt=mini", "doc.tex"], &[]);
-    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(out.status.code(), Some(1));
     assert!(
-        String::from_utf8_lossy(&out.stderr).contains("texlive.year = 2026"),
+        String::from_utf8_lossy(&out.stderr).contains(&format!(
+            "TeX Live 2026 (from texlive.year in {})",
+            toml.display()
+        )),
         "{out:?}"
     );
     // retex config checks the year.
@@ -148,23 +151,28 @@ fn the_year_and_its_reason_in_version() {
 }
 
 #[test]
-fn another_year_is_an_error_for_now() {
+fn another_year_needs_an_own_tree() {
     let d = tree("other", Some(RELEASE), None);
-    let out = retex(&d, &["--tl=2026", "-fmt=mini", "doc.tex"], &[]);
-    assert_eq!(out.status.code(), Some(2));
+    // Downloads are off in the tests: the own tree of 2026 cannot be made.
+    let out = retex(
+        &d,
+        &["--color=never", "--tl=2026", "-fmt=mini", "doc.tex"],
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(1));
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(
-        err.contains("--tl=2026: the installed TeX Live is 2025")
-            && err.contains("cannot make a tree of another year yet"),
+        err.contains("error: cannot make retex's own tree of TeX Live 2026 (from --tl)")
+            && err.contains("leave out the year to use the installed TeX Live 2025"),
         "{err}"
     );
-    // Also in the compatibility mode, which otherwise does not look.
+    // Also in the compatibility mode.
     let out = retex(
         &d,
         &["--compat=lualatex", "-fmt=mini", "doc.tex"],
         &[("RETEX_TL", "2024")],
     );
-    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(out.status.code(), Some(1));
     let out = retex(&d, &["--tl=next", "-fmt=mini", "doc.tex"], &[]);
     assert_eq!(out.status.code(), Some(2));
     assert!(
@@ -264,15 +272,11 @@ fn without_tex_live_the_default_year() {
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("work")).unwrap();
     std::fs::create_dir_all(d.join("tl/texmf-dist/web2c")).unwrap();
-    // No texmf.cnf: no TeX Live.
+    // No texmf.cnf: no TeX Live, retex's own tree.
+    let own = d.join("cache/texlive/2026").display().to_string();
     assert_eq!(
         version(&d, &[], &[]),
-        "TeX Live 2026 (no TeX Live installed: retex's default)"
-    );
-    let out = retex(&d, &["--version", "--tl=2026"], &[]);
-    assert!(
-        String::from_utf8_lossy(&out.stdout)
-            .contains("--tl=2026: no TeX Live is installed, and retex cannot make a tree")
+        format!("TeX Live 2026: {own} (no TeX Live installed: retex's own tree)")
     );
     // A document: one short error, without kpathsea's search path.
     std::fs::write(d.join("work/doc.tex"), "\\documentclass{article}\n").unwrap();
@@ -281,6 +285,13 @@ fn without_tex_live_the_default_year() {
     let err = String::from_utf8_lossy(&out.stderr);
     assert_eq!(err.matches("error: no TeX Live found").count(), 1, "{err}");
     assert!(err.contains("install TeX Live"), "{err}");
+    // Downloads are off in the tests (RETEX_OFFLINE): no own tree either.
+    #[cfg(feature = "download")]
+    assert!(
+        err.contains("retex cannot make its own TeX Live tree: package downloads are off (from RETEX_OFFLINE)")
+            && err.contains("or run again without RETEX_OFFLINE"),
+        "{err}"
+    );
     assert!(
         !err.contains("kpathsea") && !err.contains("SELFAUTO"),
         "{err}"
@@ -445,7 +456,8 @@ fn a_missing_package_is_downloaded() {
         "{err}"
     );
     assert!(
-        err.contains("retex: downloading TeX Live package `demo` (1 KB) for demo.sty from"),
+        err.contains("retex: downloading TeX Live package `demo` (1 KB) for demo.sty")
+            && err.matches("--offline never downloads packages").count() == 1,
         "{err}"
     );
     assert!(err.contains("--offline never downloads packages"), "{err}");
@@ -645,6 +657,108 @@ fn the_packages_command() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// A directory without a TeX Live (`TEXMFCNF` names an empty directory),
+/// with `mini.ini` and `doc.tex` in `work`.
+#[cfg(feature = "download")]
+fn no_tree(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("retex-texlive-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("work")).unwrap();
+    std::fs::create_dir_all(d.join("tl/texmf-dist/web2c")).unwrap();
+    std::fs::write(
+        d.join("work/mini.ini"),
+        "\\catcode`\\{=1 \\catcode`\\}=2 \\catcode`\\#=6\n\\dump\n",
+    )
+    .unwrap();
+    d
+}
+
+#[cfg(feature = "download")]
+#[test]
+fn without_tex_live_an_own_tree() {
+    let d = no_tree("own");
+    let mut env = online(&d);
+    // The test repository is TeX Live 2025's.
+    env.push(("RETEX_TL", "2025".to_owned()));
+    let env = env_refs(&env);
+    let own = d.join("cache/texlive/2025");
+    assert_eq!(
+        version(&d, &[], &env),
+        format!(
+            "TeX Live 2025: {} (from RETEX_TL: retex's own tree)",
+            own.display()
+        )
+    );
+    // Offline, it cannot be made.
+    let out = retex(&d, &["--offline", "-ini", "mini.ini"], &env);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("package downloads are off (from --offline)") && !own.exists(),
+        "{err}"
+    );
+    // The first run makes it: the package database, texmf.cnf and the
+    // generated files.
+    let out = retex(&d, &["-ini", "-interaction=nonstopmode", "mini.ini"], &env);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains(&format!(
+            "retex: TeX Live 2025 from RETEX_TL: making retex's own TeX Live 2025 in {}",
+            own.display()
+        )) && err.contains("downloading TeX Live package `kpathsea`"),
+        "{err}"
+    );
+    assert!(d.join("work/mini.fmt").is_file(), "{out:?}");
+    assert!(own.join("texmf-dist/web2c/texmf.cnf").is_file());
+    assert!(
+        own.join("texmf-var/tex/generic/config/language.dat.lua")
+            .is_file()
+    );
+    // Files come from it, downloaded as needed, and found offline once
+    // there.
+    let (ok, err) = build(&d, "demo.sty", &[], &env);
+    assert!(ok, "{err}");
+    assert!(
+        err.contains("downloading TeX Live package `demo`") && !err.contains("making"),
+        "{err}"
+    );
+    assert!(own.join("texmf-dist/tex/latex/demo/demo.sty").is_file());
+    let (ok, err) = build(&d, "demo.cfg", &["--offline"], &env);
+    assert!(ok && !err.contains("downloading"), "{err}");
+    // Generated files are found through the tree's texmf.cnf and ls-R.
+    let (ok, err) = build(&d, "language.dat", &["--offline"], &env);
+    assert!(ok, "{err}");
+    let out = retex(&d, &["packages", "which", "demo.sty"], &env);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains(", downloaded: "), "{text}");
+    // Nothing shadows the packages of an own tree.
+    let out = retex(&d, &["packages", "prune"], &env);
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "");
+    let _ = std::fs::remove_dir_all(&d);
+
+    // Another year than the installed TeX Live's: retex's own tree, and
+    // a warning that the installed one is not used.
+    let d = tree(
+        "own-other",
+        Some("TeX Live (https://tug.org/texlive) version 2024\n"),
+        None,
+    );
+    let mut env = online(&d);
+    env.push(("RETEX_TL", "2025".to_owned()));
+    let env = env_refs(&env);
+    assert!(version(&d, &[], &env).ends_with("(from RETEX_TL: retex's own tree)"));
+    let (ok, err) = build(&d, "demo.sty", &[], &env);
+    assert!(ok, "{err}");
+    assert!(
+        err.contains(&format!(
+            "the installed TeX Live 2024 ({}) is not used: TeX Live 2025 (from RETEX_TL) \
+             comes from retex's own tree",
+            d.join("tl").display()
+        )),
+        "{err}"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 #[test]
 fn the_config_command() {
     let d = std::env::temp_dir().join(format!("retex-texlive-{}-config", std::process::id()));
@@ -696,6 +810,15 @@ fn without_the_download_feature() {
     assert!(!ok && !err.contains("downloading"), "{err}");
     let out = retex(&d, &["--version"], &env);
     assert!(String::from_utf8_lossy(&out.stdout).contains("package downloads: not compiled in"));
+    // Without a TeX Live, no own tree.
+    let out = retex(&d, &["doc.tex"], &[("TEXMFCNF", "/nonexistent")]);
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains(
+            "retex cannot make its own TeX Live tree: this retex is built without package \
+             downloads"
+        ),
+        "{out:?}"
+    );
     let out = retex(&d, &["packages", "install", "demo"], &env);
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("not compiled into this retex"));

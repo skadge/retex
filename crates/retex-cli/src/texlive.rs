@@ -44,7 +44,147 @@ pub fn kpathsea() -> Option<retex_kpath::Kpathsea> {
 /// TeX Live.
 pub fn select(request: Option<Request>) -> Result<Selection, year::Error> {
     let installed = kpathsea().and_then(|mut k| year::installed(&mut k));
-    Selection::choose(request, installed)
+    Selection::choose(request, installed).map(with_own_tree)
+}
+
+/// `s`, with retex's own tree of its year when it uses no installed
+/// TeX Live.
+pub fn with_own_tree(mut s: Selection) -> Selection {
+    if s.tree.is_none() {
+        s.own = Some(
+            Tree::new(&crate::texlive_cache(), s.year)
+                .root()
+                .to_path_buf(),
+        );
+    }
+    s
+}
+
+/// retex's own tree of the run's year, when the run uses it (no TeX
+/// Live installed, or another year asked for).
+pub fn own_tree() -> Option<Tree> {
+    let s = get()?;
+    s.own.as_ref()?;
+    Some(Tree::new(&crate::texlive_cache(), s.year))
+}
+
+/// `~/.cache/retex/...` for a path in the home directory.
+#[cfg_attr(not(feature = "download"), allow(dead_code))]
+pub fn shown_path(p: &std::path::Path) -> String {
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+    match home.and_then(|h| p.strip_prefix(h).ok().map(std::path::Path::to_path_buf)) {
+        Some(rest) if !cfg!(windows) => format!("~/{}", rest.display()),
+        _ => p.display().to_string(),
+    }
+}
+
+/// Makes the run's own tree ready, when it uses one: the tree is
+/// created on first use (the package database, the packages of
+/// [`retex_texlive::generated::BOOTSTRAP`] and the generated files), and
+/// every kpathsea of the process is set to it. The error is the
+/// diagnostic to show when the tree cannot be made.
+pub fn prepare_own_tree() -> Result<(), Box<retex_engine::diag::Diagnostic>> {
+    let Some(tree) = own_tree() else {
+        return Ok(());
+    };
+    if !tree.is_complete() {
+        make_own_tree(&tree)?;
+    }
+    retex_kpath::set_tree(Some(tree.root().to_path_buf()));
+    Ok(())
+}
+
+/// Creates the own tree `tree`.
+fn make_own_tree(tree: &Tree) -> Result<(), Box<retex_engine::diag::Diagnostic>> {
+    let p = policy();
+    if !p.enabled {
+        return Err(no_own_tree(&not_downloaded("").unwrap_or_default()));
+    }
+    #[cfg(feature = "download")]
+    {
+        if let Some(left) = paused() {
+            return Err(no_own_tree(&format!(
+                "package downloads are paused: {}",
+                pause_reason(left)
+            )));
+        }
+        let sel = get();
+        let why = match sel.map(|s| &s.reason) {
+            Some(year::Reason::Default) | None => "no TeX Live installed".to_owned(),
+            Some(r) => format!("TeX Live {} {r}", tree.year()),
+        };
+        if crate::report::config().format != crate::report::Format::Json {
+            let _hold = crate::progress::hold(false);
+            eprintln!(
+                "retex: {why}: making retex's own TeX Live {} in {} (packages are \
+                 downloaded as documents need them; --offline never downloads packages)",
+                tree.year(),
+                shown_path(tree.root())
+            );
+        }
+        let failed = |e: retex_texlive::tree::Error| no_own_tree(&e.to_string());
+        let index = match tree.index().filter(|i| i.release() == Some(tree.year())) {
+            Some(i) => i,
+            None => fetch_tlpdb(tree).map_err(failed)?,
+        };
+        for (package, file) in retex_texlive::generated::BOOTSTRAP
+            .iter()
+            .zip(["texmf.cnf", "language.us"])
+        {
+            install(tree, &index, package, file).map_err(failed)?;
+        }
+        tree.generate(&index).map_err(failed)
+    }
+    #[cfg(not(feature = "download"))]
+    {
+        let _ = tree;
+        Err(no_own_tree(&not_downloaded("").unwrap_or_default()))
+    }
+}
+
+/// The error of a run that uses no installed TeX Live and cannot make
+/// its own tree, for the reason `why`.
+fn no_own_tree(why: &str) -> Box<retex_engine::diag::Diagnostic> {
+    let sel = get();
+    let mut d = match sel.and_then(|s| s.installed.as_ref()) {
+        // Another year than the installed one was asked for.
+        Some(i) => {
+            use retex_engine::diag::{Diagnostic, Severity};
+            let s = sel.map_or(String::new(), |s| format!("{} ({})", s.year, s.reason));
+            let mut d = Diagnostic::new(
+                Severity::Error,
+                format!("cannot make retex's own tree of TeX Live {s}"),
+            );
+            d.help.push(format!(
+                "leave out the year to use the installed TeX Live {} ({})",
+                i.year,
+                i.root.display()
+            ));
+            d
+        }
+        None => no_texlive(),
+    };
+    d.notes
+        .push(format!("retex cannot make its own TeX Live tree: {why}"));
+    if let Some(h) = enable_downloads(&policy()) {
+        d.help.push(format!("or {h}"));
+    }
+    Box::new(d)
+}
+
+/// How to turn on downloads that `p` turns off, if it does.
+fn enable_downloads(p: &Policy) -> Option<String> {
+    if p.enabled {
+        return None;
+    }
+    match p.source.as_str() {
+        "not compiled in" => None,
+        "--offline" => Some("run again without --offline".to_owned()),
+        "RETEX_OFFLINE" => Some("run again without RETEX_OFFLINE".to_owned()),
+        file => Some(format!(
+            "allow downloads: `retex config packages.download auto` (in {file})"
+        )),
+    }
 }
 
 /// Records the run's choice.
@@ -366,15 +506,8 @@ pub fn summary() -> Option<Summary> {
                 "`retex packages install {}` tries again",
                 names.join(" ")
             ));
-        } else {
-            match policy.source.as_str() {
-                "not compiled in" => {}
-                "--offline" => help.push("run again without --offline".to_owned()),
-                "RETEX_OFFLINE" => help.push("run again without RETEX_OFFLINE".to_owned()),
-                file => help.push(format!(
-                    "allow downloads: `retex config packages.download auto` (in {file})"
-                )),
-            }
+        } else if let Some(h) = enable_downloads(&policy) {
+            help.push(h);
         }
         let sel = get();
         let system = retex_texlive::System::detect(
@@ -522,12 +655,19 @@ pub fn policy() -> Policy {
         .unwrap_or_else(|| decide_policy(false))
 }
 
-/// retex's tree of the year in use, when there is a system TeX Live of
-/// that year (top-up mode).
+/// retex's tree of the year in use: searched after the system's TeX Live
+/// of that year (top-up mode), or the only tree (own-tree mode).
 pub fn tree() -> Option<Tree> {
     let s = get()?;
-    s.tree.as_ref()?;
     Some(Tree::new(&crate::texlive_cache(), s.year))
+}
+
+/// The directory of the formats built from retex's own tree of the year,
+/// when the run uses it: beside those of the installed TeX Live, so that
+/// runs with and without `--tl` do not rebuild each other's.
+pub fn format_dir() -> Option<std::path::PathBuf> {
+    let t = own_tree()?;
+    Some(crate::cache_dir().join(format!("texlive-{}", t.year())))
 }
 
 /// `packages downloaded for TeX Live 2025: DIR (3 packages, 2.1 MB)`,
@@ -688,7 +828,15 @@ fn notice(package: Option<&str>, year: u16, bytes: u64, file: &str, from: &str) 
         return;
     }
     let _hold = crate::progress::hold(false);
+    // Where from, and how not to, once per run: a first run in own-tree
+    // mode downloads dozens of small packages.
+    static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let first = !SAID.swap(true, std::sync::atomic::Ordering::Relaxed);
     match package {
+        Some(p) if !first => eprintln!(
+            "retex: downloading TeX Live package `{p}` ({}) for {file}",
+            human_size(bytes)
+        ),
         Some(p) => eprintln!(
             "retex: downloading TeX Live package `{p}` ({}) for {file} from {from}; \
              --offline never downloads packages",

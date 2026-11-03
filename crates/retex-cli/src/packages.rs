@@ -59,14 +59,16 @@ pub fn run(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    if selection.tree.is_none() {
-        eprintln!(
-            "retex packages: no TeX Live is installed; retex cannot make a tree of its own yet"
-        );
-        return ExitCode::from(2);
-    }
     texlive::set(selection);
     let policy = texlive::decide_policy(offline);
+    // retex's own tree (no TeX Live installed, or another year): its
+    // texmf.cnf gives the search paths of `which` and `install`.
+    if matches!(words.first(), Some(&("which" | "install")))
+        && let Err(d) = texlive::prepare_own_tree()
+    {
+        crate::report::early(&d);
+        return ExitCode::from(1);
+    }
     let Some(tree) = texlive::tree() else {
         return ExitCode::from(2);
     };
@@ -173,7 +175,9 @@ fn which(tree: &Tree, files: &[&str], policy: &texlive::Policy) -> ExitCode {
             None => format!("TeX Live package {}", hit.package),
         };
         let mine = tree.file(&hit.path);
-        let state = if let Some(p) = k.find_file(f, format) {
+        let state = if mine.is_file() && texlive::own_tree().is_some() {
+            format!("downloaded: {}", mine.display())
+        } else if let Some(p) = k.find_file(f, format) {
             format!("installed: {}", p.display())
         } else if mine.is_file() {
             format!("downloaded: {}", mine.display())
@@ -305,7 +309,8 @@ fn prune(tree: &Tree, all: bool) -> ExitCode {
                     dist.as_ref().is_some_and(|d| d.join(rel).is_file())
                 })
         });
-        if !all && !shadowed {
+        // In retex's own tree, nothing shadows a package.
+        if !all && (!shadowed || texlive::own_tree().is_some()) {
             continue;
         }
         match tree.remove(&p.name, &index) {

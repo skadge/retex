@@ -227,7 +227,9 @@ fn make_engine(opts: &Options, term: Box<dyn std::io::Write>, installed_tree: bo
             if let Some(d) = &opts.output_dir {
                 k.set_output_directory(Some(d.to_string_lossy().into_owned()));
             }
-            if !installed_tree {
+            // The format of an own tree is made from it, with its
+            // downloads; in top-up mode, from the system's files only.
+            if !installed_tree || texlive::own_tree().is_some() {
                 texlive::install_hook(&mut k);
             }
             engine.kpse = Some(retex_kpath::shared(k));
@@ -558,7 +560,8 @@ Build:
                          (an accessible PDF, as --accessible)
   -draftmode             typeset without writing the PDF
   --tl=YEAR              the TeX Live year (default: the installed TeX
-                         Live's; another year is not possible yet)
+                         Live's; another year, or none installed: retex's
+                         own tree of the year, downloaded as needed)
   --offline              never download missing TeX Live packages
 Files:
   -output-directory=DIR  write all output files to DIR
@@ -845,7 +848,7 @@ fn prepare_pass(
     retex_engine::timing::mark("pass: engine and Lua created");
     if !args.ini {
         let name = args.fmt.clone().unwrap_or_else(|| "lualatex".to_owned());
-        let dir = cache_dir();
+        let dir = texlive::format_dir().unwrap_or_else(cache_dir);
         let mut path = dir.join(format!("{name}.fmt"));
         let found = engine
             .kpse
@@ -887,6 +890,10 @@ fn prepare_pass(
                 }
                 match built {
                     Ok(d) => {
+                        // The files as they are now: the build may have
+                        // downloaded some (own-tree mode).
+                        let key = format_key(&name);
+                        let _ = std::fs::create_dir_all(&dir);
                         let _ = std::fs::write(&key_path, &key);
                         if friendly {
                             let _hold = progress::hold(false);
@@ -2088,12 +2095,6 @@ fn run_main() -> ExitCode {
     };
     {
         match texlive::select(request) {
-            Ok(s) if s.installed.is_none() && !args.ini => {
-                // Nothing to typeset with: one readable error, before
-                // the progress line and kpathsea's own messages.
-                report::early(&texlive::no_texlive());
-                return ExitCode::from(1);
-            }
             Ok(s) => {
                 if friendly {
                     for w in s.warnings() {
@@ -2109,6 +2110,14 @@ fn run_main() -> ExitCode {
                 texlive::set(s);
                 let policy = texlive::decide_policy(args.offline);
                 texlive::enable_top_up();
+                // No TeX Live installed, or another year asked for:
+                // retex's own tree, made on first use. When it cannot
+                // be made, one readable error, before the progress line
+                // and kpathsea's own messages.
+                if let Err(d) = texlive::prepare_own_tree() {
+                    report::early(&d);
+                    return ExitCode::from(1);
+                }
                 if args.verbose {
                     eprintln!("retex: package downloads: {}", policy.describe());
                     if let Some(l) = texlive::tree().as_ref().and_then(texlive::downloaded_line) {
@@ -2180,11 +2189,28 @@ fn run_main() -> ExitCode {
 fn version_text(
     request: Result<Option<retex_texlive::Request>, retex_texlive::year::Error>,
 ) -> String {
-    let mut parts = Vec::new();
     let mut k = texlive::kpathsea();
     let installed = k.as_mut().and_then(retex_texlive::year::installed);
-    if let Some(i) = &installed {
-        parts.push(format!("TeX Live {}", i.year));
+    let selection = request
+        .and_then(|r| retex_texlive::Selection::choose(r, installed))
+        .map(texlive::with_own_tree);
+    let mut parts = Vec::new();
+    match &selection {
+        // retex's own tree, once made: its year and kernel.
+        Ok(s) if s.own.is_some() => {
+            k = None;
+            if let Some(own) = s
+                .own
+                .as_ref()
+                .filter(|o| retex_texlive::Tree::new(o.parent().unwrap_or(o), s.year).is_complete())
+            {
+                retex_kpath::set_tree(Some(own.clone()));
+                k = texlive::kpathsea();
+                parts.push(format!("TeX Live {}", s.year));
+            }
+        }
+        Ok(s) if s.tree.is_some() => parts.push(format!("TeX Live {}", s.year)),
+        _ => {}
     }
     if let Some(date) = k
         .as_mut()
@@ -2199,7 +2225,7 @@ fn version_text(
     } else {
         format!("{}; ", parts.join(", "))
     };
-    let mut texlive = match request.and_then(|r| retex_texlive::Selection::choose(r, installed)) {
+    let mut texlive = match selection {
         Ok(s) => {
             let line = s.to_string();
             texlive::set(s);
