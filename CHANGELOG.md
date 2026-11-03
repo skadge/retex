@@ -15,8 +15,8 @@ document needs them.
   are drawn into the page first). Page boxes are made to nest. A
   document that asks for PDF/X itself (`\DocumentMetadata{pdfstandard=X-4}`,
   the pdfx package) gets one without the option. `-output-format=pdf-ua`
-  is `--accessible`. The results are checked with a commercial preflight tool's
-  PDF/X and GWG profiles (`tests/preflight/`). The manual's section
+  is `--accessible`. The results are checked against PDF/X and GWG
+  preflight profiles (`tests/preflight/`). The manual's section
   "PDF for the press" says what retex does and what is left to the
   author.
 * PDF, outside `--compat`: page boxes are kept inside the MediaBox, and
