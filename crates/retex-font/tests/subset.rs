@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use retex_font::OpenTypeFont;
 use retex_font::cff::charstring::OutlineSink;
-use retex_font::cff::subset::{subset_cid, subset_cid_with_tag};
+use retex_font::cff::subset::{subset_cid, subset_cid_with_tag, with_font_matrix};
 use retex_font::cff::{Cff, op};
 
 /// Glyphs of "Hello World" plus the page number "1" in lmroman10-regular.
@@ -89,6 +89,46 @@ fn subset_reparses_with_same_outlines() {
     assert!(parsed.global_subrs.is_empty());
     for (i, &g) in cids.iter().enumerate() {
         assert_eq!(outline(&parsed, i as u16), outline(cff, g), "glyph {g}");
+    }
+}
+
+/// A subset written again with the `FontMatrix` it has is the same
+/// bytes; with another, its outlines are the same (Latin Modern, 1000
+/// units per em and no `FontMatrix`; Inter, 2048 units per em).
+#[test]
+fn subset_written_again_with_a_font_matrix() {
+    let mut fonts = vec![];
+    if let Some(mut k) = common::kpse() {
+        for name in ["lmroman10-regular", "Inter-Regular"] {
+            if let Some(f) = common::find_font(&mut k, name)
+                .and_then(|p| std::fs::read(p).ok())
+                .and_then(|d| OpenTypeFont::parse(&d, 0).ok())
+            {
+                fonts.push(f);
+            }
+        }
+    }
+    if fonts.is_empty() {
+        eprintln!("lmroman10-regular and Inter not installed; skipping");
+    }
+    for font in fonts {
+        let cff = font.cff.as_ref().expect("CFF font");
+        let glyphs: Vec<u16> = (1..40).collect();
+        let sub = subset_cid(cff, &font.postscript_name(), &glyphs).expect("subset");
+        let parsed = Cff::parse(&sub.data).expect("subset parses");
+        if parsed.top.get(op::FONT_MATRIX).is_some() {
+            let m = parsed.font_matrix();
+            assert_eq!(with_font_matrix(&parsed, m).expect("written"), sub.data);
+        }
+        let u = 1.0 / 2048.0;
+        let data = with_font_matrix(&parsed, [u, 0.0, 0.0, u, 0.0, 0.0]).expect("written");
+        let again = Cff::parse(&data).expect("parses");
+        assert_eq!(again.font_matrix(), [u, 0.0, 0.0, u, 0.0, 0.0]);
+        assert_eq!(again.name, sub.font_name);
+        assert_eq!(again.charset, parsed.charset);
+        for g in 0..parsed.num_glyphs() as u16 {
+            assert_eq!(outline(&again, g), outline(&parsed, g), "glyph {g}");
+        }
     }
 }
 
