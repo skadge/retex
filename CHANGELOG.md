@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.8.0-beta.2 (2026-11-03)
+
+Since 1.8.0-beta.1:
 
 * Colour fonts with layers (`COLR` and `CPAL`, such as Twemoji Mozilla,
   which emojinames and the emoji package can use) are drawn in colour
