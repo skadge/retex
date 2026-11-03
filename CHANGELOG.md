@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+* `-output-format=pdf-x1a` with a JPEG 2000 image: the build fails with
+  "a JPEG 2000 image is not allowed in a PDF/X-1a". The image was left in
+  the file, which was then not a PDF/X-1a. An error of the PDF/X
+  conversion now gives the build exit status 1, as those of
+  `--accessible` do.
+
 ## 1.8.0-beta.2 (2026-11-03)
 
 Since 1.8.0-beta.1:

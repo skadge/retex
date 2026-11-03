@@ -204,3 +204,50 @@ fn a_document_that_claims_pdf_x4_is_made_one() {
     assert!(root.as_dict().unwrap().get(b"OutputIntents").is_some());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A JPEG 2000 image has no `/ColorSpace` (its colour is in the file):
+/// PDF/X-1a, which does not allow it, fails the build; PDF/X-4 keeps it.
+#[test]
+fn jpeg_2000_fails_pdf_x1a() {
+    let dir = std::env::temp_dir().join(format!("retex-pdfx-jpx-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/gradient.jp2"),
+        dir.join("gradient.jp2"),
+    )
+    .unwrap();
+    let doc = "\\documentclass{article}\n\
+        \\usepackage{graphicx}\n\
+        \\begin{document}\n\
+        \\includegraphics[width=5cm]{gradient.jp2}\n\
+        \\end{document}\n";
+    let status = |format: &str| {
+        Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args([
+                &format!("--output-format={format}"),
+                "--color=never",
+                "jpx.tex",
+            ])
+            .env("RETEX_CACHE", dir.join("cache"))
+            .current_dir(&dir)
+            .output()
+            .unwrap()
+    };
+    std::fs::write(dir.join("jpx.tex"), doc).unwrap();
+    let out = status("pdf-x1a");
+    let messages =
+        String::from_utf8_lossy(&out.stderr).into_owned() + &String::from_utf8_lossy(&out.stdout);
+    assert!(
+        messages.contains("a JPEG 2000 image is not allowed in a PDF/X-1a"),
+        "{messages}"
+    );
+    assert_eq!(out.status.code(), Some(1), "{messages}");
+    let out = status("pdf-x4");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

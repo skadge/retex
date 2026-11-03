@@ -1148,9 +1148,9 @@ struct Driver {
     previous_errors: Option<usize>,
     /// `--open`: whether the viewer was started.
     opened: bool,
-    /// `--accessible`: whether the accessibility checks of the last pass
-    /// found errors (they fail the build).
-    accessibility_errors: bool,
+    /// Whether the checks of the written PDF found errors that fail the
+    /// build: those of `--accessible`, and a PDF/X that could not be made.
+    output_errors: bool,
 }
 
 impl Driver {
@@ -1214,7 +1214,7 @@ impl Driver {
             previous_errors: None,
             // A program restarted by `--watch` opened the viewer already.
             opened: std::env::var_os(watch::CHANGED_VAR).is_some(),
-            accessibility_errors: false,
+            output_errors: false,
         }
     }
 }
@@ -1346,7 +1346,7 @@ impl Driver {
                 // The accessibility of a tagged PDF (`--accessible`, or a
                 // document that turns tagging on).
                 let mut tools = r.tools.clone();
-                d.accessibility_errors = false;
+                d.output_errors = false;
                 if let Some((name, _, _)) = &r.output
                     && name.ends_with(".pdf")
                     && a11y::wanted(&d.args)
@@ -1357,7 +1357,7 @@ impl Driver {
                     // Asked for with `--accessible`, a PDF screen readers
                     // cannot use fails the build; for a document that
                     // turns tagging on itself, the errors are reported.
-                    d.accessibility_errors = d.args.accessible
+                    d.output_errors = d.args.accessible
                         && found
                             .iter()
                             .any(|t| t.severity == retex_engine::diag::Severity::Error);
@@ -1374,7 +1374,11 @@ impl Driver {
                 {
                     let main = d.args.rest.first().cloned().unwrap_or_default();
                     let path = dir.join(&*name);
-                    tools.extend(pdfx::make(&path, &variant, &d.args, &main));
+                    let found = pdfx::make(&path, &variant, &d.args, &main);
+                    d.output_errors |= found
+                        .iter()
+                        .any(|t| t.severity == retex_engine::diag::Severity::Error);
+                    tools.extend(found);
                     if let Ok(m) = std::fs::metadata(&path) {
                         *size = m.len();
                     }
@@ -1424,7 +1428,7 @@ impl Driver {
             // (lualatex's exit status is its own, whatever BibTeX or
             // makeindex report).
             let tool_errors = d.friendly
-                && (d.accessibility_errors
+                && (d.output_errors
                     || r.tools
                         .iter()
                         .any(|t| t.severity == retex_engine::diag::Severity::Error));

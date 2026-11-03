@@ -895,9 +895,6 @@ fn convert_image(
     {
         return Ok(None);
     }
-    let Some(cs) = dict.get(b"ColorSpace").cloned() else {
-        return Ok(None);
-    };
     let filters = match dict.get(b"Filter") {
         Some(Object::Name(n)) => vec![n.clone()],
         Some(Object::Array(a)) => a
@@ -906,11 +903,16 @@ fn convert_image(
             .collect(),
         _ => Vec::new(),
     };
+    // Before the colour space: a JPEG 2000 image has none in its
+    // dictionary, its colour being in the file.
     if filters.iter().any(|f| f == b"JPXDecode") {
         return Err(
             "a JPEG 2000 image is not allowed in a PDF/X-1a (include it as JPEG or PNG)".into(),
         );
     }
+    let Some(cs) = dict.get(b"ColorSpace").cloned() else {
+        return Ok(None);
+    };
     let jpeg = filters.iter().any(|f| f == b"DCTDecode");
     let bpc = dict
         .get(b"BitsPerComponent")

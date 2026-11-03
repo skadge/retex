@@ -88,22 +88,24 @@ take them out (links and actions, comments, JavaScript, attachments,
 transfer functions; layers flattened to their default state) and say so
 in one note.
 
-## What retex's PDF/X pass still leaves (fix next)
+## What retex's PDF/X pass leaves
 
-From the residual errors of the `pdf-x1a` and `pdf-x4` builds:
+The first results (2026-11-01) listed what the pass still left: interactive
+content, metadata that disagreed (an empty `/Title`, Subject and Keywords
+missing from the XMP), RGB JPEGs and 16-bit images, page boxes that did not
+nest, and for GWG, vector RGB in PDF/X-4. All of these are fixed (commits
+`309dc63`, `c671eeb`, `58ea81e`); the results of 2026-11-03 show no error
+of the `pdfx-1a` and `pdfx-4` profiles on the `pdf-x1a` and `pdf-x4`
+builds, except:
 
-- interactive content kept (section 5): links, comments, forms, actions,
-  JavaScript, attachments, layers, transfer functions;
-- metadata: an empty `/Title ()` kept; Subject and Keywords in the Info
-  dictionary missing from XMP; the kernel's XMP (`\DocumentMetadata`)
-  completed without `dc:title`;
-- images: RGB JPEGs not converted (a decoder, zune-jpeg, is already a
-  dependency of resvg), JPEG 2000 left, 16-bit gray images not reduced;
-- page boxes: clamp to the MediaBox (a BleedBox 0.01 pt too large fails),
-  and order them;
-- for GWG: an option to convert vector RGB to CMYK in PDF/X-4 too
-  (keeping images ICC-tagged), groups blended in CMYK, and black text in
-  CMYK black rather than DeviceGray.
+- `img-jpeg2000` in PDF/X-1a: the image was left in, and the build
+  succeeded. retex writes JPEG 2000 images without `/ColorSpace` (the
+  colour is in the file), and the check returned before it saw the
+  filter. The build now fails, with a message (after 1.8.0-beta.2).
+- GWG, on `pdf-x4`: a 1-bit image below 550 ppi (`img-gray`) and white
+  text set to overprint (`color-white-overprint`). Both are properties of
+  the document that the conversion keeps; they are for the author's
+  checks below.
 
 ## What should reach the author
 
