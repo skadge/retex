@@ -154,10 +154,14 @@ options and variables are there for that.
   document, by default (\cref{sec:aux-dir})\\
 \file{<cache>/lualatex.fmt} & the \LaTeX{} format, built at the first
   run, and again when \TeX{} Live or its \LaTeX{} kernel changes\\
+\file{<cache>/texlive-<year>/lualatex.fmt} & the \LaTeX{} format of
+  retex's own tree of a year (\cref{sec:own-tree})\\
 \file{<cache>/figures/} & the figure cache (\cref{sec:figure-cache})\\
 \file{<cache>/../texlive/<year>/} & the \TeX{} Live packages downloaded
   for a year, and its package database (\cref{sec:packages}); inside
-  \var{RETEX_CACHE} when it is set\\
+  \var{RETEX_CACHE} when it is set. Without an installed \TeX{} Live,
+  the whole \TeX{} tree of the year, with its \file{texmf.cnf} and the
+  generated files in \file{texmf-var/} (\cref{sec:own-tree})\\
 \file{<cache>/../texlive/network-down} & the time the network last
   did not answer a download; none is tried in the next 10~minutes
   (\cref{sec:packages})\\

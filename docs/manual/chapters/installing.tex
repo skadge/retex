@@ -1,12 +1,14 @@
 \section{Installing retex}
 \label{sec:installing}
 
-retex is one program, \prog{retex}. It needs an installed \TeX{} Live
-2025 or 2026: it reads the \LaTeX{} macro files and the fonts from it,
-and honours the environment variables and \file{texmf.cnf} settings that
-kpathsea and Lua\TeX{} use (\var{TEXINPUTS}, \var{TEXFONTS},
-\var{openout_any}, \var{shell_escape}, and so on). It does not need
-\prog{lualatex} itself, nor \prog{bibtex}, \prog{biber} or
+retex is one program, \prog{retex}. It reads the \LaTeX{} macro files
+and the fonts from an installed \TeX{} Live 2025 or 2026, and honours
+the environment variables and \file{texmf.cnf} settings that kpathsea
+and Lua\TeX{} use (\var{TEXINPUTS}, \var{TEXFONTS},
+\var{openout_any}, \var{shell_escape}, and so on). Without an installed
+\TeX{} Live, it makes a tree of its own from \TeX{} Live's packages,
+downloaded as documents need them (\cref{sec:own-tree}). It does not
+need \prog{lualatex} itself, nor \prog{bibtex}, \prog{biber} or
 \prog{makeindex}.
 
 \subsection{Release programs}
@@ -72,6 +74,62 @@ retex follows the \TeX{} Live it finds: with \TeX{} Live 2026's \LaTeX{}
 it typesets as \TeX{} Live 2026's lualatex (Lua\TeX{} 1.24) does
 (\cref{sec:tl2026}).
 
+\subsection{Without \TeX{} Live}
+\label{sec:own-tree}
+
+On a system without \TeX{} Live (a new machine, a container, a
+\texttt{cargo install} without a \TeX{} distribution), retex makes its
+own tree of \TeX{} Live 2026 in \file{texlive/2026/} of the cache
+directory (\cref{sec:packages}) and uses it as the only \TeX{} tree.
+The first run says so:
+\begin{shell}
+retex: no TeX Live installed: making retex's own TeX Live 2026 in
+  ~/.cache/retex/texlive/2026 (packages are downloaded as documents need
+  them; --offline never downloads packages)
+\end{shell}
+It downloads the package database, then the package \texttt{kpathsea},
+whose \file{texmf.cnf} gives the tree \TeX{} Live's layout and search
+paths (\var{TEXMFHOME} is still searched first), and
+\texttt{hyphen-base}. retex then writes the files that \TeX{} Live's
+installer generates and that no package holds: \file{language.dat},
+\file{language.def} and \file{language.dat.lua}, from all the
+hyphenation patterns the package database lists (the pattern files
+themselves come when a language is used), and \file{pdftex.map}, from
+the font maps of the packages installed. Every other package is
+downloaded when the format build or a document looks up one of its
+files. For an \texttt{article} with \texttt{amsmath}, \texttt{graphicx}
+and \texttt{hyperref}, that is 45 packages and 18~MB of archives
+(77~MB unpacked, with 30~MB more for the package database and its
+index), most of it the Latin Modern fonts (\texttt{lm}, 12~MB). The
+first run took 27~seconds in a container on a home connection; the next
+runs need no network. The first download of a run names the repository;
+the others are one line each.
+The format of this tree is kept apart from that of an installed
+\TeX{} Live (\cref{sec:environment}).
+
+The same tree serves a year other than the installed one:
+\opt{--tl=2026} on a system with \TeX{} Live 2025 uses retex's own
+\TeX{} Live 2026, and warns that the installed one is not used.
+
+With downloads off (\opt{--offline}, \var{RETEX_OFFLINE}, the setting
+\texttt{packages.download}, or a retex built without the
+\texttt{download} feature) and no tree made yet, or when the network
+does not answer, the run stops with one error that says why, and how to
+install \TeX{} Live with the system's package manager:
+\begin{shell}
+error: no TeX Live found
+  | retex takes the LaTeX kernel, packages and fonts from a TeX Live installation
+  | no texmf.cnf with a LaTeX kernel was found beside kpsewhich (on PATH) or in
+  | the usual places (/usr/share/texlive, /usr/local/share/texmf, /etc/texmf)
+  | retex cannot make its own TeX Live tree: package downloads are off (from --offline)
+  | help: install TeX Live: `sudo apt install texlive-luatex texlive-latex-recommended`
+  |       or run again without --offline
+\end{shell}
+A tree made once works offline. Fonts asked for by their family name
+(\verb|\setmainfont{TeX Gyre Pagella}|) are found only once their
+package is in the tree, since the package database has no font names:
+\texttt{retex packages install tex-gyre} installs it.
+
 \subsection{Missing \TeX{} Live packages}
 \label{sec:packages}
 
@@ -115,7 +173,20 @@ downloads and uses packages as the default mode does. \opt{--version} and
 \opt{--verbose} say whether downloads are on, and why. With downloads
 off, the message for a missing file still names its package and the
 command that installs it on your system (\cref{sec:messages}), when the
-year's package database is there.
+year's package database is there. A build that lacked such files ends
+with a summary: the packages, the files each was needed for, why they
+were not downloaded (downloads off and by what, downloads paused, the
+error of a download), and one command of the system's package manager
+that installs them all:
+\begin{shell}
+retex: the document needs the TeX Live package `pgf` (for tikz.sty), which is not installed
+  not downloaded: package downloads are off (from --offline)
+  help: run again without --offline
+        or install it with the system's package manager: `sudo apt install texlive-pictures`
+        (probably; `apt-file search tikz.sty` tells for sure)
+\end{shell}
+With \opt{--message-format=json} it is a \texttt{missing-packages}
+record.
 
 Without a network, retex does not wait long. Most runs do not use the
 network at all: once the package database is there, a file that no

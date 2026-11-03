@@ -317,7 +317,10 @@ By default, the year of the installed \*(TX Live, from
 .B release\-texlive.txt
 in its root, or from the date of its \*(LX kernel when that file is
 missing; without a \*(TX Live, retex's default year (2026).
-A year other than the installed \*(TX Live's is an error for now.
+A year other than the installed \*(TX Live's, or any year without one,
+comes from retex's own tree of that year (see
+.BR FILES ),
+made on first use with downloads.
 .B \-\-version
 and
 .B \-\-verbose
@@ -687,6 +690,25 @@ The \*(TX Live packages downloaded for that year, with the year's
 package database (inside
 .B RETEX_CACHE
 when it is set).
+Without an installed \*(TX Live, or for another year than the installed
+one, retex's own tree of the year: the first run downloads the package
+database and the packages
+.B kpathsea
+.RB ( texmf.cnf )
+and
+.BR hyphen\-base ,
+writes
+.BR language.dat ,
+.BR language.def ,
+.B language.dat.lua
+and
+.B pdftex.map
+in
+.BR texmf\-var/ ,
+and the other packages come as documents need them.
+.TP
+.BI ~/.cache/retex/ VERSION /texlive\- YEAR /lualatex.fmt
+The LaTeX format built from retex's own tree of that year.
 .TP
 .BI ~/.cache/retex/texlive/network\-down
 When the network last did not answer a download; downloads are not

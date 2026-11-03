@@ -94,13 +94,15 @@ ignored, and unknown options are reported and skipped.
   (\texttt{TEXMFROOT}), or, in a tree without that file, the year of
   its \LaTeX{} kernel's release, with a warning. Without a \TeX{} Live,
   the year is retex's default, 2026. A \TeX{} Live older than 2025 is
-  used with a warning. For now, a year other than the installed
-  \TeX{} Live's is an error: retex cannot yet make a tree of another
-  year. \opt{--version} and \opt{--verbose} name the year, the tree and
-  why they were chosen, and so do the log (in the default mode) and the
-  JSON \texttt{finished} record:
+  used with a warning. A year other than the installed \TeX{} Live's,
+  or any year without one, is taken from retex's own tree of that year
+  (\cref{sec:own-tree}); the installed \TeX{} Live is then not used,
+  which a warning says. \opt{--version} and \opt{--verbose} name the
+  year, the tree and why they were chosen, and so do the log (in the
+  default mode) and the JSON \texttt{finished} record:
 \begin{shell}
 TeX Live 2025: /usr/share/texlive (from /usr/share/texlive/release-texlive.txt)
+TeX Live 2026: ~/.cache/retex/texlive/2026 (from --tl: retex's own tree)
 \end{shell}
 \end{option}
 

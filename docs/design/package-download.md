@@ -27,6 +27,27 @@ current year's tlpdb daily and updating installed packages with it
 library and Python options, the JSON `package`/`install` fields of the
 missing-file diagnostic.
 
+Phase 3, own-tree mode (branch `own-tree`), is implemented for a run
+without an installed TeX Live and for a `--tl`/`RETEX_TL`/`texlive.year`
+year other than the installed one. The tree is `texlive/<year>/`; its
+first use fetches the tlpdb and installs `kpathsea` (the year's
+`texmf.cnf`) and `hyphen-base`, then writes `language.dat`,
+`language.def`, `language.dat.lua` (from every `AddHyphen` line),
+`pdftex.map` (from the `addMap`/`addMixedMap` lines of the installed
+packages, rewritten after each install of a package with map lines) in
+`texmf-var/`, and `ls-R` for `texmf-dist` and `texmf-var` (rewritten
+after each install). `retex-kpath::set_tree` points every kpathsea of
+the process at the tree: `texmf.cnf` only from
+`<tree>/texmf-dist/web2c`, `$SELFAUTOLOC` = `<tree>/bin/retex`, so
+that `TEXMFROOT` = `$SELFAUTOPARENT` = `<tree>` as in a TUG
+installation. Everything else, the format's files included, comes
+through the miss hook, which is also set for the format build in this
+mode; the format lives in `<cache>/texlive-<year>/`. A TFM font without
+a map line looks up the Type 1 font of the same name, which installs
+its package and so its map lines. Not done: the gate comparison against
+a system TL of the same year, the font-name index (section 3), the
+first-download paragraph.
+
 Sources used: the tlmgr manual, the TeX Live guide, the layout of tlnet
 and of the historic archive (observed with HEAD requests on 2026-11-02),
 the TL2026 `texlive.tlpdb` installed at
@@ -333,7 +354,8 @@ failures, so retex states it plainly:
   ```
   with the reason one of: `from --tl`, `from RETEX_TL`, `from
   <path>/release-texlive.txt`, `from the LaTeX kernel of <path>
-  (no release-texlive.txt)`, `no TeX Live installed: retex's default`.
+  (no release-texlive.txt)`, `no TeX Live installed` (followed by
+  `: retex's own tree` in own-tree mode, as is any reason there).
 - `--verbose` prints the same lines at the start of every build, with
   the mode (top-up or own tree), the repository downloads come from
   (`historic/2025/tlnet-final`, or tlnet for the current year), and
@@ -527,7 +549,8 @@ question 5.
    `RETEX_TL`, several years side by side; the year, tree and reason in
    `--version`, `--verbose`, the log header and the JSON messages (this
    reporting comes with phase 2 for the system year). Test: the gate samples raster-identical in own-tree mode
-   against the system TL of the same year.
+   against the system TL of the same year. Done except the gate
+   comparison (see the status at the top).
 4. **Fonts and reproducibility.** The per-year font-name index (CI job,
    published artefact), `lock`/`--locked`, snapshot source, CI
    documentation in the manual.
