@@ -156,8 +156,16 @@ pub struct Args {
     /// `--output-format=pdf-x4` (or `pdf-x1a`): the PDF made a PDF/X for
     /// the press, of this variant (`x-4`, `x-1a`).
     pub pdfx: Option<String>,
-    /// `--output-intent=FILE.icc`: the PDF/X's output intent profile.
+    /// `-output-format=pdf,pdf-x4`: the PDF/X written as a second file,
+    /// `NAME.pdf-x4.pdf`, next to the PDF for the screen.
+    pub pdfx_separate: bool,
+    /// `--output-intent=FILE.icc` or a registered name (`FOGRA39`): the
+    /// PDF/X's output intent profile.
     pub output_intent: Option<String>,
+    /// `--bleed=LENGTH`: the PDF/X's bleed, in PostScript points.
+    pub bleed: Option<f64>,
+    /// `--crop-marks`: crop marks on the PDF/X's pages.
+    pub crop_marks: bool,
     /// `--symbols`: with `--message-format=json`, a `symbols` record (the
     /// document's index, for the language server) after the last pass.
     pub symbols: bool,
@@ -249,6 +257,8 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("open", Arg::No),
     ("accessible", Arg::No),
     ("output-intent", Arg::Required),
+    ("bleed", Arg::Required),
+    ("crop-marks", Arg::No),
     ("symbols", Arg::No),
     ("color", Arg::Required),
     ("hyperlinks", Arg::Required),
@@ -366,6 +376,37 @@ pub fn parse_args(raw: impl Iterator<Item = String>) -> Result<Args, String> {
     Ok(a)
 }
 
+/// The PDF/X variant of output format `f` (`pdf-x4` gives `x4`).
+fn pdfx_variant(f: &str) -> Option<String> {
+    f.strip_prefix("pdf")
+        .and_then(retex_pdfx::Variant::parse)
+        .map(|_| f["pdf".len()..].trim_start_matches(['-', '/']).to_owned())
+}
+
+/// A length such as `3mm`, `0.125in` or `9pt`, in PostScript points
+/// (TeX's units: `pt` is 1/72.27 in, `bp` 1/72 in).
+pub fn length(s: &str) -> Result<f64, String> {
+    let s = s.trim();
+    let at = s
+        .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-' || c == '+'))
+        .ok_or_else(|| format!("'{s}' has no unit (mm, cm, in, pt, bp)"))?;
+    let (n, unit) = s.split_at(at);
+    let n: f64 = n.parse().map_err(|_| format!("'{s}' is not a length"))?;
+    let per = match unit.trim() {
+        "mm" => 72.0 / 25.4,
+        "cm" => 72.0 / 2.54,
+        "in" => 72.0,
+        "bp" => 1.0,
+        "pt" => 72.0 / 72.27,
+        "pc" => 12.0 * 72.0 / 72.27,
+        u => return Err(format!("unknown unit '{u}' (mm, cm, in, pt, bp)")),
+    };
+    if !(0.0..=100.0 * 72.0 / 25.4).contains(&(n * per)) {
+        return Err(format!("'{s}' is out of range (0 to 100 mm)"));
+    }
+    Ok(n * per)
+}
+
 /// Records option `name` with its value.
 fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> {
     let v = || value.clone().unwrap_or_default();
@@ -384,6 +425,8 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "open" => a.open = true,
         "accessible" => a.accessible = true,
         "output-intent" => a.output_intent = Some(v()),
+        "bleed" => a.bleed = Some(length(&v()).map_err(|e| format!("--bleed: {e}"))?),
+        "crop-marks" => a.crop_marks = true,
         "symbols" => a.symbols = true,
         "quiet" => a.quiet = true,
         "message-format" => {
@@ -463,7 +506,26 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "halt-on-error" => a.halt_on_error = true,
         "draftmode" => a.draftmode = true,
         "output-format" => {
-            a.output_format = Some(match v().as_str() {
+            let v = v();
+            let formats: Vec<&str> = v.split(',').map(str::trim).collect();
+            if formats.len() > 1 {
+                // The PDF for the screen and a PDF/X, from one build.
+                let x = match formats.as_slice() {
+                    ["pdf", x] | [x, "pdf"] => pdfx_variant(x),
+                    _ => None,
+                };
+                let Some(x) = x else {
+                    return Err(format!(
+                        "-output-format={v}: only pdf and a PDF/X can be combined, \
+                         as in -output-format=pdf,pdf-x4"
+                    ));
+                };
+                a.pdfx = Some(x);
+                a.pdfx_separate = true;
+                a.output_format = Some(OutputFormat::Pdf);
+                return Ok(());
+            }
+            a.output_format = Some(match v.as_str() {
                 "dvi" => OutputFormat::Dvi,
                 "pdf" => OutputFormat::Pdf,
                 "svg" => OutputFormat::Svg,
@@ -472,12 +534,8 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
                 "html" => OutputFormat::Html,
                 "md" | "markdown" => OutputFormat::Markdown,
                 // PDF for the press, and accessible PDF: PDF all the same.
-                f if f
-                    .strip_prefix("pdf")
-                    .and_then(retex_pdfx::Variant::parse)
-                    .is_some() =>
-                {
-                    a.pdfx = Some(f["pdf".len()..].trim_start_matches(['-', '/']).to_owned());
+                f if pdfx_variant(f).is_some() => {
+                    a.pdfx = pdfx_variant(f);
                     OutputFormat::Pdf
                 }
                 "pdf-ua" | "pdf/ua" | "pdfua" => {
@@ -643,5 +701,31 @@ mod tests {
         assert_eq!(a.shell_escape, Some(1));
         assert_eq!(a.output_format, Some(OutputFormat::Dvi));
         assert_eq!(a.synctex, Some(-1));
+    }
+
+    #[test]
+    fn pdfx_options() {
+        let a = parse(&[
+            "-output-format=pdf-x4",
+            "--bleed=3mm",
+            "--crop-marks",
+            "t.tex",
+        ]);
+        assert_eq!(a.pdfx.as_deref(), Some("x4"));
+        assert!(!a.pdfx_separate && a.crop_marks);
+        assert!((a.bleed.unwrap() - 8.50394).abs() < 1e-4);
+        let a = parse(&["-output-format=pdf,pdf-x1a", "t.tex"]);
+        assert_eq!(a.pdfx.as_deref(), Some("x1a"));
+        assert!(a.pdfx_separate);
+        assert_eq!(a.output_format, Some(OutputFormat::Pdf));
+        let a = parse(&["-output-format=pdf-x4,pdf", "t.tex"]);
+        assert!(a.pdfx_separate);
+        let bad = |v: &[&str]| parse_args(v.iter().map(|s| (*s).to_owned())).is_err();
+        assert!(bad(&["-output-format=pdf,svg"]));
+        assert!(bad(&["-output-format=pdf,pdf-x4,pdf-x1a"]));
+        assert!(bad(&["--bleed=3"]));
+        assert!(bad(&["--bleed=3furlongs"]));
+        assert_eq!(length("0.125in"), Ok(9.0));
+        assert_eq!(length("72.27pt"), Ok(72.0));
     }
 }

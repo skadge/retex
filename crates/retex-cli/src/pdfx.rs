@@ -3,8 +3,15 @@
 //! written it.
 //!
 //! The output intent is TeX Live's `FOGRA39L_coated.icc` (from the
-//! colorprofiles package, free to embed) unless `--output-intent=FILE.icc`
-//! names another profile; device RGB is taken as sRGB (`sRGB.icc`).
+//! colorprofiles package, free to embed) unless `--output-intent` names
+//! another profile (`FILE.icc`) or a registered printing condition
+//! (`FOGRA51`, `GRACoL`), whose profile is looked for in the TeX tree and
+//! the system's ICC directories; device RGB is taken as sRGB (`sRGB.icc`).
+//!
+//! `--bleed=3mm` and `--crop-marks` apply to the PDF/X, and with
+//! `-output-format=pdf,pdf-x4` the PDF/X is a second file,
+//! `NAME.pdf-x4.pdf`, next to the PDF for the screen (which keeps its
+//! links).
 //!
 //! A document that claims to be a PDF/X-4 or a PDF/X-1a itself (with
 //! `\DocumentMetadata{pdfstandard=X-4}`, or the pdfx package), without
@@ -70,9 +77,250 @@ fn claimed(data: &[u8]) -> Option<Variant> {
     None
 }
 
-/// Makes `pdf` a PDF/X of variant `asked`, as `args` say; returns what
-/// to report.
-pub fn make(pdf: &Path, asked: &str, args: &Args, main: &str) -> Vec<Diagnostic> {
+/// Printing conditions of the ICC's registry by the names printers use:
+/// the names accepted (compared without case, spaces, hyphens and
+/// underscores), the `OutputConditionIdentifier`, a description, and the
+/// file names of the profiles that characterize it (as TeX Live's
+/// colorprofiles package and the colord and Ghostscript packages of
+/// Linux distributions ship them, and as the ECI distributes them).
+const REGISTERED: &[(&[&str], &str, &str, &[&str])] = &[
+    (
+        &["FOGRA39", "FOGRA39L", "ISOcoatedv2"],
+        "FOGRA39",
+        "Coated FOGRA39 (ISO 12647-2:2004)",
+        &[
+            "FOGRA39L_coated.icc",
+            "ISOcoated_v2_eci.icc",
+            "CoatedFOGRA39.icc",
+        ],
+    ),
+    (
+        &["FOGRA51", "PSOcoatedv3"],
+        "FOGRA51",
+        "PSO Coated v3 (ISO 12647-2:2013, FOGRA51)",
+        &["PSOcoated_v3.icc"],
+    ),
+    (
+        &["FOGRA52", "PSOuncoatedv3"],
+        "FOGRA52",
+        "PSO Uncoated v3 (ISO 12647-2:2013, FOGRA52)",
+        &["PSOuncoated_v3_FOGRA52.icc"],
+    ),
+    (
+        &["FOGRA27", "FOGRA27L"],
+        "FOGRA27",
+        "Coated FOGRA27 (ISO 12647-2:2004)",
+        &["FOGRA27L_coated.icc"],
+    ),
+    (
+        &["FOGRA28", "FOGRA28L"],
+        "FOGRA28",
+        "Web coated FOGRA28 (ISO 12647-2:2004)",
+        &["FOGRA28L_webcoated.icc"],
+    ),
+    (
+        &["FOGRA29", "FOGRA29L"],
+        "FOGRA29",
+        "Uncoated FOGRA29 (ISO 12647-2:2004)",
+        &["FOGRA29L_uncoated.icc"],
+    ),
+    (
+        &["FOGRA30", "FOGRA30L"],
+        "FOGRA30",
+        "Uncoated yellowish FOGRA30 (ISO 12647-2:2004)",
+        &["FOGRA30L_uncoated_yellowish.icc"],
+    ),
+    (
+        &["FOGRA40", "FOGRA40L"],
+        "FOGRA40",
+        "Super calendered FOGRA40 (ISO 12647-2:2004)",
+        &["FOGRA40L_SC_paper.icc"],
+    ),
+    (
+        &["FOGRA45", "FOGRA45L"],
+        "FOGRA45",
+        "Light weight coated FOGRA45 (ISO 12647-2:2004)",
+        &["FOGRA45L_lwc.icc"],
+    ),
+    (
+        &["FOGRA47", "FOGRA47L"],
+        "FOGRA47",
+        "Uncoated FOGRA47 (ISO 12647-2:2004)",
+        &["FOGRA47L_uncoated.icc"],
+    ),
+    (
+        &["GRACoL", "CGATSTR006", "GRACoL2006"],
+        "CGATS TR 006",
+        "GRACoL coated (CGATS TR 006)",
+        &["GRACoL_TR006_coated.icc", "GRACoL2006_Coated1v2.icc"],
+    ),
+    (
+        &["GRACoL2013", "CRPC6", "CGATS21CRPC6"],
+        "CGATS21_CRPC6",
+        "GRACoL 2013 (CGATS 21-2, CRPC6)",
+        &["GRACoL2013_CRPC6.icc"],
+    ),
+    (
+        &["SWOP", "SWOP3", "CGATSTR003"],
+        "CGATS TR 003",
+        "SWOP grade 3 coated (CGATS TR 003)",
+        &["SWOP_TR003_coated_3.icc"],
+    ),
+    (
+        &["SWOP5", "CGATSTR005"],
+        "CGATS TR 005",
+        "SWOP grade 5 coated (CGATS TR 005)",
+        &["SWOP_TR005_coated_5.icc"],
+    ),
+    (
+        &["SNAP", "CGATSTR002"],
+        "CGATS TR 002",
+        "SNAP newsprint (CGATS TR 002)",
+        &["SNAP_TR002_newsprint.icc"],
+    ),
+    (
+        &["IFRA26"],
+        "IFRA26",
+        "Newsprint IFRA26 (ISO 12647-3:2004)",
+        &["IFRA26S_2004_newsprint.icc"],
+    ),
+];
+
+/// The registered printing condition named `name`: its identifier, its
+/// description and the file names of its profile.
+pub fn registered(name: &str) -> Option<(&'static str, &'static str, &'static [&'static str])> {
+    let norm = |s: &str| {
+        s.chars()
+            .filter(|c| !matches!(c, ' ' | '-' | '_'))
+            .collect::<String>()
+            .to_ascii_uppercase()
+    };
+    let n = norm(name);
+    REGISTERED
+        .iter()
+        .find(|(names, ..)| names.iter().any(|m| norm(m) == n))
+        .map(|&(_, id, desc, files)| (id, desc, files))
+}
+
+/// The names of the registered printing conditions, for messages.
+fn registered_names() -> String {
+    REGISTERED
+        .iter()
+        .map(|(names, ..)| names[0])
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The directories where systems keep ICC profiles.
+fn system_profile_dirs() -> Vec<std::path::PathBuf> {
+    let mut dirs: Vec<std::path::PathBuf> = Vec::new();
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    if cfg!(windows) {
+        if let Some(w) = std::env::var_os("WINDIR") {
+            dirs.push(Path::new(&w).join("System32/spool/drivers/color"));
+        }
+    } else if cfg!(target_os = "macos") {
+        dirs.push("/Library/ColorSync/Profiles".into());
+        if let Some(h) = &home {
+            dirs.push(h.join("Library/ColorSync/Profiles"));
+        }
+    } else {
+        for d in ["/usr/share/color/icc", "/usr/local/share/color/icc"] {
+            dirs.push(d.into());
+        }
+        if let Some(h) = &home {
+            dirs.push(h.join(".local/share/icc"));
+            dirs.push(h.join(".color/icc"));
+        }
+    }
+    // One level of subdirectories (colord/, ghostscript/).
+    let mut all = Vec::new();
+    for d in dirs {
+        if let Ok(rd) = std::fs::read_dir(&d) {
+            all.extend(rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()));
+        }
+        all.insert(0, d);
+    }
+    all
+}
+
+/// The output intent of `args`: the profile, the printing condition and
+/// its identifier; or what went wrong.
+fn output_intent(
+    args: &Args,
+    find: &mut dyn FnMut(&str) -> Option<Vec<u8>>,
+) -> Result<(Vec<u8>, String, String), (String, String)> {
+    let asked = args.output_intent.as_deref().unwrap_or("FOGRA39");
+    let is_file = Path::new(asked)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("icc") || e.eq_ignore_ascii_case("icm"))
+        || asked.contains(['/', '\\']);
+    if is_file {
+        let Some(data) = find(asked) else {
+            return Err((
+                format!("output intent profile '{asked}' not found"),
+                String::new(),
+            ));
+        };
+        let name = Path::new(asked)
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        return Ok((data, name.clone(), name));
+    }
+    let Some((id, desc, files)) = registered(asked) else {
+        return Err((
+            format!("unknown printing condition '{asked}'"),
+            format!(
+                "name a profile with --output-intent=FILE.icc, or a registered condition: {}",
+                registered_names()
+            ),
+        ));
+    };
+    for f in files {
+        if let Some(data) = find(f) {
+            return Ok((data, desc.to_owned(), id.to_owned()));
+        }
+        for d in system_profile_dirs() {
+            if let Ok(data) = std::fs::read(d.join(f)) {
+                return Ok((data, desc.to_owned(), id.to_owned()));
+            }
+        }
+    }
+    Err((
+        format!("no ICC profile found for {id} ({})", files.join(" or ")),
+        "put the profile in the document's directory or the system's ICC directory, \
+         or name it with --output-intent=FILE.icc"
+            .to_owned(),
+    ))
+}
+
+/// The name of the PDF/X written next to `pdf` by
+/// `-output-format=pdf,pdf-x4`: `NAME.pdf-x4.pdf`.
+pub fn separate_name(pdf: &Path, variant: Variant) -> std::path::PathBuf {
+    let stem = pdf
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let v = match variant {
+        Variant::X4 => "pdf-x4",
+        Variant::X1a => "pdf-x1a",
+    };
+    pdf.with_file_name(format!("{stem}.{v}.pdf"))
+}
+
+/// A PDF/X made by [`make`].
+pub struct Made {
+    /// Where it was written.
+    pub path: std::path::PathBuf,
+    /// The file.
+    pub data: Vec<u8>,
+}
+
+/// Makes `pdf` a PDF/X of variant `asked`, as `args` say: in place, or
+/// as a second file with `-output-format=pdf,pdf-x4`. Returns what to
+/// report, and the PDF/X if one was written.
+pub fn make(pdf: &Path, asked: &str, args: &Args, main: &str) -> (Vec<Diagnostic>, Option<Made>) {
     let problem = |message: String, help: &str| {
         let mut d = Diagnostic::new(Severity::Error, message);
         d.origin = Some("PDF/X".to_owned());
@@ -80,7 +328,7 @@ pub fn make(pdf: &Path, asked: &str, args: &Args, main: &str) -> Vec<Diagnostic>
         if !help.is_empty() {
             d.help.push(help.to_owned());
         }
-        vec![d]
+        (vec![d], None)
     };
     let Some(variant) = Variant::parse(asked) else {
         return problem(
@@ -100,26 +348,16 @@ pub fn make(pdf: &Path, asked: &str, args: &Args, main: &str) -> Vec<Diagnostic>
         };
         std::fs::read(path).ok()
     };
-    let (output_profile, condition, condition_id) = match &args.output_intent {
-        Some(f) => {
-            let Some(data) = find(f) else {
-                return problem(format!("output intent profile '{f}' not found"), "");
-            };
-            let name = Path::new(f)
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            (data, name.clone(), name)
+    let (output_profile, condition, condition_id) = match output_intent(args, &mut find) {
+        Ok(i) => i,
+        // The default.
+        Err(_) if args.output_intent.is_none() => {
+            return problem(
+                "TeX Live's FOGRA39L_coated.icc (package colorprofiles) not found".into(),
+                "install colorprofiles, or name a CMYK profile with --output-intent=FILE.icc",
+            );
         }
-        None => {
-            let Some(data) = find("FOGRA39L_coated.icc") else {
-                return problem(
-                    "TeX Live's FOGRA39L_coated.icc (package colorprofiles) not found".into(),
-                    "install colorprofiles, or name a CMYK profile with --output-intent=FILE.icc",
-                );
-            };
-            (data, "FOGRA39L Coated".into(), "FOGRA39".into())
-        }
+        Err((m, h)) => return problem(m, &h),
     };
     let Some(rgb_profile) = find("sRGB.icc") else {
         return problem(
@@ -140,18 +378,23 @@ pub fn make(pdf: &Path, asked: &str, args: &Args, main: &str) -> Vec<Diagnostic>
         rgb_profile,
         dpi: 400.0,
         gwg: true,
-        bleed: 0.0,
-        crop_marks: false,
+        bleed: args.bleed.unwrap_or(0.0),
+        crop_marks: args.crop_marks,
     };
     let data = match std::fs::read(pdf) {
         Ok(d) => d,
         Err(e) => return problem(format!("{}: {e}", pdf.display()), ""),
     };
+    let target = if args.pdfx_separate {
+        separate_name(pdf, variant)
+    } else {
+        pdf.to_path_buf()
+    };
     match retex_pdfx::conform(&data, &opts) {
         Ok(mut out) => {
             let out_problems = std::mem::take(&mut out.problems);
-            if let Err(e) = std::fs::write(pdf, &out.pdf) {
-                return problem(format!("{}: {e}", pdf.display()), "");
+            if let Err(e) = std::fs::write(&target, &out.pdf) {
+                return problem(format!("{}: {e}", target.display()), "");
             }
             let diag = |severity, n: String| {
                 let mut d = Diagnostic::new(severity, n);
@@ -159,18 +402,22 @@ pub fn make(pdf: &Path, asked: &str, args: &Args, main: &str) -> Vec<Diagnostic>
                 d.file = Some(main.to_owned());
                 d
             };
-            let mut out: Vec<Diagnostic> = out
+            let mut found: Vec<Diagnostic> = out
                 .notes
                 .into_iter()
                 .map(|n| diag(Severity::Note, n))
                 .collect();
             for p in out_problems {
-                out.push(diag(
+                found.push(diag(
                     Severity::Error,
                     format!("not a {}: {p}", variant.name()),
                 ));
             }
-            out
+            let made = Made {
+                path: target,
+                data: out.pdf,
+            };
+            (found, Some(made))
         }
         Err(e) => problem(
             format!("the PDF could not be made a {}: {e}", variant.name()),

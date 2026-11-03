@@ -544,8 +544,12 @@ Build:
   --open                 open the PDF in the viewer after the first good build
   --accessible           a tagged, accessible PDF (PDF/UA-2) with LaTeX's
                          tagging, and checks of what screen readers need
-  --output-intent=FILE   a PDF/X's printing condition, a CMYK ICC profile
-                         (default: FOGRA39L_coated.icc from TeX Live)
+  --output-intent=NAME   a PDF/X's printing condition: a registered name
+                         (FOGRA39, the default; FOGRA51, GRACoL, SWOP, ...)
+                         or a CMYK ICC profile (FILE.icc)
+  --bleed=LENGTH         a PDF/X's bleed (3mm): the page becomes the
+                         TrimBox, the BleedBox is larger by LENGTH
+  --crop-marks           crop marks on a PDF/X's pages, outside the bleed
   --passes=N             at most N passes (1: a single run, as lualatex)
   --interactive          stop at errors and ask, as TeX does on a terminal
                          (default: report every error and go on)
@@ -558,7 +562,8 @@ Build:
                          text document), html or md (Markdown and a
                          directory of pictures; these four experimental);
                          pdf-x4, pdf-x1a (a PDF/X for the press), pdf-ua
-                         (an accessible PDF, as --accessible)
+                         (an accessible PDF, as --accessible); pdf,pdf-x4:
+                         the PDF and the PDF/X (<job>.pdf-x4.pdf) at once
   -draftmode             typeset without writing the PDF
   --tl=YEAR              the TeX Live year (default: the installed TeX
                          Live's; another year, or none installed: retex's
@@ -1366,7 +1371,10 @@ impl Driver {
                 // A PDF/X for the press (`-output-format=pdf-x4`, or a
                 // document that claims to be one), from the finished PDF:
                 // the summary gives the size of the file as rewritten.
+                // With `-output-format=pdf,pdf-x4`, the PDF/X is a second
+                // file and the PDF stays as it is.
                 let mut output = r.output.clone();
+                let mut also = None;
                 let dir = std::path::Path::new(d.args.output_dir.as_deref().unwrap_or("."));
                 if let Some((name, _, size)) = &mut output
                     && name.ends_with(".pdf")
@@ -1374,13 +1382,22 @@ impl Driver {
                 {
                     let main = d.args.rest.first().cloned().unwrap_or_default();
                     let path = dir.join(&*name);
-                    let found = pdfx::make(&path, &variant, &d.args, &main);
+                    let (found, made) = pdfx::make(&path, &variant, &d.args, &main);
                     d.output_errors |= found
                         .iter()
                         .any(|t| t.severity == retex_engine::diag::Severity::Error);
                     tools.extend(found);
-                    if let Ok(m) = std::fs::metadata(&path) {
-                        *size = m.len();
+                    if let Some(m) = made {
+                        if m.path == path {
+                            *size = m.data.len() as u64;
+                        } else {
+                            let file = m
+                                .path
+                                .file_name()
+                                .map(|f| f.to_string_lossy().into_owned())
+                                .unwrap_or_default();
+                            also = Some((file, m.data.len() as u64));
+                        }
                     }
                 }
                 let (errors, _) = report::present(
@@ -1388,6 +1405,7 @@ impl Driver {
                     &tools,
                     &report::Outcome {
                         output: output.as_ref(),
+                        also,
                         kept: kept_output(&d.args, r),
                         dir: d.args.output_dir.clone().unwrap_or_else(|| ".".to_owned()),
                         log: &r.log,

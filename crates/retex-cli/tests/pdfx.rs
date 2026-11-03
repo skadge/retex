@@ -251,3 +251,98 @@ fn jpeg_2000_fails_pdf_x1a() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The page's box `key`, as numbers.
+fn page_box(pdf: &PdfFile, n: u32, key: &[u8]) -> Vec<f64> {
+    let page = pdf.page(n).unwrap();
+    let b = pdf.resolve(page.dict.get(key).unwrap()).unwrap();
+    let Object::Array(a) = &*b else { panic!() };
+    a.iter().map(|v| v.as_f64().unwrap()).collect()
+}
+
+/// `-output-format=pdf,pdf-x4 --bleed=3mm --crop-marks`: the PDF as it
+/// is, and the PDF/X beside it with the page as its TrimBox, 3 mm of
+/// bleed, room for crop marks, and the content moved with the boxes.
+#[test]
+fn bleed_crop_marks_and_two_outputs() {
+    let dir = std::env::temp_dir().join(format!("retex-pdfx-bleed-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let doc = "\\documentclass{article}\n\
+        \\usepackage[paperwidth=100mm,paperheight=50mm,margin=10mm]{geometry}\n\
+        \\usepackage{hyperref}\n\
+        \\begin{document}\n\
+        \\href{https://example.org}{A link}.\n\
+        \\end{document}\n";
+    let args = ["--output-format=pdf,pdf-x4", "--bleed=3mm", "--crop-marks"];
+    let messages = build(&dir, "card", doc, &args);
+    assert!(!messages.contains("error"), "{messages}");
+    assert!(
+        messages.contains("wrote card.pdf and card.pdf-x4.pdf"),
+        "{messages}"
+    );
+    assert!(
+        messages.contains("3 mm of bleed and crop marks"),
+        "{messages}"
+    );
+    // The PDF for the screen keeps its link and its size.
+    let screen = PdfFile::parse(&std::fs::read(dir.join("card.pdf")).unwrap()).unwrap();
+    assert!(screen.page(1).unwrap().dict.get(b"Annots").is_some());
+    let w = 100.0 * 72.0 / 25.4;
+    let h = 50.0 * 72.0 / 25.4;
+    let media = page_box(&screen, 1, b"MediaBox");
+    assert!((media[2] - w).abs() < 0.01, "{media:?}");
+
+    let data = std::fs::read(dir.join("card.pdf-x4.pdf")).unwrap();
+    let pdf = PdfFile::parse(&data).unwrap();
+    let media = page_box(&pdf, 1, b"MediaBox");
+    let bleed = page_box(&pdf, 1, b"BleedBox");
+    let trim = page_box(&pdf, 1, b"TrimBox");
+    let b = 3.0 * 72.0 / 25.4;
+    assert_eq!(&media[..2], &[0.0, 0.0]);
+    assert!((trim[2] - trim[0] - w).abs() < 0.01, "{trim:?}");
+    assert!((trim[3] - trim[1] - h).abs() < 0.01, "{trim:?}");
+    for i in 0..2 {
+        assert!((trim[i] - bleed[i] - b).abs() < 0.01, "{bleed:?} {trim:?}");
+        assert!((bleed[i + 2] - trim[i + 2] - b).abs() < 0.01);
+        assert!(bleed[i] - media[i] > 5.0 * 72.0 / 25.4, "room for marks");
+    }
+    let content = page_content(&pdf, 1);
+    assert!(content.contains("/RetexRegistration CS 1 SCN"), "{content}");
+    let shift = format!("1 0 0 1 {} {} cm", trim[0], trim[1]);
+    assert!(content.contains(&shift), "{shift}: {content}");
+    assert!(pdf.page(1).unwrap().dict.get(b"Annots").is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `--output-intent` takes a registered printing condition by name.
+#[test]
+fn output_intent_by_name() {
+    let dir = std::env::temp_dir().join(format!("retex-pdfx-intent-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let messages = build(
+        &dir,
+        "named",
+        DOC,
+        &["--output-format=pdf-x4", "--output-intent=fogra39"],
+    );
+    assert!(!messages.contains("error"), "{messages}");
+    let data = std::fs::read(dir.join("named.pdf")).unwrap();
+    let text = String::from_utf8_lossy(&data);
+    assert!(
+        text.contains("/OutputConditionIdentifier (FOGRA39)"),
+        "{messages}"
+    );
+    let messages = build(
+        &dir,
+        "named",
+        DOC,
+        &["--output-format=pdf-x4", "--output-intent=FOGRA99"],
+    );
+    assert!(
+        messages.contains("unknown printing condition 'FOGRA99'"),
+        "{messages}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
