@@ -1109,7 +1109,7 @@ fn auxiliary_files_go_to_a_hidden_directory() {
 /// pdfx does with its XMP packet) is found in the hidden directory.
 #[test]
 fn pdf_objects_embed_files_of_the_hidden_directory() {
-    let dir = std::env::temp_dir().join(format!("retex-objfile-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("retex-objfile-outdir-{}", std::process::id()));
     setup(&dir);
     std::fs::write(
         dir.join("obj.tex"),
