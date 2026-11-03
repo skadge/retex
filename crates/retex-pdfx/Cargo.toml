@@ -15,6 +15,7 @@ categories.workspace = true
 workspace = true
 
 [dependencies]
+retex-font.workspace = true
 retex-image.workspace = true
 retex-svg.workspace = true
 resvg.workspace = true

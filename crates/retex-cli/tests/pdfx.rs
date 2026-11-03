@@ -439,3 +439,48 @@ fn small_black_text_overprints() {
     assert!(!page_content(&pdf, 1).contains("RXop"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A CFF font of 2048 units per em (Inter) in a PDF/X: its text is set at
+/// the size it is drawn at, so that only the small white text is
+/// reported, at its size (the PDF for the screen sets 16 pt at 7.8).
+#[test]
+fn fonts_of_2048_units_per_em_at_their_size() {
+    let dir = std::env::temp_dir().join(format!("retex-pdfx-upm-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let doc = "\\documentclass{article}\n\
+        \\usepackage{fontspec,xcolor}\n\
+        \\setmainfont{Inter}[Extension=.otf,UprightFont=*-Regular]\n\
+        \\begin{document}\n\
+        \\colorbox{black}{\\color{white}\\fontsize{16}{18}\\selectfont Large white text}\n\n\
+        \\colorbox{black}{\\color{white}\\fontsize{6}{7}\\selectfont Small white text}\n\
+        \\end{document}\n";
+    let messages = build(&dir, "upm", doc, &["--output-format=pdf,pdf-x4"]);
+    if messages.contains("error") {
+        eprintln!("Inter not installed? skipping: {messages}");
+        return;
+    }
+    assert!(
+        messages.contains("in fonts written with the FontMatrix of their units per em: 1 font"),
+        "{messages}"
+    );
+    let warnings: Vec<&str> = messages
+        .lines()
+        .filter(|l| l.starts_with("warning (print)"))
+        .collect();
+    assert_eq!(
+        warnings,
+        ["warning (print): page 1: white text of 6 pt"],
+        "{messages}"
+    );
+    // The screen's PDF keeps LuaTeX's sizes: both lines are small as set.
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["check", "--pdfx=x-4", "upm.pdf"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let text =
+        String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+    assert!(text.contains("white text of 2.9 pt (2 texts)"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

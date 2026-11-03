@@ -203,8 +203,40 @@ its glyphs are drawn 2.048 times larger than the size set; the tool
 reports 16 pt Playfair Display as 7.8 pt text. retex's checks of small
 text use the smaller of the two sizes, as the tool does, and give the
 size drawn in a note; the black overprint of the PDF/X conversion uses
-the same size. Writing such fonts with a FontMatrix of 1/2048 and the
-true size in `Tf` would remove the difference; it is not done.
+the same size.
+
+The PDF/X conversion (`units.rs`) writes such fonts with the FontMatrix
+of their units per em, so that the two sizes agree. The units per em are
+not in the PDF; they are found from the descriptor's FontBBox (in
+thousandths of an em, truncated) against the CFF's (in font units): each
+coordinate bounds them, and of the integers within all the bounds a
+power of two, then a multiple of 100, is taken. The CFF is written again
+with the FontMatrix `[1/2048 0 0 1/2048 0 0]` (the Top DICT keeps its
+other entries; the layout is that of the subset), the `/W` widths and
+`/DW` are divided by 2.048 (`/W2` and `/DW2` too, with their defaults
+written out), `Tf` sizes are multiplied by 2.048 and `TJ` adjustments
+divided by it. Glyph outlines, advances and positions in user space are
+those of the original file. A font is left as it is when anything but
+a font resource refers to it (a graphics state's `/Font`, an interactive
+form's `/DR`), when its program, descriptor or descendant is shared with
+a font that is not changed, or when a content stream of the file shows
+text before its first `Tf` (a form that takes its font from the page
+that draws it) or names a font its resources lack.
+
+This is done in the conversion only. The PDF for the screen keeps
+LuaTeX's FontMatrix and `Tf` sizes, which the tests compare with
+LuaTeX's output byte for byte; a viewer draws both at the same size. On
+the magazine (3 mm of bleed), the five pages of the PDF/X-4 rendered at
+150 dpi by Ghostscript are identical except for 37 pixels at glyph
+edges, and those of the PDF/X-1a are identical. Rendered by Poppler at
+200 and 600 dpi, they differ only in the anti-aliasing of Playfair
+Display's glyph edges, by less than 10% of the intensity range, so the
+glyphs have not moved. The tool no longer reports the magazine's white
+cover lines (14 pt and 16 pt Playfair Display Italic) as small white
+text, in the PDF/X-4 and the PDF/X-1a, and retex's checks agree; white
+text of 6 pt in the same font is still reported, at 6 pt. Black text
+of 12 pt and more in such fonts is no longer set to overprint (157
+objects of the magazine's PDF/X-1a instead of 171).
 
 On the magazine sample (with 3 mm of bleed), the checks report its
 photographs, 1024 pixels wide, at 120 ppi on the full page: two warnings.

@@ -12,6 +12,15 @@
   the black ink alone, as gray is converted) are set to overprint, in
   overprint mode 1, as GWG 2022 asks, so that misregistration leaves no
   white edge around them. `--no-black-overprint` turns this off.
+* PDF/X: a CFF font of other than 1000 units per em (Playfair Display,
+  Inter: 2048) is written with the FontMatrix of its units per em, its
+  widths in thousandths of an em, and its text with `Tf` at the size the
+  glyphs are drawn at; the PDF retex writes for the screen keeps the
+  FontMatrix of 1/1000 and the `Tf` sizes divided by 2.048, as LuaTeX
+  writes them. Printers' preflight, which reads the size from `Tf`,
+  reported 16 pt Playfair Display as 7.8 pt text; the magazine sample's
+  white cover lines no longer count as small white text. The pages
+  render as before.
 * `-output-format=pdf,pdf-x4` (or `pdf,pdf-x1a`) writes the PDF for the
   screen, with its links, and `NAME.pdf-x4.pdf` from one build.
 * `--output-intent` takes a registered printing condition by name
