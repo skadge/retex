@@ -37,6 +37,7 @@ fn reruns_until_aux_files_converge() {
     let out = Command::new(env!("CARGO_BIN_EXE_retex"))
         .args([
             "--compat=lualatex",
+            "--verbose",
             "-fmt=mini",
             "-interaction=nonstopmode",
             "doc.tex",
@@ -54,6 +55,24 @@ fn reruns_until_aux_files_converge() {
         "terminal:\n{term}\nstderr:\n{err}"
     );
     assert_eq!(err.matches("rerunning").count(), 3, "stderr:\n{err}");
+    // Each pass shows its output, as lualatex run four times.
+    assert_eq!(term.matches("[seen ").count(), 4, "terminal:\n{term}");
+
+    // Without --verbose, the output is Lua\TeX's alone.
+    std::fs::remove_file(dir.join("test.aux")).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "--compat=lualatex",
+            "-fmt=mini",
+            "-interaction=nonstopmode",
+            "doc.tex",
+        ])
+        .env("RETEX_CACHE", &dir)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!err.contains("retex:"), "stderr:\n{err}");
 
     // Classic single-pass behaviour.
     std::fs::remove_file(dir.join("test.aux")).unwrap();
@@ -142,6 +161,7 @@ fn runs_bibtex_when_citations_change() {
         let out = Command::new(env!("CARGO_BIN_EXE_retex"))
             .args([
                 "--compat=lualatex",
+                "--verbose",
                 "-fmt=mini",
                 "-interaction=nonstopmode",
                 "bib.tex",
@@ -198,6 +218,7 @@ fn runs_makeindex_when_index_entries_change() {
         let out = Command::new(env!("CARGO_BIN_EXE_retex"))
             .args([
                 "--compat=lualatex",
+                "--verbose",
                 "-fmt=mini",
                 "-interaction=nonstopmode",
                 "idx.tex",
@@ -462,6 +483,7 @@ fn reruns_when_a_file_probed_from_lua_appears() {
     let out = Command::new(env!("CARGO_BIN_EXE_retex"))
         .args([
             "--compat=lualatex",
+            "--verbose",
             "-fmt=mini",
             "-interaction=nonstopmode",
             "probe.tex",

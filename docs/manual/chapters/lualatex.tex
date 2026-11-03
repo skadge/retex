@@ -56,7 +56,11 @@ suites of packages). For them, retex behaves as lualatex with
 \opt{--compat=lualatex}: the auxiliary files next to the document,
 \TeX's dialog at errors, and Lua\TeX's exact terminal output. It still
 runs the passes the document needs; \opt{--passes=1} makes it one, as
-lualatex. Run under the name \prog{lualatex} or \prog{luatex} (through
+lualatex. Each pass prints its output as it runs, as lualatex run
+several times does; \opt{--verbose} also names the passes and the
+tools run between them. As in Lua\TeX, the lines are cut after 79
+characters (\texttt{max\_print\_line} of \file{texmf.cnf});
+\texttt{max\_print\_line=1000} in the environment makes them longer. Run under the name \prog{lualatex} or \prog{luatex} (through
 a link), retex is in this mode and runs one pass:
 \begin{shell}
 $ ln -s "$(command -v retex)" ~/bin/lualatex

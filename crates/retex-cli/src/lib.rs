@@ -1244,7 +1244,9 @@ impl Driver {
                 let term: Box<dyn std::io::Write> = if self.args.embedded {
                     // Embedded: the terminal output is the log's.
                     Box::new(std::io::sink())
-                } else if last_allowed {
+                } else if last_allowed || !self.friendly {
+                    // In compatibility mode every pass shows its output
+                    // as it runs, as lualatex runs one after the other.
                     Box::new(std::io::BufWriter::new(std::io::stdout()))
                 } else {
                     Box::new(buffer.clone())
@@ -1514,7 +1516,7 @@ impl Driver {
         }
         // Also for the `progress` records, without a progress line.
         progress::start_pass(self.pass, &why);
-        if !progress::enabled() && !self.friendly {
+        if !self.friendly && report::config().verbose {
             eprintln!(
                 "retex: rerunning (pass {}) because {changed} changed",
                 self.pass
@@ -2038,7 +2040,6 @@ fn run_main() -> ExitCode {
         }),
         quiet: args.quiet,
         verbose: args.verbose,
-        friendly,
         no_clear: args.no_clear,
         notify: args.notify,
     });

@@ -127,12 +127,6 @@ pub fn enable() {
     resume();
 }
 
-/// Whether the progress line is shown (then the driver does not print
-/// its own "rerunning" lines).
-pub fn enabled() -> bool {
-    line().enabled
-}
-
 /// A new pass begins, for `reason` (empty for the first).
 pub fn start_pass(pass: u32, reason: &str) {
     let mut l = line();

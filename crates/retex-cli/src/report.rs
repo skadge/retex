@@ -471,8 +471,6 @@ pub struct Config {
     pub quiet: bool,
     /// `--verbose`: every warning in full, the passes and the tools run.
     pub verbose: bool,
-    /// The default output mode (not compatibility mode).
-    pub friendly: bool,
     /// `--no-clear`: `--watch` does not clear the screen.
     pub no_clear: bool,
     /// `--notify`: `--watch` notifies when the state of the document
@@ -493,10 +491,10 @@ pub fn config() -> Config {
 }
 
 /// Whether the tools run between passes (BibTeX, makeindex) are named on
-/// their own lines: with `--verbose`, and in compatibility mode.
+/// their own lines: with `--verbose` (in compatibility mode too, whose
+/// output is otherwise Lua\TeX's).
 pub fn name_tools() -> bool {
-    let c = config();
-    c.verbose || !c.friendly
+    config().verbose
 }
 
 /// How a build ended, for its summary.

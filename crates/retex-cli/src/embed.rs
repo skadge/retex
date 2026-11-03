@@ -462,7 +462,6 @@ impl Retex {
         crate::report::configure(crate::report::Config {
             format: crate::report::Format::Json,
             quiet: true,
-            friendly: true,
             ..Default::default()
         });
         crate::report::reset();

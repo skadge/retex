@@ -7,6 +7,15 @@
   end of the build one line sums them up, instead of a line per
   package (a first run without TeX Live downloads about 45). Output
   that is not a terminal keeps a line per package.
+* `--compat=lualatex`: each pass prints its output as it runs (it was
+  held until the last pass ended), and the output is LuaTeX's alone:
+  "running biber" and "rerunning (pass 2)" are printed only with
+  `--verbose`. Lines are cut after 79 characters, as by LuaTeX;
+  `max_print_line=1000` in the environment makes them longer.
+* Fonts of symbols without an `x` and without an OS/2 x-height (the
+  font of mystyletau) get half their ascender as `\fontdimen5`, as in
+  LuaTeX. fontspec's `Scale=MatchLowercase` divides by it and failed
+  with "Use of \??? doesn't match its definition" (issue #10).
 
 ## 1.8.0-alpha.3 (2026-11-03)
 
