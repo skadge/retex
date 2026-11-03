@@ -40,6 +40,10 @@ const TARGETS: &[(&str, &str)] = &[
 const WINE_ONLY_FAILURES: &[(&str, &str)] = &[
     ("imakeidx", "no makeindex.exe for the shell escape"),
     ("index", "no makeindex.exe"),
+    (
+        "multilingual",
+        "EB Garamond from the user's font directory (~/.fonts), which Wine does not show",
+    ),
 ];
 
 pub fn run(mut args: Args) -> Result<bool> {
