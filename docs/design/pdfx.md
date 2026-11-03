@@ -45,7 +45,7 @@ A file can be valid PDF/X and still print badly. Most print shops also check for
 
 **Scribus:** It has a built-in PDF/X export option with a preflight check.
 
-**Converting an existing PDF:** Use Acrobat Pro's Preflight, Print Production → Preflight → "Convert to PDF/X-4," or a dedicated tool such as a commercial preflight tool This can fix fonts and color conversion. It can't add bleed that was never in the design, and it can't improve low-resolution images.
+**Converting an existing PDF:** Use Acrobat Pro's Preflight, Print Production → Preflight → "Convert to PDF/X-4," or a dedicated commercial preflight tool. This can fix fonts and color conversion. It can't add bleed that was never in the design, and it can't improve low-resolution images.
 
 **Word, Canva, and similar tools:** Their PDF export is generally *not* PDF/X. You can run the result through Acrobat's preflight to convert it, but it's better to design in a layout tool.
 
@@ -101,9 +101,9 @@ It also has good built-in tools for bleed, crop marks, and imposition, which LaT
 You can also produce a normal PDF from TeX and convert it in a separate step:
 
 - **Ghostscript** has a `-dPDFX` mode with a definition file. It is fiddly but scriptable, and mainly targets the older X-3 standard.
-- **Acrobat Pro Preflight** or **a commercial preflight tool** can convert reliably to PDF/X-4 or X-1a.
+- **Acrobat Pro Preflight** or a commercial preflight tool can convert reliably to PDF/X-4 or X-1a.
 
-Whichever route you choose, validate the result with Acrobat Preflight or the preflight tool before sending it off. veraPDF, the free validator, only checks PDF/A and PDF/UA, not PDF/X. Neither `pdfx` nor `\DocumentMetadata` fully guarantees compliance on its own.
+Whichever route you choose, validate the result with Acrobat Preflight or another preflight tool before sending it off. veraPDF, the free validator, only checks PDF/A and PDF/UA, not PDF/X. Neither `pdfx` nor `\DocumentMetadata` fully guarantees compliance on its own.
 
 # Plan: PDF/X in retex
 
@@ -176,7 +176,7 @@ code relies on them:
    Fix what differs.
 2. Add them to the corpus.
 3. Choose a validator, since there is no free one for PDF/X. Options:
-   a commercial preflight tool CLI (a trial licence), Acrobat Preflight, and the
+   a commercial preflight tool's command line (a trial licence), Acrobat Preflight, and the
    Ghent Workgroup's public test suites as inputs.
 
 ### 1. `--pdfx` and the preflight
@@ -284,7 +284,7 @@ code relies on them:
 - **Corpus entries:** `pdfx` documents and the Ghent Workgroup's test
   files.
 - **The magazine sample as a PDF/X-4 showcase, with 3 mm bleed.**
-- **One validation round with the preflight tool or Acrobat per variant**
+- **One validation round with a preflight tool per variant**
   before calling a phase done.
 - **A manual section:** "Printing: PDF/X".
 
