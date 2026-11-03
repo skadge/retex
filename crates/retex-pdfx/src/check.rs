@@ -1,7 +1,8 @@
 //! Checks of a PDF for what printers' preflight flags beyond the PDF/X
 //! standard (the Ghent Workgroup's GWG 2022 specification and common
 //! prepress practice): images of too low a resolution at their printed
-//! size, total ink coverage, small text in rich black, small white text,
+//! size, total ink coverage, small text in rich black or in several
+//! inks, small white text,
 //! white set to overprint, hairlines, registration colour, content close
 //! to the trim, art that stops at the trim without bleed, and bitmap
 //! fonts.
@@ -40,6 +41,9 @@ pub const MAX_INK: f64 = 3.2;
 pub const RICH_BLACK_TEXT: f64 = 12.0;
 /// White (reversed) text below this size fills in (GWG 2022, offset: 8 pt).
 pub const WHITE_TEXT: f64 = 8.0;
+/// Text below this size is printed in one ink (GWG 2022: 8 pt), since
+/// the inks of a mixture misregister.
+pub const SMALL_TEXT_INKS: f64 = 8.0;
 /// Lines thinner than this may not print (GWG 2022: 0.25 pt).
 pub const HAIRLINE: f64 = 0.25;
 /// The safety margin inside the trim (3 mm).
@@ -66,6 +70,8 @@ pub enum Kind {
     RichBlackText,
     /// White text below [`WHITE_TEXT`].
     SmallWhiteText,
+    /// Text below [`SMALL_TEXT_INKS`] printed with more than one ink.
+    SmallTextInks,
     /// A white object set to overprint: it disappears on press.
     WhiteOverprint,
     /// A line (or filled rule) thinner than [`HAIRLINE`], or of width 0.
@@ -215,6 +221,11 @@ impl Colour {
 impl Inks {
     fn total(&self) -> f64 {
         self.cmyk.iter().sum::<f64>() + self.spots as f64
+    }
+
+    /// The number of inks it prints with.
+    fn count(&self) -> usize {
+        self.cmyk.iter().filter(|&&v| v > 0.0).count() + self.spots
     }
 
     /// Whether it prints no ink: white.
@@ -1196,6 +1207,8 @@ impl Page<'_> {
         } else {
             if size < RICH_BLACK_TEXT && inks.rich_black() {
                 self.hit(Kind::RichBlackText, size, area, None);
+            } else if size < SMALL_TEXT_INKS && inks.count() > 1 {
+                self.hit(Kind::SmallTextInks, size, area, None);
             }
             if inks.total() > MAX_INK + 1e-6 {
                 self.hit(Kind::InkCoverage, inks.total(), area, None);
@@ -1858,7 +1871,10 @@ mod tests {
              BT /F1 6 Tf 0 0 0 0 k 50 100 Td (white) Tj ET \
              BT /F1 6 Tf 0 0 0 1 k 50 50 Td (black) Tj ET \
              BT /F1 7.97011 Tf 0 0 0 0 k 150 100 Td (8 TeX points) Tj ET \
-             BT /F1 8 Tf 0 0 0 0 k 150 50 Td (8 bp) Tj ET",
+             BT /F1 8 Tf 0 0 0 0 k 150 50 Td (8 bp) Tj ET \
+             BT /F1 7.5 Tf 0.5 0.001 0 0 k 150 200 Td (two inks) Tj ET \
+             BT /F1 7.5 Tf 0 0 1 0 k 150 220 Td (one ink) Tj ET \
+             BT /F1 8 Tf 0.5 0.5 0 0 k 150 240 Td (8 bp) Tj ET",
             &[],
             res,
             vec![Entry::Plain(Object::Dict(font))],
@@ -1867,7 +1883,8 @@ mod tests {
             found(&t),
             vec![
                 (Kind::RichBlackText, 1, 9.0),
-                (Kind::SmallWhiteText, 2, 6.0)
+                (Kind::SmallWhiteText, 2, 6.0),
+                (Kind::SmallTextInks, 1, 7.5)
             ]
         );
     }

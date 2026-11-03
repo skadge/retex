@@ -20,7 +20,10 @@ const EXPECTED: &[(&str, &[&str])] = &[
     ),
     (
         "color-rich-black-text",
-        &["page 1: text of 9 pt in rich black"],
+        &[
+            "page 1: text of 9 pt in rich black",
+            "page 1: text of 7.97 pt in more than one ink",
+        ],
     ),
     (
         "color-registration",

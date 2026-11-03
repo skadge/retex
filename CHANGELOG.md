@@ -17,7 +17,9 @@
 * Print checks of a PDF/X, after the Ghent Workgroup's GWG 2022
   specification: images below 150 ppi at their printed size (one-bit
   images below 550 ppi), total ink above 320%, text under 12 pt in rich
-  black, white text under 8 pt, white set to overprint, lines thinner
+  black, text under 8 pt in more than one ink, white text under 8 pt
+  (sizes in PostScript points: TeX's 8 pt is 7.97 bp, below the limit),
+  white set to overprint, lines thinner
   than 0.25 pt, registration colour, content within 3 mm of the trim,
   art that stops at the trim without bleed, and bitmap fonts. Each is a
   warning with its page and source line (through SyncTeX records kept

@@ -285,6 +285,19 @@ fn describe(kind: Kind, value: f64, count: usize, image: Option<&str>) -> (Strin
             "reversed out of the inks, thin strokes fill in: 8 bp or larger (TeX's 8 pt is 7.97 bp), \
              or a bolder weight",
         ),
+        Kind::SmallTextInks => (
+            format!(
+                "{} of {} pt in more than one ink",
+                if count == 1 {
+                    "text".to_owned()
+                } else {
+                    plural(count, "text")
+                },
+                below(value, check::SMALL_TEXT_INKS)
+            ),
+            "the inks of a mixture misregister on small text: one ink (black, or a pure \
+             cyan, magenta or yellow), or 8 bp or larger",
+        ),
         Kind::WhiteOverprint => (
             format!(
                 "{} set to overprint: it disappears on press",

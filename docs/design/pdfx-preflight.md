@@ -149,13 +149,15 @@ retex-pdfx's `check` runs on the PDF/X it writes (and on any PDF with
 `retex check`); `crates/retex-cli/tests/preflight.rs` keeps its results
 on a subset of the cases. Its limits are those of GWG 2022 for sheet-fed
 offset: contone images below 150 ppi, one-bit images below 550 ppi, total
-ink above 320%, rich black text under 12 pt, white text under 8 pt,
+ink above 320%, rich black text under 12 pt, text under 8 pt in more
+than one ink, white text under 8 pt (all sizes in PostScript points),
 lines under 0.25 pt, a safety margin of 3 mm, and a bleed of 3 mm for art
 at the trim. On the `pdf-x4` builds of the cases, against the tool's
 GWG and prepress profiles (on any build):
 
 - **The same cases:** `color-ink-coverage` (ink), `color-registration`
-  (rich black text), `color-rich-black-text`, `color-spot-named-process`
+  (rich black text), `color-rich-black-text` (with its 4-colour gray at
+  7.97 pt, in more than one ink), `color-spot-named-process`
   (registration colour), `color-white-overprint`, `font-tiny-text` (white
   text), `font-type3-bitmap` (bitmap fonts), `geom-near-trim`,
   `geom-no-bleed` (no bleed; the tool reports it as close to the trim),
