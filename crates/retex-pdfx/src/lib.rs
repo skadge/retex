@@ -24,7 +24,7 @@ mod units;
 mod validate;
 
 pub use boxes::{MM, Placed};
-pub use validate::problems;
+pub use validate::{Rule, problems, report};
 
 use retex_image::pdf::PdfFile;
 
@@ -52,6 +52,14 @@ impl Variant {
         match self {
             Variant::X1a => "PDF/X-1a",
             Variant::X4 => "PDF/X-4",
+        }
+    }
+
+    /// The standard that defines the variant.
+    pub fn standard(self) -> &'static str {
+        match self {
+            Variant::X1a => "ISO 15930-1",
+            Variant::X4 => "ISO 15930-7",
         }
     }
 }

@@ -114,6 +114,59 @@ pub enum Kind {
     BitmapFont,
 }
 
+impl Kind {
+    /// Every check, in the order of a report.
+    pub const ALL: [Kind; 16] = [
+        Kind::LowResolution,
+        Kind::ModerateResolution,
+        Kind::LowResolutionBitmap,
+        Kind::HighResolution,
+        Kind::InkCoverage,
+        Kind::RichBlackText,
+        Kind::SmallWhiteText,
+        Kind::SmallTextInks,
+        Kind::WhiteOverprint,
+        Kind::BlackTextKnockout,
+        Kind::BlackLineKnockout,
+        Kind::Hairline,
+        Kind::Registration,
+        Kind::NearTrim,
+        Kind::NoBleed,
+        Kind::BitmapFont,
+    ];
+
+    /// The check in words, with its limit.
+    pub fn title(self) -> String {
+        let mm = |p: f64| format!("{}", (p / MM * 10.0).round() / 10.0);
+        match self {
+            Kind::LowResolution => format!("images of {MIN_PPI} ppi or more"),
+            Kind::ModerateResolution => format!("images of {LOW_PPI} ppi or more"),
+            Kind::LowResolutionBitmap => format!("one-bit images of {MIN_BITMAP_PPI} ppi or more"),
+            Kind::HighResolution => format!("images of {MAX_PPI} ppi at most"),
+            Kind::InkCoverage => format!("total ink {}% at most", (MAX_INK * 100.0).round()),
+            Kind::RichBlackText => {
+                format!("black text under {RICH_BLACK_TEXT} pt in black ink alone")
+            }
+            Kind::SmallWhiteText => format!("white text of {WHITE_TEXT} pt or more"),
+            Kind::SmallTextInks => {
+                format!("text under {SMALL_TEXT_INKS} pt in one ink")
+            }
+            Kind::WhiteOverprint => "no white object set to overprint".to_owned(),
+            Kind::BlackTextKnockout => {
+                format!("black text under {BLACK_TEXT} pt overprints")
+            }
+            Kind::BlackLineKnockout => {
+                format!("black lines under {BLACK_LINE} pt overprint")
+            }
+            Kind::Hairline => format!("lines of {HAIRLINE} pt or more"),
+            Kind::Registration => "no registration colour on the page".to_owned(),
+            Kind::NearTrim => format!("content {} mm or more inside the trim", mm(SAFETY)),
+            Kind::NoBleed => format!("art at the edge reaches {} mm of bleed", mm(BLEED)),
+            Kind::BitmapFont => "no bitmap fonts".to_owned(),
+        }
+    }
+}
+
 /// The findings of one kind on one page.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finding {
