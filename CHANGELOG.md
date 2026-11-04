@@ -16,6 +16,18 @@
   and each rebuild of `--watch`, so that a file written into a
   subdirectory of a search path, or added while `--watch` runs, is found
   as before.
+* A lossy WebP image is written in the PDF as a JPEG at quality 90, with
+  its transparency as a Flate soft mask, instead of its decoded pixels
+  compressed with Flate. The magazine sample's two photographs (1024 by
+  1536 pixels) take 0.6 MB each instead of 3.6 and 4.0 MB. Lossless WebP
+  images stay lossless; with `\pdfvariable compresslevel=0`, WebP images
+  are written as before.
+* SVG: a path in plain colours that occurs several times in a drawing
+  (a `<use>` of the same shape) is written once as a form XObject and
+  drawn from there in each place. The two micrography lions of the
+  magazine sample, about 12,000 and 7,600 glyphs drawn from some 300
+  outlines, take 0.5 MB in its PDF instead of 2.7 MB, and render as
+  before.
 * PDF/X: `--bleed=3mm` makes the page as designed the TrimBox and the
   BleedBox 3 mm larger on every side; the page grows to it and the
   content moves with it, so that what the document draws beyond the edge

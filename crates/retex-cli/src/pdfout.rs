@@ -806,7 +806,11 @@ impl PdfBackend {
             k @ (retex_image::Kind::Gif | retex_image::Kind::Webp | retex_image::Kind::Tiff) => {
                 let decode = |d: &[u8]| retex_image::raster::decode(k, d);
                 if doc.writer().compress_level() > 0 {
-                    compressed_raster(doc.writer(), &data, decode).and_then(|c| {
+                    // A lossy WebP image as a JPEG: as Flate data it is
+                    // about eight times larger.
+                    let jpeg =
+                        k == retex_image::Kind::Webp && retex_image::raster::is_lossy_webp(&data);
+                    compressed_raster(doc.writer(), &data, decode, jpeg).and_then(|c| {
                         doc.write_image(n, ImageData::CompressedRaster(&c), &img.attr)
                             .map_err(|e| e.to_string())
                     })
@@ -1507,18 +1511,27 @@ fn harfbuzz_banner(engine: &Engine) -> bool {
 
 /// An image that has to be decoded (a PNG with transparency or
 /// interlacing, GIF, WebP, TIFF), decoded by `decode` and compressed for
-/// `w`: from the image cache (`<cache>/images`, keyed by the file content
-/// and the compression level), or made and stored there. Decoding and
-/// compressing are the costly part of embedding.
+/// `w` (as a JPEG if `jpeg`, see [`CompressedRaster::jpeg`]): from the
+/// image cache (`<cache>/images`, keyed by the file content, the
+/// compression level and the JPEG quality), or made and stored there.
+/// Decoding and compressing are the costly part of embedding.
+///
+/// [`CompressedRaster::jpeg`]: retex_pdf::image::CompressedRaster::jpeg
 fn compressed_raster<W: std::io::Write>(
     w: &retex_pdf::writer::PdfWriter<W>,
     data: &[u8],
     decode: impl FnOnce(&[u8]) -> Result<retex_image::png::Raster, retex_image::Error>,
+    jpeg: bool,
 ) -> Result<retex_pdf::image::CompressedRaster, String> {
-    use retex_pdf::image::CompressedRaster;
+    use retex_pdf::image::{CompressedRaster, JPEG_QUALITY};
     let dir = crate::cache_dir().join("images");
+    let quality = if jpeg {
+        format!("-q{JPEG_QUALITY}")
+    } else {
+        String::new()
+    };
     let key = format!(
-        "{:016x}-{:x}-{}.img",
+        "{:016x}-{:x}-{}{quality}.img",
         retex_engine::files::content_hash(data),
         data.len(),
         w.compress_level()
@@ -1530,9 +1543,17 @@ fn compressed_raster<W: std::io::Write>(
         return Ok(c);
     }
     let raster = decode(data).map_err(|e| e.to_string())?;
-    let c = CompressedRaster::new(&raster, w)
-        .map_err(|e| e.to_string())?
-        .ok_or("streams are not compressed")?;
+    let jpeg = if jpeg {
+        CompressedRaster::jpeg(&raster, w).map_err(|e| e.to_string())?
+    } else {
+        None
+    };
+    let c = match jpeg {
+        Some(c) => c,
+        None => CompressedRaster::new(&raster, w)
+            .map_err(|e| e.to_string())?
+            .ok_or("streams are not compressed")?,
+    };
     // Written under a temporary name and renamed, so that concurrent runs
     // never read a partial file.
     let tmp = dir.join(format!("{key}.{}", retex_kpath::process_id()));
@@ -1552,7 +1573,7 @@ fn write_png(
     let r = if doc.writer().compress_level() > 0
         && retex_image::png::needs_decoding(data).unwrap_or(false)
     {
-        let c = compressed_raster(doc.writer(), data, retex_image::png::decode)?;
+        let c = compressed_raster(doc.writer(), data, retex_image::png::decode, false)?;
         doc.write_image(n, ImageData::CompressedRaster(&c), attr)
     } else {
         match retex_image::png::embed(data).map_err(|e| e.to_string())? {

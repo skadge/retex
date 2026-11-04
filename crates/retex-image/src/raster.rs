@@ -1,7 +1,8 @@
 //! Formats that LuaTeX does not read and PDF cannot embed as they are:
 //! GIF (its first frame), WebP and TIFF (its first image). They are
 //! decoded into a [`Raster`] (and from there written as Flate streams,
-//! with a soft mask for transparency, and kept in the image cache).
+//! lossy WebP images as JPEG, with a soft mask for transparency, and kept
+//! in the image cache).
 //!
 //! Without LuaTeX to follow, their resolutions are read as for PNG and
 //! JPEG: TIFF's (and WebP's Exif) XResolution and YResolution rounded to
@@ -20,6 +21,14 @@ pub fn is_gif(data: &[u8]) -> bool {
 /// Whether `data` starts like a WebP file.
 pub fn is_webp(data: &[u8]) -> bool {
     data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WEBP")
+}
+
+/// Whether WebP file `data` is lossy (VP8, with or without an alpha
+/// channel) and not animated: such an image is written as a JPEG, the
+/// first frame of an animation as it is decoded.
+pub fn is_lossy_webp(data: &[u8]) -> bool {
+    image_webp::WebPDecoder::new(Cursor::new(data))
+        .is_ok_and(|mut d| !d.is_animated() && d.is_lossy())
 }
 
 /// Whether `data` starts like a TIFF file (classic or BigTIFF).
@@ -441,5 +450,13 @@ mod tests {
         let r = decoded("alpha.webp");
         assert_eq!(pixel(&r, 8 * 24 + 12), [47, 109, 72]);
         assert_eq!(r.alpha.as_ref().unwrap()[8 * 24 + 12], 119);
+        assert!(!is_lossy_webp(&read("alpha.webp")));
+        // Lossy (VP8), without and with alpha (VP8X, ALPH and VP8 chunks).
+        for name in ["lossy.webp", "lossy-alpha.webp"] {
+            assert!(is_lossy_webp(&read(name)), "{name}");
+            let r = decoded(name);
+            assert_eq!((r.components, r.bits), (3, 8));
+            assert_eq!(r.alpha.is_some(), name == "lossy-alpha.webp");
+        }
     }
 }
