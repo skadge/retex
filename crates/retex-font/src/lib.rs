@@ -23,8 +23,8 @@
 //!
 //! Not implemented yet: `mode=base` (TeX ligature/kern programs),
 //! `mode=harf`, discretionaries in the shaper input, letterspacing,
-//! colour, `embolden` and other font options, and the math font
-//! parameters.
+//! colour, font options other than `extend`, `slant` and `embolden`,
+//! and the math font parameters.
 //!
 //! The behaviour of luaotfload is reproduced from black-box observation of
 //! `luatex` runs (see `tests/gen/`), not from its sources.

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* luaotfload's `embolden=` (fontspec's `FakeBold`) draws the glyphs
+  filled and stroked, as lualatex does. Setting the font writes
+  `<width> w` and `2 Tr`, with a stroke width of the value times the
+  font size in points divided by 100 (`FakeBold=1` at 10 pt gives
+  `0.100 w`), and the font table has `mode` 2 and `width`. The option
+  was ignored before, and the text came out in the regular weight
+  (issue #13).
 * PDF/X: a build that writes a PDF/X, and `retex check --pdfx`, end with
   a list of the checks (the rules of the standard, then the print
   checks) that warn or fail, with their pages; with `--verbose`, every

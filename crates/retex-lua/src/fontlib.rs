@@ -180,6 +180,10 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
             None => t.set("slant", 0)?,
         }
         t.set("squeeze", 1000)?;
+        if let Some(w) = lf.request.embolden_width(lf.tex.size) {
+            t.set("mode", 2)?;
+            t.set("width", w)?;
+        }
         t.set("identity", "horizontal")?;
         t.set("writingmode", "horizontal")?;
         t.set("fontname", lf.tex.psname.as_str())?;

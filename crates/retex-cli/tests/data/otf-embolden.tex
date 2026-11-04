@@ -1,0 +1,24 @@
+% luaotfload's embolden= (fontspec's FakeBold): the font table's mode 2
+% and width (the value times the size in bp, times 10), the glyphs
+% stroked with `<width> w` and `2 Tr` when the font is set, reset with
+% `0 w` and `0 Tr` for other fonts and at the end of a text object.
+\documentclass{article}
+\pdfvariable compresslevel=0
+\pdfvariable objcompresslevel=0
+\usepackage{fontspec}
+\begin{document}
+\font\a={file:lmroman10-regular.otf:mode=node;embolden=1} at 10pt
+\font\b={file:lmroman10-regular.otf:mode=node;embolden=1} at 20pt
+\font\c={file:lmroman10-regular.otf:mode=node;embolden=-1} at 10pt
+\font\d={file:lmroman10-regular.otf:mode=node;embolden=3.3;slant=0.2} at 7pt
+\font\n={file:lmroman10-regular.otf:mode=node} at 10pt
+\directlua{
+  for _, n in ipairs({'a','b','c','d','n'}) do
+    local f = font.getfont(font.id(n))
+    texio.write_nl('T ' .. n .. ' mode=' .. tostring(f.mode) .. ' width=' .. tostring(f.width))
+  end
+}
+\noindent\n N\a A\b B\n N\c C\a A\d D\n N\a A\vrule width 1pt\a A\par
+\noindent\fontspec[FakeBold=5]{lmroman10-regular.otf}F\par
+\noindent\a A
+\end{document}
