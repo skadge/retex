@@ -339,6 +339,10 @@ impl PdfBackend {
             (slant * 1000.0).round() as i64,
             (extend * 1000.0).round() as i64,
         );
+        // luaotfload's embolden= (observed: mode 2 and the stroke width).
+        if let Some(w) = lf.request.embolden_width(lf.tex.size) {
+            doc.set_font_stroke(f, 2, w.round() as i64);
+        }
         if let Some(&(res, obj)) = engine.pdf.fonts.get(&f) {
             doc.preset_font(id, res, retex_pdf::ObjRef(obj as u32));
         }

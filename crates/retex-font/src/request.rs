@@ -261,6 +261,15 @@ impl FontRequest {
         }
     }
 
+    /// The stroke width of `embolden=` at `size` (sp), as luaotfload sets
+    /// a font table's `width` (with `mode` 2, fill and stroke): the value
+    /// times the size in bp, times 10 (observed: `embolden=1` at 10pt
+    /// gives 99.6264). LuaTeX rounds it to an integer.
+    pub fn embolden_width(&self, size: i32) -> Option<f64> {
+        let e = self.number_option("embolden")?;
+        Some(e * f64::from(size) / 65536.0 * 10.0 * 72.0 / 72.27)
+    }
+
     /// The OpenType feature settings (excluding options such as `color`).
     pub fn feature_settings(&self) -> impl Iterator<Item = (&str, &FeatureValue)> {
         self.features

@@ -933,6 +933,52 @@ fn extended_and_slanted_fonts() {
     );
 }
 
+/// luaotfload's `embolden=` and fontspec's `FakeBold` (`otf-embolden.tex`,
+/// issue #13): the font tables' `mode` and `width`, and the glyphs
+/// stroked with `w` and `Tr` as in lualatex's output
+/// (`otf-embolden.expected`).
+#[test]
+fn emboldened_fonts() {
+    if !have_font("lmroman10-regular.otf") {
+        eprintln!("lmroman10-regular.otf not installed; skipped");
+        return;
+    }
+    let name = "otf-embolden";
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let tex = format!("{name}.tex");
+    std::fs::copy(data(&tex), dir.join(&tex)).unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=lualatex", "-interaction=nonstopmode", &tex])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join(format!("{name}.log"))).unwrap_or_default();
+    let pdf = std::fs::read(dir.join(format!("{name}.pdf"))).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut got: String = log
+        .lines()
+        .filter(|l| l.starts_with("T "))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    for l in String::from_utf8_lossy(&pdf).lines() {
+        if l.contains(" Tm ")
+            || l.ends_with(" w")
+            || l.ends_with(" Tr")
+            || l.ends_with(" Tf")
+            || l == "ET"
+        {
+            got.push_str(l);
+            got.push('\n');
+        }
+    }
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-embolden.expected")).unwrap(),
+    );
+}
+
 /// Font colours and boxes (`otf-color-boxes.tex`): boxes packed without
 /// callbacks are coloured with the list around them, as lualatex does
 /// (`otf-color-boxes.expected`).
