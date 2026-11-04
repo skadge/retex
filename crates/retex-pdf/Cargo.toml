@@ -16,6 +16,7 @@ workspace = true
 
 [dependencies]
 flate2.workspace = true
+jpeg-encoder.workspace = true
 thiserror.workspace = true
 retex-image.workspace = true
 

@@ -150,7 +150,13 @@ includes these formats:
     with its own transformation.
   \item GIF (the first frame), WebP and TIFF,
     which lualatex refuses. They are decoded once and kept in retex's
-    image cache, transparency included.
+    image cache, transparency included. A lossy WebP image is written
+    as a JPEG at quality 90, its transparency as a lossless mask (its
+    decoded pixels, compressed without loss, take about eight times more
+    space). The JPEG differs from the decoded WebP image by about
+    40~dB PSNR. A lossless WebP image stays lossless. With
+    \cs{pdfvariable compresslevel} set to 0 no stream is compressed,
+    and WebP images are written as their decoded pixels.
 \end{itemize}
 Images are often what makes a \TeX{} run slow. retex reads only their
 headers to know their size, copies JPEG data

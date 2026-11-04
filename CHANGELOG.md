@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* A lossy WebP image is written in the PDF as a JPEG at quality 90, with
+  its transparency as a Flate soft mask, instead of its decoded pixels
+  compressed with Flate. The magazine sample's two photographs (1024 by
+  1536 pixels) take 0.6 MB each instead of 3.6 and 4.0 MB. Lossless WebP
+  images stay lossless; with `\pdfvariable compresslevel=0`, WebP images
+  are written as before.
 * SVG: a path in plain colours that occurs several times in a drawing
   (a `<use>` of the same shape) is written once as a form XObject and
   drawn from there in each place. The two micrography lions of the
