@@ -144,7 +144,10 @@ includes these formats:
     a file \file{figure.svg} is included as other images are, by
     \cs{includegraphics} (also without its extension), or by the
     \pkg{svg} package's \cs{includesvg}. The text of the drawing stays text in the PDF,
-    searchable and selectable.
+    searchable and selectable. A shape in plain colours that the drawing
+    repeats (through \texttt{<use>} elements, typically glyphs or
+    symbols) is written once, as a form XObject that each copy draws
+    with its own transformation.
   \item GIF (the first frame), WebP and TIFF,
     which lualatex refuses. They are decoded once and kept in retex's
     image cache, transparency included.

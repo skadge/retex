@@ -11,7 +11,9 @@
 //!   limit, dashes) in colours, gradients (axial and radial shadings,
 //!   painted with `sh` inside the shape's clip; `repeat`/`reflect` by
 //!   repeating the stops; stop opacities through a soft mask) and tiling
-//!   patterns;
+//!   patterns; a path in plain colours that occurs more than once (the
+//!   same outline and paint, typically from `<use>` elements) is written
+//!   once, as a form XObject drawn in each place ([`shared`]);
 //! * clip paths: one clipping path made of all their shapes;
 //! * images: JPEG passed through, PNG decoded (alpha as `SMask`), nested
 //!   SVG images drawn in place; GIF and WebP are left out;
@@ -136,7 +138,10 @@ pub fn to_pdf(data: &[u8], dir: Option<&Path>) -> Result<Converted, Error> {
         upem: HashMap::new(),
         empty_glyph: None,
         transparency: false,
+        shape_counts: HashMap::new(),
+        shape_forms: HashMap::new(),
     };
+    count_shapes(tree.root(), &mut w.shape_counts);
     let size = tree.size();
     let (wpt, hpt) = (size.width() * 0.75, size.height() * 0.75);
     let mut c = Canvas::default();
@@ -492,6 +497,10 @@ struct Writer<'a> {
     empty_glyph: Option<usize>,
     /// Whether the page uses transparency (and gets a page group).
     transparency: bool,
+    /// How often each path of the tree occurs, by [`shape_key`].
+    shape_counts: HashMap<String, usize>,
+    /// The form XObjects of the paths written once (see [`shared`]).
+    shape_forms: HashMap<String, usize>,
 }
 
 impl Writer<'_> {
@@ -727,6 +736,27 @@ impl Writer<'_> {
         if !p.is_visible() {
             return;
         }
+        if let Some(key) = shape_key(p)
+            && shared(&key, self.shape_counts.get(&key).copied().unwrap_or(0))
+        {
+            let id = match self.shape_forms.get(&key) {
+                Some(&id) => id,
+                None => {
+                    let mut inner = Canvas::default();
+                    self.paint_path(&mut inner, p);
+                    let id = self.form(inner, form_bbox(p), false, false);
+                    self.shape_forms.insert(key, id);
+                    id
+                }
+            };
+            c.xobject(id);
+            return;
+        }
+        self.paint_path(c, p);
+    }
+
+    /// Fills and strokes `p` in the order it asks for.
+    fn paint_path(&mut self, c: &mut Canvas, p: &usvg::Path) {
         match p.paint_order() {
             usvg::PaintOrder::FillAndStroke => {
                 self.fill(c, p);
@@ -1301,6 +1331,85 @@ impl Writer<'_> {
     }
 }
 
+/// What identifies a path drawn in plain colours: its paint (fill, stroke,
+/// paint order) and its outline as written. `None` for invisible paths and
+/// paths painted with gradients or patterns, which are always written in
+/// place (a pattern's matrix is relative to the content stream it is used
+/// in, and a gradient's shading depends on the shape's bounds).
+fn shape_key(p: &usvg::Path) -> Option<String> {
+    if !p.is_visible() {
+        return None;
+    }
+    let mut c = Canvas::default();
+    if let Some(f) = p.fill() {
+        let Paint::Color(col) = f.paint() else {
+            return None;
+        };
+        let rule = if f.rule() == FillRule::EvenOdd {
+            "*"
+        } else {
+            ""
+        };
+        c.op(&format!("f{rule} {} {}", rgb(*col), n(f.opacity().get())));
+    }
+    if let Some(s) = p.stroke() {
+        let Paint::Color(col) = s.paint() else {
+            return None;
+        };
+        c.op(&format!("S {} {}", rgb(*col), n(s.opacity().get())));
+        stroke_params(&mut c, s);
+    }
+    if p.paint_order() == usvg::PaintOrder::StrokeAndFill {
+        c.op("SF");
+    }
+    c.path(p.data());
+    Some(c.ops)
+}
+
+/// Counts the paths of `g` by [`shape_key`] (`<use>` elements, resolved by
+/// usvg, repeat a path under different transformations).
+fn count_shapes(g: &Group, counts: &mut HashMap<String, usize>) {
+    for node in g.children() {
+        match node {
+            Node::Group(g) => count_shapes(g, counts),
+            Node::Path(p) => {
+                if let Some(k) = shape_key(p) {
+                    *counts.entry(k).or_default() += 1;
+                }
+            }
+            Node::Text(t) => count_shapes(t.flattened(), counts),
+            Node::Image(_) => {}
+        }
+    }
+}
+
+/// Whether a path of key `key` that occurs `count` times is written once,
+/// as a form XObject that each occurrence draws (`/Xn Do` in the
+/// occurrence's transformation): when it occurs more than once and the
+/// copies it saves are larger than a form's dictionary (about 150 bytes)
+/// and the invocations (about 10 bytes each).
+fn shared(key: &str, count: usize) -> bool {
+    count >= 2 && (count - 1) * key.len() >= 256 + 10 * count
+}
+
+/// The bounding box of a shared path's form: the path's, with its stroke,
+/// and a margin of half its size. The box clips what the form draws, and
+/// renderers that clip with anti-aliasing lighten the edge pixels of a
+/// shape near its box: with a margin of 1%, a glyph drawn 10 pixels high
+/// differs from the same path drawn in place by up to 145 levels at its
+/// edges in poppler; with half its size, by none.
+fn form_bbox(p: &usvg::Path) -> tsp::Rect {
+    let b = p.stroke_bounding_box();
+    let pad = b.width().max(b.height()) * 0.5 + p.stroke().map_or(0.0, |s| s.width().get());
+    tsp::Rect::from_ltrb(
+        b.left() - pad,
+        b.top() - pad,
+        b.right() + pad,
+        b.bottom() + pad,
+    )
+    .unwrap_or(b)
+}
+
 /// Whether `cp` is one shape (with clip paths that are, too): then it is
 /// one clipping path; otherwise an alpha mask of its shapes.
 fn clip_is_simple(cp: &usvg::ClipPath) -> bool {
@@ -1487,6 +1596,45 @@ mod tests {
         assert_eq!(f.page_count(), 1);
         let b = f.page(1).unwrap().bbox(crate::PageBox::Media);
         assert_eq!(b, [0.0, 0.0, 150.0, 75.0]);
+    }
+
+    #[test]
+    fn repeated_paths_are_written_once() {
+        // A path used 20 times in black, once in red; a small one used
+        // twice; one with a gradient used 20 times.
+        let mut svg = String::from(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="400" height="400">
+            <defs><path id="a" d="M0 0C10 20 30 40 50 60C70 80 90 100 110 120C130 140 150 160 170 180L0 180Z"/>
+            <path id="b" d="M0 0h1v1z"/>
+            <linearGradient id="g"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient></defs>"##,
+        );
+        for i in 0..20 {
+            svg.push_str(&format!(
+                r##"<use xlink:href="#a" transform="translate({i} {i}) rotate({i})"/>
+                <use xlink:href="#a" fill="url(#g)" transform="translate({i} 0)"/>"##
+            ));
+        }
+        svg.push_str(r##"<use xlink:href="#a" fill="red"/><use xlink:href="#b"/><use xlink:href="#b" x="5"/></svg>"##);
+        let c = to_pdf(svg.as_bytes(), None).unwrap();
+        let pdf = String::from_utf8_lossy(&c.pdf);
+        // One form without a transparency group, drawn 20 times.
+        assert_eq!(pdf.matches("/Subtype/Form").count(), 1, "{pdf}");
+        assert!(!pdf.contains("/Group<</S/Transparency"));
+        // The streams, decompressed.
+        let mut content = String::new();
+        let mut rest = &c.pdf[..];
+        while let Some(i) = find(rest, b"stream\n") {
+            let mut out = Vec::new();
+            let mut z = flate2::read::ZlibDecoder::new(&rest[i + 7..]);
+            let _ = std::io::Read::read_to_end(&mut z, &mut out);
+            content.push_str(&String::from_utf8_lossy(&out));
+            rest = &rest[i + 7..];
+        }
+        assert_eq!(content.matches("/X0 Do").count(), 20);
+        // The red one, the small ones and the gradients are drawn in place.
+        assert!(content.contains("1 0 0 rg"));
+        assert_eq!(content.matches(" sh").count(), 20);
+        assert_eq!(content.matches("0 0 m\n1 0 l").count(), 2);
     }
 
     #[test]
