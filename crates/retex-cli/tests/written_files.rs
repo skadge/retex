@@ -22,8 +22,9 @@ fn files_written_during_the_run_are_found() {
         .output()
         .unwrap();
     assert!(st.status.success() || dir.join("mini.fmt").exists());
-    let sub = dir.join("sub");
-    let sub = sub.to_string_lossy();
+    // Forward slashes: a backslash would start a control sequence in
+    // the document, and Windows takes both.
+    let sub = dir.join("sub").to_string_lossy().replace('\\', "/");
     std::fs::write(
         dir.join("doc.tex"),
         format!(
@@ -47,7 +48,10 @@ fn files_written_during_the_run_are_found() {
             "doc.tex",
         ])
         .env("RETEX_CACHE", &dir)
-        .env("TEXINPUTS", format!("{sub}//:"))
+        .env(
+            "TEXINPUTS",
+            format!("{sub}//{}", if cfg!(windows) { ";" } else { ":" }),
+        )
         .env("openout_any", "a")
         .current_dir(&dir)
         .output()
