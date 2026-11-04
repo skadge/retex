@@ -1377,6 +1377,7 @@ impl Driver {
             run_makeindex(&self.opts, &mut result);
         }
         let present = |d: &mut Driver, r: &PassResult, pass: u32| {
+            explain::set_loaded(r.read.iter().map(|(p, _)| p.as_path()));
             if d.friendly {
                 // The accessibility of a tagged PDF (`--accessible`, or a
                 // document that turns tagging on).

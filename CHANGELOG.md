@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+* The hints of lines that stick into the margin, or whose spaces are
+  stretched, suggest `\usepackage{microtype}` only when the document
+  does not load it; with microtype loaded, they suggest rephrasing or
+  `\emergencystretch` (#14). A line that ends with the hyphen of a word
+  TeX hyphenated no longer gets the hint about explicit hyphens.
+
 ## 1.8.0-beta.3 (2026-11-04)
 
 Since 1.8.0-beta.2: a PDF/X for the press with bleed and crop marks

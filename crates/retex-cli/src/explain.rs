@@ -30,6 +30,30 @@ pub fn set_main_file(name: &str) {
     let _ = MAIN_FILE.set(name.to_owned());
 }
 
+/// The packages and classes the last build read (`microtype` for
+/// `microtype.sty`), so that a hint does not suggest loading one that
+/// is loaded.
+static LOADED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Sets the packages and classes of the build from the files it read.
+pub fn set_loaded<'a>(files: impl IntoIterator<Item = &'a Path>) {
+    let names = files
+        .into_iter()
+        .filter(|p| p.extension().is_some_and(|e| e == "sty" || e == "cls"))
+        .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
+        .collect();
+    *LOADED.lock().unwrap_or_else(|e| e.into_inner()) = names;
+}
+
+/// Whether the build read package (or class) `name`.
+fn loaded(name: &str) -> bool {
+    LOADED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .any(|n| n == name)
+}
+
 /// What the rules may look at.
 pub struct Context {
     /// The directory of the document (where retex was started).
@@ -3119,10 +3143,18 @@ fn boxes(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
                          \\hyphenation{{…}} using hyphens",
                         hyphen_example(&w)
                     ));
-                } else if word.contains('-') || word.contains('/') {
+                } else if word.trim_end_matches('-').contains('-') || word.contains('/') {
+                    // An explicit hyphen inside the word; one at its end
+                    // is TeX's own hyphenation.
                     d.help.push(
                         "TeX only breaks such words at their explicit hyphen or slash; rephrase, \
                          or allow breaks with \\slash or \\allowbreak"
+                            .to_owned(),
+                    );
+                } else if loaded("microtype") {
+                    d.help.push(
+                        "microtype could not fit it; rephrase the sentence, or allow looser \
+                         lines with \\setlength{\\emergencystretch}{1em} in the preamble"
                             .to_owned(),
                     );
                 } else {
@@ -3164,9 +3196,13 @@ fn boxes(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
                     d.notes
                         .push(format!("the line: “{}”", excerpt(&text, None)));
                 }
-                d.help.push(
-                    "\\usepackage{microtype} often avoids this; otherwise rephrase".to_owned(),
-                );
+                d.help.push(if loaded("microtype") {
+                    "microtype could not fit it; rephrase, or allow looser lines with \
+                     \\setlength{\\emergencystretch}{1em} in the preamble"
+                        .to_owned()
+                } else {
+                    "\\usepackage{microtype} often avoids this; otherwise rephrase".to_owned()
+                });
             }
         }
         if amount < 1.0 {
@@ -3222,11 +3258,15 @@ fn boxes(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
             );
         }
         _ => {
-            d.help.push(
+            d.help.push(if loaded("microtype") {
+                "a word that cannot be hyphenated, or a `\\\\` or \\linebreak that breaks the \
+                 line early, often causes this"
+                    .to_owned()
+            } else {
                 "a word that cannot be hyphenated, or a `\\\\` or \\linebreak that breaks the \
                  line early, often causes this; \\usepackage{microtype} also helps"
-                    .to_owned(),
-            );
+                    .to_owned()
+            });
         }
     }
     done(d)
