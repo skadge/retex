@@ -9,7 +9,7 @@
 //! `retex check --pdfx=x-4 FILE.pdf` runs the same checks on any PDF,
 //! with its pages as places.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::process::ExitCode;
 
 use retex_engine::diag::{Diagnostic, Severity};
@@ -427,12 +427,43 @@ struct Placed {
     image: Option<String>,
 }
 
-/// The findings of `pdf` as diagnostics, placed with `sources`; `main`
-/// is the document's main file (or the PDF, for `retex check`).
-pub fn diagnostics(pdf: &[u8], sources: &Sources, main: &str) -> Vec<Diagnostic> {
+/// The print checks of a PDF: the diagnostics, and the checks that found
+/// something, with their severity and pages.
+#[derive(Default)]
+pub struct Checked {
+    pub diagnostics: Vec<Diagnostic>,
+    pub kinds: BTreeMap<Kind, (Severity, BTreeSet<u32>)>,
+    /// The checks could not run (the PDF could not be read).
+    pub failed: bool,
+}
+
+/// How serious a finding of `kind` is.
+fn severity_of(kind: Kind) -> Severity {
+    if matches!(kind, Kind::HighResolution | Kind::ModerateResolution) {
+        Severity::Note
+    } else {
+        Severity::Warning
+    }
+}
+
+/// The findings of `pdf` as diagnostics, placed with `sources` (`main`
+/// is the document's main file, or the PDF for `retex check`), with the
+/// checks that found something.
+pub fn checked(pdf: &[u8], sources: &Sources, main: &str) -> Checked {
     let Ok(found) = check::check(pdf) else {
-        return Vec::new();
+        return Checked {
+            failed: true,
+            ..Checked::default()
+        };
     };
+    let mut kinds: BTreeMap<Kind, (Severity, BTreeSet<u32>)> = BTreeMap::new();
+    for f in &found {
+        kinds
+            .entry(f.kind)
+            .or_insert_with(|| (severity_of(f.kind), BTreeSet::new()))
+            .1
+            .insert(f.page);
+    }
     let sync = sources.synctex.as_deref().map(Synctex::parse);
     let placed: Vec<Placed> = found
         .into_iter()
@@ -554,12 +585,7 @@ pub fn diagnostics(pdf: &[u8], sources: &Sources, main: &str) -> Vec<Diagnostic>
             describe(kind, worst.finding.value, count, worst.image.as_deref())
         };
         message = format!("{}: {message}", pages_text(&pages));
-        let severity = if matches!(kind, Kind::HighResolution | Kind::ModerateResolution) {
-            Severity::Note
-        } else {
-            Severity::Warning
-        };
-        let mut d = Diagnostic::new(severity, message);
+        let mut d = Diagnostic::new(severity_of(kind), message);
         d.origin = Some("print".to_owned());
         if matches!(
             kind,
@@ -592,7 +618,156 @@ pub fn diagnostics(pdf: &[u8], sources: &Sources, main: &str) -> Vec<Diagnostic>
             out[last].notes.push(format!("and {} more places", n - 5));
         }
     }
-    out
+    Checked {
+        diagnostics: out,
+        kinds,
+        failed: false,
+    }
+}
+
+/// Every check of a PDF/X and its result, for the list at the end of a
+/// build or of `retex check`.
+pub struct Summary {
+    /// The PDF/X file.
+    pub file: String,
+    pub variant: retex_pdfx::Variant,
+    /// The rules of the standard and their problems (none: met); empty
+    /// when the file could not be read.
+    pub rules: Vec<(retex_pdfx::Rule, Vec<String>)>,
+    /// The print checks that found something.
+    pub kinds: BTreeMap<Kind, (Severity, BTreeSet<u32>)>,
+    /// The print checks could not run.
+    pub print_failed: bool,
+}
+
+impl Summary {
+    /// The summary of `pdf` as a PDF/X of `variant`, with the print
+    /// checks `checked` already ran.
+    pub fn new(file: &str, pdf: &[u8], variant: retex_pdfx::Variant, checked: &Checked) -> Summary {
+        Summary {
+            file: file.to_owned(),
+            variant,
+            rules: retex_pdfx::report(pdf, variant).unwrap_or_default(),
+            kinds: checked.kinds.clone(),
+            print_failed: checked.failed,
+        }
+    }
+
+    /// The lines of the list: section (0: the standard, 1: print),
+    /// severity (None: passed), check, details.
+    fn lines(&self) -> Vec<(usize, Option<Severity>, String, String)> {
+        let mut out = Vec::new();
+        for (rule, problems) in &self.rules {
+            let sev = (!problems.is_empty()).then_some(Severity::Error);
+            out.push((
+                0,
+                sev,
+                rule.title(self.variant).to_owned(),
+                problems.join("; "),
+            ));
+        }
+        if !self.print_failed {
+            for kind in Kind::ALL {
+                let (sev, detail) = match self.kinds.get(&kind) {
+                    Some((sev, pages)) => {
+                        let pages: Vec<u32> = pages.iter().copied().collect();
+                        (Some(*sev), pages_text(&pages))
+                    }
+                    None => (None, String::new()),
+                };
+                out.push((1, sev, kind.title(), detail));
+            }
+        }
+        out
+    }
+
+    /// Writes the list: with `all`, every check; otherwise the warnings
+    /// and errors only, and nothing when there are none. `fancy`: marks
+    /// in Unicode; `color`: in colour.
+    pub fn write(&self, out: &mut impl std::io::Write, all: bool, fancy: bool, color: bool) {
+        let paint = |code: &str, s: &str| {
+            if color {
+                format!("\x1b[{code}m{s}\x1b[0m")
+            } else {
+                s.to_owned()
+            }
+        };
+        let lines = self.lines();
+        let count = |want: Option<Severity>| lines.iter().filter(|l| l.1 == want).count();
+        let (errors, warnings, notes, passed) = (
+            count(Some(Severity::Error)),
+            count(Some(Severity::Warning)),
+            count(Some(Severity::Note)),
+            count(None),
+        );
+        if !all && errors + warnings == 0 {
+            return;
+        }
+        let mut totals = vec![format!("{passed} passed")];
+        if errors > 0 {
+            totals.push(paint("1;31", &plural(errors, "error")));
+        }
+        if warnings > 0 {
+            totals.push(paint("1;33", &plural(warnings, "warning")));
+        }
+        if notes > 0 && all {
+            totals.push(paint("1;36", &plural(notes, "note")));
+        }
+        let _ = writeln!(
+            out,
+            "{} of {}: {} checks, {}",
+            paint("1", &format!("{} checks", self.variant.name())),
+            self.file,
+            lines.len(),
+            totals.join(", ")
+        );
+        let mut section = None;
+        for (sec, sev, title, detail) in &lines {
+            let shown = match sev {
+                None | Some(Severity::Note) => all,
+                _ => true,
+            };
+            if !shown {
+                continue;
+            }
+            if section != Some(*sec) {
+                section = Some(*sec);
+                let heading = if *sec == 0 {
+                    format!("the standard ({})", self.variant.standard())
+                } else {
+                    "print".to_owned()
+                };
+                let _ = writeln!(out, " {}", paint("1", &heading));
+            }
+            let mark = match (sev, fancy) {
+                (None, true) => paint("32", "✓"),
+                (Some(Severity::Note), true) => paint("36", "ℹ"),
+                (Some(Severity::Warning), true) => paint("33", "⚠"),
+                (Some(_), true) => paint("31", "✗"),
+                (None, false) => paint("32", "ok  "),
+                (Some(Severity::Note), false) => paint("36", "note"),
+                (Some(Severity::Warning), false) => paint("33", "warn"),
+                (Some(_), false) => paint("31", "fail"),
+            };
+            let title = if sev.is_none() {
+                paint("2", title)
+            } else {
+                title.clone()
+            };
+            if detail.is_empty() {
+                let _ = writeln!(out, "  {mark} {title}");
+            } else {
+                let _ = writeln!(out, "  {mark} {title}: {}", paint("2", detail));
+            }
+        }
+        if self.print_failed {
+            let _ = writeln!(
+                out,
+                "  {} the print checks could not read the file",
+                paint("31", if fancy { "✗" } else { "fail" })
+            );
+        }
+    }
 }
 
 /// Line `line` of `file`, for the excerpt of a diagnostic.
@@ -605,16 +780,19 @@ fn source_line(file: &str, line: u32) -> Option<String> {
 }
 
 const USAGE: &str = "\
-Usage: retex check --pdfx=x-4|x-1a FILE.pdf...
+Usage: retex check --pdfx=x-4|x-1a [--verbose] FILE.pdf...
   the checks of retex's PDF/X output, on any PDF: what keeps it from being
   a PDF/X of that variant, and what printers' preflight flags (image
-  resolution, total ink, small text, hairlines, overprint, bleed)
+  resolution, total ink, small text, hairlines, overprint, bleed), with a
+  list of the checks that warn or fail
+  --verbose   the list has every check, the ones passed included
 ";
 
 /// `retex check ARGS`.
 pub fn run(args: &[String]) -> ExitCode {
     let mut variant = None;
     let mut files = Vec::new();
+    let mut verbose = false;
     for a in args {
         if let Some(v) = a
             .strip_prefix("--pdfx=")
@@ -627,6 +805,8 @@ pub fn run(args: &[String]) -> ExitCode {
                     return ExitCode::from(2);
                 }
             }
+        } else if a == "--verbose" || a == "-v" {
+            verbose = true;
         } else if a == "-h" || a == "--help" {
             print!("{USAGE}");
             return ExitCode::SUCCESS;
@@ -673,7 +853,9 @@ pub fn run(args: &[String]) -> ExitCode {
                 found.push(d);
             }
         }
-        found.extend(diagnostics(&data, &Sources::default(), f));
+        let checked = checked(&data, &Sources::default(), f);
+        let summary = Summary::new(f, &data, variant, &checked);
+        found.extend(checked.diagnostics);
         for d in &found {
             crate::report::early(d);
             match d.severity {
@@ -682,7 +864,14 @@ pub fn run(args: &[String]) -> ExitCode {
                 _ => {}
             }
         }
-        if found.is_empty() {
+        let mut out = std::io::stdout().lock();
+        summary.write(
+            &mut out,
+            verbose,
+            crate::console::unicode(),
+            crate::console::color(),
+        );
+        if found.is_empty() && !verbose {
             println!("{f}: no problems found for a {}", variant.name());
         }
     }
@@ -691,5 +880,73 @@ pub fn run(args: &[String]) -> ExitCode {
         ExitCode::from(1)
     } else {
         ExitCode::SUCCESS
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn summary(kinds: &[(Kind, Severity, u32)], problems: &[(retex_pdfx::Rule, &str)]) -> Summary {
+        let variant = retex_pdfx::Variant::X4;
+        let rules = retex_pdfx::Rule::ALL
+            .iter()
+            .map(|&r| {
+                let p = problems
+                    .iter()
+                    .filter(|(q, _)| *q == r)
+                    .map(|(_, s)| (*s).to_owned())
+                    .collect();
+                (r, p)
+            })
+            .collect();
+        let mut map = BTreeMap::new();
+        for &(k, s, page) in kinds {
+            map.entry(k)
+                .or_insert_with(|| (s, BTreeSet::new()))
+                .1
+                .insert(page);
+        }
+        Summary {
+            file: "d.pdf".to_owned(),
+            variant,
+            rules,
+            kinds: map,
+            print_failed: false,
+        }
+    }
+
+    fn written(s: &Summary, all: bool) -> String {
+        let mut out = Vec::new();
+        s.write(&mut out, all, true, false);
+        String::from_utf8(out).unwrap()
+    }
+
+    #[test]
+    fn the_list_of_checks() {
+        // Nothing to report: no list, unless every check is asked for.
+        let clean = summary(&[(Kind::ModerateResolution, Severity::Note, 2)], &[]);
+        assert_eq!(written(&clean, false), "");
+        let all = written(&clean, true);
+        assert!(all.starts_with("PDF/X-4 checks of d.pdf: 27 checks, 26 passed, 1 note\n"));
+        assert!(all.contains(" the standard (ISO 15930-7)\n  ✓ file: "));
+        assert!(all.contains("\n  ✓ fonts embedded\n"));
+        assert!(all.contains("  ℹ images of 225 ppi or more: page 2\n"));
+        assert_eq!(all.lines().filter(|l| l.starts_with("  ✓")).count(), 26);
+        // Warnings and errors, and only them.
+        let bad = summary(
+            &[
+                (Kind::LowResolution, Severity::Warning, 1),
+                (Kind::LowResolution, Severity::Warning, 3),
+                (Kind::ModerateResolution, Severity::Note, 2),
+            ],
+            &[(retex_pdfx::Rule::Fonts, "a font is not embedded")],
+        );
+        assert_eq!(
+            written(&bad, false),
+            "PDF/X-4 checks of d.pdf: 27 checks, 24 passed, 1 error, 1 warning\n \
+             the standard (ISO 15930-7)\n  ✗ fonts embedded: a font is not embedded\n \
+             print\n  ⚠ images of 150 ppi or more: pages 1 and 3\n"
+        );
     }
 }

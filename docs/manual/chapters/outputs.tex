@@ -279,6 +279,19 @@ exit status is~1 if the file is not a PDF/X of the variant. These
 checks are not a validation by a printer's preflight tool, which
 remains the reference.
 
+\paragraph{The list of checks.} A build that writes a PDF/X, and
+\prog{retex check}, end with a list of the checks that warn or fail,
+the rules of the standard first and the print checks after them:
+\begin{shell}
+PDF/X-4 checks of magazine.pdf-x4.pdf: 27 checks, 25 passed, 1 warning
+ print
+  ⚠ images of 150 ppi or more: page 1
+\end{shell}
+With \opt{--verbose}, the list has every check, the ones passed (\texttt{✓})
+and the notes (\texttt{ℹ}) included; without warnings or errors, the list
+is left out. On a terminal without Unicode, the marks are the words
+\texttt{ok}, \texttt{note}, \texttt{warn} and \texttt{fail}.
+
 \subsection{SyncTeX}
 \label{sec:synctex}
 \index{SyncTeX}

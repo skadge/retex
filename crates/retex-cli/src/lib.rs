@@ -1405,6 +1405,7 @@ impl Driver {
                 // file and the PDF stays as it is.
                 let mut output = r.output.clone();
                 let mut also = None;
+                let mut checks = None;
                 let dir = std::path::Path::new(d.args.output_dir.as_deref().unwrap_or("."));
                 if let Some((name, _, size)) = &mut output
                     && name.ends_with(".pdf")
@@ -1424,7 +1425,16 @@ impl Driver {
                             images: r.images.clone(),
                             pages: m.pages.clone(),
                         };
-                        tools.extend(preflight::diagnostics(&m.data, &sources, &main));
+                        let checked = preflight::checked(&m.data, &sources, &main);
+                        if let Some(v) = retex_pdfx::Variant::parse(&variant) {
+                            let file = m
+                                .path
+                                .file_name()
+                                .map(|f| f.to_string_lossy().into_owned())
+                                .unwrap_or_default();
+                            checks = Some(preflight::Summary::new(&file, &m.data, v, &checked));
+                        }
+                        tools.extend(checked.diagnostics);
                         if m.path == path {
                             *size = m.data.len() as u64;
                         } else {
@@ -1449,6 +1459,7 @@ impl Driver {
                         seconds: d.started.elapsed().as_secs_f64(),
                         passes: pass,
                         watch: d.watch_build(),
+                        checks,
                     },
                 );
                 d.previous_errors = Some(errors);

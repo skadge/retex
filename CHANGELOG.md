@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* PDF/X: a build that writes a PDF/X, and `retex check --pdfx`, end with
+  a list of the checks (the rules of the standard, then the print
+  checks) that warn or fail, with their pages; with `--verbose`, every
+  check, those passed and the notes included, marked with `✓`, `ℹ`, `⚠`
+  and `✗` in colour.
 * PDF/X: `--bleed=3mm` makes the page as designed the TrimBox and the
   BleedBox 3 mm larger on every side; the page grows to it and the
   content moves with it, so that what the document draws beyond the edge

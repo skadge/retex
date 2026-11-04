@@ -517,6 +517,8 @@ pub struct Outcome<'a> {
     pub passes: u32,
     /// For a build of `--watch`: what started it.
     pub watch: Option<WatchBuild>,
+    /// For a PDF/X: its checks, listed before the last line.
+    pub checks: Option<crate::preflight::Summary>,
 }
 
 /// A build of `--watch`.
@@ -838,6 +840,12 @@ pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) 
         }
     }
     let failed = !errors.is_empty() || end.output.is_none();
+    if let Some(c) = &end.checks
+        && !cfg.quiet
+        && cfg.format == Format::Human
+    {
+        c.write(&mut out, cfg.verbose, crate::console::unicode(), s.color);
+    }
     if !cfg.quiet || failed || end.watch.is_some() {
         let fancy = crate::console::interactive()
             && crate::console::unicode()
@@ -1130,6 +1138,7 @@ mod tests {
             seconds: 0.5,
             passes: 2,
             watch: None,
+            checks: None,
         }
     }
 
