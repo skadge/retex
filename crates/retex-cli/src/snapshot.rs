@@ -332,6 +332,11 @@ fn fork_pass(
         if let Some(r) = reload {
             engine.reload_inputs(r);
         }
+        // A later pass, or a rebuild of `--watch`: files may have appeared
+        // since the snapshot read the directories of the search paths.
+        if !first {
+            engine.forget_disk();
+        }
         return true;
     }
     // SAFETY: closing the write end in the parent; the read end becomes

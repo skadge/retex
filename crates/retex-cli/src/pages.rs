@@ -853,6 +853,9 @@ fn wait(engine: &mut Engine, outputs: &[retex_engine::snapshot::OpenOutput]) {
                 std::process::exit(1);
             }
             engine.reload_inputs(reload);
+            // Files may have appeared since the checkpoint read the
+            // directories of the search paths.
+            engine.forget_disk();
             crate::progress::enable();
             crate::progress::start_pass(1, "");
             crate::progress::set_pages(page);

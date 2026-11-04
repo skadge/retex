@@ -11,6 +11,11 @@
   so a lookup for a plain name that is nowhere in the tree returns without
   a `stat` per directory. Following a tree linked into TEXMFHOME (1538
   directories here) no longer makes a document 1.8x slower.
+* Kpath: the file names of a `//` element take the files written during
+  the run (`\openout`, Lua's `io.open`), and are read again at each pass
+  and each rebuild of `--watch`, so that a file written into a
+  subdirectory of a search path, or added while `--watch` runs, is found
+  as before.
 * PDF/X: `--bleed=3mm` makes the page as designed the TrimBox and the
   BleedBox 3 mm larger on every side; the page grows to it and the
   content moves with it, so that what the document draws beyond the edge

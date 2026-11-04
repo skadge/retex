@@ -225,6 +225,7 @@ impl Engine {
         }
         match std::fs::File::create(&path) {
             Ok(f) => {
+                self.note_written(&path);
                 let w = crate::files::RecordingWriter::new(f, path.clone(), self.written_sink());
                 if self.write_paths.len() <= n as usize {
                     self.write_paths.resize(n as usize + 1, None);
@@ -598,6 +599,22 @@ impl Engine {
         self.finish_backend();
         if let Some(hook) = self.finish_hook.take() {
             hook(self);
+        }
+    }
+
+    /// Forgets the directories and file names read from disk for file
+    /// lookups (see `Kpathsea::forget_disk`).
+    pub fn forget_disk(&self) {
+        if let Some(k) = &self.kpse {
+            k.borrow_mut().forget_disk();
+        }
+    }
+
+    /// A file was written at `path` during the run: file lookups must see
+    /// it (see `Kpathsea::note_written`).
+    pub fn note_written(&self, path: &std::path::Path) {
+        if let Some(k) = &self.kpse {
+            k.borrow_mut().note_written(path);
         }
     }
 

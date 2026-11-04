@@ -13,26 +13,39 @@ fn record(lua: &Lua, p: &str) {
     let _ = crate::with_engine(lua, |e| e.record_probe(p, found));
 }
 
-/// Makes `io.open` for reading record the file (see [`record`]).
+/// Makes `io.open` for reading record the file (see [`record`]), and
+/// for writing tell the file lookups that it exists (see
+/// `Engine::note_written`).
 fn wrap_io_open(lua: &Lua) -> mlua::Result<()> {
     let rec = lua.create_function(|lua, p: String| {
         record(lua, &p);
         Ok(())
     })?;
+    let written = lua.create_function(|lua, p: String| {
+        let _ = crate::with_engine(lua, |e| e.note_written(Path::new(&p)));
+        Ok(())
+    })?;
     lua.load(
         r#"
-        local record = ...
+        local record, written = ...
         local open = io.open
         io.open = function(name, mode)
-          if type(name) == "string" and (mode == nil or string.sub(mode, 1, 1) == "r") then
-            record(name)
+          if type(name) == "string" then
+            if mode == nil or string.sub(mode, 1, 1) == "r" then
+              record(name)
+            end
           end
-          return open(name, mode)
+          local f, err, code = open(name, mode)
+          if f and type(name) == "string" and mode ~= nil
+             and string.find(mode, "[wa+]") then
+            written(name)
+          end
+          return f, err, code
         end
         "#,
     )
     .set_name("=[retex io.open]")
-    .call::<()>(rec)
+    .call::<()>((rec, written))
 }
 
 /// Installs `lfs` (also available as `require("lfs")`).

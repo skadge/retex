@@ -414,6 +414,7 @@ impl Engine {
     /// Runs a complete job: reads the first line, executes until `\end`
     /// or `\dump`, and cleans up.
     pub fn run(&mut self) -> Outcome {
+        self.forget_disk();
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.run_inner();
         }));
@@ -439,6 +440,9 @@ impl Engine {
     /// taken by the [`loop_hook`](Engine::loop_hook)) to its end, as
     /// [`run`](Engine::run) does.
     pub fn resume_run(&mut self) -> Outcome {
+        // A later pass, or a rebuild of `--watch`, from a memory image:
+        // files may have appeared since the directories were read.
+        self.forget_disk();
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.resume_main_loop();
             self.final_cleanup();

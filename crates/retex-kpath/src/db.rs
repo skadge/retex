@@ -323,6 +323,19 @@ impl Expanded {
 }
 
 impl DirCache {
+    /// A file named `name` was written during the run: the name indexes
+    /// of the elements already walked take it, so that a later lookup of
+    /// it is not answered from a list made before it existed (a name
+    /// added to an element where the file is not only costs the stats of
+    /// that lookup).
+    pub fn note_name(&mut self, name: &str) {
+        for e in self.expanded.values_mut() {
+            if !e.names_lower.is_empty() {
+                e.add_name(name);
+            }
+        }
+    }
+
     /// The directories that path element `elt` stands for, in search order.
     pub fn expand(&mut self, elt: &str) -> &Expanded {
         if !self.expanded.contains_key(elt) {
@@ -500,6 +513,21 @@ mod tests {
         let expanded = cache.expand(&dir.to_string_lossy());
         assert!(expanded.names.is_empty(), "{:?}", expanded.names);
 
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn written_names_join_the_indexes() {
+        let tmp = std::env::temp_dir().join(format!("retex-kpath-written-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(tmp.join("a")).unwrap();
+        std::fs::write(tmp.join("a/old.tex"), "").unwrap();
+        let elt = format!("{}//", tmp.display());
+        let mut cache = DirCache::default();
+        assert!(!cache.expand(&elt).names.contains("new.tex"));
+        cache.note_name("new.tex");
+        assert!(cache.expand(&elt).names.contains("new.tex"));
+        assert!(cache.expand(&elt).names_lower.contains("new.tex"));
         std::fs::remove_dir_all(&tmp).unwrap();
     }
 

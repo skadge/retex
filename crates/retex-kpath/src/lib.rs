@@ -569,6 +569,22 @@ impl Kpathsea {
             .collect()
     }
 
+    /// A file was written at `path` during the run (by `\openout` or Lua's
+    /// `io.open`): lookups of its name stat the directories again instead
+    /// of trusting the names seen when the element was walked.
+    pub fn note_written(&mut self, path: &Path) {
+        if let Some(name) = path.file_name() {
+            self.dirs.note_name(&name.to_string_lossy());
+        }
+    }
+
+    /// Forgets the directories and file names found on disk, which the
+    /// next lookup walks again: at the start of a pass or of a rebuild of
+    /// `--watch`, when other programs (or the user) may have added files.
+    pub fn forget_disk(&mut self) {
+        self.dirs = DirCache::default();
+    }
+
     /// Searches one path element for any of `names`, returning the first
     /// match.
     fn search_element(&mut self, elt: &str, names: &[String]) -> Option<PathBuf> {
