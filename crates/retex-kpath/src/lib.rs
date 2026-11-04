@@ -589,8 +589,20 @@ impl Kpathsea {
         } else if db_only {
             return None;
         }
-        let dirs = self.dirs.expand(elt);
-        for dir in &dirs {
+        let expanded = self.dirs.expand(elt);
+        // A plain name that the walk never saw cannot be found: skip the
+        // stat of every directory. Names with a directory part fall through.
+        // Lower case, because a file system that ignores case finds `BAR.tex`
+        // for `Bar.TEX`, and kpathsea's casefold search is ASCII only.
+        if !expanded.names_lower.is_empty()
+            && names.iter().all(|n| !n.contains('/'))
+            && !names
+                .iter()
+                .any(|n| expanded.names_lower.contains(&n.to_lowercase()))
+        {
+            return None;
+        }
+        for dir in &expanded.dirs {
             for name in names {
                 let candidate = PathBuf::from(join(dir, name));
                 if candidate.is_file() {
@@ -599,7 +611,7 @@ impl Kpathsea {
             }
         }
         if self.casefold {
-            for dir in &dirs {
+            for dir in &expanded.dirs {
                 for name in names {
                     if let Some(found) = casefold::find(Path::new(dir), name) {
                         return Some(found);

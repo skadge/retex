@@ -7,6 +7,10 @@
   checks) that warn or fail, with their pages; with `--verbose`, every
   check, those passed and the notes included, marked with `✓`, `ℹ`, `⚠`
   and `✗` in colour.
+* Kpath: a path element with `//` now remembers the file names it walked,
+  so a lookup for a plain name that is nowhere in the tree returns without
+  a `stat` per directory. Following a tree linked into TEXMFHOME (1538
+  directories here) no longer makes a document 1.8x slower.
 * PDF/X: `--bleed=3mm` makes the page as designed the TrimBox and the
   BleedBox 3 mm larger on every side; the page grows to it and the
   content moves with it, so that what the document draws beyond the edge

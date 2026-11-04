@@ -1,6 +1,6 @@
 //! `ls-R` filename databases and on-disk directory expansion.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// One parsed `ls-R` database, in its serialized form.
@@ -300,38 +300,62 @@ fn match_parts(pattern: &str, dir: &str) -> bool {
 /// database.
 #[derive(Debug, Default)]
 pub struct DirCache {
-    expanded: HashMap<String, Vec<String>>,
+    expanded: HashMap<String, Expanded>,
+}
+
+/// A path element expanded on disk: its directories in search order, and the
+/// file names met while walking them, so that a lookup that can never succeed
+/// costs no `stat` at all.
+#[derive(Debug, Default)]
+pub struct Expanded {
+    pub dirs: Vec<String>,
+    pub names: HashSet<String>,
+    /// The same names in lower case: a file system that ignores case finds
+    /// `BAR.tex` for `Bar.TEX`, and the fast path must not miss it.
+    pub names_lower: HashSet<String>,
+}
+
+impl Expanded {
+    fn add_name(&mut self, name: &str) {
+        self.names.insert(name.to_owned());
+        self.names_lower.insert(name.to_lowercase());
+    }
 }
 
 impl DirCache {
     /// The directories that path element `elt` stands for, in search order.
-    pub fn expand(&mut self, elt: &str) -> Vec<String> {
-        if let Some(v) = self.expanded.get(elt) {
-            return v.clone();
+    pub fn expand(&mut self, elt: &str) -> &Expanded {
+        if !self.expanded.contains_key(elt) {
+            let mut out = Expanded::default();
+            expand_elt(elt, &mut out);
+            self.expanded.insert(elt.to_owned(), out);
         }
-        let mut out = Vec::new();
-        expand_elt(elt, &mut out);
-        self.expanded.insert(elt.to_owned(), out.clone());
-        out
+        &self.expanded[elt]
     }
 }
 
-fn expand_elt(elt: &str, out: &mut Vec<String>) {
+fn expand_elt(elt: &str, out: &mut Expanded) {
     match elt.find("//") {
         None => {
             if Path::new(elt).is_dir() {
-                out.push(elt.to_owned());
+                out.dirs.push(elt.to_owned());
             }
+            // No name index for a single directory: a file written during the
+            // run must still be found, and one directory costs one stat.
         }
         Some(i) => {
             let base = &elt[..i];
             let base = if base.is_empty() { "/" } else { base };
             let rest = &elt[i + 2..];
-            let mut subdirs = Vec::new();
-            collect_subdirs(Path::new(base), &mut subdirs);
-            for dir in subdirs {
+            let mut found = Expanded::default();
+            collect_subdirs(Path::new(base), &mut found);
+            if rest.is_empty() {
+                out.names.extend(found.names);
+                out.names_lower.extend(found.names_lower);
+            }
+            for dir in found.dirs {
                 if rest.is_empty() {
-                    out.push(dir);
+                    out.dirs.push(dir);
                 } else {
                     expand_elt(&format!("{dir}/{rest}"), out);
                 }
@@ -345,12 +369,12 @@ fn expand_elt(elt: &str, out: &mut Vec<String>) {
 /// such links, and a personal tree linked into TEXMFHOME is common), except
 /// a link back to a directory on the current path, which would recurse
 /// without end.
-fn collect_subdirs(dir: &Path, out: &mut Vec<String>) {
+fn collect_subdirs(dir: &Path, out: &mut Expanded) {
     let mut ancestors = Vec::new();
     collect_subdirs_in(dir, &mut ancestors, out);
 }
 
-fn collect_subdirs_in(dir: &Path, ancestors: &mut Vec<PathBuf>, out: &mut Vec<String>) {
+fn collect_subdirs_in(dir: &Path, ancestors: &mut Vec<PathBuf>, out: &mut Expanded) {
     if !dir.is_dir() {
         return;
     }
@@ -358,20 +382,28 @@ fn collect_subdirs_in(dir: &Path, ancestors: &mut Vec<PathBuf>, out: &mut Vec<St
     if ancestors.contains(&real) {
         return;
     }
-    out.push(dir.to_string_lossy().into_owned());
+    out.dirs.push(dir.to_string_lossy().into_owned());
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
-    let mut children: Vec<PathBuf> = entries
-        .filter_map(Result::ok)
-        .filter(|e| match e.file_type() {
-            Ok(t) if t.is_symlink() => e.path().is_dir(),
-            Ok(t) => t.is_dir(),
-            Err(_) => false,
-        })
-        .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
-        .map(|e| e.path())
-        .collect();
+    let mut children: Vec<PathBuf> = Vec::new();
+    for e in entries.filter_map(Result::ok) {
+        if e.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        match e.file_type() {
+            Ok(t) if t.is_symlink() => {
+                if e.path().is_dir() {
+                    children.push(e.path());
+                } else if e.path().is_file() {
+                    out.add_name(&e.file_name().to_string_lossy());
+                }
+            }
+            Ok(t) if t.is_dir() => children.push(e.path()),
+            Ok(_) => out.add_name(&e.file_name().to_string_lossy()),
+            Err(_) => {}
+        }
+    }
     children.sort();
     ancestors.push(real);
     for child in children {
@@ -431,10 +463,43 @@ mod tests {
         // A link back to an ancestor must not recurse without end.
         std::os::unix::fs::symlink(tmp.join("texmf"), real.join("loop")).unwrap();
         let base = tmp.join("texmf").to_string_lossy().into_owned();
-        let dirs = DirCache::default().expand(&format!("{base}//"));
+        let mut cache = DirCache::default();
+        let expanded = cache.expand(&format!("{base}//"));
+        let dirs = expanded.dirs.clone();
         let foo = format!("{base}/tex/latex/foo");
         assert!(dirs.contains(&foo), "{dirs:?}");
+        assert!(expanded.names.contains("foo.cls"), "{:?}", expanded.names);
         assert!(!dirs.iter().any(|d| d.ends_with("/loop/tex")), "{dirs:?}");
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn file_names_are_indexed_for_recursive_elements() {
+        let tmp = std::env::temp_dir().join(format!("retex-kpath-names-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let dir = tmp.join("a");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("One.cls"), "").unwrap();
+        std::fs::write(dir.join("two.sty"), "").unwrap();
+
+        {
+            let mut cache = DirCache::default();
+            let expanded = cache.expand(&format!("{}//", tmp.display()));
+            assert!(expanded.names.contains("One.cls"), "{:?}", expanded.names);
+            assert!(expanded.names.contains("two.sty"), "{:?}", expanded.names);
+            assert!(
+                expanded.names_lower.contains("one.cls"),
+                "{:?}",
+                expanded.names_lower
+            );
+        }
+
+        // A single directory is not indexed: a file written during the run
+        // must still be found by the stat path.
+        let mut cache = DirCache::default();
+        let expanded = cache.expand(&dir.to_string_lossy());
+        assert!(expanded.names.is_empty(), "{:?}", expanded.names);
+
         std::fs::remove_dir_all(&tmp).unwrap();
     }
 
