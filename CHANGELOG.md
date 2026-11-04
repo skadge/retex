@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 1.8.0-beta.3 (2026-11-04)
+
+Since 1.8.0-beta.2: a PDF/X for the press with bleed and crop marks
+(`--bleed`, `--crop-marks`), black overprint and print checks after
+GWG 2022, listed at the end of the build; smaller PDFs for lossy WebP
+images and SVG drawings that repeat a shape; fontspec's `FakeBold`; and
+directories reached through symbolic links searched without the
+slowdown of 1.8.0-beta.2's fix.
 
 * luaotfload's `embolden=` (fontspec's `FakeBold`) draws the glyphs
   filled and stroked, as lualatex does. Setting the font writes

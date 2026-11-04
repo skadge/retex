@@ -101,7 +101,7 @@ builds, except:
 - `img-jpeg2000` in PDF/X-1a: the image was left in, and the build
   succeeded. retex writes JPEG 2000 images without `/ColorSpace` (the
   colour is in the file), and the check returned before it saw the
-  filter. The build now fails, with a message (after 1.8.0-beta.2).
+  filter. The build now fails, with a message (1.8.0-beta.3).
 - GWG, on `pdf-x4`: a 1-bit image below 550 ppi (`img-gray`) and white
   text set to overprint (`color-white-overprint`). Both are properties of
   the document that the conversion keeps; they are for the author's

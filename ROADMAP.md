@@ -51,7 +51,7 @@ projects in the browser editor); TeX Live 2026 (P14) is in the manual's
 | 1.5 | released 2026-10-27: `--accessible` (tagged PDF/UA-2 output and accessibility checks, in the browser too), the figure cache (P5), rebuilds in the browser resume from `\begin{document}` (memory snapshots) |
 | 1.6 | 1.6.0-beta.6 on 2026-10-29, beta.7 and beta.8 on 2026-10-30: `retex lsp`, a language server (P7), also in the browser editor; the retex manual (`docs/manual`), which the browser editor opens on a first visit; MetaPost in process (`retex-mp`, ported from MetaPost 2.11) for luamplib (released from the `1.6` branch) |
 | 1.7 | released 2026-11-03 (alpha.1 on 2026-10-30, alpha.2, alpha.3, beta.1 and beta.2 on 2026-10-31, beta.3 on 2026-11-02), from `main`: retex as a library (`retex::Retex`) and a Python package (`crates/retex-python`), pages as images (numpy); luatexja; minted without Python; TeX Live 2026's packages' documentation checked; lualibs' functions |
-| 1.8 | 1.8.0-alpha.2, alpha.3, beta.1 and beta.2 on 2026-11-03 (alpha.1 withdrawn), from `main`: PDF/X-4 and PDF/X-1a output (`-output-format=pdf-x4`, `pdf-x1a`); missing TeX Live packages downloaded (`retex packages`, `retex config`); the TeX Live year (`--tl`); without TeX Live, a TeX Live tree of retex's own |
+| 1.8 | 1.8.0-alpha.2, alpha.3, beta.1 and beta.2 on 2026-11-03 (alpha.1 withdrawn), beta.3 on 2026-11-04, from `main`: PDF/X-4 and PDF/X-1a output (`-output-format=pdf-x4`, `pdf-x1a`), with bleed and crop marks, black overprint and print checks after GWG 2022 (P16); missing TeX Live packages downloaded (`retex packages`, `retex config`); the TeX Live year (`--tl`); without TeX Live, a TeX Live tree of retex's own; smaller PDFs (lossy WebP as JPEG, an SVG's repeated shapes written once) |
 | browser | experimental, since 1.4.0, published on GitLab Pages by CI (`cargo xtask wasm --site`): runs in Chrome and Firefox (Safari not tried); the format and the files each example reads come with the site (a fresh visit's first build of the article: 18 s; a rebuild under a second); problems marked in the source with their fixes; SyncTeX and links in the preview; bibliographies (BibTeX, biber) and indexes (makeindex); what a build is doing shown as it runs; several projects kept in the browser, on a Projects page; long documents' pages drawn as they come into view; GitLab projects opened from a link and edits committed back, to their branch or to a new branch with a merge request, new commits on GitLab merged in (`docs/design/gitlab.md`); next: see `docs/design/browser.md` |
 | speed | the 10× target is not met: 7.5× on m0; one pass of the real-world documents 1.8–3.1×, their full builds 1.8–6.2× (docs/manual/chapters/performance.tex); the corpus (617 documents) a median 2.6×, 2.0× in total; ProfCollege, the slowest, 1.54× (`docs/design/performance.md`); P3 is the plan |
 | real-world samples | raster-identical to fresh lualatex builds with TeX Live 2025 and 2026 (lualatex, BibTeX or biber, lualatex ×2) |
@@ -166,8 +166,10 @@ is under way (`docs/design/lsp.md`), then P6 and P9.
 
 - **P2, packages on demand**: fetch a missing TeX Live package, cache it
   and go on, so `cargo install retex` is enough for most documents
-  (`docs/design/packages-on-demand.md`). Not started natively; the
-  browser version fetches its packages from the site.
+  (`docs/design/packages-on-demand.md`). Done in 1.8 natively (`retex
+  packages`, `retex config`, a TeX Live tree of retex's own without an
+  installed TeX Live; `docs/design/package-download.md`); the browser
+  version fetches its packages from the site.
 - **P3, faster macro execution**: more native libraries (l3keys,
   transcendental l3fp functions, pgf points), then precompiled macro
   bodies, inline caches, expansion traces, and only then native code
@@ -237,8 +239,17 @@ is under way (`docs/design/lsp.md`), then P6 and P9.
   as LuaTeX embeds them, `.jp2` and `.jpx` declared to graphicx) and
   for GIF (first frame), WebP and TIFF, which lualatex refuses. They are decoded
   once and kept in the image cache, alpha as a soft mask, the extensions
-  declared to graphicx. Open: AVIF (no established pure-Rust decoder of
-  AV1 yet) and EPS without Ghostscript (a PostScript interpreter).
+  declared to graphicx; a lossy WebP is written as a JPEG (1.8). Open:
+  AVIF (no established pure-Rust decoder of AV1 yet) and EPS without
+  Ghostscript (a PostScript interpreter).
+- **P16, PDF for the press**: PDF/X-4 and PDF/X-1a from any document
+  (1.8): output intents by name, `--bleed` and `--crop-marks`, black
+  overprint, fonts set at their true size, and print checks after GWG
+  2022 traced to the source line (the bleed on the rendered page), listed
+  at the end of the build (`docs/design/pdfx.md`,
+  `docs/design/pdfx-preflight.md`). Open: PDF/X-1a files are large where
+  transparency is flattened into images (24 MB for the magazine), and
+  the bleed check is only as faithful as retex's own renderer.
 
 Smaller items, low priority:
 

@@ -1,4 +1,4 @@
-.TH RETEX 1 "November 2026" "retex 1.8.0-beta.2" "User Commands"
+.TH RETEX 1 "November 2026" "retex 1.8.0-beta.3" "User Commands"
 .\"=====================================================================
 .if t .ds TX \fRT\\h'-0.1667m'\\v'0.20v'E\\v'-0.20v'\\h'-0.125m'X\fP
 .if n .ds TX TeX
@@ -44,6 +44,7 @@ and readable messages
 .br
 .B retex check
 .BR \-\-pdfx=x\-4 | x\-1a
+.RB [ \-\-verbose ]
 .IR FILE\fB.pdf\fR .\|.\|.
 .br
 .B retex \-\-luaonly
@@ -204,6 +205,9 @@ intent, page boxes, fonts, colour spaces, transparency, interactive
 content), and what printers' preflight flags beyond the standard (a
 warning each, by page; see
 .BR "PRINT CHECKS" ).
+Each file's checks end with a list of those that warn or fail; with
+.BR \-\-verbose ,
+of every check, the ones passed included.
 The exit status is 1 if a file is not a PDF/X of the variant.
 .TP
 .B config
@@ -646,7 +650,10 @@ lines thinner than 0.25 pt, registration colour, content less than
 bitmap (Type 3) fonts.
 Findings of one kind are grouped by source line, with their pages and
 number; crop marks and other content outside the BleedBox are not
-checked.
+checked. The build ends with a list of the checks, the rules of the
+standard first, that warn or fail (with
+.BR \-\-verbose ,
+every check, marked as passed, a note, a warning or an error).
 .\"=====================================================================
 .SH ENVIRONMENT
 The variables of kpathsea

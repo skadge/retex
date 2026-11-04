@@ -963,7 +963,7 @@ dependencies = [
 
 [[package]]
 name = "retex"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "flate2",
  "libc",
@@ -990,14 +990,14 @@ dependencies = [
 
 [[package]]
 name = "retex-arith"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "retex-bib"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "roxmltree",
  "thiserror",
@@ -1005,11 +1005,11 @@ dependencies = [
 
 [[package]]
 name = "retex-diag"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 
 [[package]]
 name = "retex-engine"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "flate2",
  "proptest",
@@ -1024,7 +1024,7 @@ dependencies = [
 
 [[package]]
 name = "retex-font"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "flate2",
  "harfrust 0.14.0",
@@ -1035,7 +1035,7 @@ dependencies = [
 
 [[package]]
 name = "retex-fuzz"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "retex-font",
  "retex-hyph",
@@ -1045,21 +1045,21 @@ dependencies = [
 
 [[package]]
 name = "retex-highlight"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "retex-hyph"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "retex-image"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "flate2",
  "gif",
@@ -1073,28 +1073,28 @@ dependencies = [
 
 [[package]]
 name = "retex-index"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "retex-kpath"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "retex-lpeg"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "mlua",
 ]
 
 [[package]]
 name = "retex-lsp"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "retex-diag",
  "serde_json",
@@ -1102,14 +1102,14 @@ dependencies = [
 
 [[package]]
 name = "retex-lsp-wasm"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "retex-lsp",
 ]
 
 [[package]]
 name = "retex-lua"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "flate2",
  "mlua",
@@ -1124,11 +1124,11 @@ dependencies = [
 
 [[package]]
 name = "retex-mp"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 
 [[package]]
 name = "retex-odf"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "flate2",
  "resvg",
@@ -1140,7 +1140,7 @@ dependencies = [
 
 [[package]]
 name = "retex-pdf"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "flate2",
  "jpeg-encoder",
@@ -1151,7 +1151,7 @@ dependencies = [
 
 [[package]]
 name = "retex-pdfx"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "flate2",
  "jpeg-encoder",
@@ -1167,7 +1167,7 @@ dependencies = [
 
 [[package]]
 name = "retex-python"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "pyo3",
  "retex",
@@ -1175,7 +1175,7 @@ dependencies = [
 
 [[package]]
 name = "retex-svg"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "flate2",
  "png",
@@ -1186,7 +1186,7 @@ dependencies = [
 
 [[package]]
 name = "retex-texlive"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "lzma-rust2",
  "retex-kpath",
@@ -1855,7 +1855,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "1.8.0-beta.2"
+version = "1.8.0-beta.3"
 dependencies = [
  "png",
  "regex",
