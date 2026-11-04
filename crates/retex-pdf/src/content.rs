@@ -72,6 +72,14 @@
 //!   are stroked as vertical lines. Rules with a non-positive width or total
 //!   height produce nothing.
 //! * Literals depend on their mode, see [`LiteralMode`].
+//! * **Stroked glyphs** (a font table's `mode` and `width`, luaotfload's
+//!   `embolden=`): when the font is set (`Tf`), `<w> w` and `<mode> Tr`
+//!   come first, each when the new font's value or the current one is not
+//!   0, so `0 w` and `0 Tr` follow a stroked font. The text object ends
+//!   with `0 w` and `0 Tr` as well when they are not 0. The width is the
+//!   integer `width` divided by 1000 and by 72/72.27, written with three
+//!   decimals (`1.004 w` for 1000), at most 5000 and at least 0; the
+//!   mode is limited to 0 to 3.
 //! * **Expanded glyphs** (font expansion) are drawn with a horizontally
 //!   scaled text matrix `a 0 0 1 x y Tm`, *a* = 1 + factor/10⁶ written with
 //!   three decimals. A change of *a* starts a new `Tm`. Inside such a line
@@ -196,6 +204,11 @@ pub struct Content {
     /// font of the next glyphs, in thousandths.
     next_slant: i64,
     next_extend: i64,
+    /// Text rendering mode (`Tr`) and line width (`w`, LuaTeX's integer
+    /// `width`) set in the text object, and those of the font of the next
+    /// glyphs.
+    stroke: (i64, i64),
+    next_stroke: (i64, i64),
     /// Whether the open `TJ` array is a vertical run (see
     /// [`Content::glyph_vertical`]), at x `line_x`.
     vertical_run: bool,
@@ -225,6 +238,8 @@ impl Content {
             slant: 0,
             next_slant: 0,
             next_extend: 1000,
+            stroke: (0, 0),
+            next_stroke: (0, 0),
             vertical_run: false,
             line_x: 0,
         }
@@ -241,6 +256,35 @@ impl Content {
     pub fn set_font_effects(&mut self, slant: i64, extend: i64) {
         self.next_slant = slant;
         self.next_extend = extend;
+    }
+
+    /// Sets the text rendering mode and stroke width of the font of the
+    /// glyphs placed next (a font table's `mode` and `width`; `width` is
+    /// in LuaTeX's units, 1000 giving `1.004 w`).
+    pub fn set_font_stroke(&mut self, mode: i64, width: i64) {
+        self.next_stroke = (mode.clamp(0, 3), width.clamp(0, 5000));
+    }
+
+    /// Emits `w` and `Tr` for a font change to stroke state `to` (see the
+    /// module documentation).
+    fn stroke_to(&mut self, to: (i64, i64)) {
+        let (mode, width) = to;
+        if width != 0 || self.stroke.1 != 0 {
+            if width == 0 {
+                self.buf.extend_from_slice(b"0 w\n");
+            } else {
+                // Observed: three decimals, also with other
+                // `decimaldigits`; 400 gives 0.401 (0.4015 in binary
+                // floating point is below the half).
+                let v = width as f64 / 1000.0 / (72.0 / 72.27);
+                self.buf.extend_from_slice(format!("{v:.3} w\n").as_bytes());
+            }
+        }
+        if mode != 0 || self.stroke.0 != 0 {
+            self.buf
+                .extend_from_slice(format!("{mode} Tr\n").as_bytes());
+        }
+        self.stroke = to;
     }
 
     fn scaled(&self, sp: Sp) -> i64 {
@@ -264,6 +308,9 @@ impl Content {
     fn end_text(&mut self) {
         self.close_array();
         if self.state == State::Text {
+            if self.stroke != (0, 0) {
+                self.stroke_to((0, 0));
+            }
             self.buf.extend_from_slice(b"ET\n");
             self.state = State::Page;
         }
@@ -375,6 +422,7 @@ impl Content {
         self.begin_text();
         if self.font != Some((res, s)) {
             self.close_array();
+            self.stroke_to(self.next_stroke);
             self.buf.extend_from_slice(format!("/F{res} ").as_bytes());
             write_fixed(&mut self.buf, s, self.size_digits);
             self.buf.extend_from_slice(b" Tf\n");
@@ -479,6 +527,7 @@ impl Content {
         self.begin_text();
         if self.font != Some((res, s)) {
             self.close_array();
+            self.stroke_to(self.next_stroke);
             self.buf.extend_from_slice(format!("/F{res} ").as_bytes());
             write_fixed(&mut self.buf, s, self.size_digits);
             self.buf.extend_from_slice(b" Tf\n");
@@ -767,6 +816,50 @@ mod tests {
         assert!(t.contains("\n0.989 0 0 1 "), "{t}");
         assert!(
             t.contains("\n1 0 0 1 99.626 697.385 Tm [<001B>]TJ\n"),
+            "{t}"
+        );
+    }
+
+    #[test]
+    fn stroked_fonts_set_line_width_and_rendering_mode() {
+        // As LuaTeX writes them (font tables with mode and width): each
+        // font change to or from a stroked font sets both, a text object
+        // ends with them reset, and an unchanged font sets nothing.
+        let mut c = Content::new(DecimalDigits::LUALATEX);
+        let glyph = |c: &mut Content, f: u32, stroke: (i64, i64), x: Sp| {
+            c.set_font_stroke(stroke.0, stroke.1);
+            c.use_tex_font(f);
+            a(c, x, 700 * PT);
+        };
+        glyph(&mut c, 1, (0, 0), 0);
+        glyph(&mut c, 2, (2, 1000), 10 * PT);
+        glyph(&mut c, 2, (2, 1000), 20 * PT);
+        glyph(&mut c, 3, (2, 1000), 30 * PT);
+        glyph(&mut c, 4, (2, 0), 40 * PT);
+        glyph(&mut c, 1, (0, 0), 50 * PT);
+        glyph(&mut c, 5, (9, 10_000), 60 * PT);
+        glyph(&mut c, 6, (-1, 400), 70 * PT);
+        glyph(&mut c, 7, (1, -5), 80 * PT);
+        c.rule(0, 0, PT, PT);
+        glyph(&mut c, 7, (1, 230), 90 * PT);
+        let t = text(c);
+        let ops: Vec<&str> = t
+            .lines()
+            .filter(|l| l.ends_with(" w") || l.ends_with(" Tr") || *l == "ET")
+            .collect();
+        assert_eq!(
+            ops,
+            [
+                "1.004 w", "2 Tr", // font 2
+                "1.004 w", "2 Tr", // font 3: set again
+                "0 w", "2 Tr", // font 4
+                "0 Tr", // font 1
+                "5.019 w", "3 Tr", // font 5: at most 5000 and 3
+                "0.401 w", "0 Tr", // font 6
+                "0 w", "1 Tr", // font 7
+                "0 Tr", "ET", // the rule
+                "0.231 w", "1 Tr", "0 w", "0 Tr", "ET",
+            ],
             "{t}"
         );
     }

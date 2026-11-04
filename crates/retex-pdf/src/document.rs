@@ -330,6 +330,27 @@ mod prefix_tests {
     }
 }
 
+/// How the glyphs of a TeX font are drawn: slant and horizontal extension
+/// (thousandths, the text matrix), text rendering mode and stroke width.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+struct FontEffects {
+    slant: i64,
+    extend: i64,
+    mode: i64,
+    width: i64,
+}
+
+impl Default for FontEffects {
+    fn default() -> Self {
+        FontEffects {
+            slant: 0,
+            extend: 1000,
+            mode: 0,
+            width: 0,
+        }
+    }
+}
+
 /// A PDF document being written.
 ///
 /// The engine adds the fonts it uses ([`Document::add_font`]), maps its TeX
@@ -346,9 +367,10 @@ pub struct Document<W: Write> {
     fonts: Vec<EmbeddedFont>,
     /// The PDF font and size of each TeX font, by TeX font number.
     tex_fonts: Vec<Option<(FontId, Sp)>>,
-    /// The slant and extension (thousandths) of the TeX fonts that have
-    /// them (luaotfload's `slant=` and `extend=`).
-    tex_font_effects: HashMap<u32, (i64, i64)>,
+    /// The slant and extension (thousandths) and the text rendering mode
+    /// and stroke width of the TeX fonts that have them (luaotfload's
+    /// `slant=`, `extend=` and `embolden=`).
+    tex_font_effects: HashMap<u32, FontEffects>,
     /// Fonts in order of first use.
     font_order: Vec<AnyFont>,
     /// Leaf `Pages` nodes and their kids.
@@ -558,10 +580,32 @@ impl<W: Write> Document<W> {
     /// text matrix `extend 0 slant 1`), as LuaTeX does for a font table's
     /// `slant` and `extend`.
     pub fn set_font_effects(&mut self, tex_font: u32, slant: i64, extend: i64) {
-        if slant == 0 && extend == 1000 {
+        let e = self
+            .tex_font_effects
+            .get(&tex_font)
+            .copied()
+            .unwrap_or_default();
+        self.put_font_effects(tex_font, FontEffects { slant, extend, ..e });
+    }
+
+    /// Draws TeX font `tex_font` with text rendering mode `mode` (`Tr`)
+    /// and stroke width `width` (LuaTeX's integer units: 1000 gives
+    /// `1.004 w`), as LuaTeX does for a font table's `mode` and `width`
+    /// (luaotfload's `embolden=`).
+    pub fn set_font_stroke(&mut self, tex_font: u32, mode: i64, width: i64) {
+        let e = self
+            .tex_font_effects
+            .get(&tex_font)
+            .copied()
+            .unwrap_or_default();
+        self.put_font_effects(tex_font, FontEffects { mode, width, ..e });
+    }
+
+    fn put_font_effects(&mut self, tex_font: u32, e: FontEffects) {
+        if e == FontEffects::default() {
             self.tex_font_effects.remove(&tex_font);
         } else {
-            self.tex_font_effects.insert(tex_font, (slant, extend));
+            self.tex_font_effects.insert(tex_font, e);
         }
     }
 
@@ -851,6 +895,7 @@ impl<W: Write> Document<W> {
             None => self.page.as_mut().ok_or(Error::NoPage)?,
         };
         page.content.set_font_effects(slant, extend);
+        page.content.set_font_stroke(0, 0);
         page.content.use_tex_font(tex_font);
         page.content.glyph8(res, size, code, width, x, y);
         page.content.set_font_effects(0, 1000);
@@ -1338,15 +1383,16 @@ impl<W: Write> Document<W> {
         }
         let res = f.res.unwrap_or(tex_font);
         let upem = f.spec.glyph_space_units();
-        let (slant, extend) = if self.tex_font_effects.is_empty() {
-            (0, 1000)
+        let e = if self.tex_font_effects.is_empty() {
+            FontEffects::default()
         } else {
             self.tex_font_effects
                 .get(&tex_font)
                 .copied()
-                .unwrap_or((0, 1000))
+                .unwrap_or_default()
         };
-        page.content.set_font_effects(slant, extend);
+        page.content.set_font_effects(e.slant, e.extend);
+        page.content.set_font_stroke(e.mode, e.width);
         page.content.use_tex_font(tex_font);
         if f.spec.vertical {
             page.content.glyph_vertical(res, size, upem, cid, x, y);
