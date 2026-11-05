@@ -563,7 +563,20 @@ struct Writer<'a> {
     page_numbers: HashMap<u32, usize>,
     /// The current page's box in page space, for `sh`.
     page_box: [f64; 4],
+    /// The operators interpreted on the current page, forms, patterns
+    /// and glyph procedures included, each stream counting as 64 more
+    /// (see [`MAX_OPS`]).
+    ops: usize,
+    /// The form XObjects being drawn (object numbers): one that draws
+    /// itself is left out.
+    active_forms: Vec<u32>,
 }
+
+/// The most operators interpreted on one page: forms drawing other forms
+/// several times each grow exponentially with their nesting, and a page
+/// of a damaged or hostile file would not finish (a page of a real
+/// document has a few million at most).
+const MAX_OPS: usize = 1 << 23;
 
 impl Writer<'_> {
     fn warn(&mut self, msg: impl Into<String>) {
@@ -770,6 +783,8 @@ impl<'a> Writer<'a> {
             images: HashMap::new(),
             page_numbers: HashMap::new(),
             page_box: [0.0; 4],
+            ops: 0,
+            active_forms: Vec::new(),
         }
     }
 }
@@ -790,6 +805,7 @@ impl Writer<'_> {
         self.flip = flip;
         let _ = writeln!(body, "<g{}>", matrix_attr(flip));
         self.page_box = b;
+        self.ops = 0;
         let clip = self.id("c");
         let _ = writeln!(
             self.defs,
@@ -924,6 +940,9 @@ impl Writer<'_> {
             return;
         }
         let ops = content::parse(data);
+        // A stream costs as much as some operators (its resources, its
+        // parsing).
+        self.ops += 64;
         let mut stack: Vec<GState> = Vec::new();
         let mut gs = gs;
         let mut path = String::new();
@@ -935,6 +954,11 @@ impl Writer<'_> {
         let mut tm = ID;
         let mut tlm = ID;
         for op in &ops {
+            self.ops += 1;
+            if self.ops > MAX_OPS {
+                self.warn("the page has too much content (nested forms): the rest is left out");
+                break;
+            }
             let a = &op.args;
             let f = |i: usize| a.get(i).and_then(num).unwrap_or(0.0);
             match op.op.as_slice() {
@@ -1400,6 +1424,10 @@ impl Writer<'_> {
     /// A `<mask>` for a soft mask dictionary, in page space.
     fn soft_mask(&mut self, frame: &Frame, gs: &GState, sm: &Dict) -> Option<String> {
         let pdf = self.pdf;
+        let key = match sm.get(b"G") {
+            Some(Object::Ref(num, _)) => Some(*num),
+            _ => None,
+        };
         let g = match sm.get(b"G").and_then(|g| resolve(pdf, g))? {
             Object::Stream(s) => s,
             _ => return None,
@@ -1430,7 +1458,11 @@ impl Writer<'_> {
         }
         let mut sub = GState::new(gs.ctm);
         sub.fill_alpha = 1.0;
+        if !self.enter_form(key) {
+            return None;
+        }
         self.form(frame, &sub, &g, &mut inner, true);
+        self.leave_form(key);
         let kind = if alpha {
             " style=\"mask-type:alpha\""
         } else {
@@ -1454,6 +1486,41 @@ impl Writer<'_> {
         let Some(Object::Stream(s)) = resolve(self.pdf, &o) else {
             return;
         };
+        if !self.enter_form(key) {
+            return;
+        }
+        self.xobject_stream(frame, gs, &s, key, out);
+        self.leave_form(key);
+    }
+
+    /// Starts drawing the form with object number `key`: false (with a
+    /// warning) if it is being drawn already, in which case it draws
+    /// itself.
+    fn enter_form(&mut self, key: Option<u32>) -> bool {
+        if let Some(k) = key {
+            if self.active_forms.contains(&k) {
+                self.warn("a form that draws itself is left out");
+                return false;
+            }
+            self.active_forms.push(k);
+        }
+        true
+    }
+
+    fn leave_form(&mut self, key: Option<u32>) {
+        if key.is_some() {
+            self.active_forms.pop();
+        }
+    }
+
+    fn xobject_stream(
+        &mut self,
+        frame: &Frame,
+        gs: &GState,
+        s: &Stream,
+        key: Option<u32>,
+        out: &mut String,
+    ) {
         match s.dict.get(b"Subtype") {
             // A page of an included PDF file is a marked sequence of its
             // own (tag `Included`), for hooks that keep it in one piece.
@@ -1475,15 +1542,15 @@ impl Writer<'_> {
                     self.regions.push((id, EMPTY));
                 }
                 self.marks.push((id, group));
-                self.form(frame, gs, &s, out, false);
+                self.form(frame, gs, s, out, false);
                 self.marks.pop();
                 if group {
                     out.push_str("</g>\n");
                 }
                 self.hooks.end(id, at);
             }
-            Some(Object::Name(t)) if t == b"Form" => self.form(frame, gs, &s, out, false),
-            Some(Object::Name(t)) if t == b"Image" => self.image(frame, gs, &s, key, out),
+            Some(Object::Name(t)) if t == b"Form" => self.form(frame, gs, s, out, false),
+            Some(Object::Name(t)) if t == b"Image" => self.image(frame, gs, s, key, out),
             _ => {}
         }
     }
@@ -2540,5 +2607,101 @@ mod tests {
         assert!(is_math_font("XYZ+CMMI10") && is_math_font("LatinModernMath-Regular"));
         assert!(!is_math_font("LMRoman10-Regular"));
         assert!(needs_shaping('ب') && needs_shaping('\u{301}') && !needs_shaping('é'));
+    }
+
+    /// A PDF file of one page with resources `res` and contents
+    /// `content`, and the objects `objs` (numbered from 4).
+    fn pdf_file(res: &str, content: &str, objs: &[&str]) -> PdfFile {
+        let mut bodies = vec![
+            "<</Type/Catalog/Pages 2 0 R>>".to_owned(),
+            "<</Type/Pages/Kids[3 0 R]/Count 1>>".to_owned(),
+            format!(
+                "<</Type/Page/Parent 2 0 R/MediaBox[0 0 100 100]/Resources{res}/Contents {} 0 R>>",
+                objs.len() + 4
+            ),
+        ];
+        bodies.extend(objs.iter().map(|o| (*o).to_owned()));
+        bodies.push(format!(
+            "<</Length {}>>stream\n{content}\nendstream",
+            content.len() + 1
+        ));
+        let mut out = b"%PDF-1.7\n".to_vec();
+        let mut offsets = Vec::new();
+        for (i, b) in bodies.iter().enumerate() {
+            offsets.push(out.len());
+            out.extend_from_slice(format!("{} 0 obj\n{b}\nendobj\n", i + 1).as_bytes());
+        }
+        let xref = out.len();
+        out.extend_from_slice(
+            format!("xref\n0 {}\n0000000000 65535 f \n", bodies.len() + 1).as_bytes(),
+        );
+        for o in offsets {
+            out.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
+        }
+        out.extend_from_slice(
+            format!(
+                "trailer\n<</Size {}/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF\n",
+                bodies.len() + 1
+            )
+            .as_bytes(),
+        );
+        PdfFile::parse(&out).unwrap()
+    }
+
+    /// Forms that draw themselves, directly or through a soft mask, are
+    /// left out (found by fuzzing: each drew itself twice, 2^24 times in
+    /// all).
+    #[test]
+    fn forms_that_draw_themselves() {
+        let form = "<</Type/XObject/Subtype/Form/BBox[0 0 10 10]/Resources<</XObject<</X 4 0 R>>>>/Length 28>>stream\n0 0 5 5 re f /X Do /X Do\nendstream";
+        let pdf = pdf_file("<</XObject<</X 4 0 R>>>>", "/X Do", &[form]);
+        let c = convert(&pdf);
+        assert!(
+            c.warnings.iter().any(|w| w.contains("draws itself")),
+            "{:?}",
+            c.warnings
+        );
+        assert!(c.svg.len() < 10_000);
+        let gs = "<</Type/ExtGState/SMask<</S/Luminosity/G 5 0 R>>>>";
+        let mask = "<</Type/XObject/Subtype/Form/BBox[0 0 10 10]/Group<</S/Transparency>>/Resources<</ExtGState<</G 4 0 R>>>>/Length 19>>stream\n/G gs 0 0 5 5 re f\nendstream";
+        let pdf = pdf_file(
+            "<</ExtGState<</G 4 0 R>>>>",
+            "/G gs 0 0 9 9 re f",
+            &[gs, mask],
+        );
+        let c = convert(&pdf);
+        assert!(
+            c.warnings.iter().any(|w| w.contains("draws itself")),
+            "{:?}",
+            c.warnings
+        );
+    }
+
+    /// Distinct forms that each draw the next one four times: the page's
+    /// operators are limited.
+    #[test]
+    fn exponential_forms_are_cut() {
+        let mut objs = Vec::new();
+        let levels = 14;
+        for i in 0..levels {
+            let next = if i + 1 < levels {
+                "/N Do /N Do /N Do /N Do"
+            } else {
+                "0 0 1 1 re f"
+            };
+            objs.push(format!(
+                "<</Type/XObject/Subtype/Form/BBox[0 0 10 10]/Resources<</XObject<</N {} 0 R>>>>/Length {}>>stream\n{next}\nendstream",
+                i + 5,
+                next.len() + 1
+            ));
+        }
+        let objs: Vec<&str> = objs.iter().map(String::as_str).collect();
+        let pdf = pdf_file("<</XObject<</N 4 0 R>>>>", "/N Do", &objs);
+        let c = convert(&pdf);
+        assert!(
+            c.warnings.iter().any(|w| w.contains("too much content")),
+            "{:?}",
+            c.warnings
+        );
     }
 }
