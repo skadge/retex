@@ -564,13 +564,21 @@ struct Writer<'a> {
     /// The current page's box in page space, for `sh`.
     page_box: [f64; 4],
     /// The operators interpreted on the current page, forms, patterns
-    /// and glyph procedures included, each stream counting as 64 more
-    /// (see [`MAX_OPS`]).
+    /// and glyph procedures included, each stream counting as 64 and a
+    /// quarter of its operators more, for its parsing, and each byte of
+    /// text shown as one (see [`MAX_OPS`]).
     ops: usize,
     /// The form XObjects being drawn (object numbers): one that draws
     /// itself is left out.
     active_forms: Vec<u32>,
+    /// Marked-content sequences open beyond [`MAX_MARKS`], ignored.
+    deep_marks: usize,
 }
+
+/// The most marked-content sequences open at once that are followed (a
+/// real document nests a few; each one open is updated for every glyph
+/// drawn).
+const MAX_MARKS: usize = 64;
 
 /// The most operators interpreted on one page: forms drawing other forms
 /// several times each grow exponentially with their nesting, and a page
@@ -785,6 +793,7 @@ impl<'a> Writer<'a> {
             page_box: [0.0; 4],
             ops: 0,
             active_forms: Vec::new(),
+            deep_marks: 0,
         }
     }
 }
@@ -806,6 +815,7 @@ impl Writer<'_> {
         let _ = writeln!(body, "<g{}>", matrix_attr(flip));
         self.page_box = b;
         self.ops = 0;
+        self.deep_marks = 0;
         let clip = self.id("c");
         let _ = writeln!(
             self.defs,
@@ -858,7 +868,9 @@ impl Writer<'_> {
             if !group {
                 continue;
             }
-            if let Some((_, b)) = self.regions.iter_mut().find(|(i, _)| *i == id) {
+            // The regions are in the order of their ids.
+            if let Ok(k) = self.regions.binary_search_by_key(&id, |r| r.0) {
+                let b = &mut self.regions[k].1;
                 for (x, y) in pts {
                     b[0] = b[0].min(x);
                     b[1] = b[1].min(y);
@@ -939,10 +951,13 @@ impl Writer<'_> {
             self.warn("forms or patterns nested too deeply are left out");
             return;
         }
+        if self.ops > MAX_OPS {
+            return;
+        }
         let ops = content::parse(data);
         // A stream costs as much as some operators (its resources, its
         // parsing).
-        self.ops += 64;
+        self.ops += 64 + ops.len() / 4;
         let mut stack: Vec<GState> = Vec::new();
         let mut gs = gs;
         let mut path = String::new();
@@ -1277,6 +1292,8 @@ impl Writer<'_> {
                     };
                     self.show(frame, &gs, &mut tm, &items, out);
                 }
+                b"BMC" | b"BDC" if self.marks.len() >= MAX_MARKS => self.deep_marks += 1,
+                b"EMC" if self.deep_marks > 0 => self.deep_marks -= 1,
                 b"BMC" | b"BDC" => {
                     let mark = self.mark(frame, a);
                     let id = self.next_mark;
@@ -2016,6 +2033,11 @@ impl Writer<'_> {
         let Some(font) = gs.font.clone() else {
             return;
         };
+        // Past the page's budget (Type 3 glyphs that show text in their
+        // own font), nothing more is drawn.
+        if self.ops > MAX_OPS {
+            return;
+        }
         let size = gs.size;
         let th = gs.hscale;
         let base = [size * th, 0.0, 0.0, size, 0.0, gs.rise];
@@ -2033,6 +2055,11 @@ impl Writer<'_> {
         for item in items {
             match item {
                 Object::String(raw) => {
+                    // Each glyph counts as an operator.
+                    self.ops += raw.len();
+                    if self.ops > MAX_OPS {
+                        break;
+                    }
                     let bytes = content::string_bytes(raw);
                     for (code, len) in font.codes(&bytes) {
                         let trm = mul(mul(base, *tm), gs.ctm);
@@ -2127,6 +2154,9 @@ impl Writer<'_> {
         if visible && !taken && !as_text {
             let fill = self.paint_value(frame, gs, &gs.fill.clone(), gs.fill_alpha);
             for (code, trm, w0) in glyphs {
+                if self.ops > MAX_OPS {
+                    break;
+                }
                 self.draw_glyph(frame, gs, &font, code, trm, &fill, out);
                 self.cover(gs, trm, [0.0, -0.25, w0.max(0.0), 0.85]);
             }
