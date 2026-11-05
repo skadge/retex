@@ -290,15 +290,34 @@ fn parse(data: &[u8], opt: &usvg::Options) -> Result<usvg::Tree, Error> {
             "SVG: elements are nested more than {MAX_NESTING} deep"
         )));
     }
-    let xml_opt = roxmltree::ParsingOptions {
+    let xml_opt = || roxmltree::ParsingOptions {
         allow_dtd: true,
         ..roxmltree::ParsingOptions::default()
     };
-    let doc = roxmltree::Document::parse_with_options(text, xml_opt)
+    let blanked: String;
+    let mut doc = roxmltree::Document::parse_with_options(text, xml_opt())
         .map_err(|e| svg_err(usvg::Error::ParsingFailed(e)))?;
+    // Filters are left out of the PDF; an feImage drawing an element of
+    // the file can make usvg recurse without end (the element uses the
+    // filter), so its reference is blanked.
+    let refs = fe_image_refs(&doc);
+    if !refs.is_empty() {
+        let mut t = text.as_bytes().to_vec();
+        for r in refs {
+            t[r].fill(b' ');
+        }
+        blanked = String::from_utf8(t).map_err(|_| svg_err(usvg::Error::NotAnUtf8Str))?;
+        doc = roxmltree::Document::parse_with_options(&blanked, xml_opt())
+            .map_err(|e| svg_err(usvg::Error::ParsingFailed(e)))?;
+    }
     if !geometry_in_range(&doc) {
         return Err(Error::Malformed(
             "SVG: the drawing has coordinates of 10^12 or more".to_owned(),
+        ));
+    }
+    if patterns_recurse(&doc) {
+        return Err(Error::Malformed(
+            "SVG: a pattern is painted with itself".to_owned(),
         ));
     }
     // usvg panics on some damaged files (sizes that overflow).
@@ -315,6 +334,118 @@ fn geometry_in_range(doc: &roxmltree::Document) -> bool {
             .filter(|a| GEOMETRY.contains(&a.name()))
             .all(|a| numbers(a.value()).all(|v| v.abs() < MAX_COORDINATE))
     })
+}
+
+/// Where the values of the references of `feImage` filter primitives to
+/// elements of `doc` (`href="#id"`) are in its text.
+fn fe_image_refs(doc: &roxmltree::Document) -> Vec<std::ops::Range<usize>> {
+    doc.descendants()
+        .filter(|n| n.tag_name().name() == "feImage")
+        .flat_map(|n| {
+            n.attributes()
+                .filter(|a| a.name() == "href" && a.value().trim_start().starts_with('#'))
+                .map(|a| a.range_value())
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// The ids that the paint property `prop` (`fill` or `stroke`) of
+/// element `n` refers to, as an attribute or in its `style`, if it sets
+/// the property.
+fn paint_ref<'a>(n: roxmltree::Node<'a, '_>, prop: &str) -> Option<Vec<&'a str>> {
+    let mut found: Option<Vec<&'a str>> = None;
+    if let Some(v) = n.attribute(prop) {
+        found = Some(url_ids(v).collect());
+    }
+    if let Some(style) = n.attribute("style") {
+        for decl in style.split(';') {
+            if let Some((k, v)) = decl.split_once(':')
+                && k.trim() == prop
+            {
+                found = Some(url_ids(v).collect());
+            }
+        }
+    }
+    found
+}
+
+/// The ids in the `url(#id)` references of `v`.
+fn url_ids(v: &str) -> impl Iterator<Item = &str> {
+    v.split("url(").skip(1).filter_map(|r| {
+        let r = r.trim_start().trim_start_matches(['"', '\'']);
+        let id = r.strip_prefix('#')?;
+        let end = id.find(|c: char| c == ')' || c == '"' || c == '\'' || c.is_whitespace())?;
+        Some(&id[..end])
+    })
+}
+
+/// Whether a pattern of `doc` is painted with itself: its content uses
+/// it, or a pattern that uses it, also through paint it inherits from
+/// the pattern's ancestors (usvg recurses without end on those inherited
+/// cycles and overflows the stack). Paint set by style sheets is not
+/// seen.
+fn patterns_recurse(doc: &roxmltree::Document) -> bool {
+    use std::collections::HashMap;
+    let mut edges: HashMap<&str, Vec<&str>> = HashMap::new();
+    for p in doc
+        .descendants()
+        .filter(|n| n.tag_name().name() == "pattern")
+    {
+        let Some(id) = p.attribute("id") else {
+            continue;
+        };
+        let mut to = Vec::new();
+        // Inherited by the content that does not set its own: the
+        // nearest fill and stroke.
+        for prop in ["fill", "stroke"] {
+            let inherits = p.descendants().skip(1).any(|d| {
+                d.is_element()
+                    && d.ancestors()
+                        .take_while(|a| *a != p)
+                        .all(|a| paint_ref(a, prop).is_none())
+            });
+            if inherits && let Some(ids) = p.ancestors().find_map(|a| paint_ref(a, prop)) {
+                to.extend(ids);
+            }
+        }
+        for d in p.descendants().skip(1) {
+            for prop in ["fill", "stroke"] {
+                to.extend(paint_ref(d, prop).unwrap_or_default());
+            }
+        }
+        // The template whose content it takes.
+        let href = p
+            .attribute("href")
+            .or_else(|| p.attribute(("http://www.w3.org/1999/xlink", "href")));
+        if let Some(h) = href.and_then(|h| h.strip_prefix('#')) {
+            to.push(h);
+        }
+        edges.entry(id).or_default().extend(to);
+    }
+    // A cycle, by depth-first search (0: not seen, 1: on the path, 2: done).
+    let mut state: HashMap<&str, u8> = HashMap::new();
+    fn visit<'a>(
+        id: &'a str,
+        edges: &HashMap<&'a str, Vec<&'a str>>,
+        state: &mut HashMap<&'a str, u8>,
+    ) -> bool {
+        match state.get(id) {
+            Some(1) => return true,
+            Some(2) => return false,
+            _ => {}
+        }
+        state.insert(id, 1);
+        for &next in edges.get(id).into_iter().flatten() {
+            if edges.contains_key(next) && visit(next, edges, state) {
+                return true;
+            }
+        }
+        state.insert(id, 2);
+        false
+    }
+    let ids: Vec<&str> = edges.keys().copied().collect();
+    ids.into_iter().any(|id| visit(id, &edges, &mut state))
 }
 
 /// The numbers in `s` (SVG's syntax: `1e5`, `-.5`, `1-2` is two numbers).
@@ -397,7 +528,9 @@ fn image_resolver() -> usvg::ImageHrefResolver<'static> {
             .ok()
             .filter(|t| nesting(t) <= MAX_NESTING)
             .and_then(|t| roxmltree::Document::parse_with_options(t, xml_opt).ok())
-            .is_some_and(|doc| geometry_in_range(&doc))
+            .is_some_and(|doc| {
+                geometry_in_range(&doc) && !patterns_recurse(&doc) && fe_image_refs(&doc).is_empty()
+            })
     };
     usvg::ImageHrefResolver {
         resolve_data: Box::new(move |mime, d, opt| {
@@ -1260,6 +1393,10 @@ impl Writer<'_> {
         // The stops over the whole domain.
         let mut all: Vec<(f32, String)> = Vec::new();
         let (k0, k1) = (t0.floor() as i32, t1.ceil() as i32);
+        // At most 2^16 stops in all: many stops repeated many times make
+        // a function of millions (the last period then covers the rest).
+        let periods = (65536 / stops.len().max(1)).max(1) as i32;
+        let k1 = k1.min(k0.saturating_add(periods));
         for k in k0..k1.max(k0 + 1) {
             let reflect = spread == SpreadMethod::Reflect && k.rem_euclid(2) == 1;
             let period: Vec<(f32, String)> = if reflect {
@@ -1868,6 +2005,72 @@ mod tests {
             panic!("converted");
         };
         assert!(e.to_string().contains("nested"), "{e}");
+    }
+
+    /// Patterns painted with themselves through inherited paint made usvg
+    /// overflow the stack (found by fuzzing).
+    #[test]
+    fn patterns_painted_with_themselves() {
+        let pat = |id: &str, content: &str| {
+            format!(
+                r#"<pattern id="{id}" width="10" height="10" patternUnits="userSpaceOnUse">{content}</pattern>"#
+            )
+        };
+        for (root, defs) in [
+            (
+                r#"fill="url(#a)""#,
+                pat("a", r#"<rect width="5" height="5"/>"#),
+            ),
+            (
+                r#"style="stroke: url('#a')""#,
+                pat("a", r#"<rect width="5" height="5"/>"#),
+            ),
+            (
+                r#"fill="url(#a)""#,
+                pat("a", r#"<rect width="5" height="5" fill="url(#b)"/>"#)
+                    + &pat(
+                        "b",
+                        r#"<rect width="5" height="5" fill="red"/><circle r="3"/>"#,
+                    ),
+            ),
+        ] {
+            let svg = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" {root}>{defs}<rect width="9" height="9"/></svg>"#
+            );
+            let Err(e) = to_pdf(svg.as_bytes(), None) else {
+                panic!("{svg} was converted");
+            };
+            assert!(e.to_string().contains("itself"), "{e}");
+        }
+        // Content with its own paint does not inherit.
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" fill="url(#a)" stroke="url(#a)">{}<rect width="9" height="9"/></svg>"#,
+            pat(
+                "a",
+                r#"<g fill="red" stroke="none"><rect width="5" height="5"/></g>"#
+            )
+        );
+        assert!(to_pdf(svg.as_bytes(), None).is_ok());
+        // A pattern used by another, without a cycle.
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">{}{}<rect width="9" height="9" fill="url(#a)"/></svg>"#,
+            pat("a", r#"<rect width="5" height="5" fill="url(#b)"/>"#),
+            pat("b", r#"<rect width="5" height="5" fill="red"/>"#)
+        );
+        assert!(to_pdf(svg.as_bytes(), None).is_ok());
+    }
+
+    /// An feImage drawing the element that uses its filter made usvg
+    /// overflow the stack (found by fuzzing).
+    #[test]
+    fn fe_image_cycles() {
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="10" height="10"><filter id="f"><feImage xlink:href="#u"/></filter><g id="g" filter="url(#f)"><rect width="5" height="5"/></g><use id="u" href="#g"/></svg>"##;
+        let c = to_pdf(svg, None).unwrap();
+        assert!(
+            c.warnings.iter().any(|w| w.contains("filters")),
+            "{:?}",
+            c.warnings
+        );
     }
 
     #[test]
