@@ -12,7 +12,7 @@
 //! year = "2026"        # as --tl=2026
 //!
 //! [packages]
-//! download = "never"   # or "auto"
+//! download = "never"   # or "ask" (the default), "always"
 //! repository = "https://mirror.example.org/texlive/tlnet"
 //! ```
 
@@ -24,8 +24,9 @@ use std::process::ExitCode;
 pub const SETTINGS: &[(&str, &[&str], &str)] = &[
     (
         "packages.download",
-        &["auto", "never"],
-        "download missing TeX Live packages (auto, the default) or not (never)",
+        &["ask", "always", "never"],
+        "on a missing TeX Live package, ask whether to download it (ask, the default), \
+         download it (always) or not (never)",
     ),
     (
         "texlive.year",
@@ -176,6 +177,19 @@ pub fn edit(text: &str, key: &str, value: Option<&str>) -> String {
     out
 }
 
+/// Sets `key` to `value` (or removes it, for `None`) in the file `file`,
+/// which is made if need be, keeping the rest of its text.
+pub fn write(file: &std::path::Path, key: &str, value: Option<&str>) -> std::io::Result<()> {
+    let text = match std::fs::read_to_string(file) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e),
+    };
+    file.parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(file, edit(&text, key, value)))
+}
+
 /// `retex config`: `--list`; `KEY` (prints its value); `KEY VALUE`
 /// (sets it); `--unset KEY`. `--global` is accepted (there is only the
 /// user's file).
@@ -240,7 +254,10 @@ pub fn run(args: &[String]) -> ExitCode {
     {
         eprintln!(
             "retex config: {key} takes {}, not {v:?}",
-            values.join(" or ")
+            match values.split_last() {
+                Some((last, init)) if !init.is_empty() => format!("{} or {last}", init.join(", ")),
+                _ => values.join(""),
+            }
         );
         return ExitCode::from(2);
     }
@@ -251,12 +268,7 @@ pub fn run(args: &[String]) -> ExitCode {
         eprintln!("retex config: texlive.year takes a TeX Live year such as 2026, not {v:?}");
         return ExitCode::from(2);
     }
-    let new = edit(&text, key, value);
-    let written = file
-        .parent()
-        .map_or(Ok(()), std::fs::create_dir_all)
-        .and_then(|()| std::fs::write(&file, new));
-    match written {
+    match write(&file, key, value) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("retex config: {}: {e}", file.display());
@@ -320,5 +332,23 @@ mod tests {
             "# mine\n[other]\nx = 1\n\n[packages]\ndownload = \"never\"\n"
         );
         assert_eq!(parse(&t)[1], ("packages.download".into(), "never".into()));
+    }
+
+    #[test]
+    fn writing() {
+        let dir = std::env::temp_dir().join(format!("retex-config-{}", std::process::id()));
+        let file = dir.join("sub").join("retex.toml");
+        write(&file, "packages.download", Some("always")).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "[packages]\ndownload = \"always\"\n"
+        );
+        std::fs::write(&file, "# mine\n[packages]\ndownload = \"ask\" # x\n").unwrap();
+        write(&file, "packages.download", Some("never")).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "# mine\n[packages]\ndownload = \"never\"\n"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

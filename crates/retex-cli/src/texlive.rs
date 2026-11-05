@@ -7,6 +7,7 @@
 //! retex's tree of the year ([`install_hook`]).
 
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use retex_texlive::year::{self, Request, Selection};
 
@@ -113,6 +114,16 @@ fn make_own_tree(tree: &Tree) -> Result<(), Box<retex_engine::diag::Diagnostic>>
             Some(year::Reason::Default) | None => "no TeX Live installed".to_owned(),
             Some(r) => format!("TeX Live {} {r}", tree.year()),
         };
+        if !confirm(|| {
+            format!(
+                "{why}: retex can make its own TeX Live {} in {}, downloading packages \
+                 as documents need them",
+                tree.year(),
+                shown_path(tree.root())
+            )
+        }) {
+            return Err(no_own_tree(&not_downloaded("").unwrap_or_default()));
+        }
         if crate::report::config().format != crate::report::Format::Json {
             let _hold = crate::progress::hold(false);
             eprintln!(
@@ -173,17 +184,22 @@ fn no_own_tree(why: &str) -> Box<retex_engine::diag::Diagnostic> {
     Box::new(d)
 }
 
-/// How to turn on downloads that `p` turns off, if it does.
+/// How to turn on downloads that `p` turns off, or that the user
+/// declined at the question, if either.
 fn enable_downloads(p: &Policy) -> Option<String> {
     if p.enabled {
-        return None;
+        return declined().then(|| {
+            "run again and answer yes, or allow downloads for good: \
+             `retex config packages.download always`"
+                .to_owned()
+        });
     }
     match p.source.as_str() {
         "not compiled in" => None,
         "--offline" => Some("run again without --offline".to_owned()),
         "RETEX_OFFLINE" => Some("run again without RETEX_OFFLINE".to_owned()),
         file => Some(format!(
-            "allow downloads: `retex config packages.download auto` (in {file})"
+            "allow downloads: `retex config packages.download ask` (or `always`; in {file})"
         )),
     }
 }
@@ -420,6 +436,9 @@ fn not_downloaded(package: &str) -> Option<String> {
     if !p.enabled {
         return Some(format!("package downloads are {}", p.describe()));
     }
+    if declined() {
+        return Some("package downloads were declined for this run".to_owned());
+    }
     let failures = FAILURES.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((_, why)) = failures.iter().find(|(p, _)| p == package) {
         return Some(why.clone());
@@ -582,6 +601,9 @@ fn join_and(items: &[String]) -> String {
 pub struct Policy {
     /// Downloads are on.
     pub enabled: bool,
+    /// With downloads on: the user is asked first, on a terminal
+    /// (`packages.download = "ask"`, the default; see [`confirm`]).
+    pub ask: bool,
     /// Where the choice comes from: `default`, `--offline`,
     /// `RETEX_OFFLINE`, the configuration file, `not
     /// compiled in`.
@@ -589,12 +611,17 @@ pub struct Policy {
 }
 
 impl Policy {
-    /// `on (default)`, `off (from --offline)`, `not compiled in`.
+    /// `ask (default)`, `on (from FILE)`, `off (from --offline)`, `not
+    /// compiled in`.
     pub fn describe(&self) -> String {
         if self.source == "not compiled in" {
             return self.source.clone();
         }
-        let state = if self.enabled { "on" } else { "off" };
+        let state = match (self.enabled, self.ask) {
+            (false, _) => "off",
+            (true, true) => "ask",
+            (true, false) => "on",
+        };
         if self.source == "default" {
             format!("{state} (default)")
         } else {
@@ -614,38 +641,269 @@ pub fn offline_value(v: &str) -> bool {
 
 /// Decides whether this run downloads packages: `--offline` and
 /// `RETEX_OFFLINE` turn it off, then the configuration file
-/// (`packages.download`) decides, else it is on. The compatibility mode
-/// downloads as the default mode does.
+/// (`packages.download`) decides, else retex asks ([`confirm`]). The
+/// compatibility mode downloads as the default mode does.
 pub fn decide_policy(offline: bool) -> Policy {
-    let p = if !cfg!(feature = "download") {
-        Policy {
-            enabled: false,
-            source: "not compiled in".to_owned(),
-        }
-    } else if offline {
-        Policy {
-            enabled: false,
-            source: "--offline".to_owned(),
-        }
-    } else if std::env::var("RETEX_OFFLINE").is_ok_and(|v| offline_value(&v)) {
-        Policy {
-            enabled: false,
-            source: "RETEX_OFFLINE".to_owned(),
-        }
-    } else if let Some(v) = crate::config::get("packages.download") {
+    let setting = crate::config::get("packages.download").map(|v| {
         let file = crate::config::path().map_or_else(String::new, |p| p.display().to_string());
-        Policy {
-            enabled: v != "never",
-            source: file,
+        (v, file)
+    });
+    let p = policy_of(
+        cfg!(feature = "download"),
+        offline,
+        std::env::var("RETEX_OFFLINE").is_ok_and(|v| offline_value(&v)),
+        setting,
+    );
+    if p.ask {
+        // Before any pass forks: the answer is shared with them.
+        match std::env::var(ANSWER_VAR)
+            .ok()
+            .filter(|v| !v.is_empty())
+            .and_then(|v| Answer::parse(&v))
+        {
+            Some(a) => remember(matches!(a, Answer::Yes | Answer::Always)),
+            None => {
+                let _ = answer_cell();
+            }
         }
-    } else {
-        Policy {
-            enabled: true,
-            source: "default".to_owned(),
-        }
-    };
+    }
     let _ = POLICY.set(p.clone());
     p
+}
+
+/// The policy of a run, from whether retex is built with downloads,
+/// `--offline`, `RETEX_OFFLINE`, and `packages.download` with the file
+/// that sets it. `auto`, the value that turned downloads on before
+/// `ask` existed, is `always`; a value retex does not know is the
+/// default, `ask`.
+fn policy_of(
+    compiled: bool,
+    offline: bool,
+    env_offline: bool,
+    setting: Option<(String, String)>,
+) -> Policy {
+    let off = |source: &str| Policy {
+        enabled: false,
+        ask: false,
+        source: source.to_owned(),
+    };
+    if !compiled {
+        return off("not compiled in");
+    }
+    if offline {
+        return off("--offline");
+    }
+    if env_offline {
+        return off("RETEX_OFFLINE");
+    }
+    match setting {
+        Some((v, file)) => Policy {
+            enabled: v != "never",
+            ask: !matches!(v.as_str(), "always" | "auto" | "never"),
+            source: file,
+        },
+        None => Policy {
+            enabled: true,
+            ask: true,
+            source: "default".to_owned(),
+        },
+    }
+}
+
+/// An answer to the download question.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+    /// Download, in this run.
+    Yes,
+    /// Do not download, in this run.
+    No,
+    /// Download, and set `packages.download` to `always`.
+    Always,
+    /// Do not download, and set `packages.download` to `never`.
+    Never,
+}
+
+impl Answer {
+    /// `yes`, `y` or an empty line; `no`, `n`; `always`, `a`; `never`
+    /// (in any case).
+    pub fn parse(s: &str) -> Option<Answer> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "" | "y" | "yes" => Some(Answer::Yes),
+            "n" | "no" => Some(Answer::No),
+            "a" | "always" => Some(Answer::Always),
+            "never" => Some(Answer::Never),
+            _ => None,
+        }
+    }
+}
+
+/// The variable that gives a restarted `--watch` the answer of the
+/// build before (`yes` or `no`).
+const ANSWER_VAR: &str = "RETEX_DOWNLOAD_ANSWER";
+
+/// The run's answer: 0 not asked, 1 yes, 2 no. On Unix it is shared with
+/// the processes the run forks for its passes (see
+/// [`crate::snapshot::shared_byte`]), so that a run asks once.
+fn answer_cell() -> &'static AtomicU8 {
+    #[cfg(unix)]
+    if let Some(c) = crate::snapshot::shared_byte() {
+        return c;
+    }
+    static LOCAL: AtomicU8 = AtomicU8::new(0);
+    &LOCAL
+}
+
+fn remember(yes: bool) {
+    answer_cell().store(if yes { 1 } else { 2 }, Ordering::Relaxed);
+}
+
+/// The answer given in this run: `Some(true)` for yes.
+fn answered() -> Option<bool> {
+    match answer_cell().load(Ordering::Relaxed) {
+        1 => Some(true),
+        2 => Some(false),
+        _ => None,
+    }
+}
+
+/// Whether the user said no to downloads in this run.
+fn declined() -> bool {
+    answered() == Some(false)
+}
+
+/// The variable and value that give a restarted `--watch` the answer
+/// of this run, once there is one.
+#[cfg_attr(not(unix), allow(dead_code))]
+pub fn answer_env() -> Option<(&'static str, &'static str)> {
+    answered().map(|yes| (ANSWER_VAR, if yes { "yes" } else { "no" }))
+}
+
+static PROMPT: AtomicBool = AtomicBool::new(false);
+
+/// Lets this run ask on the terminal (see [`may_prompt`]). It is off
+/// unless the build turns it on, so that `retex packages`, the language
+/// server's builds and the browser never wait for an answer.
+pub fn allow_prompt(on: bool) {
+    PROMPT.store(on, Ordering::Relaxed);
+}
+
+/// Whether a build may ask on the terminal: in the default output mode,
+/// with messages for a person (not `--message-format=json`), without an
+/// `-interaction` mode that never waits for the terminal (`batchmode`,
+/// `nonstopmode`, `scrollmode`), and with stdin and stderr terminals.
+pub fn may_prompt(
+    friendly: bool,
+    json: bool,
+    interaction: Option<retex_engine::error::Interaction>,
+    terminals: bool,
+) -> bool {
+    friendly
+        && !json
+        && matches!(
+            interaction,
+            None | Some(retex_engine::error::Interaction::ErrorStop)
+        )
+        && terminals
+}
+
+/// What to do about a download.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Decision {
+    Download,
+    Skip,
+    Ask,
+}
+
+/// The decision about a download under `p`, given the run's answer so
+/// far and whether the run may ask. With `ask` and no terminal to ask
+/// on, retex downloads, as its default did before `ask` existed: scripts,
+/// CI and editors that build without a terminal work as before.
+fn decide(p: &Policy, answered: Option<bool>, prompt: bool) -> Decision {
+    if !p.enabled {
+        return Decision::Skip;
+    }
+    if !p.ask {
+        return Decision::Download;
+    }
+    match answered {
+        Some(true) => Decision::Download,
+        Some(false) => Decision::Skip,
+        None if prompt => Decision::Ask,
+        None => Decision::Download,
+    }
+}
+
+/// Whether to download now, asking once in the run when the policy says
+/// so. `context` says what is missing (a line, without `retex: `).
+/// `always` and `never` are written to the configuration file.
+#[cfg_attr(not(feature = "download"), allow(dead_code))]
+fn confirm(context: impl FnOnce() -> String) -> bool {
+    match decide(&policy(), answered(), PROMPT.load(Ordering::Relaxed)) {
+        Decision::Download => return true,
+        Decision::Skip => return false,
+        Decision::Ask => {}
+    }
+    // The progress line is cleared and stays so while the question waits.
+    let _hold = crate::progress::hold(false);
+    let answer = ask(
+        &mut std::io::stdin().lock(),
+        &mut std::io::stderr().lock(),
+        &context(),
+    );
+    let yes = matches!(answer, Some(Answer::Yes | Answer::Always));
+    remember(yes);
+    let value = match answer {
+        Some(Answer::Always) => "always",
+        Some(Answer::Never) => "never",
+        _ => return yes,
+    };
+    match crate::config::path() {
+        Some(file) => match crate::config::write(&file, "packages.download", Some(value)) {
+            Ok(()) => eprintln!(
+                "retex: packages.download = \"{value}\" written to {}",
+                shown_path(&file)
+            ),
+            Err(e) => eprintln!(
+                "retex: cannot write packages.download to {}: {e}",
+                file.display()
+            ),
+        },
+        None => eprintln!(
+            "retex: packages.download is not written: no configuration directory (HOME is not set)"
+        ),
+    }
+    yes
+}
+
+/// Asks whether to download, after the line `context`: the answer read
+/// from `input`, asked for again (three times in all) after a line that
+/// is no answer. `None` at the end of the input, which counts as no.
+fn ask(
+    input: &mut impl std::io::BufRead,
+    out: &mut impl std::io::Write,
+    context: &str,
+) -> Option<Answer> {
+    let _ = writeln!(out, "retex: {context}");
+    for _ in 0..3 {
+        let _ = write!(
+            out,
+            "retex: download missing TeX Live packages? [yes/no/always/never] (Enter: yes) "
+        );
+        let _ = out.flush();
+        let mut line = String::new();
+        if matches!(input.read_line(&mut line), Ok(0) | Err(_)) {
+            let _ = writeln!(out);
+            return None;
+        }
+        if let Some(a) = Answer::parse(&line) {
+            return Some(a);
+        }
+        let _ = writeln!(
+            out,
+            "retex: yes and no answer for this run, always and never for later runs too"
+        );
+    }
+    None
 }
 
 /// The run's policy (decided with the defaults if not yet).
@@ -786,10 +1044,14 @@ fn paused_warning(left: std::time::Duration, what: &str) -> String {
     )
 }
 
-/// A note for a file that is not found while downloads are paused.
+/// A note for a file that is not found while downloads are paused, or
+/// after the user declined them.
 pub fn pause_note() -> Option<String> {
     #[cfg(feature = "download")]
     if policy().enabled {
+        if declined() {
+            return Some("package downloads were declined for this run".to_owned());
+        }
         return paused()
             .map(|left| format!("package downloads are paused: {}", pause_reason(left)));
     }
@@ -962,6 +1224,16 @@ pub fn install_hook(kpse: &mut retex_kpath::Kpathsea) {
                 if paused().is_some() {
                     return None;
                 }
+                let year = st.tree.year();
+                if !confirm(|| {
+                    format!(
+                        "{} is not installed; the package database of TeX Live {year} \
+                         (a download of about 3 MB) names the package that has it",
+                        miss.name
+                    )
+                }) {
+                    return None;
+                }
                 match fetch_tlpdb(&st.tree) {
                     Ok(i) => st.index = Some(Some(i)),
                     Err(e) => {
@@ -1014,6 +1286,16 @@ pub fn install_hook(kpse: &mut retex_kpath::Kpathsea) {
                 }
                 return None;
             }
+            if !confirm(|| {
+                let size = index
+                    .package(&package)
+                    .map_or(String::new(), |p| format!(" ({})", human_size(p.size)));
+                format!(
+                    "{name} is in the TeX Live package `{package}`{size}, which is not installed"
+                )
+            }) {
+                return None;
+            }
             match install(&st.tree, index, &package, &name) {
                 Ok(n) => {
                     st.downloaded += n;
@@ -1062,5 +1344,123 @@ mod tests {
         for v in ["", "0", "false", "No", "off"] {
             assert!(!super::offline_value(v), "{v}");
         }
+    }
+
+    use super::{Answer, Decision, Policy, ask, decide, may_prompt, policy_of};
+    use retex_engine::error::Interaction;
+
+    fn setting(v: &str) -> Option<(String, String)> {
+        Some((v.to_owned(), "/home/u/.config/retex/retex.toml".to_owned()))
+    }
+
+    #[test]
+    fn policies() {
+        let p = policy_of(true, false, false, None);
+        assert!(p.enabled && p.ask);
+        assert_eq!(p.describe(), "ask (default)");
+        for (v, enabled, asks, shown) in [
+            ("ask", true, true, "ask"),
+            ("always", true, false, "on"),
+            // retex before `ask`.
+            ("auto", true, false, "on"),
+            ("never", false, false, "off"),
+            // Unknown: the default.
+            ("sometimes", true, true, "ask"),
+        ] {
+            let p = policy_of(true, false, false, setting(v));
+            assert_eq!((p.enabled, p.ask), (enabled, asks), "{v}");
+            assert_eq!(
+                p.describe(),
+                format!("{shown} (from /home/u/.config/retex/retex.toml)")
+            );
+        }
+        // The option and the variable win over the setting.
+        let p = policy_of(true, true, true, setting("always"));
+        assert!(!p.enabled);
+        assert_eq!(p.describe(), "off (from --offline)");
+        let p = policy_of(true, false, true, setting("always"));
+        assert_eq!(p.describe(), "off (from RETEX_OFFLINE)");
+        assert_eq!(
+            policy_of(false, false, false, setting("always")).describe(),
+            "not compiled in"
+        );
+    }
+
+    #[test]
+    fn decisions() {
+        let asks = policy_of(true, false, false, None);
+        // Not asked yet: asks on a terminal, downloads without one.
+        assert_eq!(decide(&asks, None, true), Decision::Ask);
+        assert_eq!(decide(&asks, None, false), Decision::Download);
+        // Asked: the answer holds for the rest of the run.
+        for prompt in [true, false] {
+            assert_eq!(decide(&asks, Some(true), prompt), Decision::Download);
+            assert_eq!(decide(&asks, Some(false), prompt), Decision::Skip);
+        }
+        let always = policy_of(true, false, false, setting("always"));
+        assert_eq!(decide(&always, None, true), Decision::Download);
+        let never = policy_of(true, false, false, setting("never"));
+        assert_eq!(decide(&never, None, true), Decision::Skip);
+        let off = Policy {
+            enabled: false,
+            ask: false,
+            source: "--offline".to_owned(),
+        };
+        assert_eq!(decide(&off, Some(true), true), Decision::Skip);
+    }
+
+    #[test]
+    fn prompting() {
+        assert!(may_prompt(true, false, None, true));
+        assert!(may_prompt(true, false, Some(Interaction::ErrorStop), true));
+        assert!(!may_prompt(true, false, None, false));
+        assert!(!may_prompt(false, false, None, true));
+        assert!(!may_prompt(true, true, None, true));
+        for i in [
+            Interaction::Batch,
+            Interaction::NonStop,
+            Interaction::Scroll,
+        ] {
+            assert!(!may_prompt(true, false, Some(i), true), "{i:?}");
+        }
+    }
+
+    #[test]
+    fn answers() {
+        for (s, a) in [
+            ("\n", Answer::Yes),
+            ("y\n", Answer::Yes),
+            (" YES \n", Answer::Yes),
+            ("n\n", Answer::No),
+            ("no", Answer::No),
+            ("a\n", Answer::Always),
+            ("Always\n", Answer::Always),
+            ("never\n", Answer::Never),
+        ] {
+            assert_eq!(Answer::parse(s), Some(a), "{s:?}");
+        }
+        assert_eq!(Answer::parse("v"), None);
+        assert_eq!(Answer::parse("maybe"), None);
+    }
+
+    #[test]
+    fn asking() {
+        let run = |input: &str| {
+            let mut out = Vec::new();
+            let a = ask(&mut input.as_bytes(), &mut out, "x.sty is missing");
+            (a, String::from_utf8(out).unwrap())
+        };
+        let q = "retex: download missing TeX Live packages? [yes/no/always/never] (Enter: yes) ";
+        let (a, out) = run("never\n");
+        assert_eq!(a, Some(Answer::Never));
+        assert_eq!(out, format!("retex: x.sty is missing\n{q}"));
+        // Asked again after a line that is no answer.
+        let (a, out) = run("maybe\nalways\n");
+        assert_eq!(a, Some(Answer::Always));
+        assert_eq!(out.matches(q).count(), 2, "{out}");
+        // Three times at most; the end of the input is no answer.
+        assert_eq!(run("1\n2\n3\nyes\n").0, None);
+        assert_eq!(run("").0, None);
+        assert_eq!(run("\n").0, Some(Answer::Yes));
     }
 }
