@@ -1916,6 +1916,10 @@ pub(crate) const ISSUES: &str = "https://gitlab.com/severin-lemaignan/retex/-/is
 /// Reports a panic as what it is, a bug in retex, and how to report it;
 /// the program then ends with status 101.
 fn panic_hook(info: &std::panic::PanicHookInfo) {
+    // A panic in a library on a damaged file, reported as an error in it.
+    if retex_image::panic_is_contained() {
+        return;
+    }
     if console::interactive() {
         eprint!("\r\x1b[2K");
     }

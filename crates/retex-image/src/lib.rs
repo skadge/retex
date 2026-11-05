@@ -25,6 +25,26 @@ pub mod svg;
 /// image up front.
 pub const MAX_PIXELS: u64 = 1 << 27;
 
+thread_local! {
+    static CONTAINED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f`, a call into a library that may panic on a damaged or hostile
+/// file (SVG parsing, through `usvg`): `None` if it panicked. A panic hook
+/// asks [`panic_is_contained`] whether to stay quiet.
+pub fn contained<T>(f: impl FnOnce() -> T) -> Option<T> {
+    let before = CONTAINED.replace(true);
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
+    CONTAINED.set(before);
+    r.ok()
+}
+
+/// Whether this thread is inside [`contained`], whose panics are caught
+/// and reported as errors in the file.
+pub fn panic_is_contained() -> bool {
+    CONTAINED.get()
+}
+
 /// Errors while reading an image.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

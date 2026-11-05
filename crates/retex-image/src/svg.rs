@@ -127,8 +127,10 @@ pub fn to_pdf(data: &[u8], dir: Option<&Path>) -> Result<Converted, Error> {
         font_resolver: font_resolver(),
         ..usvg::Options::default()
     };
-    let tree =
-        usvg::Tree::from_data(data, &opt).map_err(|e| Error::Malformed(format!("SVG: {e}")))?;
+    // usvg panics on some damaged files (sizes that overflow).
+    let tree = crate::contained(|| usvg::Tree::from_data(data, &opt))
+        .ok_or_else(|| Error::Malformed("SVG: the file cannot be read (damaged)".to_owned()))?
+        .map_err(|e| Error::Malformed(format!("SVG: {e}")))?;
     let mut w = Writer {
         pdf: Pdf::default(),
         warnings: Vec::new(),
@@ -1596,6 +1598,17 @@ mod tests {
         assert_eq!(f.page_count(), 1);
         let b = f.page(1).unwrap().bbox(crate::PageBox::Media);
         assert_eq!(b, [0.0, 0.0, 150.0, 75.0]);
+    }
+
+    /// A nested SVG image whose size overflows makes usvg panic: an error
+    /// in the file (found by fuzzing).
+    #[test]
+    fn nested_image_of_overflowing_size() {
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><image width="10" height="10" href="data:image/svg+xml;utf8,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%273e38%27 height=%2710%27/%3E"/></svg>"##;
+        let Err(e) = to_pdf(svg, None) else {
+            panic!("the file was converted");
+        };
+        assert!(e.to_string().starts_with("SVG: "), "{e}");
     }
 
     #[test]
