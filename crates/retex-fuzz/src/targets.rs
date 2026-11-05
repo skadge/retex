@@ -333,20 +333,26 @@ fn pdf_out(data: &[u8]) {
     let _ = retex_svg::convert(&file);
     struct Hooks;
     impl retex_svg::Hooks for Hooks {}
-    let _ = retex_svg::convert_pages(&file, &mut Hooks);
     let none = |_: &str| None;
     let opts = retex_odf::Options {
         find_font: &none,
         read_file: &none,
     };
-    let _ = retex_odf::html(&file, &opts);
-    let _ = retex_odf::markdown(&file, &opts, "media");
-    let _ = retex_odf::odt(&file, &opts);
-    let _ = retex_odf::odp(&file, &opts);
-    if let Some((cmyk, rgb)) = profiles() {
+    // One more converter per input (each one interprets every page).
+    match data.len() % 6 {
+        0 => drop(retex_svg::convert_pages(&file, &mut Hooks)),
+        1 => drop(retex_odf::html(&file, &opts)),
+        2 => drop(retex_odf::markdown(&file, &opts, "media")),
+        3 => drop(retex_odf::odt(&file, &opts)),
+        4 => drop(retex_odf::odp(&file, &opts)),
+        _ => {}
+    }
+    if data.len() % 6 == 5
+        && let Some((cmyk, rgb)) = profiles()
+    {
         // X-1a flattens transparency at a low resolution (the default
         // 400 dpi takes too long and too much memory for fuzzing).
-        let variant = if data.len().is_multiple_of(2) {
+        let variant = if (data.len() / 6).is_multiple_of(2) {
             retex_pdfx::Variant::X4
         } else {
             retex_pdfx::Variant::X1a
