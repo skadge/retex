@@ -637,7 +637,7 @@ impl Engine {
             let q = br.alloc(
                 Entry::Active {
                     passive: None,
-                    line_number: prev_graf + 1,
+                    line_number: prev_graf.wrapping_add(1),
                     fitness: DECENT_FIT,
                     hyphenated: false,
                     total_demerits: 0,
@@ -977,7 +977,7 @@ impl Engine {
                             let q = br.alloc(
                                 Entry::Active {
                                     passive: Some(pidx),
-                                    line_number: br.best_pl_line[fit_class] + 1,
+                                    line_number: br.best_pl_line[fit_class].wrapping_add(1),
                                     fitness: fit_class,
                                     hyphenated,
                                     total_demerits: br.minimal_demerits[fit_class],
@@ -1050,7 +1050,7 @@ impl Engine {
                     } else {
                         match &br.par_shape {
                             None => br.first_width,
-                            Some(s) => s[2 * (l as usize - 1) + 1],
+                            Some(s) => shape_line(s, l).1,
                         }
                     };
                 }
@@ -1423,7 +1423,8 @@ impl Engine {
         }
         breaks.reverse();
         let prev_graf = self.cur_list().prev_graf;
-        let mut cur_line = prev_graf + 1;
+        // `\prevgraf` near 2^31 wraps the count, as in LuaTeX.
+        let mut cur_line = prev_graf.wrapping_add(1);
         let ls = p.left_skip;
         let ls_nonzero = ls.width != 0 || ls.stretch != 0 || ls.shrink != 0;
         // Observed: the lines get the direction of the paragraph's local
@@ -1621,10 +1622,10 @@ impl Engine {
             } else {
                 match &br.par_shape {
                     None => (br.first_width, br.first_indent),
-                    Some(s) => (
-                        s[2 * (cur_line as usize - 1) + 1],
-                        s[2 * (cur_line as usize - 1)],
-                    ),
+                    Some(s) => {
+                        let (indent, width) = shape_line(s, cur_line);
+                        (width, indent)
+                    }
                 }
             };
             self.start_adjust_lists();
@@ -1667,7 +1668,7 @@ impl Engine {
             self.ts.adjust_tail = None;
             self.ts.pre_adjust_tail = None;
             // Append a penalty node, if a nonzero penalty is appropriate.
-            if cur_line + 1 != best_line {
+            if cur_line.wrapping_add(1) != best_line {
                 let mut pen = match &p.interline_penalties {
                     Some(a) if !a.is_empty() => {
                         let n = a.len() as i32;
@@ -1682,7 +1683,7 @@ impl Engine {
                         pen += a[(r - 1).max(0) as usize];
                     }
                     _ => {
-                        if cur_line == prev_graf + 1 {
+                        if cur_line == prev_graf.wrapping_add(1) {
                             pen += p.club_penalty;
                         }
                     }
@@ -1690,7 +1691,7 @@ impl Engine {
                 match &p.widow_penalties {
                     Some(a) if !a.is_empty() => {
                         let n = a.len() as i32;
-                        let r = (best_line - cur_line - 1).min(n);
+                        let r = best_line.wrapping_sub(cur_line).wrapping_sub(1).min(n);
                         pen += a[(r - 1).max(0) as usize];
                     }
                     _ => {
@@ -1709,7 +1710,7 @@ impl Engine {
                     self.tail_append(r);
                 }
             }
-            cur_line += 1;
+            cur_line = cur_line.wrapping_add(1);
             // Prune unwanted nodes at the beginning of the next line.
             if bi + 1 < breaks.len() && !post_disc_break {
                 let next_break = breaks[bi + 1];
@@ -1752,7 +1753,7 @@ impl Engine {
             self.nodes.set_next(temp_head, NodeRef::NULL);
             self.nodes.flush_list(rest);
         }
-        self.cur_list_mut().prev_graf = best_line - 1;
+        self.cur_list_mut().prev_graf = best_line.wrapping_sub(1);
     }
 
     /// Appends the material collected in an adjustment list.
@@ -1769,5 +1770,19 @@ impl Engine {
         let t = self.nodes.tail_of(first);
         self.cur_list_mut().tail = t;
         self.nodes.set_next(head, NodeRef::NULL);
+    }
+}
+
+/// The indent and width of line `line` (from 1) of the `\parshape`
+/// `s`. A line number below 1 (`\prevgraf` set near 2^31 in the
+/// paragraph wraps the count) has indent and width 0, as in LuaTeX.
+fn shape_line(s: &[i32], line: i32) -> (i32, i32) {
+    let i = (i64::from(line) - 1) * 2;
+    match (usize::try_from(i).ok(), usize::try_from(i + 1).ok()) {
+        (Some(a), Some(b)) => (
+            s.get(a).copied().unwrap_or(0),
+            s.get(b).copied().unwrap_or(0),
+        ),
+        _ => (0, 0),
     }
 }

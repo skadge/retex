@@ -1,0 +1,3 @@
+% \prevgraf set near 2^31 in a paragraph: the line count wraps, and a
+% \parshape line below 1 has indent and width 0 (it indexed the shape).
+\catcode`\{=1 \catcode`\}=2 \showboxdepth=5 \showboxbreadth=100 \font\f=cmr10 \f \hsize=100pt \setbox0\vbox{\parshape 2 1pt 50pt 2pt 70pt AAA\prevgraf=2147483647 BBB\par} \showbox0 \setbox0\vbox{\parshape 3 1pt 50pt 2pt 70pt 3pt 80pt AAA\prevgraf=2147483646 BBB\par} \showbox0 \setbox0\vbox{\hangindent 5pt \hangafter 3 AAA\prevgraf=2147483647 BBB\par} \showbox0 \end
