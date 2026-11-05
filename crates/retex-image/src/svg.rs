@@ -312,7 +312,7 @@ fn parse(data: &[u8], opt: &usvg::Options) -> Result<usvg::Tree, Error> {
     }
     if !geometry_in_range(&doc) {
         return Err(Error::Malformed(
-            "SVG: the drawing has coordinates of 10^12 or more".to_owned(),
+            "SVG: the drawing has coordinates of 10^12 or more, or strokes 10^6 wide".to_owned(),
         ));
     }
     if patterns_recurse(&doc) {
@@ -326,13 +326,43 @@ fn parse(data: &[u8], opt: &usvg::Options) -> Result<usvg::Tree, Error> {
         .map_err(svg_err)
 }
 
+/// The widest stroke allowed: tiny-skia strokes a path in single
+/// precision, and from widths near 10^7 its subdivision takes seconds to
+/// hours (10^6 px is 260 m).
+const MAX_STROKE_WIDTH: f64 = 1e6;
+
 /// Whether every number in the geometry of `doc` is below
-/// [`MAX_COORDINATE`].
+/// [`MAX_COORDINATE`], and every stroke width below [`MAX_STROKE_WIDTH`]
+/// (as an attribute or in a `style`).
 fn geometry_in_range(doc: &roxmltree::Document) -> bool {
+    // A width in percent is of the viewport (its diagonal): at most of
+    // the largest one.
+    let viewport = doc
+        .descendants()
+        .filter(|n| n.tag_name().name() == "svg")
+        .flat_map(|n| ["width", "height", "viewBox"].map(|a| n.attribute(a)))
+        .flatten()
+        .flat_map(numbers)
+        .fold(1000.0f64, |m, v| m.max(v.abs()));
+    let narrow = |v: &str| {
+        let scale = if v.contains('%') {
+            viewport * 1.5 / 100.0
+        } else {
+            1.0
+        };
+        finite(v) && numbers(v).all(|w| (w * scale).abs() < MAX_STROKE_WIDTH)
+    };
     doc.descendants().all(|n| {
         n.attributes()
             .filter(|a| GEOMETRY.contains(&a.name()))
-            .all(|a| numbers(a.value()).all(|v| v.abs() < MAX_COORDINATE))
+            .all(|a| finite(a.value()) && numbers(a.value()).all(|v| v.abs() < MAX_COORDINATE))
+            && n.attribute("stroke-width").is_none_or(narrow)
+            && n.attribute("style").is_none_or(|st| {
+                st.split(';').all(|d| match d.split_once(':') {
+                    Some((k, v)) if k.trim() == "stroke-width" => narrow(v),
+                    _ => true,
+                })
+            })
     })
 }
 
@@ -446,6 +476,13 @@ fn patterns_recurse(doc: &roxmltree::Document) -> bool {
     }
     let ids: Vec<&str> = edges.keys().copied().collect();
     ids.into_iter().any(|id| visit(id, &edges, &mut state))
+}
+
+/// Whether `s` spells no infinite or undefined number (`inf`, `NaN`),
+/// which usvg's parser reads.
+fn finite(s: &str) -> bool {
+    let l = s.to_ascii_lowercase();
+    !l.contains("inf") && !l.contains("nan")
 }
 
 /// The numbers in `s` (SVG's syntax: `1e5`, `-.5`, `1-2` is two numbers).
@@ -706,6 +743,11 @@ impl Pdf {
 fn n(v: f32) -> String {
     if !v.is_finite() {
         return "0".into();
+    }
+    // From 2^24 on, single precision has no fractions; the exact digits
+    // of a huge number take long to compute, its shortest form does not.
+    if v.abs() >= 1e7 {
+        return format!("{v}");
     }
     let s = format!("{v:.4}");
     let s = s.trim_end_matches('0').trim_end_matches('.');
@@ -2092,6 +2134,7 @@ mod tests {
         for shape in [
             r#"<path d="M0 0 A10 10 0 1 1 1e30 5"/>"#,
             r#"<circle r="1e30"/>"#,
+            r#"<line x1="inf" x2="5"/>"#,
             r#"<svg viewBox="0 0 1e30 1e30"><circle r="50%"/></svg>"#,
         ] {
             let svg = format!(
@@ -2102,6 +2145,22 @@ mod tests {
             };
             assert!(e.to_string().contains("10^12"), "{e}");
         }
+        // A stroke of 2 * 10^9 around a circle of 7 * 10^8.
+        for attr in [
+            r#"stroke-width="2147483648""#,
+            r#"style="stroke-width: 1e7""#,
+        ] {
+            let svg = format!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" stroke="#9d6" {attr}><circle r="694049064"/></svg>"##
+            );
+            assert!(to_pdf(svg.as_bytes(), None).is_err(), "{attr}");
+        }
+        // A width in percent of a viewport of 10^9.
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="1104942061" stroke="#9d6" stroke-width="0.955%"><circle r="694049064"/></svg>"##;
+        let Err(e) = to_pdf(svg, None) else {
+            panic!("converted");
+        };
+        assert!(e.to_string().contains("strokes"), "{e}");
         let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><image width="10" height="10" href="data:image/svg+xml;utf8,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2710%27 height=%2710%27%3E%3Ccircle r=%271e30%27/%3E%3C/svg%3E"/><rect width="5" height="5"/></svg>"##;
         let start = std::time::Instant::now();
         assert!(to_pdf(svg, None).is_ok());
