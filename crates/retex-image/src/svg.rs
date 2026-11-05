@@ -272,6 +272,15 @@ const GEOMETRY: &[&str] = &[
     "refY",
     "startOffset",
     "textLength",
+    "dx",
+    "dy",
+    "rotate",
+    "stroke-dasharray",
+    "stroke-dashoffset",
+    "font-size",
+    "letter-spacing",
+    "word-spacing",
+    "baseline-shift",
 ];
 
 /// The SVG file `data` (gzip-compressed or not) as usvg's tree.
@@ -2135,6 +2144,7 @@ mod tests {
             r#"<path d="M0 0 A10 10 0 1 1 1e30 5"/>"#,
             r#"<circle r="1e30"/>"#,
             r#"<line x1="inf" x2="5"/>"#,
+            r#"<text rotate="16 inf" font-size="1136" stroke="red">x</text>"#,
             r#"<svg viewBox="0 0 1e30 1e30"><circle r="50%"/></svg>"#,
         ] {
             let svg = format!(
