@@ -324,6 +324,11 @@ fn n(v: f64) -> String {
     if !v.is_finite() {
         return "0".into();
     }
+    // Exact decimals of a huge number take long (a damaged file's
+    // coordinates); there are none to keep.
+    if v.abs() >= 1e15 {
+        return format!("{v:e}");
+    }
     let s = format!("{v:.3}");
     let s = s.trim_end_matches('0').trim_end_matches('.');
     if s == "-0" { "0".into() } else { s.into() }
@@ -2604,6 +2609,7 @@ mod tests {
         assert_eq!(n(-0.0001), "0");
         assert_eq!(n(2.5), "2.5");
         assert_eq!(n(1.23456), "1.235");
+        assert_eq!(n(1e300), "1e300");
     }
 
     #[test]

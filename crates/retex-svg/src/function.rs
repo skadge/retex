@@ -112,7 +112,7 @@ impl Function {
                 // The sizes the specification allows, and a sample table
                 // of a sane size (a damaged file's /Size is not trusted).
                 if !matches!(bps, 1 | 2 | 4 | 8 | 12 | 16 | 24 | 32)
-                    || size.saturating_mul(outputs) > 1 << 24
+                    || size.saturating_mul(outputs) > 1 << 16
                 {
                     return None;
                 }
