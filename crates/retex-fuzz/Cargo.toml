@@ -1,6 +1,6 @@
 [package]
 name = "retex-fuzz"
-description = "Fuzzing for retex: mutated fonts, images and PDF files, and random TeX input"
+description = "Fuzzing for retex: mutated fonts, images, PDF files and bibliographies, random SVG and PDF files, and random TeX input"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,3 +15,9 @@ retex-font.workspace = true
 retex-image.workspace = true
 retex-pdf.workspace = true
 retex-hyph.workspace = true
+retex-svg.workspace = true
+retex-odf.workspace = true
+retex-pdfx.workspace = true
+retex-bib.workspace = true
+retex-index.workspace = true
+flate2.workspace = true

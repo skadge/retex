@@ -31,6 +31,19 @@ pub enum Target {
     Hyph,
     /// Font map files, encodings and font requests (text).
     Text,
+    /// SVG images converted to PDF, the result read back and converted to
+    /// SVG again.
+    Svg,
+    /// GIF, WebP, TIFF, JBIG2 and JPEG 2000 images.
+    Images,
+    /// PDF files through the output converters: SVG, HTML and ODF
+    /// documents, PDF/X.
+    PdfOut,
+    /// BibTeX runs (`.aux`, `.bst` and `.bib` files) and biber's `.bib`
+    /// parser.
+    Bibtex,
+    /// makeindex runs (`.idx` and `.ist` files).
+    Makeindex,
 }
 
 /// All targets.
@@ -44,6 +57,11 @@ pub const ALL: &[Target] = &[
     Target::Pdf,
     Target::Hyph,
     Target::Text,
+    Target::Svg,
+    Target::Images,
+    Target::PdfOut,
+    Target::Bibtex,
+    Target::Makeindex,
 ];
 
 impl Target {
@@ -59,6 +77,11 @@ impl Target {
             Target::Pdf => "pdf",
             Target::Hyph => "hyph",
             Target::Text => "text",
+            Target::Svg => "svg",
+            Target::Images => "images",
+            Target::PdfOut => "pdfout",
+            Target::Bibtex => "bibtex",
+            Target::Makeindex => "makeindex",
         }
     }
 
@@ -90,6 +113,11 @@ impl Target {
             Target::Pdf => pdf(data),
             Target::Hyph => hyph(data),
             Target::Text => text(data),
+            Target::Svg => svg(data),
+            Target::Images => images(data),
+            Target::PdfOut => pdf_out(data),
+            Target::Bibtex => bibtex(data),
+            Target::Makeindex => makeindex(data),
         }
     }
 }
@@ -198,5 +226,182 @@ fn text(data: &[u8]) {
     for line in text.lines() {
         let _ = retex_pdf::type1::parse_map_line(line);
         let _ = FontRequest::parse(line);
+    }
+}
+
+/// The parts of an input made of several files, separated by NUL bytes.
+pub const SEPARATOR: u8 = 0;
+
+fn parts(data: &[u8], n: usize) -> Vec<&[u8]> {
+    let mut v: Vec<&[u8]> = data.splitn(n, |&b| b == SEPARATOR).collect();
+    v.resize(n, b"");
+    v
+}
+
+/// The directory where the `svg` target writes its input as `fuzz.svg`,
+/// so that the file can refer to itself and its neighbours.
+fn svg_dir() -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("retex-fuzz-svg-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+fn svg(data: &[u8]) {
+    use std::sync::{Arc, OnceLock};
+    static FONTS: OnceLock<Vec<std::path::PathBuf>> = OnceLock::new();
+    thread_local!(static INIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    if !INIT.get() {
+        INIT.set(true);
+        let fonts = FONTS
+            .get_or_init(|| {
+                ["DejaVuSans.ttf", "DejaVuSerif.ttf", "lmroman10-regular.otf"]
+                    .iter()
+                    .filter_map(|n| crate::kpsewhich(n))
+                    .collect()
+            })
+            .clone();
+        // Any family: the same few fonts (none for some names).
+        retex_image::svg::set_font_finder(Arc::new(move |name: &str| {
+            if name.starts_with('N') {
+                Vec::new()
+            } else {
+                fonts.clone()
+            }
+        }));
+    }
+    let _ = retex_image::svg::is_svg(data);
+    let dir = svg_dir();
+    let _ = std::fs::write(dir.join("fuzz.svg"), data);
+    let Ok(conv) = retex_image::svg::to_pdf(data, Some(&dir)) else {
+        return;
+    };
+    // The PDF written must read back as one page.
+    let file = match retex_image::pdf::PdfFile::parse(&conv.pdf) {
+        Ok(f) => f,
+        Err(e) => panic!("the PDF made from the SVG file does not parse: {e}"),
+    };
+    assert_eq!(
+        file.page_count(),
+        1,
+        "the PDF made from the SVG file has one page"
+    );
+    assert!(
+        file.page_box(1, retex_image::PageBox::Crop).is_some(),
+        "the PDF made from the SVG file has a page box"
+    );
+    let _ = retex_image::probe(data, 1, retex_image::PageBox::Crop);
+    let _ = retex_svg::convert(&file);
+}
+
+fn images(data: &[u8]) {
+    use retex_image::{Kind, PageBox};
+    let _ = retex_image::probe(data, 1, PageBox::Crop);
+    match retex_image::kind_of(data) {
+        Some(k @ (Kind::Gif | Kind::Webp | Kind::Tiff)) => {
+            let _ = retex_image::raster::probe(k, data);
+            let _ = retex_image::raster::decode(k, data);
+            let _ = retex_image::raster::is_lossy_webp(data);
+        }
+        Some(Kind::Jbig2) => {
+            let _ = retex_image::jbig2::segments(data);
+            for page in [1, 2, 0] {
+                let _ = retex_image::jbig2::probe(data, page);
+                let _ = retex_image::jbig2::embed(data, page);
+            }
+        }
+        Some(Kind::Jpx) => {
+            let _ = retex_image::jpx::probe(data);
+        }
+        _ => {}
+    }
+}
+
+/// The ICC profiles of PDF/X: TeX Live's, when installed.
+fn profiles() -> Option<&'static (Vec<u8>, Vec<u8>)> {
+    static P: std::sync::OnceLock<Option<(Vec<u8>, Vec<u8>)>> = std::sync::OnceLock::new();
+    P.get_or_init(|| {
+        let read = |n: &str| crate::kpsewhich(n).and_then(|p| std::fs::read(p).ok());
+        Some((read("FOGRA39L_coated.icc")?, read("sRGB.icc")?))
+    })
+    .as_ref()
+}
+
+fn pdf_out(data: &[u8]) {
+    let Ok(file) = retex_image::pdf::PdfFile::parse(data) else {
+        return;
+    };
+    let _ = retex_svg::convert(&file);
+    struct Hooks;
+    impl retex_svg::Hooks for Hooks {}
+    let _ = retex_svg::convert_pages(&file, &mut Hooks);
+    let none = |_: &str| None;
+    let opts = retex_odf::Options {
+        find_font: &none,
+        read_file: &none,
+    };
+    let _ = retex_odf::html(&file, &opts);
+    let _ = retex_odf::markdown(&file, &opts, "media");
+    let _ = retex_odf::odt(&file, &opts);
+    let _ = retex_odf::odp(&file, &opts);
+    if let Some((cmyk, rgb)) = profiles() {
+        // X-1a flattens transparency at a low resolution (the default
+        // 400 dpi takes too long for fuzzing).
+        let variant = if data.len().is_multiple_of(2) {
+            retex_pdfx::Variant::X4
+        } else {
+            retex_pdfx::Variant::X1a
+        };
+        let opts = retex_pdfx::Options {
+            variant,
+            title: "fuzz".into(),
+            output_profile: cmyk.clone(),
+            output_condition: "FOGRA39L Coated".into(),
+            output_condition_id: "FOGRA39".into(),
+            rgb_profile: rgb.clone(),
+            dpi: 36.0,
+            gwg: !data.len().is_multiple_of(3),
+            bleed: if data.len().is_multiple_of(5) {
+                9.0
+            } else {
+                0.0
+            },
+            crop_marks: data.len().is_multiple_of(7),
+            black_overprint: true,
+        };
+        if let Ok(out) = retex_pdfx::conform(data, &opts)
+            && let Err(e) = retex_image::pdf::PdfFile::parse(&out.pdf)
+        {
+            panic!("the PDF/X file does not parse: {e}");
+        }
+    }
+}
+
+fn bibtex(data: &[u8]) {
+    let p = parts(data, 3);
+    let mut files = retex_bib::MemFiles::new();
+    files.insert("fuzz.aux", p[0]);
+    files.insert("fuzz.bst", p[1]);
+    files.insert("fuzz.bib", p[2]);
+    let _ = retex_bib::bibtex::run("fuzz", &files, &retex_bib::bibtex::Options::default());
+    let _ = retex_bib::entries(&String::from_utf8_lossy(p[2]));
+}
+
+fn makeindex(data: &[u8]) {
+    let p = parts(data, 2);
+    let mut files = retex_index::MemFiles::new();
+    files.insert("fuzz.idx", p[0]);
+    files.insert("fuzz.ist", p[1]);
+    for (style, flags) in [(None, 0u8), (Some("fuzz.ist".to_owned()), 1), (None, 2)] {
+        let opts = retex_index::Options {
+            inputs: vec!["fuzz.idx".into()],
+            style,
+            compress_blanks: flags == 1,
+            german: flags == 2,
+            letter_ordering: flags == 2,
+            no_ranges: flags == 1,
+            quiet: true,
+            ..retex_index::Options::default()
+        };
+        let _ = retex_index::run(&files, &opts);
     }
 }

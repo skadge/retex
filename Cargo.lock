@@ -1037,10 +1037,16 @@ dependencies = [
 name = "retex-fuzz"
 version = "1.8.0-beta.3"
 dependencies = [
+ "flate2",
+ "retex-bib",
  "retex-font",
  "retex-hyph",
  "retex-image",
+ "retex-index",
+ "retex-odf",
  "retex-pdf",
+ "retex-pdfx",
+ "retex-svg",
 ]
 
 [[package]]

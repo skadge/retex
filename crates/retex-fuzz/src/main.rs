@@ -1,7 +1,8 @@
 //! A fuzzer for retex, on stable Rust and without external tools.
 //!
 //! * `retex-fuzz parsers [SECONDS] [TARGET...]` mutates seed files (fonts,
-//!   images, PDF files, patterns, map files) and runs them through retex's
+//!   images, PDF files, patterns, map files, bibliographies, indexes) and
+//!   runs them through retex's
 //!   parsers ([`targets`]). Each target runs in a worker process that
 //!   catches panics; the supervisor restarts workers that abort, overflow
 //!   their stack or run out of memory, and regenerates the input that
@@ -12,8 +13,10 @@
 //!   [`luagen`] and OpenType fonts from [`fontgen`]), and
 //!   `retex-fuzz latex [SECONDS] [JOBS]` random LaTeX documents
 //!   ([`latexgen`]); [`runner`] runs them.
+//!   Two targets make most of their inputs from scratch: `svg` random SVG
+//!   documents ([`svggen`]) and `pdfout` random PDF files ([`pdfgen`]).
 //! * `retex-fuzz repro TARGET FILE` runs one input in this process, and
-//!   `retex-fuzz gen [tex|latex] [SEED]` prints a random document.
+//!   `retex-fuzz gen [tex|latex|svg|pdf] [SEED]` prints a random document.
 //!
 //! Findings go to `target/fuzz-findings/<target>/`: the input (`crash-<hash>.bin`
 //! or `.tex`) and what happened (`.txt`). Build with
@@ -24,7 +27,9 @@ mod fontgen;
 mod latexgen;
 mod luagen;
 mod mutate;
+mod pdfgen;
 mod runner;
+mod svggen;
 mod targets;
 mod texgen;
 
@@ -88,10 +93,12 @@ fn main() -> ExitCode {
             // A generated document, for inspection.
             let seed = arg(2).and_then(|s| s.parse().ok()).unwrap_or(1u64) | 1;
             let doc = match arg(1) {
-                Some("latex") => latexgen::document(&mut Rng(seed)).0,
-                _ => texgen::document(&mut Rng(seed)),
+                Some("latex") => latexgen::document(&mut Rng(seed)).0.into_bytes(),
+                Some("svg") => svggen::document(&mut Rng(seed)).into_bytes(),
+                Some("pdf") => pdfgen::document(&mut Rng(seed)),
+                _ => texgen::document(&mut Rng(seed)).into_bytes(),
             };
-            print!("{doc}");
+            let _ = std::io::stdout().write_all(&doc);
             ExitCode::SUCCESS
         }
         Some(m @ ("tex" | "latex")) => {
@@ -112,7 +119,7 @@ fn usage() -> ExitCode {
     eprintln!(
         "usage: retex-fuzz parsers [SECONDS] [TARGET...]\n       \
          retex-fuzz tex [SECONDS] [JOBS]\n       retex-fuzz latex [SECONDS] [JOBS]\n       \
-         retex-fuzz repro TARGET FILE\n       retex-fuzz gen [tex|latex] [SEED]"
+         retex-fuzz repro TARGET FILE\n       retex-fuzz gen [tex|latex|svg|pdf] [SEED]"
     );
     ExitCode::FAILURE
 }
@@ -237,6 +244,39 @@ fn seeds(target: Target) -> Vec<Vec<u8>> {
         }
         Target::Hyph => tex(&["hyphen.tex", "hyph-el-monoton.pat.txt"]),
         Target::Text => tex(&["8r.enc", "cm-super-t1.enc", "pdftex.map", "lm.map"]),
+        Target::Svg => {
+            let mut v: Vec<PathBuf> = [
+                "docs/logo/retex.svg",
+                "web/favicon.svg",
+                "samples/magazine/images/shade-sides.svg",
+                "samples/magazine/images/shade-bottom.svg",
+                "crates/retex-cli/tests/errors/image-svg/diagram.svg",
+            ]
+            .iter()
+            .map(|p| root.join(p))
+            .collect();
+            v.extend(files_with_ext(
+                &root.join("samples/magazine/images"),
+                "svg",
+                200_000,
+                4,
+            ));
+            v
+        }
+        Target::Images => {
+            let mut v = Vec::new();
+            for ext in ["gif", "webp", "tiff"] {
+                v.extend(files_with_ext(&images, ext, 1 << 20, 16));
+            }
+            v.push(root.join("crates/retex-cli/tests/data/gradient.jp2"));
+            v
+        }
+        Target::PdfOut => {
+            let mut v = files_with_ext(&images, "pdf", 1 << 20, 16);
+            v.extend(files_with_ext(&root.join("samples/m1"), "pdf", 40_000, 3));
+            v
+        }
+        Target::Bibtex | Target::Makeindex => Vec::new(),
     };
     let mut out: Vec<Vec<u8>> = paths
         .iter()
@@ -261,8 +301,98 @@ fn seeds(target: Target) -> Vec<Vec<u8>> {
             .collect();
         out.extend(serialized);
     }
+    match target {
+        Target::Images => out.push(jbig2_seed()),
+        Target::Bibtex => out.extend(bibtex_seeds()),
+        Target::Makeindex => out.extend(makeindex_seeds()),
+        _ => {}
+    }
     if out.is_empty() {
         out.push(b"seed".to_vec());
+    }
+    out
+}
+
+/// A one-page JBIG2 file: a page information segment, the end of the
+/// page and of the file.
+fn jbig2_seed() -> Vec<u8> {
+    let mut d = b"\x97JB2\r\n\x1a\n\x01\x00\x00\x00\x01".to_vec();
+    // Page information: 64 x 32 pixels at 3780 pixels per metre.
+    d.extend_from_slice(&[0, 0, 0, 0, 48, 0, 1, 0, 0, 0, 19]);
+    for v in [64u32, 32, 3780, 3780] {
+        d.extend_from_slice(&v.to_be_bytes());
+    }
+    d.extend_from_slice(&[1, 0, 0]);
+    // A generic region segment with a few bytes of data.
+    d.extend_from_slice(&[0, 0, 0, 1, 38, 0, 1, 0, 0, 0, 26]);
+    for v in [64u32, 32, 0, 0] {
+        d.extend_from_slice(&v.to_be_bytes());
+    }
+    d.extend_from_slice(&[0, 1, 3, 0xfd, 2, 0xfe, 0xff, 0xff, 0xff, 0xff]);
+    d.extend_from_slice(&[0, 0, 0, 2, 49, 0, 1, 0, 0, 0, 0]);
+    d.extend_from_slice(&[0, 0, 0, 3, 51, 0, 0, 0, 0, 0, 0]);
+    d
+}
+
+/// Inputs of `bibtex`: an `.aux` file, a style and a database,
+/// separated by NUL bytes.
+fn bibtex_seeds() -> Vec<Vec<u8>> {
+    let read = |n: &str| kpsewhich(n).and_then(|p| std::fs::read(p).ok());
+    let mut bibs: Vec<Vec<u8>> = ["xampl.bib", "biblatex-examples.bib"]
+        .iter()
+        .filter_map(|n| read(n))
+        .collect();
+    for b in &mut bibs {
+        b.truncate(48 << 10);
+    }
+    let mut out = Vec::new();
+    for (i, bst) in [
+        "plain.bst",
+        "alpha.bst",
+        "unsrt.bst",
+        "abbrv.bst",
+        "apalike.bst",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let (Some(style), Some(bib)) = (read(bst), bibs.get(i % bibs.len().max(1))) else {
+            continue;
+        };
+        let cites = if i % 2 == 0 {
+            "\\citation{*}\n".to_owned()
+        } else {
+            "\\citation{knuth:1984}\n\\citation{whole-set}\n\\citation{aksin}\n\\citation{missing}\n".to_owned()
+        };
+        let aux = format!("\\relax\n{cites}\\bibstyle{{fuzz}}\n\\bibdata{{fuzz}}\n");
+        let mut d = aux.into_bytes();
+        d.push(targets::SEPARATOR);
+        d.extend_from_slice(&style);
+        d.push(targets::SEPARATOR);
+        d.extend_from_slice(bib);
+        out.push(d);
+    }
+    out
+}
+
+/// Inputs of `makeindex`: an `.idx` file and a style, separated by a NUL
+/// byte.
+fn makeindex_seeds() -> Vec<Vec<u8>> {
+    let idx = "\\indexentry{alpha}{1}\n\\indexentry{alpha!beta}{2}\n\\indexentry{alpha!beta!gamma|textbf}{3}\n\
+        \\indexentry{\"Ubel@\\\"{U}bel}{iv}\n\\indexentry{range|(}{5}\n\\indexentry{range|)}{9}\n\
+        \\indexentry{see|see{alpha}}{4}\n\\indexentry{num@10}{1-2}\n\\indexentry{\"!quoted\"|}{12}\n\
+        \\indexentry{Zeta|hyperpage}{A-3}\n\\indexentry{zeta}{xii}\n\\indexentry{$\\alpha$}{7}\n";
+    let mut out = Vec::new();
+    let mut styles: Vec<Vec<u8>> = ["gind.ist", "gglo.ist", "ltxdoc.ist"]
+        .iter()
+        .filter_map(|n| kpsewhich(n).and_then(|p| std::fs::read(p).ok()))
+        .collect();
+    styles.push(b"quote '+'\nlevel '>'\nactual '='\nencap '/'\npage_compositor \".\"\nheading_prefix \"{\\\\bf \"\nheadings_flag 1\nline_max 20\nindent_length 3\n".to_vec());
+    for st in styles {
+        let mut d = idx.as_bytes().to_vec();
+        d.push(targets::SEPARATOR);
+        d.extend_from_slice(&st);
+        out.push(d);
     }
     out
 }
@@ -271,10 +401,23 @@ fn seeds(target: Target) -> Vec<Vec<u8>> {
 fn input(rng: &mut Rng, target: Target, seeds: &[Vec<u8>]) -> Vec<u8> {
     let mut data = rng.pick(seeds).clone();
     let other = rng.pick(seeds);
-    if target == Target::Otf && !rng.one_in(3) {
-        mutate::mutate_sfnt(rng, &mut data, other);
-    } else {
-        mutate(rng, &mut data, other);
+    match target {
+        Target::Otf if !rng.one_in(3) => mutate::mutate_sfnt(rng, &mut data, other),
+        Target::Svg if !rng.one_in(3) => {
+            data = svggen::document(rng).into_bytes();
+            if rng.one_in(4) {
+                let doc = data.clone();
+                mutate(rng, &mut data, &doc);
+            }
+        }
+        Target::PdfOut if !rng.one_in(4) => {
+            data = pdfgen::document(rng);
+            if rng.one_in(5) {
+                let doc = data.clone();
+                mutate(rng, &mut data, &doc);
+            }
+        }
+        _ => mutate(rng, &mut data, other),
     }
     data
 }
@@ -335,6 +478,7 @@ fn supervise_target(exe: &Path, target: Target, mut seed: u64, end: Instant, slo
         let _ = std::fs::create_dir_all(&dir);
         let status = Command::new("prlimit")
             .arg(format!("--as={MEMORY_LIMIT}"))
+            .arg("--core=0")
             .arg(exe)
             .args([
                 "worker",
@@ -344,7 +488,7 @@ fn supervise_target(exe: &Path, target: Target, mut seed: u64, end: Instant, slo
                 &slot.to_string(),
             ])
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .output();
         let Ok(out) = status else {
             eprintln!("cannot start the worker (is prlimit installed?)");
@@ -365,18 +509,27 @@ fn supervise_target(exe: &Path, target: Target, mut seed: u64, end: Instant, slo
         }
         // The worker died: regenerate the input it was running.
         let what = if out.status.code() == Some(HANG_EXIT) {
-            "hang".to_owned()
+            "hang\n".to_owned()
         } else {
-            format!("worker died: {}", out.status)
+            // What the process said before it died (an allocation that
+            // failed, a stack overflow), its last lines.
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            let lines: Vec<&str> = stderr.lines().collect();
+            let tail = lines[lines.len().saturating_sub(4)..].join("\n");
+            format!("worker died: {}\n{tail}\n", out.status)
         };
         if let Ok(bytes) = std::fs::read(state_file(target, slot))
             && let Ok(state) = <[u8; 8]>::try_from(bytes.as_slice())
         {
             let mut rng = Rng(u64::from_le_bytes(state));
             let data = input(&mut rng, target, &seeds);
-            let kind = if what == "hang" { "hang" } else { "crash" };
+            let kind = if what.starts_with("hang") {
+                "hang"
+            } else {
+                "crash"
+            };
             if save(&dir, kind, "bin", &data, &what) {
-                println!("{}: {what}", target.name());
+                println!("{}: {}", target.name(), what.lines().next().unwrap_or(""));
                 found += 1;
             }
         }
@@ -403,7 +556,23 @@ fn worker(target: Target, seed: u64, duration: Duration, slot: usize) -> ExitCod
             .or_else(|| info.payload().downcast_ref::<String>().cloned())
             .unwrap_or_default();
         let at = info.location().map(|l| l.to_string()).unwrap_or_default();
-        PANIC.with(|p| *p.borrow_mut() = format!("panic at {at}: {msg}"));
+        // The frames in retex's crates: where a panic in a dependency
+        // came from.
+        let bt = std::backtrace::Backtrace::force_capture().to_string();
+        let lines: Vec<&str> = bt.lines().map(str::trim).collect();
+        let frames: Vec<String> = lines
+            .windows(2)
+            .filter(|w| {
+                w[1].starts_with("at ")
+                    && w[1].contains("crates/retex-")
+                    && !w[1].contains("retex-fuzz")
+            })
+            .map(|w| format!("{} {}", w[0], w[1]))
+            .take(8)
+            .collect();
+        PANIC.with(|p| {
+            *p.borrow_mut() = format!("panic at {at}: {msg}\n{}\n", frames.join("\n"));
+        });
     }));
     let seeds = seeds(target);
     let dir = out_dir().join(target.name());
@@ -436,7 +605,7 @@ fn worker(target: Target, seed: u64, duration: Duration, slot: usize) -> ExitCod
         if result.is_err() {
             let what = PANIC.with(|p| p.borrow().clone());
             if save(&dir, "crash", "bin", &data, &what) {
-                println!("{}: {what}", target.name());
+                println!("{}: {}", target.name(), what.lines().next().unwrap_or(""));
                 found += 1;
             }
         }
