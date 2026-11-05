@@ -109,7 +109,7 @@ ignores comments (\texttt{\#}):
 year = "2025"           # the TeX Live year, as --tl=2025
 
 [packages]
-download = "never"      # or "auto", the default
+download = "never"      # or "always", or "ask" (the default)
 repository = "https://mirror.example.org/texlive/tlnet"
 \end{shell}
 \begin{center}
@@ -120,10 +120,11 @@ Setting & Value \\
 \texttt{texlive.year} & the \TeX{} Live year of every run
   (\opt{--tl}); \opt{--tl} and \var{RETEX_TL} win over it. Default:
   the installed \TeX{} Live's year\\
-\texttt{packages.download} & \texttt{auto} (the default) downloads
-  missing \TeX{} Live packages, \texttt{never} does not
-  (\cref{sec:packages}); \opt{--offline} and \var{RETEX_OFFLINE} win
-  over it\\
+\texttt{packages.download} & \texttt{ask} (the default) asks on a
+  terminal whether to download missing \TeX{} Live packages, and
+  downloads them without a terminal; \texttt{always} downloads them,
+  \texttt{never} does not (\cref{sec:packages}); \opt{--offline} and
+  \var{RETEX_OFFLINE} win over it\\
 \texttt{packages.repository} & the \TeX{} Live repository packages
   come from: a URL or a directory; \var{RETEX_REPOSITORY} wins over it.
   Default: \TeX{} Live's own\\

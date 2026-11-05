@@ -82,7 +82,9 @@ ignored, and unknown options are reported and skipped.
 \end{option}
 \begin{option}{--offline}
   Never download missing \TeX{} Live packages (\cref{sec:packages}); also
-  \var{RETEX_OFFLINE}.
+  \var{RETEX_OFFLINE}. Without it, a build on a terminal asks before
+  its first download, unless the setting \texttt{packages.download}
+  says \texttt{always} or \texttt{never}.
 \end{option}
 \begin{option}{--tl=YEAR}
   The \TeX{} Live year to use; also \var{RETEX_TL}, for programs that

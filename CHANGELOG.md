@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+* Missing TeX Live packages: the setting `packages.download` takes
+  `ask`, `always` and `never`, and `ask` is the default. A build whose
+  stdin and stderr are terminals asks once, before its first download,
+  `download missing TeX Live packages? [yes/no/always/never]`. `yes`
+  and `no` hold for the rest of the run (its later passes and the
+  rebuilds of `--watch` included); `always` and `never` also write the
+  setting to the configuration file. A build that cannot ask (no
+  terminal, `--message-format=json`, `-interaction=batchmode`,
+  `nonstopmode` or `scrollmode`, the compatibility mode) downloads as
+  before, and so does `retex packages install`. `auto`, the earlier
+  value, counts as `always`; `--version` says `package downloads: ask
+  (default)`.
 * The hints of lines that stick into the margin, or whose spaces are
   stretched, suggest `\usepackage{microtype}` only when the document
   does not load it; with microtype loaded, they suggest rephrasing or
