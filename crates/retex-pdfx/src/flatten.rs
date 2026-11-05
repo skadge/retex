@@ -441,9 +441,18 @@ pub fn flatten_page(
     // The page drawn, and the regions cut out of it.
     let drawn = crate::render::Drawn::page(file, number)?;
     let scale = dpi / 72.0;
+    // The page at the resolution asked: 2^28 pixels at most (an A0 page
+    // at 400 dpi has 2.5 * 10^8; the drawing takes several times that
+    // much memory with transparency groups).
+    let pixels = (drawn.width * scale).ceil() * (drawn.height * scale).ceil();
+    if pixels.is_nan() || pixels > (1u64 << 28) as f64 {
+        return Err(format!(
+            "page {number} is too large to flatten at {dpi} dpi"
+        ));
+    }
     let pixmap = drawn
         .render([0.0, 0.0, drawn.width, drawn.height], scale)
-        .ok_or_else(|| format!("page {number} is too large to draw"))?;
+        .ok_or_else(|| format!("page {number} cannot be drawn"))?;
     let (pw, ph) = (pixmap.width(), pixmap.height());
     let flip = drawn.flip;
     let mut patches = Vec::new();

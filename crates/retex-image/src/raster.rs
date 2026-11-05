@@ -166,6 +166,9 @@ fn decode_webp(data: &[u8]) -> Result<Raster, Error> {
     let e = err("WebP");
     let mut d = image_webp::WebPDecoder::new(Cursor::new(data)).map_err(|x| e(&x))?;
     let (width, height) = d.dimensions();
+    if u64::from(width) * u64::from(height) > crate::MAX_PIXELS {
+        return Err(e(&"image too large"));
+    }
     let size = d
         .output_buffer_size()
         .ok_or_else(|| e(&"image too large"))?;
@@ -462,6 +465,13 @@ mod tests {
         let data = read("fuzz/huge-claimed-size.tiff");
         let err = decode(Kind::Tiff, &data).unwrap_err();
         assert!(err.to_string().starts_with("TIFF: "), "{err}");
+        // A WebP canvas of 17 GB, and a PNG header claiming 40 GB.
+        let data = read("fuzz/huge-canvas.webp");
+        let err = decode(Kind::Webp, &data).unwrap_err();
+        assert!(err.to_string().starts_with("WebP: "), "{err}");
+        let data = read("fuzz/huge-claimed-size.png");
+        let err = crate::png::decode(&data).unwrap_err();
+        assert!(err.to_string().contains("too large"), "{err}");
         // A GIF frame placed outside the logical screen.
         let data = read("fuzz/frame-off-screen.gif");
         let _ = decode(Kind::Gif, &data);

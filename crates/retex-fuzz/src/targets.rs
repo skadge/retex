@@ -345,7 +345,7 @@ fn pdf_out(data: &[u8]) {
     let _ = retex_odf::odp(&file, &opts);
     if let Some((cmyk, rgb)) = profiles() {
         // X-1a flattens transparency at a low resolution (the default
-        // 400 dpi takes too long for fuzzing).
+        // 400 dpi takes too long and too much memory for fuzzing).
         let variant = if data.len().is_multiple_of(2) {
             retex_pdfx::Variant::X4
         } else {
@@ -358,7 +358,7 @@ fn pdf_out(data: &[u8]) {
             output_condition: "FOGRA39L Coated".into(),
             output_condition_id: "FOGRA39".into(),
             rgb_profile: rgb.clone(),
-            dpi: 36.0,
+            dpi: 9.0,
             gwg: !data.len().is_multiple_of(3),
             bleed: if data.len().is_multiple_of(5) {
                 9.0

@@ -188,6 +188,10 @@ pub fn decode(data: &[u8]) -> Result<Raster, Error> {
     let mut dec = ::png::Decoder::new(std::io::Cursor::new(data));
     dec.set_transformations(::png::Transformations::EXPAND);
     let mut reader = dec.read_info().map_err(|e| err(&e))?;
+    let info = reader.info();
+    if u64::from(info.width) * u64::from(info.height) > crate::MAX_PIXELS {
+        return Err(err(&"image too large"));
+    }
     let size = reader
         .output_buffer_size()
         .ok_or_else(|| err(&"image too large"))?;
