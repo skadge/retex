@@ -21,6 +21,11 @@ pub(super) struct Bbl {
 }
 
 impl Bbl {
+    /// The bytes written so far.
+    pub(super) fn len(&self) -> usize {
+        self.out.len() + self.buf.len()
+    }
+
     /// `write$`.
     pub(super) fn write(&mut self, s: &[u8]) {
         self.buf.extend_from_slice(s);

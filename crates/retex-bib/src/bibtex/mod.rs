@@ -290,6 +290,29 @@ struct Bibtex<'a> {
     stack: Vec<exec::Lit>,
     /// The citation being processed by `ITERATE`, `REVERSE`.
     cur: Option<usize>,
+    /// The functions called so far, and how deep they are nested now
+    /// (see [`limits`]).
+    calls: u64,
+    depth: usize,
+    /// A limit was exceeded: the style stops, a fatal error.
+    halted: bool,
+}
+
+/// The limits of a style's execution. BibTeX's capacities end a style
+/// that runs away (a loop that does not end, a stack or an output that
+/// grows without end) with a fatal error; without them such a style
+/// would take all the memory of retex's process, or never end. They are
+/// far above what real styles and databases use.
+pub(super) mod limits {
+    /// Function calls in a run: about 15 s of a loop that does not end
+    /// (a run makes some hundreds per entry, 10^8 for 100 000 entries).
+    pub const CALLS: u64 = 1 << 30;
+    /// Literals on the stack (a real style keeps a few dozen).
+    pub const STACK: usize = 1 << 20;
+    /// Bytes of the `.bbl` file and the log together.
+    pub const OUTPUT: usize = 1 << 28;
+    /// Functions calling functions (a real style nests some ten).
+    pub const DEPTH: usize = 1000;
 }
 
 /// The log, and the history of the run.
@@ -379,6 +402,9 @@ impl<'a> Bibtex<'a> {
                 mark: 0,
             },
             bbl: output::Bbl::default(),
+            calls: 0,
+            depth: 0,
+            halted: false,
             cites: Vec::new(),
             cite_index: HashMap::new(),
             all_entries: false,

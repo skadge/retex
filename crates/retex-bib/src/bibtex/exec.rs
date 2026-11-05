@@ -7,7 +7,8 @@
 
 use std::rc::Rc;
 
-use super::{Bibtex, Sym, Tok, names, text};
+use super::{Bibtex, Sym, Tok, limits, names, text};
+use crate::{Severity, Status};
 
 /// The built-in functions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -274,13 +275,48 @@ impl Bibtex<'_> {
         self.ex_warn("You can't mess with entries here");
     }
 
+    /// Stops the style: a limit of [`limits`] is exceeded.
+    fn exceed(&mut self, what: &str, n: u64) {
+        self.halted = true;
+        self.log.info_done();
+        self.log
+            .println(format!("Sorry---you've exceeded BibTeX's {what} {n}"));
+        self.log.history = Status::Fatal;
+        self.log.diagnostic(Severity::Error);
+    }
+
+    /// Whether the style may go on: false once a limit is exceeded.
+    fn within_limits(&mut self) -> bool {
+        if self.halted {
+            return false;
+        }
+        self.calls += 1;
+        if self.calls > limits::CALLS {
+            self.exceed("number of function calls", limits::CALLS);
+        } else if self.stack.len() > limits::STACK {
+            self.exceed("literal-stack size", limits::STACK as u64);
+        } else if self.bbl.len() + self.log.text.len() > limits::OUTPUT {
+            self.exceed("output size (bytes)", limits::OUTPUT as u64);
+        } else if self.depth > limits::DEPTH {
+            self.exceed("depth of nested function calls", limits::DEPTH as u64);
+        }
+        !self.halted
+    }
+
     /// Executes a function.
     pub(super) fn execute(&mut self, sym: Sym) {
+        if !self.within_limits() {
+            return;
+        }
         match sym {
             Sym::Builtin(b) => self.builtin(b),
             Sym::Wizard(f) => {
                 let body = self.functions[f].body.clone();
+                self.depth += 1;
                 for tok in body.iter() {
+                    if self.halted {
+                        break;
+                    }
                     match tok {
                         Tok::Int(n) => self.push(Lit::Int(*n)),
                         Tok::Str(s) => self.push(Lit::Str(s.clone())),
@@ -288,6 +324,7 @@ impl Bibtex<'_> {
                         Tok::Call(s) => self.execute(*s),
                     }
                 }
+                self.depth -= 1;
             }
             Sym::Field(f) => match self.cur_entry() {
                 Some(e) => match &self.entries[e].fields[f] {
@@ -345,6 +382,9 @@ impl Bibtex<'_> {
             order.reverse();
         }
         for c in order {
+            if self.halted {
+                break;
+            }
             self.cur = Some(c);
             self.execute(sym);
             self.check_stack_empty();
@@ -703,7 +743,7 @@ impl Bibtex<'_> {
                 let Some(cond) = self.as_fn(&l2) else {
                     return;
                 };
-                loop {
+                while !self.halted {
                     self.execute(cond);
                     let l = self.pop();
                     match self.as_int(&l) {

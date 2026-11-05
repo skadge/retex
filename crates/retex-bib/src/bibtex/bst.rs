@@ -210,6 +210,9 @@ impl Bibtex<'_> {
                     b"iterate" => self.cmd_iterate(sym, false),
                     _ => self.cmd_iterate(sym, true),
                 }
+                if self.halted {
+                    return Err(BstErr::Fatal);
+                }
                 Ok(())
             }
             b"function" => self.cmd_function(sc),
