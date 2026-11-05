@@ -26,6 +26,7 @@
 mod fontgen;
 mod latexgen;
 mod luagen;
+mod mpgen;
 mod mutate;
 mod pdfgen;
 mod runner;
@@ -106,6 +107,7 @@ fn main() -> ExitCode {
                 Some("latex") => latexgen::document(&mut Rng(seed)).0.into_bytes(),
                 Some("svg") => svggen::document(&mut Rng(seed)).into_bytes(),
                 Some("pdf") => pdfgen::document(&mut Rng(seed)),
+                Some("mp") => mpgen::program(&mut Rng(seed), seed % 4 == 1).into_bytes(),
                 _ => texgen::document(&mut Rng(seed)).into_bytes(),
             };
             let _ = std::io::stdout().write_all(&doc);
@@ -129,7 +131,7 @@ fn usage() -> ExitCode {
     eprintln!(
         "usage: retex-fuzz parsers [SECONDS] [TARGET...]\n       \
          retex-fuzz tex [SECONDS] [JOBS]\n       retex-fuzz latex [SECONDS] [JOBS]\n       \
-         retex-fuzz repro TARGET FILE\n       retex-fuzz gen [tex|latex|svg|pdf] [SEED]"
+         retex-fuzz repro TARGET FILE\n       retex-fuzz gen [tex|latex|svg|pdf|mp] [SEED]"
     );
     ExitCode::FAILURE
 }
@@ -287,6 +289,12 @@ fn seeds(target: Target) -> Vec<Vec<u8>> {
             v
         }
         Target::Bibtex | Target::Makeindex => Vec::new(),
+        Target::Mp => files_with_ext(
+            &root.join("crates/retex-mp/src/testdata"),
+            "mp",
+            1 << 20,
+            32,
+        ),
     };
     let mut out: Vec<Vec<u8>> = paths
         .iter()
@@ -416,6 +424,14 @@ fn input(rng: &mut Rng, target: Target, seeds: &[Vec<u8>]) -> Vec<u8> {
         Target::Svg if !rng.one_in(3) => {
             data = svggen::document(rng).into_bytes();
             if rng.one_in(4) {
+                let doc = data.clone();
+                mutate(rng, &mut data, &doc);
+            }
+        }
+        Target::Mp if !rng.one_in(3) => {
+            let plain = rng.one_in(2);
+            data = mpgen::program(rng, plain).into_bytes();
+            if rng.one_in(5) {
                 let doc = data.clone();
                 mutate(rng, &mut data, &doc);
             }

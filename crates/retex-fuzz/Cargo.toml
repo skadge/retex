@@ -20,4 +20,5 @@ retex-odf.workspace = true
 retex-pdfx.workspace = true
 retex-bib.workspace = true
 retex-index.workspace = true
+retex-mp.workspace = true
 flate2.workspace = true

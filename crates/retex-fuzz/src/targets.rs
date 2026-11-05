@@ -44,6 +44,8 @@ pub enum Target {
     Bibtex,
     /// makeindex runs (`.idx` and `.ist` files).
     Makeindex,
+    /// MetaPost programs, in the three number systems.
+    Mp,
 }
 
 /// All targets.
@@ -62,6 +64,7 @@ pub const ALL: &[Target] = &[
     Target::PdfOut,
     Target::Bibtex,
     Target::Makeindex,
+    Target::Mp,
 ];
 
 impl Target {
@@ -82,6 +85,7 @@ impl Target {
             Target::PdfOut => "pdfout",
             Target::Bibtex => "bibtex",
             Target::Makeindex => "makeindex",
+            Target::Mp => "mp",
         }
     }
 
@@ -118,6 +122,7 @@ impl Target {
             Target::PdfOut => pdf_out(data),
             Target::Bibtex => bibtex(data),
             Target::Makeindex => makeindex(data),
+            Target::Mp => mp(data),
         }
     }
 }
@@ -409,5 +414,64 @@ fn makeindex(data: &[u8]) {
             ..retex_index::Options::default()
         };
         let _ = retex_index::run(&files, &opts);
+    }
+}
+
+/// MetaPost's files for the `mp` target: plain.mp and a font's metrics
+/// (for `infont`), nothing else; files written are dropped.
+struct MpHost;
+
+impl retex_mp::files::Host for MpHost {
+    fn find_file(&mut self, name: &str, mode: &str, _ftype: i32) -> Option<String> {
+        if !mode.starts_with('r') {
+            return Some(name.to_owned());
+        }
+        let base = name.trim_end_matches(".mp");
+        match base {
+            "plain" | "cmr10.tfm" | "cmr10" => crate::kpsewhich(if base == "plain" {
+                "plain.mp"
+            } else {
+                "cmr10.tfm"
+            })
+            .map(|p| p.to_string_lossy().into_owned()),
+            _ => None,
+        }
+    }
+
+    fn write_file(&mut self, _path: &str, _data: &[u8]) {}
+
+    fn run_script(&mut self, _mp: &retex_mp::Mp, _code: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
+}
+
+fn mp(data: &[u8]) {
+    use retex_mp::number::Mode;
+    let mode = match data.len() % 3 {
+        0 => Mode::Scaled,
+        1 => Mode::Double,
+        _ => Mode::Decimal,
+    };
+    let mut mp = retex_mp::Mp::initialize(retex_mp::Options {
+        mode,
+        random_seed: 1,
+        interaction: 1,
+        date: Some((2026, 1, 1, 0)),
+        host: Box::new(MpHost),
+        ..retex_mp::Options::default()
+    });
+    // mplib reads a chunk as one line: lines joined, comments cut.
+    let mut code = Vec::with_capacity(data.len());
+    for line in data.split(|&b| b == b'\n') {
+        let cut = line.iter().position(|&b| b == b'%').unwrap_or(line.len());
+        code.extend_from_slice(&line[..cut]);
+        code.push(b' ');
+    }
+    let r = mp.execute(&code);
+    let f = mp.finish();
+    // For looking at what the generator's programs do.
+    if std::env::var_os("RETEX_FUZZ_SHOW").is_some() {
+        eprintln!("{}", String::from_utf8_lossy(&r.log));
+        eprintln!("{}", String::from_utf8_lossy(&f.log));
     }
 }

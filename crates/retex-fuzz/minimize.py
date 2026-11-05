@@ -35,7 +35,11 @@ def site(text):
     if r is None:
         reference = "lualatex" if LATEX else "luatex"
         return "hang" if run(reference, text) is not None else None
-    m = re.search(r"panicked at ([^\n]+?:\d+):", r.stderr.decode(errors="replace"))
+    err = r.stderr.decode(errors="replace")
+    # The panic hook's message (`internal error: ... (FILE:LINE)`), or
+    # Rust's own.
+    m = re.search(r"internal error: .*\(([^()\n]+?:\d+)\)", err) or re.search(
+        r"panicked at ([^\n]+?:\d+):", err)
     if m:
         return m.group(1)
     if r.returncode < 0:

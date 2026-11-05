@@ -1043,6 +1043,7 @@ dependencies = [
  "retex-hyph",
  "retex-image",
  "retex-index",
+ "retex-mp",
  "retex-odf",
  "retex-pdf",
  "retex-pdfx",
