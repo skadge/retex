@@ -787,7 +787,10 @@ fn rasterize(page: &retex_svg::Page, options: &RenderOptions) -> Result<Image, E
         (page.width * scale) as f32 / size.width(),
         (page.height * scale) as f32 / size.height(),
     );
-    resvg::render(&tree, transform, &mut pixmap.as_mut());
+    // tiny-skia panics on some extreme geometry (from a damaged included
+    // PDF file).
+    retex_image::contained(|| resvg::render(&tree, transform, &mut pixmap.as_mut()))
+        .ok_or_else(|| Error::Internal("the page could not be drawn".to_owned()))?;
     let (x0, y0, x1, y1) = if options.crop {
         let margin = (2.0 * scale).round().max(1.0) as u32;
         match ink_box(&pixmap) {

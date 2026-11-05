@@ -39,8 +39,8 @@ impl Drawn {
 
     /// The part `[x0, y0, x1, y1]` of the canvas (points), drawn on white
     /// at `scale` pixels per point: its pixel `(i, j)` covers the canvas
-    /// from `(x0 + i / scale, y0 + j / scale)`. `None` if it is empty or
-    /// too large.
+    /// from `(x0 + i / scale, y0 + j / scale)`. `None` if it is empty,
+    /// too large, or makes the renderer fail.
     pub fn render(&self, part: [f64; 4], scale: f64) -> Option<Pixmap> {
         let w = ((part[2] - part[0]) * scale).ceil();
         let h = ((part[3] - part[1]) * scale).ceil();
@@ -54,7 +54,9 @@ impl Drawn {
         let sy = (self.height * scale) as f32 / size.height();
         let t = Transform::from_scale(sx, sy)
             .post_translate((-part[0] * scale) as f32, (-part[1] * scale) as f32);
-        resvg::render(&self.tree, t, &mut pixmap.as_mut());
+        // tiny-skia panics on some extreme geometry (from a damaged
+        // included PDF file): the part is not drawn then.
+        retex_image::contained(|| resvg::render(&self.tree, t, &mut pixmap.as_mut()))?;
         Some(pixmap)
     }
 }
