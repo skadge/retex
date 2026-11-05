@@ -132,6 +132,9 @@ fn decode_gif(data: &[u8]) -> Result<Raster, Error> {
     options.set_color_output(gif::ColorOutput::RGBA);
     let mut d = options.read_info(Cursor::new(data)).map_err(|x| e(&x))?;
     let (w, h) = (usize::from(d.width()), usize::from(d.height()));
+    if (w * h) as u64 > crate::MAX_PIXELS {
+        return Err(e(&"image too large"));
+    }
     let frame = d
         .read_next_frame()
         .map_err(|x| e(&x))?
@@ -139,10 +142,13 @@ fn decode_gif(data: &[u8]) -> Result<Raster, Error> {
     let mut rgba = vec![0u8; w * h * 4];
     let (fw, fh) = (usize::from(frame.width), usize::from(frame.height));
     let (left, top) = (usize::from(frame.left), usize::from(frame.top));
-    for y in 0..fh.min(h.saturating_sub(top)) {
-        let n = fw.min(w.saturating_sub(left)) * 4;
-        let from = &frame.buffer[y * fw * 4..][..n];
-        rgba[((top + y) * w + left) * 4..][..n].copy_from_slice(from);
+    // The frame's rows that are in the buffer and on the screen.
+    let n = fw.min(w.saturating_sub(left)) * 4;
+    if n > 0 {
+        let rows = frame.buffer.chunks_exact(fw * 4);
+        for (y, from) in rows.take(fh.min(h.saturating_sub(top))).enumerate() {
+            rgba[((top + y) * w + left) * 4..][..n].copy_from_slice(&from[..n]);
+        }
     }
     let (data, alpha) = split_alpha(&rgba, 3, 1);
     Ok(Raster {
@@ -181,9 +187,20 @@ fn decode_webp(data: &[u8]) -> Result<Raster, Error> {
 }
 
 fn tiff_decoder(data: &[u8]) -> Result<tiff::decoder::Decoder<Cursor<&[u8]>>, Error> {
-    Ok(tiff::decoder::Decoder::new(Cursor::new(data))
+    // Room for the largest image allowed in the widest samples (CMYK and
+    // alpha, 16 bits each).
+    let mut limits = tiff::decoder::Limits::unlimited();
+    limits.decoding_buffer_size = (crate::MAX_PIXELS * 10) as usize;
+    limits.intermediate_buffer_size = (crate::MAX_PIXELS * 10) as usize;
+    limits.ifd_value_size = 1 << 26;
+    let mut d = tiff::decoder::Decoder::new(Cursor::new(data))
         .map_err(|x| err("TIFF")(&x))?
-        .with_limits(tiff::decoder::Limits::unlimited()))
+        .with_limits(limits);
+    let (w, h) = d.dimensions().map_err(|x| err("TIFF")(&x))?;
+    if u64::from(w) * u64::from(h) > crate::MAX_PIXELS {
+        return Err(err("TIFF")(&"image too large"));
+    }
+    Ok(d)
 }
 
 /// Whether [`decode`] reads TIFF images of colour type `c`.
@@ -435,6 +452,19 @@ mod tests {
         // Floating-point samples: refused when the file is read.
         let err = crate::probe(&read("float.tiff"), 1, crate::PageBox::Crop).unwrap_err();
         assert!(err.to_string().starts_with("TIFF: "), "{err}");
+    }
+
+    /// Damaged files found by fuzzing: refused (or decoded), without a
+    /// panic or an allocation of the size their header claims.
+    #[test]
+    fn damaged_files_are_refused() {
+        // A TIFF file whose strips claim 23 GB of samples.
+        let data = read("fuzz/huge-claimed-size.tiff");
+        let err = decode(Kind::Tiff, &data).unwrap_err();
+        assert!(err.to_string().starts_with("TIFF: "), "{err}");
+        // A GIF frame placed outside the logical screen.
+        let data = read("fuzz/frame-off-screen.gif");
+        let _ = decode(Kind::Gif, &data);
     }
 
     #[test]

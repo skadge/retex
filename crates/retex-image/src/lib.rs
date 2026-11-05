@@ -19,6 +19,12 @@ pub mod png;
 pub mod raster;
 pub mod svg;
 
+/// The most pixels a decoded image may have (2^27, a square of 11585
+/// pixels, 49 cm at 600 dpi): the size of a damaged or hostile file's
+/// header is not trusted beyond that, since decoding allocates the whole
+/// image up front.
+pub const MAX_PIXELS: u64 = 1 << 27;
+
 /// Errors while reading an image.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
