@@ -1,0 +1,44 @@
+ restricted system commands enabled.
+(./runtoks-mode.tex
+IN ptr=1 mode=-134
+AFTER ptr=1 mode=-1
+! OK (see the transcript file).
+l.6 ...hbox{}') end) R('AFTER')}\kern1pt}\showbox0
+                                                  
+INH ptr=1 mode=-134
+AFTERH ptr=1 mode=-134
+! OK (see the transcript file).
+l.7 ...n 5pt') end) R('AFTERH')}\kern1pt}\showbox2
+                                                  
+P ptr=2 mode=-134
+P2 ptr=2 mode=134
+M ptr=2 mode=-134
+M2 ptr=2 mode=-267
+T ptr=1 mode=-134
+T2 ptr=1 mode=-1
+V ptr=0 mode=-134
+V2 ptr=0 mode=1
+B ptr=2 mode=-1
+! Extra }, or forgotten $.
+<recently read> }
+                 
+l.14 ...s(function() tex.print('$') end) R('B')}$}
+                                                  
+! Missing $ inserted.
+<inserted text> 
+                $
+...
+l.15 \end
+         
+! You can't use `\end' in internal vertical mode.
+<recently read> \end 
+                     
+l.15 \end
+         
+)
+! Emergency stop.
+<*> runtoks-mode.tex
+                    
+!  ==> Fatal error occurred, bad output DVI file produced!
+No pages of output.
+Transcript written on runtoks-mode.log.

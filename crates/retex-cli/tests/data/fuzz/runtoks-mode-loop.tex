@@ -1,0 +1,8 @@
+% Fuzzing: tex.runtoks ran its tokens in the mode of the list, so the
+% superscript it printed in an alignment cell started a paragraph whose
+% end reset the error count, and "Missing $ inserted" repeated without
+% end; LuaTeX runs them in restricted horizontal mode and stops after
+% 100 errors.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\&=4 \catcode`\^=7 \halign{\cr\directlua{tex.runtoks(function()tex.print('^')end)}$2$}^
+
+

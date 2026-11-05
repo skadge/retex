@@ -281,7 +281,8 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "runtoks",
         lua.create_function(|lua, args: MultiValue| {
             let v: Vec<Value> = args.into_iter().collect();
-            match v.first() {
+            let saved = with_engine(lua, |e| e.enter_runtoks_mode())?;
+            let r: mlua::Result<()> = (|| match v.first() {
                 Some(Value::Function(f)) => {
                     // Observed: what was printed before the call and not
                     // read yet is executed first, before the function
@@ -330,7 +331,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     })
                 }
                 _ => Ok(()),
-            }
+            })();
+            with_engine(lua, |e| e.leave_runtoks_mode(saved))?;
+            r
         })?,
     )?;
     // Randomizers (manual §10.3.18), on the engine's generator.

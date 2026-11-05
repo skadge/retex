@@ -155,6 +155,30 @@ impl Engine {
         self.mode = mode;
     }
 
+    /// The mode `tex.runtoks` runs its tokens in: restricted horizontal,
+    /// whatever the mode was (observed in LuaTeX 1.22: `tex.nest.top.mode`
+    /// is -hmode inside, in vertical, horizontal and math modes, and
+    /// characters do not start a paragraph). Returns what
+    /// [`leave_runtoks_mode`](Self::leave_runtoks_mode) restores.
+    pub fn enter_runtoks_mode(&mut self) -> (usize, Mode) {
+        let saved = (self.nest.len(), self.mode);
+        self.mode = Mode::RestrictedHorizontal;
+        self.cur_list_mut().mode = Mode::RestrictedHorizontal;
+        saved
+    }
+
+    /// Restores the mode saved by
+    /// [`enter_runtoks_mode`](Self::enter_runtoks_mode), on the list that
+    /// is current when the tokens are done: when they left a level open
+    /// (math begun inside), that level takes the saved mode and the list
+    /// the call began in stays in restricted horizontal mode (observed:
+    /// `tex.nest.ptr` 2 with mode -1 after `tex.runtoks` printed `$` in a
+    /// `\vbox`).
+    pub fn leave_runtoks_mode(&mut self, (_level, mode): (usize, Mode)) {
+        self.cur_list_mut().mode = mode;
+        self.mode = mode;
+    }
+
     /// Leaves a semantic level (`pop_nest`). The list is not freed.
     pub fn pop_nest(&mut self) {
         if let Some(cl) = self.nest.pop() {

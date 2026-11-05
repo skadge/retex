@@ -1,0 +1,15 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\^=7
+\showboxdepth=10 \showboxbreadth=100
+% tex.runtoks runs its tokens in restricted horizontal mode, whatever the
+% mode, and restores the mode of the list that is current when it is done.
+\directlua{BS=string.char(92) function R(w) texio.write_nl(w..' ptr='..tex.nest.ptr..' mode='..tex.nest.top.mode) end}
+\setbox0\vbox{\directlua{tex.runtoks(function() R('IN') tex.print(BS..'kern 7pt'..BS..'hbox{}') end) R('AFTER')}\kern1pt}\showbox0
+\setbox2\hbox{\directlua{tex.runtoks(function() R('INH') tex.print(BS..'kern 5pt') end) R('AFTERH')}\kern1pt}\showbox2
+\setbox0\vbox{x\directlua{tex.runtoks(function() R('P') end) R('P2')}\par}
+\setbox0\hbox{$\directlua{tex.runtoks(function() R('M') end) R('M2')}$}
+\toks0={\directlua{R('T')}}
+\setbox0\vbox{\directlua{tex.runtoks(0) R('T2')}}
+\directlua{tex.runtoks(function() R('V') end) R('V2')}
+% Math begun inside: the new level takes the saved mode.
+\setbox0\vbox{\directlua{tex.runtoks(function() tex.print('$') end) R('B')}$}
+\end
