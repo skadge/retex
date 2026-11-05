@@ -48,6 +48,16 @@ use targets::Target;
 /// Inputs taking longer than this count as hangs.
 const HANG: Duration = Duration::from_secs(10);
 
+/// The hang limit of `target`: BibTeX stops a style that loops after
+/// 2^30 function calls, some 15 s.
+fn hang_limit(target: Target) -> Duration {
+    if target == Target::Bibtex {
+        Duration::from_secs(30)
+    } else {
+        HANG
+    }
+}
+
 /// The worker's exit code after a hang.
 const HANG_EXIT: i32 = 86;
 
@@ -580,12 +590,13 @@ fn worker(target: Target, seed: u64, duration: Duration, slot: usize) -> ExitCod
     // The watchdog: the time (in ms since `start`) the current input began.
     static BEGAN: AtomicU64 = AtomicU64::new(u64::MAX);
     let start = Instant::now();
+    let limit = hang_limit(target);
     std::thread::spawn(move || {
         loop {
             std::thread::sleep(Duration::from_millis(500));
             let began = BEGAN.load(Ordering::Relaxed);
             if began != u64::MAX
-                && start.elapsed().as_millis() as u64 > began + HANG.as_millis() as u64
+                && start.elapsed().as_millis() as u64 > began + limit.as_millis() as u64
             {
                 println!("hang");
                 let _ = std::io::stdout().flush();
