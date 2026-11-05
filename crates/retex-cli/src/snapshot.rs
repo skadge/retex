@@ -123,6 +123,34 @@ pub(crate) fn flush_all() {
     unsafe { libc::fflush(std::ptr::null_mut()) };
 }
 
+/// A byte shared by this process and the processes it forks after the
+/// first call (an anonymous shared mapping, never unmapped): what one
+/// pass learns that the passes forked later need, the answer to the
+/// download question (see `texlive::confirm`). `None` if the system
+/// gives no mapping.
+pub(crate) fn shared_byte() -> Option<&'static std::sync::atomic::AtomicU8> {
+    static ADDR: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    let addr = *ADDR.get_or_init(|| {
+        // SAFETY: a new anonymous mapping, at an address the system
+        // chooses; no memory of the process is touched.
+        let p = unsafe {
+            libc::mmap(
+                std::ptr::null_mut(),
+                1,
+                libc::PROT_READ | libc::PROT_WRITE,
+                libc::MAP_SHARED | libc::MAP_ANON,
+                -1,
+                0,
+            )
+        };
+        if p == libc::MAP_FAILED { 0 } else { p as usize }
+    });
+    // SAFETY: the mapping is readable, writable, page-aligned and filled
+    // with zeros (a valid `AtomicU8`), and stays for the life of the
+    // process; it is only accessed atomically.
+    (addr != 0).then(|| unsafe { &*(addr as *const std::sync::atomic::AtomicU8) })
+}
+
 /// In a page checkpoint: closes this process's copy of the pipe of the
 /// pass it was forked from (the process holding the snapshot reads it to
 /// its end).
@@ -614,5 +642,23 @@ mod tests {
         let back = decode(&encode(&r)).unwrap();
         assert_eq!(encode(&back), encode(&r));
         assert!(decode(&encode(&r)[..20]).is_none());
+    }
+
+    #[test]
+    fn shared_byte_is_seen_by_the_parent() {
+        use std::sync::atomic::Ordering;
+        let b = super::shared_byte().expect("a shared mapping");
+        b.store(0, Ordering::Relaxed);
+        // SAFETY: the child only stores to the mapping and exits.
+        let pid = unsafe { libc::fork() };
+        assert!(pid >= 0);
+        if pid == 0 {
+            b.store(2, Ordering::Relaxed);
+            // SAFETY: ends the child without running the harness's code.
+            unsafe { libc::_exit(0) };
+        }
+        // SAFETY: waits for the child just forked.
+        unsafe { libc::waitpid(pid, std::ptr::null_mut(), 0) };
+        assert_eq!(b.load(Ordering::Relaxed), 2);
     }
 }

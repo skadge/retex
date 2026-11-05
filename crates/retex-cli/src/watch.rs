@@ -110,6 +110,8 @@ pub fn restart(changed: Option<&Path>) -> ! {
         Ok(exe) => std::process::Command::new(exe)
             .args(std::env::args_os().skip(1))
             .env(CHANGED_VAR, changed.unwrap_or(Path::new("")))
+            // The answer to the download question holds for the session.
+            .envs(crate::texlive::answer_env())
             .exec(),
         Err(e) => e,
     };

@@ -577,6 +577,8 @@ Build:
                          Live's; another year, or none installed: retex's
                          own tree of the year, downloaded as needed)
   --offline              never download missing TeX Live packages
+                         (default: ask on a terminal, download without
+                         one; `retex config packages.download` sets it)
 Files:
   -output-directory=DIR  write all output files to DIR
   -jobname=NAME          name of the output files
@@ -2189,6 +2191,15 @@ fn run_main() -> ExitCode {
                 }
                 texlive::set(s);
                 let policy = texlive::decide_policy(args.offline);
+                {
+                    use std::io::IsTerminal;
+                    texlive::allow_prompt(texlive::may_prompt(
+                        friendly,
+                        report::config().format == report::Format::Json,
+                        args.interaction,
+                        std::io::stdin().is_terminal() && std::io::stderr().is_terminal(),
+                    ));
+                }
                 texlive::enable_top_up();
                 // The progress line from here: making retex's own tree
                 // downloads packages, shown under it.

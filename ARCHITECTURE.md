@@ -142,7 +142,10 @@ mechanism.
   when the process forks (checked: the main thread just waits for it to
   end; a forked process has the engine's thread only), each descriptor is
   owned by exactly one `File` or closed explicitly, and the child
-  continues with its own copy of the engine.
+  continues with its own copy of the engine. `mmap` of one anonymous
+  shared page (`shared_byte`), made once before the passes fork and
+  never unmapped, seen as an `AtomicU8` and only accessed atomically:
+  the answer to the download question, shared by the passes.
 
 * `retex-cli`, module `snapshot` in the browser (`snapshot_wasm.rs`):
   the page's `retex.snapshot` import (no arguments), which copies the

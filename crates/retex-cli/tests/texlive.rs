@@ -476,7 +476,7 @@ fn a_missing_package_is_downloaded() {
     let out = retex(&d, &["--version"], &env);
     let version = String::from_utf8_lossy(&out.stdout);
     assert!(
-        version.contains("\npackage downloads: on (default)\n"),
+        version.contains("\npackage downloads: ask (default)\n"),
         "{version}"
     );
     assert!(
@@ -583,7 +583,7 @@ fn downloads_turned_off() {
     let (ok, err) = build(&d, "demo.sty", &[], &env);
     assert!(!ok && !err.contains("downloading"), "{err}");
     assert!(
-        err.contains("allow downloads: `retex config packages.download auto`"),
+        err.contains("allow downloads: `retex config packages.download ask`"),
         "{err}"
     );
     let out = retex(&d, &["--version"], &env);
@@ -789,7 +789,7 @@ fn the_config_command() {
     let (code, _, err) = run(&["packages.download", "sometimes"]);
     assert_eq!(code, Some(2));
     assert!(
-        err.contains("packages.download takes auto or never"),
+        err.contains("packages.download takes ask, always or never"),
         "{err}"
     );
     let (code, _, err) = run(&["no.such", "x"]);

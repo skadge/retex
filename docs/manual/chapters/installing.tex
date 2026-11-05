@@ -68,7 +68,7 @@ directory, with the index of the fonts' names (\var{RETEX_CACHE},
 $ retex --version
 retex 1.8.0-beta.3 (TeX Live 2025, LaTeX 2025-11-01; LuaTeX 1.22 compatible)
 TeX Live 2025: /usr/share/texlive (from /usr/share/texlive/release-texlive.txt)
-package downloads: on (default)
+package downloads: ask (default)
 \end{shell}
 retex follows the \TeX{} Live it finds: with \TeX{} Live 2026's \LaTeX{}
 it typesets as \TeX{} Live 2026's lualatex (Lua\TeX{} 1.24) does
@@ -81,7 +81,9 @@ On a system without \TeX{} Live (a new machine, a container, a
 \texttt{cargo install} without a \TeX{} distribution), retex makes its
 own tree of \TeX{} Live 2026 in \file{texlive/2026/} of the cache
 directory (\cref{sec:packages}) and uses it as the only \TeX{} tree.
-The first run says so:
+The first run says so, after the question of \cref{sec:packages} when
+it runs on a terminal (the answer also holds for the packages the
+document needs later in the run):
 \begin{shell}
 retex: no TeX Live installed: making retex's own TeX Live 2026 in
   ~/.cache/retex/texlive/2026 (packages are downloaded as documents need
@@ -134,8 +136,26 @@ font names; \texttt{retex packages install tex-gyre} installs that one.
 \label{sec:packages}
 
 When a document needs a file that your \TeX{} Live does not have, retex
-downloads the \TeX{} Live package that holds it and goes on; the file
-is found in the same run. On a terminal, the progress line counts the
+can download the \TeX{} Live package that holds it and go on; the file
+is found in the same run. By default (the setting
+\texttt{packages.download} is \texttt{ask}), a build on a terminal asks
+first, once per run:
+\begin{shell}
+retex: lmroman10-regular.otf is in the TeX Live package `lm` (11.9 MB), which is not installed
+retex: download missing TeX Live packages? [yes/no/always/never] (Enter: yes)
+\end{shell}
+\texttt{yes} (or Enter) and \texttt{no} hold for the rest of the run,
+its later passes included, and for the rebuilds of \opt{--watch};
+\texttt{always} and \texttt{never} also set \texttt{packages.download}
+to that value in the configuration file (\cref{sec:settings}), so that
+later runs do not ask. A build that cannot ask downloads without
+asking, as retex did before 1.8: when stdin or stderr is not a terminal
+(a script, CI, an editor), with \opt{--message-format=json}, with
+\texttt{-interaction=batchmode}, \texttt{nonstopmode} or
+\texttt{scrollmode}, and in the compatibility mode. \texttt{retex
+packages install} downloads without asking too.
+
+On a terminal, the progress line counts the
 packages downloaded, and a line under it names the one being
 downloaded; at the end of the build, one line sums them up:
 \begin{shell}
@@ -171,9 +191,11 @@ never
 $ retex config --list
 packages.download = never
 \end{shell}
-The option and the variable win over the setting; \texttt{auto} turns
-downloads back on. The compatibility mode (\opt{--compat=lualatex})
-downloads and uses packages as the default mode does. \opt{--version} and
+The option and the variable win over the setting; \texttt{always}
+turns downloads back on without the question, \texttt{ask} with it
+(\texttt{auto}, the value of earlier versions, counts as
+\texttt{always}). The compatibility mode (\opt{--compat=lualatex})
+downloads and uses packages as the default mode does, without asking. \opt{--version} and
 \opt{--verbose} say whether downloads are on, and why. With downloads
 off, the message for a missing file still names its package and the
 command that installs it on your system (\cref{sec:messages}), when the

@@ -447,7 +447,7 @@ already collects (`-recorder`), so `lock` needs no extra bookkeeping.
 
 ## 8. When to download, and the user interface
 
-**Default: on, with a notice.** When a file is missing and present in
+**Default: on, with a notice** (revised below: `ask`). When a file is missing and present in
 the index, retex downloads it and says so on stderr, like cargo
 fetching crates:
 
@@ -463,8 +463,19 @@ Alternatives considered: *opt-in* (nothing works out of the box for
 `cargo install retex` or `pip install retex`, the main audiences of
 own-tree mode); *a prompt per package*, as MiKTeX does (it blocks
 editors, CI, the library and the multi-pass driver, and retex's default
-is not to stop at errors). `packages.download = "ask"` stays available
-for users who want a prompt on a terminal.
+is not to stop at errors).
+
+**Revised (1.8): `ask` is the default.** A build whose stdin and stderr
+are terminals asks once before its first download: `yes` and `no` hold
+for the rest of the run (the passes forked from a preamble snapshot
+share the answer through an anonymous shared mapping, and a restarted
+`--watch` gets it in `RETEX_DOWNLOAD_ANSWER`); `always` and `never`
+also write `packages.download` to the configuration file. Where no one
+can answer (no terminal, `--message-format=json`, an `-interaction`
+mode other than `errorstopmode`, the compatibility mode, `retex
+packages`, the language server, the library, the browser), `ask`
+downloads, as the default did before, so that scripts and CI keep
+working. `auto`, the old value, reads as `always`.
 
 **Exceptions:**
 
