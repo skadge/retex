@@ -125,12 +125,10 @@ pub fn to_pdf(data: &[u8], dir: Option<&Path>) -> Result<Converted, Error> {
     let opt = usvg::Options {
         resources_dir: dir.map(Path::to_path_buf),
         font_resolver: font_resolver(),
+        image_href_resolver: image_resolver(),
         ..usvg::Options::default()
     };
-    // usvg panics on some damaged files (sizes that overflow).
-    let tree = crate::contained(|| usvg::Tree::from_data(data, &opt))
-        .ok_or_else(|| Error::Malformed("SVG: the file cannot be read (damaged)".to_owned()))?
-        .map_err(|e| Error::Malformed(format!("SVG: {e}")))?;
+    let tree = parse(data, &opt)?;
     let mut w = Writer {
         pdf: Pdf::default(),
         warnings: Vec::new(),
@@ -177,6 +175,250 @@ pub fn to_pdf(data: &[u8], dir: Option<&Path>) -> Result<Converted, Error> {
         pdf: w.pdf.finish(catalog),
         warnings,
     })
+}
+
+/// The largest number allowed in an SVG file's geometry (in its own
+/// units). usvg turns arcs, circles, ellipses and rounded corners into
+/// curves whose number grows with their size, and lays text along a path
+/// by its length: at sizes near 10^20 that takes hours, at 10^12 no
+/// longer than at 1 (a real drawing stays far below; 10^12 px is 260 000
+/// km).
+const MAX_COORDINATE: f64 = 1e12;
+
+/// The deepest nesting of elements allowed: parsing and converting
+/// recurse for each level, and a file nested a million deep overflows
+/// the stack (real drawings stay below a hundred).
+const MAX_NESTING: usize = 1000;
+
+/// How deep the elements of XML text `text` are nested, at most (an
+/// estimate from the tags, comments, CDATA sections, processing
+/// instructions and the DOCTYPE skipped).
+fn nesting(text: &str) -> usize {
+    let b = text.as_bytes();
+    let find = |from: usize, pat: &[u8]| {
+        b[from.min(b.len())..]
+            .windows(pat.len())
+            .position(|w| w == pat)
+            .map_or(b.len(), |i| from + i + pat.len())
+    };
+    let (mut i, mut depth, mut max) = (0, 0usize, 0);
+    while i < b.len() {
+        if b[i] != b'<' {
+            i += 1;
+            continue;
+        }
+        let rest = &b[i..];
+        if rest.starts_with(b"<!--") {
+            i = find(i + 4, b"-->");
+        } else if rest.starts_with(b"<![CDATA[") {
+            i = find(i + 9, b"]]>");
+        } else if rest.starts_with(b"<?") {
+            i = find(i + 2, b"?>");
+        } else if rest.starts_with(b"<!") {
+            // The DOCTYPE: an internal subset ends with `]>`.
+            let gt = find(i, b">");
+            let open = find(i, b"[");
+            i = if open < gt { find(open, b"]>") } else { gt };
+        } else if rest.starts_with(b"</") {
+            depth = depth.saturating_sub(1);
+            i = find(i, b">");
+        } else {
+            // A start tag, its attribute values quoted.
+            let mut j = i + 1;
+            let mut quote = None;
+            while j < b.len() {
+                match (quote, b[j]) {
+                    (None, b'"' | b'\'') => quote = Some(b[j]),
+                    (Some(q), c) if c == q => quote = None,
+                    (None, b'>') => break,
+                    _ => {}
+                }
+                j += 1;
+            }
+            if b.get(j.wrapping_sub(1)) != Some(&b'/') {
+                depth += 1;
+                max = max.max(depth);
+            }
+            i = j + 1;
+        }
+    }
+    max
+}
+
+/// The attributes whose numbers are geometry.
+const GEOMETRY: &[&str] = &[
+    "d",
+    "points",
+    "x",
+    "y",
+    "width",
+    "height",
+    "rx",
+    "ry",
+    "r",
+    "cx",
+    "cy",
+    "fx",
+    "fy",
+    "fr",
+    "x1",
+    "y1",
+    "x2",
+    "y2",
+    "viewBox",
+    "markerWidth",
+    "markerHeight",
+    "refX",
+    "refY",
+    "startOffset",
+    "textLength",
+];
+
+/// The SVG file `data` (gzip-compressed or not) as usvg's tree.
+fn parse(data: &[u8], opt: &usvg::Options) -> Result<usvg::Tree, Error> {
+    let svg_err = |e: usvg::Error| Error::Malformed(format!("SVG: {e}"));
+    let unzipped;
+    let data = if data.starts_with(&[0x1f, 0x8b]) {
+        unzipped = usvg::decompress_svgz(data).map_err(svg_err)?;
+        &unzipped[..]
+    } else {
+        data
+    };
+    let text = std::str::from_utf8(data).map_err(|_| svg_err(usvg::Error::NotAnUtf8Str))?;
+    if nesting(text) > MAX_NESTING {
+        return Err(Error::Malformed(format!(
+            "SVG: elements are nested more than {MAX_NESTING} deep"
+        )));
+    }
+    let xml_opt = roxmltree::ParsingOptions {
+        allow_dtd: true,
+        ..roxmltree::ParsingOptions::default()
+    };
+    let doc = roxmltree::Document::parse_with_options(text, xml_opt)
+        .map_err(|e| svg_err(usvg::Error::ParsingFailed(e)))?;
+    if !geometry_in_range(&doc) {
+        return Err(Error::Malformed(
+            "SVG: the drawing has coordinates of 10^12 or more".to_owned(),
+        ));
+    }
+    // usvg panics on some damaged files (sizes that overflow).
+    crate::contained(|| usvg::Tree::from_xmltree(&doc, opt))
+        .ok_or_else(|| Error::Malformed("SVG: the file cannot be read (damaged)".to_owned()))?
+        .map_err(svg_err)
+}
+
+/// Whether every number in the geometry of `doc` is below
+/// [`MAX_COORDINATE`].
+fn geometry_in_range(doc: &roxmltree::Document) -> bool {
+    doc.descendants().all(|n| {
+        n.attributes()
+            .filter(|a| GEOMETRY.contains(&a.name()))
+            .all(|a| numbers(a.value()).all(|v| v.abs() < MAX_COORDINATE))
+    })
+}
+
+/// The numbers in `s` (SVG's syntax: `1e5`, `-.5`, `1-2` is two numbers).
+fn numbers(s: &str) -> impl Iterator<Item = f64> + '_ {
+    let b = s.as_bytes();
+    let mut i = 0;
+    std::iter::from_fn(move || {
+        while i < b.len() {
+            let start = i;
+            let digit = |j: usize| b.get(j).is_some_and(u8::is_ascii_digit);
+            let mut j = i;
+            if matches!(b[j], b'+' | b'-') {
+                j += 1;
+            }
+            let int = j;
+            while digit(j) {
+                j += 1;
+            }
+            let mut frac = false;
+            if b.get(j) == Some(&b'.') && digit(j + 1) {
+                j += 1;
+                while digit(j) {
+                    j += 1;
+                }
+                frac = true;
+            }
+            if j == int && !frac {
+                i = start + 1;
+                continue;
+            }
+            if matches!(b.get(j), Some(b'e' | b'E')) {
+                let mut k = j + 1;
+                if matches!(b.get(k), Some(b'+' | b'-')) {
+                    k += 1;
+                }
+                if digit(k) {
+                    while digit(k) {
+                        k += 1;
+                    }
+                    j = k;
+                }
+            }
+            i = j;
+            if let Ok(v) = s[start..j].parse::<f64>() {
+                return Some(v);
+            }
+        }
+        None
+    })
+}
+
+/// usvg's image loading, with nested SVG images refused when their
+/// geometry is out of range (see [`MAX_COORDINATE`]) or their elements
+/// nested too deeply (see [`MAX_NESTING`]), and references to
+/// anything but regular files (devices, directories) ignored.
+fn image_resolver() -> usvg::ImageHrefResolver<'static> {
+    let data = usvg::ImageHrefResolver::default_data_resolver();
+    let string = usvg::ImageHrefResolver::default_string_resolver();
+    let acceptable = |d: &[u8]| -> bool {
+        if !is_svg(d) {
+            return true;
+        }
+        let unzipped;
+        let d = if d.starts_with(&[0x1f, 0x8b]) {
+            match usvg::decompress_svgz(d) {
+                Ok(u) => {
+                    unzipped = u;
+                    &unzipped[..]
+                }
+                Err(_) => return false,
+            }
+        } else {
+            d
+        };
+        let xml_opt = roxmltree::ParsingOptions {
+            allow_dtd: true,
+            ..roxmltree::ParsingOptions::default()
+        };
+        std::str::from_utf8(d)
+            .ok()
+            .filter(|t| nesting(t) <= MAX_NESTING)
+            .and_then(|t| roxmltree::Document::parse_with_options(t, xml_opt).ok())
+            .is_some_and(|doc| geometry_in_range(&doc))
+    };
+    usvg::ImageHrefResolver {
+        resolve_data: Box::new(move |mime, d, opt| {
+            if acceptable(&d) {
+                data(mime, d, opt)
+            } else {
+                None
+            }
+        }),
+        resolve_string: Box::new(move |href, opt| {
+            // Regular files only: a device (`/dev/zero`) is read forever.
+            let path = opt.get_abs_path(Path::new(href));
+            if !path.is_file() {
+                return None;
+            }
+            match std::fs::read(&path) {
+                Ok(d) if acceptable(&d) => string(href, opt),
+                _ => None,
+            }
+        }),
+    }
 }
 
 /// Generic families, as the fonts a Linux desktop would choose.
@@ -1600,15 +1842,75 @@ mod tests {
         assert_eq!(b, [0.0, 0.0, 150.0, 75.0]);
     }
 
-    /// A nested SVG image whose size overflows makes usvg panic: an error
-    /// in the file (found by fuzzing).
+    /// A nested SVG image whose size overflows made usvg panic (found
+    /// by fuzzing): the image is left out.
     #[test]
     fn nested_image_of_overflowing_size() {
         let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><image width="10" height="10" href="data:image/svg+xml;utf8,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%273e38%27 height=%2710%27/%3E"/></svg>"##;
-        let Err(e) = to_pdf(svg, None) else {
-            panic!("the file was converted");
+        assert!(to_pdf(svg, None).is_ok());
+    }
+
+    #[test]
+    fn nesting_depth() {
+        assert_eq!(
+            nesting("<svg><g a='>'><rect/></g><!-- <g><g> --><g/></svg>"),
+            2
+        );
+        assert_eq!(
+            nesting("<?xml?><!DOCTYPE svg [<!ENTITY a \"b\">]><svg><![CDATA[<g>]]></svg>"),
+            1
+        );
+        let deep = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\">{}</svg>",
+            "<g>".repeat(1_000_000)
+        );
+        let Err(e) = to_pdf(deep.as_bytes(), None) else {
+            panic!("converted");
         };
-        assert!(e.to_string().starts_with("SVG: "), "{e}");
+        assert!(e.to_string().contains("nested"), "{e}");
+    }
+
+    #[test]
+    fn numbers_in_attributes() {
+        let v: Vec<f64> = numbers("M1e5-2.5.5L-.5e-3 3e A1 1 0 0 1 5em 7").collect();
+        assert_eq!(
+            v,
+            [
+                1e5, -2.5, 0.5, -0.5e-3, 3.0, 1.0, 1.0, 0.0, 0.0, 1.0, 5.0, 7.0
+            ]
+        );
+    }
+
+    /// Geometry that usvg takes hours to convert (an arc, a circle of
+    /// 10^30) is refused, in the file and in a nested SVG image (found by
+    /// fuzzing).
+    #[test]
+    fn huge_geometry_is_refused() {
+        for shape in [
+            r#"<path d="M0 0 A10 10 0 1 1 1e30 5"/>"#,
+            r#"<circle r="1e30"/>"#,
+            r#"<svg viewBox="0 0 1e30 1e30"><circle r="50%"/></svg>"#,
+        ] {
+            let svg = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">{shape}</svg>"#
+            );
+            let Err(e) = to_pdf(svg.as_bytes(), None) else {
+                panic!("{shape} was converted");
+            };
+            assert!(e.to_string().contains("10^12"), "{e}");
+        }
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><image width="10" height="10" href="data:image/svg+xml;utf8,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2710%27 height=%2710%27%3E%3Ccircle r=%271e30%27/%3E%3C/svg%3E"/><rect width="5" height="5"/></svg>"##;
+        let start = std::time::Instant::now();
+        assert!(to_pdf(svg, None).is_ok());
+        assert!(start.elapsed().as_secs() < 5);
+    }
+
+    /// An image referring to a device is ignored, not read forever.
+    #[cfg(unix)]
+    #[test]
+    fn images_of_devices_are_ignored() {
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><image width="10" height="10" href="/dev/zero"/></svg>"##;
+        assert!(to_pdf(svg, None).is_ok());
     }
 
     #[test]

@@ -273,4 +273,15 @@ mod tests {
             assert_eq!(natural_size(&info), (w, h), "{name}");
         }
     }
+
+    #[test]
+    fn contained_panics() {
+        assert_eq!(super::contained(|| 1), Some(1));
+        let r: Option<()> = super::contained(|| {
+            assert!(super::panic_is_contained());
+            panic!("a damaged file");
+        });
+        assert!(r.is_none());
+        assert!(!super::panic_is_contained());
+    }
 }

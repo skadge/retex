@@ -22,6 +22,7 @@ tiff.workspace = true
 thiserror.workspace = true
 flate2.workspace = true
 usvg.workspace = true
+roxmltree.workspace = true
 
 [dev-dependencies]
 retex-font.workspace = true
