@@ -109,7 +109,14 @@ impl Function {
                     }
                 };
                 let data = data?;
-                let max = ((1u64 << bps.min(32)) - 1) as f64;
+                // The sizes the specification allows, and a sample table
+                // of a sane size (a damaged file's /Size is not trusted).
+                if !matches!(bps, 1 | 2 | 4 | 8 | 12 | 16 | 24 | 32)
+                    || size.saturating_mul(outputs) > 1 << 24
+                {
+                    return None;
+                }
+                let max = ((1u64 << bps) - 1) as f64;
                 let mut samples = Vec::with_capacity(size * outputs);
                 let mut bit = 0usize;
                 for _ in 0..size * outputs {
@@ -415,12 +422,20 @@ fn run_ps(program: &[PsOp], st: &mut Vec<f64>) {
                     "idiv" => {
                         let b = pop() as i64;
                         let a = pop() as i64;
-                        Some(if b == 0 { 0.0 } else { (a / b) as f64 })
+                        Some(if b == 0 {
+                            0.0
+                        } else {
+                            a.wrapping_div(b) as f64
+                        })
                     }
                     "mod" => {
                         let b = pop() as i64;
                         let a = pop() as i64;
-                        Some(if b == 0 { 0.0 } else { (a % b) as f64 })
+                        Some(if b == 0 {
+                            0.0
+                        } else {
+                            a.wrapping_rem(b) as f64
+                        })
                     }
                     "neg" => Some(-pop()),
                     "abs" => Some(pop().abs()),
@@ -597,5 +612,21 @@ mod tests {
         };
         assert_eq!(f.eval(&[0.75]), [1.5]);
         assert_eq!(f.eval(&[0.25]), [0.0]);
+    }
+
+    /// The smallest integer divided by -1 overflowed (found by fuzzing).
+    #[test]
+    fn calculator_integer_overflow() {
+        for op in ["idiv", "mod"] {
+            let mut pos = 0;
+            let text = format!("{{ pop -9223372036854775808 -1 {op} }}");
+            let p = ps_block(text.as_bytes(), &mut pos).unwrap();
+            let f = Function::Calculator {
+                domain: vec![0.0, 1.0],
+                range: vec![-1e30, 1e30],
+                program: p,
+            };
+            assert_eq!(f.eval(&[0.5]).len(), 1);
+        }
     }
 }
