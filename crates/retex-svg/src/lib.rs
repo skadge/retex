@@ -1822,6 +1822,9 @@ impl Writer<'_> {
             .into_iter()
             .map(|(o, c)| (o, cs.to_rgb(&c), alpha))
             .collect();
+        // Evaluating the function (a PostScript program, often) counts
+        // toward the page's budget.
+        self.ops += 16 * stops.len();
         let id = self.id("g");
         let transform = m.map_or(String::new(), |m| {
             matrix_attr(m).replace(" transform=", " gradientTransform=")

@@ -281,7 +281,21 @@ const GEOMETRY: &[&str] = &[
     "letter-spacing",
     "word-spacing",
     "baseline-shift",
+    "transform",
+    "gradientTransform",
+    "patternTransform",
 ];
+
+/// Whether the skews of transform `t` are below 89.9999 degrees, whose
+/// tangent (the factor of the skew) is 10^6: `skewY(90)` scales by
+/// 10^16 (the numbers of transforms are checked with the others).
+fn skews_in_range(t: &str) -> bool {
+    t.split("skew").skip(1).all(|r| {
+        numbers(r)
+            .next()
+            .is_none_or(|a| a.to_radians().tan().abs() < 1e6)
+    })
+}
 
 /// The SVG file `data` (gzip-compressed or not) as usvg's tree.
 fn parse(data: &[u8], opt: &usvg::Options) -> Result<usvg::Tree, Error> {
@@ -364,7 +378,11 @@ fn geometry_in_range(doc: &roxmltree::Document) -> bool {
     doc.descendants().all(|n| {
         n.attributes()
             .filter(|a| GEOMETRY.contains(&a.name()))
-            .all(|a| finite(a.value()) && numbers(a.value()).all(|v| v.abs() < MAX_COORDINATE))
+            .all(|a| {
+                finite(a.value())
+                    && numbers(a.value()).all(|v| v.abs() < MAX_COORDINATE)
+                    && (!a.name().ends_with("ransform") || skews_in_range(a.value()))
+            })
             && n.attribute("stroke-width").is_none_or(narrow)
             && n.attribute("style").is_none_or(|st| {
                 st.split(';').all(|d| match d.split_once(':') {
@@ -2145,6 +2163,7 @@ mod tests {
             r#"<circle r="1e30"/>"#,
             r#"<line x1="inf" x2="5"/>"#,
             r#"<text rotate="16 inf" font-size="1136" stroke="red">x</text>"#,
+            r#"<rect width="5" height="5" transform="skewY(90)"/>"#,
             r#"<svg viewBox="0 0 1e30 1e30"><circle r="50%"/></svg>"#,
         ] {
             let svg = format!(
