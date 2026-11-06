@@ -472,6 +472,14 @@ impl Bibtex<'_> {
                 let r = match self.as_str(&l1) {
                     Some(a) => match self.as_str(&l2) {
                         Some(b) => {
+                            // A string that grows in a loop is copied each
+                            // time: a call per 64 bytes, and a size limit.
+                            let n = a.len() + b.len();
+                            self.calls += (n >> 6) as u64;
+                            if n > limits::STRING {
+                                self.exceed("buffer size", limits::STRING as u64);
+                                return;
+                            }
                             let mut v = b.to_vec();
                             v.extend_from_slice(&a);
                             Rc::from(v)

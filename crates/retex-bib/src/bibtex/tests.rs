@@ -28,6 +28,7 @@ fn run_style(bst: &str) -> Output {
 fn runaway_styles_are_stopped() {
     for (body, what) in [
         ("{#1} {\"x\"} while$", "literal-stack size"),
+        ("\"x\" {#1} {duplicate$ *} while$", "buffer size"),
         (
             "{#1} {\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\" write$ newline$} while$",
             "output size",

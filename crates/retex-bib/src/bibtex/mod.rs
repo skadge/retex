@@ -304,15 +304,17 @@ struct Bibtex<'a> {
 /// would take all the memory of retex's process, or never end. They are
 /// far above what real styles and databases use.
 pub(super) mod limits {
-    /// Function calls in a run: about 15 s of a loop that does not end
-    /// (a run makes some hundreds per entry, 10^8 for 100 000 entries).
-    pub const CALLS: u64 = 1 << 30;
+    /// Function calls in a run: some 15 s of a loop that does not end (a
+    /// run makes some hundreds per entry, 10^8 for 100 000 entries).
+    pub const CALLS: u64 = 1 << 28;
     /// Literals on the stack (a real style keeps a few dozen).
     pub const STACK: usize = 1 << 20;
     /// Bytes of the `.bbl` file and the log together.
     pub const OUTPUT: usize = 1 << 28;
     /// Functions calling functions (a real style nests some ten).
     pub const DEPTH: usize = 1000;
+    /// Bytes of one string made by `*` (a real string: some hundreds).
+    pub const STRING: usize = 1 << 20;
 }
 
 /// The log, and the history of the run.
