@@ -592,7 +592,7 @@ const TEMPLATES: &[&str] = &[
     "local x = font.id(@P)",
     "local x = font.current()",
     "font.current(@V)",
-    "local x = font.define({})",
+    "local x = font.define({name = ''})",
     "local x = font.define({name = 'f', size = @V, characters = {[65] = {width = @V}}})",
     "local x = font.read_tfm('cmr10', @V)",
     "local x = font.nextid()",
