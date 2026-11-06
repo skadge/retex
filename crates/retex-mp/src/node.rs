@@ -208,14 +208,22 @@ impl Nodes {
 impl std::ops::Index<NodeId> for Nodes {
     type Output = Node;
     fn index(&self, id: NodeId) -> &Node {
-        debug_assert!(id.0 > 1, "null node");
+        // The null node: a structure the job's errors left inconsistent
+        // (MetaPost crashes there), a confusion.
+        if id.0 <= 1 {
+            crate::number::confusion("null node");
+        }
         &self.nodes[id.0 as usize]
     }
 }
 
 impl std::ops::IndexMut<NodeId> for Nodes {
     fn index_mut(&mut self, id: NodeId) -> &mut Node {
-        debug_assert!(id.0 > 1, "null node");
+        // The null node: a structure the job's errors left inconsistent
+        // (MetaPost crashes there), a confusion.
+        if id.0 <= 1 {
+            crate::number::confusion("null node");
+        }
         &mut self.nodes[id.0 as usize]
     }
 }
@@ -223,17 +231,20 @@ impl std::ops::IndexMut<NodeId> for Nodes {
 macro_rules! value_field {
     ($get:ident, $set:ident, $field:ident, $t:ty) => {
         #[doc = concat!("`", stringify!($get), "` of a value node.")]
+        #[track_caller]
         pub fn $get(&self, p: NodeId) -> $t {
             match &self.nodes[p].ext {
                 Ext::Value { $field, .. } => *$field,
-                e => panic!(concat!(stringify!($get), " of {:?}"), e),
+                // A structure the job's errors left inconsistent (MetaPost
+                // reads garbage there or crashes): a confusion.
+                _ => crate::number::confusion(stringify!($get)),
             }
         }
         #[doc = concat!("Sets `", stringify!($get), "` of a value node.")]
         pub fn $set(&mut self, p: NodeId, v: $t) {
             match &mut self.nodes[p].ext {
                 Ext::Value { $field, .. } => *$field = v,
-                e => panic!(concat!(stringify!($set), " of {:?}"), e),
+                _ => crate::number::confusion(stringify!($set)),
             }
         }
     };
@@ -246,7 +257,7 @@ macro_rules! dash_field {
             match &self.nodes[p].ext {
                 Ext::Dash(d) => d.$field,
                 Ext::Edges(e) => e.0.$field,
-                e => panic!(concat!(stringify!($get), " of {:?}"), e),
+                _ => crate::number::confusion(stringify!($get)),
             }
         }
         #[doc = concat!("Sets `", stringify!($get), "` of a dash node or edge header.")]
@@ -254,7 +265,7 @@ macro_rules! dash_field {
             match &mut self.nodes[p].ext {
                 Ext::Dash(d) => d.$field = v,
                 Ext::Edges(e) => e.0.$field = v,
-                e => panic!(concat!(stringify!($set), " of {:?}"), e),
+                _ => crate::number::confusion(stringify!($set)),
             }
         }
     };
@@ -400,21 +411,25 @@ impl Mp {
     value_field!(subscr_head, set_subscr_head, subscr_head, NodeId);
 
     /// `dep_info`.
+    #[track_caller]
     pub fn dep_info(&self, p: NodeId) -> NodeId {
         self.parent(p)
     }
 
     /// `set_dep_info`.
+    #[track_caller]
     pub fn set_dep_info(&mut self, p: NodeId, q: NodeId) {
         self.set_parent(p, q);
     }
 
     /// `dep_list`.
+    #[track_caller]
     pub fn dep_list(&self, p: NodeId) -> NodeId {
         self.attr_head(p)
     }
 
     /// `set_dep_list`.
+    #[track_caller]
     pub fn set_dep_list(&mut self, p: NodeId, q: NodeId) {
         self.set_attr_head(p, q);
     }

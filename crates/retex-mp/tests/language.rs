@@ -37,3 +37,55 @@ fn random_numbers() {
     let double = run_in(retex_mp::number::Mode::Double);
     assert!(double.contains(">> 0.63591943984973054"), "{double}");
 }
+
+/// A program found by fuzzing, run as one chunk (its lines joined), in
+/// number system `mode`, with plain.mp from TeX Live when it inputs it.
+fn run_fuzz_input(name: &str, mode: retex_mp::number::Mode) -> String {
+    struct Plain;
+    impl retex_mp::files::Host for Plain {
+        fn find_file(&mut self, name: &str, mode: &str, _ftype: i32) -> Option<String> {
+            if !mode.starts_with('r') || name.trim_end_matches(".mp") != "plain" {
+                return None;
+            }
+            let out = std::process::Command::new("kpsewhich")
+                .arg("plain.mp")
+                .output()
+                .ok()?;
+            let p = String::from_utf8(out.stdout).ok()?;
+            Some(p.trim().to_owned()).filter(|p| !p.is_empty())
+        }
+    }
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data/fuzz")
+        .join(name);
+    let code: Vec<u8> = std::fs::read(path)
+        .unwrap()
+        .split(|&b| b == b'\n')
+        .flat_map(|l| l.iter().copied().chain([b' ']))
+        .collect();
+    let mut mp = Mp::initialize(Options {
+        mode,
+        interaction: 1,
+        host: Box::new(Plain),
+        ..Options::default()
+    });
+    let r = mp.execute(&code);
+    String::from_utf8_lossy(&r.log).into_owned()
+}
+
+/// Dividing a dependency by 2^n when its first terms vanish read the
+/// list's head as a dependency node (a panic); it runs to its end.
+#[test]
+fn fuzz_divide_dependency_by_2_n() {
+    let log = run_fuzz_input("divide-by-2n.mp", retex_mp::number::Mode::Double);
+    assert!(!log.contains("can't happen"), "{log}");
+}
+
+/// make_fraction by 0 in the scaled system panicked; it is a confusion,
+/// as in mpost (-ini): after the errors before it, "I can't go on
+/// meeting you like this".
+#[test]
+fn fuzz_fraction_by_zero_is_a_confusion() {
+    let log = run_fuzz_input("fraction-by-zero.mp", retex_mp::number::Mode::Scaled);
+    assert!(log.contains("I can't go on meeting you like this"), "{log}");
+}

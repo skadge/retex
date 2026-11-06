@@ -764,7 +764,10 @@ impl Mp {
                     s = r;
                 }
                 r = self.link(s);
-                if self.dep_info(s).is_null() {
+                // Done with the constant term (the node without
+                // `dep_info`). `s` is still the head (not a dependency
+                // node) when the terms before `r` were all removed.
+                if s != th && self.dep_info(s).is_null() {
                     break;
                 }
             }

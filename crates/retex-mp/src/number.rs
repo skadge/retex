@@ -519,6 +519,16 @@ const NEGATIVE_HELP: &[&str] = &[
     "I'm zeroing this one. Proceed, with fingers crossed.",
 ];
 
+/// A `confusion` in the arithmetic (a division by zero the algorithms
+/// rule out): the interpreter stops with "This can't happen", as
+/// MetaPost does (`run_guarded` catches the unwinding and reports it).
+pub struct Confusion(pub &'static str);
+
+pub(crate) fn confusion(what: &'static str) -> ! {
+    // Not a panic: no panic hook runs for a confusion of the job.
+    std::panic::resume_unwind(Box::new(Confusion(what)))
+}
+
 /// The constants of a number system (`math_data`'s numbers, by their
 /// names in `mp.w`).
 #[derive(Clone, Debug)]
@@ -993,7 +1003,7 @@ impl Math {
             (Number::S(_), Number::S(_)) => {
                 let q = q.s32();
                 if q == 0 {
-                    panic!("This can't happen (/)");
+                    confusion("/");
                 }
                 Number::S(sc::make_fraction(p.s32(), q, &mut self.arith_error) as i64)
             }
@@ -1025,7 +1035,7 @@ impl Math {
             (Number::S(_), Number::S(_)) => {
                 let q = q.s32();
                 if q == 0 {
-                    panic!("This can't happen (/)");
+                    confusion("/");
                 }
                 Number::S(sc::make_scaled(p.s32(), q, &mut self.arith_error) as i64)
             }

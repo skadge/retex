@@ -1,0 +1,1 @@
+input plain;transform U;ca:=1[-17,ypart (xpart(U scaled(1)slanted infinity zscaled(19,))*5))]); p

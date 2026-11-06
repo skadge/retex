@@ -736,6 +736,17 @@ impl Mp {
     /// Runs `f`, catching the jumps out of the interpreter.
     fn run_guarded(&mut self, f: impl FnOnce(&mut Mp)) {
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(self)));
+        let r = match r {
+            // A confusion of the arithmetic: reported, which jumps out.
+            Err(e) if e.is::<crate::number::Confusion>() => {
+                let what = e
+                    .downcast_ref::<crate::number::Confusion>()
+                    .map_or("?", |c| c.0);
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.confusion(what)))
+                    .map(|_| ())
+            }
+            r => r,
+        };
         if let Err(e) = r
             && !e.is::<JumpOut>()
             && !e.is::<ChunkDone>()
