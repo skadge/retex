@@ -311,3 +311,22 @@ local behind_probes = {
 for _, probe in ipairs(behind_probes) do
   T("behind " .. probe[1], function() local b = lpeg.B(probe[2]()) return lpeg.type(b) end)
 end
+
+-- The rule named for a left-recursive cycle (found by fuzzing).
+T("left recursion names", function()
+  local out = {}
+  for n = 1, 12 do
+    local g = {"r1"}
+    for k = 1, n do g["r" .. k] = V("r" .. (k % n + 1)) * "x" end
+    local ok, e = pcall(P, g)
+    out[#out+1] = n .. ":" .. tostring(e):match("'(.-)'")
+  end
+  for t = 1, 4 do
+    local g = {"s1"}
+    for k = 1, t do g["s" .. k] = V(k < t and ("s" .. (k + 1)) or "r1") * "x" end
+    for k = 1, 3 do g["r" .. k] = V("r" .. (k % 3 + 1)) * "x" end
+    local ok, e = pcall(P, g)
+    out[#out+1] = "tail" .. t .. ":" .. tostring(e):match("'(.-)'")
+  end
+  return table.concat(out, " ")
+end)

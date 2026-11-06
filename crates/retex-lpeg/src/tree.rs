@@ -903,8 +903,18 @@ fn verify(
         Node::Capture(_, b) => verify(b, g, path, done, depth + 1)?,
         Node::Call(i) => {
             let iu = *i as usize;
-            if path.contains(i) {
-                return Err(GrammarErr::LeftRec(*i));
+            if let Some(j) = path.iter().position(|r| r == i) {
+                // The rule named is the one at position 1000 of the chain
+                // of rules entered from the rule verified, the cycle
+                // repeated (what LPeg 1.0.1 reports, observed with cycles
+                // of 1 to 12 rules after paths of 0 to 4).
+                const AT: usize = 1000;
+                let at = if AT < path.len() {
+                    AT
+                } else {
+                    j + (AT - j) % (path.len() - j)
+                };
+                return Err(GrammarErr::LeftRec(path[at]));
             }
             if let Some(n) = done[iu] {
                 return Ok(n);
