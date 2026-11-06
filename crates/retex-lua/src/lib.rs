@@ -715,7 +715,7 @@ impl LuaHost for LuaTexHost {
                     }
                     return Some(f);
                 }
-                if matches!(t.raw_get::<Value>("name"), Ok(Value::Nil)) {
+                if !fonttable::has_name(&t) {
                     engine
                         .luatex_fatal("font", &format!("lua-loaded font '{next_id}' has no name!"));
                 }

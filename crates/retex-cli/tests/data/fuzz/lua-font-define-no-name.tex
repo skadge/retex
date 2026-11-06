@@ -1,0 +1,5 @@
+\catcode`\{=1 \catcode`\}=2
+% LuaTeX stops at a font table without a name (pcall does not catch it);
+% the loop after it is not reached.
+\directlua{pcall(function() local x = font.define({}) end)}
+\def\foo{\foo}\foo

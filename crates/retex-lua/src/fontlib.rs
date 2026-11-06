@@ -496,6 +496,17 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             let Some(tbl) = tbl else {
                 return Err(mlua::Error::runtime("font.define: table expected"));
             };
+            // Observed: a table without a name stops LuaTeX at once (pcall
+            // does not catch it). Found by fuzzing: a document that went on
+            // reached a macro that loops for ever.
+            if !crate::fonttable::has_name(&tbl) {
+                let msg = with_engine(lua, |e| {
+                    format!("lua-loaded font '{}' has no name!", e.fonts.fonts.len())
+                })?;
+                match with_engine(lua, |e| e.luatex_fatal("font", &msg)) {
+                    Err(e) => return Err(e),
+                }
+            }
             let info = crate::fonttable::font_from_table(&tbl)?;
             // Observed: a font defined from Lua holds a Lua reference.
             let f = with_engine(lua, |e| {

@@ -274,3 +274,11 @@ fn packet(lua: &Lua, cmds: &Table) -> mlua::Result<Vec<PacketCommand>> {
 pub(crate) fn is_vertical(t: &Table) -> bool {
     matches!(t.raw_get::<Value>("writingmode"), Ok(Value::String(s)) if s.as_bytes() == b"vertical")
 }
+
+/// Whether a font table has a name LuaTeX accepts: `name` or `fullname`
+/// a string (observed: a number, or `psname` alone, is "has no name").
+pub(crate) fn has_name(t: &mlua::Table) -> bool {
+    ["name", "fullname"]
+        .iter()
+        .any(|k| matches!(t.raw_get::<mlua::Value>(*k), Ok(mlua::Value::String(_))))
+}
