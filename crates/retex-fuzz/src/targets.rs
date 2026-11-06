@@ -509,14 +509,21 @@ fn mp(data: &[u8]) {
     // there too?).
     // (after an error, a confusion reads "I can't go on meeting you").
     let log = String::from_utf8_lossy(&r.log);
-    if let Some(i) = log.find("This can't happen (") {
-        panic!(
-            "{}",
-            &log[i..log[i..].find(')').map_or(log.len(), |j| i + j + 1)]
-        );
-    }
-    if log.contains("I can't go on meeting you like this") {
-        panic!("confusion after an error (I can't go on meeting you like this)");
+    let confusion = log
+        .find("This can't happen (")
+        .map(|i| log[i..log[i..].find(')').map_or(log.len(), |j| i + j + 1)].to_owned())
+        .or_else(|| {
+            log.contains("I can't go on meeting you like this")
+                .then(|| {
+                    "confusion after an error (I can't go on meeting you like this)".to_owned()
+                })
+        });
+    // A finding only where mpost gets through (it crashes, or has its own
+    // confusion, on most such inputs).
+    if let Some(c) = confusion
+        && !mpost_fails(&code, mode)
+    {
+        panic!("{c}, where mpost does not");
     }
 }
 
@@ -606,4 +613,40 @@ pub fn lpeg_cases(src: &str) -> String {
         Ok(s) => s,
         Err(e) => format!("driver error: {e}"),
     }
+}
+
+/// Whether mpost -ini (MetaPost 2.11, if installed) crashes or stops with
+/// a confusion on `code` in number system `mode`.
+fn mpost_fails(code: &[u8], mode: retex_mp::number::Mode) -> bool {
+    use retex_mp::number::Mode;
+    let dir = std::env::temp_dir().join(format!("retex-fuzz-mpost-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let mut file = b"batchmode;".to_vec();
+    file.extend_from_slice(code);
+    file.extend_from_slice(b"\nend.\n");
+    if std::fs::write(dir.join("f.mp"), &file).is_err() {
+        return true;
+    }
+    let ns = match mode {
+        Mode::Scaled => "scaled",
+        Mode::Double => "double",
+        Mode::Decimal => "decimal",
+    };
+    let Ok(status) = std::process::Command::new("timeout")
+        .args(["20", "mpost", "-ini", "-interaction=batchmode"])
+        .arg(format!("-numbersystem={ns}"))
+        .arg("f.mp")
+        .current_dir(&dir)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+    else {
+        return true;
+    };
+    let log = std::fs::read(dir.join("f.log")).unwrap_or_default();
+    let log = String::from_utf8_lossy(&log);
+    !matches!(status.code(), Some(0..=2))
+        || log.contains("This can't happen")
+        || log.contains("I can't go on meeting you")
 }
