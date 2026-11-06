@@ -119,6 +119,7 @@ fn main() -> ExitCode {
             let secs = arg(1).and_then(|s| s.parse().ok()).unwrap_or(60);
             lpeg_diff(Duration::from_secs(secs))
         }
+        Some("lpegcheck") => lpeg_check(),
         Some(m @ ("tex" | "latex")) => {
             let mode = if m == "tex" {
                 &texgen::MODE
@@ -137,7 +138,8 @@ fn usage() -> ExitCode {
     eprintln!(
         "usage: retex-fuzz parsers [SECONDS] [TARGET...]\n       \
          retex-fuzz tex [SECONDS] [JOBS]\n       retex-fuzz latex [SECONDS] [JOBS]\n       \
-         retex-fuzz repro TARGET FILE\n       retex-fuzz gen [tex|latex|svg|pdf|mp] [SEED]"
+         retex-fuzz repro TARGET FILE\n       retex-fuzz gen [tex|latex|svg|pdf|mp] [SEED]\n       \
+         retex-fuzz lpegdiff [SECONDS]\n       retex-fuzz lpegcheck"
     );
     ExitCode::FAILURE
 }
@@ -690,6 +692,53 @@ fn worker(target: Target, seed: u64, duration: Duration, slot: usize) -> ExitCod
 
 // ---------------------------------------------------------------------------
 // LPeg against the reference
+
+/// Runs each saved difference (`lpegdiff/diff-*.lua`) again with retex's
+/// lpeg and lists those that still differ from the recorded texlua result,
+/// one line per case (the file, then texlua's result), sorted by result.
+fn lpeg_check() -> ExitCode {
+    let dir = out_dir().join("lpegdiff");
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        eprintln!("lpegcheck: no {}", dir.display());
+        return ExitCode::FAILURE;
+    };
+    let (mut total, mut open) = (0usize, Vec::new());
+    for e in entries.flatten() {
+        let path = e.path();
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if !name.starts_with("diff-") || !name.ends_with(".lua") {
+            continue;
+        }
+        let (Ok(src), Ok(what)) = (
+            std::fs::read_to_string(&path),
+            std::fs::read_to_string(path.with_extension("txt")),
+        ) else {
+            continue;
+        };
+        let Some(theirs) = what.lines().find_map(|l| l.strip_prefix("texlua: ")) else {
+            continue;
+        };
+        total += 1;
+        let ours = std::panic::catch_unwind(|| targets::lpeg_cases(&src))
+            .unwrap_or_else(|_| "panic".to_owned());
+        let ours = ours
+            .lines()
+            .find_map(|l| l.split_once('\t'))
+            .map(|(_, b)| b);
+        if ours != Some(theirs) {
+            open.push(format!(
+                "{theirs}\t{name}\tretex: {}",
+                ours.unwrap_or("(none)")
+            ));
+        }
+    }
+    open.sort();
+    for l in &open {
+        println!("{l}");
+    }
+    eprintln!("lpegcheck: {} of {total} differences remain", open.len());
+    ExitCode::SUCCESS
+}
 
 /// Runs random LPeg cases in the reference `texlua` and with retex's lpeg
 /// for `duration`, and saves each case whose results differ (in
