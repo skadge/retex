@@ -283,7 +283,66 @@ const STYLES: &[&str] = &[
 /// a subtype, `@V` a value, `@F` a field, `@C` a callback, `@B` a callback
 /// function, `@D` a direct node, `@P` a string, `@K` a catcode table,
 /// `@M` a pack mode, `@R` a direction, `@Y` a math style.
+/// The Lua libraries whose functions the generic call template picks from.
+const LIBRARIES: &[&str] = &[
+    "tex",
+    "token",
+    "node",
+    "lang",
+    "font",
+    "pdf",
+    "status",
+    "texio",
+    "kpse",
+    "callback",
+    "img",
+    "mplib",
+    "unicode.utf8",
+    "fio",
+    "sio",
+    "lpeg",
+    "md5",
+    "sha2",
+    "pdfe",
+    "newtoken",
+];
+
+/// Arguments of the generic call template: of every type, and at the
+/// edges.
+const ARGUMENTS: &[&str] = &[
+    "N1",
+    "N2",
+    "nil",
+    "0",
+    "1",
+    "-1",
+    "255",
+    "65535",
+    "65536",
+    "2^31",
+    "1e300",
+    "0/0",
+    "'x'",
+    "''",
+    "'relax'",
+    "'hbox'",
+    "{}",
+    "{1, 2}",
+    "true",
+    "false",
+    "token.create('relax')",
+    "lang.new()",
+    "font.current()",
+    "function() end",
+    "string.rep('a', 1000)",
+];
+
 const TEMPLATES: &[&str] = &[
+    // A function of a library, picked by index (the names sorted, so that
+    // a run repeats), called with arguments of any kind. No `#` and no
+    // `~` in a chunk: TeX's macro parameter and active characters.
+    "do local lib = @L local ks, n = {}, 0 for k, v in pairs(lib or {}) do if type(v) == 'function' and not (k == 'finish' or k == 'quittoks' or k == 'exit') then n = n + 1 ks[n] = k end end if n > 0 then table.sort(ks) pcall(lib[ks[@I % n + 1]], @A, @A, @A) end end",
+    "do local lib = @L local ks, n = {}, 0 for k, v in pairs(lib or {}) do if type(v) == 'function' and not (k == 'finish' or k == 'quittoks' or k == 'exit') then n = n + 1 ks[n] = k end end if n > 0 then table.sort(ks) pcall(lib[ks[@I % n + 1]], @A) end end",
     "@N = node.new(@T)",
     "@N = node.new(@T)",
     "@N = node.new(@T, @S)",
@@ -569,6 +628,13 @@ fn fill(rng: &mut Rng, template: &str) -> String {
             'M' => rng.word(PACK_MODES),
             'R' => rng.word(DIRS),
             'Y' => rng.word(STYLES),
+            'L' => rng.word(LIBRARIES),
+            'A' => rng.word(ARGUMENTS),
+            'I' => {
+                let n = rng.below(1000).to_string();
+                out.push_str(&n);
+                continue;
+            }
             other => {
                 out.push('@');
                 out.push(other);
@@ -582,7 +648,13 @@ fn fill(rng: &mut Rng, template: &str) -> String {
 
 /// One random Lua statement.
 pub fn statement(rng: &mut Rng) -> String {
-    let t = rng.word(TEMPLATES);
+    // A quarter: a function of a library with arguments of any kind (the
+    // first two templates).
+    let t = if rng.one_in(4) {
+        TEMPLATES[rng.below(2)]
+    } else {
+        rng.word(TEMPLATES)
+    };
     fill(rng, t)
 }
 
