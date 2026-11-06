@@ -1,0 +1,4 @@
+\catcode`\{=1 \catcode`\}=2
+\directlua{callback.register('pre_linebreak_filter', function(h) return h.next end)}
+x\par
+\end

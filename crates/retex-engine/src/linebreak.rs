@@ -349,11 +349,13 @@ impl Engine {
         self.pop_nest();
         // LuaTeX: the pre_linebreak_filter.
         let first = self.nodes.next(temp_head);
-        let had_list = !first.is_null();
+        let had_par = !first.is_null() && self.nodes.id(first) == id::LOCAL_PAR;
         let first = self.filter_list("pre_linebreak_filter", first, group);
-        if had_list && first.is_null() {
-            // Observed: a callback that empties the paragraph (returning
-            // false or nil) removes its local_par node, and LuaTeX stops.
+        if had_par && (first.is_null() || self.nodes.id(first) != id::LOCAL_PAR) {
+            // Observed: a callback that removes the paragraph's local_par
+            // node (returning false or nil, or `h.next`) stops LuaTeX.
+            // Found by fuzzing: retex went on, and a document that
+            // started its paragraph again from the next one did not end.
             self.confusion("weird par dir");
         }
         self.nodes.link(temp_head, first);

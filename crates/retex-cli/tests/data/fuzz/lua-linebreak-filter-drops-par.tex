@@ -1,0 +1,3 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\&=4 \catcode`\^=7 \catcode`\_=8 \catcode`\~=13 \catcode`\^^I=10
+\gdef\a{\directlua{pcall(function() callback.register('pre_linebreak_filter', function(h) return h and h.next end) end)}x\par''--\directlua{tex.toks[0] = 0/0}$\a\relax}
+\a
