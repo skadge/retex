@@ -387,3 +387,8 @@ T("B grammar used capture", function() local p = lpeg.B(P{"a"; a = V"b"; b = P(1
 -- in a pattern that cannot match there is not called (found by fuzzing).
 T("not skips Cmt", function() local r = m(-(P"a" - #Cmt(S"x", function(s, i) return i - 1 end)), "x") return r end)
 T("not runs Cmt", function() local r = m(-C(#Cmt(S"x", function(s, i) return i - 1 end)), "x") return r end)
+
+-- p^n builds its sequence without simplifying it: P(false)^1 has no
+-- fixed length for lpeg.B (found by fuzzing).
+T("B of false^1", function() local r = m(lpeg.B(P(false)^1), "ayx") return r end)
+T("B of false^0", function() local r = m(lpeg.B(P(false)^0), "ayx") return r end)

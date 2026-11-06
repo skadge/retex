@@ -248,3 +248,5 @@ B grammar unused capture not	2:true 1
 B grammar used capture	2:false "bad argument #1 to 'B' (pattern have captures)"
 not skips Cmt	2:true 1
 not runs Cmt	2:false "invalid position returned by match-time capture"
+B of false^1	2:false "bad argument #1 to 'B' (pattern may not have fixed length)"
+B of false^0	2:false "bad argument #1 to 'B' (pattern may not have fixed length)"

@@ -306,8 +306,10 @@ pub(crate) fn repeat(p: P, n: i64) -> Result<P, LpErr> {
             return Err(LpErr::Msg("loop body may accept empty string".into()));
         }
         let mut r = Rc::new(Node::Rep(p.clone()));
+        // The sequence as it is, not simplified as `*` simplifies it
+        // (observed: lpeg.B(P(false)^1) has no fixed length in LPeg).
         for _ in 0..n {
-            r = seq(p.clone(), r);
+            r = Rc::new(Node::Seq(p.clone(), r));
         }
         Ok(r)
     } else {
