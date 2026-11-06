@@ -102,6 +102,22 @@ fn main() -> ExitCode {
             println!("no crash ({:.2?})", start.elapsed());
             ExitCode::SUCCESS
         }
+        Some("regen") => {
+            // The input a worker was running, from its state file.
+            let (Some(t), Some(state), Some(out)) =
+                (arg(1).and_then(Target::from_name), arg(2), arg(3))
+            else {
+                return usage();
+            };
+            let bytes = std::fs::read(state).expect("read the state file");
+            let Ok(state) = <[u8; 8]>::try_from(bytes.as_slice()) else {
+                eprintln!("regen: a state file has 8 bytes");
+                return ExitCode::FAILURE;
+            };
+            let data = input(&mut Rng(u64::from_le_bytes(state)), t, &seeds(t));
+            std::fs::write(out, data).expect("write the input");
+            ExitCode::SUCCESS
+        }
         Some("gen") => {
             // A generated document, for inspection.
             let seed = arg(2).and_then(|s| s.parse().ok()).unwrap_or(1u64) | 1;
@@ -138,7 +154,8 @@ fn usage() -> ExitCode {
     eprintln!(
         "usage: retex-fuzz parsers [SECONDS] [TARGET...]\n       \
          retex-fuzz tex [SECONDS] [JOBS]\n       retex-fuzz latex [SECONDS] [JOBS]\n       \
-         retex-fuzz repro TARGET FILE\n       retex-fuzz gen [tex|latex|svg|pdf|mp] [SEED]\n       \
+         retex-fuzz repro TARGET FILE\n       \
+         retex-fuzz regen TARGET STATE-FILE OUT\n       retex-fuzz gen [tex|latex|svg|pdf|mp] [SEED]\n       \
          retex-fuzz lpegdiff [SECONDS]\n       retex-fuzz lpegcheck"
     );
     ExitCode::FAILURE
@@ -662,8 +679,11 @@ fn worker(target: Target, seed: u64, duration: Duration, slot: usize) -> ExitCod
             if began != u64::MAX
                 && start.elapsed().as_millis() as u64 > began + limit.as_millis() as u64
             {
-                println!("hang");
-                let _ = std::io::stdout().flush();
+                // Not println!: it panics when the supervisor has gone
+                // (a closed pipe), and the worker would then run on.
+                let mut out = std::io::stdout();
+                let _ = out.write_all(b"hang\n");
+                let _ = out.flush();
                 std::process::exit(HANG_EXIT);
             }
         }
