@@ -1,0 +1,20 @@
+% token.scan_code: a character whose catcode is in the bitset, macros
+% expanded, anything else put back (nil).
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\def\R#1{\directlua{local c = token.scan_code(#1) local t = token.get_next() texio.write_nl("R(" .. "#1" .. ")=" .. tostring(c) .. " next=" .. tostring(t.csname or t.cmdname) .. ":" .. tostring(t.mode))}}
+\def\mac{Q}
+\R{}A.
+\R{}1.
+\R{} x.
+\R{}\mac.
+\R{}{x}.
+\R{}#.
+\R{2^11}A.
+\R{2^12}1.
+\R{2^11}1.
+\R{2^10}x.
+\R{2^10} x.
+\R{2^1}{x}.
+\R{(1<<11)|(1<<12)}A.
+\R{0}A.
+\end

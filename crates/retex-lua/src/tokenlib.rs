@@ -623,9 +623,30 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     lua.globals().set("token", t)?;
     let tok: Table = lua.globals().get("token")?;
-    // An alias.
-    let f: Value = tok.get("scan_int")?;
-    tok.set("scan_code", f)?;
+    // `token.scan_code(bitset)`: a character whose category is in the
+    // bitset (bit `n` for catcode `n`; none or 0: letters and others),
+    // macros expanded; anything else is put back and gives nil
+    // (observed: a space, a brace, `#` or a control sequence are left
+    // for the next scan; `2^10` takes a space, `2^1` a left brace).
+    tok.set(
+        "scan_code",
+        lua.create_function(|lua, bits: Option<i64>| {
+            with_engine(lua, |e| {
+                let bits = match bits {
+                    Some(b) if b != 0 => b,
+                    _ => (1 << 11) | (1 << 12),
+                };
+                e.get_x_token();
+                let cat = e.cur_cmd as i64;
+                if e.cur_cs.0 == 0 && cat <= 12 && (bits >> cat) & 1 == 1 {
+                    Some(i64::from(e.cur_chr))
+                } else {
+                    e.back_input();
+                    None
+                }
+            })
+        })?,
+    )?;
     Ok(())
 }
 

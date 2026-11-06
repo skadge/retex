@@ -1,0 +1,25 @@
+ restricted system commands enabled.
+(./token-scan-code.tex
+R()=65 next=other_char:46
+R()=49 next=other_char:46
+R()=nil next=spacer:32
+R()=81 next=other_char:46
+R()=nil next=left_brace:123
+! Too many }'s.
+l.10 \R{}{x}
+            .
+R()=nil next=mac_param:35
+R(2^11)=65 next=other_char:46
+R(2^12)=49 next=other_char:46
+R(2^11)=nil next=other_char:49
+R(2^10)=nil next=letter:120
+R(2^10)=32 next=letter:120
+R(2^1)=123 next=letter:120
+! Too many }'s.
+l.17 \R{2^1}{x}
+               .
+R((1<<11)|(1<<12))=65 next=other_char:46
+R(0)=65 next=other_char:46 [0])
+(see the transcript file for additional information)
+Output written on token-scan-code.dvi (1 page, 132 bytes).
+Transcript written on token-scan-code.log.

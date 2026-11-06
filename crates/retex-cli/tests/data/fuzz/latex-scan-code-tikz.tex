@@ -1,0 +1,8 @@
+% format: latex
+% Fuzzing: token.scan_code was token.scan_int, which expanded
+% \begin{tikzpicture} while looking for digits; with scale=0 and no
+% \end the run did not end, where lualatex stops at the end of the file.
+\documentclass[draft]{article}
+\usepackage{tikz}
+\begin{document}\directlua{BS = string.char(92) HASH = string.char(35) local x = token.scan_code() pcall(function() T = token.get_next() end) local x = font.define({}) local x = tex.badness('x', N1) }
+\begin{tikzpicture}\draw[scale=0] (0,0) -- (1,1);
