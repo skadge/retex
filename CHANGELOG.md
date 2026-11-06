@@ -1,7 +1,54 @@
 # Changelog
 
-## Unreleased
+## 1.8.0 (2026-11-06)
 
+PDF/X for the press, missing TeX Live packages downloaded when a
+document needs them, and retex on a system without TeX Live. Since
+1.8.0-beta.3: a question before the first download, and fixes from two
+days of fuzzing. The details of the pre-releases are in their sections
+below.
+
+Highlights since 1.7.0:
+
+* PDF/X-4 and PDF/X-1a (`-output-format=pdf-x4`, `pdf-x1a`) as GWG 2022
+  asks: an output intent (FOGRA39 by default, `--output-intent`),
+  colour converted to CMYK, transparency flattened for X-1a, and
+  interactive content taken out. `--bleed` and `--crop-marks` prepare a
+  page for trimming; small black text and thin black lines overprint.
+  Print checks (the bleed, the safety margin, image resolution, ink
+  coverage) are listed at the end of the build, and `retex check
+  --pdfx` runs them on any PDF. The manual's section "PDF for the
+  press" says what retex does and what is left to the author.
+* Missing TeX Live packages are downloaded from TeX Live's repository
+  for the year, checked against its OpenPGP signature and the
+  packages' checksums. A build on a terminal asks once before its first
+  download; `packages.download` (`ask`, `always`, `never`) and
+  `--offline` set this. `retex packages` lists, installs, updates and
+  prunes the downloaded packages, `retex config` changes the settings
+  file. At the end of a build that lacked packages, a summary names
+  them and the commands that install them.
+* Without TeX Live, retex makes a TeX Live tree of its own in the cache
+  and downloads into it what documents need, the LaTeX kernel and the
+  fonts included: on a fresh Ubuntu system, an article with amsmath,
+  graphicx and hyperref takes about 30 s and 18 MB of downloads the
+  first time. `--tl=YEAR` chooses the TeX Live year.
+* Fonts: colour fonts with layers (`COLR`, Twemoji Mozilla) drawn in
+  colour with HarfBuzz; fontspec's `FakeBold`; the x-height of symbol
+  fonts as LuaTeX takes it (`Scale=MatchLowercase`). minted 2 works
+  without `-shell-escape`.
+* Smaller PDFs: a lossy WebP image is written as a JPEG (the magazine
+  sample's photographs take 0.6 MB each instead of about 4 MB), and an
+  SVG's repeated shapes are written once (its two lions take 0.5 MB
+  instead of 2.7 MB).
+* Robustness. Fuzzing the engine, the Lua libraries, LPeg, MetaPost,
+  BibTeX, the image readers, SVG input and the PDF to SVG conversion
+  found inputs that made retex panic, overflow its stack, loop or run
+  out of memory; each now gives an error, or the result lualatex gives.
+
+Since 1.8.0-beta.3:
+
+* `--list-formats` prints the values of `-output-format`, one a line
+  with what each writes.
 * Missing TeX Live packages: the setting `packages.download` takes
   `ask`, `always` and `never`, and `ask` is the default. A build whose
   stdin and stderr are terminals asks once, before its first download,
@@ -19,6 +66,37 @@
   does not load it; with microtype loaded, they suggest rephrasing or
   `\emergencystretch` (#14). A line that ends with the hyphen of a word
   TeX hyphenated no longer gets the hint about explicit hyphens.
+* Fuzzing: inputs where retex looped or filled its memory while LuaTeX
+  stops now stop too: a `hyphenate` callback that frees its list ends
+  the run, a `pre_linebreak_filter` that drops the paragraph's
+  `local_par` node is a confusion ("weird par dir"), and `font.define`
+  with a table without a name is a fatal error, as in LuaTeX.
+  `\font\x={\input f}` runs the `\input`, and `\relax` before a file
+  name is skipped, as in TeX.
+* LPeg: a right-recursive rule (`a = 1 * V"a" + ""`) runs in constant
+  stack, as in LPeg; it failed after some 400 levels with a backtrack
+  stack overflow. First sets follow LPeg's (predicates, match-time
+  captures, repetitions), and a left-recursive cycle names the rule
+  LPeg names. A match with a million results is Lua's "stack overflow"
+  error instead of a crash. `lpeg.B` counts the captures of the rules
+  the grammar reaches.
+* MetaPost: a subscript equal to or beyond the largest number
+  (`x32767.99998`, an infinity in the double system) is a subscript
+  like any other (mpost crashes on both); paths of more than 2^20 knots,
+  deep `arc_test` recursion and damaged structures after errors stop
+  with MetaPost's own fatal errors instead of a panic.
+* BibTeX: `write$` breaks lines in linear time (a style that wrote a
+  long line took over 2 minutes); styles that run away stop with a
+  fatal error after 2^28 calls or strings of 1 MB.
+* SVG input: files that made usvg or tiny-skia panic, overflow the
+  stack (patterns painted with themselves, `feImage` cycles) or not end
+  (huge arcs, wide strokes) are errors in the file. PNG, WebP, TIFF and
+  GIF headers that claim huge images are refused before decoding.
+* PDF to SVG: pages with too much content, forms that draw themselves
+  and huge numbers are bounded, and numbers are written faster.
+* Lua: `tex.runtoks` runs its tokens in restricted horizontal mode, as
+  in LuaTeX; `node.getbox` and `node.setbox` with indexes out of range,
+  and language ids beyond 16382, are errors.
 
 ## 1.8.0-beta.3 (2026-11-04)
 
