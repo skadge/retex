@@ -442,6 +442,13 @@ pub(crate) fn first(p: &Node, ctx: &mut FirstCtx, depth: u32) -> Result<(CharSet
             let mut acc = CharSet::EMPTY;
             for it in items {
                 let (s, e) = first(it, ctx, depth + 1)?;
+                // (FULL, true) may also be a match-time capture that runs
+                // without consuming input: the items after it then do not
+                // decide whether the sequence needs a character (observed:
+                // Cmt(true, f) * 1 calls f at the end of the subject).
+                if e && s == CharSet::FULL {
+                    return Ok((s, true));
+                }
                 acc = acc.union(&s);
                 if !e {
                     return Ok((acc, false));

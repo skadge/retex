@@ -400,3 +400,5 @@ T("not runs empty Cmt", function() local r = m(-(-Cmt(true, function(s, i) error
 T("and runs empty Cmt", function() local r = m((#Cmt(true, function(s, i) error("called") end) * "a") + 1, "z") return r end)
 T("not runs Cb in Cmt", function() local r = m(-(-Cmt(Cb"v", function(s, i) return i end) * "a"), "z") return r end)
 T("not skips consuming Cmt", function() local r = m(-(-Cmt(S"x", function(s, i) error("called") end) * "a"), "x") return r end)
+T("choice runs empty Cmt at end", function() local r = m(Cmt(P(0), function(s, i) return i + 1 end) * 1 + "a", "ab", 100) return r end)
+T("grammar runs empty Cmt at end", function() local r = m(P{"a"; a = Cmt(P(0), function(s, i) return i + 1 end) * 1 + "a"}, "ab", 100) return r end)
