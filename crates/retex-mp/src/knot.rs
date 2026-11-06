@@ -62,6 +62,10 @@ pub const PROGRAM_CODE: u8 = 0;
 /// `originator` of a knot from the user's path.
 pub const METAPOST_USER: u8 = 1;
 
+/// The most knots of all paths at once (some 350 MB; a figure has some
+/// thousands).
+const MAX_KNOTS: usize = 1 << 21;
+
 /// The knot arena.
 #[derive(Clone, Debug, Default)]
 pub struct Knots {
@@ -83,6 +87,12 @@ impl Knots {
             self.knots[id.0 as usize] = k;
             id
         } else {
+            // A subpath of a cycle with huge times goes round it that many
+            // times (mpost runs out of memory there); the process this
+            // instance runs in must not.
+            if self.knots.len() >= MAX_KNOTS {
+                crate::number::overflow("path size", MAX_KNOTS as i64);
+            }
             self.knots.push(k);
             KnotId(self.knots.len() as u32 - 1)
         }

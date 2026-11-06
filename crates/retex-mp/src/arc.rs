@@ -10,6 +10,10 @@ use crate::knot::KnotId;
 use crate::number::Number;
 use crate::{Mp, X_CODE, Y_CODE};
 
+/// The deepest recursion of `arc_test` (converging arcs need some tens
+/// of levels).
+const MAX_ARC_DEPTH: u32 = 512;
+
 impl Mp {
     /// `mp_number_as_double`.
     pub fn number_as_double(&self, n: Number) -> f64 {
@@ -156,6 +160,28 @@ impl Mp {
         a_goal: Number,
         tol_orig: Number,
     ) -> Number {
+        self.arc_depth += 1;
+        let r = self.arc_test_level(dx0, dy0, dx1, dy1, dx2, dy2, v0, v02, v2, a_goal, tol_orig);
+        self.arc_depth -= 1;
+        r
+    }
+
+    /// One level of [`arc_test`](Self::arc_test).
+    #[allow(clippy::too_many_arguments)]
+    fn arc_test_level(
+        &mut self,
+        dx0: Number,
+        dy0: Number,
+        dx1: Number,
+        dy1: Number,
+        dx2: Number,
+        dy2: Number,
+        v0: Number,
+        v02: Number,
+        v2: Number,
+        a_goal: Number,
+        tol_orig: Number,
+    ) -> Number {
         let unity = self.math.c.unity_t;
         let mut tol = tol_orig;
         // Bisect the Bézier quadratic.
@@ -209,7 +235,11 @@ impl Mp {
             }
         }
         let simply = ((-(v0 + v2).halfp()) + arc - v02).abs();
-        if simple && simply.lessequal(tol) {
+        // A curve whose numbers never meet the test (the decimal system's
+        // huge exponents) recursed until the stack overflowed (mpost
+        // crashes there): past MAX_ARC_DEPTH levels, the estimate is
+        // taken as it is.
+        if (simple && simply.lessequal(tol)) || self.arc_depth > MAX_ARC_DEPTH {
             if arc.less(a_goal) {
                 return arc;
             }

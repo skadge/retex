@@ -1,0 +1,2 @@
+input plain;
+numbe,y[]; pair p,q,zz[T,U; colo scaled arclength (((142,121)){up}..controls ((-8.17655716) transformed (identity shifted ((867915183)))) and (direction 1e300 of (q..(cture)))..(point 82,109)..(tprod (1/ardef m0

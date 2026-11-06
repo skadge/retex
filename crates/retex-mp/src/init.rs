@@ -745,6 +745,13 @@ impl Mp {
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.confusion(what)))
                     .map(|_| ())
             }
+            Err(e) if e.is::<crate::number::Overflow>() => {
+                let (what, n) = e
+                    .downcast_ref::<crate::number::Overflow>()
+                    .map_or(("?", 0), |o| (o.0, o.1));
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.overflow(what, n)))
+                    .map(|_| ())
+            }
             r => r,
         };
         if let Err(e) = r

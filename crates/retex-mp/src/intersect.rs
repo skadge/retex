@@ -443,10 +443,12 @@ impl Mp {
                 self.isect.cur_t = self.math.from_scaled(1);
                 self.isect.cur_tt = self.math.from_scaled(1);
             } else {
-                let delx = self.isect.delx.to_scaled();
-                let dely = self.isect.dely.to_scaled();
-                let tol = self.isect.tol;
-                let sc = |a: i32| self.bs(a).to_scaled();
+                // In 64 bits: the differences of two scaled values overflow
+                // 32 bits (mp.w computes them as numbers).
+                let delx = i64::from(self.isect.delx.to_scaled());
+                let dely = i64::from(self.isect.dely.to_scaled());
+                let tol = i64::from(self.isect.tol);
+                let sc = |a: i32| i64::from(self.bs(a).to_scaled());
                 if delx - tol <= sc(x_packet(xy) + 4) - sc(u_packet(uv) + 3)
                     && delx + tol >= sc(x_packet(xy) + 3) - sc(u_packet(uv) + 4)
                     && dely - tol <= sc(y_packet(xy) + 4) - sc(v_packet(uv) + 3)

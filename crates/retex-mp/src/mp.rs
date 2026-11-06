@@ -326,6 +326,8 @@ pub struct Mp {
     pub random_seed: i32,
     /// `run_state`: whether the first chunk has been executed.
     pub run_state: i32,
+    /// How deep `arc_test` recurses now (see `MAX_ARC_DEPTH`).
+    pub arc_depth: u32,
     /// `finished`.
     pub finished: bool,
     /// The figures shipped out since the last result.
@@ -508,6 +510,7 @@ impl Mp {
             random_seed: 0,
             run_state: 0,
             finished: false,
+            arc_depth: 0,
             shipped: Vec::new(),
             start_sym: SymId::NULL,
             last_add_type: 0,

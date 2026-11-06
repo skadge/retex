@@ -322,7 +322,13 @@ impl Mp {
                 self.print_nl("<forever> ");
             } else if tt == LOOP_TEXT {
                 self.print_nl("<for(");
-                let pp = self.param_stack[self.cur_input.limit];
+                // Missing after some error recoveries (MetaPost reads what
+                // its array holds there).
+                let pp = self
+                    .param_stack
+                    .get(self.cur_input.limit)
+                    .copied()
+                    .unwrap_or(NodeId::NULL);
                 if !pp.is_null() {
                     if self.link(pp) == NodeId::VOID {
                         self.print_exp(pp, 0);

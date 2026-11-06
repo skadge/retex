@@ -89,3 +89,25 @@ fn fuzz_fraction_by_zero_is_a_confusion() {
     let log = run_fuzz_input("fraction-by-zero.mp", retex_mp::number::Mode::Scaled);
     assert!(log.contains("I can't go on meeting you like this"), "{log}");
 }
+
+/// A subpath of a cycle with huge times goes round it that many times
+/// (mpost runs out of memory): a capacity error, not the process's
+/// memory.
+#[test]
+fn fuzz_subpath_round_a_cycle_is_a_capacity_error() {
+    let log = run_fuzz_input("subpath-round-a-cycle.mp", retex_mp::number::Mode::Double);
+    assert!(
+        log.contains("MetaPost capacity exceeded, sorry [path size="),
+        "{log}"
+    );
+}
+
+/// An arc length in the decimal system whose bisection never met its
+/// test recursed until the stack overflowed (mpost crashes too); the
+/// recursion is limited.
+#[test]
+fn fuzz_arc_test_depth_is_limited() {
+    // It runs to its end (a stack overflow aborts the test).
+    let log = run_fuzz_input("arc-test-depth.mp", retex_mp::number::Mode::Decimal);
+    assert!(!log.is_empty());
+}

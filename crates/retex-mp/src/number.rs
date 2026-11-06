@@ -524,6 +524,14 @@ const NEGATIVE_HELP: &[&str] = &[
 /// MetaPost does (`run_guarded` catches the unwinding and reports it).
 pub struct Confusion(pub &'static str);
 
+/// A capacity of the instance exceeded where the interpreter is not at
+/// hand (the knots of paths): reported as `overflow` by `run_guarded`.
+pub struct Overflow(pub &'static str, pub i64);
+
+pub(crate) fn overflow(what: &'static str, n: i64) -> ! {
+    std::panic::resume_unwind(Box::new(Overflow(what, n)))
+}
+
 pub(crate) fn confusion(what: &'static str) -> ! {
     // Not a panic: no panic hook runs for a confusion of the job.
     std::panic::resume_unwind(Box::new(Confusion(what)))
