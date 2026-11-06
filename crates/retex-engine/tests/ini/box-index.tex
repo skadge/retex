@@ -1,0 +1,15 @@
+% node.direct.getbox and setbox: an index out of 0..65535 is an error
+% (retex indexed the box registers with it, a panic).
+\catcode`\{=1 \catcode`\}=2
+\directlua{
+for _, c in ipairs({
+  function() local x = node.direct.getbox(-1) return x end,
+  function() local x = node.direct.getbox(65536) return x end,
+  function() local x = node.direct.setbox(-1, nil) return x end,
+  function() local x = node.direct.getbox(65535) return x end,
+}) do
+  local ok, e = pcall(c)
+  texio.write_nl(tostring(ok) .. " " .. tostring(e))
+end
+}
+\end

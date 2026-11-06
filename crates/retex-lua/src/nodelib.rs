@@ -2131,6 +2131,17 @@ where
     t.set(name, lua.create_function(f)?)
 }
 
+/// [`set_fn`] for a function whose errors start with the caller's
+/// position (`[\directlua]:1: ...`), as LuaTeX's.
+fn set_fn_caller_errors<A, R, F>(lua: &Lua, t: &Table, name: &str, f: F) -> mlua::Result<()>
+where
+    A: mlua::FromLuaMulti,
+    R: mlua::IntoLuaMulti,
+    F: Fn(&Lua, A) -> mlua::Result<R> + 'static,
+{
+    t.set(name, crate::create_function_caller_errors(lua, f)?)
+}
+
 /// The glyph's character, font and subtype, if `p` is a glyph.
 fn glyph_of(e: &Engine, p: NodeRef) -> Option<(u32, u32, u16)> {
     match &e.nodes.get(p).data {
@@ -2738,7 +2749,13 @@ fn install_accessors(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             }
         })
     })?;
-    set_fn(lua, t, "getbox", move |lua, n: i64| {
+    set_fn_caller_errors(lua, t, "getbox", move |lua, n: i64| {
+        // Observed: LuaTeX names the tex function.
+        if !(0..=65535).contains(&n) {
+            return Err(mlua::Error::runtime(format!(
+                "incorrect index value {n} for tex.getbox()"
+            )));
+        }
         let p = with_engine(lua, |e| {
             match e.eqtb.get(retex_engine::eqtb::Loc::Box(n as u32)) {
                 retex_engine::eqtb::Val::Node(p) => p,
@@ -2747,13 +2764,19 @@ fn install_accessors(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
         })?;
         wrap(lua, p, direct)
     })?;
-    set_fn(lua, t, "setbox", |lua, args: MultiValue| {
+    set_fn_caller_errors(lua, t, "setbox", |lua, args: MultiValue| {
         let mut v: Vec<Value> = args.into_iter().collect();
         let global = matches!(v.first(), Some(Value::String(s)) if &*s.to_str()? == "global");
         if global {
             v.remove(0);
         }
-        let n = v.first().map(int).unwrap_or(0) as u32;
+        let n = v.first().map(int).unwrap_or(0);
+        if !(0..=65535).contains(&n) {
+            return Err(mlua::Error::runtime(format!(
+                "incorrect index value {n} for tex.setbox()"
+            )));
+        }
+        let n = n as u32;
         let p = v.get(1).and_then(to_ref).unwrap_or(NodeRef::NULL);
         with_engine(lua, |e| {
             e.define(

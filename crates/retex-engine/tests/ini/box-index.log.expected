@@ -1,0 +1,9 @@
+ restricted system commands enabled.
+**box-index.tex
+(./box-index.tex
+false [\directlua]:1: incorrect index value -1 for tex.getbox()
+false [\directlua]:1: incorrect index value 65536 for tex.getbox()
+false [\directlua]:1: incorrect index value -1 for tex.setbox()
+true nil)
+No pages of output.
+
