@@ -356,6 +356,17 @@ fn pdf_out(data: &[u8]) {
         return;
     };
     let _ = retex_svg::convert(&file);
+    // The pages as PDF/X flattening renders them, for reproducing a
+    // renderer's failure outside retex.
+    if let Some(dir) = std::env::var_os("RETEX_FUZZ_SVG_OUT") {
+        for n in 1..=file.page_count().min(8) {
+            if let Some((page, _)) = retex_svg::convert_page(&file, n) {
+                let path = std::path::Path::new(&dir).join(format!("page{n}.svg"));
+                let _ = std::fs::write(&path, &page.svg);
+                eprintln!("{}: {} x {} pt", path.display(), page.width, page.height);
+            }
+        }
+    }
     struct Hooks;
     impl retex_svg::Hooks for Hooks {}
     let none = |_: &str| None;
