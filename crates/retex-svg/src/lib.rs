@@ -1786,7 +1786,11 @@ impl Writer<'_> {
             Some(f) => cs.to_rgb(&f.eval(c)),
             None => cs.to_rgb(c),
         };
-        Some((mesh::paths(&tris, &color), bbox))
+        let svg = mesh::paths(&tris, &color);
+        // Up to 40 000 paths each time the mesh is drawn: they count
+        // toward the page's budget, by their size.
+        self.ops += svg.len() / 4;
+        Some((svg, bbox))
     }
 
     /// A gradient for a shading (or a shading pattern, with its matrix
