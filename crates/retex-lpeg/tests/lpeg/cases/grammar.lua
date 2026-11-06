@@ -330,3 +330,14 @@ T("left recursion names", function()
   end
   return table.concat(out, " ")
 end)
+
+-- A call at the end of a rule is a jump: right recursion runs in
+-- constant stack, also through a call at the head of a sequence (found
+-- by fuzzing).
+T("tail call after test", function() local r = m(P{"a"; a = 1 * V"a" + ""}, string.rep("x", 1000)) return r end)
+T("tail call char", function() local r = m(P{"a"; a = "x" * V"a" + ""}, string.rep("x", 1000)) return r end)
+T("tail call head rule", function() local r = m(P{"a"; a = V"b" * V"a" + ""; b = P(1)}, string.rep("x", 1000)) return r end)
+T("tail call in choice", function() local r = m(P{"a"; a = P(1) * (V"a" + "")}, string.rep("x", 1000)) return r end)
+T("tail call optional", function() local r = m(P{"a"; a = P(1) * V"a"^-1}, string.rep("x", 1000)) return r end)
+T("tail call capture", function() local r = m(P{"a"; a = C(1) * V"a" + ""}, string.rep("x", 1000)) return r end)
+T("no tail call before predicate", function() local r = m(P{"a"; a = 1 * V"a" + #P(1)}, string.rep("x", 1000)) return r end)

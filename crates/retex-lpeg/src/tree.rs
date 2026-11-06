@@ -413,24 +413,47 @@ fn nofail_in(p: &Node, g: Option<&Grammar>, visiting: &mut Vec<u32>, depth: u32)
 
 /// Whether `p` can fail only on its first character (so that a test of
 /// that character decides failure).
-pub(crate) fn headfail(p: &Node, depth: u32) -> bool {
+/// Calls refer to the rules of `g` (a call is as its
+/// rule, as in LPeg 1.0.1, where `a = V"b" * V"a" + ""` with `b = 1`
+/// recurses in constant stack).
+pub(crate) fn headfail_in(p: &Node, g: Option<&Grammar>, depth: u32) -> bool {
+    headfail_rules(p, g, &mut Vec::new(), depth)
+}
+
+fn headfail_rules(p: &Node, g: Option<&Grammar>, visiting: &mut Vec<u32>, depth: u32) -> bool {
     if too_deep_at(depth) {
         return false;
     }
     match p {
+        Node::Call(i) => {
+            let Some(g) = g else { return false };
+            if visiting.contains(i) {
+                return false;
+            }
+            visiting.push(*i);
+            let r = headfail_rules(&g.rules[*i as usize].body, Some(g), visiting, depth + 1);
+            visiting.pop();
+            r
+        }
         Node::Set(_) | Node::Any(1) => true,
+        Node::Str(s) => s.len() == 1,
         Node::Seq(..) => {
             let mut items = Vec::new();
             flatten_seq(p, &mut items);
-            headfail(items[0], depth + 1) && items[1..].iter().all(|it| nofail(it, depth + 1))
+            headfail_rules(items[0], g, visiting, depth + 1)
+                && items[1..]
+                    .iter()
+                    .all(|it| nofail_in(it, g, &mut Vec::new(), depth + 1))
         }
         Node::Choice(..) => {
             let mut items = Vec::new();
             flatten_choice(p, &mut items);
-            items.iter().all(|it| headfail(it, depth + 1))
+            items
+                .iter()
+                .all(|it| headfail_rules(it, g, visiting, depth + 1))
         }
         Node::Capture(Cap::RunTime(_), _) => false,
-        Node::Capture(_, b) => headfail(b, depth + 1),
+        Node::Capture(_, b) => headfail_rules(b, g, visiting, depth + 1),
         _ => false,
     }
 }
@@ -542,7 +565,7 @@ type FirstMemo = (CharSet, Option<(CharSet, u8)>);
 
 /// Grammar context and memo for [`first`].
 pub(crate) struct FirstCtx {
-    grammar: Option<Rc<Grammar>>,
+    pub(crate) grammar: Option<Rc<Grammar>>,
     memo: Vec<Vec<FirstMemo>>,
 }
 

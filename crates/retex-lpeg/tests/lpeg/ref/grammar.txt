@@ -177,3 +177,10 @@ behind a+C(S'')	2:false "bad argument #1 to 'B' (pattern have captures)"
 behind a+C(R())	2:false "bad argument #1 to 'B' (pattern have captures)"
 behind a+false*a*	2:true "pattern"
 left recursion names	2:true "1:r1 2:r1 3:r2 4:r1 5:r1 6:r5 7:r7 8:r1 9:r2 10:r1 11:r11 12:r5 tail1:r1 tail2:r3 tail3:r2 tail4:r1"
+tail call after test	2:true 1001
+tail call char	2:true 1001
+tail call head rule	2:true 1001
+tail call in choice	2:true 1001
+tail call optional	2:true 1001
+tail call capture	2:true "x"
+no tail call before predicate	2:false "backtrack stack overflow (current limit is 400)"

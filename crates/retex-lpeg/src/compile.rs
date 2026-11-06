@@ -225,6 +225,12 @@ impl Gen<'_> {
         self.emit(i)
     }
 
+    /// [`tree::headfail`] in the grammar being compiled.
+    fn headfail(&self, p: &Node) -> bool {
+        let g = self.firsts.last().and_then(|c| c.grammar.as_deref());
+        tree::headfail_in(p, g, 0)
+    }
+
     fn first(&mut self, p: &Node) -> Result<(CharSet, bool), LpErr> {
         let mut ctx = self.firsts.pop().unwrap_or_else(|| FirstCtx::new(None));
         let r = tree::first(p, CharSet::FULL, &mut ctx, 0);
@@ -279,7 +285,7 @@ impl Gen<'_> {
                 if let Some(s) = tree::as_charset(b) {
                     let i = self.set_index(s);
                     self.emit(Inst::Span(i))?;
-                } else if tree::headfail(b, 0) {
+                } else if self.headfail(b) {
                     let (f, _) = self.first(b)?;
                     let top = self.here();
                     let t = self.emit_test(f)?;
@@ -313,7 +319,7 @@ impl Gen<'_> {
                 if n as usize > MAX_CODE {
                     return Err(LpErr::Msg("pattern too big".into()));
                 }
-                if tree::headfail(b, 0) {
+                if self.headfail(b) {
                     let (f, _) = self.first(b)?;
                     let mut tests = Vec::new();
                     for _ in 0..n {
@@ -462,7 +468,7 @@ impl Gen<'_> {
             }
             let (f1, e1) = firsts[k];
             let (f2, e2) = rest[k + 1];
-            if !e1 && (tree::headfail(a, 0) || (!e2 && f1.disjoint(&f2))) {
+            if !e1 && (self.headfail(a) || (!e2 && f1.disjoint(&f2))) {
                 let t = self.emit_test(f1)?;
                 self.emit_node(a, depth + 1)?;
                 ends.push(self.emit(Inst::Jmp(0))?);
