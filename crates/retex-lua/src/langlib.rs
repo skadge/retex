@@ -16,10 +16,16 @@ impl UserData for LLang {
     }
 }
 
+/// The largest language id (observed: `lang.new(16383)` is an undefined
+/// language in LuaTeX 1.22, `lang.new(16382)` is not).
+const MAX_LANGUAGE: i64 = 16382;
+
 fn lang_of(v: &Value) -> Option<u32> {
     match v {
         Value::UserData(u) => u.borrow::<LLang>().ok().map(|l| l.0),
-        Value::Integer(n) => Some(*n as u32),
+        // LuaTeX wants a language object; a number of a language is taken
+        // too (a number out of range made billions of languages).
+        Value::Integer(n) if (0..=MAX_LANGUAGE).contains(n) => Some(*n as u32),
         _ => None,
     }
 }
@@ -29,8 +35,14 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     let t = lua.create_table()?;
     t.set(
         "new",
-        lua.create_function(|lua, n: Option<i64>| {
+        // The error at the caller's position: `[\directlua]:1: lang.new(-1): ...`.
+        crate::create_function_caller_errors(lua, |lua, n: Option<i64>| {
             let id = match n {
+                Some(n) if !(0..=MAX_LANGUAGE).contains(&n) => {
+                    return Err(mlua::Error::runtime(format!(
+                        "lang.new({n}): undefined language"
+                    )));
+                }
                 Some(n) => n as u32,
                 None => with_engine(lua, |e| {
                     let id = e.languages.len() as u32;

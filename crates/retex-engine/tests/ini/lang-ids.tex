@@ -1,0 +1,12 @@
+% Language ids: lang.new takes 0 to 16382 (an undefined language beyond),
+% and a number out of range made billions of languages in retex.
+\catcode`\{=1 \catcode`\}=2
+\directlua{
+for _, n in ipairs({0, 3, 16382, 16383, 16384, -1}) do
+  local ok, l = pcall(lang.new, n)
+  texio.write_nl("new(" .. n .. "): " .. tostring(ok) .. " " .. (ok and tostring(lang.id(l)) or tostring(l)))
+end
+local l = lang.new(5)
+texio.write_nl("prehyphenchar: " .. tostring(lang.prehyphenchar(l)))
+}
+\end

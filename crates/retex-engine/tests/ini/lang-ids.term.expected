@@ -1,0 +1,11 @@
+ restricted system commands enabled.
+(./lang-ids.tex
+new(0): true 0
+new(3): true 3
+new(16382): true 16382
+new(16383): false lang.new(16383): undefined language
+new(16384): false lang.new(16384): undefined language
+new(-1): false lang.new(-1): undefined language
+prehyphenchar: 45)
+No pages of output.
+Transcript written on lang-ids.log.
