@@ -483,6 +483,88 @@ pub fn format_g(v: f64, p: usize) -> String {
         return if v.is_sign_negative() { "-0" } else { "0" }.into();
     }
     let p = p.max(1);
+    if p == 17
+        && let Some(s) = format_g17_fixed(v)
+    {
+        return s;
+    }
+    format_g_exact(v, p)
+}
+
+/// `%.17g` of a value it writes without an exponent (from 10^-4 to
+/// 10^17), from the 17 digits computed exactly with integers; None for
+/// the others. (Rust's exact formatting of 17 digits often needs its
+/// slow big-number path.)
+fn format_g17_fixed(v: f64) -> Option<String> {
+    let a = v.abs();
+    if !(1e-5..1e17).contains(&a) {
+        return None;
+    }
+    // a = m * 2^e.
+    let bits = a.to_bits();
+    let m = u128::from((bits & ((1 << 52) - 1)) | (1 << 52));
+    let e = ((bits >> 52) & 0x7ff) as i32 - 1075;
+    // round(a * 10^s), half to even, for 0 <= s <= 21.
+    let scaled = |s: i32| -> u128 {
+        let t = m * 10u128.pow(s as u32);
+        if e >= 0 {
+            t << e
+        } else {
+            let sh = (-e) as u32;
+            let q = t >> sh;
+            let rem = t & ((1u128 << sh) - 1);
+            let half = 1u128 << (sh - 1);
+            if rem > half || (rem == half && q & 1 == 1) {
+                q + 1
+            } else {
+                q
+            }
+        }
+    };
+    // The decimal exponent x of a rounded to 17 digits: 10^16 <= D < 10^17
+    // with D = round(a * 10^(16 - x)).
+    let mut x = a.log10().floor() as i32;
+    let mut d;
+    let mut tries = 0;
+    loop {
+        let s = 16 - x;
+        if !(0..=21).contains(&s) {
+            return None;
+        }
+        d = scaled(s);
+        tries += 1;
+        if d >= 100_000_000_000_000_000 {
+            x += 1;
+        } else if d < 10_000_000_000_000_000 {
+            x -= 1;
+        } else {
+            break;
+        }
+        if tries > 3 {
+            return None;
+        }
+    }
+    if !(-4..17).contains(&x) {
+        return None;
+    }
+    let decimals = (16 - x) as u32;
+    let unit = 10u128.pow(decimals);
+    let mut out = String::with_capacity(24);
+    if v < 0.0 {
+        out.push('-');
+    }
+    out.push_str(&(d / unit).to_string());
+    let frac = d % unit;
+    if decimals > 0 && frac != 0 {
+        let digits = format!("{frac:0width$}", width = decimals as usize);
+        out.push('.');
+        out.push_str(digits.trim_end_matches('0'));
+    }
+    Some(out)
+}
+
+/// C's `%.<p>g`, from Rust's exact formatting.
+fn format_g_exact(v: f64, p: usize) -> String {
     // The exponent of the value rounded to p significant digits.
     let e = format!("{:.*e}", p - 1, v);
     let (mantissa, exp) = e.split_once('e').unwrap();
@@ -1894,6 +1976,59 @@ mod tests {
         assert_eq!(format_g17(1e20), "1e+20");
         assert_eq!(format_g17(-2.5), "-2.5");
         assert_eq!(format_g(1234567.0, 6), "1.23457e+06");
+    }
+
+    /// The integer `%.17g` writes the digits of the exact formatting.
+    #[test]
+    fn format_g17_as_exact() {
+        let mut seed = 0x853c_49e6_748f_ea9bu64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let mut vals = vec![
+            1e-5,
+            1e-4,
+            0.0001,
+            9.999999999999999e-5,
+            0.1,
+            0.5,
+            1.0,
+            1234567890123456.5,
+            1234567890123457.5,
+            9.999999999999999e16,
+            1e16,
+            99999999999999999.0,
+            4095.99998,
+            32767.0 + 65535.0 / 65536.0,
+            2f64.powi(53),
+            2f64.powi(53) + 2.0,
+        ];
+        for _ in 0..300_000 {
+            let r = next();
+            let v = match r % 5 {
+                0 => f64::from_bits(r >> 2 | 0x3e00_0000_0000_0000) % 1e17,
+                1 => (r >> 11) as f64 / 7.0,
+                2 => ((r >> 14) % 100_000_000) as f64 / 65536.0,
+                // Ties at the 17th digit: halves of 17-digit integers.
+                3 => ((r >> 10) % 9_000_000_000_000_000) as f64 + 0.5,
+                _ => f64::from_bits(r),
+            };
+            if v.is_finite() {
+                vals.push(if r & 2 == 0 { v } else { -v });
+            }
+        }
+        let mut fast = 0;
+        for v in &vals {
+            if let Some(s) = format_g17_fixed(*v) {
+                assert_eq!(s, format_g_exact(*v, 17), "{v:e}");
+                fast += 1;
+            }
+        }
+        // Most of them take the integer path.
+        assert!(fast * 2 > vals.len(), "{fast} of {}", vals.len());
     }
 
     #[test]
