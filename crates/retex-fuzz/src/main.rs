@@ -51,7 +51,7 @@ use targets::Target;
 const HANG: Duration = Duration::from_secs(10);
 
 /// The hang limit of `target`: BibTeX stops a style that loops after
-/// 2^30 function calls, some 15 s; MetaPost programs full of errors in
+/// 2^28 function calls, some 15 s; MetaPost programs full of errors in
 /// loops take as long in mpost.
 fn hang_limit(target: Target) -> Duration {
     if matches!(target, Target::Bibtex | Target::Mp) {
