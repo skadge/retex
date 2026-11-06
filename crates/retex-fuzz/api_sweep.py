@@ -1,7 +1,7 @@
 """api_sweep.py ENGINE [OUT]: calls every function of the Lua libraries of
 LuaTeX (node, tex, token, font, lang, pdf, ...) with a few unusual
 arguments (none, nil, 0, -1, 2^31, 1e300, strings, a table, true, a
-node, several), each function in a run of its own under pcall, and
+node, and pairs of them), each function in a run of its own under pcall, and
 reports the runs that crash, hang or end in an internal error, with the
 arguments of the last call. ENGINE is `luatex` or `retex` (the fuzz build,
 else the release build; RETEX overrides). node.direct (unchecked by
@@ -49,6 +49,7 @@ local glyph = node.new("glyph")
 local sets = {
   {}, {nil}, {0}, {-1}, {2^31}, {1e300}, {"x"}, {""}, {{}}, {true},
   {glyph}, {1, 1}, {nil, nil, nil}, {"x", "y", "z"}, {glyph, glyph},
+  {glyph, -1}, {glyph, 2^31}, {glyph, "x"}, {0, -1}, {-1, -1}, {1, "x"}, {"x", -1}, {{}, {}},
 }
 for i, args in ipairs(sets) do
   io.stderr:write("ARGS " .. i .. "\n") io.stderr:flush()
@@ -57,7 +58,9 @@ end
 io.stderr:write("DONE\n") io.stderr:flush()
 """
 ARGS = ["", "nil", "0", "-1", "2^31", "1e300", '"x"', '""', "{}", "true", 'node.new("glyph")',
-        "1, 1", "nil, nil, nil", '"x", "y", "z"', 'node.new("glyph"), node.new("glyph")']
+        "1, 1", "nil, nil, nil", '"x", "y", "z"', 'node.new("glyph"), node.new("glyph")',
+        'node.new("glyph"), -1', 'node.new("glyph"), 2^31', 'node.new("glyph"), "x"', "0, -1", "-1, -1",
+        '1, "x"', '"x", -1', "{}, {}"]
 SKIP = ("tex.finish", "tex.runtoks", "tex.quittoks", "callback.register", "token.put_next")
 
 
