@@ -40,19 +40,24 @@ fn random_numbers() {
 
 /// A program found by fuzzing, run as one chunk (its lines joined), in
 /// number system `mode`, with plain.mp from TeX Live when it inputs it.
-fn run_fuzz_input(name: &str, mode: retex_mp::number::Mode) -> String {
+/// None, and the test is skipped, when it inputs plain.mp and kpsewhich
+/// does not find it (no TeX Live, as under Wine).
+fn run_fuzz_input(name: &str, mode: retex_mp::number::Mode) -> Option<String> {
+    fn plain_mp() -> Option<String> {
+        let out = std::process::Command::new("kpsewhich")
+            .arg("plain.mp")
+            .output()
+            .ok()?;
+        let p = String::from_utf8(out.stdout).ok()?;
+        Some(p.trim().to_owned()).filter(|p| !p.is_empty())
+    }
     struct Plain;
     impl retex_mp::files::Host for Plain {
         fn find_file(&mut self, name: &str, mode: &str, _ftype: i32) -> Option<String> {
             if !mode.starts_with('r') || name.trim_end_matches(".mp") != "plain" {
                 return None;
             }
-            let out = std::process::Command::new("kpsewhich")
-                .arg("plain.mp")
-                .output()
-                .ok()?;
-            let p = String::from_utf8(out.stdout).ok()?;
-            Some(p.trim().to_owned()).filter(|p| !p.is_empty())
+            plain_mp()
         }
     }
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -63,6 +68,10 @@ fn run_fuzz_input(name: &str, mode: retex_mp::number::Mode) -> String {
         .split(|&b| b == b'\n')
         .flat_map(|l| l.iter().copied().chain([b' ']))
         .collect();
+    if code.windows(11).any(|w| w == b"input plain") && plain_mp().is_none() {
+        eprintln!("skipped: {name} inputs plain.mp, which kpsewhich does not find");
+        return None;
+    }
     let mut mp = Mp::initialize(Options {
         mode,
         interaction: 1,
@@ -70,14 +79,16 @@ fn run_fuzz_input(name: &str, mode: retex_mp::number::Mode) -> String {
         ..Options::default()
     });
     let r = mp.execute(&code);
-    String::from_utf8_lossy(&r.log).into_owned()
+    Some(String::from_utf8_lossy(&r.log).into_owned())
 }
 
 /// Dividing a dependency by 2^n when its first terms vanish read the
 /// list's head as a dependency node (a panic); it runs to its end.
 #[test]
 fn fuzz_divide_dependency_by_2_n() {
-    let log = run_fuzz_input("divide-by-2n.mp", retex_mp::number::Mode::Double);
+    let Some(log) = run_fuzz_input("divide-by-2n.mp", retex_mp::number::Mode::Double) else {
+        return;
+    };
     assert!(!log.contains("can't happen"), "{log}");
 }
 
@@ -86,7 +97,9 @@ fn fuzz_divide_dependency_by_2_n() {
 /// meeting you like this".
 #[test]
 fn fuzz_fraction_by_zero_is_a_confusion() {
-    let log = run_fuzz_input("fraction-by-zero.mp", retex_mp::number::Mode::Scaled);
+    let Some(log) = run_fuzz_input("fraction-by-zero.mp", retex_mp::number::Mode::Scaled) else {
+        return;
+    };
     assert!(log.contains("I can't go on meeting you like this"), "{log}");
 }
 
@@ -95,7 +108,10 @@ fn fuzz_fraction_by_zero_is_a_confusion() {
 /// memory.
 #[test]
 fn fuzz_subpath_round_a_cycle_is_a_capacity_error() {
-    let log = run_fuzz_input("subpath-round-a-cycle.mp", retex_mp::number::Mode::Double);
+    let Some(log) = run_fuzz_input("subpath-round-a-cycle.mp", retex_mp::number::Mode::Double)
+    else {
+        return;
+    };
     assert!(
         log.contains("MetaPost capacity exceeded, sorry [path size="),
         "{log}"
@@ -108,7 +124,9 @@ fn fuzz_subpath_round_a_cycle_is_a_capacity_error() {
 #[test]
 fn fuzz_arc_test_depth_is_limited() {
     // It runs to its end (a stack overflow aborts the test).
-    let log = run_fuzz_input("arc-test-depth.mp", retex_mp::number::Mode::Decimal);
+    let Some(log) = run_fuzz_input("arc-test-depth.mp", retex_mp::number::Mode::Decimal) else {
+        return;
+    };
     assert!(!log.is_empty());
 }
 
@@ -118,7 +136,9 @@ fn fuzz_arc_test_depth_is_limited() {
 /// subscript of its own.
 #[test]
 fn fuzz_subscript_largest_number() {
-    let log = run_fuzz_input("subscript-largest.mp", retex_mp::number::Mode::Scaled);
+    let Some(log) = run_fuzz_input("subscript-largest.mp", retex_mp::number::Mode::Scaled) else {
+        return;
+    };
     assert!(log.contains(">> U\n>> 3"), "{log}");
 }
 
@@ -126,6 +146,8 @@ fn fuzz_subscript_largest_number() {
 /// subscript list.
 #[test]
 fn fuzz_subscript_infinite() {
-    let log = run_fuzz_input("subscript-infinite.mp", retex_mp::number::Mode::Double);
+    let Some(log) = run_fuzz_input("subscript-infinite.mp", retex_mp::number::Mode::Double) else {
+        return;
+    };
     assert!(log.contains(">> U\n>> x2\n>> 3"), "{log}");
 }

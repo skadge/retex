@@ -186,7 +186,11 @@ fn another_year_needs_an_own_tree() {
 fn verbose_log_and_json_name_the_tex_live() {
     let d = tree("report", Some(RELEASE), None);
     let r = d.join("tl").display().to_string();
-    let file = d.join("tl/release-texlive.txt").display().to_string();
+    let file = d
+        .join("tl")
+        .join("release-texlive.txt")
+        .display()
+        .to_string();
     let line = format!("TeX Live 2025: {r} (from {file})");
     let out = retex(
         &d,
@@ -273,7 +277,12 @@ fn without_tex_live_the_default_year() {
     std::fs::create_dir_all(d.join("work")).unwrap();
     std::fs::create_dir_all(d.join("tl/texmf-dist/web2c")).unwrap();
     // No texmf.cnf: no TeX Live, retex's own tree.
-    let own = d.join("cache/texlive/2026").display().to_string();
+    let own = d
+        .join("cache")
+        .join("texlive")
+        .join("2026")
+        .display()
+        .to_string();
     assert_eq!(
         version(&d, &[], &[]),
         format!("TeX Live 2026: {own} (no TeX Live installed: retex's own tree)")
@@ -681,7 +690,7 @@ fn without_tex_live_an_own_tree() {
     // The test repository is TeX Live 2025's.
     env.push(("RETEX_TL", "2025".to_owned()));
     let env = env_refs(&env);
-    let own = d.join("cache/texlive/2025");
+    let own = d.join("cache").join("texlive").join("2025");
     assert_eq!(
         version(&d, &[], &env),
         format!(

@@ -782,7 +782,10 @@ fn watch_rebuilds_after_a_fatal_error() {
     let err = wait_for(3);
     drop(child);
     assert!(!err.contains("abnormally"), "stderr:\n{err}");
-    assert!(err.contains("snapshot not usable"), "stderr:\n{err}");
+    // Without snapshots (they need fork), every build starts from the top.
+    if cfg!(unix) {
+        assert!(err.contains("snapshot not usable"), "stderr:\n{err}");
+    }
     assert!(dir.join("doc.pdf").exists(), "stderr:\n{err}");
     let _ = std::fs::remove_dir_all(&dir);
 }
