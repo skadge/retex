@@ -608,15 +608,9 @@ pub(crate) fn has_captures(
             visiting.pop();
             r
         }
-        Node::Grammar(gr) => {
-            let mut v = Vec::new();
-            for r in &gr.rules {
-                if has_captures(&r.body, Some(gr), &mut v, depth + 1)? {
-                    return Ok(true);
-                }
-            }
-            false
-        }
+        // The rules the initial rule reaches (observed: a capture in a rule
+        // no other rule calls does not count for lpeg.B).
+        Node::Grammar(gr) => has_captures(&gr.rules[0].body, Some(gr), &mut vec![0], depth + 1)?,
         _ => false,
     })
 }
