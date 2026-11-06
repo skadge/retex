@@ -256,3 +256,8 @@ not runs Cb in Cmt	2:false "back reference 'v' not found"
 not skips consuming Cmt	2:true 1
 choice runs empty Cmt at end	2:false "invalid position returned by match-time capture"
 grammar runs empty Cmt at end	2:false "invalid position returned by match-time capture"
+rep tests first	2:true 1
+repmax tests first	2:true 1
+rep1 runs body once	2:false "called"
+and intersects follow	2:true 1
+and at end of not	2:true 1

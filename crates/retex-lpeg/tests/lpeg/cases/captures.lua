@@ -402,3 +402,8 @@ T("not runs Cb in Cmt", function() local r = m(-(-Cmt(Cb"v", function(s, i) retu
 T("not skips consuming Cmt", function() local r = m(-(-Cmt(S"x", function(s, i) error("called") end) * "a"), "x") return r end)
 T("choice runs empty Cmt at end", function() local r = m(Cmt(P(0), function(s, i) return i + 1 end) * 1 + "a", "ab", 100) return r end)
 T("grammar runs empty Cmt at end", function() local r = m(P{"a"; a = Cmt(P(0), function(s, i) return i + 1 end) * 1 + "a"}, "ab", 100) return r end)
+T("rep tests first", function() local r = m((P"\0" - Cmt("a", function(s, i) error("called") end))^0, "a") return r end)
+T("repmax tests first", function() local r = m((P"\0" - Cmt("a", function(s, i) error("called") end))^-3, "a") return r end)
+T("rep1 runs body once", function() local r = m((P"\0" - Cmt("a", function(s, i) error("called") end))^1, "a") return r end)
+T("and intersects follow", function() local r = m(-(#Cmt(S"x", function(s, i) error("called") end) * "a"), "x") return r end)
+T("and at end of not", function() local r = m(-((#lpeg.locale().space^1 - Cmt(P(2), function(s, i) error("called") end)) / "x"), "c ") return r end)

@@ -227,9 +227,9 @@ impl Gen<'_> {
 
     fn first(&mut self, p: &Node) -> Result<(CharSet, bool), LpErr> {
         let mut ctx = self.firsts.pop().unwrap_or_else(|| FirstCtx::new(None));
-        let r = tree::first(p, &mut ctx, 0);
+        let r = tree::first(p, CharSet::FULL, &mut ctx, 0);
         self.firsts.push(ctx);
-        r
+        r.map(|(s, e)| (s, e != tree::NEEDS_CHAR))
     }
 
     fn gen_set(&mut self, s: CharSet) -> Result<(), LpErr> {
@@ -287,11 +287,25 @@ impl Gen<'_> {
                     self.emit(Inst::Jmp(top))?;
                     self.patch_here(t);
                 } else {
+                    // As a choice: a body that needs a character in its
+                    // first set is not run on another (observed: its
+                    // match-time captures are not called, as in LPeg).
+                    let (f, empty) = self.first(b)?;
+                    let test = !empty && !f.is_full();
+                    let top = self.here();
+                    let t = if test { Some(self.emit_test(f)?) } else { None };
                     let c = self.emit(Inst::Choice(0))?;
                     let body = self.here();
                     self.emit_node(b, depth + 1)?;
-                    self.emit(Inst::PartialCommit(body))?;
+                    if test {
+                        self.emit(Inst::Commit(top))?;
+                    } else {
+                        self.emit(Inst::PartialCommit(body))?;
+                    }
                     self.patch_here(c);
+                    if let Some(t) = t {
+                        self.patch_here(t);
+                    }
                 }
             }
             Node::RepMax(b, n) => {
@@ -308,6 +322,21 @@ impl Gen<'_> {
                     }
                     for t in tests {
                         self.patch_here(t);
+                    }
+                } else if let (f, false) = self.first(b)?
+                    && !f.is_full()
+                {
+                    // Each iteration as a choice with a test (see Rep).
+                    let mut ends = Vec::new();
+                    for _ in 0..n {
+                        ends.push(self.emit_test(f)?);
+                        ends.push(self.emit(Inst::Choice(0))?);
+                        self.emit_node(b, depth + 1)?;
+                        let next = self.here() + 1;
+                        self.emit(Inst::Commit(next))?;
+                    }
+                    for e in ends {
+                        self.patch_here(e);
                     }
                 } else {
                     let c = self.emit(Inst::Choice(0))?;

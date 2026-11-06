@@ -88,6 +88,18 @@ impl CharSet {
         r
     }
 
+    pub fn intersect(&self, o: &CharSet) -> CharSet {
+        let mut r = *self;
+        for i in 0..4 {
+            r.0[i] &= o.0[i];
+        }
+        r
+    }
+
+    pub fn complement(&self) -> CharSet {
+        CharSet::FULL.minus(self)
+    }
+
     pub fn disjoint(&self, o: &CharSet) -> bool {
         (0..4).all(|i| self.0[i] & o.0[i] == 0)
     }
@@ -423,79 +435,115 @@ pub(crate) fn headfail(p: &Node, depth: u32) -> bool {
     }
 }
 
-/// The first-character set of `p`: `(set, empty)`. If `p` succeeds by
-/// consuming input, the first consumed character is in `set`. If `empty`
-/// is false, `p` cannot succeed without consuming input.
-pub(crate) fn first(p: &Node, ctx: &mut FirstCtx, depth: u32) -> Result<(CharSet, bool), LpErr> {
+/// How a pattern may succeed, for [`first`].
+pub(crate) const NEEDS_CHAR: u8 = 0;
+/// It may succeed without consuming input.
+pub(crate) const MAY_BE_EMPTY: u8 = 1;
+/// It may run a match-time capture without consuming input (with
+/// [`MAY_BE_EMPTY`] or alone): no test of the character may come before it.
+pub(crate) const RUNS_CODE: u8 = 2;
+
+/// The first-character set of `p` when `follow` holds the characters that
+/// may follow it: `(set, how)`. If `how` is [`NEEDS_CHAR`], `p` succeeds
+/// only on a character in `set`; otherwise the set also holds what
+/// `follow` lets through, and `how` says why it cannot decide (the rules
+/// observed in LPeg 1.0.1, whose tests skip match-time captures).
+pub(crate) fn first(
+    p: &Node,
+    follow: CharSet,
+    ctx: &mut FirstCtx,
+    depth: u32,
+) -> Result<(CharSet, u8), LpErr> {
     if too_deep_at(depth) {
         return Err(too_deep());
     }
     Ok(match p {
-        Node::True => (CharSet::EMPTY, true),
-        Node::False => (CharSet::EMPTY, false),
-        Node::Any(_) => (CharSet::FULL, false),
-        Node::Set(s) => (*s, false),
-        Node::Str(s) => (CharSet::single(s[0]), false),
+        Node::True | Node::Behind(..) => (follow, MAY_BE_EMPTY),
+        Node::False => (CharSet::EMPTY, NEEDS_CHAR),
+        Node::Any(_) => (CharSet::FULL, NEEDS_CHAR),
+        Node::Set(s) => (*s, NEEDS_CHAR),
+        Node::Str(s) => (CharSet::single(s[0]), NEEDS_CHAR),
         Node::Seq(..) => {
             let mut items = Vec::new();
             flatten_seq(p, &mut items);
-            let mut acc = CharSet::EMPTY;
-            for it in items {
-                let (s, e) = first(it, ctx, depth + 1)?;
-                // (FULL, true) may also be a match-time capture that runs
-                // without consuming input: the items after it then do not
-                // decide whether the sequence needs a character (observed:
-                // Cmt(true, f) * 1 calls f at the end of the subject).
-                if e && s == CharSet::FULL {
-                    return Ok((s, true));
-                }
-                acc = acc.union(&s);
-                if !e {
-                    return Ok((acc, false));
-                }
-            }
-            (acc, true)
+            seq_first(&items, follow, ctx, depth + 1)?
         }
         Node::Choice(..) => {
             let mut items = Vec::new();
             flatten_choice(p, &mut items);
-            let mut acc = CharSet::EMPTY;
-            let mut empty = false;
+            let mut acc = (CharSet::EMPTY, NEEDS_CHAR);
             for it in items {
-                let (s, e) = first(it, ctx, depth + 1)?;
-                acc = acc.union(&s);
-                empty |= e;
+                let (s, e) = first(it, follow, ctx, depth + 1)?;
+                acc = (acc.0.union(&s), acc.1 | e);
             }
-            (acc, empty)
+            acc
         }
-        Node::Rep(b) | Node::RepMax(b, _) => (first(b, ctx, depth + 1)?.0, true),
-        // A predicate consumes nothing, unless it holds a match-time
-        // capture that may run at the current position: that capture must
-        // run whatever the character (observed in LPeg 1.0.1, where
-        // -(-Cmt(true, f) * "a") calls f on "z").
-        Node::Not(b) | Node::And(b) => match first(b, ctx, depth + 1)? {
-            (s, true) if s == CharSet::FULL => (CharSet::FULL, true),
-            _ => (CharSet::EMPTY, true),
+        Node::Rep(b) | Node::RepMax(b, _) => {
+            let (s, e) = first(b, follow, ctx, depth + 1)?;
+            (s.union(&follow), MAY_BE_EMPTY | (e & RUNS_CODE))
+        }
+        Node::Not(b) => match as_charset(b) {
+            Some(s) => (s.complement(), MAY_BE_EMPTY),
+            None => {
+                let (_, e) = first(b, CharSet::FULL, ctx, depth + 1)?;
+                (follow, MAY_BE_EMPTY | (e & RUNS_CODE))
+            }
         },
-        Node::Behind(..) => (CharSet::EMPTY, true),
-        Node::Capture(Cap::RunTime(_), b) => {
-            let (s, e) = first(b, ctx, depth + 1)?;
-            if e { (CharSet::FULL, true) } else { (s, false) }
+        Node::And(b) => {
+            let (s, e) = first(b, follow, ctx, depth + 1)?;
+            (s.intersect(&follow), e)
         }
-        Node::Capture(_, b) => first(b, ctx, depth + 1)?,
-        Node::Open(_) => (CharSet::FULL, true),
-        Node::Call(i) => ctx.rule_first(*i, depth)?,
+        Node::Capture(Cap::RunTime(_), b) => {
+            let (s, e) = first(b, CharSet::FULL, ctx, depth + 1)?;
+            if e == NEEDS_CHAR {
+                (s, NEEDS_CHAR)
+            } else {
+                (CharSet::FULL, RUNS_CODE)
+            }
+        }
+        Node::Capture(_, b) => first(b, follow, ctx, depth + 1)?,
+        Node::Open(_) => (CharSet::FULL, MAY_BE_EMPTY | RUNS_CODE),
+        Node::Call(i) => ctx.rule_first(*i, follow, depth)?,
         Node::Grammar(g) => {
             let mut sub = FirstCtx::new(Some(g.clone()));
-            first(&g.rules[0].body, &mut sub, depth + 1)?
+            first(&g.rules[0].body, follow, &mut sub, depth + 1)?
         }
     })
 }
 
+/// [`first`] of the sequence `items`.
+fn seq_first(
+    items: &[&Node],
+    follow: CharSet,
+    ctx: &mut FirstCtx,
+    depth: u32,
+) -> Result<(CharSet, u8), LpErr> {
+    let Some((head, rest)) = items.split_first() else {
+        return Ok((follow, MAY_BE_EMPTY));
+    };
+    if rest.is_empty() {
+        return first(head, follow, ctx, depth);
+    }
+    // The rest first: an and-predicate at the head intersects with its
+    // first set even if its pattern needs a character.
+    let (s2, e2) = seq_first(rest, follow, ctx, depth + 1)?;
+    let (s1, e1) = first(head, s2, ctx, depth)?;
+    Ok(if e1 == NEEDS_CHAR {
+        (s1, NEEDS_CHAR)
+    } else if (e1 | e2) & RUNS_CODE != 0 {
+        (s1, RUNS_CODE | e2)
+    } else {
+        (s1, e2)
+    })
+}
+
+/// A rule's [`first`] for one follow set (None while being computed).
+type FirstMemo = (CharSet, Option<(CharSet, u8)>);
+
 /// Grammar context and memo for [`first`].
 pub(crate) struct FirstCtx {
     grammar: Option<Rc<Grammar>>,
-    memo: Vec<Option<(CharSet, bool)>>,
+    memo: Vec<Vec<FirstMemo>>,
 }
 
 impl FirstCtx {
@@ -503,21 +551,31 @@ impl FirstCtx {
         let n = grammar.as_ref().map_or(0, |g| g.rules.len());
         FirstCtx {
             grammar,
-            memo: vec![None; n],
+            memo: vec![Vec::new(); n],
         }
     }
 
-    fn rule_first(&mut self, i: u32, depth: u32) -> Result<(CharSet, bool), LpErr> {
+    fn rule_first(&mut self, i: u32, follow: CharSet, depth: u32) -> Result<(CharSet, u8), LpErr> {
         let i = i as usize;
-        if let Some(r) = self.memo.get(i).copied().flatten() {
-            return Ok(r);
-        }
         let Some(g) = self.grammar.clone() else {
-            return Ok((CharSet::FULL, true));
+            return Ok((CharSet::FULL, MAY_BE_EMPTY | RUNS_CODE));
         };
-        let r = first(&g.rules[i].body, self, depth + 1)?;
-        self.memo[i] = Some(r);
-        Ok(r)
+        let Some(memo) = self.memo.get(i) else {
+            return Ok((CharSet::FULL, MAY_BE_EMPTY | RUNS_CODE));
+        };
+        match memo.iter().find(|(f, _)| *f == follow) {
+            Some((_, Some(r))) => return Ok(*r),
+            // Being computed (a rule reached again without input
+            // consumed): undecided.
+            Some((_, None)) => return Ok((CharSet::FULL, MAY_BE_EMPTY | RUNS_CODE)),
+            None => {}
+        }
+        self.memo[i].push((follow, None));
+        let r = first(&g.rules[i].body, follow, self, depth + 1);
+        if let Some(slot) = self.memo[i].iter_mut().find(|(f, _)| *f == follow) {
+            slot.1 = r.as_ref().ok().copied();
+        }
+        r
     }
 }
 
