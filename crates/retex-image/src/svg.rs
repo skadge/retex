@@ -776,6 +776,37 @@ fn n(v: f32) -> String {
     if v.abs() >= 1e7 {
         return format!("{v}");
     }
+    // In ten-thousandths, exactly (a single-precision number times 10^4 is
+    // exact in double precision), rounded half to even: the digits
+    // `{:.4}` writes, without its slow exact formatting.
+    let x = (f64::from(v) * 10000.0).round_ties_even() as i64;
+    if x == 0 {
+        return "0".into();
+    }
+    let a = x.unsigned_abs();
+    let mut s = String::with_capacity(12);
+    if x < 0 {
+        s.push('-');
+    }
+    let _ = write!(s, "{}", a / 10000);
+    let f = a % 10000;
+    if f != 0 {
+        let frac = format!("{f:04}");
+        s.push('.');
+        s.push_str(frac.trim_end_matches('0'));
+    }
+    s
+}
+
+/// [`n`] as it was written before: the reference of its test.
+#[cfg(test)]
+fn n_exact(v: f32) -> String {
+    if !v.is_finite() {
+        return "0".into();
+    }
+    if v.abs() >= 1e7 {
+        return format!("{v}");
+    }
     let s = format!("{v:.4}");
     let s = s.trim_end_matches('0').trim_end_matches('.');
     if s == "-0" { "0".into() } else { s.into() }
@@ -2140,6 +2171,37 @@ mod tests {
             "{:?}",
             c.warnings
         );
+    }
+
+    /// The fast number formatting writes what `{:.4}` writes.
+    #[test]
+    fn numbers_as_pdf_writes_them() {
+        let mut x: u32 = 0x9e37_79b9;
+        let mut values = vec![
+            0.0f32,
+            -0.0,
+            0.5,
+            0.00005,
+            -0.00005,
+            0.00015,
+            1.23456,
+            9_999_999.0,
+            -1e-9,
+        ];
+        for _ in 0..1_000_000 {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            let v = f32::from_bits(x);
+            if v.is_finite() {
+                values.push(v);
+                values.push((x % 2_000_000) as f32 / 100.0 - 10_000.0);
+                values.push((x % 200_000) as f32 / 10_000.0);
+            }
+        }
+        for v in values {
+            assert_eq!(n(v), n_exact(v), "{v:e}");
+        }
     }
 
     #[test]
