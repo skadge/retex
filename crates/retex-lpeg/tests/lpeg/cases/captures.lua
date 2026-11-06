@@ -392,3 +392,11 @@ T("not runs Cmt", function() local r = m(-C(#Cmt(S"x", function(s, i) return i -
 -- fixed length for lpeg.B (found by fuzzing).
 T("B of false^1", function() local r = m(lpeg.B(P(false)^1), "ayx") return r end)
 T("B of false^0", function() local r = m(lpeg.B(P(false)^0), "ayx") return r end)
+
+-- A predicate holding a match-time capture that may run without consuming
+-- input does not test the first character: the capture runs (found by
+-- fuzzing).
+T("not runs empty Cmt", function() local r = m(-(-Cmt(true, function(s, i) error("called") end) * "a"), "z") return r end)
+T("and runs empty Cmt", function() local r = m((#Cmt(true, function(s, i) error("called") end) * "a") + 1, "z") return r end)
+T("not runs Cb in Cmt", function() local r = m(-(-Cmt(Cb"v", function(s, i) return i end) * "a"), "z") return r end)
+T("not skips consuming Cmt", function() local r = m(-(-Cmt(S"x", function(s, i) error("called") end) * "a"), "x") return r end)

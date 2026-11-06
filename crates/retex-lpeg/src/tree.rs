@@ -462,7 +462,15 @@ pub(crate) fn first(p: &Node, ctx: &mut FirstCtx, depth: u32) -> Result<(CharSet
             (acc, empty)
         }
         Node::Rep(b) | Node::RepMax(b, _) => (first(b, ctx, depth + 1)?.0, true),
-        Node::Not(_) | Node::And(_) | Node::Behind(..) => (CharSet::EMPTY, true),
+        // A predicate consumes nothing, unless it holds a match-time
+        // capture that may run at the current position: that capture must
+        // run whatever the character (observed in LPeg 1.0.1, where
+        // -(-Cmt(true, f) * "a") calls f on "z").
+        Node::Not(b) | Node::And(b) => match first(b, ctx, depth + 1)? {
+            (s, true) if s == CharSet::FULL => (CharSet::FULL, true),
+            _ => (CharSet::EMPTY, true),
+        },
+        Node::Behind(..) => (CharSet::EMPTY, true),
         Node::Capture(Cap::RunTime(_), b) => {
             let (s, e) = first(b, ctx, depth + 1)?;
             if e { (CharSet::FULL, true) } else { (s, false) }
