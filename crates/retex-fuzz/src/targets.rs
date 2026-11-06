@@ -489,6 +489,19 @@ fn mp(data: &[u8]) {
     }
     let r = mp.execute(&code);
     let f = mp.finish();
+    // A confusion is MetaPost's own crash: worth a look (does mpost crash
+    // there too?).
+    // (after an error, a confusion reads "I can't go on meeting you").
+    let log = String::from_utf8_lossy(&r.log);
+    if let Some(i) = log.find("This can't happen (") {
+        panic!(
+            "{}",
+            &log[i..log[i..].find(')').map_or(log.len(), |j| i + j + 1)]
+        );
+    }
+    if log.contains("I can't go on meeting you like this") {
+        panic!("confusion after an error (I can't go on meeting you like this)");
+    }
     // For looking at what the generator's programs do.
     if std::env::var_os("RETEX_FUZZ_SHOW").is_some() {
         eprintln!("{}", String::from_utf8_lossy(&r.log));
