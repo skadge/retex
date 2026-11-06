@@ -1,0 +1,27 @@
+ restricted system commands enabled.
+**file-name-input.tex
+(./file-name-input.tex
+! Font \q= not loadable: metric data not found or bad.
+<to be read again> 
+                   \font 
+l.4 \font
+         \q={\input file-name-input-missing}
+I wasn't able to read the size data for this font,
+so I will ignore the font specification.
+[Wizards can fix TFM files using TFtoPL/PLtoTF.]
+You might try inserting a different font spec;
+e.g., type `I\font<same font id>=<substitute font name>'.
+
+! I can't find file `file-name-input-missing}'.
+l.4 \font\q={\input file-name-input-missing}
+                                            
+(Press Enter to retry, or Control-D to exit)
+Please type another input file name
+! Emergency stop.
+l.4 \font\q={\input file-name-input-missing}
+                                            
+*** (job aborted, file error in nonstop mode)
+
+!  ==> Fatal error occurred, bad output DVI file produced!
+No pages of output.
+

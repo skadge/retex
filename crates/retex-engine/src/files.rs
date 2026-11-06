@@ -242,17 +242,25 @@ impl Engine {
     /// Scans a file name (`scan_file_name`). LuaTeX also accepts a name in
     /// braces and names in double quotes.
     pub fn scan_file_name(&mut self) -> Vec<u8> {
-        self.files.name_in_progress = true;
         let mut name: Vec<u8> = Vec::new();
-        self.get_nonblank_noncall();
+        // The name is in progress from its first token on: an `\input`
+        // that the expansion of the first token gives is run, and a braced
+        // name is scanned as a token list (observed in LuaTeX:
+        // `\font\x=\a` with `\a` defined as `\input f` takes the name
+        // from f, and `\font\x={\input f}` reads f; TeX's rule for names,
+        // insert \relax and read the `\input` again, would repeat for ever
+        // in the braced name). Spaces and `\relax` before the name are
+        // skipped (observed: `\input\relax f` reads f; TeX's "next
+        // non-blank non-relax non-call token").
+        self.get_nonblank_nonrelax_noncall();
         if self.cur_cmd == Cmd::LeftBrace {
             self.back_input();
             let toks = self.scan_toks_expanded();
             let s = self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX));
             name = s.into_iter().filter(|&b| b != b'"').collect();
-            self.files.name_in_progress = false;
             return name;
         }
+        self.files.name_in_progress = true;
         let mut quoted = false;
         loop {
             if self.cur_cmd > Cmd::OtherChar || self.cur_cs != crate::hash::NO_CS {
