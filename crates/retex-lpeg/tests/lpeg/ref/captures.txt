@@ -246,3 +246,5 @@ only named groups	2:true 1
 B grammar unused capture	2:true 3
 B grammar unused capture not	2:true 1
 B grammar used capture	2:false "bad argument #1 to 'B' (pattern have captures)"
+not skips Cmt	2:true 1
+not runs Cmt	2:false "invalid position returned by match-time capture"

@@ -329,10 +329,23 @@ impl Gen<'_> {
                     self.emit(Inst::Fail)?;
                     self.patch_here(t);
                 } else {
+                    // A pattern that cannot match without consuming input
+                    // fails on a character outside its first set: the
+                    // predicate then succeeds without running it (observed:
+                    // its match-time captures are not called, as in LPeg).
+                    let (f, empty) = self.first(b)?;
+                    let t = if !empty && !f.is_full() {
+                        Some(self.emit_test(f)?)
+                    } else {
+                        None
+                    };
                     let c = self.emit(Inst::Choice(0))?;
                     self.emit_node(b, depth + 1)?;
                     self.emit(Inst::FailTwice)?;
                     self.patch_here(c);
+                    if let Some(t) = t {
+                        self.patch_here(t);
+                    }
                 }
             }
             Node::And(b) => {

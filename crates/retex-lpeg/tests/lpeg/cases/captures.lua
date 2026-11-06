@@ -382,3 +382,8 @@ T("only named groups", function() return m(Cg(Cc(1), "x") * Cg(Cc(2), "y"), "ab"
 T("B grammar unused capture", function() return lpeg.match(lpeg.B(P{"a"; a = P"x"; b = P(1) / 3}) * 1, "xy", 2) end)
 T("B grammar unused capture not", function() return lpeg.match(lpeg.B(-P{"a"; a = P"x"; b = P(1) / 3}), "") end)
 T("B grammar used capture", function() local p = lpeg.B(P{"a"; a = V"b"; b = P(1) / 3}) return p end)
+
+-- A not-predicate tests the first character first: a match-time capture
+-- in a pattern that cannot match there is not called (found by fuzzing).
+T("not skips Cmt", function() local r = m(-(P"a" - #Cmt(S"x", function(s, i) return i - 1 end)), "x") return r end)
+T("not runs Cmt", function() local r = m(-C(#Cmt(S"x", function(s, i) return i - 1 end)), "x") return r end)
