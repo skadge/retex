@@ -83,6 +83,43 @@ impl OutputFormat {
     }
 }
 
+/// The values of `-output-format`, with what each writes, as
+/// `--list-formats` prints them.
+pub const OUTPUT_FORMATS: &[(&str, &str)] = &[
+    ("pdf", "PDF (the default)"),
+    ("pdf-x4", "PDF/X-4, for the press"),
+    ("pdf-x1a", "PDF/X-1a, for the press"),
+    (
+        "pdf,pdf-x4",
+        "the PDF and the PDF/X-4 (<job>.pdf-x4.pdf) at once",
+    ),
+    (
+        "pdf,pdf-x1a",
+        "the PDF and the PDF/X-1a (<job>.pdf-x1a.pdf) at once",
+    ),
+    ("pdf-ua", "an accessible PDF, as --accessible"),
+    ("dvi", "DVI"),
+    ("svg", "one SVG file holding all the pages"),
+    ("odp", "an OpenDocument presentation (experimental)"),
+    ("odt", "an OpenDocument text document (experimental)"),
+    ("html", "one HTML file (experimental)"),
+    ("md", "Markdown and a directory of pictures (experimental)"),
+];
+
+/// The text of `--list-formats`: one format a line, its name and what
+/// it writes.
+pub fn list_formats_text() -> String {
+    let w = OUTPUT_FORMATS
+        .iter()
+        .map(|(n, _)| n.len())
+        .max()
+        .unwrap_or(0);
+    OUTPUT_FORMATS
+        .iter()
+        .map(|(n, d)| format!("{n:<w$}  {d}\n"))
+        .collect()
+}
+
 /// Parsed command-line arguments.
 #[derive(Clone, Debug, Default)]
 pub struct Args {
@@ -179,6 +216,8 @@ pub struct Args {
     pub version: bool,
     /// `--help`: print the usage and exit.
     pub help: bool,
+    /// `--list-formats`: print the output formats and exit.
+    pub list_formats: bool,
     /// `--no-aux-dir`: write auxiliary files next to the document, as
     /// LuaTeX does, instead of under `.retex/`.
     pub no_aux_dir: bool,
@@ -274,6 +313,7 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("stacks", Arg::Required),
     ("tl", Arg::Required),
     ("offline", Arg::No),
+    ("list-formats", Arg::No),
 ];
 
 /// The option named `key`: an exact name, or the only one it is a prefix
@@ -418,6 +458,7 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "ini" => a.ini = true,
         "version" => a.version = true,
         "help" => a.help = true,
+        "list-formats" => a.list_formats = true,
         "credits" => a.mode = Mode::Credits,
         "luaonly" => a.mode = Mode::LuaOnly,
         "luaconly" => a.mode = Mode::LuaCOnly,
@@ -618,6 +659,23 @@ mod tests {
         let a = parse(&["t.tex", "--jobname=late"]);
         assert_eq!(a.job_name, None);
         assert_eq!(a.rest, vec!["t.tex", "--jobname=late"]);
+    }
+
+    #[test]
+    fn listed_formats_are_accepted() {
+        assert!(parse(&["--list-formats"]).list_formats);
+        assert!(parse(&["--list"]).list_formats);
+        for (name, _) in OUTPUT_FORMATS {
+            let a = parse(&[&format!("-output-format={name}"), "t"]);
+            assert!(a.warnings.is_empty(), "{name}: {:?}", a.warnings);
+            assert!(a.output_format.is_some(), "{name}");
+        }
+        let text = list_formats_text();
+        assert_eq!(text.lines().count(), OUTPUT_FORMATS.len());
+        assert!(
+            text.starts_with("pdf          PDF (the default)\n"),
+            "{text}"
+        );
     }
 
     #[test]

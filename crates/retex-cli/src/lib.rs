@@ -572,6 +572,7 @@ Build:
                          pdf-x4, pdf-x1a (a PDF/X for the press), pdf-ua
                          (an accessible PDF, as --accessible); pdf,pdf-x4:
                          the PDF and the PDF/X (<job>.pdf-x4.pdf) at once
+  --list-formats         list the output formats and exit
   -draftmode             typeset without writing the PDF
   --tl=YEAR              the TeX Live year (default: the installed TeX
                          Live's; another year, or none installed: retex's
@@ -2103,6 +2104,10 @@ fn run_main() -> ExitCode {
     }
     if args.help {
         print!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
+    if args.list_formats {
+        print!("{}", cmdline::list_formats_text());
         return ExitCode::SUCCESS;
     }
     // Invoked as luatex/lualatex (e.g. by l3build or latexmk), or with

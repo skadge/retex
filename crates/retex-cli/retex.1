@@ -1,4 +1,4 @@
-.TH RETEX 1 "November 2026" "retex 1.8.0-beta.3" "User Commands"
+.TH RETEX 1 "November 2026" "retex 1.8.0" "User Commands"
 .\"=====================================================================
 .if t .ds TX \fRT\\h'-0.1667m'\\v'0.20v'E\\v'-0.20v'\\h'-0.125m'X\fP
 .if n .ds TX TeX
@@ -228,9 +228,14 @@ The settings are
 (the year, as
 .BR \-\-tl ),
 .B packages.download
-.RB ( auto ,
-the default, or
-.BR never )
+.RB ( ask ,
+the default, which asks once on a terminal before the first download,
+.BR always ,
+or
+.BR never ;
+.B auto
+counts as
+.BR always )
 and
 .B packages.repository
 (a URL or a directory with \*(TX Live's repository layout).
@@ -550,6 +555,11 @@ and
 apply to the PDF/X only.
 .B pdf\-ua
 is \fB\-\-accessible\fR.
+.TP
+.B \-\-list\-formats
+Print the values of
+.BR \-output\-format ,
+one a line with what each writes, and exit.
 .TP
 .BR \-v ", " \-\-version
 Print the version, with the \*(TX Live release and the \*(LX version
