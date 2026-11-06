@@ -25,6 +25,7 @@
 
 mod fontgen;
 mod latexgen;
+mod lpeggen;
 mod luagen;
 mod mpgen;
 mod mutate;
@@ -112,6 +113,10 @@ fn main() -> ExitCode {
             };
             let _ = std::io::stdout().write_all(&doc);
             ExitCode::SUCCESS
+        }
+        Some("lpegdiff") => {
+            let secs = arg(1).and_then(|s| s.parse().ok()).unwrap_or(60);
+            lpeg_diff(Duration::from_secs(secs))
         }
         Some(m @ ("tex" | "latex")) => {
             let mode = if m == "tex" {
@@ -295,6 +300,38 @@ fn seeds(target: Target) -> Vec<Vec<u8>> {
             1 << 20,
             32,
         ),
+        Target::Lpeg => files_with_ext(
+            &root.join("crates/retex-lpeg/tests/lpeg/cases"),
+            "lua",
+            1 << 20,
+            16,
+        ),
+        Target::Highlight => {
+            let mut v = Vec::new();
+            for (dir, ext) in [
+                ("crates/retex-fuzz/src", "rs"),
+                ("crates/retex-fuzz", "py"),
+                ("tools", "py"),
+                ("tools", "sh"),
+                ("web", "json"),
+                ("docs/logo", "svg"),
+                (".", "md"),
+                ("crates/retex-cli/tests/data/fuzz", "tex"),
+            ] {
+                v.extend(files_with_ext(&root.join(dir), ext, 64 << 10, 4));
+            }
+            v
+        }
+        Target::Lsp => {
+            let mut v = files_with_ext(
+                &root.join("crates/retex-cli/tests/data/fuzz"),
+                "tex",
+                64 << 10,
+                16,
+            );
+            v.extend(tex(&["article.cls", "graphicx.sty", "sample2e.tex"]));
+            v
+        }
     };
     let mut out: Vec<Vec<u8>> = paths
         .iter()
@@ -424,6 +461,14 @@ fn input(rng: &mut Rng, target: Target, seeds: &[Vec<u8>]) -> Vec<u8> {
         Target::Svg if !rng.one_in(3) => {
             data = svggen::document(rng).into_bytes();
             if rng.one_in(4) {
+                let doc = data.clone();
+                mutate(rng, &mut data, &doc);
+            }
+        }
+        Target::Lpeg if !rng.one_in(3) => {
+            let n = 1 + rng.below(20);
+            data = lpeggen::cases(rng, n).into_bytes();
+            if rng.one_in(6) {
                 let doc = data.clone();
                 mutate(rng, &mut data, &doc);
             }
@@ -639,5 +684,115 @@ fn worker(target: Target, seed: u64, duration: Duration, slot: usize) -> ExitCod
     }
     println!("runs {runs}");
     println!("found {found}");
+    ExitCode::SUCCESS
+}
+
+// ---------------------------------------------------------------------------
+// LPeg against the reference
+
+/// Runs random LPeg cases in the reference `texlua` and with retex's lpeg
+/// for `duration`, and saves each case whose results differ (in
+/// `lpegdiff/`, with both results).
+fn lpeg_diff(duration: Duration) -> ExitCode {
+    let dir = out_dir().join("lpegdiff");
+    let _ = std::fs::create_dir_all(&dir);
+    let work = std::env::temp_dir().join(format!("retex-lpegdiff-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&work);
+    let driver = work.join("driver.lua");
+    let _ = std::fs::write(&driver, targets::lpeg_driver());
+    let mut rng = Rng(std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(1, |d| d.as_nanos() as u64)
+        | 1);
+    let end = Instant::now() + duration;
+    let (mut runs, mut found) = (0usize, 0usize);
+    // The reference's output for case file `src`, or None if it failed
+    // (an error, a crash, more than 10 s).
+    let reference = |src: &str| -> Option<String> {
+        let file = work.join("cases.lua");
+        std::fs::write(&file, src).ok()?;
+        let mut child = Command::new("timeout")
+            .args(["10", "texlua"])
+            .arg(&driver)
+            .arg(&file)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()?;
+        let mut out = String::new();
+        std::io::Read::read_to_string(child.stdout.as_mut()?, &mut out).ok()?;
+        child.wait().ok()?.success().then_some(out)
+    };
+    let lines = |out: &str| -> std::collections::HashMap<String, String> {
+        out.lines()
+            .filter_map(|l| l.split_once('\t'))
+            .map(|(a, b)| (a.to_owned(), b.to_owned()))
+            .collect()
+    };
+    while Instant::now() < end {
+        let src = lpeggen::cases(&mut rng, 40);
+        let ours = std::panic::catch_unwind(|| targets::lpeg_cases(&src))
+            .unwrap_or_else(|_| "panic".to_owned());
+        runs += 1;
+        let cases: Vec<&str> = src.lines().filter(|l| l.starts_with("T(\"")).collect();
+        let theirs = match reference(&src) {
+            Some(out) if out.trim_end() == ours.trim_end() => continue,
+            Some(out) => lines(&out),
+            None => {
+                // One case at a time: those that make the reference fail
+                // are its own, the others compared.
+                let mut all = std::collections::HashMap::new();
+                for line in &cases {
+                    let one = format!("{}{line}\n", lpeggen::PRELUDE);
+                    match reference(&one) {
+                        Some(out) => all.extend(lines(&out)),
+                        None => {
+                            let ours = targets::lpeg_cases(&one);
+                            let what = format!("retex: {ours}\n");
+                            let _ = save(&dir, "texlua-crash", "lua", one.as_bytes(), &what);
+                        }
+                    }
+                }
+                all
+            }
+        };
+        let mine = lines(&ours);
+        if !ours.contains('\t') || ours.contains("driver error") {
+            // What stopped the whole file.
+            let what = format!("retex: {}\n", ours.lines().last().unwrap_or(""));
+            let _ = save(&dir, "retex-abort", "lua", src.as_bytes(), &what);
+        }
+        for line in &cases {
+            let name = line[3..].split('"').next().unwrap_or("");
+            let Some(a) = theirs.get(name) else {
+                continue;
+            };
+            // A case missing from the file's output (the file stopped):
+            // alone.
+            let alone;
+            let b = match mine.get(name) {
+                Some(b) => Some(b),
+                None => {
+                    let one = format!("{}{line}\n", lpeggen::PRELUDE);
+                    alone = lines(&targets::lpeg_cases(&one));
+                    alone.get(name)
+                }
+            };
+            if Some(a) != b {
+                let case = format!("{}{line}\n", lpeggen::PRELUDE);
+                let b = b.map_or("(none)", String::as_str);
+                let what = format!("texlua: {a}\nretex:  {b}\n");
+                if save(&dir, "diff", "lua", case.as_bytes(), &what) {
+                    found += 1;
+                }
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&work);
+    println!(
+        "lpegdiff: {runs} files of 40 cases, {found} new difference(s) in {}",
+        dir.display()
+    );
     ExitCode::SUCCESS
 }

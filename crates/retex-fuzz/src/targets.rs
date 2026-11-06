@@ -46,6 +46,12 @@ pub enum Target {
     Makeindex,
     /// MetaPost programs, in the three number systems.
     Mp,
+    /// Source code through every lexer of the highlighter (minted).
+    Highlight,
+    /// TeX files through the language server's scanner and hints.
+    Lsp,
+    /// LPeg patterns built and matched by Lua programs.
+    Lpeg,
 }
 
 /// All targets.
@@ -65,6 +71,9 @@ pub const ALL: &[Target] = &[
     Target::Bibtex,
     Target::Makeindex,
     Target::Mp,
+    Target::Highlight,
+    Target::Lsp,
+    Target::Lpeg,
 ];
 
 impl Target {
@@ -86,6 +95,9 @@ impl Target {
             Target::Bibtex => "bibtex",
             Target::Makeindex => "makeindex",
             Target::Mp => "mp",
+            Target::Highlight => "highlight",
+            Target::Lsp => "lsp",
+            Target::Lpeg => "lpeg",
         }
     }
 
@@ -123,6 +135,14 @@ impl Target {
             Target::Bibtex => bibtex(data),
             Target::Makeindex => makeindex(data),
             Target::Mp => mp(data),
+            Target::Highlight => highlight(data),
+            Target::Lsp => lsp(data),
+            Target::Lpeg => {
+                let out = lpeg_cases(&String::from_utf8_lossy(data));
+                if std::env::var_os("RETEX_FUZZ_SHOW").is_some() {
+                    eprintln!("{out}");
+                }
+            }
         }
     }
 }
@@ -473,5 +493,93 @@ fn mp(data: &[u8]) {
     if std::env::var_os("RETEX_FUZZ_SHOW").is_some() {
         eprintln!("{}", String::from_utf8_lossy(&r.log));
         eprintln!("{}", String::from_utf8_lossy(&f.log));
+    }
+}
+
+fn highlight(data: &[u8]) {
+    let code = String::from_utf8_lossy(data);
+    for lexer in [
+        "bash",
+        "c",
+        "go",
+        "java",
+        "javascript",
+        "json",
+        "julia",
+        "markdown",
+        "matlab",
+        "python",
+        "r",
+        "rust",
+        "latex",
+        "text",
+        "typescript",
+        "xml",
+        "yaml",
+    ] {
+        let _ = retex_highlight::tokens(lexer, &code);
+    }
+    // Options of minted, from the input's length.
+    let mut opts = retex_highlight::Options {
+        lexer: ["python", "rust", "latex", "c"][data.len() % 4].to_owned(),
+        ..retex_highlight::Options::default()
+    };
+    for (k, v) in [
+        ("gobble", "3"),
+        ("autogobble", "true"),
+        ("mathescape", "true"),
+        ("texcomments", "true"),
+        ("escapeinside", "||"),
+        ("codetagify", "TODO,XXX"),
+        ("keywordcase", "upper"),
+        ("stripall", "true"),
+    ]
+    .iter()
+    .take(data.len() % 9)
+    {
+        let _ = opts.set(k, v);
+    }
+    let _ = retex_highlight::highlight(&code, &opts);
+}
+
+fn lsp(data: &[u8]) {
+    let text = String::from_utf8_lossy(data);
+    let _ = retex_lsp::scan::places(&text);
+    let _ = retex_lsp::lint::local_packages(&text);
+    let verbatim = retex_lsp::lint::verbatim_environments(&text);
+    let _ = retex_lsp::lint::included_files(&text);
+    let _ = retex_lsp::lint::file_hints("fuzz.tex", &text, true, &verbatim);
+}
+
+/// The differential driver of retex-lpeg's tests.
+pub fn lpeg_driver() -> &'static str {
+    static D: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    D.get_or_init(|| {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../retex-lpeg/tests/lpeg/driver.lua");
+        std::fs::read_to_string(p).unwrap_or_default()
+    })
+}
+
+/// Runs the case file `src` with retex's lpeg: the driver's output (one
+/// line per case), or the error that stopped it.
+pub fn lpeg_cases(src: &str) -> String {
+    let lua = mlua::Lua::new();
+    if retex_lpeg::install(&lua).is_err() {
+        return String::new();
+    }
+    // Endless Lua loops are the program's, not LPeg's: a budget of
+    // instructions.
+    let _ = lua.set_hook(
+        mlua::HookTriggers::new().every_nth_instruction(1 << 24),
+        |_, _| Err(mlua::Error::runtime("instruction budget")),
+    );
+    match lua
+        .load(lpeg_driver())
+        .set_name("=driver")
+        .call::<String>((src, true))
+    {
+        Ok(s) => s,
+        Err(e) => format!("driver error: {e}"),
     }
 }

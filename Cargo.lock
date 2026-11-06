@@ -1038,11 +1038,15 @@ name = "retex-fuzz"
 version = "1.8.0-beta.3"
 dependencies = [
  "flate2",
+ "mlua",
  "retex-bib",
  "retex-font",
+ "retex-highlight",
  "retex-hyph",
  "retex-image",
  "retex-index",
+ "retex-lpeg",
+ "retex-lsp",
  "retex-mp",
  "retex-odf",
  "retex-pdf",
