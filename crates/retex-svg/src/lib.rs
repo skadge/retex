@@ -329,9 +329,69 @@ fn n(v: f64) -> String {
     if v.abs() >= 1e15 {
         return format!("{v:e}");
     }
-    let s = format!("{v:.3}");
-    let s = s.trim_end_matches('0').trim_end_matches('.');
-    if s == "-0" { "0".into() } else { s.into() }
+    // In thousandths, rounded half to even from the exact binary value
+    // (the digits `{:.3}` writes, without its slow exact formatting).
+    let x = thousandths(v);
+    if x == 0 {
+        return "0".into();
+    }
+    let a = x.unsigned_abs();
+    let mut s = String::with_capacity(12);
+    if x < 0 {
+        s.push('-');
+    }
+    let _ = write!(s, "{}", a / 1000);
+    let f = a % 1000;
+    if f != 0 {
+        let digits = [
+            b'0' + (f / 100) as u8,
+            b'0' + (f / 10 % 10) as u8,
+            b'0' + (f % 10) as u8,
+        ];
+        let keep = if f.is_multiple_of(100) {
+            1
+        } else if f.is_multiple_of(10) {
+            2
+        } else {
+            3
+        };
+        s.push('.');
+        s.push_str(std::str::from_utf8(&digits[..keep]).unwrap_or(""));
+    }
+    s
+}
+
+/// `v` (finite, below 10^15 in magnitude) times 1000, rounded half to
+/// even, computed exactly.
+fn thousandths(v: f64) -> i64 {
+    let bits = v.to_bits();
+    let neg = bits >> 63 != 0;
+    let exp = ((bits >> 52) & 0x7ff) as i32;
+    let frac = bits & ((1 << 52) - 1);
+    // v = m * 2^e.
+    let (m, e) = if exp == 0 {
+        (frac, -1074)
+    } else {
+        (frac | (1 << 52), exp - 1075)
+    };
+    let t = u128::from(m) * 1000;
+    let r = if e >= 0 {
+        t << e
+    } else if -e >= 127 {
+        0
+    } else {
+        let sh = (-e) as u32;
+        let q = t >> sh;
+        let rem = t & ((1u128 << sh) - 1);
+        let half = 1u128 << (sh - 1);
+        if rem > half || (rem == half && q & 1 == 1) {
+            q + 1
+        } else {
+            q
+        }
+    };
+    let r = r as i64;
+    if neg { -r } else { r }
 }
 
 /// The numbers of an array object.
@@ -2597,6 +2657,55 @@ fn blend_css(name: &[u8]) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `n` writes the digits of `{:.3}` (ties to even on the exact value).
+    #[test]
+    fn numbers_as_format_writes_them() {
+        let exact = |v: f64| {
+            let s = format!("{v:.3}");
+            let s = s.trim_end_matches('0').trim_end_matches('.');
+            if s == "-0" {
+                "0".to_owned()
+            } else {
+                s.to_owned()
+            }
+        };
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let mut vals = vec![
+            0.0,
+            -0.0,
+            0.0005,
+            -0.0005,
+            0.0015,
+            1.0625,
+            2.5e-4,
+            1e-300,
+            5e-324,
+            999999999999999.9,
+        ];
+        for _ in 0..200_000 {
+            let r = next();
+            let v = match r % 4 {
+                // Ties: k/2000 for an odd k, often exact in binary.
+                0 => (r >> 8) as f64 % 2_000_000.0 / 2000.0,
+                1 => f64::from_bits(r) % 1e15,
+                2 => (r >> 11) as f64 / (1u64 << 53) as f64 * 1000.0 - 500.0,
+                _ => ((r >> 20) % 100_000) as f64 / 8.0,
+            };
+            if v.is_finite() {
+                vals.push(if r & 1 == 0 { v } else { -v });
+            }
+        }
+        for v in vals {
+            assert_eq!(n(v), exact(v), "{v:e}");
+        }
+    }
 
     #[test]
     fn matrices() {
