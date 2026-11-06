@@ -173,6 +173,11 @@ impl Mp {
                 s = t;
                 if k == self.choices.path_size {
                     let l = self.choices.path_size + self.choices.path_size / 4;
+                    // A walk that never meets `q` would grow the arrays
+                    // without end: no path has more knots than there are.
+                    if l > crate::knot::MAX_KNOTS {
+                        crate::number::overflow("path size", crate::knot::MAX_KNOTS as i64);
+                    }
                     self.reallocate_paths(l);
                     continue 'restart; // retry, loop size has changed
                 }

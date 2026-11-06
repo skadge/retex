@@ -62,9 +62,10 @@ pub const PROGRAM_CODE: u8 = 0;
 /// `originator` of a knot from the user's path.
 pub const METAPOST_USER: u8 = 1;
 
-/// The most knots of all paths at once (some 350 MB; a figure has some
+/// The most knots of all paths at once: some 175 MB, and as much again
+/// twice over for choosing a path's control points (a figure has some
 /// thousands).
-const MAX_KNOTS: usize = 1 << 21;
+pub(crate) const MAX_KNOTS: usize = 1 << 20;
 
 /// The knot arena.
 #[derive(Clone, Debug, Default)]
