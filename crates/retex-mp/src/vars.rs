@@ -660,14 +660,21 @@ impl Mp {
                 let h = self.subscr_head(p);
                 self.set_link(s, h);
                 let mut r;
+                // The collective subscript `q` ends the search: a
+                // subscript equal to its sentinel value (the largest
+                // number) is a subscript of its own, not `[]`, and one
+                // beyond it (an infinity of the double system) does not
+                // run past the list (in mpost, `x[32767.99998]` is `x[]`,
+                // and an equation on it, or on `x[a]` with `a` infinite,
+                // ends in a crash).
                 loop {
                     r = s;
                     s = self.link(s);
-                    if !nn.greater(self.subscript(s)) {
+                    if s == q || !nn.greater(self.subscript(s)) {
                         break;
                     }
                 }
-                if nn.equal(self.subscript(s)) {
+                if s != q && nn.equal(self.subscript(s)) {
                     p = s;
                 } else {
                     let p1 = self.get_subscr_node();

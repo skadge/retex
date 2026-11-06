@@ -111,3 +111,21 @@ fn fuzz_arc_test_depth_is_limited() {
     let log = run_fuzz_input("arc-test-depth.mp", retex_mp::number::Mode::Decimal);
     assert!(!log.is_empty());
 }
+
+/// The subscript equal to the largest number was the collective
+/// subscript `x[]` (the end of the search for a subscript), and an
+/// equation on it ended in a null node (mpost crashes); it is a
+/// subscript of its own.
+#[test]
+fn fuzz_subscript_largest_number() {
+    let log = run_fuzz_input("subscript-largest.mp", retex_mp::number::Mode::Scaled);
+    assert!(log.contains(">> U\n>> 3"), "{log}");
+}
+
+/// An infinite subscript (the double system) ran past the end of the
+/// subscript list.
+#[test]
+fn fuzz_subscript_infinite() {
+    let log = run_fuzz_input("subscript-infinite.mp", retex_mp::number::Mode::Double);
+    assert!(log.contains(">> U\n>> x2\n>> 3"), "{log}");
+}
