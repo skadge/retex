@@ -5,7 +5,7 @@ node, several), each function in a run of its own under pcall, and
 reports the runs that crash, hang or end in an internal error, with the
 arguments of the last call. ENGINE is `luatex` or `retex` (the fuzz build,
 else the release build; RETEX overrides). node.direct (unchecked by
-design) and the functions that exit, write files, register callbacks or
+design; API_SWEEP_DIRECT=1 adds it, for retex) and the functions that exit, write files, register callbacks or
 run TeX code are left out. Results go to OUT (default api-sweep-ENGINE.txt).
 """
 import os, subprocess, sys, tempfile
@@ -31,6 +31,11 @@ for _, l in ipairs(libs) do
     for k, v in pairs(t) do
       if type(v) == "function" then out[#out+1] = l .. "." .. k end
     end
+  end
+end
+if DIRECT then
+  for k, v in pairs(node.direct) do
+    if type(v) == "function" then out[#out+1] = "node.direct." .. k end
   end
 end
 table.sort(out)
@@ -73,6 +78,10 @@ def run(d, lua_file, fn=None):
 with tempfile.TemporaryDirectory() as d:
     open(os.path.join(d, "list.lua"), "w").write(LIST)
     open(os.path.join(d, "call.lua"), "w").write(CALL)
+    # node.direct too with API_SWEEP_DIRECT=1 (for retex: unchecked in
+    # LuaTeX, it must still not crash retex).
+    if os.environ.get("API_SWEEP_DIRECT"):
+        open(os.path.join(d, "list.lua"), "w").write("DIRECT = true\n" + LIST)
     run(d, "list.lua")
     fns = [l for l in open(os.path.join(d, "functions.txt")).read().split() if not l.startswith(SKIP)]
     found = []
