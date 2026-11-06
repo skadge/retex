@@ -1,0 +1,12 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\^=7 \catcode`\^^I=10
+\directlua{tex.enableprimitives('',tex.extraprimitives())}
+\directlua{BS % }\x
+
+1AVAfl^^00\next{Wave ?`b^^M!^^M}{ AVA?`}
+\directlua{pcall(function() callback.register('hyphenate', function(h) if h then node.flush_list(h) end end) end)}\1
+}\scantokens{
+
+--fl😀Waveb?`} \halign to 100pt{#\cr b\kern1pt}😀``?`hyphenation!
+
+b^^M
+~

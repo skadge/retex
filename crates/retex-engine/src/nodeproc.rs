@@ -108,22 +108,63 @@ impl Engine {
             }
             None => false,
         };
-        if !pass(self, "hyphenate") {
-            self.hyphenate_list(head);
-        }
-        if !pass(self, "ligaturing") {
-            self.ligature_list(head, true);
-        }
-        if !pass(self, "kerning") {
-            self.kern_list(head);
+        // A callback that frees the list it was given (node.flush_list on
+        // its head) leaves freed nodes linked, which later allocations
+        // reuse: the list could become a loop. The list then ends before
+        // the first freed node, and a freed head is LuaTeX's fatal error
+        // for a node freed twice (found by fuzzing: a `hyphenate` callback
+        // flushing its list made retex loop in hpack).
+        let mut freed = false;
+        for cb in ["hyphenate", "ligaturing", "kerning"] {
+            if freed {
+                break;
+            }
+            if !pass(self, cb) {
+                match cb {
+                    "hyphenate" => self.hyphenate_list(head),
+                    "ligaturing" => self.ligature_list(head, true),
+                    _ => self.kern_list(head),
+                }
+            } else {
+                freed = self.cut_freed(head);
+            }
         }
         self.nodes.par_temp = saved_par_temp;
+        if freed {
+            return NodeRef::NULL;
+        }
         let first = self.nodes.next(head);
         if !first.is_null() {
             self.nodes.set_prev(first, NodeRef::NULL);
         }
         self.nodes.free(head);
         first
+    }
+
+    /// After a callback on the list at the temporary node `head`: whether
+    /// `head` itself was freed (then recorded as freed twice); otherwise the
+    /// list is cut before its first freed node, and before a node seen
+    /// again (a loop).
+    fn cut_freed(&mut self, head: NodeRef) -> bool {
+        if self.nodes.is_free(head) {
+            self.nodes.free(head);
+            return true;
+        }
+        let limit = self.nodes.capacity();
+        let (mut prev, mut p, mut n) = (head, self.nodes.next(head), 0usize);
+        while !p.is_null() {
+            n += 1;
+            if p.0 as usize >= limit || self.nodes.is_free(p) || n > limit {
+                if p.0 as usize >= limit || self.nodes.is_free(p) {
+                    self.nodes.free(p);
+                }
+                self.nodes.set_next(prev, NodeRef::NULL);
+                break;
+            }
+            prev = p;
+            p = self.nodes.next(p);
+        }
+        false
     }
 
     /// Runs one built-in pass (`node.ligaturing`, `node.kerning`,
