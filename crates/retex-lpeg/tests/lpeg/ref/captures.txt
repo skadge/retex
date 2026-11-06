@@ -261,3 +261,5 @@ repmax tests first	2:true 1
 rep1 runs body once	2:false "called"
 and intersects follow	2:true 1
 and at end of not	2:true 1
+too many results	2:false "stack overflow"
+many results in a table	2:true 1200000

@@ -30,7 +30,7 @@ const MAX_STACK_LIMIT: i64 = 21_474_836;
 const MAX_INDEX: i64 = 32767;
 
 /// Number of values above which a match reports a Lua stack overflow.
-const MAX_RESULTS: usize = 999_000;
+pub(crate) const MAX_RESULTS: usize = 999_000;
 
 /// A pattern userdata.
 pub(crate) struct Pattern {

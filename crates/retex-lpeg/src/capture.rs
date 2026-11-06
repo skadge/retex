@@ -192,6 +192,13 @@ impl<'a> Eval<'a> {
         if self.depth >= MAX_NEST || !crate::stack_ok() {
             return Err(LpErr::Msg("too many nested captures".into()));
         }
+        // Before mlua runs out of slots for the values' references (a
+        // panic past about 10^6): the Lua stack would overflow anyway.
+        if self.out.len() > crate::api::MAX_RESULTS {
+            return Err(LpErr::Raw(Value::String(
+                self.lua.create_string("stack overflow")?,
+            )));
+        }
         self.depth += 1;
         let r = self.push_capture_inner(i);
         self.depth -= 1;
