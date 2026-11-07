@@ -61,6 +61,17 @@ documentation, and MetaPost's public-domain source, which retex ports. See the m
   one command, without latexmk and without external programs; retex has
   its own BibTeX, biber and makeindex, with the same output. `--watch` rebuilds as you save, from the page you
   edited.
+* A document that needs a package the installed TeX Live lacks gets
+  it. retex downloads the TeX Live package that holds the file (asking
+  once on a terminal) and goes on. Without TeX Live, retex makes a tree
+  of its own and downloads what documents need, so `cargo install retex`
+  is enough to start.
+* `-output-format=pdf-x4` (or `pdf-x1a`) writes a PDF/X for the press,
+  with `--bleed` and `--crop-marks`, and checks the result after GWG
+  2022 (image resolution, ink coverage, small text, the bleed);
+  `--accessible` writes a tagged PDF/UA-2 and checks what screen
+  readers need.
+* minted highlights code without Python or `-shell-escape`.
 * `\includegraphics{figure.svg}` works without
   Inkscape, and `--output-format=svg` writes the document as one SVG file.
 * OpenDocument output is experimental. `--output-format=odp` turns a
@@ -102,8 +113,9 @@ results of each document are in `bench/corpus-baseline.json`, and
 ## Getting started
 
 Install retex from a [release](https://gitlab.com/severin-lemaignan/retex/-/releases) or with
-`cargo install retex`, next to an installed TeX Live 2025 or 2026
-(details in the manual). Then:
+`cargo install retex`. retex uses an installed TeX Live 2025 or 2026;
+without one, it downloads the TeX Live packages documents need into a
+tree of its own (details in the manual). Then:
 
 ```sh
 retex paper.tex
@@ -135,7 +147,8 @@ More in [the manual](https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf)
 ## From Python and Rust
 
 retex is also a library: documents compile in the program's own process,
-to every output format.
+to every output format. The Python package is on PyPI (`pip install retex`,
+a wheel for Linux on x86-64).
 
 ```python
 import retex
@@ -146,7 +159,7 @@ doc.to_pdf(); doc.to_svg(); doc.to_odt(); doc.to_html(); doc.to_markdown()
 doc.save("hello.pdf")      # diagnostics in doc.errors, doc.warnings
 ```
 
-The Python package is in [crates/retex-python](crates/retex-python)
+The package's source is in [crates/retex-python](crates/retex-python)
 (built with maturin); in Rust, `retex::Retex::new().compile(source)?`.
 See the manual, "retex in programs".
 
@@ -157,7 +170,8 @@ correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 MetaPost figures (luamplib),
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,
 microtype, hyperref, biblatex and BibTeX, babel and polyglossia,
-right-to-left text and complex scripts (through HarfBuzz), indexes.
+right-to-left text and complex scripts (through HarfBuzz), Japanese
+with luatexja, colour emoji, minted, indexes.
 retex is tested on Linux; **Windows and macOS support is experimental** (see the manual, "Installing retex").
 
 

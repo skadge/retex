@@ -42,7 +42,7 @@ projects in the browser editor); TeX Live 2026 (P14) is in the manual's
 | item | status |
 |---|---|
 | M0–M6 | done: text, Lua API, math, graphics and PDF, pgf/TikZ, fonts and languages; every sample raster-identical (`docs/manual/chapters/history.tex`) |
-| M7 | partly done: fuzzing, preamble snapshots, CTAN/arXiv corpus runner (`cargo xtask corpus`, `docs/manual/chapters/testing.tex`). Open: running the corpus nightly |
+| M7 | partly done: preamble snapshots, CTAN/arXiv corpus runner (`cargo xtask corpus`, `docs/manual/chapters/testing.tex`), fuzzing (`crates/retex-fuzz`: generated and mutated TeX, LaTeX, Lua, LPeg, MetaPost, BibTeX, fonts, images, SVG and PDF, compared with lualatex, texlua and mpost where they apply; the panics, hangs and crashes of the campaigns of 2026-11-05 and 2026-11-06 fixed in 1.8.0). Open: running the corpus and the fuzzers nightly, the ini log fixtures that fail when another fixture is added |
 | 1.0 | released 2026-10-20: conformance, command line and SyncTeX gates met, five suite tests accepted as exceptions (four latex2e `tlb-utf8-*-cp1252`, pgf `pgfmanual-en-base-images`) |
 | 1.1 | done: native macros, SVG import and output, TeX Live 2026 (see below) |
 | 1.2 | done: incremental `--watch` rebuilds (P4), experimental Windows and macOS support, release programs (see below) |
@@ -161,8 +161,8 @@ Firefox, Chrome and Safari.
 Larger features first (P2, P3), then features beyond what lualatex offers
 (P4–P13), using what only an engine that knows its own state, can snapshot
 it and is fast enough to rerun constantly can do. The browser target
-above is in place (P10, P2's half for the browser), and so is P5; P7
-is under way (`docs/design/lsp.md`), then P6 and P9.
+above is in place (P10, P2's half for the browser); P2, P5, P6, P7, P9
+and P16 are done in a first form, with the open items listed under each.
 
 - **P2, packages on demand**: fetch a missing TeX Live package, cache it
   and go on, so `cargo install retex` is enough for most documents
@@ -191,9 +191,10 @@ is under way (`docs/design/lsp.md`), then P6 and P9.
   natively, without Python or Pygments. Done: minted 3's latexminted in
   process (`retex-highlight`), byte for byte as TeX Live's for Python,
   C, C++, CUDA, Rust, Java, Go, JavaScript, TypeScript, JSON, Bash, TeX, XML,
-  YAML, Markdown, R, Julia and MATLAB, all options but `rangeregex`, all Pygments styles; minted2
-  documents through a minted2.sty on minted 3. Next: more lexers (by
-  what the corpus uses), `pycon`, `rangeregex`.
+  YAML, Markdown, R, Julia and MATLAB, all options but `rangeregex`, all
+  Pygments styles; minted 2 (TeX Live 2024 and earlier, `minted2.sty`
+  later) with its `pygmentize` calls answered in process (1.8). Next:
+  more lexers (by what the corpus uses), `pycon`, `rangeregex`.
 - **P7, a language server driven by the engine**: diagnostics, go to
   definition, completion and hover from the engine's own state, natively
   (`retex lsp`) and in the browser editor (`docs/design/lsp.md`).
@@ -231,7 +232,11 @@ is under way (`docs/design/lsp.md`), then P6 and P9.
   (retex is only as fast as lualatex there, because tagging runs in Lua
   callbacks), more of the structure checked natively (tables' headers,
   reading order), and an accessible preview in the browser editor.
-- **P13, colour fonts and emoji**: COLR/CPAL and SVG-in-OpenType glyphs.
+- **P13, colour fonts and emoji**: colour bitmap glyphs (`CBDT`/`CBLC`,
+  Noto Color Emoji; 1.7) and colour layers (`COLR` version 0 with
+  `CPAL`, Twemoji Mozilla) with `Renderer=HarfBuzz` (1.8), as LuaTeX
+  draws them. Open: `COLR` version 1 (gradients), SVG-in-OpenType and
+  `sbix` glyphs.
 - **P14, other TeX Live versions**: TeX Live 2026 is done; later years
   the same way (observe the new luatex, choose its behaviour from the
   format, keep older years unchanged).
