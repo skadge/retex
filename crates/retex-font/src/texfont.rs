@@ -453,6 +453,47 @@ impl TexFont {
                 let _ = vertical.cells[g].set(vertical.metrics_of_bbox(g, b));
             }
         }
+        // Colour glyphs of `COLR` version 1 in mode=harf: the box of their
+        // paint graph (see `crate::colrv1`; observed: a glyph painting a
+        // half-height layer is half as high as its full-height base
+        // glyph), each outline's box taken from its left side bearing, as
+        // HarfBuzz takes it (observed with a font whose bearings and
+        // outlines disagree). Glyphs with version 0 layers keep theirs.
+        if harf && let Some(graphs) = &font.paint_graphs {
+            let outline = |l: u16| {
+                let b = font.glyph_bbox(l).ok().flatten()?;
+                let lsb = font
+                    .hmtx
+                    .lsbs
+                    .get(usize::from(l))
+                    .map_or(b[0], |&x| f64::from(x));
+                Some([lsb, b[1], lsb + b[2] - b[0], b[3]])
+            };
+            for g in graphs.base_glyphs() {
+                let g = usize::from(g);
+                if g < n
+                    && vertical.cells[g].get().is_none()
+                    && let Some(b) = graphs.bbox(g as u16, &outline)
+                {
+                    let _ = vertical.cells[g].set(vertical.metrics_of_bbox(g, Some(b)));
+                }
+            }
+        }
+        // `sbix` images in a font with outlines, in mode=harf: the image's
+        // box, as for colour bitmap fonts (observed: a 96-pixel image 16
+        // pixels below the baseline in a strike of 128 pixels per em is
+        // 0.625 em high and 0.125 em deep). Glyphs without an image keep
+        // their outline's box.
+        if harf && let Some(images) = &font.image_bboxes {
+            for (g, b) in images.iter().enumerate().take(n) {
+                if let Some(b) = b
+                    && vertical.cells[g].get().is_none()
+                {
+                    let b = b.map(f64::from);
+                    let _ = vertical.cells[g].set(vertical.metrics_of_bbox(g, Some(b)));
+                }
+            }
+        }
         if font.cff.is_none() {
             // TrueType boxes are stored in `glyf`: no need to wait.
             for g in 0..n {

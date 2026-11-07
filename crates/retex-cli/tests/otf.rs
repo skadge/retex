@@ -1099,3 +1099,57 @@ fn harf_heights_and_depths_keep_their_sign() {
     );
     assert!(log.contains("H[-7.78pt] [-1.5pt] [0.0pt] [0.0pt]"), "{log}");
 }
+
+/// Colour fonts LuaTeX draws as images or not in colour
+/// (`otf-colour.tex`, fonts from `colour-fonts/make.py`): `sbix` images
+/// over outlines (drawn after the glyph) and without outlines (glyphs
+/// without an image in the null font), `COLR` version 1 paint graphs
+/// (their boxes in mode=harf, the base glyph's in node mode). The glyphs'
+/// codes and metrics as lualatex's (TeX Live 2025, `otf-colour.expected`),
+/// the images placed as lualatex places them, and identical images of the
+/// two `sbix` fonts written once.
+#[test]
+fn colour_fonts_without_colour_layers() {
+    let name = "otf-colour";
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let tex = format!("{name}.tex");
+    std::fs::copy(data(&tex), dir.join(&tex)).unwrap();
+    for f in ["sbix-outlines.ttf", "sbix.ttf", "colrv1.ttf"] {
+        std::fs::copy(data("colour-fonts").join(f), dir.join(f)).unwrap();
+    }
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=lualatex", "-interaction=nonstopmode", &tex])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join(format!("{name}.log"))).unwrap_or_default();
+    let pdf = std::fs::read(dir.join(format!("{name}.pdf"))).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    let got: String = log
+        .lines()
+        .filter(|l| l.starts_with("G "))
+        .map(|l| l.split(" [").next().unwrap_or(l).to_owned() + "\n")
+        .collect();
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-colour.expected")).unwrap(),
+    );
+    let text = String::from_utf8_lossy(&pdf);
+    assert_eq!(
+        text.matches("/Subtype /Image").count(),
+        4,
+        "two images, two masks"
+    );
+    let cms: Vec<&str> = text.lines().filter(|l| l.ends_with(" cm")).collect();
+    assert_eq!(
+        cms,
+        [
+            "19.9253 0 0 14.944 133.768 699.653 cm",
+            "11.9552 0 0 19.9253 169.634 697.162 cm",
+            "19.9253 0 0 14.944 133.768 678.732 cm",
+            "11.9552 0 0 19.9253 153.694 676.241 cm",
+        ]
+    );
+}

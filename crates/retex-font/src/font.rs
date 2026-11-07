@@ -41,11 +41,20 @@ pub struct OpenTypeFont {
     /// Glyph bounding boxes from `glyf` (TrueType outlines only).
     pub glyf_bboxes: Option<Vec<Option<[i16; 4]>>>,
     /// The boxes of colour bitmap glyphs (`CBLC`/`CBDT`, see
-    /// [`crate::cbdt`]) in font units, for fonts without outlines.
+    /// [`crate::cbdt`], else `sbix`, see [`crate::sbix`]) in font units,
+    /// for fonts without outlines.
     pub bitmap_bboxes: Option<Vec<Option<[i16; 4]>>>,
+    /// The boxes of the `sbix` images of a font that also has outlines,
+    /// in font units: in mode=harf, its glyphs are drawn as their
+    /// outlines and then as their images.
+    pub image_bboxes: Option<Vec<Option<[i16; 4]>>>,
     /// The colour layers of the glyphs (`COLR` version 0 and `CPAL`, see
     /// [`crate::colr`]); malformed tables are ignored.
     pub color_layers: Option<crate::colr::ColorLayers>,
+    /// The paint graphs of `COLR` version 1 (see [`crate::colrv1`]),
+    /// which give their glyphs' boxes in mode=harf; malformed tables are
+    /// ignored.
+    pub paint_graphs: Option<Arc<crate::colrv1::PaintGraphs>>,
     /// The `MATH` table (a malformed one is ignored).
     pub math: Option<crate::math::MathTable>,
 }
@@ -87,8 +96,9 @@ impl OpenTypeFont {
             )?),
             _ => None,
         };
-        let bitmap_bboxes = match (&glyf_bboxes, &cff, opt("CBLC")?, opt("CBDT")?) {
-            (None, None, Some(cblc), Some(cbdt)) => {
+        let outlines = glyf_bboxes.is_some() || cff.is_some();
+        let cbdt = match (outlines, opt("CBLC")?, opt("CBDT")?) {
+            (false, Some(cblc), Some(cbdt)) => {
                 crate::cbdt::ColorBitmaps::parse(cblc, cbdt, num_glyphs)
                     .ok()
                     .flatten()
@@ -96,10 +106,25 @@ impl OpenTypeFont {
             }
             _ => None,
         };
+        let sbix = match (&cbdt, opt("sbix")?) {
+            (None, Some(t)) => crate::sbix::Sbix::parse(t, num_glyphs)
+                .ok()
+                .flatten()
+                .map(|s| s.bboxes(head.units_per_em)),
+            _ => None,
+        };
+        let (bitmap_bboxes, image_bboxes) = match (cbdt, sbix) {
+            (Some(b), _) => (Some(b), None),
+            (None, Some(s)) if outlines => (None, Some(s)),
+            (None, s) => (s, None),
+        };
         let color_layers = match (opt("COLR")?, opt("CPAL")?) {
             (Some(colr), Some(cpal)) => crate::colr::ColorLayers::parse(colr, cpal).ok().flatten(),
             _ => None,
         };
+        let paint_graphs = opt("COLR")?
+            .and_then(|c| crate::colrv1::PaintGraphs::parse(c).ok().flatten())
+            .map(Arc::new);
         let math = opt("MATH")?.and_then(|d| crate::math::MathTable::parse(d).ok());
         Ok(OpenTypeFont {
             directory,
@@ -117,7 +142,9 @@ impl OpenTypeFont {
             gdef,
             glyf_bboxes,
             bitmap_bboxes,
+            image_bboxes,
             color_layers,
+            paint_graphs,
             math,
         })
     }

@@ -232,11 +232,15 @@ and P16 are done in a first form, with the open items listed under each.
   (retex is only as fast as lualatex there, because tagging runs in Lua
   callbacks), more of the structure checked natively (tables' headers,
   reading order), and an accessible preview in the browser editor.
-- **P13, colour fonts and emoji**: colour bitmap glyphs (`CBDT`/`CBLC`,
-  Noto Color Emoji; 1.7) and colour layers (`COLR` version 0 with
-  `CPAL`, Twemoji Mozilla) with `Renderer=HarfBuzz` (1.8), as LuaTeX
-  draws them. Open: `COLR` version 1 (gradients), SVG-in-OpenType and
-  `sbix` glyphs.
+- **P13, colour fonts and emoji**: done as far as LuaTeX goes. With
+  `Renderer=HarfBuzz`, colour bitmap glyphs (`CBDT`/`CBLC`, Noto Color
+  Emoji; 1.7) and `sbix` images (after 1.8) are drawn as images, and
+  colour layers (`COLR` version 0 with `CPAL`, Twemoji Mozilla; 1.8) as
+  their layers. LuaTeX draws `COLR` version 1 glyphs and SVG-in-OpenType
+  glyphs as their base glyphs, and so does retex, with the boxes of
+  version 1 paint graphs as LuaTeX gives them. Drawing gradients and SVG
+  glyphs in colour would go beyond lualatex (an option, not the
+  default).
 - **P14, other TeX Live versions**: TeX Live 2026 is done; later years
   the same way (observe the new luatex, choose its behaviour from the
   format, keep older years unchanged).

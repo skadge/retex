@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+* Colour fonts with `sbix` images (as Apple's emoji fonts have them)
+  are drawn as lualatex draws them with `Renderer=HarfBuzz`: each glyph
+  as its PNG image from the largest strike, over the glyph's outline if
+  the font has outlines, with the image's height and depth. Glyphs
+  without an image are ordinary glyphs in a font with outlines, and go
+  to the null font in a font without (as in a `CBDT` font).
+* `COLR` version 1 glyphs (gradients, transforms) are drawn as their
+  base glyphs, as by lualatex, and with `Renderer=HarfBuzz` have the
+  height and depth lualatex gives them: the glyph's clip box, or the box
+  of the outlines its paint graph draws. They had the base glyph's.
+* With `Renderer=HarfBuzz`, heights and depths of glyphs keep their
+  sign, as in lualatex: a glyph above the baseline (the degree sign) has
+  a negative depth in `\fontchardp` and in its glyph node, one below it
+  (the underscore) a negative height. They were at least 0.
+* Identical glyph images of colour bitmap fonts are written once in the
+  PDF, as lualatex writes them.
+
 ## 1.8.0 (2026-11-06)
 
 PDF/X for the press, missing TeX Live packages downloaded when a

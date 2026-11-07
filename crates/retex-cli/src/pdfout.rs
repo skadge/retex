@@ -73,6 +73,10 @@ pub struct PdfBackend {
     /// The image XObject and resource number of each colour bitmap glyph
     /// drawn, by font file and glyph.
     glyph_images: HashMap<(usize, u16), (u32, u32)>,
+    /// The same, by the image's PNG data: identical images of different
+    /// fonts are written once (observed with two fonts of the same `sbix`
+    /// images).
+    glyph_pngs: HashMap<Vec<u8>, (u32, u32)>,
     error: Option<String>,
     /// Small corrections outside the compatibility mode
     /// ([`retex_pdf::tidy`]): page boxes inside the MediaBox, no empty
@@ -106,13 +110,15 @@ impl PdfBackend {
             image_errors: Vec::new(),
             bitmaps: HashMap::new(),
             glyph_images: HashMap::new(),
+            glyph_pngs: HashMap::new(),
             error: None,
             tidy: false,
         }
     }
 
     /// Draws glyph `gid` (character `chr`) of colour bitmap font `font`
-    /// (see [`draws_bitmaps`]) as an image filling the character's box.
+    /// (see [`draws_bitmaps`] and [`draws_image`]) as an image filling
+    /// the character's box.
     #[allow(clippy::too_many_arguments)]
     fn bitmap_glyph(
         &mut self,
@@ -133,7 +139,7 @@ impl PdfBackend {
                     .entry(file)
                     .or_insert_with(|| {
                         let data = std::fs::read(&lf.tex.path).ok()?;
-                        let (b, at) = retex_font::cbdt::ColorBitmaps::load(
+                        let (b, at) = retex_font::sbix::GlyphImages::load(
                             &data,
                             lf.index(),
                             lf.file.num_glyphs,
@@ -146,6 +152,10 @@ impl PdfBackend {
                 let Some(png) = bitmaps.as_ref().and_then(|b| b.1.png(&b.0, gid)) else {
                     return;
                 };
+                if let Some(&e) = self.glyph_pngs.get(png) {
+                    self.glyph_images.insert((file, gid), e);
+                    return self.draw_glyph_image(engine, font, chr, e, x, y);
+                }
                 let Some(doc) = self.doc.as_mut() else {
                     return;
                 };
@@ -159,9 +169,24 @@ impl PdfBackend {
                 }
                 let name = retex_pdf::content::GLYPH_IMAGE | (self.glyph_images.len() as u32 + 1);
                 self.glyph_images.insert((file, gid), (n, name));
+                self.glyph_pngs.insert(png.to_vec(), (n, name));
                 (n, name)
             }
         };
+        self.draw_glyph_image(engine, font, chr, (n, name), x, y);
+    }
+
+    /// Draws image `n`, named `name`, filling the box of character `chr`
+    /// of font `font` at `(x, y)`.
+    fn draw_glyph_image(
+        &mut self,
+        engine: &Engine,
+        font: u32,
+        chr: u32,
+        (n, name): (u32, u32),
+        x: i32,
+        y: i32,
+    ) {
         let Some(m) = engine.font(font).chars.get(&chr) else {
             return;
         };
@@ -1200,10 +1225,16 @@ impl Backend for PdfBackend {
 
     fn glyph(&mut self, engine: &Engine, font: u32, chr: u32, x: i32, y: i32) {
         // The common case first, without cloning the font data.
-        let (gid, bitmaps) = match self.fonts.get(&font) {
-            Some((_, lf)) => (lf.tex.glyph(chr), draws_bitmaps(lf)),
+        let (gid, bitmaps, image) = match self.fonts.get(&font) {
+            Some((_, lf)) => {
+                let gid = lf.tex.glyph(chr);
+                (gid, draws_bitmaps(lf), draws_image(lf, gid))
+            }
             None => match self.pdf_font(engine, font) {
-                Some((_, lf)) => (lf.tex.glyph(chr), draws_bitmaps(&lf)),
+                Some((_, lf)) => {
+                    let gid = lf.tex.glyph(chr);
+                    (gid, draws_bitmaps(&lf), draws_image(&lf, gid))
+                }
                 None => {
                     // A TFM font: draw it with its Type 1 font.
                     if chr < 256
@@ -1231,6 +1262,10 @@ impl Backend for PdfBackend {
             && let Err(e) = doc.glyph(font, gid, x, y)
         {
             self.error = Some(e.to_string());
+        }
+        if image && let Some((_, lf)) = self.fonts.get(&font) {
+            let lf = lf.clone();
+            self.bitmap_glyph(engine, font, &lf, chr, gid, x, y);
         }
     }
 
@@ -1596,6 +1631,20 @@ fn draws_bitmaps(lf: &LoadedFont) -> bool {
     lf.file.bitmap_bboxes.is_some() && lf.request.mode == retex_font::Mode::Harf
 }
 
+/// Whether glyph `gid` of `lf` is drawn as its outline and then as its
+/// `sbix` image: a font with outlines and `sbix` images, in mode=harf
+/// (observed: luaotfload draws the glyph as text, then the image with the
+/// glyph's width, height and depth).
+fn draws_image(lf: &LoadedFont, gid: Option<u16>) -> bool {
+    lf.request.mode == retex_font::Mode::Harf
+        && gid.is_some_and(|g| {
+            lf.file
+                .image_bboxes
+                .as_ref()
+                .is_some_and(|b| b.get(usize::from(g)).is_some_and(Option::is_some))
+        })
+}
+
 /// A colour component `v`/255 as Lua writes a float (`%.14g`, with `.0`
 /// for a whole number): `0.30196078431373`, `1.0`.
 fn lua_number(v: u8) -> String {
@@ -1613,8 +1662,8 @@ fn lua_number(v: u8) -> String {
     }
 }
 
-/// The `CBDT` table of a font and where its glyph images are.
-type Bitmaps = Arc<(Vec<u8>, retex_font::cbdt::ColorBitmaps)>;
+/// The `CBDT` or `sbix` table of a font and where its glyph images are.
+type Bitmaps = Arc<(Vec<u8>, retex_font::sbix::GlyphImages)>;
 
 #[cfg(test)]
 mod tests {

@@ -1,0 +1,29 @@
+% Colour fonts that LuaTeX does not draw in colour, or draws as images
+% (the fonts and their generator are in colour-fonts/): `sbix` images
+% over outlines and without outlines, and `COLR` version 1 paint graphs,
+% in mode=harf (and the paint graphs in node mode). Each glyph's width,
+% height and depth, and for `sbix` the images drawn.
+\pdfvariable compresslevel=0
+\documentclass{article}
+\begin{document}
+\def\dump#1{\directlua{
+  for n in node.traverse(tex.box[0].head) do
+    if n.id == node.id("glyph") then
+      texio.write_nl("G #1 " .. (n.font == 0 and "null" or "font") .. " "
+        .. n.char .. " " .. n.width .. " " .. n.height .. " " .. n.depth)
+    else
+      texio.write_nl("G #1 " .. node.type(n.id))
+    end
+  end}}
+\font\so={file:sbix-outlines.ttf:mode=harf} at 20pt
+\font\sn={file:sbix.ttf:mode=harf} at 20pt
+\font\ch={file:colrv1.ttf:mode=harf} at 20pt
+\font\cn={file:colrv1.ttf:mode=node} at 20pt
+\setbox0\hbox{\so A\char32 BZ}\dump{so}\box0
+
+\setbox0\hbox{\sn A\char32 BZ}\dump{sn}\box0
+
+\setbox0\hbox{\ch CDEFGHIJKL}\dump{ch}\box0
+
+\setbox0\hbox{\cn CDEFGHIJKL}\dump{cn}
+\end{document}
