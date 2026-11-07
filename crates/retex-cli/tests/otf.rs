@@ -1057,3 +1057,45 @@ fn actual_text_spans() {
         &std::fs::read_to_string(data("otf-actualtext.expected")).unwrap(),
     );
 }
+
+/// Runs `retex --compat=lualatex` on the LaTeX document `tex` in a
+/// directory of its own and returns its log.
+fn latex_log(name: &str, tex: &str) -> String {
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("{name}.tex")), tex).unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "--compat=lualatex",
+            "-interaction=nonstopmode",
+            &format!("{name}.tex"),
+        ])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join(format!("{name}.log"))).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    log
+}
+
+/// In mode=harf, heights and depths keep their sign, as lualatex (TeX
+/// Live 2025) gives them: the degree sign, above the baseline, has a
+/// negative depth and the underscore, below it, a negative height; in
+/// node mode both are 0.
+#[test]
+fn harf_heights_and_depths_keep_their_sign() {
+    if !have_font("texgyrepagella-regular.otf") {
+        eprintln!("texgyrepagella-regular.otf not installed; skipped");
+        return;
+    }
+    let log = latex_log(
+        "signed",
+        "\\documentclass{article}\n\\begin{document}\n\
+         \\font\\x={file:texgyrepagella-regular.otf:mode=harf} at 20pt\n\
+         \\font\\y={file:texgyrepagella-regular.otf:mode=node} at 20pt\n\
+         \\message{H[\\the\\fontchardp\\x`\\\u{b0}] [\\the\\fontcharht\\x`\\_] \
+         [\\the\\fontchardp\\y`\\\u{b0}] [\\the\\fontcharht\\y`\\_]}\n\\end{document}\n",
+    );
+    assert!(log.contains("H[-7.78pt] [-1.5pt] [0.0pt] [0.0pt]"), "{log}");
+}

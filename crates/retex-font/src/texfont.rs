@@ -148,6 +148,11 @@ struct VerticalMetrics {
     /// The horizontal extension (`extend=`), which italic corrections
     /// get too.
     extend: f64,
+    /// Whether heights and depths keep their sign (mode=harf, observed:
+    /// a degree sign above the baseline has a negative depth, an
+    /// underscore below it a negative height); otherwise they are at
+    /// least 0.
+    signed: bool,
 }
 
 impl VerticalMetrics {
@@ -167,6 +172,9 @@ impl VerticalMetrics {
         } else {
             0
         };
+        if self.signed {
+            return [scale(ymax), scale(-ymin), italic];
+        }
         [scale(ymax.max(0.0)), scale((-ymin).max(0.0)), italic]
     }
 
@@ -414,6 +422,7 @@ impl TexFont {
                 .map(|m| m.italics.clone())
                 .unwrap_or_default(),
             extend,
+            signed: harf,
         };
         // Colour bitmap glyphs in mode=harf: the image's box, as HarfBuzz
         // gives it (observed with Noto Color Emoji: the height and depth
@@ -987,7 +996,7 @@ fn build_tounicode(font: &OpenTypeFont, glyph_codes: &[u32]) -> HashMap<u32, Vec
 // ---------------------------------------------------------------------
 // Serialization
 
-const MAGIC: &[u8; 8] = b"RTXFONT6";
+const MAGIC: &[u8; 8] = b"RTXFONT7";
 
 fn put_str(out: &mut Vec<u8>, s: &str) {
     out.extend_from_slice(&(s.len() as u32).to_le_bytes());
@@ -1160,6 +1169,7 @@ impl TexFont {
             italics: false,
             math_italics: Vec::new(),
             extend: 1.0,
+            signed: false,
         };
         let n = r.u32()? as usize;
         let mut glyph_codes = Vec::with_capacity(n.min(data.len() / 4));
