@@ -90,9 +90,14 @@ fn u32_at(d: &[u8], i: usize) -> Option<u32> {
 impl TrueType {
     /// Reads a TrueType font file (the first font of a collection).
     pub fn parse(data: Vec<u8>) -> Option<TrueType> {
+        Self::parse_font(data, 0)
+    }
+
+    /// Reads font `index` of a TrueType font file or collection.
+    pub fn parse_font(data: Vec<u8>, index: u32) -> Option<TrueType> {
         let mut dir = 0usize;
         if data.starts_with(b"ttcf") {
-            dir = u32_at(&data, 12)? as usize;
+            dir = u32_at(&data, 12 + 4 * index as usize)? as usize;
         }
         let n = u16_at(&data, dir + 4)? as usize;
         let mut tables = std::collections::HashMap::new();

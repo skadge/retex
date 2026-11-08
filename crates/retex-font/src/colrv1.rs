@@ -8,9 +8,14 @@
 //! otherwise the union of the boxes of the outlines it paints, each box's
 //! corners transformed as the graph transforms them, the result rounded
 //! down to font units. Fills (solid colours, gradients) add nothing.
+//!
+//! Outside the compatibility mode, retex draws them in colour, through
+//! an SVG document of the graph ([`svg`]).
 
 use crate::Error;
 use crate::reader::Reader;
+
+mod svg;
 
 /// An affine transform `[xx, yx, xy, yy, dx, dy]`: a point `(x, y)` goes
 /// to `(xx·x + xy·y + dx, yx·x + yy·y + dy)`.
@@ -82,6 +87,8 @@ pub struct PaintGraphs {
     layers: Vec<usize>,
     /// Clip boxes: first and last glyph, box.
     clips: Vec<(u16, u16, [f64; 4])>,
+    /// The first palette of `CPAL` (see [`PaintGraphs::with_palette`]).
+    palette: Vec<[u8; 4]>,
 }
 
 /// Reads an `Offset24` and adds it to `base`.
@@ -147,12 +154,27 @@ impl PaintGraphs {
             bases,
             layers,
             clips,
+            palette: Vec::new(),
         }))
+    }
+
+    /// The same, with the first palette of table `CPAL` (without it, or
+    /// if it cannot be read, every colour is black).
+    pub fn with_palette(mut self, cpal: Option<&[u8]>) -> Self {
+        self.palette = cpal
+            .and_then(|c| crate::colr::first_palette(c).ok())
+            .unwrap_or_default();
+        self
     }
 
     /// The glyphs with a paint graph.
     pub fn base_glyphs(&self) -> impl Iterator<Item = u16> + '_ {
         self.bases.iter().map(|b| b.0)
+    }
+
+    /// Whether glyph `gid` has a paint graph.
+    pub fn has_graph(&self, gid: u16) -> bool {
+        self.base(gid).is_some()
     }
 
     fn base(&self, gid: u16) -> Option<usize> {
@@ -183,6 +205,72 @@ impl PaintGraphs {
         b.map(|b| b.map(|v| ((v * 1e6).round() / 1e6).floor()))
     }
 
+    /// The child and transform of a transform paint of format `format`
+    /// (12 to 31), its fields read from `r` (the paint is at `at`).
+    fn transform(
+        &self,
+        format: u8,
+        r: &mut Reader<'_>,
+        at: usize,
+    ) -> Result<(usize, Affine), Error> {
+        let d = &self.data;
+        let f2 =
+            |r: &mut Reader<'_>| -> Result<f64, Error> { Ok(f64::from(r.u16()? as i16) / 16384.0) };
+        let fw = |r: &mut Reader<'_>| -> Result<f64, Error> { Ok(f64::from(r.u16()? as i16)) };
+        let child = offset24(r, at)?;
+        let t = match format {
+            12 | 13 => {
+                let mut a = Reader::at(d, offset24(r, at)?)?;
+                let mut v = [0.0; 6];
+                for x in &mut v {
+                    *x = f64::from(a.u32()? as i32) / 65536.0;
+                }
+                v
+            }
+            14 | 15 => [1.0, 0.0, 0.0, 1.0, fw(r)?, fw(r)?],
+            16 | 17 => {
+                let (sx, sy) = (f2(r)?, f2(r)?);
+                [sx, 0.0, 0.0, sy, 0.0, 0.0]
+            }
+            18 | 19 => {
+                let (sx, sy) = (f2(r)?, f2(r)?);
+                around([sx, 0.0, 0.0, sy, 0.0, 0.0], fw(r)?, fw(r)?)
+            }
+            20 | 21 => {
+                let s = f2(r)?;
+                [s, 0.0, 0.0, s, 0.0, 0.0]
+            }
+            22 | 23 => {
+                let s = f2(r)?;
+                around([s, 0.0, 0.0, s, 0.0, 0.0], fw(r)?, fw(r)?)
+            }
+            // Angles in half turns, counter-clockwise (observed:
+            // a box rotated by 0.25 around its centre).
+            24..=27 => {
+                let a = f2(r)? * std::f64::consts::PI;
+                let rot = [a.cos(), a.sin(), -a.sin(), a.cos(), 0.0, 0.0];
+                if format >= 26 {
+                    around(rot, fw(r)?, fw(r)?)
+                } else {
+                    rot
+                }
+            }
+            // Skews: y grows by tan(ySkew)·x (observed); x by
+            // -tan(xSkew)·y, as the specification has it.
+            _ => {
+                let x = (f2(r)? * std::f64::consts::PI).tan();
+                let y = (f2(r)? * std::f64::consts::PI).tan();
+                let skew = [1.0, y, -x, 1.0, 0.0, 0.0];
+                if format >= 30 {
+                    around(skew, fw(r)?, fw(r)?)
+                } else {
+                    skew
+                }
+            }
+        };
+        Ok((child, t))
+    }
+
     /// The box of the paint at `at` under transform `m`.
     fn paint(
         &self,
@@ -197,9 +285,6 @@ impl PaintGraphs {
         let d = &self.data;
         let mut r = Reader::at(d, at)?;
         let format = r.u8()?;
-        let f2 =
-            |r: &mut Reader<'_>| -> Result<f64, Error> { Ok(f64::from(r.u16()? as i16) / 16384.0) };
-        let fw = |r: &mut Reader<'_>| -> Result<f64, Error> { Ok(f64::from(r.u16()? as i16)) };
         // Formats with a child paint and a transform of it (the variable
         // formats, one more, have the same fields first).
         let t = match format {
@@ -236,60 +321,7 @@ impl PaintGraphs {
                 let a = self.paint(source, m, outline, depth + 1)?;
                 return Ok(union(a, self.paint(backdrop, m, outline, depth + 1)?));
             }
-            12..=31 => {
-                let child = offset24(&mut r, at)?;
-                let t = match format {
-                    12 | 13 => {
-                        let mut a = Reader::at(d, offset24(&mut r, at)?)?;
-                        let mut v = [0.0; 6];
-                        for x in &mut v {
-                            *x = f64::from(a.u32()? as i32) / 65536.0;
-                        }
-                        v
-                    }
-                    14 | 15 => [1.0, 0.0, 0.0, 1.0, fw(&mut r)?, fw(&mut r)?],
-                    16 | 17 => {
-                        let (sx, sy) = (f2(&mut r)?, f2(&mut r)?);
-                        [sx, 0.0, 0.0, sy, 0.0, 0.0]
-                    }
-                    18 | 19 => {
-                        let (sx, sy) = (f2(&mut r)?, f2(&mut r)?);
-                        around([sx, 0.0, 0.0, sy, 0.0, 0.0], fw(&mut r)?, fw(&mut r)?)
-                    }
-                    20 | 21 => {
-                        let s = f2(&mut r)?;
-                        [s, 0.0, 0.0, s, 0.0, 0.0]
-                    }
-                    22 | 23 => {
-                        let s = f2(&mut r)?;
-                        around([s, 0.0, 0.0, s, 0.0, 0.0], fw(&mut r)?, fw(&mut r)?)
-                    }
-                    // Angles in half turns, counter-clockwise (observed:
-                    // a box rotated by 0.25 around its centre).
-                    24..=27 => {
-                        let a = f2(&mut r)? * std::f64::consts::PI;
-                        let rot = [a.cos(), a.sin(), -a.sin(), a.cos(), 0.0, 0.0];
-                        if format >= 26 {
-                            around(rot, fw(&mut r)?, fw(&mut r)?)
-                        } else {
-                            rot
-                        }
-                    }
-                    // Skews: y grows by tan(ySkew)·x (observed); x by
-                    // -tan(xSkew)·y, as the specification has it.
-                    _ => {
-                        let x = (f2(&mut r)? * std::f64::consts::PI).tan();
-                        let y = (f2(&mut r)? * std::f64::consts::PI).tan();
-                        let skew = [1.0, y, -x, 1.0, 0.0, 0.0];
-                        if format >= 30 {
-                            around(skew, fw(&mut r)?, fw(&mut r)?)
-                        } else {
-                            skew
-                        }
-                    }
-                };
-                (child, t)
-            }
+            12..=31 => self.transform(format, &mut r, at)?,
             // Fills: no box of their own.
             _ => return Ok(None),
         };

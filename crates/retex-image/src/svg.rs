@@ -129,52 +129,97 @@ pub fn to_pdf(data: &[u8], dir: Option<&Path>) -> Result<Converted, Error> {
         ..usvg::Options::default()
     };
     let tree = parse(data, &opt)?;
-    let mut w = Writer {
-        pdf: Pdf::default(),
-        warnings: Vec::new(),
-        tree: &tree,
-        text_fonts: Vec::new(),
-        text_codes: HashMap::new(),
-        upem: HashMap::new(),
-        empty_glyph: None,
-        transparency: false,
-        shape_counts: HashMap::new(),
-        shape_forms: HashMap::new(),
-    };
-    count_shapes(tree.root(), &mut w.shape_counts);
+    let mut w = Writer::new(&tree);
     let size = tree.size();
     let (wpt, hpt) = (size.width() * 0.75, size.height() * 0.75);
     let mut c = Canvas::default();
     c.cm(Transform::from_row(0.75, 0.0, 0.0, -0.75, 0.0, hpt));
     w.children(&mut c, tree.root());
-    let catalog = w.pdf.reserve();
-    let pages = w.pdf.reserve();
-    let page = w.pdf.reserve();
-    let res = c.res.dict();
-    let contents = w.pdf.stream("", c.ops.as_bytes());
-    w.finish_text_fonts();
-    w.pdf
-        .set(catalog, format!("<</Type/Catalog/Pages {pages} 0 R>>"));
-    w.pdf
-        .set(pages, format!("<</Type/Pages/Kids[{page} 0 R]/Count 1>>"));
-    let group = if w.transparency {
-        "/Group<</S/Transparency/CS/DeviceRGB>>"
-    } else {
-        ""
+    Ok(w.finish(c, [0.0, 0.0, wpt as f64, hpt as f64]))
+}
+
+/// Converts element `id` of SVG document `data` (or the whole document)
+/// into a one-page PDF file, as OpenType draws an SVG glyph: the
+/// document's units (font units) become `scale` PDF units, y upwards,
+/// the origin in place. The page is the box of what the element draws;
+/// `None` if there is no such element or it draws nothing. Relative
+/// references are not resolved.
+pub fn glyph_to_pdf(data: &[u8], id: Option<&str>, scale: f64) -> Result<Option<Converted>, Error> {
+    let opt = usvg::Options {
+        font_resolver: font_resolver(),
+        image_href_resolver: image_resolver(),
+        ..usvg::Options::default()
     };
-    w.pdf.set(
-        page,
-        format!(
-            "<</Type/Page/Parent {pages} 0 R/MediaBox[0 0 {} {}]{group}/Resources {res}/Contents {contents} 0 R>>",
-            n(wpt),
-            n(hpt)
-        ),
-    );
-    let warnings = w.warnings;
-    Ok(Converted {
-        pdf: w.pdf.finish(catalog),
-        warnings,
-    })
+    let tree = parse(data, &opt)?;
+    let root;
+    let node = match id {
+        Some(id) => match tree.node_by_id(id) {
+            Some(n) => n,
+            // The element may be the `svg` element itself (observed in
+            // MezenetsUnicode), which usvg keeps as no node.
+            None if root_id(data).as_deref() == Some(id) => {
+                root = Node::Group(Box::new(tree.root().clone()));
+                &root
+            }
+            None => return Ok(None),
+        },
+        None => {
+            root = Node::Group(Box::new(tree.root().clone()));
+            &root
+        }
+    };
+    let b = node.abs_stroke_bounding_box();
+    if !(b.width() > 0.0 || b.height() > 0.0) {
+        return Ok(None);
+    }
+    // The transform of the element's parent: a group's own transform is
+    // written with the group.
+    let parent = match node {
+        Node::Group(g) => match g.transform().invert() {
+            Some(inv) => g.abs_transform().pre_concat(inv),
+            None => return Ok(None),
+        },
+        n => n.abs_transform(),
+    };
+    let mut w = Writer::new(&tree);
+    let mut c = Canvas::default();
+    c.cm(Transform::from_row(
+        scale as f32,
+        0.0,
+        0.0,
+        -scale as f32,
+        0.0,
+        0.0,
+    ));
+    c.cm(parent);
+    w.node(&mut c, node);
+    let s = scale;
+    let media = [
+        f64::from(b.left()) * s,
+        -f64::from(b.bottom()) * s,
+        f64::from(b.right()) * s,
+        -f64::from(b.top()) * s,
+    ];
+    Ok(Some(w.finish(c, media)))
+}
+
+/// The `id` of the `svg` element of SVG document `data` (gzip-compressed
+/// or not), if it has one.
+fn root_id(data: &[u8]) -> Option<String> {
+    let unzipped;
+    let data = if data.starts_with(&[0x1f, 0x8b]) {
+        unzipped = usvg::decompress_svgz(data).ok()?;
+        &unzipped[..]
+    } else {
+        data
+    };
+    let text = std::str::from_utf8(data).ok()?;
+    let opt = roxmltree::ParsingOptions {
+        allow_dtd: true,
+        ..roxmltree::ParsingOptions::default()
+    };
+    let doc = roxmltree::Document::parse_with_options(text, opt).ok()?;
+    doc.root_element().attribute("id").map(str::to_owned)
 }
 
 /// The largest number allowed in an SVG file's geometry (in its own
@@ -980,7 +1025,55 @@ struct Writer<'a> {
     shape_forms: HashMap<String, usize>,
 }
 
-impl Writer<'_> {
+impl<'a> Writer<'a> {
+    fn new(tree: &'a usvg::Tree) -> Self {
+        let mut w = Writer {
+            pdf: Pdf::default(),
+            warnings: Vec::new(),
+            tree,
+            text_fonts: Vec::new(),
+            text_codes: HashMap::new(),
+            upem: HashMap::new(),
+            empty_glyph: None,
+            transparency: false,
+            shape_counts: HashMap::new(),
+            shape_forms: HashMap::new(),
+        };
+        count_shapes(tree.root(), &mut w.shape_counts);
+        w
+    }
+
+    /// The PDF file of one page, `media` its MediaBox, drawn by `c`.
+    fn finish(mut self, c: Canvas, media: [f64; 4]) -> Converted {
+        let catalog = self.pdf.reserve();
+        let pages = self.pdf.reserve();
+        let page = self.pdf.reserve();
+        let res = c.res.dict();
+        let contents = self.pdf.stream("", c.ops.as_bytes());
+        self.finish_text_fonts();
+        self.pdf
+            .set(catalog, format!("<</Type/Catalog/Pages {pages} 0 R>>"));
+        self.pdf
+            .set(pages, format!("<</Type/Pages/Kids[{page} 0 R]/Count 1>>"));
+        let group = if self.transparency {
+            "/Group<</S/Transparency/CS/DeviceRGB>>"
+        } else {
+            ""
+        };
+        let m = media.map(|v| n(v as f32));
+        self.pdf.set(
+            page,
+            format!(
+                "<</Type/Page/Parent {pages} 0 R/MediaBox[{} {} {} {}]{group}/Resources {res}/Contents {contents} 0 R>>",
+                m[0], m[1], m[2], m[3]
+            ),
+        );
+        Converted {
+            pdf: self.pdf.finish(catalog),
+            warnings: self.warnings,
+        }
+    }
+
     fn warn(&mut self, msg: &str) {
         if !self.warnings.iter().any(|w| w == msg) {
             self.warnings.push(msg.to_owned());
@@ -989,14 +1082,18 @@ impl Writer<'_> {
 
     fn children(&mut self, c: &mut Canvas, g: &Group) {
         for node in g.children() {
-            match node {
-                Node::Group(g) => self.group(c, g),
-                Node::Path(p) => self.path(c, p),
-                Node::Image(i) => self.image(c, i),
-                Node::Text(t) => {
-                    self.group(c, t.flattened());
-                    self.invisible_text(c, t);
-                }
+            self.node(c, node);
+        }
+    }
+
+    fn node(&mut self, c: &mut Canvas, node: &Node) {
+        match node {
+            Node::Group(g) => self.group(c, g),
+            Node::Path(p) => self.path(c, p),
+            Node::Image(i) => self.image(c, i),
+            Node::Text(t) => {
+                self.group(c, t.flattened());
+                self.invisible_text(c, t);
             }
         }
     }
@@ -2049,6 +2146,25 @@ fn sfnt_units_per_em(data: &[u8], index: u32) -> Option<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// SVG glyphs: an element of the document by its id, or the `svg`
+    /// element itself, in font units, y upwards on the PDF page.
+    #[test]
+    fn glyphs_by_id() {
+        let doc = br#"<svg xmlns="http://www.w3.org/2000/svg"><g id="glyph3"><rect x="100" y="-700" width="600" height="700"/></g><rect id="glyph4" x="0" y="0" width="10" height="10"/></svg>"#;
+        let page = |c: Converted| {
+            let pdf = crate::pdf::PdfFile::parse(&c.pdf).unwrap();
+            pdf.page(1).unwrap().raw_box(crate::PageBox::Media)
+        };
+        let g = glyph_to_pdf(doc, Some("glyph3"), 1.0).unwrap().unwrap();
+        assert_eq!(page(g), [100.0, 0.0, 700.0, 700.0]);
+        let g = glyph_to_pdf(doc, Some("glyph4"), 2.0).unwrap().unwrap();
+        assert_eq!(page(g), [0.0, -20.0, 20.0, 0.0]);
+        assert!(glyph_to_pdf(doc, Some("glyph5"), 1.0).unwrap().is_none());
+        let root = br#"<svg id="glyph7" xmlns="http://www.w3.org/2000/svg"><path d="M0 0L100 -100L200 0Z"/></svg>"#;
+        let g = glyph_to_pdf(root, Some("glyph7"), 1.0).unwrap().unwrap();
+        assert_eq!(page(g), [0.0, 0.0, 200.0, 100.0]);
+    }
 
     #[test]
     fn detects_svg() {

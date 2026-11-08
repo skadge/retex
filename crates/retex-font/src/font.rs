@@ -122,9 +122,10 @@ impl OpenTypeFont {
             (Some(colr), Some(cpal)) => crate::colr::ColorLayers::parse(colr, cpal).ok().flatten(),
             _ => None,
         };
+        let cpal = opt("CPAL")?;
         let paint_graphs = opt("COLR")?
             .and_then(|c| crate::colrv1::PaintGraphs::parse(c).ok().flatten())
-            .map(Arc::new);
+            .map(|g| Arc::new(g.with_palette(cpal)));
         let math = opt("MATH")?.and_then(|d| crate::math::MathTable::parse(d).ok());
         Ok(OpenTypeFont {
             directory,

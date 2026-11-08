@@ -92,7 +92,7 @@ impl ColorLayers {
 
 /// The colours of the first palette of a `CPAL` table, as red, green,
 /// blue and alpha (the table stores blue, green, red, alpha).
-fn first_palette(cpal: &[u8]) -> Result<Vec<[u8; 4]>, Error> {
+pub(crate) fn first_palette(cpal: &[u8]) -> Result<Vec<[u8; 4]>, Error> {
     let mut r = Reader::new(cpal);
     let _version = r.u16()?;
     let entries = r.u16()? as usize;

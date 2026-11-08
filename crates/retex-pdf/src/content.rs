@@ -700,12 +700,18 @@ impl Content {
             .extend_from_slice(format!(" cm\n/{} Do\nQ\n", image_name(n)).as_bytes());
     }
 
-    /// Draws form XObject `/Im<n>` (an included PDF page) with the matrix
+    /// Draws form XObject `/Im<n>` (an included PDF page; `/Ig<n>` for a
+    /// colour glyph, see [`GLYPH_IMAGE`]) with the matrix
     /// `m` (`[a b c d e f]`, `e` and `f` in bp relative to (`x`, `y`)), as
     /// computed by [`crate::import::form_matrix`]. LuaTeX writes `a`–`d`
     /// with 6 decimals and the translation like other positions.
     pub fn form(&mut self, n: u32, x: Sp, y: Sp, m: [f64; 6]) {
-        self.xobject_rounded("Im", n, x, y, m, form_translation);
+        let (prefix, k) = if n & GLYPH_IMAGE != 0 {
+            ("Ig", n & !GLYPH_IMAGE)
+        } else {
+            ("Im", n)
+        };
+        self.xobject_rounded(prefix, k, x, y, m, form_translation);
     }
 
     /// Draws XObject `/<prefix><n>` with matrix `m` (whose translation is

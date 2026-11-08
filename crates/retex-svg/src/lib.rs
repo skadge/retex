@@ -41,7 +41,7 @@ mod fonts;
 mod function;
 mod image;
 mod mesh;
-mod outline;
+pub mod outline;
 
 use std::collections::HashMap;
 use std::fmt::Write as _;

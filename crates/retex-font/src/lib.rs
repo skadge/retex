@@ -46,6 +46,7 @@ pub mod loader;
 pub mod math;
 pub mod names;
 pub mod normalize;
+pub mod otsvg;
 mod reader;
 pub mod request;
 pub mod sbix;
