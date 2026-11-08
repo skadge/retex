@@ -8,10 +8,17 @@
   the font has outlines, with the image's height and depth. Glyphs
   without an image are ordinary glyphs in a font with outlines, and go
   to the null font in a font without (as in a `CBDT` font).
-* `COLR` version 1 glyphs (gradients, transforms) are drawn as their
-  base glyphs, as by lualatex, and with `Renderer=HarfBuzz` have the
-  height and depth lualatex gives them: the glyph's clip box, or the box
-  of the outlines its paint graph draws. They had the base glyph's.
+* With `Renderer=HarfBuzz`, `COLR` version 1 glyphs (gradients,
+  transforms, compositions) and SVG glyphs (the `SVG ` table) are drawn
+  in colour. lualatex draws their base glyphs, and so does
+  `--compat=lualatex`; this is a deviation from lualatex, listed in the
+  manual's comparison. A glyph with both an SVG document and `COLR`
+  version 0 layers is drawn with its layers, as by lualatex. The glyphs' widths, heights and depths are
+  lualatex's in both modes, so the layout is the same: for version 1,
+  the glyph's clip box or the box of the outlines its paint graph draws
+  (they had the base glyph's). Sweep gradients are drawn as wedges of
+  1°, the text colour of a paint graph is black, and variable fonts are
+  drawn in their default instance.
 * With `Renderer=HarfBuzz`, heights and depths of glyphs keep their
   sign, as in lualatex: a glyph above the baseline (the degree sign) has
   a negative depth in `\fontchardp` and in its glyph node, one below it

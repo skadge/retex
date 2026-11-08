@@ -1,0 +1,27 @@
+% Colour glyphs drawn in colour outside the compatibility mode (the fonts
+% and their generator are in colour-fonts/): `COLR` version 1 paint
+% graphs and SVG glyphs in mode=harf, which LuaTeX draws as their base
+% glyphs; in node mode, the base glyphs. Each glyph's width, height and
+% depth: the same in both modes.
+\pdfvariable compresslevel=0
+\documentclass{article}
+\begin{document}
+\def\dump#1{\directlua{
+  for n in node.traverse(tex.box[0].head) do
+    if n.id == node.id("glyph") then
+      texio.write_nl("G #1 " .. n.char .. " " .. n.width .. " " .. n.height
+        .. " " .. n.depth)
+    end
+  end}}
+\font\ch={file:colrv1.ttf:mode=harf} at 20pt
+\font\cp={file:colrv1-paints.ttf:mode=harf} at 20pt
+\font\sv={file:svg.ttf:mode=harf} at 20pt
+\font\sn={file:svg.ttf:mode=node} at 20pt
+\setbox0\hbox{\ch CDEFGHIJKL}\dump{ch}\box0
+
+\setbox0\hbox{\cp MNOPQRS}\dump{cp}\box0
+
+\setbox0\hbox{\sv AB}\dump{sv}\box0
+
+\setbox0\hbox{\sn AB}\dump{sn}\box0
+\end{document}

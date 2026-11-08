@@ -9,6 +9,11 @@ Run with fontTools installed: `python3 make.py` in this directory.
 * colrv1.ttf: glyphs C to L as `COLR` version 1 paint graphs (a clip
   box, transforms, a reference to another colour glyph, a composition, a
   gradient) of three outline glyphs; their base glyphs are squares.
+* colrv1-paints.ttf: glyphs M to S as paint graphs of radial, sweep and
+  repeated linear gradients, compositions (source in, destination out,
+  multiply) and the text colour, for drawing in colour.
+* svg.ttf: glyphs A and B as SVG glyphs (A with a gradient, B in a
+  gzip-compressed document), over square base glyphs.
 """
 import struct
 import zlib
@@ -127,3 +132,66 @@ fb.font["COLR"] = buildCOLR({
 }, version=1, clipBoxes={"C": (0, -300, 800, 900)})
 fb.font["CPAL"] = buildCPAL([[(1, 0, 0, 1), (0, 0, 1, 1)]])
 fb.save("colrv1.ttf")
+
+# COLR version 1, the paints drawn in colour
+fb, order, glyphs = font("RetexColrv1Paints", "MNOPQRS", extra=("full", "tri"))
+glyphs["full"] = square(100, 0, 700, 700)
+p = TTGlyphPen(None)
+p.moveTo((0, -100)); p.lineTo((500, 900)); p.lineTo((1000, -100)); p.closePath()
+glyphs["tri"] = p.glyph()
+finish(fb, order, glyphs, "RetexColrv1Paints")
+
+
+def line(*stops, extend="pad"):
+    return {"Extend": extend, "ColorStop": list(stops)}
+
+
+def comp(mode):
+    return {"Format": P.PaintComposite, "CompositeMode": mode, "SourcePaint": pg("full", 1),
+            "BackdropPaint": pg("tri", 0)}
+
+
+fb.font["COLR"] = buildCOLR({
+    "M": {"Format": P.PaintGlyph, "Glyph": "full", "Paint": {
+        "Format": P.PaintRadialGradient, "ColorLine": line((0.0, 0), (1.0, 1)),
+        "x0": 300, "y0": 400, "r0": 0, "x1": 400, "y1": 350, "r1": 300}},
+    "N": {"Format": P.PaintGlyph, "Glyph": "full", "Paint": {
+        "Format": P.PaintSweepGradient, "ColorLine": line((0.0, 0), (0.5, 1), (1.0, 0)),
+        "centerX": 400, "centerY": 350, "startAngle": 0, "endAngle": 360}},
+    "O": comp("SRC_IN"),
+    "P": comp("DEST_OUT"),
+    "Q": comp("MULTIPLY"),
+    "R": {"Format": P.PaintGlyph, "Glyph": "full", "Paint": {
+        "Format": P.PaintLinearGradient,
+        "ColorLine": line((-0.5, 0), (1.5, 1), extend="repeat"),
+        "x0": 100, "y0": 0, "x1": 300, "y1": 0, "x2": 100, "y2": 100}},
+    "S": {"Format": P.PaintGlyph, "Glyph": "tri", "Paint": solid(0xFFFF)},
+}, version=1)
+fb.font["CPAL"] = buildCPAL([[(1, 0, 0, 1), (0, 0, 1, 1)]])
+fb.save("colrv1-paints.ttf")
+
+# SVG glyphs
+import gzip
+
+from fontTools.ttLib.tables.DefaultTable import DefaultTable
+
+fb, order, glyphs = font("RetexSvg", "AB")
+finish(fb, order, glyphs, "RetexSvg")
+a = order.index("A")
+b = order.index("B")
+doc_a = (f'<svg xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" x1="0" x2="1">'
+         f'<stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/>'
+         f'</linearGradient></defs><g id="glyph{a}"><rect x="100" y="-700" width="600" '
+         f'height="700" fill="url(#g)"/></g></svg>')
+doc_b = (f'<svg xmlns="http://www.w3.org/2000/svg"><circle id="glyph{b}" cx="400" cy="-300" '
+         f'r="300" fill="#00a000"/></svg>')
+# The table written by hand: its documents, B's compressed with gzip.
+docs = [(a, doc_a.encode()), (b, gzip.compress(doc_b.encode(), mtime=0))]
+records, body, at = b"", b"", 2 + 12 * len(docs)
+for gid, d in docs:
+    records += struct.pack(">HHII", gid, gid, at + len(body), len(d))
+    body += d
+table = DefaultTable("SVG ")
+table.data = struct.pack(">HII", 0, 10, 0) + struct.pack(">H", len(docs)) + records + body
+fb.font["SVG "] = table
+fb.save("svg.ttf")

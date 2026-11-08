@@ -2593,6 +2593,7 @@ impl LazyPdf {
             }
             let mut b = pdfout::PdfBackend::new(path, name);
             b.tidy = self.tidy;
+            b.colour_glyphs = self.tidy;
             b
         })
     }

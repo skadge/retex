@@ -77,6 +77,18 @@ pub struct PdfBackend {
     /// fonts are written once (observed with two fonts of the same `sbix`
     /// images).
     glyph_pngs: HashMap<Vec<u8>, (u32, u32)>,
+    /// The form XObject and resource number of each colour glyph drawn
+    /// from an SVG document (see [`draws_colour_svg`]), by font file and
+    /// glyph; `None` for a glyph drawn as its base glyph.
+    colour_forms: HashMap<(usize, u16), Option<(u32, u32)>>,
+    /// The SVG glyphs and TrueType outlines of colour fonts, by font file,
+    /// read when first drawn.
+    colour_sources: HashMap<usize, Arc<ColourSource>>,
+    /// The resource numbers given to glyph images and forms so far.
+    glyph_xobjects: u32,
+    /// Whether `COLR` version 1 glyphs and SVG glyphs are drawn in colour
+    /// (outside the compatibility mode; LuaTeX draws their base glyphs).
+    pub colour_glyphs: bool,
     error: Option<String>,
     /// Small corrections outside the compatibility mode
     /// ([`retex_pdf::tidy`]): page boxes inside the MediaBox, no empty
@@ -111,6 +123,10 @@ impl PdfBackend {
             bitmaps: HashMap::new(),
             glyph_images: HashMap::new(),
             glyph_pngs: HashMap::new(),
+            colour_forms: HashMap::new(),
+            colour_sources: HashMap::new(),
+            glyph_xobjects: 0,
+            colour_glyphs: false,
             error: None,
             tidy: false,
         }
@@ -167,7 +183,8 @@ impl PdfBackend {
                     ));
                     return;
                 }
-                let name = retex_pdf::content::GLYPH_IMAGE | (self.glyph_images.len() as u32 + 1);
+                self.glyph_xobjects += 1;
+                let name = retex_pdf::content::GLYPH_IMAGE | self.glyph_xobjects;
                 self.glyph_images.insert((file, gid), (n, name));
                 self.glyph_pngs.insert(png.to_vec(), (n, name));
                 (n, name)
@@ -194,6 +211,85 @@ impl PdfBackend {
         if let Some(doc) = self.doc.as_mut()
             && let Err(e) = doc.image(n, name, x, y - d, w, h + d)
         {
+            self.error = Some(e.to_string());
+        }
+    }
+
+    /// The form XObject of colour glyph `gid` of `lf` (see
+    /// [`draws_colour_svg`]) and its resource number, written when first
+    /// drawn: its SVG document (of `SVG ` or made from the `COLR` paint
+    /// graph) converted to PDF in thousandths of an em.
+    fn colour_form(&mut self, lf: &Arc<LoadedFont>, gid: u16) -> Option<(u32, u32)> {
+        let file = Arc::as_ptr(&lf.file) as usize;
+        if let Some(&f) = self.colour_forms.get(&(file, gid)) {
+            return f;
+        }
+        let source = self
+            .colour_sources
+            .entry(file)
+            .or_insert_with(|| Arc::new(ColourSource::read(lf)))
+            .clone();
+        let svg = match &lf.file.paint_graphs {
+            Some(g) if g.has_graph(gid) => {
+                let outline = |g: u16| source.outline(lf, g);
+                let bbox = |g: u16| lf.file.glyph_bbox(g).ok().flatten();
+                g.svg(gid, &outline, &bbox)
+                    .map(|s| (std::borrow::Cow::Owned(s.into_bytes()), None))
+            }
+            _ => None,
+        };
+        let svg = svg.or_else(|| {
+            let d = source.svg.as_ref()?.document(gid)?;
+            Some((std::borrow::Cow::Borrowed(d), Some(format!("glyph{gid}"))))
+        });
+        let form = svg.and_then(|(data, id)| {
+            let scale = 1000.0 / f64::from(lf.file.units_per_em().max(1));
+            let converted = retex_image::svg::glyph_to_pdf(&data, id.as_deref(), scale)
+                .ok()
+                .flatten()?;
+            let pdf = retex_image::pdf::PdfFile::from_vec(converted.pdf).ok()?;
+            let doc = self.doc.as_mut()?;
+            let form = doc.alloc();
+            let opts = retex_pdf::import::ImportOptions {
+                page_number: false,
+                info_dict: false,
+                ..retex_pdf::import::ImportOptions::default()
+            };
+            retex_pdf::import::PdfImport::new()
+                .write_page(doc.writer(), &pdf, 1, &opts, form)
+                .ok()?;
+            self.glyph_xobjects += 1;
+            Some((
+                form.0,
+                retex_pdf::content::GLYPH_IMAGE | self.glyph_xobjects,
+            ))
+        });
+        self.colour_forms.insert((file, gid), form);
+        form
+    }
+
+    /// Draws character `chr` of font `font` as form `form` (see
+    /// [`PdfBackend::colour_form`]) at its position, within an
+    /// `/ActualText` span of the character.
+    fn draw_colour_form(
+        &mut self,
+        engine: &Engine,
+        font: u32,
+        chr: u32,
+        form: (u32, u32),
+        x: i32,
+        y: i32,
+    ) {
+        let Some(doc) = self.doc.as_mut() else {
+            return;
+        };
+        let s = f64::from(engine.font(font).size) / 65_781.76 / 1000.0;
+        let open = actual_text(chr);
+        let r = doc
+            .literal(LiteralMode::Font, x, y, open.as_bytes())
+            .and_then(|_| doc.form_image(form.0, form.1, x, y, [s, 0.0, 0.0, s, 0.0, 0.0]))
+            .and_then(|_| doc.literal(LiteralMode::Page, x, y, b"EMC"));
+        if let Err(e) = r {
             self.error = Some(e.to_string());
         }
     }
@@ -230,14 +326,8 @@ impl PdfBackend {
         let Some(doc) = self.doc.as_mut() else {
             return;
         };
-        let mut open = String::from("/Span<</ActualText<FEFF");
-        for u in char::from_u32(chr)
-            .unwrap_or('\u{FFFD}')
-            .encode_utf16(&mut [0; 2])
-        {
-            open.push_str(&format!("{u:04X}"));
-        }
-        open.push_str(">>>BDC\nq");
+        let mut open = actual_text(chr);
+        open.push_str("\nq");
         // `Font` mode: the origin is reset outside the `q`.
         let mut r = doc.literal(LiteralMode::Font, x, y, open.as_bytes());
         for &(gid, colour) in layers {
@@ -1255,6 +1345,15 @@ impl Backend for PdfBackend {
             let lf = lf.clone();
             return self.bitmap_glyph(engine, font, &lf, chr, gid, x, y);
         }
+        if self.colour_glyphs
+            && let Some((_, lf)) = self.fonts.get(&font)
+            && draws_colour_svg(lf, gid)
+        {
+            let lf = lf.clone();
+            if let Some(form) = self.colour_form(&lf, gid) {
+                return self.draw_colour_form(engine, font, chr, form, x, y);
+            }
+        }
         if let Some(layers) = self.color_layers_of(font, gid) {
             return self.color_glyph(font, chr, &layers, x, y);
         }
@@ -1643,6 +1742,81 @@ fn draws_image(lf: &LoadedFont, gid: Option<u16>) -> bool {
                 .as_ref()
                 .is_some_and(|b| b.get(usize::from(g)).is_some_and(Option::is_some))
         })
+}
+
+/// Whether glyph `gid` of `lf` is drawn from an SVG document when colour
+/// glyphs are drawn ([`PdfBackend::colour_glyphs`]), in mode=harf (the
+/// mode in which LuaTeX draws colour layers and bitmaps): a glyph with a
+/// `COLR` version 1 paint graph, or a glyph of a font with SVG glyphs
+/// that has no `COLR` version 0 layers (LuaTeX draws those, as in
+/// MezenetsUnicode, whose glyphs are in both tables).
+fn draws_colour_svg(lf: &LoadedFont, gid: u16) -> bool {
+    let f = &lf.file;
+    lf.request.mode == retex_font::Mode::Harf
+        && (f.paint_graphs.as_ref().is_some_and(|g| g.has_graph(gid))
+            || (f
+                .directory
+                .tables
+                .iter()
+                .any(|t| t.tag == retex_font::sfnt::Tag::new("SVG "))
+                && f.color_layers
+                    .as_ref()
+                    .is_none_or(|c| c.layers(gid).is_none())))
+}
+
+/// What colour glyphs are drawn from, besides the parsed font: its SVG
+/// glyphs, and its TrueType outlines for `COLR` paint graphs.
+struct ColourSource {
+    svg: Option<retex_font::otsvg::SvgGlyphs>,
+    truetype: Option<retex_svg::outline::TrueType>,
+}
+
+impl ColourSource {
+    fn read(lf: &LoadedFont) -> ColourSource {
+        let Ok(data) = std::fs::read(&lf.tex.path) else {
+            return ColourSource {
+                svg: None,
+                truetype: None,
+            };
+        };
+        let svg = retex_font::otsvg::SvgGlyphs::load(&data, lf.index())
+            .ok()
+            .flatten();
+        let truetype = if lf.file.cff.is_none() && lf.file.paint_graphs.is_some() {
+            retex_svg::outline::TrueType::parse_font(data, lf.index())
+        } else {
+            None
+        };
+        ColourSource { svg, truetype }
+    }
+
+    /// The outline of glyph `gid` of `lf` as SVG path data, in font units
+    /// (y upwards); `None` if it has none.
+    fn outline(&self, lf: &LoadedFont, gid: u16) -> Option<String> {
+        let d = match &lf.file.cff {
+            Some(cff) => {
+                let mut p = retex_svg::outline::PathData::default();
+                cff.outline(gid, &mut p).ok()?;
+                p.finish()
+            }
+            None => self.truetype.as_ref()?.outline(gid),
+        };
+        (!d.is_empty()).then_some(d)
+    }
+}
+
+/// The opening of a marked-content span giving character `chr` as the
+/// text of what follows: `/Span<</ActualText<FEFF…>>>BDC`.
+fn actual_text(chr: u32) -> String {
+    let mut open = String::from("/Span<</ActualText<FEFF");
+    for u in char::from_u32(chr)
+        .unwrap_or('\u{FFFD}')
+        .encode_utf16(&mut [0; 2])
+    {
+        open.push_str(&format!("{u:04X}"));
+    }
+    open.push_str(">>>BDC");
+    open
 }
 
 /// A colour component `v`/255 as Lua writes a float (`%.14g`, with `.0`

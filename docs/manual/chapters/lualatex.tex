@@ -32,6 +32,10 @@ other images & PNG, JPEG, JBIG2, PDF; JPEG~2000 through
 code listings (\pkg{minted}) & Pygments, through Python and the shell
   escape & coloured in process, the same in 18 languages, minted~2
   included, without \opt{-shell-escape}\\
+colour fonts (\texttt{Renderer=HarfBuzz}) & bitmaps (\texttt{CBDT},
+  \texttt{sbix}) and \texttt{COLR} layers in colour; \texttt{COLR}
+  version~1 and SVG glyphs as their base glyphs & all in colour
+  (\cref{sec:colour-glyphs})\\
 SVG output & none (dvisvgm, from DVI) & one multi-page SVG file\\
 presentations & none & OpenDocument, from beamer (experimental)\\
 word processor documents & none & OpenDocument text, HTML, Markdown
@@ -45,6 +49,26 @@ in a browser & no & yes\\
 \bottomrule
 \end{tabularx}
 \end{center}
+
+\subsection{Colour glyphs}
+\label{sec:colour-glyphs}
+\index{colour fonts}
+
+With \texttt{Renderer=HarfBuzz}, lualatex draws the glyphs of colour
+bitmap fonts (\texttt{CBDT} and \texttt{sbix} tables) as images and
+those of \texttt{COLR} version~0 as layers of colours, and retex draws
+them the same way. Glyphs described by a \texttt{COLR} version~1 paint
+graph (gradients, transforms, compositions) or by an SVG document (the
+\texttt{SVG} table) are drawn by lualatex as their base glyphs, often an
+empty or monochrome outline. retex draws them in colour, a deviation
+from lualatex; \opt{--compat=lualatex} draws the base glyphs. A glyph
+with both an SVG document and \texttt{COLR} version~0 layers is drawn
+with its layers, as by lualatex. The
+widths, heights and depths of the glyphs are lualatex's in both modes,
+so the lines and pages break at the same places. The colour glyphs are
+drawn through the conversion of SVG images (\cref{sec:images}). Sweep
+gradients become wedges of one degree, the text colour of a paint graph
+is black, and a variable font is drawn in its default instance.
 
 \subsection{The compatibility mode}
 \label{sec:compat}
@@ -93,6 +117,8 @@ TikZ figure cache & on (\cref{sec:figure-cache}) & off: the log stays
   Lua\TeX's\\
 accessibility checks & for tagged documents (\cref{sec:accessible}) &
   none\\
+\texttt{COLR} version~1 and SVG glyphs & in colour & their base
+  glyphs\\
 \opt{--watch}, \texttt{retex explain}, \texttt{retex profile} & yes & no\\
 \bottomrule
 \end{tabularx}

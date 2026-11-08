@@ -1153,3 +1153,66 @@ fn colour_fonts_without_colour_layers() {
         ]
     );
 }
+
+/// Runs `otf-colour-drawn.tex` with the colour fonts, with `args`: the
+/// glyphs' `G` lines of the log and the PDF.
+fn colour_drawn(args: &[&str]) -> (String, String) {
+    let name = "otf-colour-drawn";
+    let dir = std::env::temp_dir().join(format!(
+        "retex-otf-{}-{name}-{}",
+        std::process::id(),
+        args.len()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let tex = format!("{name}.tex");
+    std::fs::copy(data(&tex), dir.join(&tex)).unwrap();
+    for f in ["colrv1.ttf", "colrv1-paints.ttf", "svg.ttf"] {
+        std::fs::copy(data("colour-fonts").join(f), dir.join(f)).unwrap();
+    }
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(args)
+        .args(["-interaction=nonstopmode", "--no-aux-dir", &tex])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join(format!("{name}.log"))).unwrap_or_default();
+    let pdf = std::fs::read(dir.join(format!("{name}.pdf"))).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    let g = log
+        .lines()
+        .filter(|l| l.starts_with("G "))
+        .map(|l| l.to_owned() + "\n")
+        .collect();
+    (g, String::from_utf8_lossy(&pdf).into_owned())
+}
+
+/// `COLR` version 1 and SVG glyphs in mode=harf are drawn in colour, as
+/// form XObjects (`/Ig<n>`), with lualatex's metrics; with
+/// `--compat=lualatex`, as their base glyphs (no forms).
+#[test]
+fn colour_glyphs_drawn_in_colour() {
+    let (g, pdf) = colour_drawn(&[]);
+    let (g_compat, pdf_compat) = colour_drawn(&["--compat=lualatex"]);
+    assert!(!g.is_empty());
+    assert_eq!(g, g_compat, "the same metrics in both modes");
+    // C to L (10), M to S (7), A and B in mode=harf: a form each.
+    let drawn = |pdf: &str| {
+        pdf.lines()
+            .filter(|l| l.starts_with("/Ig") && l.ends_with(" Do"))
+            .count()
+    };
+    assert_eq!(drawn(&pdf), 19);
+    assert_eq!(pdf.matches("/ActualText").count(), 19);
+    assert_eq!(drawn(&pdf_compat), 0);
+    assert_eq!(pdf_compat.matches("/Subtype /Form").count(), 0);
+    for (what, s) in [
+        ("an axial shading", "/ShadingType 2"),
+        ("a radial shading", "/ShadingType 3"),
+        ("a multiply blend", "/BM /Multiply"),
+        ("an alpha mask", "/S /Alpha"),
+        ("a luminosity mask", "/S /Luminosity"),
+    ] {
+        assert!(pdf.contains(s), "{what}: {s}");
+    }
+}
