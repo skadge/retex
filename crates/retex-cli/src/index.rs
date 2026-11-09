@@ -251,13 +251,31 @@ fn update_file(dir: &Path, run: &Run) -> Outcome {
         eprintln!("retex: running {program} {f_in}");
     }
     let args = run.args();
-    let result = match run.program {
+    let exec = || {
+        match run.program {
         Program::Xindy { .. } => run_external(dir, "xindy", &args).map_err(|e| {
             format!("{e} (retex has no xindy of its own; makeindex sorts the glossaries without the package option `xindy`)")
         }),
         Program::Makeindex if external() => run_external(dir, "makeindex", &args),
         Program::Makeindex => run_internal(dir, &args).map(|(code, _)| (code, String::new())),
+    }
     };
+    let mut result = exec();
+    // A location of a glossary entry with several formats (a `format=`
+    // key on one use of the entry, the default on another): makeglossaries
+    // rewrites the entries so that the location has one format, and runs
+    // makeindex again.
+    if run.kind == Kind::Glossary
+        && run.program == Program::Makeindex
+        && matches!(result, Ok((0, _)))
+        && std::fs::read(&ilg).is_ok_and(|t| {
+            String::from_utf8_lossy(&t).contains("multiple encaps for the same page")
+        })
+        && let Some(fixed) = merge_encaps(&String::from_utf8_lossy(&entries))
+        && std::fs::write(&idx, fixed).is_ok()
+    {
+        result = exec();
+    }
     match result {
         Ok((code, stderr)) => {
             let mut out = Outcome::default();
@@ -286,6 +304,89 @@ fn update_file(dir: &Path, run: &Run) -> Outcome {
             diagnostics: vec![error(e, program)],
         },
     }
+}
+
+/// The glossary entries `entries` with one format for each location,
+/// as makeglossaries rewrites them when makeindex reports several: in
+/// each group of lines with the same entry, counter and location, a
+/// later line with another format than the group's is dropped; unless
+/// its format is the default (`\glsnumberformat`), it becomes the
+/// group's format, also on the group's earlier lines. `None` if nothing
+/// changes.
+fn merge_encaps(entries: &str) -> Option<String> {
+    /// The entry, counter and location of a line.
+    type Group<'a> = (&'a str, &'a str, &'a str);
+    /// The group of a line, its format, and where the format starts.
+    fn split(line: &str) -> Option<(Group<'_>, &str, usize)> {
+        let arg = line.strip_prefix("\\glossaryentry{")?;
+        let (arg, location) = arg.rsplit_once("}{")?;
+        let location = location.strip_suffix('}')?;
+        // The last `|` that the quote character `"` does not quote.
+        let bar = arg
+            .char_indices()
+            .filter(|&(i, c)| c == '|' && !arg[..i].ends_with('"'))
+            .map(|(i, _)| i)
+            .next_back()?;
+        let (entry, encap) = (&arg[..bar], &arg[bar + 1..]);
+        // Ranges are left alone.
+        if encap.starts_with(['(', ')']) {
+            return None;
+        }
+        let start = encap.rfind("\"\\").map_or(0, |i| i + 2);
+        let (counter, format) = encap.split_at(start);
+        let at = "\\glossaryentry{".len() + bar + 1 + start;
+        Some(((entry, counter, location), format, at))
+    }
+    let lines: Vec<&str> = entries.lines().collect();
+    // The new format of each line, `None` for a dropped line.
+    let mut formats: Vec<Option<String>> = Vec::with_capacity(lines.len());
+    // Each group's format and lines.
+    let mut groups: Vec<(Group, String, Vec<usize>)> = Vec::new();
+    let mut changed = false;
+    for (n, line) in lines.iter().enumerate() {
+        let Some((group, format, _)) = split(line) else {
+            formats.push(None);
+            continue;
+        };
+        formats.push(Some(format.to_owned()));
+        let Some((_, current, members)) = groups.iter_mut().find(|(g, _, _)| *g == group) else {
+            groups.push((group, format.to_owned(), vec![n]));
+            continue;
+        };
+        if current == format {
+            members.push(n);
+            continue;
+        }
+        changed = true;
+        formats[n] = Some(String::new());
+        if format != "glsnumberformat" {
+            *current = format.to_owned();
+            for &m in members.iter() {
+                formats[m] = Some(format.to_owned());
+            }
+        }
+    }
+    if !changed {
+        return None;
+    }
+    let mut out = String::with_capacity(entries.len());
+    for (line, format) in lines.iter().zip(formats) {
+        match format {
+            // A dropped line.
+            Some(f) if f.is_empty() => continue,
+            Some(f) => match split(line) {
+                Some((_, old, at)) => {
+                    out.push_str(&line[..at]);
+                    out.push_str(&f);
+                    out.push_str(&line[at + old.len()..]);
+                }
+                None => out.push_str(line),
+            },
+            None => out.push_str(line),
+        }
+        out.push('\n');
+    }
+    Some(out)
 }
 
 /// The warning for a glossary that has no entries.
@@ -701,6 +802,56 @@ mod tests {
         );
         let idx = Run::new("i", ["idx", "ind", "ilg", "retex-idx"], Kind::Index);
         assert_eq!(idx.args().join(" "), "-q i.idx");
+    }
+
+    #[test]
+    fn several_formats_of_a_location() {
+        // As makeglossaries rewrites them.
+        let e = |k: &str, f: &str, p: u32| {
+            format!(
+                "\\glossaryentry{{{k}?\\glossentry{{{k}}}|setentrycounter[]{{page}}\"\\{f}}}{{{p}}}\n"
+            )
+        };
+        let g = "glsnumberformat";
+        let cases: [(Vec<String>, Vec<String>); 5] = [
+            (
+                vec![e("k", g, 3), e("k", g, 3), e("k", "hyperbf", 3)],
+                vec![e("k", "hyperbf", 3), e("k", "hyperbf", 3)],
+            ),
+            (
+                vec![e("k", "hyperbf", 3), e("k", g, 3), e("k", g, 3)],
+                vec![e("k", "hyperbf", 3)],
+            ),
+            (
+                vec![e("k", g, 3), e("k", "hyperbf", 3), e("k", "hyperit", 3)],
+                vec![e("k", "hyperit", 3)],
+            ),
+            (
+                vec![
+                    e("k", g, 3),
+                    e("j", g, 3),
+                    e("k", "hyperbf", 3),
+                    e("k", g, 4),
+                ],
+                vec![e("k", "hyperbf", 3), e("j", g, 3), e("k", g, 4)],
+            ),
+            (
+                vec![
+                    e("k", g, 3),
+                    e("k", "hyperbf", 3),
+                    e("k", g, 5),
+                    e("k", "hyperit", 5),
+                ],
+                vec![e("k", "hyperbf", 3), e("k", "hyperit", 5)],
+            ),
+        ];
+        for (input, output) in cases {
+            assert_eq!(merge_encaps(&input.concat()), Some(output.concat()));
+        }
+        assert_eq!(
+            merge_encaps(&[e("k", g, 3), e("k", "hyperbf", 4)].concat()),
+            None
+        );
     }
 
     #[test]

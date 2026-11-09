@@ -122,7 +122,12 @@ package writes to the \file{.aux} file: after a pass, it runs its own
 makeindex on each glossary whose entries or style changed, with the
 package's style and its order (\texttt{-l} for the package option
 \texttt{order=letter}). The glossary files are the same, byte for byte,
-as those of \prog{makeglossaries} with makeindex~2.17. A glossary
+as those of \prog{makeglossaries} with makeindex~2.17. When an entry
+is used on one page both with an explicit format (\texttt{format=hyperbf})
+and without, makeindex reports conflicting formats and lists the page
+twice; retex then gives every use of that entry on that page one format,
+the explicit one, and runs makeindex again, as \prog{makeglossaries}
+does. A glossary
 without entries gets a file that contains only \cs{null}, as with
 \prog{makeglossaries}, and a warning; the package option
 \texttt{nomain} leaves out an unused main glossary.

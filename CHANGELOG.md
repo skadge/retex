@@ -10,7 +10,9 @@
   missing"). With the package option `xindy`, the installed `xindy`
   runs; glossaries-extra's option `record` (bib2gls) gets a warning.
   The makeindex command of the option `automake` finds its files in the
-  output directory (#15).
+  output directory. A page where an entry has an explicit format and the
+  default one is listed once, with the explicit format, as
+  `makeglossaries` lists it (#15).
 * Colour fonts with `sbix` images (as Apple's emoji fonts have them)
   are drawn as lualatex draws them with `Renderer=HarfBuzz`: each glyph
   as its PNG image from the largest strike, over the glyph's outline if
