@@ -43,7 +43,12 @@ struct AuxBib {
 /// Each file is read once: an `.aux` file that inputs itself (several
 /// times) made the reading exponential.
 fn read_aux(aux: &Path, out: &mut AuxBib, seen: &mut Vec<PathBuf>) {
-    if seen.iter().any(|p| p == aux) || seen.len() >= 64 {
+    read_aux_but(aux, out, seen, &[]);
+}
+
+/// [`read_aux`], leaving out the files `skip`.
+fn read_aux_but(aux: &Path, out: &mut AuxBib, seen: &mut Vec<PathBuf>, skip: &[PathBuf]) {
+    if seen.iter().any(|p| p == aux) || seen.len() >= 64 || skip.iter().any(|p| p == aux) {
         return;
     }
     seen.push(aux.to_path_buf());
@@ -71,7 +76,7 @@ fn read_aux(aux: &Path, out: &mut AuxBib, seen: &mut Vec<PathBuf>) {
             out.style = Some(a.trim().to_owned());
         } else if let Some(a) = arg("\\@input") {
             let p = aux.parent().unwrap_or(Path::new(".")).join(a);
-            read_aux(&p, out, seen);
+            read_aux_but(&p, out, seen, skip);
         }
     }
 }
@@ -99,12 +104,55 @@ pub struct Outcome {
 }
 
 /// Runs biber or BibTeX for job `job` in `dir` if their inputs changed.
-pub fn update(dir: &Path, job: &str, kpse: &mut Kpathsea) -> Outcome {
+/// BibTeX leaves out the `.aux` files of `units`, bibliographies of
+/// their own ([`units`]).
+pub fn update(dir: &Path, job: &str, kpse: &mut Kpathsea, units: &[String]) -> Outcome {
     let bcf = dir.join(format!("{job}.bcf"));
     match std::fs::read(&bcf) {
         Ok(control) => update_biber(dir, job, &control, kpse),
-        Err(_) => update_bibtex(dir, job, kpse),
+        Err(_) => update_bibtex(dir, job, kpse, units),
     }
+}
+
+/// The bibliographies of their own besides the job's, by the names of
+/// their `.aux` files without `.aux` (relative to `dir`): among the
+/// `.aux` files a pass wrote (`written`, relative to `dir`), those with a
+/// `\bibdata` line of their own. multibib (`<name>.aux` for each
+/// `\newcites`), bibunits (`bu1.aux`, ...) and bibtopic (`<job>1.aux`,
+/// ...) write such files apart from the job's `.aux` file; BibTeX runs
+/// on each, as one runs it by hand. The `.aux` files of `\include` are
+/// read through the job's `.aux` file (`\@input`), and are bibliographies
+/// of their own only with chapterbib (`chapterbib`), one per included
+/// file.
+pub fn units(dir: &Path, job: &str, written: &[PathBuf], chapterbib: bool) -> Vec<String> {
+    let main = dir.join(format!("{job}.aux"));
+    let mut included = Vec::new();
+    read_aux(&main, &mut AuxBib::default(), &mut included);
+    let mut out = Vec::new();
+    for name in written {
+        let Some(stem) = name.to_str().and_then(|n| n.strip_suffix(".aux")) else {
+            continue;
+        };
+        let path = dir.join(name);
+        // bibtopic's working files, not bibliographies.
+        let scratch = matches!(stem, "btaux" | "btbbl");
+        if path == main || scratch || out.iter().any(|u| u == stem) {
+            continue;
+        }
+        if included.contains(&path) && !chapterbib {
+            continue;
+        }
+        let own = std::fs::read(&path).is_ok_and(|t| {
+            String::from_utf8_lossy(&t)
+                .lines()
+                .any(|l| l.starts_with("\\bibdata{"))
+        });
+        if own {
+            out.push(stem.to_owned());
+        }
+    }
+    out.sort();
+    out
 }
 
 /// The `.bib` files named by the data sources of a biber control file.
@@ -607,10 +655,11 @@ fn bib_syntax(severity: Severity, rest: &str, sources: &[String], dir: &Path) ->
 }
 
 /// Runs BibTeX if its inputs changed.
-fn update_bibtex(dir: &Path, job: &str, kpse: &mut Kpathsea) -> Outcome {
+fn update_bibtex(dir: &Path, job: &str, kpse: &mut Kpathsea, units: &[String]) -> Outcome {
     let aux = dir.join(format!("{job}.aux"));
     let mut bib = AuxBib::default();
-    read_aux(&aux, &mut bib, &mut Vec::new());
+    let skip: Vec<PathBuf> = units.iter().map(|u| dir.join(format!("{u}.aux"))).collect();
+    read_aux_but(&aux, &mut bib, &mut Vec::new(), &skip);
     if bib.databases.is_empty() {
         return Outcome::default();
     }

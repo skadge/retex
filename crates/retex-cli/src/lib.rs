@@ -2511,11 +2511,30 @@ fn run_bibtex(opts: &Options, result: &mut PassResult) {
     let Ok(mut kpse) = retex_kpath::Kpathsea::new(kopts) else {
         return;
     };
-    let out = bib::update(&dir, &result.job, &mut kpse);
-    if let Some(bbl) = out.ran {
-        record_tool_output(result, &bbl);
+    // Bibliographies of their own: multibib, bibunits, bibtopic, and
+    // chapterbib's included files.
+    let base = normalize(&dir);
+    let written: Vec<std::path::PathBuf> = result
+        .written
+        .iter()
+        .filter(|(p, _)| p.extension().is_some_and(|e| e == "aux"))
+        .filter_map(|(p, _)| p.strip_prefix(&base).ok().map(std::path::Path::to_path_buf))
+        .collect();
+    let chapterbib = result
+        .read
+        .iter()
+        .any(|(p, _)| p.file_name().is_some_and(|n| n == "chapterbib.sty"));
+    let units = bib::units(&dir, &result.job, &written, chapterbib);
+    let mut outs = vec![bib::update(&dir, &result.job, &mut kpse, &units)];
+    for unit in &units {
+        outs.push(bib::update(&dir, unit, &mut kpse, &[]));
     }
-    result.tools.extend(out.diagnostics);
+    for out in outs {
+        if let Some(bbl) = out.ran {
+            record_tool_output(result, &bbl);
+        }
+        result.tools.extend(out.diagnostics);
+    }
 }
 
 /// Runs makeindex if needed after a pass and records a changed `.ind`

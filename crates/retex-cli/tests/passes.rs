@@ -524,6 +524,71 @@ fn makeindex_makes_the_glossaries_of_the_glossaries_package() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// BibTeX runs on each `.aux` file with a bibliography of its own: one
+/// apart from the job's (multibib, bibunits), and one of `\include` only
+/// with chapterbib.
+#[test]
+fn bibtex_runs_on_each_bibliography() {
+    if Command::new("bibtex").arg("--version").output().is_err() {
+        return; // BibTeX is not installed.
+    }
+    let dir = std::env::temp_dir().join(format!("retex-bibunits-{}", std::process::id()));
+    setup(&dir);
+    std::fs::write(
+        dir.join("db.bib"),
+        "@book{knuth, author = {Donald E. Knuth}, title = {The {\\TeX}book}, \
+         publisher = {Addison-Wesley}, year = 1984}\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("chapterbib.sty"), "\\relax\n").unwrap();
+    let aux = |name: &str, extra: &str| {
+        format!(
+            "\\immediate\\openout2={name}.aux\n{extra}\
+             \\immediate\\write2{{\\string\\citation{{knuth}}}}\n\
+             \\immediate\\write2{{\\string\\bibstyle{{plain}}}}\n\
+             \\immediate\\write2{{\\string\\bibdata{{db}}}}\n\
+             \\immediate\\closeout2\n"
+        )
+    };
+    let doc = |chapterbib: bool| {
+        format!(
+            "{}{}{}\\csname end\\endcsname\n",
+            if chapterbib {
+                "\\input chapterbib.sty\n"
+            } else {
+                ""
+            },
+            aux("u", "\\immediate\\write2{\\string\\@input{ch.aux}}\n"),
+            aux("B", "") + &aux("ch", ""),
+        )
+    };
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args([
+                "--compat=lualatex",
+                "--verbose",
+                "-fmt=mini",
+                "-interaction=nonstopmode",
+                "u.tex",
+            ])
+            .env("RETEX_CACHE", &dir)
+            .current_dir(&dir)
+            .output()
+            .unwrap()
+    };
+    std::fs::write(dir.join("u.tex"), doc(false)).unwrap();
+    let err = String::from_utf8_lossy(&run().stderr).into_owned();
+    assert!(
+        dir.join("u.bbl").is_file() && dir.join("B.bbl").is_file(),
+        "{err}"
+    );
+    assert!(!dir.join("ch.bbl").exists(), "{err}");
+    std::fs::write(dir.join("u.tex"), doc(true)).unwrap();
+    let err = String::from_utf8_lossy(&run().stderr).into_owned();
+    assert!(dir.join("ch.bbl").is_file(), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn reruns_when_a_file_probed_from_lua_appears() {
     // expl3 (LaTeX's \IfFileExists) tests for the .aux file with

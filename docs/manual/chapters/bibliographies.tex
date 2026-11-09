@@ -21,6 +21,17 @@ control file, \file{.bcf}, changed (or BibTeX, with biblatex's
 \texttt{backend=bibtex}). There is nothing to configure: the document is
 written as for lualatex and compiled with retex.
 
+Some packages make several bibliographies, each from an \file{.aux}
+file of its own: \pkg{multibib} (\file{<name>.aux} for each
+\cs{newcites}), \pkg{bibunits} (\file{bu1.aux}, \file{bu2.aux}, \dots),
+\pkg{bibtopic} (\file{<job>1.aux}, \dots) and \pkg{chapterbib} (the
+\file{.aux} file of each \cs{include}d file). With lualatex, BibTeX is
+run by hand on each of these files. retex runs it on each \file{.aux}
+file of the pass that has a \cs{bibdata} line of its own, when that
+file's inputs changed. The \file{.aux} files of \cs{include} are
+bibliographies of their own only with \pkg{chapterbib}; without it,
+their citations belong to the job's bibliography.
+
 retex's BibTeX writes the same \file{.bbl} file as BibTeX 0.99d, byte for
 byte, with the same warnings. It reads the \file{.aux} file, parses the
 databases (macros, concatenation, \texttt{@preamble}, \texttt{@comment},

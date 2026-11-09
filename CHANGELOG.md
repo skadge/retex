@@ -13,6 +13,9 @@
   output directory. A page where an entry has an explicit format and the
   default one is listed once, with the explicit format, as
   `makeglossaries` lists it (#15).
+* BibTeX runs on each bibliography of its own: the `.aux` files of
+  multibib (`\newcites`), bibunits, bibtopic, and with chapterbib those
+  of the included files. Their citations stayed undefined.
 * `cargo xtask corpus`: the lualatex reference runs `makeglossaries`
   between passes, and two samples of the glossaries package that print
   their glossaries join the corpus.
