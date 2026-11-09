@@ -29,5 +29,9 @@ pdflatex and not with lualatex (xy-pic's PDF driver): 1101.2648v1 and
 1205.2811v1. They are candidates for the corpus once it can record a
 pdflatex reference.
 
-To rebuild a reference: `pdflatex NAME` twice (none of the documents
-needs a tool between passes).
+To check retex against them: `cargo xtask oracle --reference pdflatex
+'tests/pdftex/*.tex'` (the candidate runs with `--compat=pdflatex`, which
+retex does not have yet: 0 of 11 identical). With `--engine lualatex`
+the same command shows how lualatex differs. To rebuild a reference:
+`pdflatex NAME` twice (none of the documents needs a tool between
+passes).

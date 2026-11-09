@@ -26,11 +26,15 @@ use crate::util::{self, Args, EngineCmd, Result, TempDir};
 /// Maximum number of runs when driving an engine to a fixed point.
 pub const MAX_PASSES: u32 = 5;
 
-const USAGE: &str = "usage: cargo xtask oracle FILE.tex|DIR|GLOB... [--engine CMD] [--keep] \
-                     [--single-pass] [--external-passes] [--timeout SECS]";
+const USAGE: &str = "usage: cargo xtask oracle FILE.tex|DIR|GLOB... [--engine CMD] \
+                     [--reference lualatex|pdflatex] [--keep] [--single-pass] \
+                     [--external-passes] [--timeout SECS]";
 
 struct Options {
     engine: EngineCmd,
+    /// The reference program: `lualatex`, or `pdflatex` for the
+    /// documents of a pdfTeX mode (`tests/pdftex/`).
+    reference: String,
     keep: bool,
     reference_passes: bool,
     candidate_passes: bool,
@@ -110,10 +114,19 @@ pub fn run(mut args: Args) -> Result<bool> {
         .value(&["--engine"])?
         .unwrap_or_else(|| root.join("target/release/retex").to_string_lossy().into());
     let mut engine = EngineCmd::parse(&engine, &cwd)?;
+    let reference = args
+        .value(&["--reference"])?
+        .unwrap_or_else(|| "lualatex".to_owned());
+    if !matches!(reference.as_str(), "lualatex" | "pdflatex") {
+        return Err(format!(
+            "--reference: {reference} (known: lualatex, pdflatex)"
+        ));
+    }
     // retex's default terminal output is its own; the oracle compares
-    // LuaTeX's (lua* names imply compatibility mode).
-    if !engine.program_name().starts_with("lua") {
-        engine.args.insert(0, "--compat=lualatex".into());
+    // the reference's (lua* and pdf* names imply compatibility mode).
+    let name = engine.program_name();
+    if !name.starts_with("lua") && !name.starts_with("pdf") {
+        engine.args.insert(0, format!("--compat={reference}"));
     }
     let keep = args.flag("--keep");
     let single = args.flag("--single-pass");
@@ -124,12 +137,22 @@ pub fn run(mut args: Args) -> Result<bool> {
         return Err(USAGE.into());
     }
     let files = util::expand_inputs(&inputs)?;
-    util::require_tools(&["lualatex", "pdftoppm", "pdffonts", "pdfinfo", "kpsewhich"])?;
+    util::require_tools(&[
+        reference.as_str(),
+        "pdftoppm",
+        "pdffonts",
+        "pdfinfo",
+        "kpsewhich",
+    ])?;
     engine.check_exists()?;
     let opts = Options {
         reference_passes: !single,
-        candidate_passes: !single && (external || engine.program_name().starts_with("lua")),
+        candidate_passes: !single
+            && (external
+                || engine.program_name().starts_with("lua")
+                || engine.program_name().starts_with("pdf")),
         engine,
+        reference,
         keep,
         timeout: Duration::from_secs(timeout),
     };
@@ -201,7 +224,7 @@ fn compare_file(file: &Path, opts: &Options, normalizer: &Normalizer) -> Result<
     println!("== {}", util::display_path(&file));
 
     let reference = EngineCmd {
-        program: "lualatex".into(),
+        program: opts.reference.clone(),
         args: vec![],
     };
     // The tools a build driver runs between lualatex's passes (BibTeX,
@@ -238,7 +261,8 @@ fn compare_file(file: &Path, opts: &Options, normalizer: &Normalizer) -> Result<
     let cand_side = cand_side.map_err(|_| "candidate thread panicked")??;
     let exit_str = |e: Option<i32>| e.map_or("killed (timeout)".to_string(), |c| c.to_string());
     println!(
-        "  reference: lualatex, {} run(s), exit {}, {:.2} s   candidate: {}, {} run(s), exit {}, {:.2} s",
+        "  reference: {}, {} run(s), exit {}, {:.2} s   candidate: {}, {} run(s), exit {}, {:.2} s",
+        opts.reference,
         ref_side.passes,
         exit_str(ref_side.exit),
         ref_side.elapsed.as_secs_f64(),
@@ -449,7 +473,7 @@ pub fn compare_logs(
     match diff::unified(
         &a,
         &b,
-        &format!("lualatex/{stem}.log"),
+        &format!("reference/{stem}.log"),
         &format!("candidate/{stem}.log"),
         3,
         60,
