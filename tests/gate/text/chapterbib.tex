@@ -1,0 +1,46 @@
+% Gate: chapterbib, a bibliography at the end of each \include'd chapter,
+% each made by a BibTeX run on that chapter's .aux file (chapterbib-one.aux,
+% chapterbib-two.aux). The chapters and the database are written by
+% filecontents.
+\begin{filecontents*}[overwrite]{chapterbib.bib}
+@book{knuth84,
+  author    = {Donald E. Knuth},
+  title     = {The {\TeX}book},
+  publisher = {Addison-Wesley},
+  year      = 1984}
+@book{lamport94,
+  author    = {Leslie Lamport},
+  title     = {{\LaTeX}: A Document Preparation System},
+  publisher = {Addison-Wesley},
+  edition   = {Second},
+  year      = 1994}
+@article{knuthplass81,
+  author  = {Donald E. Knuth and Michael F. Plass},
+  title   = {Breaking Paragraphs into Lines},
+  journal = {Software: Practice and Experience},
+  volume  = 11,
+  number  = 11,
+  pages   = {1119--1184},
+  year    = 1981}
+\end{filecontents*}
+\begin{filecontents*}[overwrite]{chapterbib-one.tex}
+\chapter{Paragraphs}
+Lines are broken by minimizing the badness of a whole paragraph
+\cite{knuthplass81}, as \TeX{} does \cite{knuth84}.
+\bibliographystyle{plain}
+\bibliography{chapterbib}
+\end{filecontents*}
+\begin{filecontents*}[overwrite]{chapterbib-two.tex}
+\chapter{Documents}
+\LaTeX{} adds the structure of documents to \TeX{} \cite{lamport94}; its
+first reference is the \TeX book \cite{knuth84}, numbered anew here.
+\bibliographystyle{plain}
+\bibliography{chapterbib}
+\end{filecontents*}
+\documentclass[11pt]{report}
+\usepackage[sectionbib]{chapterbib}
+\begin{document}
+\tableofcontents
+\include{chapterbib-one}
+\include{chapterbib-two}
+\end{document}

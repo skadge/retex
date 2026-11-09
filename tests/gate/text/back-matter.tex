@@ -1,0 +1,112 @@
+% Gate: the back matter of a report, made by the programs lualatex needs
+% between its passes and retex runs itself. A table of contents and lists
+% of figures and tables; a BibTeX bibliography and a second one of
+% multibib (BibTeX on back-matter.aux and on Soft.aux); a glossary and a
+% list of acronyms (makeglossaries, with an entry used on one page in
+% bold and in the default format); a list of symbols (nomencl); an index
+% and an index of names (the index package's \newindex).
+\begin{filecontents*}[overwrite]{back-matter.bib}
+@book{knuth84,
+  author    = {Donald E. Knuth},
+  title     = {The {\TeX}book},
+  publisher = {Addison-Wesley},
+  year      = 1984}
+@book{lamport94,
+  author    = {Leslie Lamport},
+  title     = {{\LaTeX}: A Document Preparation System},
+  publisher = {Addison-Wesley},
+  edition   = {Second},
+  year      = 1994}
+@article{knuthplass81,
+  author  = {Donald E. Knuth and Michael F. Plass},
+  title   = {Breaking Paragraphs into Lines},
+  journal = {Software: Practice and Experience},
+  volume  = 11,
+  number  = 11,
+  pages   = {1119--1184},
+  year    = 1981}
+@manual{makeindex,
+  author = {Pehong Chen and Michael A. Harrison},
+  title  = {Index Preparation and Processing},
+  year   = 1988}
+@manual{texlive,
+  title        = {The {\TeX} {Live} Guide},
+  organization = {{\TeX} Users Group},
+  year         = 2025}
+\end{filecontents*}
+\documentclass[11pt]{report}
+\usepackage{multibib}
+\newcites{Soft}{Software}
+\usepackage[acronym,toc]{glossaries}
+\makeglossaries
+\usepackage{nomencl}
+\makenomenclature
+\usepackage{index}
+\makeindex
+\newindex{names}{ndx}{nnd}{Index of Names}
+
+\newglossaryentry{badness}{name=badness,
+  description={a measure of how far the spacing of a line is from its
+  natural spacing}}
+\newglossaryentry{glue}{name=glue,
+  description={space between boxes that can stretch or shrink}}
+\newglossaryentry{box}{name=box,
+  description={a rectangle of material that is placed as a unit}}
+\newacronym{dvi}{DVI}{device independent}
+\newacronym{pdf}{PDF}{Portable Document Format}
+
+\begin{document}
+\tableofcontents
+\listoffigures
+\listoftables
+
+\chapter{Breaking paragraphs into lines}
+A paragraph is broken into lines by an algorithm that minimizes the
+total \gls{badness} of its lines \cite{knuthplass81}, a method Knuth
+describes in full in \cite{knuth84}.\index[names]{Knuth, Donald E.}%
+\index[names]{Plass, Michael F.} The \gls[format=textbf]{badness}
+of a line depends on how far its \gls{glue} stretches or
+shrinks.\index{paragraph}\index{line breaking|textbf}\index{badness}
+Each line is a \gls{box}.\index{box}
+
+The badness $b$ of a line\nomenclature{$b$}{badness of a line} with
+natural width $w$\nomenclature{$w$}{natural width of a line} and
+stretchability $y$\nomenclature{$y$}{stretchability of the glue of a
+line} set to width $l$\nomenclature{$l$}{width of the line} is about
+\[ b = 100 \left(\frac{l - w}{y}\right)^3. \]
+
+\begin{figure}[h]
+  \centering
+  \fbox{\parbox{0.6\textwidth}{\centering A line of text,\\ set in a box}}
+  \caption{A line as a box}
+\end{figure}
+
+\chapter{Output and indexes}
+\TeX{} wrote \gls{dvi} files; \gls{pdf} is the output of most engines
+today, and \gls{pdf} files are what \gls{dvi} files are converted
+into.\index{output}\index{output!formats}\index{paragraph} Lamport describes
+\LaTeX{} \cite{lamport94},\index[names]{Lamport, Leslie} and
+indexes are sorted by makeindex \cite{makeindex}.%
+\index[names]{Chen, Pehong}\index[names]{Harrison, Michael A.} The
+programs come with \TeX{} Live \citeSoft{texlive}.\index{TeX Live@\TeX{} Live}
+
+\begin{table}[h]
+  \centering
+  \begin{tabular}{ll}
+    Program & Input \\
+    \hline
+    BibTeX & \texttt{.aux} \\
+    makeindex & \texttt{.idx}, \texttt{.glo}, \texttt{.nlo} \\
+  \end{tabular}
+  \caption{Programs and the files they read}
+\end{table}
+
+\printglossaries
+\printnomenclature
+\bibliographystyle{plain}
+\bibliography{back-matter}
+\bibliographystyleSoft{plain}
+\bibliographySoft{back-matter}
+\printindex
+\printindex[names]
+\end{document}

@@ -14,3 +14,9 @@
 # The manual's PDF and auxiliary files, when built in place
 /docs/manual/retex-manual.pdf
 /docs/manual/.retex/
+
+# Written by the gate documents (filecontents) when built in place.
+/tests/gate/text/back-matter.bib
+/tests/gate/text/chapterbib.bib
+/tests/gate/text/chapterbib-one.tex
+/tests/gate/text/chapterbib-two.tex
