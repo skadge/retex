@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.9.0 (2026-11-09)
+
+The programs lualatex needs between its passes, beyond BibTeX, biber and
+makeindex for a single index: glossaries as `makeglossaries` makes them,
+a BibTeX run for each bibliography of multibib, bibunits, bibtopic and
+chapterbib, nomencl's list of symbols and the index package's further
+indexes. Colour fonts: `sbix` images, and `COLR` version 1 and SVG
+glyphs drawn in colour. The test oracles now run the same programs for
+their lualatex references, which had hidden these gaps.
 
 * Glossaries of the glossaries and glossaries-extra packages are made
   between passes, as `makeglossaries` makes them: retex's makeindex runs
@@ -20,16 +28,6 @@
   `nomencl.ist`) and the further indexes of the index package
   (`\newindex`), with the extensions the document gave them. They were
   missing.
-* `cargo xtask corpus`: the lualatex reference runs `makeglossaries`,
-  BibTeX on each bibliography of its own, and makeindex for nomencl and
-  the index package between passes. Two samples of the glossaries
-  package and bibtopic's sample join the corpus. The references of
-  `nomencl` and `biblatex-21-indexing` lacked their lists, as retex did.
-* `cargo xtask oracle` runs the same programs between lualatex's passes,
-  so the references of the pixel gate have their indexes and
-  bibliographies (`tests/gate/languages/index.tex` failed without them).
-  Two gate documents, `back-matter` and `chapterbib`, cover the back
-  matter these programs make.
 * Colour fonts with `sbix` images (as Apple's emoji fonts have them)
   are drawn as lualatex draws them with `Renderer=HarfBuzz`: each glyph
   as its PNG image from the largest strike, over the glyph's outline if
@@ -53,6 +51,16 @@
   (the underscore) a negative height. They were at least 0.
 * Identical glyph images of colour bitmap fonts are written once in the
   PDF, as lualatex writes them.
+* `cargo xtask corpus`: the lualatex reference runs `makeglossaries`,
+  BibTeX on each bibliography of its own, and makeindex for nomencl and
+  the index package between passes. Two samples of the glossaries
+  package and bibtopic's sample join the corpus. The references of
+  `nomencl` and `biblatex-21-indexing` lacked their lists, as retex did.
+* `cargo xtask oracle` runs the same programs between lualatex's passes,
+  so the references of the pixel gate have their indexes and
+  bibliographies (`tests/gate/languages/index.tex` failed without them).
+  Two gate documents, `back-matter` and `chapterbib`, cover the back
+  matter these programs make.
 
 ## 1.8.0 (2026-11-06)
 

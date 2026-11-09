@@ -59,7 +59,8 @@ documentation, and MetaPost's public-domain source, which retex ports. See the m
   retex reports them all instead of stopping at the first.
 * References, tables of contents, bibliographies and indexes settle in
   one command, without latexmk and without external programs; retex has
-  its own BibTeX, biber and makeindex, with the same output. `--watch` rebuilds as you save, from the page you
+  its own BibTeX, biber and makeindex, with the same output, and runs
+  them as makeglossaries, multibib, chapterbib or nomencl need. `--watch` rebuilds as you save, from the page you
   edited.
 * A document that needs a package the installed TeX Live lacks gets
   it. retex downloads the TeX Live package that holds the file (asking
@@ -165,13 +166,13 @@ See the manual, "retex in programs".
 
 ## Status
 
-**Status:** 1.8.0. Large documents compile
+**Status:** 1.9.0. Large documents compile
 correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 MetaPost figures (luamplib),
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,
 microtype, hyperref, biblatex and BibTeX, babel and polyglossia,
 right-to-left text and complex scripts (through HarfBuzz), Japanese
-with luatexja, colour emoji, minted, indexes.
+with luatexja, colour emoji, minted, indexes and glossaries.
 retex is tested on Linux; **Windows and macOS support is experimental** (see the manual, "Installing retex").
 
 
