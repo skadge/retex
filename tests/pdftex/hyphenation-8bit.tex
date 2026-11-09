@@ -1,0 +1,19 @@
+% Hyphenation with the 8-bit patterns of pdflatex's format (loaded with
+% \lccode at format time) in T1, for German and French, in narrow
+% columns.
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[ngerman,french]{babel}
+\begin{document}
+\section{Coupure}
+\parbox{4cm}{Les extraordinairement hétérogènes caractéristiques
+anticonstitutionnellement établies déséquilibrent l'intercompréhension
+méditerranéenne.}
+\quad
+\selectlanguage{ngerman}
+\parbox{4cm}{Donaudampfschifffahrtsgesellschaft und Rechtsschutzversicherungen
+überprüfen Straßenbahnhaltestellen, Grundstücksverkehrsgenehmigungen
+und Fußgängerübergänge.}
+\showhyphens{Grundstücksverkehrsgenehmigung Straßenbahnhaltestelle}
+\end{document}

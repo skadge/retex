@@ -1,0 +1,23 @@
+% 8-bit character codes, read as bytes: \UseRawInputEncoding, alphabetic
+% constants of 8-bit characters, \catcode, \lccode, \uccode and
+% \uppercase on codes above 127, and their printing in the log. lualatex
+% reads the file as UTF-8 and stops at "invalid utf-8 sequence".
+\UseRawInputEncoding
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\begin{document}
+\catcode`\é=11
+\def\café{coffee}
+The macro \verb|\café| expands to ``\café''.
+
+\count255=`\é \message{[code of e-acute: \the\count255]}
+Code of é: \the\count255; code of ÿ: \number`\ÿ.
+
+\uppercase{é à ü ÿ} and \lowercase{É À Ü}; \char"E9\char"FC\char"DF.
+
+\lccode`\Ä=`\ä \lowercase{Ä}\quad
+\message{[bytes: é à ü ÿ \string é]}
+\immediate\write16{[write: é ^^e9 ^^ff]}
+\showhyphens{Hôtel}
+\end{document}

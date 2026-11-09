@@ -1,0 +1,17 @@
+% LaTeX's drivers as pdflatex selects them: graphicx, xcolor and
+% hyperref through pdftex.def and hpdftex.def, with bookmarks, links,
+% colour and a scaled, rotated image.
+\documentclass{article}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage[colorlinks]{hyperref}
+\begin{document}
+\section{Links and colour}\label{sec:a}
+See section~\ref{sec:a} and \url{https://ctan.org}.
+\textcolor{red}{Red}, \textcolor{blue!40!green}{mixed},
+\colorbox{yellow}{a box}.
+
+\includegraphics[width=3cm,angle=20]{example-image-b.pdf}
+\subsection{A second heading}
+\href{https://www.tug.org}{TUG}.
+\end{document}

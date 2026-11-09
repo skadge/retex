@@ -1,0 +1,17 @@
+% A source in ISO 8859-1 with \usepackage[latin1]{inputenc}, as many
+% arXiv papers are written. lualatex refuses inputenc with an 8-bit
+% encoding ("inputenc is not designed for xetex or luatex").
+\documentclass{article}
+\usepackage[latin1]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\begin{document}
+\section{Français et Deutsch}
+Le c\oe ur de l'été : « Où êtes-vous ? » demanda-t-il à Zoé, près du
+château. Ça déçoit, à côté de l'île.
+
+Die Größe der Bäume überrascht; Müller aß süße Äpfel. Straße, Fuß,
+Öl und Übermut.
+
+Symbols of Latin-1: § ¶ © ® ° ½ ¼ ¾ £ ¥ ¿ ¡ ª º.
+\end{document}

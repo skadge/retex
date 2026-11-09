@@ -1,0 +1,12 @@
+% microtype with pdflatex's defaults: character protrusion and font
+% expansion, which pdfTeX does with expanded copies of the fonts. The
+% line breaks differ from lualatex's.
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{lipsum}
+\begin{document}
+\section{Expansion and protrusion}
+\lipsum[1-4]
+\end{document}

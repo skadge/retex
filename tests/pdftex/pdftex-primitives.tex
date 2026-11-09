@@ -1,0 +1,28 @@
+% pdfTeX's expandable primitives, as packages use them: \pdfstrcmp,
+% \pdfmdfivesum, \pdfescapestring, \pdfescapename, \pdfescapehex,
+% \pdfunescapehex, \pdfmatch and \pdflastmatch, \pdfuniformdeviate with
+% \pdfsetrandomseed, \pdffilesize, \pdfprimitive and \ifpdfprimitive.
+% lualatex has none of these names.
+\documentclass{article}
+\begin{document}
+\section{Expandable primitives}
+\begin{itemize}
+\item \verb|\pdfstrcmp{abc}{abd}|: \pdfstrcmp{abc}{abd};
+  \verb|{b}{a}|: \pdfstrcmp{b}{a}; \verb|{x}{x}|: \pdfstrcmp{x}{x}.
+\item \verb|\pdfmdfivesum{retex}|: \pdfmdfivesum{retex}.
+\item \verb|\pdfescapestring{(a\b)}|: \texttt{\pdfescapestring{(a\string\b)}}.
+\item \verb|\pdfescapename{a b#c}|: \texttt{\pdfescapename{a b\string#c}}.
+\item \verb|\pdfescapehex{AZ}|: \pdfescapehex{AZ};
+  \verb|\pdfunescapehex{4142}|: \pdfunescapehex{4142}.
+\item \verb|\pdfmatch{b+}{abbbc}|: \pdfmatch{b+}{abbbc},
+  \verb|\pdflastmatch0|: \pdflastmatch0.
+\item \pdfsetrandomseed 42
+  \verb|\pdfuniformdeviate 1000| (seed 42): \pdfuniformdeviate 1000,
+  \pdfuniformdeviate 1000, \pdfnormaldeviate.
+\item \verb|\pdffilesize{\jobname.tex}|: \pdffilesize{\jobname.tex}.
+\item \verb|\pdfshellescape|: \the\pdfshellescape;
+  \verb|\pdftexversion|: \the\pdftexversion.
+\item \verb|\ifpdfprimitive\relax|: \ifpdfprimitive\relax yes\else no\fi;
+  \verb|\pdfprimitive\relax| works\pdfprimitive\relax.
+\end{itemize}
+\end{document}

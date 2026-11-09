@@ -1,0 +1,13 @@
+% xy-pic with its PDF driver (\xyoption{pdf}), which requires pdfTeX
+% ("pdfTeX version 1.40.0 or higher is needed for the xypdf package").
+% About 40 excluded documents of the corpus stop at this error.
+\documentclass{article}
+\usepackage[all]{xy}
+\xyoption{pdf}
+\begin{document}
+\section{A commutative diagram}
+\[ \xymatrix{
+  A \ar[r]^{f} \ar[d]_{g} & B \ar[d]^{h} \\
+  C \ar[r]_{k} \ar@{-->}[ur] & D } \]
+\[ \xymatrix{ X \ar@/^1pc/[r] \ar@/_1pc/[r] & Y \ar@(ur,dr)[] } \]
+\end{document}

@@ -1,0 +1,14 @@
+% pdflatex's defaults: the OT1 encoding and Computer Modern as Type 1
+% fonts from pdftex.map, with no package. lualatex uses TU and Latin
+% Modern OpenType instead, so the pages differ.
+\documentclass{article}
+\begin{document}
+\section{Defaults}
+Hello, world. Ligatures: fi, fl, ffi, ffl, and dashes -- and ---.
+Quotes ``like these'' and accents typeset by macros: \'e, \`a, \"o,
+\c{c}, \v{s}, \^{\i}, \ss, \o, \aa, \AE.
+
+Mathematics: $\int_0^1 x^2\,dx = \frac13$, $\alpha+\beta\le\gamma$,
+and a display
+\[ \sum_{n=1}^\infty \frac{1}{n^2} = \frac{\pi^2}{6}. \]
+\end{document}

@@ -1,0 +1,15 @@
+% A UTF-8 source as pdflatex reads it: LaTeX's UTF-8 support works on
+% bytes with active characters and declared characters (T1, TS1), and
+% \DeclareUnicodeCharacter. lualatex reads characters and typesets them
+% in TU with OpenType fonts.
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{textcomp}
+\DeclareUnicodeCharacter{2192}{\ensuremath{\rightarrow}}
+\begin{document}
+\section{UTF-8 with T1}
+Œuvre, cœur, naïve, façade, smørrebrød, Dvořák, Łódź, İstanbul,
+Ångström. Prices: 10 € or £5 or ¥300; 20 °C; © 2026; № 5; ½.
+Arrows → declared. Quotes: „Anführung“, « guillemets », ‘single’.
+\end{document}

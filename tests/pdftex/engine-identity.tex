@@ -1,0 +1,16 @@
+% What packages test to choose their code: iftex's \ifpdftex and
+% \ifluatex, \pdfoutput, \pdftexversion, and LaTeX's backend. The text
+% says which engine typeset it.
+\documentclass{article}
+\usepackage{iftex}
+\begin{document}
+\section{Engine}
+\ifpdftex This is pdfTeX, version \the\pdftexversion,
+  revision \pdftexrevision.\fi
+\ifluatex This is LuaTeX.\fi
+\ifxetex This is XeTeX.\fi
+
+\verb|\pdfoutput|: \ifdefined\pdfoutput\the\pdfoutput\else undefined\fi;
+\verb|\directlua|: \ifdefined\directlua defined\else undefined\fi;
+\verb|\pdfstrcmp|: \ifdefined\pdfstrcmp defined\else undefined\fi.
+\end{document}

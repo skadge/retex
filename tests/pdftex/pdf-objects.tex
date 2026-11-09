@@ -1,0 +1,27 @@
+% pdfTeX's PDF commands, used directly: objects, annotations,
+% destinations, outlines, the info and catalog dictionaries, external
+% images and form XObjects, literals and saved positions.
+\documentclass{article}
+\pdfinfo{/Title (pdfTeX objects) /Subject (retex test)}
+\pdfcatalog{/PageMode /UseOutlines}
+\begin{document}
+\pdfdest name {top} xyz
+\pdfoutline goto name {top} count 0 {Top of the page}
+\section{Objects}
+\immediate\pdfobj{<< /Note (an object) >>}\edef\obj{\the\pdflastobj}
+Object number \obj, referenced as \verb|\pdfrefobj|.\pdfrefobj\obj
+
+A link annotation:
+\pdfstartlink user{/Subtype /Link /A << /S /URI /URI (https://example.org) >>}%
+example.org\pdfendlink.
+A text annotation: \pdfannot width 1em height 1em depth 0pt
+  {/Subtype /Text /Contents (A note)}.
+
+\pdfximage width 4cm {example-image-a.pdf}\pdfrefximage\pdflastximage
+\quad
+\setbox0\hbox{\pdfliteral{q 1 0 0 rg 0 0 30 15 re f Q}\vrule width 30bp height 15bp depth 0pt}
+\pdfxform0 \pdfrefxform\pdflastxform
+
+\pdfsavepos\write-1{}x position saved.
+\pdfliteral page{q 0 0 1 RG 2 w 72 72 m 300 72 l S Q}
+\end{document}
