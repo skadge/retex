@@ -466,6 +466,64 @@ fn makeindex_makes_the_change_history_of_doc() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The glossaries of the glossaries package are made as makeglossaries
+/// makes them, from what the package wrote to the `.aux` file: one
+/// makeindex run per glossary, with the package's style and letter
+/// order; an empty glossary gets `\null`.
+#[test]
+fn makeindex_makes_the_glossaries_of_the_glossaries_package() {
+    let dir = std::env::temp_dir().join(format!("retex-makeglossaries-{}", std::process::id()));
+    setup(&dir);
+    std::fs::write(
+        dir.join("g.ist"),
+        "keyword \"\\\\glossaryentry\"\n\
+         preamble \"\\\\begin{theglossary}\\n\"\npostamble \"\\n\\\\end{theglossary}\\n\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("g.tex"),
+        "\\immediate\\openout2=g.aux\n\
+         \\immediate\\write2{\\string\\@newglossary{main}{glg}{gls}{glo}}\n\
+         \\immediate\\write2{\\string\\@newglossary{acronym}{alg}{acr}{acn}}\n\
+         \\immediate\\write2{\\string\\@istfilename{g.ist}}\n\
+         \\immediate\\write2{\\string\\@glsorder{letter}}\n\
+         \\immediate\\closeout2\n\
+         \\immediate\\openout2=g.acn\n\
+         \\immediate\\write2{\\string\\glossaryentry{alpha beta}{1}}\n\
+         \\immediate\\write2{\\string\\glossaryentry{alphabet}{1}}\n\
+         \\immediate\\closeout2\n\
+         \\immediate\\openout2=g.glo \\immediate\\closeout2\n\
+         \\csname end\\endcsname\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "--compat=lualatex",
+            "-fmt=mini",
+            "-interaction=nonstopmode",
+            "g.tex",
+        ])
+        .env("RETEX_CACHE", &dir)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    let acr = std::fs::read_to_string(dir.join("g.acr")).unwrap_or_default();
+    // Letter order: "alphabet" before "alpha beta".
+    let (a, b) = (acr.find("alphabet"), acr.find("alpha beta"));
+    assert!(
+        acr.contains("theglossary") && a.is_some() && b.is_some() && a < b,
+        "{acr}\n{err}"
+    );
+    assert!(dir.join("g.alg").is_file());
+    assert_eq!(
+        std::fs::read_to_string(dir.join("g.gls")).unwrap_or_default(),
+        "\\null\n",
+        "{err}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn reruns_when_a_file_probed_from_lua_appears() {
     // expl3 (LaTeX's \IfFileExists) tests for the .aux file with

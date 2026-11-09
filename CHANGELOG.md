@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+* Glossaries of the glossaries and glossaries-extra packages are made
+  between passes, as `makeglossaries` makes them: retex's makeindex runs
+  on each glossary listed in the `.aux` file, with the package's style
+  file and order, and the glossary files are those of `makeglossaries`
+  with makeindex 2.17. Glossaries were missing ("Glossary `main' is
+  missing"). With the package option `xindy`, the installed `xindy`
+  runs; glossaries-extra's option `record` (bib2gls) gets a warning.
+  The makeindex command of the option `automake` finds its files in the
+  output directory (#15).
 * Colour fonts with `sbix` images (as Apple's emoji fonts have them)
   are drawn as lualatex draws them with `Renderer=HarfBuzz`: each glyph
   as its PNG image from the largest strike, over the glyph's outline if

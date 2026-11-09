@@ -4,7 +4,7 @@
 A bibliography or an index needs a program between two \LaTeX{} runs:
 BibTeX~\cite{btxdoc} or biber~\cite{biber} to sort and format the
 references the document cites, makeindex~\cite{makeindex} to sort its
-index entries. retex runs them itself, between its passes, when their
+index entries and the entries of its glossaries. retex runs them itself, between its passes, when their
 inputs changed, and it runs its own implementations of the three
 programs, in the same process. Nothing else needs to be installed, and
 bibliographies and indexes work in the browser too, where no program can
@@ -107,6 +107,38 @@ passes.
   \texttt{external} runs the installed \prog{makeindex} instead of
   retex's own, also for the command lines of the shell escape.
 \end{variable}
+
+\subsection{Glossaries}
+\label{sec:glossaries}
+\index{glossaries}\index{makeglossaries}
+
+With \pkg{glossaries} and \pkg{glossaries-extra}, \cs{makeglossaries}
+writes the entries of each glossary to a file of its own (\file{.glo}
+for the main glossary, \file{.acn} for the acronyms, other extensions
+for the glossaries of \cs{newglossary}), and a style file for makeindex
+(\file{.ist}). With lualatex, the script \prog{makeglossaries} sorts them
+between two runs. retex does what that script does, from the lines the
+package writes to the \file{.aux} file: after a pass, it runs its own
+makeindex on each glossary whose entries or style changed, with the
+package's style and its order (\texttt{-l} for the package option
+\texttt{order=letter}). The glossary files are the same, byte for byte,
+as those of \prog{makeglossaries} with makeindex~2.17. A glossary
+without entries gets a file that contains only \cs{null}, as with
+\prog{makeglossaries}, and a warning; the package option
+\texttt{nomain} leaves out an unused main glossary.
+
+The package option \texttt{automake} has the package run makeindex
+through the shell escape. In the default mode that command runs in
+process, and the glossaries are the same.
+
+With the package option \texttt{xindy}, the style file is a xindy module
+(\file{.xdy}), and retex runs the installed \prog{xindy}, with the
+language and codepage the document gave. retex has no xindy of its own,
+so these documents need it installed. glossaries-extra's option
+\texttt{record} sorts the entries with \prog{bib2gls}, which retex does
+not run; such a document gets a warning, and its glossaries stay empty.
+\cs{makenoidxglossaries} sorts the entries in \TeX{} and needs no
+program.
 
 \begin{tryit}
   Cite another work in this paragraph: \verb|\cite{knuthplass}| (the

@@ -2519,7 +2519,7 @@ fn run_bibtex(opts: &Options, result: &mut PassResult) {
 }
 
 /// Runs makeindex if needed after a pass and records a changed `.ind`
-/// (or doc's `.gls`) file.
+/// file, glossary (`.gls`, …) or doc's change history.
 fn run_makeindex(opts: &Options, result: &mut PassResult) {
     let dir = opts
         .output_dir
@@ -2531,9 +2531,12 @@ fn run_makeindex(opts: &Options, result: &mut PassResult) {
         .iter()
         .any(|(p, _)| p.file_name().is_some_and(|n| n == "doc.sty"));
     let mut outs = vec![index::update(&dir, &result.job, doc.then_some("gind.ist"))];
-    // And its change history.
-    if doc {
-        outs.push(index::update_changes(&dir, &result.job));
+    // The glossaries of the glossaries package, as makeglossaries makes
+    // them; or else doc's change history, which uses the same `.glo`.
+    match index::update_glossaries(&dir, &result.job) {
+        Some(g) => outs.extend(g),
+        None if doc => outs.push(index::update_changes(&dir, &result.job)),
+        None => {}
     }
     for out in outs {
         if let Some(ind) = out.ran {

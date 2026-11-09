@@ -21,6 +21,14 @@
 //! change history (`<job>.glo`, from `\RecordChanges`) into `<job>.gls`
 //! with `gglo.ist` (transcript `<job>.glg`, hash `<job>.retex-glo`).
 //!
+//! The glossaries of the glossaries package are made as makeglossaries
+//! makes them ([`update_glossaries`]): the package lists them in the
+//! `.aux` file (`\@newglossary{name}{log}{out}{in}`), with its style
+//! (`\@istfilename`) and order (`\@glsorder`), and makeindex runs on
+//! each. A xindy style (`.xdy`) runs the installed xindy; entries for
+//! bib2gls (glossaries-extra's `record`) get a warning. The glossaries take
+//! precedence over doc's change history, which uses the same `.glo`.
+//!
 //! An `.ind` file newer than the `.idx` file was made during the pass
 //! itself: imakeidx runs makeindex through the shell escape, with the
 //! options the document gave, and retex leaves its result alone.
@@ -58,13 +66,17 @@ fn modified(p: &Path) -> Option<std::time::SystemTime> {
 
 /// Runs makeindex for job `job` in `dir` if its entries changed.
 pub fn update(dir: &Path, job: &str, style: Option<&str>) -> Outcome {
-    update_file(dir, job, Kind::Index, style)
+    let mut run = Run::new(job, ["idx", "ind", "ilg", "retex-idx"], Kind::Index);
+    run.style = style.map(str::to_owned);
+    update_file(dir, &run)
 }
 
 /// Makes doc's change history, `<job>.glo` into `<job>.gls`, if it
 /// changed.
 pub fn update_changes(dir: &Path, job: &str) -> Outcome {
-    update_file(dir, job, Kind::Changes, Some("gglo.ist"))
+    let mut run = Run::new(job, ["glo", "gls", "glg", "retex-glo"], Kind::Changes);
+    run.style = Some("gglo.ist".to_owned());
+    update_file(dir, &run)
 }
 
 /// What a run makes.
@@ -72,73 +84,179 @@ pub fn update_changes(dir: &Path, job: &str) -> Outcome {
 enum Kind {
     /// `.idx` into `.ind` (transcript `.ilg`).
     Index,
-    /// `.glo` into `.gls` (transcript `.glg`).
+    /// doc's change history, `.glo` into `.gls` (transcript `.glg`).
     Changes,
+    /// A glossary of the glossaries package.
+    Glossary,
 }
 
-impl Kind {
-    /// The extensions of the input, the output, the transcript and the
-    /// hash file.
-    fn exts(self) -> [&'static str; 4] {
-        match self {
-            Kind::Index => ["idx", "ind", "ilg", "retex-idx"],
-            Kind::Changes => ["glo", "gls", "glg", "retex-glo"],
+/// The sorting program of a run.
+#[derive(Clone, PartialEq)]
+enum Program {
+    Makeindex,
+    /// xindy with a language and a codepage (only the installed program).
+    Xindy {
+        language: String,
+        codepage: String,
+    },
+}
+
+/// One run of the index processor on a file of entries.
+struct Run {
+    kind: Kind,
+    program: Program,
+    /// The input, the output, the transcript and the hash file.
+    files: [String; 4],
+    /// The style file (`-s` of makeindex; the module given to `-M` of
+    /// xindy without its `.xdy`).
+    style: Option<String>,
+    /// Letter order (`-l` of makeindex, `-M ord/letorder` of xindy).
+    letter: bool,
+    /// The glossary's name, for messages.
+    name: String,
+}
+
+impl Run {
+    fn new(job: &str, exts: [&str; 4], kind: Kind) -> Run {
+        Run {
+            kind,
+            program: Program::Makeindex,
+            files: exts.map(|e| format!("{job}.{e}")),
+            style: None,
+            letter: false,
+            name: String::new(),
         }
+    }
+
+    fn program_name(&self) -> &'static str {
+        match self.program {
+            Program::Makeindex => "makeindex",
+            Program::Xindy { .. } => "xindy",
+        }
+    }
+
+    /// The command line, without the program.
+    fn args(&self) -> Vec<String> {
+        let [input, output, log, _] = &self.files;
+        let mut args: Vec<String> = Vec::new();
+        match &self.program {
+            Program::Makeindex => {
+                args.push("-q".into());
+                if self.letter {
+                    args.push("-l".into());
+                }
+                if let Some(s) = &self.style {
+                    args.extend(["-s".into(), s.clone()]);
+                }
+                if self.kind == Kind::Index {
+                    args.push(input.clone());
+                    return args;
+                }
+            }
+            Program::Xindy { language, codepage } => {
+                if self.letter {
+                    args.extend(["-M".into(), "ord/letorder".into()]);
+                }
+                args.extend([
+                    "-L".into(),
+                    language.clone(),
+                    "-C".into(),
+                    codepage.clone(),
+                    "-I".into(),
+                    "xindy".into(),
+                ]);
+                if let Some(s) = &self.style {
+                    args.extend(["-M".into(), s.clone()]);
+                }
+            }
+        }
+        args.extend(["-t".into(), log.clone(), "-o".into(), output.clone()]);
+        args.push(input.clone());
+        args
     }
 }
 
-fn update_file(dir: &Path, job: &str, kind: Kind, style: Option<&str>) -> Outcome {
-    let [e_in, e_out, e_log, e_state] = kind.exts();
-    let idx = dir.join(format!("{job}.{e_in}"));
+fn update_file(dir: &Path, run: &Run) -> Outcome {
+    let [f_in, f_out, f_log, f_state] = &run.files;
+    let idx = dir.join(f_in);
     let Ok(entries) = std::fs::read(&idx) else {
         return Outcome::default();
     };
-    let ind = dir.join(format!("{job}.{e_out}"));
+    let ind = dir.join(f_out);
     if let (Some(i), Some(o)) = (modified(&idx), modified(&ind))
         && o > i
     {
         return Outcome::default();
     }
-    let ilg = dir.join(format!("{job}.{e_log}"));
+    let ilg = dir.join(f_log);
+    let what = if run.kind == Kind::Glossary {
+        "glossary"
+    } else {
+        "index"
+    };
     let transcript = |out: &mut Outcome| {
+        if run.program != Program::Makeindex {
+            return;
+        }
         if let Ok(t) = std::fs::read(&ilg) {
-            out.diagnostics = diagnostics(&String::from_utf8_lossy(&t), &entries, &ilg);
+            out.diagnostics = diagnostics(&String::from_utf8_lossy(&t), &entries, &ilg, what);
         }
     };
+    // A style of the document's own (the glossaries package writes one
+    // at each pass) counts with the entries.
+    let local_style = run.style.as_ref().map_or(0, |s| {
+        let file = match run.program {
+            Program::Makeindex => s.clone(),
+            Program::Xindy { .. } => format!("{s}.xdy"),
+        };
+        std::fs::read(dir.join(file)).map_or(0, |d| hash(&d))
+    });
     let key = format!(
-        "{:016x}{} {}",
+        "{:016x}{:016x} {} {}",
         hash(&entries),
-        style.unwrap_or_default(),
+        local_style,
+        run.args().join(" "),
         env!("CARGO_PKG_VERSION")
     );
-    let state = dir.join(format!("{job}.{e_state}"));
+    let state = dir.join(f_state);
     if ind.is_file() && std::fs::read_to_string(&state).is_ok_and(|s| s.trim() == key) {
         let mut out = Outcome::default();
         transcript(&mut out);
+        if run.kind == Kind::Glossary && entries.is_empty() {
+            out.diagnostics.push(empty_glossary(run, &idx));
+        }
         return out;
     }
-    crate::progress::note("running makeindex");
+    // A glossary without entries: makeglossaries leaves out the program
+    // and writes `\null`, so that the glossary is printed empty, without
+    // a heading.
+    if run.kind == Kind::Glossary && entries.is_empty() {
+        let mut out = Outcome::default();
+        match std::fs::write(&ind, "\\null\n") {
+            Ok(()) => {
+                let _ = std::fs::write(&state, format!("{key}\n"));
+                out.ran = Some(ind);
+            }
+            Err(e) => out
+                .diagnostics
+                .push(error(format!("{f_out}: {e}"), "makeindex")),
+        }
+        out.diagnostics.push(empty_glossary(run, &idx));
+        return out;
+    }
+    let program = run.program_name();
+    crate::progress::note(&format!("running {program}"));
     if crate::report::name_tools() {
         let _hold = crate::progress::hold(false);
-        eprintln!("retex: running makeindex {job}.{e_in}");
+        eprintln!("retex: running {program} {f_in}");
     }
-    let mut args: Vec<String> = vec!["-q".into()];
-    if let Some(s) = style {
-        args.extend(["-s".into(), s.into()]);
-    }
-    if kind == Kind::Changes {
-        args.extend([
-            "-o".into(),
-            format!("{job}.{e_out}"),
-            "-t".into(),
-            format!("{job}.{e_log}"),
-        ]);
-    }
-    args.push(format!("{job}.{e_in}"));
-    let result = if external() {
-        run_external(dir, &args)
-    } else {
-        run_internal(dir, &args).map(|(code, _)| (code, String::new()))
+    let args = run.args();
+    let result = match run.program {
+        Program::Xindy { .. } => run_external(dir, "xindy", &args).map_err(|e| {
+            format!("{e} (retex has no xindy of its own; makeindex sorts the glossaries without the package option `xindy`)")
+        }),
+        Program::Makeindex if external() => run_external(dir, "makeindex", &args),
+        Program::Makeindex => run_internal(dir, &args).map(|(code, _)| (code, String::new())),
     };
     match result {
         Ok((code, stderr)) => {
@@ -150,11 +268,14 @@ fn update_file(dir: &Path, job: &str, kind: Kind, style: Option<&str>) -> Outcom
             } else {
                 let _ = std::fs::remove_file(&state);
                 let msg = stderr.trim().to_owned();
-                Some(error(if msg.is_empty() {
-                    format!("makeindex failed (exit status {code})")
-                } else {
-                    msg
-                }))
+                Some(error(
+                    if msg.is_empty() {
+                        format!("{program} failed (exit status {code})")
+                    } else {
+                        msg
+                    },
+                    program,
+                ))
             };
             transcript(&mut out);
             out.diagnostics.extend(failure);
@@ -162,9 +283,158 @@ fn update_file(dir: &Path, job: &str, kind: Kind, style: Option<&str>) -> Outcom
         }
         Err(e) => Outcome {
             ran: None,
-            diagnostics: vec![error(e)],
+            diagnostics: vec![error(e, program)],
         },
     }
+}
+
+/// The warning for a glossary that has no entries.
+fn empty_glossary(run: &Run, input: &Path) -> Diagnostic {
+    let mut d = Diagnostic::new(
+        Severity::Warning,
+        format!("glossary `{}` has no entries", run.name),
+    );
+    d.origin = Some("makeglossaries".to_owned());
+    d.notes.push(format!("{} is empty", input.display()));
+    if run.name == "main" {
+        d.notes
+            .push("the package option `nomain` leaves out the main glossary".to_owned());
+    }
+    d
+}
+
+/// What the glossaries package writes to the `.aux` file for
+/// makeglossaries.
+#[derive(Default, Debug, PartialEq)]
+struct Glossaries {
+    /// Name, transcript, output and input extension of each glossary
+    /// (`\@newglossary`).
+    glossaries: Vec<[String; 4]>,
+    /// `\@istfilename`: a makeindex style, or a xindy one (`.xdy`).
+    style: Option<String>,
+    /// `\@glsorder{letter}`.
+    letter: bool,
+    /// `\@xdylanguage` and `\@gls@codepage`, by glossary.
+    languages: Vec<(String, String)>,
+    codepages: Vec<(String, String)>,
+    /// Entries for bib2gls (glossaries-extra's option `record`).
+    bib2gls: bool,
+}
+
+/// The `{…}` arguments at the start of `s`, balanced.
+fn arguments(mut s: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    while let Some(rest) = s.strip_prefix('{') {
+        let mut depth = 1;
+        let Some(end) = rest.char_indices().find_map(|(i, c)| {
+            match c {
+                '{' => depth += 1,
+                '}' => depth -= 1,
+                _ => {}
+            }
+            (depth == 0).then_some(i)
+        }) else {
+            break;
+        };
+        out.push(&rest[..end]);
+        s = &rest[end + 1..];
+    }
+    out
+}
+
+fn parse_aux(aux: &str) -> Glossaries {
+    let mut g = Glossaries::default();
+    for line in aux.lines() {
+        let Some((cmd, rest)) = line
+            .strip_prefix('\\')
+            .and_then(|l| l.find('{').map(|i| (&l[..i], &l[i..])))
+        else {
+            continue;
+        };
+        let args = arguments(rest);
+        match (cmd, args.as_slice()) {
+            ("@newglossary", [n, l, o, i]) => {
+                if !g.glossaries.iter().any(|x| x[0] == *n) {
+                    g.glossaries.push([n, l, o, i].map(|s| (*s).to_owned()));
+                }
+            }
+            ("@istfilename", [f]) => g.style = Some((*f).to_owned()),
+            ("@glsorder", [o]) => g.letter = *o == "letter",
+            ("@xdylanguage", [n, l]) => g.languages.push(((*n).into(), (*l).into())),
+            ("@gls@codepage", [n, c]) => g.codepages.push(((*n).into(), (*c).into())),
+            ("glsxtr@record" | "glsxtr@resource", _) => g.bib2gls = true,
+            _ => {}
+        }
+    }
+    g
+}
+
+/// The xindy codepage for a language and the codepage the document gave.
+fn xindy_codepage(language: &str, codepage: &str) -> String {
+    match (language, codepage) {
+        // German sorts by DIN 5007.
+        ("german", "utf8") => "din5007-utf8".to_owned(),
+        _ => codepage.to_owned(),
+    }
+}
+
+/// Makes the glossaries of the glossaries package, as makeglossaries
+/// does, from what the package wrote to `<job>.aux`: `None` if the
+/// document has none to make.
+pub fn update_glossaries(dir: &Path, job: &str) -> Option<Vec<Outcome>> {
+    let aux = std::fs::read(dir.join(format!("{job}.aux"))).ok()?;
+    let g = parse_aux(&String::from_utf8_lossy(&aux));
+    let mut outs = Vec::new();
+    if g.bib2gls {
+        let mut d = Diagnostic::new(
+            Severity::Warning,
+            "the glossaries of this document need bib2gls, which retex does not run".to_owned(),
+        );
+        d.origin = Some("makeglossaries".to_owned());
+        d.notes.push(
+            "glossaries-extra's option `record` makes the glossaries with bib2gls".to_owned(),
+        );
+        d.notes.push(
+            "without `record`, \\makeglossaries makes them with makeindex, which retex runs"
+                .to_owned(),
+        );
+        outs.push(Outcome {
+            ran: None,
+            diagnostics: vec![d],
+        });
+    }
+    // Without `\makeglossaries` (bib2gls only), there is no style.
+    let Some(style) = g.style.as_ref() else {
+        return (!outs.is_empty()).then_some(outs);
+    };
+    let xindy = style.ends_with(".xdy");
+    for [name, log, output, input] in &g.glossaries {
+        let mut run = Run::new(
+            job,
+            [input, output, log, &format!("retex-{input}")].map(|s| s.as_str()),
+            Kind::Glossary,
+        );
+        run.name = name.clone();
+        run.letter = g.letter;
+        if xindy {
+            let find = |v: &[(String, String)], default: &str| {
+                v.iter()
+                    .find(|(n, _)| n == name)
+                    .map_or(default.to_owned(), |(_, x)| x.clone())
+            };
+            let language = find(&g.languages, "english");
+            let codepage = find(&g.codepages, "utf8");
+            run.program = Program::Xindy {
+                codepage: xindy_codepage(&language, &codepage),
+                language,
+            };
+            run.style = Some(style.trim_end_matches(".xdy").to_owned());
+        } else {
+            run.style = Some(style.clone());
+        }
+        outs.push(update_file(dir, &run));
+    }
+    Some(outs)
 }
 
 /// Whether the installed makeindex runs instead of retex-index
@@ -173,14 +443,14 @@ pub fn external() -> bool {
     std::env::var("RETEX_MAKEINDEX").is_ok_and(|v| v == "external")
 }
 
-/// Runs the installed makeindex in `dir`: its exit status and standard
+/// Runs the installed `program` in `dir`: its exit status and standard
 /// error.
-fn run_external(dir: &Path, args: &[String]) -> Result<(i32, String), String> {
-    let o = Command::new("makeindex")
+fn run_external(dir: &Path, program: &str, args: &[String]) -> Result<(i32, String), String> {
+    let o = Command::new(program)
         .args(args)
         .current_dir(dir)
         .output()
-        .map_err(|e| format!("cannot run makeindex: {e}"))?;
+        .map_err(|e| format!("cannot run {program}: {e}"))?;
     Ok((
         o.status.code().unwrap_or(1),
         String::from_utf8_lossy(&o.stderr).into_owned(),
@@ -306,6 +576,13 @@ pub fn command_hook() -> retex_lua::CommandHook {
         if dry {
             return Some((0, Vec::new()));
         }
+        // glossaries' `automake` names its files with the output
+        // directory, as for a command run in the current directory.
+        let cwd = Path::new(".");
+        let dir = match args.last() {
+            Some(input) if !dir.join(input).is_file() && cwd.join(input).is_file() => cwd,
+            _ => dir,
+        };
         match run_internal(dir, args) {
             Ok(r) => Some(r),
             Err(e) => Some((1, format!("{e}\n").into_bytes())),
@@ -313,17 +590,18 @@ pub fn command_hook() -> retex_lua::CommandHook {
     })
 }
 
-fn error(message: String) -> Diagnostic {
+fn error(message: String, program: &str) -> Diagnostic {
     let mut d = Diagnostic::new(Severity::Error, message);
-    d.origin = Some("makeindex".to_owned());
+    d.origin = Some(program.to_owned());
     d
 }
 
 /// The diagnostics of makeindex's transcript `ilg`: `!! Input index
 /// error (file = x.idx, line = 3):` and `## Warning (input = …):` with
 /// the message on the next line (`   -- …`). The entry in question, line
-/// `n` of `entries` (the `.idx` file), is shown in a note.
-fn diagnostics(ilg: &str, entries: &[u8], path: &Path) -> Vec<Diagnostic> {
+/// `n` of `entries` (the `.idx` file), is shown in a note. `what` is
+/// `index` or `glossary`.
+fn diagnostics(ilg: &str, entries: &[u8], path: &Path, what: &str) -> Vec<Diagnostic> {
     let entries = String::from_utf8_lossy(entries);
     let lines: Vec<&str> = ilg.lines().collect();
     let mut out = Vec::new();
@@ -340,13 +618,19 @@ fn diagnostics(ilg: &str, entries: &[u8], path: &Path) -> Vec<Diagnostic> {
             continue;
         };
         let msg = msg.trim_end_matches('.').replace('\'', "`");
-        let mut d = Diagnostic::new(severity, format!("index: {msg}"));
+        let mut d = Diagnostic::new(severity, format!("{what}: {msg}"));
         d.origin = Some("makeindex".to_owned());
         let n = line
             .split_once("line = ")
             .and_then(|(_, r)| r.split([')', ';']).next())
             .and_then(|n| n.trim().parse::<usize>().ok());
-        if let Some(entry) = n.and_then(|n| entries.lines().nth(n.checked_sub(1)?)) {
+        if what == "glossary" {
+            // The entries of the glossaries package are its own markup;
+            // the line is shown instead.
+            if let Some(n) = n {
+                d.notes.push(format!("line {n} of the glossary's entries"));
+            }
+        } else if let Some(entry) = n.and_then(|n| entries.lines().nth(n.checked_sub(1)?)) {
             let entry = entry
                 .strip_prefix("\\indexentry{")
                 .and_then(|e| e.rsplit_once("}{"))
@@ -355,7 +639,7 @@ fn diagnostics(ilg: &str, entries: &[u8], path: &Path) -> Vec<Diagnostic> {
         }
         if rejected {
             d.notes
-                .push("makeindex leaves this entry out of the index".to_owned());
+                .push(format!("makeindex leaves this entry out of the {what}"));
         }
         d.notes
             .push(format!("makeindex's transcript is {}", path.display()));
@@ -378,6 +662,48 @@ mod tests {
     }
 
     #[test]
+    fn glossaries_of_the_aux_file() {
+        let aux = "\\relax \n\\providecommand\\@newglossary[4]{}\n\
+            \\@xdylanguage{main}{german}\n\\@gls@codepage{main}{utf8}\n\
+            \\@newglossary{main}{glg}{gls}{glo}\n\
+            \\@newglossary{acronym}{alg}{acr}{acn}\n\
+            \\@istfilename{g.ist}\n\\@glsorder{letter}\n";
+        let g = parse_aux(aux);
+        assert_eq!(g.glossaries.len(), 2);
+        assert_eq!(
+            g.glossaries[1],
+            ["acronym", "alg", "acr", "acn"].map(String::from)
+        );
+        assert_eq!(g.style.as_deref(), Some("g.ist"));
+        assert!(g.letter && !g.bib2gls);
+        assert_eq!(g.languages, [("main".into(), "german".into())]);
+        assert!(parse_aux("\\glsxtr@record{x}{}{page}{glsnumberformat}{1}\n").bib2gls);
+    }
+
+    #[test]
+    fn glossary_command_lines() {
+        // As makeglossaries runs them.
+        let mut run = Run::new("c", ["glo", "gls", "glg", "retex-glo"], Kind::Glossary);
+        run.style = Some("c.ist".into());
+        run.letter = true;
+        assert_eq!(
+            run.args().join(" "),
+            "-q -l -s c.ist -t c.glg -o c.gls c.glo"
+        );
+        run.program = Program::Xindy {
+            language: "german".into(),
+            codepage: xindy_codepage("german", "utf8"),
+        };
+        run.style = Some("c".into());
+        assert_eq!(
+            run.args().join(" "),
+            "-M ord/letorder -L german -C din5007-utf8 -I xindy -M c -t c.glg -o c.gls c.glo"
+        );
+        let idx = Run::new("i", ["idx", "ind", "ilg", "retex-idx"], Kind::Index);
+        assert_eq!(idx.args().join(" "), "-q i.idx");
+    }
+
+    #[test]
     fn transcript() {
         let ilg = "This is makeindex, version 2.17.\n\
             !! Input index error (file = i.idx, line = 1):\n   \
@@ -386,7 +712,7 @@ mod tests {
             ## Warning (input = i.idx, line = 3; output = i.ind, line = 7):\n   \
             -- Unmatched range opening operator (.\n";
         let entries = b"\\indexentry{a@@b}{1}\n\\indexentry{good}{1}\n\\indexentry{x|(}{2}\n";
-        let ds = diagnostics(ilg, entries, Path::new("i.ilg"));
+        let ds = diagnostics(ilg, entries, Path::new("i.ilg"), "index");
         assert_eq!(ds.len(), 2);
         assert_eq!(
             ds[0].message,

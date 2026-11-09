@@ -25,7 +25,8 @@ files with those the pass read; while they change, it runs another
 pass, at most five. Between passes it runs the tools a document needs
 (\cref{sec:bibliographies}): BibTeX when the citations of the
 \file{.aux} file changed, biber when biblatex's control file
-(\file{.bcf}) changed, makeindex when the index entries changed. The
+(\file{.bcf}) changed, makeindex when the entries of the index or of a
+glossary changed. The
 summary line counts the passes, and \opt{--verbose} says why each one
 ran:
 \begin{shell}
