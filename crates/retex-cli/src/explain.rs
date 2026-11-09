@@ -1570,6 +1570,24 @@ fn undefined_command(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
     }
     let bare = name.trim_start_matches('\\');
     rewrite(d, format!("undefined command {name}"));
+    // A primitive of pdfTeX: the document is written for pdflatex.
+    if let Some(counterpart) = retex_engine::primitives::pdftex_only(bare) {
+        d.notes.push(format!(
+            "{name} is a primitive of pdfTeX (pdflatex); retex follows LuaTeX, which does not have it"
+        ));
+        match counterpart {
+            Some(x) => d.help.push(format!(
+                "LuaTeX's counterpart is {x}; \\usepackage{{luatex85}} defines {name} and the \
+                 other pdfTeX names this way"
+            )),
+            None => d.help.push(
+                "LuaTeX has no counterpart; the document needs pdflatex, or code that does \
+                 not use this primitive"
+                    .to_owned(),
+            ),
+        }
+        return true;
+    }
     if let Some(pkg) = package_of(bare) {
         d.notes.push(format!(
             "{name} is defined by the {pkg} package, which is not loaded"

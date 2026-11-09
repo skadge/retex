@@ -47,6 +47,29 @@ pub fn name_of(cmd: Cmd, chr: u32) -> Option<&'static str> {
     tables().by_code.get(&(cmd, chr)).copied()
 }
 
+/// pdfTeX's primitives against retex's table
+/// (`tools/dump-pdftex-primitives.py`): `name same`, `name luatex X` or
+/// `name new`.
+const PDFTEX_PRIMITIVES: &str = include_str!("../data/pdftex-primitives-retex.txt");
+
+/// Whether `name` is a primitive of pdfTeX that retex lacks: `None` if it
+/// is not one (or retex has a primitive of that name), `Some(Some(x))` with
+/// LuaTeX's counterpart `x` (`\pdfextension annot`), `Some(None)` if
+/// LuaTeX has none.
+pub fn pdftex_only(name: &str) -> Option<Option<&'static str>> {
+    PDFTEX_PRIMITIVES
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .find_map(|l| {
+            let (n, class) = l.split_once(' ')?;
+            (n == name).then_some(class)
+        })
+        .and_then(|class| match class.strip_prefix("luatex ") {
+            Some(x) => Some(Some(x)),
+            None => (class == "new").then_some(None),
+        })
+}
+
 /// The primitives of the given `tex.extraprimitives` group.
 pub fn group(g: Group) -> impl Iterator<Item = &'static Primitive> {
     PRIMITIVES.iter().filter(move |p| p.group == g)
@@ -55,6 +78,14 @@ pub fn group(g: Group) -> impl Iterator<Item = &'static Primitive> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pdftex_primitives() {
+        assert_eq!(pdftex_only("pdfannot"), Some(Some("\\pdfextension annot")));
+        assert_eq!(pdftex_only("pdfstrcmp"), Some(None));
+        assert_eq!(pdftex_only("expanded"), None);
+        assert_eq!(pdftex_only("textbf"), None);
+    }
 
     #[test]
     fn lookups() {
