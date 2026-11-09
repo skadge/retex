@@ -1,6 +1,6 @@
 {
   "dpi": 150,
-  "engine_version": "retex 1.7.0-alpha.2 (TeX Live 2025, LaTeX 2025-11-01; LuaTeX 1.22 compatible)",
+  "engine_version": "retex 1.8.0 (TeX Live 2025, LaTeX 2025-11-01; LuaTeX 1.22 compatible)",
   "entries": {
     "0711.2834v1": {
       "pages_differing": 0,
@@ -2290,6 +2290,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "listings": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "lltjp-geometry": {
       "pages_differing": 0,
       "status": "identical"
@@ -2338,6 +2342,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "microtype": {
+      "pages_differing": 7,
+      "status": "differs"
+    },
     "moderncv": {
       "pages_differing": 0,
       "status": "identical"
@@ -2367,6 +2375,10 @@
       "status": "identical"
     },
     "pgf-pie": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "pgfgantt": {
       "pages_differing": 0,
       "status": "identical"
     },

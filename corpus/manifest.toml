@@ -1536,7 +1536,6 @@ name = "microtype"
 source = "texlive:microtype.source"
 sha256 = "b8a1a0fd2656fd1dc1a94f98f7bc2ecf575faef0ef7307e0b9d2d9bc980c9c9d"
 main = "source/latex/microtype/microtype.dtx"
-exclude = "lualatex exit 1: ! Paragraph ended before \\indexspace was complete. <to be read again>"
 tags = ["ctan", "ltxdoc", "tikz", "fontspec", "microtype", "listings", "hyperref", "xcolor", "expl3", "dtx"]
 
 [[entry]]
@@ -1590,8 +1589,7 @@ name = "pgfgantt"
 source = "texlive:pgfgantt.source"
 sha256 = "5bdb8df93dd4523b78f68b898887d3bc9913093b56805f36cd295ee07b388e4d"
 main = "source/latex/pgfgantt/pgfgantt.dtx"
-exclude = "lualatex exit 1: ! Improper alphabetic constant. <to be read again>"
-tags = ["ctan", "scrartcl", "tikz", "babel", "listings", "pgfgantt", "hyperref", "xcolor", "dtx"]
+tags = ["ctan", "scrartcl", "tikz", "babel", "listings", "pgfgantt", "hyperref", "xcolor", "dtx", "large"]
 
 [[entry]]
 name = "examdoc"
@@ -1620,8 +1618,7 @@ name = "listings"
 source = "texlive:listings.source"
 sha256 = "75d31ced9b0d05d0824b5b7bad40fbf8f963c08422ce75f12bcc16ae9265a44d"
 main = "source/latex/listings/listings.dtx"
-exclude = "lualatex exit 1: ! Extra }, or forgotten \\endgroup. l.337   \\item definelanguage}"
-tags = ["ctan", "ltxdoc", "listings", "hyperref", "xcolor", "dtx"]
+tags = ["ctan", "ltxdoc", "listings", "hyperref", "xcolor", "dtx", "large"]
 
 [[entry]]
 name = "pgfplotsexample"
