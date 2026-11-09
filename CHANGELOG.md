@@ -13,6 +13,9 @@
   output directory. A page where an entry has an explicit format and the
   default one is listed once, with the explicit format, as
   `makeglossaries` lists it (#15).
+* `cargo xtask corpus`: the lualatex reference runs `makeglossaries`
+  between passes, and two samples of the glossaries package that print
+  their glossaries join the corpus.
 * Colour fonts with `sbix` images (as Apple's emoji fonts have them)
   are drawn as lualatex draws them with `Renderer=HarfBuzz`: each glyph
   as its PNG image from the largest strike, over the glyph's outline if

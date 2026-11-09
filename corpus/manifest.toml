@@ -7464,6 +7464,22 @@ main = "texmf-dist/doc/latex/glossaries/glossaries-user-examples/glossaries-user
 tags = ["ctan", "article", "babel", "siunitx", "hyperref", "xcolor", "glossaries"]
 
 [[entry]]
+name = "glossaries-sampleAcr"
+title = "glossaries sample: a list of acronyms sorted by makeglossaries"
+source = "texlive:glossaries.doc"
+sha256 = "99125cad288a7df09960bac3d199bb1e27377b117a0447d1066f9fac06e8ecdd"
+main = "texmf-dist/doc/latex/glossaries/samples/sampleAcr.tex"
+tags = ["ctan", "article", "hyperref", "glossaries"]
+
+[[entry]]
+name = "glossaries-sampleNtn"
+title = "glossaries sample: main glossary and a notation glossary of \\newglossary"
+source = "texlive:glossaries.doc"
+sha256 = "99125cad288a7df09960bac3d199bb1e27377b117a0447d1066f9fac06e8ecdd"
+main = "texmf-dist/doc/latex/glossaries/samples/sampleNtn.tex"
+tags = ["ctan", "report", "hyperref", "glossaries"]
+
+[[entry]]
 name = "lettrine"
 source = "texlive:lettrine.doc"
 sha256 = "8e086db6d42cf0f047b1d0d68ee7bcde00ceb441a9212a290497c3e3328b4a54"

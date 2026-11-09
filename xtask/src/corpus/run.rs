@@ -5,8 +5,9 @@
 //! `lualatex` is run to the fixed point of the auxiliary files, like the
 //! oracle does, with the tools a build driver (latexmk) runs between
 //! passes: biber when biblatex's control file changed, BibTeX when the
-//! `.aux` file's bibliography lines changed, and makeindex when the index
-//! entries or doc's change history changed (see [`drive_tools`]). A
+//! `.aux` file's bibliography lines changed, makeindex when the index
+//! entries or doc's change history changed, and makeglossaries when the
+//! entries of the glossaries package changed (see [`drive_tools`]). A
 //! `.bbl` file shipped with the source (arXiv asks for one) is kept,
 //! unless every database it was made from is present too. The result
 //! (PDF, log, exit status, time) is cached in `<cache>/reference/<name>/`,
@@ -210,7 +211,8 @@ fn loaded_doc(work: &Path, job: &str) -> bool {
     })
 }
 
-/// The tools run between two reference passes: biber, BibTeX, makeindex.
+/// The tools run between two reference passes: biber, BibTeX, makeindex,
+/// makeglossaries.
 /// With `shipped_bbl`, the bibliography tools only run when every database
 /// is present (otherwise they would destroy the shipped `.bbl`).
 pub fn drive_tools(work: &Path, job: &str, shipped_bbl: bool) {
@@ -247,11 +249,40 @@ pub fn drive_tools(work: &Path, job: &str, shipped_bbl: bool) {
             run_if_changed(work, job, "makeindex", args, &entries);
         }
     }
+    // The glossaries of the glossaries package: makeglossaries, when the
+    // package wrote its style's name to the `.aux` file
+    // (`\makeglossaries`). Its inputs are the glossaries' entries and
+    // the style.
+    let aux = fs::read_to_string(work.join(format!("{job}.aux"))).unwrap_or_default();
+    let glossaries = aux.contains("\\@istfilename{");
+    if glossaries {
+        let mut inputs = aux.clone().into_bytes();
+        for line in aux.lines() {
+            let Some(rest) = line.strip_prefix("\\@newglossary{") else {
+                continue;
+            };
+            if let Some(ext) = rest
+                .trim_end()
+                .strip_suffix('}')
+                .and_then(|r| r.rsplit('{').next())
+            {
+                inputs.extend(fs::read(work.join(format!("{job}.{ext}"))).unwrap_or_default());
+            }
+        }
+        for ext in ["ist", "xdy"] {
+            inputs.extend(fs::read(work.join(format!("{job}.{ext}"))).unwrap_or_default());
+        }
+        run_if_changed(work, job, "makeglossaries", &[], &inputs);
+    }
     // doc's change history (`\RecordChanges`), as retex makes it and
-    // l3build does for a package's documentation.
+    // l3build does for a package's documentation; the glossaries
+    // package's `.glo` takes precedence.
     let glo = work.join(format!("{job}.glo"));
     let doc = loaded_doc(work, job);
-    if doc && let Ok(entries) = fs::read(&glo) {
+    if doc
+        && !glossaries
+        && let Ok(entries) = fs::read(&glo)
+    {
         let state = work.join(".xtask-makeindex-glo-state");
         let key = format!("{:016x}", fnv(&entries));
         if !fs::read_to_string(&state).is_ok_and(|s| s == key) {
