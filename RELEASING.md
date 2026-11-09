@@ -10,9 +10,12 @@ has said so for this release.
 
 - [ ] **Changelog** (`CHANGELOG.md`): a section `## X.Y.Z (YYYY-MM-DD)`
   (the release job copies exactly this section into the GitLab release).
-  It opens with a short paragraph of highlights, then the changes, user
-  visible first. Fold an "Unreleased" section in, if there is one. For a final release,
-  the section summarises its pre-releases' highlights.
+  It opens with a short paragraph, then a list headed
+  `Highlights since X.Y.Z:` (the previous release) that summarises the
+  main user-facing changes in a few items, one per feature or fix a
+  user would notice; then the changes in detail, user visible first.
+  Fold an "Unreleased" section in, if there is one. For a final release,
+  the highlights cover its pre-releases too (see the 1.8.0 section).
 - [ ] **New features documented in the manual** (`docs/manual/chapters/`):
   every new option in `command-line.tex` (and its exit status, if it
   changes it), new outputs in `outputs.tex`, library and Python API in
