@@ -89,7 +89,12 @@ A document with an index (\pkg{makeidx}, \pkg{imakeidx}, or the
 \pkg{doc} package of \file{.dtx} files) gets makeindex when its index
 entries changed. For documentation made with \pkg{doc}, retex uses doc's
 styles, \file{gind.ist} for the index and \file{gglo.ist} for the change
-history (\file{<job>.glo} into \file{<job>.gls}). Documents that run
+history (\file{<job>.glo} into \file{<job>.gls}). The list of symbols
+of \pkg{nomencl} (\file{<job>.nlo}) is sorted with nomencl's style,
+\file{nomencl.ist}, into \file{<job>.nls}. The \pkg{index} package
+defines further indexes with \cs{newindex}\marg{tag}\marg{in}\marg{out}\marg{title};
+retex sorts each one that has entries, \file{<job>.<in>} into
+\file{<job>.<out>}, with the extensions the document gave. Documents that run
 makeindex themselves through the shell escape, as \pkg{imakeidx} does
 for its several indexes, get retex's makeindex too: in the default mode,
 a \texttt{makeindex} command line run by \texttt{os.execute} or

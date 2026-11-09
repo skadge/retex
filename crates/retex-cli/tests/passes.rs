@@ -524,6 +524,54 @@ fn makeindex_makes_the_glossaries_of_the_glossaries_package() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// nomencl's list (`.nlo` into `.nls` with `nomencl.ist`) and the further
+/// indexes of the index package (`\newindex{names}{ndx}{nnd}{...}`, its
+/// extensions in `\idx@names`, its entries through the `.aux` file).
+#[test]
+fn makeindex_makes_nomencl_and_index_package_lists() {
+    let dir = std::env::temp_dir().join(format!("retex-makeindex-more-{}", std::process::id()));
+    setup(&dir);
+    std::fs::write(dir.join("nomencl.sty"), "\\relax\n").unwrap();
+    std::fs::write(
+        dir.join("n.tex"),
+        "\\input nomencl.sty\n\
+         \\immediate\\openout2=n.nlo\n\
+         \\immediate\\write2{\\string\\nomenclatureentry{a$x$@[{$x$}]\\string\\begingroup The unknown|nompageref}{1}}\n\
+         \\immediate\\closeout2\n\
+         \\expandafter\\def\\csname idx@names\\endcsname{ndx:nnd:thepage}\n\
+         \\immediate\\openout2=n.aux\n\
+         \\immediate\\write2{\\string\\@writefile{names}{\\string\\indexentry{Knuth}{1}}}\n\
+         \\immediate\\closeout2\n\
+         \\immediate\\openout2=n.ndx\n\
+         \\immediate\\write2{\\string\\indexentry{Knuth}{1}}\n\
+         \\immediate\\closeout2\n\
+         \\csname end\\endcsname\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "--compat=lualatex",
+            "-fmt=mini",
+            "-interaction=nonstopmode",
+            "n.tex",
+        ])
+        .env("RETEX_CACHE", &dir)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    let nls = std::fs::read_to_string(dir.join("n.nls")).unwrap_or_default();
+    assert!(
+        nls.contains("thenomenclature") && nls.contains("The unknown"),
+        "{nls}\n{err}"
+    );
+    assert!(dir.join("n.nlg").is_file());
+    let nnd = std::fs::read_to_string(dir.join("n.nnd")).unwrap_or_default();
+    assert!(nnd.contains("\\item Knuth"), "{nnd}\n{err}");
+    assert!(dir.join("n-ndx.ilg").is_file());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// BibTeX runs on each `.aux` file with a bibliography of its own: one
 /// apart from the job's (multibib, bibunits), and one of `\include` only
 /// with chapterbib.

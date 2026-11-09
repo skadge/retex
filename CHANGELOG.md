@@ -16,6 +16,10 @@
 * BibTeX runs on each bibliography of its own: the `.aux` files of
   multibib (`\newcites`), bibunits, bibtopic, and with chapterbib those
   of the included files. Their citations stayed undefined.
+* makeindex makes nomencl's list of symbols (`.nlo` into `.nls` with
+  `nomencl.ist`) and the further indexes of the index package
+  (`\newindex`), with the extensions the document gave them. They were
+  missing.
 * `cargo xtask corpus`: the lualatex reference runs `makeglossaries`
   between passes, and two samples of the glossaries package that print
   their glossaries join the corpus.

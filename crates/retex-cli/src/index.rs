@@ -21,6 +21,11 @@
 //! change history (`<job>.glo`, from `\RecordChanges`) into `<job>.gls`
 //! with `gglo.ist` (transcript `<job>.glg`, hash `<job>.retex-glo`).
 //!
+//! nomencl's list of symbols (`<job>.nlo`) is made into `<job>.nls`
+//! with its style, `nomencl.ist`, as nomencl's manual says to run
+//! makeindex. The index package's further indexes (`\newindex`) are made
+//! with the extensions the document gave them.
+//!
 //! The glossaries of the glossaries package are made as makeglossaries
 //! makes them ([`update_glossaries`]): the package lists them in the
 //! `.aux` file (`\@newglossary{name}{log}{out}{in}`), with its style
@@ -74,8 +79,26 @@ pub fn update(dir: &Path, job: &str, style: Option<&str>) -> Outcome {
 /// Makes doc's change history, `<job>.glo` into `<job>.gls`, if it
 /// changed.
 pub fn update_changes(dir: &Path, job: &str) -> Outcome {
-    let mut run = Run::new(job, ["glo", "gls", "glg", "retex-glo"], Kind::Changes);
+    let mut run = Run::new(job, ["glo", "gls", "glg", "retex-glo"], Kind::Named);
     run.style = Some("gglo.ist".to_owned());
+    update_file(dir, &run)
+}
+
+/// Makes nomencl's list of symbols, `<job>.nlo` into `<job>.nls` with
+/// nomencl's style, if it changed (transcript `<job>.nlg`).
+pub fn update_nomenclature(dir: &Path, job: &str) -> Outcome {
+    let mut run = Run::new(job, ["nlo", "nls", "nlg", "retex-nlo"], Kind::Named);
+    run.style = Some("nomencl.ist".to_owned());
+    update_file(dir, &run)
+}
+
+/// Makes an index of the index package (`\newindex{tag}{in}{out}{title}`),
+/// `<job>.<in>` into `<job>.<out>`, if it changed. Its transcript is
+/// `<job>-<in>.ilg`, apart from the main index's `<job>.ilg`.
+pub fn update_named_index(dir: &Path, job: &str, input: &str, output: &str) -> Outcome {
+    let mut run = Run::new(job, [input, output, "", ""], Kind::Named);
+    run.files[2] = format!("{job}-{input}.ilg");
+    run.files[3] = format!("{job}.retex-{input}");
     update_file(dir, &run)
 }
 
@@ -84,8 +107,9 @@ pub fn update_changes(dir: &Path, job: &str) -> Outcome {
 enum Kind {
     /// `.idx` into `.ind` (transcript `.ilg`).
     Index,
-    /// doc's change history, `.glo` into `.gls` (transcript `.glg`).
-    Changes,
+    /// An input with its own output and transcript (`-o`, `-t`): doc's
+    /// change history, nomencl's list, an index of the index package.
+    Named,
     /// A glossary of the glossaries package.
     Glossary,
 }

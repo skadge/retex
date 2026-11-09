@@ -727,6 +727,9 @@ struct PassResult {
     /// The SyncTeX records kept in memory, for the places of the PDF/X's
     /// print checks.
     synctex: Option<Vec<u8>>,
+    /// The further indexes of the index package: the extensions of their
+    /// entries and of the index makeindex makes.
+    indexes: Vec<(String, String)>,
     /// The images the job saved: object number, file, source line.
     images: Vec<preflight::ImageSource>,
 }
@@ -1118,6 +1121,7 @@ fn finish_pass(
         .map(|r| (normalize(&r.path), r.hash))
         .collect();
     let job = String::from_utf8_lossy(engine.job_name.as_deref().unwrap_or(b"texput")).into_owned();
+    let indexes = named_indexes(&mut engine, &job);
     let log = engine
         .files
         .log_name
@@ -1153,7 +1157,65 @@ fn finish_pass(
         profile,
         tools: Vec::new(),
         symbols,
+        indexes,
     })
+}
+
+/// The indexes of the index package that the pass wrote entries to,
+/// besides the main one: their extensions, from `\newindex{tag}{in}{out}`.
+/// The package writes the entries through the `.aux` file
+/// (`\@writefile{tag}{\indexentry...}`) and keeps the extensions of
+/// index `tag` in the macro `\idx@tag` (`in:out:counter`).
+fn named_indexes(engine: &mut Engine, job: &str) -> Vec<(String, String)> {
+    let aux = format!("{job}.aux");
+    let tags: Vec<String> = {
+        let sink = engine.written_sink.borrow();
+        let Some((_, data)) = sink
+            .iter()
+            .find(|(p, _)| p.file_name().is_some_and(|n| n.to_string_lossy() == aux))
+        else {
+            return Vec::new();
+        };
+        let mut tags: Vec<String> = Vec::new();
+        for line in String::from_utf8_lossy(data).lines() {
+            if let Some((tag, rest)) = line
+                .strip_prefix("\\@writefile{")
+                .and_then(|r| r.split_once('}'))
+                && rest.starts_with("{\\indexentry")
+                && !tags.iter().any(|t| t == tag)
+            {
+                tags.push(tag.to_owned());
+            }
+        }
+        tags
+    };
+    let mut out = Vec::new();
+    for tag in tags {
+        let name = format!("idx@{tag}");
+        let Some(cs) = engine.hash.lookup(name.as_bytes()) else {
+            continue;
+        };
+        let Some(m) = engine.eqtb.meaning(cs).mac.clone() else {
+            continue;
+        };
+        let text =
+            engine.print_to_string(|e| e.show_token_list(&m.tokens, 0, m.tokens.len(), i64::MAX));
+        let text = String::from_utf8_lossy(&text);
+        // The parameter text, then `->` and the replacement text.
+        let Some((_, body)) = text.split_once("->") else {
+            continue;
+        };
+        let mut parts = body.split(':');
+        let (Some(input), Some(output)) = (parts.next(), parts.next()) else {
+            continue;
+        };
+        let ok = |e: &str| !e.is_empty() && e.chars().all(|c| c.is_ascii_alphanumeric());
+        // The main index is makeindex's usual run.
+        if ok(input) && ok(output) && (input, output) != ("idx", "ind") {
+            out.push((input.to_owned(), output.to_owned()));
+        }
+    }
+    out
 }
 
 /// The pass driver: runs passes until the auxiliary files settle.
@@ -2549,7 +2611,21 @@ fn run_makeindex(opts: &Options, result: &mut PassResult) {
         .read
         .iter()
         .any(|(p, _)| p.file_name().is_some_and(|n| n == "doc.sty"));
+    let loaded = |name: &str| {
+        result
+            .read
+            .iter()
+            .any(|(p, _)| p.file_name().is_some_and(|n| n == name))
+    };
     let mut outs = vec![index::update(&dir, &result.job, doc.then_some("gind.ist"))];
+    // nomencl's list of symbols.
+    if loaded("nomencl.sty") {
+        outs.push(index::update_nomenclature(&dir, &result.job));
+    }
+    // The further indexes of the index package.
+    for (input, output) in &result.indexes {
+        outs.push(index::update_named_index(&dir, &result.job, input, output));
+    }
     // The glossaries of the glossaries package, as makeglossaries makes
     // them; or else doc's change history, which uses the same `.glo`.
     match index::update_glossaries(&dir, &result.job) {

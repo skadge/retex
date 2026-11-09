@@ -532,6 +532,11 @@ fn encode(r: &PassResult) -> Vec<u8> {
         e.opt(&i.file, |e, f| e.str(f));
         e.opt(&i.line, |e, l| e.u64(u64::from(*l)));
     }
+    e.u64(r.indexes.len() as u64);
+    for (input, output) in &r.indexes {
+        e.str(input);
+        e.str(output);
+    }
     e.0
 }
 
@@ -582,6 +587,7 @@ fn decode(data: &[u8]) -> Option<PassResult> {
             line: d.opt(|d| d.u64().map(|l| l as u32))?,
         })
     })?;
+    let indexes = d.vec(|d| Some((d.str()?, d.str()?)))?;
     Some(PassResult {
         synctex,
         images,
@@ -601,6 +607,7 @@ fn decode(data: &[u8]) -> Option<PassResult> {
         profile: None,
         tools: Vec::new(),
         symbols,
+        indexes,
     })
 }
 
@@ -638,6 +645,7 @@ mod tests {
                 file: Some("./a.tex".into()),
                 line: Some(4),
             }],
+            indexes: vec![("ndx".into(), "nnd".into())],
         };
         let back = decode(&encode(&r)).unwrap();
         assert_eq!(encode(&back), encode(&r));
