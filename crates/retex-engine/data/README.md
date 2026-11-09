@@ -21,3 +21,14 @@ Regenerate by running `luatex -ini` on the dump scripts in
 * `luatex-node-types.txt`: for each node type, its id, name,
   `node.fields(id)` and `node.subtypes(name)`; then `node.whatsits()` and
   the fields of each whatsit subtype (`tools/dump-node-types.tex`).
+* `pdftex-primitives.txt`: pdfTeX's primitive names, observed with the
+  installed pdfTeX 1.40.28 (TeX Live 2025) without reading its source:
+  `tools/dump-pdftex-primitives.py` collects candidate names (every
+  control sequence the TeX Live macro files mention, and LuaTeX's
+  primitives) and keeps those whose `\meaning` under `pdftex -ini -etex`
+  is the name itself. The one-character primitives (`\-`, `\/`, `\ `) are
+  not in the list.
+* `pdftex-primitives-retex.txt`: each of those names against retex's
+  primitive table: `same` (retex has a primitive of that name), `luatex
+  X` (LuaTeX's counterpart, as the macro file `luatex85.sty` defines the
+  pdfTeX name), or `new`. Written by the same script.

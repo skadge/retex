@@ -1,0 +1,537 @@
+# pdfTeX primitives against retex's primitive table and luatex85.sty;
+# see tools/dump-pdftex-primitives.py
+TeXXeTstate new
+above same
+abovedisplayshortskip same
+abovedisplayskip same
+abovewithdelims same
+accent same
+adjdemerits same
+advance same
+afterassignment same
+aftergroup same
+atop same
+atopwithdelims same
+badness same
+baselineskip same
+batchmode same
+beginL new
+beginR new
+begingroup same
+belowdisplayshortskip same
+belowdisplayskip same
+binoppenalty same
+botmarks same
+box same
+boxmaxdepth same
+brokenpenalty same
+catcode same
+char same
+chardef same
+cleaders same
+closein same
+closeout same
+clubpenalties same
+clubpenalty same
+copy same
+count same
+countdef same
+cr same
+crcr same
+csname same
+currentgrouplevel same
+currentgrouptype same
+currentifbranch same
+currentiflevel same
+currentiftype same
+day same
+deadcycles same
+def same
+defaulthyphenchar same
+defaultskewchar same
+delcode same
+delimiter same
+delimiterfactor same
+delimitershortfall same
+detokenize same
+dimen same
+dimendef same
+dimexpr same
+discretionary same
+displayindent same
+displaylimits same
+displaystyle same
+displaywidowpenalties same
+displaywidowpenalty same
+displaywidth same
+divide same
+doublehyphendemerits same
+dp same
+dump same
+eTeXrevision same
+eTeXversion same
+edef same
+efcode same
+else same
+emergencystretch same
+end same
+endL new
+endR new
+endcsname same
+endgroup same
+endinput same
+endlinechar same
+eqno same
+errhelp same
+errmessage same
+errorcontextlines same
+errorstopmode same
+escapechar same
+everycr same
+everydisplay same
+everyeof same
+everyhbox same
+everyjob same
+everymath same
+everypar same
+everyvbox same
+exhyphenpenalty same
+expandafter same
+expanded same
+fam same
+fi same
+finalhyphendemerits same
+firstmarks same
+floatingpenalty same
+font same
+fontchardp same
+fontcharht same
+fontcharic same
+fontcharwd same
+fontdimen same
+fontname same
+futurelet same
+gdef same
+global same
+globaldefs same
+glueexpr same
+glueshrink same
+glueshrinkorder same
+gluestretch same
+gluestretchorder same
+gluetomu same
+halign same
+hangafter same
+hangindent same
+hbadness same
+hbox same
+hfil same
+hfill same
+hfilneg same
+hfuzz same
+hoffset same
+holdinginserts same
+hrule same
+hsize same
+hskip same
+hss same
+ht same
+hyphenation same
+hyphenchar same
+hyphenpenalty same
+if same
+ifcase same
+ifcat same
+ifcsname same
+ifdefined same
+ifdim same
+ifeof same
+iffalse same
+iffontchar same
+ifhbox same
+ifhmode same
+ifincsname same
+ifinner same
+ifmmode same
+ifnum same
+ifodd same
+ifpdfabsdim new
+ifpdfabsnum new
+ifpdfprimitive new
+iftrue same
+ifvbox same
+ifvmode same
+ifvoid same
+ifx same
+ignoreprimitiveerror same
+ignorespaces same
+immediate same
+indent same
+input same
+inputlineno same
+insert same
+insertpenalties same
+interactionmode same
+interlinepenalties same
+interlinepenalty same
+jobname same
+kern same
+knaccode new
+knbccode new
+knbscode new
+language same
+lastbox same
+lastkern same
+lastlinefit same
+lastnodetype same
+lastpenalty same
+lastskip same
+lccode same
+leaders same
+left same
+lefthyphenmin same
+leftmarginkern same
+leftskip same
+leqno same
+let same
+letterspacefont same
+limits same
+linepenalty same
+lineskip same
+lineskiplimit same
+long same
+looseness same
+lower same
+lowercase same
+lpcode same
+mag same
+mark same
+marks same
+mathaccent same
+mathbin same
+mathchar same
+mathchardef same
+mathchoice same
+mathclose same
+mathcode same
+mathinner same
+mathop same
+mathopen same
+mathord same
+mathpunct same
+mathrel same
+mathsurround same
+maxdeadcycles same
+maxdepth same
+meaning same
+medmuskip same
+message same
+middle same
+mkern same
+month same
+moveleft same
+moveright same
+mskip same
+muexpr same
+multiply same
+muskip same
+muskipdef same
+mutoglue same
+newlinechar same
+noalign same
+noboundary same
+noexpand same
+noindent same
+nolimits same
+nonscript same
+nonstopmode same
+nulldelimiterspace same
+number same
+numexpr same
+omit same
+openin same
+openout same
+or same
+outer same
+output same
+outputpenalty same
+over same
+overfullrule same
+overline same
+overwithdelims same
+pagedepth same
+pagediscards same
+pagefilllstretch same
+pagefillstretch same
+pagefilstretch same
+pagegoal same
+pageshrink same
+pagestretch same
+pagetotal same
+par same
+parfillskip same
+parindent same
+parshape same
+parshapedimen same
+parshapeindent same
+parshapelength same
+parskip same
+partokencontext same
+partokenname same
+patterns same
+pausing same
+pdfadjustinterwordglue new
+pdfadjustspacing luatex \adjustspacing
+pdfannot luatex \pdfextension annot
+pdfappendkern new
+pdfcatalog luatex \pdfextension catalog
+pdfcolorstack luatex \pdfextension colorstack
+pdfcolorstackinit luatex \pdffeedback colorstackinit
+pdfcompresslevel luatex \pdfvariable compresslevel
+pdfcopyfont luatex \copyfont
+pdfcreationdate new
+pdfdecimaldigits luatex \pdfvariable decimaldigits
+pdfdest luatex \pdfextension dest
+pdfdestmargin luatex \pdfvariable destmargin
+pdfdraftmode luatex \draftmode
+pdfeachlinedepth new
+pdfeachlineheight new
+pdfelapsedtime new
+pdfendlink luatex \pdfextension endlink
+pdfendthread luatex \pdfextension endthread
+pdfescapehex new
+pdfescapename new
+pdfescapestring new
+pdffakespace new
+pdffiledump new
+pdffilemoddate new
+pdffilesize new
+pdffirstlineheight new
+pdffontattr luatex \pdfextension fontattr
+pdffontexpand luatex \expandglyphsinfont
+pdffontname luatex \pdffeedback fontname
+pdffontobjnum luatex \pdffeedback fontobjnum
+pdffontsize luatex \pdffeedback fontsize
+pdfgamma luatex \pdfvariable gamma
+pdfgentounicode luatex \pdfvariable gentounicode
+pdfglyphtounicode luatex \pdfextension glyphtounicode
+pdfhorigin luatex \pdfvariable horigin
+pdfignoreddimen new
+pdfimageapplygamma luatex \pdfvariable imageapplygamma
+pdfimagegamma luatex \pdfvariable imagegamma
+pdfimagehicolor luatex \pdfvariable imagehicolor
+pdfimageresolution luatex \pdfvariable imageresolution
+pdfincludechars luatex \pdfextension includechars
+pdfinclusioncopyfonts luatex \pdfvariable inclusioncopyfonts
+pdfinclusionerrorlevel luatex \pdfvariable inclusionerrorlevel
+pdfinfo luatex \pdfextension info
+pdfinfoomitdate new
+pdfinsertht luatex \insertht
+pdfinterwordspaceoff new
+pdfinterwordspaceon new
+pdflastannot luatex \numexpr\pdffeedback lastannot
+pdflastlinedepth new
+pdflastlink luatex \numexpr\pdffeedback lastlink
+pdflastmatch new
+pdflastobj luatex \numexpr\pdffeedback lastobj
+pdflastxform luatex \lastsavedboxresourceindex
+pdflastximage luatex \lastsavedimageresourceindex
+pdflastximagecolordepth new
+pdflastximagepages luatex \lastsavedimageresourcepages
+pdflastxpos luatex \lastxpos
+pdflastypos luatex \lastypos
+pdflinkmargin luatex \pdfvariable linkmargin
+pdfliteral luatex \pdfextension literal
+pdfmajorversion new
+pdfmapfile luatex \pdfextension mapfile
+pdfmapline luatex \pdfextension mapline
+pdfmatch new
+pdfmdfivesum new
+pdfminorversion luatex \pdfvariable minorversion
+pdfnames luatex \pdfextension names
+pdfnobuiltintounicode new
+pdfnoligatures luatex \ignoreligaturesinfont
+pdfnormaldeviate luatex \normaldeviate
+pdfobj luatex \pdfextension obj
+pdfobjcompresslevel luatex \pdfvariable objcompresslevel
+pdfomitcharset new
+pdfomitinfodict new
+pdfoutline luatex \pdfextension outline
+pdfoutput luatex \outputmode
+pdfpageattr luatex \pdfvariable pageattr
+pdfpagebox luatex \pdfvariable pagebox
+pdfpageheight luatex \pageheight
+pdfpageref luatex \pdffeedback pageref
+pdfpageresources luatex \pdfvariable pageresources
+pdfpagesattr luatex \pdfvariable pagesattr
+pdfpagewidth luatex \pagewidth
+pdfpkmode luatex \pdfvariable pkmode
+pdfpkresolution luatex \pdfvariable pkresolution
+pdfprependkern new
+pdfprimitive luatex \primitive
+pdfprotrudechars luatex \protrudechars
+pdfptexuseunderscore new
+pdfpxdimen luatex \pxdimen
+pdfrandomseed luatex \randomseed
+pdfrefobj luatex \pdfextension refobj
+pdfrefxform luatex \useboxresource
+pdfrefximage luatex \useimageresource
+pdfresettimer new
+pdfrestore luatex \pdfextension restore
+pdfretval luatex \numexpr\pdffeedback retval
+pdfrunninglinkoff new
+pdfrunninglinkon new
+pdfsave luatex \pdfextension save
+pdfsavepos luatex \savepos
+pdfsetmatrix luatex \pdfextension setmatrix
+pdfsetrandomseed luatex \setrandomseed
+pdfshellescape new
+pdfstartlink luatex \pdfextension startlink
+pdfstartthread luatex \pdfextension startthread
+pdfstrcmp new
+pdfsuppressptexinfo new
+pdfsuppresswarningdupdest new
+pdfsuppresswarningdupmap new
+pdfsuppresswarningpagegroup new
+pdftexbanner new
+pdftexrevision luatex 7
+pdftexversion luatex \numexpr 140
+pdfthread luatex \pdfextension thread
+pdfthreadmargin luatex \pdfvariable threadmargin
+pdftracingfonts new
+pdftrailer luatex \pdfextension trailer
+pdftrailerid new
+pdfunescapehex new
+pdfuniformdeviate luatex \uniformdeviate
+pdfuniqueresname luatex \pdfvariable uniqueresname
+pdfvorigin luatex \pdfvariable vorigin
+pdfxform luatex \saveboxresource
+pdfxformname luatex \pdffeedback xformname
+pdfximage luatex \saveimageresource
+pdfximagebbox new
+penalty same
+postdisplaypenalty same
+predisplaydirection same
+predisplaypenalty same
+predisplaysize same
+pretolerance same
+prevdepth same
+prevgraf same
+protected same
+quitvmode same
+radical same
+raise same
+read same
+readline same
+relax same
+relpenalty same
+right same
+righthyphenmin same
+rightmarginkern same
+rightskip same
+romannumeral same
+rpcode same
+savinghyphcodes same
+savingvdiscards same
+scantokens same
+scriptfont same
+scriptscriptfont same
+scriptscriptstyle same
+scriptspace same
+scriptstyle same
+scrollmode same
+setbox same
+setlanguage same
+sfcode same
+shbscode new
+shipout same
+show same
+showbox same
+showboxbreadth same
+showboxdepth same
+showgroups same
+showifs same
+showlists same
+showstream same
+showthe same
+showtokens same
+skewchar same
+skip same
+skipdef same
+spacefactor same
+spaceskip same
+span same
+special same
+splitbotmarks same
+splitdiscards same
+splitfirstmarks same
+splitmaxdepth same
+splittopskip same
+stbscode new
+string same
+synctex same
+tabskip same
+tagcode same
+textfont same
+textstyle same
+the same
+thickmuskip same
+thinmuskip same
+time same
+toks same
+toksdef same
+tolerance same
+topmarks same
+topskip same
+tracingassigns same
+tracingcommands same
+tracinggroups same
+tracingifs same
+tracinglostchars same
+tracingmacros same
+tracingnesting same
+tracingonline same
+tracingoutput same
+tracingpages same
+tracingparagraphs same
+tracingrestores same
+tracingscantokens same
+tracingstacklevels new
+tracingstats same
+uccode same
+uchyph same
+underline same
+unexpanded same
+unhbox same
+unhcopy same
+unkern same
+unless same
+unpenalty same
+unskip same
+unvbox same
+unvcopy same
+uppercase same
+vadjust same
+valign same
+vbadness same
+vbox same
+vcenter same
+vfil same
+vfill same
+vfilneg same
+vfuzz same
+voffset same
+vrule same
+vsize same
+vskip same
+vsplit same
+vss same
+vtop same
+wd same
+widowpenalties same
+widowpenalty same
+write same
+xdef same
+xleaders same
+xspaceskip same
+year same
