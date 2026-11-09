@@ -25,6 +25,11 @@
   the index package between passes. Two samples of the glossaries
   package and bibtopic's sample join the corpus. The references of
   `nomencl` and `biblatex-21-indexing` lacked their lists, as retex did.
+* `cargo xtask oracle` runs the same programs between lualatex's passes,
+  so the references of the pixel gate have their indexes and
+  bibliographies (`tests/gate/languages/index.tex` failed without them).
+  Two gate documents, `back-matter` and `chapterbib`, cover the back
+  matter these programs make.
 * Colour fonts with `sbix` images (as Apple's emoji fonts have them)
   are drawn as lualatex draws them with `Renderer=HarfBuzz`: each glyph
   as its PNG image from the largest strike, over the glyph's outline if

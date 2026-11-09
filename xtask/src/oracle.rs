@@ -204,7 +204,11 @@ fn compare_file(file: &Path, opts: &Options, normalizer: &Normalizer) -> Result<
         program: "lualatex".into(),
         args: vec![],
     };
-    let job = |engine, label, fixpoint| Compile {
+    // The tools a build driver runs between lualatex's passes (BibTeX,
+    // biber, makeindex, makeglossaries...), as for the corpus: without
+    // them the reference lacks what retex makes itself.
+    let tools = |work: &Path, job: &str| crate::corpus::drive_tools(work, job, false);
+    let job = |engine, label, fixpoint, between_passes| Compile {
         engine,
         src: src_dir,
         main: Path::new(&file_name),
@@ -214,13 +218,20 @@ fn compare_file(file: &Path, opts: &Options, normalizer: &Normalizer) -> Result<
         keep: opts.keep,
         copy_all: false,
         extra_args: &[],
-        between_passes: None,
+        between_passes,
         prepare: &[],
         prelude: None,
     };
     let (ref_side, cand_side) = std::thread::scope(|s| {
-        let r = s.spawn(|| compile(&job(&reference, "ref", opts.reference_passes)));
-        let c = s.spawn(|| compile(&job(&opts.engine, "cand", opts.candidate_passes)));
+        let r = s.spawn(|| {
+            compile(&job(
+                &reference,
+                "ref",
+                opts.reference_passes,
+                Some(&tools as PassHook),
+            ))
+        });
+        let c = s.spawn(|| compile(&job(&opts.engine, "cand", opts.candidate_passes, None)));
         (r.join(), c.join())
     });
     let ref_side = ref_side.map_err(|_| "reference thread panicked")??;

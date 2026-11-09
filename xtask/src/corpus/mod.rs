@@ -16,6 +16,8 @@ mod fetch;
 mod manifest;
 mod run;
 
+pub use run::drive_tools;
+
 use std::path::PathBuf;
 use std::time::Duration;
 
