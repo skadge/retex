@@ -1,4 +1,4 @@
-\section{Bibliographies and indexes}
+\section{Bibliographies, indexes and glossaries}
 \label{sec:bibliographies}
 
 A bibliography or an index needs a program between two \LaTeX{} runs:
@@ -21,6 +21,7 @@ control file, \file{.bcf}, changed (or BibTeX, with biblatex's
 \texttt{backend=bibtex}). There is nothing to configure: the document is
 written as for lualatex and compiled with retex.
 
+\index{multibib}\index{bibunits}\index{bibtopic}\index{chapterbib}%
 Some packages make several bibliographies, each from an \file{.aux}
 file of its own: \pkg{multibib} (\file{<name>.aux} for each
 \cs{newcites}), \pkg{bibunits} (\file{bu1.aux}, \file{bu2.aux}, \dots),
@@ -89,7 +90,9 @@ A document with an index (\pkg{makeidx}, \pkg{imakeidx}, or the
 \pkg{doc} package of \file{.dtx} files) gets makeindex when its index
 entries changed. For documentation made with \pkg{doc}, retex uses doc's
 styles, \file{gind.ist} for the index and \file{gglo.ist} for the change
-history (\file{<job>.glo} into \file{<job>.gls}). The list of symbols
+history (\file{<job>.glo} into \file{<job>.gls}).
+\index{nomencl}\index{index (package)}%
+The list of symbols
 of \pkg{nomencl} (\file{<job>.nlo}) is sorted with nomencl's style,
 \file{nomencl.ist}, into \file{<job>.nls}. The \pkg{index} package
 defines further indexes with \cs{newindex}\marg{tag}\marg{in}\marg{out}\marg{title};
