@@ -8176,3 +8176,11 @@ sha256 = "5dbdea7a9cf4fbc3fe42683b02aadf2db5170a651eb45f753006099544000e71"
 main = "texmf-dist/source/latex/minted/minted.dtx"
 exclude = "lualatex timed out: ! Argument of \\check@percent has an extra }. <inserted text>"
 tags = ["ctan", "ltxdoc", "microtype", "minted", "cleveref", "hyperref", "xcolor", "dtx"]
+
+[[entry]]
+name = "bibtopic"
+title = "bibtopic sample: bibliographies by topic, one BibTeX run each"
+source = "texlive:bibtopic.doc"
+sha256 = "10d7eeacf8597d28684c1783716256310ee340cd79b45a53bf0c904af471c221"
+main = "doc/latex/bibtopic/sample.tex"
+tags = ["ctan", "article"]

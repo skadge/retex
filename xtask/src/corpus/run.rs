@@ -5,9 +5,11 @@
 //! `lualatex` is run to the fixed point of the auxiliary files, like the
 //! oracle does, with the tools a build driver (latexmk) runs between
 //! passes: biber when biblatex's control file changed, BibTeX when the
-//! `.aux` file's bibliography lines changed, makeindex when the index
-//! entries or doc's change history changed, and makeglossaries when the
-//! entries of the glossaries package changed (see [`drive_tools`]). A
+//! bibliography lines of an `.aux` file changed (the job's, and those of
+//! multibib, bibunits, bibtopic and chapterbib), makeindex when the
+//! entries of an index changed (also nomencl's and the index package's),
+//! doc's change history, and makeglossaries when the entries of the
+//! glossaries package changed (see [`drive_tools`]). A
 //! `.bbl` file shipped with the source (arXiv asks for one) is kept,
 //! unless every database it was made from is present too. The result
 //! (PDF, log, exit status, time) is cached in `<cache>/reference/<name>/`,
@@ -136,8 +138,14 @@ fn truncate(s: &str, max: usize) -> String {
 
 /// The bibliography lines of an `.aux` file and the `.aux` files it inputs
 /// (`\citation`, `\bibdata`, `\bibstyle`), and the databases named.
-fn aux_bib(aux: &Path, lines: &mut Vec<String>, dbs: &mut Vec<String>, depth: u32) {
-    if depth > 16 {
+fn aux_bib(
+    aux: &Path,
+    lines: &mut Vec<String>,
+    dbs: &mut Vec<String>,
+    depth: u32,
+    skip: &[PathBuf],
+) {
+    if depth > 16 || skip.iter().any(|s| s == aux) {
         return;
     }
     let Ok(text) = fs::read(aux) else {
@@ -156,7 +164,7 @@ fn aux_bib(aux: &Path, lines: &mut Vec<String>, dbs: &mut Vec<String>, depth: u3
             lines.push(line.to_string());
         } else if let Some(a) = arg("\\@input") {
             let p = aux.parent().unwrap_or(Path::new(".")).join(a);
-            aux_bib(&p, lines, dbs, depth + 1);
+            aux_bib(&p, lines, dbs, depth + 1, skip);
         }
     }
 }
@@ -179,18 +187,114 @@ fn bib_found(work: &Path, name: &str) -> bool {
 
 /// Runs `tool job` in `work` unless `inputs` are those of its last run.
 fn run_if_changed(work: &Path, job: &str, tool: &str, args: &[&str], inputs: &[u8]) {
-    let state = work.join(format!(".xtask-{tool}-state"));
+    let mut args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+    args.push(job.to_owned());
+    run_command_if_changed(work, tool, tool, &args, inputs);
+}
+
+/// Runs `program args` in `work` unless `inputs` are those of its last
+/// run, which `name` (a file name) keeps apart from other runs.
+fn run_command_if_changed(work: &Path, name: &str, program: &str, args: &[String], inputs: &[u8]) {
+    let state = work.join(format!(".xtask-{name}-state"));
     let key = format!("{:016x}", fnv(inputs));
     if fs::read_to_string(&state).is_ok_and(|s| s == key) {
         return;
     }
-    let mut cmd = Command::new(tool);
-    cmd.args(args).arg(job).current_dir(work);
+    let mut cmd = Command::new(program);
+    cmd.args(args).current_dir(work);
     util::deterministic_env(&mut cmd);
-    let out = work.join(format!(".xtask-{tool}.txt"));
+    let out = work.join(format!(".xtask-{name}.txt"));
     if util::run_logged(&mut cmd, &out, Duration::from_secs(300)).is_ok() {
         let _ = fs::write(&state, key);
     }
+}
+
+/// The `.aux` files `\@input` by `aux`, and theirs.
+fn aux_inputs(aux: &Path, out: &mut Vec<PathBuf>, depth: u32) {
+    if depth > 16 {
+        return;
+    }
+    let Ok(text) = fs::read(aux) else {
+        return;
+    };
+    for line in String::from_utf8_lossy(&text).lines() {
+        if let Some(a) = line
+            .strip_prefix("\\@input{")
+            .and_then(|r| r.rfind('}').map(|i| &r[..i]))
+        {
+            let p = aux.parent().unwrap_or(Path::new(".")).join(a);
+            if !out.contains(&p) {
+                out.push(p.clone());
+                aux_inputs(&p, out, depth + 1);
+            }
+        }
+    }
+}
+
+/// The bibliographies of their own besides the job's, as retex finds
+/// them: the `.aux` files with a `\bibdata` line of their own, apart from
+/// the job's (multibib, bibunits, bibtopic), or included by it with
+/// chapterbib. By their names relative to `work`, without `.aux`.
+fn bib_units(work: &Path, job: &str, chapterbib: bool) -> Vec<String> {
+    let mut included = Vec::new();
+    aux_inputs(&work.join(format!("{job}.aux")), &mut included, 0);
+    let mut candidates: Vec<PathBuf> = fs::read_dir(work)
+        .map(|d| d.flatten().map(|e| e.path()).collect())
+        .unwrap_or_default();
+    if chapterbib {
+        candidates.extend(included.iter().cloned());
+    }
+    let mut units = Vec::new();
+    for p in candidates {
+        let Some(stem) = p
+            .strip_prefix(work)
+            .ok()
+            .and_then(|r| r.to_str())
+            .and_then(|r| r.strip_suffix(".aux"))
+        else {
+            continue;
+        };
+        if stem == job
+            || matches!(stem, "btaux" | "btbbl")
+            || (included.contains(&p) && !chapterbib)
+            || units.iter().any(|u| u == stem)
+        {
+            continue;
+        }
+        let own = fs::read(&p).is_ok_and(|t| {
+            String::from_utf8_lossy(&t)
+                .lines()
+                .any(|l| l.starts_with("\\bibdata{"))
+        });
+        if own {
+            units.push(stem.to_owned());
+        }
+    }
+    units.sort();
+    units
+}
+
+/// The index package's `\newindex{tag}{in}{out}{title}` in the `.tex`
+/// files of `work`: (tag, in, out).
+fn newindexes(work: &Path) -> Vec<(String, String, String)> {
+    let re = Regex::new(r"\\newindex\{([^}]*)\}\{([^}]*)\}\{([^}]*)\}").expect("valid regex");
+    let mut out = Vec::new();
+    let mut stack = vec![work.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in fs::read_dir(&d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.extension().is_some_and(|x| x == "tex" || x == "sty")
+                && let Ok(t) = fs::read(&p)
+            {
+                for c in re.captures_iter(&String::from_utf8_lossy(&t)) {
+                    out.push((c[1].to_owned(), c[2].to_owned(), c[3].to_owned()));
+                }
+            }
+        }
+    }
+    out
 }
 
 fn fnv(data: &[u8]) -> u64 {
@@ -205,14 +309,21 @@ fn fnv(data: &[u8]) -> u64 {
 /// are cut at 79 characters, which may split the file's path (TeX Live
 /// installed in a long directory: `…/base/` then `doc.sty`).
 fn loaded_doc(work: &Path, job: &str) -> bool {
+    loaded(work, job, "doc.sty")
+}
+
+/// Whether the job loaded `file`, by its log (see [`loaded_doc`]).
+fn loaded(work: &Path, job: &str, file: &str) -> bool {
+    let needle = format!("/{file}").into_bytes();
     fs::read(work.join(format!("{job}.log"))).is_ok_and(|log| {
         let joined: Vec<u8> = log.into_iter().filter(|&b| b != b'\n').collect();
-        joined.windows(8).any(|w| w == b"/doc.sty")
+        joined.windows(needle.len()).any(|w| w == needle)
     })
 }
 
-/// The tools run between two reference passes: biber, BibTeX, makeindex,
-/// makeglossaries.
+/// The tools run between two reference passes: biber, BibTeX (on each
+/// bibliography of its own), makeindex (also for nomencl and the index
+/// package's further indexes), makeglossaries.
 /// With `shipped_bbl`, the bibliography tools only run when every database
 /// is present (otherwise they would destroy the shipped `.bbl`).
 pub fn drive_tools(work: &Path, job: &str, shipped_bbl: bool) {
@@ -226,11 +337,32 @@ pub fn drive_tools(work: &Path, job: &str, shipped_bbl: bool) {
             run_if_changed(work, job, "biber", &[], &control);
         }
     } else {
-        let (mut lines, mut dbs) = (Vec::new(), Vec::new());
-        aux_bib(&work.join(format!("{job}.aux")), &mut lines, &mut dbs, 0);
-        dbs.retain(|d| !d.is_empty());
-        if !dbs.is_empty() && (!shipped_bbl || dbs.iter().all(|d| bib_found(work, d))) {
-            run_if_changed(work, job, "bibtex", &[], lines.join("\n").as_bytes());
+        // Bibliographies of their own: BibTeX on each, as one runs it by
+        // hand; with chapterbib, the job's own leaves out its included
+        // files.
+        let units = bib_units(work, job, loaded(work, job, "chapterbib.sty"));
+        let skip: Vec<PathBuf> = units
+            .iter()
+            .map(|u| work.join(format!("{u}.aux")))
+            .collect();
+        for (stem, name) in std::iter::once((job.to_owned(), "bibtex".to_owned())).chain(
+            units
+                .iter()
+                .map(|u| (u.clone(), format!("bibtex-{}", u.replace('/', "_")))),
+        ) {
+            let (mut lines, mut dbs) = (Vec::new(), Vec::new());
+            let skip: &[PathBuf] = if stem == job { &skip } else { &[] };
+            aux_bib(
+                &work.join(format!("{stem}.aux")),
+                &mut lines,
+                &mut dbs,
+                0,
+                skip,
+            );
+            dbs.retain(|d| !d.is_empty());
+            if !dbs.is_empty() && (!shipped_bbl || dbs.iter().all(|d| bib_found(work, d))) {
+                run_command_if_changed(work, &name, "bibtex", &[stem], lines.join("\n").as_bytes());
+            }
         }
     }
     let idx = work.join(format!("{job}.idx"));
@@ -247,6 +379,51 @@ pub fn drive_tools(work: &Path, job: &str, shipped_bbl: bool) {
         let args: &[&str] = if doc { &["-s", "gind.ist"] } else { &[] };
         if !made_by_document {
             run_if_changed(work, job, "makeindex", args, &entries);
+        }
+    }
+    // nomencl's list of symbols, as nomencl's manual says to make it.
+    let nlo = work.join(format!("{job}.nlo"));
+    if loaded(work, job, "nomencl.sty")
+        && let Ok(entries) = fs::read(&nlo)
+    {
+        let args = [
+            format!("{job}.nlo"),
+            "-s".to_owned(),
+            "nomencl.ist".to_owned(),
+            "-o".to_owned(),
+            format!("{job}.nls"),
+            "-t".to_owned(),
+            format!("{job}.nlg"),
+        ];
+        run_command_if_changed(work, "makeindex-nlo", "makeindex", &args, &entries);
+    }
+    // The further indexes of the index package: `makeindex -o
+    // <job>.<out> <job>.<in>` for each index the `.aux` file has entries
+    // for, with the extensions of its `\newindex`.
+    let aux_text = fs::read_to_string(work.join(format!("{job}.aux"))).unwrap_or_default();
+    if aux_text.contains("{\\indexentry") {
+        for (tag, input, output) in newindexes(work) {
+            let entries = format!("\\@writefile{{{tag}}}{{\\indexentry");
+            if (input.as_str(), output.as_str()) == ("idx", "ind") || !aux_text.contains(&entries) {
+                continue;
+            }
+            let Ok(data) = fs::read(work.join(format!("{job}.{input}"))) else {
+                continue;
+            };
+            let args = [
+                "-o".to_owned(),
+                format!("{job}.{output}"),
+                "-t".to_owned(),
+                format!("{job}-{input}.ilg"),
+                format!("{job}.{input}"),
+            ];
+            run_command_if_changed(
+                work,
+                &format!("makeindex-{input}"),
+                "makeindex",
+                &args,
+                &data,
+            );
         }
     }
     // The glossaries of the glossaries package: makeglossaries, when the
@@ -1043,7 +1220,7 @@ mod tests {
         .unwrap();
         fs::write(dir.join("b.aux"), "\\bibdata{refs, more}\n").unwrap();
         let (mut lines, mut dbs) = (Vec::new(), Vec::new());
-        aux_bib(&dir.join("a.aux"), &mut lines, &mut dbs, 0);
+        aux_bib(&dir.join("a.aux"), &mut lines, &mut dbs, 0, &[]);
         assert_eq!(dbs, vec!["refs", "more"]);
         assert_eq!(lines.len(), 3);
         fs::remove_dir_all(&dir).unwrap();

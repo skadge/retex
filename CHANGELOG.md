@@ -20,9 +20,11 @@
   `nomencl.ist`) and the further indexes of the index package
   (`\newindex`), with the extensions the document gave them. They were
   missing.
-* `cargo xtask corpus`: the lualatex reference runs `makeglossaries`
-  between passes, and two samples of the glossaries package that print
-  their glossaries join the corpus.
+* `cargo xtask corpus`: the lualatex reference runs `makeglossaries`,
+  BibTeX on each bibliography of its own, and makeindex for nomencl and
+  the index package between passes. Two samples of the glossaries
+  package and bibtopic's sample join the corpus. The references of
+  `nomencl` and `biblatex-21-indexing` lacked their lists, as retex did.
 * Colour fonts with `sbix` images (as Apple's emoji fonts have them)
   are drawn as lualatex draws them with `Renderer=HarfBuzz`: each glyph
   as its PNG image from the largest strike, over the glyph's outline if
