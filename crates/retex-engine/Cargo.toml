@@ -22,6 +22,7 @@ thiserror.workspace = true
 retex-hyph.workspace = true
 retex-image.workspace = true
 retex-font.workspace = true
+retex-pdf.workspace = true
 flate2.workspace = true
 
 [dev-dependencies]

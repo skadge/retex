@@ -47,9 +47,19 @@ pub mod conv {
     pub const LUATEX_REVISION: u32 = 27;
     pub const ETEX_VERSION: u32 = 28;
     pub const ETEX_REVISION: u32 = 29;
-    /// `\\pdftexrevision` and `\\pdftexbanner` (pdfTeX identity only).
+    /// `\pdftexrevision` and `\pdftexbanner` (pdfTeX identity only).
     pub const PDFTEX_REVISION: u32 = 100;
     pub const PDFTEX_BANNER: u32 = 101;
+    /// pdfTeX's expandable utilities (pdfTeX identity only).
+    pub const PDF_STRCMP: u32 = 102;
+    pub const PDF_ESCAPE_STRING: u32 = 103;
+    pub const PDF_ESCAPE_NAME: u32 = 104;
+    pub const PDF_ESCAPE_HEX: u32 = 105;
+    pub const PDF_UNESCAPE_HEX: u32 = 106;
+    pub const PDF_MDFIVESUM: u32 = 107;
+    pub const PDF_FILESIZE: u32 = 108;
+    pub const PDF_FILEMODDATE: u32 = 109;
+    pub const PDF_CREATIONDATE: u32 = 110;
 }
 
 /// `xray` modifiers.
@@ -67,6 +77,54 @@ pub mod xray {
 /// LuaTeX's banner, as `\luatexbanner` reports it.
 pub const LUATEX_BANNER: &str = "This is LuaTeX, Version 1.22.0";
 
+/// A PDF string's escapes, as `\pdfescapestring` writes them: `(`, `)`
+/// and `\` after a backslash, other bytes outside 32 to 126 in octal.
+fn pdf_escape_string(s: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(s.len());
+    for &b in s {
+        match b {
+            b'(' | b')' | b'\\' => out.extend([b'\\', b]),
+            32..=126 => out.push(b),
+            _ => out.extend(format!("\\{b:03o}").bytes()),
+        }
+    }
+    out
+}
+
+/// A PDF name's escapes, as `\pdfescapename` writes them: `#XX` for bytes
+/// outside 33 to 126 and for PDF's delimiters and `#`.
+fn pdf_escape_name(s: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(s.len());
+    for &b in s {
+        if !(33..=126).contains(&b) || b"#%()/<>[]{}".contains(&b) {
+            out.extend(format!("#{b:02X}").bytes());
+        } else {
+            out.push(b);
+        }
+    }
+    out
+}
+
+/// Two uppercase hexadecimal digits per byte (`\pdfescapehex`).
+fn hex_upper(s: &[u8]) -> Vec<u8> {
+    s.iter()
+        .flat_map(|b| format!("{b:02X}").into_bytes())
+        .collect()
+}
+
+/// The bytes of pairs of hexadecimal digits (`\pdfunescapehex`): other
+/// characters are skipped, a last single digit is the high one.
+fn unescape_hex(s: &[u8]) -> Vec<u8> {
+    let digits: Vec<u8> = s
+        .iter()
+        .filter_map(|&c| (c as char).to_digit(16).map(|d| d as u8))
+        .collect();
+    digits
+        .chunks(2)
+        .map(|p| (p[0] << 4) | p.get(1).copied().unwrap_or(0))
+        .collect()
+}
+
 /// Converts a string to character tokens: spaces become space tokens,
 /// everything else category 12 (`str_toks`).
 pub fn str_toks(s: &[u8]) -> Vec<Token> {
@@ -83,6 +141,20 @@ pub fn str_toks(s: &[u8]) -> Vec<Token> {
 }
 
 impl Engine {
+    /// A general text, expanded and made a string, as pdfTeX's utilities
+    /// read their arguments (`\pdfstrcmp`).
+    pub fn scan_expanded_string(&mut self) -> Vec<u8> {
+        let toks = self.scan_toks_expanded();
+        self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX))
+    }
+
+    /// The file a pdfTeX utility names (`\pdffilesize`), as `\input`
+    /// finds it.
+    fn pdftex_file(&mut self, name: &[u8]) -> Option<std::path::PathBuf> {
+        let name = String::from_utf8_lossy(name).into_owned();
+        self.find_input_file(&name, retex_kpath::FileFormat::Tex)
+    }
+
     /// Runs `f` with output going to a new string and returns the string.
     pub fn print_to_string(&mut self, f: impl FnOnce(&mut Engine)) -> Vec<u8> {
         let old = self.printer.selector;
@@ -220,6 +292,65 @@ impl Engine {
             conv::LUATEX_REVISION => str_toks(crate::scan::LUATEX_REVISION.as_bytes()),
             conv::PDFTEX_REVISION => str_toks(crate::scan::PDFTEX_REVISION.as_bytes()),
             conv::PDFTEX_BANNER => str_toks(crate::scan::PDFTEX_BANNER.as_bytes()),
+            conv::PDF_STRCMP => {
+                let a = self.scan_expanded_string();
+                let b = self.scan_expanded_string();
+                str_toks(match a.cmp(&b) {
+                    std::cmp::Ordering::Less => b"-1",
+                    std::cmp::Ordering::Equal => b"0",
+                    std::cmp::Ordering::Greater => b"1",
+                })
+            }
+            conv::PDF_ESCAPE_STRING => {
+                let s = self.scan_expanded_string();
+                str_toks(&pdf_escape_string(&s))
+            }
+            conv::PDF_ESCAPE_NAME => {
+                let s = self.scan_expanded_string();
+                str_toks(&pdf_escape_name(&s))
+            }
+            conv::PDF_ESCAPE_HEX => {
+                let s = self.scan_expanded_string();
+                str_toks(&hex_upper(&s))
+            }
+            conv::PDF_UNESCAPE_HEX => {
+                let s = self.scan_expanded_string();
+                str_toks(&unescape_hex(&s))
+            }
+            conv::PDF_MDFIVESUM => {
+                let data = if self.scan_keyword("file") {
+                    let name = self.scan_expanded_string();
+                    self.pdftex_file(&name).and_then(|p| std::fs::read(p).ok())
+                } else {
+                    Some(self.scan_expanded_string())
+                };
+                str_toks(
+                    &data
+                        .map(|d| hex_upper(&retex_pdf::md5::md5(&d)))
+                        .unwrap_or_default(),
+                )
+            }
+            conv::PDF_FILESIZE => {
+                let name = self.scan_expanded_string();
+                let size = self
+                    .pdftex_file(&name)
+                    .and_then(|p| std::fs::metadata(p).ok())
+                    .map(|m| m.len().to_string());
+                str_toks(size.unwrap_or_default().as_bytes())
+            }
+            conv::PDF_FILEMODDATE => {
+                let name = self.scan_expanded_string();
+                let date = self
+                    .pdftex_file(&name)
+                    .and_then(|p| std::fs::metadata(p).ok())
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| {
+                        crate::clock::StartTime::new(Some(d.as_secs() as i64), false).pdf_date()
+                    });
+                str_toks(date.unwrap_or_default().as_bytes())
+            }
+            conv::PDF_CREATIONDATE => str_toks(self.pdf_creation_date().as_bytes()),
             conv::ETEX_VERSION => str_toks(crate::scan::ETEX_VERSION.to_string().as_bytes()),
             conv::ETEX_REVISION => str_toks(crate::scan::ETEX_REVISION.as_bytes()),
             conv::EXPANDED => self.scan_toks_expanded(),

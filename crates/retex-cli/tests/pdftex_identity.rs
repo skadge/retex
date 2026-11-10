@@ -70,3 +70,51 @@ fn without_ini_the_pdftex_identity_says_it_has_no_format() {
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(err.contains("works with -ini only so far"), "{err}");
 }
+
+/// pdfTeX's expandable utilities in the pdfTeX identity: the lines are
+/// those `pdftex -ini -etex` (1.40.28) prints for the same probe.
+#[test]
+fn pdftex_utilities_print_what_pdftex_prints() {
+    let dir = std::env::temp_dir().join(format!("retex-pdftex-util-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("u.tex"),
+        r"\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\def\show#1{\immediate\write16{[#1]}}
+\def\a{abc}
+\show{strcmp \pdfstrcmp{abc}{abd} \pdfstrcmp{b}{a} \pdfstrcmp{\a}{abc}}
+\show{escstr \pdfescapestring{(a)\string\b}}
+\show{escname \pdfescapename{a b#c/d}}
+\show{eschex \pdfescapehex{AZ} unhex \pdfunescapehex{414243}}
+\show{md5 \pdfmdfivesum{retex}}
+\show{size \pdffilesize{nothere.tex}|}
+\show{shell \the\pdfshellescape}
+\csname end\endcsname
+",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=pdftex", "-ini", "-interaction=batchmode", "u.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("u.log")).unwrap_or_default();
+    let lines: Vec<&str> = log.lines().filter(|l| l.starts_with('[')).collect();
+    assert_eq!(
+        lines,
+        [
+            "[strcmp -1 1 0]",
+            r"[escstr \(a\)\\b]",
+            "[escname a#20b#23#23c#2Fd]",
+            "[eschex 415A unhex ABC]",
+            "[md5 69C829B8DCC2789D28BF7634678D1D38]",
+            "[size |]",
+            "[shell 2]",
+        ],
+        "{}\n{log}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -4,8 +4,11 @@
 
 * `--compat=pdftex` (or `pdflatex`) with `-ini`: pdfTeX's identity, a
   first step of a pdfTeX mode. IniTeX defines pdfTeX's primitives under
-  pdfTeX's names (421 of its 535 so far), with `\pdftexversion`,
-  `\pdftexrevision` and `\pdftexbanner`, and without Lua. Without `-ini`
+  pdfTeX's names (431 of its 535 so far), with `\pdftexversion`,
+  `\pdftexrevision` and `\pdftexbanner`, pdfTeX's expandable utilities
+  (`\pdfstrcmp`, `\pdfescapestring`, `\pdfescapename`, `\pdfescapehex`,
+  `\pdfunescapehex`, `\pdfmdfivesum`, `\pdffilesize`, `\pdffilemoddate`,
+  `\pdfcreationdate`) and `\pdfshellescape`, and without Lua. Without `-ini`
   it stops with a message: there is no pdflatex format yet.
 * Indexes of xindex (`\usepackage{xindex}`) are made by xindex, as
   `xindex job` makes them: its own Lua script from TeX Live, run by

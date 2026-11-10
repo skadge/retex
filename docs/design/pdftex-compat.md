@@ -233,6 +233,16 @@ the first real-world candidates.
   the PDF writer).
 - Test: `pdftex.def`, `hyperref`, `graphicx` and `xcolor` documents;
   `\meaning` of each primitive.
+- Done in November 2026: `\pdfstrcmp`, `\pdfescapestring`,
+  `\pdfescapename`, `\pdfescapehex`, `\pdfunescapehex`, `\pdfmdfivesum`
+  (of a string or a `file`), `\pdffilesize`, `\pdffilemoddate`,
+  `\pdfcreationdate` and `\pdfshellescape`, with what `pdftex -ini`
+  prints for a probe of each (431 of the 535 primitives defined). Open:
+  the 59 written in LuaTeX as `\pdfextension`, `\pdfvariable` or
+  `\pdffeedback` with a keyword, which need a primitive that stands for
+  another primitive and a keyword, and the remaining new ones
+  (`\pdfmatch`, the interword spacing codes, the line metrics, the PDF
+  output switches).
 
 ### 4. The pdflatex format and hyphenation
 

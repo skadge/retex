@@ -88,8 +88,10 @@ pub mod last_item {
     pub const DIM_EXPR: u32 = 38;
     pub const GLUE_EXPR: u32 = 39;
     pub const MU_EXPR: u32 = 40;
-    /// `\\pdftexversion` (pdfTeX identity only).
+    /// `\pdftexversion` (pdfTeX identity only).
     pub const PDFTEX_VERSION: u32 = 100;
+    /// `\pdfshellescape` (pdfTeX identity only).
+    pub const PDF_SHELL_ESCAPE: u32 = 101;
 }
 
 /// The LuaTeX version reported by `\luatexversion`.
@@ -1193,6 +1195,7 @@ impl Engine {
             li::BADNESS => self.scanned(self.last_badness, ValLevel::Int),
             li::LUATEX_VERSION => self.scanned(LUATEX_VERSION, ValLevel::Int),
             li::PDFTEX_VERSION => self.scanned(PDFTEX_VERSION, ValLevel::Int),
+            li::PDF_SHELL_ESCAPE => self.scanned(i32::from(self.shell_escape), ValLevel::Int),
             li::ETEX_VERSION => self.scanned(ETEX_VERSION, ValLevel::Int),
             li::ETEX_MINOR_VERSION => self.scanned(ETEX_MINOR_VERSION, ValLevel::Int),
             li::CURRENT_GROUP_LEVEL => {

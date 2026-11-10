@@ -6,8 +6,9 @@ use std::sync::OnceLock;
 use crate::cmd::Cmd;
 use crate::primitives_gen::{Group, PRIMITIVES, Primitive};
 
-/// pdfTeX's primitives that identify it, which LuaTeX lacks: defined only
-/// in the pdfTeX identity ([`pdftex_set`]).
+/// pdfTeX's primitives that LuaTeX lacks, implemented in retex: its
+/// identity and its expandable utilities, defined only in the pdfTeX
+/// identity ([`pdftex_set`]).
 pub const PDFTEX_IDENTITY: &[Primitive] = &[
     Primitive {
         name: "pdftexversion",
@@ -25,6 +26,66 @@ pub const PDFTEX_IDENTITY: &[Primitive] = &[
         name: "pdftexbanner",
         cmd: Cmd::Convert,
         chr: crate::the::conv::PDFTEX_BANNER,
+        group: Group::None,
+    },
+    Primitive {
+        name: "pdfshellescape",
+        cmd: Cmd::LastItem,
+        chr: crate::scan::last_item::PDF_SHELL_ESCAPE,
+        group: Group::None,
+    },
+    Primitive {
+        name: "pdfstrcmp",
+        cmd: Cmd::Convert,
+        chr: crate::the::conv::PDF_STRCMP,
+        group: Group::None,
+    },
+    Primitive {
+        name: "pdfescapestring",
+        cmd: Cmd::Convert,
+        chr: crate::the::conv::PDF_ESCAPE_STRING,
+        group: Group::None,
+    },
+    Primitive {
+        name: "pdfescapename",
+        cmd: Cmd::Convert,
+        chr: crate::the::conv::PDF_ESCAPE_NAME,
+        group: Group::None,
+    },
+    Primitive {
+        name: "pdfescapehex",
+        cmd: Cmd::Convert,
+        chr: crate::the::conv::PDF_ESCAPE_HEX,
+        group: Group::None,
+    },
+    Primitive {
+        name: "pdfunescapehex",
+        cmd: Cmd::Convert,
+        chr: crate::the::conv::PDF_UNESCAPE_HEX,
+        group: Group::None,
+    },
+    Primitive {
+        name: "pdfmdfivesum",
+        cmd: Cmd::Convert,
+        chr: crate::the::conv::PDF_MDFIVESUM,
+        group: Group::None,
+    },
+    Primitive {
+        name: "pdffilesize",
+        cmd: Cmd::Convert,
+        chr: crate::the::conv::PDF_FILESIZE,
+        group: Group::None,
+    },
+    Primitive {
+        name: "pdffilemoddate",
+        cmd: Cmd::Convert,
+        chr: crate::the::conv::PDF_FILEMODDATE,
+        group: Group::None,
+    },
+    Primitive {
+        name: "pdfcreationdate",
+        cmd: Cmd::Convert,
+        chr: crate::the::conv::PDF_CREATIONDATE,
         group: Group::None,
     },
 ];
