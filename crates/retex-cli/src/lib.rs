@@ -22,6 +22,7 @@ mod console;
 mod describe;
 mod embed;
 mod explain;
+mod identity;
 mod index;
 mod json;
 mod lsp;
@@ -2284,6 +2285,13 @@ fn run_main() -> ExitCode {
                     progress::suspend();
                     report::early(&d);
                     return ExitCode::from(1);
+                }
+                if args.verbose
+                    && friendly
+                    && let Some(f) = args.rest.first().filter(|f| !f.starts_with(['\\', '&']))
+                    && let Some(line) = identity::describe(std::path::Path::new(f))
+                {
+                    eprintln!("retex: {line}");
                 }
                 if args.verbose {
                     eprintln!("retex: package downloads: {}", policy.describe());

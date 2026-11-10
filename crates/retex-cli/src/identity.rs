@@ -1,0 +1,538 @@
+//! Which identity a document is written for (docs/design/pdftex-compat.md,
+//! phase 8): the engine its author compiled it with, from signals in its
+//! sources, read without typesetting.
+//!
+//! The signals are explicit requests (an editor's `% !TEX program =`
+//! line, `$pdf_mode` in a `latexmkrc`, the compiler arXiv's
+//! `00README.json` names) and implicit ones (an 8-bit `inputenc`, bytes
+//! that are not UTF-8, xy-pic's PDF driver, a pdfTeX primitive that
+//! LuaTeX lacks, `\directlua`, `fontspec`, `xeCJK`). An explicit request
+//! decides; otherwise the implicit signals choose an identity when they
+//! all point to one, and LuaTeX's when they disagree or are absent.
+//!
+//! The driver does not act on it yet (the pdfTeX mode it would choose
+//! does not exist); `--verbose` prints what it found.
+
+use std::path::{Path, PathBuf};
+
+/// An engine a document can be written for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Engine {
+    Luatex,
+    Pdftex,
+    Xetex,
+}
+
+impl Engine {
+    /// The engine of a program name (`pdflatex`, `lualatex`, `xelatex`,
+    /// and the plain formats' names).
+    fn of_program(name: &str) -> Option<Engine> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "pdflatex" | "pdftex" | "latex" => Some(Engine::Pdftex),
+            "lualatex" | "luatex" | "lualatex-dev" => Some(Engine::Luatex),
+            "xelatex" | "xetex" => Some(Engine::Xetex),
+            _ => None,
+        }
+    }
+}
+
+/// One reason for an identity, with where it was found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Signal {
+    pub engine: Engine,
+    /// An explicit request rather than a trace of the engine's features.
+    pub explicit: bool,
+    /// What was found, for messages (`\usepackage[latin1]{inputenc}`).
+    pub what: String,
+    pub file: PathBuf,
+    /// 1-based; 0 for a whole file (`00README.json`).
+    pub line: usize,
+}
+
+/// The result of [`detect`].
+#[derive(Debug, PartialEq, Eq)]
+pub struct Detection {
+    pub engine: Engine,
+    /// The signals, in the order they were found.
+    pub signals: Vec<Signal>,
+    /// The implicit signals point to more than one engine.
+    pub conflict: bool,
+}
+
+/// The identity of the document whose main file is `main`: its signals
+/// in the main file, the `.tex` files it inputs directly, and the
+/// `latexmkrc` and `00README.json` next to it.
+pub fn detect(main: &Path) -> Detection {
+    let mut signals = Vec::new();
+    let dir = main.parent().unwrap_or(Path::new("."));
+    if let Ok(data) = std::fs::read(main) {
+        scan(&data, main, &mut signals);
+        for name in inputs(&data) {
+            let path = dir.join(&name);
+            let path = if path.extension().is_none() {
+                path.with_extension("tex")
+            } else {
+                path
+            };
+            if let Ok(d) = std::fs::read(&path) {
+                scan(&d, &path, &mut signals);
+            }
+        }
+    }
+    for rc in ["latexmkrc", ".latexmkrc"] {
+        let path = dir.join(rc);
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            scan_latexmkrc(&text, &path, &mut signals);
+        }
+    }
+    let readme = dir.join("00README.json");
+    if let Ok(text) = std::fs::read_to_string(&readme) {
+        scan_readme(&text, &readme, &mut signals);
+    }
+    decide(signals)
+}
+
+/// The line `--verbose` prints for the document `main` (as given on the
+/// command line, `.tex` added if it has no extension), when it has
+/// signals.
+pub fn describe(main: &Path) -> Option<String> {
+    let main = if main.extension().is_none() {
+        main.with_extension("tex")
+    } else {
+        main.to_path_buf()
+    };
+    let d = detect(&main);
+    d.signals.first()?;
+    let name = |e: Engine| match e {
+        Engine::Luatex => "lualatex",
+        Engine::Pdftex => "pdflatex",
+        Engine::Xetex => "xelatex",
+    };
+    let at = |s: &Signal| {
+        if s.line == 0 {
+            s.file.display().to_string()
+        } else {
+            format!("{}:{}", s.file.display(), s.line)
+        }
+    };
+    let reasons: Vec<String> = d
+        .signals
+        .iter()
+        .take(3)
+        .map(|s| format!("{} ({}, {})", s.what, name(s.engine), at(s)))
+        .collect();
+    Some(if d.conflict {
+        format!("signals of more than one engine: {}", reasons.join("; "))
+    } else {
+        let note = if d.engine == Engine::Luatex {
+            ""
+        } else {
+            "; retex runs it as a lualatex document (no other mode yet)"
+        };
+        format!(
+            "written for {}: {}{note}",
+            name(d.engine),
+            reasons.join("; ")
+        )
+    })
+}
+
+/// The identity of a list of signals.
+fn decide(signals: Vec<Signal>) -> Detection {
+    if let Some(s) = signals.iter().find(|s| s.explicit) {
+        return Detection {
+            engine: s.engine,
+            conflict: false,
+            signals,
+        };
+    }
+    let mut engines: Vec<Engine> = signals.iter().map(|s| s.engine).collect();
+    engines.dedup();
+    engines.sort_by_key(|e| *e as u8);
+    engines.dedup();
+    let (engine, conflict) = match engines.as_slice() {
+        [] => (Engine::Luatex, false),
+        [one] => (*one, false),
+        _ => (Engine::Luatex, true),
+    };
+    Detection {
+        engine,
+        signals,
+        conflict,
+    }
+}
+
+/// The text of a line before its comment (an unescaped `%`).
+fn code(line: &[u8]) -> &[u8] {
+    let mut i = 0;
+    while i < line.len() {
+        match line[i] {
+            b'\\' => i += 2,
+            b'%' => return &line[..i],
+            _ => i += 1,
+        }
+    }
+    line
+}
+
+/// The 8-bit encodings of `inputenc`.
+const EIGHT_BIT: &[&str] = &[
+    "latin1",
+    "latin2",
+    "latin3",
+    "latin4",
+    "latin5",
+    "latin9",
+    "latin10",
+    "ascii",
+    "decmulti",
+    "cp850",
+    "cp852",
+    "cp858",
+    "cp437",
+    "cp437de",
+    "cp865",
+    "cp1250",
+    "cp1252",
+    "cp1257",
+    "ansinew",
+    "applemac",
+    "macce",
+    "next",
+    "x-mac-roman",
+];
+
+/// The signals of one source file.
+fn scan(data: &[u8], file: &Path, out: &mut Vec<Signal>) {
+    let mut push = |engine, explicit, what: String, line| {
+        out.push(Signal {
+            engine,
+            explicit,
+            what,
+            file: file.to_path_buf(),
+            line,
+        })
+    };
+    let mut before_class = true;
+    let mut not_utf8 = false;
+    for (n, raw) in data.split(|&b| b == b'\n').enumerate() {
+        let line = n + 1;
+        // `% !TEX program = pdflatex` (and `TS-program`), a comment.
+        let lossy = String::from_utf8_lossy(raw);
+        let t = lossy.trim_start();
+        if let Some(rest) = t.strip_prefix('%') {
+            let rest = rest.trim_start();
+            if let Some(rest) = rest.strip_prefix("!TEX") {
+                let rest = rest.trim_start();
+                let rest = rest
+                    .strip_prefix("TS-program")
+                    .or_else(|| rest.strip_prefix("program"));
+                if let Some(value) = rest.and_then(|r| r.trim_start().strip_prefix('='))
+                    && let Some(e) = Engine::of_program(value)
+                {
+                    push(e, true, format!("% !TEX program = {}", value.trim()), line);
+                }
+            }
+        }
+        if !not_utf8 && std::str::from_utf8(raw).is_err() {
+            not_utf8 = true;
+            push(
+                Engine::Pdftex,
+                false,
+                "bytes that are not UTF-8".to_owned(),
+                line,
+            );
+        }
+        let c = String::from_utf8_lossy(code(raw)).into_owned();
+        if c.contains("\\documentclass") || c.contains("\\documentstyle") {
+            before_class = false;
+        }
+        for (prefix, pkgs) in usepackages(&c) {
+            for p in &pkgs {
+                match p.as_str() {
+                    "inputenc" => {
+                        if let Some(enc) = prefix.iter().find(|o| EIGHT_BIT.contains(&o.as_str())) {
+                            push(
+                                Engine::Pdftex,
+                                false,
+                                format!("\\usepackage[{enc}]{{inputenc}}"),
+                                line,
+                            );
+                        }
+                    }
+                    "luatexja" | "luacode" | "luatexbase" | "luaotfload" => {
+                        push(Engine::Luatex, false, format!("\\usepackage{{{p}}}"), line)
+                    }
+                    "fontspec" | "unicode-math" => {
+                        push(Engine::Luatex, false, format!("\\usepackage{{{p}}}"), line)
+                    }
+                    "xeCJK" | "xltxtra" | "xunicode" => {
+                        push(Engine::Xetex, false, format!("\\usepackage{{{p}}}"), line)
+                    }
+                    _ => {}
+                }
+            }
+        }
+        for (what, engine) in [
+            ("\\UseRawInputEncoding", Engine::Pdftex),
+            ("\\xyoption{pdf}", Engine::Pdftex),
+            ("\\directlua", Engine::Luatex),
+            ("\\begin{luacode", Engine::Luatex),
+        ] {
+            if c.contains(what) {
+                push(engine, false, what.to_owned(), line);
+            }
+        }
+        // arXiv's convention for pdflatex: `\pdfoutput=1` before the class.
+        let compact: String = c.chars().filter(|ch| !ch.is_whitespace()).collect();
+        if before_class && compact.contains("\\pdfoutput=1") {
+            push(Engine::Pdftex, false, "\\pdfoutput=1".to_owned(), line);
+        }
+        // A pdfTeX primitive that LuaTeX lacks, used by the document.
+        for name in control_sequences(&c) {
+            if name.starts_with("pdf") && retex_engine::primitives::pdftex_only(&name) == Some(None)
+            {
+                push(Engine::Pdftex, false, format!("\\{name}"), line);
+            }
+            if name.starts_with("XeTeX") {
+                push(Engine::Xetex, false, format!("\\{name}"), line);
+            }
+        }
+    }
+}
+
+/// The `\usepackage[options]{packages}` of a line.
+fn usepackages(line: &str) -> Vec<(Vec<String>, Vec<String>)> {
+    let mut out = Vec::new();
+    let mut rest = line;
+    while let Some(i) = rest
+        .find("\\usepackage")
+        .or_else(|| rest.find("\\RequirePackage"))
+    {
+        rest = &rest[i + 1..];
+        let after = rest
+            .trim_start_matches(|c: char| c.is_ascii_alphabetic())
+            .trim_start();
+        let (opts, after) = match after.strip_prefix('[') {
+            Some(a) => match a.split_once(']') {
+                Some((o, r)) => (o, r.trim_start()),
+                None => break,
+            },
+            None => ("", after),
+        };
+        let Some(pkgs) = after.strip_prefix('{').and_then(|a| a.split_once('}')) else {
+            continue;
+        };
+        let split = |s: &str| -> Vec<String> {
+            s.split(',')
+                .map(|x| x.trim().to_owned())
+                .filter(|x| !x.is_empty())
+                .collect()
+        };
+        out.push((split(opts), split(pkgs.0)));
+    }
+    out
+}
+
+/// The names of the control sequences of a line (letters only).
+fn control_sequences(line: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let b = line.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'\\' {
+            let start = i + 1;
+            let mut j = start;
+            while j < b.len() && b[j].is_ascii_alphabetic() {
+                j += 1;
+            }
+            if j > start {
+                out.push(line[start..j].to_owned());
+            }
+            i = j.max(start + 1);
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// The files `\input`, `\include` and `\subfile` name in `data`.
+fn inputs(data: &[u8]) -> Vec<String> {
+    let mut out = Vec::new();
+    for raw in data.split(|&b| b == b'\n') {
+        let c = String::from_utf8_lossy(code(raw)).into_owned();
+        for cmd in ["\\input{", "\\include{", "\\subfile{"] {
+            let mut rest = c.as_str();
+            while let Some(i) = rest.find(cmd) {
+                rest = &rest[i + cmd.len()..];
+                if let Some((name, r)) = rest.split_once('}') {
+                    let name = name.trim();
+                    if !name.is_empty() && !out.iter().any(|n| n == name) {
+                        out.push(name.to_owned());
+                    }
+                    rest = r;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `$pdf_mode = N` in a `latexmkrc`: 1 pdflatex, 4 lualatex, 5 xelatex.
+fn scan_latexmkrc(text: &str, file: &Path, out: &mut Vec<Signal>) {
+    for (n, line) in text.lines().enumerate() {
+        let code = line.split('#').next().unwrap_or("");
+        let compact: String = code.chars().filter(|c| !c.is_whitespace()).collect();
+        let engine = match compact
+            .strip_prefix("$pdf_mode=")
+            .map(|r| r.trim_end_matches(';'))
+        {
+            Some("1") => Engine::Pdftex,
+            Some("4") => Engine::Luatex,
+            Some("5") => Engine::Xetex,
+            _ => continue,
+        };
+        out.push(Signal {
+            engine,
+            explicit: true,
+            what: compact,
+            file: file.to_path_buf(),
+            line: n + 1,
+        });
+    }
+}
+
+/// The compiler arXiv's `00README.json` names (`"compiler": "pdflatex"`).
+fn scan_readme(text: &str, file: &Path, out: &mut Vec<Signal>) {
+    let Some(i) = text.find("\"compiler\"") else {
+        return;
+    };
+    let rest = text[i + "\"compiler\"".len()..].trim_start();
+    let Some(value) = rest
+        .strip_prefix(':')
+        .map(str::trim_start)
+        .and_then(|r| r.strip_prefix('"'))
+        .and_then(|r| r.split_once('"'))
+        .map(|(v, _)| v)
+    else {
+        return;
+    };
+    if let Some(engine) = Engine::of_program(value) {
+        out.push(Signal {
+            engine,
+            explicit: true,
+            what: format!("\"compiler\": \"{value}\""),
+            file: file.to_path_buf(),
+            line: 0,
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn engine_of(src: &[u8]) -> (Engine, bool, Vec<String>) {
+        let mut s = Vec::new();
+        scan(src, Path::new("t.tex"), &mut s);
+        let d = decide(s);
+        (
+            d.engine,
+            d.conflict,
+            d.signals.into_iter().map(|s| s.what).collect(),
+        )
+    }
+
+    #[test]
+    fn explicit_requests_decide() {
+        let (e, _, w) = engine_of(
+            b"% !TEX program = pdflatex\n\\documentclass{article}\n\\usepackage{fontspec}\n",
+        );
+        assert_eq!(e, Engine::Pdftex);
+        assert_eq!(w[0], "% !TEX program = pdflatex");
+        assert_eq!(engine_of(b"%!TEX TS-program = xelatex\n").0, Engine::Xetex);
+    }
+
+    #[test]
+    fn implicit_signals() {
+        assert_eq!(
+            engine_of(b"\\usepackage[T1]{fontenc}\n\\usepackage[latin1]{inputenc}\n").0,
+            Engine::Pdftex
+        );
+        assert_eq!(
+            engine_of(b"\\usepackage[utf8]{inputenc}\n").0,
+            Engine::Luatex
+        );
+        assert_eq!(engine_of(b"caf\xe9\n").0, Engine::Pdftex);
+        assert_eq!(
+            engine_of(b"\\usepackage[all]{xy}\\xyoption{pdf}\n").0,
+            Engine::Pdftex
+        );
+        assert_eq!(
+            engine_of(b"\\ifnum\\pdfstrcmp{a}{b}=0 x\\fi\n").0,
+            Engine::Pdftex
+        );
+        // \pdfannot has a LuaTeX counterpart: no signal.
+        assert!(engine_of(b"\\pdfannot{x}\n").2.is_empty());
+        assert_eq!(
+            engine_of(b"\\pdfoutput=1\n\\documentclass{article}\n").0,
+            Engine::Pdftex
+        );
+        assert!(
+            engine_of(b"\\documentclass{article}\n\\pdfoutput=1\n")
+                .2
+                .is_empty()
+        );
+        assert_eq!(engine_of(b"\\usepackage{xeCJK}\n").0, Engine::Xetex);
+        // A comment is not a signal.
+        assert!(
+            engine_of(b"% \\usepackage[latin1]{inputenc}\n")
+                .2
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn disagreeing_signals_stay_with_luatex() {
+        let (e, conflict, _) =
+            engine_of(b"\\usepackage{fontspec}\n\\usepackage[latin1]{inputenc}\n");
+        assert_eq!((e, conflict), (Engine::Luatex, true));
+    }
+
+    #[test]
+    fn latexmkrc_and_readme() {
+        let mut s = Vec::new();
+        scan_latexmkrc("$pdf_mode = 5; # xelatex\n", Path::new("latexmkrc"), &mut s);
+        scan_readme(
+            "{\"process\": {\"compiler\": \"pdflatex\"}}",
+            Path::new("00README.json"),
+            &mut s,
+        );
+        assert_eq!(
+            s.iter().map(|s| s.engine).collect::<Vec<_>>(),
+            [Engine::Xetex, Engine::Pdftex]
+        );
+    }
+
+    /// The documents of tests/pdftex/ that carry a signal are pdflatex
+    /// documents, and none is taken for another engine.
+    #[test]
+    fn the_pdftex_documents() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/pdftex");
+        for (name, expected) in [
+            ("latin1-inputenc", Some(Engine::Pdftex)),
+            ("eightbit-codes", Some(Engine::Pdftex)),
+            ("xy-pdf", Some(Engine::Pdftex)),
+            ("pdftex-primitives", Some(Engine::Pdftex)),
+            ("ot1-default", None),
+        ] {
+            let d = detect(&dir.join(format!("{name}.tex")));
+            match expected {
+                Some(e) => assert_eq!(d.engine, e, "{name}: {:?}", d.signals),
+                None => assert!(d.signals.is_empty(), "{name}: {:?}", d.signals),
+            }
+            assert!(!d.conflict, "{name}");
+        }
+    }
+}
