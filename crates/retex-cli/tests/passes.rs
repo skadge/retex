@@ -572,6 +572,48 @@ fn makeindex_makes_nomencl_and_index_package_lists() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// With xindex (`xindex.sty` loaded), xindex makes the index, its Lua
+/// script run by retex's own Lua: its letter groups are in the `.ind`.
+#[test]
+fn xindex_makes_the_index_when_the_document_loads_it() {
+    let found = Command::new("kpsewhich")
+        .arg("xindex.lua")
+        .output()
+        .is_ok_and(|o| o.status.success() && !o.stdout.is_empty());
+    if !found {
+        return; // xindex is not installed.
+    }
+    let dir = std::env::temp_dir().join(format!("retex-xindex-{}", std::process::id()));
+    setup(&dir);
+    std::fs::write(dir.join("xindex.sty"), "\\relax\n").unwrap();
+    std::fs::write(
+        dir.join("x.tex"),
+        "\\input xindex.sty\n\\immediate\\openout2=x.idx\n\
+         \\immediate\\write2{\\string\\indexentry{Bar}{1}}\n\
+         \\immediate\\write2{\\string\\indexentry{Bar!Baz}{1}}\n\
+         \\immediate\\closeout2\n\\csname end\\endcsname\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "--compat=lualatex",
+            "-fmt=mini",
+            "-interaction=nonstopmode",
+            "x.tex",
+        ])
+        .env("RETEX_CACHE", &dir)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let ind = std::fs::read_to_string(dir.join("x.ind")).unwrap_or_default();
+    assert!(
+        ind.contains("\\textbf{B}") && ind.contains("Bar"),
+        "{ind}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// BibTeX runs on each `.aux` file with a bibliography of its own: one
 /// apart from the job's (multibib, bibunits), and one of `\include` only
 /// with chapterbib.

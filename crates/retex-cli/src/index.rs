@@ -76,6 +76,78 @@ pub fn update(dir: &Path, job: &str, style: Option<&str>) -> Outcome {
     update_file(dir, &run)
 }
 
+/// Makes the index with xindex (`xindex.sty` loaded): `<job>.idx` into
+/// `<job>.ind`, as `xindex <job>` makes it, if the entries changed.
+pub fn update_xindex(dir: &Path, job: &str) -> Outcome {
+    let mut run = Run::new(job, ["idx", "ind", "ilg", "retex-idx"], Kind::Index);
+    run.program = Program::Xindex;
+    update_file(dir, &run)
+}
+
+/// Makes the index with the command imakeidx asks for (`words`, such as
+/// `texindy y.idx`), the installed program, if the entries changed. When
+/// the program is not installed, makeindex makes the index, with a
+/// warning.
+pub fn update_command(dir: &Path, job: &str, words: &[String]) -> Outcome {
+    let Some((program, args)) = words.split_first() else {
+        return update(dir, job, None);
+    };
+    let mut run = Run::new(job, ["idx", "ind", "ilg", "retex-idx"], Kind::Index);
+    run.program = Program::Command {
+        program: program.clone(),
+        args: args.to_vec(),
+    };
+    let out = update_file(dir, &run);
+    let missing = format!("cannot run {program}");
+    if out.ran.is_none()
+        && out
+            .diagnostics
+            .iter()
+            .any(|d| d.message.starts_with(&missing))
+    {
+        let mut fallback = update(dir, job, None);
+        let mut d = Diagnostic::new(
+            Severity::Warning,
+            format!("the index needs {program}, which is not installed: makeindex made it instead"),
+        );
+        d.origin = Some("imakeidx".to_owned());
+        d.notes
+            .push(format!("the document asks for `{}`", words.join(" ")));
+        d.notes.push(
+            "the entries are sorted and grouped by makeindex's rules, not xindy's".to_owned(),
+        );
+        d.help.push(format!(
+            "install {program} (TeX Live's xindy package) to make the index with it"
+        ));
+        fallback.diagnostics.push(d);
+        return fallback;
+    }
+    out
+}
+
+/// Runs xindex's script (`xindex.lua`, found through kpathsea) with
+/// retex's own Lua, `retex --luaonly`, in `dir`.
+fn run_xindex(dir: &Path, args: &[String]) -> Result<(i32, String), String> {
+    let mut kopts = retex_kpath::Options::lualatex();
+    kopts.cache_dir = Some(crate::cache_dir().join("kpse"));
+    let script = Kpathsea::new(kopts)
+        .ok()
+        .and_then(|mut k| k.find_file("xindex.lua", FileFormat::Lua))
+        .ok_or("cannot run xindex: xindex.lua not found")?;
+    let exe = std::env::current_exe().map_err(|e| format!("cannot run xindex: {e}"))?;
+    let o = Command::new(exe)
+        .arg("--luaonly")
+        .arg(&script)
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .map_err(|e| format!("cannot run xindex: {e}"))?;
+    Ok((
+        o.status.code().unwrap_or(1),
+        String::from_utf8_lossy(&o.stderr).into_owned(),
+    ))
+}
+
 /// Makes doc's change history, `<job>.glo` into `<job>.gls`, if it
 /// changed.
 pub fn update_changes(dir: &Path, job: &str) -> Outcome {
@@ -123,6 +195,16 @@ enum Program {
         language: String,
         codepage: String,
     },
+    /// xindex (`xindex.sty`), its Lua script run by retex's own Lua
+    /// (`--luaonly`), or the installed program with
+    /// `RETEX_MAKEINDEX=external`.
+    Xindex,
+    /// The command a package asks for (imakeidx's `texindy y.idx`): the
+    /// installed program, with the package's arguments.
+    Command {
+        program: String,
+        args: Vec<String>,
+    },
 }
 
 /// One run of the index processor on a file of entries.
@@ -152,10 +234,12 @@ impl Run {
         }
     }
 
-    fn program_name(&self) -> &'static str {
-        match self.program {
+    fn program_name(&self) -> &str {
+        match &self.program {
             Program::Makeindex => "makeindex",
             Program::Xindy { .. } => "xindy",
+            Program::Xindex => "xindex",
+            Program::Command { program, .. } => program,
         }
     }
 
@@ -164,6 +248,11 @@ impl Run {
         let [input, output, log, _] = &self.files;
         let mut args: Vec<String> = Vec::new();
         match &self.program {
+            // `xindex job`, as its documentation runs it.
+            Program::Xindex => {
+                return vec![input.strip_suffix(".idx").unwrap_or(input).to_owned()];
+            }
+            Program::Command { args, .. } => return args.clone(),
             Program::Makeindex => {
                 args.push("-q".into());
                 if self.letter {
@@ -230,15 +319,16 @@ fn update_file(dir: &Path, run: &Run) -> Outcome {
     // at each pass) counts with the entries.
     let local_style = run.style.as_ref().map_or(0, |s| {
         let file = match run.program {
-            Program::Makeindex => s.clone(),
             Program::Xindy { .. } => format!("{s}.xdy"),
+            _ => s.clone(),
         };
         std::fs::read(dir.join(file)).map_or(0, |d| hash(&d))
     });
     let key = format!(
-        "{:016x}{:016x} {} {}",
+        "{:016x}{:016x} {} {} {}",
         hash(&entries),
         local_style,
+        run.program_name(),
         run.args().join(" "),
         env!("CARGO_PKG_VERSION")
     );
@@ -276,12 +366,15 @@ fn update_file(dir: &Path, run: &Run) -> Outcome {
     }
     let args = run.args();
     let exec = || {
-        match run.program {
+        match &run.program {
         Program::Xindy { .. } => run_external(dir, "xindy", &args).map_err(|e| {
             format!("{e} (retex has no xindy of its own; makeindex sorts the glossaries without the package option `xindy`)")
         }),
         Program::Makeindex if external() => run_external(dir, "makeindex", &args),
         Program::Makeindex => run_internal(dir, &args).map(|(code, _)| (code, String::new())),
+        Program::Xindex if external() => run_external(dir, "xindex", &args),
+        Program::Xindex => run_xindex(dir, &args),
+        Program::Command { program, .. } => run_external(dir, program, &args),
     }
     };
     let mut result = exec();
@@ -776,6 +869,32 @@ fn diagnostics(ilg: &str, entries: &[u8], path: &Path, what: &str) -> Vec<Diagno
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missing_index_program_falls_back_to_makeindex() {
+        let dir = std::env::temp_dir().join(format!("retex-index-cmd-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("j.idx"), "\\indexentry{x}{1}\n").unwrap();
+        let words = ["retex-no-such-indexer".to_owned(), "j.idx".to_owned()];
+        let out = update_command(&dir, "j", &words);
+        assert!(out.ran.is_some());
+        assert!(
+            std::fs::read_to_string(dir.join("j.ind"))
+                .unwrap()
+                .contains("\\item x, 1")
+        );
+        assert!(
+            out.diagnostics
+                .iter()
+                .any(|d| d.message.contains("needs retex-no-such-indexer")),
+            "{:?}",
+            out.diagnostics
+                .iter()
+                .map(|d| &d.message)
+                .collect::<Vec<_>>()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn no_entries_no_run() {

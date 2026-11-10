@@ -323,7 +323,8 @@ fn loaded(work: &Path, job: &str, file: &str) -> bool {
 
 /// The tools run between two reference passes: biber, BibTeX (on each
 /// bibliography of its own), makeindex (also for nomencl and the index
-/// package's further indexes), makeglossaries.
+/// package's further indexes) or the index program the document asks for
+/// (xindex, imakeidx's texindy), makeglossaries.
 /// With `shipped_bbl`, the bibliography tools only run when every database
 /// is present (otherwise they would destroy the shipped `.bbl`).
 pub fn drive_tools(work: &Path, job: &str, shipped_bbl: bool) {
@@ -377,7 +378,26 @@ pub fn drive_tools(work: &Path, job: &str, shipped_bbl: bool) {
         // retex chooses it.
         let doc = loaded_doc(work, job);
         let args: &[&str] = if doc { &["-s", "gind.ist"] } else { &[] };
-        if !made_by_document {
+        // The index program the document asks for: xindex
+        // (`xindex.sty`), or the texindy command imakeidx names when the
+        // shell escape did not run it.
+        let log = fs::read(work.join(format!("{job}.log")))
+            .map(|l| String::from_utf8_lossy(&l).replace('\n', " "))
+            .unwrap_or_default();
+        let main_idx = format!("{job}.idx");
+        let asked: Option<Vec<String>> = log.split("after calling `").skip(1).find_map(|r| {
+            let cmd = r.split('\'').next()?;
+            let words: Vec<String> = cmd.split_whitespace().map(str::to_owned).collect();
+            (matches!(words.first().map(String::as_str), Some("texindy" | "xindy"))
+                && words.last() == Some(&main_idx))
+            .then_some(words)
+        });
+        if made_by_document {
+        } else if loaded(work, job, "xindex.sty") {
+            run_if_changed(work, job, "xindex", &[], &entries);
+        } else if let Some(words) = asked {
+            run_command_if_changed(work, &words[0].clone(), &words[0], &words[1..], &entries);
+        } else {
             run_if_changed(work, job, "makeindex", args, &entries);
         }
     }

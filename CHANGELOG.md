@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+* Indexes of xindex (`\usepackage{xindex}`) are made by xindex, as
+  `xindex job` makes them: its own Lua script from TeX Live, run by
+  retex's Lua (the installed program with `RETEX_MAKEINDEX=external`).
+  imakeidx with the option `xindy` or `texindy`, whose command the
+  restricted shell escape does not run, gets the installed `texindy`
+  with the document's options, and its reminder to run it by hand is
+  left out; without `texindy`, makeindex makes the index, with a
+  warning. Both were made by makeindex, without their letter groups
+  (#16).
 * `--output-format=odp`: videos placed with media9's `\includemedia` play
   in the presentation, as those of multimedia's `\movie` and of `run:`
   links did. The video is taken from the PDF (`addresource`) or from the

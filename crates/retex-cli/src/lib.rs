@@ -2642,7 +2642,36 @@ fn run_makeindex(opts: &Options, result: &mut PassResult) {
             .iter()
             .any(|(p, _)| p.file_name().is_some_and(|n| n == name))
     };
-    let mut outs = vec![index::update(&dir, &result.job, doc.then_some("gind.ist"))];
+    // The index program the document asks for: xindex (`xindex.sty`), or
+    // the command imakeidx names when the shell escape did not run it
+    // ("Remember to run ... after calling `texindy y.idx'").
+    let main_idx = format!("{}.idx", result.job);
+    let asked = result.diagnostics.iter().find_map(|d| {
+        let cmd = d
+            .message
+            .split_once("after calling `")?
+            .1
+            .rsplit_once('\'')?
+            .0;
+        let words = index::shell_words(cmd)?;
+        (matches!(words.first().map(String::as_str), Some("texindy" | "xindy"))
+            && words.last() == Some(&main_idx))
+        .then_some(words)
+    });
+    let main = if loaded("xindex.sty") {
+        index::update_xindex(&dir, &result.job)
+    } else if let Some(words) = &asked {
+        index::update_command(&dir, &result.job, words)
+    } else {
+        index::update(&dir, &result.job, doc.then_some("gind.ist"))
+    };
+    // retex has made the index imakeidx asks to make by hand.
+    if asked.is_some() {
+        result
+            .diagnostics
+            .retain(|d| !(d.message.contains("after calling `") && d.message.contains(&main_idx)));
+    }
+    let mut outs = vec![main];
     // nomencl's list of symbols.
     if loaded("nomencl.sty") {
         outs.push(index::update_nomenclature(&dir, &result.job));
