@@ -183,7 +183,9 @@ output improves them.
   TeX's; Writer breaks the lines and pages again (more or fewer pages).
 - Formulas could become LibreOffice Math objects (MathML, e.g. from
   `luamml`); themes could become master pages (what is the same on all
-  slides); `media9`'s RichMedia annotations are not converted yet.
+  slides). `media9`'s RichMedia annotations are converted: the video is
+  taken from the annotation's assets (or the file its Flash player's
+  `source=` names), not the Flash player; their activation is not.
 - Text that is not in paragraphs (TikZ node text, `\hbox`es) is kept in
   pictures, or is a paragraph per line; Impress cannot put a picture in a
   line of text (inline formulas that are pictures sit over the text,

@@ -245,3 +245,51 @@ fn beamer_slides_titles_lists_and_formulas() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// media9's RichMedia annotation, a Flash player with the video among its
+/// assets: the video, taken from the PDF, plays in place, looped as the
+/// player's `loop=true` asks.
+#[test]
+fn media9_video_plays_in_place() {
+    if !have("beamer.cls") || !have("media9.sty") {
+        eprintln!("skipped: beamer or media9 is not installed");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-odp-media9-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let video = b"the bytes of a video, embedded by media9".to_vec();
+    std::fs::write(dir.join("clip.mp4"), &video).unwrap();
+    std::fs::write(
+        dir.join("m9.tex"),
+        r"\documentclass{beamer}
+\usepackage{media9}
+\begin{document}
+\begin{frame}{Video}
+\includemedia[width=4cm,height=3cm,activate=pageopen,addresource=clip.mp4,
+  flashvars={source=clip.mp4&loop=true}]{\fbox{poster}}{VPlayer.swf}
+\end{frame}
+\end{document}
+",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-interaction=nonstopmode", "--output-format=odp", "m9.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let data = std::fs::read(dir.join("m9.odp"))
+        .unwrap_or_else(|_| panic!("no ODP: {}", String::from_utf8_lossy(&out.stderr)));
+    let files = retex_odf::unzip(&data).expect("a ZIP package");
+    let file = |name: &str| files.iter().find(|f| f.0 == name).map(|f| f.1.clone());
+    // The video embedded in the ODP, with its bytes.
+    assert_eq!(file("Media/1-clip.mp4").as_deref(), Some(&video[..]));
+    let content = String::from_utf8(file("content.xml").unwrap()).unwrap();
+    assert!(
+        content.contains("<draw:plugin xlink:href=\"Media/1-clip.mp4\""),
+        "{content}"
+    );
+    assert!(content.contains("<draw:param draw:name=\"Loop\" draw:value=\"true\"/>"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

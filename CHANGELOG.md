@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* `--output-format=odp`: videos placed with media9's `\includemedia` play
+  in the presentation, as those of multimedia's `\movie` and of `run:`
+  links did. The video is taken from the PDF (`addresource`) or from the
+  file the Flash player's `source=` names; `loop=true` makes the player
+  loop. The manual has an example of each of the three ways (#17).
 * `--output-format=odp`, `odt`, `html`, `md` and `svg` write the PDF they
   convert to a scratch file (`job.pdf.convert`), removed after the
   conversion. They wrote it as `job.pdf` and removed it, which also

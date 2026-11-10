@@ -304,6 +304,20 @@ impl<'a> Styles<'a> {
         name
     }
 
+    /// The name in the package of a movie the PDF embeds, `data` the
+    /// file's, `path` its name in the PDF.
+    pub fn media_data(&mut self, path: &str, data: &[u8]) -> String {
+        if let Some(n) = self.media.get(path) {
+            return n.clone();
+        }
+        let base = path.rsplit(['/', '\\']).next().unwrap_or(path);
+        let name = format!("Media/{}-{}", self.media.len() + 1, base);
+        let mime = media_type(path).unwrap_or("application/octet-stream");
+        self.files.push((name.clone(), mime, data.to_vec()));
+        self.media.insert(path.to_owned(), name.clone());
+        name
+    }
+
     /// The name in the package of an image file.
     pub fn picture(&mut self, data: &[u8], ext: &'static str) -> String {
         if let Some(n) = self.images.get(data) {

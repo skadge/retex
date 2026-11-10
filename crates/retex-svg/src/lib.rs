@@ -144,8 +144,37 @@ pub struct Annotation {
     /// The file of a movie, a sound or a link that launches it.
     pub file: Option<String>,
     /// A movie's activation: the entries of its `/A` dictionary with a
-    /// name, number or boolean value (`Mode`, `ShowControls`, ...).
+    /// name, number or boolean value (`Mode`, `ShowControls`, ...); for
+    /// RichMedia, `Condition` (`PO` page open, `PV` page visible, `XA`
+    /// a click).
     pub activation: Vec<(String, String)>,
+    /// The data of [`Annotation::file`] when the PDF embeds it (the
+    /// video of a RichMedia annotation, as media9 writes it).
+    pub embedded: Option<Vec<u8>>,
+}
+
+/// Whether a file name is a video's or a sound's, by its extension.
+fn is_media_name(name: &str) -> bool {
+    let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    matches!(
+        ext.as_str(),
+        "mp4"
+            | "m4v"
+            | "webm"
+            | "ogv"
+            | "mov"
+            | "avi"
+            | "mkv"
+            | "mpg"
+            | "mpeg"
+            | "mp3"
+            | "wav"
+            | "ogg"
+            | "oga"
+            | "m4a"
+            | "flac"
+            | "aac"
+    )
 }
 
 /// What a caller of [`convert_pages`] learns of the content, and decides.
@@ -2514,7 +2543,129 @@ impl Writer<'_> {
             if let Some(Object::Stream(snd)) = d.get(b"Sound").and_then(|x| resolve(pdf, x)) {
                 an.file = file(snd.dict.get(b"F").and_then(|x| resolve(pdf, x)));
             }
+            if an.subtype == "RichMedia" {
+                self.rich_media(&d, &mut an);
+            }
             self.hooks.annotation(&an);
+        }
+    }
+
+    /// The video of a RichMedia annotation (ISO 32000-2, 13.7), as media9
+    /// writes it: the instance's asset when it is a video, else the asset
+    /// its Flash player's `source=` names, else the first video among the
+    /// assets; its data when the PDF embeds it; `?loop` when the player
+    /// loops; the activation's condition.
+    fn rich_media(&self, annot: &Dict, an: &mut Annotation) {
+        let pdf = self.pdf;
+        let dict = |o: Option<&Object>| match o.and_then(|x| resolve(pdf, x)) {
+            Some(Object::Dict(d)) => Some(d),
+            _ => None,
+        };
+        let text = |o: Option<&Object>| match o.and_then(|x| resolve(pdf, x)) {
+            Some(Object::String(u)) => {
+                Some(String::from_utf8_lossy(&content::string_bytes(&u)).into_owned())
+            }
+            Some(Object::Stream(st)) => pdf
+                .decode_stream(&st)
+                .ok()
+                .map(|b| String::from_utf8_lossy(&b).into_owned()),
+            _ => None,
+        };
+        let name_of = |fs: &Dict| text(fs.get(b"UF")).or_else(|| text(fs.get(b"F")));
+        let Some(content) = dict(annot.get(b"RichMediaContent")) else {
+            return;
+        };
+        // The assets: a name tree of file specifications.
+        let mut assets: Vec<(String, Dict)> = Vec::new();
+        let mut stack: Vec<Dict> = dict(content.get(b"Assets")).into_iter().collect();
+        while let Some(node) = stack.pop() {
+            if assets.len() > 1000 {
+                break;
+            }
+            if let Some(Object::Array(names)) = node.get(b"Names").and_then(|x| resolve(pdf, x)) {
+                for pair in names.chunks(2) {
+                    if let [k, v] = pair
+                        && let (Some(k), Some(v)) = (text(Some(k)), dict(Some(v)))
+                    {
+                        assets.push((k, v));
+                    }
+                }
+            }
+            if let Some(Object::Array(kids)) = node.get(b"Kids").and_then(|x| resolve(pdf, x)) {
+                stack.extend(kids.iter().filter_map(|k| dict(Some(k))).take(1000));
+            }
+        }
+        // The first configuration's first instance: its asset and its
+        // Flash variables.
+        let instance = match content.get(b"Configurations").and_then(|x| resolve(pdf, x)) {
+            Some(Object::Array(configs)) => {
+                configs.first().and_then(|c| dict(Some(c))).and_then(|c| {
+                    match c.get(b"Instances").and_then(|x| resolve(pdf, x)) {
+                        Some(Object::Array(i)) => i.first().and_then(|i| dict(Some(i))),
+                        _ => None,
+                    }
+                })
+            }
+            _ => None,
+        };
+        let asset = instance.as_ref().and_then(|i| dict(i.get(b"Asset")));
+        let vars = instance
+            .as_ref()
+            .and_then(|i| dict(i.get(b"Params")))
+            .and_then(|p| text(p.get(b"FlashVars")))
+            .unwrap_or_default();
+        let var = |k: &str| {
+            vars.split('&').find_map(|kv| {
+                kv.split_once('=')
+                    .filter(|(n, _)| *n == k)
+                    .map(|(_, v)| v.to_owned())
+            })
+        };
+        let by_name = |n: &str| {
+            let base = n.rsplit('/').next().unwrap_or(n);
+            assets
+                .iter()
+                .find(|(k, _)| k == n || k.rsplit('/').next() == Some(base))
+                .map(|(k, fs)| (k.clone(), Some(fs.clone())))
+        };
+        let chosen: Option<(String, Option<Dict>)> = asset
+            .as_ref()
+            .and_then(|fs| {
+                name_of(fs)
+                    .filter(|n| is_media_name(n))
+                    .map(|n| (n, Some(fs.clone())))
+            })
+            .or_else(|| {
+                let src = var("source")?;
+                by_name(&src).or(Some((src, None)))
+            })
+            .or_else(|| {
+                assets
+                    .iter()
+                    .find(|(k, _)| is_media_name(k))
+                    .map(|(k, fs)| (k.clone(), Some(fs.clone())))
+            });
+        let Some((name, fs)) = chosen else {
+            return;
+        };
+        an.embedded = fs
+            .as_ref()
+            .and_then(|fs| dict(fs.get(b"EF")))
+            .and_then(|ef| ef.get(b"F").and_then(|x| resolve(pdf, x)))
+            .and_then(|o| match o {
+                Object::Stream(st) => pdf.decode_stream(&st).ok(),
+                _ => None,
+            });
+        let looped = var("loop").is_some_and(|v| v == "true");
+        an.file = Some(if looped { format!("{name}?loop") } else { name });
+        if let Some(Object::Name(c)) = dict(annot.get(b"RichMediaSettings"))
+            .and_then(|s| dict(s.get(b"Activation")))
+            .and_then(|a| a.get(b"Condition").and_then(|x| resolve(pdf, x)))
+        {
+            an.activation.push((
+                "Condition".to_owned(),
+                String::from_utf8_lossy(&decode_name(&c)).into_owned(),
+            ));
         }
     }
 

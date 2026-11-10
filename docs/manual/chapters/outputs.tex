@@ -329,7 +329,66 @@ placeholders; \env{itemize}, \env{enumerate} and \env{description} as
 lists; tables as tables; TikZ pictures and the formulas that cannot be
 text as pictures; overlays as animations, paragraph by paragraph;
 \cs{note} in the notes view; links; slide transitions; and movies, sounds
-and launched media files, embedded and played in place.
+and launched media files, embedded and played in place
+(\cref{sec:odp-video}).
+
+\subsubsection{Videos and sounds}
+\label{sec:odp-video}
+\index{video}\index{multimedia}\index{media9}
+
+A video in a \pkg{beamer} presentation is placed with one of three
+methods; each becomes a media player in the ODP, at the place and size of
+the video in the PDF, with the video file embedded in the ODP
+(\file{Media/}), so that the presentation plays it without the original
+file. The video formats are MP4, WebM, Ogg, QuickTime, AVI, Matroska and
+MPEG; the sounds MP3, WAV, Ogg, M4A, FLAC and AAC. A file that cannot be
+read is linked by its name instead of embedded.
+
+\paragraph{The \pkg{multimedia} package.} \cs{movie} shows its first
+argument (a poster frame, here a picture) and plays the file of its
+second; \texttt{loop} makes the ODP's player loop. \cs{sound} works the
+same way for sounds.
+\begin{source}
+\usepackage{multimedia}
+...
+\movie[width=6cm,height=4.5cm,loop]{\includegraphics[width=6cm]{poster}}{clip.mp4}
+\end{source}
+In the PDF, \cs{movie} writes a movie annotation, which few PDF viewers
+still play.
+
+\paragraph{A \texttt{run:} link.} A link that launches the video file, as
+the presentation program pdfpc expects it:
+\begin{source}
+\href{run:clip.mp4?loop&noaudio}{\includegraphics[width=6cm]{poster}}
+\end{source}
+The options after \texttt{?} follow pdfpc's convention; the ODP's player
+loops with \texttt{loop}, and is muted with \texttt{noaudio} or
+\texttt{mute}. A PDF viewer other than pdfpc opens the link's file with
+the system's player, and then needs the name without options
+(\verb|run:clip.mp4|).
+
+\paragraph{The \pkg{media9} package.} \cs{includemedia} embeds a Flash
+player (\file{VPlayer9.swf}) and, with \texttt{addresource}, the video
+itself in the PDF; \texttt{source} in \texttt{flashvars} names the video,
+and \texttt{loop=true} makes it loop:
+\begin{source}
+\usepackage{media9}
+...
+\includemedia[
+  addresource=example-movie.mp4,
+  flashvars={source=example-movie.mp4 & autoPlay=true & loop=true},
+  passcontext
+]{\includegraphics[height=0.45\linewidth]{example-movie}}{VPlayer9.swf}
+\end{source}
+The ODP takes the video from the PDF, without the Flash player. Without
+\texttt{addresource}, it takes the file \texttt{source} names from the
+document's directory. In the PDF, the video plays in viewers that support
+\pkg{media9}'s annotations (Okular on Linux, for example); Flash itself is
+no longer supported by most PDF viewers.
+
+The activation of a video (\pkg{media9}'s \texttt{activate=pageopen},
+\texttt{autoPlay}) is not carried over: in the ODP, the video starts when
+it is clicked.
 
 \opt{--output-format=odt} writes an article, a report or a book as an
 OpenDocument text document that LibreOffice Writer (or Word) treats as

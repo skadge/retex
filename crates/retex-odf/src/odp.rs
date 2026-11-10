@@ -488,7 +488,10 @@ fn media_shape(a: &retex_svg::Annotation, styles: &mut Styles) -> Option<String>
     if !media && media_type(file).is_none() {
         return None;
     }
-    let href = styles.media_file(file);
+    let href = match &a.embedded {
+        Some(data) => styles.media_data(file, data),
+        None => styles.media_file(file),
+    };
     let opt = |k: &str| {
         a.activation
             .iter()
