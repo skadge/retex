@@ -4,7 +4,9 @@
 
 * `--compat=pdftex` (or `pdflatex`) with `-ini`: pdfTeX's identity, a
   first step of a pdfTeX mode. IniTeX defines pdfTeX's primitives under
-  pdfTeX's names (431 of its 535 so far), with `\pdftexversion`,
+  pdfTeX's names (489 of its 535 so far: those LuaTeX writes as
+  `\pdfextension`, `\pdfvariable` or `\pdffeedback` with a keyword, such
+  as `\pdfannot` and `\pdfcompresslevel`, included), with `\pdftexversion`,
   `\pdftexrevision` and `\pdftexbanner`, pdfTeX's expandable utilities
   (`\pdfstrcmp`, `\pdfescapestring`, `\pdfescapename`, `\pdfescapehex`,
   `\pdfunescapehex`, `\pdfmdfivesum`, `\pdffilesize`, `\pdffilemoddate`,

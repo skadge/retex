@@ -118,3 +118,54 @@ fn pdftex_utilities_print_what_pdftex_prints() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// pdfTeX's primitives that LuaTeX writes as one of its primitives and a
+/// keyword (`\pdfannot` for `\pdfextension annot`): pdfTeX's names, and
+/// they work. The lines are those `pdftex -ini -etex` prints.
+#[test]
+fn pdftex_keyword_primitives_work_under_their_names() {
+    let dir = std::env::temp_dir().join(format!("retex-pdftex-alias-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("a.tex"),
+        r"\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\def\show#1{\immediate\write16{[#1]}}
+\show{annot \meaning\pdfannot; compress \meaning\pdfcompresslevel; lastobj \meaning\pdflastobj}
+\pdfcompresslevel=3 \pdfobjcompresslevel=0
+\show{compresslevel \the\pdfcompresslevel}
+\pdfoutput=1 \pdfpagewidth=200pt \pdfpageheight=100pt
+\immediate\pdfobj{<< /A 1 >>}\show{lastobj \the\pdflastobj}
+\shipout\hbox{\pdfliteral{0 0 m 10 10 l S}x\pdfannot width 10pt height 10pt depth 0pt {/Subtype /Text}}
+\csname end\endcsname
+",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=pdftex", "-ini", "-interaction=batchmode", "a.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("a.log")).unwrap_or_default();
+    let lines: Vec<&str> = log
+        .lines()
+        .filter(|l| (l.starts_with('[') && l.contains(' ')) || l.starts_with('!'))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            r"[annot \pdfannot; compress \pdfcompresslevel; lastobj \pdflastobj]",
+            "[compresslevel 3]",
+            "[lastobj 1]",
+        ],
+        "{}\n{log}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let pdf = std::fs::read(dir.join("a.pdf")).unwrap();
+    assert!(
+        pdf.windows(13).any(|w| w == b"/Subtype /Tex"),
+        "no annotation"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

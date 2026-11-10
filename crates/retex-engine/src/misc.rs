@@ -77,12 +77,29 @@ impl Engine {
         true
     }
 
+    /// A pdfTeX primitive that LuaTeX writes as one of its primitives and
+    /// a keyword (`\pdfannot`): its keyword goes back to be read, and the
+    /// current command becomes LuaTeX's primitive.
+    pub fn pdftex_alias(&mut self) {
+        if self.cur_chr < crate::primitives::ALIAS_BASE {
+            return;
+        }
+        let n = (self.cur_chr - crate::primitives::ALIAS_BASE) as usize;
+        if let Some(a) = crate::primitives::pdftex_aliases().get(n) {
+            let toks = crate::the::str_toks(a.keyword.as_bytes());
+            self.back_list(toks.into());
+            self.cur_chr = a.chr;
+        }
+    }
+
     /// Extension commands (`do_extension`).
     pub fn do_extension(&mut self) {
+        self.pdftex_alias();
         match self.cur_chr {
             ext::IMMEDIATE => {
                 self.get_x_token();
                 if self.cur_cmd == Cmd::Extension {
+                    self.pdftex_alias();
                     match self.cur_chr {
                         ext::OPEN => {
                             self.scan_stream_and_open(true);
@@ -458,6 +475,7 @@ impl Engine {
 
     /// `\pdfvariable` and `\pdffeedback` in expansion contexts.
     pub fn backend_expandable(&mut self) {
+        self.pdftex_alias();
         if self.cur_cmd == Cmd::Variable {
             self.expand_backend_variable();
         } else {

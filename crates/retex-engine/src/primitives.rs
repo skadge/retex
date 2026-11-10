@@ -29,6 +29,30 @@ pub const PDFTEX_IDENTITY: &[Primitive] = &[
         group: Group::None,
     },
     Primitive {
+        name: "pdflastobj",
+        cmd: Cmd::LastItem,
+        chr: crate::scan::last_item::PDF_LAST_OBJ,
+        group: Group::None,
+    },
+    Primitive {
+        name: "pdflastannot",
+        cmd: Cmd::LastItem,
+        chr: crate::scan::last_item::PDF_LAST_ANNOT,
+        group: Group::None,
+    },
+    Primitive {
+        name: "pdflastlink",
+        cmd: Cmd::LastItem,
+        chr: crate::scan::last_item::PDF_LAST_LINK,
+        group: Group::None,
+    },
+    Primitive {
+        name: "pdfretval",
+        cmd: Cmd::LastItem,
+        chr: crate::scan::last_item::PDF_RETVAL,
+        group: Group::None,
+    },
+    Primitive {
         name: "pdfshellescape",
         cmd: Cmd::LastItem,
         chr: crate::scan::last_item::PDF_SHELL_ESCAPE,
@@ -116,6 +140,9 @@ pub fn pdftex_set() -> Vec<(&'static str, Cmd, u32)> {
         }
     }
     out.extend(PDFTEX_IDENTITY.iter().map(|p| (p.name, p.cmd, p.chr)));
+    for (n, a) in pdftex_aliases().iter().enumerate() {
+        out.push((a.name, a.cmd, ALIAS_BASE + n as u32));
+    }
     out
 }
 
@@ -141,6 +168,65 @@ pub fn pdftex_name_of(cmd: Cmd, chr: u32) -> Option<&'static str> {
     .get(&(cmd, chr))
     .copied()
     .or_else(|| name_of(cmd, chr))
+}
+
+/// The modifiers of pdfTeX's primitives that LuaTeX writes as one of
+/// its primitives and a keyword (`\pdfannot`, `\pdfextension annot`):
+/// `ALIAS_BASE + n`, `n` the index in [`pdftex_aliases`]. The command is
+/// LuaTeX's primitive's.
+pub const ALIAS_BASE: u32 = 1000;
+
+/// One such primitive: its name, LuaTeX's command and modifier, and the
+/// keyword.
+#[derive(Debug)]
+pub struct Alias {
+    /// pdfTeX's name (`pdfannot`).
+    pub name: &'static str,
+    /// LuaTeX's primitive's command and modifier (`\pdfextension`).
+    pub cmd: Cmd,
+    /// See [`Alias::cmd`].
+    pub chr: u32,
+    /// The keyword after it (`annot`).
+    pub keyword: &'static str,
+}
+
+/// pdfTeX's primitives that LuaTeX writes as `\pdfextension`,
+/// `\pdfvariable` or `\pdffeedback` with a keyword, as `luatex85.sty`
+/// defines them (`data/pdftex-primitives-retex.txt`).
+pub fn pdftex_aliases() -> &'static [Alias] {
+    static A: OnceLock<Vec<Alias>> = OnceLock::new();
+    A.get_or_init(|| {
+        let mut out = Vec::new();
+        for line in PDFTEX_PRIMITIVES.lines().filter(|l| !l.starts_with('#')) {
+            let Some((name, class)) = line.split_once(' ') else {
+                continue;
+            };
+            // `\numexpr\pdffeedback lastobj` (`\pdflastobj`) is not one: an
+            // integer, in [`PDFTEX_IDENTITY`].
+            let Some((prim, keyword)) = class
+                .strip_prefix("luatex \\")
+                .and_then(|t| t.split_once(' '))
+            else {
+                continue;
+            };
+            let keyword = keyword.trim();
+            if keyword.is_empty() || keyword.contains(|c: char| !c.is_ascii_alphanumeric()) {
+                continue;
+            }
+            let Some(p) = lookup(prim.as_bytes()) else {
+                continue;
+            };
+            if matches!(p.cmd, Cmd::Extension | Cmd::Variable | Cmd::Feedback) {
+                out.push(Alias {
+                    name,
+                    cmd: p.cmd,
+                    chr: p.chr,
+                    keyword,
+                });
+            }
+        }
+        out
+    })
 }
 
 struct Tables {
@@ -234,6 +320,11 @@ mod tests {
         assert!(code("pdftexversion").is_some());
         let (cmd, chr) = code("pdfpagewidth").unwrap();
         assert_eq!(pdftex_name_of(cmd, chr), Some("pdfpagewidth"));
+        // LuaTeX's primitive and a keyword: pdfTeX's name for its code.
+        let (acmd, achr) = code("pdfannot").unwrap();
+        assert_eq!(acmd, Cmd::Extension);
+        assert!(achr >= ALIAS_BASE);
+        assert_eq!(pdftex_name_of(acmd, achr), Some("pdfannot"));
         assert_eq!(name_of(cmd, chr), Some("pagewidth"));
     }
 

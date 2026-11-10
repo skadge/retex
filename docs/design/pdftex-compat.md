@@ -237,12 +237,17 @@ the first real-world candidates.
   `\pdfescapename`, `\pdfescapehex`, `\pdfunescapehex`, `\pdfmdfivesum`
   (of a string or a `file`), `\pdffilesize`, `\pdffilemoddate`,
   `\pdfcreationdate` and `\pdfshellescape`, with what `pdftex -ini`
-  prints for a probe of each (431 of the 535 primitives defined). Open:
-  the 59 written in LuaTeX as `\pdfextension`, `\pdfvariable` or
-  `\pdffeedback` with a keyword, which need a primitive that stands for
-  another primitive and a keyword, and the remaining new ones
-  (`\pdfmatch`, the interword spacing codes, the line metrics, the PDF
-  output switches).
+  prints for a probe of each. The primitives LuaTeX writes as
+  `\pdfextension`, `\pdfvariable` or `\pdffeedback` with a keyword (54,
+  `\pdfannot`, `\pdfcompresslevel`) have the command of LuaTeX's primitive
+  and a modifier above `ALIAS_BASE` that names the keyword: where LuaTeX's
+  primitive is handled, the keyword goes back to be read, and `\meaning`
+  prints pdfTeX's name. `\pdflastobj`, `\pdflastannot`, `\pdflastlink`
+  and `\pdfretval` are integers, as in pdfTeX. 489 of the 535 primitives
+  are defined. Open: `\pdfmatch` and `\pdflastmatch`, the interword
+  spacing codes, the line metrics, the PDF output switches; and pdfTeX's
+  IniTeX values of the PDF parameters (`\pdfdecimaldigits` is 3 in
+  `pdftex -ini`, 0 here).
 
 ### 4. The pdflatex format and hyphenation
 

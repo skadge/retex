@@ -92,6 +92,12 @@ pub mod last_item {
     pub const PDFTEX_VERSION: u32 = 100;
     /// `\pdfshellescape` (pdfTeX identity only).
     pub const PDF_SHELL_ESCAPE: u32 = 101;
+    /// `\pdflastobj`, `\pdflastannot`, `\pdflastlink`, `\pdfretval`
+    /// (pdfTeX identity only; LuaTeX's `\pdffeedback` keywords).
+    pub const PDF_LAST_OBJ: u32 = 102;
+    pub const PDF_LAST_ANNOT: u32 = 103;
+    pub const PDF_LAST_LINK: u32 = 104;
+    pub const PDF_RETVAL: u32 = 105;
 }
 
 /// The LuaTeX version reported by `\luatexversion`.
@@ -1196,6 +1202,10 @@ impl Engine {
             li::LUATEX_VERSION => self.scanned(LUATEX_VERSION, ValLevel::Int),
             li::PDFTEX_VERSION => self.scanned(PDFTEX_VERSION, ValLevel::Int),
             li::PDF_SHELL_ESCAPE => self.scanned(i32::from(self.shell_escape), ValLevel::Int),
+            li::PDF_LAST_OBJ => self.scanned(self.pdf.last_obj, ValLevel::Int),
+            li::PDF_LAST_ANNOT => self.scanned(self.pdf.last_annot, ValLevel::Int),
+            li::PDF_LAST_LINK => self.scanned(self.pdf.last_link, ValLevel::Int),
+            li::PDF_RETVAL => self.scanned(self.pdf.retval, ValLevel::Int),
             li::ETEX_VERSION => self.scanned(ETEX_VERSION, ValLevel::Int),
             li::ETEX_MINOR_VERSION => self.scanned(ETEX_MINOR_VERSION, ValLevel::Int),
             li::CURRENT_GROUP_LEVEL => {
