@@ -47,6 +47,9 @@ pub mod conv {
     pub const LUATEX_REVISION: u32 = 27;
     pub const ETEX_VERSION: u32 = 28;
     pub const ETEX_REVISION: u32 = 29;
+    /// `\\pdftexrevision` and `\\pdftexbanner` (pdfTeX identity only).
+    pub const PDFTEX_REVISION: u32 = 100;
+    pub const PDFTEX_BANNER: u32 = 101;
 }
 
 /// `xray` modifiers.
@@ -215,6 +218,8 @@ impl Engine {
             conv::FORMAT_NAME => str_toks(self.format_name.clone().as_bytes()),
             conv::LUATEX_BANNER => str_toks(LUATEX_BANNER.as_bytes()),
             conv::LUATEX_REVISION => str_toks(crate::scan::LUATEX_REVISION.as_bytes()),
+            conv::PDFTEX_REVISION => str_toks(crate::scan::PDFTEX_REVISION.as_bytes()),
+            conv::PDFTEX_BANNER => str_toks(crate::scan::PDFTEX_BANNER.as_bytes()),
             conv::ETEX_VERSION => str_toks(crate::scan::ETEX_VERSION.to_string().as_bytes()),
             conv::ETEX_REVISION => str_toks(crate::scan::ETEX_REVISION.as_bytes()),
             conv::EXPANDED => self.scan_toks_expanded(),

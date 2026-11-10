@@ -161,6 +161,9 @@ pub struct Args {
     pub passes: Option<u32>,
     /// `--compat=lualatex`: terminal output exactly as LuaTeX's.
     pub compat: bool,
+    /// `--compat=pdftex` (or `pdflatex`): the pdfTeX identity, so far for
+    /// IniTeX only (docs/design/pdftex-compat.md, phase 1).
+    pub pdftex: bool,
     /// `--tl=YEAR`: the TeX Live year, as given.
     pub tl: Option<String>,
     /// `--offline`: never download TeX Live packages.
@@ -417,6 +420,15 @@ pub fn parse_args(raw: impl Iterator<Item = String>) -> Result<Args, String> {
             break;
         }
     }
+    // The pdfTeX identity has no format yet: IniTeX only (plain TeX
+    // documents, `pdftex -ini`'s primitives).
+    if a.pdftex && !a.ini {
+        return Err(
+            "--compat=pdflatex works with -ini only so far: retex has no pdflatex \
+                    format yet (docs/design/pdftex-compat.md)"
+                .to_owned(),
+        );
+    }
     Ok(a)
 }
 
@@ -522,9 +534,13 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "offline" => a.offline = true,
         "compat" => match v().as_str() {
             "lualatex" | "luatex" => a.compat = true,
+            "pdflatex" | "pdftex" => {
+                a.compat = true;
+                a.pdftex = true;
+            }
             other => {
                 return Err(format!(
-                    "unknown compatibility mode {other:?} (known: lualatex)"
+                    "unknown compatibility mode {other:?} (known: lualatex, pdflatex)"
                 ));
             }
         },

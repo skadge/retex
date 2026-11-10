@@ -690,6 +690,9 @@ pub struct Engine {
     /// Python package): Lua's `os.exit` then stops the build rather than
     /// end that program.
     pub embedded: bool,
+    /// The pdfTeX identity (`--compat=pdftex`): pdfTeX's primitives and
+    /// names, `\pdftexversion`, no Lua (docs/design/pdftex-compat.md).
+    pub pdftex: bool,
     /// Called once, when `snapshot_cs` is expanded (see [`snapshot`]).
     pub snapshot_hook: Option<snapshot::Hook>,
     /// Called once, at the top of the outermost main loop (between two

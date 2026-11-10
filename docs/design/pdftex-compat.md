@@ -197,6 +197,19 @@ the first real-world candidates.
   out Lua.
 - Test: plain TeX documents under `pdftex -ini` give the same log and
   PDF; `tests/pdftex/engine-identity`.
+- Done in November 2026, for IniTeX: `--compat=pdftex` (or `pdflatex`)
+  with `-ini` defines pdfTeX's primitives instead of LuaTeX's, under
+  pdfTeX's names (`\meaning\pdfpagewidth` is `\pdfpagewidth`), with
+  `\pdftexversion` (140), `\pdftexrevision` and `\pdftexbanner`, without
+  Lua, and the banner says "pdfTeX 1.40.28 compatible": 421 of pdfTeX's
+  535 primitives (392 retex has under the same name, 26 whose LuaTeX
+  counterpart is one primitive, the 3 of the identity). A probe of the
+  identity prints what `pdftex -ini -etex` prints
+  (`crates/retex-cli/tests/pdftex_identity.rs`). Open: the 59 whose
+  LuaTeX counterpart is `\pdfextension`, `\pdfvariable` or `\pdffeedback`
+  with a keyword, and the 57 new ones (phase 3); the identity in a
+  dumped format, and runs without `-ini` (phase 4); e-TeX's `*` prefix
+  (e-TeX's extensions are always on).
 
 ### 2. 8-bit input and printing
 

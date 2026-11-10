@@ -495,14 +495,25 @@ impl Engine {
         }
     }
 
+    /// The engine retex is compatible with, for the banners: LuaTeX, or
+    /// pdfTeX in the pdfTeX identity.
+    pub fn compatible_with(&self) -> &'static str {
+        if self.pdftex {
+            "pdfTeX 1.40.28"
+        } else {
+            "LuaTeX 1.22.0"
+        }
+    }
+
     fn log_banner(&self) -> String {
         let c = self.start_time.civil();
         const MONTHS: [&str; 12] = [
             "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
         ];
         format!(
-            "This is retex, Version {} (LuaTeX 1.22.0 compatible)  ({})  {} {} {} {:02}:{:02}",
+            "This is retex, Version {} ({} compatible)  ({})  {} {} {} {:02}:{:02}",
             env!("CARGO_PKG_VERSION"),
+            self.compatible_with(),
             if self.ini_version {
                 "INITEX".to_owned()
             } else {

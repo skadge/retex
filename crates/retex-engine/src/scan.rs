@@ -88,12 +88,20 @@ pub mod last_item {
     pub const DIM_EXPR: u32 = 38;
     pub const GLUE_EXPR: u32 = 39;
     pub const MU_EXPR: u32 = 40;
+    /// `\\pdftexversion` (pdfTeX identity only).
+    pub const PDFTEX_VERSION: u32 = 100;
 }
 
 /// The LuaTeX version reported by `\luatexversion`.
 pub const LUATEX_VERSION: i32 = 122;
 /// `\luatexrevision`.
 pub const LUATEX_REVISION: &str = "0";
+/// `\pdftexversion` in the pdfTeX identity, as pdfTeX 1.40.28 reports it.
+pub const PDFTEX_VERSION: i32 = 140;
+/// `\pdftexrevision`.
+pub const PDFTEX_REVISION: &str = "28";
+/// `\pdftexbanner`.
+pub const PDFTEX_BANNER: &str = "This is pdfTeX, Version 3.141592653-2.6-1.40.28";
 /// `\eTeXversion`.
 pub const ETEX_VERSION: i32 = 2;
 /// `\eTeXminorversion`.
@@ -1184,6 +1192,7 @@ impl Engine {
             li::INPUT_LINE_NO => self.scanned(self.input.line(), ValLevel::Int),
             li::BADNESS => self.scanned(self.last_badness, ValLevel::Int),
             li::LUATEX_VERSION => self.scanned(LUATEX_VERSION, ValLevel::Int),
+            li::PDFTEX_VERSION => self.scanned(PDFTEX_VERSION, ValLevel::Int),
             li::ETEX_VERSION => self.scanned(ETEX_VERSION, ValLevel::Int),
             li::ETEX_MINOR_VERSION => self.scanned(ETEX_MINOR_VERSION, ValLevel::Int),
             li::CURRENT_GROUP_LEVEL => {

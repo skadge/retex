@@ -463,6 +463,7 @@ fn build_format_in(
 ) -> Result<Vec<u8>, String> {
     let opts = Options {
         ini: true,
+        pdftex: base.pdftex,
         interaction: Interaction::Batch,
         job_name: Some(name.to_owned()),
         output_dir: Some(out.to_path_buf()),
@@ -1264,6 +1265,7 @@ impl Driver {
         let wrapped = prelude_first_line(&args, &preludes);
         let opts = Options {
             ini: args.ini,
+            pdftex: args.pdftex,
             interaction: interaction(&args, friendly),
             job_name: wrapped
                 .as_ref()
@@ -2476,6 +2478,7 @@ fn run_explain(mut args: Args) -> ExitCode {
     args.explain = names;
     let opts = Options {
         ini: false,
+        pdftex: false,
         interaction: Interaction::NonStop,
         job_name: args.job_name.clone(),
         output_dir: match &args.output_dir {

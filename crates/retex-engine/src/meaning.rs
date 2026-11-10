@@ -285,7 +285,11 @@ impl Engine {
             Cmd::Relax if chr == crate::input::NO_EXPAND_FLAG => {
                 self.print_esc_str("notexpanded:");
             }
-            _ => match crate::primitives::name_of(cmd, chr) {
+            _ => match if self.pdftex {
+                crate::primitives::pdftex_name_of(cmd, chr)
+            } else {
+                crate::primitives::name_of(cmd, chr)
+            } {
                 Some(name) => self.print_esc_str(name),
                 None => {
                     // TeX's fallback for unknown modifiers.

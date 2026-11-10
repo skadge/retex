@@ -58,6 +58,9 @@ pub struct KnownCs {
 pub struct Options {
     /// IniTeX mode.
     pub ini: bool,
+    /// The pdfTeX identity (`--compat=pdftex`): IniTeX defines pdfTeX's
+    /// primitives instead of LuaTeX's ([`crate::primitives::pdftex_set`]).
+    pub pdftex: bool,
     /// Initial interaction mode.
     pub interaction: Interaction,
     /// `-jobname`.
@@ -93,6 +96,7 @@ impl Default for Options {
     fn default() -> Self {
         Options {
             ini: true,
+            pdftex: false,
             interaction: Interaction::ErrorStop,
             job_name: None,
             output_dir: None,
@@ -238,6 +242,7 @@ impl Engine {
             write_paths: Vec::new(),
             snapshot_cs: None,
             embedded: false,
+            pdftex: options.pdftex,
             snapshot_hook: None,
             page_hook: None,
             loop_hook: None,
@@ -269,7 +274,9 @@ impl Engine {
         e.nodes.free(e.page.contrib_head);
         e.page.contrib_head = ch;
         e.ts.font_in_short_display = -1;
-        if options.ini {
+        if options.ini && options.pdftex {
+            e.install_pdftex();
+        } else if options.ini {
             e.install_group(Group::Tex, b"");
             e.install_group(Group::Core, b"");
         }
@@ -381,6 +388,19 @@ impl Engine {
         self.par_token_cs = par;
     }
 
+    /// Defines pdfTeX's primitives, under pdfTeX's names
+    /// ([`crate::primitives::pdftex_set`]): IniTeX in the pdfTeX identity,
+    /// where they are all defined from the start, as with `pdftex -ini
+    /// -etex`.
+    pub fn install_pdftex(&mut self) {
+        for (name, cmd, chr) in crate::primitives::pdftex_set() {
+            let cs = self.hash.lookup_or_insert(name.as_bytes());
+            self.eqtb.ensure_cs(cs);
+            self.eqtb.cs[cs.0 as usize].val = Meaning::prim(cmd, chr);
+            self.eqtb.cs[cs.0 as usize].level = crate::eqtb::LEVEL_ONE;
+        }
+    }
+
     /// Defines all primitives of `group` with the given name prefix.
     pub fn install_group(&mut self, group: Group, prefix: &[u8]) {
         let prims: Vec<_> = crate::primitives::group(group).collect();
@@ -482,8 +502,9 @@ impl Engine {
         }
         self.synctex_changed();
         let banner = format!(
-            "This is retex, Version {} (LuaTeX 1.22.0 compatible){}",
+            "This is retex, Version {} ({} compatible){}",
             env!("CARGO_PKG_VERSION"),
+            self.compatible_with(),
             if self.ini_version { "  (INITEX)" } else { "" }
         );
         self.printer.term_raw(banner.as_bytes());
