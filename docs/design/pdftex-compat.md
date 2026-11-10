@@ -170,29 +170,33 @@ test set. Selection:
     with pdflatex, and the entry records its engine.
   - `corpus run` compares a pdflatex entry's candidate built with
     `--compat=pdflatex`, against pdflatex's PDF and log.
-  - `cargo xtask oracle --reference-engine pdflatex` does the same for gate
-    documents.
-- **Size.** About 150 documents is enough to see which causes matter. The
-  existing corpus's arXiv entries are mostly pdflatex documents too; they
-  get a second reference with pdflatex, so the mode is also measured on
-  documents both engines compile.
+  - `cargo xtask oracle --reference pdflatex` does the same for single
+    documents (done).
+- **Size.** A small curated set comes first; the corpus follows once the
+  mode compiles it. The existing corpus's arXiv entries are mostly
+  pdflatex documents too; they get a second reference with pdflatex, so
+  the mode is also measured on documents both engines compile.
 
-The probe of November 2026 is a starting point for the tooling (a script
-that compiles a list of entries with both engines and records the first
-error of each).
+Done in November 2026: `tests/pdftex/` holds eleven documents written for
+retex, one per area (8-bit input, pdfTeX's primitives and PDF commands,
+the drivers, OT1 and T1 fonts, microtype, xy-pic's PDF driver, 8-bit
+hyphenation, the engine's identity), with pdflatex's PDFs as references.
+pdflatex compiles each without errors; lualatex stops at an error on six
+and typesets different pages on five. Two arXiv documents of the
+corpus's exclusions (1101.2648v1, 1205.2811v1, xy-pic's PDF driver) are
+the first real-world candidates.
 
 ### 1. The mode and its identity
 
 - `--compat=pdflatex` (and the program name `pdflatex`, as `lualatex` is
   recognized today) selects a pdfTeX personality in the engine. The
-  default mode, retex's own output, stays on LuaTeX; a document asks for
-  pdfTeX through the option, through a `% !TEX program = pdflatex` line,
-  or through arXiv's `00README` (a later decision).
+  default mode, retex's own output, stays on LuaTeX until phase 8, which
+  chooses the identity from the document.
 - The personality fixes the primitive groups installed at ini time, the
   format name (`pdflatex`), the banner and `\pdftexversion`, and leaves
   out Lua.
 - Test: plain TeX documents under `pdftex -ini` give the same log and
-  PDF.
+  PDF; `tests/pdftex/engine-identity`.
 
 ### 2. 8-bit input and printing
 
@@ -205,7 +209,12 @@ error of each).
 ### 3. pdfTeX's primitives
 
 - Dump pdfTeX's primitive list from `pdftex -ini` into the table as a
-  group of its own, with the names pdfTeX prints.
+  group of its own, with the names pdfTeX prints. The list is done
+  (`tools/dump-pdftex-primitives.py`, `crates/retex-engine/data/pdftex-primitives.txt`):
+  535 primitives in pdfTeX 1.40.28, of which 392 exist in retex under the
+  same name, 86 have a LuaTeX counterpart under another name (as
+  `luatex85.sty` defines them, `\pdfannot` as `\pdfextension annot`), and
+  57 are new (`pdftex-primitives-retex.txt`).
 - Map each onto the existing LuaTeX implementation, and add the new ones
   (`\pdfstrcmp`, `\pdfmatch`, `\pdfprimitive`, `\pdfmapline` that reaches
   the PDF writer).
@@ -242,12 +251,69 @@ error of each).
 - In the default mode, a document that fails in LuaTeX mode with a
   pdfTeX cause (`inputenc` with an 8-bit encoding, `xypdf`, an undefined
   `\pdf...` primitive) gets a diagnostic that names `--compat=pdflatex`.
+  For undefined primitives this is done: the diagnostic says the command
+  is a pdfTeX primitive and names its LuaTeX counterpart when there is
+  one. Phase 8 replaces the advice with a choice retex makes itself.
 
-### 8. Release
+### 8. Choosing the identity automatically
+
+In the default mode (no `--compat`), retex chooses the identity a
+document is written for, and runs it in that mode, or runs it again in
+that mode after a failure. An identity is an engine and a format
+(LuaTeX with LaTeX today, pdfTeX with LaTeX after this note), so the
+same mechanism later covers XeTeX, other formats (plain TeX, ConTeXt,
+Texinfo) and a distribution's conventions (MiKTeX's file names and
+shell escape options). With `--compat`, the identity is the one given,
+and nothing is detected.
+
+- **Static signals**, read before the first pass from the main file and
+  the files it inputs (a scan of the sources, without typesetting):
+  - Explicit requests: a `% !TEX program = pdflatex` line (the editors'
+    convention, also `% !TEX TS-program`), arXiv's `00README.json`
+    (`"compiler"`), a `latexmkrc` with `$pdf_mode = 1`.
+  - pdfTeX: `\usepackage[latin1]{inputenc}` and the other 8-bit
+    encodings, `\UseRawInputEncoding`, bytes that are not UTF-8,
+    `\xyoption{pdf}`, the document's own use of a pdfTeX primitive that
+    LuaTeX lacks (from `pdftex-primitives-retex.txt`), `\pdfoutput=1` in
+    the first lines (arXiv's convention for pdflatex).
+  - LuaTeX: `\directlua`, `luacode`, `luatexja`; `fontspec` and
+    `unicode-math` (LuaTeX or XeTeX).
+  - Later: XeTeX (`xeCJK`, `\XeTeX...` primitives), ConTeXt (`\starttext`,
+    `\setupbodyfont`), plain TeX (no `\documentclass`, `\bye`).
+
+  An explicit request decides; otherwise the implicit signals are
+  weighed, and a document with signals for two identities (`fontspec`
+  and `latin1`) stays in LuaTeX mode with a note naming both.
+- **Dynamic choice.** A pass in LuaTeX mode that stops at an error
+  characteristic of another identity (inputenc's "not designed for xetex
+  or luatex", xypdf's "pdfTeX version 1.40.0 or higher is needed",
+  invalid UTF-8 in the document, an undefined pdfTeX primitive) makes
+  retex run the build again once in pdfTeX mode. When both fail, retex
+  reports the run that went further and names the other.
+- **Remembered.** The choice is kept with the document's auxiliary files
+  (`.retex/`), so later builds start in that identity, and the scan runs
+  again when the signals' files change.
+- **Visible.** The summary line names the identity when it is not
+  LuaTeX's, with its reason (`as pdflatex: \usepackage[latin1]{inputenc},
+  main.tex:3`); `--verbose` lists the signals, and the JSON output has the
+  identity and the signals. The language server and the browser editor
+  use the same detection.
+- **Test.** Each signal has a unit test; the documents of `tests/pdftex/`
+  that carry a signal are detected as pdflatex documents, and the gate's
+  documents as lualatex ones. On the corpus, the share of entries for
+  which the chosen identity is one that compiles the document measures
+  the detection.
+
+The detection is a pure function of the sources (identity, confidence,
+reasons) so that a new identity adds its signals and its mode without
+changing the driver.
+
+### 9. Release
 
 - The mode ships as experimental once the phase 0 corpus compiles with
   the same pixels as pdflatex for most of its entries, and the gate has
-  pdflatex documents.
+  pdflatex documents. Automatic choice (phase 8) follows the mode by one
+  release, so that the mode is tested on its own first.
 - Each later release reports the corpus's pdflatex numbers next to the
   lualatex ones.
 
@@ -262,4 +328,5 @@ error of each).
   (PSTricks); retex already writes DVI. Supporting `--compat=latex` (DVI
   output with pdfTeX's identity) may be a small step after phase 5.
 - **XeLaTeX.** Some excluded documents need XeLaTeX (fontspec with system
-  fonts and `xeCJK`); they are outside this note.
+  fonts and `xeCJK`). A XeTeX identity is outside this note, but phase 8
+  is meant to take it as another identity.
