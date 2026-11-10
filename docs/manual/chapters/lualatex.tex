@@ -191,3 +191,87 @@ not have) are pixel-identical to lualatex's, except where a page prints
 the contents of a Lua table in the order of \texttt{pairs}, which
 Lua\TeX{} itself changes from run to run.
 
+
+\section{retex and Tectonic}
+\label{sec:tectonic}
+\index{Tectonic}
+
+Tectonic~\cite{tectonic} is a \TeX{} engine developed in Rust, and
+several of its aims are retex's. One command (\texttt{tectonic
+paper.tex}) runs \TeX{} and BibTeX as many times as the document needs,
+so latexmk is not needed. The support files are downloaded on the first
+run and cached, so no \TeX{} distribution has to be installed, and the
+intermediate files (\file{.aux}, \file{.log}) are not left next to the
+document. Tectonic also aims at builds that are reproducible byte for
+byte~\cite{tectonicbook}.
+
+The two differ in their engines. Tectonic is derived from the source
+code of Xe\TeX{}~\cite{tectonicbook}. Building it takes Rust, C and C++
+compilers~\cite{tectonicbook}, and its PDF is written by the xdvipdfmx it
+includes~\cite{tectonicchangelog}. It compiles documents written for
+xelatex. retex is a reimplementation of Lua\TeX{} in Rust, written from
+Lua\TeX's documentation and lualatex's outputs (\cref{sec:provenance}),
+with the reference Lua~5.3 interpreter embedded for \cs{directlua}. It
+compiles documents written for lualatex, with the differences listed in
+\cref{sec:lualatex}.
+
+They also obtain the support files in different ways. Tectonic reads
+them from a \emph{bundle}, one versioned collection of the files of a
+\TeX{} Live release, fetched from a web address by default
+(\opt{--bundle} names another, by address or path); the
+changelog~\cite{tectonicchangelog} lists bundles for \TeX{} Live 2021,
+2022 and 2024. retex reads the files of the installed \TeX{} Live. When a file
+is missing, or when there is no \TeX{} Live, it downloads the \TeX{}
+Live package that holds the file from \TeX{} Live's own repository,
+checks the package database against \TeX{} Live's signature and each
+package against its checksum (\cref{sec:packages,sec:own-tree}).
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{24mm}LL@{}}
+\toprule
+ & Tectonic & retex\\
+\midrule
+engine & derived from Xe\TeX's C and C++ code, with Rust; PDF by
+  xdvipdfmx & Lua\TeX{} reimplemented in Rust, with Lua~5.3\\
+documents & written for xelatex & written for lualatex\\
+passes & \TeX{} and BibTeX until the output is stable; \opt{--reruns}
+  sets the number of reruns & until the auxiliary files settle, at most five;
+  \opt{--passes} (\cref{sec:passes})\\
+support files & a bundle of one \TeX{} Live release, downloaded and
+  cached; \opt{--only-cached} & the installed \TeX{} Live, and packages
+  downloaded from \TeX{} Live's repository; \opt{--offline}\\
+BibTeX & its own & its own, in process (\cref{sec:bib})\\
+biber & the installed \prog{biber}, run as a separate program & its
+  own, in process\\
+intermediate files & not written; \opt{--keep-intermediates} keeps
+  them & in \file{.retex/<job>-<hash>/} (\cref{sec:aux-dir})\\
+shell escape & off; \opt{-Z shell-escape}, run in a temporary
+  directory; \opt{--untrusted} & as lualatex, the programs of
+  \file{texmf.cnf}; \opt{-shell-escape} (\cref{sec:shell-escape})\\
+output formats & PDF, XDV; HTML (experimental) & PDF, PDF/X, tagged
+  PDF, DVI, SVG; OpenDocument, HTML, Markdown (experimental)
+  (\cref{sec:outputs})\\
+SyncTeX & \opt{--synctex} & \opt{-synctex=1} (\cref{sec:synctex})\\
+rebuild on change & \texttt{tectonic -X watch} & \opt{--watch}
+  (\cref{sec:watching})\\
+as a library & Rust & Rust and Python (\cref{sec:embedding})\\
+licence & MIT & CC0\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Tectonic has features that retex does not have. A document can be a
+workspace described by a \file{Tectonic.toml} file, which names its
+bundle, its inputs and its outputs, and \texttt{tectonic -X new} makes
+one. \opt{--makefile-rules} writes the dependencies of a run as
+Makefile rules (retex's \opt{-recorder} lists the files read and
+written, as Lua\TeX's does). \opt{--untrusted} turns off every feature
+known to be insecure, and a GitHub Action (\texttt{setup-tectonic})
+sets Tectonic up for continuous integration. retex has, in addition to the outputs of the
+table, its own makeindex, also run for glossaries
+(\cref{sec:bibliographies}), messages with the source line and a fix
+(\cref{sec:messages}), checks of PDF/X and tagged PDF
+(\cref{sec:pdfx,sec:accessible}), a language server (\cref{sec:lsp}), a
+browser editor (\cref{sec:browser}), and the compatibility mode for
+tools that drive lualatex (\cref{sec:compat}).

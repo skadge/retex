@@ -176,6 +176,23 @@ with luatexja, colour emoji, minted, indexes and glossaries.
 retex is tested on Linux; **Windows and macOS support is experimental** (see the manual, "Installing retex").
 
 
+## retex and Tectonic
+
+[Tectonic](https://tectonic-typesetting.github.io/) is another TeX engine
+developed in Rust. It also compiles a document in one command, reruns TeX
+and BibTeX as needed, and downloads the support files it lacks. Tectonic
+is derived from XeTeX's C and C++ code and compiles documents written for
+xelatex, with its files from a bundle of one TeX Live release; retex
+reimplements LuaTeX and compiles documents written for lualatex, with the
+files of the installed TeX Live or packages downloaded from TeX Live's
+repository. Tectonic runs an installed biber, where retex has its own
+biber and makeindex. Tectonic has workspaces described by a
+`Tectonic.toml` file, Makefile dependency rules and an `--untrusted`
+mode, which retex lacks; retex writes PDF/X, tagged PDF, SVG and
+OpenDocument, and has a language server, a browser editor and Python
+bindings. The manual's section "retex and Tectonic" compares the two
+point by point.
+
 ## Documentation
 
 * **[The retex manual](https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf)**
