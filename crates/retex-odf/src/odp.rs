@@ -664,7 +664,8 @@ pub fn compose(pages: Vec<Vec<Elem>>, styles: &mut Styles) -> Slide {
             }
         }
     };
-    let mut next_id = 0;
+    // Numbered for the whole document: `xml:id`s are unique in the file.
+    let mut next_id = styles.last_id;
     let mut id = |prefix: &str| {
         next_id += 1;
         format!("{prefix}{next_id}")
@@ -748,6 +749,7 @@ pub fn compose(pages: Vec<Vec<Elem>>, styles: &mut Styles) -> Slide {
         }
     }
     xml.push_str(&timing(&clicks));
+    styles.last_id = next_id;
     Slide { xml, pictures }
 }
 

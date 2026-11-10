@@ -1017,6 +1017,7 @@ fn prepare_pass(
         inner: None,
         pdf_dir,
         tidy: friendly,
+        converted: converted(args),
     }));
     if let Some(hook) = hook {
         // LaTeX's \document: the preamble is over.
@@ -1730,6 +1731,22 @@ fn kept_output(args: &Args, r: &PassResult) -> Option<String> {
     dir.join(&name).is_file().then_some(name)
 }
 
+/// Whether the PDF is converted after the final pass (`--output-format`
+/// `svg`, `odp`, `odt`, `html`, `md`), outside the library (which
+/// converts on demand).
+fn converted(args: &Args) -> bool {
+    !args.embedded
+        && args
+            .output_format
+            .is_some_and(|f| f == cmdline::OutputFormat::Svg || cmdline::OutputFormat::is_odf(f))
+}
+
+/// The scratch file a converted PDF is written to: `job.pdf.convert`
+/// beside where `job.pdf` would go.
+fn intermediate_pdf(pdf: &std::path::Path) -> std::path::PathBuf {
+    pdf.with_extension("pdf.convert")
+}
+
 /// `--output-format=svg`: after the final pass, the PDF file becomes one
 /// SVG document of all pages (see `retex-svg`), written in its place
 /// (`--output-format=odp` or `odt`: an OpenDocument file, see
@@ -1752,7 +1769,7 @@ fn svg_output(args: &Args, r: &mut PassResult) {
         return;
     };
     let dir = std::path::PathBuf::from(args.output_dir.as_deref().unwrap_or("."));
-    let pdf_path = dir.join(&name);
+    let pdf_path = intermediate_pdf(&dir.join(&name));
     let pdf = match retex_image::pdf::PdfFile::open(&pdf_path) {
         Ok(p) => p,
         Err(e) => {
@@ -1843,7 +1860,7 @@ fn odf_output(args: &Args, r: &mut PassResult) {
         return;
     };
     let dir = std::path::PathBuf::from(args.output_dir.as_deref().unwrap_or("."));
-    let pdf_path = dir.join(&name);
+    let pdf_path = intermediate_pdf(&dir.join(&name));
     let pdf = match retex_image::pdf::PdfFile::open(&pdf_path) {
         Ok(p) => p,
         Err(e) => {
@@ -2676,6 +2693,10 @@ struct LazyPdf {
     pdf_dir: Option<std::path::PathBuf>,
     /// Small corrections to the PDF, outside the compatibility mode.
     tidy: bool,
+    /// The PDF is converted (SVG, OpenDocument, HTML, Markdown): written
+    /// to a scratch file ([`intermediate_pdf`]), so that a PDF of an
+    /// earlier build stays as it is.
+    converted: bool,
 }
 
 impl LazyPdf {
@@ -2696,6 +2717,8 @@ impl LazyPdf {
                 > 0
             {
                 path.set_extension("pdf.draft");
+            } else if self.converted {
+                path = intermediate_pdf(&path);
             }
             let mut b = pdfout::PdfBackend::new(path, name);
             b.tidy = self.tidy;

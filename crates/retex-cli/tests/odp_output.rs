@@ -92,6 +92,8 @@ fn beamer_slides_titles_lists_and_formulas() {
         .output()
         .unwrap();
     assert!(dir.join("fig.pdf").exists(), "{fig:?}");
+    // A PDF of an earlier build stays as it is.
+    std::fs::write(dir.join("deck.pdf"), b"an earlier PDF").unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_retex"))
         .args([
             "-interaction=nonstopmode",
@@ -109,7 +111,11 @@ fn beamer_slides_titles_lists_and_formulas() {
             String::from_utf8_lossy(&out.stderr)
         )
     });
-    assert!(!dir.join("deck.pdf").exists());
+    assert_eq!(
+        std::fs::read(dir.join("deck.pdf")).unwrap(),
+        b"an earlier PDF"
+    );
+    assert!(!dir.join("deck.pdf.convert").exists());
     let files = retex_odf::unzip(&data).expect("a ZIP package");
     assert_eq!(files[0].0, "mimetype");
     assert_eq!(
@@ -122,6 +128,16 @@ fn beamer_slides_titles_lists_and_formulas() {
     };
     let manifest = file("META-INF/manifest.xml");
     let content = file("content.xml");
+    // Each xml:id once in the document, not once per slide.
+    let mut ids: Vec<&str> = content
+        .split("xml:id=\"")
+        .skip(1)
+        .filter_map(|r| r.split('"').next())
+        .collect();
+    let n = ids.len();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), n, "repeated xml:id");
     // Six frames, six slides (the overlays of the third merged).
     assert_eq!(content.matches("<draw:page ").count(), 6);
     // The title page's title and the frame's title are titles.

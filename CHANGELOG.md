@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+* `--output-format=odp`, `odt`, `html`, `md` and `svg` write the PDF they
+  convert to a scratch file (`job.pdf.convert`), removed after the
+  conversion. They wrote it as `job.pdf` and removed it, which also
+  removed the PDF of an earlier build.
+* In an ODP presentation, each `xml:id` is unique in the document; the
+  shapes and paragraphs of each slide were numbered from 1, so slides
+  repeated each other's ids.
+
 ## 1.9.0 (2026-11-09)
 
 The programs lualatex needs between its passes, beyond BibTeX, biber and

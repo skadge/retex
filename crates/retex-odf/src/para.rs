@@ -239,6 +239,9 @@ pub struct Styles<'a> {
     pub read_file: &'a dyn Fn(&str) -> Option<Vec<u8>>,
     /// The media files, by path.
     pub media: HashMap<String, String>,
+    /// The last number given to an `xml:id`: ids are unique in the
+    /// document, not only on their slide.
+    pub last_id: usize,
 }
 
 impl<'a> Styles<'a> {
@@ -267,6 +270,7 @@ impl<'a> Styles<'a> {
             slide_of_page: Vec::new(),
             read_file,
             media: HashMap::new(),
+            last_id: 0,
         }
     }
 
