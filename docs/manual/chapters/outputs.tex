@@ -332,7 +332,20 @@ text as pictures; overlays as animations, paragraph by paragraph;
 and launched media files, embedded and played in place
 (\cref{sec:odp-video}).
 
-\subsubsection{Videos and sounds}
+\opt{--output-format=odt} writes an article, a report or a book as an
+OpenDocument text document that LibreOffice Writer (or Word) treats as
+its own: the paragraphs flow in reading order (a column after the other,
+the hyphens of \TeX's hyphenation dropped) with their alignment, indents
+and spacing, in the document's fonts, embedded; headings are headings,
+with outline levels; the title, authors and date have paragraph styles
+of their own; lists are lists, footnotes notes, tabulars tables; formulas
+and TikZ pictures are pictures in the lines, displayed ones paragraphs
+of their own; floats keep their pictures and captions together, the
+captions numbered by Writer; labels are bookmarks and references links;
+two-column text is two columns; the page is the PDF's, its margins
+\LaTeX's text block, the page number a field.
+
+\subsubsection{Videos and sounds in presentations}
 \label{sec:odp-video}
 \index{video}\index{multimedia}\index{media9}
 
@@ -386,22 +399,13 @@ document's directory. In the PDF, the video plays in viewers that support
 \pkg{media9}'s annotations (Okular on Linux, for example); Flash itself is
 no longer supported by most PDF viewers.
 
-The activation of a video (\pkg{media9}'s \texttt{activate=pageopen},
-\texttt{autoPlay}) is not carried over: in the ODP, the video starts when
-it is clicked.
-
-\opt{--output-format=odt} writes an article, a report or a book as an
-OpenDocument text document that LibreOffice Writer (or Word) treats as
-its own: the paragraphs flow in reading order (a column after the other,
-the hyphens of \TeX's hyphenation dropped) with their alignment, indents
-and spacing, in the document's fonts, embedded; headings are headings,
-with outline levels; the title, authors and date have paragraph styles
-of their own; lists are lists, footnotes notes, tabulars tables; formulas
-and TikZ pictures are pictures in the lines, displayed ones paragraphs
-of their own; floats keep their pictures and captions together, the
-captions numbered by Writer; labels are bookmarks and references links;
-two-column text is two columns; the page is the PDF's, its margins
-\LaTeX's text block, the page number a field.
+The activation of a video and its time range (\pkg{media9}'s
+\texttt{activate=pageopen} and \texttt{autoPlay}, pdfpc's
+\texttt{autostart}, \texttt{start} and \texttt{stop}) are not carried
+over: in the ODP, the video starts from its beginning when it is
+clicked. pdfpc's video example (\file{pdfpc-video-example.tex}, with
+\cs{movie}, its options and \texttt{run:} links) gives a player for each
+of its videos.
 
 \subsection{HTML and Markdown}
 \index{HTML}\index{Markdown}
