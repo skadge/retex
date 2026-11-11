@@ -380,10 +380,21 @@ fn eight_bit_option_prints_bytes() {
 /// Runs `src` as `name.tex` under `retex --compat=pdftex -ini` and
 /// returns the log, then the standard error.
 fn run_ini(name: &str, src: &str) -> String {
+    run_ini_with(name, src, &[])
+}
+
+/// [`run_ini`] with files of the repository (`tests/gate/m0.pdf`) copied
+/// next to the probe.
+fn run_ini_with(name: &str, src: &str, files: &[&str]) -> String {
     let dir = std::env::temp_dir().join(format!("retex-pdftex-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join(format!("{name}.tex")), src).unwrap();
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for f in files {
+        let from = repo.join(f);
+        std::fs::copy(&from, dir.join(from.file_name().unwrap())).unwrap();
+    }
     let out = Command::new(env!("CARGO_BIN_EXE_retex"))
         .args([
             "--compat=pdftex",
@@ -452,4 +463,91 @@ fn pdfmatch_matches_as_pdftex() {
         "{log}"
     );
     assert!(log.contains("! Bad match number (-1).\n"), "{log}");
+}
+
+/// The timer, `\pdffiledump`, the conditionals and `\pdfprimitive` with
+/// pdfTeX's names: the lines `pdftex -ini -etex` prints.
+#[test]
+fn pdftex_conditionals_timer_and_file_dump() {
+    let log = run_ini(
+        "u2",
+        r"\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\def\show#1{\immediate\write16{[#1]}}
+\show{elapsed \ifnum\pdfelapsedtime<655360 small\else big\fi}
+\pdfresettimer
+\show{reset \ifnum\pdfelapsedtime<65536 small\else big\fi}
+\show{dump \pdffiledump offset 2 length 5 {u2.tex}|\pdffiledump{u2.tex}|}
+\show{dumpneg \pdffiledump length -3{u2.tex}|}
+\show{abs \ifpdfabsnum -5>3 y\else n\fi \ifpdfabsdim -5pt<3pt y\else n\fi \unless\ifpdfabsnum-2=2 y\else n\fi}
+\show{prim \ifpdfprimitive\pdfpagewidth y\else n\fi \ifpdfprimitive\relax y\else n\fi \ifpdfprimitive\undefined y\else n\fi}
+\let\pdfpagewidth\relax
+\show{prim3 \ifpdfprimitive\pdfpagewidth y\else n\fi}
+\pdfprimitive\pdfpagewidth=100pt
+\show{prim4 \the\pdfprimitive\pdfpagewidth}
+\show{meanings \meaning\ifpdfabsnum, \meaning\pdfelapsedtime, \meaning\pdffiledump}
+\show{abs \ifdefined\ifabsnum y\else n\fi}
+\csname end\endcsname
+",
+    );
+    assert_eq!(
+        shown(&log),
+        [
+            "[elapsed small]",
+            "[reset small]",
+            "[dump 6174636F64||]",
+            "[dumpneg |]",
+            "[abs ynn]",
+            "[prim yyn]",
+            "[prim3 n]",
+            "[prim4 100.0pt]",
+            r"[meanings \ifpdfabsnum, \pdfelapsedtime, \pdffiledump]",
+            "[abs n]",
+        ],
+        "{log}"
+    );
+    assert!(log.contains("! Bad dump length (-3).\n"), "{log}");
+}
+
+/// `\pdfximagebbox` and `\pdflastximagecolordepth`: what `pdftex -ini
+/// -etex` prints for a PNG, a JPEG and a PDF, and its fatal error for a
+/// coordinate number out of range.
+#[test]
+fn pdftex_image_bbox_and_colour_depth() {
+    let log = run_ini_with(
+        "img",
+        r"\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\def\show#1{\immediate\write16{[#1]}}
+\pdfoutput=1
+\def\b{\the\pdflastximagecolordepth: \pdfximagebbox\pdflastximage 1, \pdfximagebbox\pdflastximage 2, \pdfximagebbox\pdflastximage 3, \pdfximagebbox\pdflastximage 4}
+\show{none \the\pdflastximagecolordepth}
+\pdfximage{palette.png}\show{palette \b}
+\pdfximage{cmyk.jpg}\show{cmyk \b}
+\pdfximage{m0.pdf}\show{m0 \b}
+\show{bad \pdfximagebbox\pdflastximage 5|}
+\csname end\endcsname
+",
+        &[
+            "tests/gate/fonts-graphics/palette.png",
+            "tests/gate/fonts-graphics/cmyk.jpg",
+            "tests/gate/m0.pdf",
+        ],
+    );
+    assert_eq!(
+        shown(&log),
+        [
+            "[none 0]",
+            "[palette 4: 0.0pt, 0.0pt, 0.0pt, 0.0pt]",
+            "[cmyk 8: 0.0pt, 0.0pt, 0.0pt, 0.0pt]",
+            "[m0 0: 0.0pt, 0.0pt, 597.50829pt, 845.0471pt]",
+        ],
+        "{log}"
+    );
+    assert!(
+        log.contains("! pdfTeX error (pdfximagebbox): invalid parameter.\n"),
+        "{log}"
+    );
+    assert!(
+        log.contains("\n!  ==> Fatal error occurred, no output PDF file produced!"),
+        "{log}"
+    );
 }

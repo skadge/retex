@@ -328,10 +328,10 @@ impl Engine {
         self.get_token();
         self.input.scanner_status = save;
         if self.cur_cs != NO_CS
-            && let Some(p) = crate::primitives::lookup(self.hash.name(self.cur_cs))
+            && let Some((cmd, chr)) = self.primitive_named(self.hash.name(self.cur_cs))
         {
-            self.cur_cmd = p.cmd;
-            self.cur_chr = p.chr;
+            self.cur_cmd = cmd;
+            self.cur_chr = chr;
             // The frozen copy carries the primitive meaning.
             let frozen = self.frozen_primitive(self.cur_cs);
             self.cur_cs = frozen;
@@ -912,9 +912,9 @@ impl Engine {
             return f;
         }
         let f = self.hash.new_frozen(&name);
-        if let Some(p) = crate::primitives::lookup(&name) {
+        if let Some((cmd, chr)) = self.primitive_named(&name) {
             self.eqtb.ensure_cs(f);
-            self.eqtb.cs[f.0 as usize].val = crate::eqtb::Meaning::prim(p.cmd, p.chr);
+            self.eqtb.cs[f.0 as usize].val = crate::eqtb::Meaning::prim(cmd, chr);
         }
         self.frozen_prims.insert(name, f);
         f

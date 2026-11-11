@@ -98,6 +98,10 @@ pub mod last_item {
     pub const PDF_LAST_ANNOT: u32 = 103;
     pub const PDF_LAST_LINK: u32 = 104;
     pub const PDF_RETVAL: u32 = 105;
+    /// `\pdfelapsedtime` and `\pdflastximagecolordepth` (pdfTeX identity
+    /// only).
+    pub const PDF_ELAPSED_TIME: u32 = 110;
+    pub const PDF_LAST_XIMAGE_COLORDEPTH: u32 = 111;
 }
 
 /// The LuaTeX version reported by `\luatexversion`.
@@ -1231,6 +1235,16 @@ impl Engine {
             li::LUATEX_VERSION => self.scanned(LUATEX_VERSION, ValLevel::Int),
             li::PDFTEX_VERSION => self.scanned(PDFTEX_VERSION, ValLevel::Int),
             li::PDF_SHELL_ESCAPE => self.scanned(i32::from(self.shell_escape), ValLevel::Int),
+            li::PDF_ELAPSED_TIME => {
+                let v = self.pdftex_state.elapsed_time();
+                self.scanned(v, ValLevel::Int);
+            }
+            li::PDF_LAST_XIMAGE_COLORDEPTH => {
+                let v = self
+                    .image(self.last_image_index.max(0) as u32)
+                    .map_or(0, |i| crate::image::color_depth(&i.path));
+                self.scanned(v, ValLevel::Int);
+            }
             li::PDF_LAST_OBJ => self.scanned(self.pdf.last_obj, ValLevel::Int),
             li::PDF_LAST_ANNOT => self.scanned(self.pdf.last_annot, ValLevel::Int),
             li::PDF_LAST_LINK => self.scanned(self.pdf.last_link, ValLevel::Int),

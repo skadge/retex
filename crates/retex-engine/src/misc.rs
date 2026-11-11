@@ -26,6 +26,8 @@ pub mod ext {
     pub const END_LOCAL_CONTROL: u32 = 11;
     pub const DVI_EXTENSION: u32 = 12;
     pub const PDF_EXTENSION: u32 = 13;
+    /// pdfTeX's own commands (pdfTeX identity only).
+    pub const PDF_RESET_TIMER: u32 = 100;
 }
 
 /// Whether `\write` stream `j` goes to the terminal (and log).
@@ -150,6 +152,7 @@ impl Engine {
                 self.append_ext_whatsit(crate::nodes::Whatsit::Special { data: data.into() });
             }
             ext::PDF_EXTENSION => self.pdf_extension(false),
+            ext::PDF_RESET_TIMER => self.pdftex_state.reset_timer(),
             ext::SAVE_IMAGE_RESOURCE => self.save_image_resource(false),
             ext::USE_IMAGE_RESOURCE => self.use_image_resource(),
             ext::SAVE_BOX_RESOURCE => self.save_box_resource(false),

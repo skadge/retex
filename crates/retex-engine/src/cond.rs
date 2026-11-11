@@ -459,13 +459,22 @@ impl Engine {
     /// Whether `cs` currently has the meaning of the primitive of the same
     /// name (`\ifprimitive`).
     pub fn has_primitive_meaning(&self, cs: crate::hash::CsId) -> bool {
-        let name = self.hash.name(cs);
-        match crate::primitives::lookup(name) {
-            Some(p) => {
+        match self.primitive_named(self.hash.name(cs)) {
+            Some((cmd, chr)) => {
                 let m = self.eqtb.meaning(cs);
-                m.cmd == p.cmd && m.chr == p.chr && m.mac.is_none()
+                m.cmd == cmd && m.chr == chr && m.mac.is_none()
             }
             None => false,
+        }
+    }
+
+    /// The primitive with this name in the current identity, as (command,
+    /// modifier): LuaTeX's, or pdfTeX's in the pdfTeX identity.
+    pub fn primitive_named(&self, name: &[u8]) -> Option<(Cmd, u32)> {
+        if self.pdftex {
+            crate::primitives::pdftex_lookup(name)
+        } else {
+            crate::primitives::lookup(name).map(|p| (p.cmd, p.chr))
         }
     }
 }

@@ -62,6 +62,36 @@ pub struct ImageResource {
     pub source: Option<(String, u32)>,
 }
 
+/// The bits per colour component of an image file, as pdfTeX's
+/// `\pdflastximagecolordepth` reports them: a PNG's bit depth, a JPEG's
+/// sample precision, 1 for JBIG2, 0 for other files (PDF).
+pub fn color_depth(path: &std::path::Path) -> i32 {
+    let Ok(data) = std::fs::read(path) else {
+        return 0;
+    };
+    if data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return data.get(24).map_or(0, |&d| i32::from(d));
+    }
+    if data.starts_with(&[0xFF, 0xD8]) {
+        // The markers up to the first start of frame (SOF0 to SOF15, not
+        // DHT, JPG or DAC), whose first byte is the precision.
+        let mut i = 2;
+        while i + 4 < data.len() && data[i] == 0xFF {
+            let m = data[i + 1];
+            if (0xC0..=0xCF).contains(&m) && !matches!(m, 0xC4 | 0xC8 | 0xCC) {
+                return i32::from(data[i + 4]);
+            }
+            let len = usize::from(u16::from_be_bytes([data[i + 2], data[i + 3]]));
+            i += 2 + len;
+        }
+        return 0;
+    }
+    if data.starts_with(b"\x97JB2\r\n\x1a\n") {
+        return 1;
+    }
+    0
+}
+
 /// Explicit dimensions of `\saveimageresource`/`\useimageresource`.
 #[derive(Clone, Copy, Debug, Default)]
 struct Dims {

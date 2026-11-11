@@ -63,6 +63,9 @@ pub mod conv {
     /// `\pdfmatch` and `\pdflastmatch` (pdfTeX identity only).
     pub const PDF_MATCH: u32 = 111;
     pub const PDF_LAST_MATCH: u32 = 112;
+    /// `\pdffiledump` and `\pdfximagebbox` (pdfTeX identity only).
+    pub const PDF_FILEDUMP: u32 = 113;
+    pub const PDF_XIMAGEBBOX: u32 = 114;
 }
 
 /// `xray` modifiers.
@@ -144,11 +147,37 @@ pub fn str_toks(s: &[u8]) -> Vec<Token> {
 }
 
 /// State of pdfTeX's own primitives in the pdfTeX identity.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct PdftexState {
     /// The table `\pdfmatch` fills: for each entry, the position and the
     /// text of the (sub)match, `None` for a group that took no part.
     pub matches: Vec<Option<(usize, Vec<u8>)>>,
+    /// Where `\pdfelapsedtime` counts from: the start of the run, or the
+    /// last `\pdfresettimer`.
+    timer: std::time::Instant,
+}
+
+impl Default for PdftexState {
+    fn default() -> Self {
+        PdftexState {
+            matches: Vec::new(),
+            timer: std::time::Instant::now(),
+        }
+    }
+}
+
+impl PdftexState {
+    /// `\pdfelapsedtime`: the time since the start of the run (or the
+    /// last `\pdfresettimer`) in units of 1/65536 s, at most 2^31 - 1.
+    pub fn elapsed_time(&self) -> i32 {
+        let t = self.timer.elapsed().as_secs_f64() * 65536.0;
+        t.min(f64::from(i32::MAX)) as i32
+    }
+
+    /// `\pdfresettimer`.
+    pub fn reset_timer(&mut self) {
+        self.timer = std::time::Instant::now();
+    }
 }
 
 impl Engine {
@@ -201,6 +230,100 @@ impl Engine {
                 b"0"
             }
         }
+    }
+
+    /// `\pdffiledump [offset n] [length n] {file}`: the bytes of the file
+    /// in uppercase hexadecimal, none without a length.
+    fn pdf_file_dump(&mut self) -> Vec<u8> {
+        let bad = |e: &mut Engine, what: &str, help: &'static str| {
+            let n = e.cur_val;
+            if n < 0 {
+                e.print_err(what);
+                e.help(&[help, "I changed this one to zero."]);
+                e.int_error(n);
+                e.cur_val = 0;
+            }
+            e.cur_val as usize
+        };
+        let mut offset = 0;
+        if self.scan_keyword("offset") {
+            self.scan_int();
+            offset = bad(
+                self,
+                "Bad file offset",
+                "A file offset must be between 0 and 2^{31}-1,",
+            );
+        }
+        let mut length = 0;
+        if self.scan_keyword("length") {
+            self.scan_int();
+            length = bad(
+                self,
+                "Bad dump length",
+                "A dump length must be between 0 and 2^{31}-1,",
+            );
+        }
+        let name = self.scan_expanded_string();
+        if length == 0 {
+            return Vec::new();
+        }
+        let data = self
+            .pdftex_file(&name)
+            .and_then(|p| std::fs::read(p).ok())
+            .unwrap_or_default();
+        let end = offset.saturating_add(length).min(data.len());
+        hex_upper(data.get(offset..end).unwrap_or_default())
+    }
+
+    /// `\pdfximagebbox image n`: coordinate `n` (1 to 4: lower left x
+    /// and y, upper right x and y) of the page box of a PDF image, 0pt
+    /// for other images; another `n` is a fatal error.
+    fn pdf_ximage_bbox(&mut self) -> Vec<u8> {
+        self.scan_int();
+        let image = self.cur_val;
+        self.scan_int();
+        let n = self.cur_val;
+        let bbox = u32::try_from(image)
+            .ok()
+            .and_then(|i| self.image(i))
+            .map(|i| i.info.bbox);
+        let Some(bbox) = bbox.filter(|_| (1..=4).contains(&n)) else {
+            self.pdftex_error("pdfximagebbox", "invalid parameter");
+        };
+        // Observed: the coordinate goes through single precision.
+        let v = bbox.map_or(0, |b| {
+            (f64::from(b[n as usize - 1] as f32) * 65_781.76).round() as i32
+        });
+        self.print_to_string(|e| {
+            e.printer.print_scaled(v);
+            e.printer.print_str("pt");
+        })
+    }
+
+    /// A fatal error as pdfTeX reports one, `! pdfTeX error (what): text.`
+    /// with the context, which ends the run. In PDF mode there is no PDF
+    /// and the log ends there (observed).
+    pub fn pdftex_error(&mut self, what: &str, text: &str) -> ! {
+        self.print_err(&format!("pdfTeX error ({what}): {text}"));
+        self.help(&[]);
+        if self.err.interaction == crate::error::Interaction::ErrorStop {
+            self.err.interaction = crate::error::Interaction::Scroll;
+        }
+        if self.printer.log_opened() {
+            self.error();
+        }
+        if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) > 0 {
+            self.printer
+                .print_nl("!  ==> Fatal error occurred, no output PDF file produced!");
+            self.printer.update_terminal();
+            self.pdf.fatal = true;
+            self.err.history = crate::error::History::FatalErrorStop;
+            let _ = std::fs::remove_file(self.output_path("pdf"));
+            self.printer.close_log();
+            std::panic::resume_unwind(Box::new(crate::error::JumpOut));
+        }
+        self.err.history = crate::error::History::FatalErrorStop;
+        self.jump_out();
     }
 
     /// `\pdflastmatch n`: entry `n` of the table of `\pdfmatch`, as
@@ -438,6 +561,14 @@ impl Engine {
             }
             conv::PDF_CREATIONDATE => str_toks(self.pdf_creation_date().as_bytes()),
             conv::PDF_MATCH => str_toks(self.pdf_match()),
+            conv::PDF_FILEDUMP => {
+                let s = self.pdf_file_dump();
+                str_toks(&s)
+            }
+            conv::PDF_XIMAGEBBOX => {
+                let s = self.pdf_ximage_bbox();
+                str_toks(&s)
+            }
             conv::PDF_LAST_MATCH => {
                 let s = self.pdf_last_match();
                 str_toks(&s)

@@ -124,6 +124,61 @@ pub const PDFTEX_IDENTITY: &[Primitive] = &[
         chr: crate::the::conv::PDF_LAST_MATCH,
         group: Group::None,
     },
+    Primitive {
+        name: "pdffiledump",
+        cmd: Cmd::Convert,
+        chr: crate::the::conv::PDF_FILEDUMP,
+        group: Group::None,
+    },
+    Primitive {
+        name: "pdfximagebbox",
+        cmd: Cmd::Convert,
+        chr: crate::the::conv::PDF_XIMAGEBBOX,
+        group: Group::None,
+    },
+    Primitive {
+        name: "pdfelapsedtime",
+        cmd: Cmd::LastItem,
+        chr: crate::scan::last_item::PDF_ELAPSED_TIME,
+        group: Group::None,
+    },
+    Primitive {
+        name: "pdflastximagecolordepth",
+        cmd: Cmd::LastItem,
+        chr: crate::scan::last_item::PDF_LAST_XIMAGE_COLORDEPTH,
+        group: Group::None,
+    },
+    Primitive {
+        name: "pdfresettimer",
+        cmd: Cmd::Extension,
+        chr: crate::misc::ext::PDF_RESET_TIMER,
+        group: Group::None,
+    },
+];
+
+/// pdfTeX's names for commands LuaTeX has under another name, which
+/// `luatex85.sty` does not map (`\ifpdfabsnum` is `\ifabsnum`). Unlike
+/// [`PDFTEX_IDENTITY`], their codes keep LuaTeX's names outside the
+/// pdfTeX identity.
+pub const PDFTEX_SHARED: &[Primitive] = &[
+    Primitive {
+        name: "ifpdfabsnum",
+        cmd: Cmd::IfTest,
+        chr: crate::cond::if_codes::IF_ABS_NUM,
+        group: Group::None,
+    },
+    Primitive {
+        name: "ifpdfabsdim",
+        cmd: Cmd::IfTest,
+        chr: crate::cond::if_codes::IF_ABS_DIM,
+        group: Group::None,
+    },
+    Primitive {
+        name: "ifpdfprimitive",
+        cmd: Cmd::IfTest,
+        chr: crate::cond::if_codes::IF_PRIMITIVE,
+        group: Group::None,
+    },
 ];
 
 /// The primitives of the pdfTeX identity, as (name, command, modifier):
@@ -151,11 +206,30 @@ pub fn pdftex_set() -> Vec<(&'static str, Cmd, u32)> {
             out.push((name, p.cmd, p.chr));
         }
     }
-    out.extend(PDFTEX_IDENTITY.iter().map(|p| (p.name, p.cmd, p.chr)));
+    out.extend(
+        PDFTEX_IDENTITY
+            .iter()
+            .chain(PDFTEX_SHARED)
+            .map(|p| (p.name, p.cmd, p.chr)),
+    );
     for (n, a) in pdftex_aliases().iter().enumerate() {
         out.push((a.name, a.cmd, ALIAS_BASE + n as u32));
     }
     out
+}
+
+/// The primitive of the pdfTeX identity with this name, as (command,
+/// modifier): what `\pdfprimitive` and `\ifpdfprimitive` look up there.
+pub fn pdftex_lookup(name: &[u8]) -> Option<(Cmd, u32)> {
+    static T: OnceLock<HashMap<&'static [u8], (Cmd, u32)>> = OnceLock::new();
+    T.get_or_init(|| {
+        pdftex_set()
+            .into_iter()
+            .map(|(n, c, m)| (n.as_bytes(), (c, m)))
+            .collect()
+    })
+    .get(name)
+    .copied()
 }
 
 /// The printed name of the primitive with this command and modifier in
