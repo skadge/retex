@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+* Map lines and map files given by the document (`\pdfextension mapline`
+  and `mapfile`, `pdf.mapline` and `pdf.mapfile`, and pdfTeX's
+  `\pdfmapline` and `\pdfmapfile`) reach the PDF: they choose the Type 1
+  font file, its encoding, `SlantFont` and `ExtendFont`, or leave the
+  font out of the PDF (a line without font file), as in lualatex. The
+  prefixes `+`, `=` and `-` add, replace and remove entries; a font's
+  entry no longer changes once the font is on a shipped page, and a map
+  file without prefix given before the first page replaces
+  `pdftex.map`. The log has lualatex's warnings about duplicate, refused
+  and invalid entries and about fonts that are not embedded, which now
+  get a font descriptor. An embedded Type 1 font is named by its
+  file's `/FontName`, and PK fonts are listed as `<<file.pk>>` at the
+  end of the log, the last one used first. They were only read from
+  `pdftex.map`.
 * A `latexmkrc` (or `.latexmkrc`) next to the document gives the
   commands that make the index and the bibliography, as for latexmk:
   `$makeindex = 'texindy -L french -C utf8 %O -o %D %S';`,

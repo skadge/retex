@@ -1,0 +1,37 @@
+% Map lines and map files given by the document: which Type 1 font is
+% drawn, with which effects and encoding, or none (a font that is not
+% embedded), and when a change takes effect: map lines given before a
+% font is first shipped out change its entry, later ones are refused
+% with a warning. The map file replaces entries (`=`); read a second
+% time to add entries (`+`), its lines are reported as duplicates.
+\documentclass{article}
+\pdfextension mapline {=cmbx10 CMBX10 " .25 SlantFont " <cmbx10.pfb}
+\pdfextension mapline {=cmtt10 CMTT10 " 1.2 ExtendFont " <cmtt10.pfb}
+\pdfextension mapline {=cmti10 Foo <cmti10.pfb}
+\pdfextension mapline {=ptmr8r Times-Roman " TeXBase1Encoding ReEncodeFont " <8r.enc}
+\pdfextension mapline {=cmsl10 CMSL10 " .5 SlantFont 3 SlantFont " <cmsl10.pfb}
+\pdfextension mapline {cmr12 CMR12 <cmr12.pfb}
+\pdfextension mapfile {=fonts-maplines.map}
+\pdfextension mapfile {+fonts-maplines.map}
+\font\Fbx=cmbx10 \font\Ftt=cmtt10 \font\Fit=cmti10 \font\Fsl=cmsl10
+\font\Fss=cmss10 \font\Fssbx=cmssbx10 \font\Ftimes=ptmr8r
+\pdfextension mapline {=cmss10 CMSS10 " -.25 SlantFont " <cmss10.pfb}
+\begin{document}
+{\Fbx Bold, slanted by its map line.}
+
+{\Ftt Typewriter, extended.}
+
+{\Fit Italic, named Foo by its map line.}
+
+{\Fsl Slanted: the map line is refused.}
+
+{\Fss Sans serif, slanted backwards.}
+
+{\Fssbx Bold sans serif, extended by the map file.}
+
+{\Ftimes Times Roman, not embedded.}
+\newpage
+\pdfextension mapline {=cmbx10 CMBX10 <cmbx10.pfb}
+\pdfextension mapline {-cmtt10 CMTT10 <cmtt10.pfb}
+{\Fbx Bold, still slanted.} {\Ftt Typewriter, still extended.}
+\end{document}

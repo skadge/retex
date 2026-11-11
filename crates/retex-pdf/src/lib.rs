@@ -70,7 +70,7 @@ pub mod type1;
 pub mod writer;
 
 pub use content::{Content, LiteralMode};
-pub use document::{DocExtras, Document, FontId, Options, Prefix, RawObject};
+pub use document::{DocExtras, Document, FontId, FontNote, Options, Prefix, RawObject};
 pub use font::{FontDescriptor, FontKind, FontProgram, FontSpec, GlyphInfo};
 pub use image::ImageData;
 pub use info::InfoOptions;

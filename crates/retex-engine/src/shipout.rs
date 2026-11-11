@@ -211,11 +211,20 @@ pub struct Finished {
     pub file: String,
     /// Its size in bytes.
     pub size: u64,
-    /// Files embedded, as printed: `<font file>`, `{encoding file}`
-    /// (LuaTeX order).
-    pub embedded: Vec<String>,
+    /// Files embedded, as printed: `<font file>`, `{encoding file}`, and
+    /// the warnings printed among them (LuaTeX order).
+    pub embedded: Vec<FinishNote>,
     /// Objects written into object streams, and the number of streams.
     pub objstm: (u32, u32),
+}
+
+/// What LuaTeX prints while it writes the end of the PDF file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FinishNote {
+    /// A file embedded, as printed: `<font file>`, `{encoding file}`.
+    File(String),
+    /// A warning about the font map (`warning  (map file): …`).
+    MapWarning(String),
 }
 
 /// The width of the replacement nodes before `q` (from `head`).
@@ -1847,8 +1856,11 @@ impl Engine {
         {
             // Observed: printed one after the other like C strings (log
             // lines up to 80 characters), right after what came before.
-            for f in &fin.embedded {
-                self.printer.print_lua_bytes(f.as_bytes());
+            for note in &fin.embedded {
+                match note {
+                    FinishNote::File(f) => self.printer.print_lua_bytes(f.as_bytes()),
+                    FinishNote::MapWarning(w) => self.luatex_warning("map file", w),
+                }
             }
             self.pdf.objstm_stats = fin.objstm;
             self.print_output_written(&fin.file, self.total_pages, fin.size);

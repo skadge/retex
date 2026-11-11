@@ -121,8 +121,9 @@ In the order of the work they need:
    line, 8-bit characters printed as bytes or `^^` notation, and its
    messages (the `{pdftex.map}` note, font names in box warnings).
 7. **Map lines reach the PDF writer.** `\pdfextension mapline` and
-   `mapfile` are parsed and stored but `pdfout.rs` reads only
-   `pdftex.map`. This is also a gap of the LuaTeX mode.
+   `mapfile` were parsed and stored but `pdfout.rs` read only
+   `pdftex.map`. This was also a gap of the LuaTeX mode; done in
+   November 2026 (phase 5).
 
 `--compat` itself is a boolean today (`crates/retex-cli/src/cmdline.rs`)
 that turns off retex's friendly output; it does not change the engine.
@@ -264,6 +265,18 @@ the first real-world candidates.
   dictionary, `\pdfobjcompresslevel`.
 - Test: the gate's text and mathematics documents compiled as pdflatex
   documents.
+- Done in November 2026: map lines and map files given by the document
+  change the font map the PDF writer reads (`FontMap` in
+  `crates/retex-pdf/src/type1.rs`, kept by the engine in `PdfState`),
+  with the `+`, `=` and `-` prefixes, the rule that a font's entry is
+  fixed once the font is first shipped out, and a map file without
+  prefix before the first font replacing `pdftex.map`. The warnings
+  (duplicates, refused replacements, invalid lines, fonts that are not
+  embedded) are worded as lualatex's, which is observed; the descriptor
+  of a font that is not embedded comes from its TFM metrics. Test:
+  `tests/gate/fonts-graphics/fonts-maplines.tex`. Open: a missing font
+  file falls back to the font's PK bitmaps where lualatex stops with a
+  fatal error.
 
 ### 6. Font expansion
 

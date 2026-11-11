@@ -351,6 +351,19 @@ impl Default for FontEffects {
     }
 }
 
+/// What LuaTeX prints while it writes the fonts at the end of the file
+/// (see [`Document::finish_noting`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontNote<'a> {
+    /// The first font using encoding file `name` (as its map line names
+    /// it) is written.
+    Encoding(&'a str),
+    /// A font drawn from the PK file at this path is written.
+    Bitmap(&'a str),
+    /// A warning about the font map.
+    Warning(&'a str),
+}
+
 /// A PDF document being written.
 ///
 /// The engine adds the fonts it uses ([`Document::add_font`]), maps its TeX
@@ -998,6 +1011,7 @@ impl<W: Write> Document<W> {
         extras: &DocExtras,
         order: &[usize],
         widths: &HashMap<usize, ObjRef>,
+        descriptors: &HashMap<usize, ObjRef>,
         encodings: &HashMap<String, ObjRef>,
     ) -> Result<(), Error> {
         // Fonts by font file, in `order` within each.
@@ -1023,7 +1037,13 @@ impl<W: Write> Document<W> {
                 names.extend(Self::type1_glyph_names(&self.type1[i]));
             }
             let names = prog.with_seac_components(&names);
-            let ps_name = first.spec.ps_name.clone();
+            // Observed: the font is named by its file's `/FontName`, not
+            // by the map line.
+            let ps_name = if prog.font_name.is_empty() {
+                first.spec.ps_name.clone()
+            } else {
+                prog.font_name.clone()
+            };
             let tagged = format!("{}+{ps_name}", crate::type1::subset_tag(&names, &ps_name));
             let desc = self.w.alloc();
             let file_obj = self.w.alloc();
@@ -1104,7 +1124,7 @@ impl<W: Write> Document<W> {
             let f = &self.type1[i];
             let (base, descriptor) = match f.spec.font_file.as_ref().and_then(|e| embedded.get(e)) {
                 Some((name, d)) => (name.clone(), Some(*d)),
-                None => (f.spec.ps_name.clone(), None),
+                None => (f.spec.ps_name.clone(), descriptors.get(&i).copied()),
             };
             let encoding = f
                 .spec
@@ -1637,9 +1657,19 @@ impl<W: Write> Document<W> {
     /// `programs` is called once per used font, in writing order, with the
     /// font, its spec and the set of used CIDs, and returns the (subset)
     /// font program.
-    pub fn finish<F>(mut self, mut programs: F) -> Result<W, Error>
+    pub fn finish<F>(self, programs: F) -> Result<W, Error>
     where
         F: FnMut(FontId, &FontSpec, &BTreeSet<u16>) -> Result<FontProgram, String>,
+    {
+        self.finish_noting(programs, |_: FontNote| {})
+    }
+
+    /// [`finish`](Self::finish), calling `note` with what LuaTeX prints
+    /// while it writes the fonts, in the order of the font programs.
+    pub fn finish_noting<F, N>(mut self, mut programs: F, mut note: N) -> Result<W, Error>
+    where
+        F: FnMut(FontId, &FontSpec, &BTreeSet<u16>) -> Result<FontProgram, String>,
+        N: FnMut(FontNote),
     {
         if self.page.is_some() {
             return Err(Error::PageOpen);
@@ -1659,29 +1689,42 @@ impl<W: Write> Document<W> {
         let mut t1_widths: HashMap<usize, ObjRef> = HashMap::new();
         let mut t1_encodings: HashMap<String, ObjRef> = HashMap::new();
         let mut t1_order: Vec<usize> = Vec::new();
+        let mut t1_descriptors: HashMap<usize, ObjRef> = HashMap::new();
         for &any in self.font_order.clone().iter().rev() {
             let fid = match any {
                 AnyFont::Ot(fid) => fid,
                 AnyFont::T1(i) => {
                     let f = &self.type1[i];
-                    if f.spec.bitmap.is_some() {
+                    if let Some(b) = &f.spec.bitmap {
+                        note(FontNote::Bitmap(&b.file));
                         t1_order.push(i);
                         continue;
                     }
-                    // Observed: an encoding is numbered just before the
-                    // widths of the first font (in this order) using it.
+                    // Observed: an encoding is numbered (and its file
+                    // named in the log) just before the widths of the
+                    // first font (in this order) using it.
                     if f.spec.encoding.is_some()
                         && let Some(e) = &f.spec.enc_file
                         && !t1_encodings.contains_key(e)
                     {
                         let r = self.w.alloc();
                         t1_encodings.insert(e.clone(), r);
+                        note(FontNote::Encoding(e));
                     }
                     let r = self.w.alloc();
                     let body = crate::type1::widths_array(&f.used, &f.spec.metrics);
                     self.w.write_object(r, &body)?;
                     t1_widths.insert(i, r);
                     t1_order.push(i);
+                    // Observed: the descriptor of a font that is not
+                    // embedded follows its widths.
+                    if f.spec.program.is_none() {
+                        let (body, warnings) = crate::type1::nonembedded_descriptor(&f.spec);
+                        let d = self.w.alloc();
+                        self.w.write_object(d, &body)?;
+                        t1_descriptors.insert(i, d);
+                        warnings.iter().for_each(|m| note(FontNote::Warning(m)));
+                    }
                     continue;
                 }
             };
@@ -1696,7 +1739,13 @@ impl<W: Write> Document<W> {
             let omit_cidset = self.opts.omit_cidset || self.w.options().major_version >= 2;
             write_font(&mut self.w, type0, &f.spec, &f.used, &program, omit_cidset)?;
         }
-        self.write_type1_fonts(&extras, &t1_order, &t1_widths, &t1_encodings)?;
+        self.write_type1_fonts(
+            &extras,
+            &t1_order,
+            &t1_widths,
+            &t1_descriptors,
+            &t1_encodings,
+        )?;
 
         // Page tree: (object, kids, page count) per node, level by level.
         let mut levels: Vec<Vec<(ObjRef, Vec<ObjRef>, usize)>> = vec![

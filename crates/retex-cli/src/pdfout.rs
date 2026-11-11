@@ -4,13 +4,13 @@
 use std::collections::{BTreeSet, HashMap};
 use std::fs::File;
 use std::io::{BufWriter, Seek, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use retex_engine::Engine;
 use retex_engine::backend as bk;
 use retex_engine::pdfext::{DestPos, PageItems, PdfObject};
-use retex_engine::shipout::{Backend, Finished};
+use retex_engine::shipout::{Backend, FinishNote, Finished};
 use retex_font::LoadedFont;
 use retex_pdf::{
     DecimalDigits, Document, FontDescriptor, FontId, FontKind, FontProgram, FontSpec, GlyphInfo,
@@ -34,10 +34,6 @@ pub struct PdfBackend {
     by_pdf_font: HashMap<FontId, Arc<LoadedFont>>,
     /// The PDF fonts for vertical writing (`Identity-V`).
     vertical_pdf_fonts: std::collections::HashSet<FontId>,
-    /// The font map (`pdftex.map`), read when a TFM font is first drawn.
-    font_map: Option<retex_pdf::type1::FontMap>,
-    /// Where the font map was found.
-    font_map_file: Option<PathBuf>,
     /// TFM fonts already set up for Type 1 drawing (true if usable).
     type1_fonts: HashMap<u32, bool>,
     /// Type 1 font programs by file, and the files embedded (for the log).
@@ -108,10 +104,8 @@ impl PdfBackend {
             fonts: HashMap::default(),
             by_pdf_font: HashMap::new(),
             vertical_pdf_fonts: std::collections::HashSet::new(),
-            font_map: None,
             type1_fonts: HashMap::new(),
             type1_programs: HashMap::new(),
-            font_map_file: None,
             type1_files: Vec::new(),
             type1_encs: Vec::new(),
             pk_files: Vec::new(),
@@ -691,34 +685,23 @@ impl PdfBackend {
         let find = |name: &str, fmt: FileFormat| -> Option<PathBuf> {
             engine.kpse.as_ref()?.borrow_mut().find_file(name, fmt)
         };
-        if self.font_map.is_none() {
-            self.font_map_file = find("pdftex.map", FileFormat::Map);
-            let text = self
-                .font_map_file
-                .as_ref()
-                .and_then(|p| std::fs::read(p).ok())
-                .map(|b| String::from_utf8_lossy(&b).into_owned())
-                .unwrap_or_default();
-            self.font_map = Some(retex_pdf::type1::FontMap::parse(&text));
-        }
         let fi = engine.font(f);
         let tfm = String::from_utf8_lossy(&fi.name).into_owned();
+        let mut entry = engine.with_font_map(|m| m.get(&tfm));
         // In retex's own tree, the font map lists the map files of the
         // packages installed so far: the Type 1 font of the same name
         // brings its package, and with it its map lines.
-        if self.font_map.as_ref()?.get(&tfm).is_none()
+        if entry.is_none()
             && crate::texlive::own_tree().is_some()
             && find(&format!("{tfm}.pfb"), FileFormat::Type1).is_some()
+            && let Some((_, text)) = engine.read_map_file("pdftex.map")
         {
-            let text = self
-                .font_map_file
-                .as_ref()
-                .and_then(|p| std::fs::read(p).ok())
-                .map(|b| String::from_utf8_lossy(&b).into_owned())
-                .unwrap_or_default();
-            self.font_map = Some(retex_pdf::type1::FontMap::parse(&text));
+            entry = engine.with_font_map(|m| {
+                m.merge(&text);
+                m.get(&tfm)
+            });
         }
-        let Some(entry) = self.font_map.as_ref()?.get(&tfm) else {
+        let Some(entry) = entry else {
             return self.setup_pk(engine, f, &tfm);
         };
         let encoding = entry.encoding.as_ref().and_then(|e| {
@@ -763,12 +746,15 @@ impl PdfBackend {
         metrics.descent = -ch('y').map_or(0, |m| em(m.depth));
         metrics.cap_height = ch('H').map_or(0, |m| em(m.height));
         metrics.x_height = fi.params.get(5).map_or(0, |&x| em(x));
+        metrics.quad = fi.params.get(6).map_or(0, |&x| em(x));
+        metrics.period = ch('.').map_or(0, |m| em(m.width));
         let doc = self.doc.as_mut()?;
         let thousandths =
             |v: Option<f64>, default: f64| (v.unwrap_or(default) * 1000.0).round() as i64;
         let spec = retex_pdf::type1::Type1Spec {
             tfm,
             ps_name: entry.ps_name.clone(),
+            flags: entry.flags,
             font_file: entry.font_file.clone(),
             program,
             enc_file: entry.encoding.clone(),
@@ -811,11 +797,12 @@ impl PdfBackend {
         }
         let path = path.to_string_lossy().into_owned();
         if !self.pk_files.contains(&path) {
-            self.pk_files.push(path);
+            self.pk_files.push(path.clone());
         }
         let spec = retex_pdf::type1::Type1Spec {
             tfm: tfm.to_owned(),
             ps_name: tfm.to_owned(),
+            flags: None,
             font_file: None,
             program: None,
             enc_file: None,
@@ -828,6 +815,7 @@ impl PdfBackend {
                 font,
                 dpi,
                 size: fi.size,
+                file: path,
             }),
         };
         self.doc.as_mut()?.define_type1(f, fi.size, spec);
@@ -1429,7 +1417,14 @@ impl Backend for PdfBackend {
         }
         // The font map and the font files the PDF embeds are files the job
         // depends on, as luatex's -recorder lists them (observed).
-        let used = self.font_map_file.iter().cloned().chain(
+        let map_files = engine
+            .pdf
+            .font_map
+            .borrow()
+            .as_ref()
+            .map(|m| m.files.clone())
+            .unwrap_or_default();
+        let used = map_files.into_iter().chain(
             self.type1_encs
                 .iter()
                 .chain(&self.type1_files)
@@ -1443,18 +1438,10 @@ impl Backend for PdfBackend {
         }
         set_extras(&mut doc, engine);
         let fonts = self.by_pdf_font.clone();
-        // Observed order: encoding files (the last one to be used
-        // first), then OpenType and TrueType fonts, then Type 1 font
-        // files by name.
-        let mut embedded: Vec<String> = Vec::new();
-        for e in &self.type1_encs {
-            let e = format!("{{{e}}}");
-            if !embedded.contains(&e) {
-                embedded.push(e);
-            }
-        }
-        embedded.reverse();
-        embedded.extend(self.pk_files.iter().map(|p| format!("<{p}>")));
+        // Observed order: the notes of the fonts as they are written (an
+        // encoding file with the first font using it, PK files, OpenType
+        // and TrueType fonts, warnings), then Type 1 font files by name.
+        let embedded: std::cell::RefCell<Vec<FinishNote>> = Default::default();
         let mut type1 = self.type1_files.clone();
         type1.sort_by(|a, b| {
             let name = |p: &str| p.rsplit('/').next().unwrap_or(p).to_owned();
@@ -1484,9 +1471,10 @@ impl Backend for PdfBackend {
             }
         }
         let stats = doc.objstm_stats();
-        let result = doc.finish(|id, spec, used: &BTreeSet<u16>| {
+        let file_note = |p: &Path| FinishNote::File(format!("<{}>", p.to_string_lossy()));
+        let programs = |id, spec: &retex_pdf::FontSpec, used: &BTreeSet<u16>| {
             let lf = fonts.get(&id).ok_or("unknown font")?;
-            embedded.push(format!("<{}>", lf.tex.path.to_string_lossy()));
+            embedded.borrow_mut().push(file_note(&lf.tex.path));
             if spec.kind == FontKind::TrueType {
                 let data = std::fs::read(&lf.tex.path).map_err(|e| e.to_string())?;
                 let sub = retex_font::glyf_subset::subset_glyf(&data, lf.index(), used)
@@ -1500,7 +1488,7 @@ impl Backend for PdfBackend {
             // collection twice, unless HarfBuzz shapes it (and that of a
             // TrueType one once).
             if lf.request.mode != retex_font::Mode::Harf && is_collection(&lf.tex.path) {
-                embedded.push(format!("<{}>", lf.tex.path.to_string_lossy()));
+                embedded.borrow_mut().push(file_note(&lf.tex.path));
             }
             let cff = lf.file.cff.as_ref().ok_or("font has no CFF outlines")?;
             let glyphs: Vec<u16> = used.iter().copied().collect();
@@ -1511,7 +1499,22 @@ impl Backend for PdfBackend {
                 tag,
                 data: sub.data,
             })
-        });
+        };
+        let encs = &self.type1_encs;
+        let note = |n: retex_pdf::FontNote| {
+            let n = match n {
+                retex_pdf::FontNote::Encoding(e) => {
+                    // The path found for the encoding file.
+                    let file = |p: &&String| p.rsplit('/').next() == Some(e);
+                    let path = encs.iter().find(file).map_or(e, String::as_str);
+                    FinishNote::File(format!("{{{path}}}"))
+                }
+                retex_pdf::FontNote::Bitmap(p) => FinishNote::File(format!("<<{p}>>")),
+                retex_pdf::FontNote::Warning(w) => FinishNote::MapWarning(w.to_owned()),
+            };
+            embedded.borrow_mut().push(n);
+        };
+        let result = doc.finish_noting(programs, note);
         match result {
             Ok(mut w) => {
                 use std::io::Write;
@@ -1522,7 +1525,8 @@ impl Backend for PdfBackend {
                 return None;
             }
         }
-        embedded.extend(type1.iter().map(|f| format!("<{f}>")));
+        let mut embedded = embedded.into_inner();
+        embedded.extend(type1.iter().map(|f| FinishNote::File(format!("<{f}>"))));
         let size = std::fs::metadata(&self.path).map(|m| m.len()).unwrap_or(0);
         Some(Finished {
             objstm: stats.get(),

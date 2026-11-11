@@ -425,6 +425,10 @@ pub struct PdfState {
     /// Map files and map lines (`pdf.mapfile`, `pdf.mapline`,
     /// `\pdfextension mapfile`/`mapline`), in order.
     pub map_entries: Vec<Vec<u8>>,
+    /// The font map, read when first needed (see
+    /// [`Engine::with_font_map`]); the backend marks the entries it
+    /// uses through a shared reference.
+    pub font_map: std::cell::RefCell<Option<retex_pdf::type1::FontMap>>,
     /// Texts set from Lua.
     pub lua: LuaPdfTexts,
     /// `\pdffeedback retval`.
@@ -500,6 +504,81 @@ impl Engine {
     fn scan_pdf_string(&mut self) -> Vec<u8> {
         let toks = self.scan_toks_expanded();
         self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX))
+    }
+
+    /// Runs `f` on the font map, reading the default map file
+    /// (`pdftex.map`) first if no map was read yet.
+    pub fn with_font_map<R>(&self, f: impl FnOnce(&mut retex_pdf::type1::FontMap) -> R) -> R {
+        let mut map = self.pdf.font_map.borrow_mut();
+        let map = map.get_or_insert_with(|| {
+            let mut map = retex_pdf::type1::FontMap::default();
+            if let Some((path, text)) = self.read_map_file("pdftex.map") {
+                map.merge(&text);
+                map.files.push(path);
+            }
+            map
+        });
+        f(map)
+    }
+
+    /// Finds and reads map file `name`.
+    pub fn read_map_file(&self, name: &str) -> Option<(std::path::PathBuf, String)> {
+        let path = self
+            .kpse
+            .as_ref()?
+            .borrow_mut()
+            .find_file(name, retex_kpath::FileFormat::Map)?;
+        let text = String::from_utf8_lossy(&std::fs::read(&path).ok()?).into_owned();
+        Some((path, text))
+    }
+
+    /// A map file (`file`) or map line given by `\pdfextension mapfile`,
+    /// `mapline` or `pdf.mapfile`, `pdf.mapline`: a prefix `+` adds
+    /// entries, `=` replaces those of fonts not used yet, `-` removes
+    /// them. Observed: the map is changed at once, after reading the
+    /// default map file (`{path}` in the log) unless a map file without
+    /// prefix comes first, which replaces it; a map line without prefix
+    /// adds. In DVI mode, nothing happens.
+    pub fn pdf_map(&mut self, text: &[u8], file: bool) {
+        use retex_pdf::type1::{FontMap, MapMode};
+        self.pdf.map_entries.push(text.to_vec());
+        if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) <= 0 {
+            return;
+        }
+        let text = String::from_utf8_lossy(text).into_owned();
+        let (mode, rest) = MapMode::split(&text);
+        if !self.pdf.map_note_done {
+            if file && mode.is_none() {
+                *self.pdf.font_map.borrow_mut() = Some(FontMap::default());
+            } else {
+                self.print_map_file_note("pdftex.map");
+            }
+            self.pdf.map_note_done = true;
+        }
+        let mode = mode.unwrap_or(MapMode::Add);
+        if !file {
+            let warnings = self.with_font_map(|m| m.apply_line(rest, mode));
+            for w in warnings {
+                self.luatex_warning("map file", &w);
+            }
+            return;
+        }
+        let Some((path, map_text)) = self.read_map_file(rest.trim()) else {
+            return;
+        };
+        let shown = path.to_string_lossy().into_owned();
+        // Printed like a C string (log lines up to 80 characters).
+        self.printer
+            .print_lua_bytes(format!("{{{shown}").as_bytes());
+        let warnings = self.with_font_map(|m| {
+            m.files.push(path);
+            m.apply_file(&map_text, mode)
+        });
+        let category = format!("file {shown}) (map file");
+        for w in warnings {
+            self.luatex_warning(&category, &w);
+        }
+        self.printer.print_lua_bytes(b"}");
     }
 
     /// Allocates a PDF object number of kind `kind`.
@@ -1105,26 +1184,10 @@ impl Engine {
             self.pdf.font_attrs.insert(f, s);
         } else if self.scan_keyword("mapfile") {
             let s = self.scan_pdf_string();
-            // Observed: the map file is read at once (`{path}` in the log),
-            // after the default one for `+` and `=`, and the default one is
-            // then not announced at the first page. (Reading a file twice
-            // warns about each duplicate entry; that is not reproduced.)
-            if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) > 0 {
-                let text = String::from_utf8_lossy(&s).trim().to_owned();
-                let prefix = text.chars().next().filter(|c| matches!(c, '+' | '-' | '='));
-                let name = text.trim_start_matches(['+', '-', '=']);
-                if prefix != Some('-') {
-                    if prefix.is_some() && !self.pdf.map_note_done {
-                        self.print_map_file_note("pdftex.map");
-                    }
-                    self.print_map_file_note(name);
-                    self.pdf.map_note_done = true;
-                }
-            }
-            self.pdf.map_entries.push(s);
+            self.pdf_map(&s, true);
         } else if self.scan_keyword("mapline") {
             let s = self.scan_pdf_string();
-            self.pdf.map_entries.push(s);
+            self.pdf_map(&s, false);
         } else if self.scan_keyword("includechars") {
             let _ = self.scan_pdf_string();
         } else if self.scan_keyword("linkstate") {

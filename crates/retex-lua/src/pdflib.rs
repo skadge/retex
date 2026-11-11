@@ -748,14 +748,15 @@ fn install_output(lua: &Lua, t: &Table) -> mlua::Result<()> {
         })?,
     )?;
     for name in ["mapfile", "mapline"] {
+        let file = name == "mapfile";
         t.set(
             name,
-            create_function_plain_errors(lua, |lua, args: MultiValue| {
+            create_function_plain_errors(lua, move |lua, args: MultiValue| {
                 let Some(Value::String(s)) = args.front() else {
                     return Ok(());
                 };
                 let s = s.as_bytes().to_vec();
-                with_engine(lua, |e| e.pdf.map_entries.push(s))
+                with_engine(lua, |e| e.pdf_map(&s, file))
             })?,
         )?;
     }

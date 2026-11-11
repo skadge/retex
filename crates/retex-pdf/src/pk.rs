@@ -74,6 +74,8 @@ pub struct Bitmap {
     pub dpi: u32,
     /// The size of the TeX font in sp.
     pub size: i32,
+    /// The PK file, as the log names it.
+    pub file: String,
 }
 
 /// A parsed PK file.
