@@ -71,8 +71,88 @@ impl Engine {
             cl.space_factor = s;
         }
         let f = self.eqtb.cur_font.val;
+        if self.pdftex {
+            self.pdftex_auto_kern(f, c, true);
+        }
         let g = self.new_char_node(f, c);
         self.tail_append(g);
+        if self.pdftex {
+            self.pdftex_auto_kern(f, c, false);
+        }
+    }
+
+    /// pdfTeX's kern before (`\pdfprependkern`, `\knbccode`) or after
+    /// (`\pdfappendkern`, `\knaccode`) character `c` of font `f`, in
+    /// thousandths of the font's quad. A kern before a character adds to
+    /// one after the character before it (observed).
+    fn pdftex_auto_kern(&mut self, f: u32, c: u32, before: bool) {
+        use crate::backend::pdftex_par as pp;
+        use crate::fonts::{FONT_KNAC_CODE, FONT_KNBC_CODE};
+        let (on, code) = if before {
+            (pp::PREPEND_KERN, FONT_KNBC_CODE)
+        } else {
+            (pp::APPEND_KERN, FONT_KNAC_CODE)
+        };
+        if self.eqtb.int(on) <= 0 {
+            return;
+        }
+        let k = self.font_pdftex_code(f, c, code);
+        if k == 0 {
+            return;
+        }
+        let w = self.quad_part(f, k);
+        let tail = self.cur_list().tail;
+        if before
+            && self.nodes.id(tail) == crate::nodes::id::KERN
+            && self.nodes.subtype(tail) == crate::nodes::kern_sub::PDFTEX_AUTO
+            && let crate::nodes::NodeData::Kern { kern, .. } = self.nodes.data_mut(tail)
+        {
+            *kern += w;
+            return;
+        }
+        let p = self.new_kern_node(w, crate::nodes::kern_sub::PDFTEX_AUTO);
+        self.tail_append(p);
+    }
+
+    /// `k` thousandths of the quad of font `f`.
+    /// Rounded, halves away from zero (observed: 500 thousandths of
+    /// 655361sp are 327681sp).
+    fn quad_part(&self, f: u32, k: i32) -> i32 {
+        let quad = self.font(f).params.get(6).copied().unwrap_or(0);
+        let n = i64::from(quad) * i64::from(k);
+        ((n + 500 * n.signum()) / 1000) as i32
+    }
+
+    /// pdfTeX's adjustment of an interword glue (`\pdfadjustinterwordglue`)
+    /// by the `\knbscode`, `\stbscode` and `\shbscode` of the character
+    /// before it, past an automatic kern.
+    fn pdftex_adjust_space(&self, g: &mut Glue) {
+        use crate::fonts::{FONT_KNBS_CODE, FONT_SHBS_CODE, FONT_STBS_CODE};
+        let mut p = self.cur_list().tail;
+        if self.nodes.id(p) == crate::nodes::id::KERN
+            && self.nodes.subtype(p) == crate::nodes::kern_sub::PDFTEX_AUTO
+        {
+            p = self.nodes.prev(p);
+        }
+        let Some((f, c)) = (!p.is_null())
+            .then(|| self.nodes.glyph(p))
+            .flatten()
+            .map(|g| (g.font, g.chr))
+        else {
+            return;
+        };
+        g.width += self.quad_part(f, self.font_pdftex_code(f, c, FONT_KNBS_CODE));
+        g.stretch += self.quad_part(f, self.font_pdftex_code(f, c, FONT_STBS_CODE));
+        g.shrink += self.quad_part(f, self.font_pdftex_code(f, c, FONT_SHBS_CODE));
+    }
+
+    /// Whether pdfTeX's interword glue adjustment is on.
+    fn pdftex_adjusting_spaces(&self) -> bool {
+        self.pdftex
+            && self
+                .eqtb
+                .int(crate::backend::pdftex_par::ADJUST_INTERWORD_GLUE)
+                > 0
     }
 
     /// The interword glue of font `f` (`font_glue`).
@@ -88,7 +168,9 @@ impl Engine {
 
     /// A space in horizontal mode.
     pub fn app_space_main(&mut self) {
-        if self.cur_list().space_factor == 1000 {
+        // pdfTeX: with the adjustment, every space is the normal one and
+        // the space factor is not used (observed).
+        if self.cur_list().space_factor == 1000 || self.pdftex_adjusting_spaces() {
             self.append_normal_space();
         } else {
             self.app_space();
@@ -103,11 +185,14 @@ impl Engine {
     /// Appends a normal interword space (§1041).
     pub(crate) fn append_normal_space(&mut self) {
         let ss = self.eqtb.glue(gp::SPACESKIP);
-        let g = if is_zero(&ss) {
+        let mut g = if is_zero(&ss) {
             self.font_glue(self.eqtb.cur_font.val)
         } else {
             ss
         };
+        if self.pdftex_adjusting_spaces() {
+            self.pdftex_adjust_space(&mut g);
+        }
         let p = self.new_glue_node(g, glue_sub::SPACE_SKIP);
         self.tail_append(p);
     }

@@ -11,7 +11,7 @@ use crate::build::PackSpec;
 use crate::eqtb::{Loc, Val};
 use crate::glue::Glue;
 use crate::input::{Level, TokKind};
-use crate::maincontrol::{IGNORE_DEPTH, Mode};
+use crate::maincontrol::Mode;
 use crate::nodes::{NodeData, NodeRef, glue_sub, id};
 use crate::primitives_gen::{assign_dimen as dp, assign_glue as gp, assign_int as ip};
 use crate::save::GroupCode;
@@ -962,7 +962,7 @@ impl Engine {
                 self.ts.output_active = true;
                 self.dead_cycles += 1;
                 self.push_nest(Mode::InternalVertical);
-                self.cur_list_mut().prev_depth = IGNORE_DEPTH;
+                self.cur_list_mut().prev_depth = self.ignore_depth();
                 let line = self.input.line();
                 self.cur_list_mut().mode_line = -line;
                 self.begin_token_list(output, TokKind::OutputText);

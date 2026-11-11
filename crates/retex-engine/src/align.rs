@@ -12,7 +12,7 @@ use crate::cmd::Cmd;
 use crate::eqtb::{Loc, Val};
 use crate::glue::Glue;
 use crate::input::{Level, ScannerStatus, TokKind};
-use crate::maincontrol::{IGNORE_DEPTH, Mode, ModeKind};
+use crate::maincontrol::{Mode, ModeKind};
 use crate::nodes::{BoxData, NodeData, NodeRef, glue_sub, id};
 use crate::primitives_gen::{assign_dimen as dp, assign_glue as gp, assign_int as ip};
 use crate::save::GroupCode;
@@ -398,7 +398,7 @@ impl Engine {
         if h {
             self.cur_list_mut().space_factor = 1000;
         } else {
-            self.cur_list_mut().prev_depth = IGNORE_DEPTH;
+            self.cur_list_mut().prev_depth = self.ignore_depth();
             self.normal_paragraph();
         }
         self.al().cur_span = p;

@@ -155,6 +155,36 @@ pub const PDFTEX_IDENTITY: &[Primitive] = &[
         group: Group::None,
     },
     Primitive {
+        name: "knbscode",
+        cmd: Cmd::AssignFontInt,
+        chr: crate::fonts::FONT_KNBS_CODE,
+        group: Group::None,
+    },
+    Primitive {
+        name: "stbscode",
+        cmd: Cmd::AssignFontInt,
+        chr: crate::fonts::FONT_STBS_CODE,
+        group: Group::None,
+    },
+    Primitive {
+        name: "shbscode",
+        cmd: Cmd::AssignFontInt,
+        chr: crate::fonts::FONT_SHBS_CODE,
+        group: Group::None,
+    },
+    Primitive {
+        name: "knbccode",
+        cmd: Cmd::AssignFontInt,
+        chr: crate::fonts::FONT_KNBC_CODE,
+        group: Group::None,
+    },
+    Primitive {
+        name: "knaccode",
+        cmd: Cmd::AssignFontInt,
+        chr: crate::fonts::FONT_KNAC_CODE,
+        group: Group::None,
+    },
+    Primitive {
         name: "pdfinfoomitdate",
         cmd: Cmd::AssignInt,
         chr: crate::backend::pdftex_par::INFO_OMIT_DATE,
@@ -359,6 +389,13 @@ pub fn pdftex_set() -> Vec<(&'static str, Cmd, u32)> {
         if let Some(p) = lookup(target.as_bytes())
             && p.cmd != Cmd::UndefinedCs
         {
+            out.push((name, p.cmd, p.chr));
+        }
+    }
+    // TeX's primitives named by a symbol (`\-`, `\/`, `\ `), which the
+    // list leaves out.
+    for name in ["-", "/", " "] {
+        if let Some(p) = lookup(name.as_bytes()) {
             out.push((name, p.cmd, p.chr));
         }
     }

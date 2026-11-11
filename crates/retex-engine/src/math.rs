@@ -21,7 +21,7 @@ use crate::build::PackSpec;
 use crate::cmd::Cmd;
 use crate::eqtb::{Loc, Val};
 use crate::input::TokKind;
-use crate::maincontrol::{IGNORE_DEPTH, Mode};
+use crate::maincontrol::Mode;
 use crate::nodes::{
     DEFAULT_CODE, FenceData, FractionData, NodeData, NodeRef, accent_sub, fence_sub, id, noad_opt,
     noad_sub, radical_sub,
@@ -506,7 +506,7 @@ impl Engine {
                 self.scan_spec(GroupCode::Vcenter, None);
                 self.normal_paragraph();
                 self.push_nest(Mode::InternalVertical);
-                self.cur_list_mut().prev_depth = IGNORE_DEPTH;
+                self.cur_list_mut().prev_depth = self.ignore_depth();
                 let t = self.eqtb.toks_param(tp::EVERYVBOX).clone();
                 if !t.is_empty() {
                     self.begin_token_list(t, TokKind::EveryVboxText);

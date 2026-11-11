@@ -19,7 +19,7 @@ use crate::cmd::Cmd;
 use crate::eqtb::{Loc, Val};
 use crate::glue::{FIL, FILL, Glue};
 use crate::input::TokKind;
-use crate::maincontrol::{BoxContext, IGNORE_DEPTH, Mode, ModeKind};
+use crate::maincontrol::{BoxContext, Mode, ModeKind};
 use crate::nodes::{BoxData, NodeData, NodeRef, glue_sub, id, kern_sub};
 use crate::primitives_gen::{assign_dimen as dp, assign_glue as gp, assign_int as ip};
 use crate::save::{GroupCode, SaveEntry};
@@ -271,7 +271,7 @@ impl Engine {
                 let r = self.scan_rule_spec();
                 self.tail_append(r);
                 if kind == K::Vertical {
-                    self.cur_list_mut().prev_depth = IGNORE_DEPTH;
+                    self.cur_list_mut().prev_depth = self.ignore_depth();
                 } else if kind == K::Horizontal {
                     self.cur_list_mut().space_factor = 1000;
                 }
@@ -281,7 +281,7 @@ impl Engine {
                 self.nodes.set_subtype(r, 3);
                 self.tail_append(r);
                 if kind == K::Vertical {
-                    self.cur_list_mut().prev_depth = IGNORE_DEPTH;
+                    self.cur_list_mut().prev_depth = self.ignore_depth();
                 } else if kind == K::Horizontal {
                     self.cur_list_mut().space_factor = 1000;
                 }
@@ -711,7 +711,7 @@ impl Engine {
                 }
                 if k == ModeKind::Vertical {
                     self.push_nest(Mode::InternalVertical);
-                    self.cur_list_mut().prev_depth = IGNORE_DEPTH;
+                    self.cur_list_mut().prev_depth = self.ignore_depth();
                     let t = self
                         .eqtb
                         .toks_param(crate::primitives_gen::assign_toks::EVERYVBOX)
@@ -1209,7 +1209,7 @@ impl Engine {
         self.scan_left_brace();
         self.normal_paragraph();
         self.push_nest(Mode::InternalVertical);
-        self.cur_list_mut().prev_depth = IGNORE_DEPTH;
+        self.cur_list_mut().prev_depth = self.ignore_depth();
     }
 
     /// The box register used by the output routine (`\outputbox`).
@@ -1775,7 +1775,7 @@ impl Engine {
     /// `\lineskip` below `\lineskiplimit`; none after the ignored depth
     /// (also `node.prepend_prevdepth`).
     pub fn interline_glue(&mut self, b: NodeRef, prev_depth: i32) -> Option<NodeRef> {
-        if prev_depth <= IGNORE_DEPTH {
+        if prev_depth <= self.ignore_depth() {
             return None;
         }
         let bs = self.eqtb.glue(gp::BASELINESKIP);

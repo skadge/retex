@@ -681,3 +681,74 @@ fn pdftex_image_bbox_and_colour_depth() {
         "{log}"
     );
 }
+
+/// pdfTeX's spacing codes, line metrics and `\pdfignoreddimen`: the
+/// values, box dimensions, glue and kerns `pdftex -ini -etex` shows for
+/// the same probe (where retex shows a glue or a kern as LuaTeX does,
+/// only the amounts are compared).
+#[test]
+fn pdftex_spacing_codes_and_line_metrics() {
+    let log = run_ini(
+        "sp",
+        r"\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\def\show#1{\immediate\write16{[#1]}}
+\tracingonline1 \showboxdepth100 \showboxbreadth100
+\font\f=cmr10 \f \hsize=100pt \parfillskip=0pt plus 1fil \baselineskip=12pt \tolerance=10000
+\knbscode\f`.=200 \stbscode\f`.=1500 \shbscode\f`.=-2000 \knbccode\f`?=150 \knaccode\f`(=-50 \knbscode\f 200=7
+{\knbscode\f`b=5 }
+\show{codes \the\knbscode\f`. \the\stbscode\f`. \the\shbscode\f`. \the\knbccode\f`? \the\knaccode\f`( \the\knbscode\f 200 \the\knbscode\f`b \the\knbscode\f`a}
+\pdfignoreddimen=-5pt \setbox0\vbox{\showthe\prevdepth}\pdfignoreddimen=-1000pt
+\setbox0\vbox{\pdffirstlineheight=20pt \pdflastlinedepth=7pt \pdfeachlineheight=9pt \pdfeachlinedepth=4pt
+aaa aaa aaa aaa aaa aaa aaa aaa aaa aaa aaa aaa aaa aaa aaa aaa aaa\par}
+\showbox0
+\setbox0\vbox{\pdflastlinedepth=0pt aaa\par\showthe\prevdepth}
+\pdfadjustinterwordglue=1 \stbscode\f`.=100 \shbscode\f`.=-100 \sfcode`,=3000
+\pdfprependkern=1 \pdfappendkern=1 \knbccode\f`z=500 \knaccode\f`z=200 \knaccode\f`x=100
+\setbox0\hbox{a. b, ?(? xz zz}
+\showbox0
+\csname end\endcsname
+",
+    );
+    assert!(log.contains("\n[codes 2001000-1000150-50750]\n"), "{log}");
+    for line in [
+        "> -5.0pt.",
+        "\\vbox(66.0+0.0)x100.0",
+        ".\\hbox(20.0+4.0)x100.0, glue set 1.74998",
+        ".\\hbox(9.0+4.0)x100.0, glue set 1.74998",
+        ".\\hbox(9.0+7.0)x100.0, glue set 66.66658fil",
+        "> 0.0pt.",
+        " 5.33333 plus 2.66666 minus 0.11111\n.\\f b",
+        " 3.33333 plus 1.66666 minus 1.11111\n.\\kern 1.5 (for \\pdfprependkern/\\pdfappendkern)\n.\\f ?",
+        ".\\f (\n.\\kern 1.0 (for \\pdfprependkern/\\pdfappendkern)\n.\\f ?",
+        ".\\f x\n.\\kern 6.00002 (for \\pdfprependkern/\\pdfappendkern)\n.\\f z\n\
+         .\\kern 2.0 (for \\pdfprependkern/\\pdfappendkern)\n",
+        ".\\f z\n.\\kern 7.00002 (for \\pdfprependkern/\\pdfappendkern)\n.\\f z\n",
+    ] {
+        assert!(log.contains(line), "{line}\n{log}");
+    }
+}
+
+/// `\tracingstacklevels`: `~` and a dot per input level before a traced
+/// macro, `~~` and the name only from that many levels on, as `pdftex
+/// -ini -etex` prints them.
+#[test]
+fn pdftex_tracing_stack_levels() {
+    let log = run_ini(
+        "sl",
+        r"\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\def\a{\b}\def\b{\c x}\def\c{\d}\def\d{y}
+\def\e#1{\f{#1}}\def\f#1{\g{#1}}\def\g#1{z#1}
+\tracingmacros=1 \tracingonline=1
+\tracingstacklevels=2
+\a \e1
+\tracingstacklevels=10
+\e2
+\tracingstacklevels=0
+\csname end\endcsname
+",
+    );
+    let expected = "\n~.\\a ->\\b \n~~\\b \n~~\\c \n~~\\d \n\n~.\\e #1->\\f {#1}\n#1<-1\n\
+                    ~~\\f \n~~\\g \n\n~.\\e #1->\\f {#1}\n#1<-2\n\n~..\\f #1->\\g {#1}\n\
+                    #1<-2\n\n~..\\g #1->z#1\n#1<-2\n";
+    assert!(log.contains(expected), "{log}");
+}

@@ -23,7 +23,7 @@
 //!   and a discretionary's pre- and post-break texts.
 
 use crate::Engine;
-use crate::maincontrol::{IGNORE_DEPTH, Mode, ModeKind};
+use crate::maincontrol::{Mode, ModeKind};
 use crate::nodes::{NodeData, NodeRef, Whatsit, glyph_sub, id, kern_sub};
 use crate::primitives_gen as pg;
 
@@ -344,6 +344,11 @@ impl Engine {
                     self.print_esc_str("mkern");
                     self.printer.print_scaled(k);
                     self.printer.print_str("mu");
+                } else if sub == kern_sub::PDFTEX_AUTO {
+                    self.print_esc_str("kern ");
+                    self.printer.print_scaled(k);
+                    self.printer
+                        .print_str(" (for \\pdfprependkern/\\pdfappendkern)");
                 } else {
                     self.print_esc_str("kern");
                     self.printer.print_scaled(k);
@@ -967,7 +972,7 @@ impl Engine {
             match mode.abs_kind() {
                 ModeKind::Vertical => {
                     self.printer.print_nl("prevdepth ");
-                    if aux_pd <= IGNORE_DEPTH {
+                    if aux_pd <= self.ignore_depth() {
                         self.printer.print_str("ignored");
                     } else {
                         self.printer.print_scaled(aux_pd);

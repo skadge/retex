@@ -154,8 +154,10 @@ pub struct FontInfo {
     /// Opaque handle for the loader/backend (e.g. index of the parsed
     /// OpenType font and its feature set).
     pub handle: u64,
-    /// Per-character `\lpcode`, `\rpcode`, `\efcode`, `\tagcode`.
-    pub char_codes: [HashMap<u32, i32>; 4],
+    /// Per-character `\lpcode`, `\rpcode`, `\efcode`, `\tagcode` (by
+    /// modifier, less 2), and pdfTeX's `\knbscode`, `\stbscode`,
+    /// `\shbscode`, `\knbccode`, `\knaccode` (modifiers 7 to 11).
+    pub char_codes: [HashMap<u32, i32>; 10],
     /// `\ignoreligaturesinfont` and other per-font integers.
     pub ignore_ligatures: i32,
     /// Host data (shaping, embedding).
@@ -661,8 +663,21 @@ impl Engine {
                     .copied()
                     .unwrap_or(if n == 4 { 1000 } else { 0 })
             }
+            FONT_KNBS_CODE..=FONT_KNAC_CODE => {
+                self.scan_char_num();
+                self.font_pdftex_code(f, self.cur_val as u32, n)
+            }
             _ => self.font(f).ignore_ligatures,
         }
+    }
+
+    /// pdfTeX's spacing code `n` ([`FONT_KNBS_CODE`] ...) of character
+    /// `c` in font `f`, 0 by default.
+    pub fn font_pdftex_code(&self, f: u32, c: u32, n: u32) -> i32 {
+        self.font(f).char_codes[(n - 2) as usize]
+            .get(&c)
+            .copied()
+            .unwrap_or(0)
     }
 
     /// Sets `\hyphenchar`, `\skewchar`, `\ignoreligaturesinfont`.
@@ -682,6 +697,13 @@ impl Engine {
         if n < 5 && self.fonts.char_metrics(f, c).is_none() {
             return;
         }
+        // pdfTeX's spacing codes are kept between -1000 and 1000, also
+        // for characters the font lacks (observed).
+        let v = if n >= FONT_KNBS_CODE {
+            v.clamp(-1000, 1000)
+        } else {
+            v
+        };
         if let Some(fi) = self.fonts.fonts.get_mut(f as usize) {
             fi.char_codes[(n - 2) as usize].insert(c, v);
         }
@@ -1198,3 +1220,16 @@ pub(crate) fn lig_kern_table(tfm: &retex_font::tfm::Tfm, kerns: &[i32]) -> LigKe
     }
     map
 }
+
+/// The `assign_font_int` modifiers of pdfTeX's spacing codes (pdfTeX
+/// identity only): `\knbscode`, `\stbscode`, `\shbscode`, `\knbccode`,
+/// `\knaccode`.
+pub const FONT_KNBS_CODE: u32 = 7;
+/// See [`FONT_KNBS_CODE`].
+pub const FONT_STBS_CODE: u32 = 8;
+/// See [`FONT_KNBS_CODE`].
+pub const FONT_SHBS_CODE: u32 = 9;
+/// See [`FONT_KNBS_CODE`].
+pub const FONT_KNBC_CODE: u32 = 10;
+/// See [`FONT_KNBS_CODE`].
+pub const FONT_KNAC_CODE: u32 = 11;

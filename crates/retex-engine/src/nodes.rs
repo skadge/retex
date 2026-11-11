@@ -177,6 +177,8 @@ pub mod kern_sub {
     pub const USER: u16 = 1;
     pub const ACCENT: u16 = 2;
     pub const ITALIC: u16 = 3;
+    /// pdfTeX's kerns of `\pdfprependkern` and `\pdfappendkern`.
+    pub const PDFTEX_AUTO: u16 = 100;
 }
 
 /// Glyph subtypes (bit flags).

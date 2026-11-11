@@ -125,6 +125,18 @@ pub struct ListState {
 pub const IGNORE_DEPTH: i32 = -65_536_000;
 
 impl Engine {
+    /// The `\prevdepth` that suppresses interline glue: `\pdfignoreddimen`
+    /// in the pdfTeX identity (observed: also `\prevdepth` at the start
+    /// of a vertical list), else [`IGNORE_DEPTH`].
+    pub fn ignore_depth(&self) -> i32 {
+        if self.pdftex {
+            self.eqtb
+                .dimen(crate::backend::pdftex_par::DIMEN_IGNORED_DIMEN)
+        } else {
+            IGNORE_DEPTH
+        }
+    }
+
     /// The current list state.
     pub fn cur_list(&self) -> &ListState {
         self.nest.last().expect("nest is never empty")

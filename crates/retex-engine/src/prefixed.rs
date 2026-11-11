@@ -442,8 +442,9 @@ impl Engine {
                 let n = self.cur_chr;
                 self.scan_font_ident();
                 let f = self.cur_val as u32;
-                if (2..=5).contains(&n) {
-                    // \lpcode, \rpcode, \efcode, \tagcode take a character.
+                if (2..=5).contains(&n) || n >= crate::fonts::FONT_KNBS_CODE {
+                    // \lpcode, \rpcode, \efcode, \tagcode (and pdfTeX's
+                    // spacing codes) take a character.
                     self.scan_char_num();
                     let c = self.cur_val as u32;
                     self.scan_optional_equals();

@@ -519,16 +519,39 @@ impl Engine {
             return;
         };
         let tokens = mac.tokens.clone();
-        if self.eqtb.int(ip::TRACINGMACROS) > 0 {
+        // pdfTeX's \tracingstacklevels: `~` and a dot per input level
+        // before the macro; from that many levels on, `~~` and the name
+        // only, without the arguments (observed).
+        let levels = if self.pdftex {
+            self.eqtb
+                .int(crate::backend::pdftex_par::TRACING_STACK_LEVELS)
+        } else {
+            0
+        };
+        let depth = self.input.stack.len().saturating_sub(1);
+        let mut tracing = self.eqtb.int(ip::TRACINGMACROS) > 0;
+        if tracing && levels > 0 && depth >= levels as usize {
+            self.begin_diagnostic();
+            self.printer.print_nl("~~");
+            self.print_cs(self.input.warning_index);
+            self.end_diagnostic(false);
+            tracing = false;
+        } else if tracing {
             self.begin_diagnostic();
             self.printer.print_ln();
-            self.print_input_level();
+            if levels > 0 {
+                self.printer.print_char('~' as u32);
+                for _ in 0..depth {
+                    self.printer.print_char('.' as u32);
+                }
+            } else {
+                self.print_input_level();
+            }
             self.print_cs(self.input.warning_index);
             self.token_show_list(&tokens, 0, tokens.len(), 10_000_000);
             self.end_diagnostic(false);
         }
         let mut r = 0usize;
-        let tracing = self.eqtb.int(ip::TRACINGMACROS) > 0;
         // The arguments, in a buffer reused from call to call.
         let mut pstack: Vec<TokenList> = std::mem::take(&mut self.param_scratch);
         pstack.clear();
@@ -737,7 +760,7 @@ impl Engine {
                     };
                     pstack.push(param);
                     let param = &pstack[pstack.len() - 1];
-                    if self.eqtb.int(ip::TRACINGMACROS) > 0 {
+                    if tracing {
                         self.begin_diagnostic();
                         if !self.print_input_level() {
                             self.printer.begin_line();

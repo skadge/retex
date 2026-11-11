@@ -1652,6 +1652,11 @@ impl Engine {
                 b.shift = cur_indent;
                 b.dir = pardir;
             }
+            if self.pdftex {
+                let first = cur_line == prev_graf.wrapping_add(1);
+                let last = cur_line.wrapping_add(1) == best_line;
+                self.pdftex_line_metrics(just_box, first, last);
+            }
             // Append the new box to the current vertical list, telling
             // contribute_filter (observed: "box", then "adjust" for
             // \vadjust material).
@@ -1786,5 +1791,33 @@ fn shape_line(s: &[i32], line: i32) -> (i32, i32) {
             s.get(b).copied().unwrap_or(0),
         ),
         _ => (0, 0),
+    }
+}
+
+impl Engine {
+    /// pdfTeX's line metrics: the height of the first line
+    /// (`\pdffirstlineheight`) or of every line (`\pdfeachlineheight`), the
+    /// depth of the last line (`\pdflastlinedepth`) or of every line
+    /// (`\pdfeachlinedepth`), each unless it equals `\pdfignoreddimen`.
+    /// They are set after the line is packed (observed: an underfull line
+    /// is shown with its own height).
+    fn pdftex_line_metrics(&mut self, b: NodeRef, first: bool, last: bool) {
+        use crate::backend::pdftex_par as pp;
+        let ignored = self.eqtb.dimen(pp::DIMEN_IGNORED_DIMEN);
+        let given = |i: u32| Some(self.eqtb.dimen(i)).filter(|&v| v != ignored);
+        let height = given(pp::DIMEN_FIRST_LINE_HEIGHT)
+            .filter(|_| first)
+            .or_else(|| given(pp::DIMEN_EACH_LINE_HEIGHT));
+        let depth = given(pp::DIMEN_LAST_LINE_DEPTH)
+            .filter(|_| last)
+            .or_else(|| given(pp::DIMEN_EACH_LINE_DEPTH));
+        if let Some(bd) = self.nodes.box_data_mut(b) {
+            if let Some(h) = height {
+                bd.height = h;
+            }
+            if let Some(d) = depth {
+                bd.depth = d;
+            }
+        }
     }
 }
