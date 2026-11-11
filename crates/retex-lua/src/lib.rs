@@ -29,6 +29,7 @@ mod langlib;
 mod lfslib;
 mod lualib;
 pub mod luaotfload;
+mod mimelib;
 mod mplib;
 mod nestlib;
 pub mod nodelib;
@@ -346,6 +347,7 @@ impl LuaTexHost {
         pdflib::install(&lua)?;
         vflib::install(&lua)?;
         zliblib::install(&lua)?;
+        mimelib::install(&lua)?;
         retex_engine::timing::mark("create: Lua libraries");
         retex_lpeg::install(&lua)?;
         retex_engine::timing::mark("create: LPeg");

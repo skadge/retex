@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* Lua: `texconfig` exists (an empty table, as in LuaTeX), and `require`
+  finds luasocket's `ltn12`, `mime` and `mime.core`, which LuaTeX
+  carries: base64, quoted-printable, line wrapping and normalisation,
+  sources, sinks, filters and pumps, as texlua gives them.
+  luaimageembed (base64 images) and minim-mp (`texconfig.error_line`)
+  failed without them; ConTeXt's runner needs them too.
 * Map lines and map files given by the document (`\pdfextension mapline`
   and `mapfile`, `pdf.mapline` and `pdf.mapfile`, and pdfTeX's
   `\pdfmapline` and `\pdfmapfile`) reach the PDF: they choose the Type 1
