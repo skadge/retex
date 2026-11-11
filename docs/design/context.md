@@ -1,12 +1,22 @@
 # ConTeXt documents (to be decided)
 
 ConTeXt is a macro package of its own, not a LaTeX format. This note asks
-what running ConTeXt documents with retex would take. Nothing is decided,
-and ConTeXt is not installed on this machine (no `context`, `mtxrun`,
-`luametatex` or `cont-en` files): what follows comes from ConTeXt's and
-LuaMetaTeX's published documentation and from what retex is, and the
-points marked *to verify* need an installed ConTeXt (Debian's `context`
-package, or ConTeXt's standalone distribution).
+what running ConTeXt documents with retex would take. Nothing is decided.
+What follows comes from ConTeXt's and LuaMetaTeX's published
+documentation, from what retex is, and from first experiments with
+Debian's ConTeXt packages; the points marked *to verify* are still open.
+
+## Installed, November 2026
+
+Debian's `context` 2025.09.21 and `luametatex` 2.11.08 packages install
+both MkIV (`tex/context/base/mkiv/cont-en.mkiv`) and LMTX
+(`.../mkxl/cont-en.mkxl`); `context` and `mtxrun` are LuaMetaTeX under
+other names. `context --luatex` does not work there: it hands over to
+`luatex --luaonly /usr/bin/mtxrun.lua`, which does not exist. MkIV runs
+with LuaTeX when its runner is given by its path:
+`luatex --luaonly $(kpsewhich mtxrun.lua) --script context --luatex
+--make en` makes the format (2.3 s), and the same with a file typesets
+it (a page of text and a formula, checked).
 
 ## Two ConTeXts
 
@@ -48,8 +58,25 @@ principle. What it would exercise:
 
 A first experiment is cheap once ConTeXt is installed: make MkIV's format
 with retex, typeset a "Hello world", then ConTeXt's own test documents,
-and compare with `context` run on LuaTeX. Whether MkIV is still in TeX
-Live 2025 and Debian's packages, beside LMTX, is *to verify*.
+and compare with `context` run on LuaTeX.
+
+The first steps of that experiment (November 2026), with retex as
+`luatex` (a link named `luatex` to retex's binary, in a directory of its
+own: the runner calls the engine from the directory it was started
+from), stop before TeX is reached, in `mtxrun` itself under
+`retex --luaonly`:
+
+- `socket.core` and `mime.core` are missing: LuaTeX carries luasocket
+  and loads it with `require`. Stand-ins after luasocket's documented
+  interface (`gettime`, `sleep`, `newtry`, `protect`, `dns`, and `mime`'s
+  encoders) let it go further; retex would provide these modules, with
+  the network functions of luasocket or refusals.
+- The `texconfig` table is missing under `--luaonly`; LuaTeX documents it
+  as always there.
+
+The failures were read from the error messages only (ConTeXt's Lua code
+is a third-party implementation, which the clean-room rule keeps us from
+reading).
 
 ## LMTX
 
