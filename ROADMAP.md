@@ -260,6 +260,18 @@ and P16 are done in a first form, with the open items listed under each.
   `docs/design/pdfx-preflight.md`). Open: PDF/X-1a files are large where
   transparency is flattened into images (24 MB for the magazine), and
   the bleed check is only as faithful as retex's own renderer.
+- **P17, pdfTeX compatibility**: `--compat=pdflatex`, for documents
+  written for pdflatex, and the choice of identity from the document
+  (`docs/design/pdftex-compat.md`, phases 0 to 9). Done: a curated set
+  of pdflatex documents (`tests/pdftex/`, `cargo xtask oracle --reference
+  pdflatex`); for IniTeX, pdfTeX's identity, most of its primitives and
+  its IniTeX values; identity detection from the sources (`--verbose`).
+  Next: 8-bit input, the remaining primitives, a pdflatex format.
+- **P18, Typst documents (to be decided)**: compile `.typ` documents
+  with Typst's crates, and write them with Typst's PDF export or with
+  retex's PDF writer (PDF/X, the OpenDocument and HTML converters).
+  Undecided: the dependency on Typst's crates and its size, and the
+  departure from reimplementation (`docs/design/typst.md`).
 
 Smaller items, low priority:
 
