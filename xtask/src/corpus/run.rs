@@ -274,6 +274,49 @@ fn bib_units(work: &Path, job: &str, chapterbib: bool) -> Vec<String> {
     units
 }
 
+/// `$makeindex` of a `latexmkrc` (or `.latexmkrc`) in `work`, as retex
+/// reads it: the last single- or double-quoted assignment, with latexmk's
+/// `%S`, `%D`, `%B`, `%O` and `%%`, and `%S` at the end when neither `%S`
+/// nor `%B` is there. The words of the command.
+fn latexmkrc_makeindex(work: &Path, job: &str) -> Option<Vec<String>> {
+    let mut template = None;
+    for name in ["latexmkrc", ".latexmkrc"] {
+        let Ok(text) = fs::read_to_string(work.join(name)) else {
+            continue;
+        };
+        for line in text.lines() {
+            let Some(rest) = line
+                .trim_start()
+                .strip_prefix("$makeindex")
+                .map(str::trim_start)
+                .and_then(|r| r.strip_prefix('='))
+                .map(str::trim_start)
+            else {
+                continue;
+            };
+            let Some(q) = rest.chars().next().filter(|c| *c == '\'' || *c == '"') else {
+                continue;
+            };
+            if let Some((v, _)) = rest[1..].split_once(q) {
+                template = Some(v.to_owned());
+            }
+        }
+    }
+    let mut t = template.filter(|t| !t.trim_start().starts_with("internal "))?;
+    if !t.contains("%S") && !t.contains("%B") {
+        t.push_str(" %S");
+    }
+    let t = t
+        .replace("%%", "\u{0}")
+        .replace("%S", &format!("{job}.idx"))
+        .replace("%D", &format!("{job}.ind"))
+        .replace("%B", job)
+        .replace("%O", "")
+        .replace('\u{0}', "%");
+    let words: Vec<String> = t.split_whitespace().map(str::to_owned).collect();
+    (!words.is_empty()).then_some(words)
+}
+
 /// The index package's `\newindex{tag}{in}{out}{title}` in the `.tex`
 /// files of `work`: (tag, in, out).
 fn newindexes(work: &Path) -> Vec<(String, String, String)> {
@@ -393,6 +436,14 @@ pub fn drive_tools(work: &Path, job: &str, shipped_bbl: bool) {
             .then_some(words)
         });
         if made_by_document {
+        } else if let Some(words) = latexmkrc_makeindex(work, job) {
+            run_command_if_changed(
+                work,
+                "latexmkrc-makeindex",
+                &words[0],
+                &words[1..],
+                &entries,
+            );
         } else if loaded(work, job, "xindex.sty") {
             run_if_changed(work, job, "xindex", &[], &entries);
         } else if let Some(words) = asked {

@@ -84,41 +84,61 @@ pub fn update_xindex(dir: &Path, job: &str) -> Outcome {
     update_file(dir, &run)
 }
 
-/// Makes the index with the command imakeidx asks for (`words`, such as
-/// `texindy y.idx`), the installed program, if the entries changed. When
-/// the program is not installed, makeindex makes the index, with a
-/// warning.
-pub fn update_command(dir: &Path, job: &str, words: &[String]) -> Outcome {
+/// Makes the index with the command imakeidx or a `latexmkrc` asks for
+/// (`words`, such as `texindy y.idx`), the installed program, if the
+/// entries changed. When the program is not installed, makeindex makes
+/// the index, with a warning: `origin` names who asked, `asked` how.
+pub fn update_command(
+    dir: &Path,
+    job: &str,
+    words: &[String],
+    origin: &str,
+    asked: &str,
+) -> Outcome {
     let Some((program, args)) = words.split_first() else {
         return update(dir, job, None);
     };
-    let mut run = Run::new(job, ["idx", "ind", "ilg", "retex-idx"], Kind::Index);
-    run.program = Program::Command {
-        program: program.clone(),
-        args: args.to_vec(),
+    // A program found missing is not tried again in this build's passes.
+    static MISSING: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    let known_missing = MISSING.lock().is_ok_and(|m| m.contains(program));
+    let out = if known_missing {
+        Outcome::default()
+    } else {
+        let mut run = Run::new(job, ["idx", "ind", "ilg", "retex-idx"], Kind::Index);
+        run.program = Program::Command {
+            program: program.clone(),
+            args: args.to_vec(),
+        };
+        update_file(dir, &run)
     };
-    let out = update_file(dir, &run);
     let missing = format!("cannot run {program}");
-    if out.ran.is_none()
+    let now_missing = out.ran.is_none()
         && out
             .diagnostics
             .iter()
-            .any(|d| d.message.starts_with(&missing))
-    {
+            .any(|d| d.message.starts_with(&missing));
+    if now_missing && let Ok(mut m) = MISSING.lock() {
+        m.push(program.clone());
+    }
+    if known_missing || now_missing {
         let mut fallback = update(dir, job, None);
         let mut d = Diagnostic::new(
             Severity::Warning,
             format!("the index needs {program}, which is not installed: makeindex made it instead"),
         );
-        d.origin = Some("imakeidx".to_owned());
-        d.notes
-            .push(format!("the document asks for `{}`", words.join(" ")));
-        d.notes.push(
-            "the entries are sorted and grouped by makeindex's rules, not xindy's".to_owned(),
-        );
-        d.help.push(format!(
-            "install {program} (TeX Live's xindy package) to make the index with it"
+        d.origin = Some(origin.to_owned());
+        d.notes.push(format!("{asked} `{}`", words.join(" ")));
+        d.notes.push(format!(
+            "the entries are sorted and grouped by makeindex's rules, not {program}'s"
         ));
+        if matches!(program.as_str(), "texindy" | "xindy") {
+            d.help.push(format!(
+                "install {program} (TeX Live's xindy package) to make the index with it"
+            ));
+        } else {
+            d.help
+                .push(format!("install {program} to make the index with it"));
+        }
         fallback.diagnostics.push(d);
         return fallback;
     }
@@ -374,6 +394,10 @@ fn update_file(dir: &Path, run: &Run) -> Outcome {
         Program::Makeindex => run_internal(dir, &args).map(|(code, _)| (code, String::new())),
         Program::Xindex if external() => run_external(dir, "xindex", &args),
         Program::Xindex => run_xindex(dir, &args),
+        // makeindex itself, with the options a `latexmkrc` gives: retex's own.
+        Program::Command { program, .. } if program == "makeindex" && !external() => {
+            run_internal(dir, &args).map(|(code, _)| (code, String::new()))
+        }
         Program::Command { program, .. } => run_external(dir, program, &args),
     }
     };
@@ -876,7 +900,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("j.idx"), "\\indexentry{x}{1}\n").unwrap();
         let words = ["retex-no-such-indexer".to_owned(), "j.idx".to_owned()];
-        let out = update_command(&dir, "j", &words);
+        let out = update_command(&dir, "j", &words, "imakeidx", "the document asks for");
         assert!(out.ran.is_some());
         assert!(
             std::fs::read_to_string(dir.join("j.ind"))

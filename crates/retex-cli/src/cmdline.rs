@@ -224,6 +224,9 @@ pub struct Args {
     /// `--no-aux-dir`: write auxiliary files next to the document, as
     /// LuaTeX does, instead of under `.retex/`.
     pub no_aux_dir: bool,
+    /// `--no-latexmkrc`: leave out the `latexmkrc` next to the document
+    /// (its `$makeindex`).
+    pub no_latexmkrc: bool,
     /// `--stacks=FILE` (`retex profile`): write the samples as collapsed
     /// stacks.
     pub stacks: Option<String>,
@@ -313,6 +316,7 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("message-format", Arg::Required),
     ("verbose", Arg::No),
     ("no-aux-dir", Arg::No),
+    ("no-latexmkrc", Arg::No),
     ("stacks", Arg::Required),
     ("tl", Arg::Required),
     ("offline", Arg::No),
@@ -529,6 +533,7 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
             }
         }
         "no-aux-dir" => a.no_aux_dir = true,
+        "no-latexmkrc" => a.no_latexmkrc = true,
         "stacks" => a.stacks = value,
         "tl" => a.tl = value,
         "offline" => a.offline = true,

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* A `latexmkrc` (or `.latexmkrc`) next to the document gives the
+  command that makes the index, as for latexmk: `$makeindex = 'texindy
+  -L french -C utf8 %O -o %D %S';` runs that command, with latexmk's
+  `%S`, `%D`, `%B` and `%O`; `makeindex` with options runs retex's own.
+  The build says so with its summary and in the log. `--no-latexmkrc`,
+  or the setting `latexmkrc.read = "no"`, leaves the file out. Options
+  of imakeidx's `\makeindex[options=...]` already reached `texindy`.
 * `--compat=pdftex` (or `pdflatex`) with `-ini`: pdfTeX's identity, a
   first step of a pdfTeX mode. IniTeX defines pdfTeX's primitives under
   pdfTeX's names (489 of its 535 so far: those LuaTeX writes as

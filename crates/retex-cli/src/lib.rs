@@ -25,6 +25,7 @@ mod explain;
 mod identity;
 mod index;
 mod json;
+mod latexmkrc;
 mod lsp;
 mod mainfile;
 mod minted;
@@ -587,6 +588,8 @@ Files:
   -jobname=NAME          name of the output files
   --no-aux-dir           auxiliary files next to the document
                          (default: .retex/<job>-<hash>/)
+  --no-latexmkrc         leave out the latexmkrc next to the document
+                         (its $makeindex)
   -recorder              list the files read and written in <job>.fls
 Messages:
   -q, --quiet            only errors (and the summary of a failed build)
@@ -1443,7 +1446,7 @@ impl Driver {
         // that differs from what the pass read calls for another pass.
         if self.max_passes > 1 {
             run_bibtex(&self.opts, &mut result);
-            run_makeindex(&self.opts, &mut result);
+            run_makeindex(&self.args, &self.opts, self.friendly, &mut result);
         }
         let present = |d: &mut Driver, r: &PassResult, pass: u32| {
             explain::set_loaded(r.read.iter().map(|(p, _)| p.as_path()));
@@ -2629,7 +2632,7 @@ fn run_bibtex(opts: &Options, result: &mut PassResult) {
 
 /// Runs makeindex if needed after a pass and records a changed `.ind`
 /// file, glossary (`.gls`, …) or doc's change history.
-fn run_makeindex(opts: &Options, result: &mut PassResult) {
+fn run_makeindex(args: &Args, opts: &Options, friendly: bool, result: &mut PassResult) {
     let dir = opts
         .output_dir
         .clone()
@@ -2661,10 +2664,55 @@ fn run_makeindex(opts: &Options, result: &mut PassResult) {
             && words.last() == Some(&main_idx))
         .then_some(words)
     });
-    let main = if loaded("xindex.sty") {
+    // A project set up for latexmk: its `$makeindex` (`latexmkrc` next to
+    // the document) makes the main index.
+    let doc_dir = args
+        .rest
+        .iter()
+        .find(|a| !a.starts_with(['\\', '&']))
+        .and_then(|a| {
+            std::path::Path::new(a)
+                .parent()
+                .map(std::path::Path::to_path_buf)
+        })
+        .unwrap_or_default();
+    let read_rc =
+        !args.no_latexmkrc && crate::config::get("latexmkrc.read").as_deref() != Some("no");
+    let rc = read_rc
+        .then(|| latexmkrc::makeindex(&doc_dir))
+        .flatten()
+        .and_then(|s| {
+            let words = latexmkrc::index_command(&s.template, &result.job)?;
+            Some((s, words))
+        });
+    let main = if let Some((s, words)) = &rc {
+        let at = format!("{}:{}", s.file.display(), s.line);
+        // Said with the summary and in the log, once per build: the index
+        // is not retex's choice (outside the compatibility mode, whose log
+        // is lualatex's).
+        if friendly {
+            latexmkrc::announce(
+                &format!("the index is made by `{}`, as {at} asks", words.join(" ")),
+                std::path::Path::new(&result.log),
+            );
+        }
+        index::update_command(
+            &dir,
+            &result.job,
+            words,
+            "latexmkrc",
+            &format!("{at} asks for"),
+        )
+    } else if loaded("xindex.sty") {
         index::update_xindex(&dir, &result.job)
     } else if let Some(words) = &asked {
-        index::update_command(&dir, &result.job, words)
+        index::update_command(
+            &dir,
+            &result.job,
+            words,
+            "imakeidx",
+            "the document asks for",
+        )
     } else {
         index::update(&dir, &result.job, doc.then_some("gind.ist"))
     };

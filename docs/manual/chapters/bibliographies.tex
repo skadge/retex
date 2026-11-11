@@ -54,7 +54,8 @@ with a warning (makeindex sorts and groups the entries by its own rules,
 not xindy's); without \prog{xindy}, a glossary of the \texttt{xindy}
 option is missing, and the build reports an error. \var{RETEX_BIB} and \var{RETEX_MAKEINDEX} replace
 retex's own BibTeX, biber, makeindex and xindex with the installed
-programs (\cref{sec:bib,sec:makeindex}).
+programs (\cref{sec:bib,sec:makeindex}), and a project's \file{latexmkrc}
+can name the command that makes its index (\cref{sec:latexmkrc}).
 
 A program in the last group is run as with lualatex: once retex has
 written the auxiliary files, run the program on them, then run retex
@@ -191,6 +192,39 @@ passes.
   retex's own, also for the command lines of the shell escape, and the
   installed \prog{xindex} instead of its script with retex's Lua.
 \end{variable}
+
+\subsubsection{A project's \file{latexmkrc}}
+\label{sec:latexmkrc}
+\index{latexmkrc}\index{latexmk}
+
+A project set up for latexmk may choose its index program in a
+\file{latexmkrc} file:
+\begin{source}
+$makeindex = 'texindy -L french -C utf8 %O -o %D %S';
+\end{source}
+retex reads \file{latexmkrc} and \file{.latexmkrc} in the document's
+directory (not the user's \file{~/.latexmkrc}, so that a
+build does not depend on the machine), and their last assignment of
+\texttt{\$makeindex} gives the command that makes the main index, in place
+of the program retex would choose. latexmk's placeholders are replaced:
+\texttt{\%S} by \file{<job>.idx}, \texttt{\%D} by \file{<job>.ind},
+\texttt{\%B} by the job's name, \texttt{\%O} by nothing; a command
+without \texttt{\%S} or \texttt{\%B} gets \file{<job>.idx} at the end.
+\texttt{makeindex} with its options runs retex's own makeindex; another
+program runs as installed, and when it is missing, retex's makeindex
+makes the index, with a warning. Commands that latexmk runs as Perl
+subroutines (\texttt{internal \dots}) are left out.
+
+The build says when the index comes from a \file{latexmkrc}, with its
+summary and at the end of the log:
+\begin{shell}
+retex: the index is made by `texindy -L french -C utf8 -o paper.ind paper.idx',
+  as latexmkrc:1 asks
+\end{shell}
+\opt{--no-latexmkrc} leaves the file out for one build, and the setting
+\texttt{latexmkrc.read} (\texttt{no}) for every build. In the
+compatibility mode the file is read, but nothing is added to the log,
+which stays lualatex's.
 
 \subsection{Glossaries}
 \label{sec:glossaries}

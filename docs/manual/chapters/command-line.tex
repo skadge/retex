@@ -124,6 +124,12 @@ TeX Live 2026: ~/.cache/retex/texlive/2026 (from --tl: retex's own tree)
   Write the auxiliary files next to the document instead of under
   \file{.retex/<job>-<hash>/} (\cref{sec:aux-dir}).
 \end{option}
+\begin{option}{--no-latexmkrc}
+  Leave out the \file{latexmkrc} next to the document, whose
+  \texttt{\$makeindex} otherwise gives the command that makes the index
+  (\cref{sec:latexmkrc}). The setting \texttt{latexmkrc.read} (\texttt{no})
+  does the same for every build.
+\end{option}
 \begin{option}{-recorder}
   List the files read and written in \file{<job>.fls}.
 \end{option}

@@ -125,6 +125,10 @@ Setting & Value \\
   downloads them without a terminal; \texttt{always} downloads them,
   \texttt{never} does not (\cref{sec:packages}); \opt{--offline} and
   \var{RETEX_OFFLINE} win over it\\
+\texttt{latexmkrc.read} & \texttt{yes} (the default) reads the
+  \file{latexmkrc} next to a document for its \texttt{\$makeindex}
+  (\cref{sec:latexmkrc}); \texttt{no} leaves it out, as
+  \opt{--no-latexmkrc} does for one build\\
 \texttt{packages.repository} & the \TeX{} Live repository packages
   come from: a URL or a directory; \var{RETEX_REPOSITORY} wins over it.
   Default: \TeX{} Live's own\\

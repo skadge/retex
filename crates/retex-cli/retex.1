@@ -227,6 +227,12 @@ The settings are
 .B texlive.year
 (the year, as
 .BR \-\-tl ),
+.B latexmkrc.read
+.RB ( yes ,
+the default, or
+.BR no ,
+as
+.BR \-\-no\-latexmkrc ),
 .B packages.download
 .RB ( ask ,
 the default, which asks once on a terminal before the first download,
@@ -508,6 +514,15 @@ microseconds), for flame graph tools.
 .B \-\-no\-aux\-dir
 Write the auxiliary files next to the document instead of under
 .BR .retex/ .
+.TP
+.B \-\-no\-latexmkrc
+Leave out the
+.B latexmkrc
+(or
+.BR .latexmkrc )
+next to the document, whose
+.B $makeindex
+otherwise gives the command that makes the index.
 .TP
 .BR \-output\-format= { pdf , pdf\-x4 , pdf\-x1a , pdf,pdf\-x4 , pdf\-ua , dvi , svg , odp , odt , html , md }
 Write a PDF file (the default), a DVI file, one SVG file holding all

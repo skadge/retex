@@ -34,6 +34,12 @@ pub const SETTINGS: &[(&str, &[&str], &str)] = &[
         "the TeX Live year of builds, as --tl=YEAR gives it (--tl and RETEX_TL win)",
     ),
     (
+        "latexmkrc.read",
+        &["yes", "no"],
+        "read the latexmkrc next to a document for its $makeindex (yes, the default), \
+         or not (no); --no-latexmkrc for one build",
+    ),
+    (
         "packages.repository",
         &[],
         "the TeX Live repository packages come from (a URL or a directory)",

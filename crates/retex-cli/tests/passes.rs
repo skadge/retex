@@ -614,6 +614,45 @@ fn xindex_makes_the_index_when_the_document_loads_it() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A `latexmkrc` next to the document gives the command that makes the
+/// index (`$makeindex`, with latexmk's `%O`, `%D` and `%S`): here
+/// makeindex with the project's style, run by retex's own makeindex.
+#[test]
+fn latexmkrc_makeindex_makes_the_index() {
+    let dir = std::env::temp_dir().join(format!("retex-latexmkrc-{}", std::process::id()));
+    setup(&dir);
+    std::fs::write(
+        dir.join("latexmkrc"),
+        "# the project's index\n$makeindex = 'makeindex -s my.ist %O -o %D %S';\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("my.ist"), "preamble \"\\\\begin{myindex}\\n\"\n").unwrap();
+    std::fs::write(
+        dir.join("k.tex"),
+        "\\immediate\\openout2=k.idx\n\\immediate\\write2{\\string\\indexentry{Bar}{1}}\n\
+         \\immediate\\closeout2\n\\csname end\\endcsname\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "--compat=lualatex",
+            "-fmt=mini",
+            "-interaction=nonstopmode",
+            "k.tex",
+        ])
+        .env("RETEX_CACHE", &dir)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let ind = std::fs::read_to_string(dir.join("k.ind")).unwrap_or_default();
+    assert!(
+        ind.starts_with("\\begin{myindex}") && ind.contains("Bar"),
+        "{ind}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// BibTeX runs on each `.aux` file with a bibliography of its own: one
 /// apart from the job's (multibib, bibunits), and one of `\include` only
 /// with chapterbib.
