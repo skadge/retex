@@ -103,14 +103,28 @@ pub struct Outcome {
     pub diagnostics: Vec<Diagnostic>,
 }
 
+/// The commands a project's `latexmkrc` gives for BibTeX and biber
+/// (`$bibtex`, `$biber`), as templates with latexmk's placeholders.
+#[derive(Default)]
+pub struct Commands {
+    pub bibtex: Option<String>,
+    pub biber: Option<String>,
+}
+
 /// Runs biber or BibTeX for job `job` in `dir` if their inputs changed.
 /// BibTeX leaves out the `.aux` files of `units`, bibliographies of
-/// their own ([`units`]).
-pub fn update(dir: &Path, job: &str, kpse: &mut Kpathsea, units: &[String]) -> Outcome {
+/// their own ([`units`]). `commands` replace the programs.
+pub fn update(
+    dir: &Path,
+    job: &str,
+    kpse: &mut Kpathsea,
+    units: &[String],
+    commands: &Commands,
+) -> Outcome {
     let bcf = dir.join(format!("{job}.bcf"));
     match std::fs::read(&bcf) {
-        Ok(control) => update_biber(dir, job, &control, kpse),
-        Err(_) => update_bibtex(dir, job, kpse, units),
+        Ok(control) => update_biber(dir, job, &control, kpse, commands.biber.as_deref()),
+        Err(_) => update_bibtex(dir, job, kpse, units, commands.bibtex.as_deref()),
     }
 }
 
@@ -177,7 +191,13 @@ fn bcf_datasources(control: &[u8]) -> Vec<String> {
 }
 
 /// Runs biber if the control file or its data sources changed.
-fn update_biber(dir: &Path, job: &str, control: &[u8], kpse: &mut Kpathsea) -> Outcome {
+fn update_biber(
+    dir: &Path,
+    job: &str,
+    control: &[u8],
+    kpse: &mut Kpathsea,
+    command: Option<&str>,
+) -> Outcome {
     let mut contents: Vec<Vec<u8>> = vec![b"biber".to_vec(), control.to_vec()];
     let mut missing = false;
     for name in bcf_datasources(control) {
@@ -190,7 +210,7 @@ fn update_biber(dir: &Path, job: &str, control: &[u8], kpse: &mut Kpathsea) -> O
         return Outcome::default();
     }
     let sources = bcf_datasources(control);
-    let mut out = run_if_changed(dir, job, &contents, "biber", kpse);
+    let mut out = run_if_changed(dir, job, &contents, "biber", kpse, command);
     if let Ok(blg) = std::fs::read(dir.join(format!("{job}.blg"))) {
         out.diagnostics.extend(biber_diagnostics(
             &String::from_utf8_lossy(&blg),
@@ -203,17 +223,35 @@ fn update_biber(dir: &Path, job: &str, control: &[u8], kpse: &mut Kpathsea) -> O
 
 /// Runs `tool` on `job` unless the hash of `contents` (and retex's
 /// version) matches the one recorded at its last run (which may have
-/// failed).
+/// failed). `command`, a `latexmkrc`'s template, replaces the program
+/// unless it is the tool itself without options; a program it names
+/// that is not installed leaves the work to retex's own, with a warning.
 fn run_if_changed(
     dir: &Path,
     job: &str,
     contents: &[Vec<u8>],
     tool: &str,
     kpse: &mut Kpathsea,
+    command: Option<&str>,
 ) -> Outcome {
+    // A program found missing is not tried again in this build's passes.
+    static MISSING: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    let words = command.and_then(|t| crate::latexmkrc::bib_command(t, job));
+    if let Some(w) = &words
+        && MISSING.lock().is_ok_and(|m| m.contains(&w[0]))
+    {
+        let mut out = run_if_changed(dir, job, contents, tool, kpse, None);
+        out.diagnostics.push(missing_program(&w[0], tool, w));
+        return out;
+    }
+    let own = words
+        .as_ref()
+        .is_none_or(|w| w.len() == 2 && w[0] == tool && w[1] == job);
     // With retex's version: a new retex makes the file again, as what it
-    // writes may have changed.
+    // writes may have changed; with the command, a new one makes it too.
     let mut parts: Vec<&[u8]> = vec![env!("CARGO_PKG_VERSION").as_bytes()];
+    let joined = words.as_ref().map(|w| w.join(" ")).unwrap_or_default();
+    parts.push(joined.as_bytes());
     parts.extend(contents.iter().map(Vec::as_slice));
     let key = format!("{:016x}", hash(&parts));
     let bbl = dir.join(format!("{job}.bbl"));
@@ -224,12 +262,16 @@ fn run_if_changed(
     {
         return Outcome::default();
     }
-    crate::progress::note(&format!("running {tool}"));
+    let (program, args) = match &words {
+        Some(w) if !own => (w[0].clone(), w[1..].to_vec()),
+        _ => (tool.to_owned(), vec![job.to_owned()]),
+    };
+    crate::progress::note(&format!("running {program}"));
     if crate::report::name_tools() {
         let _hold = crate::progress::hold(false);
-        eprintln!("retex: running {tool} {job}");
+        eprintln!("retex: running {program} {job}");
     }
-    if !external() {
+    if !external() && own {
         match run_internal(dir, job, tool, kpse) {
             Ok(failed) => {
                 let mark = if failed { " failed" } else { "" };
@@ -250,8 +292,8 @@ fn run_if_changed(
             }
         }
     }
-    let mut cmd = Command::new(tool);
-    cmd.arg(job).current_dir(dir);
+    let mut cmd = Command::new(&program);
+    cmd.args(&args).current_dir(dir);
     if dir != Path::new(".") {
         // The tool runs in the output directory; the document's own
         // databases and styles are in the current one.
@@ -275,9 +317,19 @@ fn run_if_changed(
                 diagnostics: Vec::new(),
             }
         }
+        // A latexmkrc's program that is not installed: retex's own tool.
+        Err(_) if !own && !external() => {
+            if let Ok(mut m) = MISSING.lock() {
+                m.push(program.clone());
+            }
+            let mut out = run_if_changed(dir, job, contents, tool, kpse, None);
+            out.diagnostics
+                .push(missing_program(&program, tool, &words.unwrap_or_default()));
+            out
+        }
         Err(e) => Outcome {
             ran: None,
-            diagnostics: vec![tool_error(tool, format!("cannot run {tool}: {e}"))],
+            diagnostics: vec![tool_error(&program, format!("cannot run {program}: {e}"))],
         },
     }
 }
@@ -340,6 +392,24 @@ fn run_internal(
     }
     let _ = std::fs::write(dir.join(format!("{job}.blg")), &output.blg);
     Ok(output.status >= retex_bib::Status::Errors)
+}
+
+/// The warning for a `latexmkrc`'s program that is not installed, whose
+/// work retex's own `tool` did; `words` the command.
+fn missing_program(program: &str, tool: &str, words: &[String]) -> Diagnostic {
+    let mut d = Diagnostic::new(
+        Severity::Warning,
+        format!(
+            "the bibliography needs {program}, which is not installed: retex's {tool} made it instead"
+        ),
+    );
+    d.origin = Some("latexmkrc".to_owned());
+    d.notes
+        .push(format!("the latexmkrc asks for `{}`", words.join(" ")));
+    d.help.push(format!(
+        "install {program} to make the bibliography with it"
+    ));
+    d
 }
 
 /// An error reported by `tool`, without location.
@@ -655,7 +725,13 @@ fn bib_syntax(severity: Severity, rest: &str, sources: &[String], dir: &Path) ->
 }
 
 /// Runs BibTeX if its inputs changed.
-fn update_bibtex(dir: &Path, job: &str, kpse: &mut Kpathsea, units: &[String]) -> Outcome {
+fn update_bibtex(
+    dir: &Path,
+    job: &str,
+    kpse: &mut Kpathsea,
+    units: &[String],
+    command: Option<&str>,
+) -> Outcome {
     let aux = dir.join(format!("{job}.aux"));
     let mut bib = AuxBib::default();
     let skip: Vec<PathBuf> = units.iter().map(|u| dir.join(format!("{u}.aux"))).collect();
@@ -683,7 +759,7 @@ fn update_bibtex(dir: &Path, job: &str, kpse: &mut Kpathsea, units: &[String]) -
     if missing && keep_bbl(dir, job) {
         return Outcome::default();
     }
-    let mut out = run_if_changed(dir, job, &contents, "bibtex", kpse);
+    let mut out = run_if_changed(dir, job, &contents, "bibtex", kpse, command);
     let log = dir.join(format!("{job}.blg"));
     if let Ok(blg) = std::fs::read(&log) {
         let files: Vec<String> = bib

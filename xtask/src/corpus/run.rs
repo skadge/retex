@@ -279,6 +279,25 @@ fn bib_units(work: &Path, job: &str, chapterbib: bool) -> Vec<String> {
 /// `%S`, `%D`, `%B`, `%O` and `%%`, and `%S` at the end when neither `%S`
 /// nor `%B` is there. The words of the command.
 fn latexmkrc_makeindex(work: &Path, job: &str) -> Option<Vec<String>> {
+    latexmkrc_command(
+        work,
+        "makeindex",
+        &format!("{job}.idx"),
+        &format!("{job}.ind"),
+        job,
+    )
+}
+
+/// `$name` of a `latexmkrc` in `work` (see [`latexmkrc_makeindex`]), with
+/// `%S` the input `input`, `%D` the output `output` and `%B` the job.
+fn latexmkrc_command(
+    work: &Path,
+    name: &str,
+    input: &str,
+    output: &str,
+    job: &str,
+) -> Option<Vec<String>> {
+    let var = format!("${name}");
     let mut template = None;
     for name in ["latexmkrc", ".latexmkrc"] {
         let Ok(text) = fs::read_to_string(work.join(name)) else {
@@ -287,7 +306,7 @@ fn latexmkrc_makeindex(work: &Path, job: &str) -> Option<Vec<String>> {
         for line in text.lines() {
             let Some(rest) = line
                 .trim_start()
-                .strip_prefix("$makeindex")
+                .strip_prefix(var.as_str())
                 .map(str::trim_start)
                 .and_then(|r| r.strip_prefix('='))
                 .map(str::trim_start)
@@ -308,8 +327,8 @@ fn latexmkrc_makeindex(work: &Path, job: &str) -> Option<Vec<String>> {
     }
     let t = t
         .replace("%%", "\u{0}")
-        .replace("%S", &format!("{job}.idx"))
-        .replace("%D", &format!("{job}.ind"))
+        .replace("%S", input)
+        .replace("%D", output)
         .replace("%B", job)
         .replace("%O", "")
         .replace('\u{0}', "%");
@@ -378,7 +397,10 @@ pub fn drive_tools(work: &Path, job: &str, shipped_bbl: bool) {
             .captures_iter(&text)
             .all(|c| bib_found(work, c[1].trim()));
         if !shipped_bbl || all_found {
-            run_if_changed(work, job, "biber", &[], &control);
+            match latexmkrc_command(work, "biber", job, &format!("{job}.bbl"), job) {
+                Some(w) => run_command_if_changed(work, "biber", &w[0], &w[1..], &control),
+                None => run_if_changed(work, job, "biber", &[], &control),
+            }
         }
     } else {
         // Bibliographies of their own: BibTeX on each, as one runs it by
@@ -405,7 +427,15 @@ pub fn drive_tools(work: &Path, job: &str, shipped_bbl: bool) {
             );
             dbs.retain(|d| !d.is_empty());
             if !dbs.is_empty() && (!shipped_bbl || dbs.iter().all(|d| bib_found(work, d))) {
-                run_command_if_changed(work, &name, "bibtex", &[stem], lines.join("\n").as_bytes());
+                let words = latexmkrc_command(work, "bibtex", &stem, &format!("{stem}.bbl"), &stem)
+                    .unwrap_or_else(|| vec!["bibtex".to_owned(), stem.clone()]);
+                run_command_if_changed(
+                    work,
+                    &name,
+                    &words[0],
+                    &words[1..],
+                    lines.join("\n").as_bytes(),
+                );
             }
         }
     }

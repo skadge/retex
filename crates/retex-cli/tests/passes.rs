@@ -653,6 +653,53 @@ fn latexmkrc_makeindex_makes_the_index() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A `latexmkrc`'s `$bibtex` that names a program not installed: retex's
+/// own BibTeX makes the bibliography, and a warning says so.
+#[test]
+fn latexmkrc_bibtex_falls_back_when_its_program_is_missing() {
+    let dir = std::env::temp_dir().join(format!("retex-latexmkrc-bib-{}", std::process::id()));
+    setup(&dir);
+    std::fs::write(
+        dir.join("latexmkrc"),
+        "$bibtex = 'retex-no-such-bibtex -W %O %S';\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("db.bib"),
+        "@book{knuth, author = {Donald E. Knuth}, title = {The {\\TeX}book}, \
+         publisher = {Addison-Wesley}, year = 1984}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("b.tex"),
+        "\\immediate\\openout2=b.aux\n\
+         \\immediate\\write2{\\string\\citation{knuth}}\n\
+         \\immediate\\write2{\\string\\bibstyle{plain}}\n\
+         \\immediate\\write2{\\string\\bibdata{db}}\n\
+         \\immediate\\closeout2\n\\csname end\\endcsname\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "-fmt=mini",
+            "-interaction=nonstopmode",
+            "--no-aux-dir",
+            "b.tex",
+        ])
+        .env("RETEX_CACHE", &dir)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    let bbl = std::fs::read_to_string(dir.join("b.bbl")).unwrap_or_default();
+    assert!(bbl.contains("Knuth"), "{bbl}\n{err}");
+    assert!(
+        err.contains("the bibliography needs retex-no-such-bibtex, which is not installed"),
+        "{err}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// BibTeX runs on each `.aux` file with a bibliography of its own: one
 /// apart from the job's (multibib, bibunits), and one of `\include` only
 /// with chapterbib.

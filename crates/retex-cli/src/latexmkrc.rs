@@ -1,7 +1,8 @@
-//! What retex takes from a latexmk configuration file: the command that
-//! makes the index (`$makeindex`), so that a project set up for latexmk
+//! What retex takes from a latexmk configuration file: the commands that
+//! make the index (`$makeindex`) and the bibliography (`$bibtex`,
+//! `$biber`), so that a project set up for latexmk
 //! (`$makeindex = 'texindy -L french -C utf8 %O -o %D %S';`) gets the
-//! same index with retex.
+//! same index and bibliography with retex.
 //!
 //! The files read are `latexmkrc` and `.latexmkrc` in the document's
 //! directory, the project's own configuration; the user's
@@ -23,12 +24,19 @@ pub struct Setting {
     pub line: usize,
 }
 
-/// Says once per build, with the summary and at the end of the log
-/// `log`, that the index is a `latexmkrc`'s; the log gets it after each
+/// Says once per build, with the summary, and at the end of the log
+/// `log`, that a command is a `latexmkrc`'s; the log gets it after each
 /// pass (each pass writes a new log).
 pub fn announce(msg: &str, log: &Path) {
-    static SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if !SHOWN.swap(true, std::sync::atomic::Ordering::Relaxed) {
+    static SHOWN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    let first = SHOWN.lock().is_ok_and(|mut s| {
+        let new = !s.iter().any(|m| m == msg);
+        if new {
+            s.push(msg.to_owned());
+        }
+        new
+    });
+    if first {
         crate::report::build_note(msg.to_owned());
     }
     if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(log) {
@@ -43,11 +51,17 @@ pub fn announce(msg: &str, log: &Path) {
 /// `$makeindex` of the configuration files next to the document whose
 /// main file is in `doc_dir`.
 pub fn makeindex(doc_dir: &Path) -> Option<Setting> {
+    setting(doc_dir, "makeindex")
+}
+
+/// `$name` (`makeindex`, `bibtex`, `biber`) of the configuration files
+/// next to the document whose main file is in `doc_dir`.
+pub fn setting(doc_dir: &Path, name: &str) -> Option<Setting> {
     let mut found = None;
-    for name in ["latexmkrc", ".latexmkrc"] {
-        let file = doc_dir.join(name);
+    for rc in ["latexmkrc", ".latexmkrc"] {
+        let file = doc_dir.join(rc);
         if let Ok(text) = std::fs::read_to_string(&file)
-            && let Some((template, line)) = variable(&text, "makeindex")
+            && let Some((template, line)) = variable(&text, name)
         {
             found = Some(Setting {
                 template,
@@ -125,6 +139,44 @@ pub fn index_command(template: &str, job: &str) -> Option<Vec<String>> {
     crate::index::shell_words(&out).filter(|w| !w.is_empty())
 }
 
+/// The words of a `$bibtex` or `$biber` template for job `job`: `%S`
+/// and `%B` are the job's name (both programs take it without an
+/// extension), `%D` the `.bbl` file, `%O` options (none), `%%`. A
+/// template without `%S` or `%B` gets the job's name at the end.
+pub fn bib_command(template: &str, job: &str) -> Option<Vec<String>> {
+    let quote = |s: String| {
+        if s.contains(char::is_whitespace) {
+            format!("\"{s}\"")
+        } else {
+            s
+        }
+    };
+    let mut t = template.to_owned();
+    if !t.contains("%S") && !t.contains("%B") {
+        t.push_str(" %S");
+    }
+    let mut out = String::new();
+    let mut chars = t.chars();
+    while let Some(c) = chars.next() {
+        if c != '%' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('S' | 'B') => out.push_str(&quote(job.to_owned())),
+            Some('D') => out.push_str(&quote(format!("{job}.bbl"))),
+            Some('O') => {}
+            Some('%') => out.push('%'),
+            Some(other) => {
+                out.push('%');
+                out.push(other);
+            }
+            None => out.push('%'),
+        }
+    }
+    crate::index::shell_words(&out).filter(|w| !w.is_empty())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -138,6 +190,22 @@ mod tests {
             Some(("texindy -L french -C utf8 %O -o %D %S".to_owned(), 5))
         );
         assert_eq!(variable("$makeindexx = 'a';", "makeindex"), None);
+    }
+
+    #[test]
+    fn bib_placeholders() {
+        assert_eq!(
+            bib_command("bibtex8 -W -c cp1252 %O %S", "paper").unwrap(),
+            ["bibtex8", "-W", "-c", "cp1252", "paper"]
+        );
+        assert_eq!(
+            bib_command("biber --validate-datamodel", "p").unwrap(),
+            ["biber", "--validate-datamodel", "p"]
+        );
+        assert_eq!(
+            variable("$bibtex_use = 2;\n$bibtex = 'bibtex %O %S';", "bibtex"),
+            Some(("bibtex %O %S".to_owned(), 2))
+        );
     }
 
     #[test]

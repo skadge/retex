@@ -589,7 +589,7 @@ Files:
   --no-aux-dir           auxiliary files next to the document
                          (default: .retex/<job>-<hash>/)
   --no-latexmkrc         leave out the latexmkrc next to the document
-                         (its $makeindex)
+                         (its $makeindex, $bibtex and $biber)
   -recorder              list the files read and written in <job>.fls
 Messages:
   -q, --quiet            only errors (and the summary of a failed build)
@@ -1445,7 +1445,7 @@ impl Driver {
         // Bibliography: run BibTeX when its inputs changed; a new .bbl
         // that differs from what the pass read calls for another pass.
         if self.max_passes > 1 {
-            run_bibtex(&self.opts, &mut result);
+            run_bibtex(&self.args, &self.opts, self.friendly, &mut result);
             run_makeindex(&self.args, &self.opts, self.friendly, &mut result);
         }
         let present = |d: &mut Driver, r: &PassResult, pass: u32| {
@@ -2593,8 +2593,28 @@ fn is_tool_request_file(p: &std::path::Path) -> bool {
     p.to_string_lossy().ends_with(".run.xml")
 }
 
+/// The directory whose `latexmkrc` gives commands (`$makeindex`,
+/// `$bibtex`, `$biber`): the document's, unless `--no-latexmkrc` or the
+/// setting `latexmkrc.read = "no"` leaves it out.
+fn latexmkrc_dir(args: &Args) -> Option<std::path::PathBuf> {
+    if args.no_latexmkrc || crate::config::get("latexmkrc.read").as_deref() == Some("no") {
+        return None;
+    }
+    Some(
+        args.rest
+            .iter()
+            .find(|a| !a.starts_with(['\\', '&']))
+            .and_then(|a| {
+                std::path::Path::new(a)
+                    .parent()
+                    .map(std::path::Path::to_path_buf)
+            })
+            .unwrap_or_default(),
+    )
+}
+
 /// Runs BibTeX if needed after a pass and records a changed `.bbl` file.
-fn run_bibtex(opts: &Options, result: &mut PassResult) {
+fn run_bibtex(args: &Args, opts: &Options, friendly: bool, result: &mut PassResult) {
     let dir = opts
         .output_dir
         .clone()
@@ -2618,9 +2638,42 @@ fn run_bibtex(opts: &Options, result: &mut PassResult) {
         .iter()
         .any(|(p, _)| p.file_name().is_some_and(|n| n == "chapterbib.sty"));
     let units = bib::units(&dir, &result.job, &written, chapterbib);
-    let mut outs = vec![bib::update(&dir, &result.job, &mut kpse, &units)];
+    // A project set up for latexmk: its `$bibtex` and `$biber`.
+    let mut commands = bib::Commands::default();
+    if let Some(rc_dir) = latexmkrc_dir(args) {
+        let biblatex = dir.join(format!("{}.bcf", result.job)).is_file();
+        for (tool, used) in [("bibtex", !biblatex), ("biber", biblatex)] {
+            let Some(s) = latexmkrc::setting(&rc_dir, tool) else {
+                continue;
+            };
+            // Said once the document uses that tool (outside the
+            // compatibility mode, whose log is lualatex's).
+            // A plain `bibtex %O %S` changes nothing: retex's own runs.
+            if friendly
+                && used
+                && let Some(words) = latexmkrc::bib_command(&s.template, &result.job)
+                && words != [tool, result.job.as_str()]
+            {
+                latexmkrc::announce(
+                    &format!(
+                        "the bibliography is made by `{}`, as {}:{} asks",
+                        words.join(" "),
+                        s.file.display(),
+                        s.line
+                    ),
+                    std::path::Path::new(&result.log),
+                );
+            }
+            if tool == "bibtex" {
+                commands.bibtex = Some(s.template);
+            } else {
+                commands.biber = Some(s.template);
+            }
+        }
+    }
+    let mut outs = vec![bib::update(&dir, &result.job, &mut kpse, &units, &commands)];
     for unit in &units {
-        outs.push(bib::update(&dir, unit, &mut kpse, &[]));
+        outs.push(bib::update(&dir, unit, &mut kpse, &[], &commands));
     }
     for out in outs {
         if let Some(bbl) = out.ran {
@@ -2666,21 +2719,8 @@ fn run_makeindex(args: &Args, opts: &Options, friendly: bool, result: &mut PassR
     });
     // A project set up for latexmk: its `$makeindex` (`latexmkrc` next to
     // the document) makes the main index.
-    let doc_dir = args
-        .rest
-        .iter()
-        .find(|a| !a.starts_with(['\\', '&']))
-        .and_then(|a| {
-            std::path::Path::new(a)
-                .parent()
-                .map(std::path::Path::to_path_buf)
-        })
-        .unwrap_or_default();
-    let read_rc =
-        !args.no_latexmkrc && crate::config::get("latexmkrc.read").as_deref() != Some("no");
-    let rc = read_rc
-        .then(|| latexmkrc::makeindex(&doc_dir))
-        .flatten()
+    let rc = latexmkrc_dir(args)
+        .and_then(|d| latexmkrc::makeindex(&d))
         .and_then(|s| {
             let words = latexmkrc::index_command(&s.template, &result.job)?;
             Some((s, words))
@@ -2690,7 +2730,14 @@ fn run_makeindex(args: &Args, opts: &Options, friendly: bool, result: &mut PassR
         // Said with the summary and in the log, once per build: the index
         // is not retex's choice (outside the compatibility mode, whose log
         // is lualatex's).
-        if friendly {
+        // latexmk's default (`makeindex %O -o %D %S`) changes nothing.
+        let default = [
+            "makeindex".to_owned(),
+            "-o".to_owned(),
+            format!("{}.ind", result.job),
+            format!("{}.idx", result.job),
+        ];
+        if friendly && words[..] != default[..] {
             latexmkrc::announce(
                 &format!("the index is made by `{}`, as {at} asks", words.join(" ")),
                 std::path::Path::new(&result.log),
