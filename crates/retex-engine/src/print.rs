@@ -11,6 +11,10 @@
 //! Characters ≥ 128 are output as UTF-8. Line lengths count bytes, but a
 //! multi-byte character is never split across lines. `\write` files and
 //! strings receive raw UTF-8.
+//!
+//! In the pdfTeX identity a character is a byte, printed as `tex.web` prints
+//! it (§49, §58–§59): printable bytes as they are, the others in `^^`
+//! notation (`^^M`, `^^e9`), also in `\write` files and error contexts.
 
 use std::io::Write;
 
@@ -94,6 +98,13 @@ pub struct Printer {
     pub cur_string: Vec<u8>,
     /// The current `\newlinechar` (−1 for none).
     pub new_line_char: i32,
+    /// The pdfTeX identity: characters are bytes, printed as they are or
+    /// in `^^` notation according to [`printable`](Self::printable).
+    pub eight_bit: bool,
+    /// In the pdfTeX identity, the bytes printed as they are. pdfTeX's
+    /// IniTeX without a TCX file prints 32 to 126 so, as `tex.web` does
+    /// (observed with `pdftex -ini`); `-8bit` makes every byte printable.
+    pub printable: [bool; 256],
     /// The terminal.
     term: Box<dyn Write>,
     /// The log file, once opened.
@@ -133,6 +144,8 @@ impl Printer {
             first_count: 0,
             cur_string: Vec::new(),
             new_line_char: -1,
+            eight_bit: false,
+            printable: std::array::from_fn(|b| (32..127).contains(&b)),
             term,
             log: None,
             write_files: Vec::new(),
@@ -305,6 +318,10 @@ impl Printer {
             self.print_ln();
             return;
         }
+        if self.eight_bit {
+            self.print_byte_char(c);
+            return;
+        }
         match self.selector {
             Selector::TermAndLog | Selector::TermOnly | Selector::LogOnly => {
                 if let Some(cap) = self.capture.as_mut() {
@@ -346,6 +363,83 @@ impl Printer {
             }
         }
         self.tally += 1;
+    }
+
+    /// [`print_char`](Self::print_char) in the pdfTeX identity: `c` is a
+    /// byte, shown as it is if it is printable and in `^^` notation
+    /// otherwise (*TeX: The Program* §49 and §59), on the terminal, in the
+    /// log, in `\write` files and in error contexts; a string under
+    /// construction gets the byte. A larger value (from text that is not
+    /// TeX's, a file name) is printed as its UTF-8 bytes.
+    fn print_byte_char(&mut self, c: u32) {
+        if c > 0xFF {
+            let ch = char::from_u32(c).unwrap_or(char::REPLACEMENT_CHARACTER);
+            for b in ch.to_string().bytes() {
+                self.print_char(b.into());
+            }
+            return;
+        }
+        let b = c as u8;
+        let mut caret = [b'^', b'^', 0, 0];
+        let shown: &[u8] = if self.printable[b as usize] {
+            std::slice::from_ref(&b)
+        } else if b < 0x80 {
+            caret[2] = if b < 0x40 { b + 0x40 } else { b - 0x40 };
+            &caret[..3]
+        } else {
+            const HEX: &[u8; 16] = b"0123456789abcdef";
+            caret[2] = HEX[(b >> 4) as usize];
+            caret[3] = HEX[(b & 15) as usize];
+            &caret
+        };
+        let (term, log) = match self.selector {
+            Selector::TermAndLog => (true, true),
+            Selector::TermOnly => (true, false),
+            Selector::LogOnly => (false, true),
+            Selector::NoPrint => (false, false),
+            Selector::NewString => {
+                self.cur_string.push(b);
+                self.tally += 1;
+                return;
+            }
+            Selector::Pseudo => {
+                for &x in shown {
+                    self.pseudo_byte(x);
+                }
+                return;
+            }
+            Selector::File(n) => {
+                if let Some(Some(w)) = self.write_files.get_mut(n as usize) {
+                    let _ = w.write_all(shown);
+                }
+                self.tally += shown.len();
+                return;
+            }
+        };
+        if let Some(cap) = self.capture.as_mut() {
+            cap.extend_from_slice(shown);
+        }
+        for &x in shown {
+            self.put_unit(&[x], term, log);
+        }
+        self.tally += shown.len();
+    }
+
+    /// The length of string `s` as `\message` measures it: its bytes, or
+    /// in the pdfTeX identity the characters it prints as, with `^^e9`
+    /// four (observed with `pdftex -ini`: a `\message` of 20 `^^e9` at
+    /// the start of a line starts a new line, one of 19 does not).
+    pub fn shown_len(&self, s: &[u8]) -> usize {
+        if !self.eight_bit {
+            return s.len();
+        }
+        s.iter()
+            .map(|&b| match b {
+                _ if self.printable[b as usize] => 1,
+                0..0x80 => 3,
+                _ => 4,
+            })
+            .sum()
     }
 
     /// Prints byte `b` as it is (a byte of invalid UTF-8 input).
@@ -398,12 +492,11 @@ impl Printer {
     /// Prints an ASCII string (e.g. a fixed message).
     pub fn print_str(&mut self, s: &str) {
         // LuaTeX prints C strings with `tprint`, which lets log lines run
-        // one character past `max_print_line` (as for Lua output).
+        // one character past `max_print_line` (as for Lua output); pdfTeX
+        // does not.
         let slack = self.log_slack;
-        self.log_slack = 1;
-        for c in s.chars() {
-            self.print_char(c as u32);
-        }
+        self.log_slack = usize::from(!self.eight_bit);
+        self.print_plain(s);
         self.log_slack = slack;
     }
 
@@ -449,6 +542,14 @@ impl Printer {
     /// Prints digits and other characters TeX prints one by one with
     /// `print_char` (no log slack).
     pub fn print_plain(&mut self, s: &str) {
+        if self.eight_bit {
+            // Each byte is a character (a file name in UTF-8 shows as
+            // its bytes).
+            for b in s.bytes() {
+                self.print_char(b.into());
+            }
+            return;
+        }
         for c in s.chars() {
             self.print_char(c as u32);
         }

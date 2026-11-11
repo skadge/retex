@@ -335,7 +335,8 @@ impl Engine {
             display.clone()
         };
         self.check_in_open();
-        if self.printer.term_offset + shown.len() > self.printer.max_print_line.saturating_sub(2) {
+        let len = self.printer.shown_len(&shown);
+        if self.printer.term_offset + len > self.printer.max_print_line.saturating_sub(2) {
             self.printer.print_ln();
         } else if self.printer.term_offset > 0 || self.printer.file_offset > 0 {
             self.printer.print_char(' ' as u32);
@@ -370,11 +371,12 @@ impl Engine {
             _ => None,
         };
         let line = raw.map(|bytes| self.input_line(&bytes));
+        let char_limit = self.char_code_limit();
         if let Some(Level::Text(t)) = self.input.stack.last_mut() {
             t.line = 1;
             t.sync.1 = 1;
             t.buf = line.unwrap_or_default();
-            if (0..=0x10_FFFF).contains(&end_line_char) {
+            if (0..=char_limit).contains(&end_line_char) {
                 t.buf.push(end_line_char as u32);
             }
             t.loc = 0;
@@ -547,7 +549,7 @@ impl Engine {
             self.printer.print_ln();
             let mut line = self.prompt_input("*");
             let elc = self.eqtb.int(pg::assign_int::ENDLINECHAR);
-            if (0..=0x10_FFFF).contains(&elc) {
+            if (0..=self.char_code_limit()).contains(&elc) {
                 line.push(elc as u32);
             }
             if let Some(Level::Text(t)) = self.input.stack.last_mut() {
@@ -645,7 +647,7 @@ impl Engine {
             };
             let end_line_char = self.eqtb.int(pg::assign_int::ENDLINECHAR);
             let mut buf = self.input_line(&line);
-            if (0..=0x10_FFFF).contains(&end_line_char) {
+            if (0..=self.char_code_limit()).contains(&end_line_char) {
                 buf.push(end_line_char as u32);
             }
             if j == 1 {
@@ -798,6 +800,7 @@ impl Engine {
             }
         }
         // LuaTeX reports the objects it allocated (log only).
+        let mut pdf_stats = false;
         if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) > 0
             && self.pdf.max_obj() > 0
             && !self.pdf.fatal
@@ -824,19 +827,29 @@ impl Engine {
             } else {
                 String::new()
             };
+            // pdfTeX's lines differ in the first line and the maxima
+            // (observed with pdfTeX 1.40.28).
+            let (head, max_names, max_extra) = if self.pdftex {
+                ("PDF statistics:\n", 500_000, 10_000_000)
+            } else {
+                ("\nPDF statistics:", 131_072, 100_000_000)
+            };
             self.printer.log_raw(
                 format!(
-                    "\nPDF statistics: {n} PDF objects out of {} (max. 8388607)\n{compressed} \
-                     {names} named destinations out of {} (max. 131072)\n \
-                     {extra} words of extra memory for PDF output out of {} (max. 100000000)\n",
+                    "{head} {n} PDF objects out of {} (max. 8388607)\n{compressed} \
+                     {names} named destinations out of {} (max. {max_names})\n \
+                     {extra} words of extra memory for PDF output out of {} (max. {max_extra})\n",
                     n.max(1000),
                     names.max(1000),
                     extra.max(10000),
                 )
                 .as_bytes(),
             );
+            pdf_stats = true;
         }
-        if self.printer.log_opened() {
+        // LuaTeX ends its log with an empty line, pdfTeX only after the
+        // PDF statistics (observed).
+        if self.printer.log_opened() && (!self.pdftex || pdf_stats) {
             self.printer.log_raw(b"\n");
         }
         self.finish_synctex();

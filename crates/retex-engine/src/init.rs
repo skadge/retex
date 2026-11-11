@@ -61,6 +61,8 @@ pub struct Options {
     /// The pdfTeX identity (`--compat=pdftex`): IniTeX defines pdfTeX's
     /// primitives instead of LuaTeX's ([`crate::primitives::pdftex_set`]).
     pub pdftex: bool,
+    /// `-8bit`: in the pdfTeX identity, every byte is printable.
+    pub eight_bit: bool,
     /// Initial interaction mode.
     pub interaction: Interaction,
     /// `-jobname`.
@@ -97,6 +99,7 @@ impl Default for Options {
         Options {
             ini: true,
             pdftex: false,
+            eight_bit: false,
             interaction: Interaction::ErrorStop,
             job_name: None,
             output_dir: None,
@@ -131,6 +134,12 @@ impl Engine {
         printer.max_print_line = options.line_lengths.0;
         printer.error_line = options.line_lengths.1;
         printer.half_error_line = options.line_lengths.2;
+        // The pdfTeX identity reads and prints bytes.
+        crate::utf8x::set_bytes(options.pdftex);
+        printer.eight_bit = options.pdftex;
+        if options.eight_bit {
+            printer.printable = [true; 256];
+        }
         let mut e = Engine {
             instance: {
                 static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -559,7 +568,7 @@ impl Engine {
             t.state = crate::input::LexState::NewLine;
         }
         let elc = self.eqtb.int(pg::assign_int::ENDLINECHAR);
-        if (0..=0x10_FFFF).contains(&elc)
+        if (0..=self.char_code_limit()).contains(&elc)
             && let Some(crate::input::Level::Text(t)) = self.input.stack.last_mut()
         {
             t.buf.push(elc as u32);

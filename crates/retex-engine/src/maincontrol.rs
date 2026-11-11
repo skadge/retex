@@ -647,7 +647,8 @@ impl Engine {
         let s = self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), 10_000_000));
         if c == 0 {
             self.record_note(&String::from_utf8_lossy(&s));
-            if self.printer.term_offset + s.len() > self.printer.max_print_line.saturating_sub(2) {
+            let len = self.printer.shown_len(&s);
+            if self.printer.term_offset + len > self.printer.max_print_line.saturating_sub(2) {
                 self.printer.print_ln();
             } else if self.printer.term_offset > 0 || self.printer.file_offset > 0 {
                 self.printer.print_char(' ' as u32);
@@ -735,7 +736,11 @@ impl Engine {
             }
         }
         while self.input.open_parens > 0 {
-            // LuaTeX prints no space before the parenthesis.
+            // LuaTeX prints no space before the parenthesis; pdfTeX
+            // prints `tex.web`'s " )" (observed).
+            if self.pdftex {
+                self.printer.print_char(' ' as u32);
+            }
             self.printer.print_char(')' as u32);
             self.input.open_parens -= 1;
         }

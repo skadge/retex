@@ -251,7 +251,29 @@ impl Engine {
                 self.printer.open_write(n as u32, Box::new(w));
                 // LuaTeX logs \openout as a raw line in the log, on a line of
                 // its own; TeX's line positions are left unchanged.
-                if self.printer.log_opened() {
+                if self.pdftex && self.printer.log_opened() {
+                    // pdfTeX prints it (observed): "\openout1 = `name'."
+                    // and an empty line, in the log only unless
+                    // \tracingonline is positive.
+                    let old = self.printer.selector;
+                    self.printer.selector = if self
+                        .eqtb
+                        .int(crate::primitives_gen::assign_int::TRACINGONLINE)
+                        <= 0
+                    {
+                        crate::print::Selector::LogOnly
+                    } else {
+                        crate::print::Selector::TermAndLog
+                    };
+                    self.printer.print_nl("\\openout");
+                    self.printer.print_int(n.into());
+                    self.printer.print_str(" = `");
+                    self.printer.print_str(&s);
+                    self.printer.print_str("'.");
+                    self.printer.print_nl("");
+                    self.printer.print_ln();
+                    self.printer.selector = old;
+                } else if self.printer.log_opened() {
                     let mut line = format!("\n\\openout{n} = ").into_bytes();
                     line.extend_from_slice(s.as_bytes());
                     line.push(b'\n');

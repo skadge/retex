@@ -219,6 +219,35 @@ the first real-world candidates.
   `tex.web` prints it.
 - Test: `\showlists` and the log of documents with 8-bit text, LaTeX's
   `utf8.def` and `inputenc` with `latin1`.
+- Done in November 2026, for IniTeX: in the pdfTeX identity a line is
+  read as bytes, one character per byte (a UTF-8 `é` is the two
+  characters `^^c3^^a9`), without UTF-8 errors and without LuaTeX's
+  `^^^^` notation; strings hold one byte per character
+  (`utf8x::set_bytes`), so `\pdfliteral`, `\pdfescapehex` and
+  `\pdfmdfivesum` see the bytes. `\char`, `\chardef`, the arguments of
+  `\catcode` and the other code tables, and the values of `\lccode` and
+  `\uccode` are 0 to 255, `\mathcode` 0 to `"8000`, `\mathchar` and
+  `\mathchardef` 0 to `"7FFF`, with pdfTeX's messages ("Bad character
+  code (300)", "A character number must be between 0 and 255");
+  `\endlinechar` and `\escapechar` outside 0 to 255 are inactive.
+  Printing follows `tex.web`: observed with `pdftex -ini -etex`, which
+  reads no TCX file in IniTeX, bytes 32 to 126 print as themselves and
+  the others in `^^` notation (`^^I`, `^^?`, `^^e9`), on the terminal,
+  in the log, in `\write` files and in error contexts, where each
+  character of `^^e9` takes a column, and `\message` measures its text
+  as printed (twenty `^^e9` at the start of a line begin a new line,
+  nineteen do not). `cp227.tcx` (`-translate-file=cp227.tcx`) makes 128
+  to 255 printable, and `-8bit` every byte; retex has `-8bit`. Lines
+  end at LF, CR or CR LF, as in pdfTeX. Some lines of the log are
+  pdfTeX's too: ``\openout1 = `name'.``, the " )" that `\end` prints for
+  files still open, the PDF statistics, the special that "Non-PDF special
+  ignored!" shows, and "Missing $ inserted" for `\mathchar` outside math.
+  Probes of every byte, as ISO-8859-1 and UTF-8 files, give the log
+  `pdftex -ini -etex` writes (`crates/retex-cli/tests/pdftex_identity.rs`).
+  Open: `-translate-file` (TCX files and their remapping of codes);
+  `\showlists` and math in IniTeX, where retex keeps LuaTeX's nodes and
+  math errors; `inputenc` and `utf8.def`, which need the format of
+  phase 4.
 
 ### 3. pdfTeX's primitives
 

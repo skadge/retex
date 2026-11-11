@@ -748,13 +748,14 @@ impl Engine {
         let n: i32 = match which {
             dc::CATCODE => 15,
             dc::SFCODE => 0o77777,
-            _ => 0x10_FFFF,
+            dc::MATHCODE if self.pdftex => 0x8000,
+            _ => self.char_code_limit(),
         };
         self.scan_char_num();
         let c = self.cur_val as u32;
         self.scan_optional_equals();
         self.scan_int();
-        if which == dc::MATHCODE {
+        if which == dc::MATHCODE && !self.pdftex {
             // Observed in LuaTeX 1.22: numbers above "8000 are packed
             // math codes, as for `\mathchardef`, so the value `\the\mathcode`
             // reports for a `\Umathcode` can be assigned back.

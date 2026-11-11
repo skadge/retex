@@ -465,6 +465,7 @@ fn build_format_in(
     let opts = Options {
         ini: true,
         pdftex: base.pdftex,
+        eight_bit: base.eight_bit,
         interaction: Interaction::Batch,
         job_name: Some(name.to_owned()),
         output_dir: Some(out.to_path_buf()),
@@ -1269,6 +1270,7 @@ impl Driver {
         let opts = Options {
             ini: args.ini,
             pdftex: args.pdftex,
+            eight_bit: args.eight_bit,
             interaction: interaction(&args, friendly),
             job_name: wrapped
                 .as_ref()
@@ -2482,6 +2484,7 @@ fn run_explain(mut args: Args) -> ExitCode {
     let opts = Options {
         ini: false,
         pdftex: false,
+        eight_bit: false,
         interaction: Interaction::NonStop,
         job_name: args.job_name.clone(),
         output_dir: match &args.output_dir {

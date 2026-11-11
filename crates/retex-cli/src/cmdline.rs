@@ -164,6 +164,9 @@ pub struct Args {
     /// `--compat=pdftex` (or `pdflatex`): the pdfTeX identity, so far for
     /// IniTeX only (docs/design/pdftex-compat.md, phase 1).
     pub pdftex: bool,
+    /// `-8bit`: in the pdfTeX identity, every byte prints as itself
+    /// (without it, 32 to 126 do and the others print in `^^` notation).
+    pub eight_bit: bool,
     /// `--tl=YEAR`: the TeX Live year, as given.
     pub tl: Option<String>,
     /// `--offline`: never download TeX Live packages.
@@ -567,6 +570,7 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "file-line-error" | "file-line-error-style" => a.file_line_error = true,
         "no-file-line-error" | "no-file-line-error-style" => a.file_line_error = false,
         "utc" => a.utc = true,
+        "8bit" => a.eight_bit = true,
         "shell-escape" | "enable-write18" => a.shell_escape = Some(1),
         "no-shell-escape" | "disable-write18" => a.shell_escape = Some(0),
         "shell-restricted" => a.shell_escape = Some(2),

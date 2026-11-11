@@ -436,8 +436,24 @@ impl Engine {
         );
     }
 
-    /// Scans a character code 0–0x10FFFF (`scan_char_num`).
+    /// The largest character code: 255 in the pdfTeX identity, 0x10FFFF
+    /// in LuaTeX's.
+    #[inline]
+    pub fn char_code_limit(&self) -> i32 {
+        if self.pdftex { 255 } else { 0x10_FFFF }
+    }
+
+    /// Scans a character code 0–0x10FFFF, 0–255 in the pdfTeX identity
+    /// (`scan_char_num`).
     pub fn scan_char_num(&mut self) {
+        if self.pdftex {
+            self.scan_limited(
+                255,
+                "character code",
+                "A character number must be between 0 and 255.",
+            );
+            return;
+        }
         self.scan_limited(
             0x10_FFFF,
             "character code",
@@ -470,6 +486,16 @@ impl Engine {
     /// a character beyond U+10FFFF is an "Invalid math code during >
     /// 0x8000 mathcode fallback", a negative number a "Bad mathchar".
     pub fn scan_math_given(&mut self) -> u32 {
+        if self.pdftex {
+            // pdfTeX: TeX's `scan_fifteen_bit_int` (observed: `"8000` is a
+            // "Bad mathchar").
+            self.scan_limited(
+                0x7FFF,
+                "mathchar",
+                "A mathchar number must be between 0 and 32767.",
+            );
+            return self.cur_val as u32;
+        }
         self.scan_int();
         let v = self.cur_val;
         let g = if (0..=0x8000).contains(&v) {
@@ -916,6 +942,9 @@ impl Engine {
                     dc::LCCODE => self.eqtb.lc.get(c),
                     dc::UCCODE => self.eqtb.uc.get(c),
                     dc::SFCODE => self.eqtb.sf.get(c),
+                    _ if self.pdftex => {
+                        i64::from(crate::codes::math_code_classic(self.eqtb.math.get(c)))
+                    }
                     _ => i64::from(crate::codes::math_code_report(self.eqtb.math.get(c))),
                 };
                 self.scanned(v as i32, ValLevel::Int);

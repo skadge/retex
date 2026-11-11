@@ -228,6 +228,12 @@ impl Engine {
         let kind = self.mode.abs_kind();
         let cmd = self.cur_cmd;
         match (kind, cmd) {
+            // pdfTeX, as TeX, typesets math characters in math mode only
+            // (`non_math`, observed: `\mathchar"8001` in vertical mode is
+            // "Missing $ inserted" before the number is read).
+            (K::Vertical | K::Horizontal, Cmd::MathCharNum | Cmd::MathGiven) if self.pdftex => {
+                self.insert_dollar_sign();
+            }
             // Things that start a paragraph.
             (
                 K::Vertical,

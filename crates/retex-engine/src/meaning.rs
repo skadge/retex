@@ -13,7 +13,7 @@ impl Engine {
     /// (`print_esc`).
     pub fn print_esc_bytes(&mut self, s: &[u8]) {
         let c = self.eqtb.int(pg::assign_int::ESCAPECHAR);
-        if (0..=0x10_FFFF).contains(&c) {
+        if (0..=self.char_code_limit()).contains(&c) {
             self.printer.print_char(c as u32);
         }
         self.printer.print_bytes(s);
@@ -229,6 +229,11 @@ impl Engine {
                 // Four "hex digits" of the reported value; the first is not
                 // limited to 15 (observed: `\mathchar"[500`).
                 let v = crate::codes::math_given_report(chr) as u32;
+                if self.pdftex {
+                    // `tex.web`'s `print_hex` (observed: `\mathchar"0`).
+                    self.printer.print_hex(i64::from(v));
+                    return;
+                }
                 self.printer.print_char('"' as u32);
                 for d in [v / 0x1000, (v >> 8) & 0xF, (v >> 4) & 0xF, v & 0xF] {
                     let c = if d < 10 {

@@ -1131,7 +1131,7 @@ impl Engine {
         for q in start..first_count {
             bytes.extend_from_slice(&buf[q % error_line]);
         }
-        if start > 0 {
+        if start > 0 && !self.printer.eight_bit {
             // Observed: after "...", the rest of a character cut at the
             // start is left out.
             let cut = bytes.iter().take_while(|&&b| b & 0xC0 == 0x80).count();
@@ -1160,6 +1160,13 @@ impl Engine {
     /// Prints already-converted bytes from the pseudo buffer, decoding
     /// complete UTF-8 sequences so that line lengths stay correct.
     fn print_raw_bytes(&mut self, bytes: &[u8]) {
+        if self.printer.eight_bit {
+            // Printable bytes and `^^` notation, one byte per column.
+            for &b in bytes {
+                self.printer.print_char(b.into());
+            }
+            return;
+        }
         let mut i = 0;
         while i < bytes.len() {
             let (c, n) = crate::utf8x::decode(bytes, i);

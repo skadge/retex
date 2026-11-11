@@ -83,6 +83,16 @@ pub const fn math_code_report(code: i64) -> i32 {
     }
 }
 
+/// The value `\the\mathcode` reports in the pdfTeX identity: TeX's
+/// class·`"1000` + family·`"100` + character, `"8000` if math active.
+pub const fn math_code_classic(code: i64) -> i32 {
+    if code == MATH_ACTIVE {
+        0x8000
+    } else {
+        (math_class(code) * 0x1000 + math_fam(code) * 0x100 + math_char(code)) as i32
+    }
+}
+
 /// Default `\mathcode`: digits are variable family 0, letters variable
 /// family 1, everything else class 0 family 0.
 pub fn initex_mathcode(c: u32) -> i64 {

@@ -3,10 +3,33 @@
 //! TeX characters are code points 0–0x10FFFF, including surrogates, which
 //! LuaTeX encodes like any other value (a superset of standard UTF-8, as in
 //! WTF-8). Strings of TeX characters are therefore kept as byte vectors.
+//!
+//! In the pdfTeX identity (docs/design/pdftex-compat.md) characters are
+//! bytes, 0 to 255, and a string holds one byte per character: the
+//! functions of this module then encode and decode bytes, as selected by
+//! [`set_bytes`] for the thread that runs the engine.
+
+use std::cell::Cell;
+
+thread_local! {
+    static BYTES: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Selects one byte per character (the pdfTeX identity) or extended
+/// UTF-8 (LuaTeX's) for the strings of this thread.
+pub fn set_bytes(on: bool) {
+    BYTES.with(|b| b.set(on));
+}
+
+/// Whether strings of this thread hold one byte per character.
+#[inline]
+pub fn bytes_mode() -> bool {
+    BYTES.with(Cell::get)
+}
 
 /// Appends the encoding of `c` to `out`.
 pub fn push(out: &mut Vec<u8>, c: u32) {
-    if c < 0x80 {
+    if c < 0x80 || (c < 0x100 && bytes_mode()) {
         out.push(c as u8);
     } else if c < 0x800 {
         out.push(0xC0 | (c >> 6) as u8);
@@ -32,6 +55,9 @@ pub fn encode(c: u32) -> Vec<u8> {
 
 /// Number of bytes in the encoding of `c`.
 pub fn len(c: u32) -> usize {
+    if (0x80..0x100).contains(&c) && bytes_mode() {
+        return 1;
+    }
     match c {
         0..0x80 => 1,
         0x80..0x800 => 2,
@@ -45,6 +71,9 @@ pub fn len(c: u32) -> usize {
 /// LuaTeX treats invalid input bytes.
 pub fn decode(bytes: &[u8], i: usize) -> (u32, usize) {
     let b0 = bytes[i];
+    if b0 >= 0x80 && bytes_mode() {
+        return (u32::from(b0), 1);
+    }
     let need = match b0 {
         0x00..=0x7F => return (u32::from(b0), 1),
         0xC0..=0xDF => 2,
@@ -97,7 +126,7 @@ pub fn chars_marking_invalid(bytes: &[u8]) -> Vec<u32> {
     let mut i = 0;
     while i < bytes.len() {
         let (c, n) = decode(bytes, i);
-        if n == 1 && c >= 0x80 {
+        if n == 1 && c >= 0x80 && !bytes_mode() {
             out.push(RAW_BYTE | c);
         } else {
             out.push(c);
@@ -141,5 +170,16 @@ mod tests {
             assert_eq!(single_char(&e), Some(c));
         }
         assert_eq!(chars("aé😀".as_bytes()), vec![0x61, 0xE9, 0x1F600]);
+    }
+
+    #[test]
+    fn bytes() {
+        set_bytes(true);
+        assert_eq!(encode(0xE9), vec![0xE9]);
+        assert_eq!(chars("aé".as_bytes()), vec![0x61, 0xC3, 0xA9]);
+        assert_eq!(chars_marking_invalid(&[0xE9, 0x41]), vec![0xE9, 0x41]);
+        assert_eq!(single_char(&[0xFF]), Some(0xFF));
+        set_bytes(false);
+        assert_eq!(chars_marking_invalid(&[0xE9]), vec![RAW_BYTE | 0xE9]);
     }
 }

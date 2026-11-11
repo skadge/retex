@@ -376,9 +376,10 @@ fn expanded_at(buf: &[u32], k: usize) -> Expanded {
     if buf.get(k + 1) != Some(&sup) {
         return Expanded::None;
     }
-    // LuaTeX: ^^^^^^ + six hex digits, or ^^^^ + four hex digits.
+    // LuaTeX: ^^^^^^ + six hex digits, or ^^^^ + four hex digits (not in
+    // the pdfTeX identity, where characters are bytes).
     let run = buf[k..].iter().take(6).take_while(|&&c| c == sup).count();
-    if run >= 4 {
+    if run >= 4 && !utf8x::bytes_mode() {
         let six = run == 6;
         let n = if six { 6 } else { 4 };
         let start = k + run;
@@ -624,6 +625,7 @@ impl Engine {
         let end_line_char = self
             .eqtb
             .int(crate::primitives_gen::assign_int::ENDLINECHAR);
+        let char_limit = self.char_code_limit();
         let Some(Level::Text(t)) = self.input.stack.last_mut() else {
             return false;
         };
@@ -675,7 +677,7 @@ impl Engine {
                         }
                         t.buf = decode_line(&text);
                         t.state = LexState::NewLine;
-                        if !last && (0..=0x10_FFFF).contains(&end_line_char) {
+                        if !last && (0..=char_limit).contains(&end_line_char) {
                             t.buf.push(end_line_char as u32);
                         }
                         self.sync_input_changed();
@@ -701,7 +703,7 @@ impl Engine {
             return false;
         };
         t.buf = line;
-        if eol && (0..=0x10_FFFF).contains(&end_line_char) {
+        if eol && (0..=char_limit).contains(&end_line_char) {
             t.buf.push(end_line_char as u32);
         }
         t.loc = 0;

@@ -37,6 +37,11 @@
   `\pdfunescapehex`, `\pdfmdfivesum`, `\pdffilesize`, `\pdffilemoddate`,
   `\pdfcreationdate`) and `\pdfshellescape`, and without Lua. Without `-ini`
   it stops with a message: there is no pdflatex format yet.
+  The identity reads its input as bytes, as pdfTeX does: character codes
+  are 0 to 255 (`\char300` is a "Bad character code"), and characters
+  outside 32 to 126 print in `^^` notation (`^^e9`, `^^M`) on the
+  terminal, in the log and in `\write` files, as `pdftex -ini` prints
+  them; `-8bit` prints every byte as it is.
 * Indexes of xindex (`\usepackage{xindex}`) are made by xindex, as
   `xindex job` makes them: its own Lua script from TeX Live, run by
   retex's Lua (the installed program with `RETEX_MAKEINDEX=external`).

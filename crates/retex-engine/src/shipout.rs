@@ -1761,6 +1761,13 @@ impl Engine {
                 be.literal(mode, text, x, y);
             } else {
                 self.printer.print_nl("Non-PDF special ignored!");
+                if self.pdftex {
+                    // pdfTeX shows the special on a line of its own
+                    // (observed: "<special> x ^^e9").
+                    self.printer.print_nl("<special> ");
+                    self.printer.print_bytes(data);
+                    self.printer.print_ln();
+                }
             }
         }
     }

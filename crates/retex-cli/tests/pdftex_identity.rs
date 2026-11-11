@@ -160,6 +160,7 @@ fn pdftex_keyword_primitives_work_under_their_names() {
             r"[annot \pdfannot; compress \pdfcompresslevel; lastobj \pdflastobj]",
             "[compresslevel 3]",
             "[lastobj 1]",
+            "[0] )",
         ],
         "{}\n{log}",
         String::from_utf8_lossy(&out.stderr)
@@ -170,4 +171,208 @@ fn pdftex_keyword_primitives_work_under_their_names() {
         "no annotation"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Runs `retex --compat=pdftex -ini` on a file `name` holding `text` and
+/// returns the lines of its log from the one that opens the file to the
+/// last before the output summary, without trailing spaces.
+fn pdftex_ini_log(name: &str, text: &[u8]) -> Vec<String> {
+    let dir = std::env::temp_dir().join(format!("retex-pdftex-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = format!("{name}.tex");
+    std::fs::write(dir.join(&file), text).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=pdftex", "-ini", "-interaction=batchmode", &file])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read(dir.join(format!("{name}.log"))).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    let log: String = log.iter().map(|&b| char::from(b)).collect();
+    let lines: Vec<String> = log
+        .lines()
+        .skip_while(|l| !l.starts_with("(./"))
+        .take_while(|l| !l.starts_with("Output written") && !l.starts_with("No pages"))
+        .map(|l| l.trim_end().to_owned())
+        .collect();
+    assert!(
+        !lines.is_empty(),
+        "{}\n{log}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    lines
+}
+
+/// Compares log lines with the lines `pdftex -ini -etex` (1.40.28, without
+/// a TCX file) writes for the same probe.
+fn assert_lines(got: &[String], expected: &str) {
+    let expected: Vec<&str> = expected.lines().collect();
+    assert_eq!(got, expected, "\n{}", got.join("\n"));
+}
+
+/// An ISO-8859-1 file in the pdfTeX identity: every byte is a character,
+/// printed in `^^` notation outside 32 to 126 (in messages, `\write`,
+/// `\meaning`, `\string` and error contexts), and codes are 0 to 255.
+#[test]
+fn latin1_input_prints_as_pdftex_prints_it() {
+    let hi: String = (0x80..=0xFFu8).map(char::from).collect();
+    let ctrl: String = (1..32u8)
+        .filter(|c| ![9, 10, 13].contains(c))
+        .map(char::from)
+        .collect();
+    let text = r"\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7
+\scrollmode
+\def\m#1{\immediate\write16{[#1]}}
+\m{hi:HI}
+\message{ctrl:CTRL}
+\m{line \the\inputlineno}
+\catcode`\é=11 \def\café{coffee}\m{\meaning\café\space\expandafter\string\csname café\endcsname}
+\m{\number`\é\space\number`\^^ff}
+\lccode`\É=`\é \uccode`\é=`\É \uppercase{\m{é ü}}\lowercase{\m{É}}
+\catcode`\é=13 \defé{E-ACUTE}\m{é \meaningé}
+\escapechar=`\é \m{\string\relax}\escapechar=`\\ \catcode`\é=12
+\m{\pdfescapehex{é} \pdfmdfivesum{é}}
+\m{tab:xTABTAB}
+HIA\undefinedA HIB
+\char300
+\m{\the\mathcode`a}
+\csname end\endcsname
+"
+    .replace("TAB", "\t")
+    .replace("HIA", &hi.chars().take(20).collect::<String>())
+    .replace("HIB", &hi.chars().skip(20).take(20).collect::<String>())
+    .replace("HI", &hi)
+    .replace("CTRL", &ctrl);
+    // ISO-8859-1: one byte per character.
+    let bytes: Vec<u8> = text.chars().map(|c| c as u8).collect();
+    let lines = pdftex_ini_log("latin1", &bytes);
+    assert_lines(
+        &lines,
+        r"(./latin1.tex
+[hi:^^80^^81^^82^^83^^84^^85^^86^^87^^88^^89^^8a^^8b^^8c^^8d^^8e^^8f^^90^^91^^9
+2^^93^^94^^95^^96^^97^^98^^99^^9a^^9b^^9c^^9d^^9e^^9f^^a0^^a1^^a2^^a3^^a4^^a5^^
+a6^^a7^^a8^^a9^^aa^^ab^^ac^^ad^^ae^^af^^b0^^b1^^b2^^b3^^b4^^b5^^b6^^b7^^b8^^b9^
+^ba^^bb^^bc^^bd^^be^^bf^^c0^^c1^^c2^^c3^^c4^^c5^^c6^^c7^^c8^^c9^^ca^^cb^^cc^^cd
+^^ce^^cf^^d0^^d1^^d2^^d3^^d4^^d5^^d6^^d7^^d8^^d9^^da^^db^^dc^^dd^^de^^df^^e0^^e
+1^^e2^^e3^^e4^^e5^^e6^^e7^^e8^^e9^^ea^^eb^^ec^^ed^^ee^^ef^^f0^^f1^^f2^^f3^^f4^^
+f5^^f6^^f7^^f8^^f9^^fa^^fb^^fc^^fd^^fe^^ff]
+
+ctrl:^^A^^B^^C^^D^^E^^F^^G^^H^^K^^L^^N^^O^^P^^Q^^R^^S^^T^^U^^V^^W^^X^^Y^^Z^^[^^
+\^^]^^^^^_
+[line 6]
+! Undefined control sequence.
+<write> [\meaning \caf^^e9 \space
+                                  \expandafter \string \csname caf^^e9\endcs...
+...
+l.7 ...xpandafter\string\csname caf^^e9\endcsname}
+
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+[macro:->coffee\caf^^e9]
+! Undefined control sequence.
+<write> [\number `\^^e9 \space
+                               \number `\^^ff]
+...
+l.8 \m{\number`\^^e9\space\number`\^^ff}
+
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+[233255]
+[^^c9 ^^fc]
+[^^e9]
+[E-ACUTE macro:->E-ACUTE]
+[^^e9relax]
+[E9 3406877694691DDD1DFB0ACA54681407]
+[tab:x^^I^^I]
+! Undefined control sequence.
+l.14 ...^8c^^8d^^8e^^8f^^90^^91^^92^^93\undefinedA
+                                                   ^^94^^95^^96^^97^^98^^99^...
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Bad character code (300).
+l.15 \char300
+
+A character number must be between 0 and 255.
+I changed this one to zero.
+
+[29025]
+[0] )",
+    );
+}
+
+/// A UTF-8 file in the pdfTeX identity: each byte of a multi-byte
+/// character is a character of its own, and `^^^^` is not LuaTeX's
+/// notation. The lines are those `pdftex -ini -etex` writes.
+#[test]
+fn utf8_input_is_read_as_bytes() {
+    let text = r"\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7
+\scrollmode
+\def\m#1{\immediate\write16{[#1]}}
+\m{café ü €}
+\message{àéîõü çñß ÀÉÎÕÜ ÇÑ € œŒ æÆ øØ åÅ — “” ‘’ «» … § ¶ ° ± × ÷}
+\m{\number`é}
+\m{^^^^00e9}
+\csname end\endcsname
+";
+    let lines = pdftex_ini_log("utf8", text.as_bytes());
+    assert_lines(
+        &lines,
+        r"(./utf8.tex
+[caf^^c3^^a9 ^^c3^^bc ^^e2^^82^^ac]
+
+^^c3^^a0^^c3^^a9^^c3^^ae^^c3^^b5^^c3^^bc ^^c3^^a7^^c3^^b1^^c3^^9f ^^c3^^80^^c3^
+^89^^c3^^8e^^c3^^95^^c3^^9c ^^c3^^87^^c3^^91 ^^e2^^82^^ac ^^c5^^93^^c5^^92 ^^c3
+^^a6^^c3^^86 ^^c3^^b8^^c3^^98 ^^c3^^a5^^c3^^85 ^^e2^^80^^94 ^^e2^^80^^9c^^e2^^8
+0^^9d ^^e2^^80^^98^^e2^^80^^99 ^^c2^^ab^^c2^^bb ^^e2^^80^^a6 ^^c2^^a7 ^^c2^^b6
+^^c2^^b0 ^^c2^^b1 ^^c3^^97 ^^c3^^b7
+[195^^a9]
+[^^^^00e9]
+ )",
+    );
+}
+
+/// `-8bit` makes every byte printable, as with `pdftex -ini -8bit`.
+#[test]
+fn eight_bit_option_prints_bytes() {
+    let dir = std::env::temp_dir().join(format!("retex-pdftex-8bit-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("b.tex"),
+        b"\\catcode`\\{=1 \\catcode`\\}=2 \\immediate\\write16{[\xe9\x01]}\\csname end\\endcsname\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "--compat=pdftex",
+            "-ini",
+            "-8bit",
+            "-interaction=batchmode",
+            "b.tex",
+        ])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read(dir.join("b.log")).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        log.windows(4).any(|w| w == b"[\xe9\x01]"),
+        "{}",
+        String::from_utf8_lossy(&log)
+    );
 }

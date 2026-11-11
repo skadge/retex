@@ -34,14 +34,15 @@ pub enum CsKind {
     Internal,
 }
 
-/// Prefix of active-character keys; never appears in UTF-8 text.
-const ACTIVE_PREFIX: u8 = 0xFF;
-
 /// The character of a name that is U+FFFF followed by one character:
 /// LuaTeX keeps active characters under such names, so that
 /// `\csname^^^^ffff A\endcsname` is the active `A` (observed;
-/// lua-unicode-math defines its math-active operators so).
+/// lua-unicode-math defines its math-active operators so). Not in the
+/// pdfTeX identity, where a name is any string of bytes.
 fn active_name(name: &[u8]) -> Option<u32> {
+    if utf8x::bytes_mode() {
+        return None;
+    }
     utf8x::single_char(name.strip_prefix("\u{FFFF}".as_bytes())?)
 }
 
@@ -95,7 +96,8 @@ pub struct CsTable {
     map: HashMap<Box<[u8]>, CsId, FastHash>,
     names: Vec<Box<[u8]>>,
     kinds: Vec<CsKind>,
-    /// Ids of active characters already looked up.
+    /// Ids of the active characters (not in `map`, whose keys can be any
+    /// string of bytes in the pdfTeX identity).
     actives: HashMap<u32, CsId, FastHash>,
 }
 
@@ -176,25 +178,16 @@ impl CsTable {
         if let Some(&id) = self.actives.get(&c) {
             return id;
         }
-        let mut key = vec![ACTIVE_PREFIX];
-        utf8x::push(&mut key, c);
-        if let Some(&id) = self.map.get(&key[..]) {
-            self.actives.insert(c, id);
-            return id;
-        }
         let id = CsId(self.names.len() as u32);
         self.names.push(utf8x::encode(c).into_boxed_slice());
         self.kinds.push(CsKind::Active(c));
-        self.map.insert(key.into_boxed_slice(), id);
         self.actives.insert(c, id);
         id
     }
 
     /// The id of active character `c`, if it exists.
     pub fn lookup_active(&self, c: u32) -> Option<CsId> {
-        let mut key = vec![ACTIVE_PREFIX];
-        utf8x::push(&mut key, c);
-        self.map.get(&key[..]).copied()
+        self.actives.get(&c).copied()
     }
 
     /// The id of the single-character control sequence `\c`.
@@ -252,9 +245,7 @@ impl CsTable {
             let id = CsId(i as u32);
             match &kind {
                 CsKind::Active(c) => {
-                    let mut key = vec![ACTIVE_PREFIX];
-                    utf8x::push(&mut key, *c);
-                    t.map.insert(key.into_boxed_slice(), id);
+                    t.actives.insert(*c, id);
                 }
                 CsKind::Null | CsKind::Single(_) | CsKind::Multi => {
                     if i != 0 && i != 2 {
@@ -272,10 +263,7 @@ impl CsTable {
     /// Iterates over all (name, id) pairs that can be looked up by name
     /// (excluding active characters).
     pub fn iter_named(&self) -> impl Iterator<Item = (&[u8], CsId)> {
-        self.map
-            .iter()
-            .filter(|(k, _)| k.first() != Some(&ACTIVE_PREFIX))
-            .map(|(k, v)| (&k[..], *v))
+        self.map.iter().map(|(k, v)| (&k[..], *v))
     }
 }
 
