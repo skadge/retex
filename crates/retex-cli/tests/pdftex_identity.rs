@@ -19,6 +19,7 @@ fn ini_has_pdftex_primitives_names_and_identity() {
 \show{pdfpagewidth \meaning\pdfpagewidth}
 \show{pdfoutput \meaning\pdfoutput\space = \the\pdfoutput}
 \show{expanded \meaning\expanded; eTeXversion \the\eTeXversion}
+\show{defaults \the\pdfcompresslevel, \the\pdfdecimaldigits, \the\pdfhorigin, \the\pdfpxdimen, \the\pdfminorversion}
 \csname end\endcsname
 ",
     )
@@ -45,6 +46,7 @@ fn ini_has_pdftex_primitives_names_and_identity() {
             "[pdfpagewidth \\pdfpagewidth]",
             "[pdfoutput \\pdfoutput= 0]",
             "[expanded \\expanded; eTeXversion 2]",
+            "[defaults 9, 3, 72.27pt, 1.00375pt, 4]",
         ],
         "{}\n{log}",
         String::from_utf8_lossy(&out.stderr)

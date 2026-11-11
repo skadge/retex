@@ -32,3 +32,8 @@ Regenerate by running `luatex -ini` on the dump scripts in
   primitive table: `same` (retex has a primitive of that name), `luatex
   X` (LuaTeX's counterpart, as the macro file `luatex85.sty` defines the
   pdfTeX name), or `new`. Written by the same script.
+* `pdftex-initex-params.txt`: pdfTeX's IniTeX values of the parameters
+  where they differ from LuaTeX's (`\pdfcompresslevel` 9,
+  `\pdfdecimaldigits` 3, the origins at one inch...), observed with
+  `pdftex -ini -etex` (pdfTeX 1.40.28) by `\the` and `\number` of each of
+  pdfTeX's parameters; set by the pdfTeX identity's IniTeX.

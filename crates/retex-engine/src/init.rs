@@ -393,11 +393,45 @@ impl Engine {
     /// where they are all defined from the start, as with `pdftex -ini
     /// -etex`.
     pub fn install_pdftex(&mut self) {
-        for (name, cmd, chr) in crate::primitives::pdftex_set() {
+        let set = crate::primitives::pdftex_set();
+        for &(name, cmd, chr) in &set {
             let cs = self.hash.lookup_or_insert(name.as_bytes());
             self.eqtb.ensure_cs(cs);
             self.eqtb.cs[cs.0 as usize].val = Meaning::prim(cmd, chr);
             self.eqtb.cs[cs.0 as usize].level = crate::eqtb::LEVEL_ONE;
+        }
+        // pdfTeX's IniTeX values where they differ from LuaTeX's.
+        let data = include_str!("../data/pdftex-initex-params.txt");
+        for line in data.lines().filter(|l| !l.starts_with('#')) {
+            let Some((name, value)) = line.split_once(' ') else {
+                continue;
+            };
+            let Ok(value) = value.trim().parse::<i32>() else {
+                continue;
+            };
+            let Some(&(_, cmd, chr)) = set.iter().find(|p| p.0 == name) else {
+                continue;
+            };
+            // `\pdfvariable` keywords: the parameter of the keyword.
+            let (cmd, chr) = if chr >= crate::primitives::ALIAS_BASE {
+                let a = &crate::primitives::pdftex_aliases()
+                    [(chr - crate::primitives::ALIAS_BASE) as usize];
+                match crate::backend::PDF_VARIABLES
+                    .iter()
+                    .find(|v| v.0 == a.keyword)
+                {
+                    Some(&(_, crate::backend::VarKind::Int, i)) => (Cmd::AssignInt, i),
+                    Some(&(_, crate::backend::VarKind::Dimen, i)) => (Cmd::AssignDimen, i),
+                    _ => continue,
+                }
+            } else {
+                (cmd, chr)
+            };
+            match cmd {
+                Cmd::AssignInt => self.eqtb.int_par[chr as usize].val = value,
+                Cmd::AssignDimen => self.eqtb.dimen_par[chr as usize].val = value,
+                _ => {}
+            }
         }
     }
 

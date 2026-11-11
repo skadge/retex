@@ -1,0 +1,12 @@
+# pdfTeX 1.40.28's IniTeX values that differ from LuaTeX's, observed with
+# pdftex -ini -etex (\the and \number); name value (dimensions in sp).
+pdfcompresslevel 9
+pdfdecimaldigits 3
+pdfgamma 1000
+pdfhorigin 4736287
+pdfvorigin 4736287
+pdfimagegamma 2200
+pdfimagehicolor 1
+pdfimageresolution 72
+pdfminorversion 4
+pdfpxdimen 65782
