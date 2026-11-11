@@ -48,6 +48,21 @@
   outside 32 to 126 print in `^^` notation (`^^e9`, `^^M`) on the
   terminal, in the log and in `\write` files, as `pdftex -ini` prints
   them; `-8bit` prints every byte as it is.
+  pdfTeX's names (530 of its 535: all but e-TeX's TeX--XeT; those LuaTeX
+  writes as `\pdfextension`, `\pdfvariable` or `\pdffeedback` with a
+  keyword, such as `\pdfannot` and `\pdfcompresslevel`, included), with
+  `\pdftexversion`, `\pdftexrevision` and `\pdftexbanner`, pdfTeX's
+  expandable utilities (`\pdfstrcmp`, `\pdfescapestring`, `\pdfescapename`,
+  `\pdfescapehex`, `\pdfunescapehex`, `\pdfmdfivesum`, `\pdffilesize`,
+  `\pdffilemoddate`, `\pdfcreationdate`, `\pdffiledump`), `\pdfmatch` and
+  `\pdflastmatch` with POSIX extended regular expressions,
+  `\ifpdfabsnum`, `\ifpdfabsdim`, `\ifpdfprimitive`, `\pdfelapsedtime`,
+  `\pdfshellescape`, the PDF output switches (`\pdfomitinfodict`,
+  `\pdfinfoomitdate`, `\pdfsuppressptexinfo`, `\pdftrailerid`), the
+  spacing codes (`\knbscode` ...), the line metrics
+  (`\pdffirstlineheight` ...) and `\tracingstacklevels`, pdfTeX's IniTeX
+  values of the PDF parameters, and without Lua. Without `-ini` it stops
+  with a message: there is no pdflatex format yet.
 * Indexes of xindex (`\usepackage{xindex}`) are made by xindex, as
   `xindex job` makes them: its own Lua script from TeX Live, run by
   retex's Lua (the installed program with `RETEX_MAKEINDEX=external`).

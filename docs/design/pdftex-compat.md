@@ -206,9 +206,7 @@ the first real-world candidates.
   535 primitives (392 retex has under the same name, 26 whose LuaTeX
   counterpart is one primitive, the 3 of the identity). A probe of the
   identity prints what `pdftex -ini -etex` prints
-  (`crates/retex-cli/tests/pdftex_identity.rs`). Open: the 59 whose
-  LuaTeX counterpart is `\pdfextension`, `\pdfvariable` or `\pdffeedback`
-  with a keyword, and the 57 new ones (phase 3); the identity in a
+  (`crates/retex-cli/tests/pdftex_identity.rs`). The other primitives followed in phase 3. Open: the identity in a
   dumped format, and runs without `-ini` (phase 4); e-TeX's `*` prefix
   (e-TeX's extensions are always on).
 
@@ -273,11 +271,44 @@ the first real-world candidates.
   and a modifier above `ALIAS_BASE` that names the keyword: where LuaTeX's
   primitive is handled, the keyword goes back to be read, and `\meaning`
   prints pdfTeX's name. `\pdflastobj`, `\pdflastannot`, `\pdflastlink`
-  and `\pdfretval` are integers, as in pdfTeX. 489 of the 535 primitives
-  are defined. Open: `\pdfmatch` and `\pdflastmatch`, the interword
-  spacing codes, the line metrics, the PDF output switches; and pdfTeX's
-  IniTeX values of the PDF parameters (`\pdfdecimaldigits` is 3 in
-  `pdftex -ini`, 0 here).
+  and `\pdfretval` are integers, as in pdfTeX.
+- Done in November 2026, second part: 530 of the 535 primitives are
+  defined, with what `pdftex -ini -etex` prints for a probe of each.
+  - `\pdfmatch` and `\pdflastmatch`, with a matcher of POSIX extended
+    regular expressions over bytes (`crates/retex-engine/src/ere.rs`):
+    the leftmost-longest match, the subexpressions of its first path by
+    priority (as `pdftex` reports them, which is not POSIX's rule of the
+    longest subexpressions), GNU's escapes and back references, and
+    pdfTeX's warning for an invalid pattern.
+  - `\ifpdfabsnum`, `\ifpdfabsdim` and `\ifpdfprimitive` (LuaTeX's
+    conditionals under pdfTeX's names); `\pdfprimitive` and
+    `\ifpdfprimitive` look names up among pdfTeX's primitives.
+    `\pdfelapsedtime`, `\pdfresettimer`, `\pdffiledump`,
+    `\pdfximagebbox` and `\pdflastximagecolordepth`.
+  - The PDF output switches as parameters, with pdfTeX's IniTeX values
+    for them and for the other PDF parameters (`\pdfdecimaldigits` 3,
+    `\pdfminorversion` 4, `\pdfhorigin` 1in, `\pdfpxdimen` 1bp).
+    `\pdfomitinfodict`, `\pdfinfoomitdate`, `\pdfsuppressptexinfo` and
+    `\pdftrailerid` (the MD5 of its texts, as pdfTeX writes the `/ID`)
+    reach the PDF writer, `\pdfrunninglinkon` and `\pdfrunninglinkoff`
+    are LuaTeX's link state.
+  - The spacing codes (`\knbscode` ...) with `\pdfadjustinterwordglue`,
+    `\pdfprependkern` and `\pdfappendkern`; the line metrics with
+    `\pdfignoreddimen`, which is also the `\prevdepth` that suppresses
+    interline glue; `\tracingstacklevels`.
+  - Stored without effect: `\pdfsuppresswarningdupdest`,
+    `\pdfsuppresswarningdupmap`, `\pdfsuppresswarningpagegroup`,
+    `\pdfptexuseunderscore`, `\pdftracingfonts`, `\pdfomitcharset`
+    (the writer writes no `/CharSet`), `\pdfnobuiltintounicode`.
+    `\pdffakespace`, `\pdfinterwordspaceon` and `\pdfinterwordspaceoff`
+    are whatsits without fake spaces in the PDF, and without pdfTeX's
+    error in DVI mode.
+  - The codes of a space after a ligature are those of its last
+    character, since ligatures are made after the list is built.
+  - Open: e-TeX's TeX--XeT (`\TeXXeTstate`, `\beginL`, `\endL`,
+    `\beginR`, `\endR`), which needs the reversal of right-to-left
+    segments in packing, line breaking and shipping out, as `etex.ch`
+    describes it; LuaTeX's direction nodes are a different model.
 
 ### 4. The pdflatex format and hyphenation
 

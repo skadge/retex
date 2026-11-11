@@ -6,9 +6,9 @@ use std::sync::OnceLock;
 use crate::cmd::Cmd;
 use crate::primitives_gen::{Group, PRIMITIVES, Primitive};
 
-/// pdfTeX's primitives that LuaTeX lacks, implemented in retex: its
-/// identity and its expandable utilities, defined only in the pdfTeX
-/// identity ([`pdftex_set`]).
+/// pdfTeX's primitives that LuaTeX lacks, implemented in retex (its
+/// identity, its utilities, its parameters and spacing codes), defined
+/// only in the pdfTeX identity ([`pdftex_set`]).
 pub const PDFTEX_IDENTITY: &[Primitive] = &[
     Primitive {
         name: "pdftexversion",
@@ -370,9 +370,10 @@ pub const PDFTEX_SHARED: &[Primitive] = &[
 /// The primitives of the pdfTeX identity, as (name, command, modifier):
 /// pdfTeX's primitives that retex has under the same name, those whose
 /// LuaTeX counterpart is one primitive (`\pdfpagewidth` is `\pagewidth`),
-/// and [`PDFTEX_IDENTITY`]. The others (`\pdfannot`, which LuaTeX writes
-/// `\pdfextension annot`, and pdfTeX's own such as `\pdfstrcmp`) are not
-/// there yet. From `data/pdftex-primitives-retex.txt`.
+/// [`PDFTEX_IDENTITY`], [`PDFTEX_SHARED`], and those LuaTeX writes as one
+/// of its primitives and a keyword ([`pdftex_aliases`]). e-TeX's TeX--XeT
+/// (`\TeXXeTstate`, `\beginL` ...) is not there. From
+/// `data/pdftex-primitives-retex.txt`.
 pub fn pdftex_set() -> Vec<(&'static str, Cmd, u32)> {
     let mut out = Vec::new();
     for line in PDFTEX_PRIMITIVES.lines().filter(|l| !l.starts_with('#')) {
@@ -587,9 +588,17 @@ mod tests {
     #[test]
     fn the_pdftex_set() {
         let set = pdftex_set();
-        // With pdfTeX 1.40.28's list: 392 names retex has, 26 whose
-        // LuaTeX counterpart is one primitive, and the 3 of the identity.
-        assert!(set.len() >= 400, "{}", set.len());
+        // With pdfTeX 1.40.28's list of 535: all but e-TeX's TeX--XeT
+        // (`\TeXXeTstate`, `\beginL`, `\endL`, `\beginR`, `\endR`), and
+        // the three named by a symbol the list leaves out.
+        let missing: Vec<&str> = PDFTEX_PRIMITIVES
+            .lines()
+            .filter(|l| !l.starts_with('#'))
+            .filter_map(|l| l.split(' ').next())
+            .filter(|n| !set.iter().any(|p| p.0 == *n))
+            .collect();
+        assert_eq!(missing, ["TeXXeTstate", "beginL", "beginR", "endL", "endR"]);
+        assert_eq!(set.len(), 530 + 3);
         let code = |n: &str| set.iter().find(|p| p.0 == n).map(|p| (p.1, p.2));
         assert_eq!(
             code("pdfpagewidth"),
