@@ -508,6 +508,136 @@ fn pdftex_conditionals_timer_and_file_dump() {
     assert!(log.contains("! Bad dump length (-3).\n"), "{log}");
 }
 
+/// pdfTeX's parameters, with the values `\the` gives in `pdftex -ini
+/// -etex`, its commands as whatsits, and the `/ID` of `\pdftrailerid`
+/// (the MD5 of the texts, as in pdfTeX's PDF).
+#[test]
+fn pdftex_parameters_and_output_commands() {
+    let names = [
+        "pdfmajorversion",
+        "pdfminorversion",
+        "pdfdecimaldigits",
+        "pdfcompresslevel",
+        "pdfimageresolution",
+        "pdfgamma",
+        "pdfimagegamma",
+        "pdfimagehicolor",
+        "pdfomitcharset",
+        "pdfomitinfodict",
+        "pdfinfoomitdate",
+        "pdfsuppressptexinfo",
+        "pdfsuppresswarningdupdest",
+        "pdfsuppresswarningdupmap",
+        "pdfsuppresswarningpagegroup",
+        "pdfptexuseunderscore",
+        "pdftracingfonts",
+        "tracingstacklevels",
+        "pdfadjustinterwordglue",
+        "pdfprependkern",
+        "pdfappendkern",
+        "pdfeachlineheight",
+        "pdfeachlinedepth",
+        "pdffirstlineheight",
+        "pdflastlinedepth",
+        "pdfignoreddimen",
+        "pdfhorigin",
+        "pdfpxdimen",
+    ];
+    let mut src = String::from(
+        r"\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\def\t#1{\immediate\write16{[\string#1=\the#1]}}
+",
+    );
+    for n in names {
+        src.push_str(&format!("\\t\\{n}\n"));
+    }
+    src.push_str(
+        r"\pdfoutput=1 \pdfcompresslevel=0 \pdfobjcompresslevel=0
+\pdftrailerid{abc}\pdftrailerid{xyz}
+\pdfsuppressptexinfo=-1 \pdfinfoomitdate=1
+\setbox0\hbox{\pdffakespace\pdfinterwordspaceon\pdfinterwordspaceoff\pdfrunninglinkon\pdfrunninglinkoff}
+\showboxdepth=1 \showboxbreadth=10 \showbox0
+\shipout\hbox{x}
+\csname end\endcsname
+",
+    );
+    let dir = std::env::temp_dir().join(format!("retex-pdftex-par-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("par.tex"), src).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "--compat=pdftex",
+            "-ini",
+            "-interaction=batchmode",
+            "par.tex",
+        ])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("par.log")).unwrap_or_default();
+    let pdf = std::fs::read(dir.join("par.pdf")).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    let values = [
+        "1",
+        "4",
+        "3",
+        "9",
+        "72",
+        "1000",
+        "2200",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "-1000.0pt",
+        "-1000.0pt",
+        "-1000.0pt",
+        "-1000.0pt",
+        "-1000.0pt",
+        "72.27pt",
+        "1.00375pt",
+    ];
+    let expected: Vec<String> = names
+        .iter()
+        .zip(values)
+        .map(|(n, v)| format!("[\\{n}={v}]"))
+        .collect();
+    assert_eq!(
+        shown(&log)
+            .into_iter()
+            .filter(|l| l.contains('='))
+            .collect::<Vec<_>>(),
+        expected,
+        "{}\n{log}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        log.contains(
+            "\\pdffakespace\n.\\pdfinterwordspaceon\n.\\pdfinterwordspaceoff\n\
+             .\\pdfrunninglinkon\n.\\pdfrunninglinkoff\n"
+        ),
+        "{log}"
+    );
+    let pdf = String::from_utf8_lossy(&pdf);
+    assert!(
+        pdf.contains("<70FB874A43097A25234382390C0BAEB3> <70FB874A43097A25234382390C0BAEB3>"),
+        "{pdf}"
+    );
+    assert!(!pdf.contains("CreationDate") && !pdf.contains("PTEX.Full"));
+}
+
 /// `\pdfximagebbox` and `\pdflastximagecolordepth`: what `pdftex -ini
 /// -etex` prints for a PNG, a JPEG and a PDF, and its fatal error for a
 /// coordinate number out of range.

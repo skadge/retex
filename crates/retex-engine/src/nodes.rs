@@ -216,6 +216,11 @@ pub mod whatsit_sub {
     pub const PDF_SAVE: u16 = 31;
     pub const PDF_RESTORE: u16 = 32;
     pub const PDF_LINK_STATE: u16 = 33;
+    /// pdfTeX's `\pdffakespace`, `\pdfinterwordspaceon` and
+    /// `\pdfinterwordspaceoff` (pdfTeX identity only).
+    pub const PDFTEX_FAKE_SPACE: u16 = 100;
+    pub const PDFTEX_INTERWORD_SPACE_ON: u16 = 101;
+    pub const PDFTEX_INTERWORD_SPACE_OFF: u16 = 102;
 }
 
 /// A list of attribute (number, value) pairs, sorted by number.

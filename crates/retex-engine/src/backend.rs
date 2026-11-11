@@ -53,6 +53,35 @@ pub const PAGES_ATTR: u32 = 13;
 /// `\pdfvariable trailerid`.
 pub const TRAILER_ID: u32 = 17;
 
+/// The parameters of the pdfTeX identity that LuaTeX lacks: indices of
+/// integer (`INT_*`) and dimension (`DIMEN_*`) parameters.
+#[allow(missing_docs)]
+pub mod pdftex_par {
+    pub const INFO_OMIT_DATE: u32 = 165;
+    pub const SUPPRESS_PTEX_INFO: u32 = 166;
+    pub const SUPPRESS_WARNING_DUP_DEST: u32 = 167;
+    pub const SUPPRESS_WARNING_DUP_MAP: u32 = 168;
+    pub const SUPPRESS_WARNING_PAGE_GROUP: u32 = 169;
+    pub const PTEX_USE_UNDERSCORE: u32 = 170;
+    pub const TRACING_FONTS: u32 = 171;
+    pub const TRACING_STACK_LEVELS: u32 = 172;
+    pub const ADJUST_INTERWORD_GLUE: u32 = 173;
+    pub const PREPEND_KERN: u32 = 174;
+    pub const APPEND_KERN: u32 = 175;
+    pub const DIMEN_EACH_LINE_HEIGHT: u32 = 34;
+    pub const DIMEN_EACH_LINE_DEPTH: u32 = 35;
+    pub const DIMEN_FIRST_LINE_HEIGHT: u32 = 36;
+    pub const DIMEN_LAST_LINE_DEPTH: u32 = 37;
+    pub const DIMEN_IGNORED_DIMEN: u32 = 38;
+}
+
+/// `\pdfvariable omitcharset` (`\pdfomitcharset` in the pdfTeX identity).
+pub const OMIT_CHARSET: u32 = 159;
+/// `\pdfvariable omitinfodict` (`\pdfomitinfodict`).
+pub const OMIT_INFO_DICT: u32 = 160;
+/// `\pdfvariable suppressoptionalinfo`.
+pub const SUPPRESS_OPTIONAL_INFO: u32 = 156;
+
 /// The PDF backend variables: name, kind and parameter index.
 pub const PDF_VARIABLES: &[(&str, VarKind, u32)] = &[
     ("compresslevel", VarKind::Int, 137),

@@ -556,6 +556,12 @@ impl Engine {
             Whatsit::PdfSave => self.print_esc_str("pdfsave"),
             Whatsit::PdfRestore => self.print_esc_str("pdfrestore"),
             Whatsit::Other { fields, data } => self.display_other_whatsit(sub, fields, data),
+            // pdfTeX's commands for the link state.
+            Whatsit::PdfLinkState { state } if self.pdftex => self.print_esc_str(if *state == 0 {
+                "pdfrunninglinkon"
+            } else {
+                "pdfrunninglinkoff"
+            }),
             Whatsit::PdfLinkState { state } => {
                 self.print_esc_str("pdflinkstate ");
                 self.printer.print_int(i64::from(*state));
@@ -800,6 +806,9 @@ impl Engine {
         };
         match sub {
             ws::PDF_END_LINK => self.print_esc_str("pdfendlink"),
+            ws::PDFTEX_FAKE_SPACE => self.print_esc_str("pdffakespace"),
+            ws::PDFTEX_INTERWORD_SPACE_ON => self.print_esc_str("pdfinterwordspaceon"),
+            ws::PDFTEX_INTERWORD_SPACE_OFF => self.print_esc_str("pdfinterwordspaceoff"),
             ws::PDF_REFOBJ => self.show_refobj(fields.first().copied().unwrap_or(0)),
             ws::PDF_DEST => {
                 let (name, kind) = split(data);

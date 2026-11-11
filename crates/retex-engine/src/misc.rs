@@ -28,6 +28,13 @@ pub mod ext {
     pub const PDF_EXTENSION: u32 = 13;
     /// pdfTeX's own commands (pdfTeX identity only).
     pub const PDF_RESET_TIMER: u32 = 100;
+    pub const PDF_TRAILER_ID: u32 = 101;
+    pub const PDF_NOBUILTIN_TOUNICODE: u32 = 102;
+    pub const PDF_FAKE_SPACE: u32 = 103;
+    pub const PDF_INTERWORD_SPACE_ON: u32 = 104;
+    pub const PDF_INTERWORD_SPACE_OFF: u32 = 105;
+    pub const PDF_RUNNING_LINK_ON: u32 = 106;
+    pub const PDF_RUNNING_LINK_OFF: u32 = 107;
 }
 
 /// Whether `\write` stream `j` goes to the terminal (and log).
@@ -153,6 +160,56 @@ impl Engine {
             }
             ext::PDF_EXTENSION => self.pdf_extension(false),
             ext::PDF_RESET_TIMER => self.pdftex_state.reset_timer(),
+            ext::PDF_TRAILER_ID => {
+                let s = self.scan_expanded_string();
+                if self.eqtb.int(pg::assign_int::OUTPUTMODE) <= 0 {
+                    self.printer.print_ln();
+                    self.printer.print_nl(
+                        "pdfTeX warning (\\pdftrailerid): not allowed in DVI mode \
+                         (\\pdfoutput <= 0); ignoring it",
+                    );
+                    self.printer.print_ln();
+                } else {
+                    // Observed: the texts are concatenated.
+                    self.pdftex_state
+                        .trailer_id
+                        .get_or_insert_default()
+                        .extend_from_slice(&s);
+                }
+            }
+            ext::PDF_NOBUILTIN_TOUNICODE => {
+                if self.eqtb.int(pg::assign_int::OUTPUTMODE) <= 0 {
+                    self.pdftex_error(
+                        "\\pdfnobuiltintounicode",
+                        "not allowed in DVI mode (\\pdfoutput <= 0)",
+                    );
+                }
+                self.scan_font_ident();
+                let f = self.cur_val as u32;
+                self.pdftex_state.no_builtin_tounicode.insert(f);
+            }
+            ext::PDF_FAKE_SPACE | ext::PDF_INTERWORD_SPACE_ON | ext::PDF_INTERWORD_SPACE_OFF => {
+                use crate::nodes::whatsit_sub as ws;
+                let sub = match self.cur_chr {
+                    ext::PDF_FAKE_SPACE => ws::PDFTEX_FAKE_SPACE,
+                    ext::PDF_INTERWORD_SPACE_ON => ws::PDFTEX_INTERWORD_SPACE_ON,
+                    _ => ws::PDFTEX_INTERWORD_SPACE_OFF,
+                };
+                let w = crate::nodes::Whatsit::Other {
+                    fields: Vec::new(),
+                    data: Vec::new(),
+                };
+                let p = self.new_node(
+                    crate::nodes::id::WHATSIT,
+                    sub,
+                    crate::nodes::NodeData::Whatsit(Box::new(w)),
+                );
+                self.tail_append(p);
+            }
+            ext::PDF_RUNNING_LINK_ON | ext::PDF_RUNNING_LINK_OFF => {
+                let state = i32::from(self.cur_chr == ext::PDF_RUNNING_LINK_OFF);
+                self.append_ext_whatsit(crate::nodes::Whatsit::PdfLinkState { state });
+            }
             ext::SAVE_IMAGE_RESOURCE => self.save_image_resource(false),
             ext::USE_IMAGE_RESOURCE => self.use_image_resource(),
             ext::SAVE_BOX_RESOURCE => self.save_box_resource(false),

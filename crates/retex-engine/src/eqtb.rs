@@ -163,10 +163,12 @@ pub enum Loc {
 }
 
 /// Number of integer parameters, including LuaTeX's internal backend
-/// integers (`\pdfvariable compresslevel` is index 137 … 164).
-pub const INT_PARS: usize = 165;
-/// Number of dimension parameters, including backend dimensions (28–33).
-pub const DIMEN_PARS: usize = 34;
+/// integers (`\pdfvariable compresslevel` is index 137 … 164) and those of
+/// the pdfTeX identity (165 …, [`crate::backend::pdftex_par`]).
+pub const INT_PARS: usize = 176;
+/// Number of dimension parameters, including backend dimensions (28–33)
+/// and those of the pdfTeX identity (34–38).
+pub const DIMEN_PARS: usize = 39;
 /// Number of token-list parameters, including backend token lists (11–17).
 pub const TOKS_PARS: usize = 18;
 

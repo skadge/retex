@@ -973,7 +973,7 @@ impl PdfBackend {
         let Some((file, import)) = self.pdf_files.get_mut(&img.path) else {
             unreachable!("inserted above")
         };
-        let suppress = engine.eqtb.int(156);
+        let suppress = suppress_mask(engine);
         let opts = retex_pdf::import::ImportOptions {
             page_box: img.page_box,
             attr: &img.attr,
@@ -1569,6 +1569,26 @@ fn dest_view(p: DestPos) -> DestView {
     }
 }
 
+/// LuaTeX's `\pdfvariable suppressoptionalinfo` with, in the pdfTeX
+/// identity, `\pdfsuppressptexinfo` (whose bits 1 to 8 are the same) and
+/// `\pdfinfoomitdate` (the dates' bits).
+fn suppress_mask(engine: &Engine) -> u32 {
+    use retex_engine::backend::pdftex_par as pp;
+    let int = |i: u32| engine.eqtb.int(i);
+    let mut s = int(bk::SUPPRESS_OPTIONAL_INFO).max(0) as u32;
+    if engine.pdftex {
+        s |= (int(pp::SUPPRESS_PTEX_INFO) & 15) as u32;
+        if int(pp::INFO_OMIT_DATE) != 0 {
+            s |= 32 | 64;
+        }
+        // `\pdftrailerid{}` leaves the `/ID` out.
+        if engine.pdftex_state.trailer_id.as_deref() == Some(b"") {
+            s |= 512;
+        }
+    }
+    s
+}
+
 /// Hands the document-level texts and structures to the writer.
 fn set_extras(doc: &mut Document<BufWriter<File>>, engine: &Engine) {
     let pdf = &engine.pdf;
@@ -1585,10 +1605,18 @@ fn set_extras(doc: &mut Document<BufWriter<File>>, engine: &Engine) {
         info = retex_pdf::tidy::info_entries(&info);
     }
     doc.info_mut().extra = info;
+    doc.info_mut().suppress = suppress_mask(engine);
+    if let Some(seed) = engine.pdftex_state.trailer_id.as_deref()
+        && !seed.is_empty()
+    {
+        // Observed: both parts are the MD5 of the texts.
+        let d = retex_pdf::md5::md5(seed);
+        doc.info_mut().trailer_id = Some((d, d));
+    }
     let e = doc.extras_mut();
     let int = |i: u32| engine.eqtb.int(i);
-    e.omit_charset = int(159) != 0;
-    e.omit_info = int(160) != 0;
+    e.omit_charset = int(bk::OMIT_CHARSET) != 0;
+    e.omit_info = int(bk::OMIT_INFO_DICT) != 0;
     e.to_unicode = (int(154) > 0).then(|| {
         let mut t = std::collections::HashMap::new();
         for (name, value) in &pdf.glyph_to_unicode {

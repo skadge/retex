@@ -155,6 +155,11 @@ pub struct PdftexState {
     /// Where `\pdfelapsedtime` counts from: the start of the run, or the
     /// last `\pdfresettimer`.
     timer: std::time::Instant,
+    /// The texts of `\pdftrailerid`, concatenated: the PDF's `/ID` is
+    /// their MD5, and there is none when they are empty.
+    pub trailer_id: Option<Vec<u8>>,
+    /// The fonts given to `\pdfnobuiltintounicode` (kept, without effect).
+    pub no_builtin_tounicode: std::collections::BTreeSet<u32>,
 }
 
 impl Default for PdftexState {
@@ -162,6 +167,8 @@ impl Default for PdftexState {
         PdftexState {
             matches: Vec::new(),
             timer: std::time::Instant::now(),
+            trailer_id: None,
+            no_builtin_tounicode: Default::default(),
         }
     }
 }

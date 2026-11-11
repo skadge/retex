@@ -10,3 +10,8 @@ pdfimagehicolor 1
 pdfimageresolution 72
 pdfminorversion 4
 pdfpxdimen 65782
+pdfeachlineheight -65536000
+pdfeachlinedepth -65536000
+pdffirstlineheight -65536000
+pdflastlinedepth -65536000
+pdfignoreddimen -65536000
