@@ -30,6 +30,7 @@ pub mod dirs;
 pub mod display;
 pub mod dvi;
 pub mod eqtb;
+pub mod ere;
 pub mod error;
 pub mod expand;
 pub mod expansion;
@@ -693,6 +694,8 @@ pub struct Engine {
     /// The pdfTeX identity (`--compat=pdftex`): pdfTeX's primitives and
     /// names, `\pdftexversion`, no Lua (docs/design/pdftex-compat.md).
     pub pdftex: bool,
+    /// State of pdfTeX's own primitives (`\pdfmatch`'s table).
+    pub pdftex_state: the::PdftexState,
     /// Called once, when `snapshot_cs` is expanded (see [`snapshot`]).
     pub snapshot_hook: Option<snapshot::Hook>,
     /// Called once, at the top of the outermost main loop (between two

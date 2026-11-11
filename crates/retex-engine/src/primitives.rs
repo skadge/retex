@@ -112,6 +112,18 @@ pub const PDFTEX_IDENTITY: &[Primitive] = &[
         chr: crate::the::conv::PDF_CREATIONDATE,
         group: Group::None,
     },
+    Primitive {
+        name: "pdfmatch",
+        cmd: Cmd::Convert,
+        chr: crate::the::conv::PDF_MATCH,
+        group: Group::None,
+    },
+    Primitive {
+        name: "pdflastmatch",
+        cmd: Cmd::Convert,
+        chr: crate::the::conv::PDF_LAST_MATCH,
+        group: Group::None,
+    },
 ];
 
 /// The primitives of the pdfTeX identity, as (name, command, modifier):

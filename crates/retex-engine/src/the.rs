@@ -60,6 +60,9 @@ pub mod conv {
     pub const PDF_FILESIZE: u32 = 108;
     pub const PDF_FILEMODDATE: u32 = 109;
     pub const PDF_CREATIONDATE: u32 = 110;
+    /// `\pdfmatch` and `\pdflastmatch` (pdfTeX identity only).
+    pub const PDF_MATCH: u32 = 111;
+    pub const PDF_LAST_MATCH: u32 = 112;
 }
 
 /// `xray` modifiers.
@@ -140,7 +143,90 @@ pub fn str_toks(s: &[u8]) -> Vec<Token> {
         .collect()
 }
 
+/// State of pdfTeX's own primitives in the pdfTeX identity.
+#[derive(Debug, Default)]
+pub struct PdftexState {
+    /// The table `\pdfmatch` fills: for each entry, the position and the
+    /// text of the (sub)match, `None` for a group that took no part.
+    pub matches: Vec<Option<(usize, Vec<u8>)>>,
+}
+
 impl Engine {
+    /// Prints a warning as pdfTeX does for its primitives: after an empty
+    /// line, `pdfTeX warning: pdftex: \name: text` on a line of its own
+    /// (observed with `\pdfmatch`).
+    pub fn pdftex_warning(&mut self, name: &str, text: &str) {
+        self.printer.print_ln();
+        self.printer.print_ln();
+        self.printer.print_str("pdfTeX warning: pdftex: \\");
+        self.printer.print_str(name);
+        self.printer.print_str(": ");
+        self.printer.print_str(text);
+        self.printer.print_ln();
+    }
+
+    /// `\pdfmatch [icase] [subcount n] {pattern}{string}`: 1 if the POSIX
+    /// extended regular expression matches, 0 if not, -1 if it is invalid
+    /// (with a warning, and the table of matches unchanged). Without a
+    /// match the table is emptied; `subcount` (10 by default, also when
+    /// negative) is the number of entries kept.
+    fn pdf_match(&mut self) -> &'static [u8] {
+        let icase = self.scan_keyword("icase");
+        let size = if self.scan_keyword("subcount") {
+            self.scan_int();
+            usize::try_from(self.cur_val).unwrap_or(10)
+        } else {
+            10
+        };
+        let pattern = self.scan_expanded_string();
+        let s = self.scan_expanded_string();
+        let re = match crate::ere::Regex::new(&pattern, icase) {
+            Ok(re) => re,
+            Err(msg) => {
+                self.pdftex_warning("pdfmatch", msg);
+                return b"-1";
+            }
+        };
+        match re.exec(&s) {
+            Some(groups) => {
+                self.pdftex_state.matches = groups
+                    .iter()
+                    .take(size)
+                    .map(|g| g.map(|(a, b)| (a, s[a..b].to_vec())))
+                    .collect();
+                b"1"
+            }
+            None => {
+                self.pdftex_state.matches.clear();
+                b"0"
+            }
+        }
+    }
+
+    /// `\pdflastmatch n`: entry `n` of the table of `\pdfmatch`, as
+    /// `position->text`, `-1->` for an empty one.
+    fn pdf_last_match(&mut self) -> Vec<u8> {
+        self.scan_int();
+        let mut n = self.cur_val;
+        if n < 0 {
+            self.print_err("Bad match number");
+            self.help(&[
+                "Since I expected zero or a positive number,",
+                "I changed this one to zero.",
+            ]);
+            self.int_error(n);
+            n = 0;
+        }
+        match self.pdftex_state.matches.get(n as usize) {
+            Some(Some((pos, text))) => {
+                let mut out = format!("{pos}->").into_bytes();
+                out.extend_from_slice(text);
+                out
+            }
+            _ => b"-1->".to_vec(),
+        }
+    }
+
     /// A general text, expanded and made a string, as pdfTeX's utilities
     /// read their arguments (`\pdfstrcmp`).
     pub fn scan_expanded_string(&mut self) -> Vec<u8> {
@@ -351,6 +437,11 @@ impl Engine {
                 str_toks(date.unwrap_or_default().as_bytes())
             }
             conv::PDF_CREATIONDATE => str_toks(self.pdf_creation_date().as_bytes()),
+            conv::PDF_MATCH => str_toks(self.pdf_match()),
+            conv::PDF_LAST_MATCH => {
+                let s = self.pdf_last_match();
+                str_toks(&s)
+            }
             conv::ETEX_VERSION => str_toks(crate::scan::ETEX_VERSION.to_string().as_bytes()),
             conv::ETEX_REVISION => str_toks(crate::scan::ETEX_REVISION.as_bytes()),
             conv::EXPANDED => self.scan_toks_expanded(),

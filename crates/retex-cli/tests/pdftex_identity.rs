@@ -376,3 +376,80 @@ fn eight_bit_option_prints_bytes() {
         String::from_utf8_lossy(&log)
     );
 }
+
+/// Runs `src` as `name.tex` under `retex --compat=pdftex -ini` and
+/// returns the log, then the standard error.
+fn run_ini(name: &str, src: &str) -> String {
+    let dir = std::env::temp_dir().join(format!("retex-pdftex-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("{name}.tex")), src).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "--compat=pdftex",
+            "-ini",
+            "-interaction=batchmode",
+            &format!("{name}.tex"),
+        ])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join(format!("{name}.log"))).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    format!("{log}\n{}", String::from_utf8_lossy(&out.stderr))
+}
+
+/// The probe's lines that start with `[`.
+fn shown(log: &str) -> Vec<&str> {
+    log.lines().filter(|l| l.starts_with('[')).collect()
+}
+
+/// `\pdfmatch` and `\pdflastmatch`: the lines `pdftex -ini -etex`
+/// (1.40.28) prints for the same probe, its warning for an invalid
+/// pattern and its error for a negative match number.
+#[test]
+fn pdfmatch_matches_as_pdftex() {
+    let log = run_ini(
+        "m",
+        r"\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\def\show#1{\immediate\write16{[#1]}}
+\def\l#1{\pdflastmatch#1}
+\def\t#1#2{\show{#1 | #2 => \pdfmatch{#1}{#2} : \l0 , \l1 , \l2 , \l3}}
+\t{ab(cd)*ef(gh)(ij)}{abefghij}
+\t{(a|ab)(c|bcd)(d*)}{abcd}
+\t{[[:digit:]]+x}{ab123x}
+\t{(a|b)*c}{abac}
+\t{((a)|b)+}{ab}
+\t{x}{abc}
+\t{(}{abc}
+\t{a$}{ba}
+\show{icase \pdfmatch icase{ABC}{xabcx} \l0}
+\show{subcount \pdfmatch subcount 2 {(a)(b)(c)}{abc} \l0 \l1 \l2}
+\show{neg \l{-1}}
+\csname end\endcsname
+",
+    );
+    assert_eq!(
+        shown(&log),
+        [
+            "[ab(cd)*ef(gh)(ij) | abefghij => 1 : 0->abefghij, -1->, 4->gh, 6->ij]",
+            "[(a|ab)(c|bcd)(d*) | abcd => 1 : 0->abcd, 0->a, 1->bcd, 4->]",
+            "[[[:digit:]]+x | ab123x => 1 : 2->123x, -1->, -1->, -1->]",
+            "[(a|b)*c | abac => 1 : 0->abac, 2->a, -1->, -1->]",
+            "[((a)|b)+ | ab => 1 : 0->ab, 1->b, 0->a, -1->]",
+            "[x | abc => 0 : -1->, -1->, -1->, -1->]",
+            "[( | abc => -1 : -1->, -1->, -1->, -1->]",
+            "[a$ | ba => 1 : 1->a, -1->, -1->, -1->]",
+            "[icase 1 1->abc]",
+            "[subcount 1 0->abc0->a-1->]",
+            "[neg 0->abc]",
+        ],
+        "{log}"
+    );
+    assert!(
+        log.contains("\n\n\npdfTeX warning: pdftex: \\pdfmatch: Unmatched ( or \\(\n[( | abc"),
+        "{log}"
+    );
+    assert!(log.contains("! Bad match number (-1).\n"), "{log}");
+}
