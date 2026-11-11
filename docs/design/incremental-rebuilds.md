@@ -139,3 +139,30 @@ SVG output can draw them). Edits that change the `.aux` file: the next
 pass starts from the preamble snapshot and could converge with the pass
 before it the same way. Stopping the resumed pass at the match, once the
 samples and suites show the fingerprint reliable enough.
+
+## Compared with Typst's memoization
+
+Typst (`docs/design/typst.md`) caches its work across compilations with
+comemo: evaluating a module or laying out a paragraph is mostly a pure
+function of its inputs, comemo records what each call reads (files,
+fonts, styles), and a call whose inputs did not change returns its
+cached result, at a fine granularity. TeX is one machine with global
+mutable state (meanings, registers, code tables, the save stack, the
+page builder, open files, PDF objects), which any macro or Lua callback
+may read and change: there is no pure unit smaller than the state
+itself. Steps 1 and 2 give TeX documents the same outcome at the
+granularity of pages: the state is checked as a whole, by its
+fingerprint, where Typst checks each call's inputs.
+
+Possible next steps, with an estimate of their cost:
+
+| step | effort | gain |
+|---|---|---|
+| stop the resumed pass at the match | small, once the fingerprint has proved reliable on the samples and suites | less work per rebuild; the PDF comes as early as now |
+| converge after edits that change the `.aux` file (they start from the preamble snapshot today) | moderate | edits that add a section or a citation become fast too |
+| page checkpoints in the browser, as WebAssembly memory images | moderate | the same rebuild times in the browser editor |
+| a cache of line breaking, by the paragraph's content and parameters | moderate, 1,000 to 2,000 lines with its invalidation | small: line breaking is a few percent of a pass, macro expansion most of it |
+| Typst-style memoization of expansion: record what a stretch of the document reads, replay what it changes | large: every primitive records its reads; Lua, `\write` and the numbering of PDF objects are not pure | a finer granularity than pages, beyond what convergence already gives |
+
+The first two extend what exists and are the ones worth doing first;
+the last is not worth its cost while convergence works.
