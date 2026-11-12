@@ -74,6 +74,24 @@ from), stop before TeX is reached, in `mtxrun` itself under
 - The `texconfig` table is missing under `--luaonly`; LuaTeX documents it
   as always there.
 
+With `socket`, `mime` and `texconfig` in retex (November 2026), the
+runner works through: it reads its configuration, hashes the TeX trees
+and calls the engine as `luatex --ini --socket --shell-escape
+--lua=luat-cod.lua cont-en.mkiv`. Two conditions to reproduce it: retex
+must be installed under the name `luatex` in a tree whose `share/texmf`
+holds `web2c/texmfcnf.lua` (the runner finds its configuration from the
+engine's `selfautodir`, here a copy of the binary in `usr/bin` beside a
+link `usr/share` to `/usr/share`), and its caches go to the user's
+`texmf-var/luahbtex-cache/context`. The next gaps:
+
+- Run from the runner, the format run stops with "kpse library is
+  accessed (key: var_value)": ConTeXt fences off `kpse` in its startup
+  script, and something reads `kpse.var_value` after that (*to verify*:
+  which part of retex's startup).
+- Run directly, the same command reaches TeX and stops in
+  `syst-ini.mkiv` at `permitmathobsolete` ("attempt to call a string
+  value"), a Lua interface ConTeXt expects of LuaTeX 1.22.
+
 The failures were read from the error messages only (ConTeXt's Lua code
 is a third-party implementation, which the clean-room rule keeps us from
 reading).

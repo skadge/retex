@@ -214,6 +214,13 @@ TeX Live 2026: ~/.cache/retex/texlive/2026 (from --tl: retex's own tree)
 \begin{option}{-safer}
   Disable the Lua functions that run programs or open files.
 \end{option}
+\begin{option}{--socket}
+  Make luasocket's \texttt{socket} module (network connections, URLs and
+  HTTP requests) available to the document's Lua code, as LuaTeX does.
+  Without the option it is available with \opt{-shell-escape} only;
+  \opt{--nosocket} disables it in all cases. Lua scripts run with
+  \opt{--luaonly} always have it.
+\end{option}
 \begin{option}{--luaonly FILE ARGS}
   Run the Lua script \meta{FILE} and exit, as \prog{texlua} does.
 \end{option}

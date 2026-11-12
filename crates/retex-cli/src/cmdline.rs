@@ -155,6 +155,9 @@ pub struct Args {
     pub lua_init: Option<String>,
     /// `-safer`: disable Lua functions that run programs or change files.
     pub safer: bool,
+    /// `--socket` (true) or `--nosocket` (false): luasocket's `socket`
+    /// when typesetting (otherwise with full shell escape only).
+    pub socket: Option<bool>,
     /// `-synctex`: the initial `\synctex` value.
     pub synctex: Option<i64>,
     /// `--passes=N`: maximum number of passes (1 = classic behaviour).
@@ -626,9 +629,11 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "recorder" => a.recorder = true,
         "lua" => a.lua_init = value,
         "safer" => a.safer = true,
+        "socket" => a.socket = Some(true),
+        "nosocket" | "no-socket" => a.socket = Some(false),
         "synctex" => a.synctex = Some(v().trim().parse().unwrap_or(0)),
         // No effect in retex: DVI page limits, format and path debugging,
-        // mktex generation, sockets, the Lua debug library (always
+        // mktex generation, the Lua debug library (always
         // loaded), 8-bit and encoding settings of other engines.
         _ => {}
     }

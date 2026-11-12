@@ -8,6 +8,15 @@
   sources, sinks, filters and pumps, as texlua gives them.
   luaimageembed (base64 images) and minim-mp (`texconfig.error_line`)
   failed without them; ConTeXt's runner needs them too.
+  `mime` and `ltn12` are also globals, as in LuaTeX.
+* Lua: luasocket's `socket` (with `socket.core`, `socket.url`,
+  `socket.headers` and `socket.http`): TCP and UDP clients and servers,
+  `select`, `try` and `protect`, DNS lookups, URL parsing and building,
+  and plain HTTP requests, with the return values texlua gives. As in
+  LuaTeX, `--luaonly` scripts always have it; when typesetting it needs
+  `--socket` or `--shell-escape`, and `--nosocket` turns it off. Not
+  provided: `socket.ftp`, `socket.smtp`, HTTPS, and reverse DNS lookups
+  other than for local addresses.
 * Map lines and map files given by the document (`\pdfextension mapline`
   and `mapfile`, `pdf.mapline` and `pdf.mapfile`, and pdfTeX's
   `\pdfmapline` and `\pdfmapfile`) reach the PDF: they choose the Type 1

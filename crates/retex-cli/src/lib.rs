@@ -256,6 +256,11 @@ fn make_engine(opts: &Options, term: Box<dyn std::io::Write>, installed_tree: bo
             {
                 eprintln!("retex: -safer: {e}");
             }
+            if job.is_some_and(|s| s.socket)
+                && let Err(e) = host.enable_socket()
+            {
+                eprintln!("retex: socket: {e}");
+            }
         }
         Err(e) => eprintln!("retex: cannot initialize Lua: {e}"),
     }
@@ -308,6 +313,9 @@ struct JobSettings {
     cnf_lines: Vec<String>,
     /// `-safer`.
     safer: bool,
+    /// luasocket's `socket` (`--socket`, or full shell escape without
+    /// `--nosocket`).
+    socket: bool,
 }
 
 static JOB_SETTINGS: std::sync::OnceLock<JobSettings> = std::sync::OnceLock::new();
@@ -363,6 +371,11 @@ fn run_lua_only(args: &Args) -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    if args.socket != Some(false)
+        && let Err(e) = host.enable_socket()
+    {
+        eprintln!("retex: socket: {e}");
+    }
     if args.safer {
         let _ = host.make_safer();
     }
@@ -568,6 +581,9 @@ Build:
   -halt-on-error         stop at the first error
   -shell-escape          allow \\write18 and os.execute (default: restricted;
                          -no-shell-escape: never)
+  --socket               luasocket's socket module for the document's Lua
+                         (default: with -shell-escape only; --nosocket:
+                         never)
   -synctex=1             write <job>.synctex.gz for editors and viewers
   -output-format=FMT     pdf (default), dvi, svg (one SVG file), odp (an
                          OpenDocument presentation), odt (an OpenDocument
@@ -2168,14 +2184,15 @@ fn run_main() -> ExitCode {
         }
         Mode::LuaOnly => return run_lua_only(&args),
     }
+    if args.shell_escape.is_none() {
+        args.shell_escape = configured_shell_escape(&args);
+    }
     let _ = JOB_SETTINGS.set(JobSettings {
         progname: args.progname.clone(),
         cnf_lines: args.cnf_lines.clone(),
         safer: args.safer,
+        socket: args.socket.unwrap_or(args.shell_escape == Some(1)),
     });
-    if args.shell_escape.is_none() {
-        args.shell_escape = configured_shell_escape(&args);
-    }
     // As with LuaTeX, TEXMF_OUTPUT_DIRECTORY stands for -output-directory
     // when the option is not given (only from the environment, not
     // texmf.cnf).

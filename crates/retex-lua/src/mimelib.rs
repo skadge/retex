@@ -43,6 +43,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "mime.core",
         lua.create_function(move |lua, ()| load_mime(lua, true))?,
     )?;
+    // LuaTeX has `mime` and `ltn12` as globals too (observed).
+    let require: mlua::Function = lua.globals().get("require")?;
+    lua.globals()
+        .set("ltn12", require.call::<Value>("ltn12")?)?;
+    lua.globals().set("mime", require.call::<Value>("mime")?)?;
     Ok(())
 }
 

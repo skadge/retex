@@ -41,6 +41,7 @@ mod otfshapes;
 mod pdflib;
 mod sha2;
 mod siolib;
+mod socketlib;
 mod statuslib;
 mod texiolib;
 mod texlib;
@@ -440,6 +441,13 @@ impl LuaTexHost {
     /// scripts, observed).
     pub fn check_io_names(&self) -> mlua::Result<()> {
         kpselib::check_io_names(&self.lua)
+    }
+
+    /// Makes luasocket's `socket` available (`require` and the global), as
+    /// LuaTeX does in `texlua` and, when typesetting, with `--socket` or
+    /// full shell escape (observed).
+    pub fn enable_socket(&self) -> mlua::Result<()> {
+        socketlib::install(&self.lua)
     }
 
     /// `-safer`, as observed with LuaTeX: the functions that run programs
