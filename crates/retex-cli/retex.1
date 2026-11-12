@@ -651,6 +651,19 @@ before the job.
 .B \-safer
 Disable the Lua functions that run programs or open files.
 .TP
+.B \-\-socket
+Make luasocket's
+.B socket
+module available to the document's Lua code, as LuaTeX does.
+Without the option it is available with
+.B \-shell\-escape
+only;
+.B \-\-nosocket
+disables it in all cases.
+Lua scripts run with
+.B \-\-luaonly
+always have it.
+.TP
 .BI \-\-luaonly " FILE ARGS"
 Run the Lua script
 .I FILE
