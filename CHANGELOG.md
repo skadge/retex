@@ -85,6 +85,13 @@
 * In an ODP presentation, each `xml:id` is unique in the document; the
   shapes and paragraphs of each slide were numbered from 1, so slides
   repeated each other's ids.
+* Tables in ODP, ODT and HTML output follow the tabular's rules more
+  closely (issue #18). Vertical rules on the right of a cell are drawn
+  (before, only rules on a cell's left were, so `{|l|l|}` lost all but
+  the first), with those of a `\multicolumn`'s own preamble; `||` and
+  `\hline\hline` are double borders in ODP and ODT; `\cline` rules its
+  columns only, where it made an empty row; and a `\multirow` cell spans
+  its rows, centred.
 
 ## 1.9.0 (2026-11-09)
 

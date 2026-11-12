@@ -163,6 +163,8 @@ pub enum Inline {
 #[derive(Clone, Debug)]
 pub struct Cell {
     pub span: usize,
+    /// The rows it spans.
+    pub rows: usize,
     pub rules: [bool; 4],
     pub blocks: Vec<Block>,
 }
@@ -715,6 +717,9 @@ impl Reader {
                 let span = attr(c, TABLE, "number-columns-spanned")
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(1);
+                let rows = attr(c, TABLE, "number-rows-spanned")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(1);
                 let rules = attr(c, TABLE, "style-name")
                     .and_then(|s| styles.cells.get(s))
                     .copied()
@@ -722,6 +727,7 @@ impl Reader {
                 let blocks = self.blocks(c, styles, flow);
                 cells.push(Cell {
                     span,
+                    rows,
                     rules,
                     blocks,
                 });

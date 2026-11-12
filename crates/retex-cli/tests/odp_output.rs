@@ -293,3 +293,94 @@ fn media9_video_plays_in_place() {
     assert!(content.contains("<draw:param draw:name=\"Loop\" draw:value=\"true\"/>"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// Issue #18: a tabular's rules as the cells' borders: vertical rules on
+// both sides of each cell (\multicolumn's own too), double rules as
+// double borders, \cline's rules over its columns only (not a row of
+// its own), and \multirow's cell spanning its rows.
+#[test]
+fn tabular_rules_spans_and_multirow() {
+    if !have("beamer.cls") || !have("multirow.sty") {
+        eprintln!("skipped: beamer or multirow is not installed");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-odp-vrules-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("t.tex"),
+        r"\documentclass{beamer}
+\usepackage{multirow}
+\begin{document}
+\begin{frame}{Table}
+  \begin{tabular}{|l||c|c|r|}
+    \hline
+    \multicolumn{4}{|c|}{Title} \\
+    \hline\hline
+    \multirow{2}{*}{Group} & a1 & a2 & 1 \\
+    \cline{2-4}
+     & \multicolumn{2}{c|}{b12} & 2 \\
+    \hline
+  \end{tabular}
+\end{frame}
+\end{document}
+",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-interaction=nonstopmode", "--output-format=odp", "t.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let data = std::fs::read(dir.join("t.odp"))
+        .unwrap_or_else(|_| panic!("no ODP: {}", String::from_utf8_lossy(&out.stderr)));
+    let files = retex_odf::unzip(&data).expect("a ZIP package");
+    let content = files.iter().find(|f| f.0 == "content.xml").unwrap();
+    let content = String::from_utf8(content.1.clone()).unwrap();
+    // A cell's borders, from its style, by its text.
+    let borders = |text: &str| -> String {
+        let at = content.find(&format!(">{text}</text:span>")).unwrap();
+        let open = content[..at].rfind("<table:table-cell ").unwrap();
+        let tag = &content[open..at];
+        let style = tag.split("table:style-name=\"").nth(1).unwrap();
+        let style = &style[..style.find('"').unwrap()];
+        let def = content
+            .split(&format!("style:name=\"{style}\""))
+            .nth(1)
+            .unwrap();
+        let def = &def[..def.find("</style:style>").unwrap()];
+        let side = |s: &str| {
+            let v = def.split(&format!("fo:border-{s}=\"")).nth(1).unwrap();
+            match &v[..v.find('"').unwrap()] {
+                "none" => '-',
+                v if v.contains("double") => 'D',
+                _ => 'S',
+            }
+        };
+        let spans: String = ["columns", "rows"]
+            .iter()
+            .filter_map(|k| {
+                let v = tag.split(&format!("table:number-{k}-spanned=\"")).nth(1)?;
+                Some(format!(" {k}={}", &v[..v.find('"').unwrap()]))
+            })
+            .collect();
+        format!(
+            "{}{}{}{}{spans}",
+            side("top"),
+            side("bottom"),
+            side("left"),
+            side("right")
+        )
+    };
+    // Top, bottom, left, right; then the spans.
+    assert_eq!(borders("Title"), "S-SS columns=4", "{content}");
+    assert_eq!(borders("Group"), "D-SD rows=2");
+    assert_eq!(borders("a2"), "D--S");
+    assert_eq!(borders("b12"), "SS-S columns=2");
+    assert_eq!(borders("2"), "SS-S");
+    assert!(content.contains("style:border-line-width-right=\"0.4pt 2pt 0.4pt\""));
+    // No row for \cline: three rows.
+    assert_eq!(content.matches("<table:table-row ").count(), 3);
+    let _ = std::fs::remove_dir_all(&dir);
+}

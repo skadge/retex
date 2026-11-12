@@ -568,7 +568,13 @@ fn table_shape(n: &Node, page: &retex_svg::Page, styles: &mut Styles) -> Option<
             let _ = write!(body, "<text:p text:style-name=\"{style}\">{spans}</text:p>");
         }
         let style = styles.cells.get(format!(
-            "<style:graphic-properties draw:fill=\"none\" draw:textarea-vertical-align=\"bottom\" fo:padding-top=\"0pt\" fo:padding-bottom=\"0pt\" fo:padding-left=\"0pt\" fo:padding-right=\"0pt\"/><style:paragraph-properties{}/>",
+            "<style:graphic-properties draw:fill=\"none\" draw:textarea-vertical-align=\"{}\" fo:padding-top=\"0pt\" fo:padding-bottom=\"0pt\" fo:padding-left=\"0pt\" fo:padding-right=\"0pt\"/><style:paragraph-properties{}/>",
+            // \multirow centres its content in the rows.
+            if c.num("V").is_some_and(|v| v > 1.0) {
+                "middle"
+            } else {
+                "bottom"
+            },
             borders(row, c)
         ));
         (style, body)

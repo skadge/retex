@@ -884,8 +884,14 @@ impl<'a> Flow<'a> {
             let body = render(&mut chunks, 1, styles);
             self.last = None;
             let style = styles.cells.get(format!(
-                "<style:table-cell-properties fo:padding-top=\"1pt\" fo:padding-bottom=\"1pt\" fo:padding-left=\"0pt\" fo:padding-right=\"0pt\"{}/>",
-                borders(row, c)
+                "<style:table-cell-properties fo:padding-top=\"1pt\" fo:padding-bottom=\"1pt\" fo:padding-left=\"0pt\" fo:padding-right=\"0pt\"{}{}/>",
+                borders(row, c),
+                // \multirow centres its content in the rows.
+                if c.num("V").is_some_and(|v| v > 1.0) {
+                    " style:vertical-align=\"middle\""
+                } else {
+                    ""
+                }
             ));
             (style, body)
         });

@@ -962,28 +962,48 @@ impl<'a> Grid<'a> {
     ) -> String {
         let n = self.widths.len();
         let empty = "<table:table-cell office:value-type=\"string\"><text:p/></table:table-cell>";
+        let covered = "<table:covered-table-cell/>";
+        let spans = self.row_spans();
+        // The rows each column is still covered for by a cell above.
+        let mut down = vec![0usize; n];
         let mut xml = String::new();
-        for (row, cells) in &self.rows {
+        for (r, (row, cells)) in self.rows.iter().enumerate() {
             xml.push_str("<table:table-row>");
             let mut j = 0;
-            for c in cells {
+            for (k, c) in cells.iter().enumerate() {
                 let (at, s) = self.place(c);
-                // Columns before it left empty.
-                for _ in j..at {
-                    xml.push_str(empty);
+                // Columns before it left empty, or covered from above.
+                for d in down.iter().take(at.min(n)).skip(j) {
+                    xml.push_str(if *d > 0 { covered } else { empty });
                 }
                 j = j.max(at);
                 if j >= n {
                     break;
                 }
                 let s = s.min(n - j).max(1);
+                // An empty cell under a cell spanning rows.
+                if down[j] > 0 {
+                    for _ in 0..s {
+                        xml.push_str(covered);
+                    }
+                    j += s;
+                    continue;
+                }
                 let right = c.start.0 + self.widths[j..j + s].iter().sum::<f64>();
                 let (style, body) = cell(row, c, right);
-                let spanned = if s > 1 {
-                    format!(" table:number-columns-spanned=\"{s}\"")
-                } else {
-                    String::new()
-                };
+                let v = spans[r][k];
+                if v > 1 {
+                    for d in &mut down[j..j + s] {
+                        *d = v;
+                    }
+                }
+                let mut spanned = String::new();
+                if s > 1 {
+                    let _ = write!(spanned, " table:number-columns-spanned=\"{s}\"");
+                }
+                if v > 1 {
+                    let _ = write!(spanned, " table:number-rows-spanned=\"{v}\"");
+                }
                 let body = if body.trim().is_empty() {
                     "<text:p/>"
                 } else {
@@ -999,12 +1019,47 @@ impl<'a> Grid<'a> {
                 j += s;
             }
             // Rows with fewer cells.
-            for _ in j..n {
-                xml.push_str(empty);
+            for d in down.iter().skip(j) {
+                xml.push_str(if *d > 0 { covered } else { empty });
+            }
+            for d in &mut down {
+                *d = d.saturating_sub(1);
             }
             xml.push_str("</table:table-row>\n");
         }
         xml
+    }
+
+    /// The rows each cell spans (\multirow's), at most as many as the
+    /// cells below it in its columns are empty.
+    fn row_spans(&self) -> Vec<Vec<usize>> {
+        let empty_at = |r: usize, col: usize| {
+            self.rows[r].1.iter().all(|c| {
+                let (at, s) = self.place(c);
+                !(at <= col && col < at + s) || c.runs().is_empty()
+            })
+        };
+        self.rows
+            .iter()
+            .enumerate()
+            .map(|(r, (_, cells))| {
+                cells
+                    .iter()
+                    .map(|c| {
+                        let want = c.num("V").map_or(1, |v| (v as usize).max(1));
+                        let (at, s) = self.place(c);
+                        let mut v = 1;
+                        while v < want
+                            && r + v < self.rows.len()
+                            && (at..at + s).all(|col| empty_at(r + v, col))
+                        {
+                            v += 1;
+                        }
+                        v
+                    })
+                    .collect()
+            })
+            .collect()
     }
 }
 
@@ -1027,15 +1082,34 @@ fn cells_of<'a>(node: &'a Node, role: &str, out: &mut Vec<&'a Node>) {
     }
 }
 
-/// The borders of cell `c` of row `row`: TeX's rules.
+/// The borders of cell `c` of row `row`: TeX's rules, the row's above
+/// and below it or the cell's own (\cline's), a double border for two
+/// rules side by side (`||`, `\hline\hline`).
 pub fn borders(row: &Node, c: &Node) -> String {
-    let rule = "0.4pt solid #000000";
-    let border = |on: bool| if on { rule } else { "none" };
-    format!(
-        " fo:border-top=\"{}\" fo:border-bottom=\"{}\" fo:border-left=\"{}\" fo:border-right=\"{}\"",
-        border(row.num("T") == Some(1.0)),
-        border(row.num("B") == Some(1.0)),
-        border(c.num("L") == Some(1.0)),
-        border(c.num("R") == Some(1.0)),
-    )
+    let get = |n: &Node, k: &str| n.num(k).unwrap_or(0.0);
+    let sides = [
+        ("top", get(row, "T").max(get(c, "T"))),
+        ("bottom", get(row, "B").max(get(c, "B"))),
+        ("left", get(c, "L")),
+        ("right", get(c, "Rr")),
+    ];
+    let mut out = String::new();
+    for (side, n) in sides {
+        let border = if n >= 2.0 {
+            // LaTeX's double rules: two of \arrayrulewidth, \doublerulesep
+            // apart.
+            "2.8pt double #000000"
+        } else if n >= 1.0 {
+            "0.4pt solid #000000"
+        } else {
+            "none"
+        };
+        let _ = write!(out, " fo:border-{side}=\"{border}\"");
+    }
+    for (side, n) in sides {
+        if n >= 2.0 {
+            let _ = write!(out, " style:border-line-width-{side}=\"0.4pt 2pt 0.4pt\"");
+        }
+    }
+    out
 }

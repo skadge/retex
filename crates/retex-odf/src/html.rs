@@ -482,11 +482,14 @@ impl Html<'_> {
         for row in rows {
             out.push_str("<tr>");
             for c in row {
-                let span = if c.span > 1 {
+                let mut span = if c.span > 1 {
                     format!(" colspan=\"{}\"", c.span)
                 } else {
                     String::new()
                 };
+                if c.rows > 1 {
+                    let _ = write!(span, " rowspan=\"{}\"", c.rows);
+                }
                 let mut style = String::new();
                 for (on, side) in c.rules.iter().zip(["top", "bottom", "left", "right"]) {
                     if *on {

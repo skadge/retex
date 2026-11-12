@@ -25,7 +25,7 @@
 --                scripts); (mathd): displayed;
 --   tabulars     (mathc) with /Table 1, or (table) for those that hold
 --                paragraphs; their rows /ODF <</R (row) /T t /B b>> BDC
---                and cells /ODF <</R (cell) /S span /L l /R r>> BDC;
+--                and cells /ODF <</R (cell) /S span /L l /Rr r>> BDC;
 --   beamer       R (title) around the frame title; (header), (footer),
 --                (sidebar), (navigation), (background) around the
 --                theme's parts; on title pages, (doctitle), (subtitle),
@@ -202,56 +202,163 @@ local function wrap(box, open)
   end
 end
 
--- Whether a cell has a vertical rule at its start (`first`) or end.
-local function vrule(cell, first)
+-- The vertical rules at a cell's start (`first`) or end: 0, 1, or 2 for
+-- a double rule (`||`), among the rules, glue, kerns and empty boxes
+-- there (a \multicolumn cell ends with one).
+local function vrules(cell, first)
   local n = first and cell.head or node.tail(cell.head)
-  for _ = 1, 4 do
-    if not n then
-      return false
+  local count = 0
+  for _ = 1, 10 do
+    if not n or count == 2 then
+      break
     end
     if n.id == RULE and n.height == RUNNING and n.width > 0 then
-      return true
+      count = count + 1
+    elseif not (n.id == GLUE or n.id == KERN or n.id == RULE
+        or ((n.id == HLIST or n.id == VLIST) and not n.head)) then
+      break
     end
     n = first and n.next or n.prev
   end
-  return false
+  return count
 end
 
+-- Whether a cell holds a rule drawn across it (\cline's leaders), and
+-- whether it holds nothing else.
+local function rule_cell(c)
+  local rule, other = false, false
+  for m in node.traverse(c.head) do
+    if m.id == GLUE and m.leader and m.leader.id == RULE then
+      rule = true
+    elseif not (m.id == GLUE or m.id == KERN) then
+      other = true
+    end
+  end
+  return rule, not other
+end
+
+-- The vertical extent below the baseline of a cell's \multirow: a list
+-- of no height and depth whose content reaches lower (0 if none).
+local function reach(c)
+  local low = 0
+  for m in node.traverse(c.head) do
+    if m.id == VLIST and m.height == 0 and m.depth == 0 and m.head then
+      local pos = 0
+      for k in node.traverse(m.head) do
+        if k.id == GLUE then
+          pos = pos + k.width
+        elseif k.id == KERN then
+          pos = pos + k.kern
+        elseif k.id == HLIST or k.id == VLIST or k.id == RULE then
+          pos = pos + k.height + k.depth
+        end
+        low = math.max(low, pos)
+      end
+    end
+  end
+  return low
+end
+
+-- The vertical size of a node of a vertical list.
+local function vsize(m)
+  if m.id == HLIST or m.id == VLIST or m.id == RULE then
+    return m.height + m.depth
+  elseif m.id == GLUE then
+    return m.width
+  elseif m.id == KERN then
+    return m.kern
+  end
+  return 0
+end
+
+local PT = 65536
+
 -- The rows and cells of a tabular's alignment, marked: /ODF <</R (row)
--- /T t /B b>> (rules above and below), /ODF <</R (cell) /S span /L l
--- /R r>> (columns spanned, rules left and right). The cells a cell spans
--- are empty boxes in LuaTeX.
+-- /T t /B b>> (rules above and below: 2 for a double rule), /ODF <</R
+-- (cell) /S span /L l /Rr r /T t /B b /V rows>> (columns spanned, rules
+-- left and right, 2 for a double rule; rules above and below the cell
+-- alone, \cline's; rows spanned, \multirow's; /R is the role). The
+-- cells a cell spans are empty boxes in LuaTeX. A row of \cline's rules
+-- alone is not a row.
 local function mark_rows(h)
   local found = false
   for n in node.traverse(h) do
     if n.id == VLIST and n.head then
-      local rows, rule = {}, false
+      local rows, rules = {}, 0
+      local pending -- the columns a \cline rules, for the next row
+      local function cells_of(box)
+        -- Every box of the row is a column: a cell, or an empty box a
+        -- cell spans (not of subtype cell in LuaTeX).
+        local cells, col = {}, 1
+        for c in node.traverse_id(HLIST, box.head) do
+          if (c.subtype == CELL and c.head) or #cells == 0 then
+            cells[#cells + 1] = { box = c, span = 1, col = col }
+          else
+            cells[#cells].span = cells[#cells].span + 1
+          end
+          col = col + 1
+        end
+        return cells
+      end
       for m in node.traverse(n.head) do
         if m.id == HLIST and m.subtype == ALIGNMENT then
-          rows[#rows + 1] = { box = m, top = rule }
-          rule = false
+          local cells = cells_of(m)
+          local ruled, only = {}, true
+          local any = false
+          for _, c in ipairs(cells) do
+            local r, o = rule_cell(c.box)
+            only = only and o
+            if r then
+              any = true
+              for k = c.col, c.col + c.span - 1 do ruled[k] = true end
+            end
+          end
+          if any and only then
+            pending = ruled
+            if #rows > 0 then rows[#rows].below = ruled end
+          else
+            rows[#rows + 1] = { box = m, top = rules, cells = cells, above = pending }
+            pending = nil
+          end
+          rules = 0
         elseif m.id == RULE then
-          rule = true
+          rules = rules + 1
         end
       end
       for i, row in ipairs(rows) do
         found = true
-        local cells = {}
-        for c in node.traverse_id(HLIST, row.box.head) do
-          if c.subtype == CELL then
-            if c.head or #cells == 0 then
-              cells[#cells + 1] = { box = c, span = 1 }
-            else
-              cells[#cells].span = cells[#cells].span + 1
+        local last = i == #rows
+        local below = last and row.below or nil
+        for _, c in ipairs(row.cells) do
+          local function hit(set)
+            if not set then return false end
+            for k = c.col, c.col + c.span - 1 do
+              if set[k] then return true end
+            end
+            return false
+          end
+          -- \multirow: the following rows its content reaches.
+          local v = 1
+          local low = c.box.head and reach(c.box) or 0
+          if low > row.box.depth + PT then
+            local pos = row.box.depth
+            local m = row.box.next
+            local j = i + 1
+            while m and rows[j] do
+              if m == rows[j].box then
+                if pos + PT < low then v = v + 1 else break end
+                j = j + 1
+              end
+              pos = pos + vsize(m)
+              m = m.next
             end
           end
+          wrap(c.box, string.format("/ODF <</R (cell) /S %d /L %d /Rr %d /T %d /B %d /V %d>> BDC",
+            c.span, c.box.head and vrules(c.box, true) or 0, c.box.head and vrules(c.box, false) or 0,
+            hit(row.above) and 1 or 0, hit(below) and 1 or 0, v))
         end
-        for _, c in ipairs(cells) do
-          wrap(c.box, string.format("/ODF <</R (cell) /S %d /L %d /R %d>> BDC", c.span,
-            c.box.head and vrule(c.box, true) and 1 or 0, c.box.head and vrule(c.box, false) and 1 or 0))
-        end
-        wrap(row.box, string.format("/ODF <</R (row) /T %d /B %d>> BDC", row.top and 1 or 0,
-          (i == #rows and rule) and 1 or 0))
+        wrap(row.box, string.format("/ODF <</R (row) /T %d /B %d>> BDC", math.min(row.top, 2),
+          last and math.min(rules, 2) or 0))
       end
     elseif n.id == HLIST and n.head and mark_rows(n.head) then
       found = true
