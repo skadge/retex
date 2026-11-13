@@ -213,6 +213,8 @@ pub struct Content {
     /// [`Content::glyph_vertical`]), at x `line_x`.
     vertical_run: bool,
     line_x: i64,
+    /// pdfTeX's rounding of `TJ` adjustments (to the nearest unit).
+    nearest: bool,
 }
 
 impl Content {
@@ -242,6 +244,7 @@ impl Content {
             next_stroke: (0, 0),
             vertical_run: false,
             line_x: 0,
+            nearest: digits.is_pdftex(),
         }
     }
 
@@ -578,14 +581,20 @@ impl Content {
     }
 
     /// The `TJ` adjustment (in thousandths of the font size, positive to the
-    /// right) that brings the text cursor closest to `x` by LuaTeX's rule.
+    /// right) that brings the text cursor closest to `x` by LuaTeX's rule,
+    /// or pdfTeX's.
     fn adjustment(&self, x: Sp, s: i64) -> i128 {
         // q = (target - cur) / (s·l·m), with target = x·7200·l·g·10000 /
         // BP_DEN and m the horizontal scale in thousandths.
         let num = sp_to_bp_times_den(x as i64, self.l * self.g * 1000) * 10 - self.cur * BP_DEN;
         let den = s as i128 * self.l * self.scale as i128 * BP_DEN * 10;
-        // trunc(q + 0.05·sign(q))
-        let mag = crate::num::div(20 * num.abs() + den, 20 * den);
+        let mag = if self.nearest {
+            // pdfTeX: q rounded to the nearest unit.
+            crate::num::div(2 * num.abs() + den, 2 * den)
+        } else {
+            // LuaTeX: trunc(q + 0.05·sign(q))
+            crate::num::div(20 * num.abs() + den, 20 * den)
+        };
         if num < 0 { -mag } else { mag }
     }
 
@@ -972,6 +981,30 @@ mod tests {
             a(&mut c, 72 * PT, 700 * PT);
             a(&mut c, 72 * PT + 491520 + k, 700 * PT);
             let s = text(c);
+            assert!(s.contains(expect), "kern {k}: {s}");
+        }
+    }
+
+    /// pdfTeX's rounding, from `a\kern<k>sp a` in plain pdfTeX 1.40.28
+    /// (cmr10, `a` 500 units wide): adjustments to the nearest unit, and
+    /// the font size with 4 decimals.
+    #[test]
+    fn pdftex_rounds_adjustments_to_the_nearest_unit() {
+        let cases: &[(Sp, &str)] = &[
+            (300, "[(aa)]"),
+            (350, "[(a)-1(a)]"),
+            (950, "[(a)-1(a)]"),
+            (1000, "[(a)-2(a)]"),
+            (-300, "[(aa)]"),
+            (-350, "[(a)1(a)]"),
+            (-1650, "[(a)3(a)]"),
+        ];
+        for &(k, expect) in cases {
+            let mut c = Content::new(DecimalDigits::pdftex(3));
+            c.glyph8(1, 655360, b'a', 5000, 72 * PT, 700 * PT);
+            c.glyph8(1, 655360, b'a', 5000, 72 * PT + 327680 + k, 700 * PT);
+            let s = text(c);
+            assert!(s.contains("/F1 9.9626 Tf"), "{s}");
             assert!(s.contains(expect), "kern {k}: {s}");
         }
     }

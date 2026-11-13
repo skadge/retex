@@ -375,7 +375,11 @@ impl PdfBackend {
         };
         let opts = Options {
             writer,
-            decimal_digits: DecimalDigits::new(i64::from(int(bk::DECIMAL_DIGITS))),
+            decimal_digits: if engine.pdftex {
+                DecimalDigits::pdftex(i64::from(int(bk::DECIMAL_DIGITS)))
+            } else {
+                DecimalDigits::new(i64::from(int(bk::DECIMAL_DIGITS)))
+            },
             omit_cidset: int(157) != 0,
             // Observed: PDF 2.0 files have no `/ProcSet` either.
             omit_procset: int(163) != 0 || major >= 2,

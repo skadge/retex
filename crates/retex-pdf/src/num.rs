@@ -41,27 +41,58 @@ pub(crate) const BP_DEN: i128 = 7227 * 65536;
 /// Construct it with [`DecimalDigits::new`], which clamps to the range LuaTeX
 /// accepts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct DecimalDigits(u32);
+pub struct DecimalDigits {
+    digits: u32,
+    pdftex: bool,
+}
 
 impl DecimalDigits {
     /// LuaLaTeX's value: the LaTeX format sets `\pdfvariable decimaldigits=3`.
-    pub const LUALATEX: DecimalDigits = DecimalDigits(3);
+    pub const LUALATEX: DecimalDigits = DecimalDigits {
+        digits: 3,
+        pdftex: false,
+    };
 
     /// Creates the precision from a `\pdfvariable decimaldigits` value,
     /// clamping it to 3..=5 like LuaTeX does.
     pub fn new(value: i64) -> Self {
-        DecimalDigits(value.clamp(3, 5) as u32)
+        DecimalDigits {
+            digits: value.clamp(3, 5) as u32,
+            pdftex: false,
+        }
+    }
+
+    /// The precision of pdfTeX's output from `\pdfdecimaldigits`, as
+    /// observed with pdfTeX 1.40.28: positions with 0 to 4 decimals (5 and
+    /// more give 4), font sizes with 4 whatever the value, and `TJ`
+    /// adjustments rounded to the nearest unit ([`Self::is_pdftex`]).
+    pub fn pdftex(value: i64) -> Self {
+        DecimalDigits {
+            digits: value.clamp(0, 4) as u32,
+            pdftex: true,
+        }
     }
 
     /// Number of decimals used for coordinates and dimensions.
     pub fn get(self) -> u32 {
-        self.0
+        self.digits
     }
 
-    /// Number of decimals used for font sizes in `Tf` (two more than for
-    /// coordinates, at most six).
+    /// Number of decimals used for font sizes in `Tf`: two more than for
+    /// coordinates, at most six (LuaTeX); 4 (pdfTeX).
     pub fn font_size_digits(self) -> u32 {
-        (self.0 + 2).min(6)
+        if self.pdftex {
+            4
+        } else {
+            (self.digits + 2).min(6)
+        }
+    }
+
+    /// Whether this is pdfTeX's output, whose `TJ` adjustments are rounded
+    /// to the nearest thousandth of the font size (LuaTeX drops moves of
+    /// less than 0.95).
+    pub fn is_pdftex(self) -> bool {
+        self.pdftex
     }
 }
 
