@@ -200,6 +200,9 @@ deb:
           cat debian/changelog; } > changelog.new
         mv changelog.new debian/changelog
       fi
+      # The runner keeps its build directory between jobs: packages of
+      # earlier versions may lie in .., where dpkg-buildpackage writes.
+      rm -f ../retex_*.deb ../retex_*.changes ../retex_*.buildinfo ../retex-dbgsym_*
       dpkg-buildpackage -b -us -uc
       # The source package, from the commit's files: its upstream tarball
       # is them without debian/.
@@ -213,7 +216,7 @@ deb:
       # Lintian at its strictest: any tag not overridden in debian/ fails.
       lintian --pedantic --display-experimental -I --tag-display-limit 0 \
         --fail-on error,warning,info,pedantic,experimental \
-        ../retex_*_amd64.changes /tmp/src/retex_*_source.changes
+        "../retex_${UPSTREAM}-1_amd64.changes" "/tmp/src/retex_${UPSTREAM}-1_source.changes"
       mkdir -p deb
       FILE=retex_${UPSTREAM}-1_amd64.deb
       cp "../$FILE" deb/
