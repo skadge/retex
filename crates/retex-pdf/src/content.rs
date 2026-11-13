@@ -430,7 +430,8 @@ impl Content {
         // again with `Tm`.
         let mut continuing = false;
         if self.font != Some((res, s)) {
-            continuing = self.pdftex && self.state == State::Array && !self.need_tm;
+            continuing =
+                self.pdftex && matches!(self.state, State::Array | State::Text) && !self.need_tm;
             self.close_array();
             self.stroke_to(self.next_stroke);
             self.buf.extend_from_slice(format!("/F{res} ").as_bytes());
@@ -445,6 +446,9 @@ impl Content {
             (self.next_scale * self.next_extend + 500).div_euclid(1000)
         };
         let ys = self.scaled(y);
+        // pdfTeX: a line whose array was closed (by a literal, or a font
+        // change) goes on.
+        let continuing = continuing || (self.pdftex && self.state == State::Text && !self.need_tm);
         if (self.state != State::Array && !continuing)
             || ys != self.line_y
             || s <= 0
@@ -680,7 +684,12 @@ impl Content {
             LiteralMode::Direct | LiteralMode::Raw => {
                 if self.state != State::Page {
                     self.close_array();
-                    self.need_tm = true;
+                    // pdfTeX goes on with the line after a literal inside
+                    // text (colour: `1 0 0 rg 1 0 0 RG [-333(1)]TJ`),
+                    // LuaTeX starts it again with `Tm`.
+                    if !self.pdftex {
+                        self.need_tm = true;
+                    }
                 }
             }
             LiteralMode::Text => {
@@ -1041,6 +1050,27 @@ mod tests {
         assert_eq!(pdftex.matches(" Tm").count(), 1, "{pdftex}");
         let luatex = run(DecimalDigits::LUALATEX);
         assert_eq!(luatex.matches(" Tm").count(), 2, "{luatex}");
+    }
+
+    /// pdfTeX goes on with the line after a colour literal inside text
+    /// (observed: `1 0 0 rg 1 0 0 RG\n [-333(1)]TJ`); LuaTeX starts it
+    /// again with `Tm`.
+    #[test]
+    fn pdftex_continues_the_line_after_a_colour() {
+        let run = |digits: DecimalDigits| {
+            let mut c = Content::new(digits);
+            c.glyph8(1, 655360, b'a', 5000, 72 * PT, 700 * PT);
+            c.literal(LiteralMode::Direct, 0, 0, b"1 0 0 rg 1 0 0 RG");
+            c.glyph8(1, 655360, b'b', 5000, 72 * PT + 327680 + 218453, 700 * PT);
+            text(c)
+        };
+        let pdftex = run(DecimalDigits::pdftex(3));
+        assert!(
+            pdftex.contains("1 0 0 rg 1 0 0 RG\n[-333(b)]TJ"),
+            "{pdftex}"
+        );
+        assert_eq!(pdftex.matches(" Tm").count(), 1, "{pdftex}");
+        assert_eq!(run(DecimalDigits::LUALATEX).matches(" Tm").count(), 2);
     }
 
     /// At 100pt the threshold of 0.95 units is visible exactly: 6224 sp is
