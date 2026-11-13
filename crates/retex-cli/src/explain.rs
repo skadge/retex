@@ -987,6 +987,57 @@ const IMAGE_EXTENSIONS: &[&str] = &[
     "pdf", "png", "jpg", "jpeg", "jbig2", "jb2", "svg", "jp2", "jpx", "gif", "webp", "tif", "tiff",
 ];
 
+/// Whether one of `programs` is on the search path (`PATH`).
+fn on_path(programs: &[&str]) -> bool {
+    let Some(path) = std::env::var_os("PATH") else {
+        return false;
+    };
+    std::env::split_paths(&path).any(|dir| {
+        programs.iter().any(|p| {
+            dir.join(p).is_file() || (cfg!(windows) && dir.join(format!("{p}.exe")).is_file())
+        })
+    })
+}
+
+/// A missing `<figure>-eps-converted-to.pdf` (or `-ps-`): the PDF that
+/// epstopdf makes from an EPS figure with `repstopdf`, which runs
+/// Ghostscript. Says so, and whether Ghostscript is installed, instead
+/// of looking for the file in TeX Live.
+fn eps_conversion(d: &mut Diagnostic, ctx: &Context, name: &str) -> bool {
+    let Some((stem, ext)) = [
+        ("-eps-converted-to.pdf", "eps"),
+        ("-ps-converted-to.pdf", "ps"),
+    ]
+    .iter()
+    .find_map(|(suffix, ext)| name.strip_suffix(suffix).map(|s| (s, *ext))) else {
+        return false;
+    };
+    let figure = format!("{stem}.{ext}");
+    if !ctx.root.join(&figure).is_file() {
+        return false;
+    }
+    rewrite(d, format!("the figure {figure} was not converted to PDF"));
+    d.notes.push(format!(
+        "epstopdf converts EPS figures with `repstopdf`, which runs Ghostscript; {name} is \
+         the PDF it writes"
+    ));
+    if on_path(&["gs", "gswin64c", "gswin32c"]) {
+        d.help.push(format!(
+            "run `repstopdf {figure}` to see why the conversion failed (the shell escape must \
+             allow it: restricted mode, the default, does)"
+        ));
+    } else {
+        d.notes
+            .push("Ghostscript (`gs`) is not installed, or not on the PATH".to_owned());
+        d.help.push(
+            "install Ghostscript (the package `ghostscript` of most systems), or convert the \
+             figure to PDF and include the PDF"
+                .to_owned(),
+        );
+    }
+    true
+}
+
 /// Rewrites LaTeX's "File `x' not found" error.
 fn missing_file(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
     if d.severity != Severity::Error {
@@ -996,6 +1047,9 @@ fn missing_file(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
         return false;
     };
     st.asked_file = true;
+    if eps_conversion(d, ctx, &name) {
+        return true;
+    }
     let image =
         Path::new(&name).extension().is_none() && marked_cs(d).is_none_or(|c| c != "\\input");
     if image

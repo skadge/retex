@@ -122,3 +122,50 @@ fn common_mistakes_have_useful_messages() {
     let _ = std::fs::remove_dir_all(&cache);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// An EPS figure without Ghostscript: the build says that the conversion
+/// needs it, not that a `-eps-converted-to.pdf` file is missing from
+/// TeX Live.
+#[cfg(unix)]
+#[test]
+fn eps_figure_without_ghostscript() {
+    let Some(kpsewhich) = std::env::var_os("PATH").and_then(|p| {
+        std::env::split_paths(&p)
+            .map(|d| d.join("kpsewhich"))
+            .find(|k| k.is_file())
+    }) else {
+        eprintln!("skipped: no kpsewhich");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("retex-eps-nogs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("bin")).unwrap();
+    // A search path with kpsewhich only: no Ghostscript, no repstopdf.
+    std::os::unix::fs::symlink(&kpsewhich, dir.join("bin/kpsewhich")).unwrap();
+    std::fs::write(
+        dir.join("fig.eps"),
+        "%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 100 50\n\
+         newpath 10 10 moveto 90 40 lineto stroke\nshowpage\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("doc.tex"),
+        "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n\
+         \\includegraphics{fig.eps}\n\\end{document}\n",
+    )
+    .unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_retex"));
+    cmd.args(["--offline", "doc.tex"])
+        .current_dir(&dir)
+        .env("PATH", dir.join("bin"));
+    common::tl_env(&mut cmd);
+    let out = cmd.output().unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("the figure fig.eps was not converted to PDF"),
+        "{err}"
+    );
+    assert!(err.contains("Ghostscript (`gs`) is not installed"), "{err}");
+    assert!(!err.contains("in no package of TeX Live"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

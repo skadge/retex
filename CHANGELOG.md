@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* An EPS figure that was not converted says so ("the figure fig.eps was
+  not converted to PDF"), with the cause: epstopdf converts EPS figures
+  with Ghostscript, and the build says when Ghostscript is not
+  installed. It said that `fig-eps-converted-to.pdf` was in no package
+  of TeX Live.
 * The hint about straight double quotes, and the other text hints, no
   longer look into typewriter text: `\texttt{key = "value"}`,
   `{\ttfamily …}`, `{\tt …}` and `\lstinline|…|` mean their quotes.

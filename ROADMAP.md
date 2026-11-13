@@ -250,8 +250,13 @@ and P16 are done in a first form, with the open items listed under each.
   for GIF (first frame), WebP and TIFF, which lualatex refuses. They are decoded
   once and kept in the image cache, alpha as a soft mask, the extensions
   declared to graphicx; a lossy WebP is written as a JPEG (1.8). Open:
-  AVIF (no established pure-Rust decoder of AV1 yet) and EPS without
-  Ghostscript (a PostScript interpreter).
+  AVIF (no established pure-Rust decoder of AV1 yet). Decided: EPS
+  figures are converted by Ghostscript (epstopdf's `repstopdf`), as
+  with pdflatex and lualatex; no built-in PostScript interpreter. EPS is
+  a legacy format, mostly found in documents that already need
+  Ghostscript, and a converter of retex's own would draw figures
+  differently from the references (Ghostscript's). The browser version
+  cannot convert EPS figures.
 - **P16, PDF for the press**: PDF/X-4 and PDF/X-1a from any document
   (1.8): output intents by name, `--bleed` and `--crop-marks`, black
   overprint, fonts set at their true size, and print checks after GWG
