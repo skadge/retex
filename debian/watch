@@ -1,0 +1,4 @@
+Version: 5
+
+Source: https://gitlab.com/severin-lemaignan/retex/tags?sort=updated_desc
+Matching-Pattern: .*/archive/@ANY_VERSION@/retex-\d[\d.]*@ARCHIVE_EXT@

@@ -1,0 +1,3 @@
+Tests: typeset
+Depends: retex, lmodern, texlive-latex-base, texlive-latex-recommended
+Restrictions: allow-stderr

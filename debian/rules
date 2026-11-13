@@ -1,0 +1,83 @@
+#!/usr/bin/make -f
+# retex's Debian package.
+#
+# By default retex is built with the distribution's cargo (Rust 1.88 or
+# later: Ubuntu 26.04 has it, the release pipeline builds there). Build
+# profiles:
+#   pkg.retex.rustup    cargo and rustc come from PATH (rustup), not from
+#                       the build dependencies (Debian 13 has Rust 1.85);
+#   pkg.retex.prebuilt  no build: the program is RETEX_PREBUILT, a retex
+#                       binary built beforehand (the release pipeline's).
+# With a vendor/ directory (debian/README.source), cargo builds offline
+# from it.
+
+include /usr/share/dpkg/pkg-info.mk
+include /usr/share/dpkg/buildopts.mk
+
+export CARGO_TARGET_DIR = $(CURDIR)/debian/build/target
+# CI caches the crates it downloads in a CARGO_HOME of its own.
+export CARGO_HOME ?= $(CURDIR)/debian/build/cargo-home
+
+# The release the package is of: its upstream version without a
+# snapshot's suffix (1.9.0+git20261112.10add5e is of 1.9.0).
+RETEX_VERSION = $(firstword $(subst +, ,$(subst ~, ,$(DEB_VERSION_UPSTREAM))))
+
+CARGO_FLAGS = --release --locked -p retex
+ifneq (,$(DEB_BUILD_OPTION_PARALLEL))
+CARGO_FLAGS += -j $(DEB_BUILD_OPTION_PARALLEL)
+endif
+ifneq (,$(wildcard vendor))
+CARGO_FLAGS += --offline \
+	--config 'source.crates-io.replace-with="vendored-sources"' \
+	--config 'source.vendored-sources.directory="$(CURDIR)/vendor"'
+endif
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+
+override_dh_auto_build:
+ifneq (,$(filter pkg.retex.prebuilt,$(DEB_BUILD_PROFILES)))
+	test -x "$(RETEX_PREBUILT)" || \
+		{ echo "pkg.retex.prebuilt: set RETEX_PREBUILT to a retex binary" >&2; exit 1; }
+	install -D -m 755 "$(RETEX_PREBUILT)" debian/build/retex
+else
+	cargo build $(CARGO_FLAGS)
+	install -D -m 755 $(CARGO_TARGET_DIR)/release/retex debian/build/retex
+endif
+	debian/build/retex --version | grep -q "^retex $(RETEX_VERSION) " || \
+		{ echo "the program is not retex $(RETEX_VERSION)" >&2; exit 1; }
+
+# The program typesets a document with the TeX Live installed, if there
+# is one (debian/tests/typeset, also an autopkgtest). retex's own tests
+# are run upstream (`cargo xtask ci`).
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	if kpsewhich latex.ltx >/dev/null 2>&1; then \
+		RETEX=debian/build/retex debian/tests/typeset; \
+	else \
+		echo "no TeX Live: the program is not tested"; \
+	fi
+endif
+
+override_dh_auto_install:
+	install -D -m 755 debian/build/retex debian/retex/usr/bin/retex
+
+override_dh_auto_clean:
+	rm -rf debian/build
+
+override_dh_installchangelogs:
+	dh_installchangelogs CHANGELOG.md
+
+# The release profile's line tables go to retex-dbgsym; a prebuilt
+# program has none.
+override_dh_strip:
+ifneq (,$(filter pkg.retex.prebuilt,$(DEB_BUILD_PROFILES)))
+	dh_strip --no-automatic-dbgsym
+else
+	dh_strip
+endif
+
+# dwz does not handle the debugging data of Rust programs well.
+override_dh_dwz:

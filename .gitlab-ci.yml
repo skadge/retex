@@ -1,6 +1,7 @@
 # Release binaries. On a tag (the version, X.Y.Z, without a v), retex is
 # built for Linux, Windows and macOS, the manual typeset by the Linux
-# program, and the release is created with the binaries and the manual
+# program, a Debian package built for Ubuntu 26.04, and the release is
+# created with the binaries, the package and the manual
 # attached. Other pipelines are only those run from the web UI,
 # where the build is started by hand ("build" job).
 #
@@ -150,6 +151,85 @@ manual:
       - manual/
     expire_in: 1 week
 
+# The Debian package for Ubuntu 26.04 (amd64), built from source by
+# debian/ with Ubuntu's Rust (1.93) and tested on a document with its TeX
+# Live 2025 (debian/README.source). On a tag it is attached to the
+# release; other pipelines package a snapshot, VERSION+gitDATE.SHA. The
+# package needs Ubuntu 26.04's C library or a later one.
+deb:
+  stage: build
+  image: ubuntu:26.04
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG == null
+      when: never
+    - when: on_success
+  needs:
+    - job: build
+      optional: true
+  variables:
+    CARGO_HOME: ${CI_PROJECT_DIR}/.cargo-home
+    DEBIAN_FRONTEND: noninteractive
+  cache:
+    key: cargo-deb-ubuntu-26.04
+    paths:
+      - .cargo-home/registry
+  script:
+    - |
+      set -eu
+      apt-get update -qq
+      apt-get install -y -qq --no-install-recommends build-essential debhelper \
+        dpkg-dev cargo rustc lmodern texlive-latex-base texlive-latex-recommended \
+        curl ca-certificates git lintian xz-utils
+      CARGO_VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+      if [ -n "${CI_COMMIT_TAG:-}" ]; then
+        VERSION=$CI_COMMIT_TAG
+        UPSTREAM=$VERSION
+        [ "$CARGO_VERSION" = "$VERSION" ] ||
+          { echo "tag $VERSION is not the version of Cargo.toml"; exit 1; }
+      else
+        VERSION=$CI_COMMIT_SHORT_SHA
+        UPSTREAM=$CARGO_VERSION+git$(date -u +%Y%m%d).$CI_COMMIT_SHORT_SHA
+      fi
+      # The changelog's entry for this version, if debian/changelog has
+      # none (it is updated at each release, RELEASING.md).
+      if ! head -n 1 debian/changelog | grep -q "^retex ($UPSTREAM-"; then
+        { printf 'retex (%s-1) %s; urgency=medium\n\n' "$UPSTREAM" \
+            "$(. /etc/os-release && echo "$VERSION_CODENAME")"
+          printf '  * Upstream version %s.\n\n' "$UPSTREAM"
+          printf ' -- %s  %s\n\n' "Séverin Lemaignan <severin@guakamole.org>" "$(date -R)"
+          cat debian/changelog; } > changelog.new
+        mv changelog.new debian/changelog
+      fi
+      dpkg-buildpackage -b -us -uc
+      # The source package, from the commit's files: its upstream tarball
+      # is them without debian/.
+      SRC=/tmp/src/retex-$UPSTREAM
+      mkdir -p "$SRC"
+      git archive HEAD | tar -x -C "$SRC"
+      cp debian/changelog "$SRC/debian/changelog"
+      tar -C /tmp/src --exclude="retex-$UPSTREAM/debian" \
+        -cJf "/tmp/src/retex_$UPSTREAM.orig.tar.xz" "retex-$UPSTREAM"
+      (cd "$SRC" && dpkg-buildpackage -S -us -uc -d)
+      # Lintian at its strictest: any tag not overridden in debian/ fails.
+      lintian --pedantic --display-experimental -I --tag-display-limit 0 \
+        --fail-on error,warning,info,pedantic,experimental \
+        ../retex_*_amd64.changes /tmp/src/retex_*_source.changes
+      mkdir -p deb
+      FILE=retex_${UPSTREAM}-1_amd64.deb
+      cp "../$FILE" deb/
+      dpkg-deb --info "deb/$FILE"
+      # The package installs, and its program typesets (the autopkgtest).
+      apt-get install -y -qq "./deb/$FILE"
+      debian/tests/typeset
+      if [ -n "${CI_COMMIT_TAG:-}" ]; then
+        curl --fail --silent --show-error --header "JOB-TOKEN: $CI_JOB_TOKEN" \
+          --upload-file "deb/$FILE" "$PACKAGE_URL/$VERSION/$FILE"
+      fi
+  artifacts:
+    paths:
+      - deb/
+    expire_in: 1 week
+
 release:
   stage: release
   image: registry.gitlab.com/gitlab-org/cli:latest
@@ -158,6 +238,7 @@ release:
   needs:
     - binaries
     - manual
+    - deb
   script:
     # The notes are the version's section of the changelog.
     - |
@@ -189,6 +270,10 @@ release:
         - name: macOS (Intel)
           url: ${PACKAGE_URL}/${CI_COMMIT_TAG}/retex-${CI_COMMIT_TAG}-x86_64-macos.tar.gz
           filepath: /retex-x86_64-macos.tar.gz
+          link_type: package
+        - name: Ubuntu 26.04 package (amd64)
+          url: ${PACKAGE_URL}/${CI_COMMIT_TAG}/retex_${CI_COMMIT_TAG}-1_amd64.deb
+          filepath: /retex_amd64.deb
           link_type: package
         - name: User manual (PDF)
           url: ${PACKAGE_URL}/${CI_COMMIT_TAG}/retex-manual-${CI_COMMIT_TAG}.pdf

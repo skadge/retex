@@ -1,0 +1,24 @@
+retex for Debian: building the package
+======================================
+
+retex needs Rust 1.88 or later. Where the distribution's cargo and rustc
+are older (Debian 13 has 1.85), build with a toolchain from rustup on
+PATH and the pkg.retex.rustup build profile:
+
+    dpkg-buildpackage -b -us -uc -Ppkg.retex.rustup
+
+Without network access during the build, the crates are taken from a
+vendor/ directory at the top of the source tree, which debian/rules uses
+when it exists. tools/debian-orig.sh makes an upstream tarball of a
+release with its crates vendored:
+
+    tools/debian-orig.sh 1.9.0    # writes ../retex_1.9.0.orig.tar.xz
+
+The release pipeline (.gitlab-ci.yml, "deb" job) packages the Linux
+program it has built, for glibc 2.28 and later, with the
+pkg.retex.prebuilt profile and RETEX_PREBUILT set to that program:
+
+    RETEX_PREBUILT=/path/to/retex dpkg-buildpackage -b -us -uc -Ppkg.retex.prebuilt
+
+The tests are not run during the package build: they typeset documents
+with a TeX Live tree (`cargo xtask ci` upstream).

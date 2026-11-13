@@ -1,0 +1,10 @@
+# Upstream's tags and release archives are not signed.
+retex source: debian-watch-does-not-check-openpgp-signature
+# Long lines are in test data (reference outputs, shaping and hyphenation
+# fixtures), generated tables and documentation: upstream files, not
+# changed in packaging.
+retex source: very-long-line-length-in-source-file *
+# The examples/ directories are those of the Rust crates (programs using
+# their library interfaces) and of the browser editor, not examples for
+# the command-line program this package installs.
+retex source: package-does-not-install-examples [*]

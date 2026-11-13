@@ -1,0 +1,25 @@
+#!/bin/sh
+# Typesets a LaTeX document with the installed TeX Live, without
+# downloads, and checks the PDF. RETEX names the program (the installed
+# one by default; debian/rules runs this on the program it has built).
+set -eu
+RETEX=${RETEX:-retex}
+case $RETEX in /*) ;; */*) RETEX=$(pwd)/$RETEX ;; esac
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+cat > "$WORK/hello.tex" <<'TEX'
+\documentclass{article}
+\usepackage{amsmath}
+\begin{document}
+\section{Hello}
+Hello, world: $e^{i\pi} + 1 = 0$.
+\begin{equation}
+  \int_0^1 x^2 \, dx = \frac{1}{3}
+\end{equation}
+\end{document}
+TEX
+cd "$WORK"
+HOME=$WORK RETEX_CACHE=$WORK/cache "$RETEX" --version
+HOME=$WORK RETEX_CACHE=$WORK/cache "$RETEX" --offline -interaction=nonstopmode hello.tex
+head -c 5 hello.pdf | grep -q '^%PDF-'
+echo "typeset: hello.pdf, $(wc -c < hello.pdf) bytes"

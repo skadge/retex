@@ -1,0 +1,9 @@
+# LuaTeX's message for a page that a PDF lacks, which retex reproduces
+# byte for byte, its spelling included.
+retex: spelling-error-in-binary retrive retrieve [usr/bin/retex]
+# "preceeding" is in a message of a statically linked crate (ureq).
+retex: spelling-error-in-binary preceeding preceding [usr/bin/retex]
+# Fragments of longer strings (identifiers such as "fontheader").
+retex: spelling-error-in-binary afe safe [usr/bin/retex]
+retex: spelling-error-in-binary mor more [usr/bin/retex]
+retex: spelling-error-in-binary onthe on the [usr/bin/retex]

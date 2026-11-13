@@ -1,0 +1,36 @@
+Source: retex
+Section: tex
+Maintainer: Séverin Lemaignan <severin@guakamole.org>
+Build-Depends:
+ debhelper-compat (= 13),
+ cargo (>= 1.88) <!pkg.retex.prebuilt !pkg.retex.rustup>,
+ rustc (>= 1.88) <!pkg.retex.prebuilt !pkg.retex.rustup>,
+ lmodern <!nocheck>,
+ texlive-latex-base <!nocheck>,
+ texlive-latex-recommended <!nocheck>,
+Standards-Version: 4.7.4
+Homepage: https://gitlab.com/severin-lemaignan/retex
+Vcs-Browser: https://gitlab.com/severin-lemaignan/retex
+Vcs-Git: https://gitlab.com/severin-lemaignan/retex.git
+
+Package: retex
+Architecture: any
+Depends:
+ ${misc:Depends},
+ ${shlibs:Depends},
+Recommends:
+ texlive-latex-recommended,
+Suggests:
+ biber,
+ xindy,
+Description: TeX engine compatible with LuaTeX and lualatex
+ retex is a TeX engine written in Rust, a replacement for lualatex: it
+ reads the same documents and the files of a TeX Live tree, and writes
+ the same PDF. It runs as many passes as a document needs, with BibTeX,
+ biber, makeindex, glossaries and the other tools a document asks for,
+ and reports errors in a readable form.
+ .
+ It uses an installed TeX Live 2025 or 2026 (Ubuntu 26.04 has TeX Live
+ 2025). Without one, it downloads the TeX Live packages that documents
+ need into a tree of its own. It also writes SVG, OpenDocument
+ (ODT, ODP), HTML and Markdown, and PDF/X and PDF/UA.
