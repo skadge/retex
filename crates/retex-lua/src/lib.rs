@@ -41,6 +41,9 @@ mod otfshapes;
 mod pdflib;
 mod sha2;
 mod siolib;
+// Not in the browser build: std::net makes the module import WASI
+// sockets, which runtimes without network access (Node's WASI) lack.
+#[cfg(not(target_family = "wasm"))]
 mod socketlib;
 mod statuslib;
 mod texiolib;
@@ -446,8 +449,13 @@ impl LuaTexHost {
     /// Makes luasocket's `socket` available (`require` and the global), as
     /// LuaTeX does in `texlua` and, when typesetting, with `--socket` or
     /// full shell escape (observed).
+    ///
+    /// Without effect in the WebAssembly build, which has no sockets.
     pub fn enable_socket(&self) -> mlua::Result<()> {
-        socketlib::install(&self.lua)
+        #[cfg(not(target_family = "wasm"))]
+        return socketlib::install(&self.lua);
+        #[cfg(target_family = "wasm")]
+        Ok(())
     }
 
     /// `-safer`, as observed with LuaTeX: the functions that run programs

@@ -33,7 +33,7 @@ local function receive_headers(sock)
     elseif name and string.match(line, "^%s") then
       h[name] = h[name] .. " " .. string.gsub(line, "^%s+", "")
     else
-      return nil, "malformed reponse headers"
+      return nil, "malformed response headers"
     end
     line, err = sock:receive()
   end
