@@ -789,3 +789,51 @@ fn pdftex_tracing_stack_levels() {
                     #1<-2\n\n~..\\g #1->z#1\n#1<-2\n";
     assert!(log.contains(expected), "{log}");
 }
+
+/// pdfTeX's `\write18` runs its text as a command line, as the shell
+/// escape mode allows, and logs what it did: the lines are those
+/// `pdftex -ini` (1.40.28) writes for the same file.
+#[test]
+fn write18_runs_commands_as_pdftex_does() {
+    let dir = std::env::temp_dir().join(format!("retex-pdftex-w18-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("w.tex"),
+        "\\catcode`\\{=1 \\catcode`\\}=2\n\
+         \\immediate\\write18{kpsewhich --version}\n\
+         \\immediate\\write18{echo hi > made.txt}\n\
+         \\end\n",
+    )
+    .unwrap();
+    for (mode, kpse, echo, made) in [
+        (
+            "-shell-restricted",
+            "executed safely (allowed)",
+            "disabled (restricted)",
+            false,
+        ),
+        ("-shell-escape", "executed", "executed", true),
+        ("-no-shell-escape", "disabled", "disabled", false),
+    ] {
+        let _ = std::fs::remove_file(dir.join("made.txt"));
+        Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args([
+                "--compat=pdftex",
+                "-ini",
+                mode,
+                "-interaction=nonstopmode",
+                "w.tex",
+            ])
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let log = std::fs::read_to_string(dir.join("w.log")).unwrap();
+        let want = format!(
+            "runsystem(kpsewhich --version)...{kpse}.\n\nrunsystem(echo hi > made.txt)...{echo}.\n\n"
+        );
+        assert!(log.contains(&want), "{mode}: {log}");
+        assert_eq!(dir.join("made.txt").exists(), made, "{mode}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

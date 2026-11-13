@@ -177,6 +177,21 @@ function os.execute(cmd)
   return wait_status(execute(with_output_directory(cmd)))
 end
 
+-- pdfTeX's \write18 (retex's pdfTeX identity): runs `cmd` as
+-- os.execute does, and says what happened for pdfTeX's `runsystem` log
+-- line: "executed", "allowed" (restricted mode, an allowed program),
+-- "restricted" (not allowed, or badly quoted) or "disabled".
+function os.retex_runsystem(cmd)
+  local m = mode()
+  if m == 0 then return "disabled" end
+  if m == 2 then
+    local q, why = restricted(cmd)
+    if why or not q then return "restricted" end
+  end
+  os.execute(cmd)
+  return m == 1 and "executed" or "allowed"
+end
+
 -- os.spawn(cmd): runs a program without a shell, from a table of
 -- arguments or a command line split into words (quotes honoured, no
 -- quoting error), and returns its exit code, or nil and a message

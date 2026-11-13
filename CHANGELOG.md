@@ -5,6 +5,14 @@
 * The hint about straight double quotes, and the other text hints, no
   longer look into typewriter text: `\texttt{key = "value"}`,
   `{\ttfamily …}`, `{\tt …}` and `\lstinline|…|` mean their quotes.
+* `--compat=pdflatex`: the mark primitives (`\topmark`, `\firstmark`,
+  `\botmark`, `\splitfirstmark`, `\splitbotmark`) and
+  `\pdfoptionpdfminorversion` exist, as in pdfTeX (542 primitives, all
+  but e-TeX's TeX--XeT); REVTeX copies the marks, and documents lost most
+  of their pages without them. `\write18` runs its command line as
+  pdfTeX does (restricted mode: the allowed programs only), with
+  pdfTeX's `runsystem(…)` log line, so that EPS figures are converted
+  with `repstopdf`.
 * `--compat=pdflatex`: text is positioned in the PDF as pdfTeX positions
   it (adjustments within a line rounded to the nearest thousandth of the
   font size, font sizes with four decimals), so that more pages match

@@ -655,6 +655,24 @@ impl LuaHost for LuaTexHost {
             .map_err(|e| lua_error_message(&e))
     }
 
+    fn runsystem(&self, engine: &mut Engine, cmd: &str) -> retex_engine::RunSystem {
+        use retex_engine::RunSystem;
+        let f = self
+            .lua
+            .globals()
+            .get::<mlua::Table>("os")
+            .and_then(|os| os.get::<mlua::Function>("retex_runsystem"));
+        let Ok(f) = f else {
+            return RunSystem::Disabled;
+        };
+        match self.lend(engine, |_lua| f.call::<String>(cmd)).as_deref() {
+            Ok("executed") => RunSystem::Executed,
+            Ok("allowed") => RunSystem::Allowed,
+            Ok("restricted") => RunSystem::Restricted,
+            _ => RunSystem::Disabled,
+        }
+    }
+
     fn call_with_string(&self, engine: &mut Engine, name: &str, arg: &str) -> Result<(), String> {
         let Some(f) = callback::get(&self.lua, name) else {
             return Ok(());

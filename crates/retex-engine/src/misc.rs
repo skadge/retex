@@ -399,6 +399,36 @@ impl Engine {
             }
         }
         self.mode = old_mode;
+        // pdfTeX's \write18 runs the text as a command line and logs what
+        // it did, `runsystem(...)...executed.` and an empty line; LuaTeX's
+        // writes it as any other text (LaTeX runs commands through Lua).
+        if self.pdftex && stream == 18 {
+            let cmd = self
+                .print_to_string(|e| e.token_show_list(&expanded, 0, expanded.len(), 10_000_000));
+            let cmd = String::from_utf8_lossy(&cmd).into_owned();
+            let status = match self.lua.clone() {
+                Some(lua) => lua.runsystem(self, &cmd),
+                None => crate::RunSystem::Disabled,
+            };
+            let old = self.printer.selector;
+            if old == crate::print::Selector::TermAndLog {
+                self.printer.selector = crate::print::Selector::LogOnly;
+            }
+            if self.printer.selector == crate::print::Selector::LogOnly {
+                self.printer.print_nl("runsystem(");
+                self.printer.print_str(&cmd);
+                self.printer.print_str(match status {
+                    crate::RunSystem::Executed => ")...executed.",
+                    crate::RunSystem::Allowed => ")...executed safely (allowed).",
+                    crate::RunSystem::Restricted => ")...disabled (restricted).",
+                    crate::RunSystem::Disabled => ")...disabled.",
+                });
+                self.printer.print_ln();
+                self.printer.print_ln();
+            }
+            self.printer.selector = old;
+            return;
+        }
         let old = self.printer.selector;
         if self.diagnostics.is_some()
             && j_is_terminal(stream, self.printer.write_open(stream as u32))

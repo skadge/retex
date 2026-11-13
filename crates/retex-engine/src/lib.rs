@@ -92,6 +92,22 @@ use print::Printer;
 use save::SaveStack;
 use token::Token;
 
+/// What pdfTeX's `\write18` did with a command line, as its log says:
+/// `runsystem(…)...executed.` and so on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunSystem {
+    /// Run (full shell escape): `executed`.
+    Executed,
+    /// Run as an allowed program (restricted mode): `executed safely
+    /// (allowed)`.
+    Allowed,
+    /// Not an allowed program, or badly quoted (restricted mode): `disabled
+    /// (restricted)`.
+    Restricted,
+    /// Shell escape off: `disabled`.
+    Disabled,
+}
+
 /// Callbacks from the engine into an embedded Lua interpreter.
 ///
 /// The engine does not depend on Lua. `\directlua` and related primitives
@@ -119,6 +135,14 @@ pub trait LuaHost {
     /// are not reachable natively.
     fn intarray_set(&self, _gset: i32, _writes: &[(i64, i64, &[i64])]) -> bool {
         false
+    }
+
+    /// pdfTeX's `\write18` (the pdfTeX identity): runs command line `cmd`
+    /// as the shell escape mode allows, the way LuaTeX's `os.execute`
+    /// runs it (retex's own tools in process, the restricted mode's
+    /// quoting).
+    fn runsystem(&self, _engine: &mut Engine, _cmd: &str) -> RunSystem {
+        RunSystem::Disabled
     }
 
     /// Data to store in the format file (e.g. `lua.bytecode`).
