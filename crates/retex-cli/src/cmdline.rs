@@ -430,15 +430,6 @@ pub fn parse_args(raw: impl Iterator<Item = String>) -> Result<Args, String> {
             break;
         }
     }
-    // The pdfTeX identity has no format yet: IniTeX only (plain TeX
-    // documents, `pdftex -ini`'s primitives).
-    if a.pdftex && !a.ini {
-        return Err(
-            "--compat=pdflatex works with -ini only so far: retex has no pdflatex \
-                    format yet (docs/design/pdftex-compat.md)"
-                .to_owned(),
-        );
-    }
     Ok(a)
 }
 

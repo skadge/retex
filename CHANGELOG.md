@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+* `--compat=pdflatex` without `-ini`: retex builds pdflatex's format
+  (`pdflatex.ini`, with pdfTeX's identity) into its cache as it does
+  lualatex's, and typesets LaTeX documents with it, with pdfTeX's driver
+  files (`l3backend-pdftex.def`, `pdftex.map`) and the passes a document
+  needs. On the eleven documents of `tests/pdftex/`, the exit status and
+  the PDF's fonts are pdflatex's; the pages still differ in places.
+  The identity also has `\nullfont`, which the format needs.
+
 ## 1.9.1 (2026-11-12)
 
 Tables in OpenDocument and HTML output keep their tabular's rules and

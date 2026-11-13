@@ -61,16 +61,53 @@ fn ini_has_pdftex_primitives_names_and_identity() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Without -ini, the pdfTeX identity has no format yet: a clear error.
+/// Without -ini, the pdfTeX identity builds and loads pdflatex's format
+/// (`pdflatex.ini`), and a LaTeX document runs as many passes as it
+/// needs: LaTeX tests for the `.aux` file with `\pdffilesize`, which the
+/// pass driver hears of.
 #[test]
-fn without_ini_the_pdftex_identity_says_it_has_no_format() {
+fn pdflatex_format_and_passes() {
+    if Command::new("kpsewhich")
+        .arg("pdflatex.ini")
+        .output()
+        .map_or(true, |o| o.stdout.is_empty())
+    {
+        eprintln!("skipped: no pdflatex.ini");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-pdflatex-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("d.tex"),
+        r"\documentclass{article}
+\begin{document}
+\section{One}\label{s}
+See section~\ref{s}: \the\pdftexversion, \meaning\pdfstrcmp.
+\end{document}
+",
+    )
+    .unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_retex"))
-        .args(["--compat=pdflatex", "x.tex"])
+        .args(["--compat=pdflatex", "-interaction=nonstopmode", "d.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
         .output()
         .unwrap();
-    assert!(!out.status.success());
-    let err = String::from_utf8_lossy(&out.stderr);
-    assert!(err.contains("works with -ini only so far"), "{err}");
+    let term = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{term}");
+    assert!(term.contains("(pdfTeX 1.40.28 compatible)"), "{term}");
+    // Two passes: the second reads the .aux the first wrote.
+    assert_eq!(term.matches("Transcript written").count(), 2, "{term}");
+    let log = std::fs::read_to_string(dir.join("d.log")).unwrap();
+    assert!(!log.contains("No file d.aux"), "{log}");
+    assert!(log.contains("l3backend-pdftex.def"), "{log}");
+    assert!(
+        std::fs::read(dir.join("d.pdf"))
+            .unwrap()
+            .starts_with(b"%PDF-")
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// pdfTeX's expandable utilities in the pdfTeX identity: the lines are

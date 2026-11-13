@@ -897,7 +897,11 @@ fn prepare_pass(
     }
     retex_engine::timing::mark("pass: engine and Lua created");
     if !args.ini {
-        let name = args.fmt.clone().unwrap_or_else(|| "lualatex".to_owned());
+        // The pdfTeX identity's format is pdflatex's (`pdflatex.ini`).
+        let name = args
+            .fmt
+            .clone()
+            .unwrap_or_else(|| if args.pdftex { "pdflatex" } else { "lualatex" }.to_owned());
         let dir = texlive::format_dir().unwrap_or_else(cache_dir);
         let mut path = dir.join(format!("{name}.fmt"));
         let found = engine

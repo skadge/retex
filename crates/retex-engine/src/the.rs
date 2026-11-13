@@ -365,10 +365,15 @@ impl Engine {
     }
 
     /// The file a pdfTeX utility names (`\pdffilesize`), as `\input`
-    /// finds it.
+    /// finds it. The lookup is recorded for the pass driver: LaTeX's
+    /// `\IfFileExists` tests with `\pdffilesize` under pdfTeX, so a job
+    /// file found missing (the first pass's `.aux`) and written by the
+    /// pass calls for another, as with `kpse.find_file` under LuaTeX.
     fn pdftex_file(&mut self, name: &[u8]) -> Option<std::path::PathBuf> {
         let name = String::from_utf8_lossy(name).into_owned();
-        self.find_input_file(&name, retex_kpath::FileFormat::Tex)
+        let found = self.find_input_file(&name, retex_kpath::FileFormat::Tex);
+        self.record_probe(&name, found.as_deref());
+        found
     }
 
     /// Runs `f` with output going to a new string and returns the string.

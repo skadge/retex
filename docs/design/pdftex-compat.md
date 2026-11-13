@@ -312,6 +312,19 @@ the first real-world candidates.
 
 ### 4. The pdflatex format and hyphenation
 
+Status (November 2026): `retex --compat=pdflatex -ini -etex
+pdflatex.ini` dumps the format without errors, and `--compat=pdflatex`
+without `-ini` builds it in the cache and typesets with it. Measured
+against `pdftex -ini -etex pdflatex.ini`: an empty format has the same
+number of multiletter control sequences (550 and 551), but pdflatex's
+has 507 more in retex (29495 against 28988), names that enter the hash
+while `latex.ltx` loads (*to find*). On `tests/pdftex/`
+(`cargo xtask oracle --reference pdflatex`): 11 of 11 with pdflatex's
+exit status and fonts; rasters differ by 19 to 48463 pixels, the most
+in `hyphenation-8bit` and `microtype` (font expansion, phase 6). Next:
+the hash difference, then the line breaks of the 8-bit hyphenation
+document.
+
 - `pdflatex.ini` with `pdftexconfig.tex`, and 8-bit patterns through
   `\lccode`, for the languages `hyphen.cfg` loads.
 - Test: hyphenation of the babel languages in the gate, against
