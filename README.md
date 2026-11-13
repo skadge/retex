@@ -5,6 +5,7 @@
 [![Windows x86_64](https://img.shields.io/badge/Windows-x86__64-blue?logo=windows&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-x86_64-windows.zip)
 [![macOS Apple silicon](https://img.shields.io/badge/macOS-Apple_silicon-blue?logo=apple&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-aarch64-macos.tar.gz)
 [![macOS Intel](https://img.shields.io/badge/macOS-Intel-blue?logo=apple&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-x86_64-macos.tar.gz)
+[![Ubuntu 26.04 package](https://img.shields.io/badge/Ubuntu_26.04-.deb-blue?logo=ubuntu&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex_amd64.deb)
 [![Try it in your browser](https://img.shields.io/badge/Try_it-in_your_browser-6A4CE0?logo=webassembly&logoColor=white)](https://severin-lemaignan.gitlab.io/retex)
 
 retex is a TeX engine written in Rust 'from scratch'. It is a clean-room
@@ -166,7 +167,7 @@ See the manual, "retex in programs".
 
 ## Status
 
-**Status:** 1.9.0. Large documents compile
+**Status:** 1.9.1. Large documents compile
 correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 MetaPost figures (luamplib),
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,

@@ -1,6 +1,26 @@
 # Changelog
 
-## Unreleased
+## 1.9.1 (2026-11-12)
+
+Tables in OpenDocument and HTML output keep their tabular's rules and
+spans (issue #18), a project's `latexmkrc` chooses the programs retex
+runs, and xindex and xindy indexes are made (issue #16). Releases now
+include a Debian package for Ubuntu 26.04. pdfTeX's identity under
+`-ini` is the first step of a pdflatex mode; LuaTeX's luasocket modules
+are available to Lua code.
+
+Highlights since 1.9.0:
+
+* Tables in ODP, ODT and HTML: vertical rules on both sides of a cell,
+  double rules, `\cline` and `\multirow` as in the PDF (issue #18).
+* A `latexmkrc` next to the document sets the index, BibTeX and biber
+  commands, such as `$makeindex = 'texindy -L french'` (issue #16).
+* Indexes of xindex, and of imakeidx with xindy (`texindy`), are made
+  between passes.
+* Videos in ODP presentations: media9's `\includemedia` plays in place
+  (issue #17), and converted outputs no longer remove an earlier PDF.
+* A Debian package for Ubuntu 26.04 (amd64) with each release.
+* Lua: luasocket's `socket`, `mime` and `ltn12`, and `texconfig`.
 
 * Lua: `texconfig` exists (an empty table, as in LuaTeX), and `require`
   finds luasocket's `ltn12`, `mime` and `mime.core`, which LuaTeX
@@ -85,6 +105,11 @@
 * In an ODP presentation, each `xml:id` is unique in the document; the
   shapes and paragraphs of each slide were numbered from 1, so slides
   repeated each other's ids.
+* A Debian package: `debian/` builds retex with the distribution's Rust
+  (1.88 or later; Ubuntu 26.04 has 1.93) and tests it on a document with
+  the installed TeX Live; the release pipeline builds it on Ubuntu 26.04
+  and attaches `retex_X.Y.Z-1_amd64.deb` to the release
+  (`debian/README.source` for other distributions).
 * Tables in ODP, ODT and HTML output follow the tabular's rules more
   closely (issue #18). Vertical rules on the right of a cell are drawn
   (before, only rules on a cell's left were, so `{|l|l|}` lost all but
