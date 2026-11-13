@@ -21,6 +21,7 @@ begingroup same
 belowdisplayshortskip same
 belowdisplayskip same
 binoppenalty same
+botmark same
 botmarks same
 box same
 boxmaxdepth same
@@ -101,6 +102,7 @@ expanded same
 fam same
 fi same
 finalhyphendemerits same
+firstmark same
 firstmarks same
 floatingpenalty same
 font same
@@ -246,6 +248,7 @@ nolimits same
 nonscript same
 nonstopmode same
 nulldelimiterspace same
+nullfont same
 number same
 numexpr same
 omit same
@@ -356,6 +359,7 @@ pdfobj luatex \pdfextension obj
 pdfobjcompresslevel luatex \pdfvariable objcompresslevel
 pdfomitcharset new
 pdfomitinfodict new
+pdfoptionpdfminorversion luatex \pdfvariable minorversion
 pdfoutline luatex \pdfextension outline
 pdfoutput luatex \outputmode
 pdfpageattr luatex \pdfvariable pageattr
@@ -462,8 +466,10 @@ spacefactor same
 spaceskip same
 span same
 special same
+splitbotmark same
 splitbotmarks same
 splitdiscards same
+splitfirstmark same
 splitfirstmarks same
 splitmaxdepth same
 splittopskip same
@@ -481,6 +487,7 @@ time same
 toks same
 toksdef same
 tolerance same
+topmark same
 topmarks same
 topskip same
 tracingassigns same

@@ -393,10 +393,9 @@ pub fn pdftex_set() -> Vec<(&'static str, Cmd, u32)> {
             out.push((name, p.cmd, p.chr));
         }
     }
-    // TeX's primitives named by a symbol (`\-`, `\/`, `\ `), and
-    // `\nullfont`, whose meaning is "select font nullfont": the list,
-    // made of the names whose meaning is themselves, leaves them out.
-    for name in ["-", "/", " ", "nullfont"] {
+    // TeX's primitives named by a symbol (`\-`, `\/`, `\ `), which the
+    // list, made of names of letters, leaves out.
+    for name in ["-", "/", " "] {
         if let Some(p) = lookup(name.as_bytes()) {
             out.push((name, p.cmd, p.chr));
         }
@@ -589,10 +588,9 @@ mod tests {
     #[test]
     fn the_pdftex_set() {
         let set = pdftex_set();
-        // With pdfTeX 1.40.28's list of 535: all but e-TeX's TeX--XeT
+        // With pdfTeX 1.40.28's list of 542: all but e-TeX's TeX--XeT
         // (`\TeXXeTstate`, `\beginL`, `\endL`, `\beginR`, `\endR`), and
-        // the four the list leaves out: the three named by a symbol and
-        // `\nullfont`.
+        // the three named by a symbol, which the list leaves out.
         let missing: Vec<&str> = PDFTEX_PRIMITIVES
             .lines()
             .filter(|l| !l.starts_with('#'))
@@ -600,7 +598,7 @@ mod tests {
             .filter(|n| !set.iter().any(|p| p.0 == *n))
             .collect();
         assert_eq!(missing, ["TeXXeTstate", "beginL", "beginR", "endL", "endR"]);
-        assert_eq!(set.len(), 530 + 4);
+        assert_eq!(set.len(), 537 + 3);
         let code = |n: &str| set.iter().find(|p| p.0 == n).map(|p| (p.1, p.2));
         assert_eq!(
             code("pdfpagewidth"),

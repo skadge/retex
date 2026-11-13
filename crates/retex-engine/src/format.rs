@@ -22,7 +22,7 @@ use crate::token::{Macro, Token, TokenList};
 /// The magic bytes at the start of every format file.
 pub const MAGIC: &[u8; 8] = b"RETEXFMT";
 /// The format layout version; bump on any incompatible change.
-pub const FORMAT_VERSION: u32 = 9;
+pub const FORMAT_VERSION: u32 = 10;
 
 /// Errors while loading a format.
 #[derive(Debug, thiserror::Error)]

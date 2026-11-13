@@ -1,5 +1,5 @@
 # pdfTeX primitives, observed with pdftex -ini -etex (This is pdfTeX, Version 3.141592653-2.6-1.40.28 (TeX Live 2025/Debian) kpathsea version 6.4.1)
-# 535 names; see tools/dump-pdftex-primitives.py
+# 542 names; see tools/dump-pdftex-primitives.py
 TeXXeTstate
 above
 abovedisplayshortskip
@@ -21,6 +21,7 @@ begingroup
 belowdisplayshortskip
 belowdisplayskip
 binoppenalty
+botmark
 botmarks
 box
 boxmaxdepth
@@ -101,6 +102,7 @@ expanded
 fam
 fi
 finalhyphendemerits
+firstmark
 firstmarks
 floatingpenalty
 font
@@ -246,6 +248,7 @@ nolimits
 nonscript
 nonstopmode
 nulldelimiterspace
+nullfont
 number
 numexpr
 omit
@@ -356,6 +359,7 @@ pdfobj
 pdfobjcompresslevel
 pdfomitcharset
 pdfomitinfodict
+pdfoptionpdfminorversion
 pdfoutline
 pdfoutput
 pdfpageattr
@@ -462,8 +466,10 @@ spacefactor
 spaceskip
 span
 special
+splitbotmark
 splitbotmarks
 splitdiscards
+splitfirstmark
 splitfirstmarks
 splitmaxdepth
 splittopskip
@@ -481,6 +487,7 @@ time
 toks
 toksdef
 tolerance
+topmark
 topmarks
 topskip
 tracingassigns

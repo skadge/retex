@@ -6,8 +6,10 @@ LuaTeX's are (tools/dump-primitives.tex). Instead, candidate names are
 collected from the TeX macro files of the TeX Live installation (every
 control sequence name they mention) and from LuaTeX's primitive list
 (crates/retex-engine/data/luatex-primitives.txt); `pdftex -ini -etex`
-then shows the \\meaning of each. With no format loaded, a name whose
-meaning is the name itself is a primitive. No pdfTeX source is read.
+then shows the \\meaning of each. With no format loaded, every name that
+is defined is a primitive: most mean themselves, but `\\topmark` means
+`\\topmark:` and its mark, and `\\nullfont` "select font nullfont". No
+pdfTeX source is read.
 
 Writes crates/retex-engine/data/pdftex-primitives.txt: one name per line,
 sorted, after a header with pdfTeX's banner.
@@ -53,10 +55,12 @@ with tempfile.TemporaryDirectory() as tmp:
 log = re.sub(r"\n(?!PRIM |BANNER |\Z)", "", log)
 banner = next((l[7:] for l in log.splitlines() if l.startswith("BANNER ")), "?")
 prims = []
+meaning = {}
 for line in log.splitlines():
     m = re.match(r"PRIM (\S+) (.*)$", line)
-    if m and m.group(2).strip() == "\\" + m.group(1):
+    if m and not m.group(2).strip().startswith("undefined"):
         prims.append(m.group(1))
+        meaning[m.group(1)] = m.group(2).strip()
 prims.sort()
 with open(data / "pdftex-primitives.txt", "w") as f:
     f.write(f"# pdfTeX primitives, observed with pdftex -ini -etex ({banner})\n")
@@ -81,13 +85,19 @@ counts = {"same": 0, "luatex": 0, "new": 0}
 with open(data / "pdftex-primitives-retex.txt", "w") as f:
     f.write("# pdfTeX primitives against retex's primitive table and luatex85.sty;\n")
     f.write("# see tools/dump-pdftex-primitives.py\n")
-    for p in prims:
+    def classify(p):
         if p in retex:
-            cls = "same"
-        elif p in alias:
-            cls = "luatex " + alias[p]
-        else:
-            cls = "new"
+            return "same"
+        if p in alias:
+            return "luatex " + alias[p]
+        # Another name of a primitive (`\pdfoptionpdfminorversion` means
+        # `\pdfminorversion`): that primitive's class.
+        target = meaning.get(p, "")[1:]
+        if target != p and target in meaning:
+            return classify(target)
+        return "new"
+    for p in prims:
+        cls = classify(p)
         counts[cls.split()[0]] += 1
         f.write(f"{p} {cls}\n")
 print(f"{len(names)} candidates, {len(prims)} primitives ({banner}); {counts}")
