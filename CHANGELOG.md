@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+* The hint about straight double quotes, and the other text hints, no
+  longer look into typewriter text: `\texttt{key = "value"}`,
+  `{\ttfamily …}`, `{\tt …}` and `\lstinline|…|` mean their quotes.
+* `--compat=pdflatex`: text is positioned in the PDF as pdfTeX positions
+  it (adjustments within a line rounded to the nearest thousandth of the
+  font size, font sizes with four decimals), so that more pages match
+  pdflatex's.
+
 ## 1.9.2 (2026-11-13)
 
 1.9.1 was tagged but not released: its Debian package failed the

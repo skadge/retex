@@ -137,6 +137,8 @@ const REFERENCE_WORDS: &[&str] = &[
 
 /// Commands whose argument is not text (URLs, paths, code).
 const RAW_ARGUMENT_COMMANDS: &[&str] = &[
+    "texttt",
+    "code",
     "url",
     "href",
     "path",
@@ -492,8 +494,9 @@ fn file_hints_into(file: &str, text: &str, is_main: bool, defined: &[String], ou
 }
 
 /// `chars` with the arguments of commands that take URLs, paths, keys or
-/// code (and `\verb|…|`) replaced by spaces, so that the text rules do
-/// not look into them; also optional arguments `[…]`.
+/// code, typewriter text (`\texttt{…}`, `{\ttfamily …}`) and `\verb|…|`
+/// replaced by spaces, so that the text rules do not look into them; also
+/// optional arguments `[…]`.
 fn mask_raw_arguments(mut chars: Vec<char>, code: usize) -> Vec<char> {
     let mut i = 0;
     while i < code {
@@ -503,7 +506,30 @@ fn mask_raw_arguments(mut chars: Vec<char>, code: usize) -> Vec<char> {
                 .take_while(|c| c.is_ascii_alphabetic())
                 .collect();
             let mut j = i + 1 + name.len();
-            if name == "verb" && j < code {
+            // `\ttfamily` and `\tt`: typewriter text to the end of the
+            // group, where straight quotes and the like are meant.
+            if matches!(name.as_str(), "ttfamily" | "tt") {
+                let mut depth = 0i32;
+                let start = j;
+                while j < code {
+                    match chars[j] {
+                        '{' => depth += 1,
+                        '}' if depth == 0 => break,
+                        '}' => depth -= 1,
+                        _ => {}
+                    }
+                    j += 1;
+                }
+                for c in &mut chars[start..j] {
+                    *c = ' ';
+                }
+                i = j;
+                continue;
+            }
+            // `\verb|…|`, and `\lstinline|…|` with a delimiter.
+            let delimited = name == "verb"
+                || (name == "lstinline" && j < code && !matches!(chars[j], '{' | '['));
+            if delimited && j < code {
                 let delim = chars[j];
                 let end = chars[j + 1..code]
                     .iter()
@@ -1106,6 +1132,11 @@ mod tests {
     #[test]
     fn text_hints() {
         assert_eq!(messages("He said \"hello\".\n").len(), 1);
+        // Typewriter text means its straight quotes.
+        assert!(messages("lines \\texttt{key = \"value\"} and\n").is_empty());
+        assert!(messages("{\\ttfamily key = \"value\"} and\n").is_empty());
+        assert!(messages("\\lstinline|key = \"value\"| and\n").is_empty());
+        assert_eq!(messages("{\\ttfamily x} then \"y\" z\n").len(), 1);
         assert_eq!(messages("Wait...\n").len(), 1);
         assert_eq!(messages("See Figure \\ref{f}.\n").len(), 1);
         assert!(messages("See Figure~\\ref{f}.\n").is_empty());
