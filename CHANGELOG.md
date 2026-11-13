@@ -1,7 +1,29 @@
 # Changelog
 
-## Unreleased
+## 1.9.2 (2026-11-13)
 
+1.9.1 was tagged but not released: its Debian package failed the
+pipeline's lint check. 1.9.2 is that release with the package fixed,
+and with pdflatex's format in the pdfTeX mode.
+
+Highlights since 1.9.0:
+
+* Tables in ODP, ODT and HTML: vertical rules on both sides of a cell,
+  double rules, `\cline` and `\multirow` as in the PDF (issue #18).
+* A `latexmkrc` next to the document sets the index, BibTeX and biber
+  commands, such as `$makeindex = 'texindy -L french'` (issue #16).
+* Indexes of xindex, and of imakeidx with xindy (`texindy`), are made
+  between passes.
+* Videos in ODP presentations: media9's `\includemedia` plays in place
+  (issue #17), and converted outputs no longer remove an earlier PDF.
+* A Debian package for Ubuntu 26.04 (amd64) with each release.
+* `--compat=pdflatex` typesets LaTeX documents with pdflatex's format, a
+  first step of a pdflatex mode.
+* Lua: luasocket's `socket`, `mime` and `ltn12`, and `texconfig`.
+
+* The Debian package's first changelog entry closes no Debian bug, as
+  the package is not uploaded to Debian; lintian's warning about it is
+  overridden (it failed 1.9.1's pipeline).
 * `--compat=pdflatex` without `-ini`: retex builds pdflatex's format
   (`pdflatex.ini`, with pdfTeX's identity) into its cache as it does
   lualatex's, and typesets LaTeX documents with it, with pdfTeX's driver

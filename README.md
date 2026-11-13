@@ -167,7 +167,7 @@ See the manual, "retex in programs".
 
 ## Status
 
-**Status:** 1.9.1. Large documents compile
+**Status:** 1.9.2. Large documents compile
 correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 MetaPost figures (luamplib),
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,
