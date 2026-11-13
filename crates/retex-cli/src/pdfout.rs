@@ -737,10 +737,30 @@ impl PdfBackend {
         let em = |sp: i32| (f64::from(sp) * 1000.0 / f64::from(size)).round() as i32;
         // Widths in tenths of a unit (LuaTeX writes one decimal).
         let em10 = |sp: i32| (f64::from(sp) * 10000.0 / f64::from(size)).round() as i32;
+        // pdfTeX's widths are thousandths of the font size as `Tf` writes
+        // it (in bp, 4 decimals), not of the exact size, rounded to a
+        // tenth; observed: ec-lmr10's "b" (5.5555pt) is 555.6, where LuaTeX
+        // writes 555.5. This matches 789 of 793 widths of pdflatex's PDFs
+        // of tests/pdftex/ (ec-lmbx12 at 14.4pt's "D" is one off).
+        let pdftex_size = engine.pdftex.then(|| {
+            // The size in bp, 4 decimals, as an integer (×10⁴).
+            let den = 7227i128 * 65536;
+            (i128::from(size) * 7200 * 10_000 * 2 + den) / (2 * den)
+        });
         let mut metrics = retex_pdf::type1::SimpleMetrics::default();
         for (&c, m) in &fi.chars {
             if c < 256 {
-                metrics.widths.insert(c as u8, em10(m.width));
+                let w = match pdftex_size.filter(|&s| s > 0) {
+                    Some(s4) => {
+                        // width_bp / (s4 / 10⁴) × 1000, in tenths, rounded.
+                        let num = i128::from(m.width) * 7200 * 10_000 * 10_000 * 2;
+                        let den = 7227i128 * 65536 * s4;
+                        let q = (num.abs() + den) / (2 * den);
+                        (if m.width < 0 { -q } else { q }) as i32
+                    }
+                    None => em10(m.width),
+                };
+                metrics.widths.insert(c as u8, w);
             }
         }
         // Observed: the heights of `h` and `H`, the depth of `y` and the

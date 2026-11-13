@@ -837,3 +837,42 @@ fn write18_runs_commands_as_pdftex_does() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// pdfTeX's `/Widths`: thousandths of the font size as `Tf` writes it (4
+/// decimals), rounded to a tenth. ec-lmr10's "b" (0.5555 em) is 555.6
+/// in pdflatex's PDF, where LuaTeX writes 555.5.
+#[test]
+fn pdftex_widths_of_type1_fonts() {
+    let have = |f: &str| {
+        Command::new("kpsewhich")
+            .arg(f)
+            .output()
+            .is_ok_and(|o| !o.stdout.is_empty())
+    };
+    if !have("ec-lmr10.tfm") || !have("lmr10.pfb") {
+        eprintln!("skipped: Latin Modern is not installed");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-pdftex-widths-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("w.tex"),
+        "\\pdfcompresslevel=0 \\pdfobjcompresslevel=0\n\\documentclass{article}\n\
+         \\usepackage[T1]{fontenc}\n\\usepackage{lmodern}\n\\begin{document}\nab\n\\end{document}\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=pdflatex", "-interaction=nonstopmode", "w.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let pdf = std::fs::read(dir.join("w.pdf"))
+        .unwrap_or_else(|_| panic!("no PDF: {}", String::from_utf8_lossy(&out.stdout)));
+    let pdf = String::from_utf8_lossy(&pdf);
+    // The widths end with "a" and "b": 500 and 555.6 (the page number
+    // "1" comes first).
+    assert!(pdf.contains(" 500 555.6 ]"), "{pdf}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
