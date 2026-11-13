@@ -30,6 +30,9 @@ pub struct Entry {
     pub exclude: Option<String>,
     /// Limit of each engine run in seconds, instead of the default.
     pub timeout: Option<u64>,
+    /// The reference engine, when not lualatex: `pdflatex` for documents
+    /// written for pdfTeX, compared with retex's `--compat=pdflatex`.
+    pub engine: Option<String>,
     /// Jobs each engine runs before the document, `JOB=CODE` (see
     /// [`crate::oracle::Compile::prepare`]).
     pub prepare: Vec<String>,
@@ -167,6 +170,9 @@ impl Entry {
         if let Some(t) = self.timeout {
             s.push_str(&format!("timeout = {t}\n"));
         }
+        if let Some(e) = &self.engine {
+            s.push_str(&format!("engine = {}\n", quote(e)));
+        }
         if !self.also.is_empty() {
             let also: Vec<String> = self.also.iter().map(|a| quote(a)).collect();
             s.push_str(&format!("also = [{}]\n", also.join(", ")));
@@ -297,6 +303,7 @@ fn parse_unvalidated(text: &str) -> Result<Vec<Entry>> {
             ("title", Value::Str(s)) => entry.title = Some(s),
             ("exclude", Value::Str(s)) => entry.exclude = Some(s),
             ("timeout", Value::Int(t)) => entry.timeout = Some(t),
+            ("engine", Value::Str(s)) => entry.engine = Some(s),
             ("tags", Value::List(l)) => entry.tags = l,
             ("prepare", Value::List(l)) => entry.prepare = l,
             ("also", Value::List(l)) => entry.also = l,
@@ -324,6 +331,9 @@ fn validate(entries: &[Entry]) -> Result<()> {
         }
         if !names.insert(e.name.as_str()) {
             return Err(format!("{what}: duplicate name"));
+        }
+        if e.engine.as_deref().is_some_and(|x| x != "pdflatex") {
+            return Err(format!("{what}: engine is pdflatex or absent (lualatex)"));
         }
         if e.sha256.len() != 64 || !e.sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(format!("{what}: sha256 must be 64 hexadecimal digits"));
@@ -442,6 +452,7 @@ mod tests {
             title: Some("A \\LaTeX\" paper".into()),
             exclude: Some("lualatex fails".into()),
             timeout: Some(1200),
+            engine: Some("pdflatex".into()),
             prepare: vec!["a=\\def\\x{y}\\input{b}".into()],
             prelude: None,
             also: vec![format!("texlive:a.source@{HASH}")],

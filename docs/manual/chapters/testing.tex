@@ -93,6 +93,10 @@ tags = ["arxiv", "cs", "article", "natbib", "microtype", "hyperref", "xcolor"]
     example); \texttt{--all} includes such entries.
   \item[timeout] the limit of each engine run, in seconds (600 by
     default).
+  \item[engine] the reference, when not lualatex: \texttt{pdflatex} for
+    documents written for pdf\TeX{} (8-bit \pkg{inputenc}, \pkg{xypdf},
+    pdf\TeX's primitives), which retex then runs with
+    \opt{--compat=pdflatex}. Their references are cached apart.
   \item[prepare] jobs each engine runs before the document, each
     \texttt{JOB=CODE}: the beamer user guide's pictures of the themes,
     for example. They are not timed, and only the document's PDF is
@@ -151,7 +155,8 @@ Each entry gets a status: \texttt{identical} (the same exit status and
 pages), \texttt{exit} (the same pages, another exit status),
 \texttt{differs}, \texttt{pages} (another page count), \texttt{no-pdf},
 \texttt{crash} (a signal, or an exit code of 100 or more, as a panic's
-101), \texttt{timeout}, or \texttt{ref-fail} if lualatex wrote no PDF.
+101), \texttt{timeout}, or \texttt{ref-fail} if the reference (lualatex, or
+pdflatex) wrote no PDF.
 The table shows both engines' exit status and time, the pages, the
 speed-up and whether the logs match; the summary counts the statuses and
 lists the first error of each failure.

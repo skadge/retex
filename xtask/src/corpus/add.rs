@@ -312,6 +312,7 @@ pub fn add(sources: &[String], opts: &AddOptions) -> Result<bool> {
                 title,
                 exclude: None,
                 timeout: None,
+                engine: None,
                 prepare: Vec::new(),
                 prelude: None,
                 also: Vec::new(),

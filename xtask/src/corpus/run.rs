@@ -70,6 +70,51 @@ pub fn lualatex() -> EngineCmd {
     }
 }
 
+/// Whether an entry's reference is pdflatex (`engine = "pdflatex"`).
+pub fn is_pdflatex(entry: &Entry) -> bool {
+    entry.engine.as_deref() == Some("pdflatex")
+}
+
+/// The reference engine of an entry.
+fn reference_engine(entry: &Entry) -> EngineCmd {
+    EngineCmd {
+        program: if is_pdflatex(entry) {
+            "pdflatex"
+        } else {
+            "lualatex"
+        }
+        .into(),
+        args: vec![],
+    }
+}
+
+/// The version part of an entry's reference key: `version` (lualatex's,
+/// given by the caller) or pdflatex's, computed once.
+fn reference_version(entry: &Entry, version: &str) -> String {
+    static PDFLATEX: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    if is_pdflatex(entry) {
+        PDFLATEX
+            .get_or_init(|| engine_version(&reference_engine(entry)))
+            .clone()
+    } else {
+        version.to_owned()
+    }
+}
+
+/// The candidate's arguments for an entry: `--compat=pdflatex` instead of
+/// `--compat=lualatex` for a pdflatex entry.
+pub fn candidate_args(entry: &Entry, args: &[String]) -> Vec<String> {
+    args.iter()
+        .map(|a| {
+            if is_pdflatex(entry) && a == "--compat=lualatex" {
+                "--compat=pdflatex".to_owned()
+            } else {
+                a.clone()
+            }
+        })
+        .collect()
+}
+
 /// The cached result of the reference run.
 #[derive(Clone, Debug)]
 pub struct Reference {
@@ -592,7 +637,12 @@ fn ships_bbl(src: &Path, main: &str) -> bool {
 /// (the modification times of its `ls-R` databases): references made
 /// before installing packages are stale.
 pub fn lualatex_version() -> String {
-    let mut version = lualatex().version_line();
+    engine_version(&lualatex())
+}
+
+/// An engine's `--version` line and the state of the TeX installation.
+fn engine_version(engine: &EngineCmd) -> String {
+    let mut version = engine.version_line();
     let lsr = Command::new("kpsewhich")
         .args(["-all", "ls-R"])
         .stdin(Stdio::null())
@@ -629,9 +679,14 @@ fn reference_key(entry: &Entry, version: &str) -> String {
 /// Where an entry's reference is cached: with a prelude, apart from the
 /// plain one.
 fn reference_dir(entry: &Entry, cache: &Path) -> PathBuf {
+    let base = if is_pdflatex(entry) {
+        "reference-pdflatex"
+    } else {
+        "reference"
+    };
     let dir = match &entry.prelude {
-        Some(p) => cache.join(format!("reference-{:016x}", fnv(p.as_bytes()))),
-        None => cache.join("reference"),
+        Some(p) => cache.join(format!("{base}-{:016x}", fnv(p.as_bytes()))),
+        None => cache.join(base),
     };
     dir.join(&entry.name)
 }
@@ -641,7 +696,7 @@ pub fn cached_reference(entry: &Entry, cache: &Path, version: &str) -> Option<Re
     let dir = reference_dir(entry, cache);
     let job = job_of(&entry.main);
     let meta = util::read_json(&dir.join("reference.json"))?;
-    if meta["key"] != reference_key(entry, version) {
+    if meta["key"] != reference_key(entry, &reference_version(entry, version)) {
         return None;
     }
     let pdf = Some(dir.join(format!("{job}.pdf"))).filter(|p| p.is_file());
@@ -659,7 +714,8 @@ pub fn cached_reference(entry: &Entry, cache: &Path, version: &str) -> Option<Re
     })
 }
 
-/// Compiles an entry with lualatex, or returns the cached result.
+/// Compiles an entry with its reference engine (lualatex, or pdflatex),
+/// or returns the cached result.
 pub fn reference(
     entry: &Entry,
     src: &Path,
@@ -672,12 +728,12 @@ pub fn reference(
         return Ok(r);
     }
     let dir = reference_dir(entry, cache);
-    let key = reference_key(entry, version);
+    let key = reference_key(entry, &reference_version(entry, version));
     let job = job_of(&entry.main);
     let meta_path = dir.join("reference.json");
     let shipped = ships_bbl(src, &entry.main);
     let tools = move |work: &Path, job: &str| drive_tools(work, job, shipped);
-    let engine = lualatex();
+    let engine = reference_engine(entry);
     let side = oracle::compile(&Compile {
         engine: &engine,
         src,
@@ -864,7 +920,10 @@ fn run_entry(
     };
     let shipped = ships_bbl(src, &entry.main);
     let tools = move |work: &Path, job: &str| drive_tools(work, job, shipped);
-    let extra_args: Vec<String> = opts.extra_args.iter().chain(&entry.args).cloned().collect();
+    let extra_args: Vec<String> = candidate_args(entry, &opts.extra_args)
+        .into_iter()
+        .chain(entry.args.iter().cloned())
+        .collect();
     let side = oracle::compile(&Compile {
         engine: &opts.engine,
         src,
@@ -1095,7 +1154,7 @@ fn result_text(o: &Outcome) -> String {
     let r = o.reference.as_ref();
     match o.status.as_str() {
         "ref-fail" => format!(
-            "skipped: lualatex {}",
+            "skipped: reference {}",
             if r.is_some_and(|r| r.pdf.is_none()) {
                 "wrote no PDF".to_string()
             } else {
@@ -1128,7 +1187,7 @@ fn result_text(o: &Outcome) -> String {
 fn row(o: &Outcome) -> String {
     let r = o.reference.as_ref();
     format!(
-        "{}: {} (lualatex {}, candidate {}{})",
+        "{}: {} (reference {}, candidate {}{})",
         o.name,
         result_text(o),
         r.map_or("-".into(), |r| format!("{:.1} s", r.seconds)),
@@ -1150,7 +1209,7 @@ fn print_table(outcomes: &[Outcome]) {
         .max(5);
     println!(
         "\n{:width$}  {:>5} {:>5} {:>8}  {:>5} {:>8} {:>8}  {:3}  result",
-        "entry", "exit", "pages", "lualatex", "exit", "cand", "speedup", "log"
+        "entry", "exit", "pages", "ref", "exit", "cand", "speedup", "log"
     );
     for o in sorted {
         let r = o.reference.as_ref();
@@ -1198,7 +1257,7 @@ fn print_summary(outcomes: &[Outcome]) {
             )
         });
     println!(
-        "\n{n} entries; lualatex wrote a PDF for {}; of these, the candidate wrote a PDF for \
+        "\n{n} entries; the reference wrote a PDF for {}; of these, the candidate wrote a PDF for \
          {with_pdf}, {} identical rasters ({} with another exit status), {} differing pages, \
          {} page counts, {} without PDF, {} crashes, {} timeouts; {logs} identical logs",
         ref_ok.len(),

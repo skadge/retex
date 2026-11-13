@@ -12,6 +12,8 @@
 #   main     main file, relative to the archive's root
 #   exclude  why the entry is left out of runs (e.g. lualatex fails on it)
 #   timeout  limit of each engine run in seconds (default 600)
+#   engine   the reference, when not lualatex: "pdflatex" for documents
+#            written for pdfTeX (retex runs them with --compat=pdflatex)
 #   also     more archives, SOURCE@SHA256, whose files go next to the main
 #            file (a manual in a .doc archive that reads its .dtx)
 #   tags     source (arxiv, ctan), arXiv field, document class, notable
@@ -130,7 +132,7 @@ title = "Kinks in a non-linear massive sigma model (hep-th, 2008)"
 source = "arxiv:0808.3052v1"
 sha256 = "8794607dd802bb12d785fa3b312ada9ea6b554a330fb13ad97533ff45e374087"
 main = "NLkinksTCvfr.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "physics", "revtex4", "xy", "babel", "figures"]
 
 [[entry]]
@@ -156,7 +158,7 @@ title = "The classification of isotrivially fibred surfaces with p_g=q=2 (math.A
 source = "arxiv:0904.1352v2"
 sha256 = "719a844bd14ba3d1ee2587ceba2a7fc8ceb7939aa45ec083c1cd5d25f44471b9"
 main = "Clas_Isot_FGrV.v3.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "xy", "xcolor", "amsthm"]
 
 [[entry]]
@@ -208,7 +210,7 @@ title = "Characteristics of graph braid groups (math.GT, 2011)"
 source = "arxiv:1101.2648v1"
 sha256 = "7e7106319c0c5d9510281dce21c9537d28b7b156a79386b661bdd3ec2f77ee9f"
 main = "CGBG.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "xy", "figures"]
 
 [[entry]]
@@ -249,7 +251,7 @@ title = "On motives of algebraic groups associated to a divsion algebra (math.AG
 source = "arxiv:1202.3090v1"
 sha256 = "4d098740d5daa9fd7f3dd0f6c4cccf7e19fffc1a4102d134a8347aa05c3d09cf"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "xy"]
 
 [[entry]]
@@ -258,7 +260,8 @@ title = "BPEL-RF: A formal framework for BPEL orchestrations integrating distrib
 source = "arxiv:1203.1760v1"
 sha256 = "414986c7a3238a782fd482797ac69ac98f57019d5a78155ddca3901c233e0dc7"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
+exclude = "pdflatex exit 1, no PDF: ! Missing $ inserted. <inserted text>"
 tags = ["arxiv", "cs", "llncs", "pstricks", "makeidx"]
 
 [[entry]]
@@ -292,7 +295,7 @@ title = "On the planar algebra of Ocneanu's asymptotic inclusion (math.OA, 2012)
 source = "arxiv:1205.2811v1"
 sha256 = "6bb3c25de0dc719847e48daee94d0f03d6c29e9dd614e3e8b9cf5b0d25280bfe"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "tikz", "hyperref", "xcolor", "tikz-heavy"]
 
 [[entry]]
@@ -301,7 +304,7 @@ title = "Géométrie et dynamique sur les surfaces algébriques réelles [Geomet
 source = "arxiv:1207.0390v1"
 sha256 = "b4c979b2b98ed7da8360222bbf9dc194331f95041b55ccd1af21ff9c057cf17a"
 main = "these.tex"
-exclude = "lualatex exit 1, no PDF: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "math", "smfbook", "xy", "babel", "amsthm", "bbl"]
 
 [[entry]]
@@ -355,7 +358,7 @@ title = "A tug-of-war between driver and passenger mutations in cancer and other
 source = "arxiv:1402.6354v1"
 sha256 = "816dfae5d6345c287122499841a7332ba6f57fdb6a209b9daf91675c0d669ca5"
 main = "complete_latex.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "q-bio", "article", "hyperref", "figures", "bbl"]
 
 [[entry]]
@@ -389,7 +392,7 @@ title = "Mean-field backward stochastic differential equations on Markov chains 
 source = "arxiv:1501.00955v1"
 sha256 = "46c0c6611efbe13cacab6242f988d1bc14617d18d522f4c0329521b54b7caa87"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "babel", "amsthm"]
 
 [[entry]]
@@ -455,7 +458,7 @@ title = "A non-standard analysis of a cultural icon: The case of Paul Halmos (ma
 source = "arxiv:1607.00149v1"
 sha256 = "e3a76842a363b57ef29bc97f8196bee21a7d9ac892f21e05dd4cba12c8344ba1"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "xy", "hyperref"]
 
 [[entry]]
@@ -464,7 +467,7 @@ title = "An Easton-like theorem for Zermelo-Fraenkel Set Theory without Choice (
 source = "arxiv:1607.00205v1"
 sha256 = "e3ee88aac5da5ca668580cc9d1b3de6f63a5160ecd1dd072f768b4d3fd8f4fbf"
 main = "fk_arxiv.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "xy", "babel", "amsthm", "bbl"]
 
 [[entry]]
@@ -473,7 +476,7 @@ title = "Modelling Ordinal Responses with Uncertainty: a Hierarchical Marginal M
 source = "arxiv:1607.00882v4"
 sha256 = "232e9ba479654d62d7223144bf079c0f49d2865cd3ec83ae1cbc936f1377b631"
 main = "Paper_revised_6_bis.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "stat", "article", "natbib", "xcolor", "makeidx", "figures", "bbl"]
 
 [[entry]]
@@ -507,7 +510,7 @@ title = "The giant acoustic atom -- a single quantum system with a deterministic
 source = "arxiv:1612.00865v2"
 sha256 = "eb1a49c71c71788e1c1c6206d7bf8930831e299db7ce74146c7f11ce2d227f76"
 main = "GiantAtomPRA.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "physics", "revtex4-1", "tikz", "circuitikz", "natbib", "babel", "siunitx", "hyperref", "figures"]
 
 [[entry]]
@@ -581,7 +584,7 @@ title = "On the $t$-adic Littlewood Conjecture (math.NT, 2018)"
 source = "arxiv:1806.04478v2"
 sha256 = "88d1c85bdbd48ec1f880dc29813ff748812fb5ffcdd228f0690e83d0783b92e7"
 main = "tadiclittlewoodacc.tex"
-exclude = "lualatex exit 1, no PDF: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "tikz", "babel", "algorithm2e", "hyperref", "mathtools", "amsthm", "bbl"]
 
 [[entry]]
@@ -607,7 +610,7 @@ title = "The basic locus of the unitary Shimura variety with parahoric level str
 source = "arxiv:1807.09997v1"
 sha256 = "f92c5369fa988d5afc031c87c2d6b297be7bb4f9567b3fe4e3a77659c59b96a6"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "tikz-cd", "xy", "hyperref", "xcolor", "mathtools", "amsthm"]
 
 [[entry]]
@@ -715,7 +718,7 @@ title = "Demonstration of Adiabatic Variational Quantum Computing with a Superco
 source = "arxiv:1905.03150v1"
 sha256 = "60d6698de117956475cb9ddbb8fb86b38952152b59e9acead815180ca6f55ebe"
 main = "NPVersion.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "physics", "revtex4", "amsthm", "figures", "bbl"]
 
 [[entry]]
@@ -789,7 +792,7 @@ title = "Optimal Probabilistic Motion Planning with Potential Infeasible LTL Con
 source = "arxiv:2007.14325v5"
 sha256 = "0a906c6dcf8ea4915f19b70698559089d8a4b3f81176ed601c0d362e4bd15609"
 main = "Optimal_LTL.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "cs", "ieeetran", "babel", "hyperref", "xcolor", "mathtools", "amsthm", "figures", "bbl"]
 
 [[entry]]
@@ -864,7 +867,7 @@ title = "Lectures on Symmetric Tensor Categories (math.QA, 2021)"
 source = "arxiv:2103.04878v3"
 sha256 = "c6b3ee048f425eaed7637f4eaf8965526cbcd333320411195873133f9d9ef57b"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "tikz", "tikz-cd", "xy", "cleveref", "hyperref", "xcolor", "mathtools", "amsthm"]
 
 [[entry]]
@@ -929,7 +932,7 @@ title = "An equational approach to enriched distributivity (math.CT, 2021)"
 source = "arxiv:2112.13290v1"
 sha256 = "1f90f9a2bee019df88a44740f97e65007dab6cb2e140d229053cbf8de924ccd7"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "xy", "hyperref", "amsthm"]
 
 [[entry]]
@@ -1041,7 +1044,7 @@ name = "beamer-conference-talk"
 source = "texlive:beamer.doc"
 sha256 = "73e086db7f1b096567f0f204c4cd44361089f428fe6b455d0790a80683ab2082"
 main = "doc/latex/beamer/examples/a-conference-talk/beamerexample-conference-talk.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["ctan", "beamer", "tikz", "babel", "listings", "hyperref", "xcolor", "makeidx", "tikz-heavy", "figures"]
 
 [[entry]]
@@ -1049,7 +1052,7 @@ name = "beamer-lecture"
 source = "texlive:beamer.doc"
 sha256 = "73e086db7f1b096567f0f204c4cd44361089f428fe6b455d0790a80683ab2082"
 main = "doc/latex/beamer/examples/a-lecture/beamerexample-lecture-beamer-version.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["ctan", "beamer", "tikz", "babel", "listings", "hyperref", "xcolor", "makeidx", "tikz-heavy", "figures"]
 
 [[entry]]
@@ -1057,7 +1060,7 @@ name = "beamer-conference-ornate"
 source = "texlive:beamer.doc"
 sha256 = "73e086db7f1b096567f0f204c4cd44361089f428fe6b455d0790a80683ab2082"
 main = "doc/latex/beamer/solutions/conference-talks/conference-ornate-20min.en.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["ctan", "beamer", "tikz", "babel", "listings", "hyperref", "xcolor", "makeidx", "tikz-heavy", "figures"]
 
 [[entry]]
@@ -1065,7 +1068,7 @@ name = "beamer-generic-ornate"
 source = "texlive:beamer.doc"
 sha256 = "73e086db7f1b096567f0f204c4cd44361089f428fe6b455d0790a80683ab2082"
 main = "doc/latex/beamer/solutions/generic-talks/generic-ornate-15min-45min.de.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["ctan", "beamer", "tikz", "babel", "listings", "hyperref", "xcolor", "makeidx", "tikz-heavy", "figures"]
 
 [[entry]]
@@ -1126,7 +1129,7 @@ title = "The Mira-Titan Universe IV. High Precision Power Spectrum Emulation (as
 source = "arxiv:2207.12345v1"
 sha256 = "83fdcb1058071287b46070734f4afa20050267811cb6b86ad9e4b1c871b94fa5"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "physics", "mn2e_arxiv", "natbib", "hyperref", "amsthm", "figures"]
 
 [[entry]]
@@ -1144,7 +1147,7 @@ title = "Generalization and Personalization of Mobile Sensing-Based Mood Inferen
 source = "arxiv:2211.03009v1"
 sha256 = "3c866a5053c86653f6871ec2994b4cc2d00dece451e09a841a8ae19f47c82add"
 main = "00-main.tex"
-exclude = "lualatex exit 1: ! Package hyperxmp Error: hyperref must be loaded before hyperxmp."
+engine = "pdflatex"
 tags = ["arxiv", "cs", "acmart", "tikz", "natbib", "babel", "microtype", "tcolorbox", "algorithm2e", "subcaption", "hyperref", "xcolor", "figures", "bbl"]
 
 [[entry]]
@@ -1153,7 +1156,7 @@ title = "iBall: Augmenting Basketball Videos with Gaze-moderated Embedded Visual
 source = "arxiv:2303.03476v3"
 sha256 = "eadacdbf95bb3f760c74db3d82a138670bf0e4b73cc6e65b9882ce38977baef3"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package hyperxmp Error: hyperref must be loaded before hyperxmp."
+engine = "pdflatex"
 tags = ["arxiv", "cs", "acmart", "biblatex", "natbib", "babel", "microtype", "hyperref", "xcolor", "figures", "bbl"]
 
 [[entry]]
@@ -1162,7 +1165,7 @@ title = "Twin Brownian particle method for the study of Oberbeck-Boussinesq flui
 source = "arxiv:2303.17260v1"
 sha256 = "f940283b839ff3c5ebc8824540666ca2962c2960f4fc7981aa57d694ab623c32"
 main = "Main.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "physics", "extarticle", "natbib", "babel", "subcaption", "hyperref", "amsthm", "figures"]
 
 [[entry]]
@@ -1254,7 +1257,7 @@ title = "HElium: A Language and Compiler for Fully Homomorphic Encryption with S
 source = "arxiv:2312.14250v1"
 sha256 = "4a6496b706c384e2ccced9f69d5951e26fbe26ae36f40de693aaecc5d14460dc"
 main = "ms.tex"
-exclude = "lualatex exit 1: ! Package hyperxmp Error: hyperref must be loaded before hyperxmp."
+engine = "pdflatex"
 tags = ["arxiv", "cs", "acmart", "tikz", "natbib", "babel", "microtype", "listings", "algorithm2e", "hyperref", "xcolor", "figures", "bbl"]
 
 [[entry]]
@@ -1288,7 +1291,7 @@ title = "On Structural Non-commutativity in Affine Feedback of SISO Nonlinear Sy
 source = "arxiv:2403.17730v1"
 sha256 = "49f9387e15ab1e8fedddd1cec6c901ce03d6f019f3f57e6ce3ff4665cb9b85fa"
 main = "MTNS_v1.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "ifacconf", "tikz", "tikz-cd", "xy", "natbib", "subcaption", "mathtools"]
 
 [[entry]]
@@ -1384,7 +1387,7 @@ title = "\"I Upload...All Types of Different Things to Say, the World of Blindne
 source = "arxiv:2404.14305v1"
 sha256 = "82383d0252e11e6017d249b12bdd326c5abc1c2ea3a614553e85e33cfd529730"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package hyperxmp Error: hyperref must be loaded before hyperxmp."
+engine = "pdflatex"
 tags = ["arxiv", "cs", "acmart", "natbib", "babel", "microtype", "hyperref", "xcolor", "figures", "bbl"]
 
 [[entry]]
@@ -1458,7 +1461,7 @@ title = "An introduction to Malliavin calculus (math.PR, 2025)"
 source = "arxiv:2502.07941v1"
 sha256 = "d22de4f62d03356c97e067e40743b090615a360b55a6281879a7934a52fac5d0"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "xy", "hyperref", "xcolor", "amsthm", "thmtools"]
 
 [[entry]]
@@ -1642,7 +1645,7 @@ title = "Martingale-type processes indexed by the real line (math.PR, 2010)"
 source = "arxiv:1005.0150v1"
 sha256 = "1d43ca835c1005e8ce292e5c6072ca0c7f57d5e51714a5e1a48715daa821c01b"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "babel", "mathtools", "amsthm"]
 
 [[entry]]
@@ -1676,7 +1679,7 @@ title = "On the push-out space (math.DG, 2013)"
 source = "arxiv:1304.4924v1"
 sha256 = "ed4ae4a6bfec27e1138a450920d24ad22bc4e7fbe94d41cd74f74990f5b93a3c"
 main = "fathifaghfouri.tex"
-exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. <argument> \\pdfpagewidth"
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "figures"]
 
 [[entry]]
@@ -1718,7 +1721,7 @@ title = "Crystalline aspects of geography of low dimensional varieties I: Numero
 source = "arxiv:1403.6402v2"
 sha256 = "5e9d806f78948f8bdcae48805f2d0b06a8b83e56e65e8fe2b66db568f2dc7f88"
 main = "geography12.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "tikz", "pgfplots", "subfig", "hyperref", "amsthm", "bbl"]
 
 [[entry]]
@@ -1727,7 +1730,7 @@ title = "The Hodge-de~Rham Theory of Modular Groups (math.AG, 2014)"
 source = "arxiv:1403.6443v3"
 sha256 = "78e2aae538adcfef7e2793a138fcf29283b3007ae48892907d8bec908a3bd67d"
 main = "modular_gps.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "xy"]
 
 [[entry]]
@@ -1771,7 +1774,7 @@ title = "Ergodization time for linear flows on tori via geometry of numbers (mat
 source = "arxiv:1506.06469v1"
 sha256 = "dc6bc6ff2bfcc3b87be549490390b9f349d32348cc4093aa9acdc4f702483ce1"
 main = "Ergod.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "babel", "amsthm", "bbl"]
 
 [[entry]]
@@ -1829,7 +1832,7 @@ title = "Emergent Space-Time via a Geometric Renormalization Method (gr-qc, 2016
 source = "arxiv:1606.08073v2"
 sha256 = "18ca4a9318e67dea889cd7c91f7211e418c0429408f9913efa1c9aa50b976c89"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "physics", "revtex4-1", "xy", "babel", "hyperref", "amsthm", "bbl"]
 
 [[entry]]
@@ -1855,7 +1858,7 @@ title = "On unconditional well-posedness for the periodic modified korteweg-de v
 source = "arxiv:1607.05483v3"
 sha256 = "9f020949c503abb61d576d4bf8085fd6d95974a93d004bd417f35ef47f6ada95"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "amsthm"]
 
 [[entry]]
@@ -1880,7 +1883,7 @@ title = "Planar S-systems: Global stability and the center problem (math.DS, 201
 source = "arxiv:1707.02104v2"
 sha256 = "b1a64b8884b800d936826cdecd99291c643fdf7a5d74f46885c55249b1989bf9"
 main = "S-systems_REVISION_SM.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "xy", "hyperref", "mathtools", "amsthm", "figures", "bbl"]
 
 [[entry]]
@@ -1952,7 +1955,7 @@ name = "beamerposter-example"
 source = "texlive:beamerposter.doc"
 sha256 = "20417e47b68a8e73e74aff3b8569361ae30c0f275049053e4e990f2d1d3962c9"
 main = "doc/latex/beamerposter/example.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["ctan", "beamer", "babel", "amsthm"]
 
 [[entry]]
@@ -2005,7 +2008,7 @@ title = "$n+1$ formalism of $f($Lovelock$)$ gravity (gr-qc, 2017)"
 source = "arxiv:1712.03435v2"
 sha256 = "202092d1c16dae47a22f0a9704f7c3857dc39f97e5339190213bc900ce733d0c"
 main = "fLL-ADM-CQG.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "physics", "article", "xy", "babel", "hyperref", "amsthm", "makeidx", "bbl"]
 
 [[entry]]
@@ -2048,7 +2051,7 @@ title = "Global product structure for a space of special matrices (math.OC, 2018
 source = "arxiv:1808.07628v1"
 sha256 = "8c6a89a863c6dd0fede9d889f7db52a64ead4668fc9deb4802f8338897fddd45"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "xy", "xcolor"]
 
 [[entry]]
@@ -2157,7 +2160,7 @@ title = "K-Theoretic $I$-function of $V//_θ \\mathbf{G}$ and Application (math.
 source = "arxiv:1906.00775v2"
 sha256 = "aea487a7544633a6e27632fc67d2134bf03c38b22afb21aaf05895378784da58"
 main = "K-Theoretic_I-function_of_V__G_and_Its_Application.tex"
-exclude = "lualatex exit 1, no PDF: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "tikz-cd", "xy", "hyperref", "bbl"]
 
 [[entry]]
@@ -2173,7 +2176,7 @@ title = "Chern numbers of uniruled threefolds (math.AG, 2019)"
 source = "arxiv:1906.01397v1"
 sha256 = "90badd5c88a19f8c662fe7e741d1b3db40415209a37f075ed1e7f2652f135976"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "xy", "hyperref"]
 
 [[entry]]
@@ -2215,7 +2218,7 @@ title = "One-Loop Non-Planar Anomalous Dimensions in Super Yang-Mills Theory (he
 source = "arxiv:2005.14254v1"
 sha256 = "231c50676fdcde22153aa09d26b246d39f9b9a0ba0cfcda1565bedd1e6e278fe"
 main = "NPdim_arxiv.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "physics", "article", "hyperref", "figures", "bbl"]
 
 [[entry]]
@@ -2406,7 +2409,7 @@ title = "Adaptive Density-Matrix Renormalization-Group study of the disordered a
 source = "arxiv:2112.10420v2"
 sha256 = "aa59d1a90f7745a503475e01735f14fcf3315293db4daf05fef8d0499a0ad778"
 main = "corr-XXX-DMRG-final.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "physics", "revtex4-1", "tikz", "babel", "hyperref", "figures", "bbl"]
 
 [[entry]]
@@ -2447,7 +2450,7 @@ title = "MISO: Exploiting Multi-Instance GPU Capability on Multi-Tenant Systems 
 source = "arxiv:2207.11428v3"
 sha256 = "c2a8f52d4303873ff986f057fe454ea277902e5a09737142867db1909efd5f61"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package hyperxmp Error: hyperref must be loaded before hyperxmp."
+engine = "pdflatex"
 tags = ["arxiv", "cs", "acmart", "natbib", "microtype", "siunitx", "algorithm2e", "subfig", "hyperref", "xcolor", "figures", "bbl"]
 
 [[entry]]
@@ -2473,7 +2476,7 @@ title = "New Approach for Vorticity Estimates of Solutions of the Navier-Stokes 
 source = "arxiv:2210.04129v1"
 sha256 = "1d5d2c4b62c3f96f76f1202f608a95b180a7c79ffd5d5f3c37ab609a3bd20ed7"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "math", "extarticle", "natbib", "babel", "hyperref", "amsthm"]
 
 [[entry]]
@@ -2515,7 +2518,7 @@ title = "Clebsch-Gordan coefficients for Macdonald polynomials (math.RT, 2023)"
 source = "arxiv:2310.10846v1"
 sha256 = "507eb2404bd95d489b23688b52f52801beceb34f7f542711b007f36faba06fde"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "tikz", "tikz-cd", "xy", "hyperref", "amsthm", "tikz-heavy"]
 
 [[entry]]
@@ -2710,7 +2713,7 @@ title = "Hochster's theta invariant and the Hodge-Riemann bilinear relations (ma
 source = "arxiv:0910.1289v2"
 sha256 = "8863b490b78c70359efa2d916bde5bb7ab61ce58a5ac04423e2679d385b37916"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "xy", "hyperref", "amsthm"]
 
 [[entry]]
@@ -2727,7 +2730,7 @@ title = "Deformations of Generalized Kahler Structures and Bihermitian Structure
 source = "arxiv:0910.1651v1"
 sha256 = "2e9bcd29719a0f01c77bce91c102a8209315760ab1801c473f6a853002337ccc"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "xy", "amsthm"]
 
 [[entry]]
@@ -2792,7 +2795,8 @@ title = "Extended Rota-Baxter algebras, diagonally colored Delannoy paths and Ho
 source = "arxiv:2401.11363v2"
 sha256 = "72afdd89546a5d6d5a8dc53adb9d901b31e3991e70dd031878507926f5c96fb8"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
+exclude = "pdflatex exit 1, no PDF: ! Undefined control sequence. \\c@lor@to@ps ->\\PSTricks"
 tags = ["arxiv", "math", "amsart", "tikz", "pstricks", "xy", "hyperref", "xcolor"]
 
 [[entry]]
@@ -2883,7 +2887,7 @@ title = "A new fully justified asymptotic model for the propagation of internal 
 source = "arxiv:1304.4554v2"
 sha256 = "7d6154684e0bb43e69abdcf765c6645874410816c9a71bf662cdca34444474b9"
 main = "preprint-v2.tex"
-exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. <argument> \\pdfpagewidth"
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "babel", "hyperref", "amsthm", "bbl"]
 
 [[entry]]
@@ -2924,7 +2928,7 @@ title = "Cartan-Schouten metrics for information geometry and machine learning (
 source = "arxiv:2408.15854v1"
 sha256 = "98a5da906023eb7429ecc5572f80c9cd2f8083b263b037ca123be6d498c696c9"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "tikz-cd", "xy", "babel", "hyperref", "xcolor", "amsthm"]
 
 [[entry]]
@@ -2974,7 +2978,7 @@ title = "Geodesic length spectrum of hyperelliptic connected components (math.GT
 source = "arxiv:1705.10379v1"
 sha256 = "57b2ab9d934d93bea021889cde1e8fd96a7595b82c880fb49ad076815c8d5f20"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "tikz", "xy", "hyperref", "mathtools", "amsthm"]
 
 [[entry]]
@@ -2983,7 +2987,7 @@ title = "Geometrically finite amalgamations of hyperbolic 3-manifold groups are 
 source = "arxiv:1705.03498v1"
 sha256 = "683ecf7ff51263bbc28b12bc30610d9c58630728210d8376752182bacdd15f8e"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "xy", "hyperref", "amsthm"]
 
 [[entry]]
@@ -3000,7 +3004,7 @@ title = "Transformations of partial matchings (math.GT, 2017)"
 source = "arxiv:1705.07401v2"
 sha256 = "ac63b5833b282c8b50dff70d4533236af143f00c225ca98c473332277ec8362c"
 main = "revise-lattice-pres2016-3-arXiv.tex"
-exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. <argument> \\pdfpagewidth"
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "amsthm", "figures"]
 
 [[entry]]
@@ -3017,7 +3021,7 @@ title = "Parameters and Theta lifts (math.RT, 2025)"
 source = "arxiv:2512.19344v1"
 sha256 = "9fbeb36645fd2f3d5e09ebfb78f8943e22699686c9c3fc9255c2dbed9af8b55b"
 main = "Parameters.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "smfart", "tikz-cd", "xy", "microtype", "hyperref"]
 
 [[entry]]
@@ -3034,7 +3038,7 @@ title = "Orbit structures on real double flag varieties for the Siegel parabolic
 source = "arxiv:2506.12663v2"
 sha256 = "3e70986ea7d09d9a32f3efd6de75118f348c7570d1ab46065f06dad76b6cb180"
 main = "HermitianLagrangianDFV_orbits-20260623.tex"
-exclude = "lualatex exit 1, no PDF: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "xy", "hyperref", "xcolor", "mathtools", "amsthm", "bbl"]
 
 [[entry]]
@@ -3043,7 +3047,7 @@ title = "AIR tilting subcategories of extended hearts (math.RT, 2025)"
 source = "arxiv:2512.13218v3"
 sha256 = "850a98e078890c517105b825b11cc2d95f9e920b7f6f6d74618b277bbfccd37a"
 main = "AIR_tilting.tex"
-exclude = "lualatex exit 1, no PDF: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "xy", "cleveref", "hyperref", "xcolor", "amsthm"]
 
 [[entry]]
@@ -3068,7 +3072,7 @@ title = "The Calderon Projection: New Definition and Applications (math.DG, 2008
 source = "arxiv:0803.4160v3"
 sha256 = "429cb170c5a9b7431dad90a0f1f2afcab9efe352fb639ba973b1947a517fb88c"
 main = "BooLesZhu.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsproc", "xy", "xcolor", "amsthm"]
 
 [[entry]]
@@ -3085,7 +3089,7 @@ title = "Nuclearity-related properties for nonselfadjoint algebras (math.OA, 200
 source = "arxiv:0804.0028v1"
 sha256 = "26363866e5bf684e760a8c2c360d45ed5942940c2b30d6cec6568d16d91b8bff"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "xy"]
 
 [[entry]]
@@ -3159,7 +3163,7 @@ title = "On the definability of mad families of vector spaces (math.LO, 2018)"
 source = "arxiv:1811.03753v1"
 sha256 = "7e0e6f0170bdf77d604576c6c48f6ac38f607bb2b984f80293114b4f5f1127e2"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "math", "scrbook", "babel", "hyperref"]
 
 [[entry]]
@@ -3176,7 +3180,7 @@ title = "Spectral projectors on hyperbolic surfaces (math.AP, 2023)"
 source = "arxiv:2306.12827v1"
 sha256 = "e4345fcc0f9f04a45baa13ea3b297388058dd3137d26fa3c9fa069c63b32acef"
 main = "spectral-proj-quo-finalv1.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "tikz", "xy", "subcaption", "xcolor", "amsthm", "bbl"]
 
 [[entry]]
@@ -3407,7 +3411,7 @@ title = "Symbolic Specification and Reasoning for Quantum Data and Operations (c
 source = "arxiv:2512.22383v1"
 sha256 = "b490d4903257a5c536e28ce1352278afeaaa45e49bd7670ff82886654a05dd64"
 main = "SymbolicData.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "cs", "elsarticle", "xy", "subcaption", "subfig", "amsthm"]
 
 [[entry]]
@@ -3451,7 +3455,7 @@ title = "A bound on the size of linear codes (cs.IT, 2009)"
 source = "arxiv:0902.1634v2"
 sha256 = "f719cb4fae881e023721e1a41c989c5b4aa13cf6b826ead5831409688f3928be"
 main = "oldBoundA.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "cs", "cgc2", "babel", "hyperref", "amsthm"]
 
 [[entry]]
@@ -3543,7 +3547,7 @@ title = "Potential Technical Debt and Its Resolution in Code Reviews: An Explora
 source = "arxiv:2206.14764v2"
 sha256 = "638728f7080df512983ee0198ba0133afd56335a86e822ffa59534168295e2d0"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package hyperxmp Error: hyperref must be loaded before hyperxmp."
+engine = "pdflatex"
 tags = ["arxiv", "cs", "acmart", "natbib", "babel", "microtype", "hyperref", "xcolor", "bbl"]
 
 [[entry]]
@@ -3552,7 +3556,7 @@ title = "Automatic Code Documentation Generation Using GPT-3 (cs.SE, 2022)"
 source = "arxiv:2209.02235v1"
 sha256 = "c2377f246f84adf44ab55e306a3004a4b74186a7802d071d5f865f09c72e312e"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package hyperxmp Error: hyperref must be loaded before hyperxmp."
+engine = "pdflatex"
 tags = ["arxiv", "cs", "acmart", "biblatex", "natbib", "babel", "microtype", "listings", "hyperref", "xcolor", "figures", "bbl"]
 
 [[entry]]
@@ -3561,7 +3565,7 @@ title = "Reflections on Software Failure Analysis (cs.SE, 2022)"
 source = "arxiv:2209.02930v2"
 sha256 = "629e35083fd6d5f7e42d4eb7510152543d2d785570ccf43270c5e8edbd819842"
 main = "paper.tex"
-exclude = "lualatex exit 1: ! Package hyperxmp Error: hyperref must be loaded before hyperxmp."
+engine = "pdflatex"
 tags = ["arxiv", "cs", "acmart", "tikz", "natbib", "babel", "microtype", "siunitx", "listings", "algorithm2e", "cleveref", "subcaption", "hyperref", "xcolor", "amsthm", "figures", "bbl"]
 
 [[entry]]
@@ -3732,7 +3736,7 @@ title = "Exact versus unique nondeterministic automatic complexity (cs.FL, 2026)
 source = "arxiv:2608.22271v1"
 sha256 = "61feaea8ee45e5a5bcb05143c27155bd48637a037f3019d7c0ace1bbbfc4ff91"
 main = "exact-vs-unique_1.tex"
-exclude = "lualatex exit 1, no PDF: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "cs", "amsart", "xy", "hyperref", "amsthm"]
 
 [[entry]]
@@ -3782,7 +3786,7 @@ title = "Wildest Dreams: Reproducible Research in Privacy-preserving Neural Netw
 source = "arxiv:2403.03592v1"
 sha256 = "907d63c2488b50680379c4f8a641d0f5aa7651f4001b5c5403f540d6ecb8cc35"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package hyperxmp Error: hyperref must be loaded before hyperxmp."
+engine = "pdflatex"
 tags = ["arxiv", "cs", "acmart", "tikz", "forest", "natbib", "babel", "microtype", "tcolorbox", "tabularray", "hyperref", "xcolor", "figures", "bbl"]
 
 [[entry]]
@@ -3824,7 +3828,7 @@ title = "Black holes in supergravity: flow equations and duality (hep-th, 2011)"
 source = "arxiv:1106.2611v2"
 sha256 = "60c18872df168b35595c949ec12091dcf63cd06f481c9eb48d7db0e9e1746151"
 main = "boss.tex"
-exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. <argument> \\pdfpagewidth"
+engine = "pdflatex"
 tags = ["arxiv", "physics", "article", "figures"]
 
 [[entry]]
@@ -3881,7 +3885,8 @@ title = "Recent results from NA48/2 and NA62 experiments at CERN (hep-ex, 2017)"
 source = "arxiv:1701.06979v1"
 sha256 = "6b2cc3dd7b2653915d88c7f8b9b8f2a8925e4282372310cd78bb2f9535ca656e"
 main = "HQL2016.tex"
-exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. l.144 \\pdfoutput"
+engine = "pdflatex"
+exclude = "pdflatex exit 1, no PDF: ! LaTeX Error: Unknown option 'alsoload' for package siunitx."
 tags = ["arxiv", "physics", "pos", "siunitx", "subfig"]
 
 [[entry]]
@@ -3939,7 +3944,8 @@ title = "UV and IR Zeros of Gauge Theories at The Four Loop Order and Beyond (he
 source = "arxiv:1011.5917v2"
 sha256 = "85b69166ab4456b1197b64c731d8bca2df2f86cb36fb33fae10d4c673684482d"
 main = "Safe.tex"
-exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. <recently read> \\pdfoutput"
+engine = "pdflatex"
+exclude = "pdflatex exit 1, no PDF: ! Use of \\@citex doesn't match its definition. \\@uclcnotmath ...s@ {\\noexpand \\cite ##1}\\@citex }"
 tags = ["arxiv", "physics", "revtex4", "subfig", "figures"]
 
 [[entry]]
@@ -4006,7 +4012,7 @@ title = "Commuting Pauli Hamiltonians as maps between free modules (quant-ph, 20
 source = "arxiv:1204.1063v4"
 sha256 = "2ea702379a8b9bd11476e5a7933133d8874527388ec905dd0741d7b53a14da2b"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "physics", "amsart", "xy", "hyperref", "amsthm"]
 
 [[entry]]
@@ -4228,7 +4234,7 @@ title = "Introduction: Detectability of Future Earth (physics.gen-ph, 2019)"
 source = "arxiv:1902.08035v1"
 sha256 = "b557cd4eb7823fcbac70a0e4e2a4ad83c675692b99607f6bf86f042639367cad"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "physics", "article", "babel", "microtype"]
 
 [[entry]]
@@ -4321,7 +4327,7 @@ title = "Exciton-phonon Bound Complex in Single-walled Carbon Nanotubes Revealed
 source = "arxiv:1308.0688v1"
 sha256 = "80e05ad9193d09d4474df8cdbc63226876a99d849a3741235f9a9a93e1524349"
 main = "ZHOU_PRB.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "physics", "revtex4", "babel"]
 
 [[entry]]
@@ -4436,7 +4442,7 @@ title = "Analysis of transient growth using an orthogonal decomposition of the v
 source = "arxiv:1305.4763v1"
 sha256 = "eaa61f2dc4d9b629e2dfc1b67bd530dbb100292deab1241ba1969b0243ea5501"
 main = "reportOS.tex"
-exclude = "lualatex exit 1, no PDF: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "physics", "revtex4-1", "babel", "subfig", "xcolor", "bbl"]
 
 [[entry]]
@@ -4445,7 +4451,7 @@ title = "Solving two dual problems of splicing vortex and potential flows with G
 source = "arxiv:1307.1199v1"
 sha256 = "aaa0bad951cd5d0229b28617b12186618ba79c49668429aff3286a7d3fe2afb5"
 main = "article.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "babel", "amsthm"]
 
 [[entry]]
@@ -4497,7 +4503,8 @@ title = "Hyperfine-resolved rotation-vibration line list of ammonia (NH$_3$) (ph
 source = "arxiv:1809.06915v1"
 sha256 = "59662b2a758ce23c44a92776a5016f9ceb168c47743cdebb66af5917e09effb3"
 main = "arxiv_hyperfine_nh3.tex"
-exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. l.1 \\pdfoutput"
+engine = "pdflatex"
+exclude = "pdflatex exit 1, no PDF: ! TeX capacity exceeded, sorry [grouping levels=255]. \\__cmd_token_if_cs:NTF #1->\\group_begin:"
 tags = ["arxiv", "physics", "aastex62", "hyperref", "xcolor", "mathtools", "figures"]
 
 [[entry]]
@@ -4845,7 +4852,7 @@ title = "Peer Grading in a Course on Algorithms and Data Structures: Machine Lea
 source = "arxiv:1506.00852v2"
 sha256 = "cfa3ce47445da1e209b72793446c15e4760dd30f5d857a29b69ab642fcbf659f"
 main = "SajjadiAlamgirLuxburg2015.tex"
-exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. <recently read> \\pdfoutput"
+engine = "pdflatex"
 tags = ["arxiv", "cs", "sigchi", "microtype", "hyperref", "figures"]
 
 [[entry]]
@@ -4918,7 +4925,7 @@ title = "Approximating Probability Densities by Iterated Laplace Approximations 
 source = "arxiv:1103.3508v1"
 sha256 = "43ff266b613f78c5eedcf649da1ca336d82121f02417a430a30349771ddc55a3"
 main = "iterL.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "stat", "article", "amsthm", "bbl"]
 
 [[entry]]
@@ -4951,7 +4958,7 @@ title = "General Seemingly Unrelated Local Projections (econ.EM, 2024)"
 source = "arxiv:2410.17105v4"
 sha256 = "038bd3d7e56abf00b4ade09b0f83009f06f8c390c58c31404f3473314b76e471"
 main = "HMP_main.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "econ", "article", "natbib", "cleveref", "subcaption", "hyperref", "xcolor", "figures", "bbl"]
 
 [[entry]]
@@ -4960,7 +4967,7 @@ title = "SVARs with breaks: Identification and inference (econ.EM, 2024)"
 source = "arxiv:2405.04973v2"
 sha256 = "1814f8b2b0a3976ff4cf13636eeb68b90841f6cb41f119f6d63c90726b0ba6dc"
 main = "BK_LocIdentification_SVARWB_20260308_arXiv.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "econ", "article", "tikz", "natbib", "babel", "mathtools", "amsthm", "figures"]
 
 [[entry]]
@@ -5009,7 +5016,7 @@ title = "An extension of May's Theorem to three alternatives: axiomatizing Minim
 source = "arxiv:2312.14256v4"
 sha256 = "8de29abefd251b7422610a57b4c70b11d6dc11a3eb95623555a8ad49dfe19a9b"
 main = "May_Minimax.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "econ", "article", "tikz", "natbib", "hyperref", "amsthm", "thmtools", "tikz-heavy", "bbl"]
 
 [[entry]]
@@ -5117,7 +5124,8 @@ title = "Towards Traffic Bisimulation of Linear Periodic Event-Triggered Control
 source = "arxiv:2005.14504v1"
 sha256 = "6d601e1dc067ec404ab97e06f98ee5e007d902ea682b4f111702f91d05023dcd"
 main = "bisim_arxiv.tex"
-exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. l.7 \\pdfoutput"
+engine = "pdflatex"
+exclude = "pdflatex exit 1, no PDF: ! LaTeX Error: Missing \\begin{document}."
 tags = ["arxiv", "eess", "article", "tikz", "pgfplots", "microtype", "xcolor", "mathtools", "bbl"]
 
 [[entry]]
@@ -5167,7 +5175,7 @@ title = "Guided-TTS: A Diffusion Model for Text-to-Speech via Classifier Guidanc
 source = "arxiv:2111.11755v4"
 sha256 = "84f1da6dc806d815283a248adf7a29c4951e31f7e8577429419bdc577cbd8570"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. <argument> \\pdfpagewidth"
+engine = "pdflatex"
 tags = ["arxiv", "cs", "article", "natbib", "microtype", "cleveref", "hyperref", "xcolor", "mathtools", "amsthm", "bbl"]
 
 [[entry]]
@@ -5355,7 +5363,8 @@ title = "Does rare, noise-induced, bypass transition in plane Couette flow bypas
 source = "arxiv:2401.05555v2"
 sha256 = "92b2d311336660ef713ce6703ed0aa579ba7af525661cf5e283c31592bb0c3cc"
 main = "doc_build_up.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
+exclude = "pdflatex exit 1, no PDF: ! Undefined control sequence. \\c@lor@to@ps ->\\PSTricks"
 tags = ["arxiv", "physics", "article", "pstricks", "natbib", "babel", "xcolor", "figures", "bbl"]
 
 [[entry]]
@@ -5483,7 +5492,7 @@ title = "The Dependence of the Neutrino Mechanism of Core-Collapse Supernovae on
 source = "arxiv:1206.4724v1"
 sha256 = "6636c37a0a736566d49b990b475141c55c2bf379a0b7f682f6ff1a570ff95ee2"
 main = "ms.tex"
-exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. <argument> \\pdfpagewidth"
+engine = "pdflatex"
 tags = ["arxiv", "physics", "emulateapj", "microtype", "hyperref", "amsthm", "figures", "bbl"]
 
 [[entry]]
@@ -5585,7 +5594,8 @@ title = "Kodaira-Spencer Anomalies with Stora-Zumino Method (hep-th, 2024)"
 source = "arxiv:2403.17071v3"
 sha256 = "35329e8a2df1d781bec14dc0145ddbbf68b2eff854307eb2f7916fa879a7fdf9"
 main = "KodairaSpencerBRSTAnomalies.tex"
-exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. <recently read> \\pdfoutput"
+engine = "pdflatex"
+exclude = "pdflatex exit 1, no PDF: ! LaTeX Error: File `jheppub.sty' not found."
 tags = ["arxiv", "physics", "article", "xcolor", "mathtools", "bbl"]
 
 [[entry]]
@@ -5717,7 +5727,7 @@ title = "Polar $n$-Complex and $n$-Bicomplex Singular Value Decomposition and Pr
 source = "arxiv:1801.03773v1"
 sha256 = "7e5927234755904c5b8f7900dffe6f6cd260c64e3b91d7b6b96d05a169ccdc79"
 main = "chan16tsp.tex"
-exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. <argument> \\pdfpagewidth"
+engine = "pdflatex"
 tags = ["arxiv", "eess", "ieeetran", "subfig", "amsthm", "bbl"]
 
 [[entry]]
@@ -5778,7 +5788,7 @@ title = "Quantum Online Memory Checking (quant-ph, 2010)"
 source = "arxiv:1002.2970v1"
 sha256 = "a949fe77e0f7b1153f35e5adc797e5b730c8938141ae1368d493a1d5af676b5b"
 main = "Quantum_online_memory_checking_vanDam_Yuan.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "physics", "llncs", "xy"]
 
 [[entry]]
@@ -6129,7 +6139,7 @@ title = "Search for heavy BSM particles coupling to third generation quarks at C
 source = "arxiv:1803.06188v1"
 sha256 = "116e8e528695aab61dc8aad485d3152fd04236de0a0daa9033dc44df610831b1"
 main = "skeleton.tex"
-exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. l.144 \\pdfoutput"
+engine = "pdflatex"
 tags = ["arxiv", "physics", "pos", "figures"]
 
 [[entry]]
@@ -6218,7 +6228,7 @@ title = "Invariance de la Gamma-dimension pour certaines familles kählériennes
 source = "arxiv:0802.2894v1"
 sha256 = "1f52341906cfdfa9abc73d0030a2cf7cc563d4f4e095dfb23902afa30d050492"
 main = "invariance-gred.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "xy", "babel", "bbl"]
 
 [[entry]]
@@ -6227,7 +6237,7 @@ title = "On the first Stiefel-Whitney class of moduli space for real rational st
 source = "arxiv:0807.3018v3"
 sha256 = "d510a5196f040fd7adfe29bc95923a8ef7335c0a7166b9167ee02e437f723d8c"
 main = "article.tex"
-exclude = "lualatex exit 1, no PDF: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "xy", "babel", "amsthm"]
 
 [[entry]]
@@ -6236,7 +6246,7 @@ title = "Les deux quadrangulations infinies uniformes ont même loi (math.PR, 20
 source = "arxiv:0805.4687v1"
 sha256 = "213bfa535c0d86cd39ab0abd72cceb7997b0a6ea327de1fd09bdc2edeebd24db"
 main = "quadrangulation-arxiv.tex"
-exclude = "lualatex exit 1, no PDF: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "babel", "microtype", "hyperref", "xcolor", "amsthm"]
 
 [[entry]]
@@ -6245,7 +6255,7 @@ title = "Sur les automorphismes reguliers de C^k (math.DS, 2008)"
 source = "arxiv:0812.3816v1"
 sha256 = "c14a09c055b6dd16d540cc12dc7d23932a4a806d9e7217b51e5ff9899c73b535"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "babel", "amsthm"]
 
 [[entry]]
@@ -6263,7 +6273,7 @@ title = "The Paley-Wiener-Gelfand tauberian theorem for semigroups with invarian
 source = "arxiv:1902.11215v2"
 sha256 = "42640fa0bbcd066d8b70527c016648b6c47854210661c42997d6fcbb5fdc138a"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "babel", "hyperref"]
 
 [[entry]]
@@ -6272,7 +6282,7 @@ title = "On some properties of multidimensional Bochner-Phillips functional calc
 source = "arxiv:1902.08637v1"
 sha256 = "aaf38a3371223bb047ca40ad512b119100d1fba2d6b84535ec24efdea764a7fa"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "babel"]
 
 [[entry]]
@@ -6333,7 +6343,7 @@ title = "Remarks on derived complete modules and complexes (math.AC, 2020)"
 source = "arxiv:2002.12331v5"
 sha256 = "731b2bc6318d247179af8589dfcadb34d866ec047d62ad5bf74c2709be150d9c"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "tikz-cd", "xy"]
 
 [[entry]]
@@ -6350,7 +6360,8 @@ title = "Real-time gravitational replicas: Formalism and a variational principle
 source = "arxiv:2012.00828v4"
 sha256 = "4c033a41daf5aac6fa9ed98cddc6641e7393e5639904c1fff8025ff00952c434"
 main = "lreplicas-formalism-arxiv-v4.tex"
-exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. <recently read> \\pdfoutput"
+engine = "pdflatex"
+exclude = "pdflatex exit 1, no PDF: ! LaTeX Error: File `jheppub.sty' not found."
 tags = ["arxiv", "physics", "article", "tikz", "natbib", "cleveref", "subcaption", "xcolor", "amsthm"]
 
 [[entry]]
@@ -6427,7 +6438,7 @@ title = "Critical behavior in graphene: spinodal instability at room temperature
 source = "arxiv:1809.09559v1"
 sha256 = "9e718f26a8e5f74606460c83f306d65031abb92fc6c1df00c5a36f8fd7d647f8"
 main = "p4_cm.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "physics", "revtex4-1", "babel"]
 
 [[entry]]
@@ -6749,7 +6760,7 @@ title = "EVStabilityNet: Predicting the Stability of Star Clusters in General Re
 source = "arxiv:2310.08253v1"
 sha256 = "994101ee5366cd1c5ac108a4e36f034af691f557545996e868ad50eeff4f6c1b"
 main = "evn.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "physics", "article", "babel", "subcaption", "hyperref", "xcolor", "mathtools", "amsthm"]
 
 [[entry]]
@@ -6758,7 +6769,7 @@ title = "Axial Bianchi I meets drifting extragalactic sources (astro-ph.CO, 2024
 source = "arxiv:2407.02889v2"
 sha256 = "e557b58b76299195f7fa345276c895e5d566ce6cde0a4df3307887b9fb0153ab"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "physics", "article", "tikz", "xy", "mathtools"]
 
 [[entry]]
@@ -6775,7 +6786,7 @@ title = "GeoGauss: Strongly Consistent and Light-Coordinated OLTP for Geo-Replic
 source = "arxiv:2304.09692v1"
 sha256 = "ac4eb2df05e80aa9bcc6a7d7549280ca198c30636dd98c2a90af46c4c93d9a03"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package hyperxmp Error: hyperref must be loaded before hyperxmp."
+engine = "pdflatex"
 tags = ["arxiv", "cs", "acmart", "natbib", "babel", "microtype", "listings", "algorithm2e", "algorithmicx", "subfig", "hyperref", "xcolor", "figures", "bbl"]
 
 [[entry]]
@@ -6850,7 +6861,7 @@ title = "p-Modular TQFT's and Torsion (math.GT, 2001)"
 source = "arxiv:math/0110007v1"
 sha256 = "5641ba1151513395366e4ae3e1a0cc254c4daf9478d0e737c9a8cf98ad8021dc"
 main = "RIMSpub.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "report"]
 
 [[entry]]
@@ -6859,7 +6870,7 @@ title = "Derivatives and inverse of a linear-nonlinear multi-layer spatial visio
 source = "arxiv:1606.00144v2"
 sha256 = "f9f96afd29bf41e22a608c727793143c01594573eb75167c049ede8927e3f2c3"
 main = "math_model_arxiv.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "q-bio", "article", "xy", "xcolor", "figures", "bbl"]
 
 [[entry]]
@@ -6975,7 +6986,7 @@ title = "Birational geometry of the intermediate Jacobian fibration of a cubic f
 source = "arxiv:2002.01420v2"
 sha256 = "92e8f186e16e692d05324bedcd6f7a8a77977653762432fc5ebafe6fbb53b6ae"
 main = "Birational_geometry_int_jac_ARXIV_2.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "pstricks", "xy", "babel", "hyperref", "amsthm", "bbl"]
 
 [[entry]]
@@ -6984,7 +6995,7 @@ title = "The quantum Witten-Kontsevich series and one-part double Hurwitz number
 source = "arxiv:2004.07581v2"
 sha256 = "7173b6938838d52fe66d51a9175028d8eac24634fe715d195a822c5adf4eeef2"
 main = "qWK.tex"
-exclude = "lualatex exit 1: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "physics", "article", "hyperref", "amsthm", "bbl"]
 
 [[entry]]
@@ -6993,7 +7004,7 @@ title = "The Gromov-Hausdorff distance between spheres (math.MG, 2021)"
 source = "arxiv:2105.00611v6"
 sha256 = "a8e94518b7eeee5efeefddbb8899cdf2ce4cc9490dbd11cd0abbb9df1943a201"
 main = "dgh-spheres-arxiv-100522.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "tikz", "tikz-cd", "xy", "cleveref", "subcaption", "hyperref", "amsthm", "thmtools", "figures"]
 
 [[entry]]
@@ -7028,7 +7039,8 @@ title = "Realizzazione di un esperimento innovativo con doppia fenditura utilizz
 source = "arxiv:0801.1793v1"
 sha256 = "851d11179822d4c66b0906071a2af901ac446461c4da0a557199cf4eef700703"
 main = "tesi.tex"
-exclude = "lualatex exit 1, no PDF: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
+exclude = "pdflatex exit 1, no PDF: ! Package babel Error: Unknown option 'italian'. (babel) Suggested actions:"
 tags = ["arxiv", "physics", "book", "babel", "figures"]
 
 [[entry]]
@@ -7144,7 +7156,8 @@ title = "Sur la fonction Delta de Hooley associée à des caractères (math.NT, 
 source = "arxiv:2102.06252v2"
 sha256 = "2014285b4df9139a55e16f97f338940eabc3aedac5690a0e9c2bdc81ff7ca3b8"
 main = "Estimation_de_Delta_3_ter.tex"
-exclude = "lualatex exit 1, no PDF: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
+exclude = "pdflatex exit 1, no PDF: ! Undefined control sequence. \\__hook begindocument ...fter {\\bbl@main@language"
 tags = ["arxiv", "math", "article", "babel", "amsthm", "bbl"]
 
 [[entry]]
@@ -7153,7 +7166,7 @@ title = "Circular annihilators of logarithmic classes (math.NT, 2020)"
 source = "arxiv:2003.12301v3"
 sha256 = "5253a44f13886958980caef1866a4e87ecb9fbc5a0d0abcd375b4764506edb0f"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package with PDF output."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "xy", "babel", "hyperref", "amsthm"]
 
 [[entry]]
@@ -7170,7 +7183,7 @@ title = "On Shilov boundary and Gelfand spectrum of algebras of generalized anal
 source = "arxiv:1903.00051v2"
 sha256 = "9103ab691d1ef9fad31d5c514f60ed5453a48c33c972f4718c084a789e294285"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "babel", "hyperref"]
 
 [[entry]]
@@ -7179,7 +7192,7 @@ title = "Adaptive Gradient Methods for Some Classes of Non-Smooth Optimization P
 source = "arxiv:1911.08425v14"
 sha256 = "ebf9a09f5703da956e7d299c7c1f525f5f5bd61c40d9960e5679b44d3b917d30"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "math", "extarticle", "babel", "mathtools", "amsthm"]
 
 [[entry]]
@@ -7247,7 +7260,7 @@ title = "On Kiguradze theorem for linear boundary value problems (math.CA, 2017)
 source = "arxiv:1710.08697v1"
 sha256 = "c99832b06db370a7913b5e72fb0dea91025e917fdeff74685abaa09d9f5685ec"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "babel", "amsthm"]
 
 [[entry]]
@@ -7597,7 +7610,7 @@ name = "pdfcomment"
 source = "texlive:pdfcomment.doc"
 sha256 = "c6bb9a563d0817a6009bd6ebb488f8c29be002b5f3f089bda5224b61ce7c5721"
 main = "doc/latex/pdfcomment/example.tex"
-exclude = "lualatex exit 1, no PDF: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
 tags = ["ctan", "scrartcl", "tikz", "fontspec", "babel", "microtype", "listings", "xcolor", "tikz-heavy"]
 
 [[entry]]
@@ -7816,7 +7829,8 @@ name = "xcookybooky"
 source = "texlive:xcookybooky.doc"
 sha256 = "4548cf95ecfe22c85c51463fa09303d015c8c9a5e96172d017ce6318fd94da80"
 main = "doc/latex/xcookybooky/example/example.tex"
-exclude = "lualatex exit 1, no PDF: ! Package inputenc Error: inputenc is not designed for xetex or luatex. (inputenc)                only UTF-8 supported."
+engine = "pdflatex"
+exclude = "pdflatex exit 1, no PDF: ! LaTeX Error: File `emerald.sty' not found."
 tags = ["ctan", "article", "babel", "hyperref"]
 
 [[entry]]
