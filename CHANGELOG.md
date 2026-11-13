@@ -20,8 +20,9 @@
   with `repstopdf`.
 * `--compat=pdflatex`: text is positioned in the PDF as pdfTeX positions
   it (adjustments within a line rounded to the nearest thousandth of the
-  font size, font sizes with four decimals), so that more pages match
-  pdflatex's.
+  font size, font sizes with four decimals, a line going on after a
+  change of font), so that more pages match pdflatex's: 6 of the 11
+  documents of `tests/pdftex/` have pdflatex's pages.
 
 ## 1.9.2 (2026-11-13)
 

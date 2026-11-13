@@ -213,8 +213,9 @@ pub struct Content {
     /// [`Content::glyph_vertical`]), at x `line_x`.
     vertical_run: bool,
     line_x: i64,
-    /// pdfTeX's rounding of `TJ` adjustments (to the nearest unit).
-    nearest: bool,
+    /// pdfTeX's text positioning: `TJ` adjustments rounded to the nearest
+    /// unit, and a font change within a line continuing the line.
+    pdftex: bool,
 }
 
 impl Content {
@@ -244,7 +245,7 @@ impl Content {
             next_stroke: (0, 0),
             vertical_run: false,
             line_x: 0,
-            nearest: digits.is_pdftex(),
+            pdftex: digits.is_pdftex(),
         }
     }
 
@@ -423,14 +424,20 @@ impl Content {
             ) as i64
         };
         self.begin_text();
+        // pdfTeX continues a line after a font change: `Tf`, then the next
+        // `TJ` array from where the text ended (observed: `[(1;)]TJ/F43
+        // 9.9626 Tf [-334(\134directlua)]TJ`), where LuaTeX starts it
+        // again with `Tm`.
+        let mut continuing = false;
         if self.font != Some((res, s)) {
+            continuing = self.pdftex && self.state == State::Array && !self.need_tm;
             self.close_array();
             self.stroke_to(self.next_stroke);
             self.buf.extend_from_slice(format!("/F{res} ").as_bytes());
             write_fixed(&mut self.buf, s, self.size_digits);
             self.buf.extend_from_slice(b" Tf\n");
             self.font = Some((res, s));
-            self.need_tm = true;
+            self.need_tm = !continuing;
         }
         let ns = if self.next_extend == 1000 {
             self.next_scale
@@ -438,7 +445,7 @@ impl Content {
             (self.next_scale * self.next_extend + 500).div_euclid(1000)
         };
         let ys = self.scaled(y);
-        if self.state != State::Array
+        if (self.state != State::Array && !continuing)
             || ys != self.line_y
             || s <= 0
             || ns != self.scale
@@ -470,6 +477,11 @@ impl Content {
             self.cur = xs as i128 * self.g * 10_000;
             self.need_tm = false;
             self.vertical_run = false;
+        }
+        if self.state == State::Text {
+            // The line goes on in the new font (pdfTeX).
+            self.buf.push(b'[');
+            self.state = State::Array;
         }
         // Also right after `Tm`: at tiny sizes the rounding of the `Tm`
         // position can exceed 0.95 units (observed: Latin Modern at 0.2pt
@@ -588,7 +600,7 @@ impl Content {
         // BP_DEN and m the horizontal scale in thousandths.
         let num = sp_to_bp_times_den(x as i64, self.l * self.g * 1000) * 10 - self.cur * BP_DEN;
         let den = s as i128 * self.l * self.scale as i128 * BP_DEN * 10;
-        let mag = if self.nearest {
+        let mag = if self.pdftex {
             // pdfTeX: q rounded to the nearest unit.
             crate::num::div(2 * num.abs() + den, 2 * den)
         } else {
@@ -1007,6 +1019,28 @@ mod tests {
             assert!(s.contains("/F1 9.9626 Tf"), "{s}");
             assert!(s.contains(expect), "kern {k}: {s}");
         }
+    }
+
+    /// pdfTeX goes on with the line after a font change: `Tf`, then the
+    /// next array from where the text ended, its first move measured in
+    /// the new font (observed: `[(1;)]TJ/F43 9.9626 Tf [-334(...)]TJ`);
+    /// LuaTeX starts it again with `Tm`.
+    #[test]
+    fn pdftex_continues_the_line_after_a_font_change() {
+        let run = |digits: DecimalDigits| {
+            let mut c = Content::new(digits);
+            c.glyph8(1, 655360, b'a', 5000, 72 * PT, 700 * PT);
+            c.glyph8(2, 655360, b'b', 5000, 72 * PT + 327680 + 218453, 700 * PT);
+            text(c)
+        };
+        let pdftex = run(DecimalDigits::pdftex(3));
+        assert!(
+            pdftex.contains("[(a)]TJ\n/F2 9.9626 Tf\n[-333(b)]TJ"),
+            "{pdftex}"
+        );
+        assert_eq!(pdftex.matches(" Tm").count(), 1, "{pdftex}");
+        let luatex = run(DecimalDigits::LUALATEX);
+        assert_eq!(luatex.matches(" Tm").count(), 2, "{luatex}");
     }
 
     /// At 100pt the threshold of 0.95 units is visible exactly: 6224 sp is
