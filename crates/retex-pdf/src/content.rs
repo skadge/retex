@@ -449,7 +449,13 @@ impl Content {
         // pdfTeX: a line whose array was closed (by a literal, or a font
         // change) goes on.
         let continuing = continuing || (self.pdftex && self.state == State::Text && !self.need_tm);
+        // pdfTeX starts the line again (`Td`) for a move of more than
+        // 32767 thousandths of the font size, which a `TJ` number does
+        // not take (observed: a 32766.7-unit kern is `-32767`, a
+        // 32767.5-unit one a `Td`).
+        let far = self.pdftex && (self.state == State::Array || continuing) && self.beyond_tj(x, s);
         if (self.state != State::Array && !continuing)
+            || far
             || ys != self.line_y
             || s <= 0
             || ns != self.scale
@@ -612,6 +618,17 @@ impl Content {
             crate::num::div(20 * num.abs() + den, 20 * den)
         };
         if num < 0 { -mag } else { mag }
+    }
+
+    /// Whether the move to `x` is more than 32767 thousandths of the font
+    /// size `s` (pdfTeX's limit for a `TJ` number).
+    fn beyond_tj(&self, x: Sp, s: i64) -> bool {
+        if s <= 0 {
+            return false;
+        }
+        let num = sp_to_bp_times_den(x as i64, self.l * self.g * 1000) * 10 - self.cur * BP_DEN;
+        let den = s as i128 * self.l * self.scale as i128 * BP_DEN * 10;
+        num.abs() > 32767 * den
     }
 
     /// Draws a rule with lower-left corner (`x`, `y`), width `w` and total
@@ -1071,6 +1088,23 @@ mod tests {
         );
         assert_eq!(pdftex.matches(" Tm").count(), 1, "{pdftex}");
         assert_eq!(run(DecimalDigits::LUALATEX).matches(" Tm").count(), 2);
+    }
+
+    /// pdfTeX's largest `TJ` number: from `a\kern<k>sp a` in plain
+    /// pdfTeX, 21474000 sp (32766.7 units) is `-32767`, 21474500 sp
+    /// (32767.5 units) starts the line again.
+    #[test]
+    fn pdftex_starts_the_line_again_beyond_32767_units() {
+        for (k, tms) in [(21474000, 1), (21474500, 2)] {
+            let mut c = Content::new(DecimalDigits::pdftex(3));
+            c.glyph8(1, 655360, b'a', 5000, 72 * PT, 700 * PT);
+            c.glyph8(1, 655360, b'a', 5000, 72 * PT + 327680 + k, 700 * PT);
+            let s = text(c);
+            assert_eq!(s.matches(" Tm").count(), tms, "kern {k}: {s}");
+            if tms == 1 {
+                assert!(s.contains("(a)-32767(a)"), "{s}");
+            }
+        }
     }
 
     /// At 100pt the threshold of 0.95 units is visible exactly: 6224 sp is
