@@ -30,11 +30,14 @@ missing_docs = "warn"
 all = { level = "warn", priority = -1 }
 
 [features]
-default = ["download"]
+default = ["download", "jxl"]
 # Downloading missing TeX Live packages (retex-texlive's `download`).
 # Without it, retex builds without an HTTP client, xz or tar, and only
 # names the packages of missing files.
 download = ["retex-texlive/download"]
+# JPEG XL images (retex-image's `jxl`, jxl-oxide). The browser version,
+# built without default features, leaves it out.
+jxl = ["retex-image/jxl"]
 
 [dependencies]
 retex-lsp.workspace = true

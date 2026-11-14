@@ -73,6 +73,47 @@ lto = "thin"
 codegen-units = 4
 panic = "unwind"
 
+# JPEG XL's decoder (jxl-oxide) optimized for size: 0.6 MB less code,
+# decoding about 20% slower, once per image (the result is cached).
+[profile.release.package.jxl-bitstream]
+opt-level = "s"
+
+[profile.release.package.jxl-coding]
+opt-level = "s"
+
+[profile.release.package.jxl-color]
+opt-level = "s"
+
+[profile.release.package.jxl-frame]
+opt-level = "s"
+
+[profile.release.package.jxl-grid]
+opt-level = "s"
+
+[profile.release.package.jxl-image]
+opt-level = "s"
+
+[profile.release.package.jxl-jbr]
+opt-level = "s"
+
+[profile.release.package.jxl-modular]
+opt-level = "s"
+
+[profile.release.package.jxl-oxide]
+opt-level = "s"
+
+[profile.release.package.jxl-oxide-common]
+opt-level = "s"
+
+[profile.release.package.jxl-render]
+opt-level = "s"
+
+[profile.release.package.jxl-threadpool]
+opt-level = "s"
+
+[profile.release.package.jxl-vardct]
+opt-level = "s"
+
 # Release optimizations with debug assertions, for fuzzing (`cargo build
 # --profile fuzz`). Integer overflow is not checked: TeX's arithmetic wraps
 # around as LuaTeX's does, and the release build is what must not crash.

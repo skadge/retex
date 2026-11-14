@@ -166,7 +166,8 @@ includes these formats:
     as its pixels, compressed without loss, with 16 bits per sample
     when it has more than 8; transparency becomes a mask. JPEG~XL files
     carry no resolution, so their size is taken at 72~dpi. CMYK images
-    are not supported.
+    are not supported. The browser version (\cref{sec:browser}) does not
+    read JPEG~XL images.
 \end{itemize}
 Images are often what makes a \TeX{} run slow. retex reads only their
 headers to know their size, copies JPEG data

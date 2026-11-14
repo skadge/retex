@@ -7,7 +7,9 @@
   JPEG, byte for byte; the others are decoded (first frame, orientation
   applied, sRGB), lossy ones written as JPEG and lossless ones as
   Flate data (16 bits when deeper than 8), with transparency as a soft
-  mask. graphicx finds `.jxl` files without their extension.
+  mask. graphicx finds `.jxl` files without their extension. The decoder
+  (about 1.8 MB) is the cargo feature `jxl`, on by default; the browser
+  version is built without it.
 * An EPS figure that was not converted says so ("the figure fig.eps was
   not converted to PDF"), with the cause: epstopdf converts EPS figures
   with Ghostscript, and the build says when Ghostscript is not

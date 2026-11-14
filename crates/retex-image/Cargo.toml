@@ -14,11 +14,16 @@ categories.workspace = true
 [lints]
 workspace = true
 
+[features]
+# JPEG XL decoding (jxl-oxide, about 1.8 MB of code); without it, JPEG XL
+# files are recognized and refused.
+jxl = ["dep:jxl-oxide"]
+
 [dependencies]
 png.workspace = true
 gif.workspace = true
 image-webp.workspace = true
-jxl-oxide.workspace = true
+jxl-oxide = { workspace = true, optional = true }
 tiff.workspace = true
 thiserror.workspace = true
 flate2.workspace = true
