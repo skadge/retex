@@ -5,7 +5,8 @@
 //! * a file made from a JPEG (with JPEG bitstream reconstruction data)
 //!   gives back that JPEG, embedded as it is ([`reconstructed_jpeg`]);
 //! * the others are decoded into a [`Raster`]: the first frame of an
-//!   animation, with the orientation applied, in sRGB (or gray), with
+//!   animation, with the orientation applied, in sRGB (or gray, or
+//!   CMYK as ink amounts), with
 //!   transparency as a soft mask; lossy ones (XYB-encoded) are then
 //!   written as JPEG, as lossy WebP images are, lossless ones as Flate
 //!   data.
@@ -129,14 +130,12 @@ mod imp {
     pub fn decode(data: &[u8]) -> Result<Raster, Error> {
         let mut image = open(data)?;
         let format = image.pixel_format();
-        if format.has_black() {
-            return Err(err(&"CMYK images are not supported"));
-        }
+        let cmyk = format.has_black();
         let gray = format.is_grayscale();
         // Rendered in sRGB (or sRGB's gray), which needs no colour management
         // for the colour encodings JPEG XL describes itself; an image with an
         // ICC profile of its own is rendered in its colour space.
-        if image.original_icc().is_none() {
+        if image.original_icc().is_none() && !cmyk {
             image.request_color_encoding(if gray {
                 EnumColourEncoding::gray_srgb(jxl_oxide::RenderingIntent::Relative)
             } else {
@@ -148,8 +147,17 @@ mod imp {
         let mut stream = render.stream();
         let (width, height) = (stream.width(), stream.height());
         let channels = stream.channels() as usize;
-        let alpha = matches!(format, PixelFormat::Graya | PixelFormat::Rgba);
-        let components = if gray { 1 } else { 3 };
+        let alpha = matches!(
+            format,
+            PixelFormat::Graya | PixelFormat::Rgba | PixelFormat::Cmyka
+        );
+        let components = if gray {
+            1
+        } else if cmyk {
+            4
+        } else {
+            3
+        };
         if channels != components + usize::from(alpha) {
             return Err(err(&format!("unexpected {channels} channels")));
         }
@@ -168,6 +176,19 @@ mod imp {
             stream.write_to_buffer(&mut buf);
             (buf, 1)
         };
+        // JPEG XL's CMYK samples are inverted, 1 for no ink (as Adobe's
+        // CMYK JPEGs; observed: all 1 renders white, cyan is (0, 1, 1, 1)
+        // through the profile): turned into ink amounts for DeviceCMYK.
+        // With alpha, the channels are C, M, Y, K and alpha.
+        let mut buf = buf;
+        if cmyk {
+            let px = (components + usize::from(alpha)) * bytes;
+            for p in buf.chunks_exact_mut(px) {
+                for b in &mut p[..components * bytes] {
+                    *b = 255 - *b;
+                }
+            }
+        }
         let (data, alpha) = if alpha {
             crate::raster::split_alpha(&buf, components, bytes)
         } else {
@@ -224,6 +245,17 @@ mod tests {
         let jpeg = include_bytes!("../tests/data/dpcm.jpg");
         assert_eq!(reconstructed_jpeg(jxl).as_deref(), Some(&jpeg[..]));
         assert_eq!(reconstructed_jpeg(RGB), None);
+    }
+
+    #[test]
+    fn cmyk_as_ink() {
+        // Stored (4x, 6y, 128, 2x) at (x, y), JPEG XL's inverted samples,
+        // with a CMYK profile (tests/data/jxl/README.md).
+        let r = decode(include_bytes!("../tests/data/jxl/cmyk.jxl")).unwrap();
+        assert_eq!((r.components, r.bits, r.alpha.is_none()), (4, 8, true));
+        let px = |x: usize, y: usize| &r.data[(y * 64 + x) * 4..][..4];
+        assert_eq!(px(0, 0), [255, 255, 127, 255]);
+        assert_eq!(px(10, 5), [215, 225, 127, 235]);
     }
 
     #[test]

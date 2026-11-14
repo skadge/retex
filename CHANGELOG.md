@@ -5,8 +5,8 @@
 * JPEG XL images (`.jxl`), which lualatex refuses and PDF cannot embed
   yet: a file transcoded losslessly from a JPEG is embedded as that
   JPEG, byte for byte; the others are decoded (first frame, orientation
-  applied, sRGB), lossy ones written as JPEG and lossless ones as
-  Flate data (16 bits when deeper than 8), with transparency as a soft
+  applied, sRGB, or DeviceCMYK for CMYK images), lossy ones written as
+  JPEG and lossless ones as Flate data (16 bits when deeper than 8), with transparency as a soft
   mask. graphicx finds `.jxl` files without their extension. The decoder
   (about 1.8 MB) is the cargo feature `jxl`, on by default; the browser
   version is built without it.

@@ -161,12 +161,13 @@ includes these formats:
   \item JPEG~XL (\file{.jxl}), which PDF cannot embed yet. A file
     transcoded losslessly from a JPEG gives back that JPEG, which is
     embedded as it is. The others are decoded (the first frame of an
-    animation, with the orientation the file records, in sRGB): a lossy
-    one is written as a JPEG, as lossy WebP images are, a lossless one
+    animation, with the orientation the file records, in sRGB or CMYK): a
+    lossy one is written as a JPEG, as lossy WebP images are, a lossless one
     as its pixels, compressed without loss, with 16 bits per sample
     when it has more than 8; transparency becomes a mask. JPEG~XL files
-    carry no resolution, so their size is taken at 72~dpi. CMYK images
-    are not supported. The browser version (\cref{sec:browser}) does not
+    carry no resolution, so their size is taken at 72~dpi. A CMYK image
+    is written in DeviceCMYK, with its ink amounts as the file stores
+    them, compressed without loss. The browser version (\cref{sec:browser}) does not
     read JPEG~XL images.
 \end{itemize}
 Images are often what makes a \TeX{} run slow. retex reads only their
