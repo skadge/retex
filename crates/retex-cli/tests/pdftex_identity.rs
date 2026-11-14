@@ -960,3 +960,38 @@ fn pdftex_protrusion_stops_at_glue() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// TeX82's explicit hyphen: it stays a character, kerned with the letter
+/// before it (Times' `r-`), with a break after it; LuaTeX's discretionary
+/// lost the kern. pdflatex writes `(user)20(-centric)`.
+#[test]
+fn explicit_hyphens_are_kerned_as_in_tex82() {
+    let have = |f: &str| {
+        Command::new("kpsewhich")
+            .arg(f)
+            .output()
+            .is_ok_and(|o| !o.stdout.is_empty())
+    };
+    if !have("ptmr7t.tfm") {
+        eprintln!("skipped: Times (psnfss) is not installed");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-pdftex-exhyph-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("h.tex"),
+        "\\pdfcompresslevel=0 \\pdfobjcompresslevel=0\n\\documentclass{article}\n\
+         \\usepackage{times}\n\\pagestyle{empty}\n\\begin{document}\nuser-centric\n\\end{document}\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=pdflatex", "-interaction=nonstopmode", "h.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let pdf = String::from_utf8_lossy(&std::fs::read(dir.join("h.pdf")).unwrap()).into_owned();
+    assert!(pdf.contains("(user)20(-centric)"), "{pdf}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

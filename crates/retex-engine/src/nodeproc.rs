@@ -209,6 +209,13 @@ impl Engine {
     /// discretionaries; patterns (through the [`crate::typeset::Hyphenator`])
     /// insert regular ones.
     fn hyphenate_list(&mut self, head: NodeRef) {
+        if self.pdftex {
+            self.tex82_explicit_hyphens(head);
+            if !self.languages.is_empty() {
+                self.pattern_hyphenate(head);
+            }
+            return;
+        }
         let ex = self.eqtb.int(ip::EXHYPHENCHAR);
         let pen = self.eqtb.int(ip::EXHYPHENPENALTY);
         if ex > 0 {
@@ -288,6 +295,59 @@ impl Engine {
         }
         if !self.languages.is_empty() {
             self.pattern_hyphenate(head);
+        }
+    }
+
+    /// TeX82's explicit hyphens (§1039), for the pdfTeX identity: a
+    /// character that is its font's `\hyphenchar` stays a character, kerned
+    /// and ligatured with its neighbours, and an empty discretionary (a
+    /// break costing `\exhyphenpenalty`) follows it, after the last of a
+    /// run (`--` is a ligature first). LuaTeX makes the hyphen itself a
+    /// discretionary, which a kern before it (`r-` in Times) does not
+    /// reach.
+    fn tex82_explicit_hyphens(&mut self, head: NodeRef) {
+        let pen = self.eqtb.int(ip::EXHYPHENPENALTY);
+        let is_hyphen = |e: &Engine, n: NodeRef| {
+            e.nodes.glyph(n).is_some_and(|g| {
+                let h = e.font(g.font).hyphen_char;
+                h >= 0 && g.chr == h as u32
+            })
+        };
+        let mut p = self.nodes.next(head);
+        while !p.is_null() {
+            // Formulas are left as they are.
+            if self.nodes.id(p) == id::MATH && self.nodes.subtype(p) == 0 {
+                let mut q = self.nodes.next(p);
+                while !(q.is_null() || (self.nodes.id(q) == id::MATH && self.nodes.subtype(q) == 1))
+                {
+                    q = self.nodes.next(q);
+                }
+                if q.is_null() {
+                    break;
+                }
+                p = self.nodes.next(q);
+                continue;
+            }
+            if !is_hyphen(self, p) {
+                p = self.nodes.next(p);
+                continue;
+            }
+            let mut last = p;
+            while is_hyphen(self, self.nodes.next(last)) {
+                last = self.nodes.next(last);
+            }
+            let after = self.nodes.next(last);
+            let d = self.nodes.new_disc(1, pen);
+            if let Some(a) = self.nodes.attr(last).cloned() {
+                self.nodes.set_attr(d, Some(a));
+            }
+            self.nodes.link(last, d);
+            if after.is_null() {
+                self.nodes.set_next(d, NodeRef::NULL);
+            } else {
+                self.nodes.link(d, after);
+            }
+            p = after;
         }
     }
 

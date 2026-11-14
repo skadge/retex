@@ -40,6 +40,10 @@
   margin. microtype's document of `tests/pdftex/` goes from 14781
   differing pixels to 3090; the rest comes from font expansion, whose
   glyph positions differ from pdfTeX's by a few sp.
+* `--compat=pdflatex`: an explicit hyphen stays a character, kerned with
+  the letter before it, with a break after it, as in TeX82 (LuaTeX makes
+  it a discretionary): Times' `user-centric` gets its `r-` kern, and the
+  line its spacing.
 * `--compat=pdflatex`: hyphenation as pdflatex's. The 8-bit patterns of
   the format (French and German in T1) are read as character codes; they
   were read as their `^^e9` printed form, so no word broke next to an
