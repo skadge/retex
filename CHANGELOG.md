@@ -26,6 +26,12 @@
   so that more pages match pdflatex's: 10 of the 11 documents of
   `tests/pdftex/` have pdflatex's pages (microtype's font expansion is
   left).
+* `--compat=pdflatex`: character protrusion stops at glue, as pdfTeX's
+  does (LuaTeX passes over an empty `\hskip0pt`): a section number,
+  which LaTeX sets after such a skip, no longer protrudes into the
+  margin. microtype's document of `tests/pdftex/` goes from 14781
+  differing pixels to 3090; the rest comes from font expansion, whose
+  glyph positions differ from pdfTeX's by a few sp.
 * `--compat=pdflatex`: hyphenation as pdflatex's. The 8-bit patterns of
   the format (French and German in T1) are read as character codes; they
   were read as their `^^e9` printed form, so no word broke next to an

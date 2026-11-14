@@ -88,7 +88,12 @@ impl Engine {
     /// character.
     fn protrusion_skippable(&self, p: NodeRef) -> bool {
         match self.nodes.data(p) {
-            NodeData::Glue { spec, .. } => spec.width == 0 && spec.stretch == 0 && spec.shrink == 0,
+            // pdfTeX stops at any glue, an empty `\hskip0pt` too
+            // (observed: `\hbox{\hskip0pt 1}` at the start of a line, as
+            // LaTeX's \@hangfrom sets section numbers, does not protrude).
+            NodeData::Glue { spec, .. } => {
+                !self.pdftex && spec.width == 0 && spec.stretch == 0 && spec.shrink == 0
+            }
             NodeData::Penalty { .. } => true,
             NodeData::Disc {
                 pre, post, replace, ..

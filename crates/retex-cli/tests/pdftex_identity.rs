@@ -921,3 +921,42 @@ fn pdflatex_hyphenation_8bit_and_after_glue() {
     assert!(!log.contains("an-ti-cons"), "{log}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// pdfTeX's left protrusion stops at glue, even an empty `\hskip0pt`
+/// (LaTeX's `\@hangfrom` puts one before a section number); a box or a
+/// zero kern does not stop it. The positions are pdflatex's.
+#[test]
+fn pdftex_protrusion_stops_at_glue() {
+    let dir = std::env::temp_dir().join(format!("retex-pdftex-prot-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("p.tex"),
+        "\\pdfcompresslevel=0 \\pdfobjcompresslevel=0\n\\documentclass{article}\n\
+         \\pagestyle{empty}\n\\begin{document}\n\\pdfprotrudechars=2 \\lpcode\\font`1=500\n\
+         \\setlength\\parindent{0pt}\\hsize=3in\n\
+         \\noindent\\hbox{1}\\ boxed line of text here that fills.\\par\n\
+         \\noindent\\hbox{\\hskip0pt 1}\\ boxed with a zero skip first.\\par\n\
+         \\noindent\\hskip0pt 1 zero skip before, no box.\\par\n\
+         \\noindent\\hbox{\\kern0pt 1}\\ boxed with a zero kern first.\\par\n\\end{document}\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=pdflatex", "-interaction=nonstopmode", "p.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let pdf = String::from_utf8_lossy(&std::fs::read(dir.join("p.pdf")).unwrap()).into_owned();
+    let starts: Vec<&str> = pdf
+        .lines()
+        .filter_map(|l| l.strip_prefix("1 0 0 1 "))
+        .filter_map(|l| l.split(' ').next())
+        .collect();
+    assert_eq!(
+        starts,
+        ["128.787", "133.768", "133.768", "128.787"],
+        "{pdf}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
