@@ -882,7 +882,20 @@ impl PdfBackend {
                 return;
             }
         };
+        // A JPEG XL file made from a JPEG: that JPEG, as it is.
+        let jxl_jpeg = (img.info.kind == retex_image::Kind::Jxl)
+            .then(|| retex_image::jxl::reconstructed_jpeg(&data))
+            .flatten();
         let result = match img.info.kind {
+            retex_image::Kind::Jxl if jxl_jpeg.is_some() => {
+                let jpeg = jxl_jpeg.as_deref().unwrap_or_default();
+                retex_image::jpeg::header(jpeg)
+                    .map_err(|e| e.to_string())
+                    .and_then(|header| {
+                        doc.write_image(n, ImageData::Jpeg { data: jpeg, header }, &img.attr)
+                            .map_err(|e| e.to_string())
+                    })
+            }
             retex_image::Kind::Jpeg => retex_image::jpeg::header(&data)
                 .map_err(|e| e.to_string())
                 .and_then(|header| {
@@ -934,13 +947,19 @@ impl PdfBackend {
                     )
                     .map_err(|e| e.to_string())
                 }),
-            k @ (retex_image::Kind::Gif | retex_image::Kind::Webp | retex_image::Kind::Tiff) => {
+            k @ (retex_image::Kind::Gif
+            | retex_image::Kind::Webp
+            | retex_image::Kind::Tiff
+            | retex_image::Kind::Jxl) => {
                 let decode = |d: &[u8]| retex_image::raster::decode(k, d);
                 if doc.writer().compress_level() > 0 {
-                    // A lossy WebP image as a JPEG: as Flate data it is
-                    // about eight times larger.
-                    let jpeg =
-                        k == retex_image::Kind::Webp && retex_image::raster::is_lossy_webp(&data);
+                    // A lossy WebP or JPEG XL image as a JPEG: as Flate
+                    // data it is several times larger.
+                    let jpeg = match k {
+                        retex_image::Kind::Webp => retex_image::raster::is_lossy_webp(&data),
+                        retex_image::Kind::Jxl => retex_image::jxl::is_lossy(&data),
+                        _ => false,
+                    };
                     compressed_raster(doc.writer(), &data, decode, jpeg).and_then(|c| {
                         doc.write_image(n, ImageData::CompressedRaster(&c), &img.attr)
                             .map_err(|e| e.to_string())

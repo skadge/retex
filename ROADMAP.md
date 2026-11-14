@@ -247,7 +247,8 @@ and P16 are done in a first form, with the open items listed under each.
   format, keep older years unchanged).
 - **P15, more image formats**: done for JPEG 2000 and JBIG2 (embedded
   as LuaTeX embeds them, `.jp2` and `.jpx` declared to graphicx) and
-  for GIF (first frame), WebP and TIFF, which lualatex refuses. They are decoded
+  for GIF (first frame), WebP, TIFF and JPEG XL, which lualatex refuses
+  (a JPEG XL transcoded from a JPEG is embedded as that JPEG). They are decoded
   once and kept in the image cache, alpha as a soft mask, the extensions
   declared to graphicx; a lossy WebP is written as a JPEG (1.8). Open:
   AVIF (no established pure-Rust decoder of AV1 yet). Decided: EPS

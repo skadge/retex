@@ -1,8 +1,9 @@
 //! Image inclusion: what `\saveimageresource` needs to know about PNG,
 //! JPEG, JPEG 2000, JBIG2, PDF and SVG files (LuaTeX's formats) and GIF,
-//! WebP and TIFF files, and the data the PDF backend embeds. An SVG file
-//! is converted into a one-page PDF file ([`svg`]) and from then on is a
-//! PDF page; GIF, WebP and TIFF files are decoded ([`raster`]).
+//! WebP, TIFF and JPEG XL files, and the data the PDF backend embeds. An
+//! SVG file is converted into a one-page PDF file ([`svg`]) and from then
+//! on is a PDF page; GIF, WebP, TIFF and JPEG XL files are decoded
+//! ([`raster`], [`jxl`]).
 //!
 //! [`probe`] reads an image's size and resolution (or a PDF page's box);
 //! [`natural_size`] turns them into TeX dimensions the way LuaTeX does.
@@ -14,6 +15,7 @@
 pub mod jbig2;
 pub mod jpeg;
 pub mod jpx;
+pub mod jxl;
 pub mod pdf;
 pub mod png;
 pub mod raster;
@@ -75,6 +77,8 @@ pub enum Kind {
     Webp,
     /// TIFF (its first image).
     Tiff,
+    /// JPEG XL (its first frame).
+    Jxl,
 }
 
 /// Which box of a PDF page to use (`\saveimageresource mediabox …`).
@@ -163,6 +167,8 @@ pub fn kind_of(data: &[u8]) -> Option<Kind> {
         Some(Kind::Webp)
     } else if raster::is_tiff(data) {
         Some(Kind::Tiff)
+    } else if jxl::is_jxl(data) {
+        Some(Kind::Jxl)
     } else if data.windows(5).take(1024).any(|w| w == b"%PDF-") {
         Some(Kind::Pdf)
     } else {
@@ -186,6 +192,7 @@ pub fn probe(data: &[u8], page: u32, page_box: PageBox) -> Result<Info, Error> {
         Kind::Jbig2 => jbig2::probe(data, page),
         Kind::Pdf => pdf_info(&pdf::PdfFile::parse(data)?, page, page_box),
         k @ (Kind::Gif | Kind::Webp | Kind::Tiff) => raster::probe(k, data),
+        Kind::Jxl => jxl::probe(data),
     }
 }
 

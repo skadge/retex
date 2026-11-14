@@ -158,6 +158,15 @@ includes these formats:
     40~dB PSNR. A lossless WebP image stays lossless. With
     \cs{pdfvariable compresslevel} set to 0 no stream is compressed,
     and WebP images are written as their decoded pixels.
+  \item JPEG~XL (\file{.jxl}), which PDF cannot embed yet. A file
+    transcoded losslessly from a JPEG gives back that JPEG, which is
+    embedded as it is. The others are decoded (the first frame of an
+    animation, with the orientation the file records, in sRGB): a lossy
+    one is written as a JPEG, as lossy WebP images are, a lossless one
+    as its pixels, compressed without loss, with 16 bits per sample
+    when it has more than 8; transparency becomes a mask. JPEG~XL files
+    carry no resolution, so their size is taken at 72~dpi. CMYK images
+    are not supported.
 \end{itemize}
 Images are often what makes a \TeX{} run slow. retex reads only their
 headers to know their size, copies JPEG data

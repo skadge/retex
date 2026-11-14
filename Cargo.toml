@@ -47,6 +47,7 @@ proptest = "1.7"
 png = "0.18"
 gif = { version = "0.14", default-features = false, features = ["std"] }
 image-webp = "0.2"
+jxl-oxide = { version = "0.12", default-features = false }
 tiff = { version = "0.11", default-features = false, features = ["deflate", "fax", "jpeg", "lzw"] }
 resvg = { version = "0.48.1", default-features = false, features = ["raster-images"] }
 roxmltree = "0.21"

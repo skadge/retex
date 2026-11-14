@@ -103,7 +103,11 @@ pub fn probe(kind: Kind, data: &[u8]) -> Result<Info, Error> {
 /// Splits interleaved colour and alpha samples (`components` colour
 /// samples then one alpha sample per pixel, `bytes` bytes each); the
 /// alpha channel is dropped when every pixel is opaque.
-fn split_alpha(buf: &[u8], components: usize, bytes: usize) -> (Vec<u8>, Option<Vec<u8>>) {
+pub(crate) fn split_alpha(
+    buf: &[u8],
+    components: usize,
+    bytes: usize,
+) -> (Vec<u8>, Option<Vec<u8>>) {
     let px = (components + 1) * bytes;
     let mut color = Vec::with_capacity(buf.len() / px * components * bytes);
     let mut alpha = Vec::with_capacity(buf.len() / px * bytes);
@@ -121,6 +125,7 @@ pub fn decode(kind: Kind, data: &[u8]) -> Result<Raster, Error> {
         Kind::Gif => decode_gif(data),
         Kind::Webp => decode_webp(data),
         Kind::Tiff => decode_tiff(data),
+        Kind::Jxl => crate::jxl::decode(data),
         _ => Err(Error::UnknownFormat),
     }
 }

@@ -985,6 +985,7 @@ fn describe_file(name: &str) -> (String, Option<String>, Option<String>) {
 /// The image formats retex includes.
 const IMAGE_EXTENSIONS: &[&str] = &[
     "pdf", "png", "jpg", "jpeg", "jbig2", "jb2", "svg", "jp2", "jpx", "gif", "webp", "tif", "tiff",
+    "jxl",
 ];
 
 /// Whether one of `programs` is on the search path (`PATH`).
@@ -1234,7 +1235,7 @@ fn missing_image(d: &mut Diagnostic, ctx: &Context, name: &str) {
     }
     d.notes.push(
         "retex looks for the name with the extensions .pdf, .png, .jpg, .jpeg, .jbig2, .jb2, .svg, \
-         .jp2, .jpx, .gif, .webp, .tif and .tiff, next to the document and in the \\graphicspath \
+         .jp2, .jpx, .gif, .webp, .tif, .tiff and .jxl, next to the document and in the \\graphicspath \
          directories"
             .to_owned(),
     );

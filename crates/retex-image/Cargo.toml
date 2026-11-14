@@ -18,6 +18,7 @@ workspace = true
 png.workspace = true
 gif.workspace = true
 image-webp.workspace = true
+jxl-oxide.workspace = true
 tiff.workspace = true
 thiserror.workspace = true
 flate2.workspace = true

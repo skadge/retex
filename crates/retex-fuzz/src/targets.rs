@@ -327,6 +327,12 @@ fn images(data: &[u8]) {
             let _ = retex_image::raster::decode(k, data);
             let _ = retex_image::raster::is_lossy_webp(data);
         }
+        Some(Kind::Jxl) => {
+            let _ = retex_image::jxl::probe(data);
+            let _ = retex_image::jxl::decode(data);
+            let _ = retex_image::jxl::is_lossy(data);
+            let _ = retex_image::jxl::reconstructed_jpeg(data);
+        }
         Some(Kind::Jbig2) => {
             let _ = retex_image::jbig2::segments(data);
             for page in [1, 2, 0] {

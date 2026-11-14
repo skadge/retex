@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* JPEG XL images (`.jxl`), which lualatex refuses and PDF cannot embed
+  yet: a file transcoded losslessly from a JPEG is embedded as that
+  JPEG, byte for byte; the others are decoded (first frame, orientation
+  applied, sRGB), lossy ones written as JPEG and lossless ones as
+  Flate data (16 bits when deeper than 8), with transparency as a soft
+  mask. graphicx finds `.jxl` files without their extension.
 * An EPS figure that was not converted says so ("the figure fig.eps was
   not converted to PDF"), with the cause: epstopdf converts EPS figures
   with Ghostscript, and the build says when Ghostscript is not
