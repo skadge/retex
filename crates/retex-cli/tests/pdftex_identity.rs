@@ -876,3 +876,48 @@ fn pdftex_widths_of_type1_fonts() {
     assert!(pdf.contains(" 500 555.6 ]"), "{pdf}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// pdflatex's hyphenation: the 8-bit patterns (French in T1: `hé-té-ro-
+/// gènes`, printed with ^^ codes) and TeX82's rule that a word is
+/// hyphenated only after glue, so not the first word of a paragraph
+/// (LuaTeX hyphenates it). The breaks are pdflatex's.
+#[test]
+fn pdflatex_hyphenation_8bit_and_after_glue() {
+    let have = |f: &str| {
+        Command::new("kpsewhich")
+            .arg(f)
+            .output()
+            .is_ok_and(|o| !o.stdout.is_empty())
+    };
+    if !have("hyph-fr.tex") || !have("ec-lmr10.tfm") {
+        eprintln!("skipped: French patterns or Latin Modern missing");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-pdftex-hyph-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("h.tex"),
+        "\\documentclass{article}\n\\usepackage[utf8]{inputenc}\n\\usepackage[T1]{fontenc}\n\
+         \\usepackage{lmodern}\n\\usepackage[french]{babel}\n\\begin{document}\n\
+         \\showhyphens{hétérogènes caractéristiques}\n\
+         \\parbox{1cm}{anticonstitutionnellement}\n\\end{document}\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=pdflatex", "-interaction=nonstopmode", "h.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("h.log")).unwrap();
+    assert!(
+        log.contains("h^^e9-t^^e9-ro-g^^e8nes ca-rac-t^^e9-ris-tiques"),
+        "{log}"
+    );
+    // The first word of the \parbox's paragraph overflows unhyphenated.
+    assert!(log.contains("Overfull \\hbox"), "{log}");
+    assert!(log.contains("anticonstitutionnellement"), "{log}");
+    assert!(!log.contains("an-ti-cons"), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

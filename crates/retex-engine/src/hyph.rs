@@ -70,6 +70,21 @@ impl Engine {
     /// `\hyphenation`).
     fn scan_hyph_text(&mut self) -> String {
         let toks = self.scan_toks_expanded();
+        if self.pdftex {
+            // The pdfTeX identity prints the codes 128-255 in ^^ notation:
+            // the characters are taken from the tokens instead, as codes
+            // (an 8-bit pattern's "é" is the T1 code 0xE9).
+            let mut out = String::new();
+            for (i, t) in toks.iter().enumerate() {
+                if t.is_cs() {
+                    let s = self.print_to_string(|e| e.show_token_list(&toks, i, i + 1, i64::MAX));
+                    out.push_str(&String::from_utf8_lossy(&s));
+                } else if let Some(c) = char::from_u32(t.chr()) {
+                    out.push(c);
+                }
+            }
+            return out;
+        }
         let s = self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX));
         String::from_utf8_lossy(&s).into_owned()
     }

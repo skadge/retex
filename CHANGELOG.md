@@ -22,8 +22,15 @@
   it (adjustments within a line rounded to the nearest thousandth of the
   font size, font sizes with four decimals, a line going on after a
   change of font or of colour, Type 1 widths in thousandths of the size
-  as written), so that more pages match pdflatex's: 9 of the 11
-  documents of `tests/pdftex/` have pdflatex's pages.
+  as written, a move of more than 32767 units starting the line again),
+  so that more pages match pdflatex's: 10 of the 11 documents of
+  `tests/pdftex/` have pdflatex's pages (microtype's font expansion is
+  left).
+* `--compat=pdflatex`: hyphenation as pdflatex's. The 8-bit patterns of
+  the format (French and German in T1) are read as character codes; they
+  were read as their `^^e9` printed form, so no word broke next to an
+  accented letter. As in TeX82, the first word of a paragraph is not
+  hyphenated (only words after glue are), where LuaTeX hyphenates it.
 
 ## 1.9.2 (2026-11-13)
 

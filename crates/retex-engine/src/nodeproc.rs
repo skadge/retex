@@ -334,7 +334,10 @@ impl Engine {
         let mut word: Vec<NodeRef> = Vec::new();
         let mut codes: Vec<u32> = Vec::new();
         let mut pos: Vec<usize> = Vec::new();
-        let mut can_start = true;
+        // TeX82 and pdfTeX look for words to hyphenate after glue only
+        // (§894): the first word of a paragraph is not hyphenated; LuaTeX
+        // hyphenates it.
+        let mut can_start = !self.pdftex;
         let mut seen_glyph = false;
         // The run starts right after the automatic discretionary of a
         // single explicit hyphen: its first word is not hyphenated.
