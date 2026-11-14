@@ -30,10 +30,15 @@ commands:
   list [NAME...] [--tag T]...         the manifest's entries
   fetch [NAME...] [--tag T]...        download and unpack entries into the cache
         [--all] [--max-size BYTES]
-  run [NAME...] [--tag T]...          compile with lualatex and the candidate, compare
+  run [NAME...] [--tag T]...          compile with the reference (lualatex, or the
+                                      entry's engine) and the candidate, compare
         [--engine CMD] [-j N] [--timeout SECS] [--dpi N] [--fresh-reference]
         [--keep] [--no-compat] [--results FILE] [--compare FILE] [--save-baseline]
         [--prelude TEX]               TeX code both engines run before each document
+        [--reference lualatex|pdflatex]  every entry against this engine (the
+                                      candidate with --compat=…), instead of
+                                      the manifest's; with --all, also those
+                                      excluded for the other engine
   add SOURCE...                       add entries (arxiv:ID[vN], a bare arXiv id,
         [--main FILE] [--name N]      texlive:PKG.doc|PKG.source, url:URL); each is
         [--title T] [--tags A,B]      fetched, tagged and compiled with lualatex
@@ -86,6 +91,12 @@ pub fn run(mut args: Args) -> Result<bool> {
     let compare = args.value(&["--compare"])?;
     let save_baseline = args.flag("--save-baseline");
     let prelude = args.value(&["--prelude"])?;
+    let reference = args.value(&["--reference"])?;
+    if let Some(r) = &reference
+        && !matches!(r.as_str(), "lualatex" | "pdflatex")
+    {
+        return Err(format!("--reference: {r} (known: lualatex, pdflatex)"));
+    }
     let main = args.value(&["--main"])?;
     let name = args.value(&["--name"])?;
     let title = args.value(&["--title"])?;
@@ -136,9 +147,17 @@ pub fn run(mut args: Args) -> Result<bool> {
                 .filter_map(|e| entry_dir(&e).map(|d| (e, d)))
                 .map(|(mut e, d)| {
                     e.prelude = prelude.clone();
+                    // `--reference`: every entry against that engine, the
+                    // candidate in its compatibility mode.
+                    if let Some(r) = &reference {
+                        e.engine = (r == "pdflatex").then(|| r.clone());
+                    }
                     (e, d)
                 })
                 .collect();
+            if selected.iter().any(|(e, _)| run::is_pdflatex(e)) {
+                util::require_tools(&["pdflatex"])?;
+            }
             let engine = engine
                 .unwrap_or_else(|| root.join("target/release/retex").to_string_lossy().into());
             let engine = EngineCmd::parse(&engine, &cwd)?;
@@ -146,8 +165,9 @@ pub fn run(mut args: Args) -> Result<bool> {
             let classic = engine.program_name().starts_with("lua");
             let baseline = match compare {
                 Some(f) => Some(cwd.join(f)),
-                // The baseline is of the documents as they are.
-                None if prelude.is_some() => None,
+                // The baseline is of the documents as they are, against
+                // their own reference.
+                None if prelude.is_some() || reference.is_some() => None,
                 None => Some(root.join("bench/corpus-baseline.json")).filter(|p| p.is_file()),
             };
             let opts = run::RunOptions {

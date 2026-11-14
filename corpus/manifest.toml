@@ -8195,3 +8195,10 @@ source = "texlive:bibtopic.doc"
 sha256 = "10d7eeacf8597d28684c1783716256310ee340cd79b45a53bf0c904af471c221"
 main = "doc/latex/bibtopic/sample.tex"
 tags = ["ctan", "article"]
+
+[[entry]]
+name = "yathesis-these"
+source = "texlive:yathesis.doc"
+sha256 = "967927f9b0139f3e6366ef81b8b55a04b17dd9fb83a6319350f58cd168d25cc3"
+main = "doc/latex/yathesis/french/exemples/specimen/a-plat/these.tex"
+tags = ["ctan", "yathesis", "tikz", "pgfplots", "biblatex", "microtype", "siunitx", "listings", "hyperref", "imakeidx", "glossaries"]

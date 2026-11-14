@@ -1033,8 +1033,19 @@ fn ghostscript_writes_in(dir: &Path) -> bool {
 pub fn run(entries: &[(Entry, PathBuf)], opts: &RunOptions) -> Result<bool> {
     let version = lualatex_version();
     let normalizer = Normalizer::from_environment();
+    let pdflatex = entries.iter().filter(|(e, _)| is_pdflatex(e)).count();
+    let references = match pdflatex {
+        0 => format!("reference {version}"),
+        n if n == entries.len() => {
+            format!("reference {}", reference_version(&entries[0].0, &version))
+        }
+        n => format!(
+            "references lualatex ({version}) for {}, pdflatex for {n}",
+            entries.len() - n
+        ),
+    };
     println!(
-        "corpus run: {} entries, reference {version}, candidate {}, {} worker(s), {} dpi",
+        "corpus run: {} entries, {references}, candidate {}, {} worker(s), {} dpi",
         entries.len(),
         opts.engine.shell_string(),
         opts.jobs,
@@ -1271,7 +1282,7 @@ fn print_summary(outcomes: &[Outcome]) {
     );
     if !speedups.is_empty() {
         println!(
-            "speedup: median {median:.2}x, total {:.2}x ({rt:.1} s lualatex vs {ct:.1} s candidate)",
+            "speedup: median {median:.2}x, total {:.2}x ({rt:.1} s reference vs {ct:.1} s candidate)",
             rt / ct
         );
     }
