@@ -954,7 +954,7 @@ impl Engine {
                 cb.glue_set = if rst == 0 {
                     0.0
                 } else {
-                    crate::nodes::glue_ratio(t - natural, rst)
+                    crate::nodes::glue_ratio(t - natural, rst, self.pdftex)
                 };
             } else {
                 cb.glue_order = rsho;
@@ -964,7 +964,7 @@ impl Engine {
                 } else if rsho == 0 && natural - t > rsh {
                     1.0
                 } else {
-                    crate::nodes::glue_ratio(natural - t, rsh)
+                    crate::nodes::glue_ratio(natural - t, rsh, self.pdftex)
                 };
             }
             if hmode {

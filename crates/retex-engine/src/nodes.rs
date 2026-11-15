@@ -1725,9 +1725,12 @@ impl Nodes {
 /// The glue set ratio `num / den` as LuaTeX stores it: the quotient is
 /// computed in double precision and kept as a C `float` (observed through
 /// `tex.box[n].glue_set`). The rounding shows at shipout, where the ratio
-/// multiplies the accumulated stretch or shrink (§625).
-pub fn glue_ratio(num: i32, den: i32) -> f64 {
-    f64::from((f64::from(num) / f64::from(den)) as f32)
+/// multiplies the accumulated stretch or shrink (§625). pdfTeX keeps the
+/// double (`pdftex`; observed: with a `float`, 208 of 7666 glyph positions
+/// in justified text differ from pdfTeX's by 1sp, with a double none).
+pub fn glue_ratio(num: i32, den: i32, pdftex: bool) -> f64 {
+    let r = f64::from(num) / f64::from(den);
+    if pdftex { r } else { f64::from(r as f32) }
 }
 
 #[cfg(test)]
@@ -1737,7 +1740,8 @@ mod tests {
     #[test]
     fn glue_ratio_is_single_precision() {
         // `\hbox to 1021537sp{\hskip 0pt plus 873808sp}` in LuaTeX.
-        assert_eq!(glue_ratio(1021537, 873808), 1.1690634489059448);
+        assert_eq!(glue_ratio(1021537, 873808, false), 1.1690634489059448);
+        assert_eq!(glue_ratio(1021537, 873808, true), 1021537.0 / 873808.0);
     }
 
     #[test]

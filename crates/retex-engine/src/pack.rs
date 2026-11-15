@@ -297,11 +297,12 @@ impl Engine {
             let o = tot.stretch_order();
             let ts = tot.stretch[o as usize];
             {
+                let pdftex = self.pdftex;
                 let b = self.box_mut(r);
                 b.glue_order = o;
                 b.glue_sign = 1;
                 if ts != 0 {
-                    b.glue_set = crate::nodes::glue_ratio(x, ts);
+                    b.glue_set = crate::nodes::glue_ratio(x, ts, pdftex);
                 } else {
                     b.glue_sign = 0;
                     b.glue_set = 0.0;
@@ -338,11 +339,12 @@ impl Engine {
             let o = tot.shrink_order();
             let ts = tot.shrink[o as usize];
             {
+                let pdftex = self.pdftex;
                 let b = self.box_mut(r);
                 b.glue_order = o;
                 b.glue_sign = 2;
                 if ts != 0 {
-                    b.glue_set = crate::nodes::glue_ratio(-x, ts);
+                    b.glue_set = crate::nodes::glue_ratio(-x, ts, pdftex);
                 } else {
                     b.glue_sign = 0;
                     b.glue_set = 0.0;
@@ -654,11 +656,12 @@ impl Engine {
             let o = tot.stretch_order();
             let ts = tot.stretch[o as usize];
             {
+                let pdftex = self.pdftex;
                 let b = self.box_mut(r);
                 b.glue_order = o;
                 b.glue_sign = 1;
                 if ts != 0 {
-                    b.glue_set = crate::nodes::glue_ratio(x, ts);
+                    b.glue_set = crate::nodes::glue_ratio(x, ts, pdftex);
                 } else {
                     b.glue_sign = 0;
                     b.glue_set = 0.0;
@@ -695,11 +698,12 @@ impl Engine {
             let o = tot.shrink_order();
             let ts = tot.shrink[o as usize];
             {
+                let pdftex = self.pdftex;
                 let b = self.box_mut(r);
                 b.glue_order = o;
                 b.glue_sign = 2;
                 if ts != 0 {
-                    b.glue_set = crate::nodes::glue_ratio(-x, ts);
+                    b.glue_set = crate::nodes::glue_ratio(-x, ts, pdftex);
                 } else {
                     b.glue_sign = 0;
                     b.glue_set = 0.0;
