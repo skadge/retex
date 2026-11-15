@@ -1,0 +1,34 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7
+% pdfTeX's justification, observed: glue set ratios in double precision,
+% font kerns (also in the text of an unbroken discretionary) counting in
+% the font stretch, and the line breaker leaving half a step of the font
+% stretch to the glue when expansion could take up the whole shortfall.
+% The lines starting with @ are the line breaker's trace; those with P
+% the positions of the words.
+\pdfoutput=1 \pdfcompresslevel=0 \pdfpagewidth=500pt \pdfpageheight=900pt
+\vsize=850pt \maxdepth=2pt \baselineskip=12pt \topskip=10pt
+\def\a#1{\lccode`#1=`#1 }\a a\a b\a c\a d\a e\a f\a g\a h\a i\a j\a k\a l\a m
+\a n\a o\a p\a q\a r\a s\a t\a u\a v\a w\a x\a y\a z
+\patterns{a1v}
+\defaulthyphenchar=`\- \lefthyphenmin=2 \righthyphenmin=2 \uchyph=1
+\font\f=cmr10 at 10.95pt \f
+\tracingparagraphs=1 \tracingonline=1 \parfillskip=0pt plus 1fil
+\count1=0
+\def\s{\global\advance\count1 by 1
+  \pdfsavepos\edef\x{\write-1{P\the\count1: \noexpand\the\pdflastxpos}}\x}
+\def\space{ }
+\def\w#1 {\ifx\end#1\else#1\s\space\expandafter\w\fi}
+% Glue: no expansion.
+\hsize=200pt \parindent=0pt \tolerance=9999
+\w codicils Ramsay viscountess benefits feeders Chateaubriands ousting viced
+misdirect neologisms slumber jumbles writings dos Burl offloads antiknock
+Kremlin Matthew runners villainous wade abrogated swindle milky flotation
+weaker treadmills blinker gnaws Lockheed \end{} \par
+% Expansion.
+\pdffontexpand\f 20 20 1 autoexpand \pdfadjustspacing=2
+\w parrot artsier journalists disfavoring impishly parrot artsier journalists
+disfavoring AVAVAV AVAV Javaneses favor gravy Wavy savvy flavors \end{} \par
+\hsize=5024216sp \w mmmmmmmm-mmmm \end{} \par
+\hsize=4803928sp mmmm\hskip0pt plus 551sp mmmm\s\penalty0 mmmm\par
+\hsize=4803928sp mmmm\hskip0pt plus 550sp mmmm\s\penalty0 mmmm\par
+\end

@@ -89,9 +89,12 @@ impl FontExpansion {
     /// limit and `w`, scaled by `e`/1000.
     fn amounts(self, w: i32, e: i64) -> FontStretch {
         let full = |limit: i32| i64::from(expanded_width(w, limit * 1000)) - i64::from(w);
+        let step = |limit: i32| if limit > 0 { self.step } else { 0 };
         FontStretch {
             stretch: round_div(full(self.stretch) * e, 1000) as i32,
             shrink: round_div(-full(-self.shrink) * e, 1000) as i32,
+            step_stretch: round_div(full(step(self.stretch)) * e, 1000) as i32,
+            step_shrink: round_div(-full(-step(self.shrink)) * e, 1000) as i32,
         }
     }
 }
@@ -113,6 +116,21 @@ pub struct FontStretch {
     pub stretch: i32,
     /// Total shrink (sp).
     pub shrink: i32,
+    /// The stretch of one step of the fonts (sp), which pdfTeX's line
+    /// breaker uses when expansion can take up all of a line's shortfall.
+    pub step_stretch: i32,
+    /// The shrink of one step of the fonts (sp).
+    pub step_shrink: i32,
+}
+
+impl FontStretch {
+    /// Adds `o` to these totals.
+    pub fn add(&mut self, o: FontStretch) {
+        self.stretch += o.stretch;
+        self.shrink += o.shrink;
+        self.step_stretch += o.step_stretch;
+        self.step_shrink += o.step_shrink;
+    }
 }
 
 impl Engine {
@@ -174,19 +192,65 @@ impl Engine {
         x.amounts(*kern, mean)
     }
 
+    /// pdfTeX (TeX82's hyphenation): whether glyph `g` stands in the
+    /// discretionary after it in TeX82's list. TeX82 rebuilds a hyphenated
+    /// word so that the character before a hyphenation point with a font
+    /// kern after it is part of the discretionary (`\\discretionary
+    /// replacing 2` with that character and the kern), where LuaTeX's
+    /// discretionary holds the kern alone. Only hyphenation (pdfTeX's
+    /// second pass) makes such discretionaries.
+    pub(crate) fn tex82_in_discretionary(&self, g: NodeRef) -> bool {
+        if g.is_null() || self.nodes.id(g) != id::GLYPH {
+            return false;
+        }
+        let d = self.nodes.next(g);
+        if d.is_null() || self.nodes.id(d) != id::DISC || self.nodes.subtype(d) < 3 {
+            return false;
+        }
+        let (_, _, r) = self.nodes.disc_lists(d);
+        !r.is_null() && self.nodes.id(r) == id::KERN
+    }
+
+    /// The node after node `p` as pdfTeX's justification sees it: none
+    /// (not a character) where TeX82's list has a discretionary, after
+    /// hyphenation (`hyphenated`).
+    pub(crate) fn tex82_next(&self, p: NodeRef, hyphenated: bool) -> NodeRef {
+        if hyphenated && self.tex82_in_discretionary(p) {
+            NodeRef::NULL
+        } else {
+            p
+        }
+    }
+
     /// Font stretch and shrink of the list `p` (a discretionary text):
     /// glyphs, and kerns too if `kerns`.
-    pub(crate) fn list_font_stretch(&self, mut p: NodeRef, kerns: bool) -> FontStretch {
+    pub(crate) fn list_font_stretch(&self, p: NodeRef, kerns: bool) -> FontStretch {
+        self.list_font_stretch_between(p, NodeRef::NULL, NodeRef::NULL, kerns)
+    }
+
+    /// Like [`list_font_stretch`](Self::list_font_stretch) for a list
+    /// between nodes `before` and `after` of a line, which a kern at
+    /// either end of the list stands between.
+    pub(crate) fn list_font_stretch_between(
+        &self,
+        mut p: NodeRef,
+        before: NodeRef,
+        after: NodeRef,
+        kerns: bool,
+    ) -> FontStretch {
         let mut t = FontStretch::default();
-        let mut prev = NodeRef::NULL;
+        let mut prev = before;
         while !p.is_null() {
+            let next = match self.nodes.next(p) {
+                n if n.is_null() => after,
+                n => n,
+            };
             let s = match self.nodes.id(p) {
                 id::GLYPH => self.glyph_font_stretch(p),
-                id::KERN if kerns => self.kern_font_stretch(prev, p, self.nodes.next(p)),
+                id::KERN if kerns => self.kern_font_stretch(prev, p, next),
                 _ => FontStretch::default(),
             };
-            t.stretch += s.stretch;
-            t.shrink += s.shrink;
+            t.add(s);
             prev = p;
             p = self.nodes.next(p);
         }
@@ -197,10 +261,15 @@ impl Engine {
     /// that it gets closer to width `width`, before it is packaged. Returns
     /// true if the line is to be left at its natural size (its glue not
     /// set), which LuaTeX does when the expansion ratio rounds to 0.
-    pub(crate) fn expand_line(&mut self, list: NodeRef, width: i32) -> bool {
+    pub(crate) fn expand_line(&mut self, list: NodeRef, width: i32, hyphenated: bool) -> bool {
         // pdfTeX expands glyphs only (observed: an `AV` kern stays as it
         // is in an expanded line).
-        let kerns = self.eqtb.int(ip::ADJUSTSPACING) != 3 && !self.pdftex;
+        // Font kerns count in the line's font stretch and shrink; pdfTeX
+        // then leaves them as they are (observed: an `AV` kern keeps its
+        // width in an expanded line, and lines of `AV`s get the factor
+        // with the kerns counted).
+        let kerns = self.eqtb.int(ip::ADJUSTSPACING) != 3;
+        let expand_kerns = kerns && !self.pdftex;
         // Natural width with unexpanded glyphs and kerns, and the font
         // stretch and shrink.
         let mut nat: i64 = 0;
@@ -223,9 +292,7 @@ impl Engine {
                     nat += i64::from(self.font_char_dimen(f, c, 0));
                     if self.font_expansion(f).is_some() {
                         any = true;
-                        let s = self.glyph_font_stretch(p);
-                        fs.stretch += s.stretch;
-                        fs.shrink += s.shrink;
+                        fs.add(self.glyph_font_stretch(p));
                     }
                 }
                 id::KERN => {
@@ -238,29 +305,29 @@ impl Engine {
                         nat += i64::from(*kern);
                     }
                     if kerns {
-                        let s = self.kern_font_stretch(prev, p, next);
-                        fs.stretch += s.stretch;
-                        fs.shrink += s.shrink;
+                        let next = self.tex82_next(next, hyphenated && self.pdftex);
+                        fs.add(self.kern_font_stretch(prev, p, next));
                     }
                 }
                 id::DISC => {
                     // The replacement text of an unbroken discretionary
-                    // is typeset; its glyphs (not its kerns) expand too.
+                    // is typeset; its glyphs expand too. pdfTeX also counts
+                    // its font kerns, between the glyphs around them in
+                    // TeX82's list (observed: the `a`-`v` kern of `fa-vor`,
+                    // not the one of `hea-v-en`, where the `v` is in the
+                    // second discretionary).
                     let (_, _, r) = self.nodes.disc_lists(p);
                     let mut q = r;
                     while !q.is_null() {
                         if let NodeData::Glyph(g) = self.nodes.data_mut(q) {
                             g.expansion_factor = 0;
                             let f = g.font;
-                            if self.font_expansion(f).is_some() {
-                                any = true;
-                                let s = self.glyph_font_stretch(q);
-                                fs.stretch += s.stretch;
-                                fs.shrink += s.shrink;
-                            }
+                            any |= self.font_expansion(f).is_some();
                         }
                         q = self.nodes.next(q);
                     }
+                    let after = self.tex82_next(next, hyphenated);
+                    fs.add(self.list_font_stretch_between(r, prev, after, kerns && self.pdftex));
                     nat += i64::from(self.list_natural_width(r));
                 }
                 _ => {
@@ -315,7 +382,7 @@ impl Engine {
                         q = self.nodes.next(q);
                     }
                 }
-                id::KERN if kerns => {
+                id::KERN if expand_kerns => {
                     let s = self.kern_font_stretch(prev, p, next);
                     let amount = if x > 0 { s.stretch } else { s.shrink };
                     if let NodeData::Kern {
@@ -407,15 +474,25 @@ mod tests {
     #[test]
     fn amounts() {
         let x = |a, b| FontExpansion::new(a, b, 1).unwrap();
-        let st = |stretch, shrink| FontStretch { stretch, shrink };
+        let st = |stretch, shrink| FontStretch {
+            stretch,
+            shrink,
+            step_stretch: 0,
+            step_shrink: 0,
+        };
+        let amounts = |x: FontExpansion, w, e| FontStretch {
+            step_stretch: 0,
+            step_shrink: 0,
+            ..x.amounts(w, e)
+        };
         // Halves: the expanded widths are rounded, not the differences.
-        assert_eq!(x(500, 500).amounts(400_425, 1000), st(200_213, 200_212));
-        assert_eq!(x(20, 20).amounts(-45_875, 1000), st(-918, -917));
-        assert_eq!(x(20, 20).amounts(45_875, 1000), st(918, 917));
+        assert_eq!(amounts(x(500, 500), 400_425, 1000), st(200_213, 200_212));
+        assert_eq!(amounts(x(20, 20), -45_875, 1000), st(-918, -917));
+        assert_eq!(amounts(x(20, 20), 45_875, 1000), st(918, 917));
         // The \efcode scales the rounded amounts.
-        assert_eq!(x(20, 20).amounts(400_425, 999), st(8001, 8000));
-        assert_eq!(x(20, 20).amounts(-45_875, 749), st(-688, -687));
-        assert_eq!(x(20, 20).amounts(345_886, 1000), st(6918, 6918));
+        assert_eq!(amounts(x(20, 20), 400_425, 999), st(8001, 8000));
+        assert_eq!(amounts(x(20, 20), -45_875, 749), st(-688, -687));
+        assert_eq!(amounts(x(20, 20), 345_886, 1000), st(6918, 6918));
     }
 
     #[test]

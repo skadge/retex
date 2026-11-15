@@ -13,7 +13,8 @@
 //!   line; the post-break text starts the next line;
 //! * glue orders include `fi`;
 //! * `\tracingparagraphs` prints `@@n: line …` for new break nodes but a
-//!   single `@` when referring to them (`via @n`, `-> @n`).
+//!   single `@` when referring to them (`via @n`, `-> @n`); TeX82 and
+//!   pdfTeX print `@@` there too.
 
 #![allow(clippy::needless_range_loop)]
 
@@ -38,11 +39,47 @@ const TIGHT_FIT: usize = 3;
 type Widths = [i32; NW];
 
 /// The number of entries of [`Widths`].
-const NW: usize = 9;
+const NW: usize = 11;
 /// Index of the font expansion stretch in [`Widths`].
 const FONT_STRETCH: usize = 7;
 /// Index of the font expansion shrink in [`Widths`].
 const FONT_SHRINK: usize = 8;
+/// Index of the stretch and shrink of one expansion step in [`Widths`].
+const STEP_STRETCH: usize = 9;
+const STEP_SHRINK: usize = 10;
+
+impl Engine {
+    /// The font stretch and shrink of the replacement text `rep` of
+    /// discretionary `d`. pdfTeX counts a font kern of the text of a
+    /// discretionary of hyphenation between the characters around it in
+    /// TeX82's list (see [`Engine::tex82_next`]): the one before the
+    /// discretionary, and the one after it unless that one is in the next
+    /// discretionary (observed with the patterns `a1v` and `v1e`: of the
+    /// kerns of `heaven`, `he-a-v-en` counts that of `v`-`e` only).
+    fn disc_text_font_stretch(
+        &self,
+        br: &Breaker,
+        d: NodeRef,
+        rep: NodeRef,
+    ) -> crate::expansion::FontStretch {
+        if self.pdftex && self.nodes.subtype(d) >= 3 {
+            let before = self.nodes.prev(d);
+            let after = self.tex82_next(self.nodes.next(d), br.second_pass);
+            self.list_font_stretch_between(rep, before, after, br.expand_kerns)
+        } else {
+            self.list_font_stretch(rep, br.expand_kerns)
+        }
+    }
+}
+
+/// Adds font stretch `f` to `w`, or subtracts it (`sign` -1).
+#[inline]
+fn add_font_stretch(w: &mut Widths, f: crate::expansion::FontStretch, sign: i32) {
+    w[FONT_STRETCH] += sign * f.stretch;
+    w[FONT_SHRINK] += sign * f.shrink;
+    w[STEP_STRETCH] += sign * f.step_stretch;
+    w[STEP_SHRINK] += sign * f.step_shrink;
+}
 
 #[inline]
 fn add_glue(w: &mut Widths, g: &Glue) {
@@ -538,9 +575,9 @@ impl Engine {
             first_left_pw: 0,
             head: temp_head,
             expand: p.adjust_spacing > 1,
-            // pdfTeX expands glyphs only (observed: an `AV` kern stays as
-            // it is in an expanded line).
-            expand_kerns: p.adjust_spacing == 2 && !self.pdftex,
+            // Font kerns count (pdfTeX too, though it leaves them as
+            // they are in an expanded line: observed with `AV`).
+            expand_kerns: p.adjust_spacing == 2,
         };
         if br.expand && !br.protrude {
             self.fix_back_links(temp_head);
@@ -670,8 +707,7 @@ impl Engine {
                             br.active_width[0] += self.glyph_dimensions(cur_p).0;
                             if br.expand {
                                 let f = self.glyph_font_stretch(cur_p);
-                                br.active_width[FONT_STRETCH] += f.stretch;
-                                br.active_width[FONT_SHRINK] += f.shrink;
+                                add_font_stretch(&mut br.active_width, f, 1);
                             }
                             cur_p = self.nodes.next(cur_p);
                         }
@@ -713,9 +749,9 @@ impl Engine {
                             br.active_width[0] += self.nodes.width(cur_p);
                             if br.expand_kerns {
                                 let (pv, nx) = (self.nodes.prev(cur_p), self.nodes.next(cur_p));
+                                let nx = self.tex82_next(nx, self.pdftex && br.second_pass);
                                 let f = self.kern_font_stretch(pv, cur_p, nx);
-                                br.active_width[FONT_STRETCH] += f.stretch;
-                                br.active_width[FONT_SHRINK] += f.shrink;
+                                add_font_stretch(&mut br.active_width, f, 1);
                             }
                         }
                     }
@@ -732,21 +768,18 @@ impl Engine {
                             br.active_width[0] += br.disc_width;
                             if br.expand {
                                 br.disc_fs = self.list_font_stretch(pre, br.expand_kerns);
-                                br.active_width[FONT_STRETCH] += br.disc_fs.stretch;
-                                br.active_width[FONT_SHRINK] += br.disc_fs.shrink;
+                                add_font_stretch(&mut br.active_width, br.disc_fs, 1);
                             }
                             self.try_break(&mut br, cur_p, pen, true);
                             br.active_width[0] -= br.disc_width;
                             if br.expand {
-                                br.active_width[FONT_STRETCH] -= br.disc_fs.stretch;
-                                br.active_width[FONT_SHRINK] -= br.disc_fs.shrink;
+                                add_font_stretch(&mut br.active_width, br.disc_fs, -1);
                             }
                         }
                         br.active_width[0] += self.list_width(rep);
                         if br.expand {
-                            let f = self.list_font_stretch(rep, br.expand_kerns);
-                            br.active_width[FONT_STRETCH] += f.stretch;
-                            br.active_width[FONT_SHRINK] += f.shrink;
+                            let f = self.disc_text_font_stretch(&br, cur_p, rep);
+                            add_font_stretch(&mut br.active_width, f, 1);
                         }
                     }
                     id::MATH => {
@@ -1016,7 +1049,11 @@ impl Engine {
                                     });
                                     self.printer.print_scaled(glue);
                                 }
-                                self.printer.print_str(" -> @");
+                                self.printer.print_str(if self.pdftex {
+                                    " -> @@"
+                                } else {
+                                    " -> @"
+                                });
                                 match br.best_place[fit_class] {
                                     None => self.printer.print_char('0' as u32),
                                     Some(pp) => {
@@ -1083,12 +1120,25 @@ impl Engine {
                 shortfall += lp + rp;
             }
             if br.expand {
-                // Font expansion takes up the shortfall first.
+                // Font expansion takes up the shortfall first. When it
+                // can take all of it, LuaTeX leaves nothing for the glue,
+                // pdfTeX half a step of the fonts (observed: a line of
+                // eight `m`s at 2% and step 1, 2 or 5 thousandths gives the
+                // glue 2392, 4784 or 11960 sp, whatever the shortfall;
+                // the remainder beyond the font stretch otherwise).
                 let caw = &br.cur_active_width;
                 if shortfall > 0 && caw[FONT_STRETCH] > 0 {
-                    shortfall = (shortfall - caw[FONT_STRETCH]).max(0);
+                    shortfall = if self.pdftex && shortfall < caw[FONT_STRETCH] {
+                        caw[STEP_STRETCH] / 2
+                    } else {
+                        (shortfall - caw[FONT_STRETCH]).max(0)
+                    };
                 } else if shortfall < 0 && caw[FONT_SHRINK] > 0 {
-                    shortfall = (shortfall + caw[FONT_SHRINK]).min(0);
+                    shortfall = if self.pdftex && -shortfall < caw[FONT_SHRINK] {
+                        -(caw[STEP_SHRINK] / 2)
+                    } else {
+                        (shortfall + caw[FONT_SHRINK]).min(0)
+                    };
                 }
             }
             let mut g = 0i32;
@@ -1312,10 +1362,11 @@ impl Engine {
             br.break_width[0] += self.list_width(post);
             br.break_width[0] += br.disc_width;
             if br.expand {
-                let r = self.list_font_stretch(rep, br.expand_kerns);
+                let r = self.disc_text_font_stretch(br, cur_p, rep);
                 let p = self.list_font_stretch(post, br.expand_kerns);
-                br.break_width[FONT_STRETCH] += p.stretch - r.stretch + br.disc_fs.stretch;
-                br.break_width[FONT_SHRINK] += p.shrink - r.shrink + br.disc_fs.shrink;
+                add_font_stretch(&mut br.break_width, p, 1);
+                add_font_stretch(&mut br.break_width, r, -1);
+                add_font_stretch(&mut br.break_width, br.disc_fs, 1);
             }
             s = if post.is_null() {
                 self.nodes.next(cur_p)
@@ -1384,7 +1435,8 @@ impl Engine {
                 _ => self.print_esc_str("math"),
             }
         }
-        self.printer.print_str(" via @");
+        self.printer
+            .print_str(if self.pdftex { " via @@" } else { " via @" });
         match r_passive {
             None => self.printer.print_char('0' as u32),
             Some(p) => self.printer.print_int(i64::from(br.passive[p].serial)),
@@ -1678,7 +1730,7 @@ impl Engine {
             self.start_adjust_lists();
             // A line whose expansion ratio rounds to 0 keeps its natural
             // glue (see `expand_line`).
-            let natural = adjust_spacing && self.expand_line(line, cur_width);
+            let natural = adjust_spacing && self.expand_line(line, cur_width, br.second_pass);
             // The line has the paragraph's direction while it is packed
             // (observed in the box shown by an overfull line warning).
             self.pack_dir = pardir;

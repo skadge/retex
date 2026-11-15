@@ -21,6 +21,15 @@
 * pdfTeX mode: the log has pdflatex's lines after the banner (`entering
   extended mode`, `\write18`, `%&-line parsing`), its statistics heading,
   and the list of embedded fonts cut at 79 characters.
+* pdfTeX mode: justification as pdfTeX's. Glue set ratios are kept in
+  double precision (some words were 1sp off). With font expansion, font
+  kerns count in a line's stretch and shrink, also those in the text of
+  an unbroken discretionary, but only between two characters of TeX82's
+  list (where hyphenation puts the character before a kern into the
+  discretionary); when expansion can take up a whole shortfall, the line
+  breaker leaves half a step of the font stretch to the glue. Lines then
+  break and expand as pdflatex's. `\tracingparagraphs` prints `via @@n`
+  as TeX82.
 
 ## 2.0.0-beta.1 (2026-11-15)
 

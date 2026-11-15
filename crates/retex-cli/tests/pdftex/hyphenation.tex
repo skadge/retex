@@ -1,0 +1,20 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7
+% A paragraph with plain TeX's hyphenation patterns and font expansion:
+% TeX82 puts the character before a hyphenation point with a kern after
+% it into the discretionary, and pdfTeX counts a font kern in the line's
+% font stretch only between two characters of that list. The lines
+% starting with @ are the line breaker's trace.
+\pdfoutput=1 \pdfcompresslevel=0 \pdfpagewidth=500pt \pdfpageheight=900pt
+\vsize=850pt \maxdepth=2pt \baselineskip=12pt \topskip=10pt
+\def\a#1{\lccode`#1=`#1 \uccode`#1=`#1 }\a a\a b\a c\a d\a e\a f\a g\a h\a i\a j\a k\a l\a m
+\a n\a o\a p\a q\a r\a s\a t\a u\a v\a w\a x\a y\a z
+\lccode`A=`a \lccode`B=`b \lccode`C=`c \lccode`D=`d \lccode`E=`e \lccode`F=`f \lccode`G=`g \lccode`H=`h \lccode`I=`i \lccode`J=`j \lccode`K=`k \lccode`L=`l \lccode`M=`m \lccode`N=`n \lccode`O=`o \lccode`P=`p \lccode`Q=`q \lccode`R=`r \lccode`S=`s \lccode`T=`t \lccode`U=`u \lccode`V=`v \lccode`W=`w \lccode`X=`x \lccode`Y=`y \lccode`Z=`z
+\input hyphen.tex
+\defaulthyphenchar=`\- \lefthyphenmin=2 \righthyphenmin=3 \uchyph=1
+\font\f=cmr10 at 10.95pt \f
+\tracingparagraphs=1 \tracingonline=1 \parfillskip=0pt plus 1fil \pretolerance=100 \tolerance=200
+\pdffontexpand\f 20 20 1 autoexpand \pdfadjustspacing=2
+\hsize=120pt \parindent=0pt \spaceskip=3.65pt plus 1.825pt minus 1.21667pt
+recreate strolled dogfights traversed antiknock Antoniuss flocks overcoats slaves merrymakers mackerels allow overtones cockade swab benefactors mining sinusitiss Merovingian erratum faults embalms Shavian hotcake shamrock jackets downfall fallibly comeliest troubles knuckleheads locavore Markovs gannet Eloy ovens Buddhists preambling Barceloneta Kiwanis novices heavenliest Okinawa ordinary sheaves shareware averring backhoes circumnavigate facetiousnesss prewar fats cannoning postmasters rotogravure shocked fleck familiarizes Watteaus straitjacketing washouts havens swaths thicks sherbets meatloaves partially contacting gravies quavers
+\par
+\end
