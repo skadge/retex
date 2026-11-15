@@ -381,6 +381,42 @@ document.
   with line breaking.
 - Test: microtype documents with expansion, against pdflatex's line
   breaks.
+- Done in November 2026 (observed with sweeps of line widths and
+  paragraph traces against plain pdftex): glue set ratios in double
+  precision (LuaTeX keeps a float); font kerns count in a line's font
+  stretch, also those in the text of an unbroken discretionary, but only
+  between two characters of TeX82's list, where hyphenation puts the
+  character before a kern into the discretionary; when expansion can
+  take up a whole shortfall, the line breaker leaves half a step of the
+  font stretch to the glue. Test: `crates/retex-cli/tests/pdftex/`.
+  With these, random paragraphs in Latin Modern and Times break and
+  expand as pdftex's.
+- Open, in order of their effect on the corpus (a triage of the 154
+  documents of the November sweep that differ from pdflatex):
+  - TeX82 rebuilds a word it hyphenates in its second pass with the
+    character after it (`hyf_bchar`, §903) and a punctuation character
+    before it (`hu[0]`) as neighbours, so a brace no longer separates
+    them: `{Snyder},` gets the `r`-`,` kern. retex's LuaTeX hyphenation
+    does not; about 10 documents, mostly in bibliographies. retex clears
+    the run marks (`glyph_sub::RUN_START`) in `kern_list` before line
+    breaking, so they have to be kept until the second pass.
+  - Which words TeX82 hyphenates at all: only after glue, and not a word
+    followed by a box, a rule, math or a discretionary (§896–§899:
+    `word\footnote`, compound words with a hyphen), where LuaTeX
+    hyphenates them.
+  - `TJ` adjustments 1 unit off in unexpanded text (about 8 documents),
+    and pdfTeX's pen in expanded lines: per glyph it gains fractions of
+    a sp on TeX's positions (`e` at 0.98: 34.97sp, `i`: 17.97sp, `b`:
+    -10.7sp, against 36, 18 and -35 in our model), so it is not kept in
+    whole sp there.
+  - TeX82 applies kerns and ligatures in one pass: in Times, `f`-`f`
+    gets its kern before `fi` forms (`Shef 25 (fi)elds`); retex forms the
+    ligatures first.
+  - With step 2 and an `\efcode`, one factor rounds differently (1.008
+    against 1.01).
+  - Log: no `autoexpand not supported` warning in pdfTeX; box displays
+    show the expansion (`\f (-20)`); characters in `\nullfont` are not
+    in the list; the first pass's display shows no hyphenation points.
 
 ### 7. Log compatibility and the default mode
 
