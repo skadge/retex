@@ -287,6 +287,9 @@ fn take_snapshot(engine: &mut Engine, mut driver: Driver) {
         };
         match driver.after_pass(result, &[]) {
             Next::Rerun => {}
+            // In the pdfTeX identity, from the start: the snapshot is
+            // LuaTeX's.
+            Next::Restart => give_up(&mut driver),
             Next::Done(code) => {
                 if !driver.watch {
                     let _ = std::io::stdout().flush();

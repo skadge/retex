@@ -169,6 +169,40 @@ impl Signal {
     }
 }
 
+/// Whether a document that fails in LuaTeX's mode may run again in
+/// pdfTeX's ([`pdftex_failure`]): no explicit request names an engine,
+/// and no signal points to LuaTeX or XeTeX.
+pub fn may_rerun(main: &Path) -> bool {
+    let main = if main.extension().is_none() {
+        main.with_extension("tex")
+    } else {
+        main.to_path_buf()
+    };
+    detect(&main)
+        .signals
+        .iter()
+        .all(|s| !s.explicit && s.engine == Engine::Pdftex)
+}
+
+/// The error message of a pass in LuaTeX's mode that shows a document
+/// written for pdfTeX, as the reason for running it again in pdfTeX's
+/// mode: a pdfTeX primitive that lualatex does not define (in a package
+/// of the document's own, say), or xypdf's request for pdfTeX.
+pub fn pdftex_failure(message: &str) -> Option<String> {
+    if let Some(name) = message
+        .strip_prefix("Undefined control sequence \\")
+        .or_else(|| message.strip_prefix("undefined command \\"))
+        && name.starts_with("pdf")
+        && retex_engine::primitives::pdftex_only(name).is_some()
+    {
+        return Some(format!("\\{name} undefined in LuaTeX"));
+    }
+    if message.contains("pdfTeX version 1.40.0 or higher is needed") {
+        return Some("xypdf needs pdfTeX".to_owned());
+    }
+    None
+}
+
 /// The identity of a list of signals.
 fn decide(signals: Vec<Signal>) -> Detection {
     if let Some(s) = signals.iter().find(|s| s.explicit) {
@@ -582,6 +616,30 @@ mod tests {
 
     /// The gate's documents, written for lualatex, run as lualatex
     /// documents.
+    #[test]
+    fn failures_that_call_for_pdftex() {
+        assert_eq!(
+            pdftex_failure("undefined command \\pdfstrcmp").as_deref(),
+            Some("\\pdfstrcmp undefined in LuaTeX")
+        );
+        assert_eq!(
+            pdftex_failure("undefined command \\pdfinfo").as_deref(),
+            Some("\\pdfinfo undefined in LuaTeX")
+        );
+        assert_eq!(
+            pdftex_failure("Undefined control sequence \\pdfstrcmp").as_deref(),
+            Some("\\pdfstrcmp undefined in LuaTeX")
+        );
+        assert_eq!(pdftex_failure("undefined command \\textbff"), None);
+        assert_eq!(pdftex_failure("undefined command \\pdfmystyle"), None);
+        assert!(
+            pdftex_failure(
+                "Package xypdf Error: pdfTeX version 1.40.0 or higher is needed for the xypdf package"
+            )
+            .is_some()
+        );
+    }
+
     #[test]
     fn the_gate_documents() {
         fn walk(dir: &Path, out: &mut Vec<PathBuf>) {

@@ -263,8 +263,20 @@ retex: wrote paper.pdf (12 pages, 310 KB) in 1.20 s, 2 passes, as pdflatex
 \end{shell}
 The JSON \texttt{finished} record has it as \texttt{engine} and
 \texttt{engine\_reason}, and \opt{--verbose} lists all the signals
-found. A \verb|% !TEX program = lualatex| line keeps a document in
-Lua\TeX's mode.
+found.
+
+Some documents show no signal in their sources and use pdf\TeX{} through
+a package of their own (a style file next to the document that calls
+\verb|\pdfstrcmp|). When the first pass in Lua\TeX's mode stops at such
+an error (a pdf\TeX{} primitive that lualatex does not define, or
+xypdf's request for pdf\TeX), and nothing in the sources points to
+Lua\TeX, retex runs the build again from the start as pdflatex, and
+reports only that build. The summary line names the error
+(\verb|as pdflatex (\pdfstrcmp undefined in LuaTeX, paper.tex:4)|). The
+choice is kept in the document's auxiliary directory (the file
+\file{identity} of \file{.retex/}), and later builds start as pdflatex.
+A \verb|% !TEX program = lualatex| line keeps a document in Lua\TeX's
+mode in both cases.
 
 The mode is compared with pdflatex 1.40.28 (\TeX{} Live 2025) on the
 documents of \file{tests/pdftex/} and on the corpus (\cref{sec:corpus}),

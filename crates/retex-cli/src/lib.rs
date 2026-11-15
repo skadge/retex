@@ -533,6 +533,19 @@ fn build_format_in(
     std::fs::read(out.join(format!("{name}.fmt"))).map_err(|e| e.to_string())
 }
 
+/// The file of a document's auxiliary directory that keeps the identity
+/// an earlier build chose after a failure in LuaTeX's (`pdflatex`, then
+/// the reason on the next line).
+const IDENTITY_FILE: &str = "identity";
+
+/// The reason an earlier build of the document ran in the pdfTeX identity
+/// ([`IDENTITY_FILE`]).
+fn remembered_identity(args: &Args) -> Option<String> {
+    let text = std::fs::read_to_string(aux_dir(args)?.join(IDENTITY_FILE)).ok()?;
+    let mut lines = text.lines();
+    (lines.next()? == "pdflatex").then(|| lines.next().unwrap_or("").to_owned())
+}
+
 /// The directory for the auxiliary files of the job in the default mode:
 /// `.retex/<job>-<hash>`, where the hash identifies the main file by its
 /// absolute path (one directory per document, kept from build to build).
@@ -1377,6 +1390,9 @@ enum Next {
     Done(u8),
     /// Another pass is needed.
     Rerun,
+    /// The build starts again from its first pass, in the pdfTeX
+    /// identity ([`Driver::pdftex_rerun`]).
+    Restart,
 }
 
 impl Driver {
@@ -1389,7 +1405,7 @@ impl Driver {
 
     /// Runs the passes, the first already run if `first` is its result (a
     /// pass resumed from the browser's snapshot); returns the exit code.
-    fn run_from(&mut self, snapshots: bool, mut first: Option<PassResult>) -> u8 {
+    fn run_from(&mut self, mut snapshots: bool, mut first: Option<PassResult>) -> u8 {
         loop {
             let last_allowed = self.pass == self.max_passes;
             let buffer = Buffer::default();
@@ -1422,11 +1438,50 @@ impl Driver {
             match self.after_pass(result, &buffer.0.borrow()) {
                 Next::Done(code) => return code,
                 Next::Rerun => {}
+                Next::Restart => snapshots = false,
             }
         }
     }
 
     /// Prepares the driver for a new build (`--watch`).
+    /// Why the build runs again in the pdfTeX identity, after its first
+    /// pass in LuaTeX's stopped at an error that shows a document written
+    /// for pdfTeX (docs/design/pdftex-compat.md, phase 8): in the default
+    /// mode, for a document whose sources do not point to LuaTeX
+    /// ([`identity::may_rerun`]). The reason names the error and where it
+    /// is (`\pdfstrcmp undefined in LuaTeX, doc.tex:4`).
+    fn pdftex_rerun(&self, result: &PassResult) -> Option<String> {
+        if !self.friendly
+            || self.args.pdftex
+            || self.args.ini
+            || self.args.fmt.is_some()
+            || self.pass != 1
+            || self.watch
+            || cfg!(target_family = "wasm")
+        {
+            return None;
+        }
+        let (why, d) = result
+            .diagnostics
+            .iter()
+            .filter(|d| d.severity == retex_engine::diag::Severity::Error)
+            .find_map(|d| identity::pdftex_failure(&d.message).map(|w| (w, d)))?;
+        let main = self
+            .args
+            .rest
+            .first()
+            .filter(|f| !f.starts_with(['\\', '&']))?;
+        if !identity::may_rerun(std::path::Path::new(main)) {
+            return None;
+        }
+        let file = d.file.as_deref().map(|f| f.strip_prefix("./").unwrap_or(f));
+        Some(match (file, d.line) {
+            (Some(f), Some(l)) => format!("{why}, {f}:{l}"),
+            (Some(f), None) => format!("{why}, {f}"),
+            _ => why,
+        })
+    }
+
     fn new_build(&mut self) {
         self.pass = 1;
         self.seen.clear();
@@ -1479,6 +1534,22 @@ impl Driver {
     /// Decides what follows a pass; `buffered` is the terminal output of a
     /// pass that was not known to be the last.
     fn after_pass(&mut self, mut result: PassResult, buffered: &[u8]) -> Next {
+        if let Some(why) = self.pdftex_rerun(&result) {
+            // Later builds start in the pdfTeX identity.
+            if let Some(dir) = aux_dir(&self.args) {
+                let _ = std::fs::create_dir_all(&dir);
+                let _ = std::fs::write(dir.join(IDENTITY_FILE), format!("pdflatex\n{why}\n"));
+            }
+            self.args.pdftex = true;
+            self.opts.pdftex = true;
+            self.args.chosen_identity = Some(why);
+            self.pass = 1;
+            self.seen.clear();
+            if self.friendly {
+                progress::start_pass(1, "again as pdflatex");
+            }
+            return Next::Restart;
+        }
         let last_allowed = self.pass == self.max_passes;
         report::add_shown(&result.shown_errors);
         if result.profile.is_some() {
@@ -2189,10 +2260,18 @@ fn run_main() -> ExitCode {
         && command.is_none()
         && args.mode == Mode::Typeset
         && let Some(first) = args.rest.first().filter(|f| !f.starts_with(['\\', '&']))
-        && let Some(signal) = identity::choose(std::path::Path::new(first))
     {
-        args.pdftex = true;
-        args.chosen_identity = Some(signal.located());
+        let main = std::path::Path::new(first);
+        if let Some(signal) = identity::choose(main) {
+            args.pdftex = true;
+            args.chosen_identity = Some(signal.located());
+        } else if let Some(why) = remembered_identity(&args)
+            && identity::may_rerun(main)
+        {
+            // An earlier build ran again as pdflatex.
+            args.pdftex = true;
+            args.chosen_identity = Some(why);
+        }
     }
     if let Some(c) = command
         && args.mode == Mode::Typeset

@@ -14,6 +14,10 @@
   driver, `\pdfoutput=1` before the class, a pdfTeX primitive that
   lualatex lacks). The summary line and the JSON `finished` record name
   the reason (`as pdflatex (\usepackage[latin1]{inputenc}, paper.tex:3)`).
+  A document without such signals whose first pass stops at a pdfTeX
+  primitive lualatex lacks (in a style file of its own, say) runs again
+  as pdflatex, and later builds start so (the choice is kept in
+  `.retex/`).
 * pdfTeX mode: the log has pdflatex's lines after the banner (`entering
   extended mode`, `\write18`, `%&-line parsing`), its statistics heading,
   and the list of embedded fonts cut at 79 characters.

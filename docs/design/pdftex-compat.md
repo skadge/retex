@@ -456,8 +456,14 @@ line that tests for the engine or a command (`\ifx`, `\ifdefined`,
 documents and every entry lualatex cannot compile because of an 8-bit
 `inputenc` are detected as expected; 116 entries that lualatex compiles
 are chosen as pdflatex documents, 45 of them from arXiv's
-`00README.json`. Still to do: the dynamic rerun, remembering the choice
-in `.retex/`, and the language server and browser editor.
+`00README.json`. The dynamic rerun covers an undefined pdfTeX primitive
+and xypdf's error, for documents without LuaTeX or XeTeX signals and
+without an explicit request; the choice is kept in `.retex/<job>/identity`
+and used while the sources have no such signal. Invalid UTF-8 is not a
+reason for it: LaTeX reads UTF-8 by default under pdfTeX too. Still to
+do: reporting the run that went further when both fail, a note for
+documents with signals of two engines, and the language server and
+browser editor.
 
 ### 9. Release
 

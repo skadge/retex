@@ -229,6 +229,59 @@ fn default_mode_chooses_pdflatex_from_the_document() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A document whose own package uses a pdfTeX primitive that lualatex
+/// lacks, with no signal in its sources, runs again as pdflatex after
+/// its first pass fails; the next build starts as pdflatex.
+#[test]
+fn default_mode_runs_again_as_pdflatex() {
+    if Command::new("kpsewhich")
+        .arg("pdflatex.ini")
+        .output()
+        .map_or(true, |o| o.stdout.is_empty())
+    {
+        eprintln!("skipped: no pdflatex.ini");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-pdflatex-rerun-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("mystyle.sty"),
+        r"\ProvidesPackage{mystyle}
+\def\same#1#2{\ifnum\pdfstrcmp{#1}{#2}=0 same\else different\fi}
+",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("doc.tex"),
+        r"\documentclass{article}
+\usepackage{mystyle}
+\begin{document}
+A and A: \same{A}{A}.
+\end{document}
+",
+    )
+    .unwrap();
+    let run = || {
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args(["--color=never", "doc.tex"])
+            .env("RETEX_CACHE", dir.join("cache"))
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(out.status.success(), "{err}");
+        err
+    };
+    let why = ", as pdflatex (\\pdfstrcmp undefined in LuaTeX, doc.tex:4)";
+    let first = run();
+    assert!(first.contains(why), "{first}");
+    assert!(!first.contains("error"), "{first}");
+    let second = run();
+    assert!(second.contains(why), "{second}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// pdfTeX's expandable utilities in the pdfTeX identity: the lines are
 /// those `pdftex -ini -etex` (1.40.28) prints for the same probe.
 #[test]

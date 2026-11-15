@@ -208,6 +208,8 @@ pub extern "C-unwind" fn retex_resume() {
     let code = match crate::finish_pass(&args, engine, t.format, run) {
         Ok(result) => match driver.after_pass(result, &[]) {
             crate::Next::Done(code) => code,
+            // Not on wasm (Driver::pdftex_rerun).
+            crate::Next::Restart => 1,
             crate::Next::Rerun => {
                 save_state(&driver);
                 let _ = std::io::stdout().flush();
