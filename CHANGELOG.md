@@ -51,6 +51,10 @@
   with plain pdftex); lines start with `Td` from the previous line. An
   arXiv paper in Times goes from 12 differing pages to none, and 5 of a
   sample of 17 corpus documents are now identical to pdflatex's.
+* `--compat=pdflatex`: delimiters are looked for in the fonts of the
+  current size and then of the larger ones, as in TeX82: a `\left(` in a
+  script-style numerator is cmr10's `(`, where LuaTeX's rule took a
+  taller cmex variant (arXiv 2410.02796v1 got a sixth page).
 * `--compat=pdflatex`: a font is loaded once per name and size, as in
   TeX82, so a `\hyphenchar` set through one `\font` holds for the others
   (LaTeX's `-1` for typewriter fonts: forest's documentation hyphenated

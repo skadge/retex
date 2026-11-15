@@ -1123,3 +1123,30 @@ fn fonts_of_the_same_name_and_size_are_shared() {
     assert_eq!(shown, ["> -1.", "> 45."], "{log}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// TeX82 (§707) looks for a delimiter in the fonts of the current size and
+/// then of the larger ones, the small variant before the large one: a
+/// `\left(` in a script-style numerator takes cmr10's `(`, where LuaTeX
+/// (current size only) takes a cmex variant and the line is higher.
+#[test]
+fn delimiters_are_searched_in_larger_sizes() {
+    let dir = std::env::temp_dir().join(format!("retex-pdftex-delim-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("delim.tex"),
+        "\\documentclass{article}\n\\begin{document}\n\\showboxdepth=1 \\showboxbreadth=10\n\
+         \\setbox0\\hbox{$\\frac{a\\left(b^2+c^2\\right)^2}{d}$}\\showbox0\n\\end{document}\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=pdflatex", "-interaction=nonstopmode", "delim.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("delim.log")).unwrap();
+    // pdflatex's box; with cmex's variant it is 15.85007pt high.
+    assert!(log.contains("\\hbox(13.84996+3.44841)x39.45326"), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

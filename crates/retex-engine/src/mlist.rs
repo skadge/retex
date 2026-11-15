@@ -746,8 +746,12 @@ impl Engine {
             // (TeX also tries the smaller sizes' fonts; LuaTeX takes the
             // large variant of the script font, cmex8, before the small
             // variant of the text font).
+            // pdfTeX (TeX82 §707): the current size, then the larger ones
+            // down to the text size (a `\left(` in a script-style
+            // numerator takes cmr10's `(` before cmex's variants).
+            let lowest = if self.pdftex { 0 } else { s as i32 };
             let mut z = s as i32;
-            while z == s as i32 {
+            while z >= lowest {
                 let g = self.fam_fnt(z0, z as u32);
                 if g != 0 {
                     let mut y = x0;
