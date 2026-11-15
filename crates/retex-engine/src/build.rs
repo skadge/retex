@@ -1420,7 +1420,12 @@ impl Engine {
         let Some(g) = self.nodes.glyph(tail) else {
             return;
         };
-        let (f, c) = (g.font, g.chr);
+        let (f, mut c) = (g.font, g.chr);
+        if self.pdftex {
+            // TeX82 has formed the run's ligatures by now: the correction
+            // is that of the character ending them (`''` in cmti10 is ”).
+            c = self.run_ligature_end(tail);
+        }
         let ic = self.font_char_dimen(f, c, 3);
         let k = self.new_kern_node(ic, kern_sub::ITALIC);
         self.tail_append(k);

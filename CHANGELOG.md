@@ -51,6 +51,11 @@
   with plain pdftex); lines start with `Td` from the previous line. An
   arXiv paper in Times goes from 12 differing pages to none, and 5 of a
   sample of 17 corpus documents are now identical to pdflatex's.
+* `--compat=pdflatex`: no hyphenation in boxes, unbroken hyphenation
+  points leave their replacement text in the line, `\/` after a
+  ligature is the ligature's italic correction (`''` in italics), and a
+  link broken across lines gets `\pdflinkmargin` on every part, as in
+  pdflatex.
 * `--compat=pdflatex`: words hyphenated as TeX82 chooses them: at most
   the first word after each glue, and only when a glue, a penalty or the
   like follows it (LuaTeX also hyphenates words after a formula, as in

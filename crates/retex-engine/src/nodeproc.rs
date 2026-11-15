@@ -121,6 +121,10 @@ impl Engine {
             }
             if !pass(self, cb) {
                 match cb {
+                    // TeX82 hyphenates paragraphs only, and adds no
+                    // discretionary after a hyphen in a box (restricted
+                    // horizontal mode).
+                    "hyphenate" if self.pdftex && ctx == Context::Hbox => {}
                     "hyphenate" => self.hyphenate_list(head),
                     "ligaturing" => self.ligature_list(head, true),
                     _ => self.kern_list(head),
@@ -1066,6 +1070,62 @@ impl Engine {
                 }
             }
         }
+    }
+
+    /// pdfTeX mode: the character that ends the run of characters ending
+    /// with glyph `tail` once its ligatures are formed, as TeX82 forms them
+    /// in its main loop.
+    pub(crate) fn run_ligature_end(&self, tail: NodeRef) -> u32 {
+        let Some(g) = self.nodes.glyph(tail) else {
+            return 0;
+        };
+        let f = g.font;
+        let mut chars = vec![g.chr];
+        let mut p = tail;
+        while !self.starts_run(p) && chars.len() < 64 {
+            let q = self.nodes.prev(p);
+            match self.nodes.glyph(q) {
+                Some(h) if h.font == f && self.nodes.id(q) == id::GLYPH => chars.push(h.chr),
+                _ => break,
+            }
+            p = q;
+        }
+        chars.reverse();
+        let mut i = 0;
+        let mut guard = 0;
+        while i + 1 < chars.len() && guard < 1000 {
+            guard += 1;
+            let Some((op, c)) = self.lig_step(f, chars[i], chars[i + 1]) else {
+                i += 1;
+                continue;
+            };
+            match op {
+                0 => {
+                    chars[i] = c;
+                    chars.remove(i + 1);
+                }
+                1 => chars[i] = c,
+                5 => {
+                    chars[i] = c;
+                    i += 1;
+                }
+                2 => chars[i + 1] = c,
+                6 => {
+                    chars[i + 1] = c;
+                    i += 1;
+                }
+                7 => {
+                    chars.insert(i + 1, c);
+                    i += 1;
+                }
+                11 => {
+                    chars.insert(i + 1, c);
+                    i += 2;
+                }
+                _ => chars.insert(i + 1, c),
+            }
+        }
+        chars.last().copied().unwrap_or(g.chr)
     }
 
     /// Whether `p` is a glyph that starts a run of characters (pdfTeX

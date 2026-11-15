@@ -10,7 +10,8 @@
 //!   rectangle ends at the box's right edge; every later hlist at the same
 //!   nesting level (`cur_s`), on this page or the next ones (running heads
 //!   included), gets a rectangle of its own covering the box, without
-//!   margin, with a new object number; the last one ends at the endlink.
+//!   margin (pdfTeX: with it), with a new object number; the last one ends
+//!   at the endlink.
 //! * `/Annots` lists the annotations, then the links, each in the order
 //!   they were met.
 //! * Destinations take the whatsit's position; only `fitr` rectangles get
@@ -168,7 +169,11 @@ impl Engine {
             self.pdf_fatal("'endlink' ended up in different nesting level than 'startlink'");
         }
         self.pdf.active_links.pop();
-        let margin = if l.continued { 0 } else { l.margin };
+        let margin = if l.continued && !self.pdftex {
+            0
+        } else {
+            l.margin
+        };
         if (l.first_open || l.continued)
             && let Some(i) = l.piece
             && let Some(p) = self.pdf.page.links.get_mut(i)
@@ -191,7 +196,14 @@ impl Engine {
             }
             let objnum = self.pdf_alloc_obj(ObjKind::Link);
             let raw = Self::whatsit_raw_rect(w, ctx, ctx.left, ctx.base, [RUNNING; 3]);
-            let rect = Self::transformed_rect(w.matrix, raw, 0);
+            // pdfTeX gives the later rectangles the margin too (observed:
+            // a URL broken across lines, both parts 1pt larger).
+            let margin = if self.pdftex {
+                self.pdf.active_links[i].margin
+            } else {
+                0
+            };
+            let rect = Self::transformed_rect(w.matrix, raw, margin);
             let l = &self.pdf.active_links[i];
             let piece = LinkPiece {
                 objnum,

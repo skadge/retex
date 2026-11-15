@@ -1407,6 +1407,49 @@ impl Engine {
 
     /// Justifies the lines and appends them to the vertical list
     /// (`post_line_break`).
+    /// Replaces the discretionaries of hyphenation (subtype 3) in list
+    /// `head` by their replacement texts; returns the new head.
+    fn unbroken_hyphenation(&mut self, head: NodeRef) -> NodeRef {
+        let mut head = head;
+        let mut p = head;
+        while !p.is_null() {
+            let next = self.nodes.next(p);
+            if self.nodes.id(p) == id::DISC && self.nodes.subtype(p) == 3 {
+                let prev = self.nodes.prev(p);
+                let (pre, post, rep) = self.nodes.disc_lists(p);
+                self.nodes
+                    .set_disc_lists(p, (NodeRef::NULL, NodeRef::NULL, NodeRef::NULL));
+                self.nodes.flush_list(pre);
+                self.nodes.flush_list(post);
+                let (first, last) = if rep.is_null() {
+                    (next, NodeRef::NULL)
+                } else {
+                    (rep, self.nodes.tail_of(rep))
+                };
+                if !last.is_null() {
+                    if next.is_null() {
+                        self.nodes.set_next(last, NodeRef::NULL);
+                    } else {
+                        self.nodes.link(last, next);
+                    }
+                }
+                if prev.is_null() || p == head {
+                    head = first;
+                    if !first.is_null() {
+                        self.nodes.set_prev(first, NodeRef::NULL);
+                    }
+                } else if first.is_null() {
+                    self.nodes.set_next(prev, NodeRef::NULL);
+                } else {
+                    self.nodes.link(prev, first);
+                }
+                self.nodes.free(p);
+            }
+            p = next;
+        }
+        head
+    }
+
     fn post_line_break(
         &mut self,
         br: &mut Breaker,
@@ -1648,6 +1691,18 @@ impl Engine {
             } else {
                 self.hpack(line, PackSpec::Exactly(cur_width))
             };
+            // pdfTeX mode: once the line is packed (its warnings show
+            // them), the discretionaries of hyphenation it does not break
+            // at give way to their replacement texts, which TeX82 keeps
+            // in the list itself.
+            if self.pdftex
+                && let Some(head) = self.nodes.box_data(just_box).map(|b| b.head)
+            {
+                let head = self.unbroken_hyphenation(head);
+                if let Some(b) = self.nodes.box_data_mut(just_box) {
+                    b.head = head;
+                }
+            }
             self.ts.just_box = just_box;
             self.nodes.set_subtype(just_box, 1);
             if let Some(b) = self.nodes.box_data_mut(just_box) {
