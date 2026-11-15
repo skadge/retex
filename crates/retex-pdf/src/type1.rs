@@ -1372,6 +1372,9 @@ pub struct SimpleMetrics {
     pub widths: HashMap<u8, i32>,
     /// TeX widths (sp), by character code, for pdfTeX's text positioning.
     pub tex_widths: HashMap<u8, i32>,
+    /// pdfTeX's `/Widths`: every code from the first to the last used one
+    /// with its width, separated by single spaces.
+    pub pdftex: bool,
     /// Ascent, descent, cap height and x-height in thousandths of an em.
     pub ascent: i32,
     /// Descent (negative).
@@ -1452,7 +1455,9 @@ pub fn widths_array(used: &BTreeSet<u8>, metrics: &SimpleMetrics) -> Vec<u8> {
     let last = used.last().copied().unwrap_or(0);
     let mut d = String::from("[");
     for c in first..=last {
-        let w = if used.contains(&c) {
+        // Observed: pdfTeX writes the widths of the codes it does not use
+        // too, LuaTeX 0.
+        let w = if used.contains(&c) || metrics.pdftex {
             metrics.widths.get(&c).copied().unwrap_or(0)
         } else {
             0
@@ -1464,6 +1469,10 @@ pub fn widths_array(used: &BTreeSet<u8>, metrics: &SimpleMetrics) -> Vec<u8> {
             let sign = if w < 0 { "-" } else { "" };
             d.push_str(&format!("{sign}{}.{} ", (w / 10).abs(), (w % 10).abs()));
         }
+    }
+    // pdfTeX: no space before the bracket.
+    if metrics.pdftex && d.ends_with(' ') {
+        d.pop();
     }
     d.push(']');
     d.into_bytes()

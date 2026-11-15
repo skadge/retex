@@ -737,25 +737,32 @@ impl PdfBackend {
         let em = |sp: i32| (f64::from(sp) * 1000.0 / f64::from(size)).round() as i32;
         // Widths in tenths of a unit (LuaTeX writes one decimal).
         let em10 = |sp: i32| (f64::from(sp) * 10000.0 / f64::from(size)).round() as i32;
-        // pdfTeX's widths are thousandths of the font size as `Tf` writes
-        // it (in bp, 4 decimals), not of the exact size, rounded to a
-        // tenth; observed: ec-lmr10's "b" (5.5555pt) is 555.6, where LuaTeX
-        // writes 555.5. This matches 789 of 793 widths of pdflatex's PDFs
-        // of tests/pdftex/ (ec-lmbx12 at 14.4pt's "D" is one off).
+        // pdfTeX's widths are thousandths of the font size it takes, `N`
+        // sp: the TeX size plus the difference to the size `Tf` writes (in
+        // bp, 4 decimals), truncated towards zero (the unit of its text
+        // positioning, see retex-pdf's `PdftexPen`); rounded to a tenth.
+        // Observed: ec-lmr10's "b" (5.5555pt) is 555.6, where LuaTeX
+        // writes 555.5; cmbxti10's "A" is 865.5 (865.54982 of 655358 sp,
+        // 865.55066 of the exact Tf size).
         let pdftex_size = engine.pdftex.then(|| {
             // The size in bp, 4 decimals, as an integer (×10⁴).
             let den = 7227i128 * 65536;
-            (i128::from(size) * 7200 * 10_000 * 2 + den) / (2 * den)
+            let s4 = (i128::from(size) * 7200 * 10_000 * 2 + den) / (2 * den);
+            // N: the size plus the difference truncated.
+            let d = 7200 * 10_000;
+            i128::from(size) + (s4 * den - i128::from(size) * d) / d
         });
-        let mut metrics = retex_pdf::type1::SimpleMetrics::default();
+        let mut metrics = retex_pdf::type1::SimpleMetrics {
+            pdftex: engine.pdftex,
+            ..Default::default()
+        };
         for (&c, m) in &fi.chars {
             if c < 256 {
-                let w = match pdftex_size.filter(|&s| s > 0) {
-                    Some(s4) => {
-                        // width_bp / (s4 / 10⁴) × 1000, in tenths, rounded.
-                        let num = i128::from(m.width) * 7200 * 10_000 * 10_000 * 2;
-                        let den = 7227i128 * 65536 * s4;
-                        let q = (num.abs() + den) / (2 * den);
+                let w = match pdftex_size.filter(|&n| n > 0) {
+                    Some(n) => {
+                        // width × 1000 / N, in tenths, rounded.
+                        let num = i128::from(m.width) * 10_000 * 2;
+                        let q = (num.abs() + n) / (2 * n);
                         (if m.width < 0 { -q } else { q }) as i32
                     }
                     None => em10(m.width),
@@ -769,11 +776,10 @@ impl PdfBackend {
         // as its widths and then to a unit: ptmri8r's `h` (668.4998) is
         // 669, while sfrm1000's x-height (430.4...) stays 430.
         let em_param = em;
-        let em = |sp: i32| match pdftex_size.filter(|&s| s > 0) {
-            Some(s4) => {
-                let num = i128::from(sp) * 7200 * 10_000 * 10_000 * 2;
-                let den = 7227i128 * 65536 * s4;
-                let tenths = (num.abs() + den) / (2 * den);
+        let em = |sp: i32| match pdftex_size.filter(|&n| n > 0) {
+            Some(n) => {
+                let num = i128::from(sp) * 10_000 * 2;
+                let tenths = (num.abs() + n) / (2 * n);
                 let units = ((tenths + 5) / 10) as i32;
                 if sp < 0 { -units } else { units }
             }

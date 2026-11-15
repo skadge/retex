@@ -873,7 +873,7 @@ fn pdftex_widths_of_type1_fonts() {
     let pdf = String::from_utf8_lossy(&pdf);
     // The widths end with "a" and "b": 500 and 555.6 (the page number
     // "1" comes first).
-    assert!(pdf.contains(" 500 555.6 ]"), "{pdf}");
+    assert!(pdf.contains(" 500 555.6]"), "{pdf}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1064,5 +1064,35 @@ fn only_the_first_word_after_a_glue_is_hyphenated() {
         .unwrap();
     let pdf = String::from_utf8_lossy(&std::fs::read(dir.join("w.pdf")).unwrap()).into_owned();
     assert!(pdf.contains("[(Theorem.h)28(tml.)]TJ"), "{pdf}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Two TeX82 details of pdflatex's output: `\/` after `''` in italics is
+/// the italic correction of the ligature ” (0.69612pt in cmti10), which
+/// TeX82 has formed by then; and widths are thousandths of the size
+/// pdfTeX takes (cmbxti10's "A" is 865.5, not 865.6).
+#[test]
+fn italic_correction_of_a_ligature_and_widths() {
+    let dir = std::env::temp_dir().join(format!("retex-pdftex-icr-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("i.tex"),
+        "\\pdfcompresslevel=0 \\pdfobjcompresslevel=0\n\\documentclass{article}\n\
+         \\pagestyle{empty}\n\\begin{document}\n\\showboxdepth=10 \\showboxbreadth=100\n\
+         \\setbox0\\hbox{\\textit{employees.''} Managing}\\showbox0\n\
+         \\textbf{\\textit{A}}\n\\end{document}\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=pdflatex", "-interaction=nonstopmode", "i.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("i.log")).unwrap();
+    assert!(log.contains("\\kern0.69612 (italic)"), "{log}");
+    let pdf = String::from_utf8_lossy(&std::fs::read(dir.join("i.pdf")).unwrap()).into_owned();
+    assert!(pdf.contains("[865.5]"), "{pdf}");
     let _ = std::fs::remove_dir_all(&dir);
 }

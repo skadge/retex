@@ -620,8 +620,11 @@ impl Content {
         if bytes == 1 {
             // LuaTeX writes printable ASCII as is, except the delimiters
             // and the backslash, and every other byte as an octal escape.
+            // pdfTeX writes 127 as it is too (observed: OT1's dieresis
+            // in `V\x7farmland`).
             match cid as u8 {
                 c @ 33..=126 if !matches!(c, b'(' | b')' | b'\\') => self.buf.push(c),
+                127 if self.pdftex => self.buf.push(127),
                 c => self.buf.extend_from_slice(format!("\\{c:03o}").as_bytes()),
             }
         } else {
@@ -1263,7 +1266,11 @@ mod tests {
             c.glyph8(1, 655360, b'a', 4440, 4736286 + 296796 + k, 700 * PT);
             text(c)
         };
-        assert!(run(337).contains("1.02 0 0 1 72 697.385 Tm [(aa)]"), "{}", run(337));
+        assert!(
+            run(337).contains("1.02 0 0 1 72 697.385 Tm [(aa)]"),
+            "{}",
+            run(337)
+        );
         assert!(run(338).contains("[(a)-1(a)]"), "{}", run(338));
     }
 
