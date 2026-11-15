@@ -629,6 +629,8 @@ Compatibility:
   --compat=lualatex      behave as lualatex: LuaTeX's output, aux files next
                          to the document (also under the name lualatex or
                          luatex, then with one pass)
+  --compat=pdflatex      behave as pdflatex: pdfTeX's primitives, 8-bit
+                         input and pdflatex's format; its PDF and output
   -interaction=MODE      batchmode, nonstopmode, scrollmode, errorstopmode
   -ini, -fmt=NAME        build or use a format
   -lua=FILE, -safer      a Lua initialization script; no Lua that runs

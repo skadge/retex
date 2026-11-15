@@ -192,6 +192,59 @@ the contents of a Lua table in the order of \texttt{pairs}, which
 Lua\TeX{} itself changes from run to run.
 
 
+\section{retex and pdflatex}
+\label{sec:pdflatex}
+\index{pdflatex}
+
+Many documents are written for pdflatex: most arXiv papers, and
+documents with an 8-bit \pkg{inputenc} (\texttt{latin1}), xy-pic's PDF
+driver or pdf\TeX's primitives. lualatex reads them differently or
+stops on them. With \opt{--compat=pdflatex}, retex typesets such a
+document as pdflatex does:
+\begin{shell}
+$ retex --compat=pdflatex paper.tex
+\end{shell}
+This mode, introduced in retex~2.0, behaves as \opt{--compat=lualatex}
+(\cref{sec:compat}): the auxiliary files next to the document, \TeX's
+dialog at errors, and the passes the document needs. What changes is
+the engine:
+\begin{itemize}
+  \item pdf\TeX's identity and primitives (\verb|\pdftexversion|,
+    \verb|\pdfstrcmp|, \verb|\pdfsavepos|, \ldots), and no Lua:
+    \verb|\directlua| and the other Lua\TeX{} primitives are undefined;
+  \item the input read as bytes, so that 8-bit encodings work as in
+    pdflatex, and messages printed as pdf\TeX{} prints them;
+  \item pdflatex's format, built from \TeX{} Live's \file{pdflatex.ini}
+    on first use and kept in retex's cache, with every language of
+    \TeX{} Live (each one read when a paragraph first uses it);
+  \item \TeX82's hyphenation, ligatures and kerns: the words it
+    hyphenates (at most one after each space), explicit hyphens, kerns
+    within a run of characters only, delimiters from the larger sizes;
+  \item the PDF as pdf\TeX{} writes it: Type~1 fonts with pdf\TeX's
+    widths, text placed with pdf\TeX's rounding (its \texttt{TJ}
+    adjustments and \texttt{Td} moves), font expansion of
+    \pkg{microtype}, link margins, JPEG resolutions, the dates of
+    \var{SOURCE_DATE_EPOCH} and the Info dictionary;
+  \item \verb|\write18| as pdf\TeX{} runs it, with the same restricted
+    list of programs.
+\end{itemize}
+retex does not choose this mode by itself yet. With \opt{--verbose}, the
+default mode prints the engine a document seems written for and why (an
+editor's \verb|% !TEX program| line, \verb|$pdf_mode| in a
+\file{latexmkrc}, an 8-bit \pkg{inputenc}, a pdf\TeX{} primitive, and so
+on).
+
+The mode is compared with pdflatex 1.40.28 (\TeX{} Live 2025) on the
+documents of \file{tests/pdftex/} and on the corpus (\cref{sec:corpus}),
+with \texttt{--reference pdflatex}. Ten of the eleven test documents
+have pages identical to pdflatex's at 150\,dpi; the eleventh, with
+\pkg{microtype}'s font expansion, differs by a few dozen pixels. Of 227
+corpus documents, 73 are identical on every page, and 77\,\% of all
+pages are identical; most other pages differ by a thousandth of a point
+in a position, which changes the antialiasing of one glyph. The PDF
+files are not identical byte for byte: the objects are laid out as
+retex lays them out.
+
 \section{retex and Tectonic}
 \label{sec:tectonic}
 \index{Tectonic}

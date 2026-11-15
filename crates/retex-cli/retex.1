@@ -1,4 +1,4 @@
-.TH RETEX 1 "November 2026" "retex 1.9.2" "User Commands"
+.TH RETEX 1 "November 2026" "retex 2.0.0-beta.1" "User Commands"
 .\"=====================================================================
 .if t .ds TX \fRT\\h'-0.1667m'\\v'0.20v'E\\v'-0.20v'\\h'-0.125m'X\fP
 .if n .ds TX TeX
@@ -378,6 +378,18 @@ one pass.
 Each pass prints its output as it runs;
 .B \-\-verbose
 also names the passes and the tools run between them.
+.TP
+.B \-\-compat=pdflatex
+(or
+.BR \-\-compat=pdftex )
+Typeset a document written for pdflatex as pdflatex does, with the
+same behaviour as
+.BR \-\-compat=lualatex :
+pdf\*(TX's primitives and identity, input read as bytes (8-bit
+.BR inputenc ),
+pdflatex's format and hyphenation, Type\~1 fonts placed as pdf\*(TX
+places them, and \ewrite18 as pdf\*(TX runs it.
+No Lua: \edirectlua and the Lua\*(TX primitives are undefined.
 .TP
 .BI \-\-tl= YEAR
 The \*(TX Live year to use (also

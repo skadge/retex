@@ -1,6 +1,28 @@
 # Changelog
 
-## Unreleased
+## 2.0.0-beta.1 (2026-11-15)
+
+The first pre-release of retex 2.0, the version that typesets documents
+written for pdflatex. `--compat=pdflatex` gives pdfTeX's identity,
+8-bit input, pdflatex's format and the PDF pdflatex writes; the manual's
+section *retex and pdflatex* describes it.
+
+Highlights since 1.9.2:
+
+* `--compat=pdflatex`: documents written for pdflatex (most arXiv
+  papers, 8-bit `inputenc`, pdfTeX's primitives) typeset as pdflatex
+  typesets them: pdfTeX's primitives and no Lua, the input read as
+  bytes, pdflatex's format with every language of TeX Live, TeX82's
+  hyphenation, ligatures and kerns, and text, fonts, font expansion and
+  dates written to the PDF as pdfTeX writes them. Of 227 corpus
+  documents compiled with pdflatex, 73 are identical on every page, and
+  77% of all pages.
+* JPEG XL images (`.jxl`), CMYK ones included.
+* ODT: `quote` paragraphs across page breaks keep their margins, and
+  tabulars their width (#20, #21).
+* `\IfFileExists{/dev/null}` is true, so ifplatform and minted v2 see a
+  Unix system (tcolorbox's poster example stopped).
+* An EPS figure that was not converted says so, and why.
 
 * ODT: a paragraph that a page break interrupts keeps the right margin of
   its environment (`quote`, `quotation`); it was set to the full text

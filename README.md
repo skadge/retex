@@ -167,13 +167,15 @@ See the manual, "retex in programs".
 
 ## Status
 
-**Status:** 1.9.2. Large documents compile
+**Status:** 2.0.0-beta.1. Large documents compile
 correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 MetaPost figures (luamplib),
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,
 microtype, hyperref, biblatex and BibTeX, babel and polyglossia,
 right-to-left text and complex scripts (through HarfBuzz), Japanese
 with luatexja, colour emoji, minted, indexes and glossaries.
+Documents written for pdflatex compile with `--compat=pdflatex`, which
+typesets them as pdflatex does (new in 2.0, in beta).
 retex is tested on Linux; **Windows and macOS support is experimental** (see the manual, "Installing retex").
 
 
