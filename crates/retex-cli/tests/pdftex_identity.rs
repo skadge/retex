@@ -174,6 +174,61 @@ fn program_name_pdflatex_and_its_log() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// In the default mode, a document with an editor's `% !TEX program =
+/// pdflatex` line runs in the pdfTeX identity, which the summary line
+/// names with its reason; without it, the same document runs as a
+/// lualatex document.
+#[test]
+fn default_mode_chooses_pdflatex_from_the_document() {
+    if Command::new("kpsewhich")
+        .arg("pdflatex.ini")
+        .output()
+        .map_or(true, |o| o.stdout.is_empty())
+    {
+        eprintln!("skipped: no pdflatex.ini");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-pdflatex-auto-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let body = r"\documentclass{article}
+\begin{document}
+\ifdefined\pdftexversion pdfTeX \the\pdftexversion\else LuaTeX\fi
+\end{document}
+";
+    std::fs::write(
+        dir.join("p.tex"),
+        format!("% !TEX program = pdflatex\n{body}"),
+    )
+    .unwrap();
+    std::fs::write(dir.join("l.tex"), body).unwrap();
+    let run = |name: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args(["--color=never", name])
+            .env("RETEX_CACHE", dir.join("cache"))
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(out.status.success(), "{err}");
+        err
+    };
+    let p = run("p.tex");
+    assert!(
+        p.contains(", as pdflatex (% !TEX program = pdflatex, p.tex:1)"),
+        "{p}"
+    );
+    let l = run("l.tex");
+    assert!(!l.contains("as pdflatex"), "{l}");
+    let text = |name: &str| {
+        let pdf = std::fs::read(dir.join(name)).unwrap();
+        String::from_utf8_lossy(&pdf).contains("/Producer (pdfTeX-1.40.28)")
+    };
+    assert!(text("p.pdf"));
+    assert!(!text("l.pdf"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// pdfTeX's expandable utilities in the pdfTeX identity: the lines are
 /// those `pdftex -ini -etex` (1.40.28) prints for the same probe.
 #[test]

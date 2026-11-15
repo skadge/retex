@@ -1578,6 +1578,7 @@ impl Driver {
                         passes: pass,
                         watch: d.watch_build(),
                         checks,
+                        identity: d.args.chosen_identity.as_deref(),
                     },
                 );
                 d.previous_errors = Some(errors);
@@ -2178,6 +2179,20 @@ fn run_main() -> ExitCode {
         if args.fmt.is_none() && !args.ini {
             args.fmt = Some(fmt.to_owned());
         }
+    }
+    // The default mode runs a document written for pdflatex in the pdfTeX
+    // identity (docs/design/pdftex-compat.md, phase 8).
+    if !cmdline::tex_program(&invoked_as)
+        && !args.ini
+        && !args.compat
+        && args.fmt.is_none()
+        && command.is_none()
+        && args.mode == Mode::Typeset
+        && let Some(first) = args.rest.first().filter(|f| !f.starts_with(['\\', '&']))
+        && let Some(signal) = identity::choose(std::path::Path::new(first))
+    {
+        args.pdftex = true;
+        args.chosen_identity = Some(signal.located());
     }
     if let Some(c) = command
         && args.mode == Mode::Typeset

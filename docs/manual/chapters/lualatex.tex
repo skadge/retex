@@ -238,11 +238,33 @@ retex is in this mode, runs one pass and loads the format of that name
 $ ln -s "$(command -v retex)" ~/bin/pdflatex
 $ latexmk -pdf paper.tex
 \end{shell}
-retex does not choose this mode by itself yet. With \opt{--verbose}, the
-default mode prints the engine a document seems written for and why (an
-editor's \verb|% !TEX program| line, \verb|$pdf_mode| in a
-\file{latexmkrc}, an 8-bit \pkg{inputenc}, a pdf\TeX{} primitive, and so
-on).
+In the default mode, retex runs a document written for pdflatex in this
+mode by itself, with its own terminal output and auxiliary directory.
+Before the first pass it reads the main file, the files it inputs, and
+the \file{latexmkrc} and \file{00README.json} next to it, and looks for
+two kinds of signals. A request for an engine decides: an editor's
+\verb|% !TEX program = pdflatex| line (also \verb|TS-program|),
+\verb|$pdf_mode = 1| in a \file{latexmkrc}, or the compiler of arXiv's
+\file{00README.json}. Without one, the traces of an engine choose it
+when they all point to it: for pdf\TeX, an 8-bit \pkg{inputenc},
+\verb|\UseRawInputEncoding|, bytes that are not UTF-8,
+\verb|\DeclareUnicodeCharacter|, xy-pic's \verb|\xyoption{pdf}|,
+\verb|\pdfoutput=1| before the document class (arXiv's convention), or a
+pdf\TeX{} primitive that lualatex does not define (\verb|\pdfinfo|,
+\verb|\pdfstrcmp|); for Lua\TeX, \verb|\directlua|, \pkg{luacode},
+\pkg{fontspec} or \pkg{unicode-math}. A line that tests for the engine
+or for a command (\verb|\ifx\pdfoutput\undefined|, \verb|\ifpdf|) is
+written for both engines and is not a signal. A document with traces of
+both engines runs in Lua\TeX's mode. The summary line names the reason
+for the choice:
+\begin{shell}
+retex: wrote paper.pdf (12 pages, 310 KB) in 1.20 s, 2 passes, as pdflatex
+(\usepackage[latin1]{inputenc}, paper.tex:3)
+\end{shell}
+The JSON \texttt{finished} record has it as \texttt{engine} and
+\texttt{engine\_reason}, and \opt{--verbose} lists all the signals
+found. A \verb|% !TEX program = lualatex| line keeps a document in
+Lua\TeX's mode.
 
 The mode is compared with pdflatex 1.40.28 (\TeX{} Live 2025) on the
 documents of \file{tests/pdftex/} and on the corpus (\cref{sec:corpus}),

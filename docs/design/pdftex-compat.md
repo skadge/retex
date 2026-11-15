@@ -446,6 +446,19 @@ The detection is a pure function of the sources (identity, confidence,
 reasons) so that a new identity adds its signals and its mode without
 changing the driver.
 
+Status (November 2026, after 2.0.0-beta.1): the static signals choose
+the pdfTeX identity in the default mode (`identity::choose`), shown in
+the summary line and the JSON `finished` record (`engine`,
+`engine_reason`). The pdfTeX primitives that LuaTeX has under another
+name count as well, since lualatex's format defines none of them, and a
+line that tests for the engine or a command (`\ifx`, `\ifdefined`,
+`\ifpdf`) is no signal. On the 749 unpacked corpus entries, the gate's
+documents and every entry lualatex cannot compile because of an 8-bit
+`inputenc` are detected as expected; 116 entries that lualatex compiles
+are chosen as pdflatex documents, 45 of them from arXiv's
+`00README.json`. Still to do: the dynamic rerun, remembering the choice
+in `.retex/`, and the language server and browser editor.
+
 ### 9. Release
 
 - The mode ships as experimental once the phase 0 corpus compiles with

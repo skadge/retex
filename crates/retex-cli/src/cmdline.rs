@@ -167,6 +167,9 @@ pub struct Args {
     /// `--compat=pdftex` (or `pdflatex`): the pdfTeX identity, so far for
     /// IniTeX only (docs/design/pdftex-compat.md, phase 1).
     pub pdftex: bool,
+    /// In the default mode, why the document runs in the pdfTeX identity
+    /// (the signal [`crate::identity::choose`] found, located).
+    pub chosen_identity: Option<String>,
     /// `-8bit`: in the pdfTeX identity, every byte prints as itself
     /// (without it, 32 to 126 do and the others print in `^^` notation).
     pub eight_bit: bool,

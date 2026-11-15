@@ -6,6 +6,14 @@
   pdfTeX mode with one pass, and loads the format of that name (`pdftex`
   is made from TeX Live's `pdfetex.ini`). kpathsea's program is then
   `pdflatex`, for the search paths texmf.cnf sets for it.
+* The default mode runs a document written for pdflatex in the pdfTeX
+  mode: one with an editor's `% !TEX program = pdflatex` line, `$pdf_mode
+  = 1` in its `latexmkrc`, arXiv's `00README.json` naming pdflatex, or,
+  without such a request, traces of pdfTeX only (an 8-bit `inputenc`,
+  bytes that are not UTF-8, `\DeclareUnicodeCharacter`, xy-pic's PDF
+  driver, `\pdfoutput=1` before the class, a pdfTeX primitive that
+  lualatex lacks). The summary line and the JSON `finished` record name
+  the reason (`as pdflatex (\usepackage[latin1]{inputenc}, paper.tex:3)`).
 * pdfTeX mode: the log has pdflatex's lines after the banner (`entering
   extended mode`, `\write18`, `%&-line parsing`), its statistics heading,
   and the list of embedded fonts cut at 79 characters.

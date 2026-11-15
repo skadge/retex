@@ -10,8 +10,9 @@
 //! decides; otherwise the implicit signals choose an identity when they
 //! all point to one, and LuaTeX's when they disagree or are absent.
 //!
-//! The driver does not act on it yet (the pdfTeX mode it would choose
-//! does not exist); `--verbose` prints what it found.
+//! In the default mode, the driver runs a document whose identity is
+//! pdfTeX's in the pdfTeX mode ([`choose`]); `--verbose` prints all the
+//! signals found ([`describe`]).
 
 use std::path::{Path, PathBuf};
 
@@ -124,10 +125,10 @@ pub fn describe(main: &Path) -> Option<String> {
     Some(if d.conflict {
         format!("signals of more than one engine: {}", reasons.join("; "))
     } else {
-        let note = if d.engine == Engine::Luatex {
-            ""
+        let note = if d.engine == Engine::Xetex {
+            "; retex runs it as a lualatex document (no xelatex mode)"
         } else {
-            "; retex runs it as a lualatex document (no other mode yet)"
+            ""
         };
         format!(
             "written for {}: {}{note}",
@@ -135,6 +136,37 @@ pub fn describe(main: &Path) -> Option<String> {
             reasons.join("; ")
         )
     })
+}
+
+/// The identity retex runs the document `main` in (as given on the
+/// command line, `.tex` added if it has no extension) when it is not
+/// LuaTeX's: pdfTeX's, with the signal that decided it (the explicit
+/// request, or the first implicit signal when they all point to pdfTeX).
+pub fn choose(main: &Path) -> Option<Signal> {
+    let main = if main.extension().is_none() {
+        main.with_extension("tex")
+    } else {
+        main.to_path_buf()
+    };
+    let d = detect(&main);
+    if d.engine != Engine::Pdftex || d.conflict {
+        return None;
+    }
+    let first_explicit = d.signals.iter().position(|s| s.explicit);
+    let i = first_explicit.unwrap_or(0);
+    d.signals.into_iter().nth(i)
+}
+
+impl Signal {
+    /// The signal and where it is: `\usepackage[latin1]{inputenc},
+    /// main.tex:3`.
+    pub fn located(&self) -> String {
+        if self.line == 0 {
+            format!("{}, {}", self.what, self.file.display())
+        } else {
+            format!("{}, {}:{}", self.what, self.file.display(), self.line)
+        }
+    }
 }
 
 /// The identity of a list of signals.
@@ -200,6 +232,22 @@ const EIGHT_BIT: &[&str] = &[
     "macce",
     "next",
     "x-mac-roman",
+];
+
+/// Tests for the engine or for a command, which make the pdfTeX
+/// primitives of their line no signal (`\ifx\pdfoutput\undefined`).
+const GUARDS: &[&str] = &[
+    "\\ifx",
+    "\\ifdefined",
+    "\\ifcsname",
+    "\\@ifundefined",
+    "\\ifpdf",
+    "\\ifPDFTeX",
+    "\\ifluatex",
+    "\\ifLuaTeX",
+    "\\iftutex",
+    "\\sys_if_engine",
+    "\\IfFormatAtLeast",
 ];
 
 /// The signals of one source file.
@@ -275,6 +323,8 @@ fn scan(data: &[u8], file: &Path, out: &mut Vec<Signal>) {
         }
         for (what, engine) in [
             ("\\UseRawInputEncoding", Engine::Pdftex),
+            // Defined by inputenc for 8-bit engines only.
+            ("\\DeclareUnicodeCharacter", Engine::Pdftex),
             ("\\xyoption{pdf}", Engine::Pdftex),
             ("\\directlua", Engine::Luatex),
             ("\\begin{luacode", Engine::Luatex),
@@ -283,14 +333,21 @@ fn scan(data: &[u8], file: &Path, out: &mut Vec<Signal>) {
                 push(engine, false, what.to_owned(), line);
             }
         }
+        // A line that tests for the engine or a command is written for
+        // both.
+        let guarded = GUARDS.iter().any(|g| c.contains(g));
         // arXiv's convention for pdflatex: `\pdfoutput=1` before the class.
         let compact: String = c.chars().filter(|ch| !ch.is_whitespace()).collect();
-        if before_class && compact.contains("\\pdfoutput=1") {
+        if before_class && !guarded && compact.contains("\\pdfoutput=1") {
             push(Engine::Pdftex, false, "\\pdfoutput=1".to_owned(), line);
         }
-        // A pdfTeX primitive that LuaTeX lacks, used by the document.
+        // A pdfTeX primitive that lualatex lacks, used by the document:
+        // also those LuaTeX has under another name (`\pdfextension info`
+        // for `\pdfinfo`), which lualatex's format does not define.
         for name in control_sequences(&c) {
-            if name.starts_with("pdf") && retex_engine::primitives::pdftex_only(&name) == Some(None)
+            if !guarded
+                && name.starts_with("pdf")
+                && retex_engine::primitives::pdftex_only(&name).is_some()
             {
                 push(Engine::Pdftex, false, format!("\\{name}"), line);
             }
@@ -473,17 +530,25 @@ mod tests {
             engine_of(b"\\ifnum\\pdfstrcmp{a}{b}=0 x\\fi\n").0,
             Engine::Pdftex
         );
-        // \pdfannot has a LuaTeX counterpart: no signal.
-        assert!(engine_of(b"\\pdfannot{x}\n").2.is_empty());
+        // \pdfannot has a LuaTeX counterpart (\pdfextension annot), but
+        // lualatex's format does not define it.
+        assert_eq!(engine_of(b"\\pdfannot{x}\n").0, Engine::Pdftex);
         assert_eq!(
             engine_of(b"\\pdfoutput=1\n\\documentclass{article}\n").0,
             Engine::Pdftex
         );
-        assert!(
-            engine_of(b"\\documentclass{article}\n\\pdfoutput=1\n")
-                .2
-                .is_empty()
+        assert_eq!(
+            engine_of(b"\\DeclareUnicodeCharacter{2192}{x}\n").0,
+            Engine::Pdftex
         );
+        // Tests for the engine are written for both.
+        for guarded in [
+            "\\ifx\\pdfoutput\\undefined\\else\\pdfoutput=1\\fi\n",
+            "\\ifdefined\\pdfinfo \\pdfinfo{/Title (x)}\\fi\n",
+            "\\ifpdf \\pdfcompresslevel=9 \\fi\n",
+        ] {
+            assert!(engine_of(guarded.as_bytes()).2.is_empty(), "{guarded}");
+        }
         assert_eq!(engine_of(b"\\usepackage{xeCJK}\n").0, Engine::Xetex);
         // A comment is not a signal.
         assert!(
@@ -515,6 +580,36 @@ mod tests {
         );
     }
 
+    /// The gate's documents, written for lualatex, run as lualatex
+    /// documents.
+    #[test]
+    fn the_gate_documents() {
+        fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, out);
+                } else if p.extension().is_some_and(|x| x == "tex")
+                    && std::fs::read(&p)
+                        .is_ok_and(|d| d.windows(14).any(|w| w == b"\\documentclass"))
+                {
+                    out.push(p);
+                }
+            }
+        }
+        let mut docs = Vec::new();
+        walk(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/gate"),
+            &mut docs,
+        );
+        assert!(!docs.is_empty());
+        let pdftex: Vec<String> = docs
+            .iter()
+            .filter_map(|d| choose(d).map(|s| format!("{}: {}", d.display(), s.located())))
+            .collect();
+        assert!(pdftex.is_empty(), "{pdftex:#?}");
+    }
+
     /// The documents of tests/pdftex/ that carry a signal are pdflatex
     /// documents, and none is taken for another engine.
     #[test]
@@ -525,6 +620,8 @@ mod tests {
             ("eightbit-codes", Some(Engine::Pdftex)),
             ("xy-pdf", Some(Engine::Pdftex)),
             ("pdftex-primitives", Some(Engine::Pdftex)),
+            ("pdf-objects", Some(Engine::Pdftex)),
+            ("utf8-t1", Some(Engine::Pdftex)),
             ("ot1-default", None),
         ] {
             let d = detect(&dir.join(format!("{name}.tex")));

@@ -519,6 +519,9 @@ pub struct Outcome<'a> {
     pub watch: Option<WatchBuild>,
     /// For a PDF/X: its checks, listed before the last line.
     pub checks: Option<crate::preflight::Summary>,
+    /// Why the document ran as a pdflatex document, when it did in the
+    /// default mode (`\\pdfoutput=1, d.tex:1`).
+    pub identity: Option<&'a str>,
 }
 
 /// A build of `--watch`.
@@ -937,6 +940,15 @@ fn present_json(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome)
         .num("errors", Some(errors as f64))
         .num("warnings", Some(warnings as f64))
         .str("log", end.log)
+        .str(
+            "engine",
+            if end.identity.is_some() {
+                "pdflatex"
+            } else {
+                "lualatex"
+            },
+        )
+        .opt_str("engine_reason", end.identity)
         .raw(
             "texlive",
             &crate::texlive::json().unwrap_or_else(|| "null".to_owned()),
@@ -987,6 +999,9 @@ fn summary_line(s: &Style, end: &Outcome, errors: usize, warnings: usize, fancy:
             (true, None) => format!("{secs} ({passes})"),
             (false, None) => secs,
         });
+        if let Some(why) = end.identity {
+            parts.push(format!("as pdflatex ({why})"));
+        }
         if let Some(n) = end
             .watch
             .as_ref()
@@ -1065,7 +1080,11 @@ fn summary_line(s: &Style, end: &Outcome, errors: usize, warnings: usize, fancy:
     {
         resumed.push_str(&format!(", fixing {}", plural(n, "error")));
     }
-    format!("{status}: {what} in {secs}, {passes}{resumed}{log}")
+    let identity = match end.identity {
+        Some(why) => format!(", as pdflatex ({why})"),
+        None => String::new(),
+    };
+    format!("{status}: {what} in {secs}, {passes}{resumed}{identity}{log}")
 }
 
 #[cfg(test)]
@@ -1139,6 +1158,7 @@ mod tests {
             passes: 2,
             watch: None,
             checks: None,
+            identity: None,
         }
     }
 
@@ -1182,6 +1202,17 @@ mod tests {
         assert_eq!(
             line(&both, 0, 0, true),
             "✓ d.pdf · 3 pages · 4 KB · d.pdf-x4.pdf 9 KB · 0.50 s (2 passes)"
+        );
+        // A document the default mode runs in the pdfTeX identity.
+        let mut pdftex = outcome(Some(&pdf), None);
+        pdftex.identity = Some("\\pdfoutput=1, d.tex:1");
+        assert_eq!(
+            line(&pdftex, 0, 0, false),
+            "retex: wrote d.pdf (3 pages, 4 KB) in 0.50 s, 2 passes, as pdflatex (\\pdfoutput=1, d.tex:1)"
+        );
+        assert_eq!(
+            line(&pdftex, 0, 0, true),
+            "✓ d.pdf · 3 pages · 4 KB · 0.50 s (2 passes) · as pdflatex (\\pdfoutput=1, d.tex:1)"
         );
     }
 
