@@ -188,6 +188,21 @@ pub fn probe(data: &[u8]) -> Result<Info, Error> {
     })
 }
 
+/// The resolution pdfTeX takes for a JPEG file: the JFIF density when the
+/// file has one (units 0, an aspect ratio, giving the default 72 dpi as
+/// (0, 0)), the Exif resolution only without it (observed with pdflatex:
+/// JFIF 96 dpi and Exif 300 dpi give 96 dpi, JFIF units 0 and Exif 300 dpi
+/// give 72 dpi, where LuaTeX takes the Exif resolution).
+pub fn pdftex_resolution(data: &[u8]) -> Option<(u32, u32)> {
+    let h = header(data).ok()?;
+    match h.jfif {
+        Some((1, x, y)) => Some((u32::from(x), u32::from(y))),
+        Some((2, x, y)) => Some(((f64::from(x) * 2.54) as u32, (f64::from(y) * 2.54) as u32)),
+        Some(_) => Some((0, 0)),
+        None => Some(h.exif_dpi.unwrap_or((0, 0))),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -211,6 +226,13 @@ mod tests {
         let p = header(&read("progressive.jpg")).unwrap();
         assert!(p.progressive);
         assert_eq!(header(&read("gray.jpg")).unwrap().components, 1);
+    }
+
+    #[test]
+    fn pdftex_takes_jfif_first() {
+        // JFIF 37 dots/cm (93 dpi) and Exif 94 dpi: pdfTeX takes the JFIF.
+        let d = read("exif-94dpi-jfif-37dpcm.jpg");
+        assert_eq!(pdftex_resolution(&d), Some((93, 93)));
     }
 
     #[test]

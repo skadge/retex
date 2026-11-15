@@ -191,9 +191,21 @@ impl Engine {
         if found.is_some() {
             self.set_svg_font_finder();
         }
-        let info = found
+        let mut info = found
             .as_ref()
             .map(|p| retex_image::probe_file(p, page, page_box));
+        // pdfTeX takes a JPEG's JFIF resolution before its Exif one, and
+        // warns about neither.
+        if self.pdftex
+            && let (Some(p), Some(Ok(i))) = (&found, &mut info)
+            && i.kind == retex_image::Kind::Jpeg
+            && let Some(data) = jpeg_head(p)
+            && let Some((x, y)) = retex_image::jpeg::pdftex_resolution(&data)
+        {
+            i.x_dpi = x;
+            i.y_dpi = y;
+            i.warnings.clear();
+        }
         if let Some(p) = &found
             && !self.files.watched.contains(p)
         {
@@ -651,4 +663,16 @@ impl Engine {
                 .collect()
         }));
     }
+}
+
+/// The start of a JPEG file, where its headers are (up to 256 KiB).
+fn jpeg_head(path: &std::path::Path) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let mut head = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(256 * 1024)
+        .read_to_end(&mut head)
+        .ok()?;
+    Some(head)
 }

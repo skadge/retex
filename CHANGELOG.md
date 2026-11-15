@@ -55,6 +55,9 @@
   TeX82, so a `\hyphenchar` set through one `\font` holds for the others
   (LaTeX's `-1` for typewriter fonts: forest's documentation hyphenated
   its code listings and had a page more).
+* `--compat=pdflatex`: a JPEG's JFIF resolution comes before its Exif
+  one (units 0 meaning 72 dpi), as in pdflatex; arXiv 1705.05055v3's
+  figures were smaller and the paper a page shorter.
 * `--compat=pdflatex`: no hyphenation in boxes, unbroken hyphenation
   points leave their replacement text in the line, `\/` after a
   ligature is the ligature's italic correction (`''` in italics), and a
