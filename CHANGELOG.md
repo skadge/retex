@@ -51,6 +51,11 @@
   with plain pdftex); lines start with `Td` from the previous line. An
   arXiv paper in Times goes from 12 differing pages to none, and 5 of a
   sample of 17 corpus documents are now identical to pdflatex's.
+* `--compat=pdflatex`: words hyphenated as TeX82 chooses them: at most
+  the first word after each glue, and only when a glue, a penalty or the
+  like follows it (LuaTeX also hyphenates words after a formula, as in
+  `KLS$_{-}$Pythagorean$_{-}$Theorem`). Two corpus documents got an
+  extra page from it.
 * `--compat=pdflatex`: font expansion (microtype) as pdfTeX's: font kerns
   are not expanded (LuaTeX expands them), so expanded lines set their
   glue as pdflatex does, and the text of expanded lines is placed with

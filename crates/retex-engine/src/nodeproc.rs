@@ -212,7 +212,7 @@ impl Engine {
         if self.pdftex {
             self.tex82_explicit_hyphens(head);
             if !self.languages.is_empty() {
-                self.pattern_hyphenate(head);
+                self.tex82_hyphenate(head);
             }
             return;
         }
@@ -394,10 +394,9 @@ impl Engine {
         let mut word: Vec<NodeRef> = Vec::new();
         let mut codes: Vec<u32> = Vec::new();
         let mut pos: Vec<usize> = Vec::new();
-        // TeX82 and pdfTeX look for words to hyphenate after glue only
-        // (§894): the first word of a paragraph is not hyphenated; LuaTeX
-        // hyphenates it.
-        let mut can_start = !self.pdftex;
+        // LuaTeX hyphenates the first word of a paragraph too (pdfTeX
+        // mode: `tex82_hyphenate`).
+        let mut can_start = true;
         let mut seen_glyph = false;
         // The run starts right after the automatic discretionary of a
         // single explicit hyphen: its first word is not hyphenated.
@@ -477,6 +476,102 @@ impl Engine {
                 _ => {}
             }
             p = self.nodes.next(p);
+        }
+    }
+
+    /// TeX82's choice of words to hyphenate (§894–899): after each glue,
+    /// the first letter (skipping other characters, font kerns and
+    /// whatsits; anything else gives up), the letters of its font that
+    /// follow, and then, past any characters, a glue, penalty, explicit
+    /// kern, whatsit, mark, insertion or the end; a formula, a box or a
+    /// discretionary there leaves the word as it is. So at most one word
+    /// after each glue: in `Pythagorean$_{-}$Theorem` (one glue before)
+    /// `Theorem` is not hyphenated, where LuaTeX hyphenates it.
+    fn tex82_hyphenate(&mut self, head: NodeRef) {
+        let hpen = self.eqtb.int(ip::HYPHENPENALTY);
+        let (mut word, mut codes, mut pos) = (Vec::new(), Vec::new(), Vec::new());
+        let mut letters = Vec::new();
+        let mut p = self.nodes.next(head);
+        while !p.is_null() {
+            let next = self.nodes.next(p);
+            if self.nodes.id(p) != id::GLUE {
+                p = next;
+                continue;
+            }
+            // The first letter.
+            let mut s = next;
+            let first = loop {
+                if s.is_null() {
+                    break None;
+                }
+                match self.nodes.id(s) {
+                    id::GLYPH if self.letter_code(s) != 0 => break Some(s),
+                    id::GLYPH | id::WHATSIT => {}
+                    id::KERN if self.nodes.subtype(s) == kern_sub::FONT => {}
+                    _ => break None,
+                }
+                s = self.nodes.next(s);
+            };
+            let Some(start) = first else {
+                p = next;
+                continue;
+            };
+            // Its letters, in its font.
+            let f = self.nodes.glyph(start).map_or(0, |g| g.font);
+            letters.clear();
+            let mut q = start;
+            while !q.is_null()
+                && letters.len() < 63
+                && self.nodes.glyph(q).is_some_and(|g| g.font == f)
+                && self.letter_code(q) != 0
+            {
+                letters.push(q);
+                q = self.nodes.next(q);
+            }
+            // What follows.
+            let ok = loop {
+                if q.is_null() {
+                    break true;
+                }
+                match self.nodes.id(q) {
+                    id::GLYPH => {}
+                    id::KERN if self.nodes.subtype(q) == kern_sub::FONT => {}
+                    id::KERN
+                    | id::GLUE
+                    | id::PENALTY
+                    | id::WHATSIT
+                    | id::MARK
+                    | id::INS
+                    | id::ADJUST => break true,
+                    _ => break false,
+                }
+                q = self.nodes.next(q);
+            };
+            if ok {
+                let run = std::mem::take(&mut letters);
+                self.hyphenate_run(
+                    &run,
+                    hpen,
+                    (true, true, false),
+                    &mut word,
+                    &mut codes,
+                    &mut pos,
+                );
+                letters = run;
+            }
+            p = next;
+        }
+    }
+
+    /// The hyphenation code of glyph `p` (its `\hjcode`, or its `\lccode`
+    /// in a language without hj codes); 0 if it is not a glyph.
+    fn letter_code(&self, p: NodeRef) -> u32 {
+        let Some(g) = self.nodes.glyph(p) else {
+            return 0;
+        };
+        match self.language(u32::from(g.lang)) {
+            Some(l) if l.has_hj_codes() => l.hj_code(g.chr),
+            _ => self.eqtb.lc.get(g.chr).max(0) as u32,
         }
     }
 

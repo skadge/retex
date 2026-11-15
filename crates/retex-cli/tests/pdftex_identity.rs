@@ -1037,3 +1037,32 @@ fn kerns_stay_within_a_run_of_characters() {
     assert!(pdf.contains("[(F)15(ormation)]TJ"), "{pdf}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// TeX82 hyphenates at most the first word after each glue, and only when
+/// a glue, penalty or the like follows it: in `KLS$_{-}$Pythagorean$_{-}$
+/// Theorem.html.` no word is hyphenated, and pdflatex leaves the line
+/// overfull with `[(Theorem.h)28(tml.)]TJ`, where LuaTeX's rule breaks
+/// `The-orem` onto a second line (arXiv 1604.03808v1 got a fourth page).
+#[test]
+fn only_the_first_word_after_a_glue_is_hyphenated() {
+    let dir = std::env::temp_dir().join(format!("retex-pdftex-hyphword-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("w.tex"),
+        "\\pdfcompresslevel=0 \\pdfobjcompresslevel=0\n\\documentclass[12pt]{article}\n\
+         \\setlength{\\textwidth}{6.5in}\n\\pagestyle{empty}\n\\begin{document}\n\\footnotesize\n\
+         \\noindent [5] http:$/\\!/$jwilson.coe.uga.edu/EMAT6680Fa2012/Smith/6690/\
+         pythagorean$\\%$20theorem/KLS$_{-}$Pythagorean$_{-}$Theorem.html.\n\\end{document}\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=pdflatex", "-interaction=nonstopmode", "w.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let pdf = String::from_utf8_lossy(&std::fs::read(dir.join("w.pdf")).unwrap()).into_owned();
+    assert!(pdf.contains("[(Theorem.h)28(tml.)]TJ"), "{pdf}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
