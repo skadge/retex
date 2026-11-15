@@ -191,3 +191,86 @@ fn article_flowing_text_headings_lists_footnotes_formulas_figures_and_tables() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Issue #20: a `quote` paragraph that a page break interrupts keeps the
+/// environment's right margin.
+#[test]
+fn a_paragraph_across_a_page_break_keeps_its_margins() {
+    let dir = std::env::temp_dir().join(format!("retex-odtquote-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let para = "Some words of a sentence that goes on and on. ".repeat(12);
+    let body = (0..12)
+        .map(|_| para.clone())
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let tex = format!(
+        "\\documentclass{{article}}\\begin{{document}}\\begin{{quote}}\n{body}\n\\end{{quote}}\\end{{document}}\n"
+    );
+    std::fs::write(dir.join("quote.tex"), tex).unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "-interaction=nonstopmode",
+            "--output-format=odt",
+            "quote.tex",
+        ])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let data = std::fs::read(dir.join("quote.odt")).expect("an ODT");
+    let files = retex_odf::unzip(&data).expect("a ZIP package");
+    let content = files.iter().find(|f| f.0 == "content.xml").unwrap();
+    let content = String::from_utf8(content.1.clone()).unwrap();
+    // The right margin of each paragraph's style.
+    let margin = |style: &str| {
+        let at = content
+            .find(&format!("style:name=\"{style}\""))
+            .unwrap_or_else(|| panic!("no style {style}"));
+        let rest = &content[at..];
+        let m = &rest[rest.find("fo:margin-right=\"").unwrap() + 17..];
+        m[..m.find('"').unwrap()].to_owned()
+    };
+    let styles: Vec<&str> = content
+        .match_indices("<text:p text:style-name=\"")
+        .map(|(i, m)| {
+            let s = &content[i + m.len()..];
+            &s[..s.find('"').unwrap()]
+        })
+        .collect();
+    assert_eq!(styles.len(), 12, "{content}");
+    for s in styles {
+        assert_ne!(margin(s), "0pt", "{s}: {content}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Issue #21: a tabular that is not centred keeps its width, at its place
+/// (`table:align="margins"` would stretch it to the text width).
+#[test]
+fn an_indented_tabular_keeps_its_width() {
+    let dir = std::env::temp_dir().join(format!("retex-odttab-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("tab.tex"),
+        "\\documentclass{article}\\begin{document}\n\\begin{tabular}{cc}\n\\hline\nFoo & Bar \\\\\nFoo & Bar \\\\\n\\hline\n\\end{tabular}\n\\end{document}\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-interaction=nonstopmode", "--output-format=odt", "tab.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let data = std::fs::read(dir.join("tab.odt")).expect("an ODT");
+    let files = retex_odf::unzip(&data).expect("a ZIP package");
+    let content = files.iter().find(|f| f.0 == "content.xml").unwrap();
+    let content = String::from_utf8(content.1.clone()).unwrap();
+    assert!(
+        content.contains("table:align=\"left\" fo:margin-left=\"14.944pt\""),
+        "{content}"
+    );
+    assert!(!content.contains("table:align=\"margins\""), "{content}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

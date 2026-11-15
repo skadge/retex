@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* ODT: a paragraph that a page break interrupts keeps the right margin of
+  its environment (`quote`, `quotation`); it was set to the full text
+  width (#20). A tabular that is not centred keeps its width at its
+  indent; it was stretched to the text width (#21).
+
 * JPEG XL images (`.jxl`), which lualatex refuses and PDF cannot embed
   yet: a file transcoded losslessly from a JPEG is embedded as that
   JPEG, byte for byte; the others are decoded (first frame, orientation

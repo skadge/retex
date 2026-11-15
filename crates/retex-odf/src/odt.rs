@@ -708,8 +708,20 @@ impl<'a> Flow<'a> {
         if matches!(align, "justify" | "start") {
             c.indent = p.lines[0].x0() - p.l;
         }
-        if node.end != (0.0, 0.0) && p.r <= left + width + 1.0 {
-            c.margin_right = (left + width - p.r).max(0.0);
+        // The right edge of the box: from the paragraph's end mark, or for
+        // a justified paragraph a page break interrupts (no end mark on
+        // this page), from its lines, all full ones (issue #20).
+        let r = if node.end != (0.0, 0.0) {
+            Some(p.r)
+        } else if align == "justify" && p.lines.len() > 1 {
+            p.lines.iter().map(|l| l.x1()).reduce(f64::max)
+        } else {
+            None
+        };
+        if let Some(r) = r
+            && r <= left + width + 1.0
+        {
+            c.margin_right = (left + width - r).max(0.0);
         }
         c.line = b;
         c.space = self.space(p.first_y(), b, left);
@@ -915,10 +927,7 @@ impl<'a> Flow<'a> {
         let align = if (l - r).abs() < 3.0 {
             "table:align=\"center\"".to_owned()
         } else {
-            format!(
-                "table:align=\"margins\" fo:margin-left=\"{}\"",
-                pt(l.max(0.0))
-            )
+            format!("table:align=\"left\" fo:margin-left=\"{}\"", pt(l.max(0.0)))
         };
         let style = styles.tables.get(format!(
             "<style:table-properties style:width=\"{}\" {align} fo:margin-top=\"3pt\" fo:margin-bottom=\"3pt\"{}/>",
