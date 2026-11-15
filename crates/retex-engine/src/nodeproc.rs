@@ -1054,8 +1054,10 @@ impl Engine {
         // and of hyphenation (3) are not kerned with the character before
         // them in their pre-break text, nor (an explicit hyphen's) in
         // their replacement; those of `\-` and `\discretionary` are.
+        // pdfTeX kerns hyphenation's too: Times' `inter-` at a line end
+        // is `(inter)20(-)`.
         let sub = self.nodes.subtype(d);
-        let left_kerns = !matches!(sub, 2 | 3);
+        let left_kerns = !matches!(sub, 2 | 3) || (self.pdftex && sub == 3);
         if let Some((f, l)) = bg {
             if left_kerns
                 && let Some(r) = self.glyph_of_font(pre, f)

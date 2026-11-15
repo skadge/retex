@@ -45,6 +45,9 @@
   margin. microtype's document of `tests/pdftex/` goes from 14781
   differing pixels to 3090; the rest comes from font expansion, whose
   glyph positions differ from pdfTeX's by a few sp.
+* `--compat=pdflatex`: a hyphen that ends a line is kerned with the
+  letter before it, as pdfTeX does (Times' `inter-`); the line's spacing
+  follows.
 * `--compat=pdflatex`: an explicit hyphen stays a character, kerned with
   the letter before it, with a break after it, as in TeX82 (LuaTeX makes
   it a discretionary): Times' `user-centric` gets its `r-` kern, and the
