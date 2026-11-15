@@ -1,4 +1,4 @@
-retex (2.0.0-beta.1-1) resolute; urgency=medium
+retex (2.0.0~beta.1-1) resolute; urgency=medium
 
   * New upstream pre-release: --compat=pdflatex typesets documents written
     for pdflatex as pdflatex does; JPEG XL images.

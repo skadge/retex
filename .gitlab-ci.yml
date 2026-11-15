@@ -181,14 +181,17 @@ deb:
         dpkg-dev cargo rustc lmodern texlive-latex-base texlive-latex-recommended \
         curl ca-certificates git lintian xz-utils
       CARGO_VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+      # Debian's version of a pre-release has a tilde (2.0.0~beta.1), which
+      # sorts it before the release.
+      DEBIAN_VERSION=$(printf '%s' "$CARGO_VERSION" | sed 's/-/~/')
       if [ -n "${CI_COMMIT_TAG:-}" ]; then
         VERSION=$CI_COMMIT_TAG
-        UPSTREAM=$VERSION
+        UPSTREAM=$DEBIAN_VERSION
         [ "$CARGO_VERSION" = "$VERSION" ] ||
           { echo "tag $VERSION is not the version of Cargo.toml"; exit 1; }
       else
         VERSION=$CI_COMMIT_SHORT_SHA
-        UPSTREAM=$CARGO_VERSION+git$(date -u +%Y%m%d).$CI_COMMIT_SHORT_SHA
+        UPSTREAM=$DEBIAN_VERSION+git$(date -u +%Y%m%d).$CI_COMMIT_SHORT_SHA
       fi
       # The changelog's entry for this version, if debian/changelog has
       # none (it is updated at each release, RELEASING.md).
@@ -224,9 +227,10 @@ deb:
       # The package installs, and its program typesets (the autopkgtest).
       apt-get install -y -qq "./deb/$FILE"
       debian/tests/typeset
+      # Uploaded under the tag's name, which the release links to.
       if [ -n "${CI_COMMIT_TAG:-}" ]; then
         curl --fail --silent --show-error --header "JOB-TOKEN: $CI_JOB_TOKEN" \
-          --upload-file "deb/$FILE" "$PACKAGE_URL/$VERSION/$FILE"
+          --upload-file "deb/$FILE" "$PACKAGE_URL/$VERSION/retex_${VERSION}-1_amd64.deb"
       fi
   artifacts:
     paths:

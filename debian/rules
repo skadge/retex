@@ -19,8 +19,9 @@ export CARGO_TARGET_DIR = $(CURDIR)/debian/build/target
 export CARGO_HOME ?= $(CURDIR)/debian/build/cargo-home
 
 # The release the package is of: its upstream version without a
-# snapshot's suffix (1.9.0+git20261112.10add5e is of 1.9.0).
-RETEX_VERSION = $(firstword $(subst +, ,$(subst ~, ,$(DEB_VERSION_UPSTREAM))))
+# snapshot's suffix (1.9.0+git20261112.10add5e is of 1.9.0), with the
+# hyphen of a pre-release (2.0.0~beta.1 is of 2.0.0-beta.1).
+RETEX_VERSION = $(subst ~,-,$(firstword $(subst +, ,$(DEB_VERSION_UPSTREAM))))
 
 CARGO_FLAGS = --release --locked -p retex
 ifneq (,$(DEB_BUILD_OPTION_PARALLEL))

@@ -7,6 +7,8 @@ retex: spelling-error-in-binary preceeding preceding [usr/bin/retex]
 retex: spelling-error-in-binary afe safe [usr/bin/retex]
 retex: spelling-error-in-binary mor more [usr/bin/retex]
 retex: spelling-error-in-binary onthe on the [usr/bin/retex]
-# The package is built for retex's own releases, not uploaded to Debian:
-# there is no intent-to-package bug for its first changelog entry to close.
-retex: initial-upload-closes-no-bugs [usr/share/doc/retex/changelog.Debian.gz:1]
+# Word fragments of the static dictionary of Brotli (RFC 7932), which the
+# JPEG XL decoder links in.
+retex: spelling-error-in-binary befor before [usr/bin/retex]
+retex: spelling-error-in-binary ofthe of the [usr/bin/retex]
+retex: spelling-error-in-binary withthe with the [usr/bin/retex]

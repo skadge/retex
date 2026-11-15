@@ -49,7 +49,8 @@ has said so for this release.
 - [ ] `docs/manual/chapters/installing.tex`: the `retex --version` sample.
 - [ ] `crates/retex-cli/retex.1`: `.TH`.
 - [ ] `README.md`: Status.
-- [ ] `debian/changelog`: an entry `retex (X.Y.Z-1)` (`dch -v X.Y.Z-1`),
+- [ ] `debian/changelog`: an entry `retex (X.Y.Z-1)` (`dch -v X.Y.Z-1`;
+  a pre-release has a tilde, `retex (2.0.0~beta.2-1)`),
   whose line is the release's highlights. Without one, the pipeline's
   "deb" job adds a bare entry to the package it builds.
 - [ ] A build (`cargo build`), so that `Cargo.lock` takes the new version.
