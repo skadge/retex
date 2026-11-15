@@ -1096,3 +1096,30 @@ fn italic_correction_of_a_ligature_and_widths() {
     assert!(pdf.contains("[865.5]"), "{pdf}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// TeX82 (§1260) loads a font once per name and size: a second `\font`
+/// of cmtt9 is the first, so LaTeX's `\hyphenchar\font=-1` for it holds
+/// for both (forest's documentation hyphenated its code listings).
+#[test]
+fn fonts_of_the_same_name_and_size_are_shared() {
+    let dir = std::env::temp_dir().join(format!("retex-pdftex-fontshare-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("f.tex"),
+        "\\documentclass{article}\n\\begin{document}\n\
+         \\font\\a=cmtt9 \\hyphenchar\\a=-1 \\font\\b=cmtt9 \\showthe\\hyphenchar\\b\n\
+         \\font\\c=cmtt9 at 10pt \\showthe\\hyphenchar\\c\n\\end{document}\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=pdflatex", "-interaction=nonstopmode", "f.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("f.log")).unwrap();
+    let shown: Vec<&str> = log.lines().filter(|l| l.starts_with("> ")).collect();
+    assert_eq!(shown, ["> -1.", "> 45."], "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

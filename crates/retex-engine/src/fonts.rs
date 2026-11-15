@@ -758,9 +758,28 @@ impl Engine {
         self.files.name_in_progress = false;
         // LuaTeX shares no fonts (unlike TeX's §1260): every \font loads
         // again, through the define_font callback when there is one, which
-        // may return an existing id.
+        // may return an existing id. pdfTeX reuses a font of the same name
+        // at the same size (LaTeX's `\hyphenchar\font=-1` for a cmtt size
+        // then applies to every \font of it).
+        let shared = if self.pdftex {
+            (1..self.fonts.fonts.len()).find(|&f| {
+                let fi = &self.fonts.fonts[f];
+                fi.name == name
+                    && if size > 0 {
+                        fi.size == size
+                    } else {
+                        retex_arith::xn_over_d(fi.design_size, -size, 1000)
+                            .is_ok_and(|r| r.quotient == fi.size)
+                    }
+            })
+        } else {
+            None
+        };
         let f = {
-            match self.load_font(&name, size) {
+            match shared
+                .map(|f| f as u32)
+                .or_else(|| self.load_font(&name, size))
+            {
                 Some(f) => f,
                 None if self
                     .eqtb

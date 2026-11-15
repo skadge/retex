@@ -51,6 +51,10 @@
   with plain pdftex); lines start with `Td` from the previous line. An
   arXiv paper in Times goes from 12 differing pages to none, and 5 of a
   sample of 17 corpus documents are now identical to pdflatex's.
+* `--compat=pdflatex`: a font is loaded once per name and size, as in
+  TeX82, so a `\hyphenchar` set through one `\font` holds for the others
+  (LaTeX's `-1` for typewriter fonts: forest's documentation hyphenated
+  its code listings and had a page more).
 * `--compat=pdflatex`: no hyphenation in boxes, unbroken hyphenation
   points leave their replacement text in the line, `\/` after a
   ligature is the ligature's italic correction (`''` in italics), and a
