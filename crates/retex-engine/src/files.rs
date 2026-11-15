@@ -461,13 +461,26 @@ impl Engine {
         // Print the banner line, including the date and time.
         let banner = self.log_banner();
         self.printer.log_raw(banner.as_bytes());
-        let shell = self.shell_escape_banner();
-        if shell.is_empty() {
-            self.printer.file_offset = banner.len();
+        self.printer.file_offset = banner.len();
+        // pdfTeX's lines: the eTeX mode of a format, the shell escape,
+        // and the first line's `%&` parsing (on in TeX Live).
+        let lines: &[&str] = if self.pdftex {
+            &[
+                if self.ini_version {
+                    ""
+                } else {
+                    "entering extended mode"
+                },
+                self.shell_escape_banner(),
+                " %&-line parsing enabled.",
+            ]
         } else {
+            &[self.shell_escape_banner()]
+        };
+        for line in lines.iter().filter(|l| !l.is_empty()) {
             self.printer.log_raw(b"\n");
-            self.printer.log_raw(shell.as_bytes());
-            self.printer.file_offset = shell.len();
+            self.printer.log_raw(line.as_bytes());
+            self.printer.file_offset = line.len();
         }
         if let Some(line) = self.log_header.clone() {
             self.printer.log_raw(b"\n");
@@ -490,10 +503,12 @@ impl Engine {
     /// The line after the banner that tells the shell escape mode (none
     /// when it is disabled).
     pub fn shell_escape_banner(&self) -> &'static str {
-        match self.shell_escape {
-            0 => "",
-            1 => " system commands enabled.",
-            _ => " restricted system commands enabled.",
+        match (self.shell_escape, self.pdftex) {
+            (0, _) => "",
+            (1, false) => " system commands enabled.",
+            (1, true) => " \\write18 enabled.",
+            (_, false) => " restricted system commands enabled.",
+            (_, true) => " restricted \\write18 enabled.",
         }
     }
 
@@ -873,19 +888,33 @@ impl Engine {
         if sel == Selector::TermAndLog {
             self.printer.selector = Selector::LogOnly;
         }
-        // Observed: after an empty line.
-        if self.printer.file_offset > 0 {
-            self.printer.print_ln();
-        }
-        self.printer.print_ln();
-        self.printer
-            .print_str("Here is how much of LuaTeX's memory you used:");
         let cs = self.hash.len();
-        self.printer.print_nl(&format!(
-            " {cs} multiletter control sequences out of 65536+600000"
-        ));
         let fonts = self.fonts.fonts.len();
-        self.printer.print_nl(&format!(" {fonts} fonts"));
+        if self.pdftex {
+            // TeX's `wlog_ln(' ')` (§1334) ends the current line with a
+            // space. Of pdfTeX's table sizes, retex has the control
+            // sequences and the fonts; the other lines are left out.
+            self.printer.print_char(' ' as u32);
+            self.printer.print_ln();
+            self.printer
+                .print_str("Here is how much of TeX's memory you used:");
+            self.printer.print_nl(&format!(
+                " {cs} multiletter control sequences out of 15000+600000"
+            ));
+            self.printer.print_nl(&format!(" {fonts} fonts"));
+        } else {
+            // Observed: after an empty line.
+            if self.printer.file_offset > 0 {
+                self.printer.print_ln();
+            }
+            self.printer.print_ln();
+            self.printer
+                .print_str("Here is how much of LuaTeX's memory you used:");
+            self.printer.print_nl(&format!(
+                " {cs} multiletter control sequences out of 65536+600000"
+            ));
+            self.printer.print_nl(&format!(" {fonts} fonts"));
+        }
         self.printer.print_ln();
         self.printer.selector = sel;
     }

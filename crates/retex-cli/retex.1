@@ -115,6 +115,14 @@ document, and LuaTeX's exact terminal output, for tools that drive the
 passes themselves or parse the output
 .RB ( latexmk (1),
 .BR l3build ).
+Called as
+.B pdflatex
+or
+.BR pdftex ,
+.B retex
+behaves in the same way with pdf\*(TX's identity
+.RB ( \-\-compat=pdflatex )
+and the format of that name.
 
 If the first argument begins with a backslash, all the arguments are a
 line of input; if it begins with \fB&\fR, the next word names the format
@@ -390,6 +398,11 @@ pdf\*(TX's primitives and identity, input read as bytes (8-bit
 pdflatex's format and hyphenation, Type\~1 fonts placed as pdf\*(TX
 places them, and \ewrite18 as pdf\*(TX runs it.
 No Lua: \edirectlua and the Lua\*(TX primitives are undefined.
+Also under the name
+.B pdflatex
+or
+.BR pdftex ,
+then with one pass.
 .TP
 .BI \-\-tl= YEAR
 The \*(TX Live year to use (also

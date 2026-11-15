@@ -110,6 +110,70 @@ See section~\ref{s}: \the\pdftexversion, \meaning\pdfstrcmp.
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Run as `pdflatex` (a link), retex is pdflatex: the pdfTeX identity
+/// with its format, a single pass, and pdfTeX's lines after the banner
+/// in the terminal and the log (pdfTeX 1.40.28).
+#[cfg(unix)]
+#[test]
+fn program_name_pdflatex_and_its_log() {
+    if Command::new("kpsewhich")
+        .arg("pdflatex.ini")
+        .output()
+        .map_or(true, |o| o.stdout.is_empty())
+    {
+        eprintln!("skipped: no pdflatex.ini");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-pdflatex-name-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let program = dir.join("pdflatex");
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_retex"), &program).unwrap();
+    std::fs::write(
+        dir.join("d.tex"),
+        r"\documentclass{article}
+\begin{document}
+\the\pdftexversion
+\end{document}
+",
+    )
+    .unwrap();
+    let out = Command::new(&program)
+        .args(["-interaction=nonstopmode", "d.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .env_remove("shell_escape")
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let term = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{term}");
+    let first: Vec<&str> = term.lines().take(3).collect();
+    assert!(first[0].ends_with("(pdfTeX 1.40.28 compatible)"), "{term}");
+    assert_eq!(
+        first[1..],
+        [" restricted \\write18 enabled.", "entering extended mode"],
+        "{term}"
+    );
+    assert_eq!(term.matches("Transcript written").count(), 1, "{term}");
+    let log = std::fs::read_to_string(dir.join("d.log")).unwrap();
+    let lines: Vec<&str> = log.lines().collect();
+    assert_eq!(
+        lines[1..5],
+        [
+            "entering extended mode",
+            " restricted \\write18 enabled.",
+            " %&-line parsing enabled.",
+            "**d.tex",
+        ],
+        "{log}"
+    );
+    assert!(
+        log.contains(" ) \nHere is how much of TeX's memory you used:\n"),
+        "{log}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// pdfTeX's expandable utilities in the pdfTeX identity: the lines are
 /// those `pdftex -ini -etex` (1.40.28) prints for the same probe.
 #[test]

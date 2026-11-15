@@ -575,6 +575,11 @@ impl Engine {
             self.printer.term_raw(shell.as_bytes());
             self.printer.term_raw(b"\n");
         }
+        // pdfTeX's note of the format's eTeX mode, after the shell escape
+        // line on the terminal (before it in the log).
+        if self.pdftex && !self.ini_version {
+            self.printer.term_raw(b"entering extended mode\n");
+        }
         self.printer.term_offset = 0;
         self.printer.update_terminal();
         // The first line goes into a terminal level.

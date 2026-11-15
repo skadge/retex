@@ -356,12 +356,29 @@ fn lookup(key: &str) -> Result<(&'static str, Arg), String> {
     }
 }
 
+/// Whether retex runs under the name of a TeX program (`lualatex`,
+/// `luatex`, `pdflatex`, `pdftex`, through a link), which gives the
+/// program's own behaviour: a single pass, its terminal output.
+pub fn tex_program(invoked_as: &str) -> bool {
+    invoked_as.starts_with("lua") || pdftex_program(invoked_as).is_some()
+}
+
+/// The format of a pdfTeX program name: `pdflatex` for `pdflatex`,
+/// `pdftex` for `pdftex` (with an `.exe` suffix on Windows).
+pub fn pdftex_program(invoked_as: &str) -> Option<&'static str> {
+    match invoked_as.strip_suffix(".exe").unwrap_or(invoked_as) {
+        "pdflatex" => Some("pdflatex"),
+        "pdftex" => Some("pdftex"),
+        _ => None,
+    }
+}
+
 /// The subcommand of `raw`, the arguments after the program name, which
 /// it removes: `profile` or `explain` followed by more arguments, when
 /// retex runs under its own name (`invoked_as`). Under another name
 /// (`lualatex profile`), or alone, the word is the first input line.
 pub fn subcommand(raw: &mut Vec<String>, invoked_as: &str) -> Option<Mode> {
-    if invoked_as.starts_with("lua") || raw.len() < 2 {
+    if tex_program(invoked_as) || raw.len() < 2 {
         return None;
     }
     let mode = match raw[0].as_str() {

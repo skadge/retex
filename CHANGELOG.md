@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+* Run under the name `pdflatex` or `pdftex` (a link), retex is in the
+  pdfTeX mode with one pass, and loads the format of that name (`pdftex`
+  is made from TeX Live's `pdfetex.ini`). kpathsea's program is then
+  `pdflatex`, for the search paths texmf.cnf sets for it.
+* pdfTeX mode: the log has pdflatex's lines after the banner (`entering
+  extended mode`, `\write18`, `%&-line parsing`), its statistics heading,
+  and the list of embedded fonts cut at 79 characters.
+
 ## 2.0.0-beta.1 (2026-11-15)
 
 The first pre-release of retex 2.0, the version that typesets documents

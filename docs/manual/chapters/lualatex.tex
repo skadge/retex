@@ -226,8 +226,18 @@ the engine:
     \pkg{microtype}, link margins, JPEG resolutions, the dates of
     \var{SOURCE_DATE_EPOCH} and the Info dictionary;
   \item \verb|\write18| as pdf\TeX{} runs it, with the same restricted
-    list of programs.
+    list of programs;
+  \item pdflatex's log, except for the memory sizes that pdf\TeX{} lists
+    after the document and retex has no counterpart for.
 \end{itemize}
+Run under the name \prog{pdflatex} or \prog{pdftex} (through a link),
+retex is in this mode, runs one pass and loads the format of that name
+(\prog{pdftex} is plain \TeX{} with pdf\TeX's extensions, made from
+\TeX{} Live's \file{pdfetex.ini}):
+\begin{shell}
+$ ln -s "$(command -v retex)" ~/bin/pdflatex
+$ latexmk -pdf paper.tex
+\end{shell}
 retex does not choose this mode by itself yet. With \opt{--verbose}, the
 default mode prints the engine a document seems written for and why (an
 editor's \verb|% !TEX program| line, \verb|$pdf_mode| in a

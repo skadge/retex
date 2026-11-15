@@ -165,6 +165,15 @@ impl Options {
             cnf_lines: Vec::new(),
         }
     }
+
+    /// Options for the `pdflatex` program run by the `pdftex` engine.
+    pub fn pdflatex() -> Self {
+        Options {
+            progname: "pdflatex".into(),
+            engine: "pdftex".into(),
+            ..Options::lualatex()
+        }
+    }
 }
 
 /// What a lookup that found nothing in the search path asks the miss

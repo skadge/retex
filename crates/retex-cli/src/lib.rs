@@ -166,7 +166,7 @@ fn call_edit(editor: Option<&str>, file: &str, line: i32) {
 /// `1` (or any value starting so) enable it, `p` restricts it, anything
 /// else disables it (observed with LuaTeX; `P` disables it).
 fn configured_shell_escape(args: &Args) -> Option<u8> {
-    let mut kopts = retex_kpath::Options::lualatex();
+    let mut kopts = kpath_options(args.pdftex);
     kopts.cache_dir = Some(cache_dir().join("kpse"));
     if let Some(p) = &args.progname {
         kopts.progname = p.clone();
@@ -180,6 +180,17 @@ fn configured_shell_escape(args: &Args) -> Option<u8> {
         Some(b'p') => 2,
         _ => 0,
     })
+}
+
+/// kpathsea's options for the program of the identity: `pdflatex` (the
+/// `pdftex` engine) or `lualatex` (`luahbtex`), whose `TEXINPUTS.progname`
+/// and other variables texmf.cnf sets differently.
+fn kpath_options(pdftex: bool) -> retex_kpath::Options {
+    if pdftex {
+        retex_kpath::Options::pdflatex()
+    } else {
+        retex_kpath::Options::lualatex()
+    }
 }
 
 /// The process environment without the search paths a job may set
@@ -208,7 +219,7 @@ impl retex_kpath::Env for InstalledTreeEnv {
 fn make_engine(opts: &Options, term: Box<dyn std::io::Write>, installed_tree: bool) -> Engine {
     let mut engine = Engine::new(opts, term);
     retex_engine::timing::mark("create: engine");
-    let mut kopts = retex_kpath::Options::lualatex();
+    let mut kopts = kpath_options(opts.pdftex);
     kopts.cache_dir = Some(cache_dir().join("kpse"));
     // The job's own settings; formats in the cache are built without them.
     let job = JOB_SETTINGS.get().filter(|_| !installed_tree);
@@ -418,10 +429,10 @@ de Figueiredo.
 /// What a format of retex's cache is made from: the path, size and time
 /// of the TeX installation's files that go into it. Another TeX Live, or
 /// an update of the LaTeX kernel, makes the format again.
-fn format_key(name: &str) -> String {
+fn format_key(name: &str, pdftex: bool) -> String {
     // As the format is built: in the installed tree, whatever the job's
     // search paths.
-    let mut kopts = retex_kpath::Options::lualatex();
+    let mut kopts = kpath_options(pdftex);
     kopts.cache_dir = Some(cache_dir().join("kpse"));
     let Ok(mut kpse) = retex_kpath::Kpathsea::with_env(kopts, Box::new(InstalledTreeEnv)) else {
         return String::new();
@@ -431,7 +442,7 @@ fn format_key(name: &str) -> String {
         "latex.ltx".to_owned(),
         "expl3.ltx".to_owned(),
         "language.dat".to_owned(),
-        format!("{name}.ini"),
+        ini_file(name),
     ] {
         let Some(path) = kpse.find_file(&file, retex_kpath::FileFormat::Tex) else {
             continue;
@@ -449,6 +460,15 @@ fn format_key(name: &str) -> String {
         key.push_str(&format!("{} {size} {time}\n", path.display()));
     }
     key
+}
+
+/// The file a format is made from: `<name>.ini`, except for the plain
+/// `pdftex` format, which TeX Live makes from `pdfetex.ini`.
+fn ini_file(name: &str) -> String {
+    match name {
+        "pdftex" => "pdfetex.ini".to_owned(),
+        _ => format!("{name}.ini"),
+    }
 }
 
 fn build_format(name: &str, dir: &std::path::Path, base: &Options) -> Result<Vec<u8>, String> {
@@ -482,7 +502,7 @@ fn build_format_in(
         interaction: Interaction::Batch,
         job_name: Some(name.to_owned()),
         output_dir: Some(out.to_path_buf()),
-        first_line: format!("{name}.ini"),
+        first_line: ini_file(name),
         file_line_error: false,
         epoch: base.epoch,
         utc: base.utc,
@@ -631,6 +651,7 @@ Compatibility:
                          luatex, then with one pass)
   --compat=pdflatex      behave as pdflatex: pdfTeX's primitives, 8-bit
                          input and pdflatex's format; its PDF and output
+                         (also under the name pdflatex or pdftex)
   -interaction=MODE      batchmode, nonstopmode, scrollmode, errorstopmode
   -ini, -fmt=NAME        build or use a format
   -lua=FILE, -safer      a Lua initialization script; no Lua that runs
@@ -913,7 +934,7 @@ fn prepare_pass(
         // retex's own format, in its cache, made from the files of the
         // TeX installation that `key` names.
         let key_path = dir.join(format!("{name}.fmt.key"));
-        let key = format_key(&name);
+        let key = format_key(&name, args.pdftex);
         let cached = match found {
             Some((p, d)) => {
                 path = p;
@@ -948,7 +969,7 @@ fn prepare_pass(
                     Ok(d) => {
                         // The files as they are now: the build may have
                         // downloaded some (own-tree mode).
-                        let key = format_key(&name);
+                        let key = format_key(&name, args.pdftex);
                         let _ = std::fs::create_dir_all(&dir);
                         let _ = std::fs::write(&key_path, &key);
                         if friendly {
@@ -2134,7 +2155,7 @@ fn run_main() -> ExitCode {
     if raw.first().is_some_and(|a| a == "lsp") && raw[1..].iter().all(|a| a.starts_with("--")) {
         return lsp::run();
     }
-    if !invoked_as.starts_with("lua") {
+    if !cmdline::tex_program(&invoked_as) {
         match raw.first().map(String::as_str) {
             Some("config") => return config::run(&raw[1..]),
             Some("packages") => return packages::run(&raw[1..]),
@@ -2150,6 +2171,14 @@ fn run_main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    // Run as `pdflatex` or `pdftex` (a link), the pdfTeX identity, with
+    // the format of that name.
+    if let Some(fmt) = cmdline::pdftex_program(&invoked_as) {
+        args.pdftex = true;
+        if args.fmt.is_none() && !args.ini {
+            args.fmt = Some(fmt.to_owned());
+        }
+    }
     if let Some(c) = command
         && args.mode == Mode::Typeset
     {
@@ -2220,9 +2249,9 @@ fn run_main() -> ExitCode {
         print!("{}", cmdline::list_formats_text());
         return ExitCode::SUCCESS;
     }
-    // Invoked as luatex/lualatex (e.g. by l3build or latexmk), or with
+    // Invoked as luatex/lualatex or pdflatex (e.g. by l3build or latexmk), or with
     // --passes=1: classic single-pass behaviour.
-    let classic = invoked_as.starts_with("lua") || args.ini;
+    let classic = cmdline::tex_program(&invoked_as) || args.ini;
     // Default mode: a quiet terminal and readable diagnostics. Classic
     // invocations and --compat=lualatex show LuaTeX's exact output.
     let friendly = !(classic || args.compat);

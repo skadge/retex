@@ -203,7 +203,9 @@ TeX Live 2026: ~/.cache/retex/texlive/2026 (from --tl: retex's own tree)
   Typeset a document written for pdflatex as pdflatex does
   (\cref{sec:pdflatex}), with the behaviour of \opt{--compat=lualatex}:
   pdf\TeX's primitives, the input read as bytes, pdflatex's format, and
-  pdf\TeX's terminal output and PDF. Also \opt{--compat=pdftex}.
+  pdf\TeX's terminal output and PDF. Also \opt{--compat=pdftex}, and
+  when retex runs under the name \prog{pdflatex} or \prog{pdftex}, then
+  with one pass and the format of that name.
 \end{option}
 \begin{option}{-interaction=MODE}[nonstopmode]
   \texttt{batchmode}, \texttt{nonstopmode}, \texttt{scrollmode} or

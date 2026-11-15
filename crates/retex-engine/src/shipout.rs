@@ -1862,9 +1862,11 @@ impl Engine {
             && let Some(fin) = be.finish(self)
         {
             // Observed: printed one after the other like C strings (log
-            // lines up to 80 characters), right after what came before.
+            // lines up to 80 characters with LuaTeX, 79 with pdfTeX),
+            // right after what came before.
             for note in &fin.embedded {
                 match note {
+                    FinishNote::File(f) if self.pdftex => self.printer.print_bytes(f.as_bytes()),
                     FinishNote::File(f) => self.printer.print_lua_bytes(f.as_bytes()),
                     FinishNote::MapWarning(w) => self.luatex_warning("map file", w),
                 }
