@@ -45,6 +45,12 @@
   margin. microtype's document of `tests/pdftex/` goes from 14781
   differing pixels to 3090; the rest comes from font expansion, whose
   glyph positions differ from pdfTeX's by a few sp.
+* `--compat=pdflatex`: the fonts' `ToUnicode` maps as pdflatex's. The
+  glyph-to-Unicode table that the LaTeX format loads (`glyphtounicode.tex`)
+  is kept in retex's format, where it was lost, leaving the maps empty
+  (copied text came out as `hN i` for `⟨N⟩`); `tfm:<font>/<glyph>`
+  entries apply to their font. The `Ascent`, `CapHeight` and `Descent`
+  of the font descriptors are rounded as pdfTeX's (Times Italic: 669).
 * `--compat=pdflatex`: a hyphen that ends a line is kerned with the
   letter before it, as pdfTeX does (Times' `inter-`); the line's spacing
   follows.

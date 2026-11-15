@@ -1638,8 +1638,12 @@ pub fn parse_unicode_value(text: &str) -> Option<Vec<u16>> {
 /// and maps codes to `names`. Every code with a known Unicode value is
 /// mapped, used or not: consecutive codes with consecutive values in
 /// `bfrange`s, the others in `bfchar`s, at most 100 per block.
+/// An entry `tfm:<tfm>/<glyph>` of `table` is for the font whose TFM file
+/// is `tfm` alone, and comes before the entry `<glyph>` (as pdfTeX's
+/// manual describes `\pdfglyphtounicode`).
 pub fn type1_cmap(
     label: &str,
+    tfm: &str,
     names: &[Option<String>],
     table: &HashMap<String, Vec<u16>>,
 ) -> Vec<u8> {
@@ -1649,7 +1653,12 @@ pub fn type1_cmap(
                 .get(c)
                 .and_then(Option::as_deref)
                 .filter(|n| *n != ".notdef")
-                .and_then(|n| glyph_unicode(n, table))
+                .and_then(|n| {
+                    table
+                        .get(&format!("tfm:{tfm}/{n}"))
+                        .cloned()
+                        .or_else(|| glyph_unicode(n, table))
+                })
         })
         .collect();
     let mut ranges: Vec<(usize, usize, u16)> = Vec::new();

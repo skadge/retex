@@ -1115,7 +1115,7 @@ impl<W: Write> Document<W> {
                             (None, None) => (format!("{}-builtin", f.spec.tfm), Vec::new()),
                         };
                     let r = self.w.alloc();
-                    let cmap = crate::type1::type1_cmap(&label, &names, table);
+                    let cmap = crate::type1::type1_cmap(&label, &f.spec.tfm, &names, table);
                     self.w.write_stream(r, b"", &cmap, true)?;
                     Some(r)
                 }

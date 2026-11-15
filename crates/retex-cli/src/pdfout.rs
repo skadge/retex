@@ -764,14 +764,27 @@ impl PdfBackend {
             }
         }
         // Observed: the heights of `h` and `H`, the depth of `y` and the
-        // x-height parameter.
+        // x-height parameter. pdfTeX rounds the glyphs' twice, to a tenth
+        // as its widths and then to a unit: ptmri8r's `h` (668.4998) is
+        // 669, while sfrm1000's x-height (430.4...) stays 430.
+        let em_param = em;
+        let em = |sp: i32| match pdftex_size.filter(|&s| s > 0) {
+            Some(s4) => {
+                let num = i128::from(sp) * 7200 * 10_000 * 10_000 * 2;
+                let den = 7227i128 * 65536 * s4;
+                let tenths = (num.abs() + den) / (2 * den);
+                let units = ((tenths + 5) / 10) as i32;
+                if sp < 0 { -units } else { units }
+            }
+            None => em(sp),
+        };
         let ch = |c: char| fi.chars.get(&(c as u32));
         metrics.ascent = ch('h').map_or(0, |m| em(m.height));
         metrics.descent = -ch('y').map_or(0, |m| em(m.depth));
         metrics.cap_height = ch('H').map_or(0, |m| em(m.height));
-        metrics.x_height = fi.params.get(5).map_or(0, |&x| em(x));
-        metrics.quad = fi.params.get(6).map_or(0, |&x| em(x));
-        metrics.period = ch('.').map_or(0, |m| em(m.width));
+        metrics.x_height = fi.params.get(5).map_or(0, |&x| em_param(x));
+        metrics.quad = fi.params.get(6).map_or(0, |&x| em_param(x));
+        metrics.period = ch('.').map_or(0, |m| em_param(m.width));
         let doc = self.doc.as_mut()?;
         let thousandths =
             |v: Option<f64>, default: f64| (v.unwrap_or(default) * 1000.0).round() as i64;
@@ -1663,6 +1676,11 @@ fn set_extras(doc: &mut Document<BufWriter<File>>, engine: &Engine) {
     e.to_unicode = (int(154) > 0).then(|| {
         let mut t = std::collections::HashMap::new();
         for (name, value) in &pdf.glyph_to_unicode {
+            // `tfm:<font>/<glyph>` entries are pdfTeX's; LuaTeX ignores
+            // them (observed: cmsy10's `diamond` stays U+2666).
+            if !engine.pdftex && name.starts_with(b"tfm:") {
+                continue;
+            }
             if let Some(v) = retex_pdf::type1::parse_unicode_value(&String::from_utf8_lossy(value))
             {
                 t.insert(String::from_utf8_lossy(name).into_owned(), v);

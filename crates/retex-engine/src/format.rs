@@ -22,7 +22,7 @@ use crate::token::{Macro, Token, TokenList};
 /// The magic bytes at the start of every format file.
 pub const MAGIC: &[u8; 8] = b"RETEXFMT";
 /// The format layout version; bump on any incompatible change.
-pub const FORMAT_VERSION: u32 = 11;
+pub const FORMAT_VERSION: u32 = 12;
 
 /// Errors while loading a format.
 #[derive(Debug, thiserror::Error)]
@@ -496,6 +496,13 @@ impl Engine {
         for g in &self.math_glues {
             misc.glue(g);
         }
+        // pdfTeX's glyph-to-Unicode table, which the LaTeX format loads
+        // (glyphtounicode.tex) when it is built.
+        misc.u(self.pdf.glyph_to_unicode.len() as u64);
+        for (name, value) in &self.pdf.glyph_to_unicode {
+            misc.bytes(name);
+            misc.bytes(value);
+        }
         // Token lists last: everything above may have added to the pool.
         let mut lists = Writer::default();
         lists.u(pool.lists.len() as u64);
@@ -938,6 +945,10 @@ impl Engine {
         }
         let n = r.u()? as usize;
         self.math_glues = (0..n).map(|_| r.glue()).collect::<Result<_, _>>()?;
+        let n = r.u()? as usize;
+        self.pdf.glyph_to_unicode = (0..n)
+            .map(|_| Ok((r.bytes()?.to_vec(), r.bytes()?.to_vec())))
+            .collect::<Result<_, FormatError>>()?;
         self.printer.new_line_char = self
             .eqtb
             .int(crate::primitives_gen::assign_int::NEWLINECHAR);
