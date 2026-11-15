@@ -51,6 +51,9 @@
   with plain pdftex); lines start with `Td` from the previous line. An
   arXiv paper in Times goes from 12 differing pages to none, and 5 of a
   sample of 17 corpus documents are now identical to pdflatex's.
+* Faster: the hyphenation languages of a format are read when first
+  used. pdflatex's format holds every language of TeX Live, and building
+  them took 270 ms of each pass (a 37-page paper: 2.9 s to 1.8 s).
 * `--compat=pdflatex`: dates and the Info dictionary as pdflatex's.
   `SOURCE_DATE_EPOCH` gives the PDF dates, in UTC; `\time`, `\day`, ...
   take it (in UTC) only with `FORCE_SOURCE_DATE=1`, the clock otherwise

@@ -514,7 +514,7 @@ impl Engine {
         }
         // Hyphenation languages.
         let mut langs = Writer::default();
-        let present: Vec<(usize, &retex_hyph::Language)> = self
+        let present: Vec<(usize, &crate::hyph::LangSlot)> = self
             .languages
             .iter()
             .enumerate()
@@ -958,7 +958,7 @@ impl Engine {
         self.languages.clear();
         for _ in 0..n {
             let i = langs_r.u()? as usize;
-            let l = retex_hyph::Language::from_bytes(langs_r.bytes()?)
+            let l = crate::hyph::LangSlot::from_bytes(langs_r.bytes()?)
                 .map_err(|_| FormatError::Corrupt("hyphenation language"))?;
             if self.languages.len() <= i {
                 self.languages.resize_with(i + 1, || None);

@@ -22,6 +22,61 @@ pub mod codes {
 /// The largest language number.
 pub const MAX_LANGUAGE: i32 = 16383;
 
+/// A language of the language table, read from the format on first use:
+/// a pdflatex format holds every language of TeX Live, of which a document
+/// uses one or two, and building them all took a quarter of a second each
+/// run.
+#[derive(Clone, Default)]
+pub struct LangSlot {
+    /// The serialized language from the format, until it is built.
+    raw: Option<std::rc::Rc<[u8]>>,
+    lang: std::cell::OnceCell<Language>,
+}
+
+impl LangSlot {
+    /// A slot holding `l`.
+    pub fn new(l: Language) -> LangSlot {
+        LangSlot {
+            raw: None,
+            lang: std::cell::OnceCell::from(l),
+        }
+    }
+
+    /// A slot for serialized language `bytes`, checked but not built.
+    pub fn from_bytes(bytes: &[u8]) -> Result<LangSlot, retex_hyph::Error> {
+        retex_hyph::LanguageView::new(bytes)?;
+        Ok(LangSlot {
+            raw: Some(std::rc::Rc::from(bytes)),
+            lang: std::cell::OnceCell::new(),
+        })
+    }
+
+    /// The language, built on first use.
+    pub fn get(&self) -> &Language {
+        self.lang.get_or_init(|| {
+            self.raw
+                .as_deref()
+                .and_then(|b| Language::from_bytes(b).ok())
+                .unwrap_or_default()
+        })
+    }
+
+    /// The language, to change it.
+    pub fn get_mut(&mut self) -> &mut Language {
+        self.get();
+        self.raw = None;
+        self.lang.get_mut().expect("built")
+    }
+
+    /// The serialized language (the format's bytes when it was not built).
+    pub fn to_bytes(&self) -> Vec<u8> {
+        match (&self.raw, self.lang.get()) {
+            (Some(raw), None) => raw.to_vec(),
+            _ => self.get().to_bytes(),
+        }
+    }
+}
+
 impl Engine {
     /// The current language number (`\language`, clamped as LuaTeX does).
     pub fn cur_lang(&self) -> u32 {
@@ -39,12 +94,17 @@ impl Engine {
         if self.languages.len() <= i {
             self.languages.resize_with(i + 1, || None);
         }
-        self.languages[i].get_or_insert_with(Language::new)
+        self.languages[i]
+            .get_or_insert_with(|| LangSlot::new(Language::new()))
+            .get_mut()
     }
 
     /// Language `n`, if it exists.
     pub fn language(&self, n: u32) -> Option<&Language> {
-        self.languages.get(n as usize).and_then(Option::as_ref)
+        self.languages
+            .get(n as usize)
+            .and_then(Option::as_ref)
+            .map(LangSlot::get)
     }
 
     /// Initializes a language's hj codes from the current `\lccode`s, as

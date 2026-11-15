@@ -768,7 +768,7 @@ pub struct Engine {
     /// The DVI writer (`\outputmode=0`).
     pub dvi: dvi::DviWriter,
     /// Hyphenation languages, by `\language` number.
-    pub languages: Vec<Option<retex_hyph::Language>>,
+    pub languages: Vec<Option<hyph::LangSlot>>,
     /// Document-level PDF data from `\pdfextension`.
     pub pdf: pdfext::PdfState,
     /// Current values of the colour stacks during shipout.
