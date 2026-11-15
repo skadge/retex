@@ -351,6 +351,22 @@ document.
   file falls back to the font's PK bitmaps where lualatex stops with a
   fatal error.
 
+- Done in November 2026: pdfTeX's text positioning, from probes of
+  plain pdftex (a glyph, a kern of every size, a glyph; at many font
+  sizes and line offsets). pdfTeX keeps the text cursor in whole sp. A
+  font's size is taken as `N` sp, the TeX size plus the difference to
+  the 4-decimal `Tf` size truncated towards zero, and a `TJ` unit is
+  `N/1000` sp. A glyph moves the cursor by its TeX width plus the
+  difference to its `/Widths` width truncated towards zero. Before a
+  glyph, the adjustment is the distance to it in units, rounded, and
+  what is left is truncated towards zero. Lines start with a `Td` by the
+  move from the cursor at the previous line's start, rounded
+  (`PdftexPen` in `crates/retex-pdf/src/content.rs`). Open: expanded
+  fonts (microtype) still use the earlier rule; the operators are
+  written on separate lines where pdfTeX writes them on one; the
+  `/Widths` of unused codes are 0 where pdfTeX writes them; the font
+  descriptors of fonts copied from included PDFs.
+
 ### 6. Font expansion
 
 - pdfTeX's model: expanded font copies, `\efcode`, and its interaction

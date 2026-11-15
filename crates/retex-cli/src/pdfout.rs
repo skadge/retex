@@ -761,6 +761,7 @@ impl PdfBackend {
                     None => em10(m.width),
                 };
                 metrics.widths.insert(c as u8, w);
+                metrics.tex_widths.insert(c as u8, m.width);
             }
         }
         // Observed: the heights of `h` and `H`, the depth of `y` and the
@@ -830,6 +831,7 @@ impl PdfBackend {
             if c < 256 {
                 let w = (f64::from(m.width) * 10000.0 / f64::from(size)).round() as i32;
                 metrics.widths.insert(c as u8, w);
+                metrics.tex_widths.insert(c as u8, m.width);
             }
         }
         let path = path.to_string_lossy().into_owned();

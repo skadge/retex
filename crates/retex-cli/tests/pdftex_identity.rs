@@ -948,16 +948,20 @@ fn pdftex_protrusion_stops_at_glue() {
         .output()
         .unwrap();
     let pdf = String::from_utf8_lossy(&std::fs::read(dir.join("p.pdf")).unwrap()).into_owned();
-    let starts: Vec<&str> = pdf
-        .lines()
-        .filter_map(|l| l.strip_prefix("1 0 0 1 "))
-        .filter_map(|l| l.split(' ').next())
-        .collect();
-    assert_eq!(
-        starts,
-        ["128.787", "133.768", "133.768", "128.787"],
-        "{pdf}"
-    );
+    // The lines' starts: `Td` moves from the previous one, from the
+    // origin after `BT`, in thousandths of a bp.
+    let mut starts = Vec::new();
+    let mut x = 0i64;
+    for l in pdf.lines() {
+        if l == "BT" {
+            x = 0;
+        } else if let Some(i) = l.find(" Td") {
+            let dx: f64 = l[..i].split(' ').next().unwrap().parse().unwrap();
+            x += (dx * 1000.0).round() as i64;
+            starts.push(x);
+        }
+    }
+    assert_eq!(starts, [128787, 133768, 133768, 128787], "{pdf}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

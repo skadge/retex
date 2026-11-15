@@ -1370,6 +1370,8 @@ pub struct Type1Spec {
 pub struct SimpleMetrics {
     /// Advance widths in tenths of a thousandth of an em, by character code.
     pub widths: HashMap<u8, i32>,
+    /// TeX widths (sp), by character code, for pdfTeX's text positioning.
+    pub tex_widths: HashMap<u8, i32>,
     /// Ascent, descent, cap height and x-height in thousandths of an em.
     pub ascent: i32,
     /// Descent (negative).

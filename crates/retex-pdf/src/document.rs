@@ -411,6 +411,10 @@ pub struct Document<W: Write> {
     /// Type 1 fonts, and the TeX fonts drawn with them (font, size).
     type1: Vec<Type1Font>,
     tex_type1: HashMap<u32, (usize, Sp)>,
+    /// The TeX widths (sp) of each Type 1-drawn TeX font's characters (the
+    /// fonts of one PDF font have their own sizes), for pdfTeX's text
+    /// positioning.
+    tex_widths: HashMap<u32, HashMap<u8, i32>>,
     /// Type 1 fonts by TFM name.
     type1_by_tfm: HashMap<String, usize>,
 }
@@ -537,6 +541,7 @@ impl<W: Write> Document<W> {
             defer_page_resources: false,
             type1: Vec::new(),
             tex_type1: HashMap::new(),
+            tex_widths: HashMap::new(),
             type1_by_tfm: HashMap::new(),
         })
     }
@@ -858,6 +863,8 @@ impl<W: Write> Document<W> {
     /// fonts with the same font file share the embedded program and
     /// descriptor (observed in LuaTeX).
     pub fn define_type1(&mut self, tex_font: u32, size: Sp, spec: crate::type1::Type1Spec) {
+        self.tex_widths
+            .insert(tex_font, spec.metrics.tex_widths.clone());
         // Bitmap fonts have rasters for one size.
         let key = match &spec.bitmap {
             Some(b) => format!("{}@{}", spec.tfm, b.size),
@@ -902,6 +909,11 @@ impl<W: Write> Document<W> {
             f.res,
             f.spec.metrics.widths.get(&code).copied().unwrap_or(0),
         );
+        let tex_width = self
+            .tex_widths
+            .get(&tex_font)
+            .and_then(|w| w.get(&code))
+            .copied();
         let (slant, extend) = (f.spec.slant, f.spec.extend);
         let page = match self.open_forms.last_mut() {
             Some(form) => &mut form.target,
@@ -910,6 +922,9 @@ impl<W: Write> Document<W> {
         page.content.set_font_effects(slant, extend);
         page.content.set_font_stroke(0, 0);
         page.content.use_tex_font(tex_font);
+        if let Some(w) = tex_width {
+            page.content.set_tex_width(w);
+        }
         page.content.glyph8(res, size, code, width, x, y);
         page.content.set_font_effects(0, 1000);
         if !page.fonts.contains(&AnyFont::T1(i)) {

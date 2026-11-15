@@ -216,6 +216,38 @@ pub struct Content {
     /// pdfTeX's text positioning: `TJ` adjustments rounded to the nearest
     /// unit, and a font change within a line continuing the line.
     pdftex: bool,
+    /// pdfTeX's pen (see [`PdftexPen`]), for text in an unscaled font.
+    pen: PdftexPen,
+    /// The TeX width (sp) of the next glyph, for pdfTeX's pen.
+    tex_width: Option<Sp>,
+}
+
+/// Where pdfTeX takes the text cursor to be, in whole scaled points, which
+/// decides its `TJ` adjustments. Observed (probing pdftex with kerns of
+/// every size between glyphs, at many font sizes):
+///
+/// * the font's size is taken as `N` sp, the TeX size plus the difference
+///   to the `Tf` size (4 decimals of bp) truncated towards zero; a unit of
+///   a `TJ` array is `N/1000` sp;
+/// * a line starts with a `Td` by the move from the pen at the previous
+///   line's start (from the origin after `BT`), rounded; the pen (x and
+///   y) is the glyph's position minus what that move leaves, truncated
+///   towards zero;
+/// * before a glyph, the adjustment is the distance from the pen to the
+///   glyph in units, rounded; the pen is then the glyph's position minus
+///   what is left, truncated towards zero;
+/// * a glyph moves the pen by its TeX width plus the difference to its
+///   `/Widths` width (`N/1000` sp a unit), truncated towards zero.
+#[derive(Clone, Copy, Debug, Default)]
+struct PdftexPen {
+    /// The pen, in sp.
+    x: i64,
+    /// The pen (x and y) at the start of the current line, and that start
+    /// as written (scaled bp), if the text object has one.
+    line: Option<((i64, i64), (i64, i64))>,
+    /// Whether the text matrix is the identity (no `Tm` with a scale or a
+    /// slant in the text object), so that lines go on with `Td`.
+    plain: bool,
 }
 
 impl Content {
@@ -246,7 +278,15 @@ impl Content {
             vertical_run: false,
             line_x: 0,
             pdftex: digits.is_pdftex(),
+            pen: PdftexPen::default(),
+            tex_width: None,
         }
+    }
+
+    /// Sets the TeX width (sp) of the next glyph, which pdfTeX's text
+    /// positioning uses (see [`PdftexPen`]).
+    pub fn set_tex_width(&mut self, w: Sp) {
+        self.tex_width = Some(w);
     }
 
     /// Sets the expansion factor (millionths of the width) of the glyphs
@@ -361,6 +401,10 @@ impl Content {
             self.state = State::Text;
             self.font = None;
             self.need_tm = true;
+            self.pen = PdftexPen {
+                plain: true,
+                ..PdftexPen::default()
+            };
         }
     }
 
@@ -446,6 +490,17 @@ impl Content {
             (self.next_scale * self.next_extend + 500).div_euclid(1000)
         };
         let ys = self.scaled(y);
+        // pdfTeX's pen (see `PdftexPen`) for unscaled, unslanted text; its
+        // unit `n_sp`/1000 sp.
+        let pen_mode = self.pdftex
+            && (units_per_em == 1000 || units_per_em == 0)
+            && ns == 1000
+            && self.next_slant == 0
+            && s > 0;
+        let n_sp = {
+            let d = 7200 * pow10(self.size_digits);
+            size as i128 + (s as i128 * BP_DEN - size as i128 * d) / d
+        };
         // pdfTeX: a line whose array was closed (by a literal, or a font
         // change) goes on.
         let continuing = continuing || (self.pdftex && self.state == State::Text && !self.need_tm);
@@ -453,7 +508,13 @@ impl Content {
         // 32767 thousandths of the font size, which a `TJ` number does
         // not take (observed: a 32766.7-unit kern is `-32767`, a
         // 32767.5-unit one a `Td`).
-        let far = self.pdftex && (self.state == State::Array || continuing) && self.beyond_tj(x, s);
+        let far = self.pdftex
+            && (self.state == State::Array || continuing)
+            && if pen_mode {
+                (i64::from(x) - self.pen.x).unsigned_abs() as i128 * 1000 > 32767 * n_sp
+            } else {
+                self.beyond_tj(x, s)
+            };
         if (self.state != State::Array && !continuing)
             || far
             || ys != self.line_y
@@ -468,18 +529,51 @@ impl Content {
         if self.need_tm {
             self.close_array();
             let xs = self.scaled(x);
-            if ns == 1000 && self.next_slant == 0 {
-                self.buf.extend_from_slice(b"1 0 0 1 ");
+            // sp per scaled bp is BP_DEN / d.
+            let d = 7200 * pow10(self.digits);
+            if pen_mode && self.pen.plain {
+                // pdfTeX: `Td` by the move from the pen at the previous
+                // line's start (the origin after `BT`), rounded (observed:
+                // `4.704`, where the rounded positions differ by 4.705);
+                // the pen is where that leaves it, truncated as below.
+                let (sx, sy) = self.pen.line.map_or((0, 0), |l| l.0);
+                let (dx, dy) = (
+                    sp_to_scaled_bp(i64::from(x) - sx, self.digits),
+                    sp_to_scaled_bp(i64::from(y) - sy, self.digits),
+                );
+                self.num(dx);
+                self.buf.push(b' ');
+                self.num(dy);
+                self.buf.extend_from_slice(b" Td [");
+                let left = |v: Sp, start: i64, moved: i64| {
+                    let e = ((i64::from(v) - start) as i128 * d - moved as i128 * BP_DEN) / d;
+                    i64::from(v) - e as i64
+                };
+                self.pen.x = left(x, sx, dx);
+                self.pen.line = Some(((self.pen.x, left(y, sy, dy)), (xs, ys)));
             } else {
-                write_fixed(&mut self.buf, ns, 3);
-                self.buf.extend_from_slice(b" 0 ");
-                write_fixed(&mut self.buf, self.next_slant, 3);
-                self.buf.extend_from_slice(b" 1 ");
+                if ns == 1000 && self.next_slant == 0 {
+                    self.buf.extend_from_slice(b"1 0 0 1 ");
+                } else {
+                    write_fixed(&mut self.buf, ns, 3);
+                    self.buf.extend_from_slice(b" 0 ");
+                    write_fixed(&mut self.buf, self.next_slant, 3);
+                    self.buf.extend_from_slice(b" 1 ");
+                }
+                self.num(xs);
+                self.buf.push(b' ');
+                self.num(ys);
+                self.buf.extend_from_slice(b" Tm [");
+                if self.pdftex {
+                    let left = |v: Sp, moved: i64| {
+                        let e = (i128::from(v) * d - moved as i128 * BP_DEN) / d;
+                        i64::from(v) - e as i64
+                    };
+                    self.pen.x = left(x, xs);
+                    self.pen.line = Some(((self.pen.x, left(y, ys)), (xs, ys)));
+                    self.pen.plain = ns == 1000 && self.next_slant == 0;
+                }
             }
-            self.num(xs);
-            self.buf.push(b' ');
-            self.num(ys);
-            self.buf.extend_from_slice(b" Tm [");
             self.state = State::Array;
             self.line_y = ys;
             self.scale = ns;
@@ -496,7 +590,16 @@ impl Content {
         // Also right after `Tm`: at tiny sizes the rounding of the `Tm`
         // position can exceed 0.95 units (observed: Latin Modern at 0.2pt
         // and Inter at 0.33pt start lines with `[-2<0054…`).
-        let t = self.adjustment(x, s);
+        let t = if pen_mode {
+            let dx = (i64::from(x) - self.pen.x) as i128 * 1000;
+            let q = (2 * dx.abs() + n_sp) / (2 * n_sp);
+            let t = if dx < 0 { -q } else { q };
+            // What is left, truncated towards zero.
+            self.pen.x = i64::from(x) - ((dx - t * n_sp) / 1000) as i64;
+            t
+        } else {
+            self.adjustment(x, s)
+        };
         if t != 0 {
             if let Some(c) = self.open.take() {
                 self.buf.push(c);
@@ -523,6 +626,13 @@ impl Content {
             write_hex16(&mut self.buf, cid);
         }
         self.cur += width as i128 * s as i128 * self.l * m;
+        let tex = self.tex_width.take();
+        if pen_mode {
+            // `width` is in tenths of a unit.
+            let pdf = width as i128 * n_sp;
+            let tex = tex.map_or_else(|| crate::num::round_div(pdf, 10_000), i128::from);
+            self.pen.x += (tex + (pdf - tex * 10_000) / 10_000) as i64;
+        }
     }
 
     /// Places glyph `cid` of a vertical writing font (`Identity-V`, see
@@ -1064,7 +1174,7 @@ mod tests {
             pdftex.contains("[(a)]TJ\n/F2 9.9626 Tf\n[-333(b)]TJ"),
             "{pdftex}"
         );
-        assert_eq!(pdftex.matches(" Tm").count(), 1, "{pdftex}");
+        assert_eq!(pdftex.matches(" Td").count(), 1, "{pdftex}");
         let luatex = run(DecimalDigits::LUALATEX);
         assert_eq!(luatex.matches(" Tm").count(), 2, "{luatex}");
     }
@@ -1086,7 +1196,7 @@ mod tests {
             pdftex.contains("1 0 0 rg 1 0 0 RG\n[-333(b)]TJ"),
             "{pdftex}"
         );
-        assert_eq!(pdftex.matches(" Tm").count(), 1, "{pdftex}");
+        assert_eq!(pdftex.matches(" Td").count(), 1, "{pdftex}");
         assert_eq!(run(DecimalDigits::LUALATEX).matches(" Tm").count(), 2);
     }
 
@@ -1100,10 +1210,54 @@ mod tests {
             c.glyph8(1, 655360, b'a', 5000, 72 * PT, 700 * PT);
             c.glyph8(1, 655360, b'a', 5000, 72 * PT + 327680 + k, 700 * PT);
             let s = text(c);
-            assert_eq!(s.matches(" Tm").count(), tms, "kern {k}: {s}");
+            assert_eq!(s.matches(" Td").count(), tms, "kern {k}: {s}");
             if tms == 1 {
                 assert!(s.contains("(a)-32767(a)"), "{s}");
             }
+        }
+    }
+
+    /// pdfTeX's pen (observed with `o\kern<k>sp o` in Times at 10pt, at
+    /// 1in): `o` (TeX width 327680 sp, 500 units of 655.358 sp) moves it
+    /// by 327679 sp, so the half unit after it is reached at k = 327, not
+    /// 328; after `a` (290976 sp, 444 units), at k = 330.
+    #[test]
+    fn pdftex_pen_follows_its_widths() {
+        let run = |code: u8, width: i32, tex: Sp, k: Sp| {
+            let mut c = Content::new(DecimalDigits::pdftex(3));
+            c.set_tex_width(tex);
+            c.glyph8(1, 655360, code, width, 4736286, 700 * PT);
+            c.set_tex_width(tex);
+            c.glyph8(1, 655360, code, width, 4736286 + tex + k, 700 * PT);
+            text(c)
+        };
+        assert!(run(b'o', 5000, 327680, 326).contains("[(oo)]"));
+        assert!(run(b'o', 5000, 327680, 327).contains("[(o)-1(o)]"));
+        assert!(run(b'a', 4440, 290976, 329).contains("[(aa)]"));
+        assert!(run(b'a', 4440, 290976, 330).contains("[(a)-1(a)]"));
+    }
+
+    /// pdfTeX's pen after a correction keeps what is left truncated
+    /// towards zero (observed: after `o\kern<g>sp o`, a 310-unit gap, the
+    /// next half unit is at g + k = 203486 for g up to 203156 and 203487
+    /// from 203169 on).
+    #[test]
+    fn pdftex_pen_after_a_correction() {
+        let run = |g: Sp, k: Sp| {
+            let mut c = Content::new(DecimalDigits::pdftex(3));
+            for x in [4736286, 4736286 + 327680 + g, 4736286 + 2 * 327680 + g + k] {
+                c.set_tex_width(327680);
+                c.glyph8(1, 655360, b'o', 5000, x, 700 * PT);
+            }
+            text(c)
+        };
+        for (g, k) in [(203000, 486), (203156, 330), (203169, 318), (203468, 19)] {
+            assert!(run(g, k).contains(")-1(o)]"), "{g} {k}: {}", run(g, k));
+            assert!(
+                !run(g, k - 1).contains(")-1(o)]"),
+                "{g} {k}: {}",
+                run(g, k - 1)
+            );
         }
     }
 
