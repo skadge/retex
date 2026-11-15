@@ -494,13 +494,15 @@ impl Content {
         // unit `n_sp`/1000 sp.
         let pen_mode = self.pdftex
             && (units_per_em == 1000 || units_per_em == 0)
-            && ns == 1000
             && self.next_slant == 0
             && s > 0;
         let n_sp = {
             let d = 7200 * pow10(self.size_digits);
             size as i128 + (s as i128 * BP_DEN - size as i128 * d) / d
         };
+        // A unit of the line's `TJ` array is `unit`/10⁶ sp: `n_sp`/1000 sp
+        // times the horizontal scale of an expanded font.
+        let unit = n_sp * ns as i128;
         // pdfTeX: a line whose array was closed (by a literal, or a font
         // change) goes on.
         let continuing = continuing || (self.pdftex && self.state == State::Text && !self.need_tm);
@@ -511,7 +513,7 @@ impl Content {
         let far = self.pdftex
             && (self.state == State::Array || continuing)
             && if pen_mode {
-                (i64::from(x) - self.pen.x).unsigned_abs() as i128 * 1000 > 32767 * n_sp
+                (i64::from(x) - self.pen.x).unsigned_abs() as i128 * 1_000_000 > 32767 * unit
             } else {
                 self.beyond_tj(x, s)
             };
@@ -531,7 +533,7 @@ impl Content {
             let xs = self.scaled(x);
             // sp per scaled bp is BP_DEN / d.
             let d = 7200 * pow10(self.digits);
-            if pen_mode && self.pen.plain {
+            if pen_mode && self.pen.plain && ns == 1000 {
                 // pdfTeX: `Td` by the move from the pen at the previous
                 // line's start (the origin after `BT`), rounded (observed:
                 // `4.704`, where the rounded positions differ by 4.705);
@@ -591,11 +593,11 @@ impl Content {
         // position can exceed 0.95 units (observed: Latin Modern at 0.2pt
         // and Inter at 0.33pt start lines with `[-2<0054…`).
         let t = if pen_mode {
-            let dx = (i64::from(x) - self.pen.x) as i128 * 1000;
-            let q = (2 * dx.abs() + n_sp) / (2 * n_sp);
+            let dx = (i64::from(x) - self.pen.x) as i128 * 1_000_000;
+            let q = (2 * dx.abs() + unit) / (2 * unit);
             let t = if dx < 0 { -q } else { q };
             // What is left, truncated towards zero.
-            self.pen.x = i64::from(x) - ((dx - t * n_sp) / 1000) as i64;
+            self.pen.x = i64::from(x) - ((dx - t * unit) / 1_000_000) as i64;
             t
         } else {
             self.adjustment(x, s)
@@ -631,7 +633,15 @@ impl Content {
             // `width` is in tenths of a unit.
             let pdf = width as i128 * n_sp;
             let tex = tex.map_or_else(|| crate::num::round_div(pdf, 10_000), i128::from);
-            self.pen.x += (tex + (pdf - tex * 10_000) / 10_000) as i64;
+            self.pen.x += if ns == 1000 {
+                (tex + (pdf - tex * 10_000) / 10_000) as i64
+            } else {
+                // An expanded glyph (observed at factors 0.96 to 1.04): its
+                // expanded TeX width, plus the difference between its
+                // unexpanded widths rounded (not truncated).
+                let expanded = crate::num::round_div(tex * ns as i128, 1000);
+                (expanded + crate::num::round_div(pdf - tex * 10_000, 10_000)) as i64
+            };
         }
     }
 
@@ -1235,6 +1245,26 @@ mod tests {
         assert!(run(b'o', 5000, 327680, 327).contains("[(o)-1(o)]"));
         assert!(run(b'a', 4440, 290976, 329).contains("[(aa)]"));
         assert!(run(b'a', 4440, 290976, 330).contains("[(a)-1(a)]"));
+    }
+
+    /// pdfTeX's pen in an expanded line (observed with `a\kern<k>sp a` in
+    /// Times at 10pt stretched to 1.02, at 1in): `a` is 296796 sp wide
+    /// expanded and moves the pen 3 sp more (its widths differ by 2.95 sp,
+    /// rounded), so a correction comes at k = 338.
+    #[test]
+    fn pdftex_pen_in_an_expanded_line() {
+        let run = |k: Sp| {
+            let mut c = Content::new(DecimalDigits::pdftex(3));
+            c.set_expansion(20_000);
+            c.set_tex_width(290976);
+            c.glyph8(1, 655360, b'a', 4440, 4736286, 700 * PT);
+            c.set_expansion(20_000);
+            c.set_tex_width(290976);
+            c.glyph8(1, 655360, b'a', 4440, 4736286 + 296796 + k, 700 * PT);
+            text(c)
+        };
+        assert!(run(337).contains("1.02 0 0 1 72 697.385 Tm [(aa)]"), "{}", run(337));
+        assert!(run(338).contains("[(a)-1(a)]"), "{}", run(338));
     }
 
     /// pdfTeX's pen after a correction keeps what is left truncated

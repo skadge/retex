@@ -538,7 +538,9 @@ impl Engine {
             first_left_pw: 0,
             head: temp_head,
             expand: p.adjust_spacing > 1,
-            expand_kerns: p.adjust_spacing == 2,
+            // pdfTeX expands glyphs only (observed: an `AV` kern stays as
+            // it is in an expanded line).
+            expand_kerns: p.adjust_spacing == 2 && !self.pdftex,
         };
         if br.expand && !br.protrude {
             self.fix_back_links(temp_head);

@@ -365,8 +365,12 @@ document.
   character runs (a brace or any non-character command ends a run of
   ligatures and kerns: `{F}ormation`), an arXiv paper in Times
   (0807.4825v1) goes from 12 differing pages to none, and 5 of a sample
-  of 17 corpus documents are identical to pdflatex's. Open: expanded
-  fonts (microtype) still use the earlier rule; the operators are
+  of 17 corpus documents are identical to pdflatex's. Expanded lines
+  (a `Tm` with the scale) use the same cursor with a unit of `N` times
+  the scale; an expanded glyph moves it by its expanded TeX width plus
+  the difference of its unexpanded widths rounded (70 of 74 probed
+  letters, Times and Latin Modern at 0.98 and 1.02). pdfTeX does not
+  expand font kerns. Open: the operators are
   written on separate lines where pdfTeX writes them on one; the
   `/Widths` of unused codes are 0 where pdfTeX writes them; the font
   descriptors of fonts copied from included PDFs.

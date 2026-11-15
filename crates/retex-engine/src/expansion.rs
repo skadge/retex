@@ -198,7 +198,9 @@ impl Engine {
     /// true if the line is to be left at its natural size (its glue not
     /// set), which LuaTeX does when the expansion ratio rounds to 0.
     pub(crate) fn expand_line(&mut self, list: NodeRef, width: i32) -> bool {
-        let kerns = self.eqtb.int(ip::ADJUSTSPACING) != 3;
+        // pdfTeX expands glyphs only (observed: an `AV` kern stays as it
+        // is in an expanded line).
+        let kerns = self.eqtb.int(ip::ADJUSTSPACING) != 3 && !self.pdftex;
         // Natural width with unexpanded glyphs and kerns, and the font
         // stretch and shrink.
         let mut nat: i64 = 0;

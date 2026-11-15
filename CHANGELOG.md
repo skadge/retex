@@ -51,6 +51,11 @@
   with plain pdftex); lines start with `Td` from the previous line. An
   arXiv paper in Times goes from 12 differing pages to none, and 5 of a
   sample of 17 corpus documents are now identical to pdflatex's.
+* `--compat=pdflatex`: font expansion (microtype) as pdfTeX's: font kerns
+  are not expanded (LuaTeX expands them), so expanded lines set their
+  glue as pdflatex does, and the text of expanded lines is placed with
+  pdfTeX's cursor. microtype's document of `tests/pdftex/` goes from 1965
+  differing pixels to 53.
 * `--compat=pdflatex`: ligatures and kerns form within a run of
   characters only, as in TeX82: `{F}ormation` is not kerned between `F`
   and `o`.
