@@ -72,6 +72,106 @@ impl Engine {
     }
 }
 
+impl Engine {
+    /// pdfTeX's second pass (TeX82 §894–§903): a word it hyphenates is
+    /// rebuilt with the character after it as the right neighbour of its
+    /// last letter, so that a font kern a brace had kept out (`{Snyder},`,
+    /// a new character run) appears. A word is one TeX82 would hyphenate:
+    /// after glue, past punctuation and font kerns, letters of one font,
+    /// followed by characters, kerns, glue, penalties or whatsits only;
+    /// it is hyphenated if LuaTeX's hyphenation found a point in it.
+    fn pdftex_rekern_hyphenated(&mut self, head: NodeRef) {
+        let mut p = self.nodes.next(head);
+        while !p.is_null() {
+            p = if self.nodes.id(p) == id::GLUE {
+                self.pdftex_rekern_word(self.nodes.next(p))
+            } else {
+                self.nodes.next(p)
+            };
+        }
+    }
+
+    /// The word after a glue node, from node `s` (see
+    /// [`Engine::pdftex_rekern_hyphenated`]); returns where to go on.
+    fn pdftex_rekern_word(&mut self, mut s: NodeRef) -> NodeRef {
+        use crate::nodes::glyph_sub;
+        let uc_hyph = self.eqtb.int(crate::primitives_gen::assign_int::UCHYPH) > 0;
+        let is_letter = |e: &Self, q: NodeRef| {
+            e.letter_code(q) != 0 || e.nodes.subtype(q) & glyph_sub::LIGATURE != 0
+        };
+        // Skip to the first letter.
+        let f = loop {
+            if s.is_null() {
+                return s;
+            }
+            match self.nodes.id(s) {
+                id::GLYPH => {
+                    let Some(g) = self.nodes.glyph(s) else {
+                        return s;
+                    };
+                    let (c, f) = (g.chr, g.font);
+                    let lc = self.letter_code(s);
+                    if lc != 0 {
+                        if lc == c || uc_hyph {
+                            break f;
+                        }
+                        return s;
+                    }
+                }
+                id::KERN if self.nodes.subtype(s) == kern_sub::FONT => {}
+                id::WHATSIT => {}
+                _ => return s,
+            }
+            s = self.nodes.next(s);
+        };
+        // The letters of the word.
+        let mut last = NodeRef::NULL;
+        let mut hyphenated = false;
+        while !s.is_null() {
+            match self.nodes.id(s) {
+                id::GLYPH
+                    if self.nodes.glyph(s).is_some_and(|g| g.font == f) && is_letter(self, s) =>
+                {
+                    last = s
+                }
+                id::KERN if self.nodes.subtype(s) == kern_sub::FONT => {}
+                id::DISC if self.nodes.subtype(s) >= 3 => hyphenated = true,
+                _ => break,
+            }
+            s = self.nodes.next(s);
+        }
+        if !hyphenated || last.is_null() {
+            return s;
+        }
+        // What follows must permit hyphenation.
+        let mut q = s;
+        while !q.is_null() {
+            match self.nodes.id(q) {
+                id::GLYPH | id::KERN => {}
+                id::WHATSIT | id::GLUE | id::PENALTY | id::INS | id::ADJUST | id::MARK => break,
+                _ => return s,
+            }
+            q = self.nodes.next(q);
+        }
+        if self.nodes.next(last) != s || self.nodes.id(s) != id::GLYPH {
+            return s;
+        }
+        let (Some(l), Some(r)) = (self.nodes.glyph(last), self.nodes.glyph(s)) else {
+            return s;
+        };
+        if r.font != f {
+            return s;
+        }
+        let (lc, rc) = (l.chr, r.chr);
+        if let Some(k) = self.kern_between(f, lc, rc) {
+            let kern = self.font_kern(k, last);
+            self.nodes.link(last, kern);
+            self.nodes.link(kern, s);
+        }
+        s
+    }
+}
+
 /// Adds font stretch `f` to `w`, or subtracts it (`sign` -1).
 #[inline]
 fn add_font_stretch(w: &mut Widths, f: crate::expansion::FontStretch, sign: i32) {
@@ -664,6 +764,9 @@ impl Engine {
             if br.tracing {
                 self.begin_diagnostic();
             }
+            if self.pdftex {
+                self.pdftex_rekern_hyphenated(temp_head);
+            }
         }
         let prev_graf = self.cur_list().prev_graf;
         let looseness = p.looseness;
@@ -874,6 +977,9 @@ impl Engine {
                 br.threshold = p.tolerance;
                 br.second_pass = true;
                 br.final_pass = emergency <= 0;
+                if self.pdftex {
+                    self.pdftex_rekern_hyphenated(temp_head);
+                }
             } else {
                 if br.tracing {
                     self.printer.print_nl("@emergencypass");

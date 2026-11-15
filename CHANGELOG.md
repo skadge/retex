@@ -30,6 +30,9 @@
   breaker leaves half a step of the font stretch to the glue. Lines then
   break and expand as pdflatex's. `\tracingparagraphs` prints `via @@n`
   as TeX82.
+* pdfTeX mode: a word hyphenated in the second pass of line breaking
+  gets the font kern before a character a brace had kept apart from it
+  (`{Snyder},`, common in bibliographies), as TeX82 rebuilds such a word.
 
 ## 2.0.0-beta.1 (2026-11-15)
 

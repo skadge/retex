@@ -61,3 +61,10 @@ fn justification() {
 fn hyphenation() {
     check("hyphenation");
 }
+
+/// The kern TeX82's hyphenation adds between a word and a character a
+/// brace kept apart from it.
+#[test]
+fn brace_kerns() {
+    check("brace-kerns");
+}

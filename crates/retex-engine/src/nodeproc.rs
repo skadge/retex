@@ -569,7 +569,7 @@ impl Engine {
 
     /// The hyphenation code of glyph `p` (its `\hjcode`, or its `\lccode`
     /// in a language without hj codes); 0 if it is not a glyph.
-    fn letter_code(&self, p: NodeRef) -> u32 {
+    pub(crate) fn letter_code(&self, p: NodeRef) -> u32 {
         let Some(g) = self.nodes.glyph(p) else {
             return 0;
         };
@@ -1141,7 +1141,7 @@ impl Engine {
 
     /// The font kern between (`l`, `r`) in font `f`.
     #[inline]
-    fn kern_between(&self, f: u32, l: u32, r: u32) -> Option<i32> {
+    pub(crate) fn kern_between(&self, f: u32, l: u32, r: u32) -> Option<i32> {
         match self.lig_kern_step(f, l, r) {
             Some(LigOp::Kern(k)) => Some(k),
             _ => None,
@@ -1149,7 +1149,7 @@ impl Engine {
     }
 
     /// A font kern node with the attributes of `model`.
-    fn font_kern(&mut self, k: i32, model: NodeRef) -> NodeRef {
+    pub(crate) fn font_kern(&mut self, k: i32, model: NodeRef) -> NodeRef {
         let n = self.nodes.new_kern(k, kern_sub::FONT);
         let a = self.nodes.attr(model).cloned();
         self.nodes.set_attr(n, a);
