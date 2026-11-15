@@ -720,6 +720,9 @@ pub struct Engine {
     pub pdftex: bool,
     /// State of pdfTeX's own primitives (`\pdfmatch`'s table).
     pub pdftex_state: the::PdftexState,
+    /// pdfTeX mode: the characters of the main loop go on after a
+    /// `\tracingcommands` report (one run, see `main_loop_char`).
+    pub(crate) char_run_goes_on: bool,
     /// Called once, when `snapshot_cs` is expanded (see [`snapshot`]).
     pub snapshot_hook: Option<snapshot::Hook>,
     /// Called once, at the top of the outermost main loop (between two

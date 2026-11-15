@@ -25,11 +25,28 @@ impl Engine {
     /// non-character token is current (TeX's main loop, `goto reswitch`).
     pub fn main_loop_char(&mut self) {
         let tracing = self.eqtb.int(ip::TRACINGCOMMANDS) > 0;
+        // pdfTeX mode: TeX82 forms ligatures and kerns within the run of
+        // characters only; its first glyph is marked.
+        let mut first = self.pdftex && !std::mem::take(&mut self.char_run_goes_on);
         loop {
             self.append_char(self.cur_chr);
+            if first {
+                first = false;
+                let t = self.cur_list().tail;
+                if self.nodes.id(t) == crate::nodes::id::GLYPH {
+                    let s = self.nodes.subtype(t);
+                    self.nodes
+                        .set_subtype(t, s | crate::nodes::glyph_sub::RUN_START);
+                }
+            }
             if tracing {
                 // LuaTeX reports every character when tracing commands.
                 self.get_x_token();
+                self.char_run_goes_on = self.pdftex
+                    && matches!(
+                        self.cur_cmd,
+                        Cmd::Letter | Cmd::OtherChar | Cmd::CharGiven | Cmd::CharNum
+                    );
                 return;
             }
             self.get_next();

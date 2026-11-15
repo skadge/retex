@@ -51,6 +51,9 @@
   with plain pdftex); lines start with `Td` from the previous line. An
   arXiv paper in Times goes from 12 differing pages to none, and 5 of a
   sample of 17 corpus documents are now identical to pdflatex's.
+* `--compat=pdflatex`: ligatures and kerns form within a run of
+  characters only, as in TeX82: `{F}ormation` is not kerned between `F`
+  and `o`.
 * `--compat=pdflatex`: the fonts' `ToUnicode` maps as pdflatex's. The
   glyph-to-Unicode table that the LaTeX format loads (`glyphtounicode.tex`)
   is kept in retex's format, where it was lost, leaving the maps empty

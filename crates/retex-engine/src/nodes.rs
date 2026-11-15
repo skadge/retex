@@ -189,6 +189,10 @@ pub mod glyph_sub {
     pub const GHOST: u16 = 4;
     pub const LEFT: u16 = 8;
     pub const RIGHT: u16 = 16;
+    /// pdfTeX mode: the first glyph of a run of characters of TeX's main
+    /// loop, which TeX82 does not ligature or kern with the glyph before
+    /// it (`{F}ormation`). Cleared when the list is kerned.
+    pub const RUN_START: u16 = 0x100;
 }
 
 /// Whatsit subtypes.

@@ -361,7 +361,11 @@ document.
   glyph, the adjustment is the distance to it in units, rounded, and
   what is left is truncated towards zero. Lines start with a `Td` by the
   move from the cursor at the previous line's start, rounded
-  (`PdftexPen` in `crates/retex-pdf/src/content.rs`). Open: expanded
+  (`PdftexPen` in `crates/retex-pdf/src/content.rs`). With TeX82's
+  character runs (a brace or any non-character command ends a run of
+  ligatures and kerns: `{F}ormation`), an arXiv paper in Times
+  (0807.4825v1) goes from 12 differing pages to none, and 5 of a sample
+  of 17 corpus documents are identical to pdflatex's. Open: expanded
   fonts (microtype) still use the earlier rule; the operators are
   written on separate lines where pdfTeX writes them on one; the
   `/Widths` of unused codes are 0 where pdfTeX writes them; the font

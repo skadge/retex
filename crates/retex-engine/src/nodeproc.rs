@@ -887,7 +887,7 @@ impl Engine {
             let (mut qp, mut q) = (prev, p);
             loop {
                 let n = self.nodes.next(q);
-                if self.glyph_of_font(n, f).is_none() {
+                if self.glyph_of_font(n, f).is_none() || self.starts_run(n) {
                     return (qp, q);
                 }
                 qp = q;
@@ -903,6 +903,9 @@ impl Engine {
             else {
                 return (cur_prev, cur);
             };
+            if self.starts_run(nxt) {
+                return (cur_prev, cur);
+            }
             guard += 1;
             if guard > 100_000 {
                 // An infinite ligature loop in a broken font.
@@ -970,6 +973,15 @@ impl Engine {
         }
     }
 
+    /// Whether `p` is a glyph that starts a run of characters (pdfTeX
+    /// mode, see [`glyph_sub::RUN_START`]).
+    fn starts_run(&self, p: NodeRef) -> bool {
+        self.pdftex
+            && !p.is_null()
+            && self.nodes.id(p) == id::GLYPH
+            && self.nodes.subtype(p) & glyph_sub::RUN_START != 0
+    }
+
     // ----- kerning -------------------------------------------------------
 
     /// The font kern between (`l`, `r`) in font `f`.
@@ -996,7 +1008,10 @@ impl Engine {
         while !p.is_null() {
             match self.nodes.id(p) {
                 id::GLYPH => {
-                    let s = self.nodes.subtype(p) & !glyph_sub::CHARACTER;
+                    let mut s = self.nodes.subtype(p) & !glyph_sub::CHARACTER;
+                    if self.pdftex {
+                        s &= !glyph_sub::RUN_START;
+                    }
                     self.nodes.set_subtype(p, s);
                     let n = self.nodes.next(p);
                     if n.is_null() {
@@ -1008,6 +1023,7 @@ impl Engine {
                     };
                     if self.nodes.id(n) == id::GLYPH {
                         if let Some(r) = self.glyph_of_font(n, f)
+                            && !self.starts_run(n)
                             && let Some(k) = self.kern_between(f, l, r)
                         {
                             let kn = self.font_kern(k, p);

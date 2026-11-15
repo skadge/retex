@@ -253,6 +253,7 @@ impl Engine {
             embedded: false,
             pdftex: options.pdftex,
             pdftex_state: Default::default(),
+            char_run_goes_on: false,
             snapshot_hook: None,
             page_hook: None,
             loop_hook: None,

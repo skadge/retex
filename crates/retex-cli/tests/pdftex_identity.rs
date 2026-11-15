@@ -999,3 +999,41 @@ fn explicit_hyphens_are_kerned_as_in_tex82() {
     assert!(pdf.contains("(user)20(-centric)"), "{pdf}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// TeX82 forms ligatures and kerns within a run of characters of its main
+/// loop only: in `{F}ormation` the brace ends the run, and Times' `F`
+/// and `o` are not kerned. pdflatex writes `(Formation)` for it and
+/// `(F)15(ormation)` for `Formation`.
+#[test]
+fn kerns_stay_within_a_run_of_characters() {
+    let have = |f: &str| {
+        Command::new("kpsewhich")
+            .arg(f)
+            .output()
+            .is_ok_and(|o| !o.stdout.is_empty())
+    };
+    if !have("ptmr7t.tfm") {
+        eprintln!("skipped: Times (psnfss) is not installed");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-pdftex-runs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("k.tex"),
+        "\\pdfcompresslevel=0 \\pdfobjcompresslevel=0\n\\documentclass{article}\n\
+         \\usepackage{times}\n\\pagestyle{empty}\n\\begin{document}\n\
+         {F}ormation\n\n Formation\n\\end{document}\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=pdflatex", "-interaction=nonstopmode", "k.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let pdf = String::from_utf8_lossy(&std::fs::read(dir.join("k.pdf")).unwrap()).into_owned();
+    assert!(pdf.contains("[(Formation)]TJ"), "{pdf}");
+    assert!(pdf.contains("[(F)15(ormation)]TJ"), "{pdf}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
