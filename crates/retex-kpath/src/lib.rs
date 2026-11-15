@@ -506,7 +506,12 @@ impl Kpathsea {
         let candidates = candidate_names(name, format);
         // Absolute and explicitly relative names bypass the search path.
         if is_absolute_or_explicit_relative(name) {
-            let exact = candidates.iter().map(PathBuf::from).find(|p| p.is_file());
+            // As kpathsea: any readable file that is not a directory, so
+            // also `/dev/null` (ifplatform's test for a Unix system).
+            let exact = candidates
+                .iter()
+                .map(PathBuf::from)
+                .find(|p| readable_non_directory(p));
             if exact.is_some() || !self.casefold {
                 return exact;
             }
@@ -745,6 +750,13 @@ fn locate_kpsewhich_dir() -> Option<PathBuf> {
     None
 }
 
+/// Whether `p` exists and is not a directory (as kpathsea's
+/// `kpathsea_readable_file`): a regular file, or a device such as
+/// `/dev/null`. Not opened, so that a FIFO does not block.
+fn readable_non_directory(p: &Path) -> bool {
+    std::fs::metadata(p).is_ok_and(|m| !m.is_dir())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -761,6 +773,15 @@ mod tests {
             vec!["a.foo.tex", "a.foo"]
         );
         assert_eq!(candidate_names("foo.tex", FileFormat::Tex), vec!["foo.tex"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn devices_are_readable_files() {
+        // ifplatform decides between Unix and Windows on whether
+        // \IfFileExists finds /dev/null, as kpathsea does.
+        assert!(readable_non_directory(Path::new("/dev/null")));
+        assert!(!readable_non_directory(Path::new("/dev")));
     }
 
     #[test]

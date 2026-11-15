@@ -51,6 +51,9 @@
   with plain pdftex); lines start with `Td` from the previous line. An
   arXiv paper in Times goes from 12 differing pages to none, and 5 of a
   sample of 17 corpus documents are now identical to pdflatex's.
+* `\IfFileExists{/dev/null}` is true, as with kpathsea (any readable file
+  that is not a directory): ifplatform took Unix for Windows, and
+  minted v2 ran Windows commands (tcolorbox's poster example stopped).
 * `--compat=pdflatex`: delimiters are looked for in the fonts of the
   current size and then of the larger ones, as in TeX82: a `\left(` in a
   script-style numerator is cmr10's `(`, where LuaTeX's rule took a
