@@ -51,6 +51,12 @@
   with plain pdftex); lines start with `Td` from the previous line. An
   arXiv paper in Times goes from 12 differing pages to none, and 5 of a
   sample of 17 corpus documents are now identical to pdflatex's.
+* `--compat=pdflatex`: dates and the Info dictionary as pdflatex's.
+  `SOURCE_DATE_EPOCH` gives the PDF dates, in UTC; `\time`, `\day`, ...
+  take it (in UTC) only with `FORCE_SOURCE_DATE=1`, the clock otherwise
+  (retex took it in local time, as LuaTeX: a running head showed 23:13
+  for 22:13). The Info dictionary has pdfTeX's producer and banner, one
+  entry a line.
 * `\IfFileExists{/dev/null}` is true, as with kpathsea (any readable file
   that is not a directory): ifplatform took Unix for Windows, and
   minted v2 ran Windows commands (tcolorbox's poster example stopped).

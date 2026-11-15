@@ -256,6 +256,6 @@ impl Engine {
 
     /// The creation date in PDF format, as `\pdffeedback creationdate`.
     pub fn pdf_creation_date(&self) -> String {
-        self.start_time.pdf_date()
+        self.pdf_time.unwrap_or(self.start_time).pdf_date()
     }
 }

@@ -1150,3 +1150,47 @@ fn delimiters_are_searched_in_larger_sizes() {
     assert!(log.contains("\\hbox(13.84996+3.44841)x39.45326"), "{log}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// pdfTeX's dates: `SOURCE_DATE_EPOCH` gives the PDF dates in UTC; `\time`
+/// and the like take it (in UTC too) only with `FORCE_SOURCE_DATE=1`. The
+/// Info dictionary is pdfTeX's, one entry a line.
+#[test]
+fn source_date_and_info_as_pdftex() {
+    let dir = std::env::temp_dir().join(format!("retex-pdftex-date-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("t.tex"),
+        "\\pdfcompresslevel=0 \\pdfobjcompresslevel=0\n\\documentclass{article}\n\
+         \\begin{document}\n\\typeout{TIME=\\the\\time\\space YEAR=\\the\\year}x\n\\end{document}\n",
+    )
+    .unwrap();
+    let run = |force: bool| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_retex"));
+        cmd.args(["--compat=pdflatex", "-interaction=nonstopmode", "t.tex"])
+            .env("RETEX_CACHE", dir.join("cache"))
+            .env("SOURCE_DATE_EPOCH", "1700000000")
+            .env_remove("FORCE_SOURCE_DATE")
+            .current_dir(&dir);
+        if force {
+            cmd.env("FORCE_SOURCE_DATE", "1");
+        }
+        let out = cmd.output().unwrap();
+        let term = String::from_utf8_lossy(&out.stdout).into_owned();
+        let pdf = String::from_utf8_lossy(&std::fs::read(dir.join("t.pdf")).unwrap()).into_owned();
+        (term, pdf)
+    };
+    let (term, pdf) = run(true);
+    assert!(term.contains("TIME=1333 YEAR=2023"), "{term}");
+    assert!(
+        pdf.contains(
+            "<<\n/Producer (pdfTeX-1.40.28)\n/Creator (TeX)\n/CreationDate (D:20231114221320Z)\n"
+        ),
+        "{pdf}"
+    );
+    assert!(pdf.contains("/PTEX.Fullbanner (This is pdfTeX, "), "{pdf}");
+    let (term, pdf) = run(false);
+    assert!(!term.contains("YEAR=2023"), "{term}");
+    assert!(pdf.contains("/CreationDate (D:20231114221320Z)"), "{pdf}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

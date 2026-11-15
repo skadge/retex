@@ -46,6 +46,8 @@ pub struct InfoOptions {
     /// An explicit `/ID` (`\pdfvariable trailerid`), overriding the computed
     /// one; written verbatim inside the trailer.
     pub trailer_id: Option<([u8; 16], [u8; 16])>,
+    /// pdfTeX's layout (see [`InfoOptions::dictionary`]).
+    pub pdftex: bool,
 }
 
 impl Default for InfoOptions {
@@ -60,6 +62,7 @@ impl Default for InfoOptions {
             extra: Vec::new(),
             file_name: String::new(),
             trailer_id: None,
+            pdftex: false,
         }
     }
 }
@@ -67,6 +70,9 @@ impl Default for InfoOptions {
 impl InfoOptions {
     /// Serializes the Info dictionary.
     pub fn dictionary(&self) -> Vec<u8> {
+        if self.pdftex {
+            return self.pdftex_dictionary();
+        }
         let mut out = b"<<".to_vec();
         if !self.extra.is_empty() {
             out.push(b' ');
@@ -95,6 +101,40 @@ impl InfoOptions {
         entry("Trapped", None, 256);
         entry("PTEX.FullBanner", Some(&self.banner), 1);
         out.extend_from_slice(b" >>");
+        out
+    }
+
+    /// pdfTeX's Info dictionary (observed with pdflatex): one entry a
+    /// line, `/Producer` first, then the document's entries as given, then
+    /// `/Creator`, the dates, `/Trapped` and `/PTEX.Fullbanner` (with a
+    /// small b); an entry the document gives is left out.
+    fn pdftex_dictionary(&self) -> Vec<u8> {
+        let given = |key: &str| {
+            let k = format!("/{key}");
+            self.extra.windows(k.len()).any(|w| w == k.as_bytes())
+        };
+        let mut out = b"<<\n".to_vec();
+        let entry = |out: &mut Vec<u8>, key: &str, value: Option<&str>, bit: u32| {
+            if self.suppress & bit == 0 && (key == "PTEX.Fullbanner" || !given(key)) {
+                out.extend_from_slice(format!("/{key} ").as_bytes());
+                match value {
+                    Some(v) => write_literal_string(out, v.as_bytes()),
+                    None => out.extend_from_slice(b"/False"),
+                }
+                out.push(b'\n');
+            }
+        };
+        entry(&mut out, "Producer", Some(&self.producer), 128);
+        if !self.extra.is_empty() {
+            out.extend_from_slice(&self.extra);
+            out.push(b'\n');
+        }
+        entry(&mut out, "Creator", Some(&self.creator), 16);
+        entry(&mut out, "CreationDate", Some(&self.date), 32);
+        entry(&mut out, "ModDate", Some(&self.date), 64);
+        entry(&mut out, "Trapped", None, 256);
+        entry(&mut out, "PTEX.Fullbanner", Some(&self.banner), 1);
+        out.extend_from_slice(b">>");
         out
     }
 

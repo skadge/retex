@@ -357,20 +357,31 @@ impl PdfBackend {
             minor_version: minor,
         };
         let info = InfoOptions {
-            producer: "LuaTeX-1.22.0".into(),
+            producer: if engine.pdftex {
+                "pdfTeX-1.40.28".into()
+            } else {
+                "LuaTeX-1.22.0".into()
+            },
             creator: "TeX".into(),
-            banner: format!(
-                "This is {}, Version 1.22.0 (TeX Live 2025/Debian)",
-                if harfbuzz_banner(engine) {
-                    "LuaHBTeX"
-                } else {
-                    "LuaTeX"
-                }
-            ),
-            date: engine.start_time.pdf_date(),
+            banner: if engine.pdftex {
+                "This is pdfTeX, Version 3.141592653-2.6-1.40.28 (TeX Live 2025/Debian) \
+                 kpathsea version 6.4.1"
+                    .into()
+            } else {
+                format!(
+                    "This is {}, Version 1.22.0 (TeX Live 2025/Debian)",
+                    if harfbuzz_banner(engine) {
+                        "LuaHBTeX"
+                    } else {
+                        "LuaTeX"
+                    }
+                )
+            },
+            date: engine.pdf_creation_date(),
             suppress: int(156).max(0) as u32,
             extra: Vec::new(),
             file_name: self.display_name.clone(),
+            pdftex: engine.pdftex,
             ..Default::default()
         };
         let opts = Options {

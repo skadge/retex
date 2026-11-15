@@ -212,6 +212,7 @@ impl Engine {
             start_ints: options.int_params.clone(),
             output_comment: options.output_comment.clone(),
             start_time: crate::clock::StartTime::default(),
+            pdf_time: None,
             page: crate::typeset::PageState::default(),
             lua_functions: HashMap::new(),
             format_hook: None,
@@ -322,6 +323,21 @@ impl Engine {
         }
         // Date and time (local, or UTC with `-utc`).
         self.start_time = crate::clock::StartTime::new(epoch, utc);
+        // pdfTeX (observed): `SOURCE_DATE_EPOCH` gives the PDF dates, in
+        // UTC (`D:20231114221320Z`); `\time`, `\day`, ... and the banner
+        // take it, in UTC too, only with `FORCE_SOURCE_DATE=1`, and the
+        // clock otherwise.
+        if self.pdftex
+            && let Some(e) = epoch
+        {
+            let fixed = crate::clock::StartTime { unix: e, offset: 0 };
+            if std::env::var("FORCE_SOURCE_DATE").is_ok_and(|v| v == "1") {
+                self.start_time = fixed;
+            } else {
+                self.start_time = crate::clock::StartTime::new(None, utc);
+                self.pdf_time = Some(fixed);
+            }
+        }
         self.set_date_and_time();
         self.random_seed = crate::clock::startup_random_seed();
         self.randoms.init(self.random_seed);

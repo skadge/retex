@@ -639,6 +639,9 @@ pub struct Engine {
     pub output_comment: Option<String>,
     /// The job's start time (`\time`, the banner, the PDF creation date).
     pub start_time: clock::StartTime,
+    /// pdfTeX mode: the time of the PDF dates when it differs from
+    /// `start_time` (`SOURCE_DATE_EPOCH` without `FORCE_SOURCE_DATE`).
+    pub pdf_time: Option<clock::StartTime>,
     /// The page builder.
     pub page: typeset::PageState,
     /// Lua functions registered for `\luafunction` (by number).
