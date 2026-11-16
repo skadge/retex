@@ -1,6 +1,31 @@
 # Changelog
 
-## Unreleased
+## 2.0.0-beta.2 (2026-11-16)
+
+The second pre-release of retex 2.0. retex now runs a document written
+for pdflatex as pdflatex without being asked, and the pdfTeX mode comes
+closer to pdflatex's output: of 227 corpus documents compiled with
+pdflatex, 86 are identical on every page (73 in beta.1), and 79% of all
+pages (77%).
+
+Highlights since 2.0.0-beta.1:
+
+* Without `--compat`, a document written for pdflatex runs in the pdfTeX
+  mode: an editor's `% !TEX program` line, `$pdf_mode` in `latexmkrc` or
+  arXiv's `00README.json` say so, or traces of pdfTeX only (an 8-bit
+  `inputenc`, `\DeclareUnicodeCharacter`, a pdfTeX primitive lualatex
+  lacks). The summary line and the JSON output give the reason. A
+  document whose first pass stops at such a primitive runs again as
+  pdflatex, and later builds start so.
+* Run as `pdflatex` or `pdftex` (a link), retex is in the pdfTeX mode,
+  with pdflatex's search paths and log.
+* pdfTeX mode: lines break and justify as pdflatex's (glue set ratios in
+  double precision, pdfTeX's rules for font expansion), and kerns are
+  those TeX82 makes (around braces in hyphenated words, before Times'
+  `fi` ligature).
+* The Debian package of a pre-release has a version that sorts before
+  the release (`2.0.0~beta.2`).
+
 
 * Run under the name `pdflatex` or `pdftex` (a link), retex is in the
   pdfTeX mode with one pass, and loads the format of that name (`pdftex`

@@ -53,7 +53,7 @@ projects in the browser editor); TeX Live 2026 (P14) is in the manual's
 | 1.7 | released 2026-11-03 (alpha.1 on 2026-10-30, alpha.2, alpha.3, beta.1 and beta.2 on 2026-10-31, beta.3 on 2026-11-02), from `main`: retex as a library (`retex::Retex`) and a Python package (`crates/retex-python`), pages as images (numpy); luatexja; minted without Python; TeX Live 2026's packages' documentation checked; lualibs' functions |
 | 1.8 | released 2026-11-06 (alpha.2, alpha.3, beta.1 and beta.2 on 2026-11-03, beta.3 on 2026-11-04; alpha.1 withdrawn), from `main`: PDF/X-4 and PDF/X-1a output (`-output-format=pdf-x4`, `pdf-x1a`), with bleed and crop marks, black overprint and print checks after GWG 2022 (P16); missing TeX Live packages downloaded (`retex packages`, `retex config`); the TeX Live year (`--tl`); without TeX Live, a TeX Live tree of retex's own; smaller PDFs (lossy WebP as JPEG, an SVG's repeated shapes written once) |
 | 1.9 | released 2026-11-09, from `main`: glossaries (makeglossaries), BibTeX for each bibliography of multibib, bibunits, bibtopic and chapterbib, nomencl and the index package's indexes, all in process; `sbix` images, `COLR` version 1 and SVG glyphs in colour; the corpus and gate oracles run these programs for lualatex |
-| 2.0 | 2.0.0-beta.1 on 2026-11-15, from `main`: `--compat=pdflatex` (pdfTeX's identity and primitives, 8-bit input, pdflatex's format, TeX82's hyphenation, ligatures and kerns, the PDF as pdfTeX writes it); JPEG XL images |
+| 2.0 | 2.0.0-beta.1 on 2026-11-15, beta.2 on 2026-11-16, from `main`: `--compat=pdflatex` (pdfTeX's identity and primitives, 8-bit input, pdflatex's format, TeX82's hyphenation, ligatures and kerns, the PDF as pdfTeX writes it); JPEG XL images; in beta.2, the identity chosen from the document |
 | browser | experimental, since 1.4.0, published on GitLab Pages by CI (`cargo xtask wasm --site`): runs in Chrome and Firefox (Safari not tried); the format and the files each example reads come with the site (a fresh visit's first build of the article: 18 s; a rebuild under a second); problems marked in the source with their fixes; SyncTeX and links in the preview; bibliographies (BibTeX, biber) and indexes (makeindex); what a build is doing shown as it runs; several projects kept in the browser, on a Projects page; long documents' pages drawn as they come into view; GitLab projects opened from a link and edits committed back, to their branch or to a new branch with a merge request, new commits on GitLab merged in (`docs/design/gitlab.md`); next: see `docs/design/browser.md` |
 | speed | the 10× target is not met: 7.5× on m0; one pass of the real-world documents 1.8–3.1×, their full builds 1.8–6.2× (docs/manual/chapters/performance.tex); the corpus (617 documents) a median 2.6×, 2.0× in total; ProfCollege, the slowest, 1.54× (`docs/design/performance.md`); P3 is the plan |
 | real-world samples | raster-identical to fresh lualatex builds with TeX Live 2025 and 2026 (lualatex, BibTeX or biber, lualatex ×2) |
@@ -275,8 +275,11 @@ and P16 are done in a first form, with the open items listed under each.
   its IniTeX values; identity detection from the sources (`--verbose`);
   8-bit input, pdflatex's format, TeX82's hyphenation, ligatures and
   kerns, and pdfTeX's PDF (text positioning, widths, font expansion),
-  in 2.0.0-beta.1. Next: choosing the identity automatically, the
-  remaining 0.001 bp position differences, pdfTeX's PDF byte layout.
+  in 2.0.0-beta.1; the identity chosen from the document, and pdfTeX's
+  line breaking with font expansion and TeX82's kerns around braces and
+  ligatures, in 2.0.0-beta.2. Next: the open items of the note's
+  phase 6 (pdfTeX's text positions in expanded lines), pdfTeX's PDF
+  byte layout.
 - **P18, Typst documents (to be decided)**: compile `.typ` documents
   with Typst's crates, and write them with Typst's PDF export or with
   retex's PDF writer (PDF/X, the OpenDocument and HTML converters).
