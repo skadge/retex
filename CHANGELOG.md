@@ -31,8 +31,9 @@
   break and expand as pdflatex's. `\tracingparagraphs` prints `via @@n`
   as TeX82.
 * pdfTeX mode: a word hyphenated in the second pass of line breaking
-  gets the font kern before a character a brace had kept apart from it
-  (`{Snyder},`, common in bibliographies), as TeX82 rebuilds such a word.
+  gets the font kerns a brace had kept out, within it and with the
+  characters next to it (`{Snyder},`, common in bibliographies, or
+  `{`}{Y}esterday`), as TeX82 rebuilds such a word.
 
 ## 2.0.0-beta.1 (2026-11-15)
 

@@ -73,27 +73,31 @@ impl Engine {
 }
 
 impl Engine {
-    /// pdfTeX's second pass (TeX82 §894–§903): a word it hyphenates is
-    /// rebuilt with the character after it as the right neighbour of its
-    /// last letter, so that a font kern a brace had kept out (`{Snyder},`,
-    /// a new character run) appears. A word is one TeX82 would hyphenate:
-    /// after glue, past punctuation and font kerns, letters of one font,
-    /// followed by characters, kerns, glue, penalties or whatsits only;
-    /// it is hyphenated if LuaTeX's hyphenation found a point in it.
+    /// pdfTeX's second pass (TeX82 §903): a word it hyphenates is rebuilt
+    /// with the characters next to it as neighbours, so that font kerns a
+    /// brace had kept out (`({cavity}).`, `{Y}esterday`, new character
+    /// runs) appear, within the word and at both ends. The
+    /// words are those TeX82 hyphenates (see `tex82_hyphenate`) in which
+    /// hyphenation found a point.
     fn pdftex_rekern_hyphenated(&mut self, head: NodeRef) {
+        let mut auto_breaking = true;
         let mut p = self.nodes.next(head);
         while !p.is_null() {
-            p = if self.nodes.id(p) == id::GLUE {
-                self.pdftex_rekern_word(self.nodes.next(p))
-            } else {
-                self.nodes.next(p)
+            p = match self.nodes.id(p) {
+                id::GLUE if auto_breaking => self.pdftex_hyphenated_word(self.nodes.next(p)),
+                id::MATH => {
+                    auto_breaking = self.nodes.subtype(p) == 1;
+                    self.nodes.next(p)
+                }
+                _ => self.nodes.next(p),
             };
         }
     }
 
     /// The word after a glue node, from node `s` (see
-    /// [`Engine::pdftex_rekern_hyphenated`]); returns where to go on.
-    fn pdftex_rekern_word(&mut self, mut s: NodeRef) -> NodeRef {
+    /// [`Engine::pdftex_rekern_hyphenated`]): if TeX82 hyphenates it, the
+    /// kerns next to it are made. Returns where to go on.
+    fn pdftex_hyphenated_word(&mut self, mut s: NodeRef) -> NodeRef {
         use crate::nodes::glyph_sub;
         let uc_hyph = self.eqtb.int(crate::primitives_gen::assign_int::UCHYPH) > 0;
         let is_letter = |e: &Self, q: NodeRef| {
@@ -124,6 +128,7 @@ impl Engine {
             }
             s = self.nodes.next(s);
         };
+        let first = s;
         // The letters of the word.
         let mut last = NodeRef::NULL;
         let mut hyphenated = false;
@@ -153,22 +158,40 @@ impl Engine {
             }
             q = self.nodes.next(q);
         }
-        if self.nodes.next(last) != s || self.nodes.id(s) != id::GLYPH {
-            return s;
-        }
-        let (Some(l), Some(r)) = (self.nodes.glyph(last), self.nodes.glyph(s)) else {
-            return s;
+        // The whole word is rebuilt, from the character before it to the
+        // one after it (observed: `{`}{Y}esterday` gets the `Y`-`e` kern).
+        let ha = self.nodes.prev(first);
+        let mut q = if self.nodes.glyph(ha).is_some() {
+            ha
+        } else {
+            first
         };
-        if r.font != f {
-            return s;
-        }
-        let (lc, rc) = (l.chr, r.chr);
-        if let Some(k) = self.kern_between(f, lc, rc) {
-            let kern = self.font_kern(k, last);
-            self.nodes.link(last, kern);
-            self.nodes.link(kern, s);
+        while !q.is_null() && q != s {
+            let n = self.nodes.next(q);
+            self.pdftex_boundary_kern(q, n, f);
+            q = n;
         }
         s
+    }
+
+    /// The font kern between adjacent glyphs `l` and `r` of font `f`, if
+    /// there is none between them yet.
+    fn pdftex_boundary_kern(&mut self, l: NodeRef, r: NodeRef, f: u32) {
+        if l.is_null() || r.is_null() || self.nodes.next(l) != r {
+            return;
+        }
+        let (Some(a), Some(b)) = (self.nodes.glyph(l), self.nodes.glyph(r)) else {
+            return;
+        };
+        if a.font != f || b.font != f {
+            return;
+        }
+        let (lc, rc) = (a.chr, b.chr);
+        if let Some(k) = self.kern_between(f, lc, rc) {
+            let kern = self.font_kern(k, l);
+            self.nodes.link(l, kern);
+            self.nodes.link(kern, r);
+        }
     }
 }
 

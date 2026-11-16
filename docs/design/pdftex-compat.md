@@ -396,10 +396,10 @@ document.
   - TeX82 rebuilds a word it hyphenates in its second pass with the
     character after it (`hyf_bchar`, §903) and a punctuation character
     before it (`hu[0]`) as neighbours, so a brace no longer separates
-    them: `{Snyder},` gets the `r`-`,` kern. Done for the character after
-    the word (`pdftex_rekern_hyphenated` in `linebreak.rs`; 2 of 8 corpus
-    documents with such differences became identical); open for the
-    character before it, and for ligatures across the brace.
+    them: `{Snyder},` gets the `r`-`,` kern. Done for kerns, within the word
+    and at both ends (`pdftex_rekern_hyphenated` in `linebreak.rs`; 2 of
+    8 corpus documents with such differences became identical); open for
+    ligatures across a brace and for kerns at hyphenation points.
   - Which words TeX82 hyphenates at all: only after glue, and not a word
     followed by a box, a rule, math or a discretionary (§896–§899:
     `word\footnote`, compound words with a hyphen), where LuaTeX

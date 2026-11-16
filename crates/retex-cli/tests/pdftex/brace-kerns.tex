@@ -3,11 +3,13 @@
 % character after it as the neighbour of its last letter: the y-. kern of
 % {cavity}. appears, though the brace ended the run of characters. Not
 % without hyphenation (the first pass), nor when a box follows the word.
+% The whole word is rebuilt: {Y}esterday gets the Y-e kern too.
 % The lines starting with P are the positions of the periods.
 \pdfoutput=1 \pdfcompresslevel=0 \pdfpagewidth=500pt \pdfpageheight=900pt
 \vsize=850pt \maxdepth=2pt \baselineskip=12pt \topskip=10pt \hsize=400pt
 \lccode`a=`a \lccode`c=`c \lccode`i=`i \lccode`t=`t \lccode`v=`v \lccode`y=`y
-\patterns{a1v} \defaulthyphenchar=`\- \lefthyphenmin=2 \righthyphenmin=2
+\lccode`Y=`y \lccode`e=`e \lccode`s=`s \lccode`r=`r \lccode`d=`d
+\patterns{a1v s1t} \defaulthyphenchar=`\- \lefthyphenmin=2 \righthyphenmin=2
 \font\f=cmr10 \f \parindent=0pt \parfillskip=0pt plus 1fil
 \count1=0
 \def\s{\global\advance\count1 by 1
@@ -16,4 +18,6 @@
 x {cavity}.\s{} x {cavity}\hbox{}.\s{} x {cavity}.\s\par
 \pretolerance=100
 x {cavity}.\s{} x\par
+\pretolerance=-1 \uchyph=1 \font\t=ptmr8r at 10pt \t
+x {`}{Y}esterday.\s{} x\par
 \end
