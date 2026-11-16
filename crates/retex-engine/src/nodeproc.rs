@@ -1179,7 +1179,7 @@ impl Engine {
                     if self.nodes.id(n) == id::GLYPH {
                         if let Some(r) = self.glyph_of_font(n, f)
                             && !self.starts_run(n)
-                            && let Some(k) = self.kern_between(f, l, r)
+                            && let Some(k) = self.kern_between(f, l, self.tex82_right_char(n, r))
                         {
                             let kn = self.font_kern(k, p);
                             self.nodes.link(p, kn);
@@ -1200,6 +1200,30 @@ impl Engine {
                 _ => p = self.nodes.next(p),
             }
         }
+    }
+
+    /// pdfTeX mode: the character a glyph `n` (character `r`) is to the
+    /// kern before it. TeX82 forms ligatures and kerns in one pass from
+    /// left to right, so the kern before a ligature is the one before its
+    /// first character, chosen before the ligature formed (observed: Times'
+    /// `Sheffield` in `8r` is `Shef 25 fi eld`, with the `f`-`f` kern).
+    fn tex82_right_char(&self, n: NodeRef, r: u32) -> u32 {
+        if !self.pdftex {
+            return r;
+        }
+        let mut c = r;
+        let mut q = n;
+        while let Some(g) = self.nodes.glyph(q) {
+            if g.components.is_null() {
+                break;
+            }
+            q = g.components;
+            match self.nodes.glyph(q) {
+                Some(h) => c = h.chr,
+                None => break,
+            }
+        }
+        c
     }
 
     /// Kerns a discretionary with its neighbours (`before` may be null)
@@ -1242,7 +1266,7 @@ impl Engine {
                 // No kern in the replacement.
             } else if !rep_was_empty {
                 if let Some(r) = self.glyph_of_font(rep, f)
-                    && let Some(k) = self.kern_between(f, l, r)
+                    && let Some(k) = self.kern_between(f, l, self.tex82_right_char(rep, r))
                 {
                     let kn = self.font_kern(k, before);
                     self.nodes.link(kn, rep);
@@ -1250,12 +1274,13 @@ impl Engine {
                 }
             } else if let Some((af, ac)) = ag
                 && af == f
-                && let Some(k) = self.kern_between(f, l, ac)
+                && let Some(k) = self.kern_between(f, l, self.tex82_right_char(after, ac))
             {
                 rep = self.font_kern(k, before);
             }
         }
         if let Some((f, r)) = ag {
+            let r = self.tex82_right_char(after, r);
             if !post.is_null() {
                 let t = self.nodes.tail_of(post);
                 if let Some(l) = self.glyph_of_font(t, f)

@@ -68,3 +68,9 @@ fn hyphenation() {
 fn brace_kerns() {
     check("brace-kerns");
 }
+
+/// Kerns chosen before ligatures form, as in TeX82's main loop.
+#[test]
+fn ligature_kerns() {
+    check("ligature-kerns");
+}

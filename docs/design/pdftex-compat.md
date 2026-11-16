@@ -410,8 +410,9 @@ document.
     -10.7sp, against 36, 18 and -35 in our model), so it is not kept in
     whole sp there.
   - TeX82 applies kerns and ligatures in one pass: in Times, `f`-`f`
-    gets its kern before `fi` forms (`Shef 25 (fi)elds`); retex forms the
-    ligatures first.
+    gets its kern before `fi` forms (`Shef 25 (fi)elds`). Done: in pdfTeX
+    mode the kern before a ligature is looked up with its first character
+    (`tex82_right_char` in `nodeproc.rs`).
   - With step 2 and an `\efcode`, one factor rounds differently (1.008
     against 1.01).
   - Log: no `autoexpand not supported` warning in pdfTeX; box displays

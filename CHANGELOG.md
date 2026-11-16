@@ -34,6 +34,9 @@
   gets the font kerns a brace had kept out, within it and with the
   characters next to it (`{Snyder},`, common in bibliographies, or
   `{`}{Y}esterday`), as TeX82 rebuilds such a word.
+* pdfTeX mode: the kern before a ligature is the one before its first
+  character, as TeX82 chooses it before the ligature forms: Times' `office`
+  and `Sheffield` get their `f`-`f` kern.
 
 ## 2.0.0-beta.1 (2026-11-15)
 

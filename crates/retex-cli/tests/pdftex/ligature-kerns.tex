@@ -1,0 +1,17 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% TeX82 forms ligatures and kerns in one pass from left to right: in
+% Times (8r), the f-f kern of `Sheffield' and `office' comes before the
+% second f joins the i in `fi'. Also in a word hyphenated at of-fice.
+% The lines starting with P are the positions after the words.
+\pdfoutput=1 \pdfcompresslevel=0 \pdfpagewidth=500pt \pdfpageheight=900pt
+\vsize=850pt \maxdepth=2pt \baselineskip=12pt \topskip=10pt \hsize=400pt
+\lccode`c=`c \lccode`e=`e \lccode`f=`f \lccode`i=`i \lccode`o=`o
+\patterns{f1f} \defaulthyphenchar=`\- \lefthyphenmin=2 \righthyphenmin=2
+\font\t=ptmr8r at 10pt \t \parindent=0pt \parfillskip=0pt plus 1fil
+\count1=0
+\def\s{\global\advance\count1 by 1
+  \pdfsavepos\edef\x{\write-1{P\the\count1: \noexpand\the\pdflastxpos}}\x}
+\hbox{Sheffield\s{} office\s{} ffi\s}
+\pretolerance=-1
+x office\s{} x\par
+\end
