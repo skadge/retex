@@ -109,14 +109,11 @@ impl LoadedFont {
     pub fn harf(&self) -> Option<&crate::harf::HarfFace> {
         self.harf
             .get_or_init(|| {
-                // HarfBuzz reads the variable font at the instance's
-                // location (its own advances and positioning).
-                let data = std::fs::read(&self.tex.path).ok()?;
-                let variations = self
-                    .instance
-                    .as_ref()
-                    .map_or(&[][..], |i| &i.variations[..]);
-                crate::harf::HarfFace::new(&data, self.index, &self.request, variations)
+                // An instance of a variable font is shaped as a static
+                // font: its advances and positioning are HarfBuzz's (see
+                // `crate::variations::instance`).
+                let data = self.data().ok()?;
+                crate::harf::HarfFace::new(&data, self.data_index(), &self.request, &[])
                     .map(|h| Arc::new(h.with_images(self.file.bitmap_bboxes.as_ref())))
             })
             .as_deref()
@@ -290,11 +287,16 @@ impl FontLoader {
                 let same_place = self.instances.iter().find(|((p, i, b), _)| {
                     p == path && *i == index && b[..b.len() - 1] == key.2[..key.2.len() - 1]
                 });
-                let bytes = match same_place {
-                    Some((_, (_, b, _))) => b.clone(),
-                    None => Arc::new(crate::variations::instance(&data, index, &user, harf)?),
+                let (bytes, fractional) = match same_place {
+                    Some((_, (f, b, _))) => (b.clone(), f.fractional_advances.clone()),
+                    None => {
+                        let (b, f) = crate::variations::instance(&data, index, &user, harf)?;
+                        (Arc::new(b), f.map(Arc::new))
+                    }
                 };
-                let parsed = Arc::new(OpenTypeFont::parse(&bytes, 0)?);
+                let mut parsed = OpenTypeFont::parse(&bytes, 0)?;
+                parsed.fractional_advances = fractional;
+                let parsed = Arc::new(parsed);
                 let variations: Vec<(String, f64)> = fvar
                     .axes
                     .iter()

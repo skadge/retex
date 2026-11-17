@@ -12,12 +12,15 @@
   and `instance=Bold` (fontspec's `RawFeature`) select an instance, whose
   outlines (`gvar`), widths (`HVAR` or the phantom points) and metrics
   (`MVAR`) are computed and embedded as a font of its own, named as
-  LuaTeX names it (`JunicodeVF-Regular:3`). The widths are luaotfload's
-  in node mode and HarfBuzz's with `Renderer=HarfBuzz`, which also
-  varies the kerns. File names with brackets (`Ubuntu[wdth,wght].ttf`)
-  and axis lists with commas are read. Open: fonts with CFF2 outlines;
-  the kerns luaotfload varies in node mode, and its outlines at points
-  between an axis's default and its ends, differ by a unit in places.
+  LuaTeX names it (`JunicodeVF-Regular:3`). They are luaotfload's in node
+  mode and HarfBuzz's with `Renderer=HarfBuzz`, which also varies the
+  kerns. File names with brackets (`Ubuntu[wdth,wght].ttf`) and axis
+  lists with commas are read. The gate's
+  `fonts-graphics/variable-fonts.tex` (Junicode VF and Pennstander VF,
+  from TeX Live) is identical to lualatex's. Open: fonts with CFF2
+  outlines; the kerns luaotfload varies in node mode (retex keeps the
+  default instance's); with HarfBuzz and two axes at work, a point of
+  some glyphs may be a unit off.
 * luaotfload's `set_colorhandler`: with luacolor (which lua-typo loads),
   a font's `Color` is luacolor's attribute on its glyphs, as with
   lualatex; such text was black.

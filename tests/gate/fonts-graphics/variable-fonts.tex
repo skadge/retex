@@ -1,0 +1,63 @@
+% Variable fonts: instances chosen by axis values (luaotfload's
+% axis={wght=...}) and by name (instance=...), in node mode and with
+% HarfBuzz. Junicode VF has three axes (weight, width, and ENLA, which
+% enlarges the capitals) and HVAR and MVAR tables; Pennstander VF has a
+% weight and an italic axis, 2000 units per em, and no HVAR (its widths
+% come from the phantom points of gvar). Both are in TeX Live.
+% Kerning is off in node mode: which kerns luaotfload varies there
+% (GPOS deltas) is not reproduced yet; with HarfBuzz it is on.
+\documentclass[11pt]{article}
+\usepackage[a5paper,margin=15mm]{geometry}
+\usepackage{fontspec}
+\defaultfontfeatures{Kerning=Off}
+\setmainfont{JunicodeVF-Roman.ttf}[ItalicFont=JunicodeVF-Italic.ttf,
+  BoldFont=JunicodeVF-Roman.ttf, BoldFeatures={RawFeature={axis={wght=700}}}]
+\newcommand\jun[1]{\fontspec{JunicodeVF-Roman.ttf}[RawFeature={axis={#1}}]}
+\newcommand\junharf[1]{\fontspec{JunicodeVF-Roman.ttf}[Renderer=HarfBuzz,Kerning=On,RawFeature={axis={#1}}]}
+\newcommand\juninst[1]{\fontspec{JunicodeVF-Roman.ttf}[RawFeature={instance={#1}}]}
+\newcommand\penn[1]{\fontspec{PennstanderVF.ttf}[RawFeature={axis={#1}}]}
+\newcommand\sample{Hamburgefonstiv AVATAR Wolf 0123}
+\parindent=0pt \parskip=4pt
+\begin{document}
+
+{\jun{wght=700}\Large Variable fonts}
+
+{\jun{wght=300} One font file holds a whole design space. A request picks a
+point of it with axis values or by the name of an instance; the outlines,
+widths and font metrics follow.}
+
+\textbf{Weight} (axis \texttt{wght}, 300 to 700)\par
+{\jun{wght=300}300 \sample}\par
+{\jun{wght=400}400 \sample}\par
+{\jun{wght=500}500 \sample}\par
+{\jun{wght=600}600 \sample}\par
+{\jun{wght=700}700 \sample}
+
+\textbf{Width} (axis \texttt{wdth}, 75 to 125)\par
+{\jun{wdth=75}75 \sample}\par
+{\jun{wdth=100}100 \sample}\par
+{\jun{wdth=125}125 \sample}\par
+{\jun{wdth=80,wght=650}80 and weight 650 \sample}
+
+\textbf{Enlarged capitals} (axis \texttt{ENLA})\par
+{\jun{ENLA=0}0 \sample}\par
+{\jun{ENLA=50}50 \sample}\par
+{\jun{ENLA=100}100 \sample}
+
+\textbf{Named instances}\par
+{\juninst{Light}Light \sample}\par
+{\juninst{SmBold}SmBold \sample}\par
+{\juninst{Cond Medium}Cond Medium \sample}\par
+{\juninst{SmExp SmBold}SmExp SmBold \sample}
+
+\textbf{HarfBuzz}\par
+{\junharf{wght=650}650 \sample}\par
+{\junharf{wght=350}350 \sample}
+
+\textbf{Pennstander} (2000 units per em, no HVAR)\par
+{\penn{wght=100}Thin \sample}\par
+{\penn{wght=400}Regular \sample}\par
+{\penn{wght=900}Black \sample}\par
+{\penn{wght=600,ital=100}Italic 600 \sample}
+
+\end{document}

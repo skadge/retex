@@ -67,11 +67,6 @@ fn round(v: f64) -> f64 {
     (v + 0.5).floor()
 }
 
-/// Rounds `v` to the nearest multiple of 1/16384 (F2DOT14).
-fn round_f2dot14(v: f64) -> f64 {
-    (v * 16384.0).round() / 16384.0
-}
-
 impl Fvar {
     /// Parses `fvar`.
     pub fn parse(data: &[u8]) -> Result<Fvar, Error> {
@@ -123,8 +118,10 @@ impl Fvar {
         Ok(Fvar { axes, instances })
     }
 
-    /// The normalized coordinates (-1 to 1, F2DOT14 precision, `avar`
-    /// applied) of the point `user` (one value per axis, in user units).
+    /// The normalized coordinates (-1 to 1, `avar` applied) of the point
+    /// `user` (one value per axis, in user units). They are not rounded to
+    /// F2DOT14 as the specification has it (observed: LuaTeX's instances
+    /// of Junicode VF at weight 500, a third of the way).
     pub fn normalize(&self, user: &[f64], avar: Option<&[u8]>) -> Vec<f64> {
         let maps = avar.and_then(|a| parse_avar(a, self.axes.len()).ok());
         self.axes
@@ -151,12 +148,11 @@ impl Fvar {
                 } else {
                     0.0
                 };
-                let n = round_f2dot14(n);
                 let n = match maps.as_ref().and_then(|m| m.get(i)) {
                     Some(map) => avar_map(map, n),
                     None => n,
                 };
-                round_f2dot14(n.clamp(-1.0, 1.0))
+                n.clamp(-1.0, 1.0)
             })
             .collect()
     }
@@ -419,14 +415,15 @@ fn glyph_deltas(
     coords: &[f64],
     orig: &[(f64, f64)],
     ends: &[usize],
-) -> Result<Vec<(f64, f64)>, Error> {
+    spec: bool,
+) -> Result<Vec<Vec<(f64, f64)>>, Error> {
     let n = orig.len();
-    let mut total = vec![(0.0, 0.0); n];
+    let mut tuples = Vec::new();
     let Some(data) = gvar.glyph_data(gid)? else {
-        return Ok(total);
+        return Ok(tuples);
     };
     if data.is_empty() {
-        return Ok(total);
+        return Ok(tuples);
     }
     let mut h = Reader::new(data);
     let count_raw = h.u16()?;
@@ -476,6 +473,7 @@ fn glyph_deltas(
         let dx = packed_deltas(&mut s, m)?;
         let dy = packed_deltas(&mut s, m)?;
         s.seek(next)?;
+        let mut total = vec![(0.0, 0.0); n];
         match points {
             None => {
                 for i in 0..n.min(m) {
@@ -492,15 +490,30 @@ fn glyph_deltas(
                         touched[p] = true;
                     }
                 }
-                infer_deltas(orig, ends, &mut deltas, &touched);
+                // Inferred from where the tuples before left the points
+                // (observed: Junicode VF at width 80 and weight 650, whose
+                // width tuple infers `H`'s point 11 between points the
+                // weight tuple has moved).
+                let cur: Vec<(f64, f64)> = orig
+                    .iter()
+                    .enumerate()
+                    .map(|(i, o)| {
+                        tuples
+                            .iter()
+                            .fold(*o, |(x, y), t: &Vec<(f64, f64)>| (x + t[i].0, y + t[i].1))
+                    })
+                    .collect();
+                let cur = if spec { orig.to_vec() } else { cur };
+                infer_deltas(&cur, ends, &mut deltas, &touched);
                 for i in 0..n {
                     total[i].0 += scalar * deltas[i].0;
                     total[i].1 += scalar * deltas[i].1;
                 }
             }
         }
+        tuples.push(total);
     }
-    Ok(total)
+    Ok(tuples)
 }
 
 /// Infers the deltas of the points of each contour that a tuple leaves
@@ -696,13 +709,16 @@ pub fn user_coords(fvar: &Fvar, loc: &Location, name: &dyn Fn(u16) -> Option<Str
             coords.clone_from(&i.coords);
         }
     }
+    // luaotfload reads the request in lowercase: an axis with an
+    // uppercase (private) tag cannot be named (observed: Junicode VF's
+    // ENLA=50 is its default outlines).
     for (k, v) in &loc.axes {
         let key = squash(k);
-        if let Some(i) = fvar.axes.iter().position(|a| {
-            a.tag == *k
-                || squash(&a.tag) == key
-                || name(a.name_id).is_some_and(|n| squash(&n) == key)
-        }) {
+        if let Some(i) = fvar
+            .axes
+            .iter()
+            .position(|a| a.tag == key || name(a.name_id).is_some_and(|n| squash(&n) == key))
+        {
             coords[i] = *v;
         }
     }
@@ -978,14 +994,36 @@ pub fn fvar(data: &[u8], index: u32) -> Option<Fvar> {
 /// the user coordinates `user` (one per `fvar` axis). Its advance widths
 /// are luaotfload's (`HVAR` at the location normalized without `avar`),
 /// or with `harf` HarfBuzz's (normalized with `avar`, observed: Junicode
-/// VF at width 75 and weight 350).
-pub fn instance(data: &[u8], index: u32, user: &[f64], harf: bool) -> Result<Vec<u8>, Error> {
+/// VF at width 75 and weight 350). luaotfload's widths from phantom
+/// points keep their fractions: they come back too, for the TeX font.
+pub fn instance(
+    data: &[u8],
+    index: u32,
+    user: &[f64],
+    harf: bool,
+) -> Result<(Vec<u8>, Option<Vec<f64>>), Error> {
     let dir = TableDirectory::parse(data, index)?;
     let fvar =
         Fvar::parse(table(&dir, data, "fvar")?.ok_or(Error::MissingTable(Tag::new("fvar")))?)?;
     let coords = fvar.normalize(user, table(&dir, data, "avar")?);
-    let plain_coords = if harf {
+    // HarfBuzz's instances (mode=harf) are the specification's: F2DOT14
+    // coordinates, deltas inferred from the original points, points
+    // rounded on their own; luaotfload's otherwise (see below).
+    let outline_coords: Vec<f64> = if harf {
+        coords
+            .iter()
+            .map(|v| (v * 16384.0).round() / 16384.0)
+            .collect()
+    } else {
         coords.clone()
+    };
+    // HarfBuzz keeps normalized coordinates in F2DOT14 (observed: its
+    // widths of Junicode VF at width 75 and weight 350).
+    let plain_coords: Vec<f64> = if harf {
+        coords
+            .iter()
+            .map(|v| (v * 16384.0).round() / 16384.0)
+            .collect()
     } else {
         fvar.normalize(user, None)
     };
@@ -1031,6 +1069,7 @@ pub fn instance(data: &[u8], index: u32, user: &[f64], harf: bool) -> Result<Vec
     // Instance every glyph: points (and phantom points) with deltas.
     let mut glyphs = Vec::with_capacity(usize::from(num_glyphs));
     let mut advances = Vec::with_capacity(usize::from(num_glyphs));
+    let mut fractional: Vec<f64> = Vec::with_capacity(usize::from(num_glyphs));
     for gid in 0..num_glyphs {
         let g = usize::from(gid);
         let gdata = glyf
@@ -1062,10 +1101,17 @@ pub fn instance(data: &[u8], index: u32, user: &[f64], harf: bool) -> Result<Vec
         };
         let mut all = base.clone();
         all.extend_from_slice(&phantom);
-        let deltas = match &gvar {
-            Some(gv) => glyph_deltas(gv, gid, &coords, &all, &ends)?,
-            None => vec![(0.0, 0.0); all.len()],
+        let tuples = match &gvar {
+            Some(gv) => glyph_deltas(gv, gid, &outline_coords, &all, &ends, harf)?,
+            None => Vec::new(),
         };
+        let mut deltas = vec![(0.0, 0.0); all.len()];
+        for t in &tuples {
+            for (d, e) in deltas.iter_mut().zip(t) {
+                d.0 += e.0;
+                d.1 += e.1;
+            }
+        }
         let n = base.len();
         // The advance: HVAR's delta if the font has HVAR, at the location
         // normalized without avar (observed: luaotfload's widths of
@@ -1082,12 +1128,24 @@ pub fn instance(data: &[u8], index: u32, user: &[f64], harf: bool) -> Result<Vec
                 // The delta rounded on its own, halves away from zero
                 // (observed: Work Sans's space at 650 is 341 - 45.5,
                 // 295 units).
-                adv + store.delta(o, i, &plain_coords).round()
+                let d = store.delta(o, i, &plain_coords);
+                // HarfBuzz rounds halves up (observed: Junicode VF at
+                // weight 350, a delta of a half).
+                adv + if harf { (d + 0.5).floor() } else { d.round() }
             }
-            // The phantom points' delta, rounded on its own (observed:
-            // Pennstander VF's space at weight 600 and italic 100).
-            None => adv + (deltas[n + 1].0 - deltas[n].0).round(),
+            None if harf => adv + (deltas[n + 1].0 - deltas[n].0).round(),
+            // The phantom points' delta with its fraction (observed:
+            // Pennstander VF's `e` at weight 600 and italic 100 is 1111.37
+            // units wide in LuaTeX's TeX font).
+            None => {
+                let exact = adv + deltas[n + 1].0 - deltas[n].0;
+                fractional.push(exact);
+                exact.round()
+            }
         };
+        if fractional.len() < advances.len() + 1 {
+            fractional.push(advance);
+        }
         advances.push(advance.max(0.0) as u16);
         let inst = match decoded {
             Glyph::Empty => Instanced::Empty,
@@ -1095,21 +1153,47 @@ pub fn instance(data: &[u8], index: u32, user: &[f64], harf: bool) -> Result<Vec
                 ends,
                 instructions,
                 points,
-            } => Instanced::Simple {
-                points: points
+            } => {
+                // The tuples' deltas summed, then the points rounded as
+                // TrueType stores them: each one's step from the point
+                // before, so that the errors add up along the outline
+                // (observed: LuaTeX's instance at 0.7 of a square whose
+                // corners move by -1.4 and -195.8 has the second at 500,
+                // not 499).
+                // Accumulated from the point, tuple after tuple (the order
+                // of the additions decides steps of exactly a half).
+                let mut acc: Vec<(f64, f64)> = points.iter().map(|&(x, y, _)| (x, y)).collect();
+                for t in &tuples {
+                    for (i, d) in acc.iter_mut().enumerate() {
+                        d.0 += t[i].0;
+                        d.1 += t[i].1;
+                    }
+                }
+                let (mut px, mut py) = (0.0, 0.0);
+                let (mut ix, mut iy) = (0.0f64, 0.0f64);
+                let cur: Vec<(f64, f64)> = acc
                     .iter()
-                    .enumerate()
-                    .map(|(i, &(x, y, on))| {
-                        (
-                            round(x + deltas[i].0) as i32,
-                            round(y + deltas[i].1) as i32,
-                            on,
-                        )
+                    .map(|&(fx, fy)| {
+                        if harf {
+                            return ((fx + 0.5).floor(), (fy + 0.5).floor());
+                        }
+                        ix += (fx - px).round();
+                        iy += (fy - py).round();
+                        (px, py) = (fx, fy);
+                        (ix, iy)
                     })
-                    .collect(),
-                ends,
-                instructions,
-            },
+                    .collect();
+                let points = points
+                    .iter()
+                    .zip(&cur)
+                    .map(|(&(_, _, on), &(x, y))| (x as i32, y as i32, on))
+                    .collect();
+                Instanced::Simple {
+                    points,
+                    ends,
+                    instructions,
+                }
+            }
             Glyph::Composite {
                 components,
                 instructions,
@@ -1263,6 +1347,18 @@ pub fn instance(data: &[u8], index: u32, user: &[f64], harf: bool) -> Result<Vec
         let w = user[i].clamp(1.0, 1000.0).round() as u16;
         o[4..6].copy_from_slice(&w.to_be_bytes());
     }
+    // With HarfBuzz, GPOS at the location (HarfBuzz's rounding); in node
+    // mode the default instance's (see below).
+    let gpos = match (harf, get("GPOS")?, get("GDEF")?) {
+        (true, Some(p), Some(d)) => {
+            let q: Vec<f64> = coords
+                .iter()
+                .map(|v| (v * 16384.0).round() / 16384.0)
+                .collect();
+            Some(bake_gpos(p, d, &q)?)
+        }
+        _ => None,
+    };
     // GPOS and GDEF stay as they are: luaotfload's node mode positions
     // with the default instance's values (observed: Ubuntu's, Roboto
     // Slab's and EB Garamond's kerns at weight 700 or 800), HarfBuzz
@@ -1286,6 +1382,7 @@ pub fn instance(data: &[u8], index: u32, user: &[f64], harf: bool) -> Result<Vec
             "hhea" => new_hhea.clone(),
             "OS/2" => os2.clone().unwrap_or_default(),
             "post" => post.clone().unwrap_or_default(),
+            "GPOS" if gpos.is_some() => gpos.clone().unwrap_or_default(),
             _ => table(&dir, data, &tag)?.unwrap_or(&[]).to_vec(),
         };
         tables.push((tag, bytes));
@@ -1295,7 +1392,228 @@ pub fn instance(data: &[u8], index: u32, user: &[f64], harf: bool) -> Result<Vec
         .iter()
         .map(|(t, d)| (t.as_str(), d.as_slice()))
         .collect();
-    Ok(crate::glyf_subset::write_sfnt([0, 1, 0, 0], &refs))
+    let fractional = (hvar_store.is_none() && !harf).then_some(fractional);
+    Ok((
+        crate::glyf_subset::write_sfnt([0, 1, 0, 0], &refs),
+        fractional,
+    ))
+}
+
+/// `GPOS` with the deltas of its variation device tables (from the item
+/// variation store of `GDEF`) added to its values and anchors, rounded
+/// halves up, and those device tables unlinked: the positioning HarfBuzz
+/// gives at `coords` (observed: Junicode VF's `H`-`a` at width 75 and
+/// weight 350 is -13 - 7.5, -20 units; `a`-`m` 9 - 8.5, 1 unit).
+fn bake_gpos(gpos: &[u8], gdef: &[u8], coords: &[f64]) -> Result<Vec<u8>, Error> {
+    let mut g = Reader::new(gdef);
+    let major = g.u16()?;
+    let minor = g.u16()?;
+    if major != 1 || minor < 3 {
+        return Ok(gpos.to_vec());
+    }
+    let store_off = Reader::at(gdef, 14)?.u32()? as usize;
+    if store_off == 0 {
+        return Ok(gpos.to_vec());
+    }
+    let store = ItemVariationStore::parse(crate::reader::slice_from(gdef, store_off)?)?;
+    let mut out = gpos.to_vec();
+    let mut b = Baker {
+        src: gpos,
+        out: &mut out,
+        store: &store,
+        coords,
+        done: std::collections::HashSet::new(),
+    };
+    let lookups = usize::from(Reader::at(gpos, 8)?.u16()?);
+    let mut l = Reader::at(gpos, lookups)?;
+    let n = usize::from(l.u16()?);
+    for _ in 0..n {
+        let lk = lookups + usize::from(l.u16()?);
+        let mut lr = Reader::at(gpos, lk)?;
+        let ty = lr.u16()?;
+        lr.skip(2)?;
+        let count = usize::from(lr.u16()?);
+        for _ in 0..count {
+            let st = lk + usize::from(lr.u16()?);
+            // A subtable that cannot be read is left as it is.
+            let _ = b.subtable(ty, st);
+        }
+    }
+    Ok(out)
+}
+
+/// The state of [`bake_gpos`].
+struct Baker<'a, 'b> {
+    src: &'a [u8],
+    out: &'b mut Vec<u8>,
+    store: &'b ItemVariationStore<'b>,
+    coords: &'b [f64],
+    /// Anchors done (anchors may be shared).
+    done: std::collections::HashSet<usize>,
+}
+
+impl Baker<'_, '_> {
+    /// The delta of the variation device table at `at`, if it is one.
+    fn device_delta(&self, at: usize) -> Option<f64> {
+        let mut r = Reader::at(self.src, at).ok()?;
+        let outer = usize::from(r.u16().ok()?);
+        let inner = usize::from(r.u16().ok()?);
+        (r.u16().ok()? == 0x8000).then(|| self.store.delta(outer, inner, self.coords))
+    }
+
+    fn add(&mut self, at: usize, d: f64) {
+        if self.out.len() >= at + 2 {
+            let v = f64::from(i16::from_be_bytes([self.out[at], self.out[at + 1]]));
+            let n = (v + (d + 0.5).floor()).clamp(-32768.0, 32767.0) as i16;
+            self.out[at..at + 2].copy_from_slice(&n.to_be_bytes());
+        }
+    }
+
+    fn zero(&mut self, at: usize) {
+        if self.out.len() >= at + 2 {
+            self.out[at..at + 2].copy_from_slice(&[0, 0]);
+        }
+    }
+
+    /// A value record of `format` at `at`, its device tables relative to
+    /// `base`; returns its size.
+    fn value(&mut self, at: usize, format: u16, base: usize) -> Result<usize, Error> {
+        let mut fields = [None; 4];
+        let mut pos = at;
+        for (i, bit) in [1u16, 2, 4, 8].iter().enumerate() {
+            if format & bit != 0 {
+                fields[i] = Some(pos);
+                pos += 2;
+            }
+        }
+        for (i, bit) in [0x10u16, 0x20, 0x40, 0x80].iter().enumerate() {
+            if format & bit != 0 {
+                let off = usize::from(Reader::at(self.src, pos)?.u16()?);
+                if off != 0
+                    && let Some(field) = fields[i]
+                    && let Some(d) = self.device_delta(base + off)
+                {
+                    self.add(field, d);
+                    self.zero(pos);
+                }
+                pos += 2;
+            }
+        }
+        Ok(pos - at)
+    }
+
+    /// The anchor at `at` (format 3 has device tables).
+    fn anchor(&mut self, at: usize) -> Result<(), Error> {
+        if !self.done.insert(at) || Reader::at(self.src, at)?.u16()? != 3 {
+            return Ok(());
+        }
+        for (k, field) in [(at + 6, at + 2), (at + 8, at + 4)] {
+            let off = usize::from(Reader::at(self.src, k)?.u16()?);
+            if off != 0
+                && let Some(d) = self.device_delta(at + off)
+            {
+                self.add(field, d);
+                self.zero(k);
+            }
+        }
+        Ok(())
+    }
+
+    fn anchors(&mut self, base: usize, offsets: &mut Reader, count: usize) -> Result<(), Error> {
+        for _ in 0..count {
+            let a = usize::from(offsets.u16()?);
+            if a != 0 {
+                self.anchor(base + a)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn subtable(&mut self, ty: u16, st: usize) -> Result<(), Error> {
+        let src = self.src;
+        let mut r = Reader::at(src, st)?;
+        let format = r.u16()?;
+        match ty {
+            1 => {
+                r.skip(2)?;
+                let vf = r.u16()?;
+                if format == 1 {
+                    self.value(r.pos(), vf, st)?;
+                } else {
+                    let count = usize::from(r.u16()?);
+                    let mut at = r.pos();
+                    for _ in 0..count {
+                        at += self.value(at, vf, st)?;
+                    }
+                }
+            }
+            2 => {
+                r.skip(2)?;
+                let vf1 = r.u16()?;
+                let vf2 = r.u16()?;
+                if format == 1 {
+                    let sets = usize::from(r.u16()?);
+                    for _ in 0..sets {
+                        // Device offsets from the pair set.
+                        let ps = st + usize::from(r.u16()?);
+                        let mut pr = Reader::at(src, ps)?;
+                        let count = usize::from(pr.u16()?);
+                        let mut at = pr.pos();
+                        for _ in 0..count {
+                            at += 2;
+                            at += self.value(at, vf1, ps)?;
+                            at += self.value(at, vf2, ps)?;
+                        }
+                    }
+                } else {
+                    r.skip(4)?;
+                    let c1 = usize::from(r.u16()?);
+                    let c2 = usize::from(r.u16()?);
+                    let mut at = r.pos();
+                    for _ in 0..c1 * c2 {
+                        at += self.value(at, vf1, st)?;
+                        at += self.value(at, vf2, st)?;
+                    }
+                }
+            }
+            3 => {
+                r.skip(2)?;
+                let count = usize::from(r.u16()?);
+                self.anchors(st, &mut r, count * 2)?;
+            }
+            4..=6 => {
+                r.skip(4)?;
+                let classes = usize::from(r.u16()?);
+                let marks = st + usize::from(r.u16()?);
+                let bases = st + usize::from(r.u16()?);
+                let mut mr = Reader::at(src, marks)?;
+                let mc = usize::from(mr.u16()?);
+                for _ in 0..mc {
+                    mr.skip(2)?;
+                    self.anchors(marks, &mut mr, 1)?;
+                }
+                let mut br = Reader::at(src, bases)?;
+                let bc = usize::from(br.u16()?);
+                if ty == 5 {
+                    for _ in 0..bc {
+                        let lig = bases + usize::from(br.u16()?);
+                        let mut lr = Reader::at(src, lig)?;
+                        let comps = usize::from(lr.u16()?);
+                        self.anchors(lig, &mut lr, comps * classes)?;
+                    }
+                } else {
+                    self.anchors(bases, &mut br, bc * classes)?;
+                }
+            }
+            9 => {
+                let ty = r.u16()?;
+                let off = r.u32()? as usize;
+                self.subtable(ty, st + off)?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
 }
 
 /// Applies `MVAR`'s deltas to the metrics of `hhea`, `OS/2` and `post`.

@@ -57,6 +57,10 @@ pub struct OpenTypeFont {
     pub paint_graphs: Option<Arc<crate::colrv1::PaintGraphs>>,
     /// The `MATH` table (a malformed one is ignored).
     pub math: Option<crate::math::MathTable>,
+    /// Advance widths with fractions of a unit, which an instance of a
+    /// variable font may have (see [`crate::variations`]), in place of
+    /// `hmtx`'s for the TeX font.
+    pub fractional_advances: Option<Arc<Vec<f64>>>,
 }
 
 impl OpenTypeFont {
@@ -147,6 +151,7 @@ impl OpenTypeFont {
             color_layers,
             paint_graphs,
             math,
+            fractional_advances: None,
         })
     }
 
@@ -158,6 +163,18 @@ impl OpenTypeFont {
     /// The advance width of glyph `gid` in font units.
     pub fn advance(&self, gid: u16) -> u16 {
         self.hmtx.advances.get(gid as usize).copied().unwrap_or(0)
+    }
+
+    /// The advance width of glyph `gid`, with its fraction if it has one.
+    pub fn advance_exact(&self, gid: u16) -> f64 {
+        match self
+            .fractional_advances
+            .as_ref()
+            .and_then(|a| a.get(gid as usize))
+        {
+            Some(&a) => a,
+            None => f64::from(self.advance(gid)),
+        }
     }
 
     /// The first `name` record with the given name id, preferring

@@ -408,7 +408,7 @@ impl TexFont {
             .filter(|e| *e > 0.0)
             .unwrap_or(1.0);
         let widths: Vec<i32> = (0..n)
-            .map(|g| round_sp(f64::from(font.advance(g as u16)) * f * extend))
+            .map(|g| round_sp(font.advance_exact(g as u16) * f * extend))
             .collect();
         let vertical = VerticalMetrics {
             cff: font.cff.clone(),
@@ -512,7 +512,7 @@ impl TexFont {
         let space = font
             .cmap
             .glyph(0x20)
-            .map(|g| f64::from(font.advance(g)))
+            .map(|g| font.advance_exact(g))
             .unwrap_or(f64::from(upem) / 2.0)
             * f;
         let x_height_units = x_height_units(
