@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+* `unicode.utf8` has the pattern functions of LuaTeX's slnunicode
+  (`find`, `match`, `gmatch`, `gfind`, `gsub`, and `reverse`, `rep`,
+  `format`, `dump`): Lua's patterns over UTF-8 characters, with byte
+  positions and Unicode's character classes. lua-typo stopped at its
+  first check without them; babel's transforms, selnolig, luavlna and
+  gregoriotex use them too.
+
 ## 2.0.0-beta.2 (2026-11-16)
 
 The second pre-release of retex 2.0. retex now runs a document written

@@ -41,6 +41,7 @@ mod otfshapes;
 mod pdflib;
 mod sha2;
 mod siolib;
+mod upattern;
 // Not in the browser build: std::net makes the module import WASI
 // sockets, which runtimes without network access (Node's WASI) lack.
 #[cfg(not(target_family = "wasm"))]

@@ -332,6 +332,18 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             })?,
         )?;
     }
+    utf8t.set("find", lua.create_function(crate::upattern::find)?)?;
+    utf8t.set("match", lua.create_function(crate::upattern::match_)?)?;
+    utf8t.set("gmatch", lua.create_function(crate::upattern::gmatch)?)?;
+    utf8t.set("gfind", lua.create_function(crate::upattern::gmatch)?)?;
+    utf8t.set("gsub", lua.create_function(crate::upattern::gsub)?)?;
+    utf8t.set("reverse", lua.create_function(crate::upattern::reverse)?)?;
+    let string: mlua::Table = lua.globals().get("string")?;
+    for name in ["rep", "format", "dump"] {
+        if let Ok(f) = string.get::<mlua::Function>(name) {
+            utf8t.set(name, f)?;
+        }
+    }
     let unicode = lua.create_table()?;
     unicode.set("utf8", utf8t)?;
     lua.globals().set("unicode", unicode)?;
