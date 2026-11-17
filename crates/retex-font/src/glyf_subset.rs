@@ -526,7 +526,7 @@ fn checksum(data: &[u8]) -> u32 {
 }
 
 /// Writes an sfnt file with `tables` (tag, data), in the given order.
-fn write_sfnt(version: [u8; 4], tables: &[(&str, &[u8])]) -> Vec<u8> {
+pub(crate) fn write_sfnt(version: [u8; 4], tables: &[(&str, &[u8])]) -> Vec<u8> {
     let n = tables.len() as u16;
     let entry_selector = if n == 0 {
         0

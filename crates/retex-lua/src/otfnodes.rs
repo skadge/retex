@@ -508,9 +508,12 @@ fn shape_text(
         // width joiners (observed with Noto Color Emoji: a couple kissing
         // is one glyph), and handles colour bitmap fonts' glyphs without
         // an image (see `HarfFace::shape`).
+        // So does an instance of a variable font (HarfBuzz varies its
+        // positioning, see `retex_font::variations`).
         rtl || retex_font::harf::needs_harfbuzz(text)
             || text.contains(&0x200D)
             || lf.file.bitmap_bboxes.is_some()
+            || lf.instance.is_some()
     } else {
         lf.request.mode == retex_font::Mode::Node && retex_font::harf::joining_script(text)
     };

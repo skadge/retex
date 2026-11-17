@@ -302,8 +302,8 @@ fn metadata(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
 
 /// The vertical metrics of the font's file, if it has them.
 fn vertical(lf: &LoadedFont) -> Option<retex_font::vmetrics::VerticalMetrics> {
-    let data = std::fs::read(&lf.tex.path).ok()?;
-    retex_font::vmetrics::VerticalMetrics::parse(&data, lf.index(), lf.file.num_glyphs)
+    let data = lf.data().ok()?;
+    retex_font::vmetrics::VerticalMetrics::parse(&data, lf.data_index(), lf.file.num_glyphs)
         .ok()
         .flatten()
 }

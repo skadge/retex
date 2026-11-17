@@ -126,6 +126,27 @@ const OPTION_KEYS: &[&str] = &[
     "mathfontdimen",
 ];
 
+/// Splits a feature list at `;` and `,`, but not within braces
+/// (`axis={wght=300,wdth=75}`).
+fn split_features(s: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut depth = 0usize;
+    let mut start = 0;
+    for (i, c) in s.char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' => depth = depth.saturating_sub(1),
+            ';' | ',' if depth == 0 => {
+                out.push(&s[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(&s[start..]);
+    out
+}
+
 impl FontRequest {
     /// Parses a request string (as given to `\font`, without the
     /// surrounding quotes or braces).
@@ -133,8 +154,21 @@ impl FontRequest {
         let s = raw.trim();
         let bracketed = s.starts_with('[');
         let (source, rest) = if let Some(after) = s.strip_prefix('[') {
+            // The matching `]`: a file name may have brackets of its own
+            // (`Ubuntu[wdth,wght].ttf`, as variable fonts are named).
+            let mut depth = 0usize;
             let end = after
-                .find(']')
+                .char_indices()
+                .find(|&(_, c)| {
+                    match c {
+                        '[' => depth += 1,
+                        ']' if depth == 0 => return true,
+                        ']' => depth -= 1,
+                        _ => {}
+                    }
+                    false
+                })
+                .map(|(i, _)| i)
                 .ok_or_else(|| Error::Request(format!("unterminated '[' in {raw:?}")))?;
             (
                 FontSource::File(after[..end].to_string()),
@@ -196,7 +230,7 @@ impl FontRequest {
             let feats = rest
                 .strip_prefix(':')
                 .ok_or_else(|| Error::Request(format!("unexpected {rest:?} in {raw:?}")))?;
-            for item in feats.split([';', ',']) {
+            for item in split_features(feats) {
                 let item = item.trim();
                 if item.is_empty() {
                     continue;
@@ -349,6 +383,26 @@ fn split_name(name: &str) -> (String, Style, Option<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn variable_font_requests() {
+        let r = FontRequest::parse(
+            "[/f/Ubuntu[wdth,wght].ttf]:mode=node;axis={wght=300,wdth=75};instance={Condensed Light}",
+        )
+        .unwrap();
+        assert_eq!(
+            r.source,
+            FontSource::File("/f/Ubuntu[wdth,wght].ttf".into())
+        );
+        assert_eq!(
+            r.feature("axis"),
+            Some(&FeatureValue::Value("{wght=300,wdth=75}".into()))
+        );
+        assert_eq!(
+            r.feature("instance"),
+            Some(&FeatureValue::Value("{Condensed Light}".into()))
+        );
+    }
 
     #[test]
     fn bracketed() {

@@ -8,6 +8,16 @@
   positions and Unicode's character classes. lua-typo stopped at its
   first check without them; babel's transforms, selnolig, luavlna and
   gregoriotex use them too.
+* Variable fonts with TrueType outlines: luaotfload's `axis={wght=700}`
+  and `instance=Bold` (fontspec's `RawFeature`) select an instance, whose
+  outlines (`gvar`), widths (`HVAR` or the phantom points) and metrics
+  (`MVAR`) are computed and embedded as a font of its own, named as
+  LuaTeX names it (`JunicodeVF-Regular:3`). The widths are luaotfload's
+  in node mode and HarfBuzz's with `Renderer=HarfBuzz`, which also
+  varies the kerns. File names with brackets (`Ubuntu[wdth,wght].ttf`)
+  and axis lists with commas are read. Open: fonts with CFF2 outlines;
+  the kerns luaotfload varies in node mode, and its outlines at points
+  between an axis's default and its ends, differ by a unit in places.
 * luaotfload's `set_colorhandler`: with luacolor (which lua-typo loads),
   a font's `Color` is luacolor's attribute on its glyphs, as with
   lualatex; such text was black.

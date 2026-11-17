@@ -33,6 +33,21 @@ pub struct LoadedFont {
     harf: std::sync::OnceLock<Option<Arc<crate::harf::HarfFace>>>,
     /// The font's number in its file (for HarfBuzz).
     index: u32,
+    /// An instance of a variable font (see [`crate::variations`]).
+    pub instance: Option<Instance>,
+}
+
+/// The instance of a variable font that a request selected.
+#[derive(Debug, Clone)]
+pub struct Instance {
+    /// The static font file (TrueType) of the instance.
+    pub data: Arc<Vec<u8>>,
+    /// Its location: each axis's tag and value in user units.
+    pub variations: Vec<(String, f64)>,
+    /// The number of its request (1 for the first request of an instance
+    /// of any font; 0 in mode=harf): LuaTeX names its PDF font `Name:1`
+    /// (observed).
+    pub number: u32,
 }
 
 impl LoadedFont {
@@ -56,6 +71,37 @@ impl LoadedFont {
             shaper,
             harf: std::sync::OnceLock::new(),
             index: self.index,
+            instance: self.instance.clone(),
+        }
+    }
+
+    /// The font's number in the file of [`LoadedFont::data`] (an
+    /// instance's file has one font).
+    pub fn data_index(&self) -> u32 {
+        if self.instance.is_some() {
+            0
+        } else {
+            self.index
+        }
+    }
+
+    /// The PostScript name of the font in the PDF: an instance of a
+    /// variable font gets its number after a colon (observed: LuaTeX's
+    /// `JosefinSans-Thin:1`), but not in mode=harf (`Ubuntu-Regular`).
+    pub fn pdf_name(&self) -> String {
+        let base = self.file.postscript_name();
+        match &self.instance {
+            Some(i) if i.number > 0 => format!("{base}:{}", i.number),
+            _ => base,
+        }
+    }
+
+    /// The bytes of the font file: the instance's for an instance of a
+    /// variable font, else the file's.
+    pub fn data(&self) -> std::io::Result<Arc<Vec<u8>>> {
+        match &self.instance {
+            Some(i) => Ok(i.data.clone()),
+            None => std::fs::read(&self.tex.path).map(Arc::new),
         }
     }
 
@@ -63,7 +109,14 @@ impl LoadedFont {
     pub fn harf(&self) -> Option<&crate::harf::HarfFace> {
         self.harf
             .get_or_init(|| {
-                crate::harf::HarfFace::new(&self.tex.path, self.index, &self.request)
+                // HarfBuzz reads the variable font at the instance's
+                // location (its own advances and positioning).
+                let data = std::fs::read(&self.tex.path).ok()?;
+                let variations = self
+                    .instance
+                    .as_ref()
+                    .map_or(&[][..], |i| &i.variations[..]);
+                crate::harf::HarfFace::new(&data, self.index, &self.request, variations)
                     .map(|h| Arc::new(h.with_images(self.file.bitmap_bboxes.as_ref())))
             })
             .as_deref()
@@ -82,7 +135,20 @@ pub struct FontLoader {
     ordered: Option<NameDatabase>,
     /// Kern features added with `fonts.handlers.otf.addfeature`, by name.
     added: HashMap<String, Arc<[KernPair]>>,
+    /// Instances of variable fonts.
+    instances: HashMap<InstanceKey, CachedInstance>,
+    /// The numbers of instance requests (their `axis=` and `instance=`
+    /// values), shared by all fonts.
+    instance_numbers: HashMap<String, u32>,
 }
+
+/// An instance of a variable font in [`FontLoader`]'s cache: file, index,
+/// and user coordinates (as bits) followed by the mode and the request's
+/// number.
+type InstanceKey = (PathBuf, u32, Vec<u64>);
+
+/// A cached instance: the parsed font, its file and its location.
+type CachedInstance = (Arc<OpenTypeFont>, Arc<Vec<u8>>, Vec<(String, f64)>);
 
 /// A pair of glyphs and their kern in font units, in a feature added with
 /// luaotfload's `fonts.handlers.otf.addfeature`.
@@ -163,7 +229,91 @@ impl FontLoader {
             precedence: DEFAULT_PRECEDENCE.to_vec(),
             ordered: None,
             added: HashMap::new(),
+            instances: HashMap::new(),
+            instance_numbers: HashMap::new(),
         }
+    }
+
+    /// The instance of variable font `file` (at `path`) that `request`
+    /// selects with `axis=` or `instance=`. Such a request makes an
+    /// instance also at the default location (observed: luaotfload
+    /// numbers `wdth=100` of Junicode VF, its default, and embeds it as a
+    /// font of its own). The numbers go by the request's values, for all
+    /// fonts (Pennstander VF's `wght=400` is `:3` after Junicode VF's
+    /// `wght=400`), in node mode only.
+    fn instance_for(
+        &mut self,
+        path: &Path,
+        index: u32,
+        file: &OpenTypeFont,
+        request: &FontRequest,
+    ) -> Result<Option<(Arc<OpenTypeFont>, Instance)>, Error> {
+        let value = |k: &str| match request.feature(k) {
+            Some(crate::FeatureValue::Value(v)) => Some(v.as_str()),
+            _ => None,
+        };
+        let (axis, named) = (value("axis"), value("instance"));
+        let loc = crate::variations::Location::from_request(axis, named);
+        if loc.is_empty() || !file.directory.tables.iter().any(|t| t.tag.0 == *b"fvar") {
+            return Ok(None);
+        }
+        // Only TrueType outlines (glyf) can be instanced so far.
+        if file.cff.is_some() || !file.directory.tables.iter().any(|t| t.tag.0 == *b"glyf") {
+            return Ok(None);
+        }
+        let data = std::fs::read(path).map_err(|source| Error::Io {
+            path: path.to_path_buf(),
+            source,
+        })?;
+        let Some(fvar) = crate::variations::fvar(&data, index) else {
+            return Ok(None);
+        };
+        let user =
+            crate::variations::user_coords(&fvar, &loc, &|id| file.name(id).map(str::to_owned));
+        let number = if request.mode == crate::request::Mode::Harf {
+            0
+        } else {
+            let key = format!("{}|{}", axis.unwrap_or(""), named.unwrap_or(""));
+            let next = self.instance_numbers.len() as u32 + 1;
+            *self.instance_numbers.entry(key).or_insert(next)
+        };
+        // A font of its own for each numbered request (the PDF writer
+        // embeds one font per parsed file), the bytes shared.
+        let harf = request.mode == crate::request::Mode::Harf;
+        let mut bits: Vec<u64> = user.iter().map(|v| v.to_bits()).collect();
+        bits.push(u64::from(harf));
+        bits.push(u64::from(number));
+        let key = (path.to_path_buf(), index, bits);
+        let (parsed, bytes, variations) = match self.instances.get(&key) {
+            Some(i) => i.clone(),
+            None => {
+                let same_place = self.instances.iter().find(|((p, i, b), _)| {
+                    p == path && *i == index && b[..b.len() - 1] == key.2[..key.2.len() - 1]
+                });
+                let bytes = match same_place {
+                    Some((_, (_, b, _))) => b.clone(),
+                    None => Arc::new(crate::variations::instance(&data, index, &user, harf)?),
+                };
+                let parsed = Arc::new(OpenTypeFont::parse(&bytes, 0)?);
+                let variations: Vec<(String, f64)> = fvar
+                    .axes
+                    .iter()
+                    .zip(&user)
+                    .map(|(a, &v)| (a.tag.clone(), v))
+                    .collect();
+                let v = (parsed, bytes, variations);
+                self.instances.insert(key, v.clone());
+                v
+            }
+        };
+        Ok(Some((
+            parsed,
+            Instance {
+                data: bytes,
+                variations,
+                number,
+            },
+        )))
     }
 
     /// luaotfload's `fonts.handlers.otf.addfeature` for a feature of type
@@ -364,6 +514,10 @@ impl FontLoader {
         let request = FontRequest::parse(raw)?;
         let (path, index) = self.resolve(&request, tex_size)?;
         let file = self.file(&path, index)?;
+        let (file, instance) = match self.instance_for(&path, index, &file, &request)? {
+            Some((f, i)) => (f, Some(i)),
+            None => (file, None),
+        };
         let size = crate::texfont::resolve_size(&file, tex_size);
         let key = (path.clone(), index, request.share_key(), size);
         if let Some(f) = self.fonts.get(&key) {
@@ -379,6 +533,7 @@ impl FontLoader {
             shaper,
             harf: std::sync::OnceLock::new(),
             index,
+            instance,
         });
         self.fonts.insert(key, loaded.clone());
         Ok(loaded)

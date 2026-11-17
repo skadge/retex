@@ -55,6 +55,7 @@ pub mod shape;
 pub mod texfont;
 pub mod tfm;
 mod unicode_tables;
+pub mod variations;
 pub mod vf;
 pub mod vmetrics;
 

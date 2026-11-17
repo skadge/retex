@@ -148,10 +148,10 @@ impl PdfBackend {
                     .bitmaps
                     .entry(file)
                     .or_insert_with(|| {
-                        let data = std::fs::read(&lf.tex.path).ok()?;
+                        let data = lf.data().ok()?;
                         let (b, at) = retex_font::sbix::GlyphImages::load(
                             &data,
-                            lf.index(),
+                            lf.data_index(),
                             lf.file.num_glyphs,
                         )
                         .ok()
@@ -639,7 +639,7 @@ fn truetype_spec(lf: &LoadedFont) -> FontSpec {
     let weight = i32::from(file.os2.as_ref().map_or(400, |o| o.weight_class));
     FontSpec {
         kind: FontKind::TrueType,
-        ps_name: file.postscript_name(),
+        ps_name: lf.pdf_name(),
         descriptor: FontDescriptor {
             flags: 4,
             bbox: [0, descent, 1000, ascent],
@@ -1551,8 +1551,8 @@ impl Backend for PdfBackend {
             let lf = fonts.get(&id).ok_or("unknown font")?;
             embedded.borrow_mut().push(file_note(&lf.tex.path));
             if spec.kind == FontKind::TrueType {
-                let data = std::fs::read(&lf.tex.path).map_err(|e| e.to_string())?;
-                let sub = retex_font::glyf_subset::subset_glyf(&data, lf.index(), used)
+                let data = lf.data().map_err(|e| e.to_string())?;
+                let sub = retex_font::glyf_subset::subset_glyf(&data, lf.data_index(), used)
                     .map_err(|e| e.to_string())?;
                 return Ok(FontProgram {
                     tag: None,
@@ -1885,17 +1885,17 @@ struct ColourSource {
 
 impl ColourSource {
     fn read(lf: &LoadedFont) -> ColourSource {
-        let Ok(data) = std::fs::read(&lf.tex.path) else {
+        let Ok(data) = lf.data().map(|d| d.as_ref().clone()) else {
             return ColourSource {
                 svg: None,
                 truetype: None,
             };
         };
-        let svg = retex_font::otsvg::SvgGlyphs::load(&data, lf.index())
+        let svg = retex_font::otsvg::SvgGlyphs::load(&data, lf.data_index())
             .ok()
             .flatten();
         let truetype = if lf.file.cff.is_none() && lf.file.paint_graphs.is_some() {
-            retex_svg::outline::TrueType::parse_font(data, lf.index())
+            retex_svg::outline::TrueType::parse_font(data, lf.data_index())
         } else {
             None
         };

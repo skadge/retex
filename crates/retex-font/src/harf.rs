@@ -21,8 +21,6 @@
 //!   glyph and in the `ActualText` spans of the PDF file), while glyphs
 //!   reordered or decomposed by the shaper share one (`द्धि`).
 
-use std::path::Path;
-
 use harfrust::{Buffer, Direction, Feature, Font, Language, Script, ShapeOptions, ShaperFont, Tag};
 
 use crate::request::{FeatureValue, FontRequest};
@@ -133,10 +131,28 @@ pub fn needs_harfbuzz(text: &[u32]) -> bool {
 }
 
 impl HarfFace {
-    /// Reads font number `index` of `path` for `request`.
-    pub fn new(path: &Path, index: u32, request: &FontRequest) -> Option<HarfFace> {
-        let data = std::fs::read(path).ok()?;
-        let font = Font::new(data, index)?;
+    /// Reads font number `index` of the font file `data` for `request`,
+    /// at the location `variations` (axis tags and user values) of a
+    /// variable font.
+    pub fn new(
+        data: &[u8],
+        index: u32,
+        request: &FontRequest,
+        variations: &[(String, f64)],
+    ) -> Option<HarfFace> {
+        let mut font = Font::new(data.to_vec(), index)?;
+        if !variations.is_empty() {
+            font = font
+                .instance_builder()
+                .variations(variations.iter().map(|(t, v)| {
+                    let mut b = [b' '; 4];
+                    for (i, c) in t.bytes().take(4).enumerate() {
+                        b[i] = c;
+                    }
+                    harfrust::font::Variation::new(Tag::new(&b), *v as f32)
+                }))
+                .build();
+        }
         let mut features = Vec::new();
         for (k, v) in &request.features {
             if k.len() != 4 || !k.bytes().all(|b| b.is_ascii_alphanumeric()) || k == "tlig" {
