@@ -8,6 +8,9 @@
   positions and Unicode's character classes. lua-typo stopped at its
   first check without them; babel's transforms, selnolig, luavlna and
   gregoriotex use them too.
+* A PDF that cannot be finished (a font that cannot be embedded) is an
+  error: no PDF is left behind and the exit status is 1, in compatibility
+  mode as well (it was a warning, a truncated file and status 0).
 * Variable fonts with TrueType outlines: luaotfload's `axis={wght=700}`
   and `instance=Bold` (fontspec's `RawFeature`) select an instance, whose
   outlines (`gvar`), widths (`HVAR` or the phantom points) and metrics

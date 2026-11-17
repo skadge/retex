@@ -1596,7 +1596,23 @@ impl Backend for PdfBackend {
                 let _ = w.flush();
             }
             Err(e) => {
-                eprintln!("retex: PDF output failed: {e}");
+                // A PDF that could not be finished is no output: the
+                // truncated file goes, and the job fails.
+                let msg = format!("PDF output failed: {e}");
+                engine.printer.print_nl("! error:  (pdf backend): ");
+                engine.printer.print_str(&msg);
+                engine
+                    .printer
+                    .print_nl("!  ==> Fatal error occurred, no output PDF file produced!");
+                engine.printer.print_ln();
+                engine.printer.update_terminal();
+                if let Some(list) = engine.diagnostics.as_mut() {
+                    let severity = retex_engine::diag::Severity::Error;
+                    list.push(retex_engine::diag::Diagnostic::new(severity, msg));
+                }
+                engine.pdf.fatal = true;
+                engine.err.history = retex_engine::error::History::FatalErrorStop;
+                let _ = std::fs::remove_file(&self.path);
                 return None;
             }
         }
