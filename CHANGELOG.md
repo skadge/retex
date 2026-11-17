@@ -8,6 +8,9 @@
   positions and Unicode's character classes. lua-typo stopped at its
   first check without them; babel's transforms, selnolig, luavlna and
   gregoriotex use them too.
+* luaotfload's `set_colorhandler`: with luacolor (which lua-typo loads),
+  a font's `Color` is luacolor's attribute on its glyphs, as with
+  lualatex; such text was black.
 
 ## 2.0.0-beta.2 (2026-11-16)
 

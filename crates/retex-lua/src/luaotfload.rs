@@ -471,6 +471,7 @@ luaotfload.main = function()
   -- colour stack 0 whatsits (observed; the alpha part is not supported).
   local colors = {}
   local color_handler
+  local custom_setcolor
   -- The colour literal for `value`, a colour in hex (RRGGBB, the alpha
   -- of RRGGBBAA left out) or a name: the `luaotfload.parse_color`
   -- callback (LaTeX's l3color) makes it if set, else hex is converted.
@@ -512,6 +513,7 @@ luaotfload.main = function()
     return f
   end
   local GLYPH, HLIST, VLIST, WHATSIT = node.id("glyph"), node.id("hlist"), node.id("vlist"), node.id("whatsit")
+  local DISC = node.id("disc")
   local LINE = 1
   local function stack(command, data)
     local w = node.new("whatsit", "pdf_colorstack")
@@ -540,7 +542,21 @@ luaotfload.main = function()
     local n = head
     while n do
       local id = n.id
-      if id == GLYPH then
+      if id == GLYPH and custom_setcolor then
+        -- luacolor's handler (`luaotfload.set_colorhandler`) colours the
+        -- glyph itself (an attribute), with direct nodes; no colour stack
+        -- whatsits then (observed: lualatex's glyphs get luacolor's
+        -- attribute, and luacolor's literal comes at shipout).
+        local c = colors[n.font]
+        if c then
+          local d = node.direct
+          local h, m = custom_setcolor(d.todirect(head), d.todirect(n), c)
+          head, n = d.tonode(h), d.tonode(m)
+        end
+      elseif id == DISC and custom_setcolor then
+        -- The glyphs of the replacement text (an explicit hyphen's).
+        n.replace = colorize(n.replace, nil)
+      elseif id == GLYPH then
         local c = colors[n.font]
         if c ~= current then
           local w = not c and stack(2) or stack(current and 0 or 1, c)
@@ -633,7 +649,7 @@ luaotfload.main = function()
   -- main() (l3backend checks for set_transparent_colorstack before
   -- hooking into parse_color).
   function luaotfload.add_colorscheme() end
-  function luaotfload.set_colorhandler() end
+  function luaotfload.set_colorhandler(cb) custom_setcolor = cb end
   function luaotfload.set_transparenthandler() end
   function luaotfload.set_transparent_colorstack() end
   lb.create_callback("luaotfload.split_color", "exclusive", noop)

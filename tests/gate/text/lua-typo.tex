@@ -1,0 +1,42 @@
+% lua-typo, which marks typographical flaws in colour and lists them in
+% the .typo file: its checks use unicode.utf8's patterns (find, gsub), and
+% luacolor colours the text, also a font's Color through luaotfload's
+% colour handler (hyphens included).
+\documentclass[11pt]{article}
+\usepackage[a6paper,margin=12mm]{geometry}
+\usepackage{fontspec}
+\setmonofont{MonaspaceNeon}[Scale=MatchLowercase, Color=5D1D00,
+  Extension=.otf, UprightFont=*-Regular, ItalicFont=*-Italic,
+  BoldFont=*-ExtraBold, BoldItalicFont=*-ExtraBoldItalic]
+\usepackage[english]{babel}
+\usepackage[All]{lua-typo}
+\luatypoOneChar{english}{"a I"}
+\luatypoTwoChars{english}{"an of to"}
+\setlength{\luatypoLLminWD}{3em}
+\parindent=1em
+\begin{document}
+The package \texttt{lua-typo} reads every page before it is shipped out
+and looks for the flaws a careful proofreader would mark: lines ending
+with a hyphen on several consecutive lines, a paragraph whose last line
+is too short, a page that ends with a hyphenated word, widows and
+orphans, and short words such as a or I at the end of a line.
+
+Its checks walk the node lists of the page, read the words of each
+line and compare them, so that they depend on the Lua functions of
+\texttt{unicode.utf8} for patterns and substitutions, on attributes,
+and on the colour of the marked material being written at shipout by
+\texttt{luacolor}.
+
+A paragraph with a very short last line follows here to see a
+warning.
+
+Another paragraph, longer, written so that it is broken across the
+page and leaves a single line at the top of the next page, which is
+what typographers call a widow, and which lua-typo also marks in its
+own colour on the page and in the list of flaws at the end of the log
+file.
+
+Consecutive hyphenated lines are frequent in narrow columns with long
+words: incomprehensibilities, characteristically, internationalisation,
+counterrevolutionaries, institutionalisation, electroencephalographs.
+\end{document}
