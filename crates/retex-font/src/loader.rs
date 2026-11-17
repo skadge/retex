@@ -251,11 +251,16 @@ impl FontLoader {
         };
         let (axis, named) = (value("axis"), value("instance"));
         let loc = crate::variations::Location::from_request(axis, named);
-        if loc.is_empty() || !file.directory.tables.iter().any(|t| t.tag.0 == *b"fvar") {
+        let has = |tag: &[u8; 4]| file.directory.tables.iter().any(|t| t.tag.0 == *tag);
+        // CFF2 outlines are always written as CFF, at the default location
+        // without a request (observed: LuaTeX embeds Cantarell VF as
+        // `Cantarell-Regular`, CIDFontType0C).
+        let cff2 = file.cff.is_none() && has(b"CFF2");
+        if (loc.is_empty() && !cff2) || !has(b"fvar") {
             return Ok(None);
         }
-        // Only TrueType outlines (glyf) can be instanced so far.
-        if file.cff.is_some() || !file.directory.tables.iter().any(|t| t.tag.0 == *b"glyf") {
+        // TrueType (glyf) and CFF2 outlines.
+        if file.cff.is_some() || !(has(b"glyf") || cff2) {
             return Ok(None);
         }
         let data = std::fs::read(path).map_err(|source| Error::Io {
@@ -267,7 +272,7 @@ impl FontLoader {
         };
         let user =
             crate::variations::user_coords(&fvar, &loc, &|id| file.name(id).map(str::to_owned));
-        let number = if request.mode == crate::request::Mode::Harf {
+        let number = if request.mode == crate::request::Mode::Harf || loc.is_empty() {
             0
         } else {
             let key = format!("{}|{}", axis.unwrap_or(""), named.unwrap_or(""));

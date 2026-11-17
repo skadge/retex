@@ -283,6 +283,24 @@ impl<'a> ItemVariationStore<'a> {
         self.try_delta(outer, inner, coords).unwrap_or(0.0)
     }
 
+    /// The scalars at `coords` of the regions of item variation data
+    /// `outer`, in its order (for CFF2's `blend`).
+    pub(crate) fn scalars(&self, outer: usize, coords: &[f64]) -> Result<Vec<f64>, Error> {
+        let off = *self.outer.get(outer).ok_or(Error::Truncated)?;
+        let mut r = Reader::at(self.data, off)?;
+        r.skip(4)?;
+        let count = usize::from(r.u16()?);
+        (0..count)
+            .map(|_| {
+                let ri = usize::from(r.u16()?);
+                Ok(match self.regions.get(ri) {
+                    Some((st, pk, en)) => region_scalar(coords, pk, st, en),
+                    None => 0.0,
+                })
+            })
+            .collect()
+    }
+
     fn try_delta(&self, outer: usize, inner: usize, coords: &[f64]) -> Result<f64, Error> {
         let off = *self.outer.get(outer).ok_or(Error::Truncated)?;
         let mut r = Reader::at(self.data, off)?;
@@ -1028,6 +1046,19 @@ pub fn instance(
         fvar.normalize(user, None)
     };
     let get = |t: &str| table(&dir, data, t);
+    if get("glyf")?.is_none()
+        && let Some(cff2) = get("CFF2")?
+    {
+        // luaotfload's outlines at the location normalized without avar
+        // (observed: Cantarell VF at weight 700, whose avar maps 0.75 to
+        // 0.51); HarfBuzz's with it, in F2DOT14.
+        let at = if harf {
+            &plain_coords
+        } else {
+            &fvar.normalize(user, None)
+        };
+        return instance_cff2(&dir, data, index, cff2, at, &plain_coords, &coords, harf);
+    }
     let head = get("head")?.ok_or(Error::MissingTable(Tag::new("head")))?;
     let hhea = get("hhea")?.ok_or(Error::MissingTable(Tag::new("hhea")))?;
     let maxp = get("maxp")?.ok_or(Error::MissingTable(Tag::new("maxp")))?;
@@ -1399,6 +1430,112 @@ pub fn instance(
     ))
 }
 
+/// The instance of a font with CFF2 outlines: a `CFF ` table (see
+/// [`crate::cff2`]), widths from `HVAR` (as for TrueType outlines; such
+/// a font has no phantom points) and metrics from `MVAR`.
+#[allow(clippy::too_many_arguments)]
+fn instance_cff2(
+    dir: &TableDirectory,
+    data: &[u8],
+    index: u32,
+    cff2: &[u8],
+    outline_coords: &[f64],
+    plain_coords: &[f64],
+    coords: &[f64],
+    harf: bool,
+) -> Result<(Vec<u8>, Option<Vec<f64>>), Error> {
+    let get = |t: &str| table(dir, data, t);
+    let head = get("head")?.ok_or(Error::MissingTable(Tag::new("head")))?;
+    let hhea = get("hhea")?.ok_or(Error::MissingTable(Tag::new("hhea")))?;
+    let maxp = get("maxp")?.ok_or(Error::MissingTable(Tag::new("maxp")))?;
+    let hmtx = get("hmtx")?.ok_or(Error::MissingTable(Tag::new("hmtx")))?;
+    let num_glyphs = crate::sfnt::parse_maxp(maxp)?;
+    let hh = crate::sfnt::Hhea::parse(hhea)?;
+    let hm = crate::sfnt::Hmtx::parse(hmtx, hh.number_of_h_metrics, num_glyphs)?;
+    let name = crate::font::OpenTypeFont::parse(data, index)
+        .ok()
+        .and_then(|f| f.name(6).map(str::to_owned))
+        .unwrap_or_else(|| "Instance".to_owned());
+    let bbox = std::array::from_fn(|k| i16::from_be_bytes([head[36 + 2 * k], head[37 + 2 * k]]));
+    let rounding = if harf {
+        crate::cff2::Rounding::HalfUp
+    } else {
+        crate::cff2::Rounding::HalfAway
+    };
+    let cff = crate::cff2::to_cff(cff2, outline_coords, &name, bbox, rounding)?;
+    let hvar = get("HVAR")?;
+    let mut new_hmtx = Vec::with_capacity(usize::from(num_glyphs) * 4);
+    let mut max_adv = 0u16;
+    for g in 0..usize::from(num_glyphs) {
+        let adv = f64::from(hm.advances.get(g).copied().unwrap_or(0));
+        let lsb = hm.lsbs.get(g).copied().unwrap_or(0);
+        let d = match hvar {
+            Some(h) => {
+                let mut r = Reader::new(h);
+                r.skip(4)?;
+                let store_off = r.u32()? as usize;
+                let map_off = r.u32()? as usize;
+                let store = ItemVariationStore::parse(crate::reader::slice_from(h, store_off)?)?;
+                let (o, i) = if map_off != 0 {
+                    delta_set_index(crate::reader::slice_from(h, map_off)?, g)?
+                } else {
+                    (0, g)
+                };
+                store.delta(o, i, plain_coords)
+            }
+            None => 0.0,
+        };
+        let a = adv + if harf { (d + 0.5).floor() } else { d.round() };
+        let a = a.max(0.0) as u16;
+        max_adv = max_adv.max(a);
+        new_hmtx.extend_from_slice(&a.to_be_bytes());
+        new_hmtx.extend_from_slice(&lsb.to_be_bytes());
+    }
+    let mut new_hhea = hhea.to_vec();
+    new_hhea[10..12].copy_from_slice(&max_adv.to_be_bytes());
+    new_hhea[34..36].copy_from_slice(&num_glyphs.to_be_bytes());
+    let mut os2 = get("OS/2")?.map(<[u8]>::to_vec);
+    let mut post = get("post")?.map(<[u8]>::to_vec);
+    if let Some(mvar) = get("MVAR")? {
+        apply_mvar(
+            mvar,
+            coords,
+            &mut new_hhea,
+            os2.as_deref_mut(),
+            post.as_deref_mut(),
+        )?;
+    }
+    let gpos = match (harf, get("GPOS")?, get("GDEF")?) {
+        (true, Some(p), Some(d)) => Some(bake_gpos(p, d, plain_coords)?),
+        _ => None,
+    };
+    let drop = [
+        "CFF2", "HVAR", "MVAR", "VVAR", "STAT", "DSIG", "fvar", "avar",
+    ];
+    let mut tables: Vec<(String, Vec<u8>)> = vec![("CFF ".to_owned(), cff)];
+    for t in &dir.tables {
+        let tag = t.tag.as_str();
+        if drop.contains(&tag.as_str()) {
+            continue;
+        }
+        let bytes = match tag.as_str() {
+            "hmtx" => new_hmtx.clone(),
+            "hhea" => new_hhea.clone(),
+            "OS/2" => os2.clone().unwrap_or_default(),
+            "post" => post.clone().unwrap_or_default(),
+            "GPOS" if gpos.is_some() => gpos.clone().unwrap_or_default(),
+            _ => table(dir, data, &tag)?.unwrap_or(&[]).to_vec(),
+        };
+        tables.push((tag, bytes));
+    }
+    tables.sort_by(|a, b| a.0.cmp(&b.0));
+    let refs: Vec<(&str, &[u8])> = tables
+        .iter()
+        .map(|(t, d)| (t.as_str(), d.as_slice()))
+        .collect();
+    Ok((crate::glyf_subset::write_sfnt(*b"OTTO", &refs), None))
+}
+
 /// `GPOS` with the deltas of its variation device tables (from the item
 /// variation store of `GDEF`) added to its values and anchors, rounded
 /// halves up, and those device tables unlinked: the positioning HarfBuzz
@@ -1716,6 +1853,24 @@ fn apply_mvar(
 
 #[cfg(test)]
 mod tests {
+
+    /// Cantarell VF (CFF2) at weight 700 as LuaTeX embeds it: `A` from
+    /// -4 to 679 by 0 to 694, 675 units wide (observed). Skipped without
+    /// the font (it is not in TeX Live).
+    #[test]
+    fn cff2_instance_cantarell() {
+        let path = "/usr/share/fonts/opentype/cantarell/Cantarell-VF.otf";
+        let Ok(data) = std::fs::read(path) else {
+            return;
+        };
+        let (bytes, fractional) = instance(&data, 0, &[700.0], false).unwrap();
+        assert!(fractional.is_none());
+        let f = crate::font::OpenTypeFont::parse(&bytes, 0).unwrap();
+        let cff = f.cff.as_ref().unwrap();
+        assert_eq!(cff.control_box(1).unwrap(), Some([-4.0, 0.0, 679.0, 694.0]));
+        assert_eq!(f.advance(1), 675);
+    }
+
     use super::*;
 
     #[test]

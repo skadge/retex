@@ -33,6 +33,7 @@
 
 pub mod cbdt;
 pub mod cff;
+pub mod cff2;
 pub mod cmap;
 pub mod colr;
 pub mod colrv1;

@@ -552,7 +552,7 @@ fn font_spec(lf: &LoadedFont) -> FontSpec {
     };
     FontSpec {
         kind: FontKind::CidCff,
-        ps_name: file.postscript_name(),
+        ps_name: lf.pdf_name(),
         descriptor: FontDescriptor {
             flags: 4,
             bbox: [

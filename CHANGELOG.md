@@ -11,7 +11,7 @@
 * A PDF that cannot be finished (a font that cannot be embedded) is an
   error: no PDF is left behind and the exit status is 1, in compatibility
   mode as well (it was a warning, a truncated file and status 0).
-* Variable fonts with TrueType outlines: luaotfload's `axis={wght=700}`
+* Variable fonts with TrueType or CFF2 outlines: luaotfload's `axis={wght=700}`
   and `instance=Bold` (fontspec's `RawFeature`) select an instance, whose
   outlines (`gvar`), widths (`HVAR` or the phantom points) and metrics
   (`MVAR`) are computed and embedded as a font of its own, named as
@@ -20,8 +20,11 @@
   kerns. File names with brackets (`Ubuntu[wdth,wght].ttf`) and axis
   lists with commas are read. The gate's
   `fonts-graphics/variable-fonts.tex` (Junicode VF and Pennstander VF,
-  from TeX Live) is identical to lualatex's. Open: fonts with CFF2
-  outlines; the kerns luaotfload varies in node mode (retex keeps the
+  from TeX Live) is identical to lualatex's. A font with CFF2 outlines
+  is embedded as LuaTeX embeds it, as a CID-keyed CFF font at its
+  location (or the default one), with the blends evaluated and every
+  operand rounded (identical to lualatex's for Cantarell VF, with or
+  without a request, in node mode and with HarfBuzz). Open: the kerns luaotfload varies in node mode (retex keeps the
   default instance's); with HarfBuzz and two axes at work, a point of
   some glyphs may be a unit off.
 * luaotfload's `set_colorhandler`: with luacolor (which lua-typo loads),
