@@ -81,7 +81,7 @@ has said so for this release.
   one (`manual` job), and creates the GitLab release with the changelog
   section. Watch it finish, and check the release page's downloads (the
   manual's front page shows the version).
-- [ ] GitLab Pages: the pipeline of a tag or of `main` publishes the
+- [ ] GitLab Pages: the pipeline of the tag publishes the
   browser editor and the manual PDF (`cargo xtask wasm --site`); check
   that https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf shows the
   new version.

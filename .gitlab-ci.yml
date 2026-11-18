@@ -13,15 +13,14 @@
 # The tests are not run here: before a release, `cargo xtask ci --full` and
 # `cargo xtask cross --wine` (CONTRIBUTING.md).
 #
-# The browser version is published on GitLab Pages ("pages" job,
-# docs/design/browser.md) by every pipeline: tags, pushes to the default
-# branch (which build nothing else) and pipelines run from the web UI.
+# The browser version and the manual are published on GitLab Pages
+# ("pages" job, docs/design/browser.md) by the pipeline of a tag only.
+# Pushes to a branch start no pipeline.
 
 workflow:
   rules:
     - if: $CI_COMMIT_TAG
     - if: $CI_PIPELINE_SOURCE == "web"
-    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
 stages:
   - build
@@ -295,6 +294,8 @@ release:
 pages:
   stage: deploy
   image: texlive/texlive:latest
+  rules:
+    - if: $CI_COMMIT_TAG
   needs: []
   variables:
     CARGO_HOME: ${CI_PROJECT_DIR}/.cargo-home
