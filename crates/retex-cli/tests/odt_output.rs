@@ -275,6 +275,55 @@ fn an_indented_tabular_keeps_its_width() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Issue #25: a tabularray table (built of boxes, not of an alignment) is
+/// a table, its cells side by side in a row.
+#[test]
+fn a_tabularray_table_is_a_table() {
+    let dir = std::env::temp_dir().join(format!("retex-odttblr-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("tblr.tex"),
+        "\\documentclass{article}\n\\usepackage{tabularray}\n\\begin{document}\n\\begin{tblr}{lX}\nOne & Two \\\\\nThree & Four\n\\end{tblr}\n\nFoo\n\\end{document}\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "-interaction=nonstopmode",
+            "--output-format=odt",
+            "tblr.tex",
+        ])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let data = std::fs::read(dir.join("tblr.odt")).expect("an ODT");
+    let files = retex_odf::unzip(&data).expect("a ZIP package");
+    let content = files.iter().find(|f| f.0 == "content.xml").unwrap();
+    let content = String::from_utf8(content.1.clone()).unwrap();
+    let table = content
+        .split("<table:table ")
+        .nth(1)
+        .unwrap_or_else(|| panic!("no table: {content}"))
+        .split("</table:table>")
+        .next()
+        .unwrap();
+    assert_eq!(table.matches("<table:table-column ").count(), 2, "{table}");
+    let rows: Vec<&str> = table.split("<table:table-row>").skip(1).collect();
+    assert_eq!(rows.len(), 2, "{table}");
+    assert!(
+        rows[0].contains(">One<") && rows[0].contains(">Two<"),
+        "{table}"
+    );
+    assert!(
+        rows[1].contains(">Three<") && rows[1].contains(">Four<"),
+        "{table}"
+    );
+    let after = content.split("</table:table>").nth(1).unwrap();
+    assert!(after.contains(">Foo<"), "{content}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Issue #26: the empty page `\cleardoublepage` leaves in a two-sided
 /// document does not cancel the page break; the text after it starts a
 /// right-hand page.

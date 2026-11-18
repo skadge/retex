@@ -28,6 +28,7 @@ so that the conversion also knows where each mark is:
 | list labels | LaTeX's `\@item` (beamer's items end there too) | `label` |
 | formulas | `post_mlist_to_hlist_filter` | `math` (characters only), `mathc` (built: fractions, roots, stacked scripts), `mathd` (displayed) |
 | tabulars | the same filter, in a `tabular` environment: LuaTeX's alignment rows and cells | `mathc` with `/Table`, or `table` when they hold paragraphs; `row` (rules above and below), `cell` (columns spanned, rules beside) |
+| tabularray's tables | its macros that put a row, a cell, and build a table (boxes, no alignment) | `table`, `row`, `cell` (one column each, no rules) |
 | TikZ/pgf pictures | `\pgfsys@beginpicture`/`\pgfsys@endpicture` | `picture` |
 | LaTeX's parts | `\maketitle`'s `\@title`, `\@author`, `\@date` (standard classes, IEEEtran, KOMA-Script); `\@makefntext`, `\@makefnmark`; `\@xfloat` to `\@endfloatbox`; `\@makecaption`; `\label`, `\ref` | `doctitle`, `author`, `date`; `fn`, `fnmark`; `float` (with its type), `caption`, `capnum`; points `label`, `ref` (with the key) |
 | the page | `pre_shipout_filter`: LaTeX's text block and `\languagename` | a point with the block and the language |

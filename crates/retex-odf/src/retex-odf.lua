@@ -531,6 +531,15 @@ function retexodf.keyed(role, key, kind)
   node.write(literal(string.format("/ODF <</R (%s) /K (%s)>> %s", role, k, kind)))
 end
 
+-- tabularray's table in box `n`: a table (its rows and cells are
+-- marked by the macros that put them).
+function retexodf.tblr(n)
+  local box = tex.getbox(n)
+  if box then
+    wrap(box, "/ODF <</R (table)>> BDC")
+  end
+end
+
 local tex_code = [[
 \protected\def\retexodf@b#1{\pdfextension literal{/ODF <</R (#1)>> BDC}}%
 \protected\def\retexodf@e{\pdfextension literal{EMC}}%
@@ -634,6 +643,21 @@ local tex_code = [[
     \retexodf@chapter\@makechapterhead
     \retexodf@chapter\@makeschapterhead
   \fi}%
+% tabularray builds its tables of boxes (no alignment): its rows and
+% cells are marked where they are put, its table once built.
+\protected\def\retexodf@tblrrow{\pdfextension literal{/ODF <</R (row) /T 0 /B 0>> BDC}}%
+\protected\def\retexodf@tblrcell{\pdfextension literal{/ODF <</R (cell) /S 1 /L 0 /Rr 0 /T 0 /B 0 /V 1>> BDC}}%
+\def\retexodf@tblr{%
+  \expandafter\let\expandafter\retexodf@tblrtable\csname __tblr_build_one_table:nnNN\endcsname
+  \expandafter\def\csname __tblr_build_one_table:nnNN\endcsname##1##2##3##4{%
+    \retexodf@tblrtable{##1}{##2}##3##4%
+    \directlua{retexodf.tblr(\number\csname l__tblr_table_box\endcsname)}}%
+  \expandafter\let\expandafter\retexodf@tblrputrow\csname __tblr_put_one_row:n\endcsname
+  \expandafter\def\csname __tblr_put_one_row:n\endcsname##1{%
+    \retexodf@tblrputrow{\retexodf@tblrrow##1\retexodf@e}}%
+  \expandafter\let\expandafter\retexodf@tblrputcell\csname __tblr_put_one_cell:n\endcsname
+  \expandafter\def\csname __tblr_put_one_cell:n\endcsname##1{%
+    \retexodf@tblrputcell{\retexodf@tblrcell##1\retexodf@e}}}%
 \def\retexodf@chapter#1{%
   \expandafter\let\csname retexodf@\string#1\endcsname#1%
   \edef#1##1{\noexpand\retexodf@heading\z@\noexpand\directlua{retexodf.keep = true}%
@@ -642,7 +666,14 @@ local tex_code = [[
 \AtBeginDocument{%
   \@ifclassloaded{beamer}{\retexodf@beamer}{%
     \ifdefined\AddToHook\AddToHook{begindocument/end}{\retexodf@latex}\else\retexodf@latex\fi}%
-  \ifdefined\pgfsys@beginpicture\retexodf@pgf\fi}%
+  \ifdefined\pgfsys@beginpicture\retexodf@pgf\fi
+  \ifcsname __tblr_put_one_cell:n\endcsname
+    \ifcsname __tblr_put_one_row:n\endcsname
+      \ifcsname __tblr_build_one_table:nnNN\endcsname
+        \ifcsname l__tblr_table_box\endcsname\retexodf@tblr\fi
+      \fi
+    \fi
+  \fi}%
 ]]
 local lines = {}
 for l in tex_code:gmatch("[^\n]+") do

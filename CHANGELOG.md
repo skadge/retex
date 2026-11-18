@@ -11,6 +11,9 @@
   `\py` failed. A preamble that leaves a luasocket connection open now
   takes no snapshot: each pass runs in full, starts its own Python
   process and connects to it, as lualatex does when run several times.
+* ODT output: tabularray's tables (`tblr`, `longtblr`) are tables, their
+  cells side by side in rows (#25). They were paragraphs, one per cell.
+  Their rules and cells spanning columns are not converted yet.
 * A table or box as wide as the line that the paragraph's indent pushes
   into the margin (a `tabularx` of `\textwidth` at the start of a
   paragraph) is reported as such, with `\noindent` as the remedy (#25).
