@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The hints about the source no longer read the lines after
+  `\end{document}`, which TeX ignores. Packages named there were counted
+  as loaded after hyperref (#24).
+
 ## 2.0.0-beta.3 (2026-11-18)
 
 The third pre-release of retex 2.0, for two requests from users:

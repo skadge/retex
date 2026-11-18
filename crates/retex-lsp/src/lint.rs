@@ -388,7 +388,12 @@ fn file_hints_into(file: &str, text: &str, is_main: bool, defined: &[String], ou
     let mut float_caption = false;
     let mut float_label: Option<Hint> = None;
     let mut packages: Vec<(String, u32)> = Vec::new();
+    // TeX reads nothing after \end{document} in the main file.
+    let mut ended = false;
     for (n, raw) in text.lines().enumerate() {
+        if ended {
+            break;
+        }
         let number = n as u32 + 1;
         if let Some(end) = &verbatim {
             if raw.contains(end.as_str()) {
@@ -422,7 +427,11 @@ fn file_hints_into(file: &str, text: &str, is_main: bool, defined: &[String], ou
                     }
                 }
                 if name == "document" {
-                    in_document = begin;
+                    if begin || !is_main {
+                        in_document = begin;
+                    } else {
+                        ended = true;
+                    }
                 }
                 if matches!(name.as_str(), "figure" | "figure*" | "table" | "table*") {
                     in_float = begin;
@@ -1110,6 +1119,26 @@ mod tests {
         assert_eq!(
             local_packages("\\usepackage[x]{a, b}\\RequirePackage{c}% \\usepackage{d}\n"),
             ["a", "b", "c"]
+        );
+    }
+
+    #[test]
+    fn nothing_after_end_document() {
+        let main = |text: &str| {
+            let mut out = Vec::new();
+            file_hints_into("./t.tex", text, true, &[], &mut out);
+            out.into_iter().map(|h| h.message).collect::<Vec<_>>()
+        };
+        let doc = "\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\nFoo.\n\\end{document}\n";
+        assert!(main(doc).is_empty());
+        // Notes kept after \end{document} are not read by TeX.
+        let notes = "\\usepackage{amsmath}\n\\usepackage{xcolor}\n$$x$$\n";
+        assert!(main(&format!("{doc}{notes}")).is_empty());
+        let before = doc.replace("\\begin{document}", &format!("{notes}\\begin{{document}}"));
+        assert!(
+            main(&before)
+                .iter()
+                .any(|m| m.contains("hyperref is loaded before 2"))
         );
     }
 
