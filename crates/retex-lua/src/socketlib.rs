@@ -12,6 +12,7 @@
 
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use mlua::{
@@ -143,8 +144,35 @@ enum TcpState {
     Closed,
 }
 
+/// The sockets the document's Lua has open (made and neither closed nor
+/// collected), in every Lua state of the process.
+static OPEN: AtomicUsize = AtomicUsize::new(0);
+
+/// The number of sockets open in Lua (see [`crate::open_sockets`]).
+pub fn open_sockets() -> usize {
+    OPEN.load(Ordering::Relaxed)
+}
+
+/// Counts one open socket in [`OPEN`] while it lives.
+struct Open;
+
+impl Open {
+    fn new() -> Option<Open> {
+        OPEN.fetch_add(1, Ordering::Relaxed);
+        Some(Open)
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        OPEN.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
 struct Tcp {
     state: TcpState,
+    /// `None` once closed.
+    _open: Option<Open>,
     /// Whether anything was read from the connection.
     got_data: bool,
     family: Family,
@@ -155,6 +183,7 @@ impl Tcp {
     fn new(family: Family) -> Self {
         Tcp {
             state: TcpState::Master,
+            _open: Open::new(),
             got_data: false,
             family,
             timeout: None,
@@ -398,6 +427,7 @@ impl UserData for Tcp {
                         stream,
                         buf: Vec::new(),
                     },
+                    _open: Open::new(),
                     family: this.family,
                     timeout: None,
                     got_data: false,
@@ -436,6 +466,7 @@ impl UserData for Tcp {
                         },
                         family: this.family,
                         timeout: None,
+                        _open: Open::new(),
                         got_data: false,
                     };
                     lua.create_userdata(c)?.into_lua_multi(lua)
@@ -522,6 +553,7 @@ impl UserData for Tcp {
                 let _ = stream.shutdown(Shutdown::Both);
             }
             this.state = TcpState::Closed;
+            this._open = None;
             Ok(1.0)
         });
         m.add_method("shutdown", |_, this, how: Option<String>| {
@@ -565,6 +597,8 @@ impl UserData for Tcp {
 
 struct Udp {
     sock: Option<UdpSocket>,
+    /// `None` once closed.
+    _open: Option<Open>,
     family: Family,
     timeout: Option<f64>,
     connected: bool,
@@ -696,6 +730,7 @@ impl UserData for Udp {
         });
         m.add_method_mut("close", |_, this, ()| {
             this.sock = None;
+            this._open = None;
             this.connected = false;
             Ok(1.0)
         });
@@ -847,6 +882,7 @@ fn core(lua: &Lua) -> mlua::Result<Table> {
         move |lua: &Lua, ()| {
             lua.create_userdata(Udp {
                 sock: None,
+                _open: Open::new(),
                 family: f,
                 timeout: None,
                 connected: false,

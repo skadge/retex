@@ -42,7 +42,10 @@ The passes after the first do not start from scratch: retex takes a
 snapshot of itself at \verb|\begin{document}|, where the preamble ends,
 and resumes from it while the files the preamble read are unchanged. A
 preamble that loads many packages is read once per build, not once per
-pass.
+pass. A preamble that leaves a network connection open (pyluatex
+connects to the Python process it starts) is the exception: the
+connection cannot be shared by several passes, so each pass runs the
+preamble again and opens its own.
 
 \opt{--passes=1} gives the classic single run of lualatex, and
 \opt{--compat=lualatex} goes further, for the tools that drive the

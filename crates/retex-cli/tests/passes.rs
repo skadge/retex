@@ -929,6 +929,85 @@ fn snapshot_at_the_documents_own_begin_document() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A preamble that connects to a server and a body that talks to it, as
+/// pyluatex does with its Python process (issue #27): the connection
+/// belongs to one pass, which ends the conversation. Later passes cannot
+/// resume from a snapshot that holds it; each runs in full and connects
+/// again.
+#[test]
+#[cfg(unix)] // snapshots need fork
+fn no_snapshot_with_a_socket_open_in_the_preamble() {
+    use std::io::{BufRead, BufReader, Write};
+    let dir = std::env::temp_dir().join(format!("retex-snapshot-socket-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("snap.ini"),
+        "\\catcode`\\{=1 \\catcode`\\}=2 \\catcode`\\#=6\n\
+         \\def\\document{}\n\\dump\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-ini", "-interaction=nonstopmode", "snap.ini"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    // The server: answers each line of a connection with the connection's
+    // number until the line `bye`, then closes the connection.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for (n, conn) in listener.incoming().enumerate() {
+            let Ok(conn) = conn else { continue };
+            std::thread::spawn(move || {
+                let mut out = conn.try_clone().unwrap();
+                for line in BufReader::new(conn).lines() {
+                    let Ok(line) = line else { break };
+                    if line == "bye" {
+                        break;
+                    }
+                    let _ = writeln!(out, "answer {}", n + 1);
+                }
+            });
+        }
+    });
+    // The body needs three passes and records each answer.
+    std::fs::write(
+        dir.join("doc.tex"),
+        format!(
+            "\\directlua{{tcp = require('socket').tcp() assert(tcp:connect('127.0.0.1', {port}))}}\n\
+             \\document\n\
+             \\immediate\\openin1=test.aux\n\
+             \\ifeof1 \\count1=0 \\else \\read1 to \\x \\count1=\\x \\closein1 \\fi\n\
+             \\ifnum\\count1<2 \\advance\\count1 1 \\fi\n\
+             \\immediate\\openout2=test.aux \\immediate\\write2{{\\the\\count1}}\\immediate\\closeout2\n\
+             \\directlua{{local nl = string.char(10)\n\
+               tcp:send('ask' .. nl)\n\
+               local f = io.open('answers.txt', 'a')\n\
+               f:write(tostring(tcp:receive('*l')) .. nl) f:close()\n\
+               tcp:send('bye' .. nl)}}\n\
+             \\shipout\\hbox{{}}\n\
+             \\csname end\\endcsname\n"
+        ),
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--no-aux-dir", "--socket", "-fmt=snap", "doc.tex"])
+        .env("RETEX_CACHE", &dir)
+        .env("RETEX_DEBUG_PASSES", "1")
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!err.contains("resumes from the snapshot"), "stderr:\n{err}");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("answers.txt")).unwrap_or_default(),
+        "answer 1\nanswer 2\nanswer 3\n",
+        "stderr:\n{err}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 #[cfg(unix)] // snapshots need fork
 fn watch_rebuilds_from_the_snapshot() {

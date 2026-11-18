@@ -478,6 +478,16 @@ impl LuaTexHost {
     }
 }
 
+/// The number of sockets the document's Lua has open in this process
+/// (luasocket's, made and neither closed nor collected). A process that
+/// forks with one open shares the connection with the processes it forks.
+pub fn open_sockets() -> usize {
+    #[cfg(not(target_family = "wasm"))]
+    return socketlib::open_sockets();
+    #[cfg(target_family = "wasm")]
+    0
+}
+
 const SAFER: &str = "local function none() return nil end
 for _, f in ipairs({'execute', 'remove', 'rename'}) do os[f] = none end
 os.tempdir = none

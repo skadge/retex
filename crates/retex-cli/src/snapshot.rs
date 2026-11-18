@@ -103,8 +103,18 @@ fn threads() -> Option<usize> {
 }
 
 /// Whether the engine's thread is the only one working, so that the
-/// process can fork.
+/// process can fork, and the document's Lua has no socket open: the
+/// passes forked from a snapshot or a page checkpoint would share the
+/// connection, and the first to end the conversation (pyluatex stops its
+/// Python server when the document ends) would leave the others without
+/// it. The passes then run in full, each with its own connections.
 pub(crate) fn fork_safe() -> bool {
+    if retex_lua::open_sockets() > 0 {
+        if debug() {
+            eprintln!("[passes] no fork: a Lua socket is open");
+        }
+        return false;
+    }
     let own = if ENGINE_THREAD_PROCESS.load(Ordering::Relaxed) == retex_kpath::process_id() {
         2
     } else {

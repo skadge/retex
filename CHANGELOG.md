@@ -5,6 +5,12 @@
 - The hints about the source no longer read the lines after
   `\end{document}`, which TeX ignores. Packages named there were counted
   as loaded after hyperref (#24).
+* pyluatex works with `--shell-escape` (issue #27). The second pass
+  resumed from the preamble snapshot with the connection to pyluatex's
+  Python process, which the first pass had already closed, and every
+  `\py` failed. A preamble that leaves a luasocket connection open now
+  takes no snapshot: each pass runs in full, starts its own Python
+  process and connects to it, as lualatex does when run several times.
 
 ## 2.0.0-beta.3 (2026-11-18)
 
