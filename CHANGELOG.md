@@ -19,6 +19,13 @@
   member nearest in weight, of the requested slant (culmus's Frank Ruehl
   CLM: Medium and MediumOblique). The font name index is rebuilt once,
   in a new format.
+* The choice between LuaTeX and pdfTeX no longer counts the text of
+  verbatim environments (`verbatim`, `lstlisting`, `minted`,
+  `filecontents` and others), the macro code of a `.dtx` file, or bytes
+  that are not UTF-8 in comments; lua-unicode-math, luamplib, lua-ul and
+  other LuaTeX-only packages count for LuaTeX. Documents such as the
+  LaTeX news (`ltnews03.tex`) and booklet's `.dtx` ran in pdfTeX mode
+  and failed there.
 * The hints about the source no longer read the lines after
   `\end{document}`, which TeX ignores. Packages named there were counted
   as loaded after hyperref (#24).

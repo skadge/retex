@@ -284,8 +284,47 @@ const GUARDS: &[&str] = &[
     "\\IfFormatAtLeast",
 ];
 
-/// The signals of one source file.
+/// Environments whose lines are text shown or written elsewhere, not the
+/// document's code (`ltnews` shows `\usepackage[latin1]{inputenc}` in a
+/// `verbatim`).
+const VERBATIM: &[&str] = &[
+    "verbatim",
+    "verbatim*",
+    "Verbatim",
+    "BVerbatim",
+    "LVerbatim",
+    "lstlisting",
+    "minted",
+    "comment",
+    "filecontents",
+    "filecontents*",
+    "example",
+    "tcblisting",
+];
+
+/// Packages that run in LuaTeX only.
+const LUATEX_PACKAGES: &[&str] = &[
+    "luatexja",
+    "luacode",
+    "luatexbase",
+    "luaotfload",
+    "lua-unicode-math",
+    "luamplib",
+    "lua-ul",
+    "luacolor",
+    "luatexko",
+    "luavlna",
+    "selnolig",
+    "pyluatex",
+    "fontspec",
+    "unicode-math",
+];
+
+/// The signals of one source file. In a `.dtx` file, only the driver
+/// counts: its macro code (`macrocode` environments) is the package's,
+/// which tests for the engine itself (booklet's `\pdfpageheight`).
 fn scan(data: &[u8], file: &Path, out: &mut Vec<Signal>) {
+    let dtx = file.extension().is_some_and(|e| e == "dtx");
     let mut push = |engine, explicit, what: String, line| {
         out.push(Signal {
             engine,
@@ -297,8 +336,20 @@ fn scan(data: &[u8], file: &Path, out: &mut Vec<Signal>) {
     };
     let mut before_class = true;
     let mut not_utf8 = false;
+    // The end of the verbatim environment or macro code the line is in.
+    let mut skip_to: Option<String> = None;
     for (n, raw) in data.split(|&b| b == b'\n').enumerate() {
         let line = n + 1;
+        if let Some(end) = &skip_to {
+            if String::from_utf8_lossy(raw).contains(end.as_str()) {
+                skip_to = None;
+            }
+            continue;
+        }
+        if dtx && String::from_utf8_lossy(raw).contains("\\begin{macrocode}") {
+            skip_to = Some("\\end{macrocode}".to_owned());
+            continue;
+        }
         // `% !TEX program = pdflatex` (and `TS-program`), a comment.
         let lossy = String::from_utf8_lossy(raw);
         let t = lossy.trim_start();
@@ -316,7 +367,9 @@ fn scan(data: &[u8], file: &Path, out: &mut Vec<Signal>) {
                 }
             }
         }
-        if !not_utf8 && std::str::from_utf8(raw).is_err() {
+        // Bytes in comments only do not count (a French comment in
+        // Latin-1 in a document for LuaTeX).
+        if !not_utf8 && std::str::from_utf8(code(raw)).is_err() {
             not_utf8 = true;
             push(
                 Engine::Pdftex,
@@ -328,6 +381,21 @@ fn scan(data: &[u8], file: &Path, out: &mut Vec<Signal>) {
         let c = String::from_utf8_lossy(code(raw)).into_owned();
         if c.contains("\\documentclass") || c.contains("\\documentstyle") {
             before_class = false;
+        }
+        if let Some(name) = c
+            .split("\\begin{")
+            .nth(1)
+            .and_then(|r| r.split('}').next())
+            .filter(|n| VERBATIM.contains(n))
+        {
+            let end = format!("\\end{{{name}}}");
+            let after = c
+                .split_once(&format!("\\begin{{{name}}}"))
+                .map_or("", |x| x.1);
+            if !after.contains(&end) {
+                skip_to = Some(end);
+            }
+            continue;
         }
         for (prefix, pkgs) in usepackages(&c) {
             for p in &pkgs {
@@ -342,10 +410,7 @@ fn scan(data: &[u8], file: &Path, out: &mut Vec<Signal>) {
                             );
                         }
                     }
-                    "luatexja" | "luacode" | "luatexbase" | "luaotfload" => {
-                        push(Engine::Luatex, false, format!("\\usepackage{{{p}}}"), line)
-                    }
-                    "fontspec" | "unicode-math" => {
+                    p if LUATEX_PACKAGES.contains(&p) => {
                         push(Engine::Luatex, false, format!("\\usepackage{{{p}}}"), line)
                     }
                     "xeCJK" | "xltxtra" | "xunicode" => {
@@ -590,6 +655,45 @@ mod tests {
                 .2
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn text_that_is_not_the_documents_code() {
+        // Shown in a verbatim environment (ltnews03.tex).
+        let (e, _, w) = engine_of(
+            b"\\begin{verbatim}\n\\usepackage[latin1]{inputenc}\n\\UseRawInputEncoding\n\\end{verbatim}\n",
+        );
+        assert_eq!((e, w.len()), (Engine::Luatex, 0));
+        // On one line, and the lines after it count again.
+        let (e, _, w) = engine_of(
+            b"\\begin{verbatim}\\pdfpageheight\\end{verbatim}\n\\begin{lstlisting}\n\\pdfoutline\n\\end{lstlisting}\n\\usepackage[latin1]{inputenc}\n",
+        );
+        assert_eq!(
+            (e, w),
+            (
+                Engine::Pdftex,
+                vec!["\\usepackage[latin1]{inputenc}".to_owned()]
+            )
+        );
+        // Latin-1 in comments only.
+        assert_eq!(engine_of(b"x % caf\xe9\n").0, Engine::Luatex);
+        // A package's own code in a .dtx (booklet.dtx).
+        let mut s = Vec::new();
+        scan(
+            b"%    \\begin{macrocode}\n\\pdfpageheight=\\paperheight\n%    \\end{macrocode}\n",
+            Path::new("t.dtx"),
+            &mut s,
+        );
+        assert!(s.is_empty(), "{s:?}");
+        // Packages that run in LuaTeX only.
+        assert_eq!(
+            engine_of(b"\\usepackage{lua-unicode-math}\n").0,
+            Engine::Luatex
+        );
+        let (e, conflict, _) = engine_of(
+            b"\\usepackage{luamml}\\usepackage{lua-ul}\n\\usepackage[latin1]{inputenc}\n",
+        );
+        assert_eq!((e, conflict), (Engine::Luatex, true));
     }
 
     #[test]
