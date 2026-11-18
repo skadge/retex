@@ -705,6 +705,25 @@ impl Location {
     }
 }
 
+/// The axes `loc` names that luaotfload ignores although the font has
+/// them: tags with capitals (registered tags are lowercase, private ones
+/// uppercase), which it cannot match since it reads the request in
+/// lowercase (see [`user_coords`]).
+pub fn ignored_axes(fvar: &Fvar, loc: &Location) -> Vec<String> {
+    loc.axes
+        .iter()
+        .filter(|(k, _)| {
+            let key = k.to_lowercase();
+            !fvar.axes.iter().any(|a| a.tag == key)
+                && fvar
+                    .axes
+                    .iter()
+                    .any(|a| a.tag.eq_ignore_ascii_case(k.trim()) && a.tag != key)
+        })
+        .map(|(k, _)| k.trim().to_owned())
+        .collect()
+}
+
 /// The user coordinates of `loc` in the font: the named instance's, or
 /// the axes' defaults, then the axis values given (by tag, or by the
 /// axis's name, case ignored).
@@ -1014,12 +1033,22 @@ pub fn fvar(data: &[u8], index: u32) -> Option<Fvar> {
 /// or with `harf` HarfBuzz's (normalized with `avar`, observed: Junicode
 /// VF at width 75 and weight 350). luaotfload's widths from phantom
 /// points keep their fractions: they come back too, for the TeX font.
+///
+/// TrueType outlines are luaotfload's, or with `spec` (implied by
+/// `harf`) the specification's, as HarfBuzz and fontTools make them:
+/// F2DOT14 coordinates, deltas inferred from the original points and
+/// every point rounded on its own. luaotfload's rounding of each point
+/// from the one before lets errors add up along an outline (in
+/// Junicode VF at weight 650, most glyphs have a point 2 to 4 units off,
+/// a few 10). The widths do not depend on `spec`.
 pub fn instance(
     data: &[u8],
     index: u32,
     user: &[f64],
     harf: bool,
+    spec: bool,
 ) -> Result<(Vec<u8>, Option<Vec<f64>>), Error> {
+    let spec = spec || harf;
     let dir = TableDirectory::parse(data, index)?;
     let fvar =
         Fvar::parse(table(&dir, data, "fvar")?.ok_or(Error::MissingTable(Tag::new("fvar")))?)?;
@@ -1027,7 +1056,7 @@ pub fn instance(
     // HarfBuzz's instances (mode=harf) are the specification's: F2DOT14
     // coordinates, deltas inferred from the original points, points
     // rounded on their own; luaotfload's otherwise (see below).
-    let outline_coords: Vec<f64> = if harf {
+    let outline_coords: Vec<f64> = if spec {
         coords
             .iter()
             .map(|v| (v * 16384.0).round() / 16384.0)
@@ -1133,7 +1162,7 @@ pub fn instance(
         let mut all = base.clone();
         all.extend_from_slice(&phantom);
         let tuples = match &gvar {
-            Some(gv) => glyph_deltas(gv, gid, &outline_coords, &all, &ends, harf)?,
+            Some(gv) => glyph_deltas(gv, gid, &outline_coords, &all, &ends, spec)?,
             None => Vec::new(),
         };
         let mut deltas = vec![(0.0, 0.0); all.len()];
@@ -1205,7 +1234,7 @@ pub fn instance(
                 let cur: Vec<(f64, f64)> = acc
                     .iter()
                     .map(|&(fx, fy)| {
-                        if harf {
+                        if spec {
                             return ((fx + 0.5).floor(), (fy + 0.5).floor());
                         }
                         ix += (fx - px).round();
@@ -1863,7 +1892,7 @@ mod tests {
         let Ok(data) = std::fs::read(path) else {
             return;
         };
-        let (bytes, fractional) = instance(&data, 0, &[700.0], false).unwrap();
+        let (bytes, fractional) = instance(&data, 0, &[700.0], false, false).unwrap();
         assert!(fractional.is_none());
         let f = crate::font::OpenTypeFont::parse(&bytes, 0).unwrap();
         let cff = f.cff.as_ref().unwrap();

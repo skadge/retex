@@ -532,6 +532,10 @@ pub struct Engine {
     /// default mode): its test of the shell escape then passes (see
     /// `PACKAGE_ADDITIONS`).
     pub minted2_in_process: bool,
+    /// Whether instances of variable TrueType fonts embed the OpenType
+    /// specification's outlines (retex's default mode) or luaotfload's
+    /// (the compatibility mode); their metrics are luaotfload's.
+    pub spec_font_outlines: bool,
     /// The format identification printed in the banner.
     pub format_ident: String,
     /// A line written to the log after the banner, in retex's default

@@ -70,6 +70,37 @@ drawn through the conversion of SVG images (\cref{sec:images}). Sweep
 gradients become wedges of one degree, the text colour of a paint graph
 is black, and a variable font is drawn in its default instance.
 
+\subsection{Variable fonts}
+\label{sec:variable-fonts}
+\index{variable fonts}
+
+A variable font holds a range of designs along axes such as weight and
+width. luaotfload selects one with \texttt{axis=\{wght=650\}} or
+\texttt{instance=SemiBold}, passed by fontspec's \texttt{RawFeature}:
+\begin{source}
+\setmainfont{JunicodeVF-Roman.ttf}[
+  BoldFont=JunicodeVF-Roman.ttf,
+  BoldFeatures={RawFeature={axis={wght=700}}}]
+\end{source}
+retex reads these requests for fonts with TrueType outlines
+(\texttt{glyf}) and with PostScript outlines (\texttt{CFF2}). The
+widths, heights and depths of the glyphs are lualatex's in both modes,
+and the lines and pages break at the same places. Those metrics are not
+always the ones the OpenType specification gives: lualatex computes the
+widths without the font's axis mapping (\texttt{avar}), keeps the kerns
+of the default design, and ignores an axis whose tag is in capitals
+(Junicode's \texttt{ENLA}), which retex reports in a warning.
+
+lualatex rounds the points of a TrueType outline each from the one
+before, so that rounding errors add up along the contour; in Junicode at
+weight 650, most glyphs have a point 2 to 4 units off (of 1000 to the
+em), a few up to 10. retex embeds the outlines as the specification
+computes them, with every point rounded on its own, and
+\opt{--compat=lualatex} embeds lualatex's. With
+\texttt{Renderer=HarfBuzz}, both are HarfBuzz's outlines. A
+\texttt{CFF2} font is embedded as lualatex embeds it in both modes, as
+a CFF font at the requested location.
+
 \subsection{The compatibility mode}
 \label{sec:compat}
 \index{compatibility mode}
@@ -119,6 +150,8 @@ accessibility checks & for tagged documents (\cref{sec:accessible}) &
   none\\
 \texttt{COLR} version~1 and SVG glyphs & in colour & their base
   glyphs\\
+outlines of variable TrueType fonts & the specification's
+  (\cref{sec:variable-fonts}) & luaotfload's\\
 \opt{--watch}, \texttt{retex explain}, \texttt{retex profile} & yes & no\\
 \bottomrule
 \end{tabularx}

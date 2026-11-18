@@ -1073,6 +1073,7 @@ fn prepare_pass(
     // minted 2's commands are answered in process (`minted2.rs`), and its
     // test of the shell escape passes (retex-engine's `PACKAGE_ADDITIONS`).
     engine.minted2_in_process = (friendly || cfg!(target_os = "wasi")) && !minted2::external();
+    engine.spec_font_outlines = friendly;
     engine.embedded = args.embedded;
     engine.backend = Some(Box::new(LazyPdf {
         inner: None,

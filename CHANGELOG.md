@@ -24,7 +24,14 @@
   is embedded as LuaTeX embeds it, as a CID-keyed CFF font at its
   location (or the default one), with the blends evaluated and every
   operand rounded (identical to lualatex's for Cantarell VF, with or
-  without a request, in node mode and with HarfBuzz). Open: the kerns luaotfload varies in node mode (retex keeps the
+  without a request, in node mode and with HarfBuzz). In retex's default
+  mode, an instance's TrueType outlines are embedded as the OpenType
+  specification computes them (each point rounded on its own, where
+  luaotfload's rounding lets errors of up to about 10 units add up along
+  a contour); `--compat=lualatex` embeds luaotfload's. The metrics are
+  luaotfload's in both modes. A request naming an axis luaotfload
+  ignores (a tag in capitals) gives a warning in the default mode.
+  Open: the kerns luaotfload varies in node mode (retex keeps the
   default instance's); with HarfBuzz and two axes at work, a point of
   some glyphs may be a unit off.
 * luaotfload's `set_colorhandler`: with luacolor (which lua-typo loads),

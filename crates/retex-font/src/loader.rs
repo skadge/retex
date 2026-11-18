@@ -137,6 +137,13 @@ pub struct FontLoader {
     /// The numbers of instance requests (their `axis=` and `instance=`
     /// values), shared by all fonts.
     instance_numbers: HashMap<String, u32>,
+    /// Whether the outlines embedded for instances of variable TrueType
+    /// fonts are the specification's (retex's default mode) or
+    /// luaotfload's (the compatibility mode). The TeX font is
+    /// luaotfload's either way.
+    spec_outlines: bool,
+    /// Warnings about requests (see [`FontLoader::take_notes`]).
+    notes: Vec<String>,
 }
 
 /// An instance of a variable font in [`FontLoader`]'s cache: file, index,
@@ -228,6 +235,8 @@ impl FontLoader {
             added: HashMap::new(),
             instances: HashMap::new(),
             instance_numbers: HashMap::new(),
+            spec_outlines: false,
+            notes: Vec::new(),
         }
     }
 
@@ -270,6 +279,14 @@ impl FontLoader {
         let Some(fvar) = crate::variations::fvar(&data, index) else {
             return Ok(None);
         };
+        for tag in crate::variations::ignored_axes(&fvar, &loc) {
+            self.notes.push(format!(
+                "axis {tag} of {} is ignored: axis names are read in lowercase \
+                 (as lualatex reads them), and this axis has an uppercase tag",
+                path.file_name()
+                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+            ));
+        }
         let user =
             crate::variations::user_coords(&fvar, &loc, &|id| file.name(id).map(str::to_owned));
         let number = if request.mode == crate::request::Mode::Harf || loc.is_empty() {
@@ -292,16 +309,23 @@ impl FontLoader {
                 let same_place = self.instances.iter().find(|((p, i, b), _)| {
                     p == path && *i == index && b[..b.len() - 1] == key.2[..key.2.len() - 1]
                 });
-                let (bytes, fractional) = match same_place {
-                    Some((_, (f, b, _))) => (b.clone(), f.fractional_advances.clone()),
+                let (parsed, bytes) = match same_place {
+                    // A font of its own, the same metrics and bytes.
+                    Some((_, (f, b, _))) => (Arc::new((**f).clone()), b.clone()),
                     None => {
-                        let (b, f) = crate::variations::instance(&data, index, &user, harf)?;
-                        (Arc::new(b), f.map(Arc::new))
+                        let (b, f) = crate::variations::instance(&data, index, &user, harf, false)?;
+                        let mut parsed = OpenTypeFont::parse(&b, 0)?;
+                        parsed.fractional_advances = f.map(Arc::new);
+                        // The TeX font from luaotfload's instance, the
+                        // outlines embedded from the specification's.
+                        let b = if self.spec_outlines && !harf && !cff2 {
+                            crate::variations::instance(&data, index, &user, false, true)?.0
+                        } else {
+                            b
+                        };
+                        (Arc::new(parsed), Arc::new(b))
                     }
                 };
-                let mut parsed = OpenTypeFont::parse(&bytes, 0)?;
-                parsed.fractional_advances = fractional;
-                let parsed = Arc::new(parsed);
                 let variations: Vec<(String, f64)> = fvar
                     .axes
                     .iter()
@@ -321,6 +345,18 @@ impl FontLoader {
                 number,
             },
         )))
+    }
+
+    /// Embeds the specification's outlines for instances of variable
+    /// TrueType fonts (see [`crate::variations::instance`]).
+    pub fn set_spec_outlines(&mut self, on: bool) {
+        self.spec_outlines = on;
+    }
+
+    /// The warnings about the requests loaded since the last call: what
+    /// they ask that luaotfload ignores, and retex as well.
+    pub fn take_notes(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.notes)
     }
 
     /// luaotfload's `fonts.handlers.otf.addfeature` for a feature of type

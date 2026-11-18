@@ -1156,6 +1156,7 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
                 .clone()
                 .ok_or_else(|| "kpathsea unavailable".to_owned())?;
             let mut l = retex_font::FontLoader::new(k);
+            l.set_spec_outlines(e.spec_font_outlines);
             if let Some(p) = &st.precedence {
                 l.set_location_precedence(p);
             }
@@ -1170,6 +1171,32 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
             .load(name, size)
             .map_err(|e| e.to_string())
     })?;
+    // What the request asks that is ignored: warnings in retex's default
+    // mode (the compatibility mode keeps lualatex's log).
+    let notes = state
+        .borrow_mut()
+        .loader
+        .as_mut()
+        .map(retex_font::FontLoader::take_notes)
+        .unwrap_or_default();
+    if !notes.is_empty() {
+        with_engine(lua, |e| {
+            let at = e.source_location();
+            if let Some(list) = e.diagnostics.as_mut() {
+                for n in notes {
+                    let mut d = retex_engine::diag::Diagnostic::new(
+                        retex_engine::diag::Severity::Warning,
+                        n,
+                    );
+                    if let Some((file, line, _, _)) = &at {
+                        d.file = Some(file.clone());
+                        d.line = Some(*line);
+                    }
+                    list.push(d);
+                }
+            }
+        })?;
+    }
     let Ok(font) = loaded else {
         // luaotfload falls back to TeX metric files (e.g. `cmr10`).
         let plain = name.strip_prefix("file:").unwrap_or(name);

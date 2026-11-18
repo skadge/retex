@@ -167,6 +167,7 @@ impl Engine {
             ini_version: options.ini,
             shell_escape: options.shell_escape,
             minted2_in_process: false,
+            spec_font_outlines: false,
             format_ident: String::new(),
             log_header: None,
             format_name: String::new(),
