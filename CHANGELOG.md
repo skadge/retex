@@ -2,10 +2,10 @@
 
 ## Unreleased
 
-- The hints about the source no longer read the lines after
+* The hints about the source no longer read the lines after
   `\end{document}`, which TeX ignores. Packages named there were counted
   as loaded after hyperref (#24).
-* pyluatex works with `--shell-escape` (issue #27). The second pass
+* pyluatex works with `--shell-escape` (#27). The second pass
   resumed from the preamble snapshot with the connection to pyluatex's
   Python process, which the first pass had already closed, and every
   `\py` failed. A preamble that leaves a luasocket connection open now
