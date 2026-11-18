@@ -1,0 +1,15 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\showboxdepth=10 \showboxbreadth=100
+% tex.forcehmode starts a paragraph in vertical mode, indented or not as
+% its argument says, and does nothing in the other modes. The LaTeX
+% kernel calls it (\remove@tlig, tuenc.def).
+\parindent=20pt \hsize=100pt \everypar{\directlua{texio.write_nl('EVERYPAR')}}
+\directlua{function R(w) texio.write_nl(w..' ptr='..tex.nest.ptr..' mode='..tex.nest.top.mode) end}
+\setbox0\vbox{\directlua{tex.forcehmode(true) R('T')}\kern1pt\par}\showbox0
+\setbox0\vbox{\directlua{tex.forcehmode(false) R('F')}\kern1pt\par}\showbox0
+\setbox0\vbox{\directlua{tex.forcehmode() R('N')}\kern1pt\par}\showbox0
+\setbox0\hbox{\directlua{tex.forcehmode(true) R('H')}\kern1pt}\showbox0
+\setbox0\vbox{\noindent\directlua{tex.forcehmode(true) R('P')}\kern1pt\par}\showbox0
+\directlua{tex.forcehmode(true) R('V')}\kern1pt\par
+\showlists
+\end

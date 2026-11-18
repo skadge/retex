@@ -1,0 +1,45 @@
+ restricted system commands enabled.
+(./forcehmode.tex
+T ptr=2 mode=134
+EVERYPAR
+Underfull \hbox (badness 10000) in paragraph at lines 8--8
+[]
+! OK (see the transcript file).
+l.8 ...cehmode(true) R('T')}\kern1pt\par}\showbox0
+                                                  
+F ptr=2 mode=134
+EVERYPAR
+Underfull \hbox (badness 10000) in paragraph at lines 9--9
+
+! OK (see the transcript file).
+l.9 ...ehmode(false) R('F')}\kern1pt\par}\showbox0
+                                                  
+N ptr=2 mode=134
+EVERYPAR
+Underfull \hbox (badness 10000) in paragraph at lines 10--10
+[]
+! OK (see the transcript file).
+l.10 ...forcehmode() R('N')}\kern1pt\par}\showbox0
+                                                  
+H ptr=1 mode=-134
+! OK (see the transcript file).
+l.11 ...forcehmode(true) R('H')}\kern1pt}\showbox0
+                                                  
+EVERYPAR
+P ptr=2 mode=134
+Underfull \hbox (badness 10000) in paragraph at lines 12--12
+
+! OK (see the transcript file).
+l.12 ...ehmode(true) R('P')}\kern1pt\par}\showbox0
+                                                  
+V ptr=1 mode=134
+EVERYPAR
+Underfull \hbox (badness 10000) in paragraph at lines 13--13
+[]
+! OK (see the transcript file).
+l.14 \showlists
+               
+[0])
+(see the transcript file for additional information)
+Output written on forcehmode.dvi (1 page, 132 bytes).
+Transcript written on forcehmode.log.

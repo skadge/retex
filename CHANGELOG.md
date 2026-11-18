@@ -8,6 +8,10 @@
   group in it; retex ignored the assignment, the display became inline
   math, and `\end{equation}` stopped with "You can't use `\eqno' in math
   mode". This affected the ACM templates of TeX Live 2026.
+* `tex.forcehmode` starts a paragraph in vertical mode, as in LuaTeX.
+  The LaTeX kernel calls it for `\textquotesingle`, `\textasciigrave`
+  and `\textquotedbl` in the TU encoding; at the start of a paragraph
+  these commands stopped the document.
 * The hints about the source no longer read the lines after
   `\end{document}`, which TeX ignores. Packages named there were counted
   as loaded after hyperref (#24).

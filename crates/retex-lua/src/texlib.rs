@@ -277,6 +277,20 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         })?,
     )?;
 
+    // Starts a paragraph in vertical mode, indented unless the argument is
+    // false; nothing in the other modes (observed; the LaTeX kernel's
+    // \remove@tlig calls it). \everypar runs after the Lua code.
+    tex.set(
+        "forcehmode",
+        lua.create_function(|lua, indented: Option<bool>| {
+            with_engine(lua, |e| {
+                if e.mode.abs_kind() == retex_engine::maincontrol::ModeKind::Vertical {
+                    e.new_graf(indented != Some(false));
+                }
+            })
+        })?,
+    )?;
+
     tex.set(
         "runtoks",
         lua.create_function(|lua, args: MultiValue| {

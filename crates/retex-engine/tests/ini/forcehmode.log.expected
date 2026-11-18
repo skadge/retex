@@ -1,0 +1,191 @@
+ restricted system commands enabled.
+**forcehmode.tex
+(./forcehmode.tex
+T ptr=2 mode=134
+EVERYPAR
+Underfull \hbox (badness 10000) in paragraph at lines 8--8
+[]
+
+\hbox(0.0+0.0)x100.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x20.0, direction TLT
+.\kern1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(0.0+0.0)x100.0, direction TLT
+.\hbox(0.0+0.0)x100.0, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x20.0, direction TLT
+..\kern1.0
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+
+! OK.
+l.8 ...cehmode(true) R('T')}\kern1pt\par}\showbox0
+                                                  
+
+F ptr=2 mode=134
+EVERYPAR
+Underfull \hbox (badness 10000) in paragraph at lines 9--9
+
+
+\hbox(0.0+0.0)x100.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\kern1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(0.0+0.0)x100.0, direction TLT
+.\hbox(0.0+0.0)x100.0, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\kern1.0
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+
+! OK.
+l.9 ...ehmode(false) R('F')}\kern1pt\par}\showbox0
+                                                  
+
+N ptr=2 mode=134
+EVERYPAR
+Underfull \hbox (badness 10000) in paragraph at lines 10--10
+[]
+
+\hbox(0.0+0.0)x100.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x20.0, direction TLT
+.\kern1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(0.0+0.0)x100.0, direction TLT
+.\hbox(0.0+0.0)x100.0, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\hbox(0.0+0.0)x20.0, direction TLT
+..\kern1.0
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+
+! OK.
+l.10 ...forcehmode() R('N')}\kern1pt\par}\showbox0
+                                                  
+
+H ptr=1 mode=-134
+> \box0=
+\hbox(0.0+0.0)x1.0, direction TLT
+.\kern1.0
+
+
+! OK.
+l.11 ...forcehmode(true) R('H')}\kern1pt}\showbox0
+                                                  
+
+EVERYPAR
+P ptr=2 mode=134
+Underfull \hbox (badness 10000) in paragraph at lines 12--12
+
+
+\hbox(0.0+0.0)x100.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\kern1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\vbox(0.0+0.0)x100.0, direction TLT
+.\hbox(0.0+0.0)x100.0, direction TLT
+..\localpar
+...\localinterlinepenalty=0
+...\localbrokenpenalty=0
+...\localleftbox=null
+...\localrightbox=null
+..\kern1.0
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+
+! OK.
+l.12 ...ehmode(true) R('P')}\kern1pt\par}\showbox0
+                                                  
+
+V ptr=1 mode=134
+EVERYPAR
+Underfull \hbox (badness 10000) in paragraph at lines 13--13
+[]
+
+\hbox(0.0+0.0)x100.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x20.0, direction TLT
+.\kern1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+
+### vertical mode entered at line 0
+### current page:
+\glue(\topskip) 0.0
+\hbox(0.0+0.0)x100.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x20.0, direction TLT
+.\kern1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+total height 0.0
+ goal height 0.0
+prevdepth 0.0, prevgraf 1 line
+
+! OK.
+l.14 \showlists
+               
+
+[0])
+Output written on forcehmode.dvi (1 page, 132 bytes).
