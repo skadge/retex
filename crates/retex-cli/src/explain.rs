@@ -3135,6 +3135,18 @@ fn boxes(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
     let overflow = d.fact("overflow").map(str::to_owned);
     let is_box = d.fact("overflow_box").is_some();
     let width: Option<f64> = d.fact("width").and_then(|w| w.parse().ok());
+    // A box as wide as the line that the paragraph's indent pushes out.
+    let indent: Option<f64> = d
+        .fact("indent")
+        .and_then(|w| w.parse().ok())
+        .filter(|i: &f64| is_box && amount <= i + 0.05);
+    let indent_help = |d: &mut Diagnostic, what: &str, i: f64| {
+        d.notes.push(format!(
+            "the {what} is as wide as the line and starts after the paragraph's indent ({i:.1}pt)"
+        ));
+        d.help
+            .push("start the paragraph with \\noindent, or make it narrower".to_owned());
+    };
     let (from, to) = lines.unwrap_or((d.line.unwrap_or(0), d.line.unwrap_or(0)));
     let facts = vec![
         (
@@ -3171,13 +3183,21 @@ fn boxes(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
                 .and_then(|f| ctx.source(f))
                 .is_some_and(|t| {
                     (from..=to).any(|n| {
-                        line_of(&t, n)
-                            .is_some_and(|l| l.contains("\\begin{tabular") || l.contains("&"))
+                        line_of(&t, n).is_some_and(|l| {
+                            l.contains("\\begin{tabular")
+                                || l.contains("\\end{tabular")
+                                || l.contains("tblr}")
+                                || l.contains("&")
+                        })
                     })
                 });
         if table {
             rewrite(d, format!("table wider than the text by {pt}"));
             locate_command(d, ctx, from, to, &["\\begin{tabular", "\\begin{array}"]);
+            if let Some(i) = indent {
+                indent_help(d, "table", i);
+                return done(d);
+            }
             d.help.push(
                 "let long cells wrap with p{width} columns (or tabularx's X columns), use a \
                  smaller font (\\small), or scale the table with \\resizebox{\\linewidth}{!}{…}"
@@ -3259,9 +3279,13 @@ fn boxes(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
                 if let Some(w) = width {
                     d.notes.push(format!("the line is {w}pt wide"));
                 }
-                d.help.push(
-                    "scale it to the line: \\includegraphics[width=\\linewidth]{…}".to_owned(),
-                );
+                if let Some(i) = indent {
+                    indent_help(d, "box", i);
+                } else {
+                    d.help.push(
+                        "scale it to the line: \\includegraphics[width=\\linewidth]{…}".to_owned(),
+                    );
+                }
             }
             None => {
                 rewrite(d, format!("a line sticks {pt} into the margin"));

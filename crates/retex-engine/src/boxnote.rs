@@ -27,6 +27,8 @@ struct Reader {
     overflow: Option<(String, bool)>,
     /// Whether the position passed the edge inside the current word.
     crossed: bool,
+    /// The width of the paragraph's indent, when the box starts with it.
+    indent: Option<i32>,
 }
 
 impl Reader {
@@ -61,7 +63,8 @@ impl Engine {
     /// `text` (its text), `overflow` (the word crossing the right edge),
     /// `overflow_box` (`1` if the edge is crossed in a box or rule: an image,
     /// a table, an `\mbox`), `width` (the
-    /// box's width in pt).
+    /// box's width in pt), `indent` (the width of the paragraph's indent
+    /// the box starts with, in pt).
     pub(crate) fn hbox_facts(&self, r: NodeRef) -> Vec<(String, String)> {
         let NodeData::Box(b) = self.nodes.data(r) else {
             return Vec::new();
@@ -93,6 +96,16 @@ impl Engine {
                     rd.text.push_str(&s);
                     rd.word.push_str(&s);
                     rd.advance(self.glyph_dimensions(p).0);
+                }
+                NodeData::Box(inner)
+                    if self.nodes.get(p).subtype == 3
+                        && inner.head.is_null()
+                        && rd.text.is_empty()
+                        && rd.indent.is_none() =>
+                {
+                    // The paragraph's indent.
+                    rd.indent = Some(inner.width);
+                    rd.advance(inner.width);
                 }
                 NodeData::Box(inner) => {
                     let mut s = String::new();
@@ -128,6 +141,12 @@ impl Engine {
                 format!("{:.1}", f64::from(b.width) / 65536.0),
             ),
         ];
+        if let Some(w) = rd.indent.filter(|w| *w > 0) {
+            facts.push((
+                "indent".to_owned(),
+                format!("{:.1}", f64::from(w) / 65536.0),
+            ));
+        }
         if let Some((word, is_box)) = rd.overflow {
             facts.push(("overflow".to_owned(), word));
             if is_box {

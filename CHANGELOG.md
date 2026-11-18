@@ -11,6 +11,10 @@
   `\py` failed. A preamble that leaves a luasocket connection open now
   takes no snapshot: each pass runs in full, starts its own Python
   process and connects to it, as lualatex does when run several times.
+* A table or box as wide as the line that the paragraph's indent pushes
+  into the margin (a `tabularx` of `\textwidth` at the start of a
+  paragraph) is reported as such, with `\noindent` as the remedy (#25).
+  The message named an image or box and suggested `\includegraphics`.
 * ODT output: the text after `\cleardoublepage` in a two-sided document
   starts a page, a right-hand one (#26). The empty page before it made
   the conversion forget the page break, and the text ran on in the same
