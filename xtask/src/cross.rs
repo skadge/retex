@@ -48,12 +48,17 @@ const WINE_ONLY_FAILURES: &[(&str, &str)] = &[
 
 /// Samples built with more than `retex NAME.tex`: their options, and the
 /// files besides `NAME.pdf` compared with the references next to the
-/// sample (the magazine's PDF/X-4, with bleed and crop marks).
-pub const SAMPLE_OPTIONS: &[(&str, &[&str], &[&str])] = &[(
-    "magazine",
-    &["-output-format=pdf,pdf-x4", "--bleed=3mm", "--crop-marks"],
-    &["magazine.pdf-x4.pdf"],
-)];
+/// sample (the magazine's PDF/X-4, with bleed and crop marks). The
+/// variable fonts take luaotfload's instances only in compatibility
+/// mode; the default mode embeds the specification's outlines.
+pub const SAMPLE_OPTIONS: &[(&str, &[&str], &[&str])] = &[
+    (
+        "magazine",
+        &["-output-format=pdf,pdf-x4", "--bleed=3mm", "--crop-marks"],
+        &["magazine.pdf-x4.pdf"],
+    ),
+    ("variable-fonts", &["--compat=lualatex"], &[]),
+];
 
 pub fn run(mut args: Args) -> Result<bool> {
     let wine = args.flag("--wine");
