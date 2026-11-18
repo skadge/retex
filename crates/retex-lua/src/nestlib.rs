@@ -5,8 +5,9 @@
 //! (horizontal) and 267 (math), negative for the inner modes, 0 for no
 //! mode. `tex.nest.ptr` is the current level, `tex.nest.top` and
 //! `tex.nest[i]` (0 to `ptr`) its entries; `head` is the list's temporary
-//! head node, `tail` its last node (the head for an empty list). `tail`,
-//! `prevgraf`, `prevdepth`, `spacefactor` and `modeline` can be set.
+//! head node, `tail` its last node (the head for an empty list). `mode`,
+//! `tail`, `prevgraf`, `prevdepth`, `spacefactor` and `modeline` can be
+//! set.
 
 use mlua::{Lua, MetaMethod, Table, UserData, UserDataMethods, Value};
 use retex_engine::maincontrol::Mode;
@@ -26,6 +27,20 @@ pub fn mode_number(m: Mode) -> i64 {
         Mode::DisplayMath => 267,
         Mode::Math => -267,
     }
+}
+
+/// The mode of LuaTeX's number `n`, if it is one.
+fn number_mode(n: i64) -> Option<Mode> {
+    Some(match n {
+        0 => Mode::None,
+        1 => Mode::Vertical,
+        -1 => Mode::InternalVertical,
+        134 => Mode::Horizontal,
+        -134 => Mode::RestrictedHorizontal,
+        267 => Mode::DisplayMath,
+        -267 => Mode::Math,
+        _ => return None,
+    })
 }
 
 /// An entry of the nest, by level.
@@ -78,6 +93,17 @@ impl UserData for NestEntry {
                     _ => 0,
                 };
                 with_engine(lua, |e| {
+                    // luamml sets the mode of the enclosing list back after
+                    // tex.runtoks (luamml-flattened-mathgroup.lua).
+                    if key == "mode" {
+                        if let (Some(m), Some(l)) = (number_mode(n), e.nest.get_mut(level)) {
+                            l.mode = m;
+                            if level + 1 == e.nest.len() {
+                                e.mode = m;
+                            }
+                        }
+                        return;
+                    }
                     let Some(l) = e.nest.get_mut(level) else {
                         return;
                     };

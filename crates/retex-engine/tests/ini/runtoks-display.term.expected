@@ -1,0 +1,13 @@
+ restricted system commands enabled.
+(./runtoks-display.tex
+IN ptr=3 mode=-267
+D ptr=2 mode=-267
+D2 ptr=2 mode=267
+E ptr=2 mode=267
+! OK (see the transcript file).
+l.12 \showbox0
+              
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on runtoks-display.log.

@@ -1,0 +1,18 @@
+ restricted system commands enabled.
+**runtoks-display.tex
+(./runtoks-display.tex
+IN ptr=3 mode=-267
+D ptr=2 mode=-267
+D2 ptr=2 mode=267
+E ptr=2 mode=267
+> \box0=
+\vbox(0.0+0.0)x100.0, direction TLT []
+
+
+! OK.
+l.12 \showbox0
+              
+
+)
+No pages of output.
+

@@ -1,0 +1,13 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\^=7
+% A math group of a display closed by tex.runtoks, as luamml does
+% (luamml-flattened-mathgroup.lua): the enclosing list gets the mode
+% saved at the call, and the mode set back through tex.nest is the
+% display's again, so \eqno is allowed.
+\directlua{function R(w) texio.write_nl(w..' ptr='..tex.nest.ptr..' mode='..tex.nest.top.mode) end
+function G() local n = tex.nest local top, outer = n.top, n[n.ptr - 1] local so, si = outer.mode, top.mode
+  R('IN') tex.runtoks(function() top.mode = si token.put_next(token.create(125)) end)
+  R('D') outer.mode = so R('D2') end}
+\directlua{tex.enableprimitives("",tex.extraprimitives())}\Umathquad\textstyle=10pt \Umathquad\displaystyle=10pt
+\setbox0\vbox{\hsize100pt \noindent$${\directlua{G()}\directlua{R('E')}\eqno\hbox{}$$}
+\showbox0
+\end

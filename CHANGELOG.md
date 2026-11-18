@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* `tex.nest[i].mode` can be set, as in LuaTeX. luamml (the MathML of
+  tagged PDF, `\DocumentMetadata{testphase=latest}` with unicode-math)
+  sets the mode of a display back after `tex.runtoks` closes a math
+  group in it; retex ignored the assignment, the display became inline
+  math, and `\end{equation}` stopped with "You can't use `\eqno' in math
+  mode". This affected the ACM templates of TeX Live 2026.
 * The hints about the source no longer read the lines after
   `\end{document}`, which TeX ignores. Packages named there were counted
   as loaded after hyperref (#24).
