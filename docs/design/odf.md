@@ -138,7 +138,10 @@ paragraph, the notes, the links and the embedded video.
   page number, where most pages have it, is a field in the page's head or
   foot. Two-column text is in sections of two columns (what spans both,
   a `figure*`, between them); a page TeX ended early (`\newpage`, a title
-  page, a chapter's end) makes the next start a page.
+  page, a chapter's end) makes the next start a page. Empty pages
+  (`\cleardoublepage` in two-sided documents) make the next start a page
+  too, a right-hand one (master page `Right Page`, for which Writer adds
+  an empty page where needed) when it is odd.
 
 ### HTML and Markdown (`html.rs`, `md.rs`)
 

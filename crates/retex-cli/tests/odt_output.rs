@@ -274,3 +274,52 @@ fn an_indented_tabular_keeps_its_width() {
     assert!(!content.contains("table:align=\"margins\""), "{content}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Issue #26: the empty page `\cleardoublepage` leaves in a two-sided
+/// document does not cancel the page break; the text after it starts a
+/// right-hand page.
+#[test]
+fn cleardoublepage_starts_a_right_hand_page() {
+    let dir = std::env::temp_dir().join(format!("retex-odtcdp-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("cdp.tex"),
+        "\\documentclass[twoside]{article}\n\\begin{document}\nFoo\n\\cleardoublepage\nBar\n\\end{document}\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-interaction=nonstopmode", "--output-format=odt", "cdp.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let data = std::fs::read(dir.join("cdp.odt")).expect("an ODT");
+    let files = retex_odf::unzip(&data).expect("a ZIP package");
+    let file = |name: &str| {
+        let f = files.iter().find(|f| f.0 == name).unwrap();
+        String::from_utf8(f.1.clone()).unwrap()
+    };
+    let (content, styles) = (file("content.xml"), file("styles.xml"));
+    // The style of the paragraph `Bar`.
+    let at = content.find(">Bar<").expect("Bar");
+    let p = content[..at].rfind("<text:p text:style-name=\"").unwrap();
+    let name = content[p..].split('"').nth(1).unwrap();
+    let def = content
+        .split(&format!("<style:style style:name=\"{name}\""))
+        .nth(1)
+        .unwrap();
+    let def = &def[..def.find("</style:style>").unwrap()];
+    assert!(def.contains("fo:break-before=\"page\""), "{def}");
+    assert!(
+        def.contains("style:master-page-name=\"Right_20_Page\""),
+        "{def}"
+    );
+    assert!(styles.contains("style:page-usage=\"right\""), "{styles}");
+    assert!(
+        styles.contains("style:name=\"Right_20_Page\"")
+            && styles.contains("style:next-style-name=\"Standard\""),
+        "{styles}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

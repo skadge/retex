@@ -11,6 +11,10 @@
   `\py` failed. A preamble that leaves a luasocket connection open now
   takes no snapshot: each pass runs in full, starts its own Python
   process and connects to it, as lualatex does when run several times.
+* ODT output: the text after `\cleardoublepage` in a two-sided document
+  starts a page, a right-hand one (#26). The empty page before it made
+  the conversion forget the page break, and the text ran on in the same
+  page.
 
 ## 2.0.0-beta.3 (2026-11-18)
 

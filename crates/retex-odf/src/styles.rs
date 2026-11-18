@@ -254,18 +254,19 @@ impl StyleSet {
 
     /// The name of the style with the elements `body` (its properties).
     pub fn get(&mut self, body: String) -> String {
-        self.style(None, body)
+        self.style(None, None, body)
     }
 
     /// The name of the style with the elements `body` whose parent is
-    /// the common style `parent`.
-    pub fn get_child(&mut self, parent: &str, body: String) -> String {
-        self.style(Some(parent), body)
+    /// the common style `parent`; a paragraph style that starts a page of
+    /// master page `master`.
+    pub fn get_child_on(&mut self, parent: &str, master: Option<&str>, body: String) -> String {
+        self.style(Some(parent), master, body)
     }
 
-    fn style(&mut self, parent: Option<&str>, body: String) -> String {
+    fn style(&mut self, parent: Option<&str>, master: Option<&str>, body: String) -> String {
         let key = match parent {
-            Some(p) => format!("{p}|{body}"),
+            Some(p) => format!("{p}|{}|{body}", master.unwrap_or("")),
             None => body.clone(),
         };
         if let Some(n) = self.keys.get(&key) {
@@ -278,9 +279,12 @@ impl StyleSet {
                 "<text:list-style style:name=\"{name}\">{body}</text:list-style>"
             );
         } else {
-            let parent = parent.map_or(String::new(), |p| {
+            let mut parent = parent.map_or(String::new(), |p| {
                 format!(" style:parent-style-name=\"{}\"", escape(p))
             });
+            if let Some(m) = master {
+                let _ = write!(parent, " style:master-page-name=\"{}\"", escape(m));
+            }
             let _ = writeln!(
                 self.xml,
                 "<style:style style:name=\"{name}\" style:family=\"{}\"{parent}>{body}</style:style>",

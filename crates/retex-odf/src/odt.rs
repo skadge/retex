@@ -29,6 +29,8 @@ use crate::styles::{Fonts, escape, pt, text_content, text_props};
 use crate::{Converted, Options};
 
 const MIME: &str = "application/vnd.oasis.opendocument.text";
+/// The master page of right-hand pages (Writer's "Right Page").
+const RIGHT_PAGE: &str = "Right_20_Page";
 
 /// What a paragraph is.
 #[derive(Clone, Copy, PartialEq)]
@@ -88,11 +90,13 @@ struct Chunk<'a> {
     /// The height of its tallest picture.
     tall: f64,
     /// Its tabs (see [`Content`]), the right edge of its column, whether
-    /// a page starts with it and whether it is kept with the next (a
-    /// float's parts).
+    /// a page starts with it, whether that page is a right-hand one (after
+    /// TeX's empty pages: `\cleardoublepage`) and whether it is kept with
+    /// the next (a float's parts).
     tabs: Vec<(f64, f64, bool)>,
     right: f64,
     page_break: bool,
+    right_page: bool,
     keep: bool,
     /// The box of a picture between paragraphs, and a centred tab stop
     /// (where a displayed formula with a number is).
@@ -121,6 +125,7 @@ impl Chunk<'_> {
             tabs: content.tabs,
             right: left,
             page_break: false,
+            right_page: false,
             keep: false,
             bbox: None,
             center_tab: None,
@@ -219,6 +224,10 @@ struct Flow<'a> {
     /// between paragraphs on the page so far.
     page_break: bool,
     gap: f64,
+    /// Whether the pages before were empty (nothing in the text block),
+    /// and whether the page they lead to is a right-hand (odd) one.
+    blank: bool,
+    right_page: bool,
     /// The footnotes' marks and texts.
     marks: Vec<NoteMark>,
     notes: HashMap<usize, String>,
@@ -275,6 +284,8 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Built {
         last: None,
         page_break: false,
         gap: 0.0,
+        blank: false,
+        right_page: false,
         marks: Vec::new(),
         notes: HashMap::new(),
         sequences: Vec::new(),
@@ -336,11 +347,25 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Built {
         });
         flow.last = None;
         flow.gap = 0.0;
+        // An odd page after empty ones (`\cleardoublepage` in two-sided
+        // documents) is a right-hand page.
+        flow.right_page = std::mem::take(&mut flow.blank) && k % 2 == 0;
+        let before = flow.chunks.len();
         let mut loose = Vec::new();
         flow.walk(&data.root, &mut ctx, &mut loose, &mut styles);
         flow.loose(&mut loose, &mut ctx, &mut styles);
         flow.end_rest(true, &mut ctx, &mut styles);
         flow.marks.append(&mut ctx.marks);
+        flow.right_page = false;
+        if flow.chunks.len() == before && flow.open.is_none() && flow.last.is_none() {
+            // An empty page (but for its head and foot): what follows
+            // starts a page.
+            if before > 0 {
+                flow.page_break = true;
+                flow.blank = true;
+            }
+            continue;
+        }
         // A page TeX ended early (less than two thirds full) or spread
         // (a title page).
         let b = ctx.block;
@@ -384,28 +409,42 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Built {
         .first()
         .map_or([72.0, 72.0, w - 144.0, h - 144.0], |p| block(0, p));
     let foot = footer(&flow.footers, pages.len(), h, b, &mut styles);
+    let layout = |name: &str, usage: &str| {
+        format!(
+            "<style:page-layout style:name=\"{name}\"{usage}><style:page-layout-properties fo:page-width=\"{}\" fo:page-height=\"{}\" fo:margin-top=\"{}\" fo:margin-bottom=\"{}\" fo:margin-left=\"{}\" fo:margin-right=\"{}\" style:print-orientation=\"{}\"/>{}</style:page-layout>\n",
+            pt(w),
+            pt(h),
+            pt(foot.top.unwrap_or(b[1]).max(0.0)),
+            pt(foot.bottom.unwrap_or(h - b[1] - b[3]).max(0.0)),
+            pt(b[0].max(0.0)),
+            pt((w - b[0] - b[2]).max(0.0)),
+            if w > h { "landscape" } else { "portrait" },
+            foot.layout,
+        )
+    };
+    // Right-hand pages (after `\cleardoublepage`): Writer's "Right Page",
+    // followed by standard pages.
+    let (mut layouts, mut masters) = (layout("pm1", ""), String::new());
+    if flow.chunks.iter().any(|c| c.right_page) {
+        layouts.push_str(&layout("pm2", " style:page-usage=\"right\""));
+        let _ = writeln!(
+            masters,
+            "<style:master-page style:name=\"{RIGHT_PAGE}\" style:display-name=\"Right Page\" style:page-layout-name=\"pm2\" style:next-style-name=\"Standard\">{}</style:master-page>",
+            foot.master
+        );
+    }
     let styles_xml = format!(
         "{XML_HEAD}<office:document-styles {NS} office:version=\"1.3\">\n\
          <office:font-face-decls>\n{decls}</office:font-face-decls>\n\
          <office:styles>\n{}{STYLES}{}{}</office:styles>\n\
-         <office:automatic-styles>\n\
-         <style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"{}\" fo:page-height=\"{}\" fo:margin-top=\"{}\" fo:margin-bottom=\"{}\" fo:margin-left=\"{}\" fo:margin-right=\"{}\" style:print-orientation=\"{}\"/>{}</style:page-layout>\n\
-         </office:automatic-styles>\n\
+         <office:automatic-styles>\n{layouts}</office:automatic-styles>\n\
          <office:master-styles>\n\
-         <style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\">{}</style:master-page>\n\
+         <style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\">{}</style:master-page>\n{masters}\
          </office:master-styles>\n\
          </office:document-styles>\n",
         language(c.pages.iter().find_map(|p| p.language.as_deref())),
         outline_style(),
         foot.style,
-        pt(w),
-        pt(h),
-        pt(foot.top.unwrap_or(b[1]).max(0.0)),
-        pt(foot.bottom.unwrap_or(h - b[1] - b[3]).max(0.0)),
-        pt(b[0].max(0.0)),
-        pt((w - b[0] - b[2]).max(0.0)),
-        if w > h { "landscape" } else { "portrait" },
-        foot.layout,
         foot.master,
     );
     Built {
@@ -891,7 +930,7 @@ impl<'a> Flow<'a> {
             ctx.cell = cell;
             let mut chunks = std::mem::take(&mut self.chunks);
             for ch in &mut chunks {
-                (ch.space, ch.cols, ch.page_break) = (0.0, 1, false);
+                (ch.space, ch.cols, ch.page_break, ch.right_page) = (0.0, 1, false, false);
             }
             let body = render(&mut chunks, 1, styles);
             self.last = None;
@@ -1148,9 +1187,10 @@ impl<'a> Flow<'a> {
     }
 
     /// Adds a paragraph, the first of a page after one TeX ended early
-    /// (`\newpage`, a title page, a chapter's end).
+    /// (`\newpage`, a title page, a chapter's end) or after empty pages.
     fn push(&mut self, mut c: Chunk<'a>) {
         c.page_break = std::mem::take(&mut self.page_break) && !self.chunks.is_empty();
+        c.right_page = std::mem::take(&mut self.right_page) && c.page_break;
         self.chunks.push(c);
     }
 
@@ -1865,6 +1905,12 @@ fn render(chunks: &mut [Chunk], top: i64, styles: &mut Styles) -> String {
     while k < chunks.len() {
         let c = &chunks[k];
         if c.xml.trim().is_empty() {
+            // The page it would start starts with the next.
+            let (page_break, right_page) = (c.page_break, c.right_page);
+            if let Some(next) = chunks.get_mut(k + 1) {
+                next.page_break |= page_break;
+                next.right_page |= right_page;
+            }
             k += 1;
             continue;
         }
@@ -1955,8 +2001,11 @@ fn render(chunks: &mut [Chunk], top: i64, styles: &mut Styles) -> String {
                 pt(distance)
             )
         });
-        let style = styles.para.get_child(
+        // A right-hand page: Writer adds an empty page before it where
+        // needed.
+        let style = styles.para.get_child_on(
             &parent,
+            c.right_page.then_some(RIGHT_PAGE),
             format!(
                 "<style:paragraph-properties fo:margin-top=\"{}\" fo:margin-bottom=\"0pt\" fo:margin-left=\"{}\" fo:margin-right=\"{}\" fo:text-indent=\"{}\" fo:text-align=\"{}\"{line}{page}>{tabs}{drop}</style:paragraph-properties>",
                 pt(c.space),
