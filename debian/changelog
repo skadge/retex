@@ -1,3 +1,10 @@
+retex (2.0.0~beta.3-1) resolute; urgency=medium
+
+  * New upstream pre-release: variable fonts (TrueType and CFF2 outlines)
+    as lualatex selects them; lua-typo runs.
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Wed, 18 Nov 2026 10:00:00 +0100
+
 retex (2.0.0~beta.2-1) resolute; urgency=medium
 
   * New upstream pre-release: documents written for pdflatex run as

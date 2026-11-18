@@ -1,6 +1,25 @@
 # Changelog
 
-## Unreleased
+## 2.0.0-beta.3 (2026-11-18)
+
+The third pre-release of retex 2.0, for two requests from users:
+variable fonts and the lua-typo package, both with lualatex.
+
+Highlights since 2.0.0-beta.2:
+
+* Variable fonts: luaotfload's `axis={wght=700}` and `instance=Bold`
+  (through fontspec's `RawFeature`) select an instance of a font with
+  TrueType or CFF2 outlines, with lualatex's widths and metrics, in node
+  mode and with `Renderer=HarfBuzz`. With `--compat=lualatex` the
+  embedded outlines are lualatex's too (the gate's
+  `fonts-graphics/variable-fonts.tex` is identical); the default mode
+  embeds the OpenType specification's outlines, at the same positions.
+* lua-typo runs and marks what lualatex marks: slnunicode's
+  `unicode.utf8` pattern functions, and luaotfload's
+  `set_colorhandler` for luacolor.
+* A PDF that cannot be finished is an error with exit status 1, and no
+  truncated file is left behind.
+
 
 * `unicode.utf8` has the pattern functions of LuaTeX's slnunicode
   (`find`, `match`, `gmatch`, `gfind`, `gsub`, and `reverse`, `rep`,
