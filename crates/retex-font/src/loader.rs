@@ -466,7 +466,16 @@ impl FontLoader {
                     None => self.find_name(n, request, size).ok_or_else(not_found),
                 }
             }
-            FontSource::Name(n) => self.find_name(n, request, size).ok_or_else(not_found),
+            // A name that is none of the indexed fonts' may be a file's
+            // (observed: luaotfload finds `name:Arsenal-Regular.otf`).
+            FontSource::Name(n) => match self.find_name(n, request, size) {
+                Some(found) => Ok(found),
+                None => self
+                    .find_bare_indexed_file(n)
+                    .or_else(|| self.find_file(n))
+                    .map(in_file)
+                    .ok_or_else(not_found),
+            },
         }
     }
 
@@ -482,27 +491,50 @@ impl FontLoader {
     }
 
     /// The indexed font file named `name`, with or without its extension,
-    /// when `name` has no directory.
+    /// when `name` has no directory. The case of the name counts only
+    /// between files that differ in nothing else (observed: luaotfload
+    /// finds `TeXGyreTermesX-Regular.otf` as `TexGyreTermesX-regular.otf`).
     fn find_bare_indexed_file(&mut self, name: &str) -> Option<PathBuf> {
         if name.contains('/') || name.contains('\\') {
             return None;
         }
-        self.names()
-            .entries
-            .iter()
-            .find(|e| {
-                e.path.file_name().is_some_and(|f| f == name)
-                    || e.path.file_stem().is_some_and(|f| f == name)
+        let entries = &self.names().entries;
+        let is = |f: Option<&std::ffi::OsStr>, exact: bool| {
+            f.and_then(|f| f.to_str()).is_some_and(|f| {
+                if exact {
+                    f == name
+                } else {
+                    f.eq_ignore_ascii_case(name)
+                }
             })
-            .map(|e| e.path.clone())
+        };
+        [true, false].into_iter().find_map(|exact| {
+            entries
+                .iter()
+                .find(|e| is(e.path.file_name(), exact) || is(e.path.file_stem(), exact))
+                .map(|e| e.path.clone())
+        })
     }
 
-    /// The indexed font file named `name` (with its extension).
+    /// The indexed font file named `name` (with its extension), in any
+    /// case when none has the name's.
     fn find_indexed_file(&mut self, name: &str) -> Option<PathBuf> {
-        self.names()
-            .entries
-            .iter()
-            .find(|e| e.path.file_name().is_some_and(|f| f == name))
+        let entries = &self.names().entries;
+        let is = |e: &&crate::names::NameEntry, exact: bool| {
+            e.path
+                .file_name()
+                .and_then(|f| f.to_str())
+                .is_some_and(|f| {
+                    if exact {
+                        f == name
+                    } else {
+                        f.eq_ignore_ascii_case(name)
+                    }
+                })
+        };
+        [true, false]
+            .into_iter()
+            .find_map(|exact| entries.iter().find(|e| is(e, exact)))
             .map(|e| e.path.clone())
     }
 

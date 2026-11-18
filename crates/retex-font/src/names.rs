@@ -63,6 +63,10 @@ pub struct NameEntry {
     /// Design size and range in decipoints (`[size, start, end]`), if
     /// the font has a `size` feature.
     pub size: Option<[u16; 3]>,
+    /// The weight class of the `OS/2` table (0 without one).
+    pub weight: u16,
+    /// Whether the font is italic or oblique (`OS/2` or subfamily name).
+    pub italic: bool,
 }
 
 /// An index of installed fonts.
@@ -166,6 +170,16 @@ impl NameEntry {
             .ok()
             .flatten()
             .and_then(gpos_size);
+        let os2 = dir.table(data, Tag::new("OS/2")).ok().flatten();
+        let weight = os2
+            .and_then(|t| t.get(4..6))
+            .map_or(0, |b| u16::from_be_bytes([b[0], b[1]]));
+        let lower = sub.to_lowercase();
+        let italic = os2
+            .and_then(|t| t.get(62..64))
+            .is_some_and(|b| b[1] & 1 != 0)
+            || lower.contains("italic")
+            || lower.contains("oblique");
         Some(NameEntry {
             path: path.to_path_buf(),
             index,
@@ -180,6 +194,8 @@ impl NameEntry {
             ),
             style: style_of(&sub),
             size,
+            weight,
+            italic,
         })
     }
 }
@@ -248,7 +264,7 @@ fn font_files(dirs: &[PathBuf]) -> Vec<PathBuf> {
 // modification time (ns), the number of its fonts (0 if it is none) and
 // their entries, each with the font's number in the file.
 
-const CACHE_MAGIC: &[u8; 8] = b"RTXNAME2";
+const CACHE_MAGIC: &[u8; 8] = b"RTXNAME3";
 
 /// Size and modification time of a font file.
 type Stamp = (u64, u64);
@@ -299,6 +315,8 @@ fn write_cache(path: &Path, records: &[(PathBuf, Stamp, Vec<NameEntry>)]) {
                 }
                 None => out.push(0),
             }
+            out.extend_from_slice(&e.weight.to_le_bytes());
+            out.push(u8::from(e.italic));
         }
     }
     if let Some(dir) = path.parent() {
@@ -364,6 +382,8 @@ fn read_cache(b: &[u8]) -> Option<CacheMap> {
                     Some(s)
                 }
             };
+            let weight = u16::from_le_bytes(take(&mut r, 2)?.try_into().ok()?);
+            let italic = take(&mut r, 1)?[0] != 0;
             entries.push(NameEntry {
                 path: path.clone(),
                 index,
@@ -373,6 +393,8 @@ fn read_cache(b: &[u8]) -> Option<CacheMap> {
                 stem,
                 style,
                 size,
+                weight,
+                italic,
             });
         }
         map.insert(path, (stamp, entries));
@@ -453,7 +475,7 @@ impl NameDatabase {
             // The file of each format version is its own (versions of
             // retex that share a cache directory do not rewrite each
             // other's).
-            d.join(format!("fontnames2-{:016x}.idx", fnv(&key)))
+            d.join(format!("fontnames3-{:016x}.idx", fnv(&key)))
         });
         let old = cache_file
             .as_ref()
@@ -562,6 +584,25 @@ impl NameDatabase {
             });
         }
         if cands.is_empty() {
+            // A family whose members have other weights (culmus's Frank
+            // Ruehl CLM: Medium, MediumOblique, Bold, BoldOblique): the
+            // member of the requested slant nearest to the weight
+            // (observed in luaotfload: Medium for the regular style,
+            // MediumOblique for the italic).
+            let slanted = matches!(style, Style::Italic | Style::BoldItalic);
+            let target: i32 = if matches!(style, Style::Bold | Style::BoldItalic) {
+                700
+            } else {
+                400
+            };
+            if let Some(e) = self
+                .entries
+                .iter()
+                .filter(|e| e.families.contains(&n) && e.italic == slanted && e.weight > 0)
+                .min_by_key(|e| ((i32::from(e.weight) - target).abs(), e.weight))
+            {
+                return Some(e);
+            }
             // A family without the requested style falls back to its
             // regular member (e.g. "Latin Modern Math/B").
             if style != Style::Regular {
@@ -668,7 +709,40 @@ mod tests {
             stem: normalize(path),
             style,
             size,
+            weight: 0,
+            italic: false,
         }
+    }
+
+    #[test]
+    fn family_without_a_regular_member() {
+        let face = |path: &str, style, weight, italic| NameEntry {
+            weight,
+            italic,
+            ..entry(path, "Frank Ruehl CLM", style, None)
+        };
+        let db = NameDatabase {
+            entries: vec![
+                face("FrankRuehlCLM-Bold.ttf", Some(Style::Bold), 700, false),
+                face("FrankRuehlCLM-BoldOblique.ttf", None, 700, true),
+                face("FrankRuehlCLM-Medium.ttf", None, 500, false),
+                face("FrankRuehlCLM-MediumOblique.ttf", None, 500, true),
+            ],
+        };
+        let find = |style| path(db.lookup("Frank Ruehl CLM", style, 0)).map(Path::to_path_buf);
+        assert_eq!(
+            find(Style::Regular),
+            Some("FrankRuehlCLM-Medium.ttf".into())
+        );
+        assert_eq!(
+            find(Style::Italic),
+            Some("FrankRuehlCLM-MediumOblique.ttf".into())
+        );
+        assert_eq!(find(Style::Bold), Some("FrankRuehlCLM-Bold.ttf".into()));
+        assert_eq!(
+            find(Style::BoldItalic),
+            Some("FrankRuehlCLM-BoldOblique.ttf".into())
+        );
     }
 
     #[test]

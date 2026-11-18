@@ -12,6 +12,13 @@
   The LaTeX kernel calls it for `\textquotesingle`, `\textasciigrave`
   and `\textquotedbl` in the TU encoding; at the start of a paragraph
   these commands stopped the document.
+* Font lookup as luaotfload's: a font file is found whatever the case
+  of its name (`TexGyreTermesX-regular.otf`, as asmejour and asmeconf
+  ask), a `name:` request that names a file finds the file
+  (unicodefonttable), and a family without a regular member takes the
+  member nearest in weight, of the requested slant (culmus's Frank Ruehl
+  CLM: Medium and MediumOblique). The font name index is rebuilt once,
+  in a new format.
 * The hints about the source no longer read the lines after
   `\end{document}`, which TeX ignores. Packages named there were counted
   as loaded after hyperref (#24).
