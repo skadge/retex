@@ -45,7 +45,6 @@ name = "siunitx-code"
 source = "texlive:siunitx.source"
 sha256 = "57671de2055c96e1dcf9f68b6714fde13184cb43041cfe12010dbe3a8222a3e8"
 main = "source/latex/siunitx/siunitx-code.tex"
-exclude = "lualatex exit 1: ! LaTeX Error: \\verb ended by end of line."
 tags = ["ctan", "l3doc", "tikz", "pgfplots", "fontspec", "unicode-math", "babel", "siunitx", "listings", "xcolor", "expl3"]
 
 [[entry]]
@@ -949,7 +948,6 @@ title = "Explicit formula of deformation quantization with separation of variabl
 source = "arxiv:2206.15266v2"
 sha256 = "ed8ce88f9db73a9482a4c643dafd868539a3330d91f146c6a07d685f5121c683"
 main = "NCK2_paper_jnl_IJGMMP_rev_arXiV.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `ascmac.sty' not found."
 tags = ["arxiv", "math", "article", "amsthm"]
 
 [[entry]]
@@ -990,7 +988,6 @@ name = "lipsum"
 source = "texlive:lipsum.source"
 sha256 = "ab0c82d94734d81daf31fc8b015ac32dd83f4f8751ac6088fc6a465695b00d1d"
 main = "source/latex/lipsum/lipsum.dtx"
-exclude = "lualatex exit 1: ! Package babel Error: Unknown option 'latin'. (babel)                Suggested actions:"
 tags = ["ctan", "l3doc", "tikz", "babel", "hyperref", "xcolor", "expl3", "dtx"]
 
 [[entry]]
@@ -1248,7 +1245,6 @@ title = "Multi-color nonreciprocal optical amplifier with spinning active optome
 source = "arxiv:2312.11968v1"
 sha256 = "e4bb18ed970e8ce5762b550bbb25faf8f4b1486e96f7fd2b88ebb3e8482b7eb4"
 main = "Multi-color_nonreciprocal_optical_amplifier_with_spinning_active_optomechanics.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `CJK.sty' not found."
 tags = ["arxiv", "physics", "revtex4-2", "siunitx", "hyperref", "xcolor"]
 
 [[entry]]
@@ -1274,7 +1270,6 @@ title = "Temperature Separation in a Vortex Tube and convection driven by vortic
 source = "arxiv:2401.14313v3"
 sha256 = "02a0bbdfde4575d030194bb631e8d902b3468d97d50b602aac31ce8908c27205"
 main = "Vortex.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `CJK.sty' not found."
 tags = ["arxiv", "physics", "aastex631", "pgfplots", "hyperref", "xcolor", "figures", "bbl"]
 
 [[entry]]
@@ -1486,7 +1481,6 @@ title = "Communication-efficient parallel Bruhat decomposition (cs.DS, 2026)"
 source = "arxiv:2608.07724v1"
 sha256 = "5e366249f5cbf0964c47a23e3bec3524f54e938b8578f8612d3136283584ccdb"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Font \\T2A/cmr/m/n/10=larm1000 at 10pt not loadable: metric data not found or b ad."
 tags = ["arxiv", "cs", "llncs", "tikz"]
 
 [[entry]]
@@ -1546,8 +1540,7 @@ name = "fancyhdr"
 source = "texlive:fancyhdr.source"
 sha256 = "86281e6b5f93f186ea79dc3a1ad381f722dd1dbaaf22e371f38e70d9734d8787"
 main = "source/latex/fancyhdr/fancyhdr.dtx"
-exclude = "lualatex exit 1: ! LaTeX Error: \\verb ended by end of line."
-tags = ["ctan", "l3doc", "tikz", "subcaption", "hyperref", "makeidx", "expl3", "dtx"]
+tags = ["ctan", "l3doc", "tikz", "subcaption", "hyperref", "makeidx", "expl3", "dtx", "large"]
 
 [[entry]]
 name = "todonotes"
@@ -4120,7 +4113,6 @@ title = "Influence of supermassive primordial black holes on ultraviolet luminos
 source = "arxiv:2509.03152v3"
 sha256 = "cfebf78609e62f55661c21efc37cb0ff52c1f0152adcb09fe62fcbde6faa86f6"
 main = "main-6.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `CJKutf8.sty' not found."
 tags = ["arxiv", "physics", "revtex4-2", "hyperref", "bbl"]
 
 [[entry]]
@@ -4433,7 +4425,6 @@ title = "A passive bias-free ultrabroadband optical isolator based on unidirecti
 source = "arxiv:2212.02347v1"
 sha256 = "71889ca340b64caaec7581edcf4aa348a0bdc8eaa7b8096876ae09fcbd3f1e79"
 main = "isolator-based-on-SIT.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `CJK.sty' not found."
 tags = ["arxiv", "physics", "revtex4-2", "hyperref"]
 
 [[entry]]
@@ -6554,7 +6545,6 @@ title = "Temperature dependence of the light yield of the LAB-based and mesityle
 source = "arxiv:1402.6871v1"
 sha256 = "ab8ae703f5377827017bbfd75412a8101e054033a5a114a4a8f1bae9c76a49a1"
 main = "temperature_v6.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `CJK.sty' not found."
 tags = ["arxiv", "physics", "cpc-hepnp", "natbib"]
 
 [[entry]]
@@ -6896,8 +6886,7 @@ title = "Quantum Computing: Lecture Notes (quant-ph, 2019)"
 source = "arxiv:1907.09415v6"
 sha256 = "2ffd080924542b6de1409a1dbd73efcb85e99bc0d3cc2daac5e3eeba84ef2535"
 main = "qcnotes.tex"
-exclude = "lualatex exit 1: ! Package babel Error: Unknown option 'dutch'. (babel)                Suggested actions:"
-tags = ["arxiv", "physics", "book", "babel", "hyperref", "xcolor", "mathtools", "figures", "bbl"]
+tags = ["arxiv", "physics", "book", "babel", "hyperref", "xcolor", "mathtools", "figures", "bbl", "large"]
 
 [[entry]]
 name = "0705.3719v3"
@@ -7021,7 +7010,6 @@ title = "Einige Bemerkungen über inhomogene diophantische Approximationen (math
 source = "arxiv:2205.14961v1"
 sha256 = "d538d30ffd1301fecffc1117658559ef06790658797fb300d3e42ef33d6e5eda"
 main = "main.tex"
-exclude = "lualatex exit 1: ! Font \\T2A/cmr/m/n/12=larm1200 at 12pt not loadable: metric data not found or b ad."
 tags = ["arxiv", "math", "article", "amsthm"]
 
 [[entry]]
