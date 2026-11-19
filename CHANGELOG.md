@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+* biber: the `.bbl` file has the format version of the installed
+  biblatex (`\blx@bblversion` of `biblatex.sty`), so that an older
+  biblatex no longer reports "wrong format version" (#30); a change of
+  biblatex makes biber run again.
+* biber: an error in an entry is reported once per refsection that
+  cites it, as biber reports it, followed by biber's warning that the
+  cited entry was not created (#28). It was reported in every
+  refsection.
+* `--watch` also rebuilds when a `.bib` file or BibTeX style changes
+  (#29).
+* Messages of classes and packages that write their markup out
+  (`\texttt {\textbackslash milestone}`) show the text (`\milestone`),
+  without the doubled final period (#31).
+* A page too tall because of a table gets advice for tables (longtable,
+  xltabular or longtblr, or two tables) instead of scaling an image
+  (#32).
 * `tex.nest[i].mode` can be set, as in LuaTeX. luamml (the MathML of
   tagged PDF, `\DocumentMetadata{testphase=latest}` with unicode-math)
   sets the mode of a display back after `tex.runtoks` closes a math

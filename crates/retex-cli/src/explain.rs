@@ -414,6 +414,7 @@ fn normalize(d: &mut Diagnostic) {
     if let Some(who) = d.origin.as_deref().and_then(|o| o.split(' ').nth(1)) {
         m = m.replace(&format!("({who})"), " ");
     }
+    m = plain_text(&m);
     m = m.split_whitespace().collect::<Vec<_>>().join(" ");
     loop {
         let before = m.len();
@@ -432,10 +433,104 @@ fn normalize(d: &mut Diagnostic) {
             break;
         }
     }
+    // A message that ends with its own period, to which LaTeX's warning
+    // adds one ("milestones..").
+    if m.ends_with("..") && !m.ends_with("...") {
+        m.pop();
+    }
     if m.ends_with('.') && !m.ends_with("..") {
         m.pop();
     }
     d.message = m;
+}
+
+/// The text of a message whose markup LaTeX wrote out as it is
+/// (`\texttt {\textbackslash milestone}` for `\milestone`, from a class
+/// whose warning uses `\protect`): the arguments of the font commands
+/// without the commands, and the characters of `\textbackslash` and its
+/// kind.
+fn plain_text(m: &str) -> String {
+    const FONTS: &[&str] = &[
+        "texttt",
+        "textbf",
+        "textit",
+        "textsf",
+        "textrm",
+        "textsc",
+        "textsl",
+        "textup",
+        "textmd",
+        "emph",
+        "textnormal",
+    ];
+    const CHARS: &[(&str, &str)] = &[
+        ("textbackslash", "\\"),
+        ("textbraceleft", "{"),
+        ("textbraceright", "}"),
+        ("textunderscore", "_"),
+        ("textasciitilde", "~"),
+        ("textasciicircum", "^"),
+    ];
+    let c: Vec<char> = m.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < c.len() {
+        if c[i] == '\\' {
+            let name: String = c[i + 1..]
+                .iter()
+                .take_while(|ch| ch.is_ascii_alphabetic())
+                .collect();
+            let mut j = i + 1 + name.len();
+            // Also run into the next word, as LaTeX writes
+            // `\protect\textbackslash milestone` (`\textbackslashmilestone`).
+            if let Some((n, s)) = CHARS.iter().find(|(n, _)| name.starts_with(n)) {
+                if name.len() == n.len() {
+                    // The space after a control word is not text.
+                    if c.get(j) == Some(&' ') {
+                        j += 1;
+                    }
+                } else {
+                    j = i + 1 + n.len();
+                }
+                out.push_str(s);
+                i = j;
+                continue;
+            }
+            if FONTS.contains(&name.as_str()) {
+                while c.get(j) == Some(&' ') {
+                    j += 1;
+                }
+                if c.get(j) == Some(&'{') {
+                    // The argument is kept, the braces dropped: its
+                    // closing brace is skipped where it is met.
+                    let mut depth = 0;
+                    let mut k = j;
+                    while k < c.len() {
+                        match c[k] {
+                            '{' => depth += 1,
+                            '}' => {
+                                depth -= 1;
+                                if depth == 0 {
+                                    break;
+                                }
+                            }
+                            _ => {}
+                        }
+                        k += 1;
+                    }
+                    if k < c.len() {
+                        let inner: String = c[j + 1..k].iter().collect();
+                        out.push_str(&plain_text(&inner));
+                        i = k + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        out.push(c[i]);
+        i += 1;
+    }
+    out
 }
 
 /// A long message no rule explains: its first clause is the headline, the
@@ -3691,16 +3786,50 @@ fn pages(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
     }
     if output {
         rewrite(d, format!("the page content is {pt} taller than the page"));
-        d.help.push(
-            "an image or table is probably too tall: scale it, e.g. \
-             \\includegraphics[height=0.8\\textheight]{…}"
-                .to_owned(),
-        );
+        let (table, image) = match (d.file.clone(), line) {
+            (Some(file), Some(line)) => ctx
+                .source(&file)
+                .map_or((false, false), |text| tall_material(&text, line)),
+            _ => (false, false),
+        };
+        if table && !image {
+            d.help.push(
+                "a table is probably taller than the page: let it continue on the next \
+                 page (longtable, xltabular, or tabularray's longtblr instead of tabular), \
+                 or split it into two tables"
+                    .to_owned(),
+            );
+        } else {
+            d.help.push(
+                "an image or table is probably too tall: scale it, e.g. \
+                 \\includegraphics[height=0.8\\textheight]{…}, or let a long table \
+                 continue on the next page (longtable)"
+                    .to_owned(),
+            );
+        }
     } else {
         rewrite(d, format!("box content is {pt} taller than the box"));
         d.help.push("a minipage or \\parbox with a fixed height holds too much: make it taller or put less in it".to_owned());
     }
     true
+}
+
+/// Whether the lines before `line` (where TeX reports a page too tall,
+/// often just after what made it so) hold a table and an image.
+fn tall_material(text: &str, line: u32) -> (bool, bool) {
+    let lines: Vec<&str> = text.lines().collect();
+    let end = (line as usize).min(lines.len());
+    let start = end.saturating_sub(400);
+    let window = lines[start..end].join("\n");
+    let table = [
+        "\\begin{tabular",
+        "\\begin{tblr",
+        "\\begin{tabu",
+        "\\begin{NiceTabular",
+    ]
+    .iter()
+    .any(|t| window.contains(t));
+    (table, window.contains("\\includegraphics"))
 }
 
 /// "Font shape `X' undefined using `Y' instead".
@@ -3759,6 +3888,33 @@ fn font_shapes(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_makes_a_page_too_tall() {
+        let table = "\\begin{tabular}{ll}\na & b \\\\\n\\end{tabular}\nafter\n";
+        assert_eq!(tall_material(table, 4), (true, false));
+        let both = format!("\\includegraphics{{x}}\n{table}");
+        assert_eq!(tall_material(&both, 5), (true, true));
+        assert_eq!(tall_material("text\n", 1), (false, false));
+    }
+
+    #[test]
+    fn markup_written_out_in_messages() {
+        assert_eq!(
+            plain_text("Use the \\texttt {\\textbackslash milestone} command"),
+            "Use the \\milestone command"
+        );
+        assert_eq!(plain_text("\\emph{a \\textbf {b}} c"), "a b c");
+        assert_eq!(
+            plain_text("the \\texttt{\\textbackslashmilestone} command"),
+            "the \\milestone command"
+        );
+        // Other commands stay.
+        assert_eq!(
+            plain_text("\\foo {x} and \\texttt"),
+            "\\foo {x} and \\texttt"
+        );
+    }
 
     #[test]
     fn keys_in_arguments() {
