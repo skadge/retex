@@ -20,6 +20,16 @@
   in mathematics, where the support code found them, so that their rows
   became lines of a paragraph and their rules a picture. A tabular is
   now marked once its box is built, with either LaTeX.
+* ODT output, tables: a longtable (and xltabular) is one table, its
+  head Writer's repeated header rows, its caption a paragraph before it;
+  tabularray's spans (`\SetCell[c=2]`) and `hlines`/`vlines` are spans
+  and borders; colortbl's `\rowcolor` and `\cellcolor` are cell
+  backgrounds; booktabs' rules keep their thickness; rows are at least
+  as tall as TeX's (`\\[12pt]` included); paragraph columns (`p`, `m`,
+  `X`) keep `\tabcolsep` between their text and the borders. An empty
+  cell no longer gets double vertical borders, a table in a minipage is
+  no longer converted twice, and makecell's lines are lines of the cell
+  instead of a table in it.
 * `tests/odt/tables.tex`: a document of tables (tabular and its
   packages) for the ODT output, compared case by case with the PDF.
 

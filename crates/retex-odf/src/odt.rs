@@ -21,8 +21,8 @@ use retex_image::pdf::PdfFile;
 use crate::collect::{CAPTURED, Collector, Item, Node, PageData, Probe, Run};
 use crate::package::{NS, XML_HEAD, package};
 use crate::para::{
-    Block, Grid, Hole, Nesting, Para, Part, Styles, TEXT_NESTED, alt, borders, lines, linked,
-    lists, para_parts,
+    Block, Grid, Hole, Nesting, Para, Part, Styles, TEXT_NESTED, alt, background, borders, lines,
+    linked, lists, padding, para_parts,
 };
 use crate::picture::{cut_group, draws, region_picture};
 use crate::styles::{Fonts, escape, pt, text_content, text_props};
@@ -210,6 +210,49 @@ impl Ctx<'_> {
     }
 }
 
+/// A table built of parts: a longtable's head, rows and foot.
+#[derive(Default)]
+struct Longtable {
+    /// The longtable's number, and the chunk of its table.
+    id: String,
+    chunk: usize,
+    /// Its start tag, the widths of its columns.
+    open: String,
+    widths: Vec<f64>,
+    /// Its rows: of the head (repeated on each page by Writer), the body,
+    /// the foot; whether there are rows of the body.
+    head: String,
+    rows: String,
+    foot: String,
+    body: bool,
+}
+
+impl Longtable {
+    /// The table.
+    fn xml(&self, styles: &mut Styles) -> String {
+        let mut xml = self.open.clone();
+        for w in &self.widths {
+            let style = styles.columns.get(format!(
+                "<style:table-column-properties style:column-width=\"{}\"/>",
+                pt(*w)
+            ));
+            let _ = write!(xml, "<table:table-column table:style-name=\"{style}\"/>");
+        }
+        xml.push('\n');
+        if !self.head.is_empty() {
+            let _ = writeln!(
+                xml,
+                "<table:table-header-rows>{}</table:table-header-rows>",
+                self.head.trim_end()
+            );
+        }
+        xml.push_str(&self.rows);
+        xml.push_str(&self.foot);
+        xml.push_str("</table:table>");
+        xml
+    }
+}
+
 /// The document being built.
 struct Flow<'a> {
     chunks: Vec<Chunk<'a>>,
@@ -238,6 +281,8 @@ struct Flow<'a> {
     sequences: Vec<String>,
     /// The tables so far.
     tables: usize,
+    /// The longtable being converted (its rows are tables of their own).
+    longtable: Option<Longtable>,
     /// The page numbers in the pages' feet.
     footers: Vec<Footer>,
     /// The paragraphs converted (those in paragraphs are met again).
@@ -294,6 +339,7 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Built {
         notes: HashMap::new(),
         sequences: Vec::new(),
         tables: 0,
+        longtable: None,
         done: HashSet::new(),
         footers: Vec::new(),
     };
@@ -918,11 +964,82 @@ impl<'a> Flow<'a> {
     /// A tabular: a table, its columns from its cells' boxes.
     fn table(&mut self, node: &'a Node, ctx: &mut Ctx, styles: &mut Styles) {
         // Its rules are its cells' borders: what it draws outside pictures
-        // is left out (not in a float's picture).
+        // is left out (not in a float's picture). A table in a box in a
+        // paragraph's line (a minipage) is met twice: converted once.
+        if !self.done.insert((ctx.num, node.id)) {
+            return;
+        }
         let Some(grid) = Grid::new(node) else {
             return;
         };
-        let widths = &grid.widths;
+        // A tabular of one column without rules in a cell (makecell's
+        // \makecell, \thead): lines of the cell.
+        let ruled = |n: &Node| {
+            ["T", "B", "L", "Rr"]
+                .iter()
+                .any(|k| n.num(k).unwrap_or(0.0) > 0.0)
+        };
+        if ctx.cell.is_some()
+            && grid.widths.len() == 1
+            && !grid
+                .rows
+                .iter()
+                .any(|(r, cells)| ruled(r) || cells.iter().any(|c| ruled(c)))
+        {
+            for (_, cells) in &grid.rows {
+                for c in cells {
+                    let mut loose = Vec::new();
+                    self.walk(c, ctx, &mut loose, styles);
+                    self.loose(&mut loose, ctx, styles);
+                }
+            }
+            let _ = cut_group(&mut ctx.svg, node.id);
+            return;
+        }
+        // longtable's rows (each a table of its own): its caption, a
+        // paragraph before the table; a head repeated on later pages left
+        // out; a foot kept only where the table ends.
+        let lt = node.mark.prop("LT").map(str::to_owned);
+        let mut grid = grid;
+        if let Some(id) = &lt {
+            let mut caption = false;
+            node.each_node(&mut |n| caption |= n.role == "caption");
+            let same = self
+                .longtable
+                .as_ref()
+                .is_some_and(|t| &t.id == id && t.chunk < self.chunks.len());
+            if caption {
+                if !same {
+                    let float = ctx.float.replace("table".to_owned());
+                    for (_, cells) in &grid.rows {
+                        for c in cells {
+                            let mut loose = Vec::new();
+                            self.walk(c, ctx, &mut loose, styles);
+                            self.loose(&mut loose, ctx, styles);
+                        }
+                    }
+                    ctx.float = float;
+                    if let Some(c) = self.chunks.last_mut() {
+                        c.keep = true;
+                    }
+                }
+                let _ = cut_group(&mut ctx.svg, node.id);
+                return;
+            }
+            if let Some(t) = self.longtable.as_mut().filter(|_| same) {
+                if node.num("Hd").is_some() && t.body {
+                    let _ = cut_group(&mut ctx.svg, node.id);
+                    return;
+                }
+                if t.widths.len() == grid.widths.len() {
+                    for (a, b) in t.widths.iter_mut().zip(&grid.widths) {
+                        *a = a.max(*b);
+                    }
+                    grid.widths.clone_from(&t.widths);
+                }
+            }
+        }
+        let widths = grid.widths.clone();
         let width: f64 = widths.iter().sum();
         let saved = (
             std::mem::take(&mut self.chunks),
@@ -931,7 +1048,19 @@ impl<'a> Flow<'a> {
             std::mem::take(&mut self.rest),
         );
         let xml = grid.rows_xml(|row, c, right| {
-            let cell = ctx.cell.replace((c.start.0, right));
+            // Paragraphs (p, m, b, X columns) between the cell's paddings
+            // (\tabcolsep), as wide as TeX's. Text that is not in
+            // paragraphs keeps the cell's width, placed by its alignment
+            // and margins (Writer's words may be a little wider than
+            // TeX's, and would be broken).
+            let mut para = false;
+            c.each_node(&mut |n| para |= n.role == "p");
+            let (pl, pr) = if para {
+                padding(c, right - c.start.0)
+            } else {
+                (0.0, 0.0)
+            };
+            let cell = ctx.cell.replace((c.start.0 + pl, right - pr));
             let mut loose = Vec::new();
             self.walk(c, ctx, &mut loose, styles);
             self.loose(&mut loose, ctx, styles);
@@ -943,7 +1072,10 @@ impl<'a> Flow<'a> {
             let body = render(&mut chunks, 1, styles);
             self.last = None;
             let style = styles.cells.get(format!(
-                "<style:table-cell-properties fo:padding-top=\"1pt\" fo:padding-bottom=\"1pt\" fo:padding-left=\"0pt\" fo:padding-right=\"0pt\"{}{}/>",
+                "<style:table-cell-properties fo:padding-top=\"0pt\" fo:padding-bottom=\"0pt\" fo:padding-left=\"{}\" fo:padding-right=\"{}\"{}{}{}/>",
+                pt(pl),
+                pt(pr),
+                background(c),
                 borders(row, c),
                 // \multirow centres its content in the rows.
                 if c.num("V").is_some_and(|v| v > 1.0) {
@@ -956,19 +1088,52 @@ impl<'a> Flow<'a> {
         });
         (self.chunks, self.open, self.last, self.rest) = saved;
         let _ = cut_group(&mut ctx.svg, node.id);
-        let mut columns = String::new();
-        for w in widths {
-            let style = styles.columns.get(format!(
-                "<style:table-column-properties style:column-width=\"{}\"/>",
-                pt(*w)
-            ));
-            let _ = write!(
-                columns,
-                "<table:table-column table:style-name=\"{style}\"/>"
-            );
+        // The rows at least as tall as TeX's (its strut, `\\[2pt]`).
+        let mut rows = String::new();
+        for (k, part) in xml.split("<table:table-row>").enumerate() {
+            if k > 0 {
+                match grid.rows.get(k - 1).and_then(|(r, _)| r.num("H")) {
+                    Some(h) if h > 1.0 => {
+                        let style = styles.rows.get(format!(
+                            "<style:table-row-properties style:min-row-height=\"{}\"/>",
+                            pt(h)
+                        ));
+                        let _ = write!(rows, "<table:table-row table:style-name=\"{style}\">");
+                    }
+                    _ => rows.push_str("<table:table-row>"),
+                }
+            }
+            rows.push_str(part);
+        }
+        let xml = rows;
+        // A longtable's rows after its first: in its table.
+        if let Some(id) = &lt
+            && let Some(t) = self.longtable.as_mut()
+            && &t.id == id
+            && t.chunk < self.chunks.len()
+        {
+            if node.num("Hd").is_some() {
+                t.head.push_str(&xml);
+            } else if node.num("Ft").is_some() {
+                t.foot.push_str(&xml);
+            } else {
+                // The foot of a page the table goes on after.
+                t.foot.clear();
+                t.body = true;
+                t.rows.push_str(&xml);
+            }
+            let xml = t.xml(styles);
+            let c = &mut self.chunks[t.chunk];
+            c.xml = xml;
+            self.last = Some((node.end.1.max(node.start.1), c.left));
+            return;
         }
         // Where it is: centred in its column, or from its left edge.
-        let x0 = node.start.0;
+        // (A longtable's row is as wide as the line: its first cell.)
+        let x0 = match grid.rows.first().and_then(|(_, cells)| cells.first()) {
+            Some(c) if lt.is_some() => c.start.0,
+            _ => node.start.0,
+        };
         let (left, col) = self.column_of(x0, x0 + width, ctx);
         let (l, r) = (x0 - left, left + col - x0 - width);
         let align = if (l - r).abs() < 3.0 {
@@ -986,15 +1151,29 @@ impl<'a> Flow<'a> {
             }
         ));
         self.tables += 1;
-        let xml = format!(
-            "<table:table table:name=\"Table{}\" table:style-name=\"{style}\">{columns}\n{xml}</table:table>",
-            self.tables
-        );
+        let mut table = Longtable {
+            id: lt.clone().unwrap_or_default(),
+            chunk: self.chunks.len(),
+            open: format!(
+                "<table:table table:name=\"Table{}\" table:style-name=\"{style}\">",
+                self.tables
+            ),
+            widths,
+            ..Longtable::default()
+        };
+        if node.num("Hd").is_some() {
+            table.head = xml;
+        } else if node.num("Ft").is_some() {
+            table.foot = xml;
+        } else {
+            table.body = true;
+            table.rows = xml;
+        }
         let mut c = Chunk::new(
             left,
             Role::Table,
             Content {
-                xml,
+                xml: table.xml(styles),
                 ..Content::default()
             },
             self.cols_of(x0, x0 + width, ctx),
@@ -1002,6 +1181,9 @@ impl<'a> Flow<'a> {
         c.right = left + col;
         self.push(c);
         self.last = Some((node.end.1.max(node.start.1), left));
+        if lt.is_some() {
+            self.longtable = Some(table);
+        }
     }
 
     /// The space above a paragraph whose first baseline is `y`, of line

@@ -931,6 +931,21 @@ impl<'a> Grid<'a> {
                 j += span(c);
             }
         }
+        // A column reaches the next one's start (tabularray's cells end
+        // where their content does), the last one the table's end (not a
+        // longtable's row's, as wide as the line).
+        for j in 0..n {
+            let next = if j + 1 < n {
+                starts[j + 1]
+            } else if node.mark.prop("LT").is_none() {
+                node.end.0
+            } else {
+                f64::MAX
+            };
+            if starts[j] < f64::MAX && next < f64::MAX && next > starts[j] {
+                widths[j] = widths[j].max(next - starts[j]);
+            }
+        }
         Some(Grid {
             rows,
             widths,
@@ -1082,31 +1097,55 @@ fn cells_of<'a>(node: &'a Node, role: &str, out: &mut Vec<&'a Node>) {
     }
 }
 
+/// The space between the edges of cell `c` (of width `width`) and its
+/// content, left and right: TeX's (`\tabcolsep`, none after `@{}`).
+pub fn padding(c: &Node, width: f64) -> (f64, f64) {
+    let get = |k: &str| c.num(k).unwrap_or(0.0).max(0.0);
+    let (l, r) = (get("PL"), get("PR"));
+    if l + r < width { (l, r) } else { (0.0, 0.0) }
+}
+
+/// The background of cell `c` (colortbl's colours) as a property.
+pub fn background(c: &Node) -> String {
+    match c.mark.prop("Bg") {
+        Some(h) if h.len() == 6 && h.chars().all(|ch| ch.is_ascii_hexdigit()) => {
+            format!(" fo:background-color=\"#{}\"", h.to_ascii_lowercase())
+        }
+        _ => String::new(),
+    }
+}
+
 /// The borders of cell `c` of row `row`: TeX's rules, the row's above
 /// and below it or the cell's own (\cline's), a double border for two
 /// rules side by side (`||`, `\hline\hline`).
 pub fn borders(row: &Node, c: &Node) -> String {
     let get = |n: &Node, k: &str| n.num(k).unwrap_or(0.0);
+    // The thickness of the row's rules (booktabs' are thicker), 0.4pt
+    // (\arrayrulewidth) if not known.
+    let width = |k: &str| match row.num(k) {
+        Some(w) if w > 0.05 && w < 5.0 => w,
+        _ => 0.4,
+    };
     let sides = [
-        ("top", get(row, "T").max(get(c, "T"))),
-        ("bottom", get(row, "B").max(get(c, "B"))),
-        ("left", get(c, "L")),
-        ("right", get(c, "Rr")),
+        ("top", get(row, "T").max(get(c, "T")), width("Tw")),
+        ("bottom", get(row, "B").max(get(c, "B")), width("Bw")),
+        ("left", get(c, "L"), 0.4),
+        ("right", get(c, "Rr"), 0.4),
     ];
     let mut out = String::new();
-    for (side, n) in sides {
+    for (side, n, w) in sides {
         let border = if n >= 2.0 {
             // LaTeX's double rules: two of \arrayrulewidth, \doublerulesep
             // apart.
-            "2.8pt double #000000"
+            "2.8pt double #000000".to_owned()
         } else if n >= 1.0 {
-            "0.4pt solid #000000"
+            format!("{}pt solid #000000", (w * 100.0).round() / 100.0)
         } else {
-            "none"
+            "none".to_owned()
         };
         let _ = write!(out, " fo:border-{side}=\"{border}\"");
     }
-    for (side, n) in sides {
+    for (side, n, _) in sides {
         if n >= 2.0 {
             let _ = write!(out, " style:border-line-width-{side}=\"0.4pt 2pt 0.4pt\"");
         }

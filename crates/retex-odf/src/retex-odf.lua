@@ -215,6 +215,8 @@ local function vrules(cell, first)
     end
     if n.id == RULE and n.height == RUNNING and n.width > 0 then
       count = count + 1
+    elseif n.id == GLUE and n.stretch ~= 0 and (n.stretch_order or 0) > 0 then
+      break
     elseif not (n.id == GLUE or n.id == KERN or n.id == RULE
         or ((n.id == HLIST or n.id == VLIST) and not n.head)) then
       break
@@ -229,13 +231,73 @@ end
 local function rule_cell(c)
   local rule, other = false, false
   for m in node.traverse(c.head) do
-    if m.id == GLUE and m.leader and m.leader.id == RULE then
+    if m.id == GLUE and m.leader and m.leader.id == RULE and m.leader.height ~= RUNNING then
       rule = true
     elseif not (m.id == GLUE or m.id == KERN) then
       other = true
     end
   end
   return rule, not other
+end
+
+-- The space between a cell's edge (`first`: its left one) and its
+-- content: \tabcolsep, 0 after @{}. A vertical rule there is the cell's
+-- border, outside it; colortbl's background (leaders between kerns that
+-- cancel them) takes no space.
+local function padding(cell, first)
+  local n = first and cell.head or node.tail(cell.head)
+  local pad = 0
+  for _ = 1, 20 do
+    if not n then
+      break
+    end
+    if n.id == RULE and n.height == RUNNING then
+      pad = 0
+    elseif n.id == GLUE then
+      if not n.leader and n.stretch > 0 and (n.stretch_order or 0) > 0 then
+        break
+      end
+      pad = pad + n.width
+    elseif n.id == KERN then
+      pad = pad + n.kern
+    elseif not (n.id == WHATSIT or n.id == PENALTY or (n.id == RULE and n.width == 0)
+        or ((n.id == HLIST or n.id == VLIST) and (not n.head or n.width == 0))) then
+      -- (The row's strut is a rule or a box of no width.)
+      break
+    end
+    n = first and n.next or n.prev
+  end
+  return math.max(pad, 0)
+end
+
+-- The colour of a cell's background (colortbl's \rowcolor, \cellcolor,
+-- \columncolor: leaders of a vertical rule in a colour), as RRGGBB, or
+-- nil.
+local function background(cell)
+  local color
+  for m in node.traverse(cell.head) do
+    if m.id == WHATSIT and type(m.data) == "string" then
+      local d = m.data
+      local r, g, b = d:match("^%s*([%d.]+)%s+([%d.]+)%s+([%d.]+)%s+rg")
+      local k = d:match("^%s*([%d.]+)%s+g")
+      local cy, ma, ye, kk = d:match("^%s*([%d.]+)%s+([%d.]+)%s+([%d.]+)%s+([%d.]+)%s+k")
+      if r then
+        color = { tonumber(r), tonumber(g), tonumber(b) }
+      elseif cy then
+        local w = 1 - tonumber(kk)
+        color = { (1 - tonumber(cy)) * w, (1 - tonumber(ma)) * w, (1 - tonumber(ye)) * w }
+      elseif k then
+        color = { tonumber(k), tonumber(k), tonumber(k) }
+      end
+    elseif m.id == GLUE and m.leader and m.leader.id == RULE and m.leader.height == RUNNING
+        and color then
+      return string.format("%02X%02X%02X", math.floor(color[1] * 255 + 0.5),
+        math.floor(color[2] * 255 + 0.5), math.floor(color[3] * 255 + 0.5))
+    elseif not (m.id == GLUE or m.id == KERN or m.id == WHATSIT) then
+      color = nil
+    end
+  end
+  return nil
 end
 
 -- The vertical extent below the baseline of a cell's \multirow: a list
@@ -275,17 +337,20 @@ end
 local PT = 65536
 
 -- The rows and cells of a tabular's alignment, marked: /ODF <</R (row)
--- /T t /B b>> (rules above and below: 2 for a double rule), /ODF <</R
--- (cell) /S span /L l /Rr r /T t /B b /V rows>> (columns spanned, rules
--- left and right, 2 for a double rule; rules above and below the cell
--- alone, \cline's; rows spanned, \multirow's; /R is the role). The
+-- /T t /B b /Tw w /Bw w /H h>> (rules above and below: 2 for a double
+-- rule; their thickness; the row's height), /ODF <</R (cell) /S span /L l
+-- /Rr r /T t /B b /V rows /PL l /PR r /Bg (RRGGBB)>> (columns spanned,
+-- rules left and right, 2 for a double rule; rules above and below the
+-- cell alone, \cline's; rows spanned, \multirow's; the space between
+-- its edges and its content; its background, colortbl's; /R is the
+-- role). The
 -- cells a cell spans are empty boxes in LuaTeX. A row of \cline's rules
 -- alone is not a row.
 local function mark_rows(h)
   local found = false
   for n in node.traverse(h) do
     if n.id == VLIST and n.head then
-      local rows, rules = {}, 0
+      local rows, rules, width = {}, 0, 0
       local pending -- the columns a \cline rules, for the next row
       local function cells_of(box)
         -- Every box of the row is a column: a cell, or an empty box a
@@ -318,12 +383,13 @@ local function mark_rows(h)
             pending = ruled
             if #rows > 0 then rows[#rows].below = ruled end
           else
-            rows[#rows + 1] = { box = m, top = rules, cells = cells, above = pending }
+            rows[#rows + 1] = { box = m, top = rules, topw = width, cells = cells, above = pending }
             pending = nil
           end
-          rules = 0
+          rules, width = 0, 0
         elseif m.id == RULE then
           rules = rules + 1
+          width = math.max(width, m.height + m.depth)
         end
       end
       for i, row in ipairs(rows) do
@@ -354,12 +420,17 @@ local function mark_rows(h)
               m = m.next
             end
           end
-          wrap(c.box, string.format("/ODF <</R (cell) /S %d /L %d /Rr %d /T %d /B %d /V %d>> BDC",
+          local bg = c.box.head and background(c.box)
+          wrap(c.box, string.format(
+            "/ODF <</R (cell) /S %d /L %d /Rr %d /T %d /B %d /V %d /PL %s /PR %s%s>> BDC",
             c.span, c.box.head and vrules(c.box, true) or 0, c.box.head and vrules(c.box, false) or 0,
-            hit(row.above) and 1 or 0, hit(below) and 1 or 0, v))
+            hit(row.above) and 1 or 0, hit(below) and 1 or 0, v,
+            num(c.box.head and padding(c.box, true) or 0), num(c.box.head and padding(c.box, false) or 0),
+            bg and (" /Bg (" .. bg .. ")") or ""))
         end
-        wrap(row.box, string.format("/ODF <</R (row) /T %d /B %d>> BDC", math.min(row.top, 2),
-          last and math.min(rules, 2) or 0))
+        wrap(row.box, string.format("/ODF <</R (row) /T %d /B %d /Tw %s /Bw %s /H %s>> BDC",
+          math.min(row.top, 2), last and math.min(rules, 2) or 0, num(row.topw),
+          num(last and width or 0), num(row.box.height + row.box.depth)))
       end
     elseif n.id == HLIST and n.head and mark_rows(n.head) then
       found = true
@@ -568,6 +639,42 @@ function retexodf.keyed(role, key, kind)
   node.write(literal(string.format("/ODF <</R (%s) /K (%s)>> %s", role, k, kind)))
 end
 
+-- A chunk of longtable number `id` in box 0 (its rows, set in the
+-- vertical list, not in a box): its rows and cells marked, each row a
+-- table of its own, with /LT id, which the conversion joins.
+function retexodf.longtable(id)
+  local box = tex.getbox(0)
+  if not box or not box.head or not mark_rows(box) then
+    return
+  end
+  local open = string.format("/ODF <</R (table) /LT %d>> BDC", id)
+  for r in node.traverse_id(HLIST, box.head) do
+    local h = r.head
+    if r.subtype == ALIGNMENT and h and h.id == WHATSIT and h.subtype == LITERAL
+        and h.data:find("^/ODF <</R %(row%)") then
+      wrap(r, open)
+    end
+  end
+end
+
+-- The rows of longtable's heads and feet (boxes `first`, `head`, `foot`,
+-- `last`): /Hd 1 in the marks of a head's, /Ft 1 of a foot's, /Ft 2 of
+-- the last foot's.
+function retexodf.longtable_parts(first, head, foot, last)
+  for _, part in ipairs({ { first, " /Hd 1" }, { head, " /Hd 1" }, { foot, " /Ft 1" },
+      { last, " /Ft 2" } }) do
+    local box = tex.getbox(part[1])
+    if box and box.head then
+      for r in node.traverse_id(HLIST, box.head) do
+        local h = r.head
+        if h and h.id == WHATSIT and h.subtype == LITERAL and h.data:find("^/ODF <</R %(table%) /LT %d+>>") then
+          h.data = h.data:gsub(">> BDC$", part[2] .. ">> BDC")
+        end
+      end
+    end
+  end
+end
+
 -- tabularray's table in box `n`: a table (its rows and cells are
 -- marked by the macros that put them).
 function retexodf.tblr(n)
@@ -720,9 +827,27 @@ local tex_code = [[
 \def\retexodf@anchorlater#1{\protected@xdef\retexodf@pending{#1}}%
 \let\retexodf@pending\@empty
 % tabularray builds its tables of boxes (no alignment): its rows and
-% cells are marked where they are put, its table once built.
-\protected\def\retexodf@tblrrow{\pdfextension literal{/ODF <</R (row) /T 0 /B 0>> BDC}}%
-\protected\def\retexodf@tblrcell{\pdfextension literal{/ODF <</R (cell) /S 1 /L 0 /Rr 0 /T 0 /B 0 /V 1>> BDC}}%
+% cells are marked where they are put, its table once built. The rules
+% (hlines above and below the row, vlines left of the first column and
+% right of a cell) and the cells' spans are read from its data; the
+% cells a cell spans (omitted) are not marked.
+\def\retexodf@tblrnum#1{\number\numexpr0#1\relax}%
+\def\retexodf@tblri{\csname l__tblr_i_tl\endcsname}%
+\def\retexodf@tblrj{\csname l__tblr_j_tl\endcsname}%
+\def\retexodf@tblrdata#1{\retexodf@tblrnum{\csname __tblr_data_item:neen\endcsname
+  {cell}{\retexodf@tblri}{\retexodf@tblrj}{#1}}}%
+\def\retexodf@tblrspec#1#2{\retexodf@tblrnum{\csname __tblr_spec_item:ne\endcsname
+  {#1}{[#2]/@#1-count}}}%
+\def\retexodf@tblrspan#1{\ifnum\retexodf@tblrdata{#1}>1 \retexodf@tblrdata{#1}\else 1\fi}%
+\protected\def\retexodf@tblrrow{\pdfextension literal{/ODF <</R (row) /T
+  \retexodf@tblrspec{hline}{\retexodf@tblri}\space/B
+  \ifnum\retexodf@tblri=\c@rowcount
+    \retexodf@tblrspec{hline}{\the\numexpr\retexodf@tblri+1\relax}\else 0\fi>> BDC}}%
+\protected\def\retexodf@tblrcell{\pdfextension literal{/ODF <</R (cell) /S
+  \retexodf@tblrspan{colspan}\space/L
+  \ifnum\retexodf@tblrj=1 \retexodf@tblrspec{vline}{1}\else 0\fi\space/Rr
+  \retexodf@tblrspec{vline}{\the\numexpr\retexodf@tblrj+\retexodf@tblrspan{colspan}\relax}\space
+  /T 0 /B 0 /V \retexodf@tblrspan{rowspan}>> BDC}}%
 \def\retexodf@tblr{%
   \expandafter\let\expandafter\retexodf@tblrtable\csname __tblr_build_one_table:nnNN\endcsname
   \expandafter\def\csname __tblr_build_one_table:nnNN\endcsname##1##2##3##4{%
@@ -733,7 +858,25 @@ local tex_code = [[
     \retexodf@tblrputrow{\retexodf@tblrrow##1\retexodf@e}}%
   \expandafter\let\expandafter\retexodf@tblrputcell\csname __tblr_put_one_cell:n\endcsname
   \expandafter\def\csname __tblr_put_one_cell:n\endcsname##1{%
-    \retexodf@tblrputcell{\retexodf@tblrcell##1\retexodf@e}}}%
+    \ifnum\retexodf@tblrdata{omit}>0
+      \retexodf@tblrputcell{##1}%
+    \else
+      \retexodf@tblrputcell{\retexodf@tblrcell##1\retexodf@e}%
+    \fi}}%
+% longtable's chunks of rows (box 0 after \LT@echunk), the head's and
+% foot's among them; its caption, a row of the head.
+% (\LT@end@hd@ft is expanded where TeX looks for \noalign: the head's
+% and foot's boxes are marked at \LT@get@widths, after it.)
+\def\retexodf@longtable{%
+  \let\retexodf@ltechunk\LT@echunk
+  \def\LT@echunk{\retexodf@ltechunk
+    \directlua{retexodf.longtable(\number\c@LT@tables)}}%
+  \let\retexodf@ltgetwidths\LT@get@widths
+  \def\LT@get@widths{\directlua{retexodf.longtable_parts(\number\LT@firsthead,
+    \number\LT@head, \number\LT@foot, \number\LT@lastfoot)}\retexodf@ltgetwidths}%
+  \let\retexodf@ltmakecaption\LT@makecaption
+  \def\LT@makecaption##1##2##3{\retexodf@ltmakecaption{\retexodf@b{caption}##1}%
+    {\retexodf@capnum##2\retexodf@e}{##3\retexodf@e}}}%
 % A tabular's box, once built, is marked as a table (LaTeX from
 % 2026-06-01 sets tabulars in text, not in mathematics).
 \newbox\retexodf@tabbox
@@ -754,6 +897,7 @@ local tex_code = [[
   \@ifclassloaded{beamer}{\retexodf@beamer}{%
     \ifdefined\AddToHook\AddToHook{begindocument/end}{\retexodf@latex}\else\retexodf@latex\fi}%
   \retexodf@tabulars
+  \ifdefined\LT@echunk\ifdefined\LT@makecaption\retexodf@longtable\fi\fi
   \ifdefined\pgfsys@beginpicture\retexodf@pgf\fi
   \ifcsname __tblr_put_one_cell:n\endcsname
     \ifcsname __tblr_put_one_row:n\endcsname

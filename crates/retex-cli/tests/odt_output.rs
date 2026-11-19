@@ -163,7 +163,7 @@ fn article_flowing_text_headings_lists_footnotes_formulas_figures_and_tables() {
         .next()
         .unwrap();
     assert_eq!(table.matches("<table:table-column ").count(), 2, "{table}");
-    assert_eq!(table.matches("<table:table-row>").count(), 3, "{table}");
+    assert_eq!(table.matches("<table:table-row ").count(), 3, "{table}");
     assert!(table.contains(">Name</text:span>") && table.contains(">Value</text:span>"));
     assert!(table.contains("<svg:title>x2</svg:title>"), "{table}");
     assert!(
@@ -481,7 +481,7 @@ Foo & Bar & Baz \\
         assert_eq!(tables.len(), 2, "{content}");
         for table in tables {
             assert_eq!(table.matches("<table:table-column ").count(), 3, "{table}");
-            let rows: Vec<&str> = table.split("<table:table-row>").skip(1).collect();
+            let rows: Vec<&str> = table.split("<table:table-row ").skip(1).collect();
             assert_eq!(rows.len(), 5, "{table}");
             for row in &rows {
                 assert_eq!(row.matches("<table:table-cell ").count(), 3, "{row}");
@@ -514,6 +514,186 @@ Foo & Bar & Baz \\
             "{content}"
         );
     }
+}
+
+/// The rows of `table`.
+fn rows_of(table: &str) -> Vec<&str> {
+    table
+        .split("<table:table-row")
+        .skip(1)
+        .map(|r| r.split("</table:table-row>").next().unwrap())
+        .collect()
+}
+
+/// The table of `content` that holds `text`, up to its end.
+fn table_with<'a>(content: &'a str, text: &str) -> &'a str {
+    let at = content
+        .find(text)
+        .unwrap_or_else(|| panic!("no {text}: {content}"));
+    let start = content[..at].rfind("<table:table ").unwrap();
+    let end = start + content[start..].find("</table:table>").unwrap();
+    &content[start..end]
+}
+
+/// The tables of tabular's packages: empty cells keep single rules,
+/// colortbl's colours are backgrounds, booktabs' rules their thickness,
+/// paragraph columns their `\tabcolsep`, `\\[12pt]` a taller row,
+/// longtable one table (its head header rows, its caption a paragraph),
+/// tabularray's `\SetCell` a span and its `hlines` and `vlines` borders,
+/// makecell's lines lines of the cell, a minipage's table one table.
+#[test]
+fn tables_of_tabular_packages() {
+    let tex = r"\documentclass{article}
+\usepackage{array,booktabs,longtable,tabularx,makecell,tabularray}
+\usepackage[table]{xcolor}
+\begin{document}
+\begin{tabular}{|c|c|}
+\hline
+EmptyA & \\
+\hline
+\end{tabular}
+
+\begin{tabular}{ll}
+\rowcolor[rgb]{1,0,0} RedA & RedB \\
+Plain & \cellcolor[rgb]{0,0,1}BlueC \\
+\end{tabular}
+
+\begin{tabular}{ll}
+\toprule
+BookA & B \\
+\bottomrule
+\end{tabular}
+
+\begin{tabularx}{\linewidth}{|l|X|}
+\hline
+XA & An X column of text \\
+\hline
+\end{tabularx}
+
+\begin{tabular}{ll}
+SpaceA & b \\[12pt]
+c & d \\
+\end{tabular}
+
+\begin{longtable}{|l|r|}
+\caption{A long table}\\
+\hline
+LtHead & Value \\
+\hline
+\endfirsthead
+\hline
+LtCont & Value \\
+\hline
+\endhead
+alpha & 1 \\
+beta & 2 \\
+\end{longtable}
+
+\begin{tblr}{hlines, vlines, colspec={lcr}}
+\SetCell[c=2]{c} TblrSpan & & Three \\
+a & b & c \\
+\end{tblr}
+
+\begin{tabular}{|c|c|}
+\hline
+\makecell{MkTwo\\MkLines} & x \\
+\hline
+\end{tabular}
+
+\begin{minipage}{5cm}
+Above.\par
+\begin{tabular}{|l|l|}
+\hline
+MiniA & b \\
+\hline
+\end{tabular}
+\end{minipage}
+\end{document}
+";
+    let content = odt_content("packages", tex);
+    let props = |table: &str, text: &str| {
+        let at = table
+            .find(text)
+            .unwrap_or_else(|| panic!("no {text}: {table}"));
+        let cell = table[..at].rfind("<table:table-cell ").unwrap();
+        let name = table[cell..].split('"').nth(1).unwrap().to_owned();
+        cell_style(&content, &name).to_owned()
+    };
+    // An empty cell's rules: single ones.
+    let empty = table_with(&content, ">EmptyA<");
+    let second = rows_of(empty)[0]
+        .split("<table:table-cell ")
+        .nth(2)
+        .unwrap();
+    let style = cell_style(&content, second.split('"').nth(1).unwrap());
+    assert!(!style.contains("double"), "{style}");
+    assert!(style.contains("fo:border-right=\"0.4pt solid"), "{style}");
+    // colortbl's colours.
+    let colours = table_with(&content, ">RedA<");
+    assert!(props(colours, ">RedA<").contains("fo:background-color=\"#ff0000\""));
+    assert!(props(colours, ">RedB<").contains("fo:background-color=\"#ff0000\""));
+    assert!(props(colours, ">BlueC<").contains("fo:background-color=\"#0000ff\""));
+    assert!(!props(colours, ">Plain<").contains("fo:background-color"));
+    // booktabs' rules: 0.8pt (\heavyrulewidth, 0.08em).
+    let book = table_with(&content, ">BookA<");
+    let top = props(book, ">BookA<");
+    assert!(top.contains("fo:border-top=\"0.8pt solid"), "{top}");
+    // A paragraph column: \tabcolsep on each side.
+    let x = props(table_with(&content, ">XA<"), "An X column");
+    assert!(
+        x.contains("fo:padding-left=\"5.978pt\" fo:padding-right=\"5.978pt\""),
+        "{x}"
+    );
+    // \\[12pt]: the first row at least 11pt taller than the second.
+    let space = table_with(&content, ">SpaceA<");
+    let heights: Vec<f64> = rows_of(space)
+        .iter()
+        .map(|r| {
+            let name = r.split('"').nth(1).unwrap();
+            let def = content
+                .split(&format!(
+                    "<style:style style:name=\"{name}\" style:family=\"table-row\">"
+                ))
+                .nth(1)
+                .unwrap_or_else(|| panic!("no row style {name}: {content}"));
+            let h = def.split("style:min-row-height=\"").nth(1).unwrap();
+            h[..h.find("pt").unwrap()].parse().unwrap()
+        })
+        .collect();
+    assert!(heights[0] > heights[1] + 11.0, "{heights:?}");
+    // longtable: one table, its first head a header row, the repeated
+    // head left out, its caption a paragraph before it.
+    let long = table_with(&content, ">alpha<");
+    assert!(long.contains(">beta<"), "{long}");
+    assert!(
+        long.contains("<table:table-header-rows><table:table-row") && long.contains(">LtHead<"),
+        "{long}"
+    );
+    assert!(!long.contains("A long table"), "{long}");
+    assert_eq!(rows_of(long).len(), 3, "{long}");
+    let before = &content[..content.find(long).unwrap()];
+    let caption = before.rsplit("<text:p ").next().unwrap();
+    assert!(caption.contains("A long table"), "{caption}");
+    assert!(caption.contains("text:name=\"Table\""), "{caption}");
+    // tabularray: the span, the rules.
+    let tblr = table_with(&content, ">TblrSpan<");
+    assert!(
+        tblr.contains("table:number-columns-spanned=\"2\""),
+        "{tblr}"
+    );
+    assert_eq!(rows_of(tblr).len(), 2, "{tblr}");
+    let span = props(tblr, ">TblrSpan<");
+    assert!(
+        span.contains("fo:border-top=\"0.4pt solid")
+            && span.contains("fo:border-left=\"0.4pt solid"),
+        "{span}"
+    );
+    // makecell: the lines of a cell, not a table in it.
+    let mk = table_with(&content, ">MkTwo<");
+    assert!(mk.contains(">MkLines<"), "{mk}");
+    assert_eq!(mk.matches("<table:table ").count(), 1, "{mk}");
+    // A minipage's table: once.
+    assert_eq!(content.matches(">MiniA<").count(), 1, "{content}");
 }
 
 /// Issue #35: with hyperref, the entries of the table of contents, the
