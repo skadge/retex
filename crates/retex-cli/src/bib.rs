@@ -459,6 +459,67 @@ fn source_line(file: &str, dir: &Path, n: u32) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The line where the text outside the entries starts that biber reports
+/// at line `at` (the line of the `@` after it, or the last line): the
+/// first line after the previous entry with something else than white
+/// space or a `%` comment.
+fn junk_start(text: &str, at: u32) -> Option<u32> {
+    let c: Vec<char> = text.chars().collect();
+    let mut line = 1u32;
+    let mut i = 0;
+    // The start of the current run of text outside the entries.
+    let mut run: Option<u32> = None;
+    while i < c.len() {
+        match c[i] {
+            '@' => {
+                if let Some(start) = run.take()
+                    && line == at
+                {
+                    return Some(start);
+                }
+                // The entry: up to its delimiter, then to the matching
+                // close.
+                i += 1;
+                while i < c.len() && c[i] != '{' && c[i] != '(' {
+                    if c[i] == '\n' {
+                        line += 1;
+                    }
+                    i += 1;
+                }
+                let close = if c.get(i) == Some(&'(') { ')' } else { '}' };
+                let mut depth = 0;
+                while i < c.len() {
+                    match c[i] {
+                        '{' | '(' if c[i] == '{' || close == ')' => depth += 1,
+                        '}' | ')' if c[i] == '}' || close == ')' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                break;
+                            }
+                        }
+                        '\n' => line += 1,
+                        _ => {}
+                    }
+                    i += 1;
+                }
+            }
+            '%' => {
+                while i < c.len() && c[i] != '\n' {
+                    i += 1;
+                }
+                continue;
+            }
+            '\n' => line += 1,
+            ch if !ch.is_whitespace() => {
+                run.get_or_insert(line);
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    run
+}
+
 /// Where entry `key` begins in `files`: the file and the line.
 fn find_entry(files: &[String], dir: &Path, key: &str) -> Option<(String, u32, String)> {
     for f in files {
@@ -717,6 +778,53 @@ fn bib_syntax(severity: Severity, rest: &str, sources: &[String], dir: &Path) ->
                 .to_owned(),
         );
         d
+    } else if let Some(n) = what
+        .strip_prefix("warning: ")
+        .and_then(|r| r.strip_suffix(" characters of junk seen at toplevel"))
+    {
+        let mut d = Diagnostic::new(
+            severity,
+            format!("text outside the entries ({n} characters)"),
+        );
+        d.notes.push(
+            "biber reads only entries (`@type{key, …}`) and skips what is between them".to_owned(),
+        );
+        d.help.push(
+            "remove the text, put it in a field of an entry, or make it a comment line \
+             starting with %"
+                .to_owned(),
+        );
+        // biber names the line of the next `@`: the text starts before.
+        if let ([file], Some(n)) = (sources, line)
+            && let Ok(data) = std::fs::read(file).or_else(|_| std::fs::read(dir.join(file)))
+            && let Some(start) = junk_start(&String::from_utf8_lossy(&data), n)
+        {
+            d.file = Some(file.clone());
+            d.line = Some(start);
+            d.source = source_line(file, dir, start);
+            d.column = d
+                .source
+                .as_deref()
+                .map(|l| l.chars().take_while(|c| c.is_whitespace()).count() + 1);
+            // A character that shows as nothing (a zero-width joiner
+            // pasted with a title).
+            let invisible = |c: char| matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{2064}' | '\u{feff}');
+            if let Some(src) = &d.source {
+                let shown: Vec<char> = src.chars().filter(|c| !c.is_whitespace()).collect();
+                if !shown.is_empty() && shown.iter().all(|&c| invisible(c)) {
+                    let codes: Vec<String> = shown
+                        .iter()
+                        .map(|c| format!("U+{:04X}", u32::from(*c)))
+                        .collect();
+                    d.message = format!(
+                        "an invisible character ({}) outside the entries",
+                        codes.join(", ")
+                    );
+                }
+            }
+            return d;
+        }
+        d
     } else {
         let text = what
             .trim_start_matches("syntax error: ")
@@ -832,6 +940,15 @@ fn keep_bbl(dir: &Path, job: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_between_entries() {
+        let bib = "% a comment\n@book{a, title={T {x}}}\n\nACL Anthology\nfooter\n\n@book{b,\n  title={U}}\nstray\n";
+        // biber names the line of the next `@` (7), or the last line.
+        assert_eq!(junk_start(bib, 7), Some(4));
+        assert_eq!(junk_start(bib, 9), Some(9));
+        assert_eq!(junk_start("@book{a, title={T}}\n", 1), None);
+    }
 
     #[test]
     fn bcf_file_datasources() {
