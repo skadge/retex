@@ -35,6 +35,10 @@
   order; and a short name made by a source map has no full hashes. These
   documents stopped with errors from keyval or xkeyval, "formula not
   closed" or an undefined `\BibTeX`.
+* An EPS figure that the document writes itself (with `filecontents`)
+  into retex's directory for auxiliary files is converted there by
+  epstopdf's `repstopdf`, where the figure is (the graphics bundle's
+  `grfguide.tex`: "file `a-eps-converted-to.pdf` not found").
 * makeindex: nomentbl's list of symbols is made with `nomentbl.ist`, and
   doc's style `gind.ist` is used only for entries in doc's format
   (keytheorems' manual indexes with tcolorbox in makeindex's own

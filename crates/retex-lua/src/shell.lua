@@ -83,6 +83,7 @@ local aux_tools = {
   makeindex = true, mendex = true, upmendex = true, xindy = true, texindy = true,
   bibtex = true, bibtex8 = true, bibtexu = true, biber = true,
 }
+local eps_tools = { epstopdf = true, repstopdf = true, rpstopdf = true }
 
 local function quote(s)
   return "'" .. gsub(s, "'", "'\\''") .. "'"
@@ -121,6 +122,19 @@ local function with_output_directory(cmd)
       prefix[#prefix + 1] = "export " .. v .. "=" .. quote(cwd .. ":") .. '"$' .. v .. '"; '
     end
     prefix[#prefix + 1] = "cd " .. quote(dir) .. " && "
+  elseif dir and private_output_directory() and w and eps_tools[w] then
+    -- epstopdf converts a figure the document wrote there itself
+    -- (grfguide's filecontents* a.eps) where the figure is; the
+    -- conversion is found there too.
+    local args = words(cmd)
+    local figure
+    for i = 2, #args do
+      if sub(args[i], 1, 1) ~= "-" then figure = args[i] break end
+    end
+    local function exists(p) local f = io.open(p, "rb") if f then f:close() return true end end
+    if figure and not exists(figure) and exists(dir .. "/" .. figure) then
+      prefix[#prefix + 1] = "cd " .. quote(dir) .. " && "
+    end
   end
   return table.concat(prefix) .. cmd
 end
