@@ -26,6 +26,19 @@
   other LuaTeX-only packages count for LuaTeX. Documents such as the
   LaTeX news (`ltnews03.tex`) and booklet's `.dtx` ran in pdfTeX mode
   and failed there.
+* biber: the name parts of the data model (`truefamily` and `truegiven`
+  of biblatex-fiwi, biblatex-oxref's) are name parts, written and hashed
+  in the data model's order, with `fullhashraw` over all of them;
+  `$1` in a source map's field value is the group of the map's last
+  match (biblatex-chicago); `@preamble` is written as `\preamble`
+  (biblatex-dw's `\BibTeX`); entry options are written in alphabetical
+  order; and a short name made by a source map has no full hashes. These
+  documents stopped with errors from keyval or xkeyval, "formula not
+  closed" or an undefined `\BibTeX`.
+* makeindex: nomentbl's list of symbols is made with `nomentbl.ist`, and
+  doc's style `gind.ist` is used only for entries in doc's format
+  (keytheorems' manual indexes with tcolorbox in makeindex's own
+  format, and stopped on a `_` outside a formula).
 * The hints about the source no longer read the lines after
   `\end{document}`, which TeX ignores. Packages named there were counted
   as loaded after hyperref (#24).

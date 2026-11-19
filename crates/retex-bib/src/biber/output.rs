@@ -30,6 +30,15 @@ const HEADER: &str = "% $ biblatex auxiliary file $
 /// Writes the `.bbl` file.
 pub(crate) fn write(b: &Biber, sections: &mut [SectionData]) -> String {
     let mut out = String::from(HEADER);
+    // The data sources' @preamble, one per line (observed in biber 2.22).
+    if !b.preambles.is_empty() {
+        out.push_str("\\preamble{%\n");
+        for p in &b.preambles {
+            out.push_str(p.trim());
+            out.push_str("%\n");
+        }
+        out.push_str("}\n\n");
+    }
     for data in sections.iter() {
         if data.cite_order.is_empty() {
             continue;
@@ -136,7 +145,12 @@ fn name_block(b: &Biber, e: &Entry, n: &Name, un: Option<u8>, out: &mut String) 
         );
     out.push_str(&format!("        {{{{{}}}{{%\n", opts.join(",")));
     let mut lines = Vec::new();
-    for (part, elements) in &n.parts {
+    // In the data model's order (biber writes suffix before given when
+    // the model has prefix, family, suffix, given).
+    let order = b.bcf.datamodel.nameparts();
+    let mut parts: Vec<(&String, &Vec<String>)> = n.parts.iter().collect();
+    parts.sort_by_key(|(p, _)| order.iter().position(|o| o == p).unwrap_or(order.len()));
+    for (part, elements) in parts {
         lines.push(format!("{part}={{{}}}", part_text(b, elements)));
         let init = match n.explicit_initials.get(part) {
             Some(i) => format!("{i}\\bibinitperiod"),
@@ -173,7 +187,10 @@ fn entry(
 ) {
     let e: &Entry = &data.entries[le.idx];
     let dm = &b.bcf.datamodel;
-    let opts: Vec<String> = e.options.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    // Sorted by name (observed: `options = {pseudoauthor=true,
+    // oldbookauthor=true}` is written oldbookauthor=true,pseudoauthor=true).
+    let mut opts: Vec<String> = e.options.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    opts.sort();
     out.push_str(&format!(
         "    \\entry{{{}}}{{{}}}{{{}}}{{}}\n",
         e.key,

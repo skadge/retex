@@ -639,6 +639,21 @@ pub(crate) fn regex_match(re: &str, s: &str) -> Option<String> {
     find(re, &c, 0).map(|(a, b, _)| c[a..b].iter().collect())
 }
 
+/// The groups of the first match of `re` in `s` (0 the whole match), if
+/// it matches.
+pub(crate) fn regex_captures(re: &str, s: &str) -> Option<Vec<Option<String>>> {
+    let c: Vec<char> = s.chars().collect();
+    find(re, &c, 0).map(|(a, b, caps)| {
+        let mut out = vec![Some(c[a..b].iter().collect())];
+        out.extend(
+            caps.iter()
+                .skip(1)
+                .map(|g| g.map(|(x, y)| c[x..y].iter().collect())),
+        );
+        out
+    })
+}
+
 /// Replaces every match of `re` in `s` by `repl` (`$1` for groups).
 pub(crate) fn regex_replace(re: &str, s: &str, repl: &str) -> String {
     let c: Vec<char> = s.chars().collect();

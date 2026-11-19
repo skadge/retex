@@ -382,10 +382,15 @@ fn relate(
 
 /// The hash string of a name: its parts by the name hash template.
 fn name_hash_string(b: &Biber, n: &names::Name) -> String {
+    // The parts of the template, in the data model's order (observed:
+    // family, suffix, given for biblatex-fiwi's prefix, family, suffix,
+    // given, ...).
     let tmpl = b.bcf.namehash.get("global").cloned().unwrap_or_default();
     let mut s = String::new();
-    for p in &tmpl {
-        if let Some(e) = n.parts.get(&p.name) {
+    for part in b.bcf.datamodel.nameparts() {
+        if tmpl.iter().any(|p| p.name == part)
+            && let Some(e) = n.parts.get(part)
+        {
             s.push_str(&names::hash_text(e));
         }
     }
@@ -402,6 +407,26 @@ fn list_hash(b: &Biber, l: &NameList, visible: usize, others: bool) -> String {
         .map(|n| name_hash_string(b, n))
         .collect();
     if others && (visible < l.names.len() || l.others) {
+        s.push('+');
+    }
+    md5::hex(s.as_bytes())
+}
+
+/// The `fullhashraw` of a name list: every part of every name, in the
+/// data model's order, whatever the hash template (observed: with
+/// biblatex-fiwi's truefamily and truegiven, which the template leaves
+/// out of `fullhash`).
+fn raw_hash(b: &Biber, l: &NameList) -> String {
+    let order = b.bcf.datamodel.nameparts();
+    let mut s = String::new();
+    for n in &l.names {
+        for part in &order {
+            if let Some(e) = n.parts.get(*part) {
+                s.push_str(&names::hash_text(e));
+            }
+        }
+    }
+    if l.others {
         s.push('+');
     }
     md5::hex(s.as_bytes())
@@ -802,20 +827,22 @@ impl Biber<'_> {
         {
             let vis = self.visible(e, l, "cite").max(labels.ul.unwrap_or(0));
             let nh = list_hash(self, l, vis, plus);
+            // A short name without its full form (a shortauthor that a
+            // source map made) has no full hashes (observed).
             let full_field = if ln.starts_with("short") {
                 self.entry_opt_list(e, "labelnamespec")
                     .into_iter()
                     .map(|(f, _)| f)
                     .find(|f| !f.starts_with("short") && e.names(f).is_some())
-                    .unwrap_or_else(|| ln.clone())
             } else {
-                ln.clone()
+                Some(ln.clone())
             };
-            let fl = e.names(&full_field).unwrap_or(l);
-            let fh = list_hash(self, fl, fl.names.len(), true);
             out.push(("namehash".to_owned(), nh.clone()));
-            out.push(("fullhash".to_owned(), fh.clone()));
-            out.push(("fullhashraw".to_owned(), fh));
+            if let Some(fl) = full_field.as_deref().and_then(|f| e.names(f)) {
+                let fh = list_hash(self, fl, fl.names.len(), true);
+                out.push(("fullhash".to_owned(), fh));
+                out.push(("fullhashraw".to_owned(), raw_hash(self, fl)));
+            }
             out.push((
                 "bibnamehash".to_owned(),
                 list_hash(
@@ -843,8 +870,8 @@ impl Biber<'_> {
                     list_hash(self, l, self.visible(e, l, "cite").max(ul), plus),
                 ));
                 let fh = list_hash(self, l, l.names.len(), true);
-                out.push((format!("{f}fullhash"), fh.clone()));
-                out.push((format!("{f}fullhashraw"), fh));
+                out.push((format!("{f}fullhash"), fh));
+                out.push((format!("{f}fullhashraw"), raw_hash(self, l)));
             }
         }
         labels.hashes = out;

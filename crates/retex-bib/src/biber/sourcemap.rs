@@ -61,11 +61,36 @@ fn remove(e: &mut RawEntry, f: &str) {
     e.fields.retain(|(k, _)| k != f);
 }
 
+/// `value` with `$1` to `$9` replaced by the groups of the map's last
+/// `match` (biblatex-chicago: `fieldvalue=\regexp{{$1}}` after
+/// `match=\regexp{(.*)}`).
+fn with_groups(value: &str, groups: &[Option<String>]) -> String {
+    let c: Vec<char> = value.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < c.len() {
+        if c[i] == '$'
+            && let Some(g) = c.get(i + 1).and_then(|d| d.to_digit(10))
+            && !groups.is_empty()
+        {
+            if let Some(Some(t)) = groups.get(g as usize) {
+                out.push_str(t);
+            }
+            i += 2;
+            continue;
+        }
+        out.push(c[i]);
+        i += 1;
+    }
+    out
+}
+
 /// Runs a map's steps; false if the entry is to be dropped.
 fn run_map(map: &Map, e: &mut RawEntry, overwrite: bool) -> bool {
     let mut last_value: Option<String> = None;
+    let mut groups: Vec<Option<String>> = Vec::new();
     for step in &map.steps {
-        if !run_step(step, e, overwrite, &mut last_value) {
+        if !run_step(step, e, overwrite, &mut last_value, &mut groups) {
             if step.flag("map_final") {
                 return true;
             }
@@ -79,7 +104,13 @@ fn run_map(map: &Map, e: &mut RawEntry, overwrite: bool) -> bool {
 }
 
 /// One step; false if its source did not match.
-fn run_step(step: &MapStep, e: &mut RawEntry, overwrite: bool, last: &mut Option<String>) -> bool {
+fn run_step(
+    step: &MapStep,
+    e: &mut RawEntry,
+    overwrite: bool,
+    last: &mut Option<String>,
+    groups: &mut Vec<Option<String>>,
+) -> bool {
     let lc = |s: &str| s.to_lowercase();
     if let Some(src) = step.get("map_type_source") {
         if !src.eq_ignore_ascii_case(&e.ty) {
@@ -99,6 +130,7 @@ fn run_step(step: &MapStep, e: &mut RawEntry, overwrite: bool, last: &mut Option
             let Some(m) = super::sort::regex_match(re, &value) else {
                 return false;
             };
+            *groups = super::sort::regex_captures(re, &value).unwrap_or_default();
             if let Some(repl) = step.get("map_replace") {
                 let new = super::sort::regex_replace(re, &value, repl);
                 set(e, &src, new);
@@ -135,7 +167,7 @@ fn run_step(step: &MapStep, e: &mut RawEntry, overwrite: bool, last: &mut Option
         let value = if step.flag("map_origfieldval") {
             last.clone().unwrap_or_default()
         } else {
-            step.get("map_field_value").unwrap_or("").to_owned()
+            with_groups(step.get("map_field_value").unwrap_or(""), groups)
         };
         if step.flag("map_append") {
             let old = get(e, &f).unwrap_or("").to_owned();

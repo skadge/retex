@@ -550,6 +550,18 @@ fn inheritance(n: Node) -> Inheritance {
     inh
 }
 
+impl DataModel {
+    /// The name parts, in the data model's order: the last `nameparts`
+    /// constant (biblatex-fiwi declares a second one, with truefamily and
+    /// truegiven), else biblatex's default.
+    pub fn nameparts(&self) -> Vec<&str> {
+        match self.constants.get("nameparts") {
+            Some(v) if !v.trim().is_empty() => v.split(',').map(str::trim).collect(),
+            _ => super::names::DEFAULT_PARTS.to_vec(),
+        }
+    }
+}
+
 fn datamodel(n: Node) -> DataModel {
     let mut dm = DataModel::default();
     for c in n.children().filter(Node::is_element) {

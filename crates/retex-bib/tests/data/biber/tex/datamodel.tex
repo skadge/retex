@@ -1,0 +1,26 @@
+% biber unit case: name parts declared by the data model (as
+% biblatex-fiwi), regex groups in a source map's field value (as
+% biblatex-chicago), @preamble, a key first cited after \nocite{*} (as
+% biblatex-dw's citedas), and entry options. Written for retex's test
+% suite (CC0).
+\begin{filecontents}[force]{datamodel.dbx}
+\DeclareDatamodelConstant[type=list]{nameparts}
+  {prefix,family,suffix,given,truefamily,truegiven}
+\end{filecontents}
+\documentclass{article}
+\usepackage[style=authoryear,datamodel=datamodel]{biblatex}
+\DeclareSourcemap{
+  \maps[datatype=bibtex]{
+    \map{
+      \step[fieldsource=organization, match=\regexp{(.*)}, final]
+      \step[fieldset=shortauthor, fieldvalue=\regexp{{$1}}]
+    }
+  }
+}
+\addbibresource{datamodel.bib}
+\begin{document}
+\cite{early}
+\nocite{*}
+\cite{late}
+\printbibliography
+\end{document}

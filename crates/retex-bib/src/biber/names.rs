@@ -188,10 +188,20 @@ pub(crate) enum NameError {
     ConsecutiveCommas,
 }
 
+/// The name parts of biblatex's default data model.
+pub(crate) const DEFAULT_PARTS: &[&str] = &["family", "given", "prefix", "suffix"];
+
 /// Parses one name.
 pub(crate) fn parse_name(s: &str) -> Result<Name, NameError> {
+    parse_name_with(s, DEFAULT_PARTS)
+}
+
+/// Parses one name, with the name parts of the data model (the
+/// `nameparts` constant): in the extended format, the other keys are
+/// options of the name (`useprefix=true`).
+pub(crate) fn parse_name_with(s: &str, parts: &[&str]) -> Result<Name, NameError> {
     if is_extended(s) {
-        return Ok(parse_extended(s));
+        return Ok(parse_extended(s, parts));
     }
     let commas = split_top(s, ',');
     if commas.len() > 1
@@ -319,7 +329,7 @@ fn unbrace(s: &str) -> String {
     t.to_owned()
 }
 
-fn parse_extended(s: &str) -> Name {
+fn parse_extended(s: &str, parts: &[&str]) -> Name {
     let mut name = Name::default();
     for p in split_top(s, ',') {
         let Some((k, v)) = p.split_once('=') else {
@@ -329,7 +339,7 @@ fn parse_extended(s: &str) -> Name {
         let v = unbrace(v);
         if let Some(part) = k.strip_suffix("-i") {
             name.explicit_initials.insert(part.to_owned(), v);
-        } else if matches!(k.as_str(), "family" | "given" | "prefix" | "suffix") {
+        } else if parts.contains(&k.as_str()) {
             name.parts.insert(k, vec![v]);
         } else {
             name.options.push((k, v));
@@ -338,8 +348,9 @@ fn parse_extended(s: &str) -> Name {
     name
 }
 
-/// Parses a name list; `Err` gives the name that does not parse.
-pub(crate) fn parse_list(s: &str) -> Result<NameList, (String, NameError)> {
+/// Parses a name list with the name parts of the data model; `Err` gives
+/// the name that does not parse.
+pub(crate) fn parse_list_with(s: &str, parts: &[&str]) -> Result<NameList, (String, NameError)> {
     let mut list = NameList::default();
     let items = split_and(s);
     let n = items.len();
@@ -351,7 +362,7 @@ pub(crate) fn parse_list(s: &str) -> Result<NameList, (String, NameError)> {
         if item.is_empty() {
             continue;
         }
-        match parse_name(&item) {
+        match parse_name_with(&item, parts) {
             Ok(name) => list.names.push(name),
             Err(e) => return Err((item, e)),
         }

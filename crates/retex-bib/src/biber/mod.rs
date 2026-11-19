@@ -57,6 +57,7 @@ pub fn run(job: &str, files: &dyn FileAccess, options: &Options) -> Result<Outpu
         options,
         log: Log::default(),
         sources_read: HashSet::new(),
+        preambles: Vec::new(),
     };
     Ok(b.run())
 }
@@ -253,6 +254,8 @@ pub(crate) struct Biber<'a> {
     pub options: &'a Options,
     pub log: Log,
     sources_read: HashSet<String>,
+    /// The `@preamble`s of the data sources, in the order read.
+    pub preambles: Vec<String>,
 }
 
 /// A section's entries, in data source order.
@@ -427,6 +430,9 @@ impl<'a> Biber<'a> {
                     self.log.warn(&msg);
                 }
             }
+            if first {
+                self.preambles.extend(parsed.preambles.iter().cloned());
+            }
             for k in parsed.bad_entries.iter().filter(|_| first) {
                 self.log
                     .warn(&format!("Entry {k} does not parse correctly"));
@@ -502,6 +508,7 @@ impl<'a> Biber<'a> {
             ..Default::default()
         };
         let dm = &self.bcf.datamodel;
+        let nameparts = dm.nameparts();
         let mut dates: Vec<(String, String)> = Vec::new();
         let mut legacy: Vec<(String, String)> = Vec::new();
         for (name, value) in raw.fields {
@@ -520,7 +527,7 @@ impl<'a> Biber<'a> {
             }
             let decoded = || crate::collate::nfc(&latex::decode(&value));
             let v = match (def.datatype.as_str(), def.list) {
-                ("name", true) => match names::parse_list(&decoded()) {
+                ("name", true) => match names::parse_list_with(&decoded(), &nameparts) {
                     Ok(l) => Value::Names(l),
                     Err((bad, names::NameError::TooManyCommas)) => {
                         self.log.error(&format!(
