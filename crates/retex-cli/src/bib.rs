@@ -169,6 +169,32 @@ pub fn units(dir: &Path, job: &str, written: &[PathBuf], chapterbib: bool) -> Ve
     out
 }
 
+/// The files biber or BibTeX reads for job `job` in `dir`, as found: the
+/// data sources of the `.bcf` file, else the databases and the style of
+/// the `.aux` files. `--watch` watches them, as the pass did not read them.
+pub fn inputs(dir: &Path, job: &str, kpse: &mut Kpathsea) -> Vec<PathBuf> {
+    let mut find = |name: &str, fmt: FileFormat| {
+        let local = dir.join(name);
+        kpse.find_file(&local.to_string_lossy(), fmt)
+            .or_else(|| kpse.find_file(name, fmt))
+    };
+    if let Ok(control) = std::fs::read(dir.join(format!("{job}.bcf"))) {
+        return bcf_datasources(&control)
+            .iter()
+            .filter_map(|n| find(n, FileFormat::Bib))
+            .collect();
+    }
+    let mut aux = AuxBib::default();
+    read_aux(&dir.join(format!("{job}.aux")), &mut aux, &mut Vec::new());
+    let mut out: Vec<PathBuf> = aux
+        .databases
+        .iter()
+        .filter_map(|n| find(n, FileFormat::Bib))
+        .collect();
+    out.extend(aux.style.as_deref().and_then(|s| find(s, FileFormat::Bst)));
+    out
+}
+
 /// The `.bib` files named by the data sources of a biber control file.
 fn bcf_datasources(control: &[u8]) -> Vec<String> {
     let text = String::from_utf8_lossy(control);
@@ -199,6 +225,9 @@ fn update_biber(
     command: Option<&str>,
 ) -> Outcome {
     let mut contents: Vec<Vec<u8>> = vec![b"biber".to_vec(), control.to_vec()];
+    // The .bbl format follows the installed biblatex: another biblatex,
+    // another run.
+    contents.extend(read_input(dir, "biblatex.sty", FileFormat::Tex, kpse));
     let mut missing = false;
     for name in bcf_datasources(control) {
         match read_input(dir, &name, FileFormat::Bib, kpse) {

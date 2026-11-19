@@ -2825,6 +2825,14 @@ fn run_bibtex(args: &Args, opts: &Options, friendly: bool, result: &mut PassResu
     for unit in &units {
         outs.push(bib::update(&dir, unit, &mut kpse, &[], &commands));
     }
+    // The databases are the tools' inputs, not the pass's: watched too.
+    for job in std::iter::once(&result.job).chain(&units) {
+        for p in bib::inputs(&dir, job, &mut kpse) {
+            if !result.watched.contains(&p) {
+                result.watched.push(p);
+            }
+        }
+    }
     for out in outs {
         if let Some(bbl) = out.ran {
             record_tool_output(result, &bbl);
