@@ -5,7 +5,10 @@
 -- os.execute() returns that mode; os.execute(cmd) returns the raw wait
 -- status (exit code * 256) or nil plus a message; io.popen refuses with
 -- its own messages.
-local output_directory, private_output_directory, command_hook = ...
+--
+-- On Windows, os.execute and io.popen run the command line with cmd.exe
+-- (`cmd /c`), and what retex puts before it is in cmd.exe's syntax.
+local output_directory, private_output_directory, command_hook, windows = ...
 local execute, popen = os.execute, io.popen
 local find, gsub, sub = string.find, string.gsub, string.sub
 
@@ -50,6 +53,14 @@ local function restricted(cmd)
   if find(cmd, "'", 1, true) then return nil, "quote" end
   local w = words(cmd)
   if #w == 0 or not allowed(w[1]) then return nil end
+  if windows then
+    -- Double quotes for cmd.exe (TeX Live's documentation of restricted
+    -- mode: on Unix they become single quotes). The program, an allowed
+    -- name, is not quoted: a line that starts with a double quote loses
+    -- it and its last one to cmd /c.
+    for i = 2, #w do w[i] = '"' .. w[i] .. '"' end
+    return table.concat(w, " ")
+  end
   for i = 1, #w do w[i] = "'" .. gsub(w[i], "'", "'\\''") .. "'" end
   return table.concat(w, " ")
 end
@@ -89,7 +100,80 @@ local function quote(s)
   return "'" .. gsub(s, "'", "'\\''") .. "'"
 end
 
-local function with_output_directory(cmd)
+local function exists(p) local f = io.open(p, "rb") if f then f:close() return true end end
+
+-- cmd.exe: a word quoted as Windows programs split their command lines
+-- (backslashes before a double quote doubled), only when it has to be.
+local function wquote(s)
+  if s ~= "" and not find(s, '[%s"&|<>()^%%!,;=]') then return s end
+  s = gsub(s, '(\\*)"', function(b) return b .. b .. '\\"' end)
+  s = gsub(s, "(\\+)$", "%1%1")
+  return '"' .. s .. '"'
+end
+
+-- What cmd /c does to a command line that starts with a double quote
+-- (`cmd /?`): it loses that quote and the last one, unless the line has
+-- exactly two, with white space and none of &<>()@^| between them,
+-- around the name of a program. A command after retex's own `set` no
+-- longer starts the line: this keeps its meaning.
+local function cmd_line(cmd)
+  if sub(cmd, 1, 1) ~= '"' then return cmd end
+  local _, n = gsub(cmd, '"', "")
+  local close = find(cmd, '"', 2, true)
+  if n == 2 then
+    local name = sub(cmd, 2, close - 1)
+    if find(name, "%s") and not find(name, "[&<>()@^|]")
+      and (exists(name) or exists(name .. ".exe")) then
+      return cmd
+    end
+  end
+  local last = #cmd - (find(string.reverse(cmd), '"', 1, true) or 1) + 1
+  return sub(cmd, 2, last - 1) .. sub(cmd, last + 1)
+end
+
+-- The cmd.exe counterpart of with_output_directory: `set "K=v" & ` and
+-- `cd /d "dir" && ` before the command line. `generated`: a line made
+-- here (os.spawn), not the document's. A variable set so is not seen as
+-- %K% in the same line (cmd.exe expands those first).
+local function cmd_prefixed(cmd, generated)
+  local prefix = {}
+  for k, v in pairs(env_set) do
+    if find(k, "^[%a_][%w_]*$") then prefix[#prefix + 1] = 'set "' .. k .. "=" .. (v or "") .. '" & ' end
+  end
+  table.sort(prefix)
+  local dir = output_directory()
+  if dir and env_set.TEXMF_OUTPUT_DIRECTORY == nil then
+    prefix[#prefix + 1] = 'set "TEXMF_OUTPUT_DIRECTORY=' .. dir .. '" & '
+  end
+  local args = words(cmd)
+  local w = args[1]
+  if w then w = gsub(gsub(w, "^.*[/\\]", ""), "%.[eE][xX][eE]$", "") end
+  local cd
+  if dir and private_output_directory() and w and aux_tools[w] then
+    local cwd = (lfs and lfs.currentdir and lfs.currentdir()) or "."
+    for _, v in ipairs({ "INDEXSTYLE", "BIBINPUTS", "BSTINPUTS" }) do
+      prefix[#prefix + 1] = 'set "' .. v .. "=" .. cwd .. ";" .. (os.getenv(v) or "") .. '" & '
+    end
+    cd = true
+  elseif dir and private_output_directory() and w and eps_tools[w] then
+    local figure
+    for i = 2, #args do
+      if sub(args[i], 1, 1) ~= "-" then figure = args[i] break end
+    end
+    cd = figure and not exists(figure) and exists(dir .. "/" .. figure)
+  end
+  if cd then prefix[#prefix + 1] = 'cd /d "' .. gsub(dir, "/", "\\") .. '" && ' end
+  if #prefix == 0 then
+    -- cmd /c's quote rule applies to the line itself: a line made here
+    -- keeps its quotes in a further pair.
+    if generated and sub(cmd, 1, 1) == '"' then return '"' .. cmd .. '"' end
+    return cmd
+  end
+  return table.concat(prefix) .. (generated and cmd or cmd_line(cmd))
+end
+
+local function with_output_directory(cmd, generated)
+  if windows then return cmd_prefixed(cmd, generated) end
   -- `unset K;` and `export K=v;` before the command.
   local unset, prefix = {}, {}
   for k, v in pairs(env_set) do
@@ -131,7 +215,6 @@ local function with_output_directory(cmd)
     for i = 2, #args do
       if sub(args[i], 1, 1) ~= "-" then figure = args[i] break end
     end
-    local function exists(p) local f = io.open(p, "rb") if f then f:close() return true end end
     if figure and not exists(figure) and exists(dir .. "/" .. figure) then
       prefix[#prefix + 1] = "cd " .. quote(dir) .. " && "
     end
@@ -225,13 +308,13 @@ function os.spawn(cmd)
     return nil, "Command execution disabled via shell_escape='p'"
   end
   local line = {}
-  for i, a in ipairs(argv) do line[i] = quote(a) end
+  for i, a in ipairs(argv) do line[i] = windows and wquote(a) or quote(a) end
   local status, out = in_process(table.concat(argv, " "))
   if status then
     os.retex_tool_output(out)
     return status
   end
-  local ok, how, code = execute(with_output_directory(table.concat(line, " ")))
+  local ok, how, code = execute(with_output_directory(table.concat(line, " "), true))
   if how == "exit" then return code end
   if how == "signal" then return nil, "signal " .. tostring(code) end
   return ok and 0 or 1
@@ -251,8 +334,14 @@ local function do_popen(cmd, how, merge_stderr)
     if why then return nil, "bad command line quoting" end
     if not cmd then return nil, "specific command execution disabled" end
   end
+  local merge = merge_stderr
+  if merge and windows then
+    -- cmd.exe has no command group that takes any command line: only a
+    -- simple command's standard error is merged.
+    merge = not find(cmd, "[&|<>]")
+  end
   cmd = with_output_directory(cmd)
-  if merge_stderr then cmd = "{ " .. cmd .. "\n} 2>&1" end
+  if merge then cmd = windows and cmd .. " 2>&1" or "{ " .. cmd .. "\n} 2>&1" end
   return popen(cmd, how)
 end
 

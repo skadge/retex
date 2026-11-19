@@ -403,7 +403,12 @@ impl LuaTexHost {
         )?;
         lua.load(include_str!("shell.lua"))
             .set_name("=shell")
-            .call::<()>((output_directory, private_output_directory, command_hook))?;
+            .call::<()>((
+                output_directory,
+                private_output_directory,
+                command_hook,
+                cfg!(windows),
+            ))?;
         // LuaTeX's libraries are also in package.loaded (require("tex")).
         lua.load(
             "for _, n in ipairs({'callback', 'fio', 'font', 'fontloader', 'gzip', 'img',
@@ -1217,5 +1222,119 @@ mod tests {
             .eval()
             .expect("lpeg");
         assert_eq!(r, (4, true, "1.0.1".to_string(), true));
+    }
+
+    /// The command lines shell.lua hands to the C library's `system` and
+    /// `popen` for Windows (`windows`) or Unix, in shell escape `mode`,
+    /// with retex's own output directory `dir`: those of the Lua code
+    /// `calls`, recorded and not run.
+    fn shell_lines(windows: bool, mode: i64, dir: Option<&str>, calls: &str) -> Vec<String> {
+        let lua = Lua::new();
+        lua.load(
+            r#"
+            lines = {}
+            status = { shell_escape = 0 }
+            kpse = { var_value = function() return "kpsewhich,makeindex" end }
+            lfs = { currentdir = function() return [[C:\doc]] end }
+            os.execute = function(c) lines[#lines + 1] = c return true, "exit", 0 end
+            io.popen = function(c) lines[#lines + 1] = c return "file" end
+            "#,
+        )
+        .exec()
+        .unwrap();
+        let status: mlua::Table = lua.globals().get("status").unwrap();
+        status.set("shell_escape", mode).unwrap();
+        let dir = dir.map(str::to_owned);
+        let output_directory = lua.create_function(move |_, ()| Ok(dir.clone())).unwrap();
+        let private = lua.create_function(|_, ()| Ok(true)).unwrap();
+        let hook = lua
+            .create_function(|_, _: mlua::MultiValue| Ok(()))
+            .unwrap();
+        lua.load(include_str!("shell.lua"))
+            .call::<()>((output_directory, private, hook, windows))
+            .unwrap();
+        lua.load(calls).exec().unwrap();
+        lua.globals().get::<Vec<String>>("lines").unwrap()
+    }
+
+    #[test]
+    fn shell_lines_for_cmd_exe() {
+        let calls = r#"
+            os.setenv("A", "x y") os.setenv("B", nil)
+            os.execute([[start /B python "C:/t/p.py"]])
+            os.execute([[""C:/x y/p.exe" "a b""]])
+            os.retex_popen_all("kpsewhich x")
+            os.retex_popen_all("kpsewhich x | more")
+            os.setenv("A", nil)
+            os.setenv("INDEXSTYLE", "s") os.setenv("BIBINPUTS", nil) os.setenv("BSTINPUTS", nil)
+            os.execute("makeindex job.idx")
+        "#;
+        let set = r#"set "A=x y" & set "B=" & set "TEXMF_OUTPUT_DIRECTORY=.retex/job" & "#;
+        let aux = concat!(
+            r#"set "A=" & set "B=" & set "BIBINPUTS=" & set "BSTINPUTS=" & "#,
+            r#"set "INDEXSTYLE=s" & set "TEXMF_OUTPUT_DIRECTORY=.retex/job" & "#,
+            r#"set "INDEXSTYLE=C:\doc;s" & set "BIBINPUTS=C:\doc;" & "#,
+            r#"set "BSTINPUTS=C:\doc;" & cd /d ".retex\job" && makeindex job.idx"#
+        );
+        assert_eq!(
+            shell_lines(true, 1, Some(".retex/job"), calls),
+            [
+                format!(r#"{set}start /B python "C:/t/p.py""#),
+                // The outer quotes, which cmd /c takes off.
+                format!(r#"{set}"C:/x y/p.exe" "a b""#),
+                format!("{set}kpsewhich x 2>&1"),
+                format!("{set}kpsewhich x | more"),
+                aux.to_owned(),
+            ]
+        );
+        // Restricted mode: the arguments in double quotes. os.spawn: the
+        // words quoted as Windows programs read them, and a line that
+        // starts with a double quote in a further pair.
+        let calls = r#"
+            os.execute([[kpsewhich "a b.tex" x&y]])
+            os.execute([[kpsewhich 'x']])
+            os.spawn({ "kpsewhich", [[a"b]], [[c\]] })
+        "#;
+        let set = r#"set "TEXMF_OUTPUT_DIRECTORY=.retex/job" & "#;
+        assert_eq!(
+            shell_lines(true, 2, Some(".retex/job"), calls),
+            [
+                format!(r#"{set}kpsewhich "a b.tex" "x&y""#),
+                format!(r#"{set}kpsewhich "a\"b" c\"#),
+            ]
+        );
+        let calls = r#"
+            os.spawn({ "C:/Program Files/x.exe", "a b" })
+            os.execute([["C:/x y/p.exe" "a b"]])
+        "#;
+        assert_eq!(
+            shell_lines(true, 1, None, calls),
+            [
+                r#"""C:/Program Files/x.exe" "a b"""#,
+                r#""C:/x y/p.exe" "a b""#
+            ]
+        );
+    }
+
+    #[test]
+    fn shell_lines_for_sh() {
+        let calls = r#"
+            os.setenv("A", "x y") os.setenv("B", nil)
+            os.execute("echo hi")
+            os.retex_popen_all("kpsewhich x")
+        "#;
+        let env = "unset B; export A='x y'; export TEXMF_OUTPUT_DIRECTORY='.retex/job'; ";
+        assert_eq!(
+            shell_lines(false, 1, Some(".retex/job"), calls),
+            [
+                format!("{env}echo hi"),
+                format!("{{ {env}kpsewhich x\n}} 2>&1")
+            ]
+        );
+        let calls = r#"os.execute([[kpsewhich "a b.tex"]])"#;
+        assert_eq!(
+            shell_lines(false, 2, Some(".retex/job"), calls),
+            ["export TEXMF_OUTPUT_DIRECTORY='.retex/job'; 'kpsewhich' 'a b.tex'"]
+        );
     }
 }

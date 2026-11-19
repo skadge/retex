@@ -289,3 +289,60 @@ show("end")
     assert_eq!(report(Some("-shell-escape")), want);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// On Windows the commands run with cmd.exe: the variables retex sets
+/// for them (`os.setenv`, TEXMF_OUTPUT_DIRECTORY) are set in its syntax,
+/// os.type is "windows", and pyluatex's `start /B` gives the output of
+/// the program it starts.
+#[test]
+#[cfg(windows)]
+fn commands_run_with_cmd_exe() {
+    let dir = std::env::temp_dir().join(format!("retex-shell-{}-cmd", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("out")).unwrap();
+    std::fs::write(
+        dir.join("t.tex"),
+        r#"\catcode`\{=1 \catcode`\}=2
+\directlua{
+local function show(l, v) texio.write_nl("log", "SH " .. l .. " " .. tostring(v)) end
+local function first(cmd)
+  local f = io.popen(cmd, "r") local l = f and f:read("*l") if f then f:close() end return l
+end
+show("type", os.type)
+show("dir", first("set TEXMF_OUTPUT_DIRECTORY"))
+os.setenv("RETEX_T", "a & b")
+show("setenv", first("set RETEX_T"))
+show("start", first("start /B cmd /c echo 4242"))
+show("status", os.execute("exit 3"))
+show("end", "")
+}
+\end
+"#,
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "-ini",
+            "-shell-escape",
+            "-output-directory=out",
+            "-interaction=nonstopmode",
+            "t.tex",
+        ])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("out/t.log")).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    let lines: Vec<&str> = log.lines().filter_map(|l| l.strip_prefix("SH ")).collect();
+    assert_eq!(
+        lines,
+        [
+            "type windows",
+            "dir TEXMF_OUTPUT_DIRECTORY=out",
+            "setenv RETEX_T=a & b",
+            "start 4242",
+            "status 768",
+            "end )",
+        ]
+    );
+}

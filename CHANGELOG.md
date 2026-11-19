@@ -18,6 +18,15 @@
 * A page too tall because of a table gets advice for tables (longtable,
   xltabular or longtblr, or two tables) instead of scaling an image
   (#32).
+* Shell escape on Windows: the commands that `os.execute`, `io.popen`
+  and `os.spawn` run get their environment (`os.setenv`,
+  `TEXMF_OUTPUT_DIRECTORY`) and their directory in the syntax of
+  cmd.exe, which runs them there. retex put POSIX shell commands
+  (`export`, `unset`, `cd '…'`) before every command line, which cmd.exe
+  rejects, so no command could run. In restricted mode the arguments are
+  quoted with double quotes, as TeX Live documents for Windows. `os.type`
+  and `os.name` are `windows` there, as in LuaTeX; pyluatex depends on
+  it to start Python with `start /B` (issue #27).
 * `tex.nest[i].mode` can be set, as in LuaTeX. luamml (the MathML of
   tagged PDF, `\DocumentMetadata{testphase=latest}` with unicode-math)
   sets the mode of a display back after `tex.runtoks` closes a math
