@@ -444,8 +444,12 @@ fn scan(data: &[u8], file: &Path, out: &mut Vec<Signal>) {
         // also those LuaTeX has under another name (`\pdfextension info`
         // for `\pdfinfo`), which lualatex's format does not define.
         for name in control_sequences(&c) {
+            // Font maps load Type 1 fonts' files in either engine
+            // (luatex85 defines them for LuaTeX): no sign of pdfTeX
+            // (countriesofeurope).
             if !guarded
                 && name.starts_with("pdf")
+                && !matches!(name.as_str(), "pdfmapfile" | "pdfmapline")
                 && retex_engine::primitives::pdftex_only(&name).is_some()
             {
                 push(Engine::Pdftex, false, format!("\\{name}"), line);
@@ -685,6 +689,11 @@ mod tests {
             &mut s,
         );
         assert!(s.is_empty(), "{s:?}");
+        // Font maps are no sign of pdfTeX.
+        assert_eq!(
+            engine_of(b"\\pdfmapfile{+cntryeur.map}\n").0,
+            Engine::Luatex
+        );
         // Packages that run in LuaTeX only.
         assert_eq!(
             engine_of(b"\\usepackage{lua-unicode-math}\n").0,
