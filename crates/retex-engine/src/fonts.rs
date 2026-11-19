@@ -876,6 +876,28 @@ impl Engine {
         self.fonts.fonts.len() as u32 - 1
     }
 
+    /// Puts `info` at font identifier `f` (`font.setfont`): a new font when
+    /// `f` is the next free one, else in place of font `f`. False if `f`
+    /// is beyond the next free one.
+    pub fn set_font(&mut self, f: u32, mut info: FontInfo) -> bool {
+        let n = self.fonts.fonts.len();
+        if f as usize == n {
+            self.register_font(info);
+            return true;
+        }
+        if f as usize > n {
+            return false;
+        }
+        if info.hyphen_char == i32::MIN {
+            info.hyphen_char = self.eqtb.int(pg::assign_int::DEFAULTHYPHENCHAR);
+        }
+        if info.skew_char == i32::MIN {
+            info.skew_char = self.eqtb.int(pg::assign_int::DEFAULTSKEWCHAR);
+        }
+        self.fonts.fonts[f as usize] = info;
+        true
+    }
+
     /// LuaTeX's warning for a font from the `define_font` callback without
     /// characters (such as `dummy.tfm`, which syntonly loads).
     pub fn check_lua_loaded_font(&mut self, f: u32) {

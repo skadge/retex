@@ -464,6 +464,32 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             with_engine(lua, |e| i64::from(e.eqtb.cur_font.val))
         })?,
     )?;
+    // Defines font `id` from a table, the id `font.nextid` gave (the
+    // typewriter package's virtual fonts), or replaces font `id`.
+    t.set(
+        "setfont",
+        lua.create_function(|lua, (id, tbl): (i64, Table)| {
+            if !crate::fonttable::has_name(&tbl) {
+                let msg = format!("lua-loaded font '{id}' has no name!");
+                match with_engine(lua, |e| e.luatex_fatal("font", &msg)) {
+                    Err(e) => return Err(e),
+                }
+            }
+            let f = u32::try_from(id)
+                .map_err(|_| mlua::Error::runtime("font.setfont: invalid font id"))?;
+            let info = crate::fonttable::font_from_table(&tbl)?;
+            let ok = with_engine(lua, |e| {
+                e.nodes.lua_refs.font_defined(false);
+                e.set_font(f, info)
+            })?;
+            if !ok {
+                return Err(mlua::Error::runtime("font.setfont: invalid font id"));
+            }
+            crate::fonttable::attach_commands(lua, &tbl, f)?;
+            keep_table(lua, f, &tbl)?;
+            Ok(())
+        })?,
+    )?;
     t.set(
         "nextid",
         lua.create_function(|lua, _reserve: Option<bool>| {

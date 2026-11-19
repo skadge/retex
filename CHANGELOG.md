@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+* `font.setfont`: a font defined from a Lua table at the identifier
+  that `font.nextid` gave, or replacing a font, as in LuaTeX. The
+  typewriter package's virtual fonts stopped the document.
 * ODT output with hyperref: the entries of the table of contents and of
   the lists of figures and tables, the pages of an index, `\pageref` and
   `\hyperlink` are links (#35). Their targets are bookmarks at
