@@ -224,6 +224,9 @@ struct Flow<'a> {
     /// between paragraphs on the page so far.
     page_break: bool,
     gap: f64,
+    /// Bookmarks met before the first paragraph (the first page's,
+    /// hyperref's page.1), for it.
+    pending: String,
     /// Whether the pages before were empty (nothing in the text block),
     /// and whether the page they lead to is a right-hand (odd) one.
     blank: bool,
@@ -278,6 +281,7 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Built {
     };
     let mut flow = Flow {
         chunks: Vec::new(),
+        pending: String::new(),
         columns: columns(&c.pages),
         open: None,
         rest: Vec::new(),
@@ -375,7 +379,7 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Built {
                 .last
                 .is_some_and(|(y, _)| y < b[1] + b[3] * 0.66 || flow.gap > b[3] * 0.3);
     }
-    let body = flow.body(&mut styles);
+    let body = unique_bookmarks(&flow.body(&mut styles));
     let title = flow
         .chunks
         .iter()
@@ -634,8 +638,12 @@ impl<'a> Flow<'a> {
                 }
                 Item::Node(n) if n.role == "bookmark" => {
                     self.loose(loose, ctx, styles);
-                    if let (Some(k), Some(c)) = (n.mark.prop("K"), self.chunks.last_mut()) {
-                        let _ = write!(c.xml, "<text:bookmark text:name=\"{}\"/>", escape(k));
+                    if let Some(k) = n.mark.prop("K") {
+                        let b = bookmark(k, n.mark.prop("R") == Some("anchor"));
+                        match self.chunks.last_mut() {
+                            Some(c) => c.xml.push_str(&b),
+                            None => self.pending.push_str(&b),
+                        }
                     }
                 }
                 Item::Node(n) if CAPTURED.contains(&n.role.as_str()) => {
@@ -1191,6 +1199,7 @@ impl<'a> Flow<'a> {
     fn push(&mut self, mut c: Chunk<'a>) {
         c.page_break = std::mem::take(&mut self.page_break) && !self.chunks.is_empty();
         c.right_page = std::mem::take(&mut self.right_page) && c.page_break;
+        c.xml.insert_str(0, &std::mem::take(&mut self.pending));
         self.chunks.push(c);
     }
 
@@ -1745,6 +1754,55 @@ fn formula<'a>(n: &'a Node, to: &mut Vec<Part<'a>>) {
 
 /// Bookmarks for the labels in paragraph `node` (not in what TeX put in
 /// it from elsewhere).
+/// The bookmark of name `k`: a label's, or an anchor of hyperref's
+/// (marked for [`unique_bookmarks`], which keeps it only if a link goes
+/// there).
+fn bookmark(k: &str, anchor: bool) -> String {
+    let mark = if anchor { ANCHOR } else { "" };
+    format!("<text:bookmark text:name=\"{}\"{mark}/>", escape(k))
+}
+
+/// The mark of an anchor's bookmark until [`unique_bookmarks`].
+const ANCHOR: &str = " retex-anchor";
+
+/// `body` with each bookmark name once, at its first place (hyperref may
+/// set an anchor twice, and a name that is not unique is not a valid
+/// target), and hyperref's anchors only where a link goes: a list item,
+/// a page and an equation have one each.
+fn unique_bookmarks(body: &str) -> String {
+    const OPEN: &str = "<text:bookmark text:name=\"";
+    let targets: HashSet<&str> = body
+        .split("xlink:href=\"#")
+        .skip(1)
+        .filter_map(|s| s.split('"').next())
+        .collect();
+    let mut seen = HashSet::new();
+    let mut out = String::with_capacity(body.len());
+    let mut rest = body;
+    while let Some(i) = rest.find(OPEN) {
+        let after = &rest[i + OPEN.len()..];
+        let Some(end) = after.find('"') else {
+            break;
+        };
+        let name = &after[..end];
+        let tail = &after[end + 1..];
+        let (anchor, close) = match tail.strip_prefix(ANCHOR) {
+            Some(t) => (true, t),
+            None => (false, tail),
+        };
+        let Some(close) = close.strip_prefix("/>") else {
+            break;
+        };
+        out.push_str(&rest[..i]);
+        if (!anchor || targets.contains(name)) && seen.insert(name) {
+            let _ = write!(out, "{OPEN}{name}\"/>");
+        }
+        rest = close;
+    }
+    out.push_str(rest);
+    out
+}
+
 fn bookmarks(node: &Node) -> String {
     let mut out = String::new();
     for i in &node.items {
@@ -1752,7 +1810,7 @@ fn bookmarks(node: &Node) -> String {
             if n.role == "bookmark"
                 && let Some(k) = n.mark.prop("K")
             {
-                let _ = write!(out, "<text:bookmark text:name=\"{}\"/>", escape(k));
+                out.push_str(&bookmark(k, n.mark.prop("R") == Some("anchor")));
             } else if !TEXT_NESTED.contains(&n.role.as_str()) {
                 out.push_str(&bookmarks(n));
             }

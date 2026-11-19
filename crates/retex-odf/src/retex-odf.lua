@@ -631,18 +631,57 @@ local tex_code = [[
   \fi
   \ifdefined\@makecaption
     \let\retexodf@makecaption\@makecaption
-    \long\def\@makecaption##1##2{\retexodf@b{caption}%
-      \retexodf@makecaption{\retexodf@capnum##1\retexodf@e}{##2}\retexodf@e}%
+    \long\def\@makecaption##1##2{\retexodf@b{caption}\let\retexodf@anchor\retexodf@anchorlater
+      \retexodf@makecaption{\retexodf@capnum##1\retexodf@e}{##2}\retexodf@e
+      \ifx\retexodf@pending\@empty\else
+        \retexodf@k{anchor}{\retexodf@pending}{DP}\global\let\retexodf@pending\@empty
+      \fi}%
   \fi
   \let\retexodf@label\label
   \def\label##1{\retexodf@k{label}{##1}{DP}\retexodf@label{##1}}%
   \let\retexodf@ref\ref
   \protected\def\ref{\@ifstar{\retexodf@refs*}{\retexodf@refs{}}}%
   \def\retexodf@refs##1##2{\retexodf@k{ref}{##2}{BDC}\retexodf@ref##1{##2}\retexodf@e}%
+  \@ifpackageloaded{hyperref}{\retexodf@hyperref}{}%
   \ifdefined\@makechapterhead
     \retexodf@chapter\@makechapterhead
     \retexodf@chapter\@makeschapterhead
   \fi}%
+% hyperref's links that are not \ref's: the entries of the tables of
+% contents (\contentsline's fourth argument is the anchor of the heading;
+% its title is the link, in its paragraph), \pageref, and \hyperlink, through which
+% the pages of an index go to anchor page.N. Their targets are bookmarks:
+% hyperref's anchors (\hyper@anchorstart, \hyper@anchor: headings,
+% numbered or not, floats, \hypertarget), outside formulas, and one per
+% page at its top (page.\thepage, as hyperref names them).
+\def\retexodf@hyperref{%
+  \let\retexodf@contentsline\contentsline
+  \def\contentsline##1##2##3##4{%
+    \if\relax\detokenize{##4}\relax
+      \retexodf@contentsline{##1}{##2}{##3}{##4}%
+    \else
+      \retexodf@contentsline{##1}{\retexodf@k{ref}{##4}{BDC}##2\retexodf@e}{##3}{##4}%
+    \fi}%
+  \let\retexodf@anchorstart\hyper@anchorstart
+  \def\hyper@anchorstart##1{\retexodf@anchor{##1}\retexodf@anchorstart{##1}}%
+  \let\retexodf@anchor@\hyper@anchor
+  \def\hyper@anchor##1{\retexodf@anchor{##1}\retexodf@anchor@{##1}}%
+  \let\retexodf@pageref\pageref
+  \protected\def\pageref{\@ifstar{\retexodf@pagerefs*}{\retexodf@pagerefs{}}}%
+  \def\retexodf@pagerefs##1##2{\retexodf@k{ref}{##2}{BDC}\retexodf@pageref##1{##2}\retexodf@e}%
+  \let\retexodf@hyperlink\hyperlink
+  \def\hyperlink##1##2{\protected@edef\retexodf@name{##1}%
+    \retexodf@hyperlink{##1}{\retexodf@k{ref}{\retexodf@name}{BDC}##2\retexodf@e}}%
+  \ifdefined\AddToHook
+    \AddToHook{shipout/background}{%
+      \protected@edef\retexodf@page{page.\thepage}\retexodf@k{anchor}{\retexodf@page}{DP}}%
+  \fi}%
+\def\retexodf@anchor#1{\ifmmode\else
+  \protected@edef\retexodf@name{#1}\retexodf@k{anchor}{\retexodf@name}{DP}\fi}%
+% In a caption, the anchor waits for its end (in the caption's text, it
+% would split the caption from its number).
+\def\retexodf@anchorlater#1{\protected@xdef\retexodf@pending{#1}}%
+\let\retexodf@pending\@empty
 % tabularray builds its tables of boxes (no alignment): its rows and
 % cells are marked where they are put, its table once built.
 \protected\def\retexodf@tblrrow{\pdfextension literal{/ODF <</R (row) /T 0 /B 0>> BDC}}%

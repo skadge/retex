@@ -372,3 +372,66 @@ fn cleardoublepage_starts_a_right_hand_page() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Issue #35: with hyperref, the entries of the table of contents, the
+/// pages of an index and `\pageref` are links, and every link has its
+/// target: a bookmark at the heading, at the label, at the page's top.
+#[test]
+fn hyperref_links_and_their_targets() {
+    let dir = std::env::temp_dir().join(format!("retex-odtlinks-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("links.tex"),
+        "\\documentclass{article}\n\\usepackage{makeidx}\\makeindex\n\\usepackage{hyperref}\n\
+         \\begin{document}\n\\tableofcontents\n\\section{One}Text\\index{alpha}.\n\
+         \\section*{Starred}\\addcontentsline{toc}{section}{Starred}\n\\newpage\n\
+         \\section{Two}More\\index{alpha}. Page~\\pageref{two}.\\label{two}\n\
+         \\printindex\n\\end{document}\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "-interaction=nonstopmode",
+            "--output-format=odt",
+            "links.tex",
+        ])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let data = std::fs::read(dir.join("links.odt")).expect("an ODT");
+    let files = retex_odf::unzip(&data).expect("a ZIP package");
+    let content = files.iter().find(|f| f.0 == "content.xml").unwrap();
+    let content = String::from_utf8(content.1.clone()).unwrap();
+    let values = |open: &str| -> Vec<String> {
+        content
+            .split(open)
+            .skip(1)
+            .map(|s| s.split('"').next().unwrap().to_owned())
+            .collect()
+    };
+    let links: Vec<String> = values("xlink:href=\"#");
+    let bookmarks = values("<text:bookmark text:name=\"");
+    for want in [
+        "section.1",
+        "section*.2",
+        "section.2",
+        "two",
+        "page.1",
+        "page.2",
+    ] {
+        assert!(
+            links.iter().any(|l| l == want),
+            "no link to {want}: {links:?}"
+        );
+    }
+    for l in &links {
+        assert!(bookmarks.contains(l), "no bookmark {l}: {bookmarks:?}");
+    }
+    let mut unique = bookmarks.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), bookmarks.len(), "{bookmarks:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

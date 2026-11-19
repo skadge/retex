@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+* ODT output with hyperref: the entries of the table of contents and of
+  the lists of figures and tables, the pages of an index, `\pageref` and
+  `\hyperlink` are links (#35). Their targets are bookmarks at
+  hyperref's anchors (headings, numbered or not, floats, `\hypertarget`,
+  the top of each page), kept where a link goes to them. The HTML and
+  Markdown outputs get the same links. A bookmark before the first
+  paragraph was lost, and a bookmark name is now used once.
+
 ## 2.0.0-beta.4 (2026-11-19)
 
 The fourth pre-release of retex 2.0: fixes for issues reported on

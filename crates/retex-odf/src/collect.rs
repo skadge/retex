@@ -332,8 +332,9 @@ impl Hooks for Collector {
         if mark.tag != "ODF" {
             return;
         }
-        // A label: a node of its own, where it is.
-        if mark.prop("R") == Some("label") {
+        // A label, or an anchor of hyperref's: a node of its own, where it
+        // is.
+        if matches!(mark.prop("R"), Some("label" | "anchor")) {
             if let Some(top) = self.stack.last_mut() {
                 top.items.push(Item::Node(Node {
                     id: usize::MAX,
