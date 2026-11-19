@@ -373,6 +373,149 @@ fn cleardoublepage_starts_a_right_hand_page() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The content of the ODT that retex makes of document `tex`, in a
+/// directory of its own named after `name`.
+fn odt_content(name: &str, tex: &str) -> String {
+    let dir = std::env::temp_dir().join(format!("retex-odt{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("{name}.tex")), tex).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "-interaction=nonstopmode",
+            "--output-format=odt",
+            &format!("{name}.tex"),
+        ])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let data = std::fs::read(dir.join(format!("{name}.odt"))).unwrap_or_else(|_| {
+        panic!(
+            "no ODT:\n{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )
+    });
+    let files = retex_odf::unzip(&data).expect("a ZIP package");
+    let content = files.iter().find(|f| f.0 == "content.xml").unwrap();
+    let content = String::from_utf8(content.1.clone()).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    content
+}
+
+/// The tables of `content` (what is inside `table:table`; for nested
+/// tables, up to the first end).
+fn tables_of(content: &str) -> Vec<&str> {
+    content
+        .split("<table:table ")
+        .skip(1)
+        .map(|t| t.split("</table:table>").next().unwrap())
+        .collect()
+}
+
+/// The properties of the cell style `name` in `content`.
+fn cell_style<'a>(content: &'a str, name: &str) -> &'a str {
+    let def = content
+        .split(&format!(
+            "<style:style style:name=\"{name}\" style:family=\"table-cell\">"
+        ))
+        .nth(1)
+        .unwrap_or_else(|| panic!("no cell style {name}"));
+    &def[..def.find("</style:style>").unwrap()]
+}
+
+/// The cell styles of the cells of `row`, in order.
+fn row_cell_styles(row: &str) -> Vec<&str> {
+    row.split("<table:table-cell table:style-name=\"")
+        .skip(1)
+        .map(|c| &c[..c.find('"').unwrap()])
+        .collect()
+}
+
+/// LaTeX 2026-06-01's tabulars (kernel and array): set in text, centred
+/// on the axis with `\vcenter@text`, not in mathematics. A shim for the
+/// older LaTeX of the test systems.
+const TABULAR_2026: &str = r"\makeatletter
+\protected\def\vcenter@text{\check@mathfonts
+  \afterassignment\vcenter@text@auxi\setbox0\vbox}
+\protected\def\vcenter@text@auxi{\aftergroup\vcenter@text@auxii}
+\protected\def\vcenter@text@auxii{\begingroup
+  \dimen0\dimexpr\ht0+\dp0\relax
+  \ht0\dimexpr\dimexpr\ifodd\dimen0 1sp + \fi\dimen0\relax/2
+    +\Umathaxis\textstyle\relax
+  \dp0\dimexpr\dimen0-\ht0\relax
+  \box0 \endgroup}
+\def\@tabular{\leavevmode\hbox\bgroup\let\vcenter\vcenter@text
+  \let\@acol\@tabacol\let\@classz\@tabclassz\let\@classiv\@tabclassiv
+  \let\\\@tabularcr\@tabarray}
+\def\@tabarray{\@ifnextchar[\@array{\@array[c]}}
+\def\endtabular{\crcr\egroup\egroup\egroup}
+\expandafter\let\csname endtabular*\endcsname\endtabular
+\makeatother
+";
+
+/// Issue #34: a tabular with `\hline` and an empty `\multicolumn` cell,
+/// alone and in a `table` float with a caption, is a table: three
+/// columns, five rows, the rules the borders of the first and last rows,
+/// the caption a paragraph after it; with tabulars set in mathematics
+/// (LaTeX before 2026-06-01) and in text (from 2026-06-01).
+#[test]
+fn issue_34_tabular_with_hline_and_multicolumn_in_and_out_of_a_float() {
+    let body = r"\begin{tabular}{ccc}
+\hline
+\multicolumn{1}{c}{} & Bar & Baz \\
+\hline
+Foo & Bar & Baz \\
+Foo & Bar & Baz \\
+Foo & Bar & Baz \\
+Foo & Bar & Baz \\
+\hline
+\end{tabular}";
+    for (k, shim) in ["", TABULAR_2026].into_iter().enumerate() {
+        let tex = format!(
+            "\\documentclass{{article}}\n{shim}\\begin{{document}}\n{body}\n\n\\begin{{table}}[ht]\n\\centering\n{body}\n\\caption{{An interesting table}}\n\\label{{tab-passionnant}}\n\\end{{table}}\nSee Table~\\ref{{tab-passionnant}}.\n\\end{{document}}\n"
+        );
+        let content = odt_content(&format!("i34-{k}"), &tex);
+        let tables = tables_of(&content);
+        assert_eq!(tables.len(), 2, "{content}");
+        for table in tables {
+            assert_eq!(table.matches("<table:table-column ").count(), 3, "{table}");
+            let rows: Vec<&str> = table.split("<table:table-row>").skip(1).collect();
+            assert_eq!(rows.len(), 5, "{table}");
+            for row in &rows {
+                assert_eq!(row.matches("<table:table-cell ").count(), 3, "{row}");
+            }
+            assert!(rows[0].contains(">Bar<") && rows[0].contains(">Baz<"));
+            assert!(!table.contains("<text:line-break/>"), "{table}");
+            // \hline above the first row, below the first and the last.
+            let border = |row: &str, side: &str| {
+                row_cell_styles(row).iter().all(|s| {
+                    cell_style(&content, s).contains(&format!("fo:border-{side}=\"0.4pt solid"))
+                })
+            };
+            assert!(border(rows[0], "top"), "{content}");
+            assert!(
+                border(rows[1], "top") || border(rows[0], "bottom"),
+                "{content}"
+            );
+            assert!(border(rows[4], "bottom"), "{content}");
+            assert!(!border(rows[2], "top") && !border(rows[2], "bottom"));
+        }
+        // The caption follows the second table, numbered by a sequence, its
+        // label a bookmark that the reference links to.
+        let after = content.split("</table:table>").nth(2).unwrap();
+        let caption = after.split("</text:p>").next().unwrap();
+        assert!(caption.contains("text:name=\"Table\""), "{caption}");
+        assert!(caption.contains("An interesting table"), "{caption}");
+        assert!(caption.contains("<text:bookmark text:name=\"tab-passionnant\"/>"));
+        assert!(
+            content.contains("xlink:href=\"#tab-passionnant\""),
+            "{content}"
+        );
+    }
+}
+
 /// Issue #35: with hyperref, the entries of the table of contents, the
 /// pages of an index and `\pageref` are links, and every link has its
 /// target: a bookmark at the heading, at the label, at the page's top.

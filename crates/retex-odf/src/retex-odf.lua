@@ -204,7 +204,8 @@ end
 
 -- The vertical rules at a cell's start (`first`) or end: 0, 1, or 2 for
 -- a double rule (`||`), among the rules, glue, kerns and empty boxes
--- there (a \multicolumn cell ends with one).
+-- there (a \multicolumn cell ends with one), up to the column's \hfil
+-- (an empty cell's rules on the other side are not counted).
 local function vrules(cell, first)
   local n = first and cell.head or node.tail(cell.head)
   local count = 0
@@ -384,28 +385,64 @@ local function holds_title(h)
   return false
 end
 
+-- The list `head` of a tabular marked as a table, its rows and cells
+-- marked: a formula with /Table 1 or, when it holds text (paragraphs), a
+-- (table). Nothing for a title page's parts (in a tabular) or a list
+-- without an alignment. Returns the list's new head and whether it is a
+-- table.
+local function mark_tabular(head)
+  if holds_title(head) or not mark_rows(head) then
+    return head, false
+  end
+  local open = holds_text(head) and "/ODF <</R (table)>> BDC"
+    or ("/ODF <</R (" .. (built(head) and "mathc" or "math") .. ") /Table 1>> BDC")
+  head = node.insert_before(head, head, literal(open))
+  node.insert_after(head, node.tail(head), literal("EMC"))
+  return head, true
+end
+
 luatexbase.add_to_callback("post_mlist_to_hlist_filter", function(head, display)
   if not head then
     return head
   end
-  -- A tabular is a formula (unless it holds text: paragraphs, a title
-  -- page's parts) that is a table, its rows and cells marked.
+  -- A tabular set in mathematics (LaTeX before 2026-06-01) is a table.
   local env = token.get_macro("@currenvir") or ""
-  local table = display ~= "display" and env:find("^tabular") and not holds_title(head)
-    and mark_rows(head)
-  if holds_text(head) then
+  if display ~= "display" and env:find("^tabular") then
+    local table
+    head, table = mark_tabular(head)
     if table then
-      head = node.insert_before(head, head, literal("/ODF <</R (table)>> BDC"))
-      node.insert_after(head, node.tail(head), literal("EMC"))
+      return head
     end
+  end
+  -- Formulas; not lists that hold text (paragraphs, a title page's parts).
+  if holds_text(head) then
     return head
   end
   local role = display == "display" and "mathd" or (built(head) and "mathc" or "math")
-  head = node.insert_before(head, head,
-    literal("/ODF <</R (" .. role .. (table and ") /Table 1" or ")") .. ">> BDC"))
+  head = node.insert_before(head, head, literal("/ODF <</R (" .. role .. ")>> BDC"))
   node.insert_after(head, node.tail(head), literal("EMC"))
   return head
 end, "retexodf.math")
+
+local MATH = node.id("math")
+
+-- The box `n` of a tabular, at its end. LaTeX from 2026-06-01 sets
+-- tabulars in text (with \vcenter@text), not in mathematics: their boxes
+-- are marked here. Those set in mathematics (math nodes in the box) were
+-- marked as formulas.
+function retexodf.tabular(n)
+  local box = tex.getbox(n)
+  local env = token.get_macro("@currenvir") or ""
+  if not box or not box.head or not env:find("^tabular") then
+    return
+  end
+  for m in node.traverse(box.head) do
+    if m.id == MATH then
+      return
+    end
+  end
+  box.head = mark_tabular(box.head)
+end
 
 -- The vertical list each paragraph was set in (the frame's body, a
 -- column, a block's body) gets a number, written in the paragraphs'
@@ -697,6 +734,17 @@ local tex_code = [[
   \expandafter\let\expandafter\retexodf@tblrputcell\csname __tblr_put_one_cell:n\endcsname
   \expandafter\def\csname __tblr_put_one_cell:n\endcsname##1{%
     \retexodf@tblrputcell{\retexodf@tblrcell##1\retexodf@e}}}%
+% A tabular's box, once built, is marked as a table (LaTeX from
+% 2026-06-01 sets tabulars in text, not in mathematics).
+\newbox\retexodf@tabbox
+\def\retexodf@tabular{\ifhmode
+  \setbox\retexodf@tabbox\lastbox
+  \directlua{retexodf.tabular(\number\retexodf@tabbox)}\box\retexodf@tabbox\fi}%
+\def\retexodf@tabulars{%
+  \let\retexodf@endtabular\endtabular
+  \def\endtabular{\retexodf@endtabular\retexodf@tabular}%
+  \expandafter\let\expandafter\retexodf@endtabulars\csname endtabular*\endcsname
+  \expandafter\def\csname endtabular*\endcsname{\retexodf@endtabulars\retexodf@tabular}}%
 \def\retexodf@chapter#1{%
   \expandafter\let\csname retexodf@\string#1\endcsname#1%
   \edef#1##1{\noexpand\retexodf@heading\z@\noexpand\directlua{retexodf.keep = true}%
@@ -705,6 +753,7 @@ local tex_code = [[
 \AtBeginDocument{%
   \@ifclassloaded{beamer}{\retexodf@beamer}{%
     \ifdefined\AddToHook\AddToHook{begindocument/end}{\retexodf@latex}\else\retexodf@latex\fi}%
+  \retexodf@tabulars
   \ifdefined\pgfsys@beginpicture\retexodf@pgf\fi
   \ifcsname __tblr_put_one_cell:n\endcsname
     \ifcsname __tblr_put_one_row:n\endcsname

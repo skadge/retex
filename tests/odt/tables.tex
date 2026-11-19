@@ -1,0 +1,329 @@
+% Tables for the ODT output (docs/design/odf.md, "Tables"): one small
+% case per subsection. Each compiles with lualatex; the PDF is the
+% reference for what the converted table should look like.
+\documentclass{article}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{tabularx}
+\usepackage{tabulary}
+\usepackage{longtable}
+\usepackage{xltabular}
+\usepackage[table]{xcolor}
+\usepackage{makecell}
+\usepackage{threeparttable}
+\usepackage{siunitx}
+\usepackage{tabularray}
+\usepackage{nicematrix}
+\usepackage{rotating}
+\usepackage{graphicx}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\begin{document}
+
+\section{Plain tabular}
+
+\subsection{Column types l, c, r, p}
+\begin{tabular}{lcrp{3cm}}
+  Left & Centre & Right & A paragraph column whose text is broken \\
+  a & b & c & d \\
+\end{tabular}
+
+\subsection{Vertical rules and hline}
+\begin{tabular}{|l|c||r|}
+  \hline
+  One & Two & Three \\
+  \hline\hline
+  4 & 5 & 6 \\
+  \hline
+\end{tabular}
+
+\subsection{cline}
+\begin{tabular}{lll}
+  a & b & c \\
+  \cline{2-3}
+  d & e & f \\
+  \cline{1-1}
+  g & h & i \\
+\end{tabular}
+
+\subsection{multicolumn}
+\begin{tabular}{|l|l|l|}
+  \hline
+  \multicolumn{3}{|c|}{Across three} \\
+  \hline
+  \multicolumn{2}{|l|}{Across two} & one \\
+  \hline
+  \multicolumn{1}{r}{right, no rules} & b & c \\
+  \hline
+\end{tabular}
+
+\subsection{Empty cells}
+\begin{tabular}{|c|c|c|}
+  \hline
+  & b & \\
+  \hline
+  a & & c \\
+  \hline
+\end{tabular}
+
+\subsection{array: at, before and after}
+\begin{tabular}{@{}>{\bfseries}l<{:}@{\quad}r@{}}
+  Name & 1 \\
+  Other & 22 \\
+\end{tabular}
+
+\subsection{Extra row space}
+\begin{tabular}{ll}
+  a & b \\[2pt]
+  c & d \\[12pt]
+  e & f \\
+\end{tabular}
+
+\section{Issue 34}
+
+\subsection{The example as it is}
+  \begin{tabular}{ccc}
+    \hline
+    \multicolumn{1}{c}{} & Bar & Baz \\
+    \hline
+    Foo                  & Bar & Baz \\
+    Foo                  & Bar & Baz \\
+    Foo                  & Bar & Baz \\
+    Foo                  & Bar & Baz \\
+    \hline
+  \end{tabular}
+
+\subsection{In a table float}
+\begin{table}[ht]
+  \centering
+  \begin{tabular}{ccc}
+    \hline
+    \multicolumn{1}{c}{} & Bar & Baz \\
+    \hline
+    Foo                  & Bar & Baz \\
+    Foo                  & Bar & Baz \\
+    Foo                  & Bar & Baz \\
+    Foo                  & Bar & Baz \\
+    \hline
+  \end{tabular}
+  \caption{An interesting table}
+  \label{tab-passionnant}
+\end{table}
+Table~\ref{tab-passionnant} is the float.
+
+\section{Packages}
+
+\subsection{booktabs}
+\begin{tabular}{lrr}
+  \toprule
+  Item & \multicolumn{2}{c}{Values} \\
+  \cmidrule(lr){2-3}
+  & Low & High \\
+  \midrule
+  First & 1 & 2 \\
+  Second & 3 & 4 \\
+  \bottomrule
+\end{tabular}
+
+\subsection{multirow}
+\begin{tabular}{|l|l|l|}
+  \hline
+  \multirow{2}{*}{Two rows} & a & b \\
+  \cline{2-3}
+  & c & d \\
+  \hline
+  e & f & g \\
+  \hline
+\end{tabular}
+
+\subsection{tabularx}
+\begin{tabularx}{\linewidth}{|l|X|r|}
+  \hline
+  Label & An X column takes the rest of the line and breaks its text into
+  lines as needed & 10 \\
+  \hline
+\end{tabularx}
+
+\subsection{tabulary}
+\begin{tabulary}{\linewidth}{|L|C|R|}
+  \hline
+  Short & A longer text in a column of tabulary & 3 \\
+  \hline
+\end{tabulary}
+
+\subsection{longtable}
+\begin{longtable}{|l|r|}
+  \caption{A long table}\label{tab-long} \\
+  \hline
+  Name & Value \\
+  \hline
+  \endfirsthead
+  \hline
+  Name (cont.) & Value \\
+  \hline
+  \endhead
+  \hline
+  \endfoot
+  alpha & 1 \\
+  beta & 2 \\
+  gamma & 3 \\
+\end{longtable}
+
+\subsection{xltabular}
+\begin{xltabular}{\linewidth}{|l|X|}
+  \hline
+  Key & An X column in a table that can break across pages \\
+  \hline
+\end{xltabular}
+
+\subsection{array: m and b columns}
+\begin{tabular}{|m{2cm}|b{2cm}|l|}
+  \hline
+  Middle of a tall cell & Bottom of a tall cell & top \\
+  \hline
+\end{tabular}
+
+\subsection{colortbl}
+\begin{tabular}{lll}
+  \rowcolor{gray!30}
+  Head & Head & Head \\
+  a & \cellcolor{red!25}red & c \\
+  \rowcolor{blue!15}
+  d & e & f \\
+\end{tabular}
+
+\subsection{makecell}
+\begin{tabular}{|c|c|}
+  \hline
+  \makecell{Two\\lines} & \thead{A head} \\
+  \hline
+  a & b \\
+  \hline
+\end{tabular}
+
+\subsection{threeparttable}
+\begin{threeparttable}
+  \begin{tabular}{lr}
+    \toprule
+    Item & Value\tnote{a} \\
+    \midrule
+    One & 1 \\
+    \bottomrule
+  \end{tabular}
+  \begin{tablenotes}
+    \item[a] A note on the value.
+  \end{tablenotes}
+\end{threeparttable}
+
+\subsection{siunitx}
+\begin{tabular}{lS[table-format=3.2]}
+  \toprule
+  Item & {Value} \\
+  \midrule
+  a & 1.5 \\
+  b & 12.25 \\
+  c & 100.1 \\
+  \bottomrule
+\end{tabular}
+
+\subsection{tabularray}
+\begin{tblr}{hlines, vlines, colspec={lcr}}
+  \SetCell[c=2]{c} Across two & & Three \\
+  a & b & c \\
+\end{tblr}
+
+\subsection{longtblr}
+\begin{longtblr}[caption={A long tabularray table}, label={tab-longtblr}]
+  {hlines, colspec={ll}}
+  Name & Value \\
+  one & 1 \\
+\end{longtblr}
+
+\subsection{nicematrix}
+\begin{NiceTabular}{ccc}[hvlines]
+  \Block{1-2}{Across two} & & Three \\
+  First & Second & Third \\
+\end{NiceTabular}
+
+\subsection{tabbing}
+\begin{tabbing}
+  Name \= Value \= Unit \kill
+  Name \> Value \> Unit \\
+  alpha \> 1 \> m \\
+\end{tabbing}
+
+\section{Content and placement}
+
+\subsection{Mathematics in cells}
+\begin{tabular}{|c|c|}
+  \hline
+  $x^2$ & $\frac{a}{b}$ \\
+  \hline
+  $\alpha + \beta$ & $\sqrt{2}$ \\
+  \hline
+\end{tabular}
+
+\subsection{Footnote in a cell}
+\begin{minipage}{0.5\linewidth}
+  \begin{tabular}{ll}
+    a & b\footnote{A footnote in a cell.} \\
+  \end{tabular}
+\end{minipage}
+
+\begin{tabular}{ll}
+  c & d\footnotemark \\
+\end{tabular}
+\footnotetext{A footnote of a cell, its text after the table.}
+
+\subsection{Nested tabular}
+\begin{tabular}{|l|l|}
+  \hline
+  Outer & \begin{tabular}{|c|c|}\hline in & ner \\ \hline\end{tabular} \\
+  \hline
+\end{tabular}
+
+\subsection{In a minipage}
+\begin{minipage}{6cm}
+  Text above the table.\par
+  \begin{tabular}{|l|l|}
+    \hline
+    a & b \\
+    \hline
+  \end{tabular}
+\end{minipage}
+
+\subsection{Side by side}
+\begin{tabular}{|l|l|}
+  \hline
+  Left & table \\
+  \hline
+\end{tabular}
+\hfill
+\begin{tabular}{|l|l|}
+  \hline
+  Right & table \\
+  \hline
+\end{tabular}
+
+\subsection{sidewaystable}
+\begin{sidewaystable}
+  \centering
+  \begin{tabular}{|l|l|}
+    \hline
+    Turned & table \\
+    \hline
+  \end{tabular}
+  \caption{A table turned sideways}
+\end{sidewaystable}
+
+\subsection{resizebox}
+\resizebox{0.5\linewidth}{!}{%
+  \begin{tabular}{|l|l|}
+    \hline
+    Resized & table \\
+    \hline
+  \end{tabular}}
+
+\end{document}

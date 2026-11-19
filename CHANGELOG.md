@@ -15,6 +15,13 @@
   the top of each page), kept where a link goes to them. The HTML and
   Markdown outputs get the same links. A bookmark before the first
   paragraph was lost, and a bookmark name is now used once.
+* ODT, HTML and Markdown output: tabulars of LaTeX 2026-06-01 and later
+  are tables again (#34). That release sets tabulars in text instead of
+  in mathematics, where the support code found them, so that their rows
+  became lines of a paragraph and their rules a picture. A tabular is
+  now marked once its box is built, with either LaTeX.
+* `tests/odt/tables.tex`: a document of tables (tabular and its
+  packages) for the ODT output, compared case by case with the PDF.
 
 ## 2.0.0-beta.4 (2026-11-19)
 
