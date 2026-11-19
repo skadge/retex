@@ -1,6 +1,25 @@
 # Changelog
 
-## Unreleased
+## 2.0.0-beta.4 (2026-11-19)
+
+The fourth pre-release of retex 2.0: fixes for issues reported on
+beta.3, and for packages of TeX Live 2026 that a survey of its
+documentation found failing with retex.
+
+Highlights since 2.0.0-beta.3:
+
+* The ACM templates of TeX Live 2026 with tagging (luamml) compile:
+  display math stayed inline after a Lua call, and `\end{equation}`
+  stopped.
+* biber: the `.bbl` format follows the installed biblatex; the name
+  parts that styles declare (biblatex-fiwi, biblatex-oxref), regex
+  groups in source maps (biblatex-chicago) and `@preamble` (biblatex-dw).
+* Fonts are found as luaotfload finds them (file names in any case,
+  families without a regular face), and documents are no longer run in
+  pdfTeX mode for text in verbatim environments or comments.
+* pyluatex works with `--shell-escape`, on Windows too, where retex ran
+  no shell-escape command at all; `--watch` follows `.bib` files.
+* ODT output: `\cleardoublepage` and tabularray's tables.
 
 * biber: the `.bbl` file has the format version of the installed
   biblatex (`\blx@bblversion` of `biblatex.sty`), so that an older
@@ -12,6 +31,10 @@
   refsection.
 * `--watch` also rebuilds when a `.bib` file or BibTeX style changes
   (#29).
+* biber's "characters of junk seen at toplevel" is reported as text
+  outside the entries, at the line where the text starts (biber names
+  the line of the next entry), with a remedy; an invisible character
+  there (a zero-width joiner) is named by its code point (#33).
 * Messages of classes and packages that write their markup out
   (`\texttt {\textbackslash milestone}`) show the text (`\milestone`),
   without the doubled final period (#31).
@@ -26,7 +49,7 @@
   rejects, so no command could run. In restricted mode the arguments are
   quoted with double quotes, as TeX Live documents for Windows. `os.type`
   and `os.name` are `windows` there, as in LuaTeX; pyluatex depends on
-  it to start Python with `start /B` (issue #27).
+  it to start Python with `start /B` (#27).
 * `tex.nest[i].mode` can be set, as in LuaTeX. luamml (the MathML of
   tagged PDF, `\DocumentMetadata{testphase=latest}` with unicode-math)
   sets the mode of a display back after `tex.runtoks` closes a math

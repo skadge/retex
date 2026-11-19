@@ -4,7 +4,7 @@ members = ["crates/*", "xtask"]
 
 [workspace.package]
 description = "A TeX engine written in Rust: a drop-in replacement for lualatex, with pixel-identical PDF output, automatic multi-pass compilation (BibTeX and biber included) and readable error messages"
-version = "2.0.0-beta.3"
+version = "2.0.0-beta.4"
 edition = "2024"
 rust-version = "1.88"
 license = "CC0-1.0"
@@ -15,25 +15,25 @@ keywords = ["tex", "latex", "luatex", "typesetting", "pdf"]
 categories = ["text-processing", "command-line-utilities"]
 
 [workspace.dependencies]
-retex-arith = { path = "crates/retex-arith", version = "2.0.0-beta.3" }
-retex-kpath = { path = "crates/retex-kpath", version = "2.0.0-beta.3" }
-retex-font = { path = "crates/retex-font", version = "2.0.0-beta.3" }
-retex-hyph = { path = "crates/retex-hyph", version = "2.0.0-beta.3" }
-retex-index = { path = "crates/retex-index", version = "2.0.0-beta.3" }
-retex-highlight = { path = "crates/retex-highlight", version = "2.0.0-beta.3" }
-retex-engine = { path = "crates/retex-engine", version = "2.0.0-beta.3" }
-retex-lua = { path = "crates/retex-lua", version = "2.0.0-beta.3" }
-retex-pdf = { path = "crates/retex-pdf", version = "2.0.0-beta.3" }
-retex-lpeg = { path = "crates/retex-lpeg", version = "2.0.0-beta.3" }
-retex-image = { path = "crates/retex-image", version = "2.0.0-beta.3" }
-retex-svg = { path = "crates/retex-svg", version = "2.0.0-beta.3" }
-retex-odf = { path = "crates/retex-odf", version = "2.0.0-beta.3" }
-retex-bib = { path = "crates/retex-bib", version = "2.0.0-beta.3" }
-retex-diag = { path = "crates/retex-diag", version = "2.0.0-beta.3" }
-retex-lsp = { path = "crates/retex-lsp", version = "2.0.0-beta.3" }
-retex-mp = { path = "crates/retex-mp", version = "2.0.0-beta.3" }
-retex-pdfx = { path = "crates/retex-pdfx", version = "2.0.0-beta.3" }
-retex-texlive = { path = "crates/retex-texlive", version = "2.0.0-beta.3" }
+retex-arith = { path = "crates/retex-arith", version = "2.0.0-beta.4" }
+retex-kpath = { path = "crates/retex-kpath", version = "2.0.0-beta.4" }
+retex-font = { path = "crates/retex-font", version = "2.0.0-beta.4" }
+retex-hyph = { path = "crates/retex-hyph", version = "2.0.0-beta.4" }
+retex-index = { path = "crates/retex-index", version = "2.0.0-beta.4" }
+retex-highlight = { path = "crates/retex-highlight", version = "2.0.0-beta.4" }
+retex-engine = { path = "crates/retex-engine", version = "2.0.0-beta.4" }
+retex-lua = { path = "crates/retex-lua", version = "2.0.0-beta.4" }
+retex-pdf = { path = "crates/retex-pdf", version = "2.0.0-beta.4" }
+retex-lpeg = { path = "crates/retex-lpeg", version = "2.0.0-beta.4" }
+retex-image = { path = "crates/retex-image", version = "2.0.0-beta.4" }
+retex-svg = { path = "crates/retex-svg", version = "2.0.0-beta.4" }
+retex-odf = { path = "crates/retex-odf", version = "2.0.0-beta.4" }
+retex-bib = { path = "crates/retex-bib", version = "2.0.0-beta.4" }
+retex-diag = { path = "crates/retex-diag", version = "2.0.0-beta.4" }
+retex-lsp = { path = "crates/retex-lsp", version = "2.0.0-beta.4" }
+retex-mp = { path = "crates/retex-mp", version = "2.0.0-beta.4" }
+retex-pdfx = { path = "crates/retex-pdfx", version = "2.0.0-beta.4" }
+retex-texlive = { path = "crates/retex-texlive", version = "2.0.0-beta.4" }
 thiserror = "2.0"
 usvg = { version = "0.48.1", default-features = false, features = ["text", "svgz"] }
 flate2 = "1.1"
