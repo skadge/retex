@@ -27,8 +27,9 @@ so that the conversion also knows where each mark is:
 | headings | `\@startsection`'s level, set at `\@sect`/`\@ssect` when the heading is displayed; the chapter heads | `/H` level and `/N` number in the heading paragraph's mark |
 | list labels | LaTeX's `\@item` (beamer's items end there too) | `label` |
 | formulas | `post_mlist_to_hlist_filter` | `math` (characters only), `mathc` (built: fractions, roots, stacked scripts), `mathd` (displayed) |
-| tabulars | the same filter, in a `tabular` environment: LuaTeX's alignment rows and cells | `mathc` with `/Table`, or `table` when they hold paragraphs; `row` (rules above and below), `cell` (columns spanned, rules beside) |
-| tabularray's tables | its macros that put a row, a cell, and build a table (boxes, no alignment) | `table`, `row`, `cell` (one column each, no rules) |
+| tabulars | the same filter, in a `tabular` environment (LaTeX before 2026-06-01 sets tabulars in mathematics); from 2026-06-01, the box `\endtabular` built; LuaTeX's alignment rows and cells | `mathc` with `/Table`, or `table` when they hold paragraphs; `row` (rules above and below, their thickness, the row's height), `cell` (columns spanned, rules beside, `\tabcolsep`, colortbl's background) |
+| longtable's rows | `\LT@echunk`'s box of rows; the head's and foot's boxes at `\LT@get@widths`; `\LT@makecaption` | each row a `table` with `/LT` (the table's number) and `/Hd` or `/Ft`, which the conversion joins; `caption` |
+| tabularray's tables | its macros that put a row, a cell, and build a table (boxes, no alignment) | `table`, `row`, `cell` (spans and rules from its data; the cells a cell spans not marked) |
 | TikZ/pgf pictures | `\pgfsys@beginpicture`/`\pgfsys@endpicture` | `picture` |
 | LaTeX's parts | `\maketitle`'s `\@title`, `\@author`, `\@date` (standard classes, IEEEtran, KOMA-Script); `\@makefntext`, `\@makefnmark`; `\@xfloat` to `\@endfloatbox`; `\@makecaption`; `\label`, `\ref` | `doctitle`, `author`, `date`; `fn`, `fnmark`; `float` (with its type), `caption`, `capnum`; points `label`, `ref` (with the key) |
 | the page | `pre_shipout_filter`: LaTeX's text block and `\languagename` | a point with the block and the language |
@@ -133,7 +134,15 @@ paragraph, the notes, the links and the embedded video.
   of the float's type (`Figure`, `Table`), for Writer to number them.
   Labels are bookmarks, references (`\ref`) links to them.
 - **Tables**: tabulars are `table:table`s, their columns from the cells,
-  the rules the cells' borders, formulas and pictures in the cells' lines.
+  the rules the cells' borders (of TeX's thickness), formulas and
+  pictures in the cells' lines; the rows at least TeX's height. Cells of
+  paragraphs (`p`, `m`, `b`, `X` columns) have TeX's `\tabcolsep` less
+  1pt as padding (Writer's words are a little wider than TeX's, and a
+  line that just fits would be broken); colortbl's colours are their backgrounds. A longtable is one
+  table, its first head the header rows that Writer repeats, its last
+  foot at its end, its caption a paragraph before it. A one-column
+  tabular without rules in a cell (makecell) is lines of the cell. See
+  *Tables* below.
 - **The page** is the PDF's first page, its margins LaTeX's text block.
   What is outside the block (running heads and feet) is left out; the
   page number, where most pages have it, is a field in the page's head or
@@ -181,6 +190,51 @@ output improves them.
   images keep their files (`![]()` when alone in a paragraph). A formula
   of one letter is the letter, in italics.
 
+## Tables
+
+`tests/odt/tables.tex` holds one small case per kind of table. Its PDF
+(identical to lualatex's, `cargo xtask oracle tests/odt/tables.tex`) is
+the reference; the ODT is judged by converting it to PDF with
+LibreOffice (`soffice --headless --convert-to pdf`) and comparing the
+pages case by case. "Before" is 2.0.0-beta.4 with LaTeX 2025-11-01;
+with LaTeX 2026-06-01 and later (TeX Live 2026), which sets tabulars in
+text instead of in mathematics, no tabular-based case was a table
+before (#34): their rows were lines of a paragraph, their rules a
+picture.
+
+| Case | Before | After | What remains |
+|---|---|---|---|
+| `l c r p{}` columns | table; text of `p` cells against the borders | `p` cells padded by `\tabcolsep` | Writer breaks `p` cells' lines again |
+| `\|` rules, `\hline`, `\hline\hline` | borders, double ones | borders; rows of TeX's height | |
+| `\cline` | borders of the cells | unchanged | |
+| `\multicolumn` (1 and 3 columns, with and without rules) | spans and covered cells, borders | unchanged | |
+| empty cells | double vertical borders (an empty cell's rules counted from both sides) | single borders | |
+| `@{}`, `>{}`, `<{}` | table | unchanged | |
+| `\\[2pt]`, `\\[12pt]` | extra space lost | `style:min-row-height` from TeX's row | |
+| #34, the example | table, rules | table, rules, rows of TeX's height | |
+| #34 in `table` with `\caption`, `\label`, `\ref` | table, caption numbered by Writer, label a bookmark, reference a link | unchanged | the float does not float |
+| booktabs | borders of 0.4pt | borders of TeX's thickness (0.8pt, 0.5pt) | `\cmidrule`'s trim |
+| multirow | rows spanned, centred | unchanged | |
+| tabularx, xltabular's `X` | `X` text against the borders; xltabular not a table | padded; xltabular a table | |
+| tabulary | text against the borders | padded | |
+| longtable | lines of text, its rules lost | one table, header rows, caption before it | a foot of rules only (`\hline\endfoot`) is lost |
+| `m{}`, `b{}` | text against the left border | padded | Writer aligns `m` and `b` cells at the top |
+| colortbl (`\rowcolor`, `\cellcolor`) | colours lost | cell backgrounds | not in the HTML output |
+| makecell | a table in the cell, its narrow column breaking words | lines of the cell | |
+| threeparttable | table; notes a list | unchanged | the notes' labels are letters of the text, not raised |
+| siunitx `S` | table, numbers aligned by TeX's positions | unchanged | |
+| tabularray `tblr` | table without rules or spans, text against the rules | `hlines`/`vlines` borders, `\SetCell[c=2]` a span, cells padded by `leftsep` and `rightsep` | dashed and coloured rules are plain; an hline over some columns is a border of the whole row |
+| `longtblr` | table; caption a paragraph | unchanged | |
+| nicematrix `NiceTabular` | text and rules scattered | unchanged | not a table: its rules and blocks are pgf drawings |
+| tabbing | lines | unchanged | |
+| mathematics in cells | pictures in the cells' lines | unchanged | |
+| `\footnote` in a cell (minipage), `\footnotemark` | notes; the minipage's table twice | notes; once | the cell's text sits low beside the note's mark |
+| nested tabular | a table in a cell | unchanged | the inner table can be wider than its cell |
+| table in a minipage | the table twice | once | |
+| two tables side by side | one after the other | unchanged | Writer has no tables side by side in a paragraph |
+| `sidewaystable` | the caption turned, the table lost | unchanged | rotated pages are not converted |
+| `\resizebox` | table at TeX's scaled size | unchanged | |
+
 ## Limits and next steps
 
 - Text is laid out by LibreOffice: words are spaced by its rules, not
@@ -199,7 +253,6 @@ output improves them.
   numbers of headings and list items are text or Writer's list numbers,
   not Writer's outline numbering; running heads are left out (but for
   page numbers); `\thanks` footnotes, marginal notes, side-by-side
-  minipages and multi-page tables (`longtable`) are paragraphs in
-  reading order; classes that typeset `\maketitle` their own way
+  minipages are paragraphs in reading order; classes that typeset `\maketitle` their own way
   (revtex, amsart) get no title styles. Rules, frames and colour boxes
   outside floats and tables are lost.
