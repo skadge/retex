@@ -168,8 +168,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
 
     // os extras
     let os: Table = lua.globals().get("os")?;
-    os.set("name", "linux")?;
-    os.set("type", "unix")?;
+    // LuaTeX's manual: os.type is "windows" or "unix", os.name "windows"
+    // for the former (pyluatex starts Python with `start /B` there).
+    let windows = cfg!(windows);
+    os.set("name", if windows { "windows" } else { "linux" })?;
+    os.set("type", if windows { "windows" } else { "unix" })?;
     let selfdir = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(|d| d.to_string_lossy().into_owned()))
@@ -197,7 +200,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "uname",
         lua.create_function(|lua, ()| {
             let t = lua.create_table()?;
-            t.set("sysname", "Linux")?;
+            t.set("sysname", if cfg!(windows) { "Windows" } else { "Linux" })?;
             t.set("machine", std::env::consts::ARCH)?;
             t.set("nodename", "localhost")?;
             t.set("release", "")?;
