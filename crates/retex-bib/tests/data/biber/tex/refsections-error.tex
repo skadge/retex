@@ -1,0 +1,10 @@
+% biber unit case: an entry with an error, in a data source that two
+% refsections read: biber reports the error once. Written for retex's
+% test suite (CC0).
+\documentclass{article}
+\usepackage{biblatex}
+\addbibresource{refsections-error.bib}
+\begin{document}
+\begin{refsection}\cite{bad,good}\printbibliography\end{refsection}
+\begin{refsection}\cite{bad}\printbibliography\end{refsection}
+\end{document}

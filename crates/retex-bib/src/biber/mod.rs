@@ -51,6 +51,7 @@ pub fn run(job: &str, files: &dyn FileAccess, options: &Options) -> Result<Outpu
     if let Some(what) = &bcf.unsupported {
         return Err(Error::Unsupported(what.clone()));
     }
+    let bbl_version = bbl_version(files);
     let mut b = Biber {
         bcf,
         files,
@@ -58,6 +59,7 @@ pub fn run(job: &str, files: &dyn FileAccess, options: &Options) -> Result<Outpu
         log: Log::default(),
         sources_read: HashSet::new(),
         preambles: Vec::new(),
+        bbl_version,
     };
     Ok(b.run())
 }
@@ -72,6 +74,10 @@ pub(crate) struct Log {
     /// Errors in reading the data sources, after which biber stops.
     fatal: u32,
     diagnostics: Vec<Diagnostic>,
+    /// Errors about an entry the section does not cite are not reported:
+    /// biber reports them once per section that cites the entry
+    /// (observed with two refsections).
+    muted: bool,
 }
 
 impl Log {
@@ -101,6 +107,9 @@ impl Log {
     }
 
     pub(crate) fn error(&mut self, msg: &str) {
+        if self.muted {
+            return;
+        }
         self.errors += 1;
         self.line("ERROR", msg);
         self.diagnostics.push(Diagnostic {
@@ -256,6 +265,29 @@ pub(crate) struct Biber<'a> {
     sources_read: HashSet<String>,
     /// The `@preamble`s of the data sources, in the order read.
     pub preambles: Vec<String>,
+    /// The `.bbl` format version the document's biblatex reads.
+    pub bbl_version: String,
+}
+
+/// The `.bbl` format version of the biblatex the document loads
+/// (`\def\blx@bblversion{3.3}` in `biblatex.sty`, found as the document
+/// finds it), 3.3 if it cannot be read. biber writes the format of its
+/// own release, and biblatex refuses a file of another version ("wrong
+/// format version"); retex's biber serves whichever biblatex is
+/// installed.
+fn bbl_version(files: &dyn FileAccess) -> String {
+    const DEFAULT: &str = "3.3";
+    let Some((_, data)) = files.read("biblatex.sty", FileKind::Other) else {
+        return DEFAULT.to_owned();
+    };
+    let text = String::from_utf8_lossy(&data);
+    text.split("\\def\\blx@bblversion{")
+        .nth(1)
+        .and_then(|r| r.split('}').next())
+        .map(str::trim)
+        .filter(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit() || c == '.'))
+        .unwrap_or(DEFAULT)
+        .to_owned()
 }
 
 /// A section's entries, in data source order.
@@ -268,6 +300,8 @@ pub(crate) struct SectionData {
     /// `citeorder` and `intciteorder` of cited keys (the latter only
     /// for keys cited by name).
     pub cite_orders: HashMap<String, (i64, Option<i64>)>,
+    /// Cited keys of the data sources whose entries were skipped.
+    pub not_created: Vec<String>,
 }
 
 impl<'a> Biber<'a> {
@@ -318,6 +352,16 @@ impl<'a> Biber<'a> {
                 continue;
             }
             sections.push(self.read_section(sec));
+        }
+        // Cited entries that the data has but that were skipped (an error
+        // in a name), after every section is read (observed).
+        for data in &sections {
+            for key in &data.not_created {
+                self.log.warn(&format!(
+                    "Entry with key '{key}' in section '{}' is cited and found but not created (likely due to sourcemap)",
+                    data.number
+                ));
+            }
         }
         // After errors in the data, biber leaves an empty `.bbl` file.
         let bbl = if self.log.fatal > 0 {
@@ -390,6 +434,7 @@ impl<'a> Biber<'a> {
             index: HashMap::new(),
             cite_order: Vec::new(),
             cite_orders: HashMap::new(),
+            not_created: Vec::new(),
         };
         let all = sec.citekeys.iter().any(|c| c.key == "*");
         let star = sec.citekeys.iter().find(|c| c.key == "*").map(|c| c.order);
@@ -446,7 +491,15 @@ impl<'a> Biber<'a> {
                     continue;
                 }
                 seen.insert(raw.key.clone());
-                let Some(mut e) = self.make_entry(raw, ds) else {
+                let wanted = all || cited.contains_key(&raw.key);
+                let key = raw.key.clone();
+                self.log.muted = !wanted;
+                let made = self.make_entry(raw, ds);
+                self.log.muted = false;
+                let Some(mut e) = made else {
+                    if cited.contains_key(&key) {
+                        data.not_created.push(key);
+                    }
                     continue;
                 };
                 if all || cited.contains_key(&e.key) {
@@ -866,4 +919,21 @@ fn strip_outer_braces(s: &str) -> String {
         return s[1..s.len() - 1].to_owned();
     }
     s.to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::MemFiles;
+
+    #[test]
+    fn bbl_version_of_the_installed_biblatex() {
+        let mut files = MemFiles::new();
+        assert_eq!(bbl_version(&files), "3.3");
+        files.insert(
+            "biblatex.sty",
+            "\\def\\blx@bblversion{3.2}\n\\def\\blx@bcfversion{3.10}\n",
+        );
+        assert_eq!(bbl_version(&files), "3.2");
+    }
 }

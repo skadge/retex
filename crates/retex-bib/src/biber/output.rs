@@ -8,7 +8,7 @@ use super::names::{self, Name};
 use super::{Biber, Entry, SectionData, Value, latex};
 
 const HEADER: &str = "% $ biblatex auxiliary file $
-% $ biblatex bbl format version 3.3 $
+% $ biblatex bbl format version VERSION $
 % Do not modify the above lines!
 %
 % This is an auxiliary file used by the 'biblatex' package.
@@ -29,7 +29,7 @@ const HEADER: &str = "% $ biblatex auxiliary file $
 
 /// Writes the `.bbl` file.
 pub(crate) fn write(b: &Biber, sections: &mut [SectionData]) -> String {
-    let mut out = String::from(HEADER);
+    let mut out = HEADER.replacen("VERSION", &b.bbl_version, 1);
     // The data sources' @preamble, one per line (observed in biber 2.22).
     if !b.preambles.is_empty() {
         out.push_str("\\preamble{%\n");
