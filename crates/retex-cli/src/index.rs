@@ -177,11 +177,30 @@ pub fn update_changes(dir: &Path, job: &str) -> Outcome {
 }
 
 /// Makes nomencl's list of symbols, `<job>.nlo` into `<job>.nls` with
-/// nomencl's style, if it changed (transcript `<job>.nlg`).
-pub fn update_nomenclature(dir: &Path, job: &str) -> Outcome {
+/// `style` (nomencl's `nomencl.ist`, nomentbl's `nomentbl.ist`, whose
+/// entries are the rows of a table), if it changed (transcript
+/// `<job>.nlg`).
+pub fn update_nomenclature(dir: &Path, job: &str, style: &str) -> Outcome {
     let mut run = Run::new(job, ["nlo", "nls", "nlg", "retex-nlo"], Kind::Named);
-    run.style = Some("nomencl.ist".to_owned());
+    run.style = Some(style.to_owned());
     update_file(dir, &run)
+}
+
+/// Whether the index entries of `<job>.idx` are doc's (`=` before the
+/// shown text, `>` between levels), which `gind.ist` reads. Entries that
+/// have neither and use makeindex's own `@` (as tcolorbox's
+/// documentation library writes them in keytheorems' manual) are not.
+pub fn doc_entries(dir: &Path, job: &str) -> bool {
+    let Ok(data) = std::fs::read(dir.join(format!("{job}.idx"))) else {
+        return true;
+    };
+    let text = String::from_utf8_lossy(&data);
+    let entries: Vec<&str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("\\indexentry{"))
+        .collect();
+    entries.iter().any(|e| e.contains('=') || e.contains('>'))
+        || !entries.iter().any(|e| e.contains('@'))
 }
 
 /// Makes an index of the index package (`\newindex{tag}{in}{out}{title}`),
@@ -926,6 +945,27 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let out = update(&dir, "none", None);
         assert!(out.ran.is_none() && out.diagnostics.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn entries_in_docs_format() {
+        let dir = std::env::temp_dir().join(format!("retex-index-doc-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(doc_entries(&dir, "missing"));
+        std::fs::write(
+            dir.join("doc.idx"),
+            "\\indexentry{foo=\\verb!*+\\foo+|usage}{3}\n",
+        )
+        .unwrap();
+        assert!(doc_entries(&dir, "doc"));
+        // tcolorbox's documentation library (keytheorems' manual).
+        std::fs::write(
+            dir.join("tcb.idx"),
+            "\\indexentry{Commands!keytheoremset@\\tcbIndexPrintComC {keytheoremset}|hyperpage}{2}\n",
+        )
+        .unwrap();
+        assert!(!doc_entries(&dir, "tcb"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

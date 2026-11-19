@@ -2911,7 +2911,11 @@ fn run_makeindex(args: &Args, opts: &Options, friendly: bool, result: &mut PassR
             "the document asks for",
         )
     } else {
-        index::update(&dir, &result.job, doc.then_some("gind.ist"))
+        index::update(
+            &dir,
+            &result.job,
+            (doc && index::doc_entries(&dir, &result.job)).then_some("gind.ist"),
+        )
     };
     // retex has made the index imakeidx asks to make by hand.
     if asked.is_some() {
@@ -2922,7 +2926,12 @@ fn run_makeindex(args: &Args, opts: &Options, friendly: bool, result: &mut PassR
     let mut outs = vec![main];
     // nomencl's list of symbols.
     if loaded("nomencl.sty") {
-        outs.push(index::update_nomenclature(&dir, &result.job));
+        let style = if loaded("nomentbl.sty") {
+            "nomentbl.ist"
+        } else {
+            "nomencl.ist"
+        };
+        outs.push(index::update_nomenclature(&dir, &result.job, style));
     }
     // The further indexes of the index package.
     for (input, output) in &result.indexes {
