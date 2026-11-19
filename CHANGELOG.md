@@ -26,7 +26,9 @@
   and borders; colortbl's `\rowcolor` and `\cellcolor` are cell
   backgrounds; booktabs' rules keep their thickness; rows are at least
   as tall as TeX's (`\\[12pt]` included); paragraph columns (`p`, `m`,
-  `X`) keep `\tabcolsep` between their text and the borders. An empty
+  `X`) and tabularray's cells keep their space between text and
+  borders (`\tabcolsep`, `leftsep`, `rightsep`, less 1pt for Writer's
+  slightly wider words). An empty
   cell no longer gets double vertical borders, a table in a minipage is
   no longer converted twice, and makecell's lines are lines of the cell
   instead of a table in it.

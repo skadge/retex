@@ -638,10 +638,10 @@ MiniA & b \\
     let book = table_with(&content, ">BookA<");
     let top = props(book, ">BookA<");
     assert!(top.contains("fo:border-top=\"0.8pt solid"), "{top}");
-    // A paragraph column: \tabcolsep on each side.
+    // A paragraph column: \tabcolsep (less 1pt) on each side.
     let x = props(table_with(&content, ">XA<"), "An X column");
     assert!(
-        x.contains("fo:padding-left=\"5.978pt\" fo:padding-right=\"5.978pt\""),
+        x.contains("fo:padding-left=\"4.978pt\" fo:padding-right=\"4.978pt\""),
         "{x}"
     );
     // \\[12pt]: the first row at least 11pt taller than the second.
@@ -688,6 +688,8 @@ MiniA & b \\
             && span.contains("fo:border-left=\"0.4pt solid"),
         "{span}"
     );
+    // Its cells' paddings: leftsep and rightsep (6pt, less 1pt).
+    assert!(span.contains("fo:padding-left=\"4.978pt\""), "{span}");
     // makecell: the lines of a cell, not a table in it.
     let mk = table_with(&content, ">MkTwo<");
     assert!(mk.contains(">MkLines<"), "{mk}");

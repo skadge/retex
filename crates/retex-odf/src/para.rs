@@ -1098,9 +1098,11 @@ fn cells_of<'a>(node: &'a Node, role: &str, out: &mut Vec<&'a Node>) {
 }
 
 /// The space between the edges of cell `c` (of width `width`) and its
-/// content, left and right: TeX's (`\tabcolsep`, none after `@{}`).
+/// content, left and right: TeX's (`\tabcolsep`, none after `@{}`), less
+/// 1pt, for Writer's words that are a little wider than TeX's (a line
+/// that just fits would be broken).
 pub fn padding(c: &Node, width: f64) -> (f64, f64) {
-    let get = |k: &str| c.num(k).unwrap_or(0.0).max(0.0);
+    let get = |k: &str| (c.num(k).unwrap_or(0.0) - 1.0).max(0.0);
     let (l, r) = (get("PL"), get("PR"));
     if l + r < width { (l, r) } else { (0.0, 0.0) }
 }

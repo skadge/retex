@@ -1060,7 +1060,10 @@ impl<'a> Flow<'a> {
             } else {
                 (0.0, 0.0)
             };
-            let cell = ctx.cell.replace((c.start.0 + pl, right - pr));
+            // (tabularray's cells start at their content, `XL` after the
+            // column's edge.)
+            let xl = c.num("XL").unwrap_or(0.0).max(0.0);
+            let cell = ctx.cell.replace((c.start.0 - xl + pl, right - xl - pr));
             let mut loose = Vec::new();
             self.walk(c, ctx, &mut loose, styles);
             self.loose(&mut loose, ctx, styles);
@@ -1129,11 +1132,15 @@ impl<'a> Flow<'a> {
             return;
         }
         // Where it is: centred in its column, or from its left edge.
-        // (A longtable's row is as wide as the line: its first cell.)
-        let x0 = match grid.rows.first().and_then(|(_, cells)| cells.first()) {
-            Some(c) if lt.is_some() => c.start.0,
-            _ => node.start.0,
-        };
+        // (Its first column's edge: a longtable's row is as wide as the
+        // line, longtblr's box holds its caption.)
+        let x0 = grid
+            .rows
+            .iter()
+            .filter_map(|(_, cells)| cells.first())
+            .map(|c| c.start.0 - c.num("XL").unwrap_or(0.0).max(0.0))
+            .reduce(f64::min)
+            .unwrap_or(node.start.0);
         let (left, col) = self.column_of(x0, x0 + width, ctx);
         let (l, r) = (x0 - left, left + col - x0 - width);
         let align = if (l - r).abs() < 3.0 {

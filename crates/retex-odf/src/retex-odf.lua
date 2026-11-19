@@ -847,7 +847,12 @@ local tex_code = [[
   \retexodf@tblrspan{colspan}\space/L
   \ifnum\retexodf@tblrj=1 \retexodf@tblrspec{vline}{1}\else 0\fi\space/Rr
   \retexodf@tblrspec{vline}{\the\numexpr\retexodf@tblrj+\retexodf@tblrspan{colspan}\relax}\space
-  /T 0 /B 0 /V \retexodf@tblrspan{rowspan}>> BDC}}%
+  /T 0 /B 0 /V \retexodf@tblrspan{rowspan} /XL \retexodf@tblrsep{leftsep}\space
+  /PL \retexodf@tblrsep{leftsep} /PR \retexodf@tblrsep{rightsep}>> BDC}}%
+% The space left or right of a cell's content (its box starts at it), in
+% bp.
+\def\retexodf@tblrsep#1{\strip@pt\dimexpr(\csname __tblr_data_item:nen\endcsname
+  {column}{\retexodf@tblrj}{#1})*7200/7227\relax}%
 \def\retexodf@tblr{%
   \expandafter\let\expandafter\retexodf@tblrtable\csname __tblr_build_one_table:nnNN\endcsname
   \expandafter\def\csname __tblr_build_one_table:nnNN\endcsname##1##2##3##4{%
