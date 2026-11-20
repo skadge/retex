@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* Variable TrueType fonts in compatibility mode (`--compat=lualatex`):
+  the outlines are luaotfload's for fonts with an `avar` table and for
+  composite glyphs too. luaotfload ignores `avar` for outlines as for
+  widths, and makes a composite one outline, its components varied at
+  the font's offsets, rounded across the components. EB Garamond VF at
+  weight 450 is now identical to lualatex's (its `i` and accented
+  letters, and every glyph, were 1 or 2 units off).
 * With a distribution's TeX Live (Debian, Ubuntu, Fedora, Arch), the
   question about a missing TeX Live package names the system's package
   manager command first (`sudo apt install texlive-science`), and Enter

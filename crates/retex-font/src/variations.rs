@@ -762,6 +762,63 @@ pub fn user_coords(fvar: &Fvar, loc: &Location, name: &dyn Fn(u16) -> Option<Str
     coords
 }
 
+/// A glyph's exact instanced outline, before rounding (luaotfload's
+/// composites, see [`flatten`]).
+enum Exact {
+    Empty,
+    Simple {
+        points: Vec<(f64, f64)>,
+        on: Vec<bool>,
+        ends: Vec<usize>,
+    },
+    /// Per component: its glyph and exact offset, or None when it is not
+    /// placed by an offset alone (point matching, scaling).
+    Composite(Vec<Option<(usize, f64, f64)>>),
+}
+
+/// The points of glyph `g` moved by `at`, appended (with their on-curve
+/// flags and contour ends); false if it cannot be made one outline.
+fn flatten(
+    exact: &[Exact],
+    g: usize,
+    at: (f64, f64),
+    depth: u8,
+    pts: &mut Vec<(f64, f64)>,
+    on: &mut Vec<bool>,
+    ends: &mut Vec<usize>,
+) -> bool {
+    if depth > 8 {
+        return false;
+    }
+    match exact.get(g) {
+        Some(Exact::Empty) => true,
+        Some(Exact::Simple {
+            points,
+            on: o,
+            ends: e,
+        }) => {
+            let base = pts.len();
+            pts.extend(points.iter().map(|&(x, y)| (x + at.0, y + at.1)));
+            on.extend_from_slice(o);
+            ends.extend(e.iter().map(|&k| k + base));
+            true
+        }
+        Some(Exact::Composite(components)) => components.iter().all(|c| match c {
+            Some((gid, dx, dy)) => flatten(
+                exact,
+                *gid,
+                (at.0 + dx, at.1 + dy),
+                depth + 1,
+                pts,
+                on,
+                ends,
+            ),
+            None => false,
+        }),
+        None => false,
+    }
+}
+
 /// A simple or composite glyph, decoded for instancing.
 enum Glyph {
     Empty,
@@ -1056,13 +1113,17 @@ pub fn instance(
     // HarfBuzz's instances (mode=harf) are the specification's: F2DOT14
     // coordinates, deltas inferred from the original points, points
     // rounded on their own; luaotfload's otherwise (see below).
+    // luaotfload's outlines are at the location normalized without avar,
+    // as its widths and its CFF2 outlines (observed: EB Garamond VF at
+    // weight 450, whose avar maps 0.125 to 0.145; Junicode VF has no
+    // avar).
     let outline_coords: Vec<f64> = if spec {
         coords
             .iter()
             .map(|v| (v * 16384.0).round() / 16384.0)
             .collect()
     } else {
-        coords.clone()
+        fvar.normalize(user, None)
     };
     // HarfBuzz keeps normalized coordinates in F2DOT14 (observed: its
     // widths of Junicode VF at width 75 and weight 350).
@@ -1130,6 +1191,10 @@ pub fn instance(
     let mut glyphs = Vec::with_capacity(usize::from(num_glyphs));
     let mut advances = Vec::with_capacity(usize::from(num_glyphs));
     let mut fractional: Vec<f64> = Vec::with_capacity(usize::from(num_glyphs));
+    // luaotfload's composites (not `spec`): the exact points of the simple
+    // glyphs and the exact offsets of the composites' components, from
+    // which a composite becomes one outline, rounded as a whole (below).
+    let mut exact: Vec<Exact> = Vec::with_capacity(usize::from(num_glyphs));
     for gid in 0..num_glyphs {
         let g = usize::from(gid);
         let gdata = glyf
@@ -1207,6 +1272,27 @@ pub fn instance(
             fractional.push(advance);
         }
         advances.push(advance.max(0.0) as u16);
+        if !spec {
+            match &decoded {
+                Glyph::Composite { components, .. } => exact.push(Exact::Composite(
+                    components
+                        .iter()
+                        .map(|(f, gid, a1, a2, t)| {
+                            // Only offsets, without scaling, are flattened.
+                            // luaotfload keeps the offsets of the font: the
+                            // composite's own deltas are not applied
+                            // (observed: EB Garamond VF at weight 450, `i`
+                            // and the accented capitals, whose accents
+                            // move only with their own outlines).
+                            let plain = f & ARGS_XY != 0 && t.is_empty();
+                            plain.then(|| (usize::from(*gid), f64::from(*a1), f64::from(*a2)))
+                        })
+                        .collect(),
+                )),
+                Glyph::Simple { .. } => {}
+                Glyph::Empty => exact.push(Exact::Empty),
+            }
+        }
         let inst = match decoded {
             Glyph::Empty => Instanced::Empty,
             Glyph::Simple {
@@ -1228,6 +1314,13 @@ pub fn instance(
                         d.0 += t[i].0;
                         d.1 += t[i].1;
                     }
+                }
+                if !spec {
+                    exact.push(Exact::Simple {
+                        points: acc.clone(),
+                        on: points.iter().map(|p| p.2).collect(),
+                        ends: ends.clone(),
+                    });
                 }
                 let (mut px, mut py) = (0.0, 0.0);
                 let (mut ix, mut iy) = (0.0f64, 0.0f64);
@@ -1275,6 +1368,41 @@ pub fn instance(
             },
         };
         glyphs.push(inst);
+    }
+    // luaotfload makes a composite one outline: its components' points
+    // (each component instanced) moved by their offsets, then rounded as
+    // TrueType stores them, each from the point before across the
+    // components (observed: EB Garamond VF at weight 450, `i` and the
+    // accented capitals: all 20 glyphs of a test identical).
+    if !spec {
+        for (g, glyph) in glyphs.iter_mut().enumerate() {
+            if !matches!(exact.get(g), Some(Exact::Composite(_))) {
+                continue;
+            }
+            let mut pts = Vec::new();
+            let mut on = Vec::new();
+            let mut ends = Vec::new();
+            if !flatten(&exact, g, (0.0, 0.0), 0, &mut pts, &mut on, &mut ends) {
+                continue;
+            }
+            let (mut px, mut py) = (0.0, 0.0);
+            let (mut ix, mut iy) = (0.0f64, 0.0f64);
+            let points = pts
+                .iter()
+                .zip(&on)
+                .map(|(&(fx, fy), &o)| {
+                    ix += (fx - px).round();
+                    iy += (fy - py).round();
+                    (px, py) = (fx, fy);
+                    (ix as i32, iy as i32, o)
+                })
+                .collect();
+            *glyph = Instanced::Simple {
+                points,
+                ends,
+                instructions: Vec::new(),
+            };
+        }
     }
     // Bounding boxes (composites from their components' points).
     let mut boxes: Vec<Option<[i32; 4]>> = vec![None; glyphs.len()];
@@ -1901,6 +2029,49 @@ mod tests {
     }
 
     use super::*;
+
+    /// luaotfload's composites (EB Garamond VF, not in TeX Live; skipped
+    /// without it): `i` is one outline, its dot at the font's offset and
+    /// rounded on from the dotless i's last point, as in lualatex's PDF.
+    #[test]
+    fn composite_as_luaotfload_instances_it() {
+        let Some(home) = std::env::var_os("HOME") else {
+            return;
+        };
+        let path = std::path::Path::new(&home).join(".fonts/EBGaramond-VariableFont_wght.ttf");
+        let Ok(data) = std::fs::read(&path) else {
+            return;
+        };
+        let (bytes, _) = instance(&data, 0, &[450.0], false, false).unwrap();
+        let dir = TableDirectory::parse(&bytes, 0).unwrap();
+        let head = table(&dir, &bytes, "head").unwrap().unwrap();
+        let loca = table(&dir, &bytes, "loca").unwrap().unwrap();
+        let glyf = table(&dir, &bytes, "glyf").unwrap().unwrap();
+        let long = i16::from_be_bytes([head[50], head[51]]) != 0;
+        let at = |g: usize| {
+            if long {
+                u32::from_be_bytes(loca[g * 4..g * 4 + 4].try_into().unwrap()) as usize
+            } else {
+                usize::from(u16::from_be_bytes([loca[g * 2], loca[g * 2 + 1]])) * 2
+            }
+        };
+        // Glyph 481 is `i`.
+        let Glyph::Simple { points, .. } = decode_glyph(&glyf[at(481)..at(482)]).unwrap() else {
+            panic!("`i` is not one outline");
+        };
+        let dot: Vec<(f64, f64)> = points[46..52].iter().map(|p| (p.0, p.1)).collect();
+        assert_eq!(
+            dot,
+            [
+                (127.0, 514.0),
+                (104.0, 514.0),
+                (72.0, 546.0),
+                (72.0, 569.0),
+                (72.0, 593.0),
+                (104.0, 625.0)
+            ]
+        );
+    }
 
     #[test]
     fn scalars() {
