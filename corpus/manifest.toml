@@ -676,7 +676,7 @@ title = "Automatic Dataset Augmentation Using Virtual Human Simulation (cs.CV, 2
 source = "arxiv:1905.00261v1"
 sha256 = "6b6505748e3dc61fa054e819c3ac2a2ee0595a278f6b0cead4985769d66761e8"
 main = "example.tex"
-exclude = "lualatex exit 1: ! LaTeX Error: File `figuraNova' not found."
+engine = "pdflatex"
 tags = ["arxiv", "cs", "ieeetran", "subfig", "amsthm", "figures", "bbl"]
 
 [[entry]]
@@ -2393,7 +2393,7 @@ title = "Inequalities for $\\mathrm{BV}^{\\mathbb{A}} $-Functions (math.FA, 2021
 source = "arxiv:2112.06019v1"
 sha256 = "44e2c9eb32c92d631e3a0a033262fcb4d6e72f737d4c071f1be23a47c2f9c61c"
 main = "BVA_Inequalities_arxiv.tex"
-exclude = "lualatex exit 1: ! LaTeX Error: Command \\boundary already defined. Or name \\end... illegal, see p.192 of the manual."
+engine = "pdflatex"
 tags = ["arxiv", "math", "article", "tikz", "biblatex", "babel", "cleveref", "hyperref", "mathtools", "amsthm", "thmtools", "bbl"]
 
 [[entry]]
@@ -2593,7 +2593,7 @@ title = "A note on invariants of foliated 3-sphere bundles (math.AT, 2024)"
 source = "arxiv:2409.06408v1"
 sha256 = "1a8bed7ed42f585c54ab89c01336785a65ef6d8f5a14d7acc8d8d27d7b798faf"
 main = "FoliatedSpheresArxiv.tex"
-exclude = "lualatex exit 1, no PDF: ! LaTeX Error: File `realscripts.sty' not found."
+engine = "pdflatex"
 tags = ["arxiv", "math", "amsart", "tikz", "tikz-cd", "xy", "babel", "cleveref", "hyperref", "amsthm", "bbl"]
 
 [[entry]]
@@ -5065,7 +5065,7 @@ title = "RSSI Fingerprinting-based Localization Using Machine Learning in LoRa N
 source = "arxiv:2006.01278v1"
 sha256 = "c8299535c9404123d1462d96fab350632bee6c9dc0050fcef4c18f027e0aa06d"
 main = "bare_jrnl_compsoc.tex"
-exclude = "lualatex exit 1, no PDF: ! Incomplete \\iffalse; all text was ignored after line 12. <inserted text>"
+engine = "pdflatex"
 tags = ["arxiv", "eess", "ieeetran", "xcolor"]
 
 [[entry]]
@@ -5149,7 +5149,7 @@ title = "TinyDEVO: Deep Event-based Visual Odometry on Ultra-low-power Multi-cor
 source = "arxiv:2604.08060v1"
 sha256 = "8f563767d890ad36f0e624640bc569dbaf11ca71c38bc9235c5859ae4dfd918b"
 main = "main.tex"
-exclude = "lualatex exit 1, no PDF: ! Undefined control sequence. l.350 \\pdfoptionpdfminorversion"
+engine = "pdflatex"
 tags = ["arxiv", "eess", "article", "natbib", "siunitx", "cleveref", "tabularray", "subcaption", "hyperref", "xcolor"]
 
 [[entry]]
