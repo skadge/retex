@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* Box specifications skip spaces and `\relax` before their keywords
+  (`attr`, `to`, `spread`, `dir`), as LuaTeX does: gregoriotex writes
+  `\hbox attr N=V\relax attr N=V\relax {}` for an alteration, and its
+  scores stopped with "Missing { inserted". (The score of GregorioRef
+  now compiles; its line breaks still differ from lualatex's.)
 * `\directlua` keeps small chunks compiled: LaTeX's tagging code runs
   the same ones many times (179,000 calls in a pass of tocloft's
   documentation, 2% faster).

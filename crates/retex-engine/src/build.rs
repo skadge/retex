@@ -520,6 +520,18 @@ impl Engine {
         p
     }
 
+    /// LuaTeX skips spaces and `\relax` before the keywords of a box
+    /// (observed: `\hbox attr 1=5\relax attr 2=6\relax to 10pt{}`, as
+    /// gregoriotex writes them; `\hbox\relax attr 1=8{}`). pdfTeX does
+    /// not look past `\relax` (TeX82's scan_spec).
+    fn skip_relax_before_keyword(&mut self) {
+        if self.pdftex {
+            return;
+        }
+        self.get_nonblank_nonrelax_noncall();
+        self.back_input();
+    }
+
     /// Scans a box specification and pushes it with a new group
     /// (`scan_spec`); `ctx` is the box context to save, if any.
     pub fn scan_spec(&mut self, c: GroupCode, ctx: Option<i64>) {
@@ -529,6 +541,7 @@ impl Engine {
         let mut dir: i64 = -1;
         let mut attrs: Vec<(u32, i32)> = Vec::new();
         loop {
+            self.skip_relax_before_keyword();
             if self.scan_keyword("attr") {
                 self.scan_register_num();
                 let n = self.cur_val as u32;
@@ -560,6 +573,7 @@ impl Engine {
         if dir < 0 && is_box {
             dir = i64::from(self.default_box_dir());
         }
+        self.skip_relax_before_keyword();
         let spec = if self.scan_keyword("to") {
             self.scan_normal_dimen();
             PackSpec::Exactly(self.cur_val)

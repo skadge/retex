@@ -1,0 +1,42 @@
+ restricted system commands enabled.
+**box-keywords-relax.tex
+(./box-keywords-relax.tex
+> \box0=
+\hbox(0.0+0.0)x0.0, direction TLT
+
+
+! OK.
+l.9 ...x attr 1=5\relax attr 2=6\relax {}\showbox0
+                                                  
+
+> \box0=
+\hbox(0.0+0.0)x10.0, direction TLT
+
+! OK.
+l.10 ...ox0\hbox attr 1=7\relax to 10pt{}\showbox0
+                                                  
+
+> \box0=
+\hbox(0.0+0.0)x0.0, direction TLT
+
+! OK.
+l.11 \setbox0\hbox \relax attr 1=8 {}\showbox0
+                                              
+
+> \box0=
+\hbox(0.0+0.0)x3.0, direction TLT
+
+! OK.
+l.12 ...attr 1=9\relax\relax spread 3pt{}\showbox0
+                                                  
+
+> \box0=
+\vbox(0.0+0.0)x0.0, direction TRT
+
+! OK.
+l.13 ...ox0\vbox attr 2=4\relax dir TRT{}\showbox0
+                                                  
+
+)
+No pages of output.
+

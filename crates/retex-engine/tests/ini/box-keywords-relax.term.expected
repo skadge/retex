@@ -1,0 +1,21 @@
+ restricted system commands enabled.
+(./box-keywords-relax.tex
+! OK (see the transcript file).
+l.9 ...x attr 1=5\relax attr 2=6\relax {}\showbox0
+                                                  
+! OK (see the transcript file).
+l.10 ...ox0\hbox attr 1=7\relax to 10pt{}\showbox0
+                                                  
+! OK (see the transcript file).
+l.11 \setbox0\hbox \relax attr 1=8 {}\showbox0
+                                              
+! OK (see the transcript file).
+l.12 ...attr 1=9\relax\relax spread 3pt{}\showbox0
+                                                  
+! OK (see the transcript file).
+l.13 ...ox0\vbox attr 2=4\relax dir TRT{}\showbox0
+                                                  
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on box-keywords-relax.log.

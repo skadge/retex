@@ -1,0 +1,14 @@
+% LuaTeX skips spaces and \relax before the keywords of a box (attr,
+% to, spread, dir), as gregoriotex writes them.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())}
+\showboxdepth=10 \showboxbreadth=100
+\attribute1=1 \attribute2=1
+
+% Keywords of a box after \relax: attr, to, dir.
+\setbox0\hbox attr 1=5\relax attr 2=6\relax {}\showbox0
+\setbox0\hbox attr 1=7\relax to 10pt{}\showbox0
+\setbox0\hbox \relax attr 1=8 {}\showbox0
+\setbox0\hbox attr 1=9\relax\relax spread 3pt{}\showbox0
+\setbox0\vbox attr 2=4\relax dir TRT{}\showbox0
+\end
