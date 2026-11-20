@@ -842,8 +842,12 @@ impl LuaHost for LuaTexHost {
                 // Observed: a token (or other userdata) is fatal.
                 Err(_) => not_a_node(engine, &Value::UserData(u.clone())),
             },
-            // Observed: nil (or no value) discards the list, as false does.
-            Ok(Value::Nil) => return ListFilter::Flush,
+            // Observed: nil (or no value) leaves an empty list, without
+            // freeing the nodes of the list the callback got: it may have
+            // freed them itself and returned the new head, nil when it
+            // removed them all (luatexja's whatsits in l3doc's syntax
+            // box: freeing them again was a double free).
+            Ok(Value::Nil) => return ListFilter::Keep(retex_engine::nodes::NodeRef::NULL),
             Ok(Value::Boolean(true)) => head,
             Ok(other) => not_a_node(engine, &other),
             Err(e) => {

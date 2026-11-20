@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* A list callback (`hpack_filter`, `pre_linebreak_filter`, ...) that
+  returns nil leaves an empty list without freeing the nodes it got: it
+  may have freed them itself, and nil is the head of the empty list it
+  made. retex freed them again and stopped with "attempt to double-free
+  whatsit node" (luatexja with l3doc's `syntax` environment: the
+  documentation of circledtext, chinesechess, joinbox, pascaltriangle).
 * `tex.parshape` gives the lines of `\parshape` as `{indent, length}`
   pairs, as in LuaTeX; it was always nil.
 * A Neovim plugin (Neovim 0.11 and later), in `lua/retex/`: the

@@ -1,0 +1,22 @@
+ restricted system commands enabled.
+**lua-filter-nil-freed.tex
+(./lua-filter-nil-freed.tex
+> \box0=
+\hbox(0.0+0.0)x0.0, direction TLT
+
+
+! OK.
+l.11 \showbox0
+              
+
+> \box0=
+\hbox(0.0+0.0)x2.0, direction TLT
+.\kern2.0
+
+! OK.
+l.14 \showbox0
+              
+
+)
+No pages of output.
+

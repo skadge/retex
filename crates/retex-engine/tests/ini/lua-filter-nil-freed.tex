@@ -1,0 +1,15 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\showboxdepth=10 \showboxbreadth=100
+% A list filter that frees the nodes of its list itself and returns nil
+% (the new head of an empty list): the list is empty, and the nodes are
+% not freed again (luatexja's hpack_filter in l3doc's syntax box).
+\directlua{callback.register("hpack_filter", function(head)
+  node.flush_list(head)
+  return nil
+end)}
+\setbox0\hbox{\kern1pt\kern3pt}
+\showbox0
+\directlua{callback.register("hpack_filter", nil)}
+\setbox0\hbox{\kern2pt}
+\showbox0
+\end
