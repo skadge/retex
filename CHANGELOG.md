@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+* `\directlua` keeps small chunks compiled: LaTeX's tagging code runs
+  the same ones many times (179,000 calls in a pass of tocloft's
+  documentation, 2% faster).
 * A list callback (`hpack_filter`, `pre_linebreak_filter`, ...) that
   returns nil leaves an empty list without freeing the nodes it got: it
   may have freed them itself, and nil is the head of the empty list it

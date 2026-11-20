@@ -276,7 +276,17 @@ pub struct LuaTexHost {
     functions: std::cell::OnceCell<Option<mlua::Table>>,
     /// expl3's intarray functions, run natively.
     intarrays: intarray::Intarrays,
+    /// The compiled chunks of `\directlua`, by name and code: LaTeX's
+    /// tagging code runs the same small chunks hundreds of thousands of
+    /// times (expl3's `\lua_now:e`), and compiling them was most of
+    /// their cost. A chunk run again is the same as one compiled again
+    /// (its locals are its own on each call).
+    chunks: std::cell::RefCell<std::collections::HashMap<(String, Vec<u8>), mlua::Function>>,
 }
+
+/// The longest `\directlua` code kept compiled, and the most chunks.
+const CHUNK_CACHE_CODE: usize = 512;
+const CHUNK_CACHE_SIZE: usize = 4096;
 
 /// A sampling profiler for performance work (`RETEX_LUA_PROFILE=1`):
 /// every 1000 Lua VM instructions, the running function is charged one
@@ -430,6 +440,7 @@ impl LuaTexHost {
             lua,
             functions: std::cell::OnceCell::new(),
             intarrays,
+            chunks: std::cell::RefCell::new(std::collections::HashMap::new()),
         }))
     }
 
@@ -635,9 +646,32 @@ fn live(engine: &Engine, p: retex_engine::nodes::NodeRef) -> retex_engine::nodes
 impl LuaHost for LuaTexHost {
     fn run(&self, engine: &mut Engine, name: &str, code: &[u8]) -> Result<(), String> {
         let chunk_name = format!("=[{name}]");
-        self.run_chunk(engine, |lua| {
-            lua.load(code).set_name(chunk_name.as_str()).exec()
-        })
+        if code.len() > CHUNK_CACHE_CODE {
+            return self.run_chunk(engine, |lua| {
+                lua.load(code).set_name(chunk_name.as_str()).exec()
+            });
+        }
+        let key = (chunk_name, code.to_vec());
+        let cached = self.chunks.borrow().get(&key).cloned();
+        let f = match cached {
+            Some(f) => f,
+            None => {
+                // A chunk that does not compile reports its error as it
+                // runs (it is not kept).
+                match self.lua.load(code).set_name(key.0.as_str()).into_function() {
+                    Ok(f) => {
+                        let mut chunks = self.chunks.borrow_mut();
+                        if chunks.len() >= CHUNK_CACHE_SIZE {
+                            chunks.clear();
+                        }
+                        chunks.insert(key, f.clone());
+                        f
+                    }
+                    Err(e) => return self.run_chunk(engine, |_| Err(e)),
+                }
+            }
+        };
+        self.run_chunk(engine, |_| f.call::<()>(()))
     }
 
     fn call_function(&self, engine: &mut Engine, n: i32) -> Option<Result<(), String>> {
