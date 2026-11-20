@@ -402,6 +402,11 @@ updated by the distribution and works with other engines:
   On Windows with MiKTeX, retex runs in own-tree mode; the message can
   mention `miktex packages install <package>` (open question 7).
 
+On a terminal, with a distribution's TeX Live (Debian, Fedora, Arch),
+the question for a missing package names this command first, and Enter
+declines retex's own download ("or download it for retex only?
+(Enter: no)"); builds that cannot ask still download.
+
 The distribution is identified from the TL root (`/usr/share/texlive`
 means a distribution package) and `/etc/os-release` (`ID`, `ID_LIKE`).
 

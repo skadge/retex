@@ -838,6 +838,14 @@ fn decide(p: &Policy, answered: Option<bool>, prompt: bool) -> Decision {
 /// `always` and `never` are written to the configuration file.
 #[cfg_attr(not(feature = "download"), allow(dead_code))]
 fn confirm(context: impl FnOnce() -> String) -> bool {
+    confirm_or_system(context, None)
+}
+
+/// [`confirm`], when the system's package manager can install what is
+/// missing (`system`, its command): that is offered first, and retex's
+/// own download is the alternative, which Enter does not choose.
+#[cfg_attr(not(feature = "download"), allow(dead_code))]
+fn confirm_or_system(context: impl FnOnce() -> String, system: Option<&str>) -> bool {
     match decide(&policy(), answered(), PROMPT.load(Ordering::Relaxed)) {
         Decision::Download => return true,
         Decision::Skip => return false,
@@ -849,6 +857,7 @@ fn confirm(context: impl FnOnce() -> String) -> bool {
         &mut std::io::stdin().lock(),
         &mut std::io::stderr().lock(),
         &context(),
+        system,
     );
     let yes = matches!(answer, Some(Answer::Yes | Answer::Always));
     remember(yes);
@@ -878,22 +887,38 @@ fn confirm(context: impl FnOnce() -> String) -> bool {
 /// Asks whether to download, after the line `context`: the answer read
 /// from `input`, asked for again (three times in all) after a line that
 /// is no answer. `None` at the end of the input, which counts as no.
+/// With `system`, the command of the system's package manager that
+/// installs what is missing, that command comes first, and Enter means
+/// no (a TeX Live of the distribution is best completed by it: shared,
+/// and updated with it).
 fn ask(
     input: &mut impl std::io::BufRead,
     out: &mut impl std::io::Write,
     context: &str,
+    system: Option<&str>,
 ) -> Option<Answer> {
     let _ = writeln!(out, "retex: {context}");
-    for _ in 0..3 {
-        let _ = write!(
+    if let Some(cmd) = system {
+        let _ = writeln!(
             out,
-            "retex: download missing TeX Live packages? [yes/no/always/never] (Enter: yes) "
+            "retex: the system's package manager installs it: `{cmd}`"
         );
+    }
+    for _ in 0..3 {
+        let question = if system.is_some() {
+            "retex: or download it for retex only? [yes/no/always/never] (Enter: no) "
+        } else {
+            "retex: download missing TeX Live packages? [yes/no/always/never] (Enter: yes) "
+        };
+        let _ = write!(out, "{question}");
         let _ = out.flush();
         let mut line = String::new();
         if matches!(input.read_line(&mut line), Ok(0) | Err(_)) {
             let _ = writeln!(out);
             return None;
+        }
+        if system.is_some() && line.trim().is_empty() {
+            return Some(Answer::No);
         }
         if let Some(a) = Answer::parse(&line) {
             return Some(a);
@@ -1286,14 +1311,30 @@ pub fn install_hook(kpse: &mut retex_kpath::Kpathsea) {
                 }
                 return None;
             }
-            if !confirm(|| {
-                let size = index
-                    .package(&package)
-                    .map_or(String::new(), |p| format!(" ({})", human_size(p.size)));
-                format!(
-                    "{name} is in the TeX Live package `{package}`{size}, which is not installed"
-                )
-            }) {
+            // A TeX Live of the distribution: its package manager first.
+            let system = retex_texlive::System::detect(
+                get().and_then(|s| s.tree.as_deref()),
+                retex_texlive::system::os_release().as_deref(),
+            );
+            let by_system = match system {
+                retex_texlive::System::Debian
+                | retex_texlive::System::Fedora
+                | retex_texlive::System::Arch => system
+                    .install(&name, &package, hit.collection)
+                    .map(|(cmd, _)| cmd),
+                _ => None,
+            };
+            if !confirm_or_system(
+                || {
+                    let size = index
+                        .package(&package)
+                        .map_or(String::new(), |p| format!(" ({})", human_size(p.size)));
+                    format!(
+                        "{name} is in the TeX Live package `{package}`{size}, which is not installed"
+                    )
+                },
+                by_system.as_deref(),
+            ) {
                 return None;
             }
             match install(&st.tree, index, &package, &name) {
@@ -1447,7 +1488,7 @@ mod tests {
     fn asking() {
         let run = |input: &str| {
             let mut out = Vec::new();
-            let a = ask(&mut input.as_bytes(), &mut out, "x.sty is missing");
+            let a = ask(&mut input.as_bytes(), &mut out, "x.sty is missing", None);
             (a, String::from_utf8(out).unwrap())
         };
         let q = "retex: download missing TeX Live packages? [yes/no/always/never] (Enter: yes) ";
@@ -1462,5 +1503,27 @@ mod tests {
         assert_eq!(run("1\n2\n3\nyes\n").0, None);
         assert_eq!(run("").0, None);
         assert_eq!(run("\n").0, Some(Answer::Yes));
+        // With the system's command: offered first, Enter is no.
+        let mut out = Vec::new();
+        let a = ask(
+            &mut "\n".as_bytes(),
+            &mut out,
+            "x.sty is in the TeX Live package `x`",
+            Some("sudo apt install texlive-latex-extra"),
+        );
+        assert_eq!(a, Some(Answer::No));
+        let out = String::from_utf8(out).unwrap();
+        assert!(
+            out.contains("installs it: `sudo apt install texlive-latex-extra`\nretex: or download it for retex only? [yes/no/always/never] (Enter: no) "),
+            "{out}"
+        );
+        let mut out = Vec::new();
+        let a = ask(
+            &mut "yes\n".as_bytes(),
+            &mut out,
+            "x",
+            Some("sudo dnf install 'tex(x.sty)'"),
+        );
+        assert_eq!(a, Some(Answer::Yes));
     }
 }

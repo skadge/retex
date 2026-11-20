@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* With a distribution's TeX Live (Debian, Ubuntu, Fedora, Arch), the
+  question about a missing TeX Live package names the system's package
+  manager command first (`sudo apt install texlive-science`), and Enter
+  declines retex's own download. This suits the older TeX Live years
+  that distributions package (TeX Live 2023 in Ubuntu 24.04).
 * Box specifications skip spaces and `\relax` before their keywords
   (`attr`, `to`, `spread`, `dir`), as LuaTeX does: gregoriotex writes
   `\hbox attr N=V\relax attr N=V\relax {}` for an alteration, and its

@@ -156,7 +156,18 @@ first, once per run:
 retex: lmroman10-regular.otf is in the TeX Live package `lm` (11.9 MB), which is not installed
 retex: download missing TeX Live packages? [yes/no/always/never] (Enter: yes)
 \end{shell}
-\texttt{yes} (or Enter) and \texttt{no} hold for the rest of the run,
+When the \TeX{} Live is a distribution's (Debian, Ubuntu, Fedora, Arch),
+whose package manager is the better way to complete it (the packages
+are then shared with other programs and updated with the system), retex
+names its command first, and Enter declines the download:
+\begin{shell}
+retex: siunitx.sty is in the TeX Live package `siunitx` (1.2 MB), which is not installed
+retex: the system's package manager installs it: `sudo apt install texlive-science`
+retex: or download it for retex only? [yes/no/always/never] (Enter: no)
+\end{shell}
+retex does not run the package manager itself.
+\texttt{yes} (or Enter, when the question has no system command) and
+\texttt{no} hold for the rest of the run,
 its later passes included, and for the rebuilds of \opt{--watch};
 \texttt{always} and \texttt{never} also set \texttt{packages.download}
 to that value in the configuration file (\cref{sec:settings}), so that
