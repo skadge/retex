@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* A Neovim plugin (Neovim 0.11 and later), in `lua/retex/`: the
+  repository installs with vim.pack or lazy.nvim, and
+  `require('retex').setup()` starts `retex lsp` for TeX files with a
+  completion as one types. The list follows typing and deleting, keys
+  in an argument are matched fuzzily, and citations show their first
+  author, title and year, with the full reference, in colour, under the
+  list. The manual's "The Neovim plugin" describes its options.
 * `font.setfont`: a font defined from a Lua table at the identifier
   that `font.nextid` gave, or replacing a font, as in LuaTeX. The
   typewriter package's virtual fonts stopped the document.

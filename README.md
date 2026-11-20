@@ -165,6 +165,29 @@ The package's source is in [crates/retex-python](crates/retex-python)
 (built with maturin); in Rust, `retex::Retex::new().compile(source)?`.
 See the manual, "retex in programs".
 
+## Neovim
+
+`retex lsp` is a language server (build errors and warnings with their
+fixes, hover, go to definition, completion of commands, labels and
+citation keys). The repository is also a plugin for Neovim 0.11 and
+later, which starts the server for TeX files and completes as one types.
+The list follows typing and deleting, keys inside braces are matched
+fuzzily (`\cite{pinsoro` offers every key containing "pinsoro"), and a
+citation shows its first author, title and year, with the full
+reference under the list.
+
+```lua
+-- Neovim 0.12, vim.pack
+vim.pack.add({ 'https://gitlab.com/severin-lemaignan/retex' })
+require('retex').setup()
+
+-- lazy.nvim
+{ url = 'https://gitlab.com/severin-lemaignan/retex', opts = {} }
+```
+
+The options, and the settings for Helix, Emacs and other editors, are
+in the manual, "retex in editors".
+
 ## Status
 
 **Status:** 2.0.0-beta.4. Large documents compile

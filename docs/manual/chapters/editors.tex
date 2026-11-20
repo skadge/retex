@@ -43,7 +43,8 @@ the first lines of the file; otherwise the file itself if it has a
 \subsection{Setting up an editor}
 
 \begin{description}[font=\sffamily\bfseries\color{ink}, style=nextline]
-  \item[Neovim (0.11 and later)] in \file{init.lua}:
+  \item[Neovim (0.11 and later)] the retex plugin (\cref{sec:neovim}),
+    or, for the server alone, in \file{init.lua}:
 \begin{shell}
 vim.lsp.config('retex', { cmd = { 'retex', 'lsp' }, filetypes = { 'tex' } })
 vim.lsp.enable('retex')
@@ -66,6 +67,63 @@ language-servers = ["retex"]
   \item[VS Code] needs an extension that starts the server; none is
     written yet.
 \end{description}
+
+\subsection{The Neovim plugin}
+\label{sec:neovim}
+\index{Neovim}
+
+retex's repository is also a plugin for Neovim 0.11 and later. It
+starts \verb|retex lsp| for \TeX{} files and adds a completion that
+opens as one types. With Neovim's package manager (Neovim 0.12), in
+\file{init.lua}:
+\begin{shell}
+vim.pack.add({ 'https://gitlab.com/severin-lemaignan/retex' })
+require('retex').setup()
+\end{shell}
+With lazy.nvim, the plugin's entry is the following, and lazy.nvim
+calls \verb|setup()|:
+\begin{shell}
+{ url = 'https://gitlab.com/severin-lemaignan/retex', opts = {} }
+\end{shell}
+Both clone the whole repository
+(about 50\,MB), of which the plugin is the directory \file{lua/retex/}.
+
+The completion list opens after \verb|\|, \verb|{| and \verb|,|, and
+is filtered again at each character typed or deleted:
+\begin{itemize}
+  \item inside an argument (\cs{cite}, \cs{ref}, \cs{begin}\dots) the
+    matching is fuzzy, so \verb|\cite{pinsoro| offers every key that
+    contains \enquote{pinsoro}, best matches first;
+  \item a citation is shown as its key, its first author (\enquote{et
+    al.} when there are several) and the start of its title and year;
+    the entry selected has its full reference, in colour, in a window
+    under the list;
+  \item command names are matched on their beginning, and a command with
+    arguments is inserted as a snippet (\verb|\textbf{}|, the cursor in
+    the braces).
+\end{itemize}
+\key{Ctrl}\,+\,\key{N} and \key{Ctrl}\,+\,\key{P} move in the list,
+\key{Ctrl}\,+\,\key{Y} takes the entry, and \key{Ctrl}\,+\,\key{Space}
+opens the list anywhere.
+
+The options of \verb|setup()|, here with their default values, are:
+\begin{shell}
+require('retex').setup({
+  cmd = { 'retex', 'lsp' }, -- the server's command
+  lsp = true,               -- start it for tex and plaintex files
+  completion = true,        -- the completion above
+  title_length = 30,        -- characters of a title in the list
+  trigger = '<C-Space>',    -- the key that opens the list (false: none)
+})
+\end{shell}
+With \verb|completion = false|, the server's completions go to
+Neovim's own completion or to a completion plugin (nvim-cmp, blink.cmp).
+The colours are those of the highlight groups
+\texttt{RetexCiteAuthors}, \texttt{RetexCiteYear} and
+\texttt{RetexCiteTitle} (the full reference, linked by default to
+\texttt{Identifier}, \texttt{Number} and \texttt{String}) and
+\texttt{RetexCiteAuthorsDim} (the authors in the list, the first
+colour dimmed towards the list's background).
 
 \subsection{Without the language server}
 
