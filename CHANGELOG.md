@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* `tex.parshape` gives the lines of `\parshape` as `{indent, length}`
+  pairs, as in LuaTeX; it was always nil.
 * A Neovim plugin (Neovim 0.11 and later), in `lua/retex/`: the
   repository installs with vim.pack or lazy.nvim, and
   `require('retex').setup()` starts `retex lsp` for TeX files with a

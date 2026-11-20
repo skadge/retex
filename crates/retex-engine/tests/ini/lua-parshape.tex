@@ -1,0 +1,6 @@
+% tex.parshape: nil without a \parshape, else its lines as {indent, length}.
+\catcode`\{=1 \catcode`\}=2
+\directlua{local p = tex.parshape texio.write_nl("A " .. tostring(p))}
+\parshape 2 1pt 10pt 2pt 20pt
+\directlua{local p = tex.parshape texio.write_nl("B " .. #p .. " " .. p[1][1] .. " " .. p[1][2] .. " " .. p[2][1] .. " " .. p[2][2])}
+\end

@@ -1258,6 +1258,23 @@ fn get_param(lua: &Lua, name: &str, all: Option<bool>) -> mlua::Result<MultiValu
             let f = with_engine(lua, |e| e.format_name.clone())?;
             Some(Value::String(lua.create_string(&f)?))
         }
+        // The lines of \parshape, {indent, length} each; nil without one
+        // (observed).
+        "parshape" => {
+            let shape = with_engine(lua, |e| e.eqtb.par_shape.val.clone())?;
+            match shape {
+                Some(s) if !s.is_empty() => {
+                    let t = lua.create_table()?;
+                    for (i, line) in s.chunks(2).enumerate() {
+                        let pair =
+                            lua.create_sequence_from([i64::from(line[0]), i64::from(line[1])])?;
+                        t.raw_set(i + 1, pair)?;
+                    }
+                    Some(Value::Table(t))
+                }
+                _ => Some(Value::Nil),
+            }
+        }
         _ => None,
     };
     if let Some(v) = fixed {
