@@ -508,7 +508,11 @@ impl Engine {
                 self.set_font_expansion(f, stretch, shrink, step);
                 if self.scan_keyword("autoexpand") {
                     self.scan_optional_space();
-                    self.luatex_warning("font expansion", "autoexpand not supported");
+                    // pdfTeX supports it (its expanded fonts are made
+                    // on the fly): no warning there.
+                    if !self.pdftex {
+                        self.luatex_warning("font expansion", "autoexpand not supported");
+                    }
                 }
             }
             _ => {

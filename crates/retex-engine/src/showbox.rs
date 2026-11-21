@@ -140,6 +140,11 @@ impl Engine {
         }
         let mut n = 0;
         while !p.is_null() {
+            // pdfTeX has no local paragraph nodes.
+            if self.pdftex && self.nodes.id(p) == crate::nodes::id::LOCAL_PAR {
+                p = self.nodes.next(p);
+                continue;
+            }
             self.printer.print_ln();
             self.print_current_string();
             n += 1;
@@ -212,9 +217,12 @@ impl Engine {
                     self.printer.print_str(", shifted ");
                     self.printer.print_scaled(b.shift);
                 }
-                self.printer.print_str(", direction ");
-                self.printer
-                    .print_str(DIR_NAMES[(b.dir.rem_euclid(4)) as usize]);
+                // pdfTeX has no directions.
+                if !self.pdftex {
+                    self.printer.print_str(", direction ");
+                    self.printer
+                        .print_str(DIR_NAMES[(b.dir.rem_euclid(4)) as usize]);
+                }
                 self.node_list_display(b.head, b".");
             }
             NodeData::Unset {
@@ -349,6 +357,18 @@ impl Engine {
                     self.printer.print_scaled(k);
                     self.printer
                         .print_str(" (for \\pdfprependkern/\\pdfappendkern)");
+                } else if self.pdftex {
+                    // TeX82: a space unless the kern is a font kern, and
+                    // the accent kern's note.
+                    self.print_esc_str(if sub == kern_sub::FONT {
+                        "kern"
+                    } else {
+                        "kern "
+                    });
+                    self.printer.print_scaled(k);
+                    if sub == kern_sub::ACCENT {
+                        self.printer.print_str(" (for accent)");
+                    }
                 } else {
                     self.print_esc_str("kern");
                     self.printer.print_scaled(k);
@@ -395,6 +415,32 @@ impl Engine {
                 penalty,
             } => {
                 let (pre, post, replace, pen) = (*pre, *post, *replace, *penalty);
+                if self.pdftex {
+                    // TeX82: the replaced nodes follow in the list,
+                    // `replacing <n>` counts them; the post-break text
+                    // has `|` for its prefix.
+                    let mut n = 0;
+                    let mut r = replace;
+                    while !r.is_null() {
+                        n += 1;
+                        r = self.nodes.next(r);
+                    }
+                    self.print_esc_str("discretionary");
+                    if n > 0 {
+                        self.printer.print_str(" replacing ");
+                        self.printer.print_int(n);
+                    }
+                    self.node_list_display(pre, b".");
+                    self.node_list_display(post, b"|");
+                    let mut r = replace;
+                    while !r.is_null() {
+                        self.printer.print_ln();
+                        self.print_current_string();
+                        self.display_node(r);
+                        r = self.nodes.next(r);
+                    }
+                    return;
+                }
                 self.print_esc_str("discretionary");
                 self.printer.print_str(" (penalty ");
                 self.printer.print_int(i64::from(pen));

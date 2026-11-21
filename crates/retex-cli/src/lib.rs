@@ -3029,6 +3029,11 @@ impl retex_engine::shipout::Backend for LazyPdf {
     fn fingerprint(&mut self) -> u64 {
         self.inner.as_mut().map_or(0, |b| b.fingerprint())
     }
+    fn take_log_notes(&mut self) -> Vec<String> {
+        self.inner
+            .as_mut()
+            .map_or_else(Vec::new, |b| b.take_log_notes())
+    }
     fn begin_page(&mut self, engine: &Engine, width: i32, height: i32) {
         self.get(engine).begin_page(engine, width, height);
     }

@@ -27,6 +27,11 @@ pub trait Backend {
         let _ = ef;
         self.glyph(engine, font, chr, x, y);
     }
+    /// Notes to print in the log since the last call, as C strings (the
+    /// encoding files pdfTeX reads at a font's first use).
+    fn take_log_notes(&mut self) -> Vec<String> {
+        Vec::new()
+    }
     /// Draws a filled rule with its lower-left corner at (x, y).
     fn rule(&mut self, x: i32, y: i32, width: i32, height: i32);
     /// Emits a literal (`\pdfextension literal`) at (x, y).
@@ -567,6 +572,9 @@ impl Engine {
                 be.glyph(self, font, chr, x, y);
             } else {
                 be.glyph_expanded(self, font, chr, x, y, ef);
+            }
+            for n in be.take_log_notes() {
+                self.printer.print_lua_bytes(n.as_bytes());
             }
         }
         if let Some(d) = w.dvi.as_mut()
@@ -1870,6 +1878,18 @@ impl Engine {
             // Observed: printed one after the other like C strings (log
             // lines up to 80 characters with LuaTeX, 79 with pdfTeX),
             // right after what came before.
+            // Observed: pdfTeX's list of embedded files starts as if two
+            // characters were on the line (its first line breaks after
+            // 77 characters, the next ones after 79).
+            if self.pdftex
+                && self.printer.file_offset == 0
+                && fin
+                    .embedded
+                    .iter()
+                    .any(|n| matches!(n, FinishNote::File(_)))
+            {
+                self.printer.file_offset = 2;
+            }
             for note in &fin.embedded {
                 match note {
                     FinishNote::File(f) if self.pdftex => self.printer.print_bytes(f.as_bytes()),

@@ -54,7 +54,8 @@ impl Engine {
         }
         self.printer.print_nl("Missing character: There is no ");
         self.printer.print_char(c);
-        self.printer.print_str(&format!(" (U+{c:04X}) in font "));
+        self.print_lost_char_code(c);
+        self.printer.print_str(" in font ");
         let name = self.font(f).name.clone();
         self.printer.print_bytes(&name);
         self.printer.print_char('!' as u32);
@@ -75,7 +76,8 @@ impl Engine {
         }
         self.printer.print_nl("Missing character: There is no ");
         self.printer.print_char(c);
-        self.printer.print_str(&format!(" (U+{c:04X}) in font "));
+        self.print_lost_char_code(c);
+        self.printer.print_str(" in font ");
         let name = self.font(f).name.clone();
         self.printer.print_bytes(&name);
         self.printer.print_char('!' as u32);
@@ -87,6 +89,15 @@ impl Engine {
         if level == 3 {
             self.help(&[]);
             self.error();
+        }
+    }
+
+    /// The code of a missing character after the character: ` (U+00E9)`.
+    /// pdfTeX shows the character only (observed at `\tracinglostchars`
+    /// 1 and 2, as LaTeX sets it).
+    fn print_lost_char_code(&mut self, c: u32) {
+        if !self.pdftex || self.eqtb.int(ip::TRACINGLOSTCHARS) > 2 {
+            self.printer.print_str(&format!(" (U+{c:04X})"));
         }
     }
 

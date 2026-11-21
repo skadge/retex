@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+* `--compat=pdflatex` logs closer to pdflatex's: the codes 128 to 255
+  print as they are (TeX Live makes the pdfTeX formats with
+  `cp227.tcx`); an encoding file is noted when it is read, at its font's
+  first use (`[1{…/pdftex.map}{…/lm-ec.enc}]`); an included image's
+  note has a space before it; the list of embedded fonts wraps as
+  pdfTeX wraps it; missing characters are reported without their
+  Unicode value; `\showbox` shows no directions, local paragraph nodes
+  or discretionary penalties, kerns and discretionaries as TeX82 shows
+  them (`\kern 0.3`, `\discretionary replacing 2`), and interword
+  glue as `\glue` unless `\spaceskip` is set; `autoexpand` gives no
+  warning. Six of the nine pdfTeX-mode tests now have identical logs.
+
 * `--compat=pdflatex`: `\/` right after an explicit hyphen or dash adds
   no italic correction, as in pdfTeX, where the empty discretionary that
   follows the hyphen is already there. amsmath's `\eqref` after `--`
@@ -39,7 +51,8 @@
 * Included PDF pages are placed as LuaTeX and pdfTeX place them: the
   position plus the page's box offset is rounded once, so the remainder
   of the position's rounding goes into the offset (a `/CropBox` at
-  51.0228 gives −51.022 or −51.023 depending on where the figure is).
+  51.0228 gives −51.022 or −51.023 depending on where the figure is),
+  with the offset in scaled points first (81.5885 gives −81.588).
   retex rounded the two separately, and figures with fractional boxes
   were often 0.001 bp off, which changed antialiased pixels
   (arXiv 1902.06211v1, 2006.00170v2, 2008.01690v1 and others).

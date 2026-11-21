@@ -360,11 +360,21 @@ impl Engine {
         let Some(path) = self.image(n).map(|i| i.path.to_string_lossy().into_owned()) else {
             return;
         };
-        // Printed like a C string (log lines may reach 80 characters).
-        let mut text = b"<".to_vec();
+        // Printed like a C string (log lines may reach 80 characters);
+        // pdfTeX puts a space before it (observed: `{…/pdftex.map}
+        // <…/example-image-b.pdf>]`), with lines of 79 characters.
+        let mut text = if self.pdftex {
+            b" <".to_vec()
+        } else {
+            b"<".to_vec()
+        };
         text.extend_from_slice(path.as_bytes());
         text.push(b'>');
-        self.printer.print_lua_bytes(&text);
+        if self.pdftex {
+            self.printer.print_bytes(&text);
+        } else {
+            self.printer.print_lua_bytes(&text);
+        }
     }
 
     /// The resource number of image `n` (`/Im<k>`: the k-th image saved).

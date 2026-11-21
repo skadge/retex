@@ -701,6 +701,15 @@ impl Engine {
         }
         // The date of the job, not of the format.
         self.set_date_and_time();
+        // TeX Live makes pdfTeX's formats with `-translate-file=cp227.tcx`,
+        // which they keep: tab, line feed, vertical tab and the codes 128
+        // to 255 print as they are (a log shows `Missing character: There
+        // is no <byte> in font cmr12!`).
+        if self.pdftex {
+            for b in [9, 10, 11].into_iter().chain(128..=255) {
+                self.printer.printable[b] = true;
+            }
+        }
         // Formats written by earlier versions have a frozen `\right` that
         // acts as `\right`.
         let p = crate::primitives::lookup(b"Umiddle").expect("primitive");

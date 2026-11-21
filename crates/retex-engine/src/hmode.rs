@@ -210,7 +210,14 @@ impl Engine {
         if self.pdftex_adjusting_spaces() {
             self.pdftex_adjust_space(&mut g);
         }
-        let p = self.new_glue_node(g, glue_sub::SPACE_SKIP);
+        // TeX82 (pdfTeX) marks the space as \spaceskip only when that is
+        // set; LuaTeX always.
+        let sub = if self.pdftex && is_zero(&ss) {
+            0
+        } else {
+            glue_sub::SPACE_SKIP
+        };
+        let p = self.new_glue_node(g, sub);
         self.tail_append(p);
     }
 
@@ -233,7 +240,8 @@ impl Engine {
             g.shrink = retex_arith::xn_over_d(g.shrink, 1000, sf)
                 .map(|r| r.quotient)
                 .unwrap_or(g.shrink);
-            self.new_glue_node(g, glue_sub::SPACE_SKIP)
+            // TeX82 (pdfTeX): a glue of its own, not the parameter.
+            self.new_glue_node(g, if self.pdftex { 0 } else { glue_sub::SPACE_SKIP })
         };
         self.tail_append(p);
     }

@@ -41,6 +41,8 @@ pub struct PdfBackend {
     type1_files: Vec<String>,
     /// The encoding file of each Type 1 font, in the order of first use.
     type1_encs: Vec<String>,
+    /// Log notes for the engine to print (see `Backend::take_log_notes`).
+    log_notes: Vec<String>,
     /// PK files drawn as Type 3 fonts (for the log).
     pk_files: Vec<String>,
     /// Included PDF files, parsed once, with the objects already copied.
@@ -108,6 +110,7 @@ impl PdfBackend {
             type1_programs: HashMap::new(),
             type1_files: Vec::new(),
             type1_encs: Vec::new(),
+            log_notes: Vec::new(),
             pk_files: Vec::new(),
             pdf_files: HashMap::new(),
             jbig2_globals: HashMap::new(),
@@ -719,10 +722,18 @@ impl PdfBackend {
         let Some(entry) = entry else {
             return self.setup_pk(engine, f, &tfm);
         };
+        let pdftex = engine.pdftex;
         let encoding = entry.encoding.as_ref().and_then(|e| {
             let p = find(e, FileFormat::Enc)?;
             let text = std::fs::read(&p).ok()?;
-            self.type1_encs.push(p.to_string_lossy().into_owned());
+            let path = p.to_string_lossy().into_owned();
+            // Observed: pdfTeX notes an encoding file when it reads it, at
+            // the font's first use (`[1{…/pdftex.map}{…/lm-ec.enc}]`),
+            // once; LuaTeX when it writes the fonts at the end.
+            if pdftex && !self.type1_encs.contains(&path) {
+                self.log_notes.push(format!("{{{path}}}"));
+            }
+            self.type1_encs.push(path);
             Some(retex_pdf::type1::parse_encoding(&String::from_utf8_lossy(
                 &text,
             )))
@@ -1386,6 +1397,10 @@ impl Backend for PdfBackend {
         }
     }
 
+    fn take_log_notes(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.log_notes)
+    }
+
     fn glyph(&mut self, engine: &Engine, font: u32, chr: u32, x: i32, y: i32) {
         // The common case first, without cloning the font data.
         let (gid, bitmaps, image) = match self.fonts.get(&font) {
@@ -1586,8 +1601,11 @@ impl Backend for PdfBackend {
             })
         };
         let encs = &self.type1_encs;
+        let pdftex = engine.pdftex;
         let note = |n: retex_pdf::FontNote| {
             let n = match n {
+                // pdfTeX noted it when it read it.
+                retex_pdf::FontNote::Encoding(_) if pdftex => return,
                 retex_pdf::FontNote::Encoding(e) => {
                     // The path found for the encoding file.
                     let file = |p: &&String| p.rsplit('/').next() == Some(e);
