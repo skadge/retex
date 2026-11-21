@@ -945,7 +945,33 @@ impl Engine {
         // Move following glyphs into the discretionary while a ligature
         // crosses the right edge.
         loop {
-            let n = self.nodes.next(d);
+            let mut n = self.nodes.next(d);
+            // A hyphenation point inside the ligature (`suf-f-i`): LuaTeX
+            // joins the two discretionaries into an "init" and a "select"
+            // one (subtypes 4 and 5, LuaTeX manual, "Applying ligatures
+            // and kerning"); the first one gets the whole ligature, and
+            // the second one's replacement does not count. retex keeps
+            // the first one only, so the break after `ff` is lost.
+            if !self.pdftex
+                && !n.is_null()
+                && self.nodes.id(n) == id::DISC
+                && matches!(self.nodes.subtype(n), 1 | 3)
+                && let (pre2, NodeRef::NULL, NodeRef::NULL) = self.nodes.disc_lists(n)
+                && self.glyph_of_font(pre2, f).is_some()
+                && self.nodes.next(pre2).is_null()
+                && let after = self.nodes.next(n)
+                && let Some(ac) = self.glyph_of_font(after, f)
+                && !rep.is_null()
+                && self
+                    .glyph_of_font(self.nodes.tail_of(rep), f)
+                    .is_some_and(|c| self.lig_step(f, c, ac).is_some())
+            {
+                self.nodes.link(d, after);
+                self.nodes.set_next(n, NodeRef::NULL);
+                self.nodes.set_prev(n, NodeRef::NULL);
+                self.nodes.flush_list(n);
+                n = after;
+            }
             let Some(nc) = self.glyph_of_font(n, f) else {
                 break;
             };

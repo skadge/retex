@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+* TFM fonts in compatibility mode: a ligature spanning two hyphenation
+  points (`suf-f-i-cient` in British English, misspelled `coefficent`)
+  is formed, as LuaTeX forms it: the first discretionary gets the whole
+  ligature (`{f-|ﬁ|ﬃ}`). LuaTeX adds a second, linked discretionary
+  for a break after `ff`; retex drops that break point. retex formed no
+  ligature, and such lines were 0.3pt wider (arXiv 2112.02903v2,
+  2201.02545v4).
+
 * Local boxes (`\localleftbox`, `\localrightbox`) as in LuaTeX: a line
   gets the left box in force where it starts and the right box in force
   where it ends, and the line breaker counts their widths. retex put the
