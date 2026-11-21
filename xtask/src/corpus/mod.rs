@@ -52,7 +52,8 @@ NAME is a wildcard pattern (*, ?) matched against entry names; --tag
 (repeatable, wildcards allowed) keeps entries with every given tag.
 Excluded entries take part only with --all. The default candidate is
 target/release/retex; results go to target/corpus/results.json and are
-compared with bench/corpus-baseline.json.";
+compared with bench/corpus-baseline.json (with --reference pdflatex,
+bench/corpus-pdflatex-baseline.json).";
 
 /// The manifest's path.
 pub fn manifest_path() -> PathBuf {
@@ -166,7 +167,11 @@ pub fn run(mut args: Args) -> Result<bool> {
             let baseline = match compare {
                 Some(f) => Some(cwd.join(f)),
                 // The baseline is of the documents as they are, against
-                // their own reference.
+                // their own reference; another of every entry against
+                // pdflatex.
+                None if prelude.is_none() && reference.as_deref() == Some("pdflatex") => {
+                    Some(root.join("bench/corpus-pdflatex-baseline.json")).filter(|p| p.is_file())
+                }
                 None if prelude.is_some() || reference.is_some() => None,
                 None => Some(root.join("bench/corpus-baseline.json")).filter(|p| p.is_file()),
             };
