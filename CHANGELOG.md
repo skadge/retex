@@ -1,6 +1,37 @@
 # Changelog
 
-## Unreleased
+## 2.0.0 (2026-11-22)
+
+retex 2.0 typesets documents written for pdflatex as well as those
+written for lualatex. Since 2.0.0-beta.4: fixes from a triage of the
+test corpus, which now has 640 of its 647 documents for lualatex
+identical to lualatex's on every page, and 52 of its 111 documents for
+pdflatex identical to pdflatex's (602 and 44 before the triage). The details of
+the pre-releases are in their sections below.
+
+Highlights since 1.9.2:
+
+* `--compat=pdflatex`: documents written for pdflatex (most arXiv
+  papers, 8-bit `inputenc`, pdfTeX's primitives) typeset as pdflatex
+  typesets them: pdfTeX's primitives and no Lua, the input read as
+  bytes, pdflatex's format with every language of TeX Live, TeX82's
+  hyphenation, ligatures and kerns, font expansion, and the PDF and the
+  log as pdfTeX writes them. Without `--compat`, a document written for
+  pdflatex (an editor's `% !TEX program` line, latexmk's `$pdf_mode`,
+  arXiv's `00README.json`, or traces of pdfTeX only) runs in this mode,
+  and retex run as `pdflatex` or `pdftex` is in it too.
+* Variable fonts (luaotfload's `axis=` and `instance=`), with
+  lualatex's widths and metrics, and lua-typo.
+* JPEG XL images (`.jxl`), CMYK ones included.
+* Closer to lualatex: ligatures across hyphenation points, the placement
+  of included PDF pages, local boxes (gregoriotex's scores), font
+  expansion in line breaking, extensible delimiters and bitmap fonts.
+* TeX Live 2026: its ACM templates with tagging, biblatex styles and
+  fonts, as a survey of its documentation found them; a Neovim plugin.
+* ODT output: tables (longtable, tabularray), the table of contents with
+  hyperref, and paragraphs across page breaks.
+
+Since 2.0.0-beta.4:
 
 * `--compat=pdflatex` logs closer to pdflatex's: the codes 128 to 255
   print as they are (TeX Live makes the pdfTeX formats with

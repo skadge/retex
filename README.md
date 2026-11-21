@@ -196,7 +196,7 @@ in the manual, "retex in editors".
 
 ## Status
 
-**Status:** 2.0.0-beta.4. Large documents compile
+**Status:** 2.0.0. Large documents compile
 correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 MetaPost figures (luamplib),
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,

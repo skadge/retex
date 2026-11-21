@@ -1,3 +1,11 @@
+retex (2.0.0-1) resolute; urgency=medium
+
+  * New upstream release: documents written for pdflatex typeset as
+    pdflatex typesets them (--compat=pdflatex, chosen from the document),
+    variable fonts, JPEG XL images, and closer agreement with lualatex.
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Sun, 22 Nov 2026 00:30:00 +0100
+
 retex (2.0.0~beta.4-1) resolute; urgency=medium
 
   * New upstream pre-release: fixes for reported issues (biber, --watch,
