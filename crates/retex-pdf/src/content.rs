@@ -887,10 +887,12 @@ impl Content {
         // depending on where the figure is, also inside graphicx's
         // scaling, where the remainder is not scaled).
         self.end_text();
+        // The offset is in scaled points first (a /CropBox at 81.5885
+        // gives -81.588 at a whole position, not -81.589).
+        let digits = self.digits;
         let at = |v: Sp, t: f64| {
-            let exact =
-                crate::num::sp_to_bp_times_den(v as i64, 1) as f64 / crate::num::BP_DEN as f64;
-            ((exact + t) * self.l as f64).round() as i64
+            let t_sp = (t * crate::num::BP_DEN as f64 / 7200.0).round() as i64;
+            crate::num::sp_to_scaled_bp(i64::from(v) + t_sp, digits)
         };
         let (dx, dy) = (at(x, m[4]) - self.origin.0, at(y, m[5]) - self.origin.1);
         self.buf.extend_from_slice(b"q\n");
