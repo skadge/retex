@@ -128,7 +128,7 @@ impl Engine {
 
     /// The text of a braced argument as a string (for `\patterns` and
     /// `\hyphenation`).
-    fn scan_hyph_text(&mut self) -> String {
+    fn scan_hyph_text(&mut self, patterns: bool) -> String {
         let toks = self.scan_toks_expanded();
         if self.pdftex {
             // The pdfTeX identity prints the codes 128-255 in ^^ notation:
@@ -139,8 +139,20 @@ impl Engine {
                 if t.is_cs() {
                     let s = self.print_to_string(|e| e.show_token_list(&toks, i, i + 1, i64::MAX));
                     out.push_str(&String::from_utf8_lossy(&s));
-                } else if let Some(c) = char::from_u32(t.chr()) {
-                    out.push(c);
+                } else {
+                    // TeX stores the letters of patterns by their \lccode
+                    // (ruhyphen's KOI8-R patterns become T2A through the
+                    // \lccodes of the KOI8 bytes).
+                    let mut c = t.chr();
+                    if patterns && !((0x30..=0x39).contains(&c) || c == 0x2e || c == 0x20) {
+                        let lc = self.eqtb.lc.get(c);
+                        if lc > 0 {
+                            c = lc as u32;
+                        }
+                    }
+                    if let Some(c) = char::from_u32(c) {
+                        out.push(c);
+                    }
                 }
             }
             return out;
@@ -154,12 +166,12 @@ impl Engine {
         let lang = self.cur_lang();
         match self.cur_chr {
             codes::PATTERNS => {
-                let text = self.scan_hyph_text();
+                let text = self.scan_hyph_text(true);
                 self.save_hyph_codes(lang);
                 self.language_mut(lang).add_patterns(&text);
             }
             codes::HYPHENATION => {
-                let text = self.scan_hyph_text();
+                let text = self.scan_hyph_text(false);
                 let r = if self.language(lang).is_some_and(Language::has_hj_codes) {
                     self.language_mut(lang).add_exceptions(&text)
                 } else {

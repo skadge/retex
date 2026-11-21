@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+* `--compat=pdflatex`: the letters of `\patterns` are stored by their
+  `\lccode`, as TeX stores them. ruhyphen writes the Russian patterns
+  in KOI8-R and maps them to T2A through the `\lccode`s of the KOI8
+  bytes, so retex's pdflatex format had no usable Russian patterns (and
+  only part of the Ukrainian and Bulgarian ones), and Russian text was
+  not hyphenated (arXiv 1911.08425v14: 24 of 25 pages differed). The
+  formats in retex's cache are made again.
+
 * TFM fonts in compatibility mode: a ligature spanning two hyphenation
   points (`suf-f-i-cient` in British English, misspelled `coefficent`)
   is formed, as LuaTeX forms it: the first discretionary gets the whole

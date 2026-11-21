@@ -430,6 +430,9 @@ de Figueiredo.
 /// of the TeX installation's files that go into it. Another TeX Live, or
 /// an update of the LaTeX kernel, makes the format again.
 fn format_key(name: &str, pdftex: bool) -> String {
+    // A change of how retex makes formats (not only of the files) makes
+    // them again: bump with such a change.
+    const REVISION: u32 = 1;
     // As the format is built: in the installed tree, whatever the job's
     // search paths.
     let mut kopts = kpath_options(pdftex);
@@ -437,7 +440,7 @@ fn format_key(name: &str, pdftex: bool) -> String {
     let Ok(mut kpse) = retex_kpath::Kpathsea::with_env(kopts, Box::new(InstalledTreeEnv)) else {
         return String::new();
     };
-    let mut key = String::new();
+    let mut key = format!("retex format revision {REVISION}\n");
     for file in [
         "latex.ltx".to_owned(),
         "expl3.ltx".to_owned(),
