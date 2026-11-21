@@ -373,6 +373,17 @@ pub fn copy_tree(src: &Path, dst: &Path) -> Result<()> {
             copy_tree(&from, &to)?;
         } else if ty.is_file() {
             fs::copy(&from, &to).map_err(|e| format!("{}: {e}", from.display()))?;
+            // The archive's modification times: packages compare them
+            // (epstopdf converts an EPS figure again when it is newer
+            // than the converted PDF shipped with it, at the resolution of
+            // a second, so copies made at the time of the run would decide
+            // by chance).
+            if let Ok(time) = entry.metadata().and_then(|m| m.modified()) {
+                let _ = fs::File::options()
+                    .write(true)
+                    .open(&to)
+                    .and_then(|f| f.set_modified(time));
+            }
         }
     }
     Ok(())
