@@ -419,6 +419,19 @@ fn loaded_doc(work: &Path, job: &str) -> bool {
     loaded(work, job, "doc.sty")
 }
 
+/// Whether the index entries of an `.idx` file are doc's (`=` before the
+/// shown text, `>` between levels), which `gind.ist` reads: retex's rule
+/// (`retex_cli::index::doc_entries`).
+fn doc_entries(idx: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(idx);
+    let entries: Vec<&str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("\\indexentry{"))
+        .collect();
+    entries.iter().any(|e| e.contains('=') || e.contains('>'))
+        || !entries.iter().any(|e| e.contains('@'))
+}
+
 /// Whether the job loaded `file`, by its log (see [`loaded_doc`]).
 fn loaded(work: &Path, job: &str, file: &str) -> bool {
     let needle = format!("/{file}").into_bytes();
@@ -493,8 +506,10 @@ pub fn drive_tools(work: &Path, job: &str, shipped_bbl: bool) {
         let made_by_document =
             matches!((modified(&idx), modified(&ind)), (Some(i), Some(o)) if o > i);
         // Documentation made with the doc package: doc's index style, as
-        // retex chooses it.
-        let doc = loaded_doc(work, job);
+        // retex chooses it (only for doc's entries; entries with
+        // makeindex's own `@` keep the default style, as in tikz-cd's
+        // manual).
+        let doc = loaded_doc(work, job) && doc_entries(&entries);
         let args: &[&str] = if doc { &["-s", "gind.ist"] } else { &[] };
         // The index program the document asks for: xindex
         // (`xindex.sty`), or the texindy command imakeidx names when the
