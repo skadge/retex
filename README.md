@@ -99,10 +99,10 @@ are written for lualatex, and 111 for pdflatex, which retex then runs
 in `--compat=pdflatex`. Each is built with the reference engine and
 with retex, and their pages are compared as images.
 
-![retex on the test corpus: 617 of 647 documents identical to lualatex's, 44 of 111 to pdflatex's; the speed-up of a full build over lualatex, median 2.5×](docs/corpus.svg)
+![retex on the test corpus: 640 of 647 documents identical to lualatex's, 52 of 111 to pdflatex's; the speed-up of a full build over lualatex, median 2.5×](docs/corpus.svg)
 
-* 617 of the 647 documents written for lualatex (95%) have every page
-  identical to lualatex's; the other 30 differ on a few pages, mostly by
+* 640 of the 647 documents written for lualatex (99%) have every page
+  identical to lualatex's; the other 7 differ on a few pages, mostly by
   a fraction of a point (one pixel of antialiasing, a glyph shifted in
   a figure).
 * retex writes a PDF for every document, with the same number of pages,
@@ -110,8 +110,8 @@ with retex, and their pages are compared as images.
 * A full build is a median 2.5× faster than lualatex's, and the 647
   documents build 1.95× faster (4294 s against 8356 s, three documents
   at a time on 8 cores).
-* The pdflatex mode is newer: 44 of the 111 documents written for
-  pdflatex are identical to pdflatex's on every page, as are 82% of
+* The pdflatex mode is newer: 52 of the 111 documents written for
+  pdflatex are identical to pdflatex's on every page, as are 86% of
   their pages.
 
 `cargo xtask corpus run` runs it (see the manual, "How retex is tested"); the
