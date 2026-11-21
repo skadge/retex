@@ -14,8 +14,8 @@
   glue as `\glue` unless `\spaceskip` is set; `autoexpand` gives no
   warning. Six of the nine pdfTeX-mode tests now have identical logs.
 
-* `--compat=pdflatex`: `\/` right after an explicit hyphen or dash adds
-  no italic correction, as in pdfTeX, where the empty discretionary that
+* `--compat=pdflatex`: `\/` right after an explicit hyphen or dash in a
+  paragraph adds no italic correction, as in pdfTeX, where the empty discretionary that
   follows the hyphen is already there. amsmath's `\eqref` after `--`
   (`(1)--(2)`) added a kern of 0.33pt, which changed line breaks
   (arXiv 1710.08697v1).
