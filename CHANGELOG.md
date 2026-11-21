@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* Extensible delimiters of TFM fonts have LuaTeX's width, that of their
+  widest piece, and with `--compat=pdflatex` TeX82's dimensions (the
+  width of the repeated piece, the height of the topmost piece and the
+  rest in the depth). mathabx's large right parenthesis was 2pt
+  narrower than lualatex's, so whatever followed a `\right)` shifted
+  (arXiv 2006.01070v1, 2504.15177v1).
 * Bitmap fonts (Metafont fonts through PK files, as ifsym's) at a size
   other than their design size are drawn as LuaTeX and pdfTeX draw
   them: the rasters of the PK file at the scaled resolution, with the

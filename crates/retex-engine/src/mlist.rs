@@ -976,8 +976,23 @@ impl Engine {
         let b = self.new_null_box_node(false);
         let u = hd(self, rep);
         let mut w = 0;
-        let rm = self.fonts.char_metrics(f, rep).copied().unwrap_or_default();
-        let width = rm.width + rm.italic;
+        // TeX82 (§713) gives the box the width of the repeatable piece;
+        // LuaTeX, the width of the widest piece (observed: the bottom piece
+        // of mathabx's right parenthesis is wider than the others).
+        let wd = |e: &Engine, ch: u32| {
+            let m = e.fonts.char_metrics(f, ch).copied().unwrap_or_default();
+            m.width + m.italic
+        };
+        let width = if self.pdftex {
+            wd(self, rep)
+        } else {
+            [top, mid, bot, rep]
+                .into_iter()
+                .filter(|&x| x != 0 || x == rep)
+                .map(|x| wd(self, x))
+                .max()
+                .unwrap_or(0)
+        };
         if bot != 0 {
             w += hd(self, bot);
         }
@@ -1015,11 +1030,15 @@ impl Engine {
         if top != 0 {
             self.stack_into_box(b, f, top);
         }
-        // LuaTeX gives the whole height to the box (TeX82 keeps the
-        // height of the topmost piece and puts the rest in the depth).
+        // LuaTeX gives the whole height to the box; TeX82 (§713) keeps
+        // the height of the topmost piece and puts the rest in the depth.
         if let Some(bd) = self.nodes.box_data_mut(b) {
-            bd.height = w;
-            bd.depth = 0;
+            if self.pdftex {
+                bd.depth = w - bd.height;
+            } else {
+                bd.height = w;
+                bd.depth = 0;
+            }
         }
         self.nodes.set_subtype(b, list_sub::V_EXTENSIBLE);
         b
