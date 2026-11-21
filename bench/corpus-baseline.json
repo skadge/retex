@@ -727,7 +727,7 @@
       "status": "identical"
     },
     "1606.00144v2": {
-      "pages_differing": 1,
+      "pages_differing": 2,
       "status": "differs"
     },
     "1606.04643v2": {
@@ -739,8 +739,8 @@
       "status": "identical"
     },
     "1606.05050v1": {
-      "pages_differing": 4,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "1606.05473v1": {
       "pages_differing": 1,
@@ -815,8 +815,8 @@
       "status": "identical"
     },
     "1609.02349v2": {
-      "pages_differing": 2,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "1612.00865v2": {
       "pages_differing": 0,
@@ -1411,7 +1411,7 @@
       "status": "identical"
     },
     "2005.14254v1": {
-      "pages_differing": 11,
+      "pages_differing": 10,
       "status": "differs"
     },
     "2005.14256v1": {
@@ -1443,8 +1443,8 @@
       "status": "identical"
     },
     "2006.01070v1": {
-      "pages_differing": 2,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "2006.01278v1": {
       "pages_differing": 0,
@@ -1487,8 +1487,8 @@
       "status": "identical"
     },
     "2007.09884v1": {
-      "pages_differing": 1,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "2007.10897v1": {
       "pages_differing": 0,
@@ -1559,8 +1559,8 @@
       "status": "identical"
     },
     "2011.05944v4": {
-      "pages_differing": 12,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "2012.12403v1": {
       "pages_differing": 0,
@@ -1739,7 +1739,7 @@
       "status": "identical"
     },
     "2112.13290v1": {
-      "pages_differing": 8,
+      "pages_differing": 9,
       "status": "differs"
     },
     "2201.02545v4": {
@@ -1759,8 +1759,8 @@
       "status": "identical"
     },
     "2203.01255v2": {
-      "pages_differing": 4,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "2204.03997v3": {
       "pages_differing": 0,
@@ -1779,8 +1779,8 @@
       "status": "identical"
     },
     "2206.05922v2": {
-      "pages_differing": 1,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "2206.08054v1": {
       "pages_differing": 0,
@@ -1871,8 +1871,8 @@
       "status": "identical"
     },
     "2210.15181v3": {
-      "pages_differing": 2,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "2211.03009v1": {
       "pages_differing": 22,
@@ -2147,8 +2147,8 @@
       "status": "identical"
     },
     "2404.01865v2": {
-      "pages_differing": 1,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "2404.14305v1": {
       "pages_differing": 12,
@@ -2167,7 +2167,7 @@
       "status": "identical"
     },
     "2405.04973v2": {
-      "pages_differing": 6,
+      "pages_differing": 5,
       "status": "differs"
     },
     "2405.13224v2": {
@@ -2275,8 +2275,8 @@
       "status": "identical"
     },
     "2501.02227v3": {
-      "pages_differing": 1,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "2501.15954v1": {
       "pages_differing": 0,
@@ -2343,8 +2343,8 @@
       "status": "identical"
     },
     "2503.15100v1": {
-      "pages_differing": 1,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "2503.20511v2": {
       "pages_differing": 1,
@@ -2363,8 +2363,8 @@
       "status": "identical"
     },
     "2504.15177v1": {
-      "pages_differing": 1,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "2504.15845v2": {
       "pages_differing": 0,
@@ -2375,8 +2375,8 @@
       "status": "identical"
     },
     "2505.19661v2": {
-      "pages_differing": 2,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "2506.03492v2": {
       "pages_differing": 0,
@@ -2511,8 +2511,8 @@
       "status": "identical"
     },
     "2605.15294v1": {
-      "pages_differing": 1,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "2606.21133v1": {
       "pages_differing": 0,
@@ -3027,8 +3027,8 @@
       "status": "differs"
     },
     "yathesis-these": {
-      "pages_differing": 1,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "zref": {
       "pages_differing": 0,

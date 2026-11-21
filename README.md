@@ -99,10 +99,10 @@ are written for lualatex, and 111 for pdflatex, which retex then runs
 in `--compat=pdflatex`. Each is built with the reference engine and
 with retex, and their pages are compared as images.
 
-![retex on the test corpus: 602 of 647 documents identical to lualatex's, 44 of 111 to pdflatex's; the speed-up of a full build over lualatex, median 2.5×](docs/corpus.svg)
+![retex on the test corpus: 617 of 647 documents identical to lualatex's, 44 of 111 to pdflatex's; the speed-up of a full build over lualatex, median 2.5×](docs/corpus.svg)
 
-* 602 of the 647 documents written for lualatex (93%) have every page
-  identical to lualatex's; the other 45 differ on a few pages, mostly by
+* 617 of the 647 documents written for lualatex (95%) have every page
+  identical to lualatex's; the other 30 differ on a few pages, mostly by
   a fraction of a point (one pixel of antialiasing, a glyph shifted in
   a figure).
 * retex writes a PDF for every document, with the same number of pages,
