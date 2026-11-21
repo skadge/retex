@@ -50,10 +50,10 @@ documentation, and MetaPost's public-domain source, which retex ports. See the m
 
   | document | lualatex | retex |
   |---|---|---|
-  | one-page article, one pass | 0.64 s | 0.15 s |
-  | 3-page ACM article with BibTeX, full build | 18.0 s | 2.8 s |
-  | 30-page proposal with biblatex, full build | 25.7 s | 8.0 s |
-  | the pgf/TikZ manual (1323 pages), one pass | 423 s | 134 s |
+  | one-page article, one pass | 0.62 s | 0.16 s |
+  | 3-page ACM article with BibTeX, full build | 19.2 s | 2.9 s |
+  | 30-page proposal with biblatex, full build | 25.8 s | 8.3 s |
+  | the pgf/TikZ manual (1323 pages), one pass | 260 s | 122 s |
 
 * Each error and warning comes with its source
   line, its cause and, where it can, a fix ("did you mean `\textbf`?");
@@ -90,23 +90,29 @@ in [the manual](https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf).
 
 ## Test corpus
 
-retex is tested on a corpus of real documents: 524 arXiv papers (from
-2005 to 2026, 99 subject categories, the journal classes of revtex,
-amsart, IEEEtran, llncs, acmart, elsarticle...) and 93 CTAN package
-manuals (among them the pgf/TikZ manual and ProfCollege's 619 pages of
-MetaPost and TikZ), every one of which lualatex compiles. Each is built with
-lualatex and with retex, and their pages are compared as images.
+retex is tested on a corpus of 758 real documents: 638 arXiv papers
+(from 2001 to 2026, 112 subject categories, the journal classes of
+revtex, amsart, IEEEtran, llncs, acmart, elsarticle...), 115 CTAN
+package manuals (among them the pgf/TikZ manual and ProfCollege's 619
+pages of MetaPost and TikZ) and five documents from GitHub. 647 of them
+are written for lualatex, and 111 for pdflatex, which retex then runs
+in `--compat=pdflatex`. Each is built with the reference engine and
+with retex, and their pages are compared as images.
 
-![retex on the test corpus: 574 of 617 documents identical to lualatex's; the speed-up of a full build, median 2.6×](docs/corpus.svg)
+![retex on the test corpus: 602 of 647 documents identical to lualatex's, 44 of 111 to pdflatex's; the speed-up of a full build over lualatex, median 2.5×](docs/corpus.svg)
 
-* 574 documents (93%) have every page identical to lualatex's; the other
-  43 differ on a few pages, mostly by a fraction of a point (one pixel
-  of antialiasing, a glyph shifted in a figure).
+* 602 of the 647 documents written for lualatex (93%) have every page
+  identical to lualatex's; the other 45 differ on a few pages, mostly by
+  a fraction of a point (one pixel of antialiasing, a glyph shifted in
+  a figure).
 * retex writes a PDF for every document, with the same number of pages,
   and none crashes or times out.
-* A full build is a median 2.6× faster than lualatex's, and the whole
-  corpus builds 2.0× faster (3757 s against 7506 s, three documents at a
-  time on 8 cores).
+* A full build is a median 2.5× faster than lualatex's, and the 647
+  documents build 1.95× faster (4294 s against 8356 s, three documents
+  at a time on 8 cores).
+* The pdflatex mode is newer: 44 of the 111 documents written for
+  pdflatex are identical to pdflatex's on every page, as are 82% of
+  their pages.
 
 `cargo xtask corpus run` runs it (see the manual, "How retex is tested"); the
 results of each document are in `bench/corpus-baseline.json`, and

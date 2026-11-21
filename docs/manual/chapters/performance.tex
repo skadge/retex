@@ -13,18 +13,18 @@ more lualatex runs, against a single \verb|retex doc.tex|.
 \toprule
 document & lualatex & retex\\
 \midrule
-one-page article (\enquote{Hello world}), one pass & 0.64\,s & 0.15\,s\\
-3-page ACM article (acmart, BibTeX), one pass & 6.3\,s & 1.9\,s\\
-\quad the same, full build & 18.0\,s & 2.8\,s\\
-9-page ACM article (acmart, biblatex), one pass & 9.5\,s & 4.1\,s\\
-\quad the same, full build & 28.8\,s & 8.0\,s\\
+one-page article (\enquote{Hello world}), one pass & 0.62\,s & 0.16\,s\\
+3-page ACM article (acmart, BibTeX), one pass & 6.3\,s & 2.0\,s\\
+\quad the same, full build & 19.2\,s & 2.9\,s\\
+9-page ACM article (acmart, biblatex), one pass & 8.7\,s & 4.1\,s\\
+\quad the same, full build & 27.3\,s & 7.6\,s\\
 30-page project proposal (biblatex, TikZ, many packages), one pass &
-  8.1\,s & 4.0\,s\\
-\quad the same, full build & 25.7\,s & 8.0\,s\\
+  7.7\,s & 4.1\,s\\
+\quad the same, full build & 25.8\,s & 8.3\,s\\
 \bottomrule
 \end{tabularx}
 \end{center}
-Measured on 2026-10-31 with retex 1.7.0-beta.1 (full builds: the
+Measured on 2026-11-21 with retex 2.0.0-beta.4 (full builds: the
 median of three runs). retex runs BibTeX and biber in process: the
 biblatex documents gain most, as biber takes 1.7 to 3.9\,s of each
 lualatex build. The bibliographies and the pages are identical to lualatex's.
@@ -46,21 +46,21 @@ lualatex's.
 \cmidrule(lr){3-4}\cmidrule(l){5-6}
 document & pages & lualatex & retex & lualatex ×3 & retex\\
 \midrule
-pgf/TikZ manual & 1323 & 423\,s & 134\,s & 1103\,s & 511\,s\\
-chemfig manual & 93 & 74\,s & 56\,s & 228\,s & 172\,s\\
-tabularray manual & 222 & 76\,s & 23\,s & 226\,s & 64\,s\\
-forest (\file{forest.dtx}) & 170 & 5.3\,s & 2.6\,s & 15.8\,s & 7.8\,s\\
-tikz-cd manual & 19 & 4.3\,s & 2.7\,s & 13.0\,s & 6.8\,s\\
-metropolis beamer demo & 33 & 3.5\,s & 1.9\,s & 10.8\,s & 3.8\,s\\
+pgf/TikZ manual & 1323 & 260\,s & 122\,s & 784\,s & 369\,s\\
+chemfig manual & 93 & 71\,s & 57\,s & 214\,s & 172\,s\\
+tabularray manual & 222 & 74\,s & 21\,s & 223\,s & 65\,s\\
+forest (\file{forest.dtx}) & 170 & 5.3\,s & 2.5\,s & 15.8\,s & 6.6\,s\\
+tikz-cd manual & 18 & 4.5\,s & 2.7\,s & 12.8\,s & 7.1\,s\\
+metropolis beamer demo & 33 & 3.6\,s & 1.9\,s & 11.2\,s & 4.0\,s\\
 \bottomrule
 \end{tabular}
 \end{center}
-(Measured on 2026-10-31 with retex 1.7.0-beta.1, on an idle machine.)
+(Measured on 2026-11-21 with retex 2.0.0-beta.4, on an idle machine.)
 
 The corpus of \cref{sec:corpus} gives newer figures for the largest of
 them, and for ProfCollege's manual (619 pages of MetaPost and TikZ,
-through luamplib): full builds measured on 2026-10-30 with retex
-1.6.0-beta.7, three documents at a time on the same machine, so slower
+through luamplib): full builds measured on 2026-11-21 with retex
+2.0.0-beta.4, three documents at a time on the same machine, so slower
 than the table above for both programs.
 \begin{center}
 \small
@@ -68,16 +68,16 @@ than the table above for both programs.
 \toprule
 document & pages & lualatex & retex & speed-up\\
 \midrule
-ProfCollege manual & 619 & 1197\,s & 775\,s & 1.54×\\
-pgf/TikZ manual & 1323 & 834\,s & 396\,s & 2.11×\\
-tabularray manual & 222 & 268\,s & 69\,s & 3.87×\\
-chemfig manual & 93 & 241\,s & 183\,s & 1.32×\\
+ProfCollege manual & 619 & 1295\,s & 756\,s & 1.71×\\
+pgf/TikZ manual & 1323 & 918\,s & 442\,s & 2.08×\\
+tabularray manual & 222 & 259\,s & 74\,s & 3.50×\\
+chemfig manual & 93 & 240\,s & 192\,s & 1.25×\\
 \bottomrule
 \end{tabular}
 \end{center}
-On the whole corpus, a full build is a median 2.6 times faster than
-lualatex's, and the 617 documents together build 2.0 times faster
-(3757\,s against 7506\,s). More than half of a ProfCollege pass goes to
+On the 647 documents of the corpus written for lualatex, a full build is
+a median 2.5 times faster than lualatex's, and they build together 1.95
+times faster (4294\,s against 8356\,s). More than half of a ProfCollege pass goes to
 Lua (mostly luamplib's work around the MetaPost interpreter, which takes
 little itself), pgf and xint; native code for xint and for luamplib's
 glue are the next steps.

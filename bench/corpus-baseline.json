@@ -1,6 +1,6 @@
 {
   "dpi": 150,
-  "engine_version": "retex 1.8.0 (TeX Live 2025, LaTeX 2025-11-01; LuaTeX 1.22 compatible)",
+  "engine_version": "retex 2.0.0-beta.4 (TeX Live 2025, LaTeX 2025-11-01; LuaTeX 1.22 compatible)",
   "entries": {
     "0711.2834v1": {
       "pages_differing": 0,
@@ -10,7 +10,19 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "0802.2894v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "0803.3782v2": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "0803.4160v3": {
+      "pages_differing": 1,
+      "status": "differs"
+    },
+    "0804.0028v1": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -19,6 +31,14 @@
       "status": "identical"
     },
     "0805.3831v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "0805.4687v1": {
+      "pages_differing": 3,
+      "status": "differs"
+    },
+    "0807.3018v3": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -33,6 +53,10 @@
     "0808.2730v1": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "0808.3052v1": {
+      "pages_differing": 1,
+      "status": "differs"
     },
     "0809.2064v1": {
       "pages_differing": 0,
@@ -54,6 +78,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "0812.3816v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "0812.4537v1": {
       "pages_differing": 0,
       "status": "identical"
@@ -62,7 +90,15 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "0902.1634v2": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "0902.3662v2": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "0904.1352v2": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -110,6 +146,14 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "0910.1289v2": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "0910.1651v1": {
+      "pages_differing": 1,
+      "status": "differs"
+    },
     "0910.1794v5": {
       "pages_differing": 0,
       "status": "identical"
@@ -123,6 +167,10 @@
       "status": "identical"
     },
     "0912.5232v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "1002.2970v1": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -157,6 +205,10 @@
     "1005.0079v3": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "1005.0150v1": {
+      "pages_differing": 19,
+      "status": "differs"
     },
     "1005.0534v1": {
       "pages_differing": 0,
@@ -234,11 +286,19 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "1101.2648v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "1101.3216v2": {
       "pages_differing": 0,
       "status": "identical"
     },
     "1102.2878v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "1103.3508v1": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -269,6 +329,10 @@
     "1106.1251v1": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "1106.2611v2": {
+      "pages_differing": 1,
+      "status": "differs"
     },
     "1107.4709v1": {
       "pages_differing": 0,
@@ -306,6 +370,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "1202.3090v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "1203.2099v3": {
       "pages_differing": 0,
       "status": "identical"
@@ -338,6 +406,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "1204.1063v4": {
+      "pages_differing": 1,
+      "status": "differs"
+    },
     "1204.2148v1": {
       "pages_differing": 0,
       "status": "identical"
@@ -346,6 +418,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "1205.2811v1": {
+      "pages_differing": 17,
+      "status": "differs"
+    },
     "1205.3705v3": {
       "pages_differing": 0,
       "status": "identical"
@@ -353,6 +429,14 @@
     "1205.4347v1": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "1206.4724v1": {
+      "pages_differing": 6,
+      "status": "differs"
+    },
+    "1207.0390v1": {
+      "pages_differing": 24,
+      "status": "differs"
     },
     "1301.2190v1": {
       "pages_differing": 0,
@@ -378,6 +462,14 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "1304.4554v2": {
+      "pages_differing": 4,
+      "status": "differs"
+    },
+    "1304.4924v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "1304.5201v1": {
       "pages_differing": 0,
       "status": "identical"
@@ -385,6 +477,10 @@
     "1305.3556v1": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "1305.4763v1": {
+      "pages_differing": 3,
+      "status": "differs"
     },
     "1306.3601v1": {
       "pages_differing": 0,
@@ -394,7 +490,15 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "1307.1199v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "1307.7775v2": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "1308.0688v1": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -470,6 +574,14 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "1402.6354v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "1402.6871v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "1403.0736v3": {
       "pages_differing": 0,
       "status": "identical"
@@ -494,6 +606,14 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "1403.6402v2": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "1403.6443v3": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "1403.6501v2": {
       "pages_differing": 0,
       "status": "identical"
@@ -507,6 +627,10 @@
       "status": "identical"
     },
     "1408.4913v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "1501.00955v1": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -558,7 +682,15 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "1506.00852v2": {
+      "pages_differing": 7,
+      "status": "differs"
+    },
     "1506.00976v2": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "1506.06469v1": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -594,6 +726,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "1606.00144v2": {
+      "pages_differing": 1,
+      "status": "differs"
+    },
     "1606.04643v2": {
       "pages_differing": 0,
       "status": "identical"
@@ -617,6 +753,22 @@
     "1606.08005v3": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "1606.08073v2": {
+      "pages_differing": 3,
+      "status": "differs"
+    },
+    "1607.00149v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "1607.00205v1": {
+      "pages_differing": 23,
+      "status": "differs"
+    },
+    "1607.00882v4": {
+      "pages_differing": 1,
+      "status": "differs"
     },
     "1607.02186v2": {
       "pages_differing": 0,
@@ -642,6 +794,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "1607.05483v3": {
+      "pages_differing": 2,
+      "status": "differs"
+    },
     "1607.07099v2": {
       "pages_differing": 0,
       "status": "identical"
@@ -661,6 +817,10 @@
     "1609.02349v2": {
       "pages_differing": 2,
       "status": "differs"
+    },
+    "1612.00865v2": {
+      "pages_differing": 0,
+      "status": "identical"
     },
     "1612.05292v1": {
       "pages_differing": 0,
@@ -742,13 +902,25 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "1705.03498v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "1705.05055v3": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "1705.07401v2": {
       "pages_differing": 0,
       "status": "identical"
     },
     "1705.10206v2": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "1705.10379v1": {
+      "pages_differing": 7,
+      "status": "differs"
     },
     "1706.01882v2": {
       "pages_differing": 0,
@@ -761,6 +933,10 @@
     "1707.00854v1": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "1707.02104v2": {
+      "pages_differing": 4,
+      "status": "differs"
     },
     "1707.08464v4": {
       "pages_differing": 0,
@@ -826,6 +1002,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "1710.08697v1": {
+      "pages_differing": 4,
+      "status": "differs"
+    },
     "1712.03195v1": {
       "pages_differing": 0,
       "status": "identical"
@@ -835,6 +1015,10 @@
       "status": "identical"
     },
     "1712.03277v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "1712.03435v2": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -853,6 +1037,14 @@
     "1801.01095v3": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "1801.03773v1": {
+      "pages_differing": 1,
+      "status": "differs"
+    },
+    "1803.06188v1": {
+      "pages_differing": 5,
+      "status": "differs"
     },
     "1804.03803v2": {
       "pages_differing": 1,
@@ -878,6 +1070,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "1806.04478v2": {
+      "pages_differing": 1,
+      "status": "differs"
+    },
     "1806.09108v2": {
       "pages_differing": 0,
       "status": "identical"
@@ -889,6 +1085,10 @@
     "1807.07328v1": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "1807.09997v1": {
+      "pages_differing": 3,
+      "status": "differs"
     },
     "1807.10974v4": {
       "pages_differing": 0,
@@ -922,6 +1122,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "1808.07628v1": {
+      "pages_differing": 2,
+      "status": "differs"
+    },
     "1808.08548v1": {
       "pages_differing": 0,
       "status": "identical"
@@ -950,6 +1154,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "1809.09559v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "1809.10728v1": {
       "pages_differing": 0,
       "status": "identical"
@@ -965,6 +1173,10 @@
     "1810.08763v1": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "1811.03753v1": {
+      "pages_differing": 4,
+      "status": "differs"
     },
     "1812.08445v1": {
       "pages_differing": 0,
@@ -1002,9 +1214,25 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "1902.08035v1": {
+      "pages_differing": 3,
+      "status": "differs"
+    },
+    "1902.08637v1": {
+      "pages_differing": 17,
+      "status": "differs"
+    },
     "1902.08754v1": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "1902.11215v2": {
+      "pages_differing": 12,
+      "status": "differs"
+    },
+    "1903.00051v2": {
+      "pages_differing": 12,
+      "status": "differs"
     },
     "1903.01138v2": {
       "pages_differing": 0,
@@ -1019,6 +1247,10 @@
       "status": "identical"
     },
     "1904.09967v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "1905.00261v1": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -1046,6 +1278,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "1905.03150v1": {
+      "pages_differing": 2,
+      "status": "differs"
+    },
     "1905.11004v2": {
       "pages_differing": 0,
       "status": "identical"
@@ -1058,11 +1294,23 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "1906.00775v2": {
+      "pages_differing": 12,
+      "status": "differs"
+    },
+    "1906.01397v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "1906.04356v2": {
       "pages_differing": 0,
       "status": "identical"
     },
     "1907.01056v3": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "1907.09415v6": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -1086,6 +1334,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "1911.08425v14": {
+      "pages_differing": 24,
+      "status": "differs"
+    },
     "1911.11562v3": {
       "pages_differing": 0,
       "status": "identical"
@@ -1106,9 +1358,25 @@
       "pages_differing": 4,
       "status": "differs"
     },
+    "2002.01420v2": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "2002.01432v2": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "2002.12331v5": {
+      "pages_differing": 14,
+      "status": "differs"
+    },
+    "2003.12301v3": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "2004.07581v2": {
+      "pages_differing": 9,
+      "status": "differs"
     },
     "2004.08331v1": {
       "pages_differing": 0,
@@ -1142,6 +1410,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "2005.14254v1": {
+      "pages_differing": 11,
+      "status": "differs"
+    },
     "2005.14256v1": {
       "pages_differing": 0,
       "status": "identical"
@@ -1173,6 +1445,10 @@
     "2006.01070v1": {
       "pages_differing": 2,
       "status": "differs"
+    },
+    "2006.01278v1": {
+      "pages_differing": 0,
+      "status": "identical"
     },
     "2006.01924v3": {
       "pages_differing": 0,
@@ -1215,6 +1491,10 @@
       "status": "differs"
     },
     "2007.10897v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "2007.14325v5": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -1318,6 +1598,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "2103.04878v3": {
+      "pages_differing": 6,
+      "status": "differs"
+    },
     "2103.12450v5": {
       "pages_differing": 1,
       "status": "differs"
@@ -1325,6 +1609,10 @@
     "2104.10028v1": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "2105.00611v6": {
+      "pages_differing": 21,
+      "status": "differs"
     },
     "2105.07067v1": {
       "pages_differing": 10,
@@ -1394,6 +1682,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "2111.11755v4": {
+      "pages_differing": 9,
+      "status": "differs"
+    },
     "2111.14495v3": {
       "pages_differing": 0,
       "status": "identical"
@@ -1430,13 +1722,25 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "2112.06019v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "2112.07077v1": {
       "pages_differing": 0,
       "status": "identical"
     },
+    "2112.10420v2": {
+      "pages_differing": 2,
+      "status": "differs"
+    },
     "2112.10579v1": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "2112.13290v1": {
+      "pages_differing": 8,
+      "status": "differs"
     },
     "2201.02545v4": {
       "pages_differing": 1,
@@ -1466,6 +1770,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "2205.14961v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "2206.01646v2": {
       "pages_differing": 0,
       "status": "identical"
@@ -1479,6 +1787,14 @@
       "status": "identical"
     },
     "2206.13146v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "2206.14764v2": {
+      "pages_differing": 6,
+      "status": "differs"
+    },
+    "2206.15266v2": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -1502,6 +1818,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "2207.11428v3": {
+      "pages_differing": 10,
+      "status": "differs"
+    },
     "2207.11976v1": {
       "pages_differing": 0,
       "status": "identical"
@@ -1513,6 +1833,18 @@
     "2207.12315v1": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "2207.12345v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "2209.02235v1": {
+      "pages_differing": 3,
+      "status": "differs"
+    },
+    "2209.02930v2": {
+      "pages_differing": 4,
+      "status": "differs"
     },
     "2210.01517v1": {
       "pages_differing": 0,
@@ -1530,6 +1862,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "2210.04129v1": {
+      "pages_differing": 25,
+      "status": "differs"
+    },
     "2210.09054v2": {
       "pages_differing": 0,
       "status": "identical"
@@ -1538,11 +1874,19 @@
       "pages_differing": 2,
       "status": "differs"
     },
+    "2211.03009v1": {
+      "pages_differing": 22,
+      "status": "differs"
+    },
     "2211.06887v3": {
       "pages_differing": 0,
       "status": "identical"
     },
     "2211.07362v4": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "2212.02347v1": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -1566,13 +1910,25 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "2303.03476v3": {
+      "pages_differing": 13,
+      "status": "differs"
+    },
     "2303.15809v2": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "2303.17260v1": {
       "pages_differing": 0,
       "status": "identical"
     },
     "2303.18156v1": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "2304.09692v1": {
+      "pages_differing": 12,
+      "status": "differs"
     },
     "2304.12647v3": {
       "pages_differing": 0,
@@ -1585,6 +1941,10 @@
     "2306.09228v1": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "2306.12827v1": {
+      "pages_differing": 1,
+      "status": "differs"
     },
     "2307.00730v1": {
       "pages_differing": 0,
@@ -1630,6 +1990,14 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "2310.08253v1": {
+      "pages_differing": 1,
+      "status": "differs"
+    },
+    "2310.10846v1": {
+      "pages_differing": 2,
+      "status": "differs"
+    },
     "2311.02061v1": {
       "pages_differing": 0,
       "status": "identical"
@@ -1670,6 +2038,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "2312.11968v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "2312.12183v3": {
       "pages_differing": 0,
       "status": "identical"
@@ -1677,6 +2049,14 @@
     "2312.12191v1": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "2312.14250v1": {
+      "pages_differing": 8,
+      "status": "differs"
+    },
+    "2312.14256v4": {
+      "pages_differing": 3,
+      "status": "differs"
     },
     "2312.14507v3": {
       "pages_differing": 0,
@@ -1714,6 +2094,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "2401.14313v3": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "2401.14590v1": {
       "pages_differing": 0,
       "status": "identical"
@@ -1742,11 +2126,19 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "2403.03592v1": {
+      "pages_differing": 19,
+      "status": "differs"
+    },
     "2403.04772v2": {
       "pages_differing": 0,
       "status": "identical"
     },
     "2403.09934v2": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "2403.17730v1": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -1756,6 +2148,10 @@
     },
     "2404.01865v2": {
       "pages_differing": 1,
+      "status": "differs"
+    },
+    "2404.14305v1": {
+      "pages_differing": 12,
       "status": "differs"
     },
     "2404.17049v1": {
@@ -1769,6 +2165,10 @@
     "2405.01848v3": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "2405.04973v2": {
+      "pages_differing": 6,
+      "status": "differs"
     },
     "2405.13224v2": {
       "pages_differing": 2,
@@ -1786,6 +2186,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "2407.02889v2": {
+      "pages_differing": 2,
+      "status": "differs"
+    },
     "2407.18410v1": {
       "pages_differing": 0,
       "status": "identical"
@@ -1798,7 +2202,15 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "2408.15854v1": {
+      "pages_differing": 2,
+      "status": "differs"
+    },
     "2409.06032v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "2409.06408v1": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -1841,6 +2253,10 @@
     "2410.16017v2": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "2410.17105v4": {
+      "pages_differing": 2,
+      "status": "differs"
     },
     "2410.21087v2": {
       "pages_differing": 0,
@@ -1893,6 +2309,10 @@
     "2501.18501v1": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "2502.07941v1": {
+      "pages_differing": 3,
+      "status": "differs"
     },
     "2502.12463v1": {
       "pages_differing": 0,
@@ -1966,6 +2386,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "2506.12663v2": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "2508.02005v3": {
       "pages_differing": 0,
       "status": "identical"
@@ -1983,6 +2407,10 @@
       "status": "identical"
     },
     "2508.21530v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "2509.03152v3": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -2042,7 +2470,19 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "2512.13218v3": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "2512.14482v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "2512.19344v1": {
+      "pages_differing": 26,
+      "status": "differs"
+    },
+    "2512.22383v1": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -2059,6 +2499,10 @@
       "status": "identical"
     },
     "2603.12581v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "2604.08060v1": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -2086,9 +2530,17 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "2608.07724v1": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "2608.18007v1": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "2608.22271v1": {
+      "pages_differing": 2,
+      "status": "differs"
     },
     "2609.01184v1": {
       "pages_differing": 0,
@@ -2122,7 +2574,27 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "beamer-conference-ornate": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "beamer-conference-talk": {
+      "pages_differing": 26,
+      "status": "differs"
+    },
+    "beamer-generic-ornate": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "beamer-lecture": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "beamerposter": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "beamerposter-example": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -2230,7 +2702,31 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "fancyhdr": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "float-dtx": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "florilegium": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "florilegium-gallery": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "florilegium-grow": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "florilegium-showcase": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "florilegium-specimen": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -2290,6 +2786,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "lipsum": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "listings": {
       "pages_differing": 0,
       "status": "identical"
@@ -2325,6 +2825,10 @@
     "marginalia": {
       "pages_differing": 0,
       "status": "identical"
+    },
+    "math-0110007v1": {
+      "pages_differing": 1,
+      "status": "differs"
     },
     "math-0503742v1": {
       "pages_differing": 0,
@@ -2370,6 +2874,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "pdfcomment": {
+      "pages_differing": 3,
+      "status": "differs"
+    },
     "pdfpages": {
       "pages_differing": 0,
       "status": "identical"
@@ -2399,7 +2907,7 @@
       "status": "identical"
     },
     "profcollege": {
-      "pages_differing": 2,
+      "pages_differing": 1,
       "status": "differs"
     },
     "quantikz": {
@@ -2418,6 +2926,10 @@
       "pages_differing": 0,
       "status": "identical"
     },
+    "siunitx-code": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
     "soul-dtx": {
       "pages_differing": 0,
       "status": "identical"
@@ -2431,6 +2943,10 @@
       "status": "identical"
     },
     "tagpdf": {
+      "pages_differing": 0,
+      "status": "identical"
+    },
+    "tcolorbox-poster": {
       "pages_differing": 0,
       "status": "identical"
     },
@@ -2510,10 +3026,14 @@
       "pages_differing": 2,
       "status": "differs"
     },
+    "yathesis-these": {
+      "pages_differing": 1,
+      "status": "differs"
+    },
     "zref": {
       "pages_differing": 0,
       "status": "identical"
     }
   },
-  "reference": "This is LuaHBTeX, Version 1.22.0 (TeX Live 2025/Debian) /var/lib/texmf/ls-R@1793438332 /usr/share/texmf/ls-R@1793438209 /usr/share/texlive/texmf-dist/ls-R@1793438209"
+  "reference": "This is LuaHBTeX, Version 1.22.0 (TeX Live 2025/Debian) /var/lib/texmf/ls-R@1794436656 /usr/share/texmf/ls-R@1794436488 /usr/share/texlive/texmf-dist/ls-R@1794436488"
 }

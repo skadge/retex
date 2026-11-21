@@ -183,9 +183,9 @@ context Lua\TeX{} prints for invalid UTF-8 input. Most babel tests were
 written for pdf\TeX, so Lua\TeX{} itself passes few of them.
 
 Beyond the test suites, retex is compared with lualatex on a corpus of
-real documents (\cref{sec:corpus}): 524 arXiv papers and 93 CTAN package
-manuals. On 574 of the 617 that both compile, every page is identical to
-lualatex's at 150\,dpi; the others differ on a few pages, mostly by a
+real documents (\cref{sec:corpus}): 638 arXiv papers, 115 CTAN package
+manuals and five documents from GitHub. On 602 of the 647 written for
+lualatex, every page is identical to lualatex's at 150\,dpi; the others differ on a few pages, mostly by a
 fraction of a point (one pixel of antialiasing, a glyph shifted in a
 figure). retex writes a PDF for every one of them, with the same number
 of pages.
@@ -315,12 +315,15 @@ The mode is compared with pdflatex 1.40.28 (\TeX{} Live 2025) on the
 documents of \file{tests/pdftex/} and on the corpus (\cref{sec:corpus}),
 with \texttt{--reference pdflatex}. Ten of the eleven test documents
 have pages identical to pdflatex's at 150\,dpi; the eleventh, with
-\pkg{microtype}'s font expansion, differs by a few dozen pixels. Of 227
-corpus documents, 73 are identical on every page, and 77\,\% of all
-pages are identical; most other pages differ by a thousandth of a point
-in a position, which changes the antialiasing of one glyph. The PDF
-files are not identical byte for byte: the objects are laid out as
-retex lays them out.
+\pkg{microtype}'s font expansion, differs by a few dozen pixels. pdflatex
+compiles 863 documents of the corpus, those written for lualatex
+included (\texttt{--all}). On 2026-11-21, 350 of them were identical on
+every page (44 of the 111 written for pdf\TeX), and 83\,\% of all pages
+were identical. Most other pages differ by a thousandth of a point in a
+position, which changes the antialiasing of one glyph. A full build was
+a median 1.4 times faster than pdflatex's. The PDF files are not
+identical byte for byte: the objects are laid out as retex lays them
+out.
 
 \section{retex and Tectonic}
 \label{sec:tectonic}

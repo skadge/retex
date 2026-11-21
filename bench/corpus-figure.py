@@ -4,13 +4,18 @@
     python3 bench/corpus-figure.py target/corpus/results.json
 
 Two panels: how the pages of each document compare with lualatex's, by
-source (arXiv papers, CTAN documentation), and the distribution of the
-speed-up of a full build (lualatex rerun as LaTeX asks, against one retex
-run). Light and dark colours follow the reader's setting.
+source (arXiv papers, CTAN documentation, other documents), and the
+distribution of the speed-up of a full build (lualatex rerun as LaTeX
+asks, against one retex run). The entries whose engine is pdflatex
+(corpus/manifest.toml) are compared with pdflatex's pages (retex in
+--compat=pdflatex). They have a bar of their own and are left out of the
+headline and the speed-ups.
+Light and dark colours follow the reader's setting.
 """
 
 import json
 import math
+import tomllib
 import pathlib
 import statistics
 import sys
@@ -48,22 +53,33 @@ def bin_label(i):
 
 def main():
     results = json.load(open(sys.argv[1]))["entries"]
-    groups = {"arXiv papers": [], "CTAN documentation": []}
+    manifest = tomllib.loads((ROOT / "corpus/manifest.toml").read_text())
+    pdftex = {e["name"] for e in manifest["entry"] if e.get("engine") == "pdflatex"}
+    PDF = "Documents for pdflatex"
+    groups = {"arXiv papers": [], "CTAN documentation": [], "Other documents": [], PDF: []}
     speedups = []
-    for e in results.values():
+    for name, e in results.items():
         tags = e.get("tags", [])
-        group = "CTAN documentation" if "ctan" in tags else "arXiv papers"
+        if name in pdftex:
+            groups[PDF].append(e["status"])
+            continue
+        group = ("arXiv papers" if "arxiv" in tags
+                 else "CTAN documentation" if "ctan" in tags else "Other documents")
         groups[group].append(e["status"])
         if e.get("speedup"):
             speedups.append(e["speedup"])
+    for g in ("Other documents", PDF):
+        if not groups[g]:
+            del groups[g]
 
     def counts(st):
         identical = st.count("identical")
-        differs = st.count("differs")
+        differs = st.count("differs") + st.count("pages")
         return identical, differs, len(st) - identical - differs
 
-    total = sum(len(v) for v in groups.values())
-    identical_all = sum(counts(v)[0] for v in groups.values())
+    lua = [v for k, v in groups.items() if k != PDF]
+    total = sum(len(v) for v in lua)
+    identical_all = sum(counts(v)[0] for v in lua)
 
     W, PAD = 760, 24
     out = []
@@ -92,13 +108,14 @@ def main():
         out.append(f'<text class="t2" x="{x + 18}" y="{y}" font-size="12">{label}</text>')
         x += 18 + 6.4 * len(label) + 20
     y += 16
-    label_w = 150
+    label_w = 210
     bar_w = W - PAD * 2 - label_w - 40
     biggest = max(len(v) for v in groups.values())
     for name, st in groups.items():
         n = len(st)
         out.append(f'<text class="t1" x="{PAD}" y="{y + 15}" font-size="13">{name}</text>')
-        out.append(f'<text class="t3" x="{PAD}" y="{y + 30}" font-size="11">{n} documents</text>')
+        out.append(f'<text class="t3" x="{PAD}" y="{y + 30}" font-size="11">{n} documents'
+                   f'{", against pdflatex" if name == PDF else ""}</text>')
         x = PAD + label_w
         for value, cls in zip(counts(st), ("s1", "s2", "s3")):
             if value == 0:
