@@ -275,7 +275,11 @@ impl Engine {
         let mut nat: i64 = 0;
         let mut fs = FontStretch::default();
         let mut any = false;
-        let mut infinite_stretch = false;
+        // The stretch of the line's glue per order (fil, fill, filll):
+        // the line stretches infinitely if one of the totals is not 0
+        // (observed: `\leftskip` plus .5fil and `\rightskip` plus -.5fil,
+        // which center lines, leave the font expansion to the line).
+        let mut infinite = [0i64; 4];
         let mut prev = NodeRef::NULL;
         let mut p = list;
         while !p.is_null() {
@@ -333,9 +337,9 @@ impl Engine {
                 _ => {
                     if let NodeData::Glue { spec, .. } = self.nodes.data(p)
                         && spec.stretch_order > 0
-                        && spec.stretch != 0
                     {
-                        infinite_stretch = true;
+                        infinite[(spec.stretch_order as usize).min(4) - 1] +=
+                            i64::from(spec.stretch);
                     }
                     nat += i64::from(self.node_natural_width(p));
                 }
@@ -347,7 +351,7 @@ impl Engine {
             return false;
         }
         let x = i64::from(width) - nat;
-        if x > 0 && infinite_stretch {
+        if x > 0 && infinite.iter().any(|&t| t != 0) {
             // Infinitely stretchable glue takes it all (the last line of a
             // paragraph): no expansion.
             return false;

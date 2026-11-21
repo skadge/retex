@@ -10,6 +10,11 @@
   such lines with badness 0, so URLs in acmart's references broke after
   `[https:` where lualatex's did not (arXiv 2007.09884v1, 2206.05922v2,
   2404.01865v2, 2503.15100v1).
+* Font expansion of lines whose infinitely stretchable glue adds up to
+  nothing, as in the centred colophon of yathesis (`\leftskip` plus
+  .5fil, `\rightskip` plus −.5fil): their fonts are expanded, as in
+  LuaTeX. retex left them unexpanded, because the line had some glue
+  of order fil.
 * Extensible delimiters of TFM fonts have LuaTeX's width, that of their
   widest piece, and with `--compat=pdflatex` TeX82's dimensions (the
   width of the repeated piece, the height of the topmost piece and the
