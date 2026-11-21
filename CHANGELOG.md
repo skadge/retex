@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* Included PDF pages are placed as LuaTeX and pdfTeX place them: the
+  position plus the page's box offset is rounded once, so the remainder
+  of the position's rounding goes into the offset (a `/CropBox` at
+  51.0228 gives −51.022 or −51.023 depending on where the figure is).
+  retex rounded the two separately, and figures with fractional boxes
+  were often 0.001 bp off, which changed antialiased pixels
+  (arXiv 1902.06211v1, 2006.00170v2, 2008.01690v1 and others).
 * OpenType ligatures across two hyphenation points, as in misspelled
   words that hyphenate `suf-f-i-cently` (luaotfload's node mode,
   observed): a ligature made by one substitution (Latin Modern's `ﬄ`)

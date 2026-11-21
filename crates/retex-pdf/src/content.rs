@@ -881,30 +881,37 @@ impl Content {
         } else {
             ("Im", n)
         };
-        self.xobject_rounded(prefix, k, x, y, m, form_translation);
+        // Observed: LuaTeX rounds the page's position plus its box offset
+        // once, so the remainder of the position's rounding goes into the
+        // translation (a /CropBox at 51.0228 gives -51.022 or -51.023
+        // depending on where the figure is, also inside graphicx's
+        // scaling, where the remainder is not scaled).
+        self.end_text();
+        let at = |v: Sp, t: f64| {
+            let exact =
+                crate::num::sp_to_bp_times_den(v as i64, 1) as f64 / crate::num::BP_DEN as f64;
+            ((exact + t) * self.l as f64).round() as i64
+        };
+        let (dx, dy) = (at(x, m[4]) - self.origin.0, at(y, m[5]) - self.origin.1);
+        self.buf.extend_from_slice(b"q\n");
+        for v in &m[..4] {
+            write_fixed(&mut self.buf, (v * 1e6).round() as i64, 6);
+            self.buf.push(b' ');
+        }
+        self.num(dx);
+        self.buf.push(b' ');
+        self.num(dy);
+        self.buf
+            .extend_from_slice(format!(" cm\n/{prefix}{k} Do\nQ\n").as_bytes());
     }
 
     /// Draws XObject `/<prefix><n>` with matrix `m` (whose translation is
     /// added to (`x`, `y`)): `q a b c d x y cm /<prefix><n> Do Q`.
     pub fn xobject(&mut self, prefix: &str, n: u32, x: Sp, y: Sp, m: [f64; 6]) {
-        self.xobject_rounded(prefix, n, x, y, m, |v| v.round() as i64);
-    }
-
-    /// [`xobject`](Self::xobject), with the translation rounded to output
-    /// units by `round`.
-    fn xobject_rounded(
-        &mut self,
-        prefix: &str,
-        n: u32,
-        x: Sp,
-        y: Sp,
-        m: [f64; 6],
-        round: fn(f64) -> i64,
-    ) {
         self.end_text();
         let unit = self.l as f64;
-        let tx = self.scaled(x) + round(m[4] * unit);
-        let ty = self.scaled(y) + round(m[5] * unit);
+        let tx = self.scaled(x) + (m[4] * unit).round() as i64;
+        let ty = self.scaled(y) + (m[5] * unit).round() as i64;
         let (dx, dy) = (tx - self.origin.0, ty - self.origin.1);
         self.buf.extend_from_slice(b"q\n");
         for v in &m[..4] {
@@ -953,17 +960,6 @@ enum Shape {
     Rect,
     HLine,
     VLine,
-}
-
-/// How LuaTeX rounds the translation of an included PDF page (its box's
-/// offset) to output units: towards zero unless the fraction is large
-/// (observed with `/CropBox` offsets 1.0006 → 1, 51.0228 → 51.022,
-/// 51.0229 → 51.023, 99.0009 → 99.001 at three decimals: the threshold is
-/// between 0.8 and 0.9, here 0.85, away from both as the scale factor
-/// applied to the offset is not exactly 1).
-fn form_translation(v: f64) -> i64 {
-    let r = (v.abs() + 0.15).floor() as i64;
-    if v < 0.0 { -r } else { r }
 }
 
 #[cfg(test)]
@@ -1042,6 +1038,19 @@ mod tests {
 
     fn text(c: Content) -> String {
         String::from_utf8(c.finish()).unwrap()
+    }
+
+    #[test]
+    fn form_offset_rounded_with_the_position() {
+        // A /CropBox at x = 51.0228 drawn at 133.76836 bp and at
+        // 133.97101 bp: the sums 82.74556 and 82.94821 are rounded, so the
+        // offset relative to the rounded positions is 51.022 and 51.023.
+        for (x, want) in [(8_799_518, "82.746"), (8_812_849, "82.948")] {
+            let mut c = Content::new(DecimalDigits::LUALATEX);
+            c.form(1, x, 0, [1.0, 0.0, 0.0, 1.0, -51.0228, 0.0]);
+            let t = text(c);
+            assert!(t.contains(&format!("1 0 0 1 {want} 0 cm\n/Im1 Do")), "{t}");
+        }
     }
 
     /// The 'A' of lmroman10-regular: CID 27, 750 units (7.5pt at 10pt).
