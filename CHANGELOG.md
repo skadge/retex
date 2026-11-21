@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* `--compat=pdflatex`: `\/` right after an explicit hyphen or dash adds
+  no italic correction, as in pdfTeX, where the empty discretionary that
+  follows the hyphen is already there. amsmath's `\eqref` after `--`
+  (`(1)--(2)`) added a kern of 0.33pt, which changed line breaks
+  (arXiv 1710.08697v1).
+
 * `--compat=pdflatex`: the letters of `\patterns` are stored by their
   `\lccode`, as TeX stores them. ruhyphen writes the Russian patterns
   in KOI8-R and maps them to T2A through the `\lccode`s of the KOI8

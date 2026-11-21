@@ -1436,6 +1436,12 @@ impl Engine {
         };
         let (f, mut c) = (g.font, g.chr);
         if self.pdftex {
+            // TeX82 appends an empty discretionary right after a run
+            // ending with the hyphen character, so there is no character
+            // to correct (`\eqref{a}--\eqref{b}` in amsmath's \textup).
+            if i64::from(c) == i64::from(self.font(f).hyphen_char) {
+                return;
+            }
             // TeX82 has formed the run's ligatures by now: the correction
             // is that of the character ending them (`''` in cmti10 is ”).
             c = self.run_ligature_end(tail);
