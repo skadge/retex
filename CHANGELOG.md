@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+* The `finish_pdffile` callback is called, after the last page and
+  before the PDF is finished. gregoriotex writes its `.gaux` file there,
+  so its second pass never ran.
+
 * Included PDF pages are placed as LuaTeX and pdfTeX place them: the
   position plus the page's box offset is rounded once, so the remainder
   of the position's rounding goes into the offset (a `/CropBox` at

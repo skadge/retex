@@ -1855,6 +1855,12 @@ impl Engine {
             return;
         }
         if self.total_pages > 0 {
+            // LuaTeX's `finish_pdffile`: the pages are written and the
+            // document is about to be finished (gregoriotex writes its
+            // `.gaux` file there).
+            if self.eqtb.int(ip::OUTPUTMODE) > 0 {
+                self.page_number_callback("finish_pdffile");
+            }
             self.pdf_finish_document();
             self.flush_pending_objects(be.as_mut());
         }
