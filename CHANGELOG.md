@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* PNG images with transparency larger than 134 million pixels are
+  embedded again: they are decoded and compressed row by row, so the
+  decoded image is never in memory (a 21192 × 13104 plot with alpha in
+  an arXiv paper, 1.1 GB decoded, takes 145 MB). retex skipped them
+  with "image too large" since the size check of 1.8.0.
 * Variable TrueType fonts in compatibility mode (`--compat=lualatex`):
   the outlines are luaotfload's for fonts with an `avar` table and for
   composite glyphs too. luaotfload ignores `avar` for outlines as for

@@ -231,9 +231,139 @@ pub fn decode(data: &[u8]) -> Result<Raster, Error> {
     })
 }
 
+/// The most pixels of a PNG image that [`decode_deflated`] reads (2^31,
+/// a square of 46341 pixels).
+pub const MAX_STREAMED_PIXELS: u64 = 1 << 31;
+
+/// A decoded image compressed as it is decoded ([`decode_deflated`]): the
+/// samples and the alpha channel as zlib (Flate) data.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Deflated {
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// Colour components per pixel: 1 (gray) or 3 (RGB).
+    pub components: u8,
+    /// Bits per component: 8 or 16.
+    pub bits: u8,
+    /// The samples, compressed.
+    pub data: Vec<u8>,
+    /// The alpha channel, compressed, if the image has one.
+    pub alpha: Option<Vec<u8>>,
+}
+
+/// Decodes a non-interlaced PNG row by row, splitting off the alpha
+/// channel, and compresses both at `level` as it goes: the decoded image
+/// is never in memory, so images above [`MAX_PIXELS`](crate::MAX_PIXELS)
+/// (photographs or plots exported at a high resolution: 21192 × 13104
+/// pixels in an arXiv paper, 1.1 GB decoded) can be embedded, up to
+/// [`MAX_STREAMED_PIXELS`]. The result has the same samples as
+/// [`decode`].
+pub fn decode_deflated(data: &[u8], level: u32) -> Result<Deflated, Error> {
+    use flate2::{Compression, write::ZlibEncoder};
+    use std::io::Write;
+    let err = |e: &dyn std::fmt::Display| Error::Malformed(format!("PNG: {e}"));
+    let mut dec = ::png::Decoder::new(std::io::Cursor::new(data));
+    dec.set_transformations(::png::Transformations::EXPAND);
+    let mut reader = dec.read_info().map_err(|e| err(&e))?;
+    let info = reader.info();
+    if u64::from(info.width) * u64::from(info.height) > MAX_STREAMED_PIXELS {
+        return Err(err(&"image too large"));
+    }
+    if info.interlaced {
+        return Err(err(&"image too large to decode (interlaced)"));
+    }
+    let (width, height) = (info.width, info.height);
+    let (color_type, depth) = reader.output_color_type();
+    let bytes = match depth {
+        ::png::BitDepth::Sixteen => 2,
+        _ => 1,
+    };
+    let (components, has_alpha) = match color_type {
+        ::png::ColorType::Grayscale => (1, false),
+        ::png::ColorType::GrayscaleAlpha => (1, true),
+        ::png::ColorType::Rgb => (3, false),
+        ::png::ColorType::Rgba => (3, true),
+        ::png::ColorType::Indexed => return Err(err(&"unexpanded palette")),
+    };
+    let level = Compression::new(level.min(9));
+    let mut color = ZlibEncoder::new(Vec::new(), level);
+    let mut alpha = has_alpha.then(|| ZlibEncoder::new(Vec::new(), level));
+    let px = (components + usize::from(has_alpha)) * bytes;
+    let (mut row_color, mut row_alpha) = (Vec::new(), Vec::new());
+    let io = |e: std::io::Error| err(&e);
+    for _ in 0..height {
+        let row = reader
+            .next_row()
+            .map_err(|e| err(&e))?
+            .ok_or_else(|| err(&"missing rows"))?;
+        let row = row.data();
+        match alpha.as_mut() {
+            Some(a) => {
+                row_color.clear();
+                row_alpha.clear();
+                for p in row.chunks_exact(px) {
+                    row_color.extend_from_slice(&p[..components * bytes]);
+                    row_alpha.extend_from_slice(&p[components * bytes..]);
+                }
+                color.write_all(&row_color).map_err(io)?;
+                a.write_all(&row_alpha).map_err(io)?;
+            }
+            None => color.write_all(row).map_err(io)?,
+        }
+    }
+    Ok(Deflated {
+        width,
+        height,
+        components: components as u8,
+        bits: (bytes * 8) as u8,
+        data: color.finish().map_err(io)?,
+        alpha: alpha.map(ZlibEncoder::finish).transpose().map_err(io)?,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The streamed decoder gives the samples of [`decode`].
+    #[test]
+    fn deflated_matches_decode() {
+        use std::io::Read;
+        let inflate = |d: &[u8]| {
+            let mut out = Vec::new();
+            flate2::read::ZlibDecoder::new(d)
+                .read_to_end(&mut out)
+                .unwrap();
+            out
+        };
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+        let mut seen_alpha = false;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|e| e != "png") {
+                continue;
+            }
+            let data = std::fs::read(&path).unwrap();
+            let (Ok(r), Ok(d)) = (decode(&data), decode_deflated(&data, 6)) else {
+                continue;
+            };
+            assert_eq!(
+                (r.width, r.height, r.components, r.bits),
+                (d.width, d.height, d.components, d.bits)
+            );
+            assert_eq!(r.data, inflate(&d.data), "{}", path.display());
+            assert_eq!(
+                r.alpha,
+                d.alpha.as_deref().map(inflate),
+                "{}",
+                path.display()
+            );
+            seen_alpha |= r.alpha.is_some();
+        }
+        assert!(seen_alpha, "no test image with alpha");
+    }
 
     fn read(name: &str) -> Vec<u8> {
         std::fs::read(

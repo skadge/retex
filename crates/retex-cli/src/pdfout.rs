@@ -1790,14 +1790,39 @@ fn compressed_raster<W: std::io::Write>(
     jpeg: bool,
 ) -> Result<retex_pdf::image::CompressedRaster, String> {
     use retex_pdf::image::{CompressedRaster, JPEG_QUALITY};
-    let dir = crate::cache_dir().join("images");
     let quality = if jpeg {
         format!("-q{JPEG_QUALITY}")
     } else {
         String::new()
     };
+    cached_raster(w, data, &quality, || {
+        let raster = decode(data).map_err(|e| e.to_string())?;
+        let jpeg = if jpeg {
+            CompressedRaster::jpeg(&raster, w).map_err(|e| e.to_string())?
+        } else {
+            None
+        };
+        match jpeg {
+            Some(c) => Ok(c),
+            None => CompressedRaster::new(&raster, w)
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| "streams are not compressed".to_owned()),
+        }
+    })
+}
+
+/// The image cache of [`compressed_raster`]: the image made by `make`
+/// for file `data`, `suffix` telling apart the forms of one file.
+fn cached_raster<W: std::io::Write>(
+    w: &retex_pdf::writer::PdfWriter<W>,
+    data: &[u8],
+    suffix: &str,
+    make: impl FnOnce() -> Result<retex_pdf::image::CompressedRaster, String>,
+) -> Result<retex_pdf::image::CompressedRaster, String> {
+    use retex_pdf::image::CompressedRaster;
+    let dir = crate::cache_dir().join("images");
     let key = format!(
-        "{:016x}-{:x}-{}{quality}.img",
+        "{:016x}-{:x}-{}{suffix}.img",
         retex_engine::files::content_hash(data),
         data.len(),
         w.compress_level()
@@ -1808,18 +1833,7 @@ fn compressed_raster<W: std::io::Write>(
     {
         return Ok(c);
     }
-    let raster = decode(data).map_err(|e| e.to_string())?;
-    let jpeg = if jpeg {
-        CompressedRaster::jpeg(&raster, w).map_err(|e| e.to_string())?
-    } else {
-        None
-    };
-    let c = match jpeg {
-        Some(c) => c,
-        None => CompressedRaster::new(&raster, w)
-            .map_err(|e| e.to_string())?
-            .ok_or("streams are not compressed")?,
-    };
+    let c = make()?;
     // Written under a temporary name and renamed, so that concurrent runs
     // never read a partial file.
     let tmp = dir.join(format!("{key}.{}", retex_kpath::process_id()));
@@ -1839,7 +1853,29 @@ fn write_png(
     let r = if doc.writer().compress_level() > 0
         && retex_image::png::needs_decoding(data).unwrap_or(false)
     {
-        let c = compressed_raster(doc.writer(), data, retex_image::png::decode, false)?;
+        let big = retex_image::png::probe(data).is_ok_and(|i| {
+            u64::from(i.width_px) * u64::from(i.height_px) > retex_image::MAX_PIXELS
+        });
+        let c = if big {
+            // Decoded and compressed row by row (as lualatex, it embeds
+            // images of any size).
+            let w = doc.writer();
+            cached_raster(w, data, "-rows", || {
+                let d = retex_image::png::decode_deflated(data, w.compress_level())
+                    .map_err(|e| e.to_string())?;
+                Ok(retex_pdf::image::CompressedRaster {
+                    width: d.width,
+                    height: d.height,
+                    components: d.components,
+                    bits: d.bits,
+                    data: d.data,
+                    dct: false,
+                    alpha: d.alpha,
+                })
+            })?
+        } else {
+            compressed_raster(doc.writer(), data, retex_image::png::decode, false)?
+        };
         doc.write_image(n, ImageData::CompressedRaster(&c), attr)
     } else {
         match retex_image::png::embed(data).map_err(|e| e.to_string())? {
