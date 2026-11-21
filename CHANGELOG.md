@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+* Local boxes (`\localleftbox`, `\localrightbox`) as in LuaTeX: a line
+  gets the left box in force where it starts and the right box in force
+  where it ends, and the line breaker counts their widths. retex put the
+  boxes of the last change within a line into that line and did not
+  count them, so gregoriotex scores (whose clef and custos are local
+  boxes) broke differently and had overfull lines. The `local_par`
+  node fields (`box_left`, `box_left_width`, `pen_inter`, …) are
+  readable from Lua.
 * The `finish_pdffile` callback is called, after the last page and
   before the PDF is finished. gregoriotex writes its `.gaux` file there,
   so its second pass never ran.

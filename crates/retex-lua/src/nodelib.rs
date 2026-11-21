@@ -532,9 +532,23 @@ fn get_field_impl(lua: &Lua, p: NodeRef, key: &str, direct: bool) -> mlua::Resul
                 "level" => R::I((*level).into()),
                 _ => R::Nil,
             },
-            NodeData::LocalPar { dir, .. } => match key {
+            NodeData::LocalPar {
+                dir,
+                pen_inter,
+                pen_broken,
+                box_left,
+                box_left_width,
+                box_right,
+                box_right_width,
+            } => match key {
                 "dir" => R::S(dir_name(*dir).into()),
                 "direction" => R::I((*dir).into()),
+                "pen_inter" => R::I((*pen_inter).into()),
+                "pen_broken" => R::I((*pen_broken).into()),
+                "box_left" => R::N(*box_left),
+                "box_left_width" => R::I((*box_left_width).into()),
+                "box_right" => R::N(*box_right),
+                "box_right_width" => R::I((*box_right_width).into()),
                 _ => R::Nil,
             },
             NodeData::Math { surround, glue } => match key {

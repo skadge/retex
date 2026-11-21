@@ -242,6 +242,8 @@ struct Passive {
     serial: i32,
     /// Left protrusion of the line after this break (`\protrudechars` > 1).
     left_pw: i32,
+    /// Width of the `\localleftbox` of the line after this break.
+    left_box_w: i32,
 }
 
 /// The state of one `line_break` call.
@@ -287,6 +289,11 @@ struct Breaker {
     protrude: bool,
     /// Left protrusion of the first line.
     first_left_pw: i32,
+    /// Widths of the local boxes in force at the current node (from the
+    /// last local par node), and of the first line's left box.
+    left_box_w: i32,
+    right_box_w: i32,
+    first_left_box_w: i32,
     /// The list head.
     head: NodeRef,
     /// `\adjustspacing` > 1: font expansion counts in line breaking.
@@ -696,6 +703,9 @@ impl Engine {
             no_shrink_error_yet: true,
             protrude: p.protrude_chars > 1,
             first_left_pw: 0,
+            left_box_w: 0,
+            right_box_w: 0,
+            first_left_box_w: 0,
             head: temp_head,
             expand: p.adjust_spacing > 1,
             // Font kerns count (pdfTeX too, though it leaves them as
@@ -820,6 +830,8 @@ impl Engine {
             br.pass_number = 0;
             self.ts.font_in_short_display = 0;
             let mut cur_p = self.nodes.next(temp_head);
+            (br.left_box_w, br.right_box_w) = self.local_box_widths(cur_p).unwrap_or((0, 0));
+            br.first_left_box_w = br.left_box_w;
             let mut auto_breaking = true;
             let mut prev_p = cur_p;
             while !cur_p.is_null() && br.items[ACTIVE].next != ACTIVE {
@@ -916,13 +928,12 @@ impl Engine {
                         let pen = self.nodes.penalty(cur_p);
                         self.try_break(&mut br, cur_p, pen, false);
                     }
-                    id::LOCAL_PAR
-                    | id::DIR
-                    | id::BOUNDARY
-                    | id::MARK
-                    | id::INS
-                    | id::ADJUST
-                    | id::WHATSIT => {}
+                    id::LOCAL_PAR => {
+                        if let Some((l, r)) = self.local_box_widths(cur_p) {
+                            (br.left_box_w, br.right_box_w) = (l, r);
+                        }
+                    }
+                    id::DIR | id::BOUNDARY | id::MARK | id::INS | id::ADJUST | id::WHATSIT => {}
                     id::GLUE_SPEC => {
                         self.luatex_warning("parbuilder", "found a glue_spec in a paragraph")
                     }
@@ -1038,6 +1049,21 @@ impl Engine {
         (actual_looseness, demerits)
     }
 
+    /// The widths of the left and right local boxes of local par node `p`.
+    fn local_box_widths(&self, p: NodeRef) -> Option<(i32, i32)> {
+        if p.is_null() {
+            return None;
+        }
+        match self.nodes.data(p) {
+            NodeData::LocalPar {
+                box_left_width,
+                box_right_width,
+                ..
+            } => Some((*box_left_width, *box_right_width)),
+            _ => None,
+        }
+    }
+
     fn find_prev_in(&self, head: NodeRef, q: NodeRef) -> NodeRef {
         let mut p = head;
         loop {
@@ -1133,6 +1159,7 @@ impl Engine {
                                 prev_break: br.best_place[fit_class],
                                 serial: br.pass_number,
                                 left_pw,
+                                left_box_w: br.left_box_w,
                             });
                             let pidx = br.passive.len() - 1;
                             let (short, glue) = if br.do_last_line_fit {
@@ -1240,6 +1267,11 @@ impl Engine {
             };
             let mut artificial_demerits = false;
             let mut shortfall = line_width - br.cur_active_width[0];
+            // Observed: the line gets the left box in force where it
+            // starts and the right box in force where it ends, and their
+            // widths count.
+            shortfall -= r_passive.map_or(br.first_left_box_w, |i| br.passive[i].left_box_w)
+                + br.right_box_w;
             if br.protrude {
                 let rp = *right_pw.get_or_insert_with(|| self.lb_right_protrusion(cur_p, br.head));
                 let lp = match r_passive {
@@ -1671,10 +1703,21 @@ impl Engine {
         };
         let protrude = p.protrude_chars > 0;
         let adjust_spacing = p.adjust_spacing > 0;
-        // The local boxes of the paragraph (from the last local par node
-        // seen).
-        let mut local_left = NodeRef::NULL;
-        let mut local_right = NodeRef::NULL;
+        // The local boxes in force (from the last local par node seen).
+        // Observed: a line gets the left box in force where it starts and
+        // the right box in force where it ends.
+        let (mut cur_left, mut cur_right) = (NodeRef::NULL, NodeRef::NULL);
+        let mut pending: Option<(NodeRef, NodeRef)> = None;
+        let mut pruned_local_pars: Vec<NodeRef> = Vec::new();
+        if !first.is_null()
+            && let NodeData::LocalPar {
+                box_left,
+                box_right,
+                ..
+            } = self.nodes.data(first)
+        {
+            (cur_left, cur_right) = (*box_left, *box_right);
+        }
         let mut post_disc_break = false;
         // Directions open at the last break (see `dirs`).
         let mut open_dirs: Vec<i8> = Vec::new();
@@ -1690,6 +1733,10 @@ impl Engine {
             }
             self.track_open_dirs(line_first, cb, &mut open_dirs);
             // Track local par nodes in this line.
+            let local_left = cur_left;
+            if let Some((l, r)) = pending.take() {
+                (cur_left, cur_right) = (l, r);
+            }
             {
                 let mut s = self.nodes.next(temp_head);
                 while !s.is_null() && s != cb {
@@ -1699,12 +1746,13 @@ impl Engine {
                         ..
                     } = self.nodes.data(s)
                     {
-                        local_left = *box_left;
-                        local_right = *box_right;
+                        cur_left = *box_left;
+                        cur_right = *box_right;
                     }
                     s = self.nodes.next(s);
                 }
             }
+            let local_right = cur_right;
             // Modify the end of the line to reflect the nature of the
             // break and to include \rightskip.
             let mut q = cb;
@@ -1970,6 +2018,20 @@ impl Engine {
                         break;
                     }
                     let t = self.nodes.id(q);
+                    // Observed: a local par node there is discarded, but
+                    // its boxes count as if it were in the next line
+                    // (LuaTeX then uses the freed boxes; retex keeps the
+                    // node until the end).
+                    if let NodeData::LocalPar {
+                        box_left,
+                        box_right,
+                        ..
+                    } = self.nodes.data(q)
+                    {
+                        pending = Some((*box_left, *box_right));
+                        r = q;
+                        continue;
+                    }
                     if t == id::GLYPH || crate::page::precedes_break(t) {
                         break;
                     }
@@ -1986,8 +2048,17 @@ impl Engine {
                 if r != temp_head {
                     let q = self.nodes.next(r);
                     self.nodes.set_next(r, NodeRef::NULL);
-                    let first = self.nodes.next(temp_head);
-                    self.nodes.flush_list(first);
+                    let mut d = self.nodes.next(temp_head);
+                    while !d.is_null() {
+                        let n = self.nodes.next(d);
+                        self.nodes.set_next(d, NodeRef::NULL);
+                        if self.nodes.id(d) == id::LOCAL_PAR {
+                            pruned_local_pars.push(d);
+                        } else {
+                            self.nodes.flush_list(d);
+                        }
+                        d = n;
+                    }
                     self.nodes.link(temp_head, q);
                     if q.is_null() {
                         self.nodes.set_next(temp_head, NodeRef::NULL);
@@ -1996,6 +2067,9 @@ impl Engine {
             }
         }
         let _ = post_disc_break;
+        for d in pruned_local_pars {
+            self.nodes.flush_list(d);
+        }
         if !self.nodes.next(temp_head).is_null() {
             // Should not happen; keep the material rather than abort.
             let rest = self.nodes.next(temp_head);
