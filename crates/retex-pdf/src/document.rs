@@ -948,9 +948,13 @@ impl<W: Write> Document<W> {
         };
         let used = f.used.clone();
         let res = f.res;
-        let width = |c: u8| {
-            let w = f.spec.metrics.widths.get(&c).copied().unwrap_or(0);
-            crate::pk::pixel_width(w, b.size, b.dpi)
+        // In pixels at `res`, from the TeX width (sp) when there is one.
+        let width = |c: u8| match f.spec.metrics.tex_widths.get(&c) {
+            Some(&sp) => f64::from(sp) / 65536.0 * f64::from(b.res) / 72.27,
+            None => {
+                let w = f.spec.metrics.widths.get(&c).copied().unwrap_or(0);
+                crate::pk::pixel_width(w, b.size, b.res)
+            }
         };
         let widths: Vec<(u8, f64)> = used.iter().map(|&c| (c, width(c))).collect();
         let mut procs = String::from("<<");
@@ -988,7 +992,7 @@ impl<W: Write> Document<W> {
             &format!("F{res}"),
             bbox.unwrap_or_default(),
             b.size,
-            b.dpi,
+            b.res,
             &used,
             wr,
             er,

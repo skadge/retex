@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* Bitmap fonts (Metafont fonts through PK files, as ifsym's) at a size
+  other than their design size are drawn as LuaTeX and pdfTeX draw
+  them: the rasters of the PK file at the scaled resolution, with the
+  font matrix and widths of `pkresolution`. The corresponding author's
+  envelope of llncs papers (`\textsuperscript{(\Letter)}`) was drawn
+  at 10pt instead of lualatex's smaller symbol (arXiv 2501.02227v3,
+  2605.15294v1).
 * PNG images with transparency larger than 134 million pixels are
   embedded again: they are decoded and compressed row by row, so the
   decoded image is never in memory (a 21192 × 13104 plot with alpha in

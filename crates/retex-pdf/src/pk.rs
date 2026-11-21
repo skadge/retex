@@ -72,6 +72,13 @@ pub struct Bitmap {
     pub font: std::sync::Arc<PkFont>,
     /// Their resolution.
     pub dpi: u32,
+    /// The resolution of the font's `/FontMatrix` and `/Widths`:
+    /// `\pdfvariable pkresolution`, also when the rasters are at another
+    /// one (a font scaled from its design size, read from a PK file at
+    /// the scaled resolution). LuaTeX does so (observed: `ifsym10` at
+    /// 24.88pt, rasters at 1493 dpi, is drawn with the matrix and the
+    /// widths of 600 dpi, 2.49 times larger than its size).
+    pub res: u32,
     /// The size of the TeX font in sp.
     pub size: i32,
     /// The PK file, as the log names it.

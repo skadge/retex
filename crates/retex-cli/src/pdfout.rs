@@ -870,6 +870,7 @@ impl PdfBackend {
             bitmap: Some(retex_pdf::pk::Bitmap {
                 font,
                 dpi,
+                res: res as u32,
                 size: fi.size,
                 file: path,
             }),
