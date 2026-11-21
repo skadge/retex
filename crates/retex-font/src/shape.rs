@@ -99,6 +99,10 @@ pub struct ShapedGlyph {
     pub glyph: Option<u16>,
     /// For ligatures: the input characters it replaces (flattened).
     pub components: Vec<u32>,
+    /// For a ligature made from another ligature (`ﬀ` and `i` giving
+    /// `ﬃ`): the number of characters of each input of the substitution
+    /// that made it. Empty when each input is one character.
+    pub parts: Vec<usize>,
     /// Horizontal offset in scaled points (mark positioning).
     pub x_offset: i32,
     /// Vertical offset in scaled points (mark positioning).
@@ -360,6 +364,8 @@ struct Slot {
     glyph: Option<u16>,
     code: u32,
     components: Vec<u32>,
+    /// See [`ShapedGlyph::parts`].
+    parts: Vec<usize>,
     /// Advance adjustment (font units) after this glyph.
     kern: i32,
     /// A kern (font units) before this glyph (see [`Run::adjust_single`]).
@@ -494,6 +500,7 @@ impl Shaper {
             glyph: Some(g),
             code: tex.code_of_glyph(g).unwrap_or(0),
             components: Vec::new(),
+            parts: Vec::new(),
             kern: 0,
             pre_kern: 0,
             single: false,
@@ -624,6 +631,7 @@ impl Shaper {
             glyph,
             code,
             components: Vec::new(),
+            parts: Vec::new(),
             kern: 0,
             pre_kern: 0,
             single: false,
@@ -865,6 +873,7 @@ impl Run<'_> {
                 code: s.code,
                 glyph: s.glyph,
                 components: s.components,
+                parts: s.parts,
                 x_offset: s.x_off,
                 y_offset: s.y_off,
                 cluster: s.cluster,
@@ -1146,11 +1155,20 @@ impl Run<'_> {
                             .iter()
                             .flat_map(|&k| self.component_codes(k))
                             .collect();
+                        let parts: Vec<usize> = positions
+                            .iter()
+                            .map(|&k| self.slots[k].components.len().max(1))
+                            .collect();
                         for &k in positions[1..].iter().rev() {
                             self.slots.remove(k);
                         }
                         self.set_glyph(i, lig.glyph);
                         self.slots[i].components = comps;
+                        self.slots[i].parts = if parts.iter().all(|&n| n == 1) {
+                            Vec::new()
+                        } else {
+                            parts
+                        };
                         return positions.len() - 1;
                     }
                 }

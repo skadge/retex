@@ -268,6 +268,7 @@ mod tests {
             code: u32::from(gid),
             glyph: Some(gid),
             components: Vec::new(),
+            parts: Vec::new(),
             x_offset: 0,
             y_offset: 0,
             cluster,

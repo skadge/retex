@@ -98,6 +98,7 @@ fn m0_hello_world() {
             code: c,
             glyph: f.tex.char(c).map(|m| m.glyph),
             components: Vec::new(),
+            parts: Vec::new(),
             x_offset: 0,
             y_offset: 0,
             cluster,

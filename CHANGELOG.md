@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+* OpenType ligatures across two hyphenation points, as in misspelled
+  words that hyphenate `suf-f-i-cently` (luaotfload's node mode,
+  observed): a ligature made by one substitution (Latin Modern's `ﬄ`)
+  drops the second discretionary; one made from another ligature
+  (`ﬀ` and `i` giving `ﬃ`) is not formed, the `ﬀ` ends the first
+  discretionary and the second one moves into its post-break and
+  replacement lists. retex shaped the letters without ligatures, so
+  such lines were a few tenths of a point wider (arXiv 1606.05473v1,
+  2112.02903v2, 2201.02545v4, 2401.05794v2, 2501.18277v1).
+* An explicit hyphen right after a formula or a kern is kerned with
+  the letter after it in node mode (`$\varepsilon$-\TeX` in Linux
+  Libertine), as by luaotfload; retex shaped the hyphen on its own
+  (xstring manual).
 * Bitmap fonts: the widths of their Type 3 fonts are the TeX widths
   divided by the font matrix as written, as in LuaTeX and pdfTeX
   (bbm10's `2` is 50.06 pixels, where 600 dpi gives 50.04), and with

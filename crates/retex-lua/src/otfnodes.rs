@@ -160,17 +160,33 @@ pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
     let mut p = head;
     while !p.is_null() {
         let node = e.nodes.get(p);
-        match &node.data {
+        // A run starts at a glyph or, in node mode, at a discretionary
+        // followed by one (`$x$-T` kerns the hyphen of its replacement
+        // with the `T`, as observed).
+        let start = match &node.data {
             NodeData::Glyph(g) if node.subtype < PROTECTED => {
-                let font = g.font;
-                let Some(lf) = loaded_font(e, font) else {
-                    p = e.nodes.next(p);
-                    continue;
-                };
-                let mut run = DiscRun {
-                    segs: vec![vec![p]],
-                    discs: Vec::new(),
-                    lists: Vec::new(),
+                loaded_font(e, g.font).map(|lf| (g.font, lf, None))
+            }
+            NodeData::Disc { .. } => disc_run_start(e, p).and_then(|(f, l)| {
+                loaded_font(e, f)
+                    .filter(|lf| lf.request.mode == retex_font::Mode::Node)
+                    .map(|lf| (f, lf, Some(l)))
+            }),
+            _ => None,
+        };
+        match (&node.data, start) {
+            (_, Some((font, lf, lists))) => {
+                let mut run = match lists {
+                    None => DiscRun {
+                        segs: vec![vec![p]],
+                        discs: Vec::new(),
+                        lists: Vec::new(),
+                    },
+                    Some(l) => DiscRun {
+                        segs: vec![Vec::new(), Vec::new()],
+                        discs: vec![p],
+                        lists: vec![l],
+                    },
                 };
                 let mut q = e.nodes.next(p);
                 while !q.is_null() {
@@ -213,8 +229,7 @@ pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
                 let new_first = if run.discs.is_empty() {
                     shape_plain(e, &lf, &run.segs[0], &ctx)
                 } else {
-                    shape_disc_run(e, &lf, &run, &ctx)
-                        .unwrap_or_else(|| shape_separately(e, &lf, &run, ctx.2, ctx.3))
+                    shape_runs(e, &lf, run, &ctx)
                 };
                 if lf.request.mode != retex_font::Mode::Base {
                     space_kerns(e, &lf, font, new_first, q);
@@ -227,11 +242,11 @@ pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
                 }
                 p = q;
             }
-            NodeData::LocalPar { dir, .. } => {
+            (NodeData::LocalPar { dir, .. }, _) => {
                 base_rtl = *dir == 1;
                 p = e.nodes.next(p);
             }
-            NodeData::Dir { dir, .. } => {
+            (NodeData::Dir { dir, .. }, _) => {
                 if node.subtype == 0 {
                     dirs.push(*dir == 1);
                 } else {
@@ -239,7 +254,7 @@ pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
                 }
                 p = e.nodes.next(p);
             }
-            NodeData::Disc { .. } => {
+            (NodeData::Disc { .. }, _) => {
                 let lists = disc_lists(e, p);
                 let new = lists.map(|l| if l.is_null() { l } else { process_list(e, l) });
                 set_disc_lists(e, p, new);
@@ -249,6 +264,31 @@ pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
         }
     }
     head
+}
+
+/// For a discretionary `d` whose lists hold only unprocessed glyphs of
+/// one font (at least one), followed by such a glyph: the font and the
+/// lists' glyphs.
+fn disc_run_start(e: &Engine, d: NodeRef) -> Option<(u32, [Vec<NodeRef>; 3])> {
+    let next = e.nodes.next(d);
+    if next.is_null() {
+        return None;
+    }
+    let n = e.nodes.get(next);
+    let font = match &n.data {
+        NodeData::Glyph(g) if n.subtype < PROTECTED => g.font,
+        _ => return None,
+    };
+    let [pre, post, rep] = disc_lists(e, d);
+    let lists = [
+        glyph_list(e, pre, font)?,
+        glyph_list(e, post, font)?,
+        glyph_list(e, rep, font)?,
+    ];
+    if lists.iter().all(Vec::is_empty) {
+        return None;
+    }
+    Some((font, lists))
 }
 
 /// In a mode=harf colour bitmap font, the glyphs from `first` to before
@@ -633,7 +673,7 @@ fn shape_disc_run(
     let base = lf.request.mode == retex_font::Mode::Base;
     let harf = lf.request.mode == retex_font::request::Mode::Harf;
     // The run's neighbours, before its glyphs move into new lists.
-    let first = run.segs[0][0];
+    let first = run.segs[0].first().copied().unwrap_or(run.discs[0]);
     let last = run
         .segs
         .last()
@@ -891,6 +931,155 @@ fn shape_disc_run(
     Some(new_first)
 }
 
+/// How a ligature spans two neighbouring discretionaries (in node mode).
+enum Span {
+    /// One substitution makes it (`f\-f\-l` with Latin Modern's `ﬄ`).
+    Direct,
+    /// It is made from a ligature that spans the first one (`ﬀ` and `i`
+    /// giving `ﬃ` in Latin Modern).
+    Chained,
+}
+
+/// The first discretionary `i` of `run` (at least 1) such that a ligature
+/// of the unbroken text spans it and discretionary `i - 1`, and how. Only
+/// discretionaries `i` with empty post-break and replacement lists, and
+/// text after them, are considered.
+fn spanned_pair(
+    lf: &LoadedFont,
+    e: &Engine,
+    run: &DiscRun,
+    ctx: &Context,
+) -> Option<(usize, Span)> {
+    let mut chars: Vec<u32> = Vec::new();
+    let mut at: Vec<(usize, usize)> = Vec::with_capacity(run.discs.len());
+    for (seg, lists) in run.segs.iter().zip(&run.lists) {
+        chars.extend(seg.iter().map(|&n| chr(e, n)));
+        let a = chars.len();
+        chars.extend(lists[2].iter().map(|&n| chr(e, n)));
+        at.push((a, chars.len()));
+    }
+    chars.extend(run.segs.last()?.iter().map(|&n| chr(e, n)));
+    if lf.shaper.changes_text(&lf.tex, &chars, ctx.2) {
+        return None;
+    }
+    let u = shape_text(lf, &ctx.0, &chars, &ctx.1, ctx.2, ctx.3);
+    for i in 1..run.discs.len() {
+        let ((a1, b1), (a2, b2)) = (at[i - 1], at[i]);
+        if !run.lists[i][1].is_empty() || !run.lists[i][2].is_empty() || run.segs[i + 1].is_empty()
+        {
+            continue;
+        }
+        let Some(g) = u.iter().find_map(|it| match it {
+            ShapedItem::Glyph(g) if g.cluster < a1 && g.cluster + n_chars(it) > b2 => Some(g),
+            _ => None,
+        }) else {
+            continue;
+        };
+        // The boundaries between the inputs of the substitution.
+        let mut bounds = vec![g.cluster];
+        if g.parts.is_empty() {
+            bounds.extend((1..=g.components.len()).map(|k| g.cluster + k));
+        } else {
+            for &n in &g.parts {
+                bounds.push(bounds.last().copied().unwrap_or(0) + n);
+            }
+        }
+        let at_bound = |x: usize| bounds.contains(&x);
+        return match (at_bound(a1) && at_bound(b1), at_bound(a2) && at_bound(b2)) {
+            (true, true) => Some((i, Span::Direct)),
+            (false, true) => Some((i, Span::Chained)),
+            _ => None,
+        };
+    }
+    None
+}
+
+/// Removes discretionary `d` from its list and frees it.
+fn unlink(e: &mut Engine, d: NodeRef) {
+    let (prev, next) = (e.nodes.prev(d), e.nodes.next(d));
+    if !prev.is_null() {
+        e.nodes.link(prev, next);
+    }
+    if !next.is_null() {
+        e.nodes.get_mut(next).prev = prev;
+    }
+    let n = e.nodes.get_mut(d);
+    n.prev = NodeRef::NULL;
+    n.next = NodeRef::NULL;
+}
+
+/// Appends node `n` to the list starting at `head`; returns the head.
+fn append(e: &mut Engine, head: NodeRef, n: NodeRef) -> NodeRef {
+    if head.is_null() {
+        return n;
+    }
+    let t = e.nodes.tail_of(head);
+    e.nodes.link(t, n);
+    head
+}
+
+/// Shapes a run with discretionaries. A ligature spanning two
+/// discretionaries is handled first, as observed with luaotfload (Latin
+/// Modern, hyphenation `suf-f-i-cently`):
+///
+/// * made by one substitution, the second discretionary is dropped:
+///   `of\-f\-l` gives `o{f-|ﬂ|ﬄ}`;
+/// * made from a ligature spanning the first one, the text is shaped in
+///   two parts, split at the second discretionary, which moves to the end
+///   of the first one's post-break and replacement lists:
+///   `of\-f\-i` gives `o{f-|f{-||}|ﬀ{-||}}i`.
+fn shape_runs(e: &mut Engine, lf: &Arc<LoadedFont>, mut run: DiscRun, ctx: &Context) -> NodeRef {
+    if lf.request.mode == retex_font::Mode::Node
+        && let Some((i, span)) = spanned_pair(lf, e, &run, ctx)
+    {
+        let d2 = run.discs[i];
+        match span {
+            Span::Direct => {
+                unlink(e, d2);
+                let [pre, _, _] = run.lists.remove(i);
+                free_glyphs(e, &pre, &HashSet::new());
+                set_disc_lists(e, d2, [NodeRef::NULL; 3]);
+                e.nodes.flush_list(d2);
+                run.discs.remove(i);
+                let seg = run.segs.remove(i + 1);
+                run.segs[i].extend(seg);
+                return shape_runs(e, lf, run, ctx);
+            }
+            Span::Chained => {
+                unlink(e, d2);
+                let right = DiscRun {
+                    segs: run.segs.split_off(i + 1),
+                    discs: run.discs.split_off(i + 1),
+                    lists: run.lists.split_off(i + 1),
+                };
+                run.discs.pop();
+                run.lists.pop();
+                let d1 = run.discs[i - 1];
+                let first = shape_runs(e, lf, run, &(ctx.0.clone(), Vec::new(), ctx.2, ctx.3));
+                let rctx = (Vec::new(), ctx.1.clone(), ctx.2, ctx.3);
+                let rfirst = if right.discs.is_empty() {
+                    shape_plain(e, lf, &right.segs[0], &rctx)
+                } else {
+                    shape_runs(e, lf, right, &rctx)
+                };
+                if e.nodes.next(d1) == rfirst {
+                    let [pre, post, rep] = disc_lists(e, d1);
+                    let copy = e.nodes.copy_node(d2);
+                    let post = append(e, post, copy);
+                    let rep = append(e, rep, d2);
+                    set_disc_lists(e, d1, [pre, post, rep]);
+                } else {
+                    let before = e.nodes.prev(rfirst);
+                    e.nodes.link(before, d2);
+                    e.nodes.link(d2, rfirst);
+                }
+                return first;
+            }
+        }
+    }
+    shape_disc_run(e, lf, &run, ctx).unwrap_or_else(|| shape_separately(e, lf, &run, ctx.2, ctx.3))
+}
+
 /// Shapes the segments and discretionary lists of `run` independently.
 fn shape_separately(
     e: &mut Engine,
@@ -899,7 +1088,7 @@ fn shape_separately(
     marks: bool,
     rtl: bool,
 ) -> NodeRef {
-    let mut first = NodeRef::NULL;
+    let mut first = run.segs[0].first().map_or(run.discs[0], |_| NodeRef::NULL);
     for (i, seg) in run.segs.iter().enumerate() {
         if !seg.is_empty() {
             let f = shape_plain(e, lf, seg, &(Vec::new(), Vec::new(), marks, rtl));
