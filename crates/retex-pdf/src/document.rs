@@ -950,7 +950,7 @@ impl<W: Write> Document<W> {
         let res = f.res;
         // In pixels at `res`, from the TeX width (sp) when there is one.
         let width = |c: u8| match f.spec.metrics.tex_widths.get(&c) {
-            Some(&sp) => f64::from(sp) / 65536.0 * f64::from(b.res) / 72.27,
+            Some(&sp) => crate::pk::tex_pixel_width(sp, b.size, b.res),
             None => {
                 let w = f.spec.metrics.widths.get(&c).copied().unwrap_or(0);
                 crate::pk::pixel_width(w, b.size, b.res)

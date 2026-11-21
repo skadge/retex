@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* Bitmap fonts: the widths of their Type 3 fonts are the TeX widths
+  divided by the font matrix as written, as in LuaTeX and pdfTeX
+  (bbm10's `2` is 50.06 pixels, where 600 dpi gives 50.04), and with
+  `--compat=pdflatex` the text after a bitmap glyph is placed from that
+  width, as pdfTeX places it. A `]` after `\mathbbm 2` was a fraction
+  of a point off (arXiv 2112.13290v1).
 * Font expansion in compatibility mode (`--compat=lualatex`): when the
   fonts can stretch or shrink a line to its width, LuaTeX's line breaker
   still leaves half a step of the fonts to the glue, as pdfTeX's does.

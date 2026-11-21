@@ -844,9 +844,18 @@ impl PdfBackend {
         let font = Arc::new(retex_pdf::pk::parse(&data)?);
         let mut metrics = retex_pdf::type1::SimpleMetrics::default();
         let size = fi.size.max(1);
+        let scale = retex_pdf::pk::font_scale(size, res as u32);
         for (&c, m) in &fi.chars {
             if c < 256 {
-                let w = (f64::from(m.width) * 10000.0 / f64::from(size)).round() as i32;
+                let w = if engine.pdftex {
+                    // pdfTeX advances by the width it writes, in pixels
+                    // with two decimals, times the font matrix (observed:
+                    // the kerns after bbm10's `2`, 50.06 × 0.01204).
+                    let px = retex_pdf::pk::tex_pixel_width(m.width, size, res as u32);
+                    ((px * 100.0).round() / 100.0 * scale * 10000.0).round() as i32
+                } else {
+                    (f64::from(m.width) * 10000.0 / f64::from(size)).round() as i32
+                };
                 metrics.widths.insert(c as u8, w);
                 metrics.tex_widths.insert(c as u8, m.width);
             }

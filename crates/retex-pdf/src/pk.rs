@@ -412,6 +412,23 @@ pub fn encoding_dict(used: &BTreeSet<u8>) -> Vec<u8> {
     s.into_bytes()
 }
 
+/// The scale of the font matrix of a bitmap font of `size` sp drawn at
+/// `dpi` (pixels to text space units), as written: 5 decimals.
+pub fn font_scale(size: i32, dpi: u32) -> f64 {
+    let size_bp = f64::from(size) / 65536.0 * 72.0 / 72.27;
+    let scale = 72.0 / f64::from(dpi.max(1)) / size_bp;
+    format!("{scale:.5}").parse().unwrap_or(scale)
+}
+
+/// The width in pixels of a character `width` sp wide in a bitmap font of
+/// `size` sp drawn at `dpi`: its width in text space divided by the scale
+/// of the font matrix as written, so that the advance is the TeX width
+/// (observed in pdfTeX: bbm10's `2`, 602.78 thousandths of an em with a
+/// matrix of 0.01204, is 50.06 pixels where 600 dpi gives 50.04).
+pub fn tex_pixel_width(width: i32, size: i32, dpi: u32) -> f64 {
+    f64::from(width) / f64::from(size.max(1)) / font_scale(size, dpi)
+}
+
 /// The font dictionary of a Type 3 font: resource name `name`, its
 /// glyphs' bounding box, `size` in sp, `dpi`, and its parts.
 #[allow(clippy::too_many_arguments)]
@@ -425,9 +442,7 @@ pub fn font_dict(
     encoding: crate::ObjRef,
     procs: crate::ObjRef,
 ) -> Vec<u8> {
-    let size_bp = f64::from(size) / 65536.0 * 72.0 / 72.27;
-    let scale = 72.0 / f64::from(dpi.max(1)) / size_bp;
-    let m = format!("{scale:.5}");
+    let m = format!("{:.5}", font_scale(size, dpi));
     format!(
         "<< /Type /Font /Subtype /Type3 /Name /{name} /FontBBox [ {} {} {} {} ] \
          /Resources << /ProcSet [ /PDF /ImageB ] >> /FontMatrix [{m} 0 0 {m} 0 0 ] \
