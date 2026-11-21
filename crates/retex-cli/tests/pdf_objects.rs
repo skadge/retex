@@ -244,9 +244,9 @@ fn regenerate_expected_pdf_objects() {
 }
 
 /// A TFM font without a Type 1 font is drawn from its PK file as a Type 3
-/// font (compared with LuaTeX's output, except for the widths, which
-/// LuaTeX gives slightly larger: 70.83 and 69.68). Skipped when the PK
-/// file has not been made (by `mktexpk`) yet.
+/// font (compared with LuaTeX's output, widths included: the TeX widths
+/// divided by the font matrix as written). Skipped when the PK file has
+/// not been made (by `mktexpk`) yet.
 #[test]
 fn bitmap_fonts_as_type3() {
     let found = Command::new("kpsewhich")
@@ -262,9 +262,9 @@ fn bitmap_fonts_as_type3() {
         "/Subtype /Type3",
         "/FontBBox [ 2 -2 70 57 ] /Resources << /ProcSet [ /PDF /ImageB ] >> \
          /FontMatrix [0.01204 0 0 0.01204 0 0 ] /FirstChar 78 /LastChar 82",
-        "70.8 0 2 0 69 57 d1\nq\n66 0 0 57 2 0 cm\nBI\n/W 66\n/H 57\n/IM true\n/BPC 1\n/D [1 0]\nID ",
-        "69.65 0 2 -2 70 57 d1",
-        "[70.8 0 0 0 69.65  ]",
+        "70.83 0 2 0 69 57 d1\nq\n66 0 0 57 2 0 cm\nBI\n/W 66\n/H 57\n/IM true\n/BPC 1\n/D [1 0]\nID ",
+        "69.68 0 2 -2 70 57 d1",
+        "[70.83 0 0 0 69.68  ]",
         "<< /Type /Encoding /Differences [ 78 /a78 79 /.notdef 82 /a82 ] >>",
     ] {
         assert!(pdf.contains(part), "missing {part:?}");
