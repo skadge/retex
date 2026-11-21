@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+* Font expansion in compatibility mode (`--compat=lualatex`): when the
+  fonts can stretch or shrink a line to its width, LuaTeX's line breaker
+  still leaves half a step of the fonts to the glue, as pdfTeX's does.
+  A line without stretchable glue (a URL broken across lines) is then
+  infeasible, and LuaTeX breaks the paragraph elsewhere. retex accepted
+  such lines with badness 0, so URLs in acmart's references broke after
+  `[https:` where lualatex's did not (arXiv 2007.09884v1, 2206.05922v2,
+  2404.01865v2, 2503.15100v1).
 * Extensible delimiters of TFM fonts have LuaTeX's width, that of their
   widest piece, and with `--compat=pdflatex` TeX82's dimensions (the
   width of the repeated piece, the height of the topmost piece and the

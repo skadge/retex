@@ -1249,24 +1249,28 @@ impl Engine {
                 shortfall += lp + rp;
             }
             if br.expand {
-                // Font expansion takes up the shortfall first. When it
-                // can take all of it, LuaTeX leaves nothing for the glue,
-                // pdfTeX half a step of the fonts (observed: a line of
-                // eight `m`s at 2% and step 1, 2 or 5 thousandths gives the
-                // glue 2392, 4784 or 11960 sp, whatever the shortfall;
-                // the remainder beyond the font stretch otherwise).
+                // Font expansion takes up the shortfall first. When it can
+                // take all of it, the glue is left half a step of the fonts
+                // to stretch (observed: lines of `m`s at 2%, a glue that
+                // stretches by 5000 sp, and step 1, 2 or 5 thousandths give
+                // the glue 2392, 4784 or 11960 sp in pdfTeX, whatever the
+                // shortfall; LuaTeX gives badness 16 at step 1, and a line
+                // without stretchable glue is infeasible, when shrinking
+                // too). Otherwise the glue takes the remainder.
                 let caw = &br.cur_active_width;
                 if shortfall > 0 && caw[FONT_STRETCH] > 0 {
-                    shortfall = if self.pdftex && shortfall < caw[FONT_STRETCH] {
+                    shortfall = if shortfall < caw[FONT_STRETCH] {
                         caw[STEP_STRETCH] / 2
                     } else {
-                        (shortfall - caw[FONT_STRETCH]).max(0)
+                        shortfall - caw[FONT_STRETCH]
                     };
                 } else if shortfall < 0 && caw[FONT_SHRINK] > 0 {
-                    shortfall = if self.pdftex && -shortfall < caw[FONT_SHRINK] {
+                    shortfall = if -shortfall >= caw[FONT_SHRINK] {
+                        shortfall + caw[FONT_SHRINK]
+                    } else if self.pdftex {
                         -(caw[STEP_SHRINK] / 2)
                     } else {
-                        (shortfall + caw[FONT_SHRINK]).min(0)
+                        caw[STEP_STRETCH] / 2
                     };
                 }
             }
