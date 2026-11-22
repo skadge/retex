@@ -205,44 +205,46 @@ output improves them.
 (identical to lualatex's, `cargo xtask oracle tests/odt/tables.tex`) is
 the reference; the ODT is judged by converting it to PDF with
 LibreOffice (`soffice --headless --convert-to pdf`) and comparing the
-pages case by case. "Before" is 2.0.0-beta.4 with LaTeX 2025-11-01;
+pages case by case. The DOCX column is the same comparison for
+`--output-format=docx` (LibreOffice's PDF of the DOCX against its PDF of
+the ODT). "Before" is 2.0.0-beta.4 with LaTeX 2025-11-01;
 with LaTeX 2026-06-01 and later (TeX Live 2026), which sets tabulars in
 text instead of in mathematics, no tabular-based case was a table
 before (#34): their rows were lines of a paragraph, their rules a
 picture.
 
-| Case | Before | After | What remains |
-|---|---|---|---|
-| `l c r p{}` columns | table; text of `p` cells against the borders | `p` cells padded by `\tabcolsep` | Writer breaks `p` cells' lines again |
-| `\|` rules, `\hline`, `\hline\hline` | borders, double ones | borders; rows of TeX's height | |
-| `\cline` | borders of the cells | unchanged | |
-| `\multicolumn` (1 and 3 columns, with and without rules) | spans and covered cells, borders | unchanged | |
-| empty cells | double vertical borders (an empty cell's rules counted from both sides) | single borders | |
-| `@{}`, `>{}`, `<{}` | table | unchanged | |
-| `\\[2pt]`, `\\[12pt]` | extra space lost | `style:min-row-height` from TeX's row | |
-| #34, the example | table, rules | table, rules, rows of TeX's height | |
-| #34 in `table` with `\caption`, `\label`, `\ref` | table, caption numbered by Writer, label a bookmark, reference a link | unchanged | the float does not float |
-| booktabs | borders of 0.4pt | borders of TeX's thickness (0.8pt, 0.5pt) | `\cmidrule`'s trim |
-| multirow | rows spanned, centred | unchanged | |
-| tabularx, xltabular's `X` | `X` text against the borders; xltabular not a table | padded; xltabular a table | |
-| tabulary | text against the borders | padded | |
-| longtable | lines of text, its rules lost | one table, header rows, caption before it | a foot of rules only (`\hline\endfoot`) is lost |
-| `m{}`, `b{}` | text against the left border | padded | Writer aligns `m` and `b` cells at the top |
-| colortbl (`\rowcolor`, `\cellcolor`) | colours lost | cell backgrounds | not in the HTML output |
-| makecell | a table in the cell, its narrow column breaking words | lines of the cell | |
-| threeparttable | table; notes a list | unchanged | the notes' labels are letters of the text, not raised |
-| siunitx `S` | table, numbers aligned by TeX's positions | unchanged | |
-| tabularray `tblr` | table without rules or spans, text against the rules | `hlines`/`vlines` borders, `\SetCell[c=2]` a span, cells padded by `leftsep` and `rightsep` | dashed and coloured rules are plain; an hline over some columns is a border of the whole row |
-| `longtblr` | table; caption a paragraph | unchanged | |
-| nicematrix `NiceTabular` | text and rules scattered | unchanged | not a table: its rules and blocks are pgf drawings |
-| tabbing | lines | unchanged | |
-| mathematics in cells | pictures in the cells' lines | unchanged | |
-| `\footnote` in a cell (minipage), `\footnotemark` | notes; the minipage's table twice | notes; once | the cell's text sits low beside the note's mark |
-| nested tabular | a table in a cell | unchanged | the inner table can be wider than its cell |
-| table in a minipage | the table twice | once | |
-| two tables side by side | one after the other | unchanged | Writer has no tables side by side in a paragraph |
-| `sidewaystable` | the caption turned, the table lost | unchanged | rotated pages are not converted |
-| `\resizebox` | table at TeX's scaled size | unchanged | |
+| Case | Before | After | What remains | DOCX |
+|---|---|---|---|---|
+| `l c r p{}` columns | table; text of `p` cells against the borders | `p` cells padded by `\tabcolsep` | Writer breaks `p` cells' lines again | as the ODT |
+| `\|` rules, `\hline`, `\hline\hline` | borders, double ones | borders; rows of TeX's height | | as the ODT; double rules double borders |
+| `\cline` | borders of the cells | unchanged | | as the ODT |
+| `\multicolumn` (1 and 3 columns, with and without rules) | spans and covered cells, borders | unchanged | | `w:gridSpan` |
+| empty cells | double vertical borders (an empty cell's rules counted from both sides) | single borders | | as the ODT |
+| `@{}`, `>{}`, `<{}` | table | unchanged | | as the ODT (columns of one line a point wider, or LibreOffice breaks a word that just fits) |
+| `\\[2pt]`, `\\[12pt]` | extra space lost | `style:min-row-height` from TeX's row | | `w:trHeight` (at least) |
+| #34, the example | table, rules | table, rules, rows of TeX's height | | as the ODT |
+| #34 in `table` with `\caption`, `\label`, `\ref` | table, caption numbered by Writer, label a bookmark, reference a link | unchanged | the float does not float | as the ODT |
+| booktabs | borders of 0.4pt | borders of TeX's thickness (0.8pt, 0.5pt) | `\cmidrule`'s trim | borders of TeX's thickness |
+| multirow | rows spanned, centred | unchanged | | `w:vMerge` |
+| tabularx, xltabular's `X` | `X` text against the borders; xltabular not a table | padded; xltabular a table | | as the ODT |
+| tabulary | text against the borders | padded | | as the ODT |
+| longtable | lines of text, its rules lost | one table, header rows, caption before it | a foot of rules only (`\hline\endfoot`) is lost | header rows (`w:tblHeader`); the foot of rules lost too |
+| `m{}`, `b{}` | text against the left border | padded | Writer aligns `m` and `b` cells at the top | as the ODT |
+| colortbl (`\rowcolor`, `\cellcolor`) | colours lost | cell backgrounds | not in the HTML output | cell shading |
+| makecell | a table in the cell, its narrow column breaking words | lines of the cell | | as the ODT |
+| threeparttable | table; notes a list | unchanged | the notes' labels are letters of the text, not raised | as the ODT |
+| siunitx `S` | table, numbers aligned by TeX's positions | unchanged | | the decimals (pictures) on the baseline in LibreOffice, which ignores `w:position` on pictures |
+| tabularray `tblr` | table without rules or spans, text against the rules | `hlines`/`vlines` borders, `\SetCell[c=2]` a span, cells padded by `leftsep` and `rightsep` | dashed and coloured rules are plain; an hline over some columns is a border of the whole row | as the ODT |
+| `longtblr` | table; caption a paragraph | unchanged | | as the ODT |
+| nicematrix `NiceTabular` | text and rules scattered | unchanged | not a table: its rules and blocks are pgf drawings | as the ODT |
+| tabbing | lines | unchanged | | as the ODT |
+| mathematics in cells | pictures in the cells' lines | unchanged | | pictures on the baseline in LibreOffice (not lowered by their depth) |
+| `\footnote` in a cell (minipage), `\footnotemark` | notes; the minipage's table twice | notes; once | the cell's text sits low beside the note's mark | notes; the minipage's letter a custom mark (`w:customMarkFollows`) |
+| nested tabular | a table in a cell | unchanged | the inner table can be wider than its cell | the inner table's rows are also rows of the outer one (`flow.rs` reads a table's rows among all its descendants; the HTML and Markdown have the same) |
+| table in a minipage | the table twice | once | | as the ODT |
+| two tables side by side | one after the other | unchanged | Writer has no tables side by side in a paragraph | as the ODT |
+| `sidewaystable` | the caption turned, the table lost | unchanged | rotated pages are not converted | as the ODT |
+| `\resizebox` | table at TeX's scaled size | unchanged | | as the ODT |
 
 ## Limits and next steps
 

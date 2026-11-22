@@ -428,6 +428,34 @@ in the page, images as data. \opt{--output-format=md} writes Markdown
 emphasis and code from the fonts, links, footnotes, pipe tables, and the
 pictures as PNG files in \file{<job>_files/}.
 
+\subsection{Word documents}
+\index{DOCX}\index{Word}
+
+\opt{--output-format=docx} writes the text document in Office Open XML,
+the format of Microsoft Word~\cite{ooxml}. It is experimental, and comes
+from the same analysis as the OpenDocument text document. Headings have
+Word's built-in heading styles and their outline levels; the title,
+subtitle and captions have Word's styles of those names, the authors,
+date and abstract styles of their own. Lists are numbered paragraphs,
+each list counting from its own first number. Footnotes are notes,
+numbered by Word, with \LaTeX's symbols where \LaTeX{} marks them with
+symbols. Tabulars are tables, with their spans across columns and rows,
+\TeX's rules as the cells' borders (of \TeX's thickness, double where
+\LaTeX's are), \pkg{colortbl}'s colours and \pkg{longtable}'s head
+repeated on each page. Images keep their PNG and JPEG files; formulas,
+TikZ pictures and PDF figures are SVG pictures, with a PNG image of each
+for programs that do not read SVG. Links are links, labels bookmarks;
+two-column text is a section of two columns; the page is the PDF's, its
+margins \LaTeX's text block.
+
+The fonts are named, not embedded: the document shows in them where they
+are installed, and in others elsewhere. Letters that \pkg{unicode-math}
+sets as mathematical italic or bold characters are plain letters in
+italic or bold, which most fonts have. The running heads and feet are
+not converted yet. Word applies the lowering of a picture in a line
+(the depth of a formula); LibreOffice puts such pictures on the
+baseline.
+
 \subsection{DVI}
 
 \opt{-output-format=dvi} writes a DVI file, as Lua\TeX{} does.

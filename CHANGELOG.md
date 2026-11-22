@@ -51,6 +51,23 @@ The changes in detail:
   (whose lines end in the including file) goes to the included file;
   a preamble line has no place in the PDF (it found the first output
   below it).
+* DOCX output (experimental): `-output-format=docx`, `Document::to_docx`
+  in the library and `to_docx()` and `.docx` in `save()` in Python write
+  the text document as an Office Open XML document, as Word reads it.
+  Headings have Word's built-in heading styles (`heading 1` to
+  `heading 9`), the title, subtitle, captions and footnotes theirs; lists
+  are numbered paragraphs (`numbering.xml`), each list counting from its
+  own start; footnotes are notes with LaTeX's symbols as their marks;
+  tables have their spans across columns and rows, TeX's rules (their
+  thickness, double rules), colortbl's colours, row heights and
+  longtable's head as header rows; PNG and JPEG images keep their files,
+  formulas and TikZ pictures are SVG pictures with a PNG image beside
+  them, lowered by their depth; links, bookmarks, the page and its
+  margins, two-column sections, page breaks, tab stops with dotted
+  leaders and the language are kept. Fonts are named, not embedded;
+  unicode-math's mathematical italic and bold letters are plain letters
+  in italic or bold. The parts follow the element order of the ECMA-376
+  schemas, which Word requires (`docs/design/ooxml.md`).
 
 ## 2.2.0 (2026-11-22)
 

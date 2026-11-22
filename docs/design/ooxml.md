@@ -41,6 +41,62 @@ writers, whose output must not change.
   each cell's background (colortbl) and padding. The HTML output uses
   the tables' data (`<thead>`, `background-color`, row heights,
   padding).
+* Phase 1, `-output-format=docx` (`docx.rs`), described below. `Flow`
+  has two more data for it, which the HTML and Markdown writers do not
+  use (their output is unchanged): where each list level puts its
+  labels (`Indent`: the space before the label and its width), and the
+  thickness of each cell's rules and whether they are double (`Rule`).
+
+## The DOCX writer
+
+* **Styles** (`styles.xml`): `Normal`, and for the roles Word's
+  built-in styles under the names Word knows them by: `heading 1` to
+  `heading 9` (with their outline levels), `Title`, `Subtitle`,
+  `caption`, `footnote text`, `footnote reference`; `Author`, `Date`
+  and `Abstract` are styles of their own. The defaults are the main
+  font and size of the text and the language (`w:lang`). Paragraphs
+  carry TeX's alignment, indents, space above and baselines (exact, or
+  at least where a picture is taller) as direct formatting, runs the
+  font (by name), size, colour, bold, italic, small capitals and the
+  raise (`w:position`).
+* **Lists** (`numbering.xml`): an abstract definition and a `w:num` for
+  each list, so that each list counts from its own start (Word continues
+  the count of lists that share a `w:num`); nested lists are levels of
+  the same list. Labels: the number formats of the ODT's list styles
+  (`1`, `a`, `A`, `i`, `I`, with what comes before and after) or the
+  bullet's character; picture bullets are bullets for now. The levels'
+  indents are the list style's.
+* **Footnotes** (`footnotes.xml`, the separators `-1` and `0` as Word
+  writes them): numbered by Word while LaTeX's numbers are Word's
+  (1, 2, ...), otherwise LaTeX's mark follows the reference
+  (`w:customMarkFollows`) and starts the note's text.
+* **Tables**: the grid from the ODT's columns, `w:gridSpan` for spans
+  across columns, `w:vMerge` for spans across rows (the cells spanning
+  down are placed again in the rows below, since `Flow` leaves out the
+  ODT's covered cells), the rules as the cells' borders of TeX's
+  thickness, `double` for double rules; where two cells share a side,
+  both get the stronger rule (Word and LibreOffice choose between two
+  different borders in different ways). Fixed layout; the columns of
+  one line of text are a point wider than TeX's, or LibreOffice breaks
+  a word that just fits. Header rows (`w:tblHeader`), least row heights,
+  shading, the cells' padding (`w:tcMar`). Two tables in a row are kept
+  apart by a paragraph of a point's height (Word would join them).
+* **Pictures**: inline drawings (`wp:inline`); PNG and JPEG images keep
+  their files, SVG pictures are `asvg:svgBlip` in the extension list of
+  a PNG `a:blip` drawn by resvg at 192 pixels per inch (at most 4096
+  pixels a side, on a transparent background). A picture's depth lowers
+  its run (`w:position`).
+* **Links**: `w:hyperlink` with a relationship for URLs, `w:anchor` for
+  labels; labels are bookmarks, their names made of letters, digits
+  and underscores, starting with a letter (`b_` before one that does
+  not), at most 40 characters, made unique by a number.
+* **Sections**: a section ends with the paragraph whose `w:pPr` holds
+  its `w:sectPr` (or with an empty paragraph of a point after a table);
+  text in two columns is a continuous section of two columns, the rest
+  of one. Every section has the page and its margins.
+* **Text**: Unicode's mathematical italic and bold letters and digits
+  (unicode-math's) are the plain ones in italic or bold, since the fonts
+  are not embedded and few installed fonts have the mathematical ones.
 
 ## Plan
 
@@ -97,3 +153,31 @@ Word and PowerPoint are not available for the tests. The checks:
    (`tests/odt/tables.tex`, the article and beamer samples).
 
 The formats are marked experimental, as ODT and ODP are.
+
+### Results of phase 1
+
+Documents: an article with sections, lists, footnotes (numbered and with
+a symbol), a table, a figure of a PNG and a JPEG image, links and a
+table of contents; an article in two columns with a `figure*`;
+`tests/odt/tables.tex`; the samples' article (`samples/paper`).
+
+* **Schemas**: `document.xml`, `styles.xml`, `numbering.xml`,
+  `footnotes.xml` and `settings.xml` of the four documents validate
+  against the transitional XSDs (`cargo xtask ooxml`).
+* **LibreOffice** (26.2, `--convert-to pdf`): the DOCX reads as the
+  ODT does (see the DOCX column of the tables' comparison in
+  `docs/design/odf.md`). Differences: LibreOffice ignores `w:position`
+  on a run that holds a picture, so formulas in lines sit on the
+  baseline (Word lowers them; LibreOffice's own DOCX export loses the
+  offset as well, keeping it only in a VML fallback); the fonts are
+  not embedded, so text shows in substitutes where the document's fonts
+  are not installed.
+* **WordCraft** (`wordcraft-cli`, 0.18.1): `convert --strict` loses no
+  character or picture in the four documents. `inspect` finds the
+  heading and title styles, the lists (levels, a `w:num` each), the
+  footnotes (the symbol as the custom mark), the tables, the images and
+  the bookmarks; two-column sections are two columns. It lowers the
+  pictures by `w:position`, as Word does, where LibreOffice does not.
+* What both readers show the same, and comes from the shared front end:
+  two `enumerate` lists in a row are one list (the ODT's); a nested
+  tabular's rows are also rows of the outer table (`flow.rs`).

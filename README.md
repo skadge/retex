@@ -80,7 +80,8 @@ documentation, and MetaPost's public-domain source, which retex ports. See the m
   beamer deck into a LibreOffice Impress presentation with editable text,
   overlays as animations and embedded videos; `--output-format=odt` turns
   an article into a Writer document with flowing text, headings,
-  footnotes, tables and numbered figures.
+  footnotes, tables and numbered figures; `--output-format=docx` writes
+  the same text as a Word document.
 * retex takes the same command-line options and writes the same log file
   as LuaTeX, writes SyncTeX for editors, and behaves as LuaTeX under the
   name `lualatex` or with `--compat=lualatex`, for latexmk and l3build.
