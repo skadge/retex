@@ -10,9 +10,9 @@ follow semver from the release that ships them.
 
 ## For hosts: API changes in 2.1.0
 
-This section lists what changes for a program that embeds retex 2.0.0,
-as implemented in `main`; it is kept up to date as the phases land, and
-can be handed to a host's developers as it is. The phases below give
+This section lists what changes for a program that embeds retex 2.0.0
+when it moves to 2.1.0, and can be handed to a host's developers as it
+is. The phases below give
 the reasons and the details.
 
 ### New in `retex::Retex` (in process)

@@ -169,6 +169,10 @@ doc.save("hello.pdf")      # diagnostics in doc.errors, doc.warnings
 
 The package's source is in [crates/retex-python](crates/retex-python)
 (built with maturin); in Rust, `retex::Retex::new().compile(source)?`.
+For editors, `retex::Worker` (or `retex worker`, JSON lines on stdin
+and stdout) rebuilds a project from the snapshot of its preamble,
+typesets unsaved buffers, cancels builds and can run in a Landlock
+sandbox; `retex::synctex` reads SyncTeX data.
 See the manual, "retex in programs".
 
 ## Neovim
@@ -196,7 +200,7 @@ in the manual, "retex in editors".
 
 ## Status
 
-**Status:** 2.0.0. Large documents compile
+**Status:** 2.1.0. Large documents compile
 correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 MetaPost figures (luamplib),
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,

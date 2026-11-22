@@ -29,6 +29,7 @@ static SERVE: AtomicBool = AtomicBool::new(false);
 static PASS_PID: AtomicI32 = AtomicI32::new(0);
 
 /// Seconds a cancelled pass has before it is killed.
+#[cfg(unix)]
 const GRACE: u32 = 2;
 
 /// Turns serving on, and the handlers of `SIGUSR1` (cancel) and `SIGALRM`
@@ -79,6 +80,7 @@ extern "C" fn on_grace_over(_: libc::c_int) {
 }
 
 /// The snapshot's process forked pass `pid` and waits for it.
+#[cfg_attr(not(unix), allow(dead_code))] // forks pass processes on Unix only
 pub fn set_pass(pid: i32) {
     PASS_PID.store(pid, Ordering::Relaxed);
 }

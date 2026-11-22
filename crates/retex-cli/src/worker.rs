@@ -207,6 +207,10 @@ impl Worker {
                 Ok(b) => {
                     if self.running.is_some() {
                         self.cancel_running();
+                    }
+                    // A cancel without signals (Windows) ends the build at
+                    // once; otherwise the build waits for its end.
+                    if self.running.is_some() {
                         if let Some(old) = self.pending.replace(b) {
                             done(&old.id, "cancelled");
                         }

@@ -1,4 +1,4 @@
-.TH RETEX 1 "November 2026" "retex 2.0.0" "User Commands"
+.TH RETEX 1 "November 2026" "retex 2.1.0" "User Commands"
 .\"=====================================================================
 .if t .ds TX \fRT\\h'-0.1667m'\\v'0.20v'E\\v'-0.20v'\\h'-0.125m'X\fP
 .if n .ds TX TeX
@@ -46,6 +46,8 @@ and readable messages
 .BR \-\-pdfx=x\-4 | x\-1a
 .RB [ \-\-verbose ]
 .IR FILE\fB.pdf\fR .\|.\|.
+.br
+.B retex worker
 .br
 .B retex \-\-luaonly
 .I FILE
@@ -140,7 +142,7 @@ as one SVG file.
 When
 .B retex
 runs under its own name and the first argument is one of these words,
-followed by more arguments (for \fBlsp\fR, by options only), it is a
+followed by more arguments (for \fBlsp\fR, by options only; \fBworker\fR alone), it is a
 command; otherwise it names the
 document, as with
 .BR luatex (1).
@@ -182,6 +184,20 @@ saved and shows its errors and warnings with their fixes, and the
 hints about the source as it is edited.
 Options after it are ignored
 .RB ( \-\-stdio ).
+.TP
+.B worker
+Build documents on request, for editors and other programs: requests
+on the standard input and the build's records
+.RB ( \-\-message\-format=json )
+on the standard output, one JSON object per line.
+The worker keeps the snapshot of each document's preamble between
+builds, typesets unsaved files given with the request instead of the
+project's own, and cancels a build on request or when a new one comes.
+.B RETEX_SANDBOX
+confines it on Linux.
+The protocol is described in the manual and in
+.I docs/design/embedding.md
+of the source.
 .TP
 .B packages
 The \*(TX Live packages retex downloaded (see
@@ -761,6 +777,21 @@ and
 never download \*(TX Live packages, as
 .BR \-\-offline .
 .TP
+.B RETEX_SANDBOX
+For
+.BR "retex worker" ,
+on Linux: the directories it may write
+.RB ( write ,
+the projects) and read
+.RB ( read ,
+besides the system's and the \*(TX trees), and whether it may connect
+to download packages
+.RB ( network ),
+as JSON, such as
+.BR {"write":["/home/u/thesis"],"network":false} .
+The worker confines itself with Landlock before its first build and
+fails to start if it cannot; the shell escape is then off.
+.TP
 .B RETEX_CONFIG
 The settings file to read instead of
 .B ~/.config/retex/retex.toml
@@ -944,7 +975,8 @@ Warnings and \fB\eshow\fR never change the exit status (in the
 default output mode).
 Interrupted by Ctrl-C (which also ends
 .BR \-\-watch ),
-the status is 130, and the terminal is left clean.
+the status is 130, and the terminal is left clean; a build cancelled by
+the program that runs it (a worker's) also has the status 130.
 101 for an internal error (a bug in
 .BR retex ,
 reported as such).

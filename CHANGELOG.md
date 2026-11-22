@@ -1,6 +1,25 @@
 # Changelog
 
-## Unreleased
+## 2.1.0 (2026-11-22)
+
+retex 2.1 is a release for programs that embed retex, editors first,
+after the requests of an editor that integrates it
+(`docs/design/embedding.md`). Documents typeset as with 2.0.0.
+
+Highlights since 2.0.0:
+
+* A worker process for editors (`retex worker`, `retex::Worker`):
+  rebuilds from the snapshot of the preamble (tens of milliseconds
+  after a change in the body), unsaved buffers typeset without being
+  written to the project, builds cancelled on request or by a newer
+  one, and, on Linux, an optional Landlock sandbox.
+* Fragments: formulas and short texts on tight pages, with their
+  metrics and diagnostics.
+* The library returns SyncTeX data, the symbols of the language server,
+  the files a build wrote and progress, also for failed builds, and
+  builds can be cancelled. `retex-synctex` reads SyncTeX data.
+
+The changes in detail:
 
 * Library (`retex::Retex`, `docs/design/embedding.md`): SyncTeX data
   (`synctex`), the language server's `symbols` record (`symbols`) and

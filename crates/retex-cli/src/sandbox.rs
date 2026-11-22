@@ -17,6 +17,7 @@ pub const VAR: &str = "RETEX_SANDBOX";
 
 /// The rules of a confined worker.
 #[derive(Debug, Default)]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))] // confined on Linux only
 pub struct Rules {
     /// Directories read and written: the projects.
     pub write: Vec<PathBuf>,
@@ -69,6 +70,7 @@ pub fn temp_dir() -> PathBuf {
 
 /// The directories a build reads besides the projects: the system's, the
 /// TeX trees, the fonts and the user's settings for retex.
+#[cfg(target_os = "linux")]
 fn system_read_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = [
         "/usr",
@@ -134,6 +136,7 @@ fn system_read_dirs() -> Vec<PathBuf> {
 
 /// What [`confine`] enforced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub enum Enforced {
     /// Every rule.
     Full,

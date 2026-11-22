@@ -1,3 +1,11 @@
+retex (2.1.0-1) resolute; urgency=medium
+
+  * New upstream release: a worker process for editors (preamble
+    snapshots, unsaved buffers, cancelling, a Landlock sandbox),
+    fragments, and SyncTeX and progress in the library.
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Sun, 22 Nov 2026 18:00:00 +0100
+
 retex (2.0.0-1) resolute; urgency=medium
 
   * New upstream release: documents written for pdflatex typeset as

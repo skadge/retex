@@ -257,6 +257,90 @@ reported, \verb|diagnostics|, \verb|errors|, \verb|log|, \verb|pages|,
 \verb|passes| and \verb|seconds|. A failed build is
 \verb|retex::Error::Failed|, with its diagnostics and log.
 
+\subsection{Options for editors}
+\label{sec:rust-editors}
+
+Further builder methods serve editors and other hosts:
+\verb|synctex(true)| keeps the SyncTeX data (\verb|Document::synctex|),
+\verb|symbols(true)| the language server's table of labels, citations
+and sections (\verb|Document::symbols|), \verb|identity| chooses the
+engine (\verb|Identity::LuaLatex|, \verb|PdfLatex|, or \verb|Auto| as
+the program does), \verb|halt_on_error(true)| stops at the first
+error, and \verb|draft_images(true)| draws images as framed boxes,
+which is quicker for a preview. \verb|on_progress| takes a function
+that the build calls as it goes on: a pass starts (with the reason for
+it), pages are shipped out, a file is read, or a step between passes
+runs (BibTeX, biber, makeindex). \verb|Document::written| has the other
+files the build wrote (\file{.aux}, \file{.toc}, \file{.bbl}).
+
+\verb|compile_outcome| and \verb|compile_file_outcome| return an
+\verb|Outcome|, which also has these outputs when the build failed.
+With \verb|cancel_token|, a build can be stopped from another thread
+(\verb|CancelToken::cancel|): \TeX{} stops at the end of the macro it
+expands, Lua code within a few million instructions, and no further
+pass or program runs; the \verb|Outcome| is \verb|cancelled|.
+\verb|retex::clean| removes the build files of a document.
+
+The crate \verb|retex-synctex| (also \verb|retex::synctex|) reads
+SyncTeX data: from a line of a source file to the rectangles of its
+text on the pages (\verb|forward|), and from a point of a page to a
+file and a line (\verb|inverse|). It also compiles to WebAssembly, for
+an editor in the browser.
+
+\subsection{The worker process}
+\label{sec:worker}
+
+An editor that builds a document after each change wants the second
+build to be quick, the text of unsaved buffers to be typeset, and a
+build that has become useless to stop. \verb|retex::Worker| starts a
+process, \verb|retex worker|, that builds documents on request:
+\begin{source}
+let worker = retex::Worker::spawn(retex::WorkerConfig::new())?;
+let mut request = retex::BuildRequest::new("/home/u/thesis", "thesis.tex");
+request.options = retex::Retex::new().synctex(true);
+request.overlay = vec![("chapter1.tex".into(), unsaved_text)];
+let handle = worker.build(request)?;     // returns at once
+let outcome = handle.wait_with_progress(|p| eprintln!("{p:?}"));
+\end{source}
+\begin{itemize}
+  \item The worker keeps the snapshot of the preamble between builds
+    (\cref{sec:performance}): when the preamble and the files read
+    before \verb|\begin{document}| are unchanged, a build starts from
+    it. After a change in the body of an article, a build takes some
+    tens of milliseconds. It keeps a process for each of the last three
+    combinations of project, main file and options. Windows has no
+    snapshots; there every build runs from the start.
+  \item The files of \verb|overlay| stand for the project's files of
+    the same name, which are not changed. Diagnostics and SyncTeX give
+    the project's names.
+  \item Builds run one at a time: a new build cancels the one that
+    runs, and \verb|BuildHandle::cancel| cancels a build. It stops
+    within a fraction of a second.
+  \item The build files are in \file{.retex/worker-}\meta{job} in the
+    project's directory and stay there for the next build.
+  \item \verb|WorkerConfig| sets the program (\verb|retex| on the
+    \verb|PATH| by default; a program can run itself if it calls
+    \verb|retex::worker_entry| first in \verb|main|), retex's cache,
+    the \TeX{} Live year, and whether missing packages are downloaded.
+  \item With \verb|WorkerConfig::sandbox| (Linux only, with Landlock),
+    the worker and the programs it runs write only in the projects
+    named and in retex's cache, read only there, in the system's
+    directories and the \TeX{} trees, and connect to the network only
+    to download packages. The shell escape is off. A file outside these
+    directories is not found.
+\end{itemize}
+Programs in other languages run \verb|retex worker| themselves: it
+reads requests on its standard input and writes the build's records
+(those of \opt{--message-format=json}, \cref{sec:command-line}) on its standard output, one JSON object per line. The
+file \file{docs/design/embedding.md} of the repository describes this
+protocol.
+
+\verb|Worker::fragments| typesets formulas or short texts after a
+preamble, each on a page of its own as tight as its box, with its
+width, height and depth and its own diagnostics. An error in one does
+not change the others. After the first call with a preamble, 50
+display formulas take about 130 milliseconds.
+
 \subsection{How a build runs}
 
 \begin{itemize}
