@@ -23,6 +23,13 @@
   SyncTeX name overlaid files as the project's. A program that embeds
   retex can run the worker from its own executable
   (`retex::worker_entry`).
+* A worker can be confined (`WorkerConfig::sandbox`, Linux only):
+  Landlock rules let its builds and the programs they run write only in
+  the projects and retex's cache, read only there, in the system's
+  directories and the TeX trees, and connect only for package
+  downloads. The shell escape is off in a confined worker.
+* A file that exists but cannot be read is not found, as with
+  kpathsea; `\input` read it as empty.
 * Library builds can be cancelled from another thread
   (`Retex::cancel_token`, `Outcome::cancelled`): TeX stops at the end of
   the macro it expands, and no further pass or tool runs.

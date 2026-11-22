@@ -39,6 +39,7 @@ mod preflight;
 mod profile;
 mod progress;
 mod report;
+mod sandbox;
 mod serve;
 #[cfg(any(unix, target_os = "wasi"))]
 mod snapinputs;
@@ -64,7 +65,9 @@ pub use embed::{
     CancelToken, Diagnostic, Document, Error, Fix, Identity, Image, Markdown, Outcome, Outputs,
     Progress, RenderOptions, Retex, Severity, clean,
 };
-pub use worker_client::{BuildHandle, BuildRequest, Downloads, Worker, WorkerConfig};
+pub use worker_client::{
+    BuildHandle, BuildRequest, Confinement, Downloads, Sandbox, Worker, WorkerConfig,
+};
 
 use cmdline::{Args, Mode, parse_args};
 use retex_engine::Engine;

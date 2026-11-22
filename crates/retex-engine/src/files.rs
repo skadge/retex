@@ -220,6 +220,19 @@ impl Engine {
     /// Looks a TeX input file up: in the output directory first, then via
     /// kpathsea.
     pub fn find_input_file(&mut self, name: &str, fmt: retex_kpath::FileFormat) -> Option<PathBuf> {
+        // A file that exists but cannot be read (its permissions, or a
+        // sandbox, as the worker's) is not found, as with kpathsea, which
+        // checks that a file it finds is readable: TeX then reports it
+        // instead of reading it as empty.
+        self.find_input_file_unchecked(name, fmt)
+            .filter(|p| std::fs::File::open(p).is_ok())
+    }
+
+    fn find_input_file_unchecked(
+        &mut self,
+        name: &str,
+        fmt: retex_kpath::FileFormat,
+    ) -> Option<PathBuf> {
         if let Some(dir) = &self.files.output_dir {
             for cand in [format!("{name}.tex"), name.to_owned()] {
                 let p = dir.join(&cand);

@@ -92,6 +92,11 @@ WorkerConfig::new() -> WorkerConfig    // #[non_exhaustive], public fields:
     cache_dir: Option<PathBuf>         //   RETEX_CACHE
     texlive_year: Option<u16>          //   RETEX_TL
     downloads: Downloads               //   Downloads::{Settings, Always, Never}
+    sandbox: Option<Sandbox>           //   Linux: Landlock (see below)
+Sandbox::new(projects) -> Sandbox      // #[non_exhaustive], public fields:
+    projects: Vec<PathBuf>             //   read and written
+    read: Vec<PathBuf>                 //   read only, besides the system's and the TeX trees
+Worker::confinement(&self) -> Confinement   // Confinement::{None, Full, FilesOnly}, #[non_exhaustive]
 Worker::spawn(config: WorkerConfig) -> Result<Worker, Error>
 Worker::build(&self, request: BuildRequest) -> Result<BuildHandle, Error>   // returns at once
 
@@ -142,6 +147,21 @@ retex::worker_entry() -> Option<ExitCode>   // for `program` = the host's own ex
   `retex::worker_entry()` first in `main`; it returns `Some(code)` in
   the worker's processes, which then exit with it.
 * On Windows, without `fork`, every build runs from the start.
+* A worker with a `sandbox` confines itself, and so its builds and the
+  programs they run, with Landlock before it reads its first request:
+  it writes only in the projects and retex's cache, and reads there,
+  in `read`, in the system's directories (`/usr`, `/etc`, `/opt`,
+  `/proc`, ...), in the TeX trees kpathsea finds and the user's
+  (`~/texmf`, `~/.texlive*`), and in the user's font directories. It
+  connects only to TCP ports 80 and 443, and only when downloads are
+  not `Never`. Build requests for a directory outside `projects` fail
+  with `Error::InvalidArgument`; the shell escape is off whatever the
+  options say; `TMPDIR` is a folder in the cache. A file outside the
+  rules is not found: `\input` reports `file ... not found`, Lua's
+  `io.open` returns `nil`. `Worker::spawn` fails on systems without
+  Landlock (other systems than Linux, kernels before 5.13 or without
+  it enabled); `confinement()` is `FilesOnly` on kernels before 6.7,
+  which cannot restrict the network.
 
 The protocol on the worker's stdin and stdout is in the section
 "Phase 2" below, for hosts in other languages.
@@ -418,8 +438,13 @@ Rust client makes names relative to `dir` and gives an overlaid file
 the project's name.
 
 The worker's environment sets the cache folder (`RETEX_CACHE`), the TeX
-Live year (`RETEX_TL`) and downloads (`RETEX_DOWNLOAD_ANSWER=yes`,
-`RETEX_OFFLINE=1`).
+Live year (`RETEX_TL`), downloads (`RETEX_DOWNLOAD_ANSWER=yes`,
+`RETEX_OFFLINE=1`) and the sandbox (`RETEX_SANDBOX`, JSON:
+`{"write":[dirs],"read":[dirs],"network":false}`). Its first record is
+`{"type":"ready","sandbox":null}` (or `"full"`, `"partial"`), or, when
+it cannot confine itself, `{"type":"ready","error":"..."}`, after which
+it exits. A refused build request gets an `error` record and `done`
+with the status `failed`.
 
 ### The Rust API: done (2.1.0)
 
@@ -428,7 +453,8 @@ It differs from the plan in three points. `wait` returns an `Outcome`,
 whose `cancelled` field reports a cancel, as `Error` cannot gain a
 variant before 3.0; progress comes through `wait_with_progress`; and
 overlaid files are text (`String`), since TeX input from an editor is.
-`WorkerConfig::sandbox` comes with the confinement below.
+`Sandbox` names projects and read-only directories; the plan's
+`Sandbox` was not specified further.
 
 ### Cancelling (R2): done (2.1.0)
 
@@ -454,26 +480,29 @@ builds, and keeps the page checkpoints. The snapshot is reused when the
 preamble and the files read before `\begin{document}` are unchanged.
 Not available on Windows (no `fork`), where builds run from the start.
 
-### Confinement (R4): planned
+### Confinement (R4): the OS layer done on Linux (2.1.0)
 
-Two layers, for agent sessions that must not read or write outside a
-project:
+The worker confines itself with Landlock (`crates/retex-cli/src/
+sandbox.rs`) before any other thread starts; its child processes
+inherit the rules. This covers every way a build opens a file: TeX's
+own files, Lua's `io` and C libraries, the font loader, and the
+external programs (biber, Ghostscript). The rules are those of the
+section "For hosts". In the tests, an article with fontspec and a
+system font, biblatex with biber and a PNG image builds in a confined
+worker as outside it; a file outside the rules is not found.
 
-1. **Name checks in retex.** retex implements kpathsea's `openin_any`
-   and `openout_any` checks, for TeX's own files and for Lua's
-   `io.open`. A third level, `roots`, refuses any name outside a list
-   of directories (the project, the build directory, the TeX tree, the
-   cache), with a diagnostic that names the file. `\input{/etc/hostname}`
-   is then an error in the document, as in any confined TeX.
-2. **The operating system.** The worker confines itself before its first
-   build: Landlock on Linux (read and write rules per directory, no
-   network unless downloads are allowed), the sandbox profile on macOS,
-   and on Windows a job object with a restricted token. This covers the
-   paths retex does not route through its own checks: the font loader,
-   external programs (biber, Ghostscript for EPS figures) and Lua's C
-   libraries.
+The engine treats a file that exists but cannot be opened as not found
+(kpathsea checks that what it finds is readable), so that TeX reports
+it; before, `\input` read such a file as empty.
 
-Shell escape stays off in confined workers whatever the request says.
+Not done:
+
+* macOS (the sandbox profile) and Windows (a job object with a
+  restricted token): `Worker::spawn` with a sandbox fails there.
+* The `roots` level of `openin_any` and `openout_any`. With the OS
+  layer, a file outside the rules already gives TeX's `file not
+  found`; a check by name would only change the message, for the files
+  that go through kpathsea's checks.
 
 A file-access trait inside the engine (R4's proposal) is not planned:
 file access goes through some 40 places in the engine, Lua's C
@@ -582,7 +611,7 @@ All 20 crates are on crates.io since 2.0.0 (2026-11-22), `retex` and
 | R1 | SyncTeX, symbols, fixes, written files | 1 | done (2.1.0) |
 | R2 | Cancelling | 2 | done (2.1.0) |
 | R3 | Progress callback | 1 (draft PDF: 2) | done (2.1.0) |
-| R4 | Confinement, unsaved buffers | 2 | overlay done (2.1.0); OS sandbox and `roots` planned; no file trait |
+| R4 | Confinement, unsaved buffers | 2 | overlay and Linux sandbox done (2.1.0); macOS, Windows, `roots` not done; no file trait |
 | R5 | No process-global state | 2 | done (2.1.0, a worker per project) |
 | R6 | Preamble snapshots | 2 | done (2.1.0) |
 | R7 | SyncTeX reader | 3 | done (2.1.0) |

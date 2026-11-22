@@ -147,3 +147,72 @@ fn a_new_build_cancels_the_running_one() {
     drop(w);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A confined worker reads and writes in its projects, the TeX trees and
+/// the system's directories only.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_confined_worker() {
+    let dir = project("confined");
+    let outside = std::env::temp_dir().join(format!("retex-worker-secret-{}", std::process::id()));
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("secret.tex"), "SECRET\n").unwrap();
+    let secret = outside.join("secret.tex");
+    std::fs::write(
+        dir.join("body.tex"),
+        format!(
+            "\\directlua{{local f = io.open(\"{0}\") tex.print(f and \"READ\" or \"REFUSED\")}}\n\
+             \\input{{{0}}}\n",
+            secret.display()
+        ),
+    )
+    .unwrap();
+    let mut config = WorkerConfig::new();
+    config.program = Some(PathBuf::from(env!("CARGO_BIN_EXE_retex")));
+    config.downloads = retex::Downloads::Never;
+    config.sandbox = Some(retex::Sandbox::new([&dir]));
+    let w = match Worker::spawn(config) {
+        Ok(w) => w,
+        Err(e) if format!("{e:?}").contains("not enabled") => {
+            eprintln!("no Landlock here: {e:?}");
+            return;
+        }
+        Err(e) => panic!("{e:?}"),
+    };
+    assert_ne!(w.confinement(), retex::Confinement::None);
+    let outcome = w
+        .build(BuildRequest {
+            options: Retex::new().synctex(true),
+            ..BuildRequest::new(&dir, "paper.tex")
+        })
+        .unwrap()
+        .wait();
+    // The file outside is not found (and its text not read); Lua's
+    // `io.open` fails on it.
+    let Err(retex::Error::Failed { diagnostics, log }) = outcome.result else {
+        panic!("the build should fail");
+    };
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.message.contains("secret.tex") && d.message.contains("not found")),
+        "{diagnostics:?}"
+    );
+    assert!(!log.contains("SECRET"), "{log}");
+    assert!(!log.contains("READ\n"), "{log}");
+    // A project the sandbox does not list.
+    let other = project("confined-other");
+    let refused = w
+        .build(BuildRequest::new(&other, "paper.tex"))
+        .unwrap()
+        .wait();
+    assert!(
+        matches!(&refused.result, Err(retex::Error::InvalidArgument(m)) if m.contains("projects")),
+        "{:?}",
+        refused.result.as_ref().err()
+    );
+    drop(w);
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&other);
+    let _ = std::fs::remove_dir_all(&outside);
+}

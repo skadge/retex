@@ -90,6 +90,28 @@ struct Running {
 
 /// `retex worker`.
 pub fn run() -> ExitCode {
+    // Confined before any other thread starts: Landlock restricts the
+    // calling thread and what it creates.
+    let rules = match crate::sandbox::Rules::from_env() {
+        None => {
+            emit(&serde_json::json!({"type": "ready", "sandbox": null}));
+            None
+        }
+        Some(r) => match r.and_then(|r| crate::sandbox::confine(&r).map(|e| (r, e))) {
+            Ok((r, e)) => {
+                let level = match e {
+                    crate::sandbox::Enforced::Full => "full",
+                    crate::sandbox::Enforced::Partial => "partial",
+                };
+                emit(&serde_json::json!({"type": "ready", "sandbox": level}));
+                Some(r)
+            }
+            Err(e) => {
+                emit(&serde_json::json!({"type": "ready", "error": e}));
+                return ExitCode::FAILURE;
+            }
+        },
+    };
     let (tx, rx) = mpsc::channel();
     let input = tx.clone();
     std::thread::spawn(move || {
@@ -103,6 +125,7 @@ pub fn run() -> ExitCode {
         let _ = input.send(Msg::Eof);
     });
     let mut w = Worker {
+        rules,
         tx,
         session: None,
         generation: 0,
@@ -115,6 +138,8 @@ pub fn run() -> ExitCode {
 }
 
 struct Worker {
+    /// The rules of a confined worker.
+    rules: Option<crate::sandbox::Rules>,
     tx: Sender<Msg>,
     session: Option<Session>,
     generation: u64,
@@ -173,7 +198,7 @@ impl Worker {
             return true;
         };
         match v["type"].as_str() {
-            Some("build") => match parse_build(&v) {
+            Some("build") => match parse_build(&v).and_then(|b| self.allowed(b)) {
                 Ok(b) => {
                     if self.running.is_some() {
                         self.cancel_running();
@@ -184,7 +209,10 @@ impl Worker {
                         self.start(b);
                     }
                 }
-                Err(e) => emit(&serde_json::json!({"type": "error", "id": v["id"], "message": e})),
+                Err(e) => {
+                    emit(&serde_json::json!({"type": "error", "id": v["id"], "message": e}));
+                    done(&v["id"], "failed");
+                }
             },
             Some("cancel") => {
                 if self.running.as_ref().is_some_and(|r| r.build.id == v["id"]) {
@@ -201,6 +229,23 @@ impl Worker {
             ),
         }
         true
+    }
+
+    /// Build `b` if a confined worker may run it: in one of its projects,
+    /// and without the shell escape.
+    fn allowed(&self, mut b: Build) -> Result<Build, String> {
+        if let Some(r) = &self.rules {
+            if !r.writable(&b.dir) {
+                return Err(format!(
+                    "{} is not one of the confined worker's projects",
+                    b.dir.display()
+                ));
+            }
+            if let Some(o) = b.options.as_object_mut() {
+                o.insert("shell_escape".to_owned(), false.into());
+            }
+        }
+        Ok(b)
     }
 
     /// Starts build `b`: overlays its files, then asks the child of its
@@ -268,6 +313,11 @@ impl Worker {
             // Overlaid files first, then the usual search path.
             .env("TEXINPUTS", search_path(&overlay, "TEXINPUTS"))
             .env("BIBINPUTS", search_path(&overlay, "BIBINPUTS"))
+            .envs(
+                self.rules
+                    .as_ref()
+                    .map(|_| ("TMPDIR", crate::sandbox::temp_dir())),
+            )
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());

@@ -39,6 +39,46 @@ pub struct WorkerConfig {
     pub texlive_year: Option<u16>,
     /// Package downloads.
     pub downloads: Downloads,
+    /// Confines the worker's processes to the projects, the TeX trees and
+    /// the system's directories (Linux only: [`Worker::spawn`] fails
+    /// elsewhere, and on kernels without Landlock).
+    pub sandbox: Option<Sandbox>,
+}
+
+/// The confinement of a [`Worker`]: the directories its builds may read
+/// and write. Builds of projects outside them are refused, and the
+/// shell escape is off.
+#[derive(Clone, Debug, Default)]
+#[non_exhaustive]
+pub struct Sandbox {
+    /// The projects: read and written (their build files are in them).
+    pub projects: Vec<PathBuf>,
+    /// Further directories read only (fonts or TeX trees in unusual
+    /// places).
+    pub read: Vec<PathBuf>,
+}
+
+impl Sandbox {
+    /// A sandbox for the projects `projects`.
+    pub fn new(projects: impl IntoIterator<Item = impl Into<PathBuf>>) -> Sandbox {
+        Sandbox {
+            projects: projects.into_iter().map(Into::into).collect(),
+            read: Vec::new(),
+        }
+    }
+}
+
+/// How a [`Worker`] is confined.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Confinement {
+    /// Not confined.
+    None,
+    /// Every rule of its [`Sandbox`] is enforced.
+    Full,
+    /// The rules on files are; those on the network need a newer kernel
+    /// (Linux 6.7).
+    FilesOnly,
 }
 
 impl WorkerConfig {
@@ -93,6 +133,7 @@ struct Shared {
 pub struct Worker {
     child: Child,
     shared: Arc<Shared>,
+    confinement: Confinement,
 }
 
 impl Worker {
@@ -113,6 +154,23 @@ impl Worker {
         }
         if let Some(y) = config.texlive_year {
             cmd.env("RETEX_TL", y.to_string());
+        }
+        if let Some(sb) = &config.sandbox {
+            let abs = |v: &[PathBuf]| -> Result<Vec<String>, Error> {
+                v.iter()
+                    .map(|d| {
+                        std::path::absolute(d)
+                            .map(|d| d.to_string_lossy().into_owned())
+                            .map_err(|e| Error::Io(e.to_string()))
+                    })
+                    .collect()
+            };
+            let rules = serde_json::json!({
+                "write": abs(&sb.projects)?,
+                "read": abs(&sb.read)?,
+                "network": config.downloads != Downloads::Never,
+            });
+            cmd.env(crate::sandbox::VAR, rules.to_string());
         }
         match config.downloads {
             Downloads::Settings => {}
@@ -140,6 +198,7 @@ impl Worker {
             next: Mutex::new(1),
         });
         let s = shared.clone();
+        let (ready_tx, ready_rx) = mpsc::channel();
         std::thread::Builder::new()
             .name("retex-worker".into())
             .spawn(move || {
@@ -148,6 +207,10 @@ impl Worker {
                     let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) else {
                         continue;
                     };
+                    if v["type"] == "ready" {
+                        let _ = ready_tx.send(v);
+                        continue;
+                    }
                     let Some(id) = v["id"].as_u64() else {
                         continue;
                     };
@@ -167,7 +230,28 @@ impl Worker {
                 }
             })
             .map_err(|e| Error::Internal(e.to_string()))?;
-        Ok(Worker { child, shared })
+        let mut worker = Worker {
+            child,
+            shared,
+            confinement: Confinement::None,
+        };
+        let ready = ready_rx
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .map_err(|_| Error::Internal("the worker process did not start".into()))?;
+        if let Some(e) = ready["error"].as_str() {
+            return Err(Error::Internal(format!("the worker's sandbox: {e}")));
+        }
+        worker.confinement = match ready["sandbox"].as_str() {
+            Some("full") => Confinement::Full,
+            Some(_) => Confinement::FilesOnly,
+            None => Confinement::None,
+        };
+        Ok(worker)
+    }
+
+    /// How the worker is confined (see [`WorkerConfig::sandbox`]).
+    pub fn confinement(&self) -> Confinement {
+        self.confinement
     }
 
     /// Starts build `request` and returns at once. A build that runs is
@@ -305,6 +389,7 @@ impl BuildHandle {
         let mut finished = serde_json::Value::Null;
         let mut outputs_rec = serde_json::Value::Null;
         let mut symbols = None;
+        let mut refused = None;
         for v in &self.records {
             match v["type"].as_str() {
                 Some("diagnostic") => {
@@ -322,6 +407,7 @@ impl BuildHandle {
                 Some("finished") => finished = v.clone(),
                 Some("outputs") => outputs_rec = v.clone(),
                 Some("symbols") => symbols = Some(v.clone()),
+                Some("error") => refused = v["message"].as_str().map(str::to_owned),
                 _ => {}
             }
         }
@@ -358,6 +444,11 @@ impl BuildHandle {
                 self.request.options.clone(),
                 self.request.dir.join(&self.request.main),
             )),
+            // A request the worker did not run (a project outside its
+            // sandbox, a `dir` that does not exist).
+            None if finished.is_null() && refused.is_some() => {
+                Err(Error::InvalidArgument(refused.unwrap_or_default()))
+            }
             None => Err(Error::Failed { diagnostics, log }),
         };
         Outcome {
