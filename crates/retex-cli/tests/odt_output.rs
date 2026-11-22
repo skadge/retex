@@ -998,3 +998,21 @@ fn hyperref_with_a_label_is_a_link() {
     );
     assert!(content.contains("the site"), "{content}");
 }
+
+/// Verbatim text keeps its runs of spaces (a space per character width of
+/// the typewriter font); a proportional font's wide spaces stay one.
+#[test]
+fn verbatim_keeps_its_spaces() {
+    let content = odt_content(
+        "verbspaces",
+        "\\documentclass{article}\n\\begin{document}\n\\begin{verbatim}\n\
+         return 0;   // three\nab      cd\n\\end{verbatim}\n\
+         Some words\\hspace{2em}apart.\n\\end{document}\n",
+    );
+    assert!(
+        content.contains("0;<text:s text:c=\"3\"/>// three"),
+        "{content}"
+    );
+    assert!(content.contains("ab<text:s text:c=\"6\"/>cd"), "{content}");
+    assert!(!content.contains("words<text:s"), "{content}");
+}

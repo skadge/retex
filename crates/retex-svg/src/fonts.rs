@@ -310,6 +310,14 @@ impl Font {
             .unwrap_or(self.default_width)
     }
 
+    /// The width of all the font's glyphs (those of nonzero width), if
+    /// they have one (a monospaced font), in thousandths of text space.
+    pub fn monospaced(&self) -> Option<f64> {
+        let mut widths = self.widths.values().copied().filter(|w| *w > 0.0);
+        let first = widths.next()?;
+        widths.all(|w| (w - first).abs() < 1e-6).then_some(first)
+    }
+
     /// The glyph of `code`.
     pub fn glyph(&self, code: u32) -> Option<GlyphId> {
         if self.two_byte {

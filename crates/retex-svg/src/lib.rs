@@ -86,7 +86,9 @@ impl Mark {
 #[derive(Debug)]
 pub struct TextRun<'a> {
     /// The text, with a space where a kern moves right by 0.15 em or more
-    /// (interword spaces of a fifth of an em, shrunk in justified lines).
+    /// (interword spaces of a fifth of an em, shrunk in justified lines);
+    /// in a font whose glyphs all have one width (a monospaced font), a
+    /// space per glyph width the kern moves.
     pub text: String,
     /// Where each character of `text` starts, in points from the page's
     /// left edge.
@@ -2157,6 +2159,8 @@ impl Writer<'_> {
         let mut glyphs: Vec<(u32, M, f64)> = Vec::new();
         let mut advance = 0.0;
         let type3 = matches!(font.program, Program::Type3 { .. });
+        // The glyphs' width in a monospaced font (verbatim text).
+        let mono = if type3 { None } else { font.monospaced() };
         let visible = gs.mode != 3 && gs.mode != 7;
         for item in items {
             match item {
@@ -2212,10 +2216,18 @@ impl Writer<'_> {
                             xs.push(advance / (size * th).max(1e-9));
                             text.push(' ');
                         }
-                        spaced.push(' ');
-                        let m = mul(mul(base, *tm), gs.ctm);
-                        char_x.push(apply(self.flip, m[4], m[5]).0);
-                        codes.push(u32::MAX);
+                        // In a monospaced font, a space per glyph width:
+                        // the spaces of verbatim text.
+                        let w = mono.map_or(f64::MAX, |w| w / 1000.0);
+                        let n = ((-adj / 1000.0 / w).round() as usize).clamp(1, 64);
+                        for j in 0..n {
+                            spaced.push(' ');
+                            let step = if n > 1 { w * size * th * j as f64 } else { 0.0 };
+                            let m =
+                                mul(mul(base, mul([1.0, 0.0, 0.0, 1.0, step, 0.0], *tm)), gs.ctm);
+                            char_x.push(apply(self.flip, m[4], m[5]).0);
+                            codes.push(u32::MAX);
+                        }
                     }
                     let adv = -adj / 1000.0 * size * th;
                     advance += adv;

@@ -68,6 +68,9 @@
   and over a foot are not converted.
 * ODT, HTML and Markdown output: hyperref's `\hyperref[label]{text}`
   is a link to the label; its text was plain text.
+* ODT, HTML and Markdown output: verbatim text keeps its runs of spaces
+  (a space per character width of the monospaced font); they were one
+  space, or a tab where they were wide.
 
 ## 2.1.0 (2026-11-22)
 
