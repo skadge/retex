@@ -592,7 +592,11 @@ impl Server {
                 })
                 .flat_map(|d| crate::lint::verbatim_environments(&d.text))
                 .collect();
-            for h in crate::lint::file_hints(name, &doc.text, is_main, &verbatim) {
+            let biblatex = self
+                .docs
+                .values()
+                .any(|d| crate::lint::uses_biblatex(&d.text));
+            for h in crate::lint::project_hints(name, &doc.text, is_main, &verbatim, biblatex) {
                 out.push(Diag::from_hint(&h));
             }
         }

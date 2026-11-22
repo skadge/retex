@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+* Hints for `.bib` files, in the language server, the browser editor
+  and at the end of a build (for the project's `.bib` files): duplicate
+  keys and fields, entries not closed, unknown entry types, required
+  fields missing, a month in words (with a fix to `jan` ... `dec`) or
+  not a month, years and dates that styles cannot read, a DOI given as a
+  URL, `pp.` in `pages`, `et al.` and commas between names, undefined
+  macros, and capitals in titles that sentence-case styles lowercase
+  (not with biblatex). The hints about the text of a document
+  (straight quotes, `...`, spacing) are given for document sources only
+  (`.tex`, `.ltx`, `.latex`, names without an extension); they were
+  given for any open file, `.bib` files included.
 * `retex worker`: a file overlaid for the first time (an editor's buffer
   of a file just changed) was not always typeset. When the preamble
   snapshot or a page checkpoint had read the project's file of that

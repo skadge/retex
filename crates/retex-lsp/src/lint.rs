@@ -260,8 +260,26 @@ pub fn hints(root: &Path, main: &str) -> Vec<Hint> {
         sources.push((shown, text, f == main));
     }
     let mut out = Vec::new();
+    let biblatex = sources.iter().any(|(_, t, _)| uses_biblatex(t));
+    let mut bibs: Vec<String> = Vec::new();
     for (shown, text, is_main) in &sources {
         file_hints_into(shown, text, *is_main, &verbatim, &mut out);
+        for b in bib_files(text) {
+            if !bibs.contains(&b) {
+                bibs.push(b);
+            }
+        }
+    }
+    // The project's own `.bib` files (not those of the TeX tree).
+    for b in bibs {
+        if let Ok(bytes) = std::fs::read(root.join(&b)) {
+            let shown = format!("./{b}");
+            out.extend(crate::bibhints::hints_after_build(
+                &shown,
+                &String::from_utf8_lossy(&bytes),
+                !biblatex,
+            ));
+        }
     }
     out
 }
@@ -370,10 +388,80 @@ pub fn included_files(text: &str) -> Vec<String> {
 /// file (hints about the preamble).
 /// `verbatim`: the verbatim environments the project defines (see
 /// [`verbatim_environments`]).
+/// A `.bib` file has hints of its own ([`crate::bibhints`], for a style
+/// that may set titles in sentence case; see [`project_hints`]); other
+/// files that are not LaTeX source (`.sty`, `.lua`, data files) have none:
+/// the hints are about text and markup in a document.
 pub fn file_hints(file: &str, text: &str, is_main: bool, verbatim: &[String]) -> Vec<Hint> {
+    project_hints(file, text, is_main, verbatim, false)
+}
+
+/// The hints of one file of a project ([`file_hints`]); `biblatex`: the
+/// project uses biblatex, whose standard styles keep the case of titles,
+/// so that a `.bib` file's titles need no braces.
+pub fn project_hints(
+    file: &str,
+    text: &str,
+    is_main: bool,
+    verbatim: &[String],
+    biblatex: bool,
+) -> Vec<Hint> {
     let mut out = Vec::new();
-    file_hints_into(file, text, is_main, verbatim, &mut out);
+    if is_bib(file) {
+        return crate::bibhints::hints(file, text, !biblatex);
+    }
+    if is_document_source(file) {
+        file_hints_into(file, text, is_main, verbatim, &mut out);
+    }
     out
+}
+
+/// Whether `file` is a `.bib` file.
+pub fn is_bib(file: &str) -> bool {
+    let name = file.rsplit(['/', '\\']).next().unwrap_or(file);
+    name.rsplit_once('.')
+        .is_some_and(|(b, e)| !b.is_empty() && e.eq_ignore_ascii_case("bib"))
+}
+
+/// Whether `text` loads biblatex.
+pub fn uses_biblatex(text: &str) -> bool {
+    local_packages(text).iter().any(|p| p == "biblatex")
+}
+
+/// The `.bib` files `text` names (`\bibliography{a,b}`,
+/// `\addbibresource{x.bib}`), with their extension.
+pub fn bib_files(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for l in text.lines() {
+        let code = l.split('%').next().unwrap_or("");
+        for cmd in ["\\bibliography{", "\\addbibresource{", "\\addglobalbib{"] {
+            let mut rest = code;
+            while let Some(i) = rest.find(cmd) {
+                rest = &rest[i + cmd.len()..];
+                if let Some((names, _)) = rest.split_once('}') {
+                    for n in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+                        out.push(if is_bib(n) {
+                            n.to_owned()
+                        } else {
+                            format!("{n}.bib")
+                        });
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Whether `file` is the source of a document's text: `.tex`, `.ltx`,
+/// `.latex`, or a name without an extension (`\input{chapter}`).
+pub fn is_document_source(file: &str) -> bool {
+    let name = file.rsplit(['/', '\\']).next().unwrap_or(file);
+    match name.rsplit_once('.') {
+        None => true,
+        Some(("", _)) => false,
+        Some((_, ext)) => matches!(ext.to_ascii_lowercase().as_str(), "tex" | "ltx" | "latex"),
+    }
 }
 
 fn file_hints_into(file: &str, text: &str, is_main: bool, defined: &[String], out: &mut Vec<Hint>) {
@@ -1093,6 +1181,35 @@ mod tests {
         let mut out = Vec::new();
         file_hints_into("./t.tex", text, false, &[], &mut out);
         out.into_iter().map(|h| h.message).collect()
+    }
+
+    #[test]
+    fn hints_only_for_document_sources() {
+        // A .bib file has its own hints, not those of the text.
+        let bib = "@misc{k,\n  title = {A \"quoted\" title...},\n  author = {A. Author and B. Author},\n}\n";
+        assert!(file_hints("refs.bib", bib, false, &[]).is_empty());
+        assert!(file_hints("file:///p/refs.BIB", bib, false, &[]).is_empty());
+        assert_eq!(
+            file_hints("refs.bib", "@misc{k, month = {May}}\n", false, &[])[0].message,
+            "the month `{May}` as text"
+        );
+        assert_eq!(
+            bib_files("\\bibliography{a, b.bib}\\addbibresource{c.bib} % \\bibliography{d}"),
+            ["a.bib", "b.bib", "c.bib"]
+        );
+        assert!(uses_biblatex("\\usepackage[style=apa]{biblatex}"));
+        for other in ["macros.sty", "x.cls", "code.lua", "data.csv", ".latexmkrc"] {
+            assert!(
+                file_hints(other, "Say \"so\"...\n", false, &[]).is_empty(),
+                "{other}"
+            );
+        }
+        for tex in ["ch.tex", "file:///p/ch.TEX", "ch.ltx", "chapters/intro"] {
+            assert!(
+                !file_hints(tex, "Say \"so\".\n", false, &[]).is_empty(),
+                "{tex}"
+            );
+        }
     }
 
     #[test]
