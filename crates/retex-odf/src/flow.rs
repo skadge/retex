@@ -72,12 +72,15 @@ impl TextStyle {
     }
 }
 
-/// A tab stop: whether it is right-aligned or centred, and whether dots
-/// lead to it.
+/// A tab stop: whether it is right-aligned or centred, whether dots lead
+/// to it, and where it is (points from the paragraph's left margin, as
+/// ODF measures them).
 #[derive(Clone, Copy, Debug)]
 pub struct TabStop {
     pub kind: TabKind,
     pub leader: bool,
+    #[allow(dead_code)] // for the DOCX writer, which places its tab stops
+    pub position: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -166,7 +169,19 @@ pub struct Cell {
     /// The rows it spans.
     pub rows: usize,
     pub rules: [bool; 4],
+    /// Its background (`#rrggbb`, colortbl's), and its padding left and
+    /// right in points.
+    pub background: Option<String>,
+    pub padding: (f64, f64),
     pub blocks: Vec<Block>,
+}
+
+/// The style of a table's cells, by name.
+#[derive(Clone, Debug, Default)]
+struct CellStyle {
+    rules: [bool; 4],
+    background: Option<String>,
+    padding: (f64, f64),
 }
 
 /// A part of the document.
@@ -185,6 +200,11 @@ pub enum Block {
         widths: Vec<f64>,
         margin: Option<f64>,
         keep: bool,
+        /// The rows repeated at the top of each page (a longtable's head),
+        /// the first ones of `rows`.
+        header_rows: usize,
+        /// Each row's least height in points (TeX's strut), if set.
+        heights: Vec<Option<f64>>,
         rows: Vec<Vec<Cell>>,
     },
     /// Text in columns: their number, the space between them, the
@@ -197,10 +217,14 @@ pub struct Flow {
     pub title: Option<String>,
     /// The document's language (`en-US`).
     pub lang: Option<String>,
-    /// The page: its width, its text block's left margin and width.
+    /// The page: its width and height, its text block's left margin and
+    /// width, and its top and bottom margins.
     pub page_width: f64,
+    pub page_height: f64,
     pub text_left: f64,
     pub text_width: f64,
+    pub margin_top: f64,
+    pub margin_bottom: f64,
     pub blocks: Vec<Block>,
     pub text_styles: Vec<TextStyle>,
     pub para_styles: Vec<ParaStyle>,
@@ -320,7 +344,9 @@ struct Styles {
     text: HashMap<String, TextStyle>,
     para: HashMap<String, ParaStyle>,
     lists: HashMap<String, Vec<Label>>,
-    cells: HashMap<String, [bool; 4]>,
+    cells: HashMap<String, CellStyle>,
+    /// Rows' least heights.
+    rows: HashMap<String, f64>,
     /// Tables: centred, or their left margin; whether kept with the
     /// next paragraph.
     tables: HashMap<String, (Option<f64>, bool)>,
@@ -407,6 +433,9 @@ impl Styles {
                                     },
                                     leader: attr(t, STYLE, "leader-style")
                                         .is_some_and(|l| l != "none"),
+                                    position: attr(t, STYLE, "position")
+                                        .and_then(length)
+                                        .unwrap_or(0.0),
                                 });
                             }
                         }
@@ -422,14 +451,21 @@ impl Styles {
                 "table-cell" => {
                     if let Some(p) = child(n, STYLE, "table-cell-properties") {
                         let rule = |k: &str| attr(p, FO, k).is_some_and(|v| v != "none");
+                        let len = |k: &str| attr(p, FO, k).and_then(length).unwrap_or(0.0);
                         self.cells.insert(
                             name.to_owned(),
-                            [
-                                rule("border-top"),
-                                rule("border-bottom"),
-                                rule("border-left"),
-                                rule("border-right"),
-                            ],
+                            CellStyle {
+                                rules: [
+                                    rule("border-top"),
+                                    rule("border-bottom"),
+                                    rule("border-left"),
+                                    rule("border-right"),
+                                ],
+                                background: attr(p, FO, "background-color")
+                                    .filter(|c| c.starts_with('#'))
+                                    .map(str::to_owned),
+                                padding: (len("padding-left"), len("padding-right")),
+                            },
                         );
                     }
                 }
@@ -439,6 +475,14 @@ impl Styles {
                             .then(|| attr(p, FO, "margin-left").and_then(length).unwrap_or(0.0));
                         let keep = attr(p, FO, "keep-with-next") == Some("always");
                         self.tables.insert(name.to_owned(), (margin, keep));
+                    }
+                }
+                "table-row" => {
+                    if let Some(h) = child(n, STYLE, "table-row-properties")
+                        .and_then(|p| attr(p, STYLE, "min-row-height"))
+                        .and_then(length)
+                    {
+                        self.rows.insert(name.to_owned(), h);
                     }
                 }
                 "table-column" => {
@@ -492,8 +536,11 @@ pub fn read(built: Built) -> Flow {
         title: built.title,
         lang: None,
         page_width: 612.0,
+        page_height: 792.0,
         text_left: 72.0,
         text_width: 468.0,
+        margin_top: 72.0,
+        margin_bottom: 72.0,
         blocks: Vec::new(),
         text_styles: Vec::new(),
         para_styles: Vec::new(),
@@ -520,6 +567,9 @@ pub fn read(built: Built) -> Flow {
                     flow.page_width = w;
                     flow.text_left = l;
                     flow.text_width = (w - l - r).max(72.0);
+                    flow.page_height = len("page-height").unwrap_or(flow.page_height);
+                    flow.margin_top = len("margin-top").unwrap_or(flow.margin_top);
+                    flow.margin_bottom = len("margin-bottom").unwrap_or(flow.margin_bottom);
                 }
             }
             if is(n, STYLE, "default-style")
@@ -711,7 +761,16 @@ impl Reader {
             .copied()
             .unwrap_or((None, false));
         let mut rows = Vec::new();
+        let mut heights = Vec::new();
+        let header_rows = child(node, TABLE, "table-header-rows").map_or(0, |h| {
+            h.children().filter(|r| is(*r, TABLE, "table-row")).count()
+        });
         for r in node.descendants().filter(|r| is(*r, TABLE, "table-row")) {
+            heights.push(
+                attr(r, TABLE, "style-name")
+                    .and_then(|s| styles.rows.get(s))
+                    .copied(),
+            );
             let mut cells = Vec::new();
             for c in r.children().filter(|c| is(*c, TABLE, "table-cell")) {
                 let span = attr(c, TABLE, "number-columns-spanned")
@@ -720,15 +779,17 @@ impl Reader {
                 let rows = attr(c, TABLE, "number-rows-spanned")
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(1);
-                let rules = attr(c, TABLE, "style-name")
+                let style = attr(c, TABLE, "style-name")
                     .and_then(|s| styles.cells.get(s))
-                    .copied()
+                    .cloned()
                     .unwrap_or_default();
                 let blocks = self.blocks(c, styles, flow);
                 cells.push(Cell {
                     span,
                     rows,
-                    rules,
+                    rules: style.rules,
+                    background: style.background,
+                    padding: style.padding,
                     blocks,
                 });
             }
@@ -738,6 +799,8 @@ impl Reader {
             widths,
             margin,
             keep,
+            header_rows,
+            heights,
             rows,
         }
     }

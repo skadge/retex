@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* HTML output: tables have colortbl's cell colours, the cells' padding,
+  the rows' least heights (as `\\[6pt]` gives them) and a longtable's
+  head as `<thead>`. Groundwork for DOCX and PPTX output
+  (`docs/design/ooxml.md`): the packages of Office Open XML, and the
+  page and table data the writers need.
 * Hints for `.bib` files, in the language server, the browser editor
   and at the end of a build (for the project's `.bib` files): duplicate
   keys and fields, entries not closed, unknown entry types, required

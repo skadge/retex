@@ -256,9 +256,11 @@ impl Html<'_> {
             Block::Table {
                 widths,
                 margin,
+                header_rows,
+                heights,
                 rows,
                 ..
-            } => self.table(widths, *margin, rows),
+            } => self.table(widths, *margin, *header_rows, heights, rows),
             Block::Columns(n, gap, blocks) => {
                 let inner = self.blocks(blocks, false);
                 format!(
@@ -470,6 +472,8 @@ impl Html<'_> {
         &mut self,
         widths: &[f64],
         margin: Option<f64>,
+        header_rows: usize,
+        heights: &[Option<f64>],
         rows: &[Vec<crate::flow::Cell>],
     ) -> String {
         let place = match margin {
@@ -479,8 +483,22 @@ impl Html<'_> {
         // The columns as wide as their cells (in the browser's fonts).
         let _ = widths;
         let mut out = format!("<table style=\"{place}\">\n");
-        for row in rows {
-            out.push_str("<tr>");
+        let header_rows = header_rows.min(rows.len());
+        for (k, row) in rows.iter().enumerate() {
+            // A longtable's head: repeated on each page when printed.
+            if k == 0 && header_rows > 0 {
+                out.push_str("<thead>\n");
+            }
+            if k == header_rows && header_rows > 0 {
+                out.push_str("<tbody>\n");
+            }
+            // A row's height in a table is its least height.
+            match heights.get(k).copied().flatten() {
+                Some(h) => {
+                    let _ = write!(out, "<tr style=\"height:{}\">", self.rem(h));
+                }
+                None => out.push_str("<tr>"),
+            }
             for c in row {
                 let mut span = if c.span > 1 {
                     format!(" colspan=\"{}\"", c.span)
@@ -496,6 +514,17 @@ impl Html<'_> {
                         let _ = write!(style, "border-{side}:1px solid;");
                     }
                 }
+                if c.padding != (0.0, 0.0) {
+                    let _ = write!(
+                        style,
+                        "padding-left:{};padding-right:{};",
+                        self.rem(c.padding.0),
+                        self.rem(c.padding.1)
+                    );
+                }
+                if let Some(bg) = &c.background {
+                    let _ = write!(style, "background-color:{bg};");
+                }
                 let style = if style.is_empty() {
                     String::new()
                 } else {
@@ -505,6 +534,12 @@ impl Html<'_> {
                 let _ = write!(out, "<td{span}{style}>{}</td>", body.trim_end());
             }
             out.push_str("</tr>\n");
+            if k + 1 == header_rows {
+                out.push_str("</thead>\n");
+            }
+        }
+        if header_rows > 0 && header_rows < rows.len() {
+            out.push_str("</tbody>\n");
         }
         out.push_str("</table>\n");
         out

@@ -16,6 +16,8 @@ mod html;
 mod md;
 mod odp;
 mod odt;
+#[allow(dead_code)] // the DOCX and PPTX writers come next
+mod opc;
 mod package;
 mod para;
 mod picture;

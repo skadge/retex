@@ -137,3 +137,54 @@ fn markdown_headings_emphasis_lists_footnotes_tables_and_pictures() {
         "{md}"
     );
 }
+
+/// Tables: colortbl's cell colours, a longtable's head (`<thead>`), the
+/// rows' least heights and the cells' padding.
+#[test]
+fn html_table_colours_heads_and_padding() {
+    let dir = std::env::temp_dir().join(format!("retex-htmltables-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("t.tex"),
+        r"\documentclass{article}
+\usepackage[table]{xcolor}
+\usepackage{longtable}
+\begin{document}
+\begin{tabular}{ll}
+\cellcolor[HTML]{FFCC00} warm & plain \\[6pt]
+two & lines \\
+\end{tabular}
+
+\begin{longtable}{ll}
+Head A & Head B \\ \hline
+\endhead
+one & two \\
+three & four \\
+\end{longtable}
+\end{document}
+",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-interaction=nonstopmode", "--output-format=html", "t.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let html = std::fs::read_to_string(dir.join("t.html")).unwrap();
+    assert!(html.contains("background-color:#ffcc00"), "{html}");
+    assert!(html.contains("padding-left:"), "{html}");
+    assert!(html.contains("<tr style=\"height:"), "{html}");
+    let head = html.find("<thead>").expect("a table head");
+    let body = html.find("<tbody>").expect("a table body");
+    let at = |t: &str| html.find(t).unwrap_or_else(|| panic!("{t}: {html}"));
+    assert!(head < at("Head A") && at("Head A") < body, "{html}");
+    assert!(at("three") > body, "{html}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
