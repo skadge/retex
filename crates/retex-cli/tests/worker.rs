@@ -105,10 +105,15 @@ fn builds_overlays_and_cancels() {
                 .to_owned(),
         )]))
         .unwrap();
-    std::thread::sleep(Duration::from_millis(800));
-    let started = Instant::now();
-    handle.cancel();
+    // Cancelled from another thread while this one waits.
+    let canceller = handle.canceller();
+    let stop = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(800));
+        canceller.cancel();
+        Instant::now()
+    });
     let cancelled = handle.wait();
+    let started = stop.join().unwrap();
     assert!(cancelled.cancelled);
     assert!(
         started.elapsed() < Duration::from_secs(6),

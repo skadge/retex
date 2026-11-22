@@ -403,9 +403,19 @@ impl BuildHandle {
     /// Cancels the build: it stops at once (or within a few seconds for a
     /// long computation in Lua), and its outcome is cancelled.
     pub fn cancel(&self) {
-        match &self.inner {
-            Inner::Worker(w) => w.cancel(),
-            Inner::Local(l) => l.cancel.cancel(),
+        self.canceller().cancel();
+    }
+
+    /// A handle that cancels the build from another thread, while this one
+    /// waits for it ([`BuildHandle::wait_with_progress`] takes the build
+    /// handle): an interface's Stop. It can be cloned and sent; cancelling
+    /// a build that has ended does nothing.
+    pub fn canceller(&self) -> BuildCanceller {
+        BuildCanceller {
+            inner: match &self.inner {
+                Inner::Worker(w) => CancelInner::Worker(w.shared.clone(), w.id),
+                Inner::Local(l) => CancelInner::Local(l.cancel.clone()),
+            },
         }
     }
 
@@ -430,14 +440,37 @@ impl BuildHandle {
     }
 }
 
-impl WorkerBuild {
-    fn cancel(&self) {
-        let _ = send(
-            &self.shared,
-            &serde_json::json!({"type": "cancel", "id": self.id}),
-        );
-    }
+/// Cancels a build from any thread ([`BuildHandle::canceller`]).
+#[derive(Clone)]
+pub struct BuildCanceller {
+    inner: CancelInner,
+}
 
+#[derive(Clone)]
+enum CancelInner {
+    Worker(Arc<Shared>, u64),
+    Local(crate::embed::CancelToken),
+}
+
+impl BuildCanceller {
+    /// Cancels the build, as [`BuildHandle::cancel`] does.
+    pub fn cancel(&self) {
+        match &self.inner {
+            CancelInner::Worker(shared, id) => {
+                let _ = send(shared, &serde_json::json!({"type": "cancel", "id": id}));
+            }
+            CancelInner::Local(token) => token.cancel(),
+        }
+    }
+}
+
+impl std::fmt::Debug for BuildCanceller {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("BuildCanceller")
+    }
+}
+
+impl WorkerBuild {
     fn wait_with_progress(mut self, mut progress: impl FnMut(Progress)) -> Outcome {
         loop {
             let Ok(v) = self.rx.recv() else {

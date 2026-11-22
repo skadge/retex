@@ -223,6 +223,11 @@ impl Synctex {
         if tags.is_empty() {
             return Vec::new();
         }
+        // A line before everything the file put on the pages (the
+        // preamble, before `\begin{document}`) has no place.
+        if self.first_line(&tags).is_none_or(|first| line < first) {
+            return Vec::new();
+        }
         let below = (0..40).map(|d| i64::from(line) + d);
         let above = (0..40).map(|d| i64::from(line) - d - 1);
         for want in below.chain(above) {
@@ -240,6 +245,20 @@ impl Synctex {
             }
         }
         Vec::new()
+    }
+
+    /// The first line of the files of `tags` that has something on a
+    /// page.
+    fn first_line(&self, tags: &[u32]) -> Option<u32> {
+        self.pages
+            .iter()
+            .flatten()
+            .flat_map(|b| {
+                std::iter::once((b.tag, b.line)).chain(b.leaves.iter().map(|l| (l.tag, l.line)))
+            })
+            .filter(|(t, l)| *l > 0 && tags.contains(t))
+            .map(|(_, l)| l)
+            .min()
     }
 
     /// The source place of point (`x`, `y`) of page `page` (from 0; PDF
@@ -284,8 +303,29 @@ impl Synctex {
             .iter()
             .filter(|r| r.line > 0 && (r.tag != b.tag || b.line == 0 || r.line <= b.line))
             .collect();
-        let same: Vec<&Leaf> = usable.iter().copied().filter(|r| r.tag == b.tag).collect();
-        let leaves = if same.is_empty() { usable } else { same };
+        // The leaves of the file most of them are from (the box's on a
+        // tie): a paragraph of an included file often ends in the
+        // including one (at its next blank line or `\section`), so that
+        // its line boxes carry the including file while most of their glue
+        // and kerns carry the paragraph's own; a few leaves of other files
+        // (a macro's) do not count.
+        let mut counts: Vec<(u32, usize)> = Vec::new();
+        for r in &usable {
+            match counts.iter_mut().find(|(t, _)| *t == r.tag) {
+                Some((_, n)) => *n += 1,
+                None => counts.push((r.tag, 1)),
+            }
+        }
+        let most = counts
+            .iter()
+            .map(|&(t, n)| (n, t == b.tag, t))
+            .max()
+            .map(|(_, _, t)| t);
+        let leaves: Vec<&Leaf> = usable
+            .iter()
+            .copied()
+            .filter(|r| Some(r.tag) == most)
+            .collect();
         let mut leaf: Option<(&Leaf, f64)> = None;
         for r in leaves {
             let d = if r.h <= px {
@@ -527,9 +567,12 @@ Postamble:
         );
         // Line 4: both line boxes.
         assert_eq!(s.forward("doc.tex", 4, None).len(), 2);
-        // A path that ends with the name, and a line without output.
+        // A path that ends with the name; a line without output after the
+        // file's first output (the nearest line above), and one before it
+        // (the preamble: no place).
         assert_eq!(s.forward("/elsewhere/paper/doc.tex", 4, None).len(), 2);
-        assert_eq!(s.forward("doc.tex", 1, None)[0].0, 0);
+        assert_eq!(s.forward("doc.tex", 5, None)[0].0, 0);
+        assert!(s.forward("doc.tex", 1, None).is_empty());
         assert!(s.forward("other.tex", 1, None).is_empty());
     }
 

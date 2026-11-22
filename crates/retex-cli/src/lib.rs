@@ -66,8 +66,8 @@ pub use embed::{
     Progress, RenderOptions, Retex, Severity, clean, render_pdf,
 };
 pub use worker_client::{
-    BuildHandle, BuildRequest, Confinement, Downloads, Fragment, FragmentMode, Sandbox, Typeset,
-    Worker, WorkerConfig,
+    BuildCanceller, BuildHandle, BuildRequest, Confinement, Downloads, Fragment, FragmentMode,
+    Sandbox, Typeset, Worker, WorkerConfig,
 };
 
 use cmdline::{Args, Mode, parse_args};

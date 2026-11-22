@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+* `BuildHandle::canceller`: a handle that cancels a build from another
+  thread while one waits for it (an editor's Stop), for worker builds
+  (the worker and its preamble snapshot stay) and `Retex::spawn`.
+* `retex-synctex`: a click in the last paragraph of an included file
+  (whose lines end in the including file) goes to the included file;
+  a preamble line has no place in the PDF (it found the first output
+  below it).
+
 ## 2.2.0 (2026-11-22)
 
 Hints for bibliographies, better ODT documents (running heads and feet,

@@ -443,10 +443,14 @@ fn spawned_builds() {
                 \\def\\step{\\advance\\count255 by 1 \\ifnum\\count255<2000000000 \\expandafter\\step\\fi}\n\
                 \\step\n\\end{document}\n";
     let handle = Retex::new().spawn(long);
-    std::thread::sleep(std::time::Duration::from_millis(1000));
-    let started = std::time::Instant::now();
-    handle.cancel();
+    let canceller = handle.canceller();
+    let stop = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1000));
+        canceller.cancel();
+        std::time::Instant::now()
+    });
     let outcome = handle.wait();
+    let started = stop.join().unwrap();
     assert!(outcome.cancelled);
     assert!(
         started.elapsed() < std::time::Duration::from_secs(10),
@@ -459,5 +463,58 @@ fn spawned_builds() {
     std::fs::write(dir.join("f.tex"), HELLO).unwrap();
     let outcome = Retex::new().spawn_file(dir.join("f.tex")).wait();
     assert!(outcome.result.is_ok());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// SyncTeX with an included file: a click in its last paragraph (whose
+/// lines TeX ends in the including file) goes to the included file; a
+/// preamble line has no place in the PDF.
+#[test]
+fn synctex_of_an_included_file() {
+    let _serial = serial();
+    let dir = std::env::temp_dir().join(format!("retex-synctex-input-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("sections")).unwrap();
+    std::fs::write(
+        dir.join("main.tex"),
+        "\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\section{One}\n\
+         \\input{sections/intro}\n\\section{Two}\nText of the second section.\n\\end{document}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("sections/intro.tex"),
+        "A first paragraph of the introduction, long enough to fill a line or two\n\
+         of text in the article.\n\n\
+         The last paragraph of the introduction, which ends in the including file\n\
+         because no blank line follows it here.\n",
+    )
+    .unwrap();
+    let built = Retex::new()
+        .synctex(true)
+        .compile_file(dir.join("main.tex"))
+        .expect("build");
+    let sync = retex::synctex::Synctex::parse(built.synctex().expect("synctex")).unwrap();
+    // Every point of every rectangle of the included file's lines, from
+    // left to right.
+    for line in [1, 2, 4, 5] {
+        for (page, r) in sync.forward("sections/intro.tex", line, None) {
+            for k in 1..10 {
+                let x = r.x + r.width * k as f32 / 10.0;
+                let place = sync
+                    .inverse(page, x, r.y + r.height / 2.0)
+                    .unwrap_or_else(|| panic!("line {line}: no place"));
+                assert_eq!(
+                    place.file, "sections/intro.tex",
+                    "line {line} at {x}: {place:?}"
+                );
+            }
+        }
+    }
+    // `\usepackage` is not in the PDF.
+    assert!(
+        sync.forward("main.tex", 2, None).is_empty(),
+        "{:?}",
+        sync.forward("main.tex", 2, None)
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

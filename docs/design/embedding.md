@@ -237,6 +237,31 @@ temporary directory's path.
 them, work on `wasm32-unknown-unknown`: no threads, process ids or
 clock readings in their non-test code. CI checks it.
 
+## For hosts: changes after 2.2.0 (in `main`)
+
+From TeXCraft's points after integrating 2.2.0:
+
+```rust
+BuildHandle::canceller(&self) -> BuildCanceller     // Clone + Send + Sync
+BuildCanceller::cancel(&self)
+```
+
+1. **Cancelling a build another thread waits on.** `canceller` gives a
+   handle that cancels the build from any thread while
+   `wait_with_progress` holds the `BuildHandle`: an interface's Stop.
+   For a worker build it sends the worker's `cancel`, so the worker and
+   its preamble snapshot stay; for `Retex::spawn`, it sets the build's
+   cancel token. Cancelling a build that has ended does nothing.
+2. **SyncTeX.**
+   * Inverse search takes the file most of a line's glue and kerns come
+     from, not the line box's: the last paragraph of a file read with
+     `\input`, whose lines TeX ends in the including file, goes to its
+     own file (`sections/intro.tex`, not `main.tex`).
+   * Forward search from a line before everything its file puts on the
+     pages (the preamble, before `\begin{document}`) gives no place; a
+     line without output after that still gives the nearest output
+     below or above it.
+
 ## For hosts: API changes in 2.2.0
 
 From the points TeXCraft raised after integrating 2.1.0 (its
