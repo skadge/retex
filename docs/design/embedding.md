@@ -8,6 +8,68 @@ against it while it is built. Each item has a status: **done** (in
 Names and signatures of planned items may still change; done items
 follow semver from the release that ships them.
 
+## For hosts: API changes in 2.1.0
+
+This section lists what changes for a program that embeds retex 2.0.0,
+as implemented in `main`; it is kept up to date as the phases land, and
+can be handed to a host's developers as it is. The phases below give
+the reasons and the details.
+
+### New in `retex::Retex` (in process)
+
+```rust
+// Options (all default off / Auto).
+Retex::synctex(self, on: bool) -> Retex          // SyncTeX data, uncompressed
+Retex::symbols(self, on: bool) -> Retex          // the language server's `symbols` record
+Retex::identity(self, i: Identity) -> Retex      // Identity::{Auto, LuaLatex, PdfLatex}, #[non_exhaustive]
+Retex::halt_on_error(self, on: bool) -> Retex    // -halt-on-error
+Retex::draft_images(self, on: bool) -> Retex     // graphicx's `draft`: images as framed boxes; a PDF is written
+Retex::on_progress(self, f: impl FnMut(Progress) + Send + 'static) -> Retex
+
+// Builds that also return the outputs of a failed build.
+Retex::compile_outcome(&self, source: &str) -> Outcome
+Retex::compile_file_outcome(&self, path: impl AsRef<Path>) -> Outcome
+pub struct Outcome { pub result: Result<Document, Error>, pub outputs: Arc<Outputs> }
+
+// Outputs (on Document, and on Outcome for failed builds).
+Document::outputs(&self) -> &Outputs
+Document::synctex(&self) -> Option<&[u8]>                  // = outputs().synctex()
+Document::symbols(&self) -> Option<&serde_json::Value>     // = outputs().symbols()
+Document::written(&self) -> &[(String, Vec<u8>)]           // = outputs().written()
+Outputs::{synctex, symbols, written}
+
+// Free function.
+retex::clean(main: impl AsRef<Path>, job: Option<&str>) -> std::io::Result<()>
+```
+
+`Progress` (`#[non_exhaustive]`) has `Pass { n, reason }` (a pass
+starts; `reason` is why it runs, `None` for the first), `Pages {
+shipped, expected }` (at most every 100 ms), `File { name }` (a file
+read before the first page of a pass), and `Step { what }` (`running
+biber` and the like, between passes). The callback runs on the build's
+thread and must not block.
+
+`Outputs::written` holds the files of the build directory that the
+build created or changed (`.aux`, `.toc`, `.bbl`, `.ind`, ...), by
+name relative to it, without the PDF, the SyncTeX file and the log.
+
+### Changed
+
+* `Diagnostic` has two more public fields: `end_column:
+  Option<u32>` (the column after the marked span) and `fixes:
+  Vec<Fix>`, where `Fix { column, end_column, replacement }` replaces
+  the columns `column..end_column` (from 1) of the diagnostic's line.
+  Code that builds a `Diagnostic` with a struct literal must add them.
+* `compile` and `compile_file` are unchanged; `Error::Failed` is
+  unchanged (its outputs come through `compile_outcome`).
+
+### The browser crates
+
+`retex-lsp`, `retex-diag`, `retex-highlight`, `retex-svg`,
+`retex-image`, and `retex-pdf`, `retex-kpath` and `retex-font` under
+them, work on `wasm32-unknown-unknown`: no threads, process ids or
+clock readings in their non-test code. CI checks it.
+
 ## Where things stand (2.0.0)
 
 `retex::Retex` (`crates/retex-cli/src/embed.rs`) is a thin layer over
@@ -205,7 +267,7 @@ engine independent of the current directory touches every place it
 opens a file. The worker gives the same result with a process per
 project, so this is not planned for the in-process API.
 
-## Phase 2: the worker process (target 2.2.0)
+## Phase 2: the worker process (target 2.1.0)
 
 ### The process and its protocol: planned
 
@@ -332,7 +394,7 @@ worker's `files` overlay; measured intermediate-file I/O is 0.1 to 0.5 %
 of a build (`docs/design/in-memory.md`), so there is no speed reason for
 more.
 
-## Phase 3: navigation and fragments (target 2.3.0)
+## Phase 3: navigation and fragments (target 2.1.0)
 
 ### The SyncTeX reader (R7): planned
 
@@ -390,7 +452,7 @@ preamble is one short pass. Pages can be drawn with
 keeps formulas sharp at any zoom. Target: 50 display formulas in under
 200 ms with a warm preamble.
 
-## Phase 4: the language server (R8, target 2.3.0): planned
+## Phase 4: the language server (R8, target 2.2.0): planned
 
 `retex_lsp::Server` keeps `handle` for the document lifecycle
 (`didOpen`, `didChange`, `didClose`) and gets typed queries:
