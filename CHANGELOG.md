@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+* Library (`retex::Retex`, `docs/design/embedding.md`): SyncTeX data
+  (`synctex`), the language server's `symbols` record (`symbols`) and
+  the other files a build wrote (`Document::written`), also for a
+  failed build (`compile_outcome`, `compile_file_outcome`); the fixes
+  and end column of diagnostics (`Diagnostic::fixes`, `end_column`);
+  progress as a callback (`on_progress`: passes, pages, files, steps
+  between passes); the engine's identity (`identity`), `halt_on_error`,
+  images drawn as boxes (`draft_images`), and `retex::clean` for the
+  build files of a document. `Diagnostic` has two more public fields.
+  Library builds no longer start their progress records with the last
+  build's pass.
+
 ## 2.0.0 (2026-11-22)
 
 retex 2.0 typesets documents written for pdflatex as well as those

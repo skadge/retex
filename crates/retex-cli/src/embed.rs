@@ -22,7 +22,7 @@
 //! on a thread of its own, with the large stack TeX's recursion needs.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::cmdline::{self, OutputFormat};
 
@@ -40,6 +40,111 @@ pub struct Retex {
     job_name: Option<String>,
     files: Vec<(String, Vec<u8>)>,
     keep_files: Option<PathBuf>,
+    synctex: bool,
+    symbols: bool,
+    identity: Identity,
+    halt_on_error: bool,
+    draft_images: bool,
+    progress: Option<ProgressFn>,
+}
+
+/// The engine a build is like ([`Retex::identity`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Identity {
+    /// retex chooses from the document: pdflatex's mode for a document
+    /// written for pdflatex, lualatex's otherwise, with retex's own
+    /// messages and log.
+    #[default]
+    Auto,
+    /// LuaTeX's identity, output and log (`--compat=lualatex`).
+    LuaLatex,
+    /// pdfTeX's identity, output and log (`--compat=pdflatex`).
+    PdfLatex,
+}
+
+/// How far a build is, for [`Retex::on_progress`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Progress {
+    /// A pass starts: its number, from 1, and why it runs (the files
+    /// that changed), `None` for the first.
+    Pass {
+        /// The pass, from 1.
+        n: u32,
+        /// Why it runs.
+        reason: Option<String>,
+    },
+    /// Pages shipped so far in this pass, and the pages of the last
+    /// pass, if there was one.
+    Pages {
+        /// Pages shipped in this pass.
+        shipped: u32,
+        /// Pages of the last pass.
+        expected: Option<u32>,
+    },
+    /// A file is read, before the first page of a pass.
+    File {
+        /// Its name.
+        name: String,
+    },
+    /// A step between passes: `running biber`, `running makeindex`.
+    Step {
+        /// What runs.
+        what: String,
+    },
+}
+
+/// The progress callback, shared by the clones of a [`Retex`].
+#[derive(Clone)]
+struct ProgressFn(Arc<Mutex<dyn FnMut(Progress) + Send>>);
+
+impl std::fmt::Debug for ProgressFn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ProgressFn")
+    }
+}
+
+/// What a build wrote besides the PDF: its SyncTeX data, the `symbols`
+/// record and the other files of its build directory. A failed build
+/// has them too ([`Retex::compile_outcome`]).
+#[derive(Clone, Debug, Default)]
+pub struct Outputs {
+    synctex: Option<Vec<u8>>,
+    symbols: Option<serde_json::Value>,
+    written: Files,
+}
+
+impl Outputs {
+    /// The SyncTeX data (uncompressed), when asked for
+    /// ([`Retex::synctex`]).
+    pub fn synctex(&self) -> Option<&[u8]> {
+        self.synctex.as_deref()
+    }
+
+    /// The `symbols` record (the document's labels, citations, sections
+    /// and commands, as the language server reads it), when asked for
+    /// ([`Retex::symbols`]).
+    pub fn symbols(&self) -> Option<&serde_json::Value> {
+        self.symbols.as_ref()
+    }
+
+    /// The files the build wrote or updated in its build directory
+    /// (`.aux`, `.toc`, `.bbl`, `.ind`, ...), by name relative to it; not
+    /// the PDF, the SyncTeX file or the log.
+    pub fn written(&self) -> &[(String, Vec<u8>)] {
+        &self.written
+    }
+}
+
+/// The result of a build and what it wrote, whether it succeeded or not
+/// ([`Retex::compile_outcome`], [`Retex::compile_file_outcome`]).
+#[derive(Debug)]
+pub struct Outcome {
+    /// The document, or why there is none.
+    pub result: Result<Document, Error>,
+    /// What the build wrote besides the PDF.
+    pub outputs: Arc<Outputs>,
 }
 
 /// A compiled document: its PDF, what the build reported, and the other
@@ -52,6 +157,7 @@ pub struct Document {
     seconds: f64,
     log: String,
     diagnostics: Vec<Diagnostic>,
+    outputs: Arc<Outputs>,
     /// How to build it again, with the structure marks the OpenDocument,
     /// HTML and Markdown formats need.
     rebuild: (Retex, Source),
@@ -220,6 +326,22 @@ pub struct Diagnostic {
     pub notes: Vec<String>,
     /// How to fix it.
     pub help: Vec<String>,
+    /// The column after the marked span, from 1.
+    pub end_column: Option<u32>,
+    /// Edits that fix it, on its line.
+    pub fixes: Vec<Fix>,
+}
+
+/// An edit that fixes a [`Diagnostic`], on its line: the characters from
+/// `column` to before `end_column` (from 1) become `replacement`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fix {
+    /// The first column replaced, from 1.
+    pub column: u32,
+    /// The column after the last one replaced (`column` to insert).
+    pub end_column: u32,
+    /// The new text.
+    pub replacement: String,
 }
 
 /// Why a build or a conversion failed.
@@ -359,39 +481,122 @@ impl Retex {
         self
     }
 
+    /// Writes SyncTeX data ([`Document::synctex`]; default: no).
+    pub fn synctex(mut self, on: bool) -> Retex {
+        self.synctex = on;
+        self
+    }
+
+    /// Makes the `symbols` record of the language server
+    /// ([`Document::symbols`]; default: no).
+    pub fn symbols(mut self, on: bool) -> Retex {
+        self.symbols = on;
+        self
+    }
+
+    /// The engine the build is like (default: [`Identity::Auto`]).
+    pub fn identity(mut self, identity: Identity) -> Retex {
+        self.identity = identity;
+        self
+    }
+
+    /// Stops at the first error (`-halt-on-error`; default: no).
+    pub fn halt_on_error(mut self, on: bool) -> Retex {
+        self.halt_on_error = on;
+        self
+    }
+
+    /// Draws images as framed boxes with their names (graphicx's `draft`
+    /// option, given before the document; default: no). Unlike
+    /// `-draftmode`, a PDF is written.
+    pub fn draft_images(mut self, on: bool) -> Retex {
+        self.draft_images = on;
+        self
+    }
+
+    /// Calls `f` as the build goes on, on the build's thread: when a pass
+    /// starts and between passes at once, for pages and files at most
+    /// every 100 ms. `f` should not block (a host with a user interface
+    /// sends the value on a channel).
+    pub fn on_progress(mut self, f: impl FnMut(Progress) + Send + 'static) -> Retex {
+        self.progress = Some(ProgressFn(Arc::new(Mutex::new(f))));
+        self
+    }
+
     /// Compiles the document `source`, the text of a `.tex` file.
     pub fn compile(&self, source: &str) -> Result<Document, Error> {
-        self.build(&Source::Text(source.to_owned()), false)
+        self.compile_outcome(source).result
     }
 
     /// Compiles the document file `path`.
     pub fn compile_file(&self, path: impl AsRef<Path>) -> Result<Document, Error> {
-        let path = std::path::absolute(path.as_ref()).map_err(|e| Error::Io(e.to_string()))?;
+        self.compile_file_outcome(path).result
+    }
+
+    /// [`compile`](Self::compile), with what the build wrote besides the
+    /// PDF, also when it failed.
+    pub fn compile_outcome(&self, source: &str) -> Outcome {
+        self.build(&Source::Text(source.to_owned()), false)
+    }
+
+    /// [`compile_file`](Self::compile_file), with what the build wrote
+    /// besides the PDF, also when it failed.
+    pub fn compile_file_outcome(&self, path: impl AsRef<Path>) -> Outcome {
+        let fail = |e: Error| Outcome {
+            result: Err(e),
+            outputs: Arc::default(),
+        };
+        let path = match std::path::absolute(path.as_ref()) {
+            Ok(p) => p,
+            Err(e) => return fail(Error::Io(e.to_string())),
+        };
         if !path.is_file() {
-            return Err(Error::Io(format!("{}: no such file", path.display())));
+            return fail(Error::Io(format!("{}: no such file", path.display())));
         }
         self.build(&Source::File(path), false)
     }
 
     /// Runs a build of `source` (with retex-odf's structure marks if
     /// `marked`).
-    fn build(&self, source: &Source, marked: bool) -> Result<Document, Error> {
+    fn build(&self, source: &Source, marked: bool) -> Outcome {
         let _one = BUILD.lock().unwrap_or_else(|e| e.into_inner());
         let dir = match &self.keep_files {
-            Some(d) => {
-                std::fs::create_dir_all(d).map_err(|e| io(d, &e))?;
-                std::path::absolute(d).map_err(|e| io(d, &e))?
-            }
-            None => temp_dir()?,
+            Some(d) => std::fs::create_dir_all(d)
+                .and_then(|()| std::path::absolute(d))
+                .map_err(|e| io(d, &e)),
+            None => temp_dir(),
         };
-        let result = self.build_in(&dir, source, marked);
+        let dir = match dir {
+            Ok(d) => d,
+            Err(e) => {
+                return Outcome {
+                    result: Err(e),
+                    outputs: Arc::default(),
+                };
+            }
+        };
+        let mut outputs = Outputs::default();
+        let result = self.build_in(&dir, source, marked, &mut outputs);
         if self.keep_files.is_none() {
             let _ = std::fs::remove_dir_all(&dir);
         }
-        result
+        let outputs = Arc::new(outputs);
+        Outcome {
+            result: result.map(|mut d| {
+                d.outputs = outputs.clone();
+                d
+            }),
+            outputs,
+        }
     }
 
-    fn build_in(&self, dir: &Path, source: &Source, marked: bool) -> Result<Document, Error> {
+    fn build_in(
+        &self,
+        dir: &Path,
+        source: &Source,
+        marked: bool,
+        outputs: &mut Outputs,
+    ) -> Result<Document, Error> {
         for (name, data) in &self.files {
             let p = dir.join(name);
             if let Some(parent) = p.parent() {
@@ -449,12 +654,32 @@ impl Retex {
         if self.accessible {
             argv.push("--accessible".to_owned());
         }
+        if self.synctex && !marked {
+            argv.push("-synctex=-1".to_owned());
+        }
+        if self.symbols && !marked {
+            argv.push("--symbols".to_owned());
+        }
+        match self.identity {
+            Identity::Auto => {}
+            Identity::LuaLatex => argv.push("--compat=lualatex".to_owned()),
+            Identity::PdfLatex => argv.push("--compat=pdflatex".to_owned()),
+        }
+        if self.halt_on_error {
+            argv.push("-halt-on-error".to_owned());
+        }
         if marked {
             argv.push("--output-format=odt".to_owned());
         }
         argv.push(main_name);
         let mut args = cmdline::parse_args(argv.into_iter()).map_err(Error::Internal)?;
         args.embedded = true;
+        if self.draft_images {
+            args.preludes
+                .push("\\PassOptionsToPackage{draft}{graphicx}".to_owned());
+        }
+        // Files older than this were not written by the build.
+        let started = std::time::SystemTime::now() - std::time::Duration::from_millis(5);
 
         let saved = std::env::current_dir().ok();
         std::env::set_current_dir(&cwd).map_err(|e| io(&cwd, &e))?;
@@ -465,7 +690,18 @@ impl Retex {
             ..Default::default()
         });
         crate::report::reset();
+        crate::progress::reset_build();
         crate::json::start_capture();
+        if let Some(ProgressFn(f)) = self.progress.clone().filter(|_| !marked) {
+            let mut state = ProgressState::default();
+            crate::json::set_sink(Box::new(move |line| {
+                for p in state.progress(line) {
+                    if let Ok(mut f) = f.lock() {
+                        f(p);
+                    }
+                }
+            }));
+        }
         let worker = std::thread::Builder::new()
             .name("retex".to_owned())
             .stack_size(crate::ENGINE_STACK)
@@ -507,9 +743,22 @@ impl Retex {
                     diagnostics.push(d);
                 }
                 Some("finished") => finished = Some(v),
+                Some("symbols") => outputs.symbols = Some(v),
                 _ => {}
             }
         }
+        if self.synctex && !marked {
+            outputs.synctex = std::fs::read(dir.join(format!("{job}.synctex"))).ok();
+        }
+        let pdf_name = finished
+            .as_ref()
+            .and_then(|f| f["output"].as_str().map(str::to_owned));
+        let skip = [
+            pdf_name.unwrap_or_default(),
+            format!("{job}.synctex"),
+            format!("{job}.log"),
+        ];
+        outputs.written = written_since(dir, started, &skip, &self.files);
         let log_path = dir.join(format!("{job}.log"));
         let log = std::fs::read(&log_path)
             .map(|b| String::from_utf8_lossy(&b).into_owned())
@@ -529,9 +778,37 @@ impl Retex {
             seconds: finished["seconds"].as_f64().unwrap_or(0.0),
             log,
             diagnostics,
+            outputs: Arc::default(),
             rebuild: (self.clone(), source.clone()),
             marked: OnceLock::new(),
         })
+    }
+}
+
+/// Removes the build files the command line keeps for document `main`
+/// (`.retex/<job>-<hash>/` in its directory, the directory a build from
+/// an editor runs in); `job` is the job name, by default the file's name.
+/// The cache shared by all documents (fonts, formats, figures) is left
+/// alone, as are the files of a library build ([`Retex::keep_files`]),
+/// which are where the host put them. No build files is not an error.
+pub fn clean(main: impl AsRef<Path>, job: Option<&str>) -> std::io::Result<()> {
+    let main = main.as_ref();
+    let abs = std::fs::canonicalize(main)?;
+    let job = match job {
+        Some(j) => j.to_owned(),
+        None => abs
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+    };
+    let dir = abs
+        .parent()
+        .unwrap_or(Path::new("."))
+        .join(".retex")
+        .join(crate::aux_dir_name(&abs, &job));
+    match std::fs::remove_dir_all(&dir) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        r => r,
     }
 }
 
@@ -588,13 +865,138 @@ fn diagnostic(v: &serde_json::Value) -> Diagnostic {
         source: opt("source"),
         notes: strs("notes"),
         help: strs("help"),
+        end_column: num("end_column"),
+        fixes: v["fixes"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|f| {
+                        Some(Fix {
+                            column: f["column"].as_u64()? as u32,
+                            end_column: f["end_column"].as_u64()? as u32,
+                            replacement: f["replacement"].as_str()?.to_owned(),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
     }
+}
+
+/// Turns the `progress` records of a build into [`Progress`] values. A
+/// record of a new pass starts it (its `note` is why it runs); a new
+/// `note` within a pass is a step between passes (`running biber`).
+#[derive(Default)]
+struct ProgressState {
+    /// The pass of the last record.
+    pass: u32,
+    /// The note of the last record.
+    note: Option<String>,
+}
+
+impl ProgressState {
+    fn progress(&mut self, line: &str) -> Vec<Progress> {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
+            return Vec::new();
+        };
+        if v["type"].as_str() != Some("progress") {
+            return Vec::new();
+        }
+        let num = |k: &str| v[k].as_u64().map(|n| n as u32);
+        let text = |k: &str| v[k].as_str().map(str::to_owned);
+        let pass = num("pass").unwrap_or(1);
+        let note = text("note");
+        if pass != self.pass {
+            self.pass = pass;
+            self.note.clone_from(&note);
+            return vec![Progress::Pass {
+                n: pass,
+                reason: note,
+            }];
+        }
+        if note.is_some() && note != self.note {
+            self.note.clone_from(&note);
+            return note
+                .map(|what| Progress::Step { what })
+                .into_iter()
+                .collect();
+        }
+        vec![match text("file") {
+            Some(name) => Progress::File { name },
+            None => Progress::Pages {
+                shipped: num("pages").unwrap_or(0),
+                expected: num("expected"),
+            },
+        }]
+    }
+}
+
+/// The files under `dir` modified since `since`, by name relative to
+/// `dir`, except those named in `skip` and the input files `inputs` the
+/// build put there.
+fn written_since(
+    dir: &Path,
+    since: std::time::SystemTime,
+    skip: &[String],
+    inputs: &[(String, Vec<u8>)],
+) -> Files {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for e in entries.flatten() {
+            let p = e.path();
+            let Ok(meta) = e.metadata() else {
+                continue;
+            };
+            if meta.is_dir() {
+                stack.push(p);
+                continue;
+            }
+            let Ok(rel) = p.strip_prefix(dir) else {
+                continue;
+            };
+            let name = rel.to_string_lossy().replace('\\', "/");
+            if skip.contains(&name) || inputs.iter().any(|(n, _)| *n == name) {
+                continue;
+            }
+            if meta.modified().is_ok_and(|t| t >= since)
+                && let Ok(data) = std::fs::read(&p)
+            {
+                out.push((name, data));
+            }
+        }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
 }
 
 impl Document {
     /// The PDF file.
     pub fn pdf(&self) -> &[u8] {
         &self.pdf
+    }
+
+    /// What the build wrote besides the PDF.
+    pub fn outputs(&self) -> &Outputs {
+        &self.outputs
+    }
+
+    /// The SyncTeX data, when asked for ([`Retex::synctex`]).
+    pub fn synctex(&self) -> Option<&[u8]> {
+        self.outputs.synctex()
+    }
+
+    /// The `symbols` record, when asked for ([`Retex::symbols`]).
+    pub fn symbols(&self) -> Option<&serde_json::Value> {
+        self.outputs.symbols()
+    }
+
+    /// The files the build wrote besides the PDF ([`Outputs::written`]).
+    pub fn written(&self) -> &[(String, Vec<u8>)] {
+        self.outputs.written()
     }
 
     /// The number of pages.
@@ -728,7 +1130,7 @@ impl Document {
             .marked
             .get_or_init(|| {
                 let (retex, source) = &self.rebuild;
-                retex.build(source, true).map(|d| d.pdf)
+                retex.build(source, true).result.map(|d| d.pdf)
             })
             .clone()?;
         let pdf = parse_pdf(&marked)?;

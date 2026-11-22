@@ -166,3 +166,162 @@ fn includes_files_of_subdirectories() {
     assert!(!dir.join("parts/one.aux").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn synctex_symbols_and_written_files() {
+    let _serial = serial();
+    let doc = Retex::new()
+        .synctex(true)
+        .symbols(true)
+        .compile(HELLO)
+        .expect("build");
+    let sync = String::from_utf8_lossy(doc.synctex().expect("synctex")).into_owned();
+    assert!(sync.starts_with("SyncTeX Version:1"), "{sync:.200}");
+    let symbols = doc.symbols().expect("symbols");
+    assert_eq!(symbols["type"], "symbols");
+    assert!(symbols.to_string().contains("\"s\""), "{symbols}");
+    let names: Vec<&str> = doc.written().iter().map(|(n, _)| n.as_str()).collect();
+    assert!(names.contains(&"document.aux"), "{names:?}");
+    assert!(
+        !names
+            .iter()
+            .any(|n| n.ends_with(".pdf") || n.ends_with(".log")),
+        "{names:?}"
+    );
+    // Not asked for: none.
+    let plain = Retex::new().compile(HELLO).expect("build");
+    assert!(plain.synctex().is_none() && plain.symbols().is_none());
+}
+
+#[test]
+fn a_failed_build_has_its_outputs() {
+    let _serial = serial();
+    let outcome = Retex::new()
+        .symbols(true)
+        .compile_outcome("\\documentclass{article}\n\\newcommand\\mine{x}\n\\stop\n");
+    assert!(matches!(outcome.result, Err(Error::Failed { .. })));
+    assert!(outcome.outputs.symbols().is_some());
+}
+
+#[test]
+fn fixes_of_diagnostics() {
+    let _serial = serial();
+    let doc = Retex::new()
+        .compile("\\documentclass{article}\n\\begin{document}\n\\textbff{x}\n\\end{document}\n")
+        .expect("a PDF all the same");
+    let e = doc.errors().next().expect("an error");
+    let fix = e.fixes.first().unwrap_or_else(|| panic!("a fix: {e:?}"));
+    assert_eq!(fix.replacement, "\\textbf", "{e:?}");
+    assert_eq!((fix.column, fix.end_column), (1, 9), "{e:?}");
+    assert_eq!(e.end_column, Some(9), "{e:?}");
+}
+
+#[test]
+fn progress_of_a_build() {
+    use retex::Progress;
+    let _serial = serial();
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let s = seen.clone();
+    Retex::new()
+        .on_progress(move |p| s.lock().unwrap().push(p))
+        .compile(HELLO)
+        .expect("build");
+    let seen = seen.lock().unwrap();
+    let passes: Vec<u32> = seen
+        .iter()
+        .filter_map(|p| match p {
+            Progress::Pass { n, .. } => Some(*n),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(passes, [1, 2], "{seen:?}");
+    assert!(
+        seen.iter()
+            .any(|p| matches!(p, Progress::Pages { shipped: 1, .. })),
+        "{seen:?}"
+    );
+}
+
+#[test]
+fn identity_and_halt_on_error() {
+    use retex::Identity;
+    let _serial = serial();
+    let doc = Retex::new()
+        .identity(Identity::PdfLatex)
+        .compile(HELLO)
+        .expect("build");
+    assert!(doc.log().contains("pdfTeX"), "{}", doc.log());
+    let doc = Retex::new()
+        .identity(Identity::LuaLatex)
+        .compile(HELLO)
+        .expect("build");
+    assert!(doc.log().starts_with("This is retex"), "{}", doc.log());
+    let two = "\\documentclass{article}\n\\begin{document}\n\\foo x\n\\baz y\n\\end{document}\n";
+    let all = Retex::new().compile(two).expect("a PDF all the same");
+    assert_eq!(all.errors().count(), 2, "{:?}", all.diagnostics());
+    let first = match Retex::new().halt_on_error(true).compile(two) {
+        Ok(d) => d.errors().count(),
+        Err(Error::Failed { diagnostics, .. }) => diagnostics
+            .iter()
+            .filter(|d| d.severity == Severity::Error)
+            .count(),
+        Err(e) => panic!("{e}"),
+    };
+    assert_eq!(first, 1);
+}
+
+#[test]
+fn draft_images_are_boxes() {
+    let _serial = serial();
+    let png = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../samples/hero/hero.png"
+    ));
+    let Ok(png) = png else {
+        eprintln!("no sample image, skipped");
+        return;
+    };
+    let doc = "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n\
+               \\includegraphics[width=3cm]{pic.png}\n\\end{document}\n";
+    let image = |draft: bool| {
+        let d = Retex::new()
+            .file("pic.png", png.clone())
+            .draft_images(draft)
+            .compile(doc)
+            .expect("build");
+        String::from_utf8_lossy(d.pdf()).contains("/Subtype /Image")
+    };
+    assert!(image(false));
+    assert!(!image(true));
+}
+
+#[test]
+fn clean_removes_the_command_lines_build_files() {
+    let _serial = serial();
+    let dir = std::env::temp_dir().join(format!("retex-embed-clean-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("paper.tex"), HELLO).unwrap();
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_retex"))
+        .arg("paper.tex")
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let builds = || {
+        std::fs::read_dir(dir.join(".retex"))
+            .unwrap()
+            .filter(|e| e.as_ref().is_ok_and(|e| e.path().is_dir()))
+            .count()
+    };
+    assert_eq!(builds(), 1);
+    retex::clean(dir.join("paper.tex"), None).unwrap();
+    assert_eq!(builds(), 0);
+    // Nothing left to remove: no error.
+    retex::clean(dir.join("paper.tex"), None).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}

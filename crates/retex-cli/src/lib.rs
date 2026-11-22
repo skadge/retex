@@ -53,12 +53,15 @@ mod symbols;
 mod texlive;
 mod watch;
 
-pub use embed::{Diagnostic, Document, Error, Image, Markdown, RenderOptions, Retex, Severity};
+pub use embed::{
+    Diagnostic, Document, Error, Fix, Identity, Image, Markdown, Outcome, Outputs, Progress,
+    RenderOptions, Retex, Severity, clean,
+};
 
 use cmdline::{Args, Mode, parse_args};
 use retex_engine::Engine;
 use retex_engine::error::Interaction;
-use retex_engine::init::{Options, Outcome};
+use retex_engine::init::{Options, Outcome as RunOutcome};
 
 /// The directory where retex keeps its own format files.
 fn cache_dir() -> std::path::PathBuf {
@@ -527,7 +530,7 @@ fn build_format_in(
     if let Some(cwd) = cwd {
         let _ = std::env::set_current_dir(cwd);
     }
-    if outcome != Outcome::Dumped {
+    if outcome != RunOutcome::Dumped {
         return Err(format!(
             "building the {name} format failed; see {}",
             dir.join(format!("{name}.log")).display()
@@ -567,9 +570,8 @@ fn aux_dir(args: &Args) -> Option<std::path::PathBuf> {
         Some(j) => j.clone(),
         None => file.file_stem()?.to_string_lossy().into_owned(),
     };
-    let hash = retex_engine::files::content_hash(abs.to_string_lossy().as_bytes());
     let root = Path::new(".retex");
-    let dir = root.join(format!("{job}-{:08x}", hash as u32));
+    let dir = root.join(aux_dir_name(&abs, &job));
     std::fs::create_dir_all(&dir).ok()?;
     // Keep the directory out of version control.
     let ignore = root.join(".gitignore");
@@ -577,6 +579,13 @@ fn aux_dir(args: &Args) -> Option<std::path::PathBuf> {
         let _ = std::fs::write(&ignore, "*\n");
     }
     Some(dir)
+}
+
+/// The name of the directory under `.retex/` of job `job` of the main
+/// file `abs` (an absolute, canonical path): `<job>-<hash>`.
+pub(crate) fn aux_dir_name(abs: &std::path::Path, job: &str) -> String {
+    let hash = retex_engine::files::content_hash(abs.to_string_lossy().as_bytes());
+    format!("{job}-{:08x}", hash as u32)
 }
 
 /// The `--help` text.
@@ -1125,7 +1134,7 @@ fn finish_pass(
     args: &Args,
     mut engine: Box<Engine>,
     format_path: Option<std::path::PathBuf>,
-    run: Outcome,
+    run: RunOutcome,
 ) -> Result<PassResult, u8> {
     // `retex explain` on a document without `\begin{document}`.
     if args.mode == Mode::Explain {
@@ -1145,14 +1154,14 @@ fn finish_pass(
     retex_engine::timing::LUA.with(|a| a.report("Lua (\\directlua and \\luafunction)"));
     retex_engine::timing::FONTS.with(|a| a.report("font loading (define_font)"));
     let code = match run {
-        Outcome::Ended | Outcome::Dumped => {
+        RunOutcome::Ended | RunOutcome::Dumped => {
             if engine.err.history <= retex_engine::error::History::WarningIssued {
                 0
             } else {
                 1
             }
         }
-        Outcome::Aborted => 1,
+        RunOutcome::Aborted => 1,
     };
     // Compare what was read with what was written.
     let written: std::collections::HashMap<std::path::PathBuf, u64> = engine
@@ -1326,6 +1335,7 @@ impl Driver {
     fn new(args: Args, friendly: bool, classic: bool, profiling: bool) -> Driver {
         let mut preludes: Vec<String> = odf_prelude(&args).into_iter().collect();
         preludes.extend(a11y::prelude(&args).map(str::to_owned));
+        preludes.extend(args.preludes.iter().cloned());
         let wrapped = prelude_first_line(&args, &preludes);
         let opts = Options {
             ini: args.ini,

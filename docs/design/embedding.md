@@ -49,7 +49,7 @@ changing how it reads results.
 
 ## Phase 1: in-process options and outputs (target 2.1.0)
 
-### Build outputs (R1): in progress
+### Build outputs (R1): done (2.1.0)
 
 ```rust
 impl Retex {
@@ -89,16 +89,26 @@ pub struct Fix {
 ```
 
 A failed build still has symbols, partial SyncTeX and written files.
-`Error::Failed` gets a boxed `Outputs` value with them:
+`Error::Failed` cannot get a field without breaking 2.0's API (code that
+matches its fields), so they come with two more methods, which return
+the result and the outputs together:
 
 ```rust
-pub enum Error {
-    Failed { diagnostics: Vec<Diagnostic>, log: String, outputs: Box<Outputs> },
-    // ...
+pub struct Outputs { /* synctex(), symbols(), written(), as above */ }
+pub struct Outcome {
+    pub result: Result<Document, Error>,
+    pub outputs: Arc<Outputs>,     // also when the build failed
 }
-pub struct Outputs { /* synctex, symbols, written, as above */ }
+impl Retex {
+    pub fn compile_outcome(&self, source: &str) -> Outcome;
+    pub fn compile_file_outcome(&self, path: impl AsRef<Path>) -> Outcome;
+}
 impl Document { pub fn outputs(&self) -> &Outputs; }
 ```
+
+`Diagnostic` gets two public fields, which breaks code that builds a
+`Diagnostic` with a struct literal; hosts read diagnostics, so this is
+taken as acceptable in a minor release.
 
 `Fix` uses columns on the diagnostic's line, as the JSON records do,
 not the (line, column) pairs R1 proposed: retex's fixes never span
@@ -109,13 +119,13 @@ build, limited to the files whose modification time is not older than
 the build's start. This includes what BibTeX, biber and makeindex wrote,
 which the engine's own record of written files does not see.
 
-### Progress (R3): in progress
+### Progress (R3): done (2.1.0)
 
 ```rust
 #[non_exhaustive]
 pub enum Progress {
-    /// A pass starts: its number (from 1) and why it runs (the files that
-    /// changed), `None` for the first.
+    /// A pass starts: its number (from 1) and why it runs
+    /// (`cross-references`), `None` for the first.
     Pass { n: u32, reason: Option<String> },
     /// Pages shipped so far in this pass, and how many the last pass had.
     Pages { shipped: u32, expected: Option<u32> },
@@ -136,7 +146,7 @@ The callback runs on the build's thread, at most every 100 ms for
 the value on a channel. The draft PDF of R3 (`DraftPdf`) is not part of
 phase 1; it comes with the worker, where it is a record like the others.
 
-### Build options (R12): in progress
+### Build options (R12): done (2.1.0)
 
 ```rust
 #[non_exhaustive]
@@ -158,11 +168,16 @@ impl Retex {
     pub fn draft_images(self, on: bool) -> Retex;
 }
 
-/// Removes the build files retex keeps for job `job` of the document in
-/// `dir` (its `.retex/<job>-<hash>/` directory). The cache shared by all
-/// documents (fonts, formats, figures) is left alone.
-pub fn clean(dir: &Path, job: &str) -> std::io::Result<()>;
+/// Removes the build files the command line keeps for document `main`
+/// (`.retex/<job>-<hash>/` in its directory; the hash is of the main
+/// file's path). `job` defaults to the file's name. The cache shared by
+/// all documents (fonts, formats, figures) is left alone.
+pub fn clean(main: impl AsRef<Path>, job: Option<&str>) -> std::io::Result<()>;
 ```
+
+The files of a library build are in the directory the host chose
+(`Retex::keep_files`) or in a temporary one removed after the build;
+`clean` is for the files of command-line builds of the same document.
 
 `Identity::LuaLatex` and `Identity::PdfLatex` also give the engine's own
 log and messages (the compatibility modes); `Auto` gives retex's.
@@ -400,9 +415,9 @@ All 20 crates are on crates.io since 2.0.0 (2026-11-22), `retex` and
 
 | R | What | Phase | Status |
 |---|---|---|---|
-| R1 | SyncTeX, symbols, fixes, written files | 1 | in progress |
+| R1 | SyncTeX, symbols, fixes, written files | 1 | done (2.1.0) |
 | R2 | Cancelling | 2 | planned |
-| R3 | Progress callback | 1 (draft PDF: 2) | in progress |
+| R3 | Progress callback | 1 (draft PDF: 2) | done (2.1.0) |
 | R4 | Confinement, unsaved buffers | 2 | planned (OS sandbox and `roots`, overlay; no file trait) |
 | R5 | No process-global state | 2 | planned (a worker per project) |
 | R6 | Preamble snapshots | 2 | planned |
@@ -411,4 +426,4 @@ All 20 crates are on crates.io since 2.0.0 (2026-11-22), `retex` and
 | R9 | wasm32-unknown-unknown | 1 | in progress |
 | R10 | crates.io | | done (2.0.0) |
 | R11 | Fragments | 3 | planned |
-| R12 | Identity, halt on error, draft images, clean | 1 | in progress |
+| R12 | Identity, halt on error, draft images, clean | 1 | done (2.1.0) |

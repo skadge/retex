@@ -107,6 +107,18 @@ const ASCII_FRAMES: &[&str] = &["|", "/", "-", "\\"];
 /// The redraw interval.
 const TICK: Duration = Duration::from_millis(80);
 
+/// Forgets the last build's pass, pages and file, before a library build
+/// (the line is the process's, and a library may run several builds).
+pub fn reset_build() {
+    let mut l = line();
+    l.pass = 1;
+    l.reason.clear();
+    l.pages = 0;
+    l.expected = 0;
+    l.file.clear();
+    l.recorded = None;
+}
+
 fn line() -> std::sync::MutexGuard<'static, Line> {
     LINE.lock().unwrap_or_else(|e| e.into_inner())
 }

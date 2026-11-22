@@ -63,6 +63,9 @@ pub fn start_capture() {
 
 /// The records kept since [`start_capture`]; they are written again.
 pub fn end_capture() -> Vec<String> {
+    if let Ok(mut s) = SINK.lock() {
+        *s = None;
+    }
     CAPTURE
         .lock()
         .ok()
@@ -70,12 +73,36 @@ pub fn end_capture() -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// A function that sees each record of a library build as it is made
+/// (the progress callback of [`crate::Retex::on_progress`]).
+type Sink = Box<dyn FnMut(&str) + Send>;
+
+static SINK: std::sync::Mutex<Option<Sink>> = std::sync::Mutex::new(None);
+
+/// Passes each record kept from now on to `sink` too, until
+/// [`end_capture`].
+pub fn set_sink(sink: Sink) {
+    if let Ok(mut s) = SINK.lock() {
+        *s = Some(sink);
+    }
+}
+
 /// Writes record `line` on stdout, or keeps it.
 fn write_record(line: String) {
-    if let Ok(mut c) = CAPTURE.lock()
+    let kept = if let Ok(mut c) = CAPTURE.lock()
         && let Some(v) = c.as_mut()
     {
-        v.push(line);
+        v.push(line.clone());
+        true
+    } else {
+        false
+    };
+    if kept {
+        if let Ok(mut s) = SINK.lock()
+            && let Some(f) = s.as_mut()
+        {
+            f(&line);
+        }
         return;
     }
     let mut out = std::io::stdout().lock();
