@@ -66,6 +66,8 @@
   page. This covers fancyhdr, titleps and titlesec's page styles,
   scrlayer-scrpage, `myheadings` and `plain`. The rules under a head
   and over a foot are not converted.
+* ODT, HTML and Markdown output: hyperref's `\hyperref[label]{text}`
+  is a link to the label; its text was plain text.
 
 ## 2.1.0 (2026-11-22)
 

@@ -975,3 +975,26 @@ fn running_heads_of_two_sided_documents() {
         "{left}"
     );
 }
+
+/// hyperref's `\hyperref[label]{text}`: the text is a link to the label's
+/// bookmark; the four-argument form still typesets.
+#[test]
+fn hyperref_with_a_label_is_a_link() {
+    let content = odt_content(
+        "hyperreflabel",
+        "\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\n\
+         \\section{Start}\\label{sec:start}\nSee \\hyperref[sec:start]{the start} and\n\
+         \\hyperref{https://example.org}{}{}{the site}.\n\\end{document}\n",
+    );
+    let link = content
+        .split("xlink:href=\"#sec:start\"")
+        .nth(1)
+        .unwrap_or_else(|| panic!("no link: {content}"));
+    let link = &link[..link.find("</text:a>").unwrap()];
+    assert!(link.contains("the start"), "{link}");
+    assert!(
+        content.contains("<text:bookmark text:name=\"sec:start\"/>"),
+        "{content}"
+    );
+    assert!(content.contains("the site"), "{content}");
+}

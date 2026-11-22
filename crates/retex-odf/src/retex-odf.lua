@@ -793,8 +793,9 @@ local tex_code = [[
   \fi}%
 % hyperref's links that are not \ref's: the entries of the tables of
 % contents (\contentsline's fourth argument is the anchor of the heading;
-% its title is the link, in its paragraph), \pageref, and \hyperlink, through which
-% the pages of an index go to anchor page.N. Their targets are bookmarks:
+% its title is the link, in its paragraph), \pageref, \hyperref[label]{text}
+% (to a label), and \hyperlink, through which the pages of an index go to
+% anchor page.N. Their targets are bookmarks:
 % hyperref's anchors (\hyper@anchorstart, \hyper@anchor: headings,
 % numbered or not, floats, \hypertarget), outside formulas, and one per
 % page at its top (page.\thepage, as hyperref names them).
@@ -813,6 +814,10 @@ local tex_code = [[
   \let\retexodf@pageref\pageref
   \protected\def\pageref{\@ifstar{\retexodf@pagerefs*}{\retexodf@pagerefs{}}}%
   \def\retexodf@pagerefs##1##2{\retexodf@k{ref}{##2}{BDC}\retexodf@pageref##1{##2}\retexodf@e}%
+  \let\retexodf@hyperrefcs\hyperref
+  \protected\def\hyperref{\@ifnextchar[\retexodf@hyperrefopt\retexodf@hyperrefcs}%
+  \def\retexodf@hyperrefopt[##1]##2{\protected@edef\retexodf@name{##1}%
+    \retexodf@hyperrefcs[{##1}]{\retexodf@k{ref}{\retexodf@name}{BDC}##2\retexodf@e}}%
   \let\retexodf@hyperlink\hyperlink
   \def\hyperlink##1##2{\protected@edef\retexodf@name{##1}%
     \retexodf@hyperlink{##1}{\retexodf@k{ref}{\retexodf@name}{BDC}##2\retexodf@e}}%
