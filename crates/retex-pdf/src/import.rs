@@ -252,9 +252,9 @@ impl PdfImport {
         let c = w.compress(data)?;
         if let Some(c) = &c {
             // Written under a temporary name and renamed, so that
-            // concurrent runs never read a partial file. WebAssembly (WASI)
-            // has no process ids, nor other processes.
-            let pid = if cfg!(target_os = "wasi") {
+            // concurrent runs never read a partial file. WebAssembly has
+            // no process ids, nor other processes.
+            let pid = if cfg!(target_family = "wasm") {
                 0
             } else {
                 std::process::id()

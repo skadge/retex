@@ -182,16 +182,20 @@ The files of a library build are in the directory the host chose
 `Identity::LuaLatex` and `Identity::PdfLatex` also give the engine's own
 log and messages (the compatibility modes); `Auto` gives retex's.
 
-### The web build (R9): in progress
+### The web build (R9): done (2.1.0)
 
 The pure-Rust crates that TeXCraft links on `wasm32-unknown-unknown`
 (`retex-lsp`, `retex-diag`, `retex-highlight`, `retex-svg`,
 `retex-image`, and through them `retex-pdf` and `retex-kpath`) get
 `cfg(target_family = "wasm")` where they mean "no threads or processes"
 (the PDF writer's compression thread, the PDF importer, the process id
-of kpathsea, `os.clock`). CI checks them for that target. Clocks
-(`Instant::now`) stay as they are in phase 1; where they matter on the
-web, a crate takes an injected clock in a later release.
+of kpathsea, `os.clock`), and kpathsea times its start only when
+`RETEX_KPSE_TIMING` asks (`Instant::now` panics in the browser). `cargo
+xtask ci` checks these crates and `retex-font` for
+`wasm32-unknown-unknown`, and refuses a `target_os = "wasi"` gate in
+them. The other clocks of these crates are in their tests. The engine
+and `Document::render_all` (threads) are not among the browser crates:
+in the browser the engine runs as the WASI module.
 
 ### What phase 1 leaves as it is
 
@@ -423,7 +427,7 @@ All 20 crates are on crates.io since 2.0.0 (2026-11-22), `retex` and
 | R6 | Preamble snapshots | 2 | planned |
 | R7 | SyncTeX reader | 3 | planned |
 | R8 | Typed language server queries | 4 | planned |
-| R9 | wasm32-unknown-unknown | 1 | in progress |
+| R9 | wasm32-unknown-unknown | 1 | done (2.1.0) |
 | R10 | crates.io | | done (2.0.0) |
 | R11 | Fragments | 3 | planned |
 | R12 | Identity, halt on error, draft images, clean | 1 | done (2.1.0) |

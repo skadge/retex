@@ -155,6 +155,69 @@ fn web_tests() -> bool {
         .is_ok_and(|s| s.success())
 }
 
+/// The crates that hosts link into the browser's WebAssembly
+/// (`wasm32-unknown-unknown`: no threads, processes or clock), and those
+/// they depend on (docs/design/embedding.md, R9).
+const BROWSER_CRATES: &[&str] = &[
+    "retex-lsp",
+    "retex-diag",
+    "retex-highlight",
+    "retex-svg",
+    "retex-image",
+    "retex-pdf",
+    "retex-kpath",
+    "retex-font",
+];
+
+/// Checks that the browser crates build for `wasm32-unknown-unknown`
+/// (when that target is installed), and that they do not gate code on
+/// `target_os = "wasi"`, which takes the threaded branch in the browser
+/// and panics at run time (`target_family = "wasm"` is meant).
+fn browser_crates() -> bool {
+    let root = util::workspace_root();
+    let mut ok = true;
+    for krate in BROWSER_CRATES {
+        let src = root.join("crates").join(krate).join("src");
+        for file in util::files_with_extension(&src, "rs") {
+            let text = std::fs::read_to_string(&file).unwrap_or_default();
+            for (i, line) in text.lines().enumerate() {
+                if line.contains("target_os = \"wasi\"") {
+                    eprintln!(
+                        "{}:{}: target_os = \"wasi\" in a browser crate: use target_family = \"wasm\"",
+                        file.display(),
+                        i + 1
+                    );
+                    ok = false;
+                }
+            }
+        }
+    }
+    if !ok {
+        eprintln!("xtask ci: wasi-only gates in the browser crates");
+        return false;
+    }
+    let installed = Command::new("rustup")
+        .args(["target", "list", "--installed"])
+        .output()
+        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("wasm32-unknown-unknown"));
+    if !installed {
+        eprintln!(
+            "xtask ci: the browser crates' check needs the wasm32-unknown-unknown target \
+             (rustup target add wasm32-unknown-unknown): skipped"
+        );
+        return true;
+    }
+    let mut args = vec!["check", "--target", "wasm32-unknown-unknown"];
+    for krate in BROWSER_CRATES {
+        args.extend(["-p", krate]);
+    }
+    if !cargo(&args) {
+        eprintln!("xtask ci: the browser crates do not build for wasm32-unknown-unknown");
+        return false;
+    }
+    true
+}
+
 /// The gate of every commit; with `full`, of a release: the slow tests
 /// too (`#[ignore = "slow: ..."]`), the Python package's tests (`cargo
 /// xtask python`) and a check with the minimum Rust version.
@@ -194,6 +257,9 @@ fn ci(full: bool) -> bool {
     }
     if !web_tests() {
         eprintln!("xtask ci: the browser editor's tests fail");
+        return false;
+    }
+    if !browser_crates() {
         return false;
     }
     if full {

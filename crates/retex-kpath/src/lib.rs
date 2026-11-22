@@ -16,10 +16,10 @@
 
 #![forbid(unsafe_code)]
 
-/// The process's id, for the names of temporary files. WebAssembly (WASI)
-/// has no process ids, nor other processes: 0 there.
+/// The process's id, for the names of temporary files. WebAssembly has no
+/// process ids, nor other processes: 0 there.
 pub fn process_id() -> u32 {
-    if cfg!(target_os = "wasi") {
+    if cfg!(target_family = "wasm") {
         0
     } else {
         std::process::id()
@@ -278,12 +278,15 @@ impl Kpathsea {
             casefold: false,
             miss_hook: None,
         };
-        let t0 = std::time::Instant::now();
+        // Timed only when asked: the browser's WebAssembly has no clock
+        // (`Instant::now` panics there).
+        let timing = std::env::var_os("RETEX_KPSE_TIMING").is_some();
+        let t0 = timing.then(std::time::Instant::now);
         kpse.load_cnf()?;
         kpse.casefold = casefold::enabled(kpse.var_value("texmf_casefold_search").as_deref());
-        let t1 = std::time::Instant::now();
+        let t1 = timing.then(std::time::Instant::now);
         kpse.load_dbs()?;
-        if std::env::var_os("RETEX_KPSE_TIMING").is_some() {
+        if let (Some(t0), Some(t1)) = (t0, t1) {
             eprintln!("kpse: cnf {:?}, dbs {:?}", t1 - t0, t1.elapsed());
         }
         Ok(kpse)

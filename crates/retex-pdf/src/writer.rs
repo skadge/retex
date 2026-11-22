@@ -392,8 +392,9 @@ impl<W: Write> PdfWriter<W> {
         if level == 0 {
             return self.write_stream(r, entries, &data, true);
         }
-        // WebAssembly (WASI) has no threads: compressed here.
-        let result = if cfg!(target_os = "wasi") {
+        // WebAssembly has no threads (WASI, and the browser without
+        // workers): compressed here.
+        let result = if cfg!(target_family = "wasm") {
             Deflating::Done(deflate(&data, level))
         } else {
             Deflating::Running(std::thread::spawn(move || deflate(&data, level)))

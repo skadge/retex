@@ -13,6 +13,12 @@
   build files of a document. `Diagnostic` has two more public fields.
   Library builds no longer start their progress records with the last
   build's pass.
+* The crates hosts link into the browser's WebAssembly
+  (`wasm32-unknown-unknown`: retex-lsp, retex-diag, retex-highlight,
+  retex-svg, retex-image, and retex-pdf, retex-kpath and retex-font
+  under them) no longer start threads or read the clock there; they
+  did on paths written for WASI only. `cargo xtask ci` checks them for
+  that target.
 
 ## 2.0.0 (2026-11-22)
 

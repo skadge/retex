@@ -187,9 +187,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 .unwrap_or(0.0))
         })?,
     )?;
-    // WebAssembly (WASI) has no processor time: Lua's os.clock fails
-    // there. The time since the start stands in for it.
-    if cfg!(target_os = "wasi") {
+    // WebAssembly has no processor time: Lua's os.clock fails there. The
+    // time since the start stands in for it.
+    if cfg!(target_family = "wasm") {
         let start = std::time::Instant::now();
         os.set(
             "clock",
