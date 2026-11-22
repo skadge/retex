@@ -1,0 +1,602 @@
+//! `--output-format=docx`: documents as Office Open XML text documents.
+//!
+//! Every package is checked for consistency (each part parses and has a
+//! content type, each relationship leads to a part, each relationship id
+//! a part refers to is one of its own) and for the order of the elements
+//! that Word reads as sequences (`w:pPr`, `w:rPr`, `w:tblPr`, `w:tcPr`,
+//! `w:sectPr`: ECMA-376 Part 1, transitional); then for what each
+//! document should have.
+
+use std::collections::HashMap;
+use std::process::Command;
+
+const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+const ARTICLE: &str = r"\documentclass{article}
+\usepackage[english]{babel}
+\usepackage{graphicx,xcolor,multirow}
+\usepackage{hyperref}
+\title{The Title}
+\author{An Author}
+\date{1 January 2026}
+\begin{document}
+\maketitle
+\section{Introduction}\label{sec:intro}
+Some text with a footnote\footnote{The footnote text.} and an inline
+formula $\frac{a}{b}$, see \href{https://example.org/?a=1&b=2}{the site}.
+Text in \textbf{bold}, \textit{italic}, \textcolor{red}{red} and a
+raised\textsuperscript{up} word.
+{\renewcommand\thefootnote{\fnsymbol{footnote}}A symbol\footnote{A note
+with a symbol.}.}
+\begin{itemize}
+  \item One
+  \item Two
+  \begin{enumerate}
+    \item Nested a
+    \item Nested b
+  \end{enumerate}
+\end{itemize}
+Between the lists.
+\begin{enumerate}
+  \item First
+  \item Second
+\end{enumerate}
+\subsection{Details}
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=3cm]{example-image-a.png}\quad
+  \includegraphics[width=2cm]{example-image-a.jpg}
+  \caption{Two images.}\label{fig}
+\end{figure}
+See Figure~\ref{fig} and Section~\ref{sec:intro}.
+\begin{table}[h]
+  \centering
+  \begin{tabular}{|l|r|c|}
+    \hline
+    Name & Value & Rows \\
+    \hline\hline
+    alpha & $x^2$ & \multirow{2}{*}{two} \\
+    \cline{1-2}
+    \multicolumn{2}{|c|}{both} & \\
+    \hline
+  \end{tabular}
+  \caption{A table.}
+\end{table}
+\newpage
+\section{After a page break}
+Text after the break.
+\end{document}
+";
+
+const TWO_COLUMNS: &str = r"\documentclass[twocolumn]{article}
+\begin{document}
+\section{One}
+First column text, long enough to be a paragraph of a few lines in a
+column of its own: the text flows from the first column to the second.
+\newpage
+\section{Two}
+Second column text.
+\end{document}
+";
+
+/// The files of the DOCX package retex makes of document `tex` (named
+/// `name`), with the files `extra` beside it.
+fn docx(name: &str, tex: &str, extra: &[(&str, Vec<u8>)]) -> HashMap<String, Vec<u8>> {
+    let dir = std::env::temp_dir().join(format!("retex-docx{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("{name}.tex")), tex).unwrap();
+    for (f, data) in extra {
+        std::fs::write(dir.join(f), data).unwrap();
+    }
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "-interaction=nonstopmode",
+            "--output-format=docx",
+            &format!("{name}.tex"),
+        ])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let data = std::fs::read(dir.join(format!("{name}.docx"))).unwrap_or_else(|_| {
+        panic!(
+            "no DOCX:\n{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )
+    });
+    assert!(!dir.join(format!("{name}.pdf")).exists());
+    let _ = std::fs::remove_dir_all(&dir);
+    let files = retex_odf::unzip(&data).expect("a ZIP package");
+    assert_eq!(files[0].0, "[Content_Types].xml");
+    let files: HashMap<String, Vec<u8>> = files.into_iter().collect();
+    check_package(&files);
+    files
+}
+
+fn text(files: &HashMap<String, Vec<u8>>, name: &str) -> String {
+    String::from_utf8(
+        files
+            .get(name)
+            .unwrap_or_else(|| panic!("no {name}"))
+            .clone(),
+    )
+    .unwrap()
+}
+
+/// The extension of part `name`.
+fn extension(name: &str) -> String {
+    name.rsplit('/')
+        .next()
+        .and_then(|f| f.rsplit_once('.'))
+        .map_or(String::new(), |(_, e)| e.to_ascii_lowercase())
+}
+
+/// Part `target` of a relationship of `source` (relative to the
+/// source's folder).
+fn resolve(source: &str, target: &str) -> String {
+    let mut parts: Vec<&str> = match source.rsplit_once('/') {
+        Some((d, _)) => d.split('/').collect(),
+        None => Vec::new(),
+    };
+    for p in target.split('/') {
+        match p {
+            ".." => {
+                parts.pop();
+            }
+            "." | "" => {}
+            p => parts.push(p),
+        }
+    }
+    parts.join("/")
+}
+
+/// Every part has a content type and parses (XML), every relationship
+/// leads to a part, every relationship id a part uses is its own, and
+/// the elements Word reads in order are in order.
+fn check_package(files: &HashMap<String, Vec<u8>>) {
+    let types = text(files, "[Content_Types].xml");
+    let types = roxmltree::Document::parse(&types).unwrap();
+    let defaults: Vec<&str> = types
+        .descendants()
+        .filter(|n| n.has_tag_name("Default"))
+        .filter_map(|n| n.attribute("Extension"))
+        .collect();
+    let overrides: Vec<String> = types
+        .descendants()
+        .filter(|n| n.has_tag_name("Override"))
+        .filter_map(|n| n.attribute("PartName"))
+        .map(|p| p.trim_start_matches('/').to_owned())
+        .collect();
+    for o in &overrides {
+        assert!(files.contains_key(o), "an override for a missing part {o}");
+    }
+    for name in files.keys() {
+        if name == "[Content_Types].xml" {
+            continue;
+        }
+        let ext = extension(name);
+        assert!(
+            defaults.contains(&ext.as_str()) || overrides.contains(name),
+            "{name} has no content type"
+        );
+        if ext == "xml" || ext == "rels" {
+            let s = text(files, name);
+            let doc = roxmltree::Document::parse(&s).unwrap_or_else(|e| panic!("{name}: {e}"));
+            check_order(name, &doc);
+        }
+    }
+    // The relationships of each part.
+    let mut ids: HashMap<String, Vec<String>> = HashMap::new();
+    for name in files.keys().filter(|n| n.ends_with(".rels")) {
+        let source = {
+            let (dir, file) = name.rsplit_once("_rels/").unwrap();
+            format!("{dir}{}", file.trim_end_matches(".rels"))
+        };
+        let s = text(files, name);
+        let doc = roxmltree::Document::parse(&s).unwrap();
+        for r in doc.descendants().filter(|n| n.has_tag_name("Relationship")) {
+            let id = r.attribute("Id").unwrap().to_owned();
+            assert!(
+                !ids.get(&source).is_some_and(|l| l.contains(&id)),
+                "{name}: {id} twice"
+            );
+            ids.entry(source.clone()).or_default().push(id);
+            let target = r.attribute("Target").unwrap();
+            if r.attribute("TargetMode") == Some("External") {
+                continue;
+            }
+            let part = resolve(&source, target);
+            assert!(files.contains_key(&part), "{name}: {target} is not a part");
+        }
+    }
+    assert!(text(files, "_rels/.rels").contains("Target=\"word/document.xml\""));
+    for part in ["word/document.xml", "word/footnotes.xml"] {
+        let Some(data) = files.get(part) else {
+            continue;
+        };
+        let s = String::from_utf8(data.clone()).unwrap();
+        let doc = roxmltree::Document::parse(&s).unwrap();
+        let own = ids.get(part).cloned().unwrap_or_default();
+        for n in doc.descendants().filter(|n| n.is_element()) {
+            for a in n.attributes() {
+                if a.namespace() == Some(R) {
+                    assert!(own.contains(&a.value().to_owned()), "{part}: {}", a.value());
+                }
+            }
+        }
+    }
+}
+
+/// The children of the elements Word reads as sequences, in the order of
+/// ECMA-376 Part 1 (transitional).
+fn check_order(name: &str, doc: &roxmltree::Document) {
+    const PPR: &[&str] = &[
+        "pStyle",
+        "keepNext",
+        "keepLines",
+        "pageBreakBefore",
+        "framePr",
+        "widowControl",
+        "numPr",
+        "suppressLineNumbers",
+        "pBdr",
+        "shd",
+        "tabs",
+        "suppressAutoHyphens",
+        "kinsoku",
+        "wordWrap",
+        "overflowPunct",
+        "topLinePunct",
+        "autoSpaceDE",
+        "autoSpaceDN",
+        "bidi",
+        "adjustRightInd",
+        "snapToGrid",
+        "spacing",
+        "ind",
+        "contextualSpacing",
+        "mirrorIndents",
+        "suppressOverlap",
+        "jc",
+        "textDirection",
+        "textAlignment",
+        "textboxTightWrap",
+        "outlineLvl",
+        "divId",
+        "cnfStyle",
+        "rPr",
+        "sectPr",
+        "pPrChange",
+    ];
+    const RPR: &[&str] = &[
+        "rStyle",
+        "rFonts",
+        "b",
+        "bCs",
+        "i",
+        "iCs",
+        "caps",
+        "smallCaps",
+        "strike",
+        "dstrike",
+        "outline",
+        "shadow",
+        "emboss",
+        "imprint",
+        "noProof",
+        "snapToGrid",
+        "vanish",
+        "webHidden",
+        "color",
+        "spacing",
+        "w",
+        "kern",
+        "position",
+        "sz",
+        "szCs",
+        "highlight",
+        "u",
+        "effect",
+        "bdr",
+        "shd",
+        "fitText",
+        "vertAlign",
+        "rtl",
+        "cs",
+        "em",
+        "lang",
+        "eastAsianLayout",
+        "specVanish",
+        "oMath",
+    ];
+    const TBLPR: &[&str] = &[
+        "tblStyle",
+        "tblpPr",
+        "tblOverlap",
+        "bidiVisual",
+        "tblStyleRowBandSize",
+        "tblStyleColBandSize",
+        "tblW",
+        "jc",
+        "tblCellSpacing",
+        "tblInd",
+        "tblBorders",
+        "shd",
+        "tblLayout",
+        "tblCellMar",
+        "tblLook",
+        "tblCaption",
+        "tblDescription",
+    ];
+    const TCPR: &[&str] = &[
+        "cnfStyle",
+        "tcW",
+        "gridSpan",
+        "hMerge",
+        "vMerge",
+        "tcBorders",
+        "shd",
+        "noWrap",
+        "tcMar",
+        "textDirection",
+        "tcFitText",
+        "vAlign",
+        "hideMark",
+    ];
+    const BORDERS: &[&str] = &[
+        "top", "left", "start", "bottom", "right", "end", "insideH", "insideV",
+    ];
+    const SECTPR: &[&str] = &[
+        "headerReference",
+        "footnotePr",
+        "endnotePr",
+        "type",
+        "pgSz",
+        "pgMar",
+        "paperSrc",
+        "pgBorders",
+        "lnNumType",
+        "pgNumType",
+        "cols",
+        "formProt",
+        "vAlign",
+        "noEndnote",
+        "titlePg",
+        "textDirection",
+        "bidi",
+        "rtlGutter",
+        "docGrid",
+        "printerSettings",
+    ];
+    const STYLE: &[&str] = &[
+        "name",
+        "aliases",
+        "basedOn",
+        "next",
+        "link",
+        "autoRedefine",
+        "hidden",
+        "uiPriority",
+        "semiHidden",
+        "unhideWhenUsed",
+        "qFormat",
+        "locked",
+        "rsid",
+        "pPr",
+        "rPr",
+        "tblPr",
+        "trPr",
+        "tcPr",
+        "tblStylePr",
+    ];
+    const LVL: &[&str] = &[
+        "start",
+        "numFmt",
+        "lvlRestart",
+        "pStyle",
+        "isLgl",
+        "suff",
+        "lvlText",
+        "lvlPicBulletId",
+        "legacy",
+        "lvlJc",
+        "pPr",
+        "rPr",
+    ];
+    for n in doc.descendants().filter(|n| n.is_element()) {
+        if n.tag_name().namespace() != Some(W) {
+            continue;
+        }
+        let order = match n.tag_name().name() {
+            "pPr" => PPR,
+            "rPr" => RPR,
+            "tblPr" => TBLPR,
+            "tcPr" => TCPR,
+            "tcBorders" | "tblBorders" => BORDERS,
+            "sectPr" => SECTPR,
+            "style" => STYLE,
+            "lvl" => LVL,
+            _ => continue,
+        };
+        let mut last = 0;
+        for c in n.children().filter(|c| c.is_element()) {
+            let mut child = c.tag_name().name();
+            if child == "footerReference" {
+                child = "headerReference";
+            }
+            let k = order
+                .iter()
+                .position(|o| *o == child)
+                .unwrap_or_else(|| panic!("{name}: {child} in {}", n.tag_name().name()));
+            assert!(
+                k >= last,
+                "{name}: {child} out of order in {}",
+                n.tag_name().name()
+            );
+            last = k;
+        }
+    }
+}
+
+/// The paragraphs of `document` (`w:p` elements) with `text` in them.
+fn para_with<'a>(document: &'a str, text: &str) -> &'a str {
+    let i = document
+        .find(text)
+        .unwrap_or_else(|| panic!("no {text}: {document}"));
+    let start = document[..i].rfind("<w:p>").unwrap();
+    let end = i + document[i..].find("</w:p>").unwrap();
+    &document[start..end]
+}
+
+#[test]
+fn article_headings_lists_footnotes_tables_pictures_and_links() {
+    let files = docx("article", ARTICLE, &[]);
+    let document = text(&files, "word/document.xml");
+    let styles = text(&files, "word/styles.xml");
+    // The title page's parts and the headings have Word's built-in
+    // styles, under the names Word knows them by.
+    assert!(para_with(&document, ">The Title<").contains("<w:pStyle w:val=\"Title\"/>"));
+    assert!(para_with(&document, ">1 Introduction<").contains("<w:pStyle w:val=\"Heading1\"/>"));
+    assert!(para_with(&document, ">1.1 Details<").contains("<w:pStyle w:val=\"Heading2\"/>"));
+    assert!(styles.contains("<w:name w:val=\"heading 1\"/>"));
+    assert!(styles.contains("<w:outlineLvl w:val=\"1\"/>"));
+    assert!(styles.contains("<w:name w:val=\"caption\"/>"));
+    assert!(styles.contains("<w:name w:val=\"footnote text\"/>"));
+    assert!(styles.contains("<w:lang w:val=\"en-US\"/>"));
+    assert!(text(&files, "docProps/core.xml").contains("<dc:title>The Title</dc:title>"));
+    // Runs: bold, italic, colour, raised text.
+    assert!(document.contains("<w:b/>"));
+    assert!(document.contains("<w:i/>"));
+    assert!(document.contains("<w:color w:val=\"FF0000\"/>"));
+    let raised = para_with(&document, ">up<");
+    assert!(raised.contains("<w:position w:val=\""), "{raised}");
+    // Lists: numbered paragraphs, the nested list a level below, and a
+    // list (w:num) for each list.
+    let numbering = text(&files, "word/numbering.xml");
+    assert!(para_with(&document, ">One<").contains("<w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/>"));
+    assert!(
+        para_with(&document, ">Nested a<").contains("<w:ilvl w:val=\"1\"/><w:numId w:val=\"1\"/>")
+    );
+    assert!(para_with(&document, ">First<").contains("<w:numId w:val=\"2\"/>"));
+    assert!(document.contains("<w:numPr>"));
+    assert_eq!(numbering.matches("<w:num w:numId=").count(), 2);
+    assert!(numbering.contains("<w:numFmt w:val=\"bullet\"/>"));
+    assert!(numbering.contains("<w:numFmt w:val=\"decimal\"/><w:lvlText w:val=\"%1.\"/>"));
+    // Footnotes: Word's numbers, and LaTeX's symbol as the mark that
+    // follows the reference.
+    let footnotes = text(&files, "word/footnotes.xml");
+    assert!(
+        para_with(&document, "Some text").contains("<w:footnoteReference w:id=\"1\"/>"),
+        "{document}"
+    );
+    assert!(document.contains(
+        "<w:footnoteReference w:customMarkFollows=\"1\" w:id=\"2\"/><w:t>\u{2020}</w:t>"
+    ));
+    assert!(footnotes.contains("<w:footnote w:type=\"separator\" w:id=\"-1\">"));
+    assert!(footnotes.contains("<w:footnoteRef/>"));
+    assert!(footnotes.contains("The footnote text."));
+    assert!(footnotes.contains("<w:pStyle w:val=\"FootnoteText\"/>"));
+    assert!(text(&files, "word/settings.xml").contains("<w:footnotePr>"));
+    // The table: its grid, the spans, the cell spanning rows, the double
+    // rule.
+    let start = document.find("<w:tbl>").unwrap();
+    let table = &document[start..start + document[start..].find("</w:tbl>").unwrap()];
+    assert_eq!(table.matches("<w:gridCol ").count(), 3);
+    assert!(table.contains("<w:gridSpan w:val=\"2\"/>"), "{table}");
+    assert!(table.contains("<w:vMerge w:val=\"restart\"/>"), "{table}");
+    assert!(table.contains("<w:vMerge/>"), "{table}");
+    assert!(table.contains("w:val=\"double\""), "{table}");
+    assert!(table.contains("<w:tblLayout w:type=\"fixed\"/>"));
+    // Pictures: the images as they are, the formula an SVG picture with
+    // a PNG beside it, lowered by its depth.
+    let names: Vec<&String> = files.keys().collect();
+    assert!(names.iter().any(|n| n.ends_with(".jpeg")), "{names:?}");
+    assert!(names.iter().any(|n| n.ends_with(".svg")), "{names:?}");
+    assert!(document.contains("<wp:inline "));
+    assert!(document.contains("<asvg:svgBlip "));
+    let formula = para_with(&document, "Some text");
+    assert!(formula.contains("<w:position w:val=\"-"), "{formula}");
+    assert!(formula.contains("descr=\"ab\""), "{formula}");
+    // Links: to the site (a relationship), to labels (bookmarks).
+    assert!(document.contains("<w:hyperlink r:id=\""));
+    let rels = text(&files, "word/_rels/document.xml.rels");
+    assert!(rels.contains("Target=\"https://example.org/?a=1&amp;b=2\" TargetMode=\"External\""));
+    assert!(document.contains("<w:bookmarkStart w:id=\""));
+    assert!(document.contains("w:name=\"fig\""));
+    assert!(document.contains("<w:hyperlink w:anchor=\"fig\">"));
+    // The page and its margins.
+    assert!(document.contains("<w:pgSz w:w=\""));
+    assert!(document.contains("<w:pgMar w:top=\""));
+}
+
+#[test]
+fn a_new_page_is_a_page_break() {
+    let tex = r"\documentclass{article}
+\begin{document}
+First page.
+\newpage
+Second page.
+\end{document}
+";
+    let files = docx("pagebreak", tex, &[]);
+    let document = text(&files, "word/document.xml");
+    assert!(para_with(&document, "Second page.").contains("<w:pageBreakBefore/>"));
+    assert!(!para_with(&document, "First page.").contains("<w:pageBreakBefore/>"));
+}
+
+#[test]
+fn two_columns_are_a_section_of_two_columns() {
+    let files = docx("twocol", TWO_COLUMNS, &[]);
+    let document = text(&files, "word/document.xml");
+    assert!(
+        document.contains("<w:cols w:num=\"2\" w:space=\""),
+        "{document}"
+    );
+    assert!(para_with(&document, ">1 One<").contains("<w:pStyle w:val=\"Heading1\"/>"));
+}
+
+/// `tests/odt/tables.tex`: one case per kind of table.
+#[test]
+fn tables_of_the_odt_test_document() {
+    let tex = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/odt/tables.tex"
+    ))
+    .unwrap();
+    let files = docx("tables", &tex, &[]);
+    let document = text(&files, "word/document.xml");
+    // A longtable's head is repeated on each page.
+    assert!(document.contains("<w:tblHeader/>"), "no header rows");
+    // multirow: a cell spanning rows.
+    assert!(document.contains("<w:vMerge w:val=\"restart\"/>"));
+    // booktabs: rules of TeX's thickness (0.8pt: 6 eighths).
+    assert!(document.contains("w:val=\"single\" w:sz=\"6\""));
+    // colortbl: backgrounds.
+    assert!(document.contains("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\""));
+    // Row heights, and two tables in a row kept apart.
+    assert!(document.contains("w:hRule=\"atLeast\""));
+    assert!(!document.contains("</w:tbl><w:tbl>"));
+    assert!(document.matches("<w:tbl>").count() > 20);
+}
+
+/// The samples' article: OpenType fonts and mathematics, two columns,
+/// floats, a listing, a bibliography.
+#[test]
+#[ignore = "slow: the samples' article (pgfplots, minted, biber, Libertinus)"]
+fn the_samples_article() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../samples/paper/");
+    let tex = std::fs::read_to_string(format!("{dir}paper.tex")).unwrap();
+    let bib = std::fs::read(format!("{dir}refs.bib")).unwrap();
+    let files = docx("paper", &tex, &[("refs.bib", bib)]);
+    let document = text(&files, "word/document.xml");
+    assert!(document.contains("<w:pStyle w:val=\"Title\"/>"));
+    assert!(document.contains("<w:cols w:num=\"2\""));
+    assert!(document.contains("<w:pStyle w:val=\"Caption\"/>"));
+    assert!(document.contains("<w:footnoteReference "));
+    assert!(document.contains("<asvg:svgBlip "));
+    // Mathematical italic letters are italic letters.
+    assert!(!document.contains('\u{1D714}'));
+}

@@ -1491,10 +1491,17 @@ impl Document {
     }
 
     /// The document as an OpenDocument text document (`.odt`), its text
-    /// flowing. The first conversion to ODT, ODP, HTML or Markdown builds
-    /// the document again, with the marks of its structure.
+    /// flowing. The first conversion to ODT, ODP, HTML, Markdown or DOCX
+    /// builds the document again, with the marks of its structure.
     pub fn to_odt(&self) -> Result<Vec<u8>, Error> {
         Ok(self.convert(OutputFormat::Odt, "")?.0)
+    }
+
+    /// The document as an Office Open XML text document (`.docx`, as Word
+    /// reads it), its text flowing (experimental). Fonts are named, not
+    /// embedded; formulas are pictures.
+    pub fn to_docx(&self) -> Result<Vec<u8>, Error> {
+        Ok(self.convert(OutputFormat::Docx, "")?.0)
     }
 
     /// The document as an OpenDocument presentation (`.odp`), a slide per

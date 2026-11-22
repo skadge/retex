@@ -258,10 +258,18 @@ impl PyDocument {
     }
 
     /// An OpenDocument text document (`.odt`). The first conversion to
-    /// ODT, ODP, HTML or Markdown builds the document again.
+    /// ODT, ODP, HTML, Markdown or DOCX builds the document again.
     fn to_odt<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
         let d = Arc::clone(&self.inner);
         let data = py.detach(move || d.to_odt()).map_err(|e| error(py, e))?;
+        Ok(PyBytes::new(py, &data))
+    }
+
+    /// An Office Open XML text document (`.docx`, as Word reads it;
+    /// experimental): the fonts named, not embedded.
+    fn to_docx<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+        let d = Arc::clone(&self.inner);
+        let data = py.detach(move || d.to_docx()).map_err(|e| error(py, e))?;
         Ok(PyBytes::new(py, &data))
     }
 
@@ -306,8 +314,8 @@ impl PyDocument {
     }
 
     /// Writes the document to `path`, in the format its extension names:
-    /// `.pdf`, `.svg`, `.odt`, `.odp`, `.html` or `.md` (with the pictures
-    /// in `<stem>_files/` beside it).
+    /// `.pdf`, `.svg`, `.odt`, `.odp`, `.html`, `.md` (with the pictures
+    /// in `<stem>_files/` beside it) or `.docx`.
     fn save(&self, py: Python<'_>, path: PathBuf) -> PyResult<()> {
         let ext = path
             .extension()
@@ -321,6 +329,7 @@ impl PyDocument {
             "svg" => write(&path, self.to_svg(py)?.as_bytes()),
             "odt" => write(&path, self.to_odt(py)?.as_bytes()),
             "odp" => write(&path, self.to_odp(py)?.as_bytes()),
+            "docx" => write(&path, self.to_docx(py)?.as_bytes()),
             "html" | "htm" => write(&path, self.to_html(py)?.as_bytes()),
             "md" => {
                 let stem = path
@@ -346,7 +355,7 @@ impl PyDocument {
                 Ok(())
             }
             _ => Err(PyValueError::new_err(format!(
-                "{}: unknown format (use .pdf, .svg, .odt, .odp, .html or .md)",
+                "{}: unknown format (use .pdf, .svg, .odt, .odp, .html, .md or .docx)",
                 path.display()
             ))),
         }

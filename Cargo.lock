@@ -1225,6 +1225,7 @@ dependencies = [
  "retex-svg",
  "retex-synctex",
  "retex-texlive",
+ "roxmltree",
  "serde_json",
  "windows-sys 0.61.2",
 ]

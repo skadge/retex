@@ -1,11 +1,13 @@
-"""The output formats of a Document: PDF, SVG, ODT, ODP, HTML, Markdown,
+"""The output formats of a Document: PDF, SVG, ODT, ODP, HTML, Markdown, DOCX,
 and save() (run by `cargo xtask python`, in `cargo xtask ci --full`)."""
 
+import io
 import os
 import re
 import tempfile
 import unittest
 import xml.dom.minidom
+import zipfile
 
 import retex
 from support import article, needs, odf_check, pdf_check, pdf_objects, pdf_page_count, xml_text
@@ -122,6 +124,18 @@ class OpenDocument(unittest.TestCase):
     def test_same_bytes_each_time(self):
         self.assertEqual(self.doc.to_odt(), self.doc.to_odt())
 
+    def test_docx(self):
+        data = self.doc.to_docx()
+        self.assertIsInstance(data, bytes)
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            self.assertEqual(z.namelist()[0], "[Content_Types].xml")
+            document = z.read("word/document.xml").decode("utf-8")
+        text = xml_text(document)
+        for words in ("First page text", "Second page text", "Third page text", "Apple", "Banana"):
+            self.assertIn(words, text)
+        self.assertIn('<w:pStyle w:val="Heading1"/>', document)
+        self.assertEqual(data, self.doc.to_docx())
+
 
 class Html(unittest.TestCase):
     @classmethod
@@ -227,6 +241,7 @@ class Save(unittest.TestCase):
                 "svg": self.doc.to_svg().encode("utf-8"),
                 "odt": self.doc.to_odt(),
                 "odp": self.doc.to_odp(),
+                "docx": self.doc.to_docx(),
                 "html": self.doc.to_html().encode("utf-8"),
                 "htm": self.doc.to_html().encode("utf-8"),
                 "md": self.doc.to_markdown(media="out_files").encode("utf-8"),

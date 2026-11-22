@@ -121,6 +121,7 @@ class Stubs(unittest.TestCase):
         self.assertIsInstance(doc.to_svg(), str)
         self.assertIsInstance(doc.to_odt(), bytes)
         self.assertIsInstance(doc.to_odp(), bytes)
+        self.assertIsInstance(doc.to_docx(), bytes)
         self.assertIsInstance(doc.to_html(), str)
         self.assertIsInstance(doc.to_markdown(), str)
         self.assertIsInstance(doc.to_png(dpi=20), bytes)

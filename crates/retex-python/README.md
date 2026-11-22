@@ -25,9 +25,10 @@ Hello, \LaTeX{} from Python! $e^{i\pi} + 1 = 0$
 pdf = doc.to_pdf()        # bytes
 svg = doc.to_svg()        # str: every page, stacked
 odt = doc.to_odt()        # bytes
+docx = doc.to_docx()      # bytes (experimental)
 html = doc.to_html()      # str: one file, fonts and pictures in it
 md = doc.to_markdown()    # str
-doc.save("hello.pdf")     # or .svg, .odt, .odp, .html, .md
+doc.save("hello.pdf")     # or .svg, .odt, .odp, .html, .md, .docx
 ```
 
 A build runs every pass the document needs, BibTeX, biber and makeindex

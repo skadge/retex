@@ -57,15 +57,22 @@ pub enum OutputFormat {
     /// A Markdown document and its pictures (retex's own; the PDF is
     /// converted).
     Markdown,
+    /// An Office Open XML text document (`.docx`), the text flowing
+    /// (retex's own; the PDF is converted).
+    Docx,
 }
 
 impl OutputFormat {
     /// Whether the PDF is converted by `retex-odf` (an OpenDocument file,
-    /// HTML or Markdown).
+    /// HTML, Markdown or DOCX).
     pub fn is_odf(self) -> bool {
         matches!(
             self,
-            OutputFormat::Odp | OutputFormat::Odt | OutputFormat::Html | OutputFormat::Markdown
+            OutputFormat::Odp
+                | OutputFormat::Odt
+                | OutputFormat::Html
+                | OutputFormat::Markdown
+                | OutputFormat::Docx
         )
     }
 
@@ -79,6 +86,7 @@ impl OutputFormat {
             OutputFormat::Odt => "odt",
             OutputFormat::Html => "html",
             OutputFormat::Markdown => "md",
+            OutputFormat::Docx => "docx",
         }
     }
 }
@@ -104,6 +112,10 @@ pub const OUTPUT_FORMATS: &[(&str, &str)] = &[
     ("odt", "an OpenDocument text document (experimental)"),
     ("html", "one HTML file (experimental)"),
     ("md", "Markdown and a directory of pictures (experimental)"),
+    (
+        "docx",
+        "an Office Open XML text document, as Word reads it (experimental)",
+    ),
 ];
 
 /// The text of `--list-formats`: one format a line, its name and what
@@ -636,6 +648,7 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
                 "odt" => OutputFormat::Odt,
                 "html" => OutputFormat::Html,
                 "md" | "markdown" => OutputFormat::Markdown,
+                "docx" => OutputFormat::Docx,
                 // PDF for the press, and accessible PDF: PDF all the same.
                 f if pdfx_variant(f).is_some() => {
                     a.pdfx = pdfx_variant(f);
