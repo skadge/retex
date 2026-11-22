@@ -81,7 +81,6 @@ impl TextStyle {
 pub struct TabStop {
     pub kind: TabKind,
     pub leader: bool,
-    #[allow(dead_code)] // for the DOCX writer, which places its tab stops
     pub position: f64,
 }
 
@@ -131,6 +130,22 @@ pub enum Label {
     Image(String),
 }
 
+/// Where a list level puts its labels: the space before the label and
+/// the label's width (the item's text starts after both), in points.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Indent {
+    pub before: f64,
+    pub label: f64,
+}
+
+/// A rule beside a cell: its thickness in points, and whether it is
+/// double (LaTeX's `\hline\hline`, two rules of `\arrayrulewidth`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Rule {
+    pub width: f64,
+    pub double: bool,
+}
+
 /// A font file the document uses.
 #[derive(Clone, Debug)]
 pub struct Font {
@@ -171,6 +186,8 @@ pub struct Cell {
     /// The rows it spans.
     pub rows: usize,
     pub rules: [bool; 4],
+    /// The rules' thickness, in the same order (0 where there is none).
+    pub rule_widths: [Rule; 4],
     /// Its background (`#rrggbb`, colortbl's), and its padding left and
     /// right in points.
     pub background: Option<String>,
@@ -182,6 +199,7 @@ pub struct Cell {
 #[derive(Clone, Debug, Default)]
 struct CellStyle {
     rules: [bool; 4],
+    rule_widths: [Rule; 4],
     background: Option<String>,
     padding: (f64, f64),
 }
@@ -194,8 +212,8 @@ pub enum Block {
     /// A heading: its level (1 for the top), style and content.
     Heading(usize, usize, Vec<Inline>),
     /// A list: the labels of its levels (the first is its own), its
-    /// items.
-    List(Vec<Label>, Vec<Vec<Block>>),
+    /// items, and where each level puts its labels.
+    List(Vec<Label>, Vec<Vec<Block>>, Vec<Indent>),
     /// A table: its columns' widths, where it is (centred, or its left
     /// margin) and its rows.
     Table {
@@ -282,7 +300,7 @@ impl Flow {
             for b in blocks {
                 match b {
                     Block::Para(_, l) | Block::Heading(_, _, l) => line(l, f, chars),
-                    Block::List(_, items) => items.iter().for_each(|i| count(i, f, chars)),
+                    Block::List(_, items, _) => items.iter().for_each(|i| count(i, f, chars)),
                     Block::Table { rows, .. } => rows
                         .iter()
                         .flatten()
@@ -345,7 +363,7 @@ fn child<'a, 'i>(n: Node<'a, 'i>, ns: &str, name: &str) -> Option<Node<'a, 'i>> 
 struct Styles {
     text: HashMap<String, TextStyle>,
     para: HashMap<String, ParaStyle>,
-    lists: HashMap<String, Vec<Label>>,
+    lists: HashMap<String, (Vec<Label>, Vec<Indent>)>,
     cells: HashMap<String, CellStyle>,
     /// Rows' least heights.
     rows: HashMap<String, f64>,
@@ -364,6 +382,7 @@ impl Styles {
                     continue;
                 };
                 let mut levels = Vec::new();
+                let mut indents = Vec::new();
                 for l in n.children().filter(|c| c.is_element()) {
                     let label = match l.tag_name().name() {
                         "list-level-style-number" => Label::Number {
@@ -385,8 +404,19 @@ impl Styles {
                         _ => continue,
                     };
                     levels.push(label);
+                    let props = child(l, STYLE, "list-level-properties");
+                    let len = |k: &str| {
+                        props
+                            .and_then(|p| attr(p, TEXT, k))
+                            .and_then(length)
+                            .unwrap_or(0.0)
+                    };
+                    indents.push(Indent {
+                        before: len("space-before"),
+                        label: len("min-label-width"),
+                    });
                 }
-                self.lists.insert(name.to_owned(), levels);
+                self.lists.insert(name.to_owned(), (levels, indents));
                 continue;
             }
             if !is(n, STYLE, "style") {
@@ -454,6 +484,22 @@ impl Styles {
                     if let Some(p) = child(n, STYLE, "table-cell-properties") {
                         let rule = |k: &str| attr(p, FO, k).is_some_and(|v| v != "none");
                         let len = |k: &str| attr(p, FO, k).and_then(length).unwrap_or(0.0);
+                        // `0.4pt solid #000000`, `2.8pt double #000000`.
+                        let width = |k: &str| {
+                            let v = attr(p, FO, k).unwrap_or("none");
+                            if v == "none" {
+                                return Rule::default();
+                            }
+                            let mut words = v.split_whitespace();
+                            let w = words.next().and_then(length).unwrap_or(0.4);
+                            let double = words.next() == Some("double");
+                            Rule {
+                                // A double rule's lines (each of
+                                // \arrayrulewidth).
+                                width: if double { 0.4 } else { w },
+                                double,
+                            }
+                        };
                         self.cells.insert(
                             name.to_owned(),
                             CellStyle {
@@ -462,6 +508,12 @@ impl Styles {
                                     rule("border-bottom"),
                                     rule("border-left"),
                                     rule("border-right"),
+                                ],
+                                rule_widths: [
+                                    width("border-top"),
+                                    width("border-bottom"),
+                                    width("border-left"),
+                                    width("border-right"),
                                 ],
                                 background: attr(p, FO, "background-color")
                                     .filter(|c| c.starts_with('#'))
@@ -678,11 +730,11 @@ impl Reader {
                 let l = self.inlines(n, None, styles, flow);
                 out.push(Block::Heading(level, s, l));
             } else if is(n, TEXT, "list") {
-                let labels = attr(n, TEXT, "style-name")
+                let (labels, indents) = attr(n, TEXT, "style-name")
                     .and_then(|s| styles.lists.get(s))
                     .cloned()
                     .unwrap_or_default();
-                out.push(self.list(n, &labels, 0, styles, flow));
+                out.push(self.list(n, (&labels, &indents), 0, styles, flow));
             } else if is(n, TABLE, "table") {
                 out.push(self.table(n, styles, flow));
             } else if is(n, TEXT, "section") {
@@ -701,11 +753,12 @@ impl Reader {
         out
     }
 
-    /// A list at depth `depth` of the list style with `labels`.
+    /// A list at depth `depth` of the list style with `labels` and
+    /// `indents`.
     fn list(
         &mut self,
         node: Node,
-        labels: &[Label],
+        (labels, indents): (&[Label], &[Indent]),
         depth: usize,
         styles: &Styles,
         flow: &mut Flow,
@@ -715,7 +768,7 @@ impl Reader {
             let mut blocks = Vec::new();
             for c in item.children().filter(|n| n.is_element()) {
                 if is(c, TEXT, "list") {
-                    blocks.push(self.list(c, labels, depth + 1, styles, flow));
+                    blocks.push(self.list(c, (labels, indents), depth + 1, styles, flow));
                 } else {
                     // A paragraph (or anything else), as in the body.
                     let mut one = self.blocks_of(c, styles, flow);
@@ -724,7 +777,11 @@ impl Reader {
             }
             items.push(blocks);
         }
-        Block::List(labels.get(depth..).unwrap_or(&[]).to_vec(), items)
+        Block::List(
+            labels.get(depth..).unwrap_or(&[]).to_vec(),
+            items,
+            indents.get(depth..).unwrap_or(&[]).to_vec(),
+        )
     }
 
     /// The blocks of element `c` itself.
@@ -791,6 +848,7 @@ impl Reader {
                     span,
                     rows,
                     rules: style.rules,
+                    rule_widths: style.rule_widths,
                     background: style.background,
                     padding: style.padding,
                     blocks,

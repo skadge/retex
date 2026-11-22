@@ -1,22 +1,24 @@
 //! OpenDocument output: the pages of a PDF file typeset with the support
 //! code ([`SUPPORT`]) as an ODP presentation ([`odp`]) or an ODT text
-//! document ([`odt`]); the text document also as HTML ([`html`]) or
-//! Markdown ([`markdown`]).
+//! document ([`odt`]); the text document also as HTML ([`html`]),
+//! Markdown ([`markdown`]) or DOCX ([`docx`]).
 //!
 //! The PDF content streams are interpreted by `retex-svg`; the marks of
 //! the support code give their structure (`collect`). What the two front
 //! ends share: the paragraphs, their lines, lists and spans (`para`), the
 //! fonts and automatic styles (`styles`), the pictures cut out of a page
-//! (`picture`) and the package (`package`). The HTML and Markdown writers
-//! read the text document back (`flow`).
+//! (`picture`) and the package (`package`). The HTML, Markdown and DOCX
+//! writers read the text document back (`flow`); DOCX is an Office Open
+//! XML package (`opc`).
 
 mod collect;
+mod docx;
 mod flow;
 mod html;
 mod md;
 mod odp;
 mod odt;
-#[allow(dead_code)] // the DOCX and PPTX writers come next
+#[allow(dead_code)] // what the PPTX writer will use
 mod opc;
 mod package;
 mod para;
@@ -65,6 +67,16 @@ pub fn html(pdf: &PdfFile, opts: &Options) -> Converted {
     let f = flow::read(odt::build(pdf, opts));
     Converted {
         data: html::write(&f).into_bytes(),
+        warnings: f.warnings,
+    }
+}
+
+/// Converts the pages of `pdf` to the flowing text of a DOCX document
+/// (Office Open XML, as Word reads it).
+pub fn docx(pdf: &PdfFile, opts: &Options) -> Converted {
+    let f = flow::read(odt::build(pdf, opts));
+    Converted {
+        data: docx::write(&f),
         warnings: f.warnings,
     }
 }

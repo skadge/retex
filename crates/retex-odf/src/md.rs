@@ -118,7 +118,7 @@ impl Md<'_> {
                 let t = self.inlines(l, false).replace("\\\n", " ");
                 format!("{} {}", "#".repeat(level), t.trim())
             }
-            Block::List(labels, items) => self.list(labels, items),
+            Block::List(labels, items, _) => self.list(labels, items),
             Block::Table { widths, rows, .. } => self.table(widths.len(), rows),
             Block::Columns(_, _, blocks) => self.blocks(blocks),
         }

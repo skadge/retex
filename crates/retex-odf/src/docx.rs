@@ -1,0 +1,1546 @@
+//! The DOCX front end: the flowing document (`flow.rs`) as an Office Open
+//! XML word-processing document (ECMA-376 Part 1, WordprocessingML,
+//! transitional, as Word writes it).
+//!
+//! Headings are paragraphs of Word's built-in heading styles (`heading 1`
+//! to `heading 9`, with their outline levels), the title page's parts
+//! paragraphs of `Title`, `Subtitle` and styles of their own; lists are
+//! numbered paragraphs (`numbering.xml`, one `w:num` per list, so that
+//! each list counts from its own start); footnotes are notes
+//! (`footnotes.xml`) with LaTeX's marks; tables have TeX's grid, spans
+//! (`w:gridSpan`, `w:vMerge`), rules (their thickness, double rules) and
+//! colours; pictures are inline drawings, an SVG picture with a PNG
+//! image beside it for readers without SVG; links are hyperlinks, labels
+//! bookmarks. Text keeps the document's fonts (by name: they are not
+//! embedded), sizes and colours, and paragraphs their alignment, indents,
+//! spaces, baselines and tab stops.
+//!
+//! WordprocessingML is a schema of sequences: Word rejects a document
+//! whose elements are out of the schema's order (in `w:pPr`, `w:rPr`,
+//! `w:tblPr`, `w:tcPr`, `w:sectPr`, ...), where other readers accept it.
+//! The writers below put each element where the transitional XSDs have
+//! it; the comments say where the order is the schema's.
+
+use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
+
+use resvg::{tiny_skia, usvg};
+
+use crate::flow::{Block, Cell, Flow, Indent, Inline, Label, ParaStyle, Rule, TabKind, TextStyle};
+use crate::opc::units::{color, eighths, emu, half_points, twips};
+use crate::opc::{Package, XML_HEAD, ctype, rel};
+use crate::styles::escape;
+
+const DOCUMENT: &str = "word/document.xml";
+const FOOTNOTES: &str = "word/footnotes.xml";
+
+/// The namespaces of the document's and the footnotes' parts.
+const NAMESPACES: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" \
+xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" \
+xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" \
+xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" \
+xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"";
+
+const W: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"";
+
+/// The URI of DrawingML's extension that holds an SVG picture beside its
+/// PNG image ([MS-ODRAWXML], `asvg:svgBlip`).
+const SVG_EXT: &str = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}";
+
+/// SVG pictures are drawn as PNG images of this many pixels per inch.
+const DPI: f64 = 192.0;
+
+/// The longest side of such an image, in pixels.
+const MAX_SIDE: f64 = 4096.0;
+
+/// An empty paragraph of a point's height (between two tables, or to end
+/// a section after a table).
+const SPACER: &str = "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"20\" w:lineRule=\"exact\"/></w:pPr></w:p>";
+
+/// Writes `flow` as a DOCX package.
+pub fn write(flow: &Flow) -> Vec<u8> {
+    let mut d = Docx {
+        flow,
+        pkg: Package::new(),
+        part: DOCUMENT,
+        media: HashMap::new(),
+        drawings: 0,
+        bookmarks: HashMap::new(),
+        bookmark_names: HashSet::new(),
+        bookmark_id: 0,
+        notes: String::new(),
+        note_id: 0,
+        auto_notes: 0,
+        abstract_nums: String::new(),
+        nums: 0,
+    };
+    let blocks = flow.joined_blocks();
+    let body = d.body(&blocks);
+    let document =
+        format!("{XML_HEAD}<w:document {NAMESPACES}><w:body>{body}</w:body></w:document>\n");
+    d.finish(document)
+}
+
+/// A footnote's mark.
+struct Mark {
+    /// The note's id.
+    id: usize,
+    /// LaTeX's label, where Word's own number would differ.
+    custom: Option<String>,
+}
+
+struct Docx<'a> {
+    flow: &'a Flow,
+    pkg: Package,
+    /// The part being written: the document or the footnotes (their
+    /// relationships are their own).
+    part: &'static str,
+    /// The media part of each picture of the flow (and the PNG image of
+    /// an SVG one).
+    media: HashMap<String, (String, Option<String>)>,
+    /// The drawings so far (their ids are the document's).
+    drawings: usize,
+    /// The bookmark of each anchor of the flow.
+    bookmarks: HashMap<String, String>,
+    bookmark_names: HashSet<String>,
+    bookmark_id: usize,
+    /// The footnotes' XML so far, the last note's id, and how many notes
+    /// Word numbers itself.
+    notes: String,
+    note_id: usize,
+    auto_notes: usize,
+    /// The numbering's abstract definitions so far (one a list), and the
+    /// lists.
+    abstract_nums: String,
+    nums: usize,
+}
+
+/// What a paragraph has besides its style.
+#[derive(Default)]
+struct Extra<'s> {
+    /// The paragraph style (`Heading1`, `Caption`, ...), if not `Normal`.
+    style: Option<&'static str>,
+    /// A list item's label: the list's number and the level.
+    num: Option<(usize, usize)>,
+    /// The left margin of the paragraphs of a list item, and its tab
+    /// stops' origin.
+    list_left: Option<f64>,
+    /// The section that ends with the paragraph (`w:sectPr`).
+    sect: Option<&'s str>,
+    /// The runs that start it (a footnote's mark).
+    lead: Option<String>,
+}
+
+impl Docx<'_> {
+    /// The body: the blocks, in sections where the number of columns
+    /// changes, and the last section's properties.
+    fn body(&mut self, blocks: &[Block]) -> String {
+        // Sections: the blocks of one column, and those in columns.
+        let mut sections: Vec<(usize, f64, Vec<&Block>)> = Vec::new();
+        for b in blocks {
+            match b {
+                Block::Columns(n, gap, inner) => {
+                    sections.push((*n, *gap, inner.iter().collect()));
+                    sections.push((1, 0.0, Vec::new()));
+                }
+                b => match sections.last_mut() {
+                    Some((1, _, list)) => list.push(b),
+                    _ => sections.push((1, 0.0, vec![b])),
+                },
+            }
+        }
+        sections.retain(|s| !s.2.is_empty());
+        let mut out = String::new();
+        let last = sections.len().saturating_sub(1);
+        for (k, (cols, gap, list)) in sections.iter().enumerate() {
+            let sect = self.sect_pr(*cols, *gap, k > 0);
+            if k == last {
+                self.blocks(&mut out, list, None);
+                out.push_str(&sect);
+            } else {
+                // A section's properties are in its last paragraph.
+                self.blocks(&mut out, list, Some(&sect));
+            }
+        }
+        if sections.is_empty() {
+            out.push_str(&self.sect_pr(1, 0.0, false));
+        }
+        out
+    }
+
+    /// A section's properties: the page, its margins, the columns.
+    fn sect_pr(&self, cols: usize, gap: f64, continuous: bool) -> String {
+        let f = self.flow;
+        let right = (f.page_width - f.text_left - f.text_width).max(0.0);
+        let orient = if f.page_width > f.page_height {
+            " w:orient=\"landscape\""
+        } else {
+            ""
+        };
+        // CT_SectPr: type, pgSz, pgMar, cols, in this order.
+        let mut s = String::from("<w:sectPr>");
+        if continuous {
+            s.push_str("<w:type w:val=\"continuous\"/>");
+        }
+        let _ = write!(
+            s,
+            "<w:pgSz w:w=\"{}\" w:h=\"{}\"{orient}/>\
+             <w:pgMar w:top=\"{}\" w:right=\"{}\" w:bottom=\"{}\" w:left=\"{}\" w:header=\"{}\" w:footer=\"{}\" w:gutter=\"0\"/>",
+            twips(f.page_width),
+            twips(f.page_height),
+            twips(f.margin_top),
+            twips(right),
+            twips(f.margin_bottom),
+            twips(f.text_left),
+            twips(f.margin_top / 2.0),
+            twips(f.margin_bottom / 2.0),
+        );
+        if cols > 1 {
+            let _ = write!(s, "<w:cols w:num=\"{cols}\" w:space=\"{}\"/>", twips(gap));
+        }
+        s.push_str("</w:sectPr>");
+        s
+    }
+
+    /// Blocks, the last paragraph ending section `sect` (an empty one
+    /// where the last block is not a paragraph).
+    fn blocks(&mut self, out: &mut String, blocks: &[&Block], sect: Option<&str>) {
+        for (k, b) in blocks.iter().enumerate() {
+            let last = k + 1 == blocks.len();
+            match b {
+                Block::Para(s, l) if last && sect.is_some() => self.para(
+                    out,
+                    *s,
+                    l,
+                    Extra {
+                        style: para_role(&self.flow.para_styles[*s]),
+                        sect,
+                        ..Extra::default()
+                    },
+                ),
+                Block::Heading(level, s, l) if last && sect.is_some() => self.para(
+                    out,
+                    *s,
+                    l,
+                    Extra {
+                        style: Some(heading(*level)),
+                        sect,
+                        ..Extra::default()
+                    },
+                ),
+                b => {
+                    self.block(out, b);
+                    if last && let Some(sect) = sect {
+                        let _ = write!(
+                            out,
+                            "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"20\" w:lineRule=\"exact\"/>{sect}</w:pPr></w:p>"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    fn block(&mut self, out: &mut String, b: &Block) {
+        match b {
+            Block::Para(s, l) => self.para(
+                out,
+                *s,
+                l,
+                Extra {
+                    style: para_role(&self.flow.para_styles[*s]),
+                    ..Extra::default()
+                },
+            ),
+            Block::Heading(level, s, l) => self.para(
+                out,
+                *s,
+                l,
+                Extra {
+                    style: Some(heading(*level)),
+                    ..Extra::default()
+                },
+            ),
+            Block::List(labels, items, indents) => {
+                let num = self.numbering(labels, indents);
+                self.list(out, num, 0, items, indents);
+            }
+            Block::Table {
+                widths,
+                margin,
+                header_rows,
+                heights,
+                rows,
+                ..
+            } => {
+                // Two tables in a row would be one.
+                if out.ends_with("</w:tbl>") {
+                    out.push_str(SPACER);
+                }
+                self.table(out, widths, *margin, *header_rows, heights, rows);
+            }
+            // Columns in a cell or a list: their text in one column.
+            Block::Columns(_, _, inner) => {
+                for b in inner {
+                    self.block(out, b);
+                }
+            }
+        }
+    }
+
+    /// The items of a list at `level` of list `num` (`indents`: its
+    /// levels' from this one).
+    fn list(
+        &mut self,
+        out: &mut String,
+        num: usize,
+        level: usize,
+        items: &[Vec<Block>],
+        indents: &[Indent],
+    ) {
+        let (left, _) = level_indent(indents.first().copied(), level);
+        for item in items {
+            let mut labelled = false;
+            for b in item {
+                match b {
+                    Block::Para(s, l) | Block::Heading(_, s, l) => {
+                        let style = match b {
+                            Block::Heading(level, _, _) => Some(heading(*level)),
+                            _ => para_role(&self.flow.para_styles[*s]),
+                        };
+                        let first = !labelled;
+                        labelled = true;
+                        self.para(
+                            out,
+                            *s,
+                            l,
+                            Extra {
+                                style,
+                                num: first.then_some((num, level.min(8))),
+                                list_left: Some(left),
+                                ..Extra::default()
+                            },
+                        );
+                    }
+                    Block::List(_, inner, _) => {
+                        self.list(out, num, level + 1, inner, indents.get(1..).unwrap_or(&[]));
+                    }
+                    b => self.block(out, b),
+                }
+            }
+        }
+    }
+
+    /// A list's numbering: an abstract definition of its levels and a
+    /// list (`w:num`) of its own, so that it counts from its own start.
+    fn numbering(&mut self, labels: &[Label], indents: &[Indent]) -> usize {
+        self.nums += 1;
+        let id = self.nums;
+        let _ = write!(
+            self.abstract_nums,
+            "<w:abstractNum w:abstractNumId=\"{id}\"><w:multiLevelType w:val=\"multilevel\"/>"
+        );
+        for level in 0..9 {
+            let (left, hanging) = level_indent(indents.get(level).copied(), level);
+            let (start, fmt, text) = match labels.get(level) {
+                Some(Label::Number {
+                    format,
+                    prefix,
+                    suffix,
+                    start,
+                }) => (
+                    *start,
+                    match format.as_str() {
+                        "a" => "lowerLetter",
+                        "A" => "upperLetter",
+                        "i" => "lowerRoman",
+                        "I" => "upperRoman",
+                        _ => "decimal",
+                    },
+                    format!("{prefix}%{}{suffix}", level + 1),
+                ),
+                Some(Label::Bullet(c)) => (1, "bullet", c.clone()),
+                // Pictures as bullets: Word's picture bullets are for a
+                // later version; a bullet.
+                _ => (1, "bullet", "\u{2022}".to_owned()),
+            };
+            // CT_Lvl: start, numFmt, lvlText, lvlJc, pPr, in this order.
+            let _ = write!(
+                self.abstract_nums,
+                "<w:lvl w:ilvl=\"{level}\"><w:start w:val=\"{start}\"/><w:numFmt w:val=\"{fmt}\"/>\
+                 <w:lvlText w:val=\"{}\"/><w:lvlJc w:val=\"left\"/>\
+                 <w:pPr><w:ind w:left=\"{}\" w:hanging=\"{}\"/></w:pPr></w:lvl>",
+                escape(&text),
+                twips(left),
+                twips(hanging)
+            );
+        }
+        self.abstract_nums.push_str("</w:abstractNum>");
+        id
+    }
+
+    /// A paragraph of style `s` with content `l`.
+    fn para(&mut self, out: &mut String, s: usize, l: &[Inline], extra: Extra) {
+        let st = &self.flow.para_styles[s];
+        // CT_PPrBase: pStyle, keepNext, pageBreakBefore, numPr, tabs,
+        // spacing, ind, jc; then (CT_PPr) sectPr. In this order.
+        let mut p = String::new();
+        if let Some(name) = extra.style {
+            let _ = write!(p, "<w:pStyle w:val=\"{name}\"/>");
+        }
+        if st.keep {
+            p.push_str("<w:keepNext/>");
+        }
+        if st.page_break {
+            p.push_str("<w:pageBreakBefore/>");
+        }
+        if let Some((num, level)) = extra.num {
+            let _ = write!(
+                p,
+                "<w:numPr><w:ilvl w:val=\"{level}\"/><w:numId w:val=\"{num}\"/></w:numPr>"
+            );
+        }
+        // ODF measures tab stops from the paragraph's left margin, Word
+        // from the page's.
+        let left = extra.list_left.unwrap_or(st.margin_left);
+        if !st.tabs.is_empty() {
+            p.push_str("<w:tabs>");
+            for t in &st.tabs {
+                let kind = match t.kind {
+                    TabKind::Left => "left",
+                    TabKind::Center => "center",
+                    TabKind::Right => "right",
+                };
+                let leader = if t.leader { " w:leader=\"dot\"" } else { "" };
+                let _ = write!(
+                    p,
+                    "<w:tab w:val=\"{kind}\"{leader} w:pos=\"{}\"/>",
+                    twips(left + t.position)
+                );
+            }
+            p.push_str("</w:tabs>");
+        }
+        let line = match st.line {
+            Some(l) if l > 0.0 => format!(
+                " w:line=\"{}\" w:lineRule=\"{}\"",
+                twips(l),
+                if st.line_at_least { "atLeast" } else { "exact" }
+            ),
+            _ => String::new(),
+        };
+        let _ = write!(
+            p,
+            "<w:spacing w:before=\"{}\" w:after=\"0\"{line}/>",
+            twips(st.margin_top.max(0.0))
+        );
+        if extra.num.is_none() {
+            let first = if st.indent < 0.0 {
+                format!(" w:hanging=\"{}\"", twips(-st.indent))
+            } else if st.indent > 0.0 {
+                format!(" w:firstLine=\"{}\"", twips(st.indent))
+            } else {
+                String::new()
+            };
+            if twips(left) != 0 || twips(st.margin_right) != 0 || !first.is_empty() {
+                let _ = write!(
+                    p,
+                    "<w:ind w:left=\"{}\" w:right=\"{}\"{first}/>",
+                    twips(left),
+                    twips(st.margin_right)
+                );
+            }
+        }
+        let jc = match st.align.as_str() {
+            "center" => Some("center"),
+            "end" | "right" => Some("right"),
+            "justify" => Some("both"),
+            _ => None,
+        };
+        if let Some(jc) = jc {
+            let _ = write!(p, "<w:jc w:val=\"{jc}\"/>");
+        }
+        if let Some(sect) = extra.sect {
+            p.push_str(sect);
+        }
+        out.push_str("<w:p><w:pPr>");
+        out.push_str(&p);
+        out.push_str("</w:pPr>");
+        if let Some(lead) = extra.lead {
+            out.push_str(&lead);
+        }
+        self.inlines(out, l);
+        out.push_str("</w:p>");
+    }
+
+    /// Content of a paragraph.
+    fn inlines(&mut self, out: &mut String, l: &[Inline]) {
+        // Text of the same properties is one run.
+        let mut run: Option<(String, String)> = None;
+        let flush = |run: &mut Option<(String, String)>, out: &mut String| {
+            if let Some((rpr, text)) = run.take() {
+                let _ = write!(
+                    out,
+                    "<w:r>{rpr}<w:t xml:space=\"preserve\">{}</w:t></w:r>",
+                    escape(&text)
+                );
+            }
+        };
+        for i in l {
+            if let Inline::Text(t, s) = i {
+                for (t, bold, italic) in plain_math(t) {
+                    let mut style = self.flow.text_styles[*s].clone();
+                    style.bold |= bold;
+                    style.italic |= italic;
+                    let rpr = run_props(&style);
+                    match &mut run {
+                        Some((r, text)) if *r == rpr => text.push_str(&t),
+                        _ => {
+                            flush(&mut run, out);
+                            run = Some((rpr, t));
+                        }
+                    }
+                }
+                continue;
+            }
+            flush(&mut run, out);
+            match i {
+                Inline::Text(..) => {}
+                Inline::Link(href, inner) => {
+                    if let Some(name) = href.strip_prefix('#') {
+                        let b = self.bookmark(name);
+                        let _ = write!(out, "<w:hyperlink w:anchor=\"{}\">", escape(&b));
+                    } else {
+                        let id = self.pkg.relate_external(self.part, rel::HYPERLINK, href);
+                        let _ = write!(out, "<w:hyperlink r:id=\"{id}\">");
+                    }
+                    // A link in a link: its text.
+                    let flat: Vec<Inline> = inner
+                        .iter()
+                        .flat_map(|i| match i {
+                            Inline::Link(_, l) => l.clone(),
+                            i => vec![i.clone()],
+                        })
+                        .collect();
+                    self.inlines(out, &flat);
+                    out.push_str("</w:hyperlink>");
+                }
+                Inline::Picture {
+                    file,
+                    width,
+                    height,
+                    above,
+                    alt,
+                } => self.picture(out, file, *width, *height, *above, alt),
+                Inline::Note(label, blocks) => self.note(out, label, blocks),
+                Inline::Anchor(name) => {
+                    let b = self.bookmark(name);
+                    self.bookmark_id += 1;
+                    let _ = write!(
+                        out,
+                        "<w:bookmarkStart w:id=\"{0}\" w:name=\"{1}\"/><w:bookmarkEnd w:id=\"{0}\"/>",
+                        self.bookmark_id,
+                        escape(&b)
+                    );
+                }
+                Inline::Break => out.push_str("<w:r><w:br/></w:r>"),
+                Inline::Tab => out.push_str("<w:r><w:tab/></w:r>"),
+            }
+        }
+        flush(&mut run, out);
+    }
+
+    /// The bookmark of anchor `name`: Word's names are letters, digits
+    /// and underscores, start with a letter (an underscore makes a
+    /// hidden bookmark) and have at most 40 characters.
+    fn bookmark(&mut self, name: &str) -> String {
+        if let Some(b) = self.bookmarks.get(name) {
+            return b.clone();
+        }
+        let mut b: String = name
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect();
+        if !b.starts_with(|c: char| c.is_ascii_alphabetic()) {
+            b.insert_str(0, "b_");
+        }
+        b.truncate(40);
+        let mut k = 1;
+        let base = b.clone();
+        while self.bookmark_names.contains(&b) {
+            k += 1;
+            let suffix = format!("_{k}");
+            b = base.chars().take(40 - suffix.len()).collect::<String>() + &suffix;
+        }
+        self.bookmark_names.insert(b.clone());
+        self.bookmarks.insert(name.to_owned(), b.clone());
+        b
+    }
+
+    /// A footnote: its reference here, its text in the footnotes' part.
+    fn note(&mut self, out: &mut String, label: &str, blocks: &[Block]) {
+        if self.part == FOOTNOTES {
+            // A note in a note: its text where it is.
+            for b in blocks {
+                if let Block::Para(_, l) = b {
+                    self.inlines(out, l);
+                }
+            }
+            return;
+        }
+        self.note_id += 1;
+        // Word numbers notes 1, 2, ...: LaTeX's other marks (symbols, a
+        // number that restarts) follow the reference.
+        let custom = if label.trim() == (self.auto_notes + 1).to_string() {
+            self.auto_notes += 1;
+            None
+        } else {
+            Some(label.trim().to_owned())
+        };
+        let mark = Mark {
+            id: self.note_id,
+            custom,
+        };
+        let reference = match &mark.custom {
+            None => format!(
+                "<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/></w:rPr><w:footnoteReference w:id=\"{}\"/></w:r>",
+                mark.id
+            ),
+            Some(c) => format!(
+                "<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/></w:rPr><w:footnoteReference w:customMarkFollows=\"1\" w:id=\"{}\"/><w:t>{}</w:t></w:r>",
+                mark.id,
+                escape(c)
+            ),
+        };
+        out.push_str(&reference);
+        // The mark in the note's text, in the size of the text.
+        let size = first_size(self.flow, blocks).map_or(String::new(), |s| {
+            let hp = half_points(s).max(2);
+            format!("<w:sz w:val=\"{hp}\"/><w:szCs w:val=\"{hp}\"/>")
+        });
+        let own_mark = match &mark.custom {
+            None => format!(
+                "<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/>{size}</w:rPr><w:footnoteRef/></w:r>"
+            ),
+            Some(c) => format!(
+                "<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/>{size}</w:rPr><w:t>{}</w:t></w:r>",
+                escape(c)
+            ),
+        } + &format!(
+            "<w:r>{}<w:t xml:space=\"preserve\"> </w:t></w:r>",
+            if size.is_empty() {
+                String::new()
+            } else {
+                format!("<w:rPr>{size}</w:rPr>")
+            }
+        );
+        let saved = std::mem::replace(&mut self.part, FOOTNOTES);
+        let mut text = String::new();
+        let mut lead = Some(own_mark);
+        for b in blocks {
+            match b {
+                Block::Para(s, l) if lead.is_some() => self.para(
+                    &mut text,
+                    *s,
+                    l,
+                    Extra {
+                        style: Some("FootnoteText"),
+                        lead: lead.take(),
+                        ..Extra::default()
+                    },
+                ),
+                Block::Para(s, l) => self.para(
+                    &mut text,
+                    *s,
+                    l,
+                    Extra {
+                        style: Some("FootnoteText"),
+                        ..Extra::default()
+                    },
+                ),
+                b => self.block(&mut text, b),
+            }
+        }
+        if let Some(lead) = lead {
+            let _ = write!(
+                text,
+                "<w:p><w:pPr><w:pStyle w:val=\"FootnoteText\"/></w:pPr>{lead}</w:p>"
+            );
+        }
+        self.part = saved;
+        let _ = write!(
+            self.notes,
+            "<w:footnote w:id=\"{}\">{text}</w:footnote>",
+            mark.id
+        );
+    }
+
+    /// A picture in the line, on the baseline (lowered by its depth).
+    fn picture(&mut self, out: &mut String, file: &str, w: f64, h: f64, above: f64, alt: &str) {
+        let Some((part, png)) = self.media_part(file, w) else {
+            // A picture that is not there: its text.
+            if !alt.is_empty() {
+                let _ = write!(
+                    out,
+                    "<w:r><w:t xml:space=\"preserve\">{}</w:t></w:r>",
+                    escape(alt)
+                );
+            }
+            return;
+        };
+        let blip = match &png {
+            Some(png) => {
+                let png_id = self.pkg.relate(self.part, rel::IMAGE, png);
+                let svg_id = self.pkg.relate(self.part, rel::IMAGE, &part);
+                format!(
+                    "<a:blip r:embed=\"{png_id}\"><a:extLst><a:ext uri=\"{SVG_EXT}\">\
+                     <asvg:svgBlip xmlns:asvg=\"http://schemas.microsoft.com/office/drawing/2016/SVG/main\" r:embed=\"{svg_id}\"/>\
+                     </a:ext></a:extLst></a:blip>"
+                )
+            }
+            None => {
+                let id = self.pkg.relate(self.part, rel::IMAGE, &part);
+                format!("<a:blip r:embed=\"{id}\"/>")
+            }
+        };
+        self.drawings += 1;
+        let n = self.drawings;
+        let alt = escape(&alt.split_whitespace().collect::<Vec<_>>().join(" "));
+        let (cx, cy) = (emu(w.max(0.1)), emu(h.max(0.1)));
+        // Raised or lowered: its bottom at the baseline less its depth.
+        let position = half_points(above - h);
+        let rpr = if position != 0 {
+            format!("<w:rPr><w:position w:val=\"{position}\"/></w:rPr>")
+        } else {
+            String::new()
+        };
+        // CT_Inline: extent, effectExtent, docPr, cNvGraphicFramePr,
+        // graphic; pic:pic: nvPicPr, blipFill, spPr. In this order.
+        let _ = write!(
+            out,
+            "<w:r>{rpr}<w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">\
+             <wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>\
+             <wp:docPr id=\"{n}\" name=\"Picture {n}\" descr=\"{alt}\"/>\
+             <wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect=\"1\"/></wp:cNvGraphicFramePr>\
+             <a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">\
+             <pic:pic><pic:nvPicPr><pic:cNvPr id=\"{n}\" name=\"Picture {n}\" descr=\"{alt}\"/><pic:cNvPicPr/></pic:nvPicPr>\
+             <pic:blipFill>{blip}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>\
+             <pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm>\
+             <a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>\
+             </a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"
+        );
+    }
+
+    /// The media part of picture `file` (shown `width` points wide), and
+    /// for an SVG picture its PNG image.
+    fn media_part(&mut self, file: &str, width: f64) -> Option<(String, Option<String>)> {
+        if let Some(m) = self.media.get(file) {
+            return Some(m.clone());
+        }
+        let (mime, data) = self.flow.files.get(file)?;
+        let n = self.media.len() + 1;
+        let m = match *mime {
+            "image/svg+xml" => {
+                let png = svg_png(data, width)?;
+                let (svg_part, png_part) = (
+                    format!("word/media/image{n}.svg"),
+                    format!("word/media/image{n}.png"),
+                );
+                self.pkg.add_media(&svg_part, mime, data.clone());
+                self.pkg.add_media(&png_part, "image/png", png);
+                (svg_part, Some(png_part))
+            }
+            "image/png" | "image/jpeg" | "image/gif" => {
+                let ext = match *mime {
+                    "image/png" => "png",
+                    "image/jpeg" => "jpeg",
+                    _ => "gif",
+                };
+                let part = format!("word/media/image{n}.{ext}");
+                self.pkg.add_media(&part, mime, data.clone());
+                (part, None)
+            }
+            _ => return None,
+        };
+        self.media.insert(file.to_owned(), m.clone());
+        Some(m)
+    }
+
+    /// A table: its grid, its rows and cells, the cells a cell spans
+    /// down continued (`w:vMerge`).
+    fn table(
+        &mut self,
+        out: &mut String,
+        widths: &[f64],
+        margin: Option<f64>,
+        header_rows: usize,
+        heights: &[Option<f64>],
+        rows: &[Vec<Cell>],
+    ) {
+        let columns = rows
+            .iter()
+            .map(|r| r.iter().map(|c| c.span.max(1)).sum::<usize>())
+            .max()
+            .unwrap_or(0)
+            .max(widths.len())
+            .max(1);
+        let mut widths = widths.to_vec();
+        widths.resize(columns, 36.0);
+        let grid = place(rows, columns);
+        // Columns of one line of text (no padding): a point more, for
+        // readers whose words are wider than TeX's break a word that
+        // just fits.
+        for (c, w) in widths.iter_mut().enumerate() {
+            let single = !grid
+                .iter()
+                .flatten()
+                .any(|p| p.col == c && (p.cell.padding.0 > 0.0 || p.cell.padding.1 > 0.0));
+            if single {
+                *w += 1.0;
+            }
+        }
+        let total: f64 = widths.iter().sum();
+        // CT_TblPr: tblW, jc, tblInd, tblBorders, tblLayout, tblCellMar,
+        // in this order.
+        out.push_str("<w:tbl><w:tblPr>");
+        let _ = write!(out, "<w:tblW w:w=\"{}\" w:type=\"dxa\"/>", twips(total));
+        match margin {
+            None => out.push_str("<w:jc w:val=\"center\"/>"),
+            Some(m) => {
+                let _ = write!(out, "<w:tblInd w:w=\"{}\" w:type=\"dxa\"/>", twips(m));
+            }
+        }
+        out.push_str(
+            "<w:tblBorders><w:top w:val=\"nil\"/><w:left w:val=\"nil\"/><w:bottom w:val=\"nil\"/>\
+             <w:right w:val=\"nil\"/><w:insideH w:val=\"nil\"/><w:insideV w:val=\"nil\"/></w:tblBorders>\
+             <w:tblLayout w:type=\"fixed\"/>\
+             <w:tblCellMar><w:top w:w=\"0\" w:type=\"dxa\"/><w:left w:w=\"0\" w:type=\"dxa\"/>\
+             <w:bottom w:w=\"0\" w:type=\"dxa\"/><w:right w:w=\"0\" w:type=\"dxa\"/></w:tblCellMar>\
+             </w:tblPr><w:tblGrid>",
+        );
+        for w in &widths {
+            let _ = write!(out, "<w:gridCol w:w=\"{}\"/>", twips(*w));
+        }
+        out.push_str("</w:tblGrid>");
+        for (r, row) in grid.iter().enumerate() {
+            out.push_str("<w:tr>");
+            // CT_TrPr is a choice: any order.
+            let mut trpr = String::new();
+            if let Some(Some(h)) = heights.get(r) {
+                let _ = write!(
+                    trpr,
+                    "<w:trHeight w:val=\"{}\" w:hRule=\"atLeast\"/>",
+                    twips(*h)
+                );
+            }
+            if r < header_rows {
+                trpr.push_str("<w:tblHeader/>");
+            }
+            if !trpr.is_empty() {
+                let _ = write!(out, "<w:trPr>{trpr}</w:trPr>");
+            }
+            for p in row {
+                let end = (p.col + p.span).min(columns);
+                self.cell(out, p, &widths[p.col.min(end)..end]);
+            }
+            out.push_str("</w:tr>");
+        }
+        out.push_str("</w:tbl>");
+    }
+
+    /// A cell over the grid columns of `widths`.
+    fn cell(&mut self, out: &mut String, p: &Placed, widths: &[f64]) {
+        let cell = p.cell;
+        let width: f64 = widths.iter().sum();
+        // CT_TcPr: tcW, gridSpan, vMerge, tcBorders, shd, tcMar, in this
+        // order.
+        let _ = write!(
+            out,
+            "<w:tc><w:tcPr><w:tcW w:w=\"{}\" w:type=\"dxa\"/>",
+            twips(width)
+        );
+        if widths.len() > 1 {
+            let _ = write!(out, "<w:gridSpan w:val=\"{}\"/>", widths.len());
+        }
+        match p.merge {
+            Merge::Restart => out.push_str("<w:vMerge w:val=\"restart\"/>"),
+            Merge::Continue => out.push_str("<w:vMerge/>"),
+            Merge::None => {}
+        }
+        // CT_TcBorders: top, left, bottom, right.
+        let mut borders = String::new();
+        for (side, r) in [
+            ("top", p.rules[0]),
+            ("left", p.rules[2]),
+            ("bottom", p.rules[1]),
+            ("right", p.rules[3]),
+        ] {
+            if r.double {
+                let _ = write!(
+                    borders,
+                    "<w:{side} w:val=\"double\" w:sz=\"{}\" w:space=\"0\" w:color=\"000000\"/>",
+                    eighths(r.width.max(0.4))
+                );
+            } else if r.width > 0.0 {
+                let _ = write!(
+                    borders,
+                    "<w:{side} w:val=\"single\" w:sz=\"{}\" w:space=\"0\" w:color=\"000000\"/>",
+                    eighths(r.width)
+                );
+            } else {
+                let _ = write!(borders, "<w:{side} w:val=\"nil\"/>");
+            }
+        }
+        let _ = write!(out, "<w:tcBorders>{borders}</w:tcBorders>");
+        if let Some(bg) = &cell.background {
+            let _ = write!(
+                out,
+                "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"{}\"/>",
+                color(bg)
+            );
+        }
+        let (l, r) = cell.padding;
+        if l > 0.0 || r > 0.0 {
+            let _ = write!(
+                out,
+                "<w:tcMar><w:left w:w=\"{}\" w:type=\"dxa\"/><w:right w:w=\"{}\" w:type=\"dxa\"/></w:tcMar>",
+                twips(l),
+                twips(r)
+            );
+        }
+        out.push_str("</w:tcPr>");
+        let blocks = match p.merge {
+            Merge::Continue => &[][..],
+            _ => &cell.blocks[..],
+        };
+        for b in blocks {
+            self.block(out, b);
+        }
+        // A cell ends with a paragraph.
+        if !matches!(
+            blocks.last(),
+            Some(Block::Para(..) | Block::Heading(..) | Block::List(..))
+        ) {
+            out.push_str("<w:p/>");
+        }
+        out.push_str("</w:tc>");
+    }
+
+    /// The package: the document, its styles, numbering, footnotes and
+    /// settings, the properties.
+    fn finish(mut self, document: String) -> Vec<u8> {
+        let f = self.flow;
+        self.pkg.add_part(DOCUMENT, ctype::DOCUMENT, document);
+        self.pkg.relate("", rel::OFFICE_DOCUMENT, DOCUMENT);
+        self.pkg
+            .add_part("word/styles.xml", ctype::STYLES, styles(f));
+        self.pkg.relate(DOCUMENT, rel::STYLES, "word/styles.xml");
+        if self.nums > 0 {
+            // CT_Numbering: the abstract definitions, then the lists.
+            let mut n = format!("{XML_HEAD}<w:numbering {W}>{}", self.abstract_nums);
+            for id in 1..=self.nums {
+                let _ = write!(
+                    n,
+                    "<w:num w:numId=\"{id}\"><w:abstractNumId w:val=\"{id}\"/></w:num>"
+                );
+            }
+            n.push_str("</w:numbering>\n");
+            self.pkg.add_part("word/numbering.xml", ctype::NUMBERING, n);
+            self.pkg
+                .relate(DOCUMENT, rel::NUMBERING, "word/numbering.xml");
+        }
+        let notes = self.note_id > 0;
+        if notes {
+            let separator = |kind: &str, id: i32, el: &str| {
+                format!(
+                    "<w:footnote w:type=\"{kind}\" w:id=\"{id}\"><w:p><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:r><w:{el}/></w:r></w:p></w:footnote>"
+                )
+            };
+            let xml = format!(
+                "{XML_HEAD}<w:footnotes {NAMESPACES}>{}{}{}</w:footnotes>\n",
+                separator("separator", -1, "separator"),
+                separator("continuationSeparator", 0, "continuationSeparator"),
+                self.notes
+            );
+            self.pkg.add_part(FOOTNOTES, ctype::FOOTNOTES, xml);
+            self.pkg.relate(DOCUMENT, rel::FOOTNOTES, FOOTNOTES);
+        }
+        // CT_Settings: defaultTabStop, autoHyphenation,
+        // characterSpacingControl, footnotePr, compat, in this order.
+        let mut settings = format!(
+            "{XML_HEAD}<w:settings {W}><w:defaultTabStop w:val=\"720\"/><w:autoHyphenation/>\
+             <w:characterSpacingControl w:val=\"doNotCompress\"/>"
+        );
+        if notes {
+            settings.push_str(
+                "<w:footnotePr><w:footnote w:id=\"-1\"/><w:footnote w:id=\"0\"/></w:footnotePr>",
+            );
+        }
+        settings.push_str(
+            "<w:compat><w:compatSetting w:name=\"compatibilityMode\" \
+             w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat></w:settings>\n",
+        );
+        self.pkg
+            .add_part("word/settings.xml", ctype::SETTINGS, settings);
+        self.pkg
+            .relate(DOCUMENT, rel::SETTINGS, "word/settings.xml");
+        self.pkg.properties(f.title.as_deref(), f.lang.as_deref());
+        self.pkg.finish()
+    }
+}
+
+/// How a cell takes part in a cell spanning rows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Merge {
+    None,
+    /// The first row of such a cell.
+    Restart,
+    /// A row below it.
+    Continue,
+}
+
+/// A cell in the table's grid: its first column and the columns it
+/// spans, the cell (spanning rows, the one it continues), and its rules
+/// (top, bottom, left, right).
+struct Placed<'c> {
+    col: usize,
+    span: usize,
+    cell: &'c Cell,
+    merge: Merge,
+    rules: [Rule; 4],
+}
+
+/// The rule of the two that shows more: a double one, or the thicker.
+fn stronger(a: Rule, b: Rule) -> Rule {
+    match (a.double, b.double) {
+        (true, false) => a,
+        (false, true) => b,
+        _ if b.width > a.width => b,
+        _ => a,
+    }
+}
+
+/// The cells of `rows` in a grid of `columns`: their columns (after the
+/// cells spanning down from the rows above, continued), and their rules,
+/// on a side two cells share the stronger of theirs for both (readers
+/// choose between them in different ways).
+fn place(rows: &[Vec<Cell>], columns: usize) -> Vec<Vec<Placed<'_>>> {
+    let mut grid: Vec<Vec<Placed>> = Vec::with_capacity(rows.len());
+    // The cells spanning down into the rows below: their column, the
+    // rows left (this one's included), the cell.
+    let mut down: Vec<(usize, usize, &Cell)> = Vec::new();
+    for row in rows {
+        let mut placed = Vec::new();
+        let mut col = 0;
+        let mut cells = row.iter();
+        loop {
+            if let Some(&(_, left, cell)) = down.iter().find(|d| d.0 == col) {
+                let span = cell.span.max(1);
+                let mut rules = rules_of(cell);
+                // Its top rule at its first row, its bottom one at its
+                // last.
+                rules[0] = Rule::default();
+                if left > 1 {
+                    rules[1] = Rule::default();
+                }
+                placed.push(Placed {
+                    col,
+                    span,
+                    cell,
+                    merge: Merge::Continue,
+                    rules,
+                });
+                col += span;
+                continue;
+            }
+            let Some(cell) = cells.next() else {
+                if col < columns && down.iter().any(|d| d.0 > col) {
+                    // A column left out before a cell from above.
+                    placed.push(Placed {
+                        col,
+                        span: 1,
+                        cell: &EMPTY_CELL,
+                        merge: Merge::None,
+                        rules: [Rule::default(); 4],
+                    });
+                    col += 1;
+                    continue;
+                }
+                break;
+            };
+            let span = cell.span.max(1);
+            let mut rules = rules_of(cell);
+            let merge = if cell.rows > 1 {
+                rules[1] = Rule::default();
+                down.push((col, cell.rows, cell));
+                Merge::Restart
+            } else {
+                Merge::None
+            };
+            placed.push(Placed {
+                col,
+                span,
+                cell,
+                merge,
+                rules,
+            });
+            col += span;
+        }
+        // The last row of a cell spanning rows: the ODT has its bottom rule
+        // on the covered cell, which `Flow` leaves out. Under a row whose
+        // other cells all have one, it has one.
+        let ends = |p: &Placed| {
+            p.merge == Merge::Continue && down.iter().any(|d| d.0 == p.col && d.1 == 1)
+        };
+        let others: Vec<Rule> = placed
+            .iter()
+            .filter(|p| !ends(p))
+            .map(|p| p.rules[1])
+            .collect();
+        if !others.is_empty() && others.iter().all(|r| r.width > 0.0 || r.double) {
+            let rule = others.iter().copied().fold(Rule::default(), stronger);
+            for p in placed.iter_mut() {
+                if ends(p) && p.rules[1].width <= 0.0 && !p.rules[1].double {
+                    p.rules[1] = rule;
+                }
+            }
+        }
+        for d in &mut down {
+            d.1 -= 1;
+        }
+        down.retain(|d| d.1 > 0);
+        grid.push(placed);
+    }
+    // Sides shared in a row.
+    for row in &mut grid {
+        for k in 1..row.len() {
+            if row[k - 1].col + row[k - 1].span == row[k].col {
+                let s = stronger(row[k - 1].rules[3], row[k].rules[2]);
+                row[k - 1].rules[3] = s;
+                row[k].rules[2] = s;
+            }
+        }
+    }
+    // Sides shared by a row and the next, by cells over the same columns.
+    for r in 1..grid.len() {
+        let (above, below) = grid.split_at_mut(r);
+        for b in &mut below[0] {
+            if let Some(a) = above[r - 1]
+                .iter_mut()
+                .find(|a| a.col == b.col && a.span == b.span)
+            {
+                let s = stronger(a.rules[1], b.rules[0]);
+                a.rules[1] = s;
+                b.rules[0] = s;
+            }
+        }
+    }
+    grid
+}
+
+/// A cell's rules: top, bottom, left, right.
+fn rules_of(cell: &Cell) -> [Rule; 4] {
+    let mut rules = cell.rule_widths;
+    for (k, on) in cell.rules.iter().enumerate() {
+        if !*on {
+            rules[k] = Rule::default();
+        } else if rules[k].width <= 0.0 {
+            rules[k].width = 0.4;
+        }
+    }
+    rules
+}
+
+static EMPTY_CELL: Cell = Cell {
+    span: 1,
+    rows: 1,
+    rules: [false; 4],
+    rule_widths: [Rule {
+        width: 0.0,
+        double: false,
+    }; 4],
+    background: None,
+    padding: (0.0, 0.0),
+    blocks: Vec::new(),
+};
+
+/// The style of a heading of `level` (1 for the top).
+fn heading(level: usize) -> &'static str {
+    const H: [&str; 9] = [
+        "Heading1", "Heading2", "Heading3", "Heading4", "Heading5", "Heading6", "Heading7",
+        "Heading8", "Heading9",
+    ];
+    H[level.clamp(1, 9) - 1]
+}
+
+/// The paragraph style of a paragraph's role, if not `Normal`.
+fn para_role(s: &ParaStyle) -> Option<&'static str> {
+    Some(match s.parent.as_str() {
+        "Title" => "Title",
+        "Subtitle" => "Subtitle",
+        "Author" => "Author",
+        "Date" => "Date",
+        "Abstract" => "Abstract",
+        "Caption" => "Caption",
+        "Footnote" => "FootnoteText",
+        p => {
+            if let Some(level) = p
+                .strip_prefix("Heading_20_")
+                .and_then(|l| l.parse::<usize>().ok())
+            {
+                return Some(heading(level));
+            }
+            return None;
+        }
+    })
+}
+
+/// A list level's left margin and the hanging width of its labels.
+fn level_indent(indent: Option<Indent>, level: usize) -> (f64, f64) {
+    match indent {
+        Some(i) if i.label > 0.0 || i.before > 0.0 => {
+            let label = if i.label > 0.0 { i.label } else { 18.0 };
+            (i.before + label, label)
+        }
+        _ => (18.0 * (level as f64 + 1.0), 18.0),
+    }
+}
+
+/// The properties of a run of text in style `s` (`w:rPr`, empty if
+/// none).
+fn run_props(s: &TextStyle) -> String {
+    // EG_RPrBase: rFonts, b, i, smallCaps, color, position, sz, szCs, in
+    // this order.
+    let mut p = String::new();
+    if let Some(f) = &s.family {
+        let f = escape(f);
+        let _ = write!(
+            p,
+            "<w:rFonts w:ascii=\"{f}\" w:hAnsi=\"{f}\" w:cs=\"{f}\"/>"
+        );
+    }
+    if s.bold {
+        p.push_str("<w:b/>");
+    }
+    if s.italic {
+        p.push_str("<w:i/>");
+    }
+    if s.small_caps {
+        p.push_str("<w:smallCaps/>");
+    }
+    if let Some(c) = &s.color {
+        let c = color(c);
+        if c != "000000" {
+            let _ = write!(p, "<w:color w:val=\"{c}\"/>");
+        }
+    }
+    if s.raise != 0.0 {
+        let size = s.size.unwrap_or(10.0);
+        let pos = half_points(s.raise * size);
+        if pos != 0 {
+            let _ = write!(p, "<w:position w:val=\"{pos}\"/>");
+        }
+    }
+    if let Some(size) = s.size {
+        let hp = half_points(size).max(2);
+        let _ = write!(p, "<w:sz w:val=\"{hp}\"/><w:szCs w:val=\"{hp}\"/>");
+    }
+    if p.is_empty() {
+        p
+    } else {
+        format!("<w:rPr>{p}</w:rPr>")
+    }
+}
+
+/// Text whose mathematical letters and digits (Unicode's Mathematical
+/// Alphanumeric Symbols: bold, italic, bold italic) are the plain ones,
+/// in pieces, each with whether it is bold and italic. The fonts are not
+/// in the package: plain letters in bold or italic show in the fonts
+/// readers have, where few have the mathematical ones.
+fn plain_math(t: &str) -> Vec<(String, bool, bool)> {
+    let mut out: Vec<(String, bool, bool)> = Vec::new();
+    for c in t.chars() {
+        let (c, bold, italic) = math_letter(c).unwrap_or((c, false, false));
+        match out.last_mut() {
+            Some((s, b, i)) if *b == bold && *i == italic => s.push(c),
+            _ => out.push((c.to_string(), bold, italic)),
+        }
+    }
+    out
+}
+
+/// The plain letter or digit of a mathematical one, and whether it is
+/// bold and italic.
+fn math_letter(c: char) -> Option<(char, bool, bool)> {
+    let u = c as u32;
+    let latin = |base: u32, bold, italic| {
+        let k = u - base;
+        let ch = if k < 26 {
+            'A' as u32 + k
+        } else {
+            'a' as u32 + k - 26
+        };
+        char::from_u32(ch).map(|ch| (ch, bold, italic))
+    };
+    // Greek: 25 capitals (the 18th Theta's symbol), nabla, 25 small
+    // letters, the partial differential and six variants.
+    let greek = |base: u32, bold, italic| {
+        let k = u - base;
+        let ch = match k {
+            17 => 0x3F4,
+            0..=24 => 0x391 + k,
+            25 => 0x2207,
+            26..=50 => 0x3B1 + k - 26,
+            51 => 0x2202,
+            52 => 0x3F5,
+            53 => 0x3D1,
+            54 => 0x3F0,
+            55 => 0x3D5,
+            56 => 0x3F1,
+            _ => 0x3D6,
+        };
+        char::from_u32(ch).map(|ch| (ch, bold, italic))
+    };
+    match u {
+        0x1D400..=0x1D433 => latin(0x1D400, true, false),
+        0x1D434..=0x1D467 => latin(0x1D434, false, true),
+        0x1D468..=0x1D49B => latin(0x1D468, true, true),
+        // Italic h is Planck's constant.
+        0x210E => Some(('h', false, true)),
+        0x1D6A8..=0x1D6E1 => greek(0x1D6A8, true, false),
+        0x1D6E2..=0x1D71B => greek(0x1D6E2, false, true),
+        0x1D71C..=0x1D755 => greek(0x1D71C, true, true),
+        0x1D7CE..=0x1D7D7 => char::from_u32(u - 0x1D7CE + '0' as u32).map(|d| (d, true, false)),
+        _ => None,
+    }
+}
+
+/// The size of the first text of `blocks`.
+fn first_size(flow: &Flow, blocks: &[Block]) -> Option<f64> {
+    blocks.iter().find_map(|b| match b {
+        Block::Para(_, l) | Block::Heading(_, _, l) => l.iter().find_map(|i| match i {
+            Inline::Text(_, s) => flow.text_styles[*s].size,
+            _ => None,
+        }),
+        _ => None,
+    })
+}
+
+/// The family of most of the text.
+fn main_family(flow: &Flow) -> Option<String> {
+    fn count(blocks: &[Block], f: &Flow, chars: &mut HashMap<String, usize>) {
+        for b in blocks {
+            match b {
+                Block::Para(_, l) | Block::Heading(_, _, l) => line(l, f, chars),
+                Block::List(_, items, _) => items.iter().for_each(|i| count(i, f, chars)),
+                Block::Table { rows, .. } => rows
+                    .iter()
+                    .flatten()
+                    .for_each(|c| count(&c.blocks, f, chars)),
+                Block::Columns(_, _, b) => count(b, f, chars),
+            }
+        }
+    }
+    fn line(l: &[Inline], f: &Flow, chars: &mut HashMap<String, usize>) {
+        for i in l {
+            match i {
+                Inline::Text(t, s) => {
+                    if let Some(family) = &f.text_styles[*s].family {
+                        *chars.entry(family.clone()).or_default() += t.chars().count();
+                    }
+                }
+                Inline::Link(_, l) => line(l, f, chars),
+                _ => {}
+            }
+        }
+    }
+    let mut chars = HashMap::new();
+    count(&flow.blocks, flow, &mut chars);
+    chars
+        .into_iter()
+        .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
+        .map(|(f, _)| f)
+}
+
+/// `word/styles.xml`: the defaults (the main font, size and the
+/// language), `Normal`, Word's built-in styles for the roles (by the
+/// names Word knows them by), and styles of their own for the title
+/// page's other parts.
+fn styles(flow: &Flow) -> String {
+    let mut s = format!("{XML_HEAD}<w:styles {W}><w:docDefaults><w:rPrDefault><w:rPr>");
+    // EG_RPrBase: rFonts, sz, szCs, lang.
+    if let Some(f) = main_family(flow) {
+        let f = escape(&f);
+        let _ = write!(
+            s,
+            "<w:rFonts w:ascii=\"{f}\" w:hAnsi=\"{f}\" w:cs=\"{f}\"/>"
+        );
+    }
+    let size = half_points(flow.text_size());
+    let _ = write!(s, "<w:sz w:val=\"{size}\"/><w:szCs w:val=\"{size}\"/>");
+    if let Some(l) = &flow.lang {
+        let _ = write!(s, "<w:lang w:val=\"{}\"/>", escape(l));
+    }
+    s.push_str(
+        "</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults>",
+    );
+    // CT_Style: name, basedOn, next, uiPriority, semiHidden,
+    // unhideWhenUsed, qFormat, pPr, rPr, tblPr, in this order.
+    s.push_str(
+        "<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:qFormat/></w:style>\
+         <w:style w:type=\"character\" w:default=\"1\" w:styleId=\"DefaultParagraphFont\"><w:name w:val=\"Default Paragraph Font\"/><w:uiPriority w:val=\"1\"/><w:semiHidden/><w:unhideWhenUsed/></w:style>\
+         <w:style w:type=\"table\" w:default=\"1\" w:styleId=\"TableNormal\"><w:name w:val=\"Normal Table\"/><w:uiPriority w:val=\"99\"/><w:semiHidden/><w:unhideWhenUsed/>\
+         <w:tblPr><w:tblInd w:w=\"0\" w:type=\"dxa\"/><w:tblCellMar><w:top w:w=\"0\" w:type=\"dxa\"/><w:left w:w=\"108\" w:type=\"dxa\"/><w:bottom w:w=\"0\" w:type=\"dxa\"/><w:right w:w=\"108\" w:type=\"dxa\"/></w:tblCellMar></w:tblPr></w:style>\
+         <w:style w:type=\"numbering\" w:default=\"1\" w:styleId=\"NoList\"><w:name w:val=\"No List\"/><w:uiPriority w:val=\"99\"/><w:semiHidden/><w:unhideWhenUsed/></w:style>",
+    );
+    for level in 1..=9 {
+        let _ = write!(
+            s,
+            "<w:style w:type=\"paragraph\" w:styleId=\"Heading{level}\"><w:name w:val=\"heading {level}\"/>\
+             <w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:uiPriority w:val=\"9\"/>{}<w:qFormat/>\
+             <w:pPr><w:keepNext/><w:outlineLvl w:val=\"{}\"/></w:pPr></w:style>",
+            if level > 1 { "<w:unhideWhenUsed/>" } else { "" },
+            level - 1
+        );
+    }
+    for (id, name, priority, custom) in [
+        ("Title", "Title", 10, false),
+        ("Subtitle", "Subtitle", 11, false),
+        ("Author", "Author", 0, true),
+        ("Date", "Date", 0, true),
+        ("Abstract", "Abstract", 0, true),
+    ] {
+        let _ = write!(
+            s,
+            "<w:style w:type=\"paragraph\"{} w:styleId=\"{id}\"><w:name w:val=\"{name}\"/>\
+             <w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/>{}<w:qFormat/></w:style>",
+            if custom { " w:customStyle=\"1\"" } else { "" },
+            if priority > 0 {
+                format!("<w:uiPriority w:val=\"{priority}\"/>")
+            } else {
+                String::new()
+            }
+        );
+    }
+    s.push_str(
+        "<w:style w:type=\"paragraph\" w:styleId=\"Caption\"><w:name w:val=\"caption\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:uiPriority w:val=\"35\"/><w:unhideWhenUsed/><w:qFormat/></w:style>\
+         <w:style w:type=\"paragraph\" w:styleId=\"FootnoteText\"><w:name w:val=\"footnote text\"/><w:basedOn w:val=\"Normal\"/><w:uiPriority w:val=\"99\"/><w:unhideWhenUsed/></w:style>\
+         <w:style w:type=\"character\" w:styleId=\"FootnoteReference\"><w:name w:val=\"footnote reference\"/><w:basedOn w:val=\"DefaultParagraphFont\"/><w:uiPriority w:val=\"99\"/><w:unhideWhenUsed/><w:rPr><w:vertAlign w:val=\"superscript\"/></w:rPr></w:style>\
+         </w:styles>\n",
+    );
+    s
+}
+
+/// An SVG picture as a PNG image (on a transparent background) of `DPI`
+/// pixels per inch when shown `width` points wide.
+fn svg_png(svg: &[u8], width: f64) -> Option<Vec<u8>> {
+    let tree = usvg::Tree::from_data(svg, &usvg::Options::default()).ok()?;
+    let size = tree.size();
+    let (w, h) = (f64::from(size.width()), f64::from(size.height()));
+    if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let mut scale = DPI / 72.0 * width.max(1.0) / w;
+    scale = scale.min(MAX_SIDE / w.max(h)).max(0.01);
+    let (pw, ph) = (
+        (w * scale).ceil().max(1.0) as u32,
+        (h * scale).ceil().max(1.0) as u32,
+    );
+    let mut pixmap = tiny_skia::Pixmap::new(pw, ph)?;
+    resvg::render(
+        &tree,
+        tiny_skia::Transform::from_scale(scale as f32, scale as f32),
+        &mut pixmap.as_mut(),
+    );
+    pixmap.encode_png().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn docx() -> Docx<'static> {
+        let f: &'static Flow = Box::leak(Box::new(empty_flow()));
+        Docx {
+            flow: f,
+            pkg: Package::new(),
+            part: DOCUMENT,
+            media: HashMap::new(),
+            drawings: 0,
+            bookmarks: HashMap::new(),
+            bookmark_names: HashSet::new(),
+            bookmark_id: 0,
+            notes: String::new(),
+            note_id: 0,
+            auto_notes: 0,
+            abstract_nums: String::new(),
+            nums: 0,
+        }
+    }
+
+    fn empty_flow() -> Flow {
+        Flow {
+            title: None,
+            lang: None,
+            page_width: 612.0,
+            page_height: 792.0,
+            text_left: 72.0,
+            text_width: 468.0,
+            margin_top: 72.0,
+            margin_bottom: 72.0,
+            blocks: Vec::new(),
+            text_styles: Vec::new(),
+            para_styles: Vec::new(),
+            fonts: Vec::new(),
+            files: HashMap::new(),
+            warnings: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn bookmark_names() {
+        let mut d = docx();
+        assert_eq!(d.bookmark("fig:one"), "fig_one");
+        assert_eq!(d.bookmark("fig:one"), "fig_one");
+        assert_eq!(d.bookmark("fig.one"), "fig_one_2");
+        assert_eq!(d.bookmark("1st"), "b_1st");
+        let long = "a".repeat(60);
+        let b = d.bookmark(&long);
+        assert_eq!(b.len(), 40);
+        let b2 = d.bookmark(&format!("{long}x"));
+        assert_eq!(b2.len(), 40);
+        assert!(b2.ends_with("_2"));
+        assert_ne!(b, b2);
+    }
+
+    #[test]
+    fn mathematical_letters() {
+        assert_eq!(math_letter('\u{1D714}'), Some(('ω', false, true)));
+        assert_eq!(math_letter('\u{1D44E}'), Some(('a', false, true)));
+        assert_eq!(math_letter('\u{1D400}'), Some(('A', true, false)));
+        assert_eq!(math_letter('\u{1D6E4}'), Some(('Γ', false, true)));
+        assert_eq!(math_letter('\u{1D6F3}'), Some(('ϴ', false, true)));
+        assert_eq!(math_letter('\u{1D715}'), Some(('∂', false, true)));
+        assert_eq!(math_letter('\u{1D7D0}'), Some(('2', true, false)));
+        assert_eq!(math_letter('x'), None);
+        assert_eq!(
+            plain_math("\u{1D70E} < 1"),
+            vec![
+                ("σ".to_owned(), false, true),
+                (" < 1".to_owned(), false, false)
+            ]
+        );
+    }
+
+    #[test]
+    fn roles() {
+        let style = |p: &str| ParaStyle {
+            parent: p.to_owned(),
+            ..ParaStyle::default()
+        };
+        assert_eq!(para_role(&style("Title")), Some("Title"));
+        assert_eq!(para_role(&style("Heading_20_3")), Some("Heading3"));
+        assert_eq!(para_role(&style("Footnote")), Some("FootnoteText"));
+        assert_eq!(para_role(&style("Standard")), None);
+        assert_eq!(heading(12), "Heading9");
+    }
+}

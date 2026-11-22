@@ -252,7 +252,7 @@ impl Html<'_> {
                 let content = self.inlines(l);
                 format!("<h{level} class=\"{class}\">{content}</h{level}>\n")
             }
-            Block::List(labels, items) => self.list(labels, items),
+            Block::List(labels, items, _) => self.list(labels, items),
             Block::Table {
                 widths,
                 margin,
