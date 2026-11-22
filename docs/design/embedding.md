@@ -26,10 +26,18 @@ Retex::halt_on_error(self, on: bool) -> Retex    // -halt-on-error
 Retex::draft_images(self, on: bool) -> Retex     // graphicx's `draft`: images as framed boxes; a PDF is written
 Retex::on_progress(self, f: impl FnMut(Progress) + Send + 'static) -> Retex
 
+Retex::cancel_token(self, t: CancelToken) -> Retex
+
 // Builds that also return the outputs of a failed build.
 Retex::compile_outcome(&self, source: &str) -> Outcome
 Retex::compile_file_outcome(&self, path: impl AsRef<Path>) -> Outcome
-pub struct Outcome { pub result: Result<Document, Error>, pub outputs: Arc<Outputs> }
+#[non_exhaustive]
+pub struct Outcome { pub result: Result<Document, Error>, pub outputs: Arc<Outputs>, pub cancelled: bool }
+
+// Cancelling, from any thread.
+CancelToken::new() -> CancelToken      // Clone, Send, Sync
+CancelToken::cancel(&self)
+CancelToken::is_cancelled(&self) -> bool
 
 // Outputs (on Document, and on Outcome for failed builds).
 Document::outputs(&self) -> &Outputs
@@ -49,6 +57,14 @@ read before the first page of a pass), and `Step { what }` (`running
 biber` and the like, between passes). The callback runs on the build's
 thread and must not block.
 
+A cancelled build stops at the end of the macro TeX expands (or, in
+Lua code, within a few million instructions) and runs no further pass
+and no BibTeX, biber or makeindex. Its `Outcome` has `cancelled` set
+and `result` an `Error::Failed` whose diagnostic says `the build was
+cancelled`. Cancelling takes 0.1 to 0.2 s in the tests. With a token,
+Lua code runs with a count hook, which slows pure Lua loops by a
+quarter to a half; without one, there is no hook.
+
 `Outputs::written` holds the files of the build directory that the
 build created or changed (`.aux`, `.toc`, `.bbl`, `.ind`, ...), by
 name relative to it, without the PDF, the SyncTeX file and the log.
@@ -62,6 +78,73 @@ name relative to it, without the PDF, the SyncTeX file and the log.
   Code that builds a `Diagnostic` with a struct literal must add them.
 * `compile` and `compile_file` are unchanged; `Error::Failed` is
   unchanged (its outputs come through `compile_outcome`).
+
+### The worker process
+
+`retex worker` and its Rust client `retex::Worker` build documents of
+a project on request, in a separate process. They keep the preamble
+snapshot and page checkpoints of `--watch` between builds, overlay
+unsaved editor buffers on the project's files, and cancel builds.
+
+```rust
+WorkerConfig::new() -> WorkerConfig    // #[non_exhaustive], public fields:
+    program: Option<PathBuf>           //   `retex` on the PATH by default
+    cache_dir: Option<PathBuf>         //   RETEX_CACHE
+    texlive_year: Option<u16>          //   RETEX_TL
+    downloads: Downloads               //   Downloads::{Settings, Always, Never}
+Worker::spawn(config: WorkerConfig) -> Result<Worker, Error>
+Worker::build(&self, request: BuildRequest) -> Result<BuildHandle, Error>   // returns at once
+
+BuildRequest::new(dir, main) -> BuildRequest    // public fields:
+    dir: PathBuf                       //   the project (made absolute)
+    main: String                       //   relative to dir
+    options: Retex                     //   synctex, symbols, identity, halt_on_error,
+                                       //   draft_images, passes, shell_escape
+    overlay: Vec<(String, String)>     //   unsaved buffers: name relative to dir, text
+
+BuildHandle::cancel(&self)
+BuildHandle::wait(self) -> Outcome
+BuildHandle::wait_with_progress(self, f: impl FnMut(Progress)) -> Outcome
+
+retex::worker_entry() -> Option<ExitCode>   // for `program` = the host's own executable
+```
+
+* One worker runs one build at a time. A build request while a build
+  runs cancels it; its handle's `Outcome` has `cancelled` set. A host
+  with several projects open uses a worker per project, each with its
+  own cache, TeX Live year and download policy if it wants.
+* The worker keeps one child process (`retex --serve`) per project,
+  main file and options, with the preamble snapshot. A build whose
+  preamble and the files read before `\begin{document}` are unchanged
+  starts from it: in the tests, a rebuild of an article after a change
+  in an included file takes about 50 ms, against 200 ms for the first
+  build. A change of main file or options starts a new child.
+* Overlaid files are written to `<dir>/.retex/overlay/<job>/`, which is
+  searched before the project (`TEXINPUTS`, `BIBINPUTS`); the project's
+  own files are not touched. Files no longer overlaid are removed from
+  there. Diagnostics and SyncTeX name an overlaid file as the project's
+  file (`body.tex`, not `.retex/overlay/paper/body.tex`).
+* Build files go to `<dir>/.retex/worker-<job>/`. The `Document`'s
+  PDF, SyncTeX data, log and `written` files are read from there after
+  the build; the build directory stays, so the next build reuses the
+  `.aux` and the other files.
+* A cancel stops the build within about 0.1 s. A pass that does not
+  stop within 2 s (Lua code in a long loop) is killed, and the build
+  ends cancelled; if the child does not answer within 4 s, the worker
+  ends it and the next build starts a new child (without the
+  snapshot). A cancelled pass may leave a partial `.aux`; the next
+  build then runs one more pass.
+* `Downloads::Settings` follows retex's settings; without a terminal, a
+  setting of `ask` does not download. `Always` downloads what is
+  missing, `Never` is `--offline`.
+* A host that embeds retex in its own executable sets
+  `program: Some(std::env::current_exe()?)` and calls
+  `retex::worker_entry()` first in `main`; it returns `Some(code)` in
+  the worker's processes, which then exit with it.
+* On Windows, without `fork`, every build runs from the start.
+
+The protocol on the worker's stdin and stdout is in the section
+"Phase 2" below, for hosts in other languages.
 
 ### SyncTeX
 
@@ -290,12 +373,10 @@ project, so this is not planned for the in-process API.
 
 ## Phase 2: the worker process (target 2.1.0)
 
-### The process and its protocol: planned
+### The process and its protocol: done (2.1.0)
 
 `retex worker` reads requests on stdin and writes records on stdout,
-one JSON object per line. The records are those of
-`--message-format=json` (schema version 2, fields only added), plus a
-few for the protocol. Requests:
+one JSON object per line (`crates/retex-cli/src/worker.rs`). Requests:
 
 ```json
 {"type":"build","id":7,"dir":"/home/u/thesis","main":"thesis.tex",
@@ -303,88 +384,75 @@ few for the protocol. Requests:
             "draft_images":false,"passes":null,"shell_escape":false},
  "files":{"chapter1.tex":"...unsaved text..."}}
 {"type":"cancel","id":7}
-{"type":"fragments","id":8,"preamble":"...","fragments":[{"id":1,"mode":"display","source":"E=mc^2"}]}
 {"type":"shutdown"}
 ```
 
-* `files` overlays the files on disk for this build: unsaved editor
-  buffers. The worker reads them from memory, not from a copy.
-* Records of a build carry its `id`. A build ends with `finished` (as
-  now), whose `output` is a path in the worker's build directory, plus
-  `synctex` and `written` paths, so that large files are not sent
-  through the pipe.
-* `cancel` stops the build at the next check (see below) and ends it
-  with `finished` of status `cancelled`.
+`id` is any JSON value, returned as it is. `dir` is an existing
+absolute directory; the names in `files` are relative to it, without
+`..`. The end of stdin is a `shutdown`.
 
-The worker is started with the cache folder, the TeX Live year and the
-download policy as arguments or environment, so each worker can have
-its own (R5). One worker serves one project; its builds run one at a
-time, and a build request during a build cancels it (the editor's case:
-a new keystroke).
+The records of a build are those of `--message-format=json` (schema
+version 2: `progress`, `diagnostic`, `symbols`, `finished`), each with
+the build's `id`, then two of the protocol:
 
-### The Rust API: planned
-
-```rust
-pub struct Worker { /* the child process */ }
-
-impl Worker {
-    /// Starts `retex worker` (the program at `program`, or this process's
-    /// own executable when it is retex).
-    pub fn spawn(config: WorkerConfig) -> Result<Worker, Error>;
-    /// Starts a build of `main` in `dir` and returns at once.
-    pub fn build(&self, request: BuildRequest) -> Result<BuildHandle, Error>;
-}
-
-pub struct WorkerConfig {
-    pub program: Option<PathBuf>,
-    pub cache_dir: Option<PathBuf>,
-    pub texlive_year: Option<u16>,
-    pub downloads: Downloads,          // Ask, Always, Never (offline)
-    pub sandbox: Option<Sandbox>,      // see "Confinement"
-}
-
-pub struct BuildRequest {
-    pub dir: PathBuf,
-    pub main: String,
-    pub options: Retex,                // the same options as in process
-    pub overlay: Vec<(String, Vec<u8>)>,
-}
-
-pub struct BuildHandle { /* id, channel */ }
-impl BuildHandle {
-    pub fn progress(&self) -> impl Iterator<Item = Progress> + '_;
-    pub fn cancel(&self);
-    pub fn wait(self) -> Result<Document, Error>;   // Error::Cancelled when cancelled
-}
+```json
+{"type":"outputs","id":7,"dir":"/home/u/thesis/.retex/worker-thesis",
+ "pdf":"/home/u/thesis/.retex/worker-thesis/thesis.pdf",
+ "synctex":"/home/u/thesis/.retex/worker-thesis/thesis.synctex",
+ "log":"/home/u/thesis/.retex/worker-thesis/thesis.log",
+ "written":["thesis.aux","thesis.toc"]}
+{"type":"done","id":7,"status":"ok"}
 ```
 
-### Cancelling (R2): planned
+`pdf`, `synctex` and `log` are `null` when the build did not write
+them; `written` names the other files the build created or changed,
+relative to `dir`. `done` is the last record of a build; its `status`
+is that of `finished` (`ok`, `errors`, `failed`, `cancelled`). A build
+cancelled before it started (replaced by a newer request while another
+ran) has only `done`. A request the worker cannot read gets an `error`
+record (`message`, and `id` if it had one).
 
-`Engine::check_interrupt` reads a flag and, when it is set, ends the
-pass as TeX's interrupt does. It is checked:
+Diagnostics name files as the engine found them: relative to `dir`
+or absolute, and an overlaid file under `.retex/overlay/<job>/`. The
+Rust client makes names relative to `dir` and gives an overlaid file
+the project's name.
 
-* when TeX reads input (where it is called now);
-* in Lua, through an instruction-count hook (Lua code runs for long
-  stretches without reading TeX input: luaotfload's font cache,
-  pgfplots' Lua backend);
-* while images are decoded, between rows;
-* by the driver between passes and before BibTeX, biber and makeindex.
+The worker's environment sets the cache folder (`RETEX_CACHE`), the TeX
+Live year (`RETEX_TL`) and downloads (`RETEX_DOWNLOAD_ANSWER=yes`,
+`RETEX_OFFLINE=1`).
 
-A cancelled build marks its build directory as stale, and the next
-build starts from a clean directory: a half-written `.aux` is never
-read as complete. The worker answers within 100 ms in these checked
-places; a host may kill the worker after a longer wait and start a new
-one, which loses only the preamble snapshot.
+### The Rust API: done (2.1.0)
 
-### Preamble snapshots (R6): planned
+As in the section "For hosts" (`crates/retex-cli/src/worker_client.rs`).
+It differs from the plan in three points. `wait` returns an `Outcome`,
+whose `cancelled` field reports a cancel, as `Error` cannot gain a
+variant before 3.0; progress comes through `wait_with_progress`; and
+overlaid files are text (`String`), since TeX input from an editor is.
+`WorkerConfig::sandbox` comes with the confinement below.
 
-The worker forks at `\begin{document}` as the command line does, which
-is safe in the worker because it has no other threads. A build whose
-preamble and the files read before `\begin{document}` are unchanged
-starts from the snapshot. Target: the second build of an article with
-an unchanged preamble costs what one pass of its body costs on the
-command line. Not available on Windows (no `fork`), where builds run
-from the start; the web build keeps its WASI memory image.
+### Cancelling (R2): done (2.1.0)
+
+The engine checks a flag where TeX's interrupt is checked (at the end
+of each token list, so within one macro expansion), the process's
+`INTERRUPT` flag or a build's `CancelToken`, and ends the pass with a
+fatal error. The driver runs no further pass and no tool after a
+cancelled one; the exit status is 130 and `finished` has the status
+`cancelled`. In a library build with a token, Lua code runs with a
+count hook (every 2^22 instructions) that raises an error once the
+token is set. In the worker, the child receives `SIGUSR1` and forwards
+it to the pass it forked; a pass still running 2 s later is killed.
+
+Not done: checks between the rows of an image being decoded. In the
+worker, the grace period bounds the wait.
+
+### Preamble snapshots (R6): done (2.1.0)
+
+The worker's child is `retex --serve`, the `--watch` machinery with
+requests on stdin instead of file events (`crates/retex-cli/src/
+serve.rs`): it forks at `\begin{document}`, keeps that process between
+builds, and keeps the page checkpoints. The snapshot is reused when the
+preamble and the files read before `\begin{document}` are unchanged.
+Not available on Windows (no `fork`), where builds run from the start.
 
 ### Confinement (R4): planned
 
@@ -512,11 +580,11 @@ All 20 crates are on crates.io since 2.0.0 (2026-11-22), `retex` and
 | R | What | Phase | Status |
 |---|---|---|---|
 | R1 | SyncTeX, symbols, fixes, written files | 1 | done (2.1.0) |
-| R2 | Cancelling | 2 | planned |
+| R2 | Cancelling | 2 | done (2.1.0) |
 | R3 | Progress callback | 1 (draft PDF: 2) | done (2.1.0) |
-| R4 | Confinement, unsaved buffers | 2 | planned (OS sandbox and `roots`, overlay; no file trait) |
-| R5 | No process-global state | 2 | planned (a worker per project) |
-| R6 | Preamble snapshots | 2 | planned |
+| R4 | Confinement, unsaved buffers | 2 | overlay done (2.1.0); OS sandbox and `roots` planned; no file trait |
+| R5 | No process-global state | 2 | done (2.1.0, a worker per project) |
+| R6 | Preamble snapshots | 2 | done (2.1.0) |
 | R7 | SyncTeX reader | 3 | done (2.1.0) |
 | R8 | Typed language server queries | 4 | planned |
 | R9 | wasm32-unknown-unknown | 1 | done (2.1.0) |

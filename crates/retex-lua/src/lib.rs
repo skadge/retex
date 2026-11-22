@@ -452,6 +452,23 @@ impl LuaTexHost {
     /// Installs a host into an engine.
     pub fn attach(engine: &mut Engine) -> mlua::Result<Rc<Self>> {
         let host = LuaTexHost::new()?;
+        // A cancellable build (a library build with a cancel token) also
+        // stops Lua code that runs for long without returning to TeX:
+        // every few million instructions, an error, and TeX then ends the
+        // pass at its next check. Only then, as the count hook costs
+        // Lua's interpreter a quarter to a half of its speed.
+        if engine.cancel.is_some() {
+            host.lua.set_hook(
+                mlua::HookTriggers::new().every_nth_instruction(1 << 22),
+                |_, _| {
+                    if retex_engine::cancel_requested() {
+                        Err(mlua::Error::runtime("the build was cancelled"))
+                    } else {
+                        Ok(mlua::VmState::Continue)
+                    }
+                },
+            )?;
+        }
         engine.lua = Some(host.clone() as Rc<dyn LuaHost>);
         Ok(host)
     }

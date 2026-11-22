@@ -19,6 +19,26 @@
 /// own flag; [`Engine::cancel`] is a build's.
 pub static INTERRUPT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+std::thread_local! {
+    /// The cancel flag of the build on this thread ([`Engine::cancel`]),
+    /// for the checks that cannot reach the engine (Lua's instruction
+    /// hook).
+    static CANCEL: std::cell::RefCell<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Sets the cancel flag of the build on this thread.
+pub fn set_thread_cancel(flag: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>) {
+    CANCEL.with(|c| *c.borrow_mut() = flag);
+}
+
+/// Whether the build on this thread is to stop: [`INTERRUPT`] or its
+/// cancel flag.
+pub fn cancel_requested() -> bool {
+    use std::sync::atomic::Ordering::Relaxed;
+    INTERRUPT.load(Relaxed) || CANCEL.with(|c| c.borrow().as_ref().is_some_and(|f| f.load(Relaxed)))
+}
+
 pub mod align;
 pub mod backend;
 mod boxnote;

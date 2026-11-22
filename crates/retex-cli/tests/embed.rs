@@ -398,3 +398,26 @@ fn cancelling_a_build() {
     // The next build is not affected.
     Retex::new().compile(HELLO).expect("build");
 }
+
+/// A long computation in Lua stops too.
+#[test]
+fn cancelling_a_build_in_lua() {
+    let _serial = serial();
+    let token = retex::CancelToken::new();
+    let t = token.clone();
+    let canceller = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        t.cancel();
+    });
+    let long = "\\documentclass{article}\n\\begin{document}\nx\n\
+                \\directlua{local n = 0 while true do n = n + 1 end}\n\\end{document}\n";
+    let started = std::time::Instant::now();
+    let outcome = Retex::new().cancel_token(token).compile_outcome(long);
+    canceller.join().unwrap();
+    assert!(outcome.cancelled, "{:?}", outcome.result.as_ref().err());
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(20),
+        "{:?}",
+        started.elapsed()
+    );
+}
