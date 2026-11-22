@@ -634,9 +634,23 @@ impl Retex {
         };
         let cwd = std::path::absolute(&cwd).map_err(|e| io(&cwd, &e))?;
         // TeX's file names: forward slashes, no spaces in the main file's.
-        let main_name = main.to_string_lossy().replace('\\', "/");
+        // Relative to the working directory when the file is in it, as
+        // from the command line: SyncTeX and the messages name it so.
+        let main_name = main
+            .strip_prefix(&cwd)
+            .unwrap_or(&main)
+            .to_string_lossy()
+            .replace('\\', "/");
+        // The build directory relative to the working directory when it is
+        // that directory (a document given as text): files found there
+        // keep relative names, as SyncTeX's `Input:` lines show them.
+        let out_dir = if cwd == dir {
+            ".".to_owned()
+        } else {
+            dir.display().to_string()
+        };
         let mut argv = vec![
-            format!("--output-directory={}", dir.display()),
+            format!("--output-directory={out_dir}"),
             format!("--jobname={job}"),
             "--interaction=nonstopmode".to_owned(),
         ];

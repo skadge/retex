@@ -13,6 +13,13 @@
   build files of a document. `Diagnostic` has two more public fields.
   Library builds no longer start their progress records with the last
   build's pass.
+* `retex-synctex`, a new crate (also `retex::synctex`): reads SyncTeX
+  data, plain or compressed, from a source line to the rectangles of its
+  text in the PDF (`forward`) and from a point of a page to its source
+  line (`inverse`), with the browser editor's heuristics; file names as
+  the document gives them. Pure Rust, for the browser too. A library
+  build of a document given as text names it relatively
+  (`document.tex`), in SyncTeX as in its messages.
 * The crates hosts link into the browser's WebAssembly
   (`wasm32-unknown-unknown`: retex-lsp, retex-diag, retex-highlight,
   retex-svg, retex-image, and retex-pdf, retex-kpath and retex-font

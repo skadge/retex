@@ -325,3 +325,48 @@ fn clean_removes_the_command_lines_build_files() {
     retex::clean(dir.join("paper.tex"), None).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// SyncTeX from a library build, read with `retex::synctex`: each line
+/// of text found in the PDF, and the middle of its rectangle back to the
+/// same line, or a line of the same paragraph.
+#[test]
+fn synctex_round_trip() {
+    let _serial = serial();
+    let doc = "\\documentclass{article}\n\\begin{document}\n\
+               First paragraph, first line of the source,\n\
+               and its second line, long enough to fill the line of the page\n\
+               and to go on to a second line of output.\n\
+               \n\
+               Second paragraph on its own source line.\n\
+               \n\
+               Third paragraph, after a blank line.\n\\end{document}\n";
+    let built = Retex::new().synctex(true).compile(doc).expect("build");
+    let sync = retex::synctex::Synctex::parse(built.synctex().expect("synctex")).expect("parsed");
+    assert!(
+        sync.files().any(|f| f == "document.tex"),
+        "{:?}",
+        sync.files().collect::<Vec<_>>()
+    );
+    let paragraph = |line: u32| match line {
+        3..=5 => 1,
+        7 => 2,
+        9 => 3,
+        _ => 0,
+    };
+    for line in [3, 4, 5, 7, 9] {
+        let rects = sync.forward("document.tex", line, None);
+        let (page, r) = *rects
+            .first()
+            .unwrap_or_else(|| panic!("line {line}: no rectangle"));
+        let place = sync
+            .inverse(page, r.x + r.width / 2.0, r.y + r.height / 2.0)
+            .unwrap_or_else(|| panic!("line {line}: no place"));
+        assert_eq!(place.file, "document.tex");
+        assert_eq!(
+            paragraph(place.line),
+            paragraph(line),
+            "line {line} came back as {}",
+            place.line
+        );
+    }
+}

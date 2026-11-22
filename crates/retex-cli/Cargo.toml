@@ -55,6 +55,7 @@ retex-image.workspace = true
 retex-svg.workspace = true
 retex-pdfx.workspace = true
 retex-odf.workspace = true
+retex-synctex.workspace = true
 resvg.workspace = true
 png.workspace = true
 libc.workspace = true

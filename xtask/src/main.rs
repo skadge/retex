@@ -167,6 +167,7 @@ const BROWSER_CRATES: &[&str] = &[
     "retex-pdf",
     "retex-kpath",
     "retex-font",
+    "retex-synctex",
 ];
 
 /// Checks that the browser crates build for `wasm32-unknown-unknown`

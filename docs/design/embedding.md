@@ -63,6 +63,27 @@ name relative to it, without the PDF, the SyncTeX file and the log.
 * `compile` and `compile_file` are unchanged; `Error::Failed` is
   unchanged (its outputs come through `compile_outcome`).
 
+### SyncTeX
+
+A new crate, `retex-synctex` (also `retex::synctex`), pure Rust and for
+the browser too:
+
+```rust
+Synctex::parse(data: &[u8]) -> Result<Synctex, Error>    // plain or gzip
+Synctex::forward(&self, file: &str, line: u32, column: Option<u32>) -> Vec<(u32, Rect)>
+Synctex::inverse(&self, page: u32, x: f32, y: f32) -> Option<Place>
+Synctex::pages(&self) -> u32
+Synctex::files(&self) -> impl Iterator<Item = &str>
+Rect { x, y, width, height }          // f32, PDF points, origin top left
+Place { file: String, line: u32, column: Option<u32> }   // column: None (no columns in retex's data)
+```
+
+Pages are numbered from 0. File names are as the document names them
+(`document.tex`, `chapters/ch1.tex`); `forward` also matches by the end
+of the name. A library build of a document given as text now names it
+`document.tex` (or its job name) in SyncTeX and messages, not with the
+temporary directory's path.
+
 ### The browser crates
 
 `retex-lsp`, `retex-diag`, `retex-highlight`, `retex-svg`,
@@ -396,7 +417,7 @@ more.
 
 ## Phase 3: navigation and fragments (target 2.1.0)
 
-### The SyncTeX reader (R7): planned
+### The SyncTeX reader (R7): done (2.1.0)
 
 A crate `retex-synctex` (pure Rust, no I/O, builds for
 `wasm32-unknown-unknown`):
@@ -415,12 +436,21 @@ impl Synctex {
 }
 ```
 
-It takes over the heuristics of `web/editor.js` (line boxes, the
-nearest leaf, a penalty for tall boxes), and the web editor uses it
-through wasm instead of its JavaScript copy. File names are those of
-`Diagnostic::file`: relative to the document's directory when the file
-is in it. Test: forward then inverse gives the same line or a line of
-the same paragraph on the 640 corpus documents identical to lualatex.
+It has the heuristics of `web/editor.js` (line boxes, the nearest leaf,
+a penalty for tall boxes, the ±40-line search, the first stretch of a
+line). File names are those of `Diagnostic::file`: SyncTeX writes an
+input as `<directory>/./<name>`, and the reader keeps `<name>`; files
+named with an absolute path (the TeX tree's) keep it. `forward` matches
+a file by its name or by its end (`ch1.tex` finds `chapters/ch1.tex`),
+and returns the rectangles of the line boxes of the first stretch, all
+on one page. retex's SyncTeX has no columns: `column` is ignored and
+`Place::column` is `None`. It is also re-exported as `retex::synctex`.
+
+Tested on hand-written data (the crate's tests) and by a round trip on
+a library build (forward, then inverse at the middle of the rectangle,
+gives a line of the same paragraph). The web editor keeps its
+JavaScript copy for now; it can use the crate once the browser build
+links it.
 
 ### Fragments (R11): planned
 
@@ -487,7 +517,7 @@ All 20 crates are on crates.io since 2.0.0 (2026-11-22), `retex` and
 | R4 | Confinement, unsaved buffers | 2 | planned (OS sandbox and `roots`, overlay; no file trait) |
 | R5 | No process-global state | 2 | planned (a worker per project) |
 | R6 | Preamble snapshots | 2 | planned |
-| R7 | SyncTeX reader | 3 | planned |
+| R7 | SyncTeX reader | 3 | done (2.1.0) |
 | R8 | Typed language server queries | 4 | planned |
 | R9 | wasm32-unknown-unknown | 1 | done (2.1.0) |
 | R10 | crates.io | | done (2.0.0) |

@@ -1,0 +1,18 @@
+[package]
+name = "retex-synctex"
+description = "Reads SyncTeX data: from a source line to its place in the PDF, and from a point of the PDF to its source line"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+flate2.workspace = true
+
+[lints]
+workspace = true

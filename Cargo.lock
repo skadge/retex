@@ -1190,6 +1190,7 @@ dependencies = [
  "retex-pdf",
  "retex-pdfx",
  "retex-svg",
+ "retex-synctex",
  "retex-texlive",
  "serde_json",
  "windows-sys 0.61.2",
@@ -1403,6 +1404,13 @@ dependencies = [
  "retex-font",
  "retex-image",
  "retex-pdf",
+]
+
+[[package]]
+name = "retex-synctex"
+version = "2.0.0"
+dependencies = [
+ "flate2",
 ]
 
 [[package]]

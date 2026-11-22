@@ -53,6 +53,10 @@ mod symbols;
 mod texlive;
 mod watch;
 
+/// Reading SyncTeX data ([`Document::synctex`]): the `retex-synctex`
+/// crate.
+pub use retex_synctex as synctex;
+
 pub use embed::{
     Diagnostic, Document, Error, Fix, Identity, Image, Markdown, Outcome, Outputs, Progress,
     RenderOptions, Retex, Severity, clean,
