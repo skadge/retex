@@ -46,6 +46,32 @@ pub struct Retex {
     halt_on_error: bool,
     draft_images: bool,
     progress: Option<ProgressFn>,
+    cancel: Option<CancelToken>,
+}
+
+/// Cancels a build ([`Retex::cancel_token`]) from another thread: the
+/// build stops at the next check (TeX checks at the end of each macro),
+/// between passes, and before BibTeX, biber and makeindex. A long
+/// computation in Lua is not interrupted (the worker process stops it,
+/// see [`Worker`](crate::Worker)).
+#[derive(Clone, Debug, Default)]
+pub struct CancelToken(Arc<std::sync::atomic::AtomicBool>);
+
+impl CancelToken {
+    /// A token not yet cancelled.
+    pub fn new() -> CancelToken {
+        CancelToken::default()
+    }
+
+    /// Cancels the builds given this token.
+    pub fn cancel(&self) {
+        self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Whether [`cancel`](Self::cancel) was called.
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::Relaxed)
+    }
 }
 
 /// The engine a build is like ([`Retex::identity`]).
@@ -110,9 +136,9 @@ impl std::fmt::Debug for ProgressFn {
 /// has them too ([`Retex::compile_outcome`]).
 #[derive(Clone, Debug, Default)]
 pub struct Outputs {
-    synctex: Option<Vec<u8>>,
-    symbols: Option<serde_json::Value>,
-    written: Files,
+    pub(crate) synctex: Option<Vec<u8>>,
+    pub(crate) symbols: Option<serde_json::Value>,
+    pub(crate) written: Files,
 }
 
 impl Outputs {
@@ -140,11 +166,14 @@ impl Outputs {
 /// The result of a build and what it wrote, whether it succeeded or not
 /// ([`Retex::compile_outcome`], [`Retex::compile_file_outcome`]).
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct Outcome {
     /// The document, or why there is none.
     pub result: Result<Document, Error>,
     /// What the build wrote besides the PDF.
     pub outputs: Arc<Outputs>,
+    /// Whether the build was cancelled ([`Retex::cancel_token`]).
+    pub cancelled: bool,
 }
 
 /// A compiled document: its PDF, what the build reported, and the other
@@ -523,6 +552,29 @@ impl Retex {
         self
     }
 
+    /// Builds with `token`, which can cancel them from another thread
+    /// ([`Outcome::cancelled`]; a cancelled build without a PDF is
+    /// [`Error::Failed`] for [`compile`](Self::compile)).
+    pub fn cancel_token(mut self, token: CancelToken) -> Retex {
+        self.cancel = Some(token);
+        self
+    }
+
+    /// The options a worker build uses: SyncTeX, symbols, identity, halt
+    /// on error, draft images, passes, shell escape.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn worker_options(&self) -> (bool, bool, Identity, bool, bool, Option<u32>, bool) {
+        (
+            self.synctex,
+            self.symbols,
+            self.identity,
+            self.halt_on_error,
+            self.draft_images,
+            self.passes,
+            self.shell_escape,
+        )
+    }
+
     /// Compiles the document `source`, the text of a `.tex` file.
     pub fn compile(&self, source: &str) -> Result<Document, Error> {
         self.compile_outcome(source).result
@@ -545,6 +597,7 @@ impl Retex {
         let fail = |e: Error| Outcome {
             result: Err(e),
             outputs: Arc::default(),
+            cancelled: false,
         };
         let path = match std::path::absolute(path.as_ref()) {
             Ok(p) => p,
@@ -572,11 +625,13 @@ impl Retex {
                 return Outcome {
                     result: Err(e),
                     outputs: Arc::default(),
+                    cancelled: false,
                 };
             }
         };
         let mut outputs = Outputs::default();
-        let result = self.build_in(&dir, source, marked, &mut outputs);
+        let mut cancelled = false;
+        let result = self.build_in(&dir, source, marked, &mut outputs, &mut cancelled);
         if self.keep_files.is_none() {
             let _ = std::fs::remove_dir_all(&dir);
         }
@@ -587,6 +642,7 @@ impl Retex {
                 d
             }),
             outputs,
+            cancelled,
         }
     }
 
@@ -596,6 +652,7 @@ impl Retex {
         source: &Source,
         marked: bool,
         outputs: &mut Outputs,
+        cancelled: &mut bool,
     ) -> Result<Document, Error> {
         for (name, data) in &self.files {
             let p = dir.join(name);
@@ -688,6 +745,7 @@ impl Retex {
         argv.push(main_name);
         let mut args = cmdline::parse_args(argv.into_iter()).map_err(Error::Internal)?;
         args.embedded = true;
+        args.cancel = self.cancel.as_ref().map(|t| t.0.clone());
         if self.draft_images {
             args.preludes
                 .push("\\PassOptionsToPackage{draft}{graphicx}".to_owned());
@@ -778,6 +836,7 @@ impl Retex {
             .map(|b| String::from_utf8_lossy(&b).into_owned())
             .unwrap_or_default();
         let finished = finished.unwrap_or_default();
+        *cancelled = finished["status"] == "cancelled";
         let output = finished["output"].as_str().map(str::to_owned);
         let pdf = output
             .filter(|o| o.ends_with(".pdf"))
@@ -852,7 +911,7 @@ fn temp_dir() -> Result<PathBuf, Error> {
 }
 
 /// A `diagnostic` record (see [`crate::json`]) as a [`Diagnostic`].
-fn diagnostic(v: &serde_json::Value) -> Diagnostic {
+pub(crate) fn diagnostic(v: &serde_json::Value) -> Diagnostic {
     let strs = |k: &str| -> Vec<String> {
         v[k].as_array()
             .map(|a| {
@@ -901,7 +960,7 @@ fn diagnostic(v: &serde_json::Value) -> Diagnostic {
 /// record of a new pass starts it (its `note` is why it runs); a new
 /// `note` within a pass is a step between passes (`running biber`).
 #[derive(Default)]
-struct ProgressState {
+pub(crate) struct ProgressState {
     /// The pass of the last record.
     pass: u32,
     /// The note of the last record.
@@ -909,7 +968,7 @@ struct ProgressState {
 }
 
 impl ProgressState {
-    fn progress(&mut self, line: &str) -> Vec<Progress> {
+    pub(crate) fn progress(&mut self, line: &str) -> Vec<Progress> {
         let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
             return Vec::new();
         };
@@ -988,6 +1047,29 @@ fn written_since(
 }
 
 impl Document {
+    /// A document a worker built: `finished` is its `finished` record.
+    pub(crate) fn from_worker(
+        pdf: Vec<u8>,
+        finished: &serde_json::Value,
+        log: String,
+        diagnostics: Vec<Diagnostic>,
+        outputs: Arc<Outputs>,
+        options: Retex,
+        main: PathBuf,
+    ) -> Document {
+        Document {
+            pdf,
+            pages: finished["pages"].as_u64().unwrap_or(0) as u32,
+            passes: finished["passes"].as_u64().unwrap_or(1) as u32,
+            seconds: finished["seconds"].as_f64().unwrap_or(0.0),
+            log,
+            diagnostics,
+            outputs,
+            rebuild: (options, Source::File(main)),
+            marked: OnceLock::new(),
+        }
+    }
+
     /// The PDF file.
     pub fn pdf(&self) -> &[u8] {
         &self.pdf

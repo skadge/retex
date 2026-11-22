@@ -291,9 +291,19 @@ fn take_snapshot(engine: &mut Engine, mut driver: Driver) {
         if let Some(p) = pages.as_mut() {
             p.collect();
         }
-        let Some(result) = decode(&data) else {
-            eprintln!("retex: pass {} ended abnormally", driver.pass);
-            std::process::exit(1);
+        let result = match decode(&data) {
+            Some(r) => r,
+            // A cancelled pass that did not stop in time was killed.
+            None if retex_engine::INTERRUPT.load(std::sync::atomic::Ordering::Relaxed) => {
+                PassResult {
+                    code: crate::CANCELLED,
+                    ..PassResult::default()
+                }
+            }
+            None => {
+                eprintln!("retex: pass {} ended abnormally", driver.pass);
+                std::process::exit(1);
+            }
         };
         match driver.after_pass(result, &[]) {
             Next::Rerun => {}
@@ -360,6 +370,8 @@ fn fork_pass(
         give_up(driver);
     }
     if pid == 0 {
+        // This is the pass: it forwards a cancel to nobody.
+        crate::serve::pass_ended();
         // SAFETY: closing the read end, which the child does not use.
         unsafe { libc::close(fds[0]) };
         RESULT_PIPE.store(fds[1], Ordering::Relaxed);
@@ -380,6 +392,7 @@ fn fork_pass(
         }
         return true;
     }
+    crate::serve::set_pass(pid);
     // SAFETY: closing the write end in the parent; the read end becomes
     // a File that closes it when dropped.
     unsafe {
@@ -387,6 +400,7 @@ fn fork_pass(
         let _ = std::fs::File::from_raw_fd(fds[0]).read_to_end(data);
         libc::waitpid(pid, std::ptr::null_mut(), 0);
     }
+    crate::serve::pass_ended();
     false
 }
 

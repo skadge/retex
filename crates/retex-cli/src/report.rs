@@ -522,6 +522,8 @@ pub struct Outcome<'a> {
     /// Why the document ran as a pdflatex document, when it did in the
     /// default mode (`\\pdfoutput=1, d.tex:1`).
     pub identity: Option<&'a str>,
+    /// Whether the build was cancelled (a library or worker build).
+    pub cancelled: bool,
 }
 
 /// A build of `--watch`.
@@ -921,6 +923,7 @@ fn present_json(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome)
         .filter(|d| d.severity == Severity::Warning)
         .count();
     let status = match (end.output, errors) {
+        _ if end.cancelled => "cancelled",
         (None, _) => "failed",
         (Some(_), 0) => "ok",
         _ => "errors",
@@ -1159,6 +1162,7 @@ mod tests {
             watch: None,
             checks: None,
             identity: None,
+            cancelled: false,
         }
     }
 

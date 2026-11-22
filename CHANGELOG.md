@@ -13,6 +13,19 @@
   build files of a document. `Diagnostic` has two more public fields.
   Library builds no longer start their progress records with the last
   build's pass.
+* A worker process for editors (`retex worker`, and `retex::Worker` in
+  Rust; `docs/design/embedding.md`): builds of a project on request,
+  JSON lines in and out. It keeps the preamble snapshot and page
+  checkpoints of `--watch` between builds (a change in the body
+  rebuilds in tens of milliseconds), overlays unsaved buffers on the
+  project's files without writing them (`.retex/overlay/`), and cancels
+  a build at once (a new build cancels the running one). Errors and
+  SyncTeX name overlaid files as the project's. A program that embeds
+  retex can run the worker from its own executable
+  (`retex::worker_entry`).
+* Library builds can be cancelled from another thread
+  (`Retex::cancel_token`, `Outcome::cancelled`): TeX stops at the end of
+  the macro it expands, and no further pass or tool runs.
 * `retex-synctex`, a new crate (also `retex::synctex`): reads SyncTeX
   data, plain or compressed, from a source line to the rectangles of its
   text in the PDF (`forward`) and from a point of a page to its source

@@ -129,6 +129,9 @@ pub struct Args {
     /// TeX code before the document, from the library
     /// ([`crate::Retex::draft_images`]): no command-line option.
     pub preludes: Vec<String>,
+    /// Set to cancel the build (a library build's [`crate::CancelToken`]):
+    /// no command-line option.
+    pub cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     pub mode: Mode,
     pub ini: bool,
     pub interaction: Option<Interaction>,
@@ -182,6 +185,9 @@ pub struct Args {
     pub offline: bool,
     /// `--watch`: rebuild whenever an input file changes.
     pub watch: bool,
+    /// `--serve`: `--watch` with builds requested on stdin (the worker's
+    /// child process, see `serve.rs`).
+    pub serve: bool,
     /// `--message-format`; `None`: as `-file-line-error` says.
     pub message_format: Option<crate::report::Format>,
     /// `-q`, `--quiet`: errors only.
@@ -287,6 +293,7 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("socket", Arg::No),
     ("output-comment", Arg::Required),
     ("output-directory", Arg::Required),
+    ("prelude", Arg::Required),
     ("output-format", Arg::Required),
     ("progname", Arg::Required),
     ("recorder", Arg::No),
@@ -311,6 +318,7 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("compat", Arg::Required),
     ("passes", Arg::Required),
     ("watch", Arg::No),
+    ("serve", Arg::No),
     ("interactive", Arg::No),
     ("no-clear", Arg::No),
     ("notify", Arg::No),
@@ -500,6 +508,10 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "luaconly" => a.mode = Mode::LuaCOnly,
         "luahashchars" => a.mode = Mode::LuaHashChars,
         "watch" => a.watch = true,
+        "serve" => {
+            a.serve = true;
+            a.watch = true;
+        }
         "interactive" => a.interactive = true,
         "no-clear" => a.no_clear = true,
         "notify" => a.notify = true,
@@ -580,6 +592,9 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         }
         "jobname" => a.job_name = value,
         "output-directory" => a.output_dir = value,
+        // TeX code before the document (the worker's draft images): not
+        // in the help, for programs.
+        "prelude" => a.preludes.extend(value),
         "fmt" => a.fmt = value,
         "passes" => {
             a.passes = Some(v().parse().map_err(|_| "--passes needs a number")?);

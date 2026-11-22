@@ -8,7 +8,9 @@
 //! document: SyncTeX names an input file `<directory>/./<name>`, where
 //! the directory is the one the engine ran in, and `<name>` is the file
 //! as the document named it; that part is used. Files named with an
-//! absolute path (those of the TeX tree) keep it.
+//! absolute path (those of the TeX tree) keep it. A file that a retex
+//! worker overlaid (`.retex/overlay/<job>/<name>`, an unsaved buffer of
+//! an editor) is named `<name>`, as the project's file it stands for.
 //!
 //! The heuristics are those of retex's browser editor:
 //!
@@ -410,10 +412,20 @@ fn record(s: &str) -> Option<Fields> {
 /// forward slashes; an absolute name otherwise.
 fn document_name(name: &str) -> String {
     let name = name.replace('\\', "/");
-    match name.rfind("/./") {
+    let name = match name.rfind("/./") {
         Some(i) => name[i + 3..].to_owned(),
         None => name,
+    };
+    // A file a retex worker overlaid (an unsaved editor buffer) stands for
+    // the project's file of the same name.
+    let rest = name.strip_prefix(".retex/overlay/").or_else(|| {
+        name.find("/.retex/overlay/")
+            .map(|i| &name[i + "/.retex/overlay/".len()..])
+    });
+    if let Some((_, file)) = rest.and_then(|r| r.split_once('/')) {
+        return file.to_owned();
     }
+    name
 }
 
 #[cfg(test)]
@@ -519,6 +531,19 @@ Postamble:
         assert_eq!(s.forward("/elsewhere/paper/doc.tex", 4, None).len(), 2);
         assert_eq!(s.forward("doc.tex", 1, None)[0].0, 0);
         assert!(s.forward("other.tex", 1, None).is_empty());
+    }
+
+    #[test]
+    fn overlaid_files_by_their_project_names() {
+        assert_eq!(
+            document_name("/p/./.retex/overlay/paper/ch/1.tex"),
+            "ch/1.tex"
+        );
+        assert_eq!(
+            document_name("/p/.retex/overlay/paper/body.tex"),
+            "body.tex"
+        );
+        assert_eq!(document_name("/p/./body.tex"), "body.tex");
     }
 
     #[test]

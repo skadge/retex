@@ -370,3 +370,31 @@ fn synctex_round_trip() {
         );
     }
 }
+
+/// A build cancelled from another thread stops at once.
+#[test]
+fn cancelling_a_build() {
+    let _serial = serial();
+    let token = retex::CancelToken::new();
+    let t = token.clone();
+    let canceller = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        t.cancel();
+    });
+    // A loop of many millions of macro expansions: minutes without the
+    // cancel.
+    let long = "\\documentclass{article}\n\\begin{document}\nx\n\\count255=0\n\
+                \\def\\step{\\advance\\count255 by 1 \\ifnum\\count255<2000000000 \\expandafter\\step\\fi}\n\
+                \\step\n\\end{document}\n";
+    let started = std::time::Instant::now();
+    let outcome = Retex::new().cancel_token(token).compile_outcome(long);
+    canceller.join().unwrap();
+    assert!(outcome.cancelled, "{:?}", outcome.result.as_ref().err());
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(20),
+        "{:?}",
+        started.elapsed()
+    );
+    // The next build is not affected.
+    Retex::new().compile(HELLO).expect("build");
+}

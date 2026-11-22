@@ -14,6 +14,11 @@
 #![forbid(unsafe_code)]
 #![allow(clippy::too_many_lines)]
 
+/// Set (by a signal handler, or the host) to stop the run at the next
+/// interrupt check, as a fatal error: a cancelled build. The process's
+/// own flag; [`Engine::cancel`] is a build's.
+pub static INTERRUPT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub mod align;
 pub mod backend;
 mod boxnote;
@@ -732,6 +737,12 @@ pub struct Engine {
     pub(crate) char_run_goes_on: bool,
     /// Called once, when `snapshot_cs` is expanded (see [`snapshot`]).
     pub snapshot_hook: Option<snapshot::Hook>,
+    /// Set by the host to stop the run at the next interrupt check
+    /// ([`Engine::check_interrupt`]).
+    pub cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    /// Whether the run was stopped by [`Engine::cancel`] or
+    /// [`INTERRUPT`].
+    pub cancelled: bool,
     /// Called once, at the top of the outermost main loop (between two
     /// commands, nothing of the engine's own on the call stack): where the
     /// browser takes its preamble snapshot, a memory image that

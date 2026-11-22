@@ -172,6 +172,14 @@ mechanism.
   flags, then restores the default action and raises the signal again:
   async-signal-safe calls only.
 
+* `retex-cli`, module `serve` (the worker's child process, `--serve`):
+  `signal` for `SIGUSR1` (a cancel) and `SIGALRM` (its grace period)
+  on Unix. The handlers store to atomics and call `kill`, `alarm` and
+  `_exit` only: async-signal-safe. The process that holds the preamble
+  snapshot forwards `SIGUSR1` to the pass it forked (whose pid it keeps
+  in an atomic while it waits for it) and kills that pass when the grace
+  period ends. `kill(SIGUSR1)` from the worker to its own child.
+
 * `retex-cli`, module `watch`: `poll` on stdin without waiting, to see
   whether Enter was pressed in `--watch`, on a structure owned by its
   frame.

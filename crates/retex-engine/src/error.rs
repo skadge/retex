@@ -862,8 +862,20 @@ impl Engine {
         }
     }
 
-    /// Hook for user interrupts; retex does not support them.
-    pub fn check_interrupt(&mut self) {}
+    /// Stops the run when it was cancelled ([`crate::INTERRUPT`],
+    /// [`Engine::cancel`]): a fatal error, as TeX's interrupt that ends
+    /// the job. Called where TeX checks for interrupts (at the end of
+    /// token lists), so it must be cheap.
+    #[inline]
+    pub fn check_interrupt(&mut self) {
+        use std::sync::atomic::Ordering::Relaxed;
+        if (crate::INTERRUPT.load(Relaxed) || self.cancel.as_ref().is_some_and(|c| c.load(Relaxed)))
+            && !self.cancelled
+        {
+            self.cancelled = true;
+            self.fatal_error("(the build was cancelled)");
+        }
+    }
 
     /// `back_error`: backs up the current token and reports an error.
     pub fn back_error(&mut self) {

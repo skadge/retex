@@ -1,0 +1,614 @@
+//! `retex worker`: a long-lived process that builds documents on request,
+//! for editors and other hosts (`docs/design/embedding.md`, phase 2; the
+//! Rust client is [`crate::Worker`]).
+//!
+//! Requests come on stdin, one JSON object per line; records go to
+//! stdout, one per line, each with the `id` of its request:
+//!
+//! * `{"type":"build","id":7,"dir":"/abs/project","main":"paper.tex",
+//!   "options":{...},"files":{"ch1.tex":"text"}}` builds `main` in `dir`.
+//!   `options` are those of [`crate::Retex`]: `identity` (`auto`,
+//!   `lualatex`, `pdflatex`), `synctex`, `symbols`, `halt_on_error`,
+//!   `draft_images`, `passes`, `shell_escape`. `files` overlays files of
+//!   the project with text held by the host (unsaved buffers), by name
+//!   relative to `dir`. The records of the build are those of
+//!   `--message-format=json` (`progress`, `diagnostic`, `symbols`,
+//!   `finished`), then `outputs` (`dir`, the build directory; `pdf`,
+//!   `synctex` and `log`, paths or `null`; `written`, the other files the
+//!   build wrote, by name relative to the build directory) and `done`
+//!   (`status`: `ok`, `errors`, `failed`, `cancelled`).
+//! * `{"type":"cancel","id":7}` cancels build 7.
+//! * `{"type":"shutdown"}` ends the worker (so does the end of stdin).
+//!
+//! A build request while a build runs cancels that build first: the
+//! editor's case, where each change starts a new build.
+//!
+//! The worker runs one child process per project and options: `retex
+//! --serve` (see `serve.rs`), which keeps the preamble snapshot and the
+//! page checkpoints of `--watch` between builds, so that a build after a
+//! change in the body runs only what changed. A cancel is a signal to the
+//! child; a child that does not stop within its grace period is ended,
+//! and the next build starts a new one. The build files of a project go
+//! to `.retex/worker-<job>/` in its directory, the overlaid files to
+//! `.retex/overlay/<job>/`, which is searched before the project's own
+//! files (`TEXINPUTS`, `BIBINPUTS`).
+
+use std::collections::BTreeSet;
+use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, ExitCode, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::time::{Duration, Instant, SystemTime};
+
+/// The variable that tells a program started by the worker to run as
+/// retex's command line (a host embedding the worker in its own
+/// executable, see [`crate::worker_entry`]).
+pub const CHILD_VAR: &str = "RETEX_WORKER_PROCESS";
+
+/// How long a cancelled build has to stop before its process is ended.
+const CANCEL_GRACE: Duration = Duration::from_secs(4);
+
+/// What the main loop waits for.
+enum Msg {
+    /// A request line.
+    Request(String),
+    /// Stdin ended.
+    Eof,
+    /// A record of the child of generation `gen`.
+    Child(u64, String),
+    /// The child of generation `gen` ended.
+    ChildExit(u64),
+}
+
+/// A build request.
+#[derive(Clone, Debug)]
+struct Build {
+    id: serde_json::Value,
+    dir: PathBuf,
+    main: String,
+    options: serde_json::Value,
+    files: Vec<(String, String)>,
+}
+
+/// The child process of the current project and options.
+struct Session {
+    child: Child,
+    stdin: ChildStdin,
+    /// Its generation, to tell its records from those of a child ended.
+    generation: u64,
+    /// The project directory, main file and options it builds.
+    key: (PathBuf, String, String),
+}
+
+/// The build that runs.
+struct Running {
+    build: Build,
+    started: SystemTime,
+    /// When a cancel was asked for.
+    cancelled: Option<Instant>,
+}
+
+/// `retex worker`.
+pub fn run() -> ExitCode {
+    let (tx, rx) = mpsc::channel();
+    let input = tx.clone();
+    std::thread::spawn(move || {
+        let stdin = std::io::stdin();
+        for line in stdin.lock().lines() {
+            let Ok(line) = line else { break };
+            if input.send(Msg::Request(line)).is_err() {
+                return;
+            }
+        }
+        let _ = input.send(Msg::Eof);
+    });
+    let mut w = Worker {
+        tx,
+        session: None,
+        generation: 0,
+        running: None,
+        pending: None,
+    };
+    w.serve(&rx);
+    w.stop_session();
+    ExitCode::SUCCESS
+}
+
+struct Worker {
+    tx: Sender<Msg>,
+    session: Option<Session>,
+    generation: u64,
+    running: Option<Running>,
+    pending: Option<Build>,
+}
+
+impl Worker {
+    fn serve(&mut self, rx: &Receiver<Msg>) {
+        loop {
+            let msg = match rx.recv_timeout(Duration::from_millis(100)) {
+                Ok(m) => m,
+                Err(RecvTimeoutError::Timeout) => {
+                    self.check_grace();
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => return,
+            };
+            match msg {
+                Msg::Request(line) => {
+                    if !self.request(&line) {
+                        return;
+                    }
+                }
+                Msg::Eof => return,
+                Msg::Child(generation, line) => {
+                    if self
+                        .session
+                        .as_ref()
+                        .is_some_and(|s| s.generation == generation)
+                    {
+                        self.child_record(&line);
+                    }
+                }
+                Msg::ChildExit(generation) => {
+                    if self
+                        .session
+                        .as_ref()
+                        .is_some_and(|s| s.generation == generation)
+                    {
+                        self.session = None;
+                        if self.running.is_some() {
+                            self.end_running("failed", Some("the build process ended"));
+                        }
+                    }
+                }
+            }
+            self.check_grace();
+        }
+    }
+
+    /// Handles request `line`; `false` to end the worker.
+    fn request(&mut self, line: &str) -> bool {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
+            emit(&serde_json::json!({"type": "error", "message": format!("not JSON: {line}")}));
+            return true;
+        };
+        match v["type"].as_str() {
+            Some("build") => match parse_build(&v) {
+                Ok(b) => {
+                    if self.running.is_some() {
+                        self.cancel_running();
+                        if let Some(old) = self.pending.replace(b) {
+                            done(&old.id, "cancelled");
+                        }
+                    } else {
+                        self.start(b);
+                    }
+                }
+                Err(e) => emit(&serde_json::json!({"type": "error", "id": v["id"], "message": e})),
+            },
+            Some("cancel") => {
+                if self.running.as_ref().is_some_and(|r| r.build.id == v["id"]) {
+                    self.cancel_running();
+                } else if self.pending.as_ref().is_some_and(|p| p.id == v["id"])
+                    && let Some(p) = self.pending.take()
+                {
+                    done(&p.id, "cancelled");
+                }
+            }
+            Some("shutdown") => return false,
+            _ => emit(
+                &serde_json::json!({"type": "error", "id": v["id"], "message": "unknown request"}),
+            ),
+        }
+        true
+    }
+
+    /// Starts build `b`: overlays its files, then asks the child of its
+    /// project and options for a build (starting one if needed).
+    fn start(&mut self, b: Build) {
+        let job = job_of(&b.main);
+        let build_dir = b.dir.join(format!(".retex/worker-{job}"));
+        if let Err(e) = std::fs::create_dir_all(&build_dir) {
+            emit(&serde_json::json!({"type": "error", "id": b.id,
+                "message": format!("{}: {e}", build_dir.display())}));
+            done(&b.id, "failed");
+            return;
+        }
+        if let Err(e) = overlay(&b.dir, &job, &b.files) {
+            emit(&serde_json::json!({"type": "error", "id": b.id, "message": e}));
+            done(&b.id, "failed");
+            return;
+        }
+        let key = (b.dir.clone(), b.main.clone(), b.options.to_string());
+        let started = SystemTime::now();
+        let reuse = self.session.as_ref().is_some_and(|s| s.key == key);
+        if reuse {
+            let changed = b.files.first().map_or("", |(n, _)| n.as_str());
+            let ok = self.session.as_mut().is_some_and(|s| {
+                writeln!(s.stdin, "build {changed}")
+                    .and_then(|()| s.stdin.flush())
+                    .is_ok()
+            });
+            if !ok {
+                self.stop_session();
+            }
+        }
+        if self.session.is_none() || !reuse {
+            self.stop_session();
+            match self.spawn(&b, key) {
+                Ok(s) => self.session = Some(s),
+                Err(e) => {
+                    emit(&serde_json::json!({"type": "error", "id": b.id, "message": e}));
+                    done(&b.id, "failed");
+                    return;
+                }
+            }
+        }
+        self.running = Some(Running {
+            build: b,
+            started,
+            cancelled: None,
+        });
+    }
+
+    /// Starts the child process for build `b`; its first build starts
+    /// with it.
+    fn spawn(&mut self, b: &Build, key: (PathBuf, String, String)) -> Result<Session, String> {
+        let exe = std::env::current_exe().map_err(|e| format!("retex's own program: {e}"))?;
+        let job = job_of(&b.main);
+        let overlay = format!(".retex/overlay/{job}");
+        let mut cmd = Command::new(exe);
+        cmd.env(CHILD_VAR, "1")
+            .current_dir(&b.dir)
+            .arg("--serve")
+            .arg("--message-format=json")
+            .arg(format!("--output-directory=.retex/worker-{job}"))
+            .args(child_options(&b.options))
+            .arg(&b.main)
+            // Overlaid files first, then the usual search path.
+            .env("TEXINPUTS", search_path(&overlay, "TEXINPUTS"))
+            .env("BIBINPUTS", search_path(&overlay, "BIBINPUTS"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            cmd.process_group(0);
+        }
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| format!("cannot start retex: {e}"))?;
+        let stdin = child.stdin.take().ok_or("no stdin")?;
+        let stdout = child.stdout.take().ok_or("no stdout")?;
+        self.generation += 1;
+        let generation = self.generation;
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            for line in std::io::BufReader::new(stdout).lines() {
+                let Ok(line) = line else { break };
+                if tx.send(Msg::Child(generation, line)).is_err() {
+                    return;
+                }
+            }
+            let _ = tx.send(Msg::ChildExit(generation));
+        });
+        Ok(Session {
+            child,
+            stdin,
+            generation,
+            key,
+        })
+    }
+
+    /// A record of the child: passed on with the build's id; at the end
+    /// of a build, its outputs follow.
+    fn child_record(&mut self, line: &str) {
+        let Some(running) = &self.running else {
+            return;
+        };
+        let Ok(mut v) = serde_json::from_str::<serde_json::Value>(line) else {
+            return;
+        };
+        if let Some(o) = v.as_object_mut() {
+            o.insert("id".to_owned(), running.build.id.clone());
+        }
+        emit(&v);
+        if v["type"] == "finished" {
+            let status = v["status"].as_str().unwrap_or("failed").to_owned();
+            let output = v["output"].as_str().map(str::to_owned);
+            self.finish_running(&status, output.as_deref());
+        }
+    }
+
+    /// Ends the running build after its `finished` record: its outputs,
+    /// `done`, then the pending build, if any.
+    fn finish_running(&mut self, status: &str, output: Option<&str>) {
+        let Some(r) = self.running.take() else {
+            return;
+        };
+        let job = job_of(&r.build.main);
+        let build_dir = r.build.dir.join(format!(".retex/worker-{job}"));
+        let existing = |name: &str| {
+            let p = build_dir.join(name);
+            p.is_file().then(|| p.to_string_lossy().into_owned())
+        };
+        let pdf = output.and_then(&existing);
+        let synctex = existing(&format!("{job}.synctex"));
+        let log = existing(&format!("{job}.log"));
+        let skip: BTreeSet<String> = [
+            output.unwrap_or(""),
+            &format!("{job}.synctex"),
+            &format!("{job}.log"),
+        ]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+        let written = written_since(&build_dir, r.started, &skip);
+        emit(&serde_json::json!({
+            "type": "outputs",
+            "id": r.build.id,
+            "dir": build_dir.to_string_lossy(),
+            "pdf": pdf,
+            "synctex": synctex,
+            "log": log,
+            "written": written,
+        }));
+        done(&r.build.id, status);
+        if let Some(next) = self.pending.take() {
+            self.start(next);
+        }
+    }
+
+    /// Ends the running build without the child's `finished` record (the
+    /// child ended).
+    fn end_running(&mut self, status: &str, message: Option<&str>) {
+        let Some(r) = &self.running else {
+            return;
+        };
+        let mut f = serde_json::json!({"type": "finished", "id": r.build.id, "status": status,
+            "output": null, "pages": null, "passes": 0, "errors": 0, "warnings": 0});
+        if let Some(m) = message {
+            f["message"] = m.into();
+        }
+        emit(&f);
+        self.finish_running(status, None);
+    }
+
+    /// Asks the child to cancel the running build.
+    fn cancel_running(&mut self) {
+        let Some(r) = self.running.as_mut() else {
+            return;
+        };
+        if r.cancelled.is_some() {
+            return;
+        }
+        r.cancelled = Some(Instant::now());
+        let signalled = self
+            .session
+            .as_ref()
+            .is_some_and(|s| crate::serve::cancel(s.child.id()));
+        if !signalled {
+            self.stop_session();
+            self.end_running("cancelled", None);
+        }
+    }
+
+    /// Ends the child of a cancelled build that did not stop in time.
+    fn check_grace(&mut self) {
+        let late = self
+            .running
+            .as_ref()
+            .and_then(|r| r.cancelled)
+            .is_some_and(|t| t.elapsed() > CANCEL_GRACE);
+        if late {
+            self.stop_session();
+            self.end_running("cancelled", None);
+        }
+    }
+
+    /// Ends the child process, if any.
+    fn stop_session(&mut self) {
+        if let Some(mut s) = self.session.take() {
+            let _ = writeln!(s.stdin, "quit");
+            drop(s.stdin);
+            let deadline = Instant::now() + Duration::from_millis(500);
+            loop {
+                match s.child.try_wait() {
+                    Ok(Some(_)) => break,
+                    Ok(None) if Instant::now() < deadline => {
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
+                    _ => {
+                        let _ = s.child.kill();
+                        let _ = s.child.wait();
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Writes record `v` on stdout.
+fn emit(v: &serde_json::Value) {
+    let mut out = std::io::stdout().lock();
+    let _ = writeln!(out, "{v}");
+    let _ = out.flush();
+}
+
+/// The `done` record of build `id`.
+fn done(id: &serde_json::Value, status: &str) {
+    emit(&serde_json::json!({"type": "done", "id": id, "status": status}));
+}
+
+fn parse_build(v: &serde_json::Value) -> Result<Build, String> {
+    let dir = v["dir"].as_str().ok_or("`dir` is missing")?;
+    let dir = PathBuf::from(dir);
+    if !dir.is_absolute() || !dir.is_dir() {
+        return Err(format!(
+            "`dir` must be an existing absolute directory: {}",
+            dir.display()
+        ));
+    }
+    let main = v["main"].as_str().ok_or("`main` is missing")?.to_owned();
+    let files: Vec<(String, String)> = v["files"]
+        .as_object()
+        .map(|o| {
+            o.iter()
+                .filter_map(|(k, t)| Some((k.clone(), t.as_str()?.to_owned())))
+                .collect()
+        })
+        .unwrap_or_default();
+    for (name, _) in &files {
+        if !safe_relative(name) {
+            return Err(format!(
+                "overlaid file names are relative to `dir`, without `..`: {name}"
+            ));
+        }
+    }
+    Ok(Build {
+        id: v["id"].clone(),
+        dir,
+        main,
+        options: v["options"].clone(),
+        files,
+    })
+}
+
+/// Whether `name` is a relative name that stays below its directory.
+fn safe_relative(name: &str) -> bool {
+    let p = Path::new(name);
+    !name.is_empty()
+        && p.is_relative()
+        && p.components().all(|c| {
+            matches!(
+                c,
+                std::path::Component::Normal(_) | std::path::Component::CurDir
+            )
+        })
+}
+
+/// The job name of main file `main`.
+fn job_of(main: &str) -> String {
+    Path::new(main).file_stem().map_or_else(
+        || "document".to_owned(),
+        |s| s.to_string_lossy().into_owned(),
+    )
+}
+
+/// The command-line options of the child for `options`.
+fn child_options(options: &serde_json::Value) -> Vec<String> {
+    let mut out = Vec::new();
+    match options["identity"].as_str() {
+        Some("lualatex") => out.push("--compat=lualatex".to_owned()),
+        Some("pdflatex") => out.push("--compat=pdflatex".to_owned()),
+        _ => {}
+    }
+    if options["synctex"].as_bool() == Some(true) {
+        out.push("-synctex=-1".to_owned());
+    }
+    if options["symbols"].as_bool() == Some(true) {
+        out.push("--symbols".to_owned());
+    }
+    if options["halt_on_error"].as_bool() == Some(true) {
+        out.push("-halt-on-error".to_owned());
+    }
+    if options["draft_images"].as_bool() == Some(true) {
+        out.push("--prelude=\\PassOptionsToPackage{draft}{graphicx}".to_owned());
+    }
+    if let Some(n) = options["passes"].as_u64() {
+        out.push(format!("--passes={}", n.max(1)));
+    }
+    out.push(
+        if options["shell_escape"].as_bool() == Some(true) {
+            "--shell-escape"
+        } else {
+            "--no-shell-escape"
+        }
+        .to_owned(),
+    );
+    out
+}
+
+/// `dir` first, then the search path of variable `var` (or the default
+/// path, with an empty element).
+fn search_path(dir: &str, var: &str) -> String {
+    let sep = if cfg!(windows) { ';' } else { ':' };
+    match std::env::var(var) {
+        Ok(v) if !v.is_empty() => format!("{dir}{sep}{v}"),
+        _ => format!("{dir}{sep}"),
+    }
+}
+
+/// Writes the overlaid `files` of job `job` under `dir/.retex/overlay/
+/// <job>/`, and removes the files there that are no longer overlaid.
+fn overlay(dir: &Path, job: &str, files: &[(String, String)]) -> Result<(), String> {
+    let root = dir.join(".retex").join("overlay").join(job);
+    let keep: BTreeSet<PathBuf> = files.iter().map(|(n, _)| root.join(n)).collect();
+    for old in walk(&root) {
+        if !keep.contains(&old) {
+            let _ = std::fs::remove_file(&old);
+        }
+    }
+    for (name, text) in files {
+        let p = root.join(name);
+        if std::fs::read(&p).is_ok_and(|d| d == text.as_bytes()) {
+            continue;
+        }
+        if let Some(parent) = p.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        }
+        std::fs::write(&p, text).map_err(|e| format!("{}: {e}", p.display()))?;
+    }
+    // Keep the directory out of version control, as `.retex/` is.
+    let ignore = dir.join(".retex").join(".gitignore");
+    if !ignore.exists() {
+        let _ = std::fs::write(&ignore, "*\n");
+    }
+    Ok(())
+}
+
+/// The files under `dir`, recursively.
+fn walk(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for e in entries.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
+/// The files under `dir` modified since `since`, by name relative to
+/// `dir`, except those in `skip`.
+fn written_since(dir: &Path, since: SystemTime, skip: &BTreeSet<String>) -> Vec<String> {
+    let since = since - Duration::from_millis(5);
+    let mut out: Vec<String> = walk(dir)
+        .into_iter()
+        .filter(|p| {
+            std::fs::metadata(p)
+                .and_then(|m| m.modified())
+                .is_ok_and(|t| t >= since)
+        })
+        .filter_map(|p| {
+            let rel = p
+                .strip_prefix(dir)
+                .ok()?
+                .to_string_lossy()
+                .replace('\\', "/");
+            (!skip.contains(&rel)).then_some(rel)
+        })
+        .collect();
+    out.sort();
+    out
+}

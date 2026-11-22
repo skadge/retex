@@ -52,6 +52,10 @@ pub enum Event {
 /// Waits until one of the files changes, or Enter is pressed on the
 /// terminal.
 pub fn wait(stamps: &Stamps) -> Event {
+    // A worker's child process: builds are requested.
+    if crate::serve::enabled() {
+        return Event::Changed(crate::serve::wait_request());
+    }
     if crate::report::config().verbose {
         eprintln!("retex: watching {} files for changes", stamps.0.len());
     }

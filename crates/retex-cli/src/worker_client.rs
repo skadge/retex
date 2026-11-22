@@ -1,0 +1,392 @@
+//! The Rust side of the worker process (`retex worker`, `worker.rs`):
+//! [`Worker`] starts it and sends it builds; each [`BuildHandle`] gives
+//! the build's progress, cancels it, and waits for its [`Outcome`].
+
+use std::collections::HashMap;
+use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+
+use crate::embed::{Error, Identity, Outcome, Outputs, Progress, Retex};
+
+/// Whether a worker downloads the TeX Live packages its documents lack.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Downloads {
+    /// As retex's settings say (`packages.download`); without a terminal
+    /// to ask on, a setting of `ask` does not download.
+    #[default]
+    Settings,
+    /// Downloads what is missing.
+    Always,
+    /// Never downloads (`--offline`).
+    Never,
+}
+
+/// How to start a [`Worker`].
+#[derive(Clone, Debug, Default)]
+#[non_exhaustive]
+pub struct WorkerConfig {
+    /// The program to run: `retex` on the `PATH` by default. A program
+    /// that embeds retex can run itself, if it calls
+    /// [`worker_entry`](crate::worker_entry) first in `main`.
+    pub program: Option<PathBuf>,
+    /// retex's cache folder (`RETEX_CACHE`), instead of the user's.
+    pub cache_dir: Option<PathBuf>,
+    /// The TeX Live year (`RETEX_TL`), instead of retex's choice.
+    pub texlive_year: Option<u16>,
+    /// Package downloads.
+    pub downloads: Downloads,
+}
+
+impl WorkerConfig {
+    /// The default configuration.
+    pub fn new() -> WorkerConfig {
+        WorkerConfig::default()
+    }
+}
+
+/// A build for a [`Worker`].
+#[derive(Clone, Debug)]
+pub struct BuildRequest {
+    /// The project's directory (absolute).
+    pub dir: PathBuf,
+    /// The main file, relative to `dir`.
+    pub main: String,
+    /// The options: those of [`Retex`] that a worker uses (`synctex`,
+    /// `symbols`, `identity`, `halt_on_error`, `draft_images`, `passes`,
+    /// `shell_escape`).
+    pub options: Retex,
+    /// Files of the project replaced by text the host holds (unsaved
+    /// buffers), by name relative to `dir`.
+    pub overlay: Vec<(String, String)>,
+}
+
+impl BuildRequest {
+    /// A build of `main` (relative to `dir`) with the default options.
+    pub fn new(dir: impl Into<PathBuf>, main: impl Into<String>) -> BuildRequest {
+        BuildRequest {
+            dir: dir.into(),
+            main: main.into(),
+            options: Retex::new(),
+            overlay: Vec::new(),
+        }
+    }
+}
+
+/// The records of one build, sent by the reader thread.
+type Records = Sender<serde_json::Value>;
+
+/// What the worker and the reader thread share.
+struct Shared {
+    stdin: Mutex<ChildStdin>,
+    builds: Mutex<HashMap<u64, Records>>,
+    next: Mutex<u64>,
+}
+
+/// A worker process: builds documents on request, keeping the preamble
+/// snapshot of each project between builds (see `docs/design/
+/// embedding.md`, phase 2). Its builds run one at a time; a new build
+/// cancels the one that runs. Dropping it ends the process.
+pub struct Worker {
+    child: Child,
+    shared: Arc<Shared>,
+}
+
+impl Worker {
+    /// Starts a worker process.
+    pub fn spawn(config: WorkerConfig) -> Result<Worker, Error> {
+        let program = config
+            .program
+            .clone()
+            .unwrap_or_else(|| PathBuf::from("retex"));
+        let mut cmd = Command::new(&program);
+        cmd.arg("worker")
+            .env(crate::worker::CHILD_VAR, "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        if let Some(d) = &config.cache_dir {
+            cmd.env("RETEX_CACHE", d);
+        }
+        if let Some(y) = config.texlive_year {
+            cmd.env("RETEX_TL", y.to_string());
+        }
+        match config.downloads {
+            Downloads::Settings => {}
+            Downloads::Always => {
+                cmd.env("RETEX_DOWNLOAD_ANSWER", "yes");
+            }
+            Downloads::Never => {
+                cmd.env("RETEX_OFFLINE", "1");
+            }
+        }
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| Error::Io(format!("{}: {e}", program.display())))?;
+        let stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| Error::Internal("no stdin".into()))?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| Error::Internal("no stdout".into()))?;
+        let shared = Arc::new(Shared {
+            stdin: Mutex::new(stdin),
+            builds: Mutex::new(HashMap::new()),
+            next: Mutex::new(1),
+        });
+        let s = shared.clone();
+        std::thread::Builder::new()
+            .name("retex-worker".into())
+            .spawn(move || {
+                for line in std::io::BufReader::new(stdout).lines() {
+                    let Ok(line) = line else { break };
+                    let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) else {
+                        continue;
+                    };
+                    let Some(id) = v["id"].as_u64() else {
+                        continue;
+                    };
+                    let last = v["type"] == "done";
+                    if let Ok(mut builds) = s.builds.lock() {
+                        if let Some(tx) = builds.get(&id) {
+                            let _ = tx.send(v);
+                        }
+                        if last {
+                            builds.remove(&id);
+                        }
+                    }
+                }
+                // The process ended: the builds waiting end too.
+                if let Ok(mut builds) = s.builds.lock() {
+                    builds.clear();
+                }
+            })
+            .map_err(|e| Error::Internal(e.to_string()))?;
+        Ok(Worker { child, shared })
+    }
+
+    /// Starts build `request` and returns at once. A build that runs is
+    /// cancelled first.
+    pub fn build(&self, request: BuildRequest) -> Result<BuildHandle, Error> {
+        let dir = std::path::absolute(&request.dir).map_err(|e| Error::Io(e.to_string()))?;
+        let id = {
+            let mut n = self.shared.next.lock().unwrap_or_else(|e| e.into_inner());
+            *n += 1;
+            *n
+        };
+        let (tx, rx) = mpsc::channel();
+        self.shared
+            .builds
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id, tx);
+        let files: serde_json::Map<String, serde_json::Value> = request
+            .overlay
+            .iter()
+            .map(|(n, t)| (n.clone(), serde_json::Value::String(t.clone())))
+            .collect();
+        let line = serde_json::json!({
+            "type": "build",
+            "id": id,
+            "dir": dir.to_string_lossy(),
+            "main": request.main,
+            "options": options_json(&request.options),
+            "files": files,
+        });
+        self.send(&line)?;
+        Ok(BuildHandle {
+            id,
+            rx,
+            shared: self.shared.clone(),
+            progress: crate::embed::ProgressState::default(),
+            records: Vec::new(),
+            request: BuildRequest { dir, ..request },
+        })
+    }
+
+    fn send(&self, v: &serde_json::Value) -> Result<(), Error> {
+        send(&self.shared, v)
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        let _ = self.send(&serde_json::json!({"type": "shutdown"}));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while std::time::Instant::now() < deadline {
+            if let Ok(Some(_)) = self.child.try_wait() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn send(shared: &Shared, v: &serde_json::Value) -> Result<(), Error> {
+    let mut stdin = shared.stdin.lock().unwrap_or_else(|e| e.into_inner());
+    writeln!(stdin, "{v}")
+        .and_then(|()| stdin.flush())
+        .map_err(|e| Error::Internal(format!("the worker process: {e}")))
+}
+
+/// The options of a worker build, from those of `r`.
+fn options_json(r: &Retex) -> serde_json::Value {
+    let (synctex, symbols, identity, halt, draft, passes, shell) = r.worker_options();
+    serde_json::json!({
+        "identity": match identity {
+            Identity::LuaLatex => "lualatex",
+            Identity::PdfLatex => "pdflatex",
+            Identity::Auto => "auto",
+        },
+        "synctex": synctex,
+        "symbols": symbols,
+        "halt_on_error": halt,
+        "draft_images": draft,
+        "passes": passes,
+        "shell_escape": shell,
+    })
+}
+
+/// A build of a [`Worker`].
+pub struct BuildHandle {
+    id: u64,
+    rx: Receiver<serde_json::Value>,
+    shared: Arc<Shared>,
+    progress: crate::embed::ProgressState,
+    /// The records received so far.
+    records: Vec<serde_json::Value>,
+    request: BuildRequest,
+}
+
+impl BuildHandle {
+    /// Cancels the build: it stops at once (or within a few seconds for a
+    /// long computation in Lua), and its outcome is cancelled.
+    pub fn cancel(&self) {
+        let _ = send(
+            &self.shared,
+            &serde_json::json!({"type": "cancel", "id": self.id}),
+        );
+    }
+
+    /// Waits for the build's end, calling `progress` as it goes on.
+    pub fn wait_with_progress(mut self, mut progress: impl FnMut(Progress)) -> Outcome {
+        loop {
+            let Ok(v) = self.rx.recv() else {
+                return failed("the worker process ended");
+            };
+            if v["type"] == "progress" {
+                for p in self.progress.progress(&v.to_string()) {
+                    progress(p);
+                }
+            }
+            let last = v["type"] == "done";
+            self.records.push(v);
+            if last {
+                return self.outcome();
+            }
+        }
+    }
+
+    /// Waits for the build's end.
+    pub fn wait(self) -> Outcome {
+        self.wait_with_progress(|_| {})
+    }
+
+    /// The outcome, from the records of the build.
+    fn outcome(&self) -> Outcome {
+        let mut diagnostics = Vec::new();
+        let mut finished = serde_json::Value::Null;
+        let mut outputs_rec = serde_json::Value::Null;
+        let mut symbols = None;
+        for v in &self.records {
+            match v["type"].as_str() {
+                Some("diagnostic") => {
+                    let mut d = crate::embed::diagnostic(v);
+                    if let Some(f) = &d.file
+                        && let Ok(rel) = Path::new(f).strip_prefix(&self.request.dir)
+                    {
+                        d.file = Some(rel.to_string_lossy().into_owned());
+                    }
+                    if let Some(f) = &d.file {
+                        d.file = Some(overlay_name(f));
+                    }
+                    diagnostics.push(d);
+                }
+                Some("finished") => finished = v.clone(),
+                Some("outputs") => outputs_rec = v.clone(),
+                Some("symbols") => symbols = Some(v.clone()),
+                _ => {}
+            }
+        }
+        let path = |k: &str| outputs_rec[k].as_str().map(PathBuf::from);
+        let dir = path("dir").unwrap_or_default();
+        let outputs = Arc::new(Outputs {
+            synctex: path("synctex").and_then(|p| std::fs::read(p).ok()),
+            symbols,
+            written: outputs_rec["written"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|n| {
+                            let n = n.as_str()?;
+                            Some((n.to_owned(), std::fs::read(dir.join(n)).ok()?))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+        });
+        let log = path("log")
+            .and_then(|p| std::fs::read(p).ok())
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .unwrap_or_default();
+        let cancelled = finished["status"] == "cancelled";
+        let pdf = path("pdf").and_then(|p| std::fs::read(p).ok());
+        let result = match pdf {
+            Some(pdf) => Ok(crate::embed::Document::from_worker(
+                pdf,
+                &finished,
+                log,
+                diagnostics,
+                outputs.clone(),
+                self.request.options.clone(),
+                self.request.dir.join(&self.request.main),
+            )),
+            None => Err(Error::Failed { diagnostics, log }),
+        };
+        Outcome {
+            result,
+            outputs,
+            cancelled,
+        }
+    }
+}
+
+/// An outcome without a document.
+fn failed(message: &str) -> Outcome {
+    Outcome {
+        result: Err(Error::Internal(message.to_owned())),
+        outputs: Arc::default(),
+        cancelled: false,
+    }
+}
+
+/// The name of a file of the worker's overlay as the document names it:
+/// `.retex/overlay/<job>/ch1.tex` is `ch1.tex`.
+pub(crate) fn overlay_name(name: &str) -> String {
+    let n = name.strip_prefix("./").unwrap_or(name);
+    let rest = n.strip_prefix(".retex/overlay/").or_else(|| {
+        n.find("/.retex/overlay/")
+            .map(|i| &n[i + "/.retex/overlay/".len()..])
+    });
+    if let Some((_, file)) = rest.and_then(|r| r.split_once('/')) {
+        return file.to_owned();
+    }
+    n.to_owned()
+}

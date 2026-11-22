@@ -92,6 +92,9 @@ pub struct Options {
     /// loaded (`-output-format` sets `\outputmode`, `-draftmode`
     /// `\draftmode`, `-synctex` `\synctex`).
     pub int_params: Vec<(u32, i32)>,
+    /// Set to stop the run at the next interrupt check, as a fatal error
+    /// (a cancelled library build); see also [`crate::INTERRUPT`].
+    pub cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
 impl Default for Options {
@@ -112,6 +115,7 @@ impl Default for Options {
             halt_on_error: false,
             output_comment: None,
             int_params: Vec::new(),
+            cancel: None,
         }
     }
 }
@@ -257,6 +261,8 @@ impl Engine {
             pdftex_state: Default::default(),
             char_run_goes_on: false,
             snapshot_hook: None,
+            cancel: options.cancel.clone(),
+            cancelled: false,
             page_hook: None,
             loop_hook: None,
             final_hook: None,

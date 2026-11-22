@@ -39,6 +39,7 @@ mod preflight;
 mod profile;
 mod progress;
 mod report;
+mod serve;
 #[cfg(any(unix, target_os = "wasi"))]
 mod snapinputs;
 #[cfg(unix)]
@@ -52,15 +53,18 @@ mod snapshot;
 mod symbols;
 mod texlive;
 mod watch;
+mod worker;
+mod worker_client;
 
 /// Reading SyncTeX data ([`Document::synctex`]): the `retex-synctex`
 /// crate.
 pub use retex_synctex as synctex;
 
 pub use embed::{
-    Diagnostic, Document, Error, Fix, Identity, Image, Markdown, Outcome, Outputs, Progress,
-    RenderOptions, Retex, Severity, clean,
+    CancelToken, Diagnostic, Document, Error, Fix, Identity, Image, Markdown, Outcome, Outputs,
+    Progress, RenderOptions, Retex, Severity, clean,
 };
+pub use worker_client::{BuildHandle, BuildRequest, Downloads, Worker, WorkerConfig};
 
 use cmdline::{Args, Mode, parse_args};
 use retex_engine::Engine;
@@ -521,6 +525,7 @@ fn build_format_in(
         halt_on_error: false,
         output_comment: None,
         int_params: Vec::new(),
+        cancel: None,
     };
     let mut engine = make_engine(&opts, Box::new(std::io::sink()), true);
     // Where the format's macros are defined, for `retex profile` and
@@ -764,6 +769,7 @@ fn normalize(p: &std::path::Path) -> std::path::PathBuf {
 }
 
 /// What a finished pass tells the driver.
+#[derive(Default)]
 struct PassResult {
     /// The exit code.
     code: u8,
@@ -807,6 +813,9 @@ struct PassResult {
     /// The images the job saved: object number, file, source line.
     images: Vec<preflight::ImageSource>,
 }
+
+/// The exit status of a cancelled pass or build (as for an interrupt).
+pub(crate) const CANCELLED: u8 = 130;
 
 /// The engine's progress hook (default output mode): the pages shipped,
 /// the errors so far.
@@ -1158,6 +1167,7 @@ fn finish_pass(
     retex_engine::timing::LUA.with(|a| a.report("Lua (\\directlua and \\luafunction)"));
     retex_engine::timing::FONTS.with(|a| a.report("font loading (define_font)"));
     let code = match run {
+        _ if engine.cancelled => CANCELLED,
         RunOutcome::Ended | RunOutcome::Dumped => {
             if engine.err.history <= retex_engine::error::History::WarningIssued {
                 0
@@ -1334,6 +1344,14 @@ struct Driver {
 }
 
 impl Driver {
+    /// Whether the build was cancelled: by the library's token, or by
+    /// the process's interrupt flag (a worker's signal).
+    fn cancel_requested(&self) -> bool {
+        use std::sync::atomic::Ordering::Relaxed;
+        retex_engine::INTERRUPT.load(Relaxed)
+            || self.args.cancel.as_ref().is_some_and(|c| c.load(Relaxed))
+    }
+
     /// A driver for the job of `args`, in the default output mode if
     /// `friendly`, a single pass if `classic` and not asked otherwise.
     fn new(args: Args, friendly: bool, classic: bool, profiling: bool) -> Driver {
@@ -1370,6 +1388,7 @@ impl Driver {
             halt_on_error: args.halt_on_error,
             output_comment: args.output_comment.clone(),
             int_params: start_int_params(&args, friendly),
+            cancel: args.cancel.clone(),
         };
         // A profile is of one pass, with the auxiliary files of the last
         // build.
@@ -1552,6 +1571,8 @@ impl Driver {
     /// Decides what follows a pass; `buffered` is the terminal output of a
     /// pass that was not known to be the last.
     fn after_pass(&mut self, mut result: PassResult, buffered: &[u8]) -> Next {
+        // A cancel's grace period ends with the pass (`--serve`).
+        serve::pass_ended();
         if let Some(why) = self.pdftex_rerun(&result) {
             // Later builds start in the pdfTeX identity.
             if let Some(dir) = aux_dir(&self.args) {
@@ -1568,7 +1589,12 @@ impl Driver {
             }
             return Next::Restart;
         }
-        let last_allowed = self.pass == self.max_passes;
+        // A cancelled build ends with this pass: no tools, no more passes.
+        let cancelled = result.code == CANCELLED || self.cancel_requested();
+        if cancelled {
+            result.code = CANCELLED;
+        }
+        let last_allowed = self.pass == self.max_passes || cancelled;
         report::add_shown(&result.shown_errors);
         if result.profile.is_some() {
             self.profile = result.profile.take();
@@ -1578,7 +1604,7 @@ impl Driver {
         }
         // Bibliography: run BibTeX when its inputs changed; a new .bbl
         // that differs from what the pass read calls for another pass.
-        if self.max_passes > 1 {
+        if self.max_passes > 1 && !cancelled {
             run_bibtex(&self.args, &self.opts, self.friendly, &mut result);
             run_makeindex(&self.args, &self.opts, self.friendly, &mut result);
         }
@@ -1668,6 +1694,7 @@ impl Driver {
                         watch: d.watch_build(),
                         checks,
                         identity: d.args.chosen_identity.as_deref(),
+                        cancelled: r.code == CANCELLED,
                     },
                 );
                 d.previous_errors = Some(errors);
@@ -2170,6 +2197,24 @@ fn panic_hook(info: &std::panic::PanicHookInfo) {
     }
 }
 
+/// For a program that embeds retex and runs [`Worker`]s from its own
+/// executable ([`WorkerConfig::program`]): whether this process was
+/// started as one of the worker's processes, and then what retex's
+/// command line returns. Call it first in `main`:
+///
+/// ```no_run
+/// fn main() -> std::process::ExitCode {
+///     if let Some(code) = retex::worker_entry() {
+///         return code;
+///     }
+///     // ... the program itself
+/// #   std::process::ExitCode::SUCCESS
+/// }
+/// ```
+pub fn worker_entry() -> Option<ExitCode> {
+    std::env::var_os(worker::CHILD_VAR).map(|_| cli_main())
+}
+
 /// The `retex` program: runs the command line of this process and
 /// returns its exit status.
 pub fn cli_main() -> ExitCode {
@@ -2249,6 +2294,7 @@ fn run_main() -> ExitCode {
         match raw.first().map(String::as_str) {
             Some("config") => return config::run(&raw[1..]),
             Some("packages") => return packages::run(&raw[1..]),
+            Some("worker") if raw.len() == 1 => return worker::run(),
             Some("check") if raw.len() > 1 => return preflight::run(&raw[1..]),
             _ => {}
         }
@@ -2497,6 +2543,9 @@ fn run_main() -> ExitCode {
     // Snapshots need the default output mode: a resumed pass does not
     // repeat the preamble's terminal output.
     let snapshots = friendly && !profiling && std::env::var_os("RETEX_NO_SNAPSHOT").is_none();
+    if args.serve {
+        serve::enable();
+    }
     let mut driver = Driver::new(args, friendly, classic, profiling);
     driver.watch = driver.args.watch && friendly && !profiling;
     // A program restarted by `--watch` (the preamble changed).
@@ -2667,6 +2716,7 @@ fn run_explain(mut args: Args) -> ExitCode {
         halt_on_error: false,
         output_comment: None,
         int_params: start_int_params(&args, false),
+        cancel: None,
     };
     // The descriptions are printed, and the process ends, at
     // `\begin{document}` (see `run_pass`).
