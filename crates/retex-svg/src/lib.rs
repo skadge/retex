@@ -91,6 +91,10 @@ pub struct TextRun<'a> {
     /// Where each character of `text` starts, in points from the page's
     /// left edge.
     pub char_x: &'a [f64],
+    /// The character code each character of `text` comes from (for
+    /// fonts with Identity encodings, the glyph's CID); `u32::MAX` for
+    /// the spaces of wide kerns.
+    pub codes: &'a [u32],
     /// The baseline's start, in points from the page's top left corner
     /// (y downwards).
     pub start: (f64, f64),
@@ -2149,6 +2153,7 @@ impl Writer<'_> {
         let mut spaced = String::new();
         // Where its characters start, on the page.
         let mut char_x: Vec<f64> = Vec::new();
+        let mut codes: Vec<u32> = Vec::new();
         let mut glyphs: Vec<(u32, M, f64)> = Vec::new();
         let mut advance = 0.0;
         let type3 = matches!(font.program, Program::Type3 { .. });
@@ -2194,6 +2199,7 @@ impl Writer<'_> {
                             let f = w0 * j as f64 / k as f64;
                             let (x, _) = apply(self.flip, trm[4] + trm[0] * f, trm[5] + trm[1] * f);
                             char_x.push(x);
+                            codes.push(code);
                         }
                         advance += adv;
                         *tm = mul([1.0, 0.0, 0.0, 1.0, adv, 0.0], *tm);
@@ -2209,6 +2215,7 @@ impl Writer<'_> {
                         spaced.push(' ');
                         let m = mul(mul(base, *tm), gs.ctm);
                         char_x.push(apply(self.flip, m[4], m[5]).0);
+                        codes.push(u32::MAX);
                     }
                     let adv = -adj / 1000.0 * size * th;
                     advance += adv;
@@ -2230,6 +2237,7 @@ impl Writer<'_> {
             let run = TextRun {
                 text: spaced,
                 char_x: &char_x,
+                codes: &codes,
                 start: page(first),
                 end: page(last),
                 size: first[2].hypot(first[3]),

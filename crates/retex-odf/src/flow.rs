@@ -31,6 +31,8 @@ pub struct TextStyle {
     pub color: Option<String>,
     pub bold: bool,
     pub italic: bool,
+    /// Whether lowercase letters are small capitals.
+    pub small_caps: bool,
     /// Raised by this fraction of the size (lowered if negative).
     pub raise: f64,
 }
@@ -526,6 +528,7 @@ fn text_style(p: Node) -> TextStyle {
         color: attr(p, FO, "color").map(str::to_owned),
         bold: attr(p, FO, "font-weight") == Some("bold"),
         italic: attr(p, FO, "font-style") == Some("italic"),
+        small_caps: attr(p, FO, "font-variant") == Some("small-caps"),
         raise,
     }
 }

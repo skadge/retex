@@ -352,7 +352,7 @@ pub fn spans(
         let face = styles.fonts.get(&r.font);
         ascent = ascent.max(face.ascent * r.size);
         descent = descent.max(face.descent * r.size);
-        let props = text_props(face, r.size, r.color, y - r.y);
+        let props = text_props(face, r.size, r.color, y - r.y, r.small_caps);
         let style = styles.text.get(props);
         let mut text = r.text.clone();
         let gap = prev.map_or(0.0, |p| (r.x0 - p.x1) / r.size.max(p.size));

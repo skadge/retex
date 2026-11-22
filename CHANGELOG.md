@@ -41,6 +41,12 @@
   defined before eglot is loaded (the snippet stopped the init file with
   `void-variable`), and `eglot-ensure` on `latex-mode-hook` and
   `LaTeX-mode-hook` starts the server for `.tex` files.
+* ODT and HTML output: small capitals of OpenType fonts
+  (`\textsc` with kpfonts, fontspec's `Letters=SmallCaps`) are the
+  lowercase letters in a style with small capitals
+  (`fo:font-variant="small-caps"`); they were lowercase letters (#37).
+  The glyphs that the fonts' `smcp` and `pcap` features put for the
+  letters are told from the letters' own glyphs.
 
 ## 2.1.0 (2026-11-22)
 

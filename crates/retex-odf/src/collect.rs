@@ -13,6 +13,8 @@ pub struct Run {
     pub text: String,
     /// Where each character starts.
     pub char_x: Vec<f64>,
+    /// The character code of each character (see [`TextRun::codes`]).
+    pub codes: Vec<u32>,
     pub x0: f64,
     pub x1: f64,
     /// The baseline.
@@ -26,6 +28,9 @@ pub struct Run {
     /// hyphenation (its hyphen is not text).
     pub eol: bool,
     pub hyphen: bool,
+    /// Whether the run's lowercase letters are small capitals (see
+    /// [`small_caps`]).
+    pub small_caps: bool,
 }
 
 /// A marked-content sequence.
@@ -437,6 +442,7 @@ impl Hooks for Collector {
             top.items.push(Item::Run(Run {
                 text: run.text.clone(),
                 char_x: run.char_x.to_vec(),
+                codes: run.codes.to_vec(),
                 x0: run.start.0,
                 x1: run.end.0,
                 y: run.start.1,
@@ -446,6 +452,7 @@ impl Hooks for Collector {
                 taken,
                 eol: false,
                 hyphen: false,
+                small_caps: false,
             }));
         }
         taken
@@ -481,6 +488,90 @@ fn decode_uri(uri: &str) -> Option<(Vec<u8>, &'static str)> {
         }
     }
     Some((out, ext))
+}
+
+/// Marks the runs of `node` and its descendants whose lowercase letters
+/// are an OpenType font's small or petite capitals (`smcp`, `pcap`, as
+/// `\textsc` sets them): the text is the letters (the fonts' `ToUnicode`
+/// maps), the glyphs the capitals. A run with both is cut where they
+/// change.
+pub fn small_caps(node: &mut Node, fonts: &mut Fonts) {
+    let items = std::mem::take(&mut node.items);
+    for item in items {
+        let r = match item {
+            Item::Run(r) => r,
+            Item::Node(mut n) => {
+                small_caps(&mut n, fonts);
+                node.items.push(Item::Node(n));
+                continue;
+            }
+            i => {
+                node.items.push(i);
+                continue;
+            }
+        };
+        let chars: Vec<char> = r.text.chars().collect();
+        if chars.len() != r.codes.len() || chars.len() != r.char_x.len() {
+            node.items.push(Item::Run(r));
+            continue;
+        }
+        let face = fonts.get(&r.font);
+        // Each character's kind: a small capital, a lowercase letter
+        // that is not, or neither (it goes with the letters before it).
+        let kinds: Vec<Option<bool>> = chars
+            .iter()
+            .zip(&r.codes)
+            .map(|(&c, &code)| {
+                if face.is_small_cap(c, code) {
+                    Some(true)
+                } else if c.is_lowercase() {
+                    Some(false)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        if !kinds.contains(&Some(true)) {
+            node.items.push(Item::Run(r));
+            continue;
+        }
+        // The pieces: cut where a letter's kind differs from the last
+        // letter's, before the spaces ahead of it.
+        let mut cuts = vec![0];
+        let mut kind = kinds.iter().flatten().next().copied().unwrap_or(false);
+        let mut piece_kinds = vec![kind];
+        for (i, k) in kinds.iter().enumerate() {
+            if let Some(k) = *k
+                && k != kind
+            {
+                let start = *cuts.last().unwrap_or(&0);
+                let mut at = i;
+                while at > start + 1 && chars[at - 1] == ' ' {
+                    at -= 1;
+                }
+                cuts.push(at);
+                piece_kinds.push(k);
+                kind = k;
+            }
+        }
+        cuts.push(chars.len());
+        let n = cuts.len() - 1;
+        for (j, w) in cuts.windows(2).enumerate() {
+            let (a, b) = (w[0], w[1]);
+            let last = j + 1 == n;
+            node.items.push(Item::Run(Run {
+                text: chars[a..b].iter().collect(),
+                char_x: r.char_x[a..b].to_vec(),
+                codes: r.codes[a..b].to_vec(),
+                x0: if j == 0 { r.x0 } else { r.char_x[a] },
+                x1: if last { r.x1 } else { r.char_x[b] },
+                eol: r.eol && last,
+                hyphen: r.hyphen && last,
+                small_caps: piece_kinds[j],
+                ..r.clone()
+            }));
+        }
+    }
 }
 
 #[cfg(test)]

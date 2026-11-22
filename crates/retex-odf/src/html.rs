@@ -703,6 +703,9 @@ impl Html<'_> {
             if t.italic {
                 props.push_str("font-style:italic;");
             }
+            if t.small_caps {
+                props.push_str("font-variant:small-caps;");
+            }
             if t.raise.abs() > 0.01 {
                 let _ = write!(props, "vertical-align:{:.3}em;line-height:0;", t.raise);
             }

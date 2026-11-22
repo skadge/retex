@@ -47,7 +47,9 @@ marks of each page (`collect.rs`). What the front ends share:
 - **Paragraphs** (`para.rs`): a paragraph's runs, its lines, its list
   label (the runs left of its box, or LaTeX's marked label) and spans:
   text styles in the document's fonts, raised and lowered scripts, links
-  (`\href`) cut at their boxes' edges.
+  (`\href`) cut at their boxes' edges. Glyphs that an OpenType font's
+  `smcp` or `pcap` puts for lowercase letters (`\textsc`) are the
+  letters in a style with small capitals.
 - **Lists**: paragraphs inside a list margin are list items, nested by
   the margins of the items; the label gives the list style: a number
   format (`1.`, `a)`, `(iv)`, `[1]`), a bullet character in the label's

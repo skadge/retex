@@ -18,7 +18,7 @@ use std::fmt::Write as _;
 
 use retex_image::pdf::PdfFile;
 
-use crate::collect::{CAPTURED, Collector, Item, Node, PageData, Probe, Run};
+use crate::collect::{CAPTURED, Collector, Item, Node, PageData, Probe, Run, small_caps};
 use crate::package::{NS, XML_HEAD, package};
 use crate::para::{
     Block, Grid, Hole, Nesting, Para, Part, Styles, TEXT_NESTED, alt, background, borders, lines,
@@ -316,6 +316,9 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Built {
     let mut c = Collector::new(probe.pictures, true);
     let (pages, warnings) = retex_svg::convert_pages(pdf, &mut c);
     c.finish_page();
+    for page in &mut c.pages {
+        small_caps(&mut page.root, &mut probe.fonts);
+    }
     let mut styles = Styles::new(probe.fonts, opts.read_file);
     let empty = PageData::default();
     let block = |k: usize, p: &retex_svg::Page| {
@@ -546,7 +549,7 @@ fn footer(numbers: &[Footer], count: usize, h: f64, block: [f64; 4], styles: &mu
         "start"
     };
     let face = styles.fonts.get(&f.font);
-    let text = text_props(face, f.size, f.color, 0.0);
+    let text = text_props(face, f.size, f.color, 0.0, false);
     // The head or foot: from the number's line to the text block; the
     // page's margin beyond it.
     let line = 1.2 * f.size;
@@ -1606,7 +1609,9 @@ impl Content {
             Some((d, size)) if std::ptr::eq(d, r) => (size, 0.0),
             _ => (r.size, line.map_or(0.0, |l| l.1 - r.y)),
         };
-        let style = styles.text.get(text_props(face, size, r.color, raise));
+        let style = styles
+            .text
+            .get(text_props(face, size, r.color, raise, r.small_caps));
         let link = ctx.refs.get(&(r as *const Run));
         // A reference's link starts after the space before it.
         if link.is_some() && prefix > 0 && text.starts_with(' ') {

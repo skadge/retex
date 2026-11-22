@@ -760,3 +760,50 @@ fn hyperref_links_and_their_targets() {
     assert_eq!(unique.len(), bookmarks.len(), "{bookmarks:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The properties of the text style `name` in `content`.
+fn text_style<'a>(content: &'a str, name: &str) -> &'a str {
+    let def = content
+        .split(&format!(
+            "<style:style style:name=\"{name}\" style:family=\"text\">"
+        ))
+        .nth(1)
+        .unwrap_or_else(|| panic!("no text style {name}"));
+    &def[..def.find("</style:style>").unwrap()]
+}
+
+/// The style of the first span whose text ends with `text` in `content`.
+fn span_style<'a>(content: &'a str, text: &str) -> &'a str {
+    let before = &content[..content
+        .find(&format!("{text}</text:span>"))
+        .unwrap_or_else(|| panic!("no span {text}: {content}"))];
+    let name = &before[before.rfind("text:style-name=\"").unwrap() + 17..];
+    &name[..name.find('"').unwrap()]
+}
+
+/// Issue #37: kpfonts's small capitals (OpenType `pcap` glyphs, whose
+/// text is the lowercase letters) are lowercase letters in a style with
+/// `fo:font-variant="small-caps"`; the lowercase letters of the text
+/// around them are not.
+#[test]
+fn issue_37_kpfonts_small_caps() {
+    let content = odt_content(
+        "smallcaps",
+        "\\documentclass{article}\n\\usepackage{kpfonts}\n\\begin{document}\n\
+         Plain words.\n\n\\textsc{Small Capitals} and \\textbf{\\textsc{bold ones}}\n\\end{document}\n",
+    );
+    for plain in ["Plain words.", "and"] {
+        let style = span_style(&content, plain);
+        assert!(
+            !text_style(&content, style).contains("small-caps"),
+            "{plain}: {content}"
+        );
+    }
+    for sc in ["Small Capitals", "bold ones"] {
+        let style = span_style(&content, sc);
+        assert!(
+            text_style(&content, style).contains("fo:font-variant=\"small-caps\""),
+            "{sc}: {content}"
+        );
+    }
+}

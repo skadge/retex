@@ -18,7 +18,7 @@ use std::fmt::Write as _;
 
 use retex_image::pdf::PdfFile;
 
-use crate::collect::{Collector, Node, PageData, Probe};
+use crate::collect::{Collector, Node, PageData, Probe, small_caps};
 use crate::package::{NS, XML_HEAD, package};
 use crate::para::{
     Block, Grid, Line, Nesting, Para, Part, Styles, alt, blocks, borders, lines, lists, media_type,
@@ -36,6 +36,9 @@ pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
     let mut c = Collector::new(probe.pictures, false);
     let (pages, warnings) = retex_svg::convert_pages(pdf, &mut c);
     c.finish_page();
+    for page in &mut c.pages {
+        small_caps(&mut page.root, &mut probe.fonts);
+    }
     let mut files: Vec<(String, &'static str, Vec<u8>)> = Vec::new();
     let mut styles = Styles::new(probe.fonts, opts.read_file);
     // The slides: the pages of a beamer frame make one.

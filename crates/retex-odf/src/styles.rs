@@ -1,6 +1,6 @@
 //! Fonts and automatic styles, and XML helpers.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
 use retex_font::font::OpenTypeFont;
@@ -17,6 +17,10 @@ pub struct FontFace {
     pub descent: f64,
     /// The font file to embed, and its name in the package.
     pub file: Option<(String, Vec<u8>)>,
+    /// The glyph of each character, and the small and petite capitals
+    /// (OpenType features `smcp`, `pcap`) that replace a glyph.
+    cmap: Option<retex_font::cmap::Cmap>,
+    small_caps: HashSet<(u16, u16)>,
 }
 
 impl FontFace {
@@ -36,6 +40,8 @@ impl FontFace {
             let (bold, italic) = style_of(f.name(2).unwrap_or(&lower));
             let upem = f64::from(f.units_per_em().max(1));
             let (asc, desc) = (f64::from(f.hhea.ascender), f64::from(f.hhea.descender));
+            let small_caps = small_caps(&f);
+            let cmap = (!small_caps.is_empty()).then(|| f.cmap.clone());
             let ext = if data.starts_with(b"OTTO") {
                 "otf"
             } else {
@@ -49,6 +55,8 @@ impl FontFace {
                 ascent: asc / upem,
                 descent: -desc / upem,
                 file: Some((format!("Fonts/{ps_name}.{ext}"), data)),
+                cmap,
+                small_caps,
             };
         }
         let family = ps_name.split('-').next().unwrap_or(ps_name).to_owned();
@@ -61,8 +69,65 @@ impl FontFace {
             ascent: 0.8,
             descent: 0.2,
             file: None,
+            cmap: None,
+            small_caps: HashSet::new(),
         }
     }
+
+    /// Whether character `c`, shown with glyph `code` (the CID of a font
+    /// with an Identity encoding, the glyph's number), is a small
+    /// capital of the font's lowercase letter: the text is the letter,
+    /// the glyph the small (or petite) capital that `smcp` (`pcap`) puts
+    /// for it.
+    pub fn is_small_cap(&self, c: char, code: u32) -> bool {
+        c.is_lowercase()
+            && u16::try_from(code).is_ok_and(|code| {
+                self.cmap
+                    .as_ref()
+                    .and_then(|m| m.glyph(c as u32))
+                    .is_some_and(|g| self.small_caps.contains(&(g, code)))
+            })
+    }
+}
+
+/// The single substitutions of a font's `smcp` and `pcap` features: the
+/// glyphs and their small (petite) capitals.
+fn small_caps(f: &OpenTypeFont) -> HashSet<(u16, u16)> {
+    use retex_font::layout::GsubSubtable;
+    let mut out = HashSet::new();
+    let Some(gsub) = &f.gsub else {
+        return out;
+    };
+    for feature in gsub
+        .features
+        .iter()
+        .filter(|f| matches!(&f.tag.0, b"smcp" | b"pcap"))
+    {
+        for &l in &feature.lookups {
+            let Some(lookup) = gsub.lookups.get(usize::from(l)) else {
+                continue;
+            };
+            for sub in &lookup.subtables {
+                match sub {
+                    GsubSubtable::SingleDelta { coverage, delta } => {
+                        for g in coverage.glyphs() {
+                            out.insert((g, g.wrapping_add(*delta as u16)));
+                        }
+                    }
+                    GsubSubtable::SingleList {
+                        coverage,
+                        substitutes,
+                    } => {
+                        for (g, s) in coverage.glyphs().into_iter().zip(substitutes) {
+                            out.insert((g, *s));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    out
 }
 
 /// The fonts of a document, by PostScript name.
@@ -297,8 +362,14 @@ impl StyleSet {
 }
 
 /// The text properties of text in `face` at `size`, raised by `raise`
-/// points.
-pub fn text_props(face: &FontFace, size: f64, color: [f64; 3], raise: f64) -> String {
+/// points; its lowercase letters as small capitals.
+pub fn text_props(
+    face: &FontFace,
+    size: f64,
+    color: [f64; 3],
+    raise: f64,
+    small_caps: bool,
+) -> String {
     let mut props = format!(
         "<style:text-properties style:font-name=\"{}\" fo:font-size=\"{}\" fo:color=\"{}\" fo:font-weight=\"{}\" fo:font-style=\"{}\"",
         escape(&face.decl),
@@ -310,6 +381,9 @@ pub fn text_props(face: &FontFace, size: f64, color: [f64; 3], raise: f64) -> St
     let percent = (raise / size.max(1e-6) * 100.0).round();
     if percent != 0.0 {
         let _ = write!(props, " style:text-position=\"{percent}% 100%\"");
+    }
+    if small_caps {
+        props.push_str(" fo:font-variant=\"small-caps\"");
     }
     props.push_str("/>");
     props
