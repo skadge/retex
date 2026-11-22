@@ -481,3 +481,272 @@ pub(crate) fn overlay_name(name: &str) -> String {
     }
     n.to_owned()
 }
+
+/// How a [`Fragment`] is typeset.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum FragmentMode {
+    /// Math in text style (`$...$`).
+    InlineMath,
+    /// Math in display style (`$\displaystyle ...$`): one formula, or
+    /// several lines with amsmath's `aligned` or `gathered`.
+    DisplayMath,
+    /// Text in a paragraph `width_pt` wide (a `minipage`).
+    Text {
+        /// The width of the paragraph, in TeX points.
+        width_pt: f32,
+    },
+}
+
+/// A piece of TeX source typeset on a page of its own by
+/// [`Worker::fragments`].
+#[derive(Clone, Debug)]
+pub struct Fragment {
+    /// The host's number for the fragment, returned in [`Typeset::id`].
+    pub id: u64,
+    /// The source: the math without its delimiters, or the text.
+    pub source: String,
+    /// How it is typeset.
+    pub mode: FragmentMode,
+}
+
+/// The result of one [`Fragment`].
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct Typeset {
+    /// The fragment's [`Fragment::id`].
+    pub id: u64,
+    /// The fragment's page in the document, from 0; `None` when it has
+    /// errors (a page may still be there) or was not typeset.
+    pub page: Option<u32>,
+    /// The width of its box, in TeX points (the page's width).
+    pub width_pt: f32,
+    /// The height of its box above the baseline.
+    pub height_pt: f32,
+    /// The depth of its box below the baseline (the page's height is
+    /// height plus depth).
+    pub depth_pt: f32,
+    /// Its diagnostics, with lines counted from the fragment's first line
+    /// and no file name.
+    pub diagnostics: Vec<crate::embed::Diagnostic>,
+}
+
+/// The marker of the metrics lines in the log.
+const METRICS: &str = "retex-fragment:";
+
+impl Worker {
+    /// Typesets `fragments` after `preamble` (the part of a document
+    /// before `\begin{document}`; `\documentclass{article}` when it has
+    /// none), each on a page of its own as tight as its box, with the
+    /// `preview` package. The generated document and its build files are
+    /// in `dir/.retex/fragments/`; `dir` is the current directory of the
+    /// build, where the preamble's own files are found. The worker keeps
+    /// the snapshot of the preamble, so that a later call with the same
+    /// preamble runs only the fragments. A build that runs is cancelled
+    /// first, as by [`Worker::build`].
+    ///
+    /// An error in a fragment is in its [`Typeset::diagnostics`] and does
+    /// not change the other fragments, except an error that ends the
+    /// build (`\end{document}` in a fragment, say): the fragments after it
+    /// have no page.
+    pub fn fragments(
+        &self,
+        dir: impl AsRef<Path>,
+        preamble: &str,
+        fragments: &[Fragment],
+    ) -> Result<(crate::embed::Document, Vec<Typeset>), Error> {
+        let dir = std::path::absolute(dir.as_ref()).map_err(|e| Error::Io(e.to_string()))?;
+        let (source, ranges, refused) = fragments_source(preamble, fragments);
+        let name = format!("{:016x}", fnv(preamble.as_bytes()));
+        let rel = format!(".retex/fragments/{name}.tex");
+        let path = dir.join(&rel);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| Error::Io(format!("{}: {e}", parent.display())))?;
+        }
+        std::fs::write(&path, &source)
+            .map_err(|e| Error::Io(format!("{}: {e}", path.display())))?;
+        let outcome = self
+            .build(BuildRequest {
+                options: Retex::new().passes(1),
+                ..BuildRequest::new(&dir, rel.clone())
+            })?
+            .wait();
+        let doc = outcome.result?;
+        let metrics = fragment_metrics(doc.log());
+        let mut out = Vec::new();
+        for (i, f) in fragments.iter().enumerate() {
+            let (first, last) = ranges[i];
+            let mut diagnostics: Vec<crate::embed::Diagnostic> = doc
+                .diagnostics()
+                .iter()
+                .filter(|d| {
+                    d.file
+                        .as_deref()
+                        .is_some_and(|n| n.ends_with(&format!("{name}.tex")))
+                        && d.line.is_some_and(|l| l >= first && l <= last)
+                })
+                .cloned()
+                .map(|mut d| {
+                    d.file = None;
+                    d.line = d.line.map(|l| l - first + 1);
+                    d
+                })
+                .collect();
+            if let Some(message) = &refused[i] {
+                diagnostics.insert(0, crate::embed::Diagnostic::error(message));
+            }
+            let m = metrics.get(i).copied();
+            let failed = diagnostics
+                .iter()
+                .any(|d| d.severity == crate::embed::Severity::Error);
+            let pt = |sp: i64| sp as f32 / 65536.0;
+            let (h, d, w) = m.unwrap_or((0, 0, 0));
+            out.push(Typeset {
+                id: f.id,
+                page: (m.is_some() && !failed && (i as u32) < doc.pages()).then_some(i as u32),
+                width_pt: pt(w),
+                height_pt: pt(h),
+                depth_pt: pt(d),
+                diagnostics,
+            });
+        }
+        Ok((doc, out))
+    }
+}
+
+/// The generated document of `fragments` after `preamble`: its text, the
+/// lines of each fragment's source (from 1), and the message of each
+/// fragment left out (unbalanced braces).
+fn fragments_source(
+    preamble: &str,
+    fragments: &[Fragment],
+) -> (String, Vec<(u32, u32)>, Vec<Option<String>>) {
+    let mut s = String::new();
+    if !preamble.contains("\\documentclass") {
+        s.push_str("\\documentclass{article}\n");
+    }
+    s.push_str(preamble.trim_end());
+    s.push_str(
+        "\n\\usepackage[active,tightpage]{preview}\n\\setlength\\PreviewBorder{0pt}\n\
+         \\begin{document}\n",
+    );
+    let mut ranges = Vec::new();
+    let mut refused = Vec::new();
+    for (i, f) in fragments.iter().enumerate() {
+        let (open, close) = match f.mode {
+            FragmentMode::InlineMath => ("\\setbox0=\\hbox{$".to_owned(), "$}".to_owned()),
+            FragmentMode::DisplayMath => (
+                "\\setbox0=\\hbox{$\\displaystyle".to_owned(),
+                "$}".to_owned(),
+            ),
+            FragmentMode::Text { width_pt } => (
+                format!("\\setbox0=\\hbox{{\\begin{{minipage}}{{{width_pt}pt}}"),
+                "\\end{minipage}}".to_owned(),
+            ),
+        };
+        let balanced = braces_balanced(&f.source);
+        refused
+            .push((!balanced).then(|| "unbalanced braces in the fragment: not typeset".to_owned()));
+        let source = if balanced { f.source.as_str() } else { "" };
+        s.push_str(&open);
+        s.push('\n');
+        let first = s.lines().count() as u32 + 1;
+        s.push_str(source.trim_end_matches('\n'));
+        s.push('\n');
+        let last = (s.lines().count() as u32).max(first);
+        ranges.push((first, last));
+        s.push_str(&close);
+        s.push_str(&format!(
+            "\n\\immediate\\write-1{{{METRICS}{i}:\\number\\ht0:\\number\\dp0:\\number\\wd0}}%\n\
+             \\begin{{preview}}\\box0\\end{{preview}}\n"
+        ));
+    }
+    s.push_str("\\end{document}\n");
+    (s, ranges, refused)
+}
+
+/// Whether the braces of `source` are balanced, outside comments and
+/// without `\{` and `\}`.
+fn braces_balanced(source: &str) -> bool {
+    let mut depth: i64 = 0;
+    for line in source.lines() {
+        let mut chars = line.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' => {
+                    chars.next();
+                }
+                '%' => break,
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth < 0 {
+                        return false;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    depth == 0
+}
+
+/// The height, depth and width (in sp) of each fragment, by index, from
+/// the metrics lines of `log`.
+fn fragment_metrics(log: &str) -> Vec<(i64, i64, i64)> {
+    let mut out: Vec<(usize, (i64, i64, i64))> = log
+        .lines()
+        .filter_map(|l| {
+            let rest = l.strip_prefix(METRICS)?;
+            let mut it = rest.split(':').map(|v| v.trim().parse::<i64>().ok());
+            let i = it.next()?? as usize;
+            Some((i, (it.next()??, it.next()??, it.next()??)))
+        })
+        .collect();
+    out.sort_by_key(|(i, _)| *i);
+    let mut v = Vec::new();
+    for (i, m) in out {
+        if i == v.len() {
+            v.push(m);
+        }
+    }
+    v
+}
+
+/// FNV-1a, for the name of a preamble's document.
+fn fnv(data: &[u8]) -> u64 {
+    data.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn braces() {
+        assert!(braces_balanced("\\frac{a}{b} \\{ % }"));
+        assert!(!braces_balanced("\\frac{a}{b"));
+        assert!(!braces_balanced("}{"));
+    }
+
+    #[test]
+    fn metrics_and_lines() {
+        let log = "x\nretex-fragment:0:10:2:30\nretex-fragment:1:5:0:7\n";
+        assert_eq!(fragment_metrics(log), [(10, 2, 30), (5, 0, 7)]);
+        let f = |s: &str| Fragment {
+            id: 1,
+            source: s.to_owned(),
+            mode: FragmentMode::InlineMath,
+        };
+        let (src, ranges, refused) =
+            fragments_source("\\usepackage{amsmath}", &[f("a\nb"), f("{")]);
+        let lines: Vec<&str> = src.lines().collect();
+        assert_eq!(lines[ranges[0].0 as usize - 1], "a");
+        assert_eq!(lines[ranges[0].1 as usize - 1], "b");
+        assert!(refused[1].is_some());
+        assert!(src.starts_with("\\documentclass{article}\n"));
+    }
+}

@@ -911,6 +911,25 @@ fn temp_dir() -> Result<PathBuf, Error> {
 }
 
 /// A `diagnostic` record (see [`crate::json`]) as a [`Diagnostic`].
+impl Diagnostic {
+    /// An error with `message` only.
+    pub(crate) fn error(message: &str) -> Diagnostic {
+        Diagnostic {
+            severity: Severity::Error,
+            message: message.to_owned(),
+            origin: None,
+            file: None,
+            line: None,
+            column: None,
+            source: None,
+            notes: Vec::new(),
+            help: Vec::new(),
+            end_column: None,
+            fixes: Vec::new(),
+        }
+    }
+}
+
 pub(crate) fn diagnostic(v: &serde_json::Value) -> Diagnostic {
     let strs = |k: &str| -> Vec<String> {
         v[k].as_array()

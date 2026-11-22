@@ -23,8 +23,8 @@
 //! A build request while a build runs cancels that build first: the
 //! editor's case, where each change starts a new build.
 //!
-//! The worker runs one child process per project and options: `retex
-//! --serve` (see `serve.rs`), which keeps the preamble snapshot and the
+//! The worker runs one child process per project, main file and options
+//! (the last three used): `retex --serve` (see `serve.rs`), which keeps the preamble snapshot and the
 //! page checkpoints of `--watch` between builds, so that a build after a
 //! change in the body runs only what changed. A cancel is a signal to the
 //! child; a child that does not stop within its grace period is ended,
@@ -44,6 +44,10 @@ use std::time::{Duration, Instant, SystemTime};
 /// retex's command line (a host embedding the worker in its own
 /// executable, see [`crate::worker_entry`]).
 pub const CHILD_VAR: &str = "RETEX_WORKER_PROCESS";
+
+/// The child processes kept (with their snapshots): a project and its
+/// fragments, say.
+const MAX_SESSIONS: usize = 3;
 
 /// How long a cancelled build has to stop before its process is ended.
 const CANCEL_GRACE: Duration = Duration::from_secs(4);
@@ -83,6 +87,8 @@ struct Session {
 /// The build that runs.
 struct Running {
     build: Build,
+    /// The generation of the child that runs it.
+    generation: u64,
     started: SystemTime,
     /// When a cancel was asked for.
     cancelled: Option<Instant>,
@@ -127,13 +133,13 @@ pub fn run() -> ExitCode {
     let mut w = Worker {
         rules,
         tx,
-        session: None,
+        sessions: Vec::new(),
         generation: 0,
         running: None,
         pending: None,
     };
     w.serve(&rx);
-    w.stop_session();
+    w.stop_all();
     ExitCode::SUCCESS
 }
 
@@ -141,7 +147,8 @@ struct Worker {
     /// The rules of a confined worker.
     rules: Option<crate::sandbox::Rules>,
     tx: Sender<Msg>,
-    session: Option<Session>,
+    /// The child processes, the most recently used first.
+    sessions: Vec<Session>,
     generation: u64,
     running: Option<Running>,
     pending: Option<Build>,
@@ -167,23 +174,21 @@ impl Worker {
                 Msg::Eof => return,
                 Msg::Child(generation, line) => {
                     if self
-                        .session
+                        .running
                         .as_ref()
-                        .is_some_and(|s| s.generation == generation)
+                        .is_some_and(|r| r.generation == generation)
                     {
                         self.child_record(&line);
                     }
                 }
                 Msg::ChildExit(generation) => {
+                    self.sessions.retain(|s| s.generation != generation);
                     if self
-                        .session
+                        .running
                         .as_ref()
-                        .is_some_and(|s| s.generation == generation)
+                        .is_some_and(|r| r.generation == generation)
                     {
-                        self.session = None;
-                        if self.running.is_some() {
-                            self.end_running("failed", Some("the build process ended"));
-                        }
+                        self.end_running("failed", Some("the build process ended"));
                     }
                 }
             }
@@ -266,31 +271,43 @@ impl Worker {
         }
         let key = (b.dir.clone(), b.main.clone(), b.options.to_string());
         let started = SystemTime::now();
-        let reuse = self.session.as_ref().is_some_and(|s| s.key == key);
-        if reuse {
+        let mut generation = None;
+        if let Some(i) = self.sessions.iter().position(|s| s.key == key) {
+            let mut s = self.sessions.remove(i);
             let changed = b.files.first().map_or("", |(n, _)| n.as_str());
-            let ok = self.session.as_mut().is_some_and(|s| {
-                writeln!(s.stdin, "build {changed}")
-                    .and_then(|()| s.stdin.flush())
-                    .is_ok()
-            });
-            if !ok {
-                self.stop_session();
+            let ok = writeln!(s.stdin, "build {changed}")
+                .and_then(|()| s.stdin.flush())
+                .is_ok();
+            if ok {
+                generation = Some(s.generation);
+                self.sessions.insert(0, s);
+            } else {
+                stop(s);
             }
         }
-        if self.session.is_none() || !reuse {
-            self.stop_session();
-            match self.spawn(&b, key) {
-                Ok(s) => self.session = Some(s),
+        let generation = match generation {
+            Some(g) => g,
+            None => match self.spawn(&b, key) {
+                Ok(s) => {
+                    let g = s.generation;
+                    self.sessions.insert(0, s);
+                    while self.sessions.len() > MAX_SESSIONS {
+                        if let Some(old) = self.sessions.pop() {
+                            stop(old);
+                        }
+                    }
+                    g
+                }
                 Err(e) => {
                     emit(&serde_json::json!({"type": "error", "id": b.id, "message": e}));
                     done(&b.id, "failed");
                     return;
                 }
-            }
-        }
+            },
+        };
         self.running = Some(Running {
             build: b,
+            generation,
             started,
             cancelled: None,
         });
@@ -434,12 +451,14 @@ impl Worker {
             return;
         }
         r.cancelled = Some(Instant::now());
+        let generation = r.generation;
         let signalled = self
-            .session
-            .as_ref()
+            .sessions
+            .iter()
+            .find(|s| s.generation == generation)
             .is_some_and(|s| crate::serve::cancel(s.child.id()));
         if !signalled {
-            self.stop_session();
+            self.stop_generation(generation);
             self.end_running("cancelled", None);
         }
     }
@@ -449,32 +468,48 @@ impl Worker {
         let late = self
             .running
             .as_ref()
-            .and_then(|r| r.cancelled)
-            .is_some_and(|t| t.elapsed() > CANCEL_GRACE);
-        if late {
-            self.stop_session();
+            .filter(|r| r.cancelled.is_some_and(|t| t.elapsed() > CANCEL_GRACE))
+            .map(|r| r.generation);
+        if let Some(g) = late {
+            self.stop_generation(g);
             self.end_running("cancelled", None);
         }
     }
 
-    /// Ends the child process, if any.
-    fn stop_session(&mut self) {
-        if let Some(mut s) = self.session.take() {
-            let _ = writeln!(s.stdin, "quit");
-            drop(s.stdin);
-            let deadline = Instant::now() + Duration::from_millis(500);
-            loop {
-                match s.child.try_wait() {
-                    Ok(Some(_)) => break,
-                    Ok(None) if Instant::now() < deadline => {
-                        std::thread::sleep(Duration::from_millis(20));
-                    }
-                    _ => {
-                        let _ = s.child.kill();
-                        let _ = s.child.wait();
-                        break;
-                    }
-                }
+    /// Ends the child process of generation `generation`.
+    fn stop_generation(&mut self, generation: u64) {
+        if let Some(i) = self
+            .sessions
+            .iter()
+            .position(|s| s.generation == generation)
+        {
+            stop(self.sessions.remove(i));
+        }
+    }
+
+    /// Ends every child process.
+    fn stop_all(&mut self) {
+        for s in std::mem::take(&mut self.sessions) {
+            stop(s);
+        }
+    }
+}
+
+/// Ends child process `s`.
+fn stop(mut s: Session) {
+    let _ = writeln!(s.stdin, "quit");
+    drop(s.stdin);
+    let deadline = Instant::now() + Duration::from_millis(500);
+    loop {
+        match s.child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            _ => {
+                let _ = s.child.kill();
+                let _ = s.child.wait();
+                break;
             }
         }
     }

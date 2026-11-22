@@ -23,6 +23,10 @@
   SyncTeX name overlaid files as the project's. A program that embeds
   retex can run the worker from its own executable
   (`retex::worker_entry`).
+* Fragments (`Worker::fragments`): formulas and short texts after a
+  preamble, each on a tight page of its own with its width, height and
+  depth and its own diagnostics. After the first call, 50 display
+  formulas take about 130 ms.
 * A worker can be confined (`WorkerConfig::sandbox`, Linux only):
   Landlock rules let its builds and the programs they run write only in
   the projects and retex's cache, read only there, in the system's

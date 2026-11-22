@@ -118,12 +118,14 @@ retex::worker_entry() -> Option<ExitCode>   // for `program` = the host's own ex
   runs cancels it; its handle's `Outcome` has `cancelled` set. A host
   with several projects open uses a worker per project, each with its
   own cache, TeX Live year and download policy if it wants.
-* The worker keeps one child process (`retex --serve`) per project,
-  main file and options, with the preamble snapshot. A build whose
+* The worker keeps a child process (`retex --serve`) per project,
+  main file and options, for the last three used, each with its
+  preamble snapshot. A build whose
   preamble and the files read before `\begin{document}` are unchanged
   starts from it: in the tests, a rebuild of an article after a change
   in an included file takes about 50 ms, against 200 ms for the first
-  build. A change of main file or options starts a new child.
+  build. A fourth combination of main file and options ends the child used
+  least recently.
 * Overlaid files are written to `<dir>/.retex/overlay/<job>/`, which is
   searched before the project (`TEXINPUTS`, `BIBINPUTS`); the project's
   own files are not touched. Files no longer overlaid are removed from
@@ -162,6 +164,47 @@ retex::worker_entry() -> Option<ExitCode>   // for `program` = the host's own ex
   Landlock (other systems than Linux, kernels before 5.13 or without
   it enabled); `confinement()` is `FilesOnly` on kernels before 6.7,
   which cannot restrict the network.
+
+### Fragments
+
+```rust
+Worker::fragments(&self, dir: impl AsRef<Path>, preamble: &str, fragments: &[Fragment])
+    -> Result<(Document, Vec<Typeset>), Error>
+pub struct Fragment { pub id: u64, pub source: String, pub mode: FragmentMode }
+FragmentMode::{InlineMath, DisplayMath, Text { width_pt: f32 }}     // #[non_exhaustive]
+pub struct Typeset {                                                 // #[non_exhaustive]
+    pub id: u64,
+    pub page: Option<u32>,        // from 0; None when the fragment has errors or was not typeset
+    pub width_pt: f32, pub height_pt: f32, pub depth_pt: f32,
+    pub diagnostics: Vec<Diagnostic>,   // lines from the fragment's first line, no file
+}
+```
+
+Each fragment is typeset on a page of its own, as tight as its box
+(`preview` with `tightpage` and no border): the page is `width_pt`
+wide and `height_pt + depth_pt` high, with the baseline `depth_pt`
+above its bottom edge. `InlineMath` is `$...$`, `DisplayMath` is
+`$\displaystyle ...$` (several lines with amsmath's `aligned` or
+`gathered`), `Text` a `minipage` of the given width. `preamble` is the
+part of a document before `\begin{document}` (`\documentclass{article}`
+is added when it has none); `dir` is the build's current directory,
+where the preamble's own files are found, and the generated document is
+written to `dir/.retex/fragments/`. In a sandbox, `dir` must be one of
+the projects.
+
+An error in a fragment is in its `diagnostics` and leaves the others
+unchanged. A fragment with unbalanced braces is not typeset, as it
+would change the fragments after it; an error that ends the build
+(`\end{document}` in a fragment) leaves the fragments after it without
+a page. The pages are in `Document`: `render` draws them, `to_svg`
+converts them.
+
+The preamble's snapshot is kept, so a later call with the same preamble
+runs only the fragments: in the tests, 50 display formulas take 130 ms
+after the first call. Fragments are a function of the Rust client.
+Hosts in other languages get the same result from a `build` request of
+a document they generate (one `preview` environment per fragment, and
+the box's dimensions written to the log with `\immediate\write-1`).
 
 The protocol on the worker's stdin and stdout is in the section
 "Phase 2" below, for hosts in other languages.
@@ -549,35 +592,18 @@ gives a line of the same paragraph). The web editor keeps its
 JavaScript copy for now; it can use the crate once the browser build
 links it.
 
-### Fragments (R11): planned
+### Fragments (R11): done (2.1.0)
 
-Built on the worker's snapshot, with the `preview` package:
-
-```rust
-pub enum FragmentMode { InlineMath, DisplayMath, Text { width_pt: f32 } }
-pub struct Fragment { pub id: u64, pub source: String, pub mode: FragmentMode }
-pub struct Typeset {
-    pub id: u64,
-    /// The fragment's page in the returned PDF, from 0; `None` when it failed.
-    pub page: Option<u32>,
-    pub width_pt: f32, pub height_pt: f32, pub depth_pt: f32,
-    pub diagnostics: Vec<Diagnostic>,
-}
-impl Worker {
-    pub fn fragments(&self, preamble: &str, fragments: &[Fragment])
-        -> Result<(Document, Vec<Typeset>), Error>;
-}
-```
-
-The preamble gets `\usepackage[active,tightpage]{preview}`; each
-fragment is a `preview` environment in a group of its own, so an error
-in one does not change the others; the metrics come from preview's
-`Preview: Snippet` log lines (height, depth, width). The worker keeps a
-snapshot per preamble (the last few), so a batch after an unchanged
-preamble is one short pass. Pages can be drawn with
-`Document::render` or converted to SVG (`Document::to_svg`), which
-keeps formulas sharp at any zoom. Target: 50 display formulas in under
-200 ms with a warm preamble.
+As in the section "For hosts" (`Worker::fragments`, in
+`crates/retex-cli/src/worker_client.rs`). The metrics come from a line
+the generated document writes to the log for each fragment, with the
+height, depth and width of its box in sp; preview's own `Preview:
+Snippet` lines (its `auctex` option) are written as TeX errors, which
+would appear among the diagnostics. Each fragment is boxed
+(`\setbox0=\hbox{...}`) and then put in a `preview` environment, so a
+fragment's group closes before the next one starts. The fragment
+request of the protocol in the plan was not added: the Rust client
+generates the document and sends an ordinary build.
 
 ## Phase 4: the language server (R8, target 2.2.0): planned
 
@@ -618,5 +644,5 @@ All 20 crates are on crates.io since 2.0.0 (2026-11-22), `retex` and
 | R8 | Typed language server queries | 4 | planned |
 | R9 | wasm32-unknown-unknown | 1 | done (2.1.0) |
 | R10 | crates.io | | done (2.0.0) |
-| R11 | Fragments | 3 | planned |
+| R11 | Fragments | 3 | done (2.1.0) |
 | R12 | Identity, halt on error, draft images, clean | 1 | done (2.1.0) |

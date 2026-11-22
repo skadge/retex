@@ -216,3 +216,99 @@ fn a_confined_worker() {
     let _ = std::fs::remove_dir_all(&other);
     let _ = std::fs::remove_dir_all(&outside);
 }
+
+/// Fragments: each on a tight page, with its metrics and its own
+/// diagnostics; a second batch after the same preamble is quick.
+#[test]
+fn fragments() {
+    use retex::{Fragment, FragmentMode};
+    let dir = project("fragments");
+    let w = worker();
+    let f = |id, source: &str, mode| Fragment {
+        id,
+        source: source.to_owned(),
+        mode,
+    };
+    let batch = [
+        f(10, "x^2", FragmentMode::InlineMath),
+        f(11, "\\int_0^1 f\\,dx", FragmentMode::DisplayMath),
+        f(12, "a +\n\\undefinedmacro b", FragmentMode::InlineMath),
+        f(
+            13,
+            "Some text that wraps over a few lines here.",
+            FragmentMode::Text { width_pt: 100.0 },
+        ),
+        f(14, "\\frac{a}{b", FragmentMode::InlineMath),
+        f(15, "y", FragmentMode::InlineMath),
+    ];
+    let (doc, typeset) = w
+        .fragments(
+            &dir,
+            "\\documentclass{article}\n\\usepackage{amsmath}\n",
+            &batch,
+        )
+        .expect("fragments");
+    assert_eq!(typeset.len(), 6);
+    assert_eq!(doc.pages(), 6);
+    let ids: Vec<u64> = typeset.iter().map(|t| t.id).collect();
+    assert_eq!(ids, [10, 11, 12, 13, 14, 15]);
+    // x^2 is 8.14 pt high (lualatex's preview reports 533465 sp) and
+    // 10.2 pt wide.
+    assert!(
+        (typeset[0].height_pt - 8.14).abs() < 0.05,
+        "{:?}",
+        typeset[0]
+    );
+    assert!(
+        (typeset[0].width_pt - 10.20).abs() < 0.05,
+        "{:?}",
+        typeset[0]
+    );
+    assert_eq!(typeset[0].page, Some(0));
+    assert!(typeset[1].depth_pt > 4.0, "{:?}", typeset[1]);
+    // The error is the third fragment's, on its second line.
+    assert_eq!(typeset[2].page, None);
+    let e = &typeset[2].diagnostics[0];
+    assert_eq!(e.line, Some(2), "{e:?}");
+    assert!(e.file.is_none());
+    assert!(
+        (typeset[3].width_pt - 100.0).abs() < 0.01,
+        "{:?}",
+        typeset[3]
+    );
+    assert_eq!(typeset[4].page, None);
+    assert!(typeset[4].diagnostics[0].message.contains("unbalanced"));
+    assert_eq!(typeset[5].page, Some(5));
+    assert!(
+        typeset
+            .iter()
+            .filter(|t| t.id != 12 && t.id != 14)
+            .all(|t| t.diagnostics.is_empty())
+    );
+
+    // Fifty formulas after the same preamble, from its snapshot.
+    let many: Vec<Fragment> = (0..50)
+        .map(|i| {
+            f(
+                i,
+                &format!("\\sum_{{k=0}}^{{{i}}} k^2 = \\frac{{n(n+1)(2n+1)}}{{6}}"),
+                FragmentMode::DisplayMath,
+            )
+        })
+        .collect();
+    let started = Instant::now();
+    let (doc, typeset) = w
+        .fragments(
+            &dir,
+            "\\documentclass{article}\n\\usepackage{amsmath}\n",
+            &many,
+        )
+        .expect("fragments");
+    let took = started.elapsed();
+    assert_eq!(doc.pages(), 50);
+    assert!(typeset.iter().all(|t| t.page.is_some()));
+    eprintln!("50 display formulas: {took:?}");
+    assert!(took < Duration::from_secs(5), "{took:?}");
+    drop(w);
+    let _ = std::fs::remove_dir_all(&dir);
+}
