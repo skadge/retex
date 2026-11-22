@@ -284,12 +284,14 @@ impl Worker {
         });
         self.send(&line)?;
         Ok(BuildHandle {
-            id,
-            rx,
-            shared: self.shared.clone(),
-            progress: crate::embed::ProgressState::default(),
-            records: Vec::new(),
-            request: BuildRequest { dir, ..request },
+            inner: Inner::Worker(Box::new(WorkerBuild {
+                id,
+                rx,
+                shared: self.shared.clone(),
+                progress: crate::embed::ProgressState::default(),
+                records: Vec::new(),
+                request: BuildRequest { dir, ..request },
+            })),
         })
     }
 
@@ -340,6 +342,32 @@ fn options_json(r: &Retex) -> serde_json::Value {
 
 /// A build of a [`Worker`].
 pub struct BuildHandle {
+    inner: Inner,
+}
+
+/// Where a build runs.
+enum Inner {
+    Worker(Box<WorkerBuild>),
+    Local(LocalBuild),
+}
+
+/// A build in process ([`Retex::spawn`]): its thread, its progress and
+/// its cancel token.
+struct LocalBuild {
+    events: Receiver<Event>,
+    cancel: crate::embed::CancelToken,
+}
+
+/// What a build in process sends to its handle.
+enum Event {
+    Progress(Progress),
+    /// The end: the build's outcome (the progress callback may outlive
+    /// the build, so the channel's end is not the build's).
+    Done(Box<Outcome>),
+}
+
+/// A build of a worker process.
+struct WorkerBuild {
     id: u64,
     rx: Receiver<serde_json::Value>,
     shared: Arc<Shared>,
@@ -350,17 +378,67 @@ pub struct BuildHandle {
 }
 
 impl BuildHandle {
+    /// A build of `options` in process, on a thread of its own:
+    /// `run` builds with the options it is given.
+    pub(crate) fn local(
+        options: Retex,
+        run: impl FnOnce(Retex) -> Outcome + Send + 'static,
+    ) -> BuildHandle {
+        let (tx, rx) = mpsc::channel();
+        let cancel = crate::embed::CancelToken::new();
+        let progress = tx.clone();
+        let options = options.cancel_token(cancel.clone()).on_progress(move |p| {
+            let _ = progress.send(Event::Progress(p));
+        });
+        std::thread::spawn(move || {
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(options)))
+                .unwrap_or_else(|_| failed("the build's thread panicked"));
+            let _ = tx.send(Event::Done(Box::new(outcome)));
+        });
+        BuildHandle {
+            inner: Inner::Local(LocalBuild { events: rx, cancel }),
+        }
+    }
+
     /// Cancels the build: it stops at once (or within a few seconds for a
     /// long computation in Lua), and its outcome is cancelled.
     pub fn cancel(&self) {
+        match &self.inner {
+            Inner::Worker(w) => w.cancel(),
+            Inner::Local(l) => l.cancel.cancel(),
+        }
+    }
+
+    /// Waits for the build's end, calling `progress` as it goes on (on
+    /// the thread that waits).
+    pub fn wait_with_progress(self, mut progress: impl FnMut(Progress)) -> Outcome {
+        match self.inner {
+            Inner::Worker(w) => w.wait_with_progress(progress),
+            Inner::Local(l) => loop {
+                match l.events.recv() {
+                    Ok(Event::Progress(p)) => progress(p),
+                    Ok(Event::Done(outcome)) => return *outcome,
+                    Err(_) => return failed("the build's thread ended"),
+                }
+            },
+        }
+    }
+
+    /// Waits for the build's end.
+    pub fn wait(self) -> Outcome {
+        self.wait_with_progress(|_| {})
+    }
+}
+
+impl WorkerBuild {
+    fn cancel(&self) {
         let _ = send(
             &self.shared,
             &serde_json::json!({"type": "cancel", "id": self.id}),
         );
     }
 
-    /// Waits for the build's end, calling `progress` as it goes on.
-    pub fn wait_with_progress(mut self, mut progress: impl FnMut(Progress)) -> Outcome {
+    fn wait_with_progress(mut self, mut progress: impl FnMut(Progress)) -> Outcome {
         loop {
             let Ok(v) = self.rx.recv() else {
                 return failed("the worker process ended");
@@ -376,11 +454,6 @@ impl BuildHandle {
                 return self.outcome();
             }
         }
-    }
-
-    /// Waits for the build's end.
-    pub fn wait(self) -> Outcome {
-        self.wait_with_progress(|_| {})
     }
 
     /// The outcome, from the records of the build.

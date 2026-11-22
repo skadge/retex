@@ -19,7 +19,10 @@ pub mod jxl;
 pub mod pdf;
 pub mod png;
 pub mod raster;
+mod rgba;
 pub mod svg;
+
+pub use rgba::{Rgba8, decode_rgba8};
 
 /// The most pixels a decoded image may have (2^27, a square of 11585
 /// pixels, 49 cm at 600 dpi): the size of a damaged or hostile file's

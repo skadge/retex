@@ -60,6 +60,48 @@ pub struct Fix {
     pub end: usize,
     /// The new text.
     pub replacement: String,
+    /// What it does, in a few words for a menu (`Use \textbf`), if the
+    /// diagnostic says.
+    pub title: Option<String>,
+}
+
+impl Fix {
+    /// A fix of the characters `start..end` with `replacement`, without
+    /// a title.
+    pub fn new(start: usize, end: usize, replacement: impl Into<String>) -> Fix {
+        Fix {
+            start,
+            end,
+            replacement: replacement.into(),
+            title: None,
+        }
+    }
+
+    /// The fix with title `title`.
+    pub fn titled(mut self, title: impl Into<String>) -> Fix {
+        self.title = Some(title.into());
+        self
+    }
+}
+
+/// The title of a fix that does what `help` says: its first clause
+/// (`write \`\`quoted''` of `write \`\`quoted'' (two backquotes, ...)`), with
+/// a capital, if it is short enough for a menu.
+pub fn fix_title(help: &str) -> Option<String> {
+    let end = help
+        .find([':', ';', '('])
+        .into_iter()
+        .chain(help.find(", or "))
+        .chain(help.find(". "))
+        .min()
+        .unwrap_or(help.len());
+    let clause = help[..end].trim().trim_end_matches(['.', ',']);
+    if clause.is_empty() || clause.chars().count() > 60 {
+        return None;
+    }
+    let mut chars = clause.chars();
+    let first = chars.next()?;
+    Some(first.to_uppercase().chain(chars).collect())
 }
 
 impl Diagnostic {
@@ -176,6 +218,27 @@ pub fn parse_latex_typed_error(text: &str) -> Option<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn titles_of_fixes() {
+        assert_eq!(
+            fix_title("write ``quoted'' (two backquotes, two apostrophes), or \\enquote{quoted}")
+                .as_deref(),
+            Some("Write ``quoted''")
+        );
+        assert_eq!(
+            fix_title("write `month = jan`: the styles abbreviate").as_deref(),
+            Some("Write `month = jan`")
+        );
+        assert_eq!(
+            fix_title("use \\dots. It spaces them").as_deref(),
+            Some("Use \\dots")
+        );
+        assert_eq!(fix_title(""), None);
+        assert_eq!(fix_title(&"x".repeat(80)), None);
+        let f = Fix::new(1, 2, "y").titled("Use y");
+        assert_eq!(f.title.as_deref(), Some("Use y"));
+    }
 
     #[test]
     fn latex_warnings() {

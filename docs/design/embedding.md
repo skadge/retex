@@ -237,6 +237,59 @@ temporary directory's path.
 them, work on `wasm32-unknown-unknown`: no threads, process ids or
 clock readings in their non-test code. CI checks it.
 
+## For hosts: API changes after 2.1.0 (in `main`, for 2.2.0)
+
+From the points TeXCraft raised after integrating 2.1.0 (its
+`docs/retex-changes.md`, "From the 2.1.0 integration"):
+
+```rust
+// 1. Builds the host starts (retex-lsp).
+retex_lsp::server::Server::start_build(&mut self, main: &str, dir: Option<&str>)
+    -> (BuildId, Vec<Output>)     // then Input::Records(id, ..) and Input::Finished(id)
+
+// 2. A title for each fix.
+retex::Fix { column, end_column, replacement, title: Option<String> }   // `Use \textbf`
+retex_diag::Fix { start, end, replacement, title: Option<String> }
+retex_diag::Fix::new(start, end, replacement) -> Fix;  Fix::titled(self, title) -> Fix
+retex_diag::fix_title(help: &str) -> Option<String>
+
+// 3. Pixels for hosts.
+retex_image::decode_rgba8(data: &[u8]) -> Result<retex_image::Rgba8, retex_image::Error>
+pub struct Rgba8 { pub width: u32, pub height: u32, pub data: Vec<u8> }   // RGBA, alpha not premultiplied
+retex::render_pdf(pdf: &[u8], page: u32, options: &RenderOptions) -> Result<Image, Error>
+
+// 4. Builds in process with a handle.
+Retex::spawn(&self, source: &str) -> BuildHandle
+Retex::spawn_file(&self, path: impl AsRef<Path>) -> BuildHandle
+```
+
+1. `start_build` registers a build the host started on its own schedule:
+   the records that follow are taken as those of a build the server
+   asked for, and the builds of the same main file it replaces are
+   returned as `Output::Cancel`, as when the server asks for a build.
+   Nothing changes for builds the server asks for.
+2. A fix's `title` says what it does in a few words, for a menu. The
+   engine's "did you mean" fixes have `Use \textbf`; the hints' fixes
+   have the first clause of their help (`Write ``quoted''`). It is also
+   in the `fixes` of the JSON records (`"title"`, omitted when there is
+   none), and the language server's code actions use it (before:
+   `Change to “...”`, which is still the title of a fix without one).
+   `retex::Fix` and `retex_diag::Fix` have one more public field: code
+   that builds them with a struct literal adds `title: None`, or uses
+   `Fix::new`.
+3. `decode_rgba8` decodes PNG, JPEG (with zune-jpeg, which `retex-image`
+   now depends on), GIF, WebP, TIFF and JPEG XL to 8-bit RGBA: grey and
+   CMYK converted to RGB, 16 bits rounded to 8, alpha straight (not
+   premultiplied; a host that draws premultiplied pixels converts). A
+   PDF is not a raster in `retex-image`, whose renderer is in `retex`:
+   `retex::render_pdf` draws a page of any PDF as `Document::render_with`
+   draws a document's.
+4. `spawn` and `spawn_file` start a build in process on a thread of its
+   own and return the `BuildHandle` of `Worker::build`: `cancel`,
+   `wait`, `wait_with_progress` (progress delivered on the waiting
+   thread). The handle's progress and cancel replace an `on_progress`
+   and a `cancel_token` set on the options.
+
 ## TeXCraft's open points after 2.1.0
 
 Answers to the points of TeXCraft's `docs/retex-changes.md` (2026-11-22),

@@ -29,6 +29,8 @@ thiserror.workspace = true
 flate2.workspace = true
 usvg.workspace = true
 roxmltree.workspace = true
+zune-core.workspace = true
+zune-jpeg.workspace = true
 
 [dev-dependencies]
 retex-font.workspace = true

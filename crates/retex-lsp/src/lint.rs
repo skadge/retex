@@ -57,10 +57,10 @@ impl Hint {
     /// The hint with a fix: characters `start..end` replaced by
     /// `replacement`.
     fn fix(mut self, start: usize, end: usize, replacement: impl Into<String>) -> Hint {
-        self.fix = Some(Fix {
-            start,
-            end,
-            replacement: replacement.into(),
+        let fix = Fix::new(start, end, replacement);
+        self.fix = Some(match retex_diag::fix_title(&self.help) {
+            Some(t) => fix.titled(t),
+            None => fix,
         });
         self
     }

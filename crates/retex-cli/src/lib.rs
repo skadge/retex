@@ -63,7 +63,7 @@ pub use retex_synctex as synctex;
 
 pub use embed::{
     CancelToken, Diagnostic, Document, Error, Fix, Identity, Image, Markdown, Outcome, Outputs,
-    Progress, RenderOptions, Retex, Severity, clean,
+    Progress, RenderOptions, Retex, Severity, clean, render_pdf,
 };
 pub use worker_client::{
     BuildHandle, BuildRequest, Confinement, Downloads, Fragment, FragmentMode, Sandbox, Typeset,

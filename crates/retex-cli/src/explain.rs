@@ -1783,10 +1783,9 @@ fn set_fixes(d: &mut Diagnostic, name: &str, replacements: Vec<String>) {
     let start = end - name.chars().count();
     d.fixes = replacements
         .into_iter()
-        .map(|replacement| Fix {
-            start,
-            end,
-            replacement,
+        .map(|replacement| {
+            let title = format!("Use {replacement}");
+            Fix::new(start, end, replacement).titled(title)
         })
         .collect();
 }

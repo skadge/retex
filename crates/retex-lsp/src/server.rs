@@ -73,7 +73,8 @@ struct Diag {
     help: Vec<String>,
     notes: Vec<String>,
     /// (start, end, replacement), character offsets in `source`.
-    fixes: Vec<(usize, usize, String)>,
+    /// Each fix's characters, replacement and title.
+    fixes: Vec<(usize, usize, String, Option<String>)>,
     hint: bool,
     /// Whether the build gave its line (else it is the file's first).
     placed: bool,
@@ -137,7 +138,8 @@ impl Diag {
                         let c = f.get("column")?.as_u64()?.checked_sub(1)? as usize;
                         let e = f.get("end_column")?.as_u64()?.checked_sub(1)? as usize;
                         let text = f.get("replacement")?.as_str()?.to_owned();
-                        Some((c, e.max(c), text))
+                        let title = f.get("title").and_then(Value::as_str).map(str::to_owned);
+                        Some((c, e.max(c), text, title))
                     })
                     .collect()
             })
@@ -172,7 +174,7 @@ impl Diag {
             fixes: h
                 .fix
                 .iter()
-                .map(|f| (f.start, f.end, f.replacement.clone()))
+                .map(|f| (f.start, f.end, f.replacement.clone(), f.title.clone()))
                 .collect(),
             hint: true,
             placed: true,
@@ -488,6 +490,40 @@ impl Server {
         self.mains.get(uri).cloned()
     }
 
+    /// A build the host started on its own (an editor that builds when
+    /// typing pauses, or on a command) of main file `main` (a URI), whose
+    /// records' paths are relative to `dir` (a URI ending with `/`; by
+    /// default the main file's directory): its id, for the
+    /// [`Input::Records`] and [`Input::Finished`] that follow, and the
+    /// builds of the same document it replaces, to cancel
+    /// ([`Output::Cancel`]). A build the server asked for is announced
+    /// with [`Input::Started`] instead.
+    pub fn start_build(&mut self, main: &str, dir: Option<&str>) -> (BuildId, Vec<Output>) {
+        let main = uri::canonical(main);
+        let mut out = Vec::new();
+        let stale: Vec<BuildId> = self
+            .running
+            .iter()
+            .filter(|(_, r)| r.main.is_none() || r.main.as_deref() == Some(main.as_str()))
+            .map(|(id, _)| *id)
+            .collect();
+        for id in stale {
+            self.running.remove(&id);
+            out.push(Output::Cancel(id));
+        }
+        self.next_build += 1;
+        let id = self.next_build;
+        self.running.insert(
+            id,
+            Running {
+                dir: dir.map_or_else(|| uri::dir(&main), uri::canonical),
+                main: Some(main),
+                ..Running::default()
+            },
+        );
+        (id, out)
+    }
+
     fn request_build(&mut self, uri: &str) -> Vec<Output> {
         let main = self.main_of(uri);
         let mut out = Vec::new();
@@ -636,7 +672,7 @@ impl Server {
             message.push_str("\nhelp: ");
             message.push_str(h);
         }
-        let fixes: Vec<Value> = self.edits(uri, d).into_iter().map(|(e, _)| e).collect();
+        let fixes: Vec<Value> = self.edits(uri, d).into_iter().map(|(e, _, _)| e).collect();
         let mut v = json!({
             "range": self.lsp_range(uri, d),
             "severity": d.severity,
@@ -698,7 +734,7 @@ impl Server {
 
     /// A diagnostic's fixes, as text edits of its line, if the line is
     /// still what the build saw.
-    fn edits(&self, uri: &str, d: &Diag) -> Vec<(Value, String)> {
+    fn edits(&self, uri: &str, d: &Diag) -> Vec<(Value, String, Option<String>)> {
         let Some(now) = self.current_line(uri, d) else {
             return Vec::new();
         };
@@ -711,12 +747,16 @@ impl Server {
         let enc = self.encoding;
         d.fixes
             .iter()
-            .map(|(a, b, text)| {
+            .map(|(a, b, text, title)| {
                 let range = json!({
                     "start": { "line": d.line, "character": enc.units(now, *a) },
                     "end": { "line": d.line, "character": enc.units(now, *b) },
                 });
-                (json!({ "range": range, "newText": text }), text.clone())
+                (
+                    json!({ "range": range, "newText": text }),
+                    text.clone(),
+                    title.clone(),
+                )
             })
             .collect()
     }
@@ -744,11 +784,11 @@ impl Server {
         let mut actions = Vec::new();
         if wants("quickfix") {
             for d in diags.iter().filter(|d| d.line >= from && d.line <= to) {
-                for (k, (edit, text)) in self.edits(uri, d).into_iter().enumerate() {
-                    let title = if text.is_empty() {
-                        "Remove it".to_owned()
-                    } else {
-                        format!("Change to “{text}”")
+                for (k, (edit, text, title)) in self.edits(uri, d).into_iter().enumerate() {
+                    let title = match title {
+                        Some(t) => t,
+                        None if text.is_empty() => "Remove it".to_owned(),
+                        None => format!("Change to “{text}”"),
                     };
                     actions.push(json!({
                         "title": title,
@@ -765,7 +805,7 @@ impl Server {
             let mut lines = BTreeSet::new();
             let mut edits = Vec::new();
             for d in diags.iter().filter(|d| d.hint) {
-                if let Some((edit, _)) = self.edits(uri, d).into_iter().next()
+                if let Some((edit, _, _)) = self.edits(uri, d).into_iter().next()
                     && lines.insert(d.line)
                 {
                     edits.push(edit);
@@ -850,8 +890,41 @@ mod tests {
             "type": "diagnostic", "severity": "error", "message": "undefined command \\textbff",
             "origin": null, "file": "main.tex", "line": 3, "column": 1, "end_column": 9,
             "source": "\\textbff{x}", "notes": [], "help": ["did you mean \\textbf?"],
-            "fixes": [{ "column": 1, "end_column": 9, "replacement": "\\textbf" }],
+            "fixes": [{ "column": 1, "end_column": 9, "replacement": "\\textbf", "title": "Use \\textbf" }],
         })
+    }
+
+    #[test]
+    fn a_build_the_host_started() {
+        let mut s = Server::new();
+        s.handle(Input::Message(
+            json!({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"capabilities": {}}}),
+        ));
+        let (id, cancel) = s.start_build(MAIN, None);
+        assert!(cancel.is_empty());
+        s.handle(Input::Records(id, vec![undefined()]));
+        let out = s.handle(Input::Finished(id));
+        let published = out
+            .iter()
+            .filter_map(|o| match o {
+                Output::Message(m) if m["method"] == "textDocument/publishDiagnostics" => Some(m),
+                _ => None,
+            })
+            .find(|m| m["params"]["uri"] == MAIN)
+            .expect("the build's diagnostics");
+        let message = published["params"]["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap();
+        assert!(
+            message.starts_with("undefined command \\textbff"),
+            "{message}"
+        );
+        // A second build of the same document replaces the first.
+        let (first, _) = s.start_build(MAIN, None);
+        let (second, cancel) = s.start_build(MAIN, None);
+        assert_ne!(first, second);
+        assert_eq!(cancel, [Output::Cancel(first)]);
     }
 
     #[test]
@@ -878,7 +951,8 @@ mod tests {
         ));
         let actions = messages(&out)[0]["result"].as_array().unwrap().clone();
         assert_eq!(actions.len(), 1);
-        assert_eq!(actions[0]["title"], "Change to “\\textbf”");
+        // The title retex gave the fix.
+        assert_eq!(actions[0]["title"], "Use \\textbf");
         assert_eq!(
             actions[0]["edit"]["changes"][MAIN][0]["newText"],
             "\\textbf"

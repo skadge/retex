@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+* For hosts (`docs/design/embedding.md`, "API changes after 2.1.0"):
+  `retex_lsp::server::Server::start_build` for builds the host starts
+  itself; a `title` for each fix (`Use \\textbf`), in the library, the
+  JSON records and the language server's code actions;
+  `retex_image::decode_rgba8` (JPEG included) and `retex::render_pdf`
+  for previews of a project's pictures; `Retex::spawn` and `spawn_file`,
+  builds in process with the worker's `BuildHandle`. `retex::Fix` and
+  `retex_diag::Fix` have one more public field.
 * HTML output: tables have colortbl's cell colours, the cells' padding,
   the rows' least heights (as `\\[6pt]` gives them) and a longtable's
   head as `<thead>`. Groundwork for DOCX and PPTX output

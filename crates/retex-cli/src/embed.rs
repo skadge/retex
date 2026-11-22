@@ -371,6 +371,9 @@ pub struct Fix {
     pub end_column: u32,
     /// The new text.
     pub replacement: String,
+    /// What it does, in a few words for a menu (`Use \textbf`), when
+    /// retex says.
+    pub title: Option<String>,
 }
 
 /// Why a build or a conversion failed.
@@ -573,6 +576,23 @@ impl Retex {
             self.passes,
             self.shell_escape,
         )
+    }
+
+    /// Starts a build of the document `source` on a thread of its own and
+    /// returns at once, as [`crate::Worker::build`] does: the handle
+    /// gives the build's progress, cancels it and waits for its
+    /// [`Outcome`]. The handle's progress replaces an `on_progress`
+    /// callback, and its cancel a `cancel_token`, of these options.
+    pub fn spawn(&self, source: &str) -> crate::BuildHandle {
+        let source = source.to_owned();
+        crate::BuildHandle::local(self.clone(), move |r| r.compile_outcome(&source))
+    }
+
+    /// Starts a build of the file `path` on a thread of its own, as
+    /// [`Retex::spawn`] does.
+    pub fn spawn_file(&self, path: impl AsRef<Path>) -> crate::BuildHandle {
+        let path = path.as_ref().to_path_buf();
+        crate::BuildHandle::local(self.clone(), move |r| r.compile_file_outcome(&path))
     }
 
     /// Compiles the document `source`, the text of a `.tex` file.
@@ -863,6 +883,22 @@ impl Retex {
 /// an editor runs in); `job` is the job name, by default the file's name.
 /// The cache shared by all documents (fonts, formats, figures) is left
 /// alone, as are the files of a library build ([`Retex::keep_files`]),
+/// Draws page `page` (from 0) of the PDF file `pdf`, any PDF, as
+/// [`Document::render_with`] draws a document's: a host's preview of a
+/// project's PDF figures, for instance. Fonts the PDF does not embed and
+/// what the SVG output leaves out are not drawn.
+pub fn render_pdf(pdf: &[u8], page: u32, options: &RenderOptions) -> Result<Image, Error> {
+    check_dpi(options.dpi)?;
+    let pdf = parse_pdf(pdf)?;
+    let pages = pdf.page_count();
+    if page >= pages {
+        return Err(Error::NoSuchPage { page, pages });
+    }
+    let (svg, _warnings) = retex_svg::convert_page(&pdf, page + 1)
+        .ok_or_else(|| Error::Internal(format!("page {page} cannot be read")))?;
+    rasterize(&svg, options)
+}
+
 /// which are where the host put them. No build files is not an error.
 pub fn clean(main: impl AsRef<Path>, job: Option<&str>) -> std::io::Result<()> {
     let main = main.as_ref();
@@ -967,6 +1003,7 @@ pub(crate) fn diagnostic(v: &serde_json::Value) -> Diagnostic {
                             column: f["column"].as_u64()? as u32,
                             end_column: f["end_column"].as_u64()? as u32,
                             replacement: f["replacement"].as_str()?.to_owned(),
+                            title: f["title"].as_str().map(str::to_owned),
                         })
                     })
                     .collect()
@@ -1163,15 +1200,7 @@ impl Document {
     /// [`Document::to_svg`], glyphs as outlines), drawn by resvg; JPEG
     /// images and what the SVG output leaves out are not drawn.
     pub fn render_with(&self, page: u32, options: &RenderOptions) -> Result<Image, Error> {
-        check_dpi(options.dpi)?;
-        let pdf = parse_pdf(&self.pdf)?;
-        let pages = pdf.page_count();
-        if page >= pages {
-            return Err(Error::NoSuchPage { page, pages });
-        }
-        let (svg, _warnings) = retex_svg::convert_page(&pdf, page + 1)
-            .ok_or_else(|| Error::Internal(format!("page {page} cannot be read")))?;
-        rasterize(&svg, options)
+        render_pdf(&self.pdf, page, options)
     }
 
     /// Every page as an image, drawn as `options` say (several pages at a

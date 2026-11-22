@@ -421,3 +421,43 @@ fn cancelling_a_build_in_lua() {
         started.elapsed()
     );
 }
+
+/// A build in process started with `spawn`: progress, cancelling, the
+/// outcome, as a worker's build handle gives them.
+#[test]
+fn spawned_builds() {
+    let _serial = serial();
+    let mut passes = Vec::new();
+    let outcome = Retex::new()
+        .spawn("\\documentclass{article}\n\\begin{document}\nSee \\ref{x}.\\label{x}\n\\end{document}\n")
+        .wait_with_progress(|p| {
+            if let retex::Progress::Pass { n, .. } = p {
+                passes.push(n);
+            }
+        });
+    assert!(!outcome.cancelled);
+    assert!(outcome.result.expect("a PDF").pdf().starts_with(b"%PDF"));
+    assert_eq!(passes, [1, 2]);
+    // Cancelled from another thread, through the handle.
+    let long = "\\documentclass{article}\n\\begin{document}\nx\n\\count255=0\n\
+                \\def\\step{\\advance\\count255 by 1 \\ifnum\\count255<2000000000 \\expandafter\\step\\fi}\n\
+                \\step\n\\end{document}\n";
+    let handle = Retex::new().spawn(long);
+    std::thread::sleep(std::time::Duration::from_millis(1000));
+    let started = std::time::Instant::now();
+    handle.cancel();
+    let outcome = handle.wait();
+    assert!(outcome.cancelled);
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(10),
+        "{:?}",
+        started.elapsed()
+    );
+    // A file.
+    let dir = std::env::temp_dir().join(format!("retex-spawn-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("f.tex"), HELLO).unwrap();
+    let outcome = Retex::new().spawn_file(dir.join("f.tex")).wait();
+    assert!(outcome.result.is_ok());
+    let _ = std::fs::remove_dir_all(&dir);
+}

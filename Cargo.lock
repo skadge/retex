@@ -1323,6 +1323,8 @@ dependencies = [
  "thiserror",
  "tiff",
  "usvg",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]

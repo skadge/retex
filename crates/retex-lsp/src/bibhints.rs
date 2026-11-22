@@ -549,6 +549,10 @@ fn hints_of(file: &str, text: &str, sentence_case: bool, all: bool) -> Vec<Hint>
     let mut out = Vec::new();
     let mut hint =
         |line: u32, span: (usize, usize), message: String, help: String, fix: Option<Fix>| {
+            let fix = fix.map(|f| match retex_diag::fix_title(&help) {
+                Some(t) if f.title.is_none() => f.titled(t),
+                _ => f,
+            });
             out.push(Hint {
                 file: file.to_owned(),
                 line,
@@ -681,13 +685,7 @@ fn field_hints(
             f.value_start + 1
         },
     );
-    let replace = |text: String| {
-        one_line.then_some(Fix {
-            start: f.value_start,
-            end: f.value_end,
-            replacement: text,
-        })
-    };
+    let replace = |text: String| one_line.then_some(Fix::new(f.value_start, f.value_end, text));
     // Undefined macros.
     if f.kind == ValueKind::Macro {
         let m = f.inner.to_ascii_lowercase();

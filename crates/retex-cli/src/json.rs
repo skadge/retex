@@ -269,6 +269,7 @@ fn fixes(d: &Diagnostic) -> String {
                 .num("column", Some((f.start + 1) as f64))
                 .num("end_column", Some((f.end + 1) as f64))
                 .str("replacement", &f.replacement)
+                .opt_str("title", f.title.as_deref())
                 .finish()
         })
         .collect();
@@ -410,18 +411,15 @@ mod tests {
         d.file = Some("./f.tex".into());
         d.line = Some(5);
         d.help = vec!["did you mean \"\\textbf\"?".into()];
-        d.fixes = vec![retex_engine::diag::Fix {
-            start: 5,
-            end: 13,
-            replacement: "\\textbf".into(),
-        }];
+        d.fixes = vec![retex_engine::diag::Fix::new(5, 13, "\\textbf").titled("Use \\textbf")];
         assert_eq!(
             diagnostic(&d, false, Some((6, 8))).finish(),
             "{\"type\":\"diagnostic\",\"severity\":\"error\",\
              \"message\":\"undefined command \\\\textbff\",\"origin\":null,\"file\":\"f.tex\",\
              \"line\":5,\"column\":6,\"end_column\":14,\"source\":null,\"notes\":[],\
              \"help\":[\"did you mean \\\"\\\\textbf\\\"?\"],\
-             \"fixes\":[{\"column\":6,\"end_column\":14,\"replacement\":\"\\\\textbf\"}]}"
+             \"fixes\":[{\"column\":6,\"end_column\":14,\"replacement\":\"\\\\textbf\",\
+             \"title\":\"Use \\\\textbf\"}]}"
         );
         assert_eq!(
             Object::new("finished")
