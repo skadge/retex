@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+* `retex worker`: a file overlaid for the first time (an editor's buffer
+  of a file just changed) was not always typeset. When the preamble
+  snapshot or a page checkpoint had read the project's file of that
+  name, the build could reuse it, depending on timing; it now counts as
+  changed. A change of whether the main file is overlaid starts a new
+  build process.
+* `retex worker` finishes the build that runs and the one waiting at
+  the end of its standard input, and exits after them; it stopped at
+  once, so that a script that sent one request and closed the pipe got
+  no result. `shutdown` still ends it at once.
 ## 2.1.0 (2026-11-22)
 
 retex 2.1 is a release for programs that embed retex, editors first,

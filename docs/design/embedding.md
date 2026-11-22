@@ -237,6 +237,84 @@ temporary directory's path.
 them, work on `wasm32-unknown-unknown`: no threads, process ids or
 clock readings in their non-test code. CI checks it.
 
+## TeXCraft's open points after 2.1.0
+
+Answers to the points of TeXCraft's `docs/retex-changes.md` (2026-11-22),
+and corrections to what it expects of 2.1.0.
+
+**Already in 2.1.0, contrary to that page.**
+
+* `retex-synctex` is released with 2.1.0, not 2.3; navigation can use it
+  now.
+* The sandbox has no `roots`: `Sandbox::new(projects)` names the
+  directories read and written, and `Sandbox::read` further read-only
+  ones. The TeX trees, the system's directories, the user's fonts and
+  retex's cache are added by the worker.
+* A worker that does not stop a cancelled build within 4 s ends its
+  child and reports the build as cancelled; the next build starts a new
+  child. A host need not kill the worker for this. A host may still end
+  a worker that does not answer at all (dropping `Worker` does it).
+
+**Not in 2.1.0.** The draft PDF of R3 (the PDF of the first pass of a
+first build, as a record) was planned with the worker and was not done.
+Progress records come as planned; the preview has a PDF only at the end
+of the build. Planned for 2.2.0.
+
+**1. Fragments in the browser.** The fragments of 2.1.0 are a document
+that the Rust client generates and builds, then the log it reads; the
+worker adds only the snapshot. In the browser, the WASI module already
+resumes from its memory image at `\begin{document}`, so the same
+document built there gets the same reuse. The plan is to move the
+generation of that document and the reading of its results out of
+`retex::Worker` into a small crate that compiles to
+`wasm32-unknown-unknown` (as `retex-synctex` does): it makes the
+document from the preamble and the fragments, and turns the build's log
+and diagnostics into the `Typeset` results. `Worker::fragments` then
+uses it, and TeXCraft's web host uses it around a build of the WASI
+module. No new entry point in the module is needed. Planned for 2.2.0.
+
+**2. The worker protocol in the browser.** The records are already the
+same: the WASI module writes those of `--message-format=json`, which
+`retex worker` passes on with an `id`. The requests are not, and the
+difference is in the transports: on the desktop, one process serves many
+builds and holds the snapshots; in the browser, the Web Worker holds the
+module's memory image and starts a build by instantiating it. A host
+library that maps `build` to an instantiation (with the overlaid files
+in the WASI file system) and `cancel` to ending the Web Worker gives one
+protocol with two transports, on TeXCraft's side. A cancel that keeps
+the memory image would need a flag the engine reads from memory shared
+with the page; this is not planned yet.
+
+**3. Overlay names.** Confirmed, and tested on `main`
+(`crates/retex-cli/tests/worker.rs`, `protocol_overlays_and_end_of_input`):
+names may contain subfolders (`chapters/intro.tex`); a file may exist
+only in the overlay (a new, unsaved file); the main file may be
+overlaid; a `.bib` file in the overlay is the one BibTeX and biber
+read. Overlaid files are text; images cannot be overlaid.
+
+**4. PDF/X and preflight in the embedding API (R13).** Accepted, for
+2.2.0. The command line has the data already: each print check finds,
+per kind and page, the number of objects, the worst value and the worst
+object's area on the page, and for images the image object; the limit
+is the check's. The plan:
+
+* `Retex::pdfx(Variant)`, `bleed_mm(f32)`, `crop_marks(bool)`, and the
+  output intent; the build writes both PDFs, as the command line does
+  (`Document::pdfx() -> Option<&[u8]>`).
+* `Document::print_checks() -> &[PrintCheck]`, with the kind, the
+  severity, the page (from 0, as SyncTeX's), the area in PDF points, the
+  count, the worst value and the limit, and the image's file name (the
+  PDF writer knows which file each image object came from), plus the
+  results of the PDF/X rules as they are reported now.
+* The accessibility checks of `--accessible` in the same shape
+  (`Document::accessibility_checks()`).
+* The same as records of `--message-format=json`, so the worker and the
+  web build report them too.
+
+**5. Windows.** As that page says: worker builds run every pass from the
+start there. The sandbox is also Linux only; `Worker::spawn` with a
+sandbox fails on Windows and macOS.
+
 ## Where things stand (2.0.0)
 
 `retex::Retex` (`crates/retex-cli/src/embed.rs`) is a thin layer over

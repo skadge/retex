@@ -18,7 +18,8 @@
 //!   build wrote, by name relative to the build directory) and `done`
 //!   (`status`: `ok`, `errors`, `failed`, `cancelled`).
 //! * `{"type":"cancel","id":7}` cancels build 7.
-//! * `{"type":"shutdown"}` ends the worker (so does the end of stdin).
+//! * `{"type":"shutdown"}` ends the worker at once. At the end of
+//!   stdin, it ends after the build that runs and the one waiting.
 //!
 //! A build request while a build runs cancels that build first: the
 //! editor's case, where each change starts a new build.
@@ -82,6 +83,9 @@ struct Session {
     generation: u64,
     /// The project directory, main file and options it builds.
     key: (PathBuf, String, String),
+    /// Whether its main file is overlaid: the child keeps the file it
+    /// opened first, so a change of this needs a new child.
+    main_overlaid: bool,
 }
 
 /// The build that runs.
@@ -156,7 +160,12 @@ struct Worker {
 
 impl Worker {
     fn serve(&mut self, rx: &Receiver<Msg>) {
+        // At the end of stdin, the builds asked for still run.
+        let mut closing = false;
         loop {
+            if closing && self.running.is_none() && self.pending.is_none() {
+                return;
+            }
             let msg = match rx.recv_timeout(Duration::from_millis(100)) {
                 Ok(m) => m,
                 Err(RecvTimeoutError::Timeout) => {
@@ -171,7 +180,7 @@ impl Worker {
                         return;
                     }
                 }
-                Msg::Eof => return,
+                Msg::Eof => closing = true,
                 Msg::Child(generation, line) => {
                     if self
                         .running
@@ -276,6 +285,17 @@ impl Worker {
         let key = (b.dir.clone(), b.main.clone(), b.options.to_string());
         let started = SystemTime::now();
         let mut generation = None;
+        let main_overlaid = b
+            .files
+            .iter()
+            .any(|(n, _)| Path::new(n) == Path::new(&b.main));
+        if let Some(i) = self
+            .sessions
+            .iter()
+            .position(|s| s.key == key && s.main_overlaid != main_overlaid)
+        {
+            stop(self.sessions.remove(i));
+        }
         if let Some(i) = self.sessions.iter().position(|s| s.key == key) {
             let mut s = self.sessions.remove(i);
             let changed = b.files.first().map_or("", |(n, _)| n.as_str());
@@ -291,7 +311,7 @@ impl Worker {
         }
         let generation = match generation {
             Some(g) => g,
-            None => match self.spawn(&b, key) {
+            None => match self.spawn(&b, key, main_overlaid) {
                 Ok(s) => {
                     let g = s.generation;
                     self.sessions.insert(0, s);
@@ -319,7 +339,12 @@ impl Worker {
 
     /// Starts the child process for build `b`; its first build starts
     /// with it.
-    fn spawn(&mut self, b: &Build, key: (PathBuf, String, String)) -> Result<Session, String> {
+    fn spawn(
+        &mut self,
+        b: &Build,
+        key: (PathBuf, String, String),
+        main_overlaid: bool,
+    ) -> Result<Session, String> {
         let exe = std::env::current_exe().map_err(|e| format!("retex's own program: {e}"))?;
         let job = job_of(&b.main);
         let overlay = format!(".retex/overlay/{job}");
@@ -332,6 +357,7 @@ impl Worker {
             .args(child_options(&b.options))
             .arg(&b.main)
             // Overlaid files first, then the usual search path.
+            .env(crate::snapinputs::OVERLAY_VAR, &overlay)
             .env("TEXINPUTS", search_path(&overlay, "TEXINPUTS"))
             .env("BIBINPUTS", search_path(&overlay, "BIBINPUTS"))
             .envs(
@@ -369,6 +395,7 @@ impl Worker {
             stdin,
             generation,
             key,
+            main_overlaid,
         })
     }
 

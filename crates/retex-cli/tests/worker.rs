@@ -312,3 +312,110 @@ fn fragments() {
     drop(w);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The protocol directly: overlaid files in subfolders, files only in the
+/// overlay, an overlaid main file and `.bib`; at the end of stdin the
+/// build still finishes.
+#[test]
+fn protocol_overlays_and_end_of_input() {
+    let dir = project("protocol");
+    std::fs::create_dir_all(dir.join("chapters")).unwrap();
+    std::fs::write(dir.join("chapters/intro.tex"), "INTRO-ON-DISK\n").unwrap();
+    std::fs::write(
+        dir.join("refs.bib"),
+        "@book{k, author={A. Author}, title={Disk}, year={2000}, publisher={P}}\n",
+    )
+    .unwrap();
+    let main = "\\documentclass{article}\n\\usepackage[backend=biber]{biblatex}\n\
+                \\addbibresource{refs.bib}\n\\begin{document}\nMAIN \\input{chapters/intro} \
+                \\input{chapters/new} \\cite{k}\n\\printbibliography\n\\end{document}\n";
+    let request = serde_json::json!({
+        "type": "build", "id": "a", "dir": dir.to_string_lossy(), "main": "paper.tex",
+        "files": {
+            "paper.tex": main,
+            "chapters/intro.tex": "INTRO-OVERLAID\n",
+            "chapters/new.tex": "NEW-FILE\n",
+            "refs.bib": "@book{k, author={A. Author}, title={Overlaid}, year={2000}, publisher={P}}\n",
+        }
+    });
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_retex"))
+        .arg("worker")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    {
+        use std::io::Write;
+        let mut stdin = child.stdin.take().unwrap();
+        writeln!(stdin, "{request}").unwrap();
+    } // stdin closed here
+    let out = child.wait_with_output().unwrap();
+    let records: Vec<serde_json::Value> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect();
+    let done = records.iter().find(|r| r["type"] == "done").expect("done");
+    assert_eq!(done["status"], "ok", "{records:?}");
+    assert_eq!(done["id"], "a");
+    let outputs = records.iter().find(|r| r["type"] == "outputs").unwrap();
+    let pdf = std::fs::read(outputs["pdf"].as_str().unwrap()).unwrap();
+    let log = std::fs::read_to_string(outputs["log"].as_str().unwrap()).unwrap();
+    assert!(pdf.starts_with(b"%PDF"));
+    assert!(log.contains("overlay/paper/chapters/intro.tex"), "{log}");
+    assert!(log.contains("overlay/paper/chapters/new.tex"), "{log}");
+    let bbl = std::fs::read_to_string(dir.join(".retex/worker-paper/paper.bbl")).unwrap();
+    assert!(bbl.contains("Overlaid"), "{bbl}");
+    // The project's files are unchanged.
+    assert!(
+        std::fs::read_to_string(dir.join("refs.bib"))
+            .unwrap()
+            .contains("Disk")
+    );
+    assert!(!dir.join("chapters/new.tex").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A file overlaid for the first time shadows the project's file of that
+/// name, also when the snapshot or a page checkpoint read the project's:
+/// they are not reused then.
+#[test]
+fn a_new_overlay_shadows_the_project_file() {
+    let dir = project("shadow");
+    std::fs::write(dir.join("macros.sty"), "\\def\\who{DISK-MACRO}\n").unwrap();
+    std::fs::write(
+        dir.join("paper.tex"),
+        "\\documentclass{article}\n\\usepackage{macros}\n\\begin{document}\n\\who{} \\input{body}\n\\end{document}\n",
+    )
+    .unwrap();
+    let w = worker();
+    let build = |overlay: Vec<(&str, &str)>| {
+        let request = BuildRequest {
+            overlay: overlay
+                .into_iter()
+                .map(|(n, t)| (n.to_owned(), t.to_owned()))
+                .collect(),
+            ..BuildRequest::new(&dir, "paper.tex")
+        };
+        let doc = w.build(request).unwrap().wait().result.expect("a PDF");
+        // Time for the page checkpoints of the build to be taken.
+        std::thread::sleep(Duration::from_millis(1500));
+        doc
+    };
+    let log_has = |doc: &retex::Document, s: &str| doc.log().contains(s);
+    let doc = build(vec![]);
+    assert!(log_has(&doc, "(./body.tex"), "{}", doc.log());
+    // A body file overlaid: read after the snapshot, before page 1.
+    let doc = build(vec![("body.tex", "\\undefinedcommand Y\n")]);
+    assert_eq!(doc.errors().count(), 1, "{:?}", doc.diagnostics());
+    // A package overlaid: read before the snapshot.
+    let doc = build(vec![
+        ("body.tex", "\\undefinedcommand Y\n"),
+        ("macros.sty", "\\def\\who{\\alsoundefined X}\n"),
+    ]);
+    assert_eq!(doc.errors().count(), 2, "{:?}", doc.diagnostics());
+    // Both saved: the overlay is empty and the project's files count.
+    let doc = build(vec![]);
+    assert_eq!(doc.errors().count(), 0, "{:?}", doc.diagnostics());
+    drop(w);
+    let _ = std::fs::remove_dir_all(&dir);
+}

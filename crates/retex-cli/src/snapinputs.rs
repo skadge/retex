@@ -53,10 +53,19 @@ impl Inputs {
         }
     }
 
-    /// The first input that differs on disk now, if any.
+    /// The first input that differs on disk now, if any. In a worker's
+    /// child, a project file that an overlaid file now shadows (an
+    /// editor's unsaved buffer of it) differs too: a lookup of its name
+    /// finds the overlaid one first.
     pub(crate) fn changed(&self) -> Option<&PathBuf> {
+        let overlay = std::env::var_os(OVERLAY_VAR).map(PathBuf::from);
         for (p, h) in &self.read {
             if std::fs::read(p).ok().map(|d| content_hash(&d)) != *h {
+                return Some(p);
+            }
+            if let Some(o) = &overlay
+                && shadowed(p, o)
+            {
                 return Some(p);
             }
         }
@@ -68,4 +77,20 @@ impl Inputs {
         }
         None
     }
+}
+
+/// The variable that names a worker child's overlay directory (relative
+/// to the current directory), set by `retex worker`.
+pub(crate) const OVERLAY_VAR: &str = "RETEX_OVERLAY";
+
+/// Whether project file `p`, read from outside `overlay`, now has an
+/// overlaid file of the same name in `overlay`.
+fn shadowed(p: &std::path::Path, overlay: &std::path::Path) -> bool {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let rel = p.strip_prefix(&cwd).unwrap_or(p);
+    let rel = rel.strip_prefix(".").unwrap_or(rel);
+    if rel.is_absolute() || rel.starts_with(overlay) || rel.starts_with(".retex") {
+        return false;
+    }
+    overlay.join(rel).is_file()
 }
