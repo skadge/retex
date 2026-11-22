@@ -53,6 +53,19 @@
   interrupted was then cut into a paragraph per line (#38). The page
   number in the foot of a page that interrupts a paragraph is no longer
   text of that paragraph.
+* ODT output: running heads and feet are the header and footer of the
+  page (#39, #40). They were left out but for page numbers, and the
+  parts of fancyhdr's head and foot, set as paragraphs, were text of the
+  body. Each page's head and foot line is cut into parts at the left,
+  centre and right of the text block (tab stops), page numbers as
+  fields; the parts that most pages have are the header's or footer's,
+  or their page numbers only where the text changes from page to page
+  (the standard classes' `headings`). Odd and even pages that differ
+  (fancyhdr's `LE`, `RO`) give a header or footer for left pages, a
+  first page that differs (`\thispagestyle{plain}`) one for the first
+  page. This covers fancyhdr, titleps and titlesec's page styles,
+  scrlayer-scrpage, `myheadings` and `plain`. The rules under a head
+  and over a foot are not converted.
 
 ## 2.1.0 (2026-11-22)
 

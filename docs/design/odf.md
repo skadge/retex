@@ -148,9 +148,14 @@ paragraph, the notes, the links and the embedded video.
   tabular without rules in a cell (makecell) is lines of the cell. See
   *Tables* below.
 - **The page** is the PDF's first page, its margins LaTeX's text block.
-  What is outside the block (running heads and feet) is left out; the
-  page number, where most pages have it, is a field in the page's head or
-  foot. Two-column text is in sections of two columns (what spans both,
+  What is outside the block (running heads and feet) is the master
+  page's header and footer (`running.rs`): each page's head and foot
+  line cut at wide spaces into parts at the left, centre and right (tab
+  stops), page numbers as fields; the parts that most pages have, or
+  their page numbers only when the text changes (a section's title in
+  `headings`). Where odd and even pages differ, the even pages' are the
+  left pages' header or footer; where the first page differs, its own
+  are the first page's. Two-column text is in sections of two columns (what spans both,
   a `figure*`, between them); a page TeX ended early (`\newpage`, a title
   page, a chapter's end) makes the next start a page. Empty pages
   (`\cleardoublepage` in two-sided documents) make the next start a page
@@ -255,8 +260,9 @@ picture.
 - Text documents: floats stay where TeX put them (they do not float in
   Writer); references are links with TeX's text, not fields; LaTeX's
   numbers of headings and list items are text or Writer's list numbers,
-  not Writer's outline numbering; running heads are left out (but for
-  page numbers); `\thanks` footnotes, marginal notes, side-by-side
+  not Writer's outline numbering; running heads that change from page
+  to page (`\leftmark`, `\rightmark`) are their page numbers only, not
+  chapter fields, and the rules under and over them are lost; `\thanks` footnotes, marginal notes, side-by-side
   minipages are paragraphs in reading order; classes that typeset `\maketitle` their own way
   (revtex, amsart) get no title styles. Rules, frames and colour boxes
   outside floats and tables are lost.

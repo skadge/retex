@@ -178,9 +178,11 @@ fn article_flowing_text_headings_lists_footnotes_formulas_figures_and_tables() {
     assert!(styles.contains("fo:page-width=\"612pt\""), "{styles}");
     // The page number in the foot is a field in the page's foot, not text
     // of the body.
-    assert!(styles.contains(
-        "<style:footer><text:p text:style-name=\"Footer\"><text:page-number text:select-page=\"current\">"
-    ));
+    let footer = master_part(&styles, "style:footer").unwrap_or_else(|| panic!("{styles}"));
+    assert!(
+        footer.contains("<text:page-number text:select-page=\"current\">"),
+        "{footer}"
+    );
     assert!(!content.contains(">1</text:span></text:p>\n</office:text>"));
     // The pictures and fonts are in the package and its manifest.
     for f in files
@@ -376,6 +378,12 @@ fn cleardoublepage_starts_a_right_hand_page() {
 /// The content of the ODT that retex makes of document `tex`, in a
 /// directory of its own named after `name`.
 fn odt_content(name: &str, tex: &str) -> String {
+    odt_xml(name, tex).0
+}
+
+/// The content and the styles of the ODT that retex makes of document
+/// `tex`, in a directory of its own named after `name`.
+fn odt_xml(name: &str, tex: &str) -> (String, String) {
     let dir = std::env::temp_dir().join(format!("retex-odt{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -398,10 +406,12 @@ fn odt_content(name: &str, tex: &str) -> String {
         )
     });
     let files = retex_odf::unzip(&data).expect("a ZIP package");
-    let content = files.iter().find(|f| f.0 == "content.xml").unwrap();
-    let content = String::from_utf8(content.1.clone()).unwrap();
+    let file = |n: &str| {
+        let f = files.iter().find(|f| f.0 == n).unwrap();
+        String::from_utf8(f.1.clone()).unwrap()
+    };
     let _ = std::fs::remove_dir_all(&dir);
-    content
+    (file("content.xml"), file("styles.xml"))
 }
 
 /// The tables of `content` (what is inside `table:table`; for nested
@@ -807,6 +817,7 @@ fn issue_37_kpfonts_small_caps() {
         );
     }
 }
+
 /// Issue #38: with babel-french, whose footnotes set their number without
 /// `\@makefnmark` (`1. Bar.`), the footnote is a note at its mark, its
 /// text without the number; the page number in the foot of a page that
@@ -835,4 +846,132 @@ fn issue_38_babel_french_footnote_and_interrupted_quote() {
         .unwrap_or_else(|| panic!("no paragraph: {content}"));
     assert!(para.contains("nulla. Cum sociis"), "{para}");
     assert!(!para.contains(">1</text:span>"), "{para}");
+}
+
+/// The element `element` (`style:header`, `style:footer-left`, ...) of
+/// the master page `Standard` in `styles`, if any.
+fn master_part<'a>(styles: &'a str, element: &str) -> Option<&'a str> {
+    let master = styles
+        .split("<style:master-page style:name=\"Standard\"")
+        .nth(1)?;
+    let master = &master[..master.find("</style:master-page>")?];
+    let part = master.split(&format!("<{element}>")).nth(1)?;
+    Some(&part[..part.find(&format!("</{element}>"))?])
+}
+
+/// Issue #39: fancyhdr's head and foot (set as paragraphs, above and
+/// below the text block) are the master page's header and footer: their
+/// parts at the left, centre and right (tab stops), the page number a
+/// field; they are not in the text.
+#[test]
+fn issue_39_fancyhdr_head_and_foot() {
+    let (content, styles) = odt_xml(
+        "fancyhdr",
+        "\\documentclass{article}\n\\usepackage{lipsum}\n\\usepackage{fancyhdr}\n\
+         \\pagestyle{fancy}\n\\fancyhead[L,C]{}\n\
+         \\fancyhead[R]{\\textbf{The performance of new graduates}}\n\
+         \\fancyfoot[L]{From: K. Grant}\n\\fancyfoot[C]{To: Dean A. Smith}\n\
+         \\fancyfoot[R]{\\thepage}\n\\renewcommand{\\headrulewidth}{0.4pt}\n\
+         \\renewcommand{\\footrulewidth}{2pt}\n\
+         \\begin{document}\n\\lipsum[1-10]\n\\end{document}\n",
+    );
+    for t in ["The performance", "K. Grant", "Dean A. Smith"] {
+        assert!(!content.contains(t), "{t} in the text: {content}");
+    }
+    let header = master_part(&styles, "style:header").unwrap_or_else(|| panic!("{styles}"));
+    assert!(
+        header.contains("The performance of new graduates"),
+        "{header}"
+    );
+    let footer = master_part(&styles, "style:footer").unwrap_or_else(|| panic!("{styles}"));
+    let grant = footer.find("From: K. Grant").expect(footer);
+    let smith = footer.find("To: Dean A. Smith").expect(footer);
+    let number = footer.find("<text:page-number").expect(footer);
+    assert!(grant < smith && smith < number, "{footer}");
+    assert_eq!(footer.matches("<text:tab/>").count(), 2, "{footer}");
+    assert!(styles.contains("style:type=\"right\""), "{styles}");
+}
+
+/// Issue #40: titleps's page style (`\sethead`) is the master page's
+/// header: its text at the left, the page number at the right.
+#[test]
+fn issue_40_titleps_head() {
+    let (content, styles) = odt_xml(
+        "titleps",
+        "\\documentclass{article}\n\\usepackage{lipsum}\n\\usepackage{titleps}\n\
+         \\newpagestyle{mystyle}[]{\n  \\sethead{Foo}{}{\\thepage}\n  \\headrule\n}\n\
+         \\begin{document}\n\\pagestyle{mystyle}\n\\lipsum[1-10]\n\\end{document}\n",
+    );
+    assert!(!content.contains(">Foo"), "{content}");
+    let header = master_part(&styles, "style:header").unwrap_or_else(|| panic!("{styles}"));
+    let foo = header.find("Foo").expect(header);
+    let number = header.find("<text:page-number").expect(header);
+    assert!(foo < number, "{header}");
+    assert!(header.contains("<text:tab/>"), "{header}");
+    // titleps's style has no foot.
+    assert!(master_part(&styles, "style:footer").is_none(), "{styles}");
+}
+
+/// The standard page styles: `headings` (the section's title, which
+/// changes, and the page number: the number only), `myheadings` (a fixed
+/// title), and a first page whose style differs (`\thispagestyle`).
+#[test]
+fn running_heads_of_standard_page_styles() {
+    let (_, styles) = odt_xml(
+        "headings",
+        "\\documentclass{article}\n\\usepackage{lipsum}\n\\pagestyle{headings}\n\
+         \\begin{document}\n\\section{Introduction}\\lipsum[1-6]\n\
+         \\section{Method}\\lipsum[7-12]\n\\end{document}\n",
+    );
+    let header = master_part(&styles, "style:header").unwrap_or_else(|| panic!("{styles}"));
+    assert!(header.contains("<text:page-number"), "{header}");
+    assert!(
+        !header.contains("METHOD") && !header.contains("INTRO"),
+        "{header}"
+    );
+    let (_, styles) = odt_xml(
+        "myheadings",
+        "\\documentclass{article}\n\\usepackage{lipsum}\n\\pagestyle{myheadings}\n\
+         \\markright{My Running Title}\n\\begin{document}\n\\thispagestyle{plain}\n\
+         \\lipsum[1-12]\n\\end{document}\n",
+    );
+    let header = master_part(&styles, "style:header").unwrap_or_else(|| panic!("{styles}"));
+    assert!(header.contains("My Running Title"), "{header}");
+    assert!(header.contains("<text:page-number"), "{header}");
+    // The first page: no head, its number in the foot.
+    let first = master_part(&styles, "style:header-first").unwrap_or_else(|| panic!("{styles}"));
+    assert!(!first.contains("My Running Title"), "{first}");
+    let foot = master_part(&styles, "style:footer-first").unwrap_or_else(|| panic!("{styles}"));
+    assert!(foot.contains("<text:page-number"), "{foot}");
+}
+
+/// A two-sided document whose odd and even pages differ (fancyhdr's `LE`
+/// and `RO`): the even pages' head is the left pages' header.
+#[test]
+fn running_heads_of_two_sided_documents() {
+    let (_, styles) = odt_xml(
+        "twoside",
+        "\\documentclass[twoside]{article}\n\\usepackage{lipsum}\n\\usepackage{fancyhdr}\n\
+         \\pagestyle{fancy}\n\\fancyhf{}\n\\fancyhead[LE,RO]{\\thepage}\n\
+         \\fancyhead[RE]{Even head}\n\\fancyhead[LO]{Odd head}\n\
+         \\begin{document}\n\\lipsum[1-16]\n\\end{document}\n",
+    );
+    let right = master_part(&styles, "style:header").unwrap_or_else(|| panic!("{styles}"));
+    let left = master_part(&styles, "style:header-left").unwrap_or_else(|| panic!("{styles}"));
+    assert!(
+        right.contains("Odd head") && !right.contains("Even head"),
+        "{right}"
+    );
+    assert!(
+        left.contains("Even head") && !left.contains("Odd head"),
+        "{left}"
+    );
+    assert!(
+        right.find("Odd head") < right.find("<text:page-number"),
+        "{right}"
+    );
+    assert!(
+        left.find("<text:page-number") < left.find("Even head"),
+        "{left}"
+    );
 }
