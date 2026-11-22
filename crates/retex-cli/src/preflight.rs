@@ -427,11 +427,79 @@ struct Placed {
     image: Option<String>,
 }
 
+/// A finding of the print checks, placed: for the JSON records and the
+/// library (`retex::PrintCheck`).
+#[derive(Clone, Debug)]
+pub struct PrintFinding {
+    pub kind: Kind,
+    pub severity: Severity,
+    /// From 1.
+    pub page: u32,
+    /// The worst object's box: left, top, width and height in PDF points
+    /// from the page's top left corner, on the page as designed (without
+    /// the bleed).
+    pub area: (f64, f64, f64, f64),
+    pub count: usize,
+    pub value: f64,
+    pub detail: Option<String>,
+    pub file: Option<String>,
+    pub line: Option<u32>,
+    /// The image file, for images.
+    pub image: Option<String>,
+}
+
+/// The name of check `kind` in records and the library
+/// (`low-resolution`).
+pub fn kind_id(kind: Kind) -> &'static str {
+    match kind {
+        Kind::LowResolution => "low-resolution",
+        Kind::ModerateResolution => "moderate-resolution",
+        Kind::LowResolutionBitmap => "low-resolution-bitmap",
+        Kind::HighResolution => "high-resolution",
+        Kind::InkCoverage => "ink-coverage",
+        Kind::RichBlackText => "rich-black-text",
+        Kind::SmallWhiteText => "small-white-text",
+        Kind::SmallTextInks => "small-text-inks",
+        Kind::WhiteOverprint => "white-overprint",
+        Kind::BlackTextKnockout => "black-text-knockout",
+        Kind::BlackLineKnockout => "black-line-knockout",
+        Kind::Hairline => "hairline",
+        Kind::Registration => "registration",
+        Kind::NearTrim => "near-trim",
+        Kind::NoBleed => "no-bleed",
+        Kind::BitmapFont => "bitmap-font",
+    }
+}
+
+/// The limit check `kind` compares a finding's value with, in the value's
+/// unit (pixels per inch, total ink as a fraction, points).
+pub fn limit(kind: Kind) -> Option<f64> {
+    use retex_pdfx::check as c;
+    Some(match kind {
+        Kind::LowResolution => c::MIN_PPI,
+        Kind::ModerateResolution => c::LOW_PPI,
+        Kind::LowResolutionBitmap => c::MIN_BITMAP_PPI,
+        Kind::HighResolution => c::MAX_PPI,
+        Kind::InkCoverage => c::MAX_INK,
+        Kind::RichBlackText => c::RICH_BLACK_TEXT,
+        Kind::SmallWhiteText => c::WHITE_TEXT,
+        Kind::SmallTextInks => c::SMALL_TEXT_INKS,
+        Kind::BlackTextKnockout => c::BLACK_TEXT,
+        Kind::BlackLineKnockout => c::BLACK_LINE,
+        Kind::Hairline => c::HAIRLINE,
+        Kind::NearTrim => c::SAFETY,
+        Kind::NoBleed => c::BLEED,
+        Kind::WhiteOverprint | Kind::Registration | Kind::BitmapFont => return None,
+    })
+}
+
 /// The print checks of a PDF: the diagnostics, and the checks that found
 /// something, with their severity and pages.
 #[derive(Default)]
 pub struct Checked {
     pub diagnostics: Vec<Diagnostic>,
+    /// Each finding, placed.
+    pub findings: Vec<PrintFinding>,
     pub kinds: BTreeMap<Kind, (Severity, BTreeSet<u32>)>,
     /// The checks could not run (the PDF could not be read).
     pub failed: bool,
@@ -500,6 +568,34 @@ pub fn checked(pdf: &[u8], sources: &Sources, main: &str) -> Checked {
                 finding: f,
                 file,
                 line,
+            }
+        })
+        .collect();
+    let findings: Vec<PrintFinding> = placed
+        .iter()
+        .map(|p| {
+            let f = &p.finding;
+            let height = sources
+                .pages
+                .get(f.page as usize - 1)
+                .map_or(0.0, |(_, h)| *h);
+            let [x0, y0, x1, y1] = f.area;
+            PrintFinding {
+                kind: f.kind,
+                severity: severity_of(f.kind),
+                page: f.page,
+                area: (
+                    x0.min(x1),
+                    height - y0.max(y1),
+                    (x1 - x0).abs(),
+                    (y1 - y0).abs(),
+                ),
+                count: f.count,
+                value: f.value,
+                detail: f.detail.clone(),
+                file: p.file.clone(),
+                line: p.line,
+                image: p.image.clone(),
             }
         })
         .collect();
@@ -620,6 +716,7 @@ pub fn checked(pdf: &[u8], sources: &Sources, main: &str) -> Checked {
     }
     Checked {
         diagnostics: out,
+        findings,
         kinds,
         failed: false,
     }

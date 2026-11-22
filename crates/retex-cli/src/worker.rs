@@ -610,7 +610,7 @@ fn safe_relative(name: &str) -> bool {
 }
 
 /// The job name of main file `main`.
-fn job_of(main: &str) -> String {
+pub(crate) fn job_of(main: &str) -> String {
     Path::new(main).file_stem().map_or_else(
         || "document".to_owned(),
         |s| s.to_string_lossy().into_owned(),
@@ -636,6 +636,21 @@ fn child_options(options: &serde_json::Value) -> Vec<String> {
     }
     if options["draft_images"].as_bool() == Some(true) {
         out.push("--prelude=\\PassOptionsToPackage{draft}{graphicx}".to_owned());
+    }
+    if let Some(v) = options["pdfx"]
+        .as_str()
+        .filter(|v| matches!(*v, "pdf-x4" | "pdf-x1a"))
+    {
+        out.push(format!("-output-format=pdf,{v}"));
+        if let Some(b) = options["bleed_mm"].as_f64() {
+            out.push(format!("--bleed={b}mm"));
+        }
+        if options["crop_marks"].as_bool() == Some(true) {
+            out.push("--crop-marks".to_owned());
+        }
+        if let Some(i) = options["output_intent"].as_str() {
+            out.push(format!("--output-intent={i}"));
+        }
     }
     if let Some(n) = options["passes"].as_u64() {
         out.push(format!("--passes={}", n.max(1)));

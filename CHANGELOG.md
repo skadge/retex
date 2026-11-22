@@ -1,7 +1,29 @@
 # Changelog
 
-## Unreleased
+## 2.3.0 (2026-11-22)
 
+For editors that embed retex: a draft PDF while the passes run, PDF/X
+and its print checks as data, and cancelling from another thread.
+
+Highlights since 2.2.0:
+
+* A draft: the PDF of a pass that is not the last, while the next
+  passes run (`Progress::Draft`; the `draft` record of
+  `--message-format=json`).
+* PDF/X in the library (`Retex::pdfx`, `bleed_mm`, `crop_marks`,
+  `output_intent`): the PDF/X beside the PDF, its print checks as data
+  with their place on the page and in the source and the image file
+  (`Document::print_checks`), and the standard's rules
+  (`Document::pdfx_rules`); in process and through the worker. The
+  `pdfx` and `print_check` records of `--message-format=json`.
+* `BuildHandle::canceller`, for an interface's Stop while another
+  thread waits for the build.
+* SyncTeX: the last paragraph of an included file, and preamble lines.
+
+The changes in detail:
+
+* Draft PDFs, PDF/X and print checks for hosts, as above
+  (`docs/design/embedding.md`, "API changes in 2.3.0").
 * `BuildHandle::canceller`: a handle that cancels a build from another
   thread while one waits for it (an editor's Stop), for worker builds
   (the worker and its preamble snapshot stay) and `Retex::spawn`.

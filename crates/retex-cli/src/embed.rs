@@ -35,6 +35,12 @@ static BUILD: Mutex<()> = Mutex::new(());
 pub struct Retex {
     passes: Option<u32>,
     shell_escape: bool,
+    /// The PDF/X asked for (`x4`, `x1a`), its bleed (millimetres), crop
+    /// marks and output intent.
+    pdfx: Option<PdfX>,
+    bleed_mm: Option<f32>,
+    crop_marks: bool,
+    output_intent: Option<String>,
     accessible: bool,
     working_dir: Option<PathBuf>,
     job_name: Option<String>,
@@ -119,6 +125,14 @@ pub enum Progress {
         /// What runs.
         what: String,
     },
+    /// The PDF of a pass that is not the last, complete: a draft to show
+    /// while the next passes run (its references may be undefined).
+    Draft {
+        /// The pass that wrote it, from 1.
+        pass: u32,
+        /// The PDF file.
+        pdf: Vec<u8>,
+    },
 }
 
 /// The progress callback, shared by the clones of a [`Retex`].
@@ -139,9 +153,139 @@ pub struct Outputs {
     pub(crate) synctex: Option<Vec<u8>>,
     pub(crate) symbols: Option<serde_json::Value>,
     pub(crate) written: Files,
+    pub(crate) pdfx: Option<Vec<u8>>,
+    pub(crate) print_checks: Vec<PrintCheck>,
+    pub(crate) pdfx_rules: Vec<PdfxRule>,
+}
+
+/// A PDF/X variant for [`Retex::pdfx`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PdfX {
+    /// PDF/X-4: ICC-based colour and live transparency.
+    X4,
+    /// PDF/X-1a: CMYK only, transparency flattened.
+    X1a,
+}
+
+/// A finding of the print checks of a PDF/X ([`Document::print_checks`]),
+/// as GWG 2022 has them.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct PrintCheck {
+    /// The check (`low-resolution`, `ink-coverage`, `hairline`,
+    /// `near-trim`, `no-bleed`, ...).
+    pub kind: String,
+    /// The check in words, with its limit (`images of 150 ppi or more`).
+    pub title: String,
+    /// A warning, or a note (images of more resolution than needed).
+    pub severity: Severity,
+    /// The page, from 0.
+    pub page: u32,
+    /// The worst object's box, in PDF points from the page's top left
+    /// corner (as SyncTeX's rectangles), on the page as designed.
+    pub area: crate::synctex::Rect,
+    /// How many objects (for `no-bleed`, places along the edges).
+    pub count: u32,
+    /// The worst value: pixels per inch, total ink (1.0 is 100 %), a text
+    /// size or line width in points, a distance to the trim in points.
+    pub value: f64,
+    /// The limit the value was compared with, in the same unit.
+    pub limit: Option<f64>,
+    /// More about the worst object (a font's name, the edges).
+    pub detail: Option<String>,
+    /// The source place, when retex found it (an image's
+    /// `\includegraphics`, a text's line).
+    pub file: Option<String>,
+    /// The line in `file`.
+    pub line: Option<u32>,
+    /// The image file, for images.
+    pub image: Option<String>,
+}
+
+/// A rule of the PDF/X standard and its problems (none: met).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PdfxRule {
+    /// The rule in words (`fonts embedded`).
+    pub rule: String,
+    /// What breaks it in the file; empty when the PDF/X meets it.
+    pub problems: Vec<String>,
+}
+
+impl PrintCheck {
+    /// The check of a `print_check` record.
+    pub(crate) fn from_record(v: &serde_json::Value) -> Option<PrintCheck> {
+        let a = &v["area"];
+        let f = |k: &str| a[k].as_f64().unwrap_or(0.0) as f32;
+        Some(PrintCheck {
+            kind: v["kind"].as_str()?.to_owned(),
+            title: v["title"].as_str().unwrap_or("").to_owned(),
+            severity: match v["severity"].as_str() {
+                Some("error") => Severity::Error,
+                Some("warning") => Severity::Warning,
+                _ => Severity::Note,
+            },
+            page: (v["page"].as_u64()?.saturating_sub(1)) as u32,
+            area: crate::synctex::Rect {
+                x: f("x"),
+                y: f("y"),
+                width: f("width"),
+                height: f("height"),
+            },
+            count: v["count"].as_u64().unwrap_or(0) as u32,
+            value: v["value"].as_f64().unwrap_or(0.0),
+            limit: v["limit"].as_f64(),
+            detail: v["detail"].as_str().map(str::to_owned),
+            file: v["file"].as_str().map(str::to_owned),
+            line: v["line"].as_u64().map(|l| l as u32),
+            image: v["image"].as_str().map(str::to_owned),
+        })
+    }
+}
+
+impl PdfxRule {
+    /// The rules of a `pdfx` record.
+    pub(crate) fn from_record(v: &serde_json::Value) -> Vec<PdfxRule> {
+        v["rules"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|r| {
+                        Some(PdfxRule {
+                            rule: r["rule"].as_str()?.to_owned(),
+                            problems: r["problems"]
+                                .as_array()
+                                .map(|p| {
+                                    p.iter()
+                                        .filter_map(|x| x.as_str().map(str::to_owned))
+                                        .collect()
+                                })
+                                .unwrap_or_default(),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
 }
 
 impl Outputs {
+    /// The PDF/X, when asked for ([`Retex::pdfx`]).
+    pub fn pdfx(&self) -> Option<&[u8]> {
+        self.pdfx.as_deref()
+    }
+
+    /// The print checks of the PDF/X.
+    pub fn print_checks(&self) -> &[PrintCheck] {
+        &self.print_checks
+    }
+
+    /// The rules of the PDF/X standard and their problems.
+    pub fn pdfx_rules(&self) -> &[PdfxRule] {
+        &self.pdfx_rules
+    }
+
     /// The SyncTeX data (uncompressed), when asked for
     /// ([`Retex::synctex`]).
     pub fn synctex(&self) -> Option<&[u8]> {
@@ -595,6 +739,47 @@ impl Retex {
         crate::BuildHandle::local(self.clone(), move |r| r.compile_file_outcome(&path))
     }
 
+    /// Also writes a PDF/X of `variant` for the press, beside the PDF for
+    /// the screen, with its print checks ([`Document::pdfx`],
+    /// [`Document::print_checks`]), as `-output-format=pdf,pdf-x4` does.
+    pub fn pdfx(mut self, variant: PdfX) -> Retex {
+        self.pdfx = Some(variant);
+        self
+    }
+
+    /// The PDF/X's bleed, in millimetres (`--bleed`).
+    pub fn bleed_mm(mut self, mm: f32) -> Retex {
+        self.bleed_mm = Some(mm);
+        self
+    }
+
+    /// Crop marks on the PDF/X's pages (`--crop-marks`).
+    pub fn crop_marks(mut self, on: bool) -> Retex {
+        self.crop_marks = on;
+        self
+    }
+
+    /// The PDF/X's output intent: a registered printing condition
+    /// (`FOGRA51`, `GRACoL`) or an ICC profile file (`--output-intent`).
+    pub fn output_intent(mut self, intent: impl Into<String>) -> Retex {
+        self.output_intent = Some(intent.into());
+        self
+    }
+
+    /// The PDF/X options a worker build passes on: the variant's name for
+    /// `-output-format` (`pdf-x4`), the bleed, crop marks, output intent.
+    pub(crate) fn pdfx_options(&self) -> serde_json::Value {
+        serde_json::json!({
+            "pdfx": self.pdfx.map(|v| match v {
+                PdfX::X4 => "pdf-x4",
+                PdfX::X1a => "pdf-x1a",
+            }),
+            "bleed_mm": self.bleed_mm,
+            "crop_marks": self.crop_marks,
+            "output_intent": self.output_intent,
+        })
+    }
+
     /// Compiles the document `source`, the text of a `.tex` file.
     pub fn compile(&self, source: &str) -> Result<Document, Error> {
         self.compile_outcome(source).result
@@ -742,6 +927,24 @@ impl Retex {
             }
             .to_owned(),
         );
+        if let Some(v) = self.pdfx {
+            argv.push(format!(
+                "-output-format=pdf,{}",
+                match v {
+                    PdfX::X4 => "pdf-x4",
+                    PdfX::X1a => "pdf-x1a",
+                }
+            ));
+            if let Some(b) = self.bleed_mm {
+                argv.push(format!("--bleed={b}mm"));
+            }
+            if self.crop_marks {
+                argv.push("--crop-marks".to_owned());
+            }
+            if let Some(i) = &self.output_intent {
+                argv.push(format!("--output-intent={i}"));
+            }
+        }
         if self.accessible {
             argv.push("--accessible".to_owned());
         }
@@ -785,7 +988,7 @@ impl Retex {
         crate::progress::reset_build();
         crate::json::start_capture();
         if let Some(ProgressFn(f)) = self.progress.clone().filter(|_| !marked) {
-            let mut state = ProgressState::default();
+            let mut state = ProgressState::new(dir.to_path_buf());
             crate::json::set_sink(Box::new(move |line| {
                 for p in state.progress(line) {
                     if let Ok(mut f) = f.lock() {
@@ -836,6 +1039,8 @@ impl Retex {
                 }
                 Some("finished") => finished = Some(v),
                 Some("symbols") => outputs.symbols = Some(v),
+                Some("print_check") => outputs.print_checks.extend(PrintCheck::from_record(&v)),
+                Some("pdfx") => outputs.pdfx_rules = PdfxRule::from_record(&v),
                 _ => {}
             }
         }
@@ -856,6 +1061,9 @@ impl Retex {
             .map(|b| String::from_utf8_lossy(&b).into_owned())
             .unwrap_or_default();
         let finished = finished.unwrap_or_default();
+        if let Some(also) = finished["also_output"].as_str() {
+            outputs.pdfx = std::fs::read(dir.join(also)).ok();
+        }
         *cancelled = finished["status"] == "cancelled";
         let output = finished["output"].as_str().map(str::to_owned);
         let pdf = output
@@ -1021,13 +1229,32 @@ pub(crate) struct ProgressState {
     pass: u32,
     /// The note of the last record.
     note: Option<String>,
+    /// The build's output directory, where its drafts are.
+    out_dir: PathBuf,
 }
 
 impl ProgressState {
+    /// The state of a build whose output directory is `out_dir`.
+    pub(crate) fn new(out_dir: PathBuf) -> ProgressState {
+        ProgressState {
+            out_dir,
+            ..ProgressState::default()
+        }
+    }
+
     pub(crate) fn progress(&mut self, line: &str) -> Vec<Progress> {
         let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
             return Vec::new();
         };
+        if v["type"].as_str() == Some("draft") {
+            let pass = v["pass"].as_u64().unwrap_or(1) as u32;
+            return v["output"]
+                .as_str()
+                .and_then(|name| std::fs::read(self.out_dir.join(name)).ok())
+                .map(|pdf| Progress::Draft { pass, pdf })
+                .into_iter()
+                .collect();
+        }
         if v["type"].as_str() != Some("progress") {
             return Vec::new();
         }
@@ -1144,6 +1371,30 @@ impl Document {
     /// The `symbols` record, when asked for ([`Retex::symbols`]).
     pub fn symbols(&self) -> Option<&serde_json::Value> {
         self.outputs.symbols()
+    }
+
+    /// The PDF/X, when asked for ([`Retex::pdfx`]).
+    pub fn pdfx(&self) -> Option<&[u8]> {
+        self.outputs.pdfx()
+    }
+
+    /// The print checks of the PDF/X (GWG 2022): what printers' preflight
+    /// flags, with its place on the page and in the source.
+    pub fn print_checks(&self) -> &[PrintCheck] {
+        self.outputs.print_checks()
+    }
+
+    /// The rules of the PDF/X standard and their problems.
+    pub fn pdfx_rules(&self) -> &[PdfxRule] {
+        self.outputs.pdfx_rules()
+    }
+
+    /// The accessibility checks (of `--accessible`, or of a document
+    /// with tagging): the diagnostics of origin `accessibility`.
+    pub fn accessibility_checks(&self) -> impl Iterator<Item = &Diagnostic> {
+        self.diagnostics
+            .iter()
+            .filter(|d| d.origin.as_deref() == Some("accessibility"))
     }
 
     /// The files the build wrote besides the PDF ([`Outputs::written`]).

@@ -45,14 +45,20 @@ fn builds_overlays_and_cancels() {
 
     // A first build: two passes for the reference.
     let mut passes = Vec::new();
+    let mut drafts = 0;
     let first = w
         .build(request(Vec::new()))
         .unwrap()
-        .wait_with_progress(|p| {
-            if let retex::Progress::Pass { n, .. } = p {
-                passes.push(n);
+        .wait_with_progress(|p| match p {
+            retex::Progress::Pass { n, .. } => passes.push(n),
+            retex::Progress::Draft { pass, pdf } => {
+                assert_eq!(pass, 1);
+                assert!(pdf.starts_with(b"%PDF"));
+                drafts += 1;
             }
+            _ => {}
         });
+    assert_eq!(drafts, 1);
     assert!(!first.cancelled);
     let doc = first.result.expect("a PDF");
     assert!(doc.pdf().starts_with(b"%PDF"));
@@ -421,6 +427,26 @@ fn a_new_overlay_shadows_the_project_file() {
     // Both saved: the overlay is empty and the project's files count.
     let doc = build(vec![]);
     assert_eq!(doc.errors().count(), 0, "{:?}", doc.diagnostics());
+    drop(w);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A worker build with a PDF/X beside the PDF.
+#[test]
+fn a_worker_pdfx() {
+    let dir = project("pdfx");
+    let w = worker();
+    let doc = w
+        .build(BuildRequest {
+            options: Retex::new().pdfx(retex::PdfX::X4).crop_marks(true),
+            ..BuildRequest::new(&dir, "paper.tex")
+        })
+        .unwrap()
+        .wait()
+        .result
+        .expect("a PDF");
+    assert!(doc.pdfx().expect("a PDF/X").starts_with(b"%PDF"));
+    assert!(!doc.pdfx_rules().is_empty());
     drop(w);
     let _ = std::fs::remove_dir_all(&dir);
 }

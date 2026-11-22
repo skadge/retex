@@ -121,6 +121,58 @@ pub fn set_symbols(record: String) {
 }
 
 /// Writes the `symbols` record kept, if any, on stdout.
+/// The records of the PDF/X and its print checks: `pdfx` (the file, the
+/// variant, the standard's rules and their problems), then one
+/// `print_check` per finding.
+pub fn print_checks(
+    summary: &crate::preflight::Summary,
+    findings: &[crate::preflight::PrintFinding],
+) {
+    let rules: Vec<String> = summary
+        .rules
+        .iter()
+        .map(|(rule, problems)| {
+            Object::fields()
+                .str("rule", rule.title(summary.variant))
+                .strs("problems", problems)
+                .finish()
+        })
+        .collect();
+    Object::new("pdfx")
+        .str("file", &summary.file)
+        .str("variant", summary.variant.name())
+        .raw("rules", &format!("[{}]", rules.join(",")))
+        .bool("checked", !summary.print_failed)
+        .emit();
+    for f in findings {
+        let (x, y, w, h) = f.area;
+        Object::new("print_check")
+            .str("kind", crate::preflight::kind_id(f.kind))
+            .str("title", &f.kind.title())
+            .str(
+                "severity",
+                match f.severity {
+                    retex_engine::diag::Severity::Error => "error",
+                    retex_engine::diag::Severity::Warning => "warning",
+                    _ => "note",
+                },
+            )
+            .num("page", Some(f64::from(f.page)))
+            .raw(
+                "area",
+                &format!("{{\"x\":{x:.2},\"y\":{y:.2},\"width\":{w:.2},\"height\":{h:.2}}}"),
+            )
+            .num("count", Some(f.count as f64))
+            .num("value", Some(f.value))
+            .num("limit", crate::preflight::limit(f.kind))
+            .opt_str("detail", f.detail.as_deref())
+            .opt_str("file", f.file.as_deref())
+            .num("line", f.line.map(f64::from))
+            .opt_str("image", f.image.as_deref())
+            .emit();
+    }
+}
+
 pub fn emit_symbols() {
     let Some(record) = SYMBOLS.lock().ok().and_then(|mut s| s.take()) else {
         return;

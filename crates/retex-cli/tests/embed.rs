@@ -428,16 +428,21 @@ fn cancelling_a_build_in_lua() {
 fn spawned_builds() {
     let _serial = serial();
     let mut passes = Vec::new();
+    let mut drafts = Vec::new();
     let outcome = Retex::new()
         .spawn("\\documentclass{article}\n\\begin{document}\nSee \\ref{x}.\\label{x}\n\\end{document}\n")
-        .wait_with_progress(|p| {
-            if let retex::Progress::Pass { n, .. } = p {
-                passes.push(n);
-            }
+        .wait_with_progress(|p| match p {
+            retex::Progress::Pass { n, .. } => passes.push(n),
+            retex::Progress::Draft { pass, pdf } => drafts.push((pass, pdf)),
+            _ => {}
         });
     assert!(!outcome.cancelled);
     assert!(outcome.result.expect("a PDF").pdf().starts_with(b"%PDF"));
     assert_eq!(passes, [1, 2]);
+    // The first pass's PDF, as a draft before the second pass.
+    assert_eq!(drafts.len(), 1);
+    assert_eq!(drafts[0].0, 1);
+    assert!(drafts[0].1.starts_with(b"%PDF"));
     // Cancelled from another thread, through the handle.
     let long = "\\documentclass{article}\n\\begin{document}\nx\n\\count255=0\n\
                 \\def\\step{\\advance\\count255 by 1 \\ifnum\\count255<2000000000 \\expandafter\\step\\fi}\n\
@@ -516,5 +521,51 @@ fn synctex_of_an_included_file() {
         "{:?}",
         sync.forward("main.tex", 2, None)
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A PDF/X beside the PDF, with its print checks as data.
+#[test]
+fn pdfx_and_print_checks() {
+    let _serial = serial();
+    let dir = std::env::temp_dir().join(format!("retex-pdfx-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    // A picture of 40 by 30 pixels set 8 cm wide: about 13 ppi.
+    let mut png = Vec::new();
+    {
+        let mut e = png::Encoder::new(&mut png, 40, 30);
+        e.set_color(png::ColorType::Rgb);
+        let mut w = e.write_header().unwrap();
+        w.write_image_data(&[200u8; 40 * 30 * 3]).unwrap();
+    }
+    std::fs::write(dir.join("small.png"), png).unwrap();
+    std::fs::write(
+        dir.join("d.tex"),
+        "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\nText.\n\
+         \\includegraphics[width=8cm]{small.png}\n\\end{document}\n",
+    )
+    .unwrap();
+    let doc = Retex::new()
+        .pdfx(retex::PdfX::X4)
+        .bleed_mm(3.0)
+        .compile_file(dir.join("d.tex"))
+        .expect("build");
+    assert!(doc.pdfx().expect("a PDF/X").starts_with(b"%PDF"));
+    assert!(!doc.pdfx_rules().is_empty());
+    let low = doc
+        .print_checks()
+        .iter()
+        .find(|c| c.kind == "low-resolution")
+        .unwrap_or_else(|| panic!("{:?}", doc.print_checks()));
+    assert_eq!(low.page, 0);
+    assert!(low.value < 20.0 && low.limit == Some(150.0), "{low:?}");
+    assert_eq!(
+        low.image.as_deref().map(|i| i.ends_with("small.png")),
+        Some(true),
+        "{low:?}"
+    );
+    assert_eq!(low.line, Some(5), "{low:?}");
+    assert!(low.area.width > 200.0, "{low:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }

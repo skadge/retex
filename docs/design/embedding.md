@@ -237,14 +237,47 @@ temporary directory's path.
 them, work on `wasm32-unknown-unknown`: no threads, process ids or
 clock readings in their non-test code. CI checks it.
 
-## For hosts: changes after 2.2.0 (in `main`)
+## For hosts: API changes in 2.3.0
 
 From TeXCraft's points after integrating 2.2.0:
 
 ```rust
 BuildHandle::canceller(&self) -> BuildCanceller     // Clone + Send + Sync
 BuildCanceller::cancel(&self)
+
+Progress::Draft { pass: u32, pdf: Vec<u8> }        // the PDF of a pass that is not the last
+
+// PDF/X and the print checks (R13), in process and through the worker.
+Retex::pdfx(self, PdfX) -> Retex                    // PdfX::{X4, X1a}, #[non_exhaustive]
+Retex::bleed_mm(self, f32) -> Retex
+Retex::crop_marks(self, bool) -> Retex
+Retex::output_intent(self, impl Into<String>) -> Retex   // FOGRA51, GRACoL, or FILE.icc
+Document::pdfx(&self) -> Option<&[u8]>             // also on Outputs
+Document::print_checks(&self) -> &[PrintCheck]
+Document::pdfx_rules(&self) -> &[PdfxRule]
+Document::accessibility_checks(&self) -> impl Iterator<Item = &Diagnostic>
+pub struct PrintCheck {                             // #[non_exhaustive]
+    pub kind: String,          // low-resolution, ink-coverage, hairline, near-trim, no-bleed, ...
+    pub title: String,         // the check in words, with its limit
+    pub severity: Severity,
+    pub page: u32,             // from 0
+    pub area: synctex::Rect,   // PDF points from the top left, the page as designed
+    pub count: u32,
+    pub value: f64,            // ppi, total ink (1.0 = 100 %), points
+    pub limit: Option<f64>,
+    pub detail: Option<String>,
+    pub file: Option<String>, pub line: Option<u32>,   // the source place
+    pub image: Option<String>,                         // the image file
+}
+pub struct PdfxRule { pub rule: String, pub problems: Vec<String> }   // #[non_exhaustive]
 ```
+
+The records behind them, for programs in other languages: `draft`
+(`pass`, `output`, `pages`, after each pass that is not the last), and
+with a PDF/X, `pdfx` (`file`, `variant`, `rules`) and one `print_check`
+per finding, with the fields of `PrintCheck` (`page` from 1). The
+accessibility checks are diagnostics of origin `accessibility`, as
+before.
 
 1. **Cancelling a build another thread waits on.** `canceller` gives a
    handle that cancels the build from any thread while

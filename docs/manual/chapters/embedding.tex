@@ -280,6 +280,13 @@ With \verb|cancel_token|, a build can be stopped from another thread
 expands, Lua code within a few million instructions, and no further
 pass or program runs; the \verb|Outcome| is \verb|cancelled|.
 \verb|retex::clean| removes the build files of a document.
+\verb|on_progress| also gives a draft, the PDF of each pass that is not
+the last, to show while the next passes run. \verb|pdfx| (with
+\verb|bleed_mm|, \verb|crop_marks| and \verb|output_intent|) writes a
+PDF/X beside the PDF, as \opt{-output-format=pdf,pdf-x4} does
+(\cref{sec:pdfx}); \verb|Document::print_checks| gives its print
+checks as data, each with its page, its area on the page, its value and
+limit, and its place in the source.
 \verb|spawn| and \verb|spawn_file| start a build on a thread of their
 own and return at once, with the handle of the worker's builds
 (\cref{sec:worker}): \verb|cancel|, \verb|wait| and

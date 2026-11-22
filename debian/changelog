@@ -1,3 +1,10 @@
+retex (2.3.0-1) resolute; urgency=medium
+
+  * New upstream release: draft PDFs, PDF/X and print checks in the
+    library, cancelling from another thread, SyncTeX fixes.
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Sun, 22 Nov 2026 23:30:00 +0100
+
 retex (2.2.0-1) resolute; urgency=medium
 
   * New upstream release: hints for .bib files, running heads and feet

@@ -288,7 +288,10 @@ impl Worker {
                 id,
                 rx,
                 shared: self.shared.clone(),
-                progress: crate::embed::ProgressState::default(),
+                progress: crate::embed::ProgressState::new(
+                    dir.join(".retex")
+                        .join(format!("worker-{}", crate::worker::job_of(&request.main))),
+                ),
                 records: Vec::new(),
                 request: BuildRequest { dir, ..request },
             })),
@@ -325,6 +328,22 @@ fn send(shared: &Shared, v: &serde_json::Value) -> Result<(), Error> {
 /// The options of a worker build, from those of `r`.
 fn options_json(r: &Retex) -> serde_json::Value {
     let (synctex, symbols, identity, halt, draft, passes, shell) = r.worker_options();
+    let mut v = options_core(synctex, symbols, identity, halt, draft, passes, shell);
+    if let (Some(o), serde_json::Value::Object(p)) = (v.as_object_mut(), r.pdfx_options()) {
+        o.extend(p);
+    }
+    v
+}
+
+fn options_core(
+    synctex: bool,
+    symbols: bool,
+    identity: Identity,
+    halt: bool,
+    draft: bool,
+    passes: Option<u32>,
+    shell: bool,
+) -> serde_json::Value {
     serde_json::json!({
         "identity": match identity {
             Identity::LuaLatex => "lualatex",
@@ -476,7 +495,7 @@ impl WorkerBuild {
             let Ok(v) = self.rx.recv() else {
                 return failed("the worker process ended");
             };
-            if v["type"] == "progress" {
+            if v["type"] == "progress" || v["type"] == "draft" {
                 for p in self.progress.progress(&v.to_string()) {
                     progress(p);
                 }
@@ -532,6 +551,21 @@ impl WorkerBuild {
                         })
                         .collect()
                 })
+                .unwrap_or_default(),
+            pdfx: finished["also_output"]
+                .as_str()
+                .and_then(|n| std::fs::read(dir.join(n)).ok()),
+            print_checks: self
+                .records
+                .iter()
+                .filter(|v| v["type"] == "print_check")
+                .filter_map(crate::embed::PrintCheck::from_record)
+                .collect(),
+            pdfx_rules: self
+                .records
+                .iter()
+                .find(|v| v["type"] == "pdfx")
+                .map(crate::embed::PdfxRule::from_record)
                 .unwrap_or_default(),
         });
         let log = path("log")

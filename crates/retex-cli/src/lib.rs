@@ -63,7 +63,7 @@ pub use retex_synctex as synctex;
 
 pub use embed::{
     CancelToken, Diagnostic, Document, Error, Fix, Identity, Image, Markdown, Outcome, Outputs,
-    Progress, RenderOptions, Retex, Severity, clean, render_pdf,
+    PdfX, PdfxRule, PrintCheck, Progress, RenderOptions, Retex, Severity, clean, render_pdf,
 };
 pub use worker_client::{
     BuildCanceller, BuildHandle, BuildRequest, Confinement, Downloads, Fragment, FragmentMode,
@@ -1669,7 +1669,11 @@ impl Driver {
                                 .file_name()
                                 .map(|f| f.to_string_lossy().into_owned())
                                 .unwrap_or_default();
-                            checks = Some(preflight::Summary::new(&file, &m.data, v, &checked));
+                            let summary = preflight::Summary::new(&file, &m.data, v, &checked);
+                            if report::config().format == report::Format::Json {
+                                json::print_checks(&summary, &checked.findings);
+                            }
+                            checks = Some(summary);
                         }
                         tools.extend(checked.diagnostics);
                         if m.path == path {
@@ -1790,6 +1794,17 @@ impl Driver {
                 self.pass
             );
             return done(self, &result);
+        }
+        // The PDF of this pass, complete, while the next pass runs (an
+        // editor shows it as a draft).
+        if report::config().format == report::Format::Json
+            && let Some((name, pages, _)) = &result.output
+        {
+            json::Object::new("draft")
+                .num("pass", Some(f64::from(self.pass)))
+                .str("output", name)
+                .num("pages", Some(f64::from(*pages)))
+                .emit();
         }
         self.seen.push(result.written);
         self.pass += 1;
