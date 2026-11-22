@@ -23,6 +23,12 @@
   the end of its standard input, and exits after them; it stopped at
   once, so that a script that sent one request and closed the pipe got
   no result. `shutdown` still ends it at once.
+* Manual, Emacs set-up (issue 41): the eglot entry is added in
+  `with-eval-after-load 'eglot`, since `eglot-server-programs` is not
+  defined before eglot is loaded (the snippet stopped the init file with
+  `void-variable`), and `eglot-ensure` on `latex-mode-hook` and
+  `LaTeX-mode-hook` starts the server for `.tex` files.
+
 ## 2.1.0 (2026-11-22)
 
 retex 2.1 is a release for programs that embed retex, editors first,

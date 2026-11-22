@@ -61,9 +61,17 @@ language-servers = ["retex"]
 \end{shell}
   \item[Emacs (eglot)] in the init file:
 \begin{shell}
-(add-to-list 'eglot-server-programs
-             '((latex-mode LaTeX-mode) "retex" "lsp"))
+(with-eval-after-load 'eglot
+  (add-to-list 'eglot-server-programs
+               '((latex-mode LaTeX-mode) "retex" "lsp")))
+(add-hook 'latex-mode-hook #'eglot-ensure)
+(add-hook 'LaTeX-mode-hook #'eglot-ensure)
 \end{shell}
+    The variable \verb|eglot-server-programs| exists once eglot is
+    loaded, hence \verb|with-eval-after-load|. \verb|latex-mode| is
+    Emacs's own mode, \verb|LaTeX-mode| AUCTeX's. The two hooks start
+    the server when a \file{.tex} file is opened; without them,
+    \verb|M-x eglot| starts it.
   \item[VS Code] needs an extension that starts the server; none is
     written yet.
 \end{description}
