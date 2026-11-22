@@ -168,6 +168,36 @@ struct NoteMark {
     xml: String,
 }
 
+/// XML `xml` without label `label` at the start of its text, and the
+/// punctuation and spaces after it (`1. `, `1) `).
+fn strip_label(xml: &str, label: &str) -> String {
+    let mut i = 0;
+    while i < xml.len() {
+        if xml[i..].starts_with('<') {
+            match xml[i..].find('>') {
+                Some(e) => i += e + 1,
+                None => break,
+            }
+            continue;
+        }
+        let Some(after) = xml[i..].strip_prefix(label) else {
+            break;
+        };
+        let after = after.trim_start_matches(['.', ')']);
+        let after = after.trim_start_matches(|c: char| c.is_whitespace());
+        let after = after
+            .strip_prefix("<text:s/>")
+            .or_else(|| {
+                after
+                    .strip_prefix("<text:s text:c=\"")
+                    .and_then(|a| a.split_once("\"/>").map(|x| x.1))
+            })
+            .unwrap_or(after);
+        return format!("{}{after}", &xml[..i]);
+    }
+    xml.to_owned()
+}
+
 /// Where footnote `k` goes, until the footnotes are known.
 fn note_mark(k: usize) -> String {
     format!("\u{1}{k}\u{1}")
@@ -748,6 +778,20 @@ impl<'a> Flow<'a> {
         let mut inner = Vec::new();
         let mut class = None;
         para_parts(node, &mut parts, &mut inner, &mut class, TEXT_NESTED);
+        // A paragraph a page break interrupts (its sequence is closed at
+        // the end of the page) holds the page's foot: its runs below the
+        // text block are not the paragraph's (a page number is the foot's).
+        if node.end == (0.0, 0.0) {
+            let mut foot = Vec::new();
+            parts.retain(|p| match p {
+                Part::Run(r) if !ctx.in_block(r.y) => {
+                    foot.push(Part::Run(r));
+                    false
+                }
+                _ => true,
+            });
+            self.loose(&mut foot, ctx, styles);
+        }
         let Some(p) = Para::new(node, &parts, None, &ctx.page.regions) else {
             // Pictures only (a figure's): a paragraph of them.
             if parts.iter().any(|p| matches!(p, Part::Hole(_))) {
@@ -863,21 +907,45 @@ impl<'a> Flow<'a> {
                 label = Some(alt(n).trim().to_owned());
             }
         });
-        let mark = label.and_then(|l| {
-            self.marks
-                .iter()
-                .chain(&ctx.marks)
-                .enumerate()
-                .position(|(k, m)| m.label == l && !self.notes.contains_key(&k))
-        });
+        // A text that sets its label without LaTeX's `\@makefnmark`
+        // (babel-french's `1. Text`): the first mark not taken yet whose
+        // label starts the text, which loses it.
+        let text = alt(node);
+        let text = text.trim_start();
+        let unlabelled = label.is_none();
+        let mark = self
+            .marks
+            .iter()
+            .chain(&ctx.marks)
+            .enumerate()
+            .position(|(k, m)| {
+                !self.notes.contains_key(&k)
+                    && match &label {
+                        Some(l) => m.label == *l,
+                        None => {
+                            !m.label.is_empty()
+                                && text.strip_prefix(m.label.as_str()).is_some_and(|t| {
+                                    t.starts_with(|c: char| {
+                                        c == '.' || c == ')' || c.is_whitespace()
+                                    })
+                                })
+                        }
+                    }
+            });
         let Some(mark) = mark else {
-            // None: paragraphs where it is.
+            // None: paragraphs where it is (after an interrupted
+            // paragraph, which goes on after them).
+            let (open, last) = (self.open.take(), self.last.take());
+            let rest = std::mem::take(&mut self.rest);
             let mut loose = Vec::new();
             let class = ctx.class.replace("Footnote");
             ctx.in_note = true;
             self.walk(node, ctx, &mut loose, styles);
             self.loose(&mut loose, ctx, styles);
             (ctx.in_note, ctx.class) = (false, class);
+            if open.is_some() {
+                (self.open, self.last, self.rest) = (open, last, rest);
+            }
             return;
         };
         let chunks = std::mem::take(&mut self.chunks);
@@ -893,6 +961,12 @@ impl<'a> Flow<'a> {
         for c in &mut note {
             c.role = Role::Class("Footnote");
             (c.margin_left, c.indent, c.space, c.cols) = (0.0, 0.0, 0.0, 1);
+        }
+        if unlabelled
+            && let Some(c) = note.first_mut()
+            && let Some(l) = self.marks.iter().chain(&ctx.marks).nth(mark)
+        {
+            c.xml = strip_label(&c.xml, &l.label);
         }
         let xml = render(&mut note, 1, styles);
         self.notes.insert(mark, xml.trim_end().to_owned());

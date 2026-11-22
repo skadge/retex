@@ -47,6 +47,12 @@
   (`fo:font-variant="small-caps"`); they were lowercase letters (#37).
   The glyphs that the fonts' `smcp` and `pcap` features put for the
   letters are told from the letters' own glyphs.
+* ODT output: footnotes whose text sets its own number (babel-french's
+  `1. Text`) are notes at their marks, without the number; they were
+  paragraphs where TeX put them, and the paragraph a page break
+  interrupted was then cut into a paragraph per line (#38). The page
+  number in the foot of a page that interrupts a paragraph is no longer
+  text of that paragraph.
 
 ## 2.1.0 (2026-11-22)
 

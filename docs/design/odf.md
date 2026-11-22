@@ -128,8 +128,10 @@ paragraph, the notes, the links and the embedded video.
   from the left), a formula's number at the column's right edge. The
   cells of displayed alignments are pictures in the lines of their rows.
 - **Footnotes** are `text:note`s, their text at the first mark in the
-  text with its label (LaTeX's symbols are the notes' labels); texts
-  without a mark (`\thanks` in most classes) stay paragraphs.
+  text with its label (LaTeX's symbols are the notes' labels); a text
+  that sets its number without `\@makefnmark` (babel-french's `1. Text`)
+  goes to the first mark whose label starts it, and loses the label;
+  texts without a mark (`\thanks` in most classes) stay paragraphs.
 - **Floats** are their paragraphs kept together: their pictures, and what
   they draw outside pictures (rules, boxes) as a picture first, their
   captions (`Caption` style) whose numbers are the values of a sequence

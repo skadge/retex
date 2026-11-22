@@ -807,3 +807,32 @@ fn issue_37_kpfonts_small_caps() {
         );
     }
 }
+/// Issue #38: with babel-french, whose footnotes set their number without
+/// `\@makefnmark` (`1. Bar.`), the footnote is a note at its mark, its
+/// text without the number; the page number in the foot of a page that
+/// interrupts a paragraph is not in the paragraph, which goes on after
+/// the page break.
+#[test]
+fn issue_38_babel_french_footnote_and_interrupted_quote() {
+    let content = odt_content(
+        "frenchfn",
+        "\\documentclass[french]{article}\n\\usepackage{lipsum}\n\
+         \\usepackage[paperheight=10cm]{geometry}\n\\usepackage{babel}\n\\begin{document}\n\
+         Foo\\footnote{Bar.}.\n\\begin{quote}\n  \\lipsum[1-5]\n\\end{quote}\n\\end{document}\n",
+    );
+    assert_eq!(content.matches("<text:note ").count(), 1, "{content}");
+    let note = content.split("<text:note ").nth(1).unwrap();
+    let note = &note[..note.find("</text:note>").unwrap()];
+    assert!(
+        note.contains("<text:note-citation>1</text:note-citation>"),
+        "{note}"
+    );
+    assert!(note.contains(">Bar.</text:span>"), "{note}");
+    assert!(!content.contains("1. Bar."), "{content}");
+    let para = content
+        .split("<text:p ")
+        .find(|p| p.contains("Pellentesque a"))
+        .unwrap_or_else(|| panic!("no paragraph: {content}"));
+    assert!(para.contains("nulla. Cum sociis"), "{para}");
+    assert!(!para.contains(">1</text:span>"), "{para}");
+}
