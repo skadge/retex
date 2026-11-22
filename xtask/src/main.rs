@@ -16,6 +16,7 @@
 //! * `cargo xtask index`: makeindex (retex-index) against the installed
 //!   program.
 //! * `cargo xtask wasm`: retex as a WebAssembly module, for the browser.
+//! * `cargo xtask ooxml`: DOCX files against ECMA-376's schemas.
 //!
 //! See CONTRIBUTING.md for the full option lists.
 
@@ -29,6 +30,7 @@ mod index;
 mod l3build;
 mod latex;
 mod lognorm;
+mod ooxml;
 mod oracle;
 mod pgf;
 mod python;
@@ -70,6 +72,9 @@ commands:
          [--wasi-sdk DIR]
   python                  the Python package: its wheel (maturin), tested in a
          new virtual environment (uv) [--keep]
+  ooxml FILE.docx...      the WordprocessingML parts against ECMA-376's transitional
+         --xsd DIR        schemas (xmllint; DIR, or RETEX_OOXML_XSD: the schemas'
+         [--keep]         folder, from ECMA-376 Part 4)
 
 The default candidate engine is target/release/retex.";
 
@@ -96,6 +101,7 @@ fn main() -> ExitCode {
         "index" => index::run(args),
         "wasm" => wasm::run(args),
         "python" => python::run(args),
+        "ooxml" => ooxml::run(args),
         "help" | "-h" | "--help" => {
             println!("{USAGE}");
             Ok(true)

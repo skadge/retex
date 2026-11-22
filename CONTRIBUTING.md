@@ -300,6 +300,22 @@ those of `pgf`; test ids are `CONFIG/NAME`.
   format; the tests run `luahbtex --fmt=lualatex`, replaced through `PATH`
   as for the LaTeX team's suites.
 
+### DOCX schemas
+
+```sh
+cargo xtask ooxml --xsd DIR article.docx   # or RETEX_OOXML_XSD=DIR
+```
+
+This validates the WordprocessingML parts of DOCX files (the document,
+its styles, numbering, footnotes and settings) against the transitional
+schemas of ECMA-376 with `xmllint --schema`. Word rejects elements out
+of the schemas' order that other readers accept, so a DOCX writer
+change is checked this way. The schemas are not in the repository:
+`DIR` is the folder of `OfficeOpenXML-XMLSchema-Transitional.zip`, in
+Part 4 of ECMA-376 (5th edition) on Ecma International's site.
+`crates/retex-cli/tests/docx_output.rs` checks the order of the
+elements Word reads as sequences without them.
+
 ### SVG suite
 
 ```sh
