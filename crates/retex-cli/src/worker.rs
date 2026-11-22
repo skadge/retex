@@ -50,6 +50,10 @@ pub const CHILD_VAR: &str = "RETEX_WORKER_PROCESS";
 /// fragments, say.
 const MAX_SESSIONS: usize = 3;
 
+/// The variable that names a child's overlay directory (relative to its
+/// current directory), for its snapshots' checks (`snapinputs.rs`).
+pub(crate) const OVERLAY_VAR: &str = "RETEX_OVERLAY";
+
 /// How long a cancelled build has to stop before its process is ended.
 const CANCEL_GRACE: Duration = Duration::from_secs(4);
 
@@ -357,7 +361,7 @@ impl Worker {
             .args(child_options(&b.options))
             .arg(&b.main)
             // Overlaid files first, then the usual search path.
-            .env(crate::snapinputs::OVERLAY_VAR, &overlay)
+            .env(OVERLAY_VAR, &overlay)
             .env("TEXINPUTS", search_path(&overlay, "TEXINPUTS"))
             .env("BIBINPUTS", search_path(&overlay, "BIBINPUTS"))
             .envs(

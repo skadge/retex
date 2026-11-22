@@ -71,7 +71,35 @@ language-servers = ["retex"]
     loaded, hence \verb|with-eval-after-load|. \verb|latex-mode| is
     Emacs's own mode, \verb|LaTeX-mode| AUCTeX's. The two hooks start
     the server when a \file{.tex} file is opened; without them,
-    \verb|M-x eglot| starts it.
+    \verb|M-x eglot| starts it. Eglot is part of Emacs from version~29;
+    \verb|retex| must be on Emacs's \verb|exec-path|:
+    \verb|M-: (executable-find "retex")| shows where Emacs finds it.
+
+    When the server runs, the mode line shows \texttt{[retex]} and the
+    echo area \enquote{Connected! Server `retex' now managing \dots}.
+    Then, with eglot's defaults (tested with Emacs~30.2):
+    \begin{itemize}
+      \item The hints about the source (\cref{sec:hints}) are marked
+        as you type, through Flymake. The errors and warnings of the
+        build appear when the file is saved: saving builds the document,
+        as \verb|retex main.tex| would, and writes the PDF next to it.
+        \verb|M-x flymake-show-buffer-diagnostics| lists them.
+      \item \verb|M-x eglot-code-actions| on a marked line offers its
+        fixes (\enquote{Use \cs{textbf}}, \enquote{Fix all hints}).
+      \item \verb|M-.| on a \cs{ref} or \cs{cite} goes to its
+        \cs{label} or \file{.bib} entry, \verb|M-?| lists the
+        references to a label.
+      \item \verb|C-M-i| (\verb|completion-at-point|) completes
+        commands, environments, labels in \cs{ref} and keys in
+        \cs{cite}; a completion package (Corfu, Company) shows the list
+        as you type.
+      \item The description of the command at point is shown in the
+        echo area (ElDoc).
+    \end{itemize}
+    Nothing happens if Emacs did not start the server: the buffer
+    \texttt{*EGLOT (\dots) events*} (\verb|M-x eglot-events-buffer|)
+    shows its messages, and \verb|retex lsp| run in a terminal waits for
+    a client without an error when retex works.
   \item[VS Code] needs an extension that starts the server; none is
     written yet.
 \end{description}

@@ -237,7 +237,7 @@ temporary directory's path.
 them, work on `wasm32-unknown-unknown`: no threads, process ids or
 clock readings in their non-test code. CI checks it.
 
-## For hosts: API changes after 2.1.0 (in `main`, for 2.2.0)
+## For hosts: API changes in 2.2.0
 
 From the points TeXCraft raised after integrating 2.1.0 (its
 `docs/retex-changes.md`, "From the 2.1.0 integration"):
@@ -311,7 +311,7 @@ and corrections to what it expects of 2.1.0.
 **Not in 2.1.0.** The draft PDF of R3 (the PDF of the first pass of a
 first build, as a record) was planned with the worker and was not done.
 Progress records come as planned; the preview has a PDF only at the end
-of the build. Planned for 2.2.0.
+of the build. Planned for a later release.
 
 **1. Fragments in the browser.** The fragments of 2.1.0 are a document
 that the Rust client generates and builds, then the log it reads; the
@@ -324,7 +324,7 @@ generation of that document and the reading of its results out of
 document from the preamble and the fragments, and turns the build's log
 and diagnostics into the `Typeset` results. `Worker::fragments` then
 uses it, and TeXCraft's web host uses it around a build of the WASI
-module. No new entry point in the module is needed. Planned for 2.2.0.
+module. No new entry point in the module is needed. Planned for a later release.
 
 **2. The worker protocol in the browser.** The records are already the
 same: the WASI module writes those of `--message-format=json`, which
@@ -345,8 +345,8 @@ only in the overlay (a new, unsaved file); the main file may be
 overlaid; a `.bib` file in the overlay is the one BibTeX and biber
 read. Overlaid files are text; images cannot be overlaid.
 
-**4. PDF/X and preflight in the embedding API (R13).** Accepted, for
-2.2.0. The command line has the data already: each print check finds,
+**4. PDF/X and preflight in the embedding API (R13).** Accepted, for a
+later release. The command line has the data already: each print check finds,
 per kind and page, the number of objects, the worst value and the worst
 object's area on the page, and for images the image object; the limit
 is the check's. The plan:
@@ -736,7 +736,7 @@ fragment's group closes before the next one starts. The fragment
 request of the protocol in the plan was not added: the Rust client
 generates the document and sends an ordinary build.
 
-## Phase 4: the language server (R8, target 2.2.0): planned
+## Phase 4: the language server (R8, target 2.3.0): planned
 
 `retex_lsp::Server` keeps `handle` for the document lifecycle
 (`didOpen`, `didChange`, `didClose`) and gets typed queries:
@@ -772,7 +772,7 @@ All 20 crates are on crates.io since 2.0.0 (2026-11-22), `retex` and
 | R5 | No process-global state | 2 | done (2.1.0, a worker per project) |
 | R6 | Preamble snapshots | 2 | done (2.1.0) |
 | R7 | SyncTeX reader | 3 | done (2.1.0) |
-| R8 | Typed language server queries | 4 | planned |
+| R8 | Typed language server queries | 4 | planned (2.3.0) |
 | R9 | wasm32-unknown-unknown | 1 | done (2.1.0) |
 | R10 | crates.io | | done (2.0.0) |
 | R11 | Fragments | 3 | done (2.1.0) |

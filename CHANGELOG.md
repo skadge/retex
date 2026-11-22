@@ -1,8 +1,34 @@
 # Changelog
 
-## Unreleased
+## 2.2.0 (2026-11-22)
 
-* For hosts (`docs/design/embedding.md`, "API changes after 2.1.0"):
+Hints for bibliographies, better ODT documents (running heads and feet,
+small capitals, footnotes), and more of what editors that embed retex
+asked for.
+
+Highlights since 2.1.0:
+
+* Hints for `.bib` files in editors and after a build: months, years and
+  dates that styles cannot read, DOIs given as links, names separated by
+  commas, capitals in titles that sentence-case styles lowercase,
+  duplicate keys and missing fields. The hints about a document's text
+  are no longer given for `.bib` files.
+* ODT output: running heads and feet (the standard page styles,
+  fancyhdr, titleps) are the document's header and footer; OpenType
+  small capitals are small capitals; babel-french's footnotes are notes;
+  `\hyperref[label]{...}` is a link; verbatim text keeps its spaces
+  (issues #37 to #40).
+* For programs that embed retex: `Retex::spawn` (a build in process with
+  a handle), titles of fixes, `retex::render_pdf` and
+  `retex_image::decode_rgba8` for previews, and builds the language
+  server did not ask for (`Server::start_build`).
+* `retex worker`: a newly overlaid editor buffer is always the file that
+  is typeset (it was not always, depending on timing).
+* The manual's Emacs set-up works (issue #41).
+
+The changes in detail:
+
+* For hosts (`docs/design/embedding.md`, "API changes in 2.2.0"):
   `retex_lsp::server::Server::start_build` for builds the host starts
   itself; a `title` for each fix (`Use \\textbf`), in the library, the
   JSON records and the language server's code actions;
@@ -40,7 +66,10 @@
   `with-eval-after-load 'eglot`, since `eglot-server-programs` is not
   defined before eglot is loaded (the snippet stopped the init file with
   `void-variable`), and `eglot-ensure` on `latex-mode-hook` and
-  `LaTeX-mode-hook` starts the server for `.tex` files.
+  `LaTeX-mode-hook` starts the server for `.tex` files. The manual
+  also says what eglot then shows and when (hints as one types, the
+  build's errors after saving), the keys of fixes, definitions,
+  references and completion, and how to check that the server runs.
 * ODT and HTML output: small capitals of OpenType fonts
   (`\textsc` with kpfonts, fontspec's `Letters=SmallCaps`) are the
   lowercase letters in a style with small capitals

@@ -146,6 +146,27 @@ Most of them come with their fix. Five kinds are shown at most; the
 environment variable \var{RETEX_HINTS} shows all of them (\texttt{all})
 or none (\texttt{0}).
 
+The project's \file{.bib} files (those that \cs{bibliography} and
+\cs{addbibresource} name) have hints of their own:
+\begin{itemize}
+  \item a month in words or a number (\verb|month = {March}|), where the
+    styles want the macro (\verb|month = mar|), and a month that is not
+    one;
+  \item a year that is not a number of four digits, and a \verb|date|
+    that is not ISO~8601 (\verb|2020-03-14|);
+  \item a DOI given as a link (\verb|https://doi.org/10.1000/x|), which
+    the styles turn into a link themselves; \verb|pp.| in \verb|pages|;
+  \item names separated by commas instead of \verb|and|, and
+    \verb|et al.| where \verb|and others| belongs;
+  \item capitals in a title that styles setting titles in sentence case
+    lowercase (\verb|DNA| for \verb|{DNA}|); not for \pkg{biblatex},
+    whose standard styles keep the case.
+\end{itemize}
+In an editor (\cref{sec:lsp}) they also show duplicate keys and fields,
+entries that are not closed, unknown entry types, missing required
+fields and undefined macros, which BibTeX and biber report at the end of
+a build.
+
 \begin{tryit}
   The appendix \cref{sec:sandbox} has a paragraph with a few of these
   mistakes, on purpose. Open \file{chapters/sandbox.tex}: the hints are

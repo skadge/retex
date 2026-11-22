@@ -58,7 +58,7 @@ impl Inputs {
     /// editor's unsaved buffer of it) differs too: a lookup of its name
     /// finds the overlaid one first.
     pub(crate) fn changed(&self) -> Option<&PathBuf> {
-        let overlay = std::env::var_os(OVERLAY_VAR).map(PathBuf::from);
+        let overlay = std::env::var_os(crate::worker::OVERLAY_VAR).map(PathBuf::from);
         for (p, h) in &self.read {
             if std::fs::read(p).ok().map(|d| content_hash(&d)) != *h {
                 return Some(p);
@@ -78,10 +78,6 @@ impl Inputs {
         None
     }
 }
-
-/// The variable that names a worker child's overlay directory (relative
-/// to the current directory), set by `retex worker`.
-pub(crate) const OVERLAY_VAR: &str = "RETEX_OVERLAY";
 
 /// Whether project file `p`, read from outside `overlay`, now has an
 /// overlaid file of the same name in `overlay`.

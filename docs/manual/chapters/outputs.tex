@@ -343,7 +343,13 @@ and TikZ pictures are pictures in the lines, displayed ones paragraphs
 of their own; floats keep their pictures and captions together, the
 captions numbered by Writer; labels are bookmarks and references links;
 two-column text is two columns; the page is the PDF's, its margins
-\LaTeX's text block, the page number a field.
+\LaTeX's text block. The running heads and feet (of the standard page
+styles, \pkg{fancyhdr}, \pkg{titleps}) are the header and footer, with
+their left, centre and right parts and the page number a field, different
+on even pages and on the first page when \LaTeX's are; a head whose text
+changes from page to page (the section's title of \texttt{headings})
+keeps only the page number. Small capitals of OpenType fonts are small
+capitals.
 
 \subsubsection{Videos and sounds in presentations}
 \label{sec:odp-video}

@@ -280,6 +280,16 @@ With \verb|cancel_token|, a build can be stopped from another thread
 expands, Lua code within a few million instructions, and no further
 pass or program runs; the \verb|Outcome| is \verb|cancelled|.
 \verb|retex::clean| removes the build files of a document.
+\verb|spawn| and \verb|spawn_file| start a build on a thread of their
+own and return at once, with the handle of the worker's builds
+(\cref{sec:worker}): \verb|cancel|, \verb|wait| and
+\verb|wait_with_progress|. A fix of a diagnostic has a \verb|title|,
+in a few words for a menu (\enquote{Use \cs{textbf}}).
+\verb|retex::render_pdf| draws a page of any PDF file as
+\verb|Document::render_with| draws a document's, and
+\verb|retex_image::decode_rgba8| decodes a PNG, JPEG, GIF, WebP, TIFF
+or JPEG~XL file to RGBA pixels, for a preview of a project's
+pictures.
 
 The crate \verb|retex-synctex| (also \verb|retex::synctex|) reads
 SyncTeX data: from a line of a source file to the rectangles of its
