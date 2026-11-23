@@ -130,8 +130,12 @@ paragraph, the notes, the links and the embedded video.
   number and the title apart. Unnumbered chapters (`\chapter*`,
   `\frontmatter`'s) are list headers, without a number; appendices
   (`Appendix A`, other words) too, their labels text. The readers of
-  `flow.rs` get the labels as text, and of the master pages below only
-  `Right Page` (DOCX's sections on odd pages). The title, authors and date are
+  `flow.rs` get the labels as text; the master pages below are in their
+  ODT's styles, which `flow.rs` reads for DOCX's headers and footers,
+  and the paragraphs that start them are marked by bookmarks
+  (`retex-page:`) that `flow.rs` turns into `Field::PageStart` (the
+  HTML and Markdown writers leave them out). Of the master pages, only
+  `Right Page` is in the paragraphs' styles. The title, authors and date are
   paragraphs of their styles, the title the document's; the abstract's
   paragraphs are `Abstract`.
 - **Formulas and pictures** are pictures anchored as characters, at their

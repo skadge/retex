@@ -106,6 +106,15 @@ of the SVG pictures are drawn by the PPTX writer, not kept in the model.
   use (their output is unchanged): where each list level puts its
   labels (`Indent`: the space before the label and its width), and the
   thickness of each cell's rules and whether they are double (`Rule`).
+* The running heads and feet (see *Results of phase 2*). `Flow` has
+  the ODT's master pages (`flow::Master`: the next pages' master page,
+  right-hand pages, the number format, the margins, the header and
+  footer and those of the left-hand pages, as blocks), the fields of
+  page numbers and of headings' titles (`Field::Page`,
+  `Field::Chapter`), the case of a running head's text, and the starts
+  of master pages with their page numbers (`Field::PageStart`, which
+  `Flow::joined_blocks` leaves out for the HTML and Markdown writers;
+  their output is unchanged).
 * Phase 2 but for the running heads: caption numbers as fields, the
   starts of right-hand pages, drop caps, picture bullets and embedded
   fonts (see *Results of phase 2*). `Flow` has fields
@@ -171,8 +180,27 @@ of the SVG pictures are drawn by the PPTX writer, not kept in the model.
   text in two columns is a continuous section of two columns, the rest
   of one. A paragraph that starts a right-hand page (after
   `\cleardoublepage`, a chapter of a two-sided book) starts a section
-  of type `oddPage`, and has no page break of its own. Every section
-  has the page and its margins.
+  of type `oddPage`, and has no page break of its own. A paragraph
+  that starts a page of another master page (a chapter's first page,
+  the first page, `\frontmatter`'s roman pages, `\mainmatter`'s pages
+  numbered from 1) starts a section on the next page. Every section has
+  the page and its margins.
+* **Running heads and feet**: each section has the headers and footers
+  (`header1.xml`, ..., `w:headerReference`, `w:footerReference`) of
+  the master page of its pages after the first (`default`, and `even`
+  for left-hand pages where a master page has its own, with
+  `w:evenAndOddHeaders` in the settings); where its first page's master
+  page is another (a chapter's opening page, the first page), that
+  one's as `first`, with `w:titlePg` (an empty part where the first
+  page has none). The parts at the left, the centre and the right are
+  separated by tabs to a centre and a right tab stop (Word's `header`
+  and `footer` styles); the page number is a `PAGE` field, a heading's
+  title that changes from page to page a `STYLEREF "heading N"` field,
+  in capitals (`w:caps`) where TeX's head is, the text of the ODT's
+  field as its result. `w:pgNumType` gives the roman pages'
+  `lowerRoman` format and the restart of the numbers (`w:start`). The
+  header's and footer's distances from the page's edges are the ODT's
+  margins.
 * **Captions**: the number of a figure's or table's caption is a
   sequence field (`SEQ Figure \* ARABIC`, `ROMAN` and `roman` for
   roman numbers), a complex field (`w:fldChar`, `w:instrText`) with
@@ -289,7 +317,7 @@ transitional XSDs.
 | Phase | Content | Estimate |
 |---|---|---|
 | 1, DOCX | styles from roles (`Title`, `Heading1` to `Heading9`, `Caption`, footnote styles), paragraphs and runs, lists (`numbering.xml`, one `w:num` per list), footnotes with LaTeX's marks (`w:customMarkFollows`), tables (`w:gridSpan`, `w:vMerge`, borders, shading, header rows), pictures (PNG, JPEG; SVG with a PNG fallback, lowered by their depth), links and bookmarks, page size and margins, two-column sections, page breaks, tab stops with leaders, the language | 9 to 12 days |
-| 2, DOCX | the page-number header or footer and the running heads (after the ODT work on them, still open), embedded fonts (obfuscated parts), drop caps, odd-page sections, caption numbers as `SEQ` fields, picture bullets (done) | 6 to 8 days |
+| 2, DOCX | the page-number header or footer and the running heads (after the ODT work on them), embedded fonts (obfuscated parts), drop caps, odd-page sections, caption numbers as `SEQ` fields, picture bullets (done) | 6 to 8 days |
 | 3, PPTX | done: master, layouts and theme; text boxes, bullets, title placeholders, the slide background, pictures, notes, transitions, links (to slides too); overlays (appear and disappear by shape and by paragraph); tables, image bullets, media without the `p14` extension | |
 | 4, PPTX | the media extension (`p14:media`, trimming and autostart from the PDF), what all slides draw alike (the theme's head and foot lines) in the master instead of each slide's background picture, embedded fonts, a check in PowerPoint (bullets' sizes, raised text, the first baseline under exact line spacing) | 6 to 9 days |
 
@@ -422,6 +450,21 @@ formulas in its lines.
   which Word and WordCraft honour and LibreOffice ignores.
 * **WordCraft** `convert --strict` loses no character or picture in the
   documents.
+* **Running heads and feet**, with the documents of issues 39 to 44
+  (fancyhdr's head and foot, titleps's head, `headings`, `myheadings`
+  with a `plain` first page, a two-sided fancyhdr document, a book with
+  titleps's head and `plain` chapter pages, book's own heads, and
+  `\frontmatter` and `\mainmatter`): their parts validate against the
+  schemas. LibreOffice shows the heads and feet as TeX does: the
+  parts at their places, the left-hand pages' own, the chapters' first
+  pages with their page number in the foot and no head, the roman
+  numbers of the front matter and the main matter's from 1; it computes
+  the `STYLEREF` fields on each page (`CHAPTER 2 SECOND CHAPTER` on the
+  second chapter's pages, the section's title on the right-hand pages),
+  in capitals. WordCraft shows the same and computes the fields too.
+  Book's chapter heads are two lines of one heading (`Chapter 1`, the
+  title), so the fields show `CHAPTER 1 A CHAPTER` where TeX shows
+  `CHAPTER 1. A CHAPTER`.
 
 ### Results of the PPTX writer
 

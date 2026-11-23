@@ -465,7 +465,12 @@ in the document's fonts where they are not installed (LibreOffice
 reads the OpenType fonts of \TeX{} distributions, whose outlines are
 CFF). Letters that \pkg{unicode-math} sets as mathematical italic or
 bold characters are plain letters in italic or bold. The running heads
-and feet are not converted yet. Word applies the lowering of a picture
+and feet are the sections' headers and footers, as in the OpenDocument
+text document: their parts at the left, centre and right, the page
+number a field, the titles of chapters and sections that change from
+page to page fields of the heading styles, a chapter's first page and
+the left-hand pages with their own; \cs{frontmatter}'s pages are
+numbered in roman numerals, \cs{mainmatter}'s from 1. Word applies the lowering of a picture
 in a line (the depth of a formula); LibreOffice puts such pictures on
 the baseline.
 
