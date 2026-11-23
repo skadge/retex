@@ -623,10 +623,14 @@ impl<'a> Flow<'a> {
                 Item::Node(n) if n.role == "bookmark" => {
                     self.loose(loose, ctx, styles);
                     if let Some(k) = n.mark.prop("K") {
-                        let b = bookmark(k, n.mark.prop("R") == Some("anchor"));
+                        // A label ends what it labels; hyperref's anchors
+                        // (a heading's) start what follows. Neither goes
+                        // between paragraphs, after a table.
+                        let anchor = n.mark.prop("R") == Some("anchor");
+                        let b = bookmark(k, anchor);
                         match self.chunks.last_mut() {
-                            Some(c) => c.xml.push_str(&b),
-                            None => self.pending.push_str(&b),
+                            Some(c) if !anchor && c.role != Role::Table => c.xml.push_str(&b),
+                            _ => self.pending.push_str(&b),
                         }
                     }
                 }
@@ -1381,7 +1385,10 @@ impl<'a> Flow<'a> {
     fn push(&mut self, mut c: Chunk<'a>) {
         c.page_break = std::mem::take(&mut self.page_break) && !self.chunks.is_empty();
         c.right_page = std::mem::take(&mut self.right_page) && c.page_break;
-        c.xml.insert_str(0, &std::mem::take(&mut self.pending));
+        // The bookmarks waiting: in the next paragraph, not a table.
+        if c.role != Role::Table {
+            c.xml.insert_str(0, &std::mem::take(&mut self.pending));
+        }
         self.chunks.push(c);
     }
 

@@ -825,7 +825,23 @@ impl Reader {
         let header_rows = child(node, TABLE, "table-header-rows").map_or(0, |h| {
             h.children().filter(|r| is(*r, TABLE, "table-row")).count()
         });
-        for r in node.descendants().filter(|r| is(*r, TABLE, "table-row")) {
+        // The table's own rows: among its children and in its groups of
+        // rows, not those of a table in a cell.
+        fn own_rows<'a, 'i>(n: Node<'a, 'i>, out: &mut Vec<Node<'a, 'i>>) {
+            for c in n.children().filter(|c| c.is_element()) {
+                if is(c, TABLE, "table-row") {
+                    out.push(c);
+                } else if is(c, TABLE, "table-header-rows")
+                    || is(c, TABLE, "table-rows")
+                    || is(c, TABLE, "table-row-group")
+                {
+                    own_rows(c, out);
+                }
+            }
+        }
+        let mut own = Vec::new();
+        own_rows(node, &mut own);
+        for r in own {
             heights.push(
                 attr(r, TABLE, "style-name")
                     .and_then(|s| styles.rows.get(s))

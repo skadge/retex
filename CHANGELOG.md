@@ -19,6 +19,15 @@
   host can typeset fragments with the WebAssembly module
   (`docs/design/embedding.md`, "API changes after 2.3.0").
   `Worker::fragments` uses it and is unchanged.
+* Text documents (ODT, DOCX, HTML, Markdown): two numbered lists in a
+  row (two `enumerate`s) are two lists, the second counting from its
+  own start; it continued the first one's numbers. hyperref's anchor
+  of a heading is a bookmark in the heading, where it was at the end
+  of the paragraph before it (a line of the table of contents, whose
+  link then led there). In the HTML, Markdown and DOCX output, a
+  tabular in a cell of a table has its rows in its own table only;
+  they were also rows of the outer table. In Markdown, two lists in a
+  row are kept apart by an HTML comment, which CommonMark needs.
 
 ## 2.3.0 (2026-11-23)
 

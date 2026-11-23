@@ -375,6 +375,37 @@ fn cleardoublepage_starts_a_right_hand_page() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// hyperref's anchor of a heading is in the heading (not at the end of
+/// the paragraph before it, a line of the contents); two enumerates in a
+/// row are two lists.
+#[test]
+fn heading_anchors_and_lists_in_a_row() {
+    let content = odt_content(
+        "anchors",
+        r"\documentclass{article}
+\usepackage{hyperref}
+\begin{document}
+\tableofcontents
+\section{First}
+\begin{enumerate}
+  \item One
+\end{enumerate}
+\begin{enumerate}
+  \item Again one
+\end{enumerate}
+\end{document}
+",
+    );
+    let at = content
+        .find("<text:bookmark text:name=\"section.1\"/>")
+        .expect("the anchor");
+    let h = content[..at].rfind("<text:").unwrap();
+    assert!(content[h..].starts_with("<text:h "), "{content}");
+    let one = content.find(">One<").unwrap();
+    let again = content.find(">Again one<").unwrap();
+    assert!(content[one..again].contains("</text:list>"), "{content}");
+}
+
 /// The content of the ODT that retex makes of document `tex`, in a
 /// directory of its own named after `name`.
 fn odt_content(name: &str, tex: &str) -> String {

@@ -188,3 +188,68 @@ three & four \\
     assert!(at("three") > body, "{html}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// hyperref's anchors of headings, two lists in a row, a nested tabular:
+/// in the Markdown and the HTML output.
+#[test]
+fn anchors_lists_in_a_row_and_nested_tables() {
+    let dir = std::env::temp_dir().join(format!("retex-htmlfixes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("t.tex"),
+        r"\documentclass{article}
+\usepackage{hyperref}
+\begin{document}
+\tableofcontents
+\section{First}
+\begin{enumerate}
+  \item One
+  \item Two
+\end{enumerate}
+\begin{enumerate}
+  \item Again one
+  \item Again two
+\end{enumerate}
+\section{Second}
+\begin{tabular}{|l|l|}
+\hline
+Outer & \begin{tabular}{|c|c|}\hline in1 & in2\\\hline in3 & in4\\\hline\end{tabular}\\
+\hline
+\end{tabular}
+\end{document}
+",
+    )
+    .unwrap();
+    for format in ["md", "html"] {
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args([
+                "-interaction=nonstopmode",
+                &format!("--output-format={format}"),
+                "t.tex",
+            ])
+            .env("RETEX_CACHE", dir.join("cache"))
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    let md = std::fs::read_to_string(dir.join("t.md")).unwrap();
+    // The anchor in the heading, not at the end of the contents' line.
+    assert!(md.contains("# <a id=\"section.1\"></a>1 First"), "{md}");
+    // Two lists, CommonMark's lists kept apart.
+    assert!(
+        md.contains("1. One\n2. Two\n\n<!-- -->\n\n1. Again one\n2. Again two"),
+        "{md}"
+    );
+    // The inner table's rows are not rows of the outer one.
+    assert_eq!(md.matches("| in1 |").count(), 0, "{md}");
+    let html = std::fs::read_to_string(dir.join("t.html")).unwrap();
+    assert_eq!(html.matches("<ol").count(), 2, "{html}");
+    assert_eq!(html.matches(">in1<").count(), 1, "{html}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

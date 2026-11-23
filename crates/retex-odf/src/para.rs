@@ -679,6 +679,42 @@ pub fn label_kind(label: &[&Run]) -> String {
     }
 }
 
+/// The body of a label (`3` of `3.`, `c` of `(c)`).
+fn label_body(label: &[&Run]) -> String {
+    let text: String = label.iter().map(|r| r.text.as_str()).collect();
+    let t = text.trim().trim_start_matches(['(', '[']);
+    t.chars().take_while(|c| c.is_alphanumeric()).collect()
+}
+
+/// The number of a numbered label (`3.`, `(c)`, `iv)`), if it is one,
+/// after a label whose body was `prev`: a single letter after a single
+/// letter is a letter (`i` after `h`), otherwise a roman number where it
+/// can be one.
+pub fn label_value(label: &[&Run], prev: Option<&str>) -> Option<u32> {
+    let body = label_body(label);
+    let letters =
+        prev.is_some_and(|p| p.chars().count() == 1 && p.chars().all(|c| c.is_alphabetic()));
+    let roman_of = |b: &str| b.len() <= 4 && b.chars().all(|c| "ivxlcdm".contains(c));
+    if body.is_empty() {
+        None
+    } else if body.chars().all(|c| c.is_ascii_digit()) {
+        body.parse().ok()
+    } else if body.len() == 1
+        && body.chars().all(|c| c.is_ascii_alphabetic())
+        && (letters || !roman_of(&body.to_ascii_lowercase()))
+    {
+        Some(u32::from(
+            body.to_ascii_lowercase().as_bytes()[0] - b'a' + 1,
+        ))
+    } else if roman_of(&body)
+        || roman_of(&body.to_ascii_lowercase()) && body.chars().all(|c| c.is_ascii_uppercase())
+    {
+        Some(roman(&body.to_ascii_lowercase()))
+    } else {
+        None
+    }
+}
+
 pub fn roman(s: &str) -> u32 {
     let v = |c| match c {
         'i' => 1,
@@ -803,6 +839,9 @@ pub fn list_levels<'a>(
     let mut segment = vec![0usize; paras.len()];
     let mut seg = 0;
     let mut kind: Option<String> = None;
+    // The number of the last top-level label.
+    let mut last: Option<u32> = None;
+    let mut prev: Option<String> = None;
     for (k, p) in paras.iter().enumerate() {
         match p {
             Some((p, _)) if p.depth > 0 => {
@@ -812,13 +851,21 @@ pub fn list_levels<'a>(
                     } else {
                         label_kind(&p.label)
                     };
-                    if kind.as_ref().is_some_and(|k| *k != key) {
+                    // A new list where the kind changes, or where the
+                    // numbers start again (two enumerates in a row).
+                    let value = label_value(&p.label, prev.as_deref());
+                    prev = Some(label_body(&p.label));
+                    if kind.as_ref().is_some_and(|k| *k != key)
+                        || value.is_some_and(|v| last.is_some_and(|l| v <= l))
+                    {
                         seg += 1;
                     }
                     kind = Some(key);
+                    last = value;
                 }
             }
             _ => {
+                (last, prev) = (None, None);
                 if kind.take().is_some() {
                     seg += 1;
                 }

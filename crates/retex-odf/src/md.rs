@@ -86,11 +86,19 @@ impl Md<'_> {
     /// Blocks, separated by blank lines.
     fn blocks(&mut self, blocks: &[Block]) -> String {
         let mut out = String::new();
+        let mut list = false;
         for b in blocks {
             let s = self.block(b);
             if s.trim().is_empty() {
                 continue;
             }
+            // Two lists in a row: CommonMark would join them, unless
+            // something is between them.
+            let is_list = matches!(b, Block::List(..));
+            if list && is_list {
+                out.push_str("<!-- -->\n\n");
+            }
+            list = is_list;
             out.push_str(s.trim_end_matches('\n'));
             out.push_str("\n\n");
         }
