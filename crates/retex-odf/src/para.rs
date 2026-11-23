@@ -409,8 +409,40 @@ pub fn linked(
     links: &[([f64; 4], String)],
 ) -> String {
     let mut out = String::new();
+    for (piece, href) in link_pieces(r, text, prefix, links) {
+        piece_xml(&mut out, &piece, href.map(String::as_str), style);
+    }
+    out
+}
+
+/// A piece of text in a span of style `style`, in a link to `href` if
+/// one.
+pub fn piece_xml(out: &mut String, piece: &str, href: Option<&str>, style: &str) {
+    let body = match href {
+        Some(href) => format!(
+            "<text:a xlink:type=\"simple\" xlink:href=\"{}\">{}</text:a>",
+            escape(href),
+            text_content(piece)
+        ),
+        None => text_content(piece),
+    };
+    let _ = write!(
+        out,
+        "<text:span text:style-name=\"{style}\">{body}</text:span>"
+    );
+}
+
+/// Text `text` of run `r` (`prefix` more characters before the run's,
+/// spaces) in pieces in and out of the boxes of `links` (boxes and
+/// targets), each with the target of the link it is in.
+pub fn link_pieces<'l, T: PartialEq>(
+    r: &Run,
+    text: &str,
+    prefix: isize,
+    links: &'l [([f64; 4], T)],
+) -> Vec<(String, Option<&'l T>)> {
     let my = r.y - r.size * 0.3;
-    let link_at = |i: usize| -> Option<&String> {
+    let link_at = |i: usize| -> Option<&'l T> {
         let i = usize::try_from(i as isize - prefix).ok()?;
         let x0 = *r.char_x.get(i)?;
         let x1 = r.char_x.get(i + 1).copied().unwrap_or(r.x1);
@@ -421,40 +453,34 @@ pub fn linked(
             .map(|(_, h)| h)
     };
     let chars: Vec<char> = text.chars().collect();
+    let mut out = Vec::new();
     let mut start = 0;
     while start < chars.len() {
-        let link = link_at(start).cloned();
+        let link = link_at(start);
         let mut end = start + 1;
-        while end < chars.len() && link_at(end) == link.as_ref() {
+        while end < chars.len() && link_at(end) == link {
             end += 1;
         }
-        let piece: String = chars[start..end].iter().collect();
-        let body = match link {
-            Some(href) => format!(
-                "<text:a xlink:type=\"simple\" xlink:href=\"{}\">{}</text:a>",
-                escape(&href),
-                text_content(&piece)
-            ),
-            None => text_content(&piece),
-        };
-        let _ = write!(
-            out,
-            "<text:span text:style-name=\"{style}\">{body}</text:span>"
-        );
+        out.push((chars[start..end].iter().collect(), link));
         start = end;
     }
     out
+}
+
+/// Tab positions, sorted, those less than 0.1pt apart once.
+pub fn stops(tabs: &[f64]) -> Vec<f64> {
+    let mut t: Vec<f64> = tabs.to_vec();
+    t.sort_by(f64::total_cmp);
+    t.dedup_by(|a, b| (*a - *b).abs() < 0.1);
+    t
 }
 
 pub fn tab_stops(tabs: &[f64]) -> String {
     if tabs.is_empty() {
         return String::new();
     }
-    let mut t: Vec<f64> = tabs.to_vec();
-    t.sort_by(f64::total_cmp);
-    t.dedup_by(|a, b| (*a - *b).abs() < 0.1);
     let mut s = String::from("<style:tab-stops>");
-    for x in t {
+    for x in stops(tabs) {
         let _ = write!(s, "<style:tab-stop style:position=\"{}\"/>", pt(x));
     }
     s.push_str("</style:tab-stops>");
@@ -761,6 +787,75 @@ pub fn lists(
     paras: &[Option<(&Para, f64)>],
     styles: &mut Styles,
 ) -> (Vec<usize>, Vec<Option<String>>) {
+    let (segment, levels) = list_levels(paras);
+    let list_styles = levels
+        .iter()
+        .map(|l| l.as_ref().map(|l| list_style(l, styles)))
+        .collect();
+    (segment, list_styles)
+}
+
+/// A level of a list, from its first label.
+#[derive(Clone)]
+pub enum ListLevel<'a> {
+    /// A picture (beamer's balls): its file's name and box, the space
+    /// before it (from the list's left edge) and the space it and the
+    /// gap after it take.
+    Image {
+        name: String,
+        bullet: [f64; 4],
+        space_before: f64,
+        min_label_width: f64,
+    },
+    /// A label of text (empty: none was found, a bullet), from `indent`
+    /// (from the list's left edge), `width` wide with the gap after it;
+    /// `size` is the size of the item's text.
+    Label {
+        label: Vec<&'a Run>,
+        indent: f64,
+        width: f64,
+        size: f64,
+    },
+}
+
+/// The style of a list (its levels' styles, `text:list-style`'s
+/// content), by name.
+pub fn list_style(levels: &[ListLevel], styles: &mut Styles) -> String {
+    let mut xml = String::new();
+    for (k, level) in levels.iter().enumerate() {
+        let d = k + 1;
+        match level {
+            ListLevel::Image {
+                name,
+                bullet: b,
+                space_before,
+                min_label_width,
+            } => {
+                let _ = write!(
+                    xml,
+                    "<text:list-level-style-image text:level=\"{d}\" xlink:href=\"{name}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"><style:list-level-properties text:space-before=\"{}\" text:min-label-width=\"{}\" fo:width=\"{}\" fo:height=\"{}\" style:vertical-pos=\"middle\" style:vertical-rel=\"line\"/></text:list-level-style-image>",
+                    pt(*space_before),
+                    pt(*min_label_width),
+                    pt(b[2] - b[0]),
+                    pt(b[3] - b[1])
+                );
+            }
+            ListLevel::Label {
+                label,
+                indent,
+                width,
+                size,
+            } => xml.push_str(&list_level(d, label, *indent, *width, *size, styles)),
+        }
+    }
+    styles.lists.get(xml)
+}
+
+/// The lists of paragraphs, as [`lists`], with the levels of each list
+/// (`None` for what is outside lists).
+pub fn list_levels<'a>(
+    paras: &[Option<(&Para<'a>, f64)>],
+) -> (Vec<usize>, Vec<Option<Vec<ListLevel<'a>>>>) {
     let mut segment = vec![0usize; paras.len()];
     let mut seg = 0;
     let mut kind: Option<String> = None;
@@ -787,8 +882,8 @@ pub fn lists(
         }
         segment[k] = seg;
     }
-    // Each list's style: a level for each depth, from its first label.
-    let mut list_styles = Vec::new();
+    // Each list's levels: one for each depth, from its first label.
+    let mut lists = Vec::new();
     for s in 0..=seg {
         let members: Vec<(&Para, f64)> = paras
             .iter()
@@ -797,10 +892,10 @@ pub fn lists(
             .collect();
         let max_depth = members.iter().map(|p| p.0.depth).max().unwrap_or(0);
         if max_depth == 0 {
-            list_styles.push(None);
+            lists.push(None);
             continue;
         }
-        let mut levels = String::new();
+        let mut levels = Vec::new();
         for d in 1..=max_depth {
             let p = members
                 .iter()
@@ -809,30 +904,32 @@ pub fn lists(
                 && p.label.is_empty()
                 && let Some((name, b)) = &p.bullet
             {
-                let _ = write!(
-                    levels,
-                    "<text:list-level-style-image text:level=\"{d}\" xlink:href=\"{name}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"><style:list-level-properties text:space-before=\"{}\" text:min-label-width=\"{}\" fo:width=\"{}\" fo:height=\"{}\" style:vertical-pos=\"middle\" style:vertical-rel=\"line\"/></text:list-level-style-image>",
-                    pt((b[0] - left).max(0.0)),
-                    pt((p.l - b[0]).max(0.0)),
-                    pt(b[2] - b[0]),
-                    pt(b[3] - b[1])
-                );
+                levels.push(ListLevel::Image {
+                    name: name.clone(),
+                    bullet: *b,
+                    space_before: (b[0] - left).max(0.0),
+                    min_label_width: (p.l - b[0]).max(0.0),
+                });
                 continue;
             }
-            let (label, indent, width, size) = match p {
-                Some(&(p, left)) if !p.label.is_empty() => (
-                    p.label.as_slice(),
-                    p.label[0].x0 - left,
-                    p.l - p.label[0].x0,
-                    p.lines[0].runs[0].0.size,
-                ),
-                _ => (&[][..], 0.0, 0.0, 10.0),
-            };
-            levels.push_str(&list_level(d, label, indent, width, size, styles));
+            levels.push(match p {
+                Some(&(p, left)) if !p.label.is_empty() => ListLevel::Label {
+                    label: p.label.clone(),
+                    indent: p.label[0].x0 - left,
+                    width: p.l - p.label[0].x0,
+                    size: p.lines[0].runs[0].0.size,
+                },
+                _ => ListLevel::Label {
+                    label: Vec::new(),
+                    indent: 0.0,
+                    width: 0.0,
+                    size: 10.0,
+                },
+            });
         }
-        list_styles.push(Some(styles.lists.get(levels)));
+        lists.push(Some(levels));
     }
-    (segment, list_styles)
+    (segment, lists)
 }
 
 /// The lists open around the paragraphs being written.
@@ -975,21 +1072,53 @@ impl<'a> Grid<'a> {
         &self,
         mut cell: impl FnMut(&'a Node, &'a Node, f64) -> (String, String),
     ) -> String {
+        let mut xml = String::new();
+        for slots in self.layout() {
+            xml.push_str("<table:table-row>");
+            for slot in slots {
+                let GridSlot::Cell {
+                    row,
+                    cell: c,
+                    right,
+                    columns,
+                    rows,
+                } = slot
+                else {
+                    xml.push_str(slot_xml(&slot));
+                    continue;
+                };
+                let (style, body) = cell(row, c, right);
+                xml.push_str(&cell_xml(&style, columns, rows, &body));
+            }
+            xml.push_str("</table:table-row>\n");
+        }
+        xml
+    }
+
+    /// The rows, a slot for each column: the cells, the columns before
+    /// and after them left empty, those covered by a cell that spans
+    /// columns or rows.
+    pub fn layout(&self) -> Vec<Vec<GridSlot<'a>>> {
         let n = self.widths.len();
-        let empty = "<table:table-cell office:value-type=\"string\"><text:p/></table:table-cell>";
-        let covered = "<table:covered-table-cell/>";
+        let slot = |d: usize| {
+            if d > 0 {
+                GridSlot::Covered
+            } else {
+                GridSlot::Empty
+            }
+        };
         let spans = self.row_spans();
         // The rows each column is still covered for by a cell above.
         let mut down = vec![0usize; n];
-        let mut xml = String::new();
+        let mut out = Vec::new();
         for (r, (row, cells)) in self.rows.iter().enumerate() {
-            xml.push_str("<table:table-row>");
+            let mut slots = Vec::new();
             let mut j = 0;
             for (k, c) in cells.iter().enumerate() {
                 let (at, s) = self.place(c);
                 // Columns before it left empty, or covered from above.
                 for d in down.iter().take(at.min(n)).skip(j) {
-                    xml.push_str(if *d > 0 { covered } else { empty });
+                    slots.push(slot(*d));
                 }
                 j = j.max(at);
                 if j >= n {
@@ -999,50 +1128,40 @@ impl<'a> Grid<'a> {
                 // An empty cell under a cell spanning rows.
                 if down[j] > 0 {
                     for _ in 0..s {
-                        xml.push_str(covered);
+                        slots.push(GridSlot::Covered);
                     }
                     j += s;
                     continue;
                 }
                 let right = c.start.0 + self.widths[j..j + s].iter().sum::<f64>();
-                let (style, body) = cell(row, c, right);
                 let v = spans[r][k];
                 if v > 1 {
                     for d in &mut down[j..j + s] {
                         *d = v;
                     }
                 }
-                let mut spanned = String::new();
-                if s > 1 {
-                    let _ = write!(spanned, " table:number-columns-spanned=\"{s}\"");
-                }
-                if v > 1 {
-                    let _ = write!(spanned, " table:number-rows-spanned=\"{v}\"");
-                }
-                let body = if body.trim().is_empty() {
-                    "<text:p/>"
-                } else {
-                    body.trim_end()
-                };
-                let _ = write!(
-                    xml,
-                    "<table:table-cell table:style-name=\"{style}\"{spanned} office:value-type=\"string\">{body}</table:table-cell>"
-                );
+                slots.push(GridSlot::Cell {
+                    row,
+                    cell: c,
+                    right,
+                    columns: s,
+                    rows: v,
+                });
                 for _ in 1..s {
-                    xml.push_str("<table:covered-table-cell/>");
+                    slots.push(GridSlot::Covered);
                 }
                 j += s;
             }
             // Rows with fewer cells.
             for d in down.iter().skip(j) {
-                xml.push_str(if *d > 0 { covered } else { empty });
+                slots.push(slot(*d));
             }
             for d in &mut down {
                 *d = d.saturating_sub(1);
             }
-            xml.push_str("</table:table-row>\n");
+            out.push(slots);
         }
-        xml
+        out
     }
 
     /// The rows each cell spans (\multirow's), at most as many as the
@@ -1076,6 +1195,58 @@ impl<'a> Grid<'a> {
             })
             .collect()
     }
+}
+
+/// A column of a row of a [`Grid`].
+pub enum GridSlot<'a> {
+    /// No cell.
+    Empty,
+    /// Covered by a cell that spans columns or rows.
+    Covered,
+    /// A cell of a row, its box's right edge from its columns, and the
+    /// columns and rows it spans.
+    Cell {
+        row: &'a Node,
+        cell: &'a Node,
+        right: f64,
+        columns: usize,
+        rows: usize,
+    },
+}
+
+/// An empty cell, and a covered one.
+pub const EMPTY_CELL: &str =
+    "<table:table-cell office:value-type=\"string\"><text:p/></table:table-cell>";
+pub const COVERED_CELL: &str = "<table:covered-table-cell/>";
+
+/// The XML of an empty or covered slot (nothing for a cell).
+fn slot_xml(slot: &GridSlot) -> &'static str {
+    match slot {
+        GridSlot::Empty => EMPTY_CELL,
+        GridSlot::Covered => COVERED_CELL,
+        GridSlot::Cell { .. } => "",
+    }
+}
+
+/// A `table:table-cell` of style `style` spanning `columns` and `rows`
+/// (the covered cells after it are slots of their own), `body` its
+/// paragraphs.
+pub fn cell_xml(style: &str, columns: usize, rows: usize, body: &str) -> String {
+    let mut spanned = String::new();
+    if columns > 1 {
+        let _ = write!(spanned, " table:number-columns-spanned=\"{columns}\"");
+    }
+    if rows > 1 {
+        let _ = write!(spanned, " table:number-rows-spanned=\"{rows}\"");
+    }
+    let body = if body.trim().is_empty() {
+        "<text:p/>"
+    } else {
+        body.trim_end()
+    };
+    format!(
+        "<table:table-cell table:style-name=\"{style}\"{spanned} office:value-type=\"string\">{body}</table:table-cell>"
+    )
 }
 
 /// The columns a cell says it spans.
@@ -1121,6 +1292,33 @@ pub fn background(c: &Node) -> String {
 /// and below it or the cell's own (\cline's), a double border for two
 /// rules side by side (`||`, `\hline\hline`).
 pub fn borders(row: &Node, c: &Node) -> String {
+    borders_xml(&rules(row, c))
+}
+
+/// A rule beside a table's cell.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Rule {
+    None,
+    /// A rule of this thickness.
+    Single(f64),
+    /// LaTeX's double rules: two of \arrayrulewidth, \doublerulesep
+    /// apart.
+    Double,
+}
+
+/// The rules around a table's cell.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rules {
+    pub top: Rule,
+    pub bottom: Rule,
+    pub left: Rule,
+    pub right: Rule,
+}
+
+/// The rules of cell `c` of row `row`: TeX's rules, the row's above and
+/// below it or the cell's own (\cline's), a double rule for two rules
+/// side by side (`||`, `\hline\hline`).
+pub fn rules(row: &Node, c: &Node) -> Rules {
     let get = |n: &Node, k: &str| n.num(k).unwrap_or(0.0);
     // The thickness of the row's rules (booktabs' are thicker), 0.4pt
     // (\arrayrulewidth) if not known.
@@ -1128,27 +1326,42 @@ pub fn borders(row: &Node, c: &Node) -> String {
         Some(w) if w > 0.05 && w < 5.0 => w,
         _ => 0.4,
     };
+    let rule = |n: f64, w: f64| {
+        if n >= 2.0 {
+            Rule::Double
+        } else if n >= 1.0 {
+            Rule::Single(w)
+        } else {
+            Rule::None
+        }
+    };
+    Rules {
+        top: rule(get(row, "T").max(get(c, "T")), width("Tw")),
+        bottom: rule(get(row, "B").max(get(c, "B")), width("Bw")),
+        left: rule(get(c, "L"), 0.4),
+        right: rule(get(c, "Rr"), 0.4),
+    }
+}
+
+/// Rules as the borders of a cell's style.
+pub fn borders_xml(rules: &Rules) -> String {
     let sides = [
-        ("top", get(row, "T").max(get(c, "T")), width("Tw")),
-        ("bottom", get(row, "B").max(get(c, "B")), width("Bw")),
-        ("left", get(c, "L"), 0.4),
-        ("right", get(c, "Rr"), 0.4),
+        ("top", rules.top),
+        ("bottom", rules.bottom),
+        ("left", rules.left),
+        ("right", rules.right),
     ];
     let mut out = String::new();
-    for (side, n, w) in sides {
-        let border = if n >= 2.0 {
-            // LaTeX's double rules: two of \arrayrulewidth, \doublerulesep
-            // apart.
-            "2.8pt double #000000".to_owned()
-        } else if n >= 1.0 {
-            format!("{}pt solid #000000", (w * 100.0).round() / 100.0)
-        } else {
-            "none".to_owned()
+    for (side, rule) in sides {
+        let border = match rule {
+            Rule::Double => "2.8pt double #000000".to_owned(),
+            Rule::Single(w) => format!("{}pt solid #000000", (w * 100.0).round() / 100.0),
+            Rule::None => "none".to_owned(),
         };
         let _ = write!(out, " fo:border-{side}=\"{border}\"");
     }
-    for (side, n, _) in sides {
-        if n >= 2.0 {
+    for (side, rule) in sides {
+        if rule == Rule::Double {
             let _ = write!(out, " style:border-line-width-{side}=\"0.4pt 2pt 0.4pt\"");
         }
     }
