@@ -1,6 +1,19 @@
 # Changelog
 
 ## 2.3.0 (2026-11-23)
+## Unreleased
+
+* `retex-lsp`: typed queries for hosts that embed the language server
+  in process, without JSON: `Server::completion`, `hover`,
+  `definition`, `references`, `symbols`, `diagnostics` and
+  `code_actions`, with their own types in `retex_lsp::types`
+  (`docs/design/embedding.md`, "API changes after 2.3.0"). Positions
+  count characters, whatever encoding the client negotiated. The JSON
+  handlers call them, so both answer alike; a hover now has the range
+  of what it describes, and `definition` and `references` answer with
+  an array of locations.
+
+## 2.3.0 (2026-11-22)
 
 For editors that embed retex: a draft PDF while the passes run, PDF/X
 and its print checks as data, and cancelling from another thread.

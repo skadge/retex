@@ -237,6 +237,79 @@ temporary directory's path.
 them, work on `wasm32-unknown-unknown`: no threads, process ids or
 clock readings in their non-test code. CI checks it.
 
+## For hosts: API changes after 2.3.0
+
+In `main`, not yet released.
+
+### Typed language server queries (R8)
+
+For hosts that embed `retex_lsp::Server` in process. Documents are
+still opened, changed and closed with `Server::handle` (JSON-RPC
+`didOpen`, `didChange`, `didClose`), and builds go through it as
+before; the queries below answer without JSON.
+
+```rust
+impl Server {
+    pub fn completion(&self, uri: &str, pos: Position) -> Vec<CompletionItem>;
+    pub fn hover(&self, uri: &str, pos: Position) -> Option<Hover>;
+    pub fn definition(&self, uri: &str, pos: Position) -> Vec<Location>;
+    pub fn references(&self, uri: &str, pos: Position, with_declaration: bool) -> Vec<Location>;
+    pub fn symbols(&self, uri: &str) -> Vec<DocumentSymbol>;
+    pub fn diagnostics(&self, uri: &str) -> Vec<Diagnostic>;
+    pub fn code_actions(&self, uri: &str, range: Range) -> Vec<CodeAction>;
+}
+
+// retex_lsp::types. Lines from 0; `character` counts characters (UTF-32),
+// whatever position encoding the LSP client negotiated.
+pub struct Position { pub line: u32, pub character: u32 }      // Position::new
+pub struct Range { pub start: Position, pub end: Position }    // Range::new, end excluded
+pub struct TextEdit { pub range: Range, pub new_text: String } // TextEdit::new
+pub struct Location { pub uri: String, pub range: Range }      // #[non_exhaustive], Location::new
+pub struct CompletionItem {                                    // #[non_exhaustive]
+    pub label: String,                 // \textbf, sec:intro
+    pub kind: CompletionKind,          // Macro, Command, Environment, Label, Citation
+    pub detail: String,
+    pub documentation: Option<String>, // Markdown
+    pub filter_text: Option<String>,
+    pub insert_text: String,           // replaces `range`
+    pub snippet: bool,                 // `$1` tab stops; only if the client said it takes snippets
+    pub range: Range,
+}
+pub struct Hover { pub markdown: String, pub range: Option<Range> }   // #[non_exhaustive]
+pub struct DocumentSymbol {                                    // #[non_exhaustive]
+    pub name: String, pub detail: String,   // the title, the command (\section)
+    pub kind: SymbolKind,                   // Section
+    pub range: Range, pub selection_range: Range,
+    pub children: Vec<DocumentSymbol>,
+}
+pub struct Diagnostic {                                        // #[non_exhaustive]
+    pub range: Range,
+    pub severity: Severity,            // Error, Warning, Hint (the lint), Note (\typeout)
+    pub origin: Option<String>,
+    pub message: String, pub notes: Vec<String>, pub help: Vec<String>,
+    pub fixes: Vec<Fix>,
+    pub placed: bool,                  // the build gave its line
+    pub spanned: bool,                 // `range` is the text it is about, not its line
+}
+pub struct Fix { pub title: String, pub edit: TextEdit }      // #[non_exhaustive]
+pub struct CodeAction {                                        // #[non_exhaustive]
+    pub title: String,
+    pub kind: CodeActionKind,          // QuickFix, FixAll
+    pub edits: Vec<TextEdit>,          // in the document of the request
+    pub diagnostic: Option<Diagnostic>,
+    pub preferred: bool,
+}
+// The enums are #[non_exhaustive].
+```
+
+The queries answer about open documents (`didOpen`), except
+`diagnostics` and `code_actions`, which also cover files a build
+reported on. A host whose positions count UTF-16 code units converts
+them with `retex_lsp::text::Encoding::Utf16.chars(line, units)` and
+`units(line, chars)`. The JSON answers are the same as before, with
+three changes: a hover has a `range`, and `definition` and
+`references` answer with an array (empty instead of `null`).
+
 ## For hosts: API changes in 2.3.0
 
 From TeXCraft's points after integrating 2.2.0:
@@ -794,25 +867,59 @@ fragment's group closes before the next one starts. The fragment
 request of the protocol in the plan was not added: the Rust client
 generates the document and sends an ordinary build.
 
-## Phase 4: the language server (R8, target 2.3.0): planned
+## Phase 4: the language server (R8): done (after 2.3.0)
 
 `retex_lsp::Server` keeps `handle` for the document lifecycle
-(`didOpen`, `didChange`, `didClose`) and gets typed queries:
+(`initialize`, `didOpen`, `didChange`, `didSave`, `didClose`) and the
+builds, and has typed queries, listed with their types in "API changes
+after 2.3.0". The types are retex-lsp's own small structs in
+`retex_lsp::types`, not the `lsp-types` crate's, to keep that
+dependency and its version changes out of retex's public API.
 
-```rust
-impl Server {
-    pub fn completion(&self, uri: &str, pos: Position) -> Vec<CompletionItem>;
-    pub fn hover(&self, uri: &str, pos: Position) -> Option<Hover>;
-    pub fn definition(&self, uri: &str, pos: Position) -> Vec<Location>;
-    pub fn symbols(&self, uri: &str) -> Vec<DocumentSymbol>;
-    pub fn diagnostics(&self, uri: &str) -> Vec<retex_diag::Diagnostic>;
-}
-```
+The JSON handlers of `textDocument/completion`, `hover`,
+`definition`, `references`, `documentSymbol` and `codeAction`, and
+`publishDiagnostics`, call the typed queries and serialise their
+answers, so the two give the same results. Tests compare them on a
+document with characters outside the Basic Multilingual Plane before
+the positions asked about.
 
-The types are retex-lsp's own small structs, not the `lsp-types`
-crate's, to keep that dependency and its version changes out of
-retex's public API. `lint::file_hints` is documented as the entry point
-for text held in memory.
+**Positions count characters.** The typed queries take and return
+positions in characters (UTF-32), whatever encoding the LSP client
+negotiated. The alternative, positions in the negotiated encoding,
+would make a typed answer depend on an earlier `initialize` message and
+would give a Rust host UTF-16 units by default, which `str` does not
+index by. The server works in characters internally (the records'
+columns, the scanner's places, the lint's spans), so the typed queries
+skip a conversion that the JSON handlers make at their edge with
+`text::Encoding`, which is public: `Encoding::Utf16.chars(line, units)`
+gives the character offset of a UTF-16 position in a line, and `units`
+the reverse. TeXCraft counts columns in characters and needs no
+conversion. In a file that is not open, positions are in characters of
+the text the build read.
+
+**Diagnostics are the server's own type.** The plan returned
+`retex_diag::Diagnostic`. That type describes what the engine reported:
+a file name as TeX opened it, a 1-based line, one column where reading
+stopped, fixes as character offsets in the source line, and no hint
+severity. What a host shows in an editor is the server's view of it,
+which differs in three ways. The lines have moved with the edits since
+the build, the hints of the lint replace the build's for an open
+document, and a fix is dropped once its line has been edited. So
+`diagnostics` returns `retex_lsp::types::Diagnostic`, with a `Range` in
+the document as it is now, a severity that includes `Hint`, the
+message, notes and help apart, and fixes with their titles as
+`TextEdit`s, the same types as those of the other queries.
+`code_actions` gives the fixes as actions (one per fix, and one that
+applies the first fix of every hint), for a host that applies them
+itself.
+
+Changes to the JSON answers that came with this: a hover has the range
+of what it describes, and `definition` and `references` answer with an
+array of locations in an open document, empty where they answered
+`null` (`definition` gave a single location for a citation, a file or
+a command).
+`lint::file_hints` remains the entry point for text held in memory
+without a server.
 
 ## R10: done (2.0.0)
 
@@ -830,7 +937,7 @@ All 20 crates are on crates.io since 2.0.0 (2026-11-22), `retex` and
 | R5 | No process-global state | 2 | done (2.1.0, a worker per project) |
 | R6 | Preamble snapshots | 2 | done (2.1.0) |
 | R7 | SyncTeX reader | 3 | done (2.1.0) |
-| R8 | Typed language server queries | 4 | planned (2.3.0) |
+| R8 | Typed language server queries | 4 | done (after 2.3.0) |
 | R9 | wasm32-unknown-unknown | 1 | done (2.1.0) |
 | R10 | crates.io | | done (2.0.0) |
 | R11 | Fragments | 3 | done (2.1.0) |
