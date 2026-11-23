@@ -339,41 +339,121 @@ let outcome = handle.wait_with_progress(|p| eprintln!("{p:?}"));
     \verb|PATH| by default; a program can run itself if it calls
     \verb|retex::worker_entry| first in \verb|main|), retex's cache,
     the \TeX{} Live year, and whether missing packages are downloaded.
-  \item With \verb|WorkerConfig::sandbox|, the worker's builds and the
-    programs they run write only in the projects named and in retex's
-    caches, read only there, in the system's directories and the
-    \TeX{} trees, and connect to the network only to download packages.
-    The shell escape is off. A file outside these directories is not
-    found. The operating system enforces these rules:
-    \begin{itemize}
-      \item On Linux, with Landlock (kernel 5.13 or later; the network
-        rules need 6.7). The worker confines itself, and the programs
-        it starts inherit the rules.
-      \item On macOS, with a Seatbelt profile, which the worker sets on
-        itself in the same way. Reading, writing, running programs
-        (from the system's directories and the \TeX{} trees only) and
-        the network (ports 80 and 443) are restricted.
-      \item On Windows, with an AppContainer, in which the worker
-        starts its builds. The container reads and writes only the
-        directories granted to it in their access lists; the worker
-        adds these grants when it starts and leaves them in place
-        (\file{sandbox-grants.txt} in retex's cache lists them). The
-        network is closed without downloads; with downloads, the
-        container may connect to any port, and
-        \verb|Worker::confinement| reports \verb|FilesOnly|. A \TeX{}
-        tree installed for all users by an administrator needs a grant
-        that an administrator makes once; the error names the
-        \verb|icacls| command.
-    \end{itemize}
-    The macOS and Windows sandboxes have been compiled and checked but
-    not yet run on those systems. Where the sandbox cannot be set up,
-    \verb|Worker::spawn| fails.
+  \item With \verb|WorkerConfig::sandbox|, the worker's builds are
+    confined to the projects named, as \cref{sec:confinement}
+    describes.
 \end{itemize}
 Programs in other languages run \verb|retex worker| themselves: it
 reads requests on its standard input and writes the build's records
 (those of \opt{--message-format=json}, \cref{sec:command-line}) on its standard output, one JSON object per line. The
 file \file{docs/design/embedding.md} of the repository describes this
 protocol.
+
+\subsection{Confinement}
+\label{sec:confinement}
+\index{confinement}\index{worker!confinement}
+
+An editor or an agent that builds documents it did not write can ask
+for its builds to be confined (\verb|WorkerConfig::sandbox|, or
+\var{RETEX_SANDBOX} for \verb|retex worker|). A confined build, and
+every program it starts (BibTeX, biber, makeindex, Ghostscript for EPS
+figures), can:
+\begin{itemize}
+  \item read and write in the projects the program named, and in
+    retex's caches;
+  \item read in the other directories the program named, in the
+    system's directories, in the \TeX{} trees and in the user's font
+    directories;
+  \item connect to the network only to download missing packages, and
+    only when downloads are allowed.
+\end{itemize}
+The shell escape is off, whatever the document asks. Everything else
+is out of reach: a document cannot read the user's files outside the
+project, such as \file{~/.ssh}, or write anywhere else.
+
+\paragraph{What a refused file looks like.} The operating system
+refuses the access, and the build sees a file that is not there:
+\begin{itemize}
+  \item \cs{input}, \cs{include} or \cs{includegraphics} of a file
+    outside the project: \enquote{file `\dots' not found}, although the
+    file exists;
+  \item a font in a directory that is not readable: fontspec's
+    \enquote{font not found};
+  \item writing outside the project (\cs{openout} to an absolute path):
+    \enquote{I can't write on file `\dots'};
+  \item Lua's \verb|io.open| returns \verb|nil|, and biber or Ghostscript
+    report that they cannot open the file.
+\end{itemize}
+
+\paragraph{What to do.}
+\begin{itemize}
+  \item Move or copy the file into the project. This is the usual
+    answer for pictures, bibliographies and included chapters kept
+    elsewhere.
+  \item If the file belongs where it is (a shared bibliography, a
+    collection of pictures, fonts in an unusual directory), add its
+    directory to the read-only directories of the confinement: in the
+    editor's settings, or in \verb|Sandbox::read| for a program, or in
+    the \verb|read| list of \var{RETEX_SANDBOX}. A directory that a
+    build must write in is added as a project instead.
+  \item A package that is missing and cannot be downloaded (downloads
+    off) is installed outside the build (\verb|retex packages install|,
+    \cref{sec:packages}) or by allowing downloads.
+\end{itemize}
+
+\paragraph{Linux.} The kernel's Landlock enforces the rules, from
+Linux~5.13; the rules on the network need Linux~6.7, and on an older
+kernel \verb|Worker::confinement| says that only the files are
+confined. Landlock is on in the kernels of the usual distributions; if
+it is not (\file{/sys/kernel/security/lsm} does not list
+\texttt{landlock}), the confined worker does not start and says why.
+
+\paragraph{macOS.} The system's sandbox (Seatbelt) enforces the rules.
+MacTeX's \file{/usr/local/texlive} and
+\file{/Library/TeX}, the system's and the user's fonts (\file{/Library/Fonts},
+\file{~/Library/Fonts}) are readable; programs start only from the
+system's directories and the \TeX{} trees. When a file is refused, the
+system's log says so:
+\begin{shell}
+log show --last 5m --predicate 'sender == "Sandbox"'
+\end{shell}
+names the path and the kind of access (\texttt{file-read-data},
+\texttt{file-write-create}).
+
+\paragraph{Windows.} The builds run in an AppContainer, Windows'
+confinement for apps from its store. A container reads and writes only
+what a directory's access list grants it, so the worker adds grants to
+the directories it needs when it first starts with a set of projects:
+\begin{itemize}
+  \item to the projects and retex's caches, for this set of projects
+    (the container's identity, a SID beginning with \texttt{S-1-15-2},
+    is made from them), the right to read and write;
+  \item to the \TeX{} trees, the user's fonts and retex's program, the
+    right to read, for all containers. The directories of Windows and
+    of the programs (\file{C:\textbackslash Program Files}) are readable by
+    containers already.
+\end{itemize}
+These grants stay: a second start with the same projects adds none.
+Each grant is listed, with its SID and path, in the file
+\file{sandbox-grants.txt} of retex's cache, which is
+\texttt{\%LOCALAPPDATA\%\textbackslash\allowbreak retex\textbackslash\allowbreak}\meta{version}.
+The directory's \enquote{Security} tab in Explorer shows them, and
+\begin{shell}
+icacls "C:\Users\me\thesis" /remove "*S-1-15-2-…" /T
+\end{shell}
+removes one (with the SID from the list).
+
+When an administrator installed the \TeX{} tree for all users (TeX Live
+in \file{C:\textbackslash texlive}, or MiKTeX in \file{Program Files}),
+the user cannot grant access to it: the confined worker does not start, and its
+message gives the \verb|icacls| command that an administrator runs
+once. With downloads allowed, Windows can open the network to a
+container only as a whole, not to the ports of HTTP and HTTPS alone:
+\verb|Worker::confinement| then says that only the files are
+confined.
+
+The confinement on macOS and Windows has been compiled and checked on
+Linux, but not yet run on those systems.
 
 \verb|Worker::fragments| typesets formulas or short texts after a
 preamble, each on a page of its own as tight as its box, with its

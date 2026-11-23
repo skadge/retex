@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* Manual: a section on the worker's confinement ("retex in programs",
+  "Confinement") for Linux, macOS and Windows: what a confined build
+  can read, write and reach, what a refused file looks like, and how to
+  allow a directory; on Windows, the AppContainer's grants, where they
+  are listed and how to remove them.
 * `retex --version` of a development build (from a Git checkout that is
   not at the version's release tag) names its commit: `retex
   2.3.0+154be04`. Releases, and crates from crates.io, show the version
