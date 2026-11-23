@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+* `retex --version` of a development build (from a Git checkout that is
+  not at the version's release tag) names its commit: `retex
+  2.3.0+154be04`. Releases, and crates from crates.io, show the version
+  alone.
 * `retex-lsp`: typed queries for hosts that embed the language server
   in process, without JSON: `Server::completion`, `hover`,
   `definition`, `references`, `symbols`, `diagnostics` and

@@ -2214,9 +2214,8 @@ fn panic_hook(info: &std::panic::PanicHookInfo) {
         .unwrap_or_default();
     eprintln!("retex: internal error: {msg}{place}");
     eprintln!(
-        "retex: this is a bug in retex {}; please report it at {ISSUES}, with the document \
-         (or the smallest part of it that shows the bug) and the command line",
-        env!("CARGO_PKG_VERSION")
+        "retex: this is a bug in retex {VERSION}; please report it at {ISSUES}, with the document \
+         (or the smallest part of it that shows the bug) and the command line"
     );
     let trace = std::backtrace::Backtrace::capture();
     if trace.status() == std::backtrace::BacktraceStatus::Captured {
@@ -2627,6 +2626,11 @@ fn run_main() -> ExitCode {
 /// Live 2025, LaTeX 2025-11-01; LuaTeX 1.22 compatible)`, on the second
 /// the TeX Live year, its tree and why (`retex_texlive::Selection`), or
 /// why `--tl` or `RETEX_TL` cannot be followed.
+/// retex's version as `--version` shows it: the crate's version, and for
+/// a development build (a Git checkout not at the version's tag) the
+/// commit, as `2.3.0+154be04` (see `build.rs`).
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), env!("RETEX_BUILD"));
+
 fn version_text(
     request: Result<Option<retex_texlive::Request>, retex_texlive::year::Error>,
 ) -> String {
@@ -2682,10 +2686,7 @@ fn version_text(
         texlive.push('\n');
         texlive.push_str(&line);
     }
-    format!(
-        "retex {} ({tex}LuaTeX 1.22 compatible)\n{texlive}",
-        env!("CARGO_PKG_VERSION")
-    )
+    format!("retex {VERSION} ({tex}LuaTeX 1.22 compatible)\n{texlive}")
 }
 
 /// The owner of the format's macros, for reports.
