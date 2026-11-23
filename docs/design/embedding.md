@@ -205,6 +205,10 @@ after the first call. Fragments are a function of the Rust client.
 Hosts in other languages get the same result from a `build` request of
 a document they generate (one `preview` environment per fragment, and
 the box's dimensions written to the log with `\immediate\write-1`).
+After 2.3.0, the generation of that document and the reading of its
+results are in the crate `retex-fragments` (also `retex::fragments`),
+which builds for `wasm32-unknown-unknown`: see "For hosts: API changes
+after 2.3.0".
 
 The protocol on the worker's stdin and stdout is in the section
 "Phase 2" below, for hosts in other languages.
@@ -309,6 +313,98 @@ them with `retex_lsp::text::Encoding::Utf16.chars(line, units)` and
 `units(line, chars)`. The JSON answers are the same as before, with
 three changes: a hover has a `range`, and `definition` and
 `references` answer with an array (empty instead of `null`).
+
+### Fragments in the browser
+
+A new crate, `retex-fragments` (also `retex::fragments`), with the
+generation of the fragments' document and the reading of its results
+that `Worker::fragments` did inside `retex`. It has no dependencies and
+no I/O, and builds for `wasm32-unknown-unknown` (CI checks it with the
+other browser crates), so a web host links it beside `retex-lsp` and
+runs it around a build of the WASI module (TeXCraft's open point 1
+after 2.1.0).
+
+```rust
+pub struct Fragment { pub id: u64, pub source: String, pub mode: FragmentMode }
+FragmentMode::{InlineMath, DisplayMath, Text { width_pt: f32 }}     // #[non_exhaustive]
+
+Batch::new(preamble: &str, fragments: &[Fragment]) -> Batch
+Batch::text(&self) -> &str               // the document
+Batch::file_name(&self) -> &str          // "<16 hex digits>.tex", a hash of the preamble
+Batch::len(&self) -> usize;  Batch::is_empty(&self) -> bool
+Batch::lines(&self, i: usize) -> Option<RangeInclusive<u32>>   // fragment i's lines in the document
+Batch::locate(&self, file: Option<&str>, line: Option<u32>) -> Option<(usize, u32)>
+Batch::results(&self, log: &str, pages: u32, diagnostics: &[DiagnosticRef]) -> Vec<FragmentResult>
+
+DiagnosticRef::new(file: Option<&str>, line: Option<u32>, error: bool)   // #[non_exhaustive]
+pub struct FragmentResult {                                              // #[non_exhaustive]
+    pub id: u64,
+    pub page: Option<u32>,                // from 0; None with errors or not typeset
+    pub width_pt: f32, pub height_pt: f32, pub depth_pt: f32,
+    pub refused: Option<&'static str>,    // UNBALANCED: braces, not typeset
+    pub diagnostics: Vec<FragmentDiagnostic>,
+}
+pub struct FragmentDiagnostic { pub index: usize, pub line: u32 }        // #[non_exhaustive]
+braces_balanced(source: &str) -> bool
+```
+
+`DiagnosticRef` is the part of a diagnostic the crate reads: the `file`
+and `line` of a `diagnostic` record of `--message-format=json`, and
+whether its `severity` is `error`. A `FragmentDiagnostic` is the
+`index` of a diagnostic in the slice given to `results` and its `line`
+counted from the fragment's first line, so the host keeps its own
+records (message, help, fixes) and renumbers only their line. A
+fragment refused for its braces has `refused` set; this error is not
+among the build's diagnostics. A diagnostic in a file of the preamble
+(a package, the class) is in no fragment's list. `locate` maps one
+place of the document to a fragment and a line in it, for a host that
+reads diagnostics one by one.
+
+A web host, with the module's file system and its run in its own code:
+
+```rust
+use retex_fragments::{Batch, DiagnosticRef, Fragment, FragmentMode};
+
+let batch = Batch::new(preamble, &fragments);
+// 1. The document, in the WASI file system (the project's directory).
+wasi_fs.write(batch.file_name(), batch.text().as_bytes());
+// 2. One pass of the module, as for any build: it resumes from the memory
+//    image of the same main file and arguments when there is one.
+let stdout = run_module(&["--message-format=json", "--passes=1", batch.file_name()]);
+// 3. The records, and the log the `finished` record names.
+let records: Vec<serde_json::Value> =
+    stdout.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+let diagnostics: Vec<&serde_json::Value> =
+    records.iter().filter(|r| r["type"] == "diagnostic").collect();
+let finished = records.iter().find(|r| r["type"] == "finished").unwrap();
+let pages = finished["pages"].as_u64().unwrap_or(0) as u32;
+let log = wasi_fs.read_to_string(finished["log"].as_str().unwrap());
+// 4. The results.
+let places: Vec<DiagnosticRef> = diagnostics
+    .iter()
+    .map(|d| DiagnosticRef::new(
+        d["file"].as_str(),
+        d["line"].as_u64().map(|l| l as u32),
+        d["severity"] == "error",
+    ))
+    .collect();
+for r in batch.results(&log, pages, &places) {
+    // r.page is the page of the PDF to draw (pdf.js, or retex-svg);
+    // r.diagnostics[k].index is a record of `diagnostics`, at
+    // r.diagnostics[k].line of the fragment.
+}
+```
+
+The file name depends on the preamble only, so a second batch after the
+same preamble has the same main file and arguments, and the module
+resumes from its memory image at `\begin{document}`: only the fragments
+run, as with the worker's snapshot. The page of a fragment is its index
+in the batch. Each fragment has a page in the PDF, a refused one too
+(an empty box), unless an error ends the build before it.
+
+`retex::Worker::fragments`, `retex::Fragment`, `retex::FragmentMode`
+and `retex::Typeset` are unchanged: `Fragment` and `FragmentMode` are
+now the crate's types, re-exported.
 
 ## For hosts: API changes in 2.3.0
 
@@ -444,7 +540,9 @@ first build, as a record) was planned with the worker and was not done.
 Progress records come as planned; the preview has a PDF only at the end
 of the build. Planned for a later release.
 
-**1. Fragments in the browser.** The fragments of 2.1.0 are a document
+**1. Fragments in the browser** (done after 2.3.0: the crate
+`retex-fragments`, in "For hosts: API changes after 2.3.0"). The
+fragments of 2.1.0 are a document
 that the Rust client generates and builds, then the log it reads; the
 worker adds only the snapshot. In the browser, the WASI module already
 resumes from its memory image at `\begin{document}`, so the same
@@ -866,6 +964,19 @@ would appear among the diagnostics. Each fragment is boxed
 fragment's group closes before the next one starts. The fragment
 request of the protocol in the plan was not added: the Rust client
 generates the document and sends an ordinary build.
+
+After 2.3.0 the document and the reading of its results are in
+`crates/retex-fragments` (no dependencies, no I/O), which
+`Worker::fragments` calls around its build. The crate cannot depend on
+`retex`, so it takes of each diagnostic only its file, its line and
+whether it is an error (`DiagnosticRef`), and gives back, per
+fragment, the index of each of its diagnostics in the list it was
+given and its line in the fragment. The worker clones its own
+`Diagnostic`s by that index; a web host looks up its JSON records the
+same way. The name of the document is a hash of the preamble, so the
+job name, and with it the snapshot (the worker's, or the WASI module's
+memory image, which is kept per main file and arguments), stays from
+one batch to the next.
 
 ## Phase 4: the language server (R8): done (after 2.3.0)
 

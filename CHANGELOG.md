@@ -11,6 +11,14 @@
   handlers call them, so both answer alike; a hover now has the range
   of what it describes, and `definition` and `references` answer with
   an array of locations.
+* `retex-fragments`, a new crate (also `retex::fragments`): the
+  document of a batch of fragments (formulas, paragraphs of a given
+  width) and the reading of each fragment's page, box and diagnostics
+  from the build's log and its `--message-format=json` records. It has
+  no dependencies and builds for `wasm32-unknown-unknown`, so a web
+  host can typeset fragments with the WebAssembly module
+  (`docs/design/embedding.md`, "API changes after 2.3.0").
+  `Worker::fragments` uses it and is unchanged.
 
 ## 2.3.0 (2026-11-23)
 
