@@ -1,5 +1,5 @@
 //! The slides of a presentation, independent of the file format: what
-//! the ODP writer (`odp.rs`) writes, and what a PPTX writer is to write.
+//! the ODP writer (`odp.rs`) and the PPTX writer (`pptx.rs`) write.
 //!
 //! Each PDF page is a state of a slide; the pages of a beamer frame (its
 //! overlays) are the states of one slide, and what differs between them
@@ -179,6 +179,9 @@ pub struct Paragraph<'a> {
     pub list: usize,
     pub level: usize,
     pub labelled: bool,
+    /// The item's label, as TeX set it (empty for a picture, or where the
+    /// paragraph does not start an item).
+    pub label: Vec<&'a Run>,
     /// The states the paragraph is shown in.
     pub visible: Vec<bool>,
 }
@@ -1203,6 +1206,7 @@ fn text_frame<'a>(
         cursor = Some(end);
         bottom = end;
         let labelled = !p.label.is_empty() || p.label_pic.is_some();
+        let label = p.label.clone();
         out.push(Paragraph {
             level: if list { p.depth } else { 0 },
             lines: spans,
@@ -1214,6 +1218,7 @@ fn text_frame<'a>(
             tab_origin,
             list: segment[k],
             labelled,
+            label,
             visible,
         });
     }

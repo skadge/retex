@@ -1,15 +1,17 @@
 //! OpenDocument output: the pages of a PDF file typeset with the support
 //! code ([`SUPPORT`]) as an ODP presentation ([`odp`]) or an ODT text
-//! document ([`odt`]); the text document also as HTML ([`html`]),
-//! Markdown ([`markdown`]) or DOCX ([`docx`]).
+//! document ([`odt`]); the presentation also as PPTX ([`pptx`]), the text
+//! document as HTML ([`html`]), Markdown ([`markdown`]) or DOCX
+//! ([`docx`]).
 //!
 //! The PDF content streams are interpreted by `retex-svg`; the marks of
 //! the support code give their structure (`collect`). What the two front
 //! ends share: the paragraphs, their lines, lists and spans (`para`), the
 //! fonts and automatic styles (`styles`), the pictures cut out of a page
-//! (`picture`) and the package (`package`). The HTML, Markdown and DOCX
-//! writers read the text document back (`flow`); DOCX is an Office Open
-//! XML package (`opc`).
+//! (`picture`) and the package (`package`). The ODP and PPTX writers
+//! share a model of the slides (`slides`); the HTML, Markdown and DOCX
+//! writers read the text document back (`flow`). DOCX and PPTX are Office
+//! Open XML packages (`opc`).
 
 mod collect;
 mod docx;
@@ -18,11 +20,12 @@ mod html;
 mod md;
 mod odp;
 mod odt;
-#[allow(dead_code)] // what the PPTX writer will use
+#[allow(dead_code)] // what the DOCX writer does not use
 mod opc;
 mod package;
 mod para;
 mod picture;
+mod pptx;
 mod running;
 mod slides;
 mod styles;
@@ -55,6 +58,13 @@ pub struct Converted {
 /// Converts every page of `pdf` to a slide of an ODP presentation.
 pub fn odp(pdf: &PdfFile, opts: &Options) -> Converted {
     odp::convert(pdf, opts)
+}
+
+/// Converts every page of `pdf` to a slide of a PPTX presentation
+/// (Office Open XML, as PowerPoint reads it): a slide per beamer frame,
+/// its overlays as animations.
+pub fn pptx(pdf: &PdfFile, opts: &Options) -> Converted {
+    pptx::convert(pdf, opts)
 }
 
 /// Converts the pages of `pdf` to the flowing text of an ODT document.

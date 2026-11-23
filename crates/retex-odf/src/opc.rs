@@ -66,6 +66,11 @@ pub mod rel {
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/viewProps";
     pub const TABLE_STYLES: &str =
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/tableStyles";
+    /// A movie or a sound of a slide (`a:videoFile`, `a:audioFile`).
+    pub const VIDEO: &str =
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/video";
+    pub const AUDIO: &str =
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/audio";
 }
 
 /// Content types of the parts.
@@ -164,6 +169,14 @@ impl Package {
             .entry(ext)
             .or_insert_with(|| content_type.to_owned());
         self.add_part(name, content_type, data);
+    }
+
+    /// Replaces the data of part `name`, added before (a part written
+    /// once the ids of its relationships are known).
+    pub fn replace_part(&mut self, name: &str, data: impl Into<Vec<u8>>) {
+        if let Some(p) = self.parts.iter_mut().find(|(n, _)| n == name) {
+            p.1 = data.into();
+        }
     }
 
     /// Whether the package has part `name`.
@@ -432,6 +445,8 @@ mod tests {
             rel::PRES_PROPS,
             rel::VIEW_PROPS,
             rel::TABLE_STYLES,
+            rel::VIDEO,
+            rel::AUDIO,
         ] {
             assert!(
                 t.starts_with(
