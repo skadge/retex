@@ -176,6 +176,33 @@ pub enum Inline {
     Anchor(String),
     Break,
     Tab,
+    /// A field and its current value (the HTML and Markdown writers show
+    /// the value; see [`plain`]).
+    Field(Field, Vec<Inline>),
+}
+
+/// What a field computes.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Field {
+    /// A sequence's next value (a caption's number): its name (`Figure`,
+    /// `Table`) and number format (`1`, `I`, `i`).
+    Seq { name: String, format: String },
+}
+
+/// The line `l` with each field's value in place of the field.
+pub fn plain(l: &[Inline]) -> Vec<Inline> {
+    fn add(out: &mut Vec<Inline>, l: &[Inline]) {
+        for i in l {
+            match i {
+                Inline::Field(_, inner) => add(out, inner),
+                Inline::Link(href, inner) => out.push(Inline::Link(href.clone(), plain(inner))),
+                i => out.push(i.clone()),
+            }
+        }
+    }
+    let mut out = Vec::with_capacity(l.len());
+    add(&mut out, l);
+    out
 }
 
 /// A cell of a table: the columns it spans, its rules (top, bottom,
@@ -318,7 +345,7 @@ impl Flow {
                                 t.chars().count();
                         }
                     }
-                    Inline::Link(_, l) => line(l, f, chars),
+                    Inline::Link(_, l) | Inline::Field(_, l) => line(l, f, chars),
                     _ => {}
                 }
             }
@@ -941,7 +968,17 @@ impl Reader {
                     out.push(Inline::Note(label, body));
                 }
                 (Some(TEXT), "sequence") => {
-                    out.extend(self.inlines(n, style, styles, flow));
+                    let inner = self.inlines(n, style, styles, flow);
+                    match attr(n, TEXT, "name") {
+                        Some(name) => out.push(Inline::Field(
+                            Field::Seq {
+                                name: name.to_owned(),
+                                format: attr(n, STYLE, "num-format").unwrap_or("1").to_owned(),
+                            },
+                            inner,
+                        )),
+                        None => out.extend(inner),
+                    }
                 }
                 (Some(DRAW), "frame") => {
                     let len = |k: &str| attr(n, SVG, k).and_then(length).unwrap_or(0.0);

@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use crate::flow::{Block, Flow, Inline, Label, ParaStyle, TabKind, TextStyle};
+use crate::flow::{Block, Flow, Inline, Label, ParaStyle, TabKind, TextStyle, plain};
 
 /// The size of most of the text, in CSS pixels.
 const TEXT_PX: f64 = 18.0;
@@ -320,7 +320,7 @@ impl Html<'_> {
 
     fn inlines(&mut self, l: &[Inline]) -> String {
         let mut out = String::new();
-        for i in l {
+        for i in &plain(l) {
             match i {
                 Inline::Text(t, s) => {
                     self.used_text[*s] = true;
@@ -352,6 +352,7 @@ impl Html<'_> {
                 }
                 Inline::Break => out.push_str("<br>"),
                 Inline::Tab => out.push_str("<span class=\"tab\"></span>"),
+                Inline::Field(_, inner) => out.push_str(&self.inlines(inner)),
             }
         }
         out

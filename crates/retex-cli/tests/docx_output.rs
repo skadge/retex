@@ -213,7 +213,11 @@ fn check_package(files: &HashMap<String, Vec<u8>>) {
         }
     }
     assert!(text(files, "_rels/.rels").contains("Target=\"word/document.xml\""));
-    for part in ["word/document.xml", "word/footnotes.xml"] {
+    for part in [
+        "word/document.xml",
+        "word/footnotes.xml",
+        "word/numbering.xml",
+    ] {
         let Some(data) = files.get(part) else {
             continue;
         };
@@ -580,6 +584,71 @@ fn tables_of_the_odt_test_document() {
     assert!(document.contains("w:hRule=\"atLeast\""));
     assert!(!document.contains("</w:tbl><w:tbl>"));
     assert!(document.matches("<w:tbl>").count() > 20);
+}
+
+/// A table of contents with hyperref, lists in a row, a nested tabular,
+/// captions.
+const CONTENTS: &str = r"\documentclass{article}
+\usepackage{hyperref}
+\begin{document}
+\tableofcontents
+\section{First}
+Text.
+\begin{enumerate}
+  \item One
+  \item Two
+\end{enumerate}
+\begin{enumerate}
+  \item Again one
+  \item Again two
+\end{enumerate}
+\section{Second}
+\begin{tabular}{|l|l|}
+\hline
+Outer & \begin{tabular}{|c|c|}\hline in1 & in2\\\hline in3 & in4\\\hline\end{tabular}\\
+\hline
+Last & row\\
+\hline
+\end{tabular}
+\begin{figure}[h]\centering\rule{2cm}{1cm}\caption{A figure.}\end{figure}
+\begin{table}[h]\centering\begin{tabular}{l}x\end{tabular}\caption{A table.}\end{table}
+\begin{figure}[h]\centering\rule{2cm}{1cm}\caption{Another figure.}\end{figure}
+\end{document}
+";
+
+#[test]
+fn contents_lists_nested_tables_and_captions() {
+    let files = docx("contents", CONTENTS, &[]);
+    let document = text(&files, "word/document.xml");
+    // hyperref's anchor of a heading is in the heading, not in the line
+    // of the table of contents before it.
+    let heading = para_with(&document, "w:name=\"section_1\"");
+    assert!(
+        heading.contains("<w:pStyle w:val=\"Heading1\"/>"),
+        "{heading}"
+    );
+    assert!(heading.contains(">1 First<"), "{heading}");
+    // Two enumerates in a row are two lists, each from 1.
+    let one = para_with(&document, ">One<");
+    let again = para_with(&document, ">Again one<");
+    assert!(one.contains("<w:numId w:val=\"1\"/>"), "{one}");
+    assert!(again.contains("<w:numId w:val=\"2\"/>"), "{again}");
+    // The nested tabular's rows are its own: the outer table has two.
+    let start = document.find("<w:tbl>").unwrap();
+    let outer = &document[start..];
+    let inner = outer[5..].find("<w:tbl>").unwrap() + 5;
+    let inner_end = inner + outer[inner..].find("</w:tbl>").unwrap() + 8;
+    let end = inner_end + outer[inner_end..].find("</w:tbl>").unwrap();
+    let rows =
+        outer[..inner].matches("<w:tr>").count() + outer[inner_end..end].matches("<w:tr>").count();
+    assert_eq!(rows, 2, "{}", &outer[..end]);
+    assert_eq!(outer[inner..inner_end].matches("<w:tr>").count(), 2);
+    // Caption numbers are sequence fields with their values.
+    let caption = para_with(&document, ": Another figure.");
+    assert!(caption.contains(" SEQ Figure \\* ARABIC "), "{caption}");
+    assert!(caption.contains("<w:fldChar w:fldCharType=\"separate\"/>"));
+    assert!(caption.contains(">2</w:t>"), "{caption}");
+    assert!(document.contains(" SEQ Table \\* ARABIC "));
 }
 
 /// The samples' article: OpenType fonts and mathematics, two columns,

@@ -28,6 +28,10 @@
   tabular in a cell of a table has its rows in its own table only;
   they were also rows of the outer table. In Markdown, two lists in a
   row are kept apart by an HTML comment, which CommonMark needs.
+* DOCX output: the numbers of figures' and tables' captions are
+  sequence fields (`SEQ Figure`, `SEQ Table`) with LaTeX's numbers as
+  their values, which a reader numbers again when it updates the
+  fields.
 
 ## 2.3.0 (2026-11-23)
 

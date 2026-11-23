@@ -26,7 +26,9 @@ use std::fmt::Write as _;
 
 use resvg::{tiny_skia, usvg};
 
-use crate::flow::{Block, Cell, Flow, Indent, Inline, Label, ParaStyle, Rule, TabKind, TextStyle};
+use crate::flow::{
+    Block, Cell, Field, Flow, Indent, Inline, Label, ParaStyle, Rule, TabKind, TextStyle,
+};
 use crate::opc::units::{color, eighths, emu, half_points, twips};
 use crate::opc::{Package, XML_HEAD, ctype, rel};
 use crate::styles::escape;
@@ -544,6 +546,26 @@ impl Docx<'_> {
                 }
                 Inline::Break => out.push_str("<w:r><w:br/></w:r>"),
                 Inline::Tab => out.push_str("<w:r><w:tab/></w:r>"),
+                Inline::Field(field, inner) => {
+                    // A complex field (Part 1, 17.16.18): its instruction,
+                    // then its value as the reader last computed it.
+                    let rpr = inner
+                        .iter()
+                        .find_map(|i| match i {
+                            Inline::Text(_, s) => Some(run_props(&self.flow.text_styles[*s])),
+                            _ => None,
+                        })
+                        .unwrap_or_default();
+                    let _ = write!(
+                        out,
+                        "<w:r>{rpr}<w:fldChar w:fldCharType=\"begin\"/></w:r>\
+                         <w:r>{rpr}<w:instrText xml:space=\"preserve\"> {} </w:instrText></w:r>\
+                         <w:r>{rpr}<w:fldChar w:fldCharType=\"separate\"/></w:r>",
+                        escape(&instruction(field))
+                    );
+                    self.inlines(out, inner);
+                    let _ = write!(out, "<w:r>{rpr}<w:fldChar w:fldCharType=\"end\"/></w:r>");
+                }
             }
         }
         flush(&mut run, out);
@@ -1163,6 +1185,28 @@ static EMPTY_CELL: Cell = Cell {
     blocks: Vec::new(),
 };
 
+/// A field's instruction (Part 1, 17.16.5): `SEQ Figure \\* ARABIC`.
+fn instruction(field: &Field) -> String {
+    match field {
+        Field::Seq { name, format } => {
+            let format = match format.as_str() {
+                "I" => "ROMAN",
+                "i" => "roman",
+                "A" => "ALPHABETIC",
+                "a" => "alphabetic",
+                _ => "ARABIC",
+            };
+            // A sequence's name is a bookmark's: letters, digits,
+            // underscores.
+            let name: String = name
+                .chars()
+                .map(|c| if c.is_alphanumeric() { c } else { '_' })
+                .collect();
+            format!("SEQ {name} \\* {format}")
+        }
+    }
+}
+
 /// The style of a heading of `level` (1 for the top).
 fn heading(level: usize) -> &'static str {
     const H: [&str; 9] = [
@@ -1348,7 +1392,7 @@ fn main_family(flow: &Flow) -> Option<String> {
                         *chars.entry(family.clone()).or_default() += t.chars().count();
                     }
                 }
-                Inline::Link(_, l) => line(l, f, chars),
+                Inline::Link(_, l) | Inline::Field(_, l) => line(l, f, chars),
                 _ => {}
             }
         }

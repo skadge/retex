@@ -12,7 +12,7 @@ use std::fmt::Write as _;
 
 use resvg::{tiny_skia, usvg};
 
-use crate::flow::{Block, Cell, Flow, Inline, Label};
+use crate::flow::{Block, Cell, Flow, Inline, Label, plain};
 use crate::html::esc;
 
 /// Pictures are drawn at this many pixels per CSS pixel.
@@ -209,6 +209,7 @@ impl Md<'_> {
     /// Some inlines as Markdown; `emphasis`: bold and italic text marked
     /// (not in headings).
     fn inlines(&mut self, l: &[Inline], emphasis: bool) -> String {
+        let l = &plain(l)[..];
         let mut out = String::new();
         let mut pieces: Vec<Piece> = Vec::new();
         let only_picture = l.iter().filter(|i| !matches!(i, Inline::Anchor(_))).count() == 1
@@ -263,6 +264,7 @@ impl Md<'_> {
                         }
                         Inline::Break => out.push_str("\\\n"),
                         Inline::Tab => out.push(' '),
+                        Inline::Field(_, inner) => out.push_str(&self.inlines(inner, emphasis)),
                         Inline::Text(..) => {}
                     }
                 }
