@@ -35,6 +35,9 @@ pub struct TextStyle {
     pub small_caps: bool,
     /// Raised by this fraction of the size (lowered if negative).
     pub raise: f64,
+    /// `uppercase` or `lowercase` (ODF's `fo:text-transform`: the running
+    /// heads' chapter fields where TeX's heads change the case).
+    pub case: Option<String>,
 }
 
 impl TextStyle {
@@ -192,6 +195,70 @@ pub enum Field {
     /// A sequence's next value (a caption's number): its name (`Figure`,
     /// `Table`) and number format (`1`, `I`, `i`).
     Seq { name: String, format: String },
+    /// The page's number (in its section's format).
+    Page,
+    /// The text of the heading of outline level `level` in effect on the
+    /// page (a running head's chapter or section title).
+    Chapter { level: usize },
+    /// The start of a page of master page `master` (see
+    /// [`Flow::masters`]), its number restarting at `number`: in the
+    /// paragraph that starts it, with no value. [`Flow::joined_blocks`]
+    /// leaves these out.
+    PageStart { master: String, number: Option<u32> },
+}
+
+/// The header or footer of a master page: its paragraphs, those of the
+/// left-hand pages where they differ, and its height with the space
+/// between it and the text, in points.
+#[derive(Clone, Debug, Default)]
+pub struct HeadFoot {
+    pub blocks: Vec<Block>,
+    pub left: Option<Vec<Block>>,
+    pub height: f64,
+}
+
+/// A master page of the ODT document: a group of pages with the same
+/// head and foot (the main pages of a page number format, the pages that
+/// start chapters, the first page).
+#[derive(Clone, Debug, Default)]
+pub struct Master {
+    /// Its style name (`Standard`, `Chapter`, `Roman_20_Pages`), the
+    /// master page of the pages after its first, if another.
+    pub name: String,
+    pub next: Option<String>,
+    /// Whether its first page is a right-hand page.
+    pub right: bool,
+    /// The page numbers' format: `1` or `i`.
+    pub format: String,
+    /// The page's margins above the header (or the text) and below the
+    /// footer (or the text), in points.
+    pub margin_top: f64,
+    pub margin_bottom: f64,
+    pub header: Option<HeadFoot>,
+    pub footer: Option<HeadFoot>,
+}
+
+/// `blocks` without [`Field::PageStart`]s.
+fn strip_page_starts(blocks: &mut [Block]) {
+    fn line(l: &mut Vec<Inline>) {
+        l.retain(|i| !matches!(i, Inline::Field(Field::PageStart { .. }, _)));
+        for i in l.iter_mut() {
+            if let Inline::Link(_, inner) = i {
+                line(inner);
+            }
+        }
+    }
+    for b in blocks {
+        match b {
+            Block::Para(_, l) | Block::Heading(_, _, l) => line(l),
+            Block::List(_, items, _) => items.iter_mut().for_each(|i| strip_page_starts(i)),
+            Block::Table { rows, .. } => rows
+                .iter_mut()
+                .flatten()
+                .for_each(|c| strip_page_starts(&mut c.blocks)),
+            Block::Columns(_, _, inner) => strip_page_starts(inner),
+        }
+    }
 }
 
 /// The line `l` with each field's value in place of the field.
@@ -278,6 +345,8 @@ pub struct Flow {
     pub margin_top: f64,
     pub margin_bottom: f64,
     pub blocks: Vec<Block>,
+    /// The master pages, `Standard` (the pages' at the start) first.
+    pub masters: Vec<Master>,
     pub text_styles: Vec<TextStyle>,
     pub para_styles: Vec<ParaStyle>,
     pub fonts: Vec<Font>,
@@ -288,8 +357,16 @@ pub struct Flow {
 
 impl Flow {
     /// The blocks, the lines of the title (paragraphs of their own) one
-    /// paragraph.
+    /// paragraph, without the starts of master pages.
     pub fn joined_blocks(&self) -> Vec<Block> {
+        let mut blocks = self.joined_blocks_with_pages();
+        strip_page_starts(&mut blocks);
+        blocks
+    }
+
+    /// The blocks, the lines of the title one paragraph, with the starts
+    /// of master pages ([`Field::PageStart`]).
+    pub fn joined_blocks_with_pages(&self) -> Vec<Block> {
         let title =
             |b: &Block| matches!(b, Block::Para(s, _) if self.para_styles[*s].parent == "Title");
         // The size of a paragraph's first text.
@@ -404,7 +481,13 @@ struct Styles {
     tables: HashMap<String, (Option<f64>, bool)>,
     columns: HashMap<String, f64>,
     sections: HashMap<String, (usize, f64)>,
+    /// The parent of each paragraph style.
+    parents: HashMap<String, String>,
 }
+
+/// The start of the key of a paragraph style's text properties in
+/// [`Styles::text`].
+const PARA_TEXT: &str = "\u{b6}";
 
 impl Styles {
     fn read(&mut self, root: Node) {
@@ -481,6 +564,15 @@ impl Styles {
                         ..ParaStyle::default()
                     };
                     s.right_page = attr(n, STYLE, "master-page-name") == Some("Right_20_Page");
+                    // Its text's properties (a header's), for its text
+                    // outside spans.
+                    if let Some(t) = child(n, STYLE, "text-properties") {
+                        self.text
+                            .insert(format!("{PARA_TEXT}{name}"), text_style(t));
+                    }
+                    if let Some(p) = attr(n, STYLE, "parent-style-name") {
+                        self.parents.insert(name.to_owned(), p.to_owned());
+                    }
                     if let Some(p) = child(n, STYLE, "paragraph-properties") {
                         let len = |k: &str| attr(p, FO, k).and_then(length).unwrap_or(0.0);
                         s.align = attr(p, FO, "text-align").unwrap_or("start").to_owned();
@@ -626,6 +718,9 @@ fn text_style(p: Node) -> TextStyle {
         italic: attr(p, FO, "font-style") == Some("italic"),
         small_caps: attr(p, FO, "font-variant") == Some("small-caps"),
         raise,
+        case: attr(p, FO, "text-transform")
+            .filter(|c| *c == "uppercase" || *c == "lowercase")
+            .map(str::to_owned),
     }
 }
 
@@ -641,6 +736,7 @@ pub fn read(built: Built) -> Flow {
         margin_top: 72.0,
         margin_bottom: 72.0,
         blocks: Vec::new(),
+        masters: Vec::new(),
         text_styles: Vec::new(),
         para_styles: Vec::new(),
         fonts: Vec::new(),
@@ -716,6 +812,11 @@ pub fn read(built: Built) -> Flow {
     }) {
         flow.blocks = reader.blocks(body, &styles, &mut flow);
     }
+    // The master pages, after the body (their styles' indices after the
+    // body's).
+    if let Ok(doc) = roxmltree::Document::parse(&built.styles) {
+        reader.masters(doc.root(), &styles, &mut flow);
+    }
     for (name, mime, data) in built.files {
         flow.files.insert(name, (mime, data));
     }
@@ -730,6 +831,100 @@ struct Reader {
 }
 
 impl Reader {
+    /// The master pages of the styles' document `root`, their headers and
+    /// footers; the page's top and bottom margins those of the text of
+    /// the first master page (`Standard`).
+    fn masters(&mut self, root: Node, styles: &Styles, flow: &mut Flow) {
+        // The page layouts: margins, the header's and footer's heights
+        // (with their spaces), the number format, right-hand pages.
+        let mut layouts: HashMap<&str, (f64, f64, f64, f64, String, bool)> = HashMap::new();
+        for l in root.descendants().filter(|n| is(*n, STYLE, "page-layout")) {
+            let Some(name) = attr(l, STYLE, "name") else {
+                continue;
+            };
+            let Some(p) = child(l, STYLE, "page-layout-properties") else {
+                continue;
+            };
+            let len = |n: Node, k: &str| attr(n, FO, k).and_then(length).unwrap_or(0.0);
+            let height = |element: &str| {
+                child(l, STYLE, element)
+                    .and_then(|e| child(e, STYLE, "header-footer-properties"))
+                    .map_or(0.0, |h| {
+                        len(h, "min-height") + len(h, "margin-bottom") + len(h, "margin-top")
+                    })
+            };
+            layouts.insert(
+                name,
+                (
+                    len(p, "margin-top"),
+                    len(p, "margin-bottom"),
+                    height("header-style"),
+                    height("footer-style"),
+                    attr(p, STYLE, "num-format").unwrap_or("1").to_owned(),
+                    attr(l, STYLE, "page-usage") == Some("right"),
+                ),
+            );
+        }
+        for m in root.descendants().filter(|n| is(*n, STYLE, "master-page")) {
+            let Some(name) = attr(m, STYLE, "name") else {
+                continue;
+            };
+            let layout = attr(m, STYLE, "page-layout-name")
+                .and_then(|l| layouts.get(l))
+                .cloned()
+                .unwrap_or((72.0, 72.0, 0.0, 0.0, "1".to_owned(), false));
+            let mut part = |element: &str, height: f64| -> Option<HeadFoot> {
+                let main = child(m, STYLE, element)?;
+                let left = child(m, STYLE, &format!("{element}-left"))
+                    .map(|l| self.head_foot(l, styles, flow));
+                Some(HeadFoot {
+                    blocks: self.head_foot(main, styles, flow),
+                    left,
+                    height,
+                })
+            };
+            let header = part("header", layout.2);
+            let footer = part("footer", layout.3);
+            flow.masters.push(Master {
+                name: name.to_owned(),
+                next: attr(m, STYLE, "next-style-name").map(str::to_owned),
+                right: layout.5,
+                format: layout.4,
+                margin_top: layout.0,
+                margin_bottom: layout.1,
+                header,
+                footer,
+            });
+        }
+        if let Some(k) = flow.masters.iter().position(|m| m.name == "Standard") {
+            let m = flow.masters.remove(k);
+            flow.margin_top = m.margin_top + m.header.as_ref().map_or(0.0, |h| h.height);
+            flow.margin_bottom = m.margin_bottom + m.footer.as_ref().map_or(0.0, |h| h.height);
+            flow.masters.insert(0, m);
+        }
+    }
+
+    /// The paragraphs of a header or footer: their text outside spans in
+    /// their paragraph style's properties (or its parent's, `Header`).
+    fn head_foot(&mut self, node: Node, styles: &Styles, flow: &mut Flow) -> Vec<Block> {
+        let mut out = Vec::new();
+        for p in node.children().filter(|n| is(*n, TEXT, "p")) {
+            let name = attr(p, TEXT, "style-name");
+            let s = self.para_style(name, styles, flow);
+            let text = name.and_then(|n| {
+                let own = format!("{PARA_TEXT}{n}");
+                if styles.text.contains_key(&own) {
+                    return Some(own);
+                }
+                let parent = format!("{PARA_TEXT}{}", styles.parents.get(n)?);
+                styles.text.contains_key(&parent).then_some(parent)
+            });
+            let l = self.inlines(p, text.as_deref(), styles, flow);
+            out.push(Block::Para(s, l));
+        }
+        out
+    }
+
     fn text_style(&mut self, name: Option<&str>, styles: &Styles, flow: &mut Flow) -> usize {
         let name = name.unwrap_or("");
         if let Some(k) = self.text_index.get(name) {
@@ -966,9 +1161,32 @@ impl Reader {
                     out.push(Inline::Link(href, inner));
                 }
                 (Some(TEXT), "bookmark" | "bookmark-start") => {
-                    if let Some(k) = attr(n, TEXT, "name") {
-                        out.push(Inline::Anchor(k.to_owned()));
+                    let Some(k) = attr(n, TEXT, "name") else {
+                        continue;
+                    };
+                    // `retex-page:N:Master:12`: a master page's start.
+                    if let Some(rest) = k.strip_prefix(crate::odt::PAGE_START) {
+                        let mut parts = rest.splitn(3, ':').skip(1);
+                        let master = parts.next().unwrap_or("Standard").to_owned();
+                        let number = parts.next().and_then(|v| v.parse().ok());
+                        out.push(Inline::Field(
+                            Field::PageStart { master, number },
+                            Vec::new(),
+                        ));
+                        continue;
                     }
+                    out.push(Inline::Anchor(k.to_owned()));
+                }
+                (Some(TEXT), "page-number") => {
+                    let inner = self.inlines(n, style, styles, flow);
+                    out.push(Inline::Field(Field::Page, inner));
+                }
+                (Some(TEXT), "chapter") => {
+                    let level = attr(n, TEXT, "outline-level")
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(1);
+                    let inner = self.inlines(n, style, styles, flow);
+                    out.push(Inline::Field(Field::Chapter { level }, inner));
                 }
                 (Some(TEXT), "note") => {
                     self.notes += 1;

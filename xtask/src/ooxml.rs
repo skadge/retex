@@ -1,9 +1,10 @@
 //! `cargo xtask ooxml`: validates the WordprocessingML parts of DOCX files
 //! (`word/document.xml`, `styles.xml`, `numbering.xml`, `footnotes.xml`,
-//! `settings.xml`, `fontTable.xml`) and the PresentationML and DrawingML
-//! parts of PPTX files (every XML part under `ppt/`: the presentation,
-//! slides, layouts, masters, notes, themes, properties and table styles)
-//! against the transitional XML schemas of ECMA-376 with `xmllint --schema`.
+//! `settings.xml`, `fontTable.xml`, the headers and footers) and the
+//! PresentationML and DrawingML parts of PPTX files (every XML part under
+//! `ppt/`: the presentation, slides, layouts, masters, notes, themes,
+//! properties and table styles) against the transitional XML schemas of
+//! ECMA-376 with `xmllint --schema`.
 //!
 //! The schemas are not in the repository. They are in Part 4 of ECMA-376
 //! (5th edition, Ecma International's site), as
@@ -81,6 +82,13 @@ pub fn run(mut args: Args) -> Result<bool> {
         }
         let mut parts: Vec<String> = PARTS.iter().map(|p| (*p).to_owned()).collect();
         xml_parts(&dir, &dir.join("ppt"), &mut parts);
+        // DOCX's headers and footers (`word/header1.xml`, ...).
+        let mut heads = Vec::new();
+        xml_parts(&dir, &dir.join("word"), &mut heads);
+        parts.extend(heads.into_iter().filter(|p| {
+            let name = p.rsplit('/').next().unwrap_or("");
+            name.starts_with("header") || name.starts_with("footer")
+        }));
         for part in &parts {
             let path = dir.join(part);
             if !path.is_file() {

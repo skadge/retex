@@ -32,6 +32,14 @@
   sequence fields (`SEQ Figure`, `SEQ Table`) with LaTeX's numbers as
   their values, which a reader numbers again when it updates the
   fields.
+* DOCX output: running heads and feet, from the ODT's master pages:
+  headers and footers of each section (`default`, `even` for the
+  left-hand pages, `first` with `w:titlePg` for a chapter's first page
+  and the first page), the page number a `PAGE` field, a chapter's or
+  section's title that changes from page to page a `STYLEREF` field of
+  its heading style, in capitals where TeX's head is; `\frontmatter`'s
+  pages numbered in roman numerals and `\mainmatter`'s from 1
+  (`w:pgNumType`). The HTML and Markdown output is unchanged.
 * DOCX output: the font files that the ODT embeds are embedded,
   obfuscated (ECMA-376 Part 1, 17.8.1) and named in `fontTable.xml`,
   so the text shows in the document's fonts where they are not

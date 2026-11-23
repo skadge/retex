@@ -15,7 +15,9 @@
 //! fonts (embedded where the ODT embeds them), sizes and colours, and
 //! paragraphs their alignment, indents, spaces, baselines and tab stops;
 //! drop caps are framed paragraphs, picture labels picture bullets, and
-//! right-hand page starts sections of the next odd page.
+//! right-hand page starts sections of the next odd page. The ODT's master
+//! pages are the sections' headers and footers (`PAGE` and `STYLEREF`
+//! fields), their page number formats and restarts.
 //!
 //! WordprocessingML is a schema of sequences: Word rejects a document
 //! whose elements are out of the schema's order (in `w:pPr`, `w:rPr`,
@@ -29,7 +31,8 @@ use std::fmt::Write as _;
 use resvg::{tiny_skia, usvg};
 
 use crate::flow::{
-    Block, Cell, Field, Flow, Indent, Inline, Label, ParaStyle, Rule, TabKind, TextStyle,
+    Block, Cell, Field, Flow, HeadFoot, Indent, Inline, Label, Master, ParaStyle, Rule, TabKind,
+    TextStyle,
 };
 use crate::opc::units::{color, eighths, emu, half_points, twips};
 use crate::opc::{Package, XML_HEAD, ctype, rel};
@@ -67,7 +70,7 @@ pub fn write(flow: &Flow) -> Vec<u8> {
     let mut d = Docx {
         flow,
         pkg: Package::new(),
-        part: DOCUMENT,
+        part: DOCUMENT.to_owned(),
         media: HashMap::new(),
         drawings: 0,
         bookmarks: HashMap::new(),
@@ -79,8 +82,10 @@ pub fn write(flow: &Flow) -> Vec<u8> {
         abstract_nums: String::new(),
         nums: 0,
         pic_bullets: Vec::new(),
+        head_feet: HashMap::new(),
+        even_odd: false,
     };
-    let blocks = flow.joined_blocks();
+    let blocks = flow.joined_blocks_with_pages();
     let body = d.body(&blocks);
     let document =
         format!("{XML_HEAD}<w:document {NAMESPACES}><w:body>{body}</w:body></w:document>\n");
@@ -100,7 +105,7 @@ struct Docx<'a> {
     pkg: Package,
     /// The part being written: the document or the footnotes (their
     /// relationships are their own).
-    part: &'static str,
+    part: String,
     /// The media part of each picture of the flow (and the PNG image of
     /// an SVG one).
     media: HashMap<String, (String, Option<String>)>,
@@ -122,6 +127,33 @@ struct Docx<'a> {
     /// The pictures of picture bullets (`w:numPicBullet`), by file, and
     /// their XML.
     pic_bullets: Vec<(String, String)>,
+    /// The relationship of each header and footer part, by master page,
+    /// element and kind (see [`Docx::head_foot`]).
+    head_feet: HashMap<(String, bool, Kind), String>,
+    /// Whether left-hand pages have headers or footers of their own.
+    even_odd: bool,
+}
+
+/// What a header or footer part holds: a master page's header or footer
+/// (for all pages, or the right-hand ones), the left-hand pages' one, or
+/// nothing (a master page without one).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+enum Kind {
+    Main,
+    Left,
+    Empty,
+}
+
+/// A section of the body: its columns and the space between them, how it
+/// starts, the master page its first page has (and its page number, if
+/// it restarts), its blocks.
+struct Sect<'b> {
+    cols: usize,
+    gap: f64,
+    start: Start,
+    master: Option<String>,
+    number: Option<u32>,
+    blocks: Vec<&'b Block>,
 }
 
 /// What a paragraph has besides its style.
@@ -142,60 +174,187 @@ struct Extra<'s> {
 
 impl Docx<'_> {
     /// The body: the blocks, in sections where the number of columns
-    /// changes, and the last section's properties.
+    /// changes or a master page starts (a page of other heads and feet,
+    /// a right-hand page, a restart of the page numbers), and the last
+    /// section's properties.
     fn body(&mut self, blocks: &[Block]) -> String {
-        // Sections: the blocks of one column, and those in columns; a
-        // new one where a right-hand page starts (LaTeX's
-        // `\cleardoublepage`), of the next odd page.
-        let mut sections: Vec<(usize, f64, Start, Vec<&Block>)> = Vec::new();
+        let mut sections: Vec<Sect> = Vec::new();
         for b in blocks {
-            let start = if self.right_page(b) {
-                Start::OddPage
-            } else {
-                Start::Continuous
+            let page = self.page_start(b);
+            // A right-hand page (LaTeX's `\cleardoublepage`) starts on the
+            // next odd page.
+            let right = match &page {
+                Some((m, _)) => self.master(m).is_some_and(|m| m.right),
+                None => self.flow.masters.is_empty() && self.right_page(b),
             };
+            let start = match (right, &page) {
+                (true, _) => Start::OddPage,
+                (false, Some(_)) => Start::NextPage,
+                (false, None) => Start::Continuous,
+            };
+            let (master, number) = page.map_or((None, None), |(m, n)| (Some(m), n));
             match b {
                 Block::Columns(n, gap, inner) => {
-                    sections.push((*n, *gap, start, inner.iter().collect()));
-                    sections.push((1, 0.0, Start::Continuous, Vec::new()));
+                    sections.push(Sect {
+                        cols: *n,
+                        gap: *gap,
+                        start,
+                        master,
+                        number,
+                        blocks: inner.iter().collect(),
+                    });
+                    sections.push(Sect {
+                        cols: 1,
+                        gap: 0.0,
+                        start: Start::Continuous,
+                        master: None,
+                        number: None,
+                        blocks: Vec::new(),
+                    });
                 }
                 b => {
                     let new = match sections.last() {
-                        Some((1, _, _, list)) => start == Start::OddPage && !list.is_empty(),
+                        Some(s) if s.cols == 1 => {
+                            start != Start::Continuous && !s.blocks.is_empty()
+                        }
                         _ => true,
                     };
                     match sections.last_mut() {
                         Some(last) if !new => {
-                            if last.3.is_empty() {
-                                last.2 = start;
+                            if last.blocks.is_empty() {
+                                (last.start, last.master, last.number) = (start, master, number);
                             }
-                            last.3.push(b);
+                            last.blocks.push(b);
                         }
-                        _ => sections.push((1, 0.0, start, vec![b])),
+                        _ => sections.push(Sect {
+                            cols: 1,
+                            gap: 0.0,
+                            start,
+                            master,
+                            number,
+                            blocks: vec![b],
+                        }),
                     }
                 }
             }
         }
-        sections.retain(|s| !s.3.is_empty());
+        sections.retain(|s| !s.blocks.is_empty());
         if let Some(first) = sections.first_mut() {
-            first.2 = Start::First;
+            first.start = Start::First;
         }
+        self.even_odd = self.flow.masters.iter().any(|m| {
+            m.header.as_ref().is_some_and(|h| h.left.is_some())
+                || m.footer.as_ref().is_some_and(|h| h.left.is_some())
+        });
+        // The master page the pages go on with (after a section's first).
+        let mut cont = self
+            .flow
+            .masters
+            .first()
+            .map_or(String::new(), |m| m.name.clone());
         let mut out = String::new();
         let last = sections.len().saturating_sub(1);
-        for (k, (cols, gap, start, list)) in sections.iter().enumerate() {
-            let sect = self.sect_pr(*cols, *gap, *start);
+        for (k, sect) in sections.iter().enumerate() {
+            let (first, main) = match &sect.master {
+                Some(m) => {
+                    let next = self
+                        .master(m)
+                        .and_then(|x| x.next.clone())
+                        .unwrap_or_else(|| m.clone());
+                    (m.clone(), next)
+                }
+                None => (cont.clone(), cont.clone()),
+            };
+            cont = main.clone();
+            let sect_xml = self.sect_pr(
+                sect.cols,
+                sect.gap,
+                sect.start,
+                (&first, &main),
+                sect.number,
+            );
             if k == last {
-                self.blocks(&mut out, list, None);
-                out.push_str(&sect);
+                self.blocks(&mut out, &sect.blocks, None);
+                out.push_str(&sect_xml);
             } else {
                 // A section's properties are in its last paragraph.
-                self.blocks(&mut out, list, Some(&sect));
+                self.blocks(&mut out, &sect.blocks, Some(&sect_xml));
             }
         }
         if sections.is_empty() {
-            out.push_str(&self.sect_pr(1, 0.0, Start::First));
+            let xml = self.sect_pr(1, 0.0, Start::First, (&cont, &cont), None);
+            out.push_str(&xml);
         }
         out
+    }
+
+    /// The master page of name `name`.
+    fn master(&self, name: &str) -> Option<&Master> {
+        self.flow.masters.iter().find(|m| m.name == name)
+    }
+
+    /// The master page block `b` starts, and the page number it restarts
+    /// at.
+    fn page_start(&self, b: &Block) -> Option<(String, Option<u32>)> {
+        match b {
+            Block::Para(_, l) | Block::Heading(_, _, l) => l.iter().find_map(|i| match i {
+                Inline::Field(Field::PageStart { master, number }, _) => {
+                    Some((master.clone(), *number))
+                }
+                _ => None,
+            }),
+            Block::Columns(_, _, inner) => inner.first().and_then(|b| self.page_start(b)),
+            _ => None,
+        }
+    }
+
+    /// The relationship id of the header (`head`) or footer part of
+    /// master page `master` of kind `kind`, made at its first use; `None`
+    /// if the master page has none (and `kind` is not `Empty`).
+    fn head_foot(&mut self, master: &str, head: bool, kind: Kind) -> Option<String> {
+        let key = (master.to_owned(), head, kind);
+        if let Some(id) = self.head_feet.get(&key) {
+            return Some(id.clone());
+        }
+        let blocks: Vec<Block> = match kind {
+            Kind::Empty => Vec::new(),
+            _ => {
+                let m = self.master(master)?;
+                let e: &HeadFoot = if head {
+                    m.header.as_ref()?
+                } else {
+                    m.footer.as_ref()?
+                };
+                match (kind, &e.left) {
+                    (Kind::Left, Some(l)) => l.clone(),
+                    _ => e.blocks.clone(),
+                }
+            }
+        };
+        let (element, rel_kind, ctype_name) = if head {
+            ("hdr", rel::HEADER, ctype::HEADER)
+        } else {
+            ("ftr", rel::FOOTER, ctype::FOOTER)
+        };
+        let n = self.head_feet.keys().filter(|k| k.1 == head).count() + 1;
+        let part = format!("word/{}{n}.xml", if head { "header" } else { "footer" });
+        let saved = std::mem::replace(&mut self.part, part.clone());
+        let mut xml = String::new();
+        for b in &blocks {
+            self.block(&mut xml, b);
+        }
+        if !xml.ends_with("</w:p>") {
+            xml.push_str("<w:p/>");
+        }
+        self.part = saved;
+        self.pkg.add_part(
+            &part,
+            ctype_name,
+            format!("{XML_HEAD}<w:{element} {NAMESPACES}>{xml}</w:{element}>\n"),
+        );
+        let id = self.pkg.relate(DOCUMENT, rel_kind, &part);
+        self.head_feet.insert(key, id.clone());
+        Some(id)
     }
 
     /// Whether block `b` starts a right-hand page.
@@ -207,8 +366,18 @@ impl Docx<'_> {
         }
     }
 
-    /// A section's properties: the page, its margins, the columns.
-    fn sect_pr(&self, cols: usize, gap: f64, start: Start) -> String {
+    /// A section's properties: the headers and footers of its first
+    /// page's master page and of the master page of the pages after it
+    /// (`masters`), how it starts, the page, its margins, the page
+    /// numbers' format and restart, the columns.
+    fn sect_pr(
+        &mut self,
+        cols: usize,
+        gap: f64,
+        start: Start,
+        (first, main): (&str, &str),
+        number: Option<u32>,
+    ) -> String {
         let f = self.flow;
         let right = (f.page_width - f.text_left - f.text_width).max(0.0);
         let orient = if f.page_width > f.page_height {
@@ -216,12 +385,58 @@ impl Docx<'_> {
         } else {
             ""
         };
-        // CT_SectPr: type, pgSz, pgMar, cols, in this order.
+        // CT_SectPr: headerReference and footerReference, type, pgSz,
+        // pgMar, pgNumType, cols, titlePg, in this order.
         let mut s = String::from("<w:sectPr>");
+        let mut title_page = false;
+        let (mut header, mut footer) = (f.margin_top / 2.0, f.margin_bottom / 2.0);
+        if let (Some(fm), Some(mm)) = (self.master(first).cloned(), self.master(main).cloned()) {
+            // The first page has its own where its master page is not the
+            // next pages'.
+            title_page = fm.name != mm.name;
+            for head in [true, false] {
+                let element = if head { "header" } else { "footer" };
+                let has = |m: &Master| {
+                    if head {
+                        m.header.is_some()
+                    } else {
+                        m.footer.is_some()
+                    }
+                };
+                let main_kind = if has(&mm) { Kind::Main } else { Kind::Empty };
+                let mut refs = vec![("default", main_kind)];
+                if self.even_odd {
+                    refs.push(("even", if has(&mm) { Kind::Left } else { Kind::Empty }));
+                }
+                if title_page {
+                    refs.push(("first", if has(&fm) { Kind::Main } else { Kind::Empty }));
+                }
+                for (ty, kind) in refs {
+                    let m = if ty == "first" { &fm.name } else { &mm.name };
+                    if let Some(id) = self.head_foot(m, head, kind) {
+                        let _ = write!(s, "<w:{element}Reference w:type=\"{ty}\" r:id=\"{id}\"/>");
+                    }
+                }
+            }
+            // The header's and footer's distances from the page's edge.
+            let with = |m: &Master, head: bool| {
+                if head {
+                    m.header.as_ref().map(|_| m.margin_top)
+                } else {
+                    m.footer.as_ref().map(|_| m.margin_bottom)
+                }
+            };
+            if let Some(h) = with(&mm, true).or_else(|| with(&fm, true)) {
+                header = h;
+            }
+            if let Some(h) = with(&mm, false).or_else(|| with(&fm, false)) {
+                footer = h;
+            }
+        }
         match start {
             Start::Continuous => s.push_str("<w:type w:val=\"continuous\"/>"),
             Start::OddPage => s.push_str("<w:type w:val=\"oddPage\"/>"),
-            Start::First => {}
+            Start::NextPage | Start::First => {}
         }
         let _ = write!(
             s,
@@ -233,11 +448,25 @@ impl Docx<'_> {
             twips(right),
             twips(f.margin_bottom),
             twips(f.text_left),
-            twips(f.margin_top / 2.0),
-            twips(f.margin_bottom / 2.0),
+            twips(header.max(0.0)),
+            twips(footer.max(0.0)),
         );
+        let roman = self.master(main).is_some_and(|m| m.format == "i");
+        if roman || number.is_some() {
+            s.push_str("<w:pgNumType");
+            if roman {
+                s.push_str(" w:fmt=\"lowerRoman\"");
+            }
+            if let Some(n) = number {
+                let _ = write!(s, " w:start=\"{n}\"");
+            }
+            s.push_str("/>");
+        }
         if cols > 1 {
             let _ = write!(s, "<w:cols w:num=\"{cols}\" w:space=\"{}\"/>", twips(gap));
+        }
+        if title_page {
+            s.push_str("<w:titlePg/>");
         }
         s.push_str("</w:sectPr>");
         s
@@ -474,7 +703,10 @@ impl Docx<'_> {
         }
         // A right-hand page's paragraph starts its section, which starts
         // the page.
-        if st.page_break && !(st.right_page && self.part == DOCUMENT) {
+        let starts_page = l
+            .iter()
+            .any(|i| matches!(i, Inline::Field(Field::PageStart { .. }, _)));
+        if st.page_break && !((st.right_page || starts_page) && self.part == DOCUMENT) {
             p.push_str("<w:pageBreakBefore/>");
         }
         if let Some((num, level)) = extra.num {
@@ -646,7 +878,7 @@ impl Docx<'_> {
                         let b = self.bookmark(name);
                         let _ = write!(out, "<w:hyperlink w:anchor=\"{}\">", escape(&b));
                     } else {
-                        let id = self.pkg.relate_external(self.part, rel::HYPERLINK, href);
+                        let id = self.pkg.relate_external(&self.part, rel::HYPERLINK, href);
                         let _ = write!(out, "<w:hyperlink r:id=\"{id}\">");
                     }
                     // A link in a link: its text.
@@ -680,6 +912,7 @@ impl Docx<'_> {
                 }
                 Inline::Break => out.push_str("<w:r><w:br/></w:r>"),
                 Inline::Tab => out.push_str("<w:r><w:tab/></w:r>"),
+                Inline::Field(Field::PageStart { .. }, _) => {}
                 Inline::Field(field, inner) => {
                     // A complex field (Part 1, 17.16.18): its instruction,
                     // then its value as the reader last computed it.
@@ -789,7 +1022,7 @@ impl Docx<'_> {
                 format!("<w:rPr>{size}</w:rPr>")
             }
         );
-        let saved = std::mem::replace(&mut self.part, FOOTNOTES);
+        let saved = std::mem::replace(&mut self.part, FOOTNOTES.to_owned());
         let mut text = String::new();
         let mut lead = Some(own_mark);
         for b in blocks {
@@ -845,8 +1078,8 @@ impl Docx<'_> {
         };
         let blip = match &png {
             Some(png) => {
-                let png_id = self.pkg.relate(self.part, rel::IMAGE, png);
-                let svg_id = self.pkg.relate(self.part, rel::IMAGE, &part);
+                let png_id = self.pkg.relate(&self.part, rel::IMAGE, png);
+                let svg_id = self.pkg.relate(&self.part, rel::IMAGE, &part);
                 format!(
                     "<a:blip r:embed=\"{png_id}\"><a:extLst><a:ext uri=\"{SVG_EXT}\">\
                      <asvg:svgBlip xmlns:asvg=\"http://schemas.microsoft.com/office/drawing/2016/SVG/main\" r:embed=\"{svg_id}\"/>\
@@ -854,7 +1087,7 @@ impl Docx<'_> {
                 )
             }
             None => {
-                let id = self.pkg.relate(self.part, rel::IMAGE, &part);
+                let id = self.pkg.relate(&self.part, rel::IMAGE, &part);
                 format!("<a:blip r:embed=\"{id}\"/>")
             }
         };
@@ -1136,10 +1369,11 @@ impl Docx<'_> {
         if embedded {
             settings.push_str("<w:embedTrueTypeFonts/>");
         }
-        settings.push_str(
-            "<w:defaultTabStop w:val=\"720\"/><w:autoHyphenation/>\
-             <w:characterSpacingControl w:val=\"doNotCompress\"/>",
-        );
+        settings.push_str("<w:defaultTabStop w:val=\"720\"/><w:autoHyphenation/>");
+        if self.even_odd {
+            settings.push_str("<w:evenAndOddHeaders/>");
+        }
+        settings.push_str("<w:characterSpacingControl w:val=\"doNotCompress\"/>");
         if notes {
             settings.push_str(
                 "<w:footnotePr><w:footnote w:id=\"-1\"/><w:footnote w:id=\"0\"/></w:footnotePr>",
@@ -1280,6 +1514,8 @@ enum Start {
     First,
     /// On the same page.
     Continuous,
+    /// On the next page.
+    NextPage,
     /// On the next odd page.
     OddPage,
 }
@@ -1478,6 +1714,9 @@ fn instruction(field: &Field) -> String {
                 .collect();
             format!("SEQ {name} \\* {format}")
         }
+        Field::Page => "PAGE".to_owned(),
+        Field::Chapter { level } => format!("STYLEREF \"heading {}\"", (*level).clamp(1, 9)),
+        Field::PageStart { .. } => String::new(),
     }
 }
 
@@ -1500,6 +1739,8 @@ fn para_role(s: &ParaStyle) -> Option<&'static str> {
         "Abstract" => "Abstract",
         "Caption" => "Caption",
         "Footnote" => "FootnoteText",
+        "Header" => "Header",
+        "Footer" => "Footer",
         p => {
             if let Some(level) = p
                 .strip_prefix("Heading_20_")
@@ -1541,6 +1782,11 @@ fn run_props(s: &TextStyle) -> String {
     }
     if s.italic {
         p.push_str("<w:i/>");
+    }
+    // (A running head's field in capitals: `w:caps`, before
+    // `w:smallCaps`.)
+    if s.case.as_deref() == Some("uppercase") {
+        p.push_str("<w:caps/>");
     }
     if s.small_caps {
         p.push_str("<w:smallCaps/>");
@@ -1768,6 +2014,8 @@ fn styles(flow: &Flow) -> String {
     }
     s.push_str(
         "<w:style w:type=\"paragraph\" w:styleId=\"Caption\"><w:name w:val=\"caption\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:uiPriority w:val=\"35\"/><w:unhideWhenUsed/><w:qFormat/></w:style>\
+         <w:style w:type=\"paragraph\" w:styleId=\"Header\"><w:name w:val=\"header\"/><w:basedOn w:val=\"Normal\"/><w:uiPriority w:val=\"99\"/><w:unhideWhenUsed/></w:style>\
+         <w:style w:type=\"paragraph\" w:styleId=\"Footer\"><w:name w:val=\"footer\"/><w:basedOn w:val=\"Normal\"/><w:uiPriority w:val=\"99\"/><w:unhideWhenUsed/></w:style>\
          <w:style w:type=\"paragraph\" w:styleId=\"FootnoteText\"><w:name w:val=\"footnote text\"/><w:basedOn w:val=\"Normal\"/><w:uiPriority w:val=\"99\"/><w:unhideWhenUsed/></w:style>\
          <w:style w:type=\"character\" w:styleId=\"FootnoteReference\"><w:name w:val=\"footnote reference\"/><w:basedOn w:val=\"DefaultParagraphFont\"/><w:uiPriority w:val=\"99\"/><w:unhideWhenUsed/><w:rPr><w:vertAlign w:val=\"superscript\"/></w:rPr></w:style>\
          </w:styles>\n",
@@ -1808,7 +2056,7 @@ mod tests {
         Docx {
             flow: f,
             pkg: Package::new(),
-            part: DOCUMENT,
+            part: DOCUMENT.to_owned(),
             media: HashMap::new(),
             drawings: 0,
             bookmarks: HashMap::new(),
@@ -1820,6 +2068,8 @@ mod tests {
             abstract_nums: String::new(),
             nums: 0,
             pic_bullets: Vec::new(),
+            head_feet: HashMap::new(),
+            even_odd: false,
         }
     }
 
@@ -1834,6 +2084,7 @@ mod tests {
             margin_top: 72.0,
             margin_bottom: 72.0,
             blocks: Vec::new(),
+            masters: Vec::new(),
             text_styles: Vec::new(),
             para_styles: Vec::new(),
             fonts: Vec::new(),

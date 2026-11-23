@@ -677,10 +677,8 @@ fn right_hand_pages_drop_caps_picture_bullets_and_fonts() {
     // The second chapter starts a section on the next odd page; its
     // heading has no page break of its own.
     assert_eq!(document.matches("<w:sectPr>").count(), 2, "{document}");
-    assert!(
-        document.contains("<w:sectPr><w:type w:val=\"oddPage\"/>"),
-        "{document}"
-    );
+    let last = &document[document.rfind("<w:sectPr>").unwrap()..];
+    assert!(last.contains("<w:type w:val=\"oddPage\"/>"), "{last}");
     let first = para_with(&document, "<w:sectPr>");
     assert!(!first.contains("oddPage"), "{first}");
     assert!(!para_with(&document, ">Two<").contains("<w:pageBreakBefore/>"));
@@ -725,6 +723,131 @@ fn right_hand_pages_drop_caps_picture_bullets_and_fonts() {
         embedded += 1;
     }
     assert!(embedded > 0, "{fonts}");
+}
+
+/// The headers or footers (`kind`: `header`, `footer`) of each section of
+/// `files`' document, by reference type (`default`, `even`, `first`):
+/// their parts' XML.
+fn head_feet(files: &HashMap<String, Vec<u8>>, kind: &str) -> Vec<HashMap<String, String>> {
+    let document = text(files, "word/document.xml");
+    let rels = text(files, "word/_rels/document.xml.rels");
+    let rels = roxmltree::Document::parse(&rels).unwrap();
+    let doc = roxmltree::Document::parse(&document).unwrap();
+    doc.descendants()
+        .filter(|n| n.has_tag_name((W, "sectPr")))
+        .map(|s| {
+            s.children()
+                .filter(|r| r.has_tag_name((W, &*format!("{kind}Reference"))))
+                .map(|r| {
+                    let id = r.attribute((R, "id")).unwrap();
+                    let target = rels
+                        .descendants()
+                        .find(|x| x.attribute("Id") == Some(id))
+                        .and_then(|x| x.attribute("Target"))
+                        .unwrap();
+                    (
+                        r.attribute((W, "type")).unwrap().to_owned(),
+                        text(files, &resolve("word/document.xml", target)),
+                    )
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// Running heads and feet: fancyhdr's parts (left, centre and right, the
+/// page number a field), a two-sided document's left-hand pages.
+#[test]
+fn running_heads_of_fancyhdr() {
+    let files = docx(
+        "fancyhdr",
+        "\\documentclass{article}\n\\usepackage{lipsum}\n\\usepackage{fancyhdr}\n\
+         \\pagestyle{fancy}\n\\fancyhead[L,C]{}\n\
+         \\fancyhead[R]{\\textbf{The performance of new graduates}}\n\
+         \\fancyfoot[L]{From: K. Grant}\n\\fancyfoot[C]{To: Dean A. Smith}\n\
+         \\fancyfoot[R]{\\thepage}\n\\begin{document}\n\\lipsum[1-10]\n\\end{document}\n",
+        &[],
+    );
+    let document = text(&files, "word/document.xml");
+    assert!(!document.contains("K. Grant"), "{document}");
+    let heads = head_feet(&files, "header");
+    let feet = head_feet(&files, "footer");
+    assert_eq!(heads.len(), 1);
+    assert!(heads[0]["default"].contains("The performance of new graduates"));
+    assert!(heads[0]["default"].contains("<w:pStyle w:val=\"Header\"/>"));
+    let foot = &feet[0]["default"];
+    let grant = foot.find("From: K. Grant").expect(foot);
+    let smith = foot.find("To: Dean A. Smith").expect(foot);
+    let page = foot.find(" PAGE ").expect(foot);
+    assert!(grant < smith && smith < page, "{foot}");
+    assert_eq!(foot.matches("<w:tab/>").count(), 2, "{foot}");
+    assert!(foot.contains("<w:tab w:val=\"right\""), "{foot}");
+
+    let files = docx(
+        "twoside",
+        "\\documentclass[twoside]{article}\n\\usepackage{lipsum}\n\\usepackage{fancyhdr}\n\
+         \\pagestyle{fancy}\n\\fancyhf{}\n\\fancyhead[LE,RO]{\\thepage}\n\
+         \\fancyhead[RE]{Even head}\n\\fancyhead[LO]{Odd head}\n\
+         \\begin{document}\n\\lipsum[1-16]\n\\end{document}\n",
+        &[],
+    );
+    assert!(text(&files, "word/settings.xml").contains("<w:evenAndOddHeaders/>"));
+    let heads = head_feet(&files, "header");
+    assert!(heads[0]["default"].contains("Odd head"), "{heads:?}");
+    assert!(heads[0]["even"].contains("Even head"), "{heads:?}");
+}
+
+/// Issues #42 to #44 in DOCX: a chapter's first page has its own foot
+/// (`w:titlePg`); book's heads that change are `STYLEREF` fields in
+/// capitals; `\frontmatter`'s pages are numbered in roman numerals,
+/// `\mainmatter`'s from 1.
+#[test]
+fn running_heads_of_books() {
+    let files = docx(
+        "frontmatter",
+        "\\documentclass{book}\n\\usepackage{lipsum}\n\\begin{document}\n\\frontmatter\n\
+         \\chapter{Preface}\n\\lipsum[1-20]\n\\mainmatter\n\\chapter{A chapter}\n\
+         \\section{A section}\n\\lipsum[1-20]\n\\end{document}\n",
+        &[],
+    );
+    let document = text(&files, "word/document.xml");
+    let doc = roxmltree::Document::parse(&document).unwrap();
+    let sects: Vec<String> = doc
+        .descendants()
+        .filter(|n| n.has_tag_name((W, "sectPr")))
+        .map(|n| document[n.range()].to_owned())
+        .collect();
+    assert_eq!(sects.len(), 2, "{document}");
+    assert!(
+        sects[0].contains("<w:pgNumType w:fmt=\"lowerRoman\"/>"),
+        "{}",
+        sects[0]
+    );
+    assert!(
+        sects[1].contains("<w:pgNumType w:start=\"1\"/>"),
+        "{}",
+        sects[1]
+    );
+    for s in &sects {
+        assert!(s.contains("<w:titlePg/>"), "{s}");
+    }
+    assert!(text(&files, "word/settings.xml").contains("<w:evenAndOddHeaders/>"));
+    let heads = head_feet(&files, "header");
+    let feet = head_feet(&files, "footer");
+    // The chapters' first pages: no head, the page number in the foot.
+    for k in 0..2 {
+        assert!(!heads[k]["first"].contains("<w:t"), "{:?}", heads[k]);
+        assert!(feet[k]["first"].contains(" PAGE "), "{:?}", feet[k]);
+    }
+    // The heads: the chapter's title on the left pages, the section's on
+    // the right ones, in capitals.
+    let even = &heads[1]["even"];
+    assert!(even.contains(" STYLEREF &quot;heading 1&quot; "), "{even}");
+    assert!(even.contains("<w:caps/>"), "{even}");
+    assert!(heads[1]["default"].contains(" STYLEREF &quot;heading 2&quot; "));
+    assert!(heads[0]["even"].contains(">Preface<"), "{:?}", heads[0]);
+    // No bookmark of the master pages is left in the text.
+    assert!(!document.contains("retex-page"), "{document}");
 }
 
 /// The samples' article: OpenType fonts and mathematics, two columns,

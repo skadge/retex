@@ -506,6 +506,20 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
         for c in flow.chunks.iter_mut().filter(|c| c.right_page) {
             c.master = Some("Right_20_Page".to_owned());
         }
+        // The master pages and page numbers the paragraphs start, as
+        // bookmarks that `flow` reads (DOCX's sections; the paragraphs'
+        // styles stay those of the HTML and Markdown output).
+        for (n, (k, a)) in starts.chunks.iter().zip(foot.assign).enumerate() {
+            if let Some((master, number)) = a
+                && flow.chunks[*k].role != Role::Table
+            {
+                let mark = format!(
+                    "{PAGE_START}{n}:{master}:{}",
+                    number.map_or(String::new(), |v| v.to_string())
+                );
+                flow.chunks[*k].xml.insert_str(0, &bookmark(&mark, false));
+            }
+        }
     }
     let body = unique_bookmarks(&flow.body(&mut styles, labels.as_ref()));
     let title = flow
@@ -2003,6 +2017,10 @@ fn bookmarks_in(xml: &str) -> String {
     }
     out
 }
+
+/// The start of the name of a bookmark that tells [`crate::flow`] the
+/// master page and page number a paragraph starts (`retex-page:N:Master:12`).
+pub const PAGE_START: &str = "retex-page:";
 
 /// The mark of an anchor's bookmark until [`unique_bookmarks`].
 const ANCHOR: &str = " retex-anchor";
