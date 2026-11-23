@@ -23,6 +23,16 @@
 //!   kern at the boundary: in bold Libertine (no `ffl` ligature)
 //!   `af\-fluent` gives `a{f-|f[k]|ﬀ[k]}luent`, without an `fl` ligature
 //!   in the post-break list.
+//! * Glyphs before a discretionary that the text before it shapes
+//!   differently when the pre-break text follows (a ligature with its
+//!   first character, a substitution whose context reaches into it) go
+//!   into the discretionary too, in all three lists: with added `s t`
+//!   and `e s` ligatures (in this order), `fes\-tival` gives
+//!   `f{(es)-|t|e(st)}ival`. When the replacement then reaches the end of
+//!   the run (`fes\-t`), those glyphs keep their unbroken forms in the
+//!   pre-break list: `f{e s-|t|e(st)}`.
+//! * Contextual lookups in the pre-break and post-break texts see the
+//!   text before and after the discretionary.
 //! * When two discretionaries follow each other directly, nothing is
 //!   shaped across them (`W\-\-o` gets no kern).
 //! * In base mode, the discretionaries of hyphenation and of explicit
@@ -696,9 +706,11 @@ fn shape_disc_run(
     if lf.shaper.changes_text(&lf.tex, &uchars, ctx.2) {
         return None;
     }
-    let shape = |src: &[NodeRef]| {
+    // A pre-break or post-break text, with the text before or after it
+    // as context for contextual lookups.
+    let shape = |src: &[NodeRef], before: &[u32], after: &[u32]| {
         let chars: Vec<u32> = src.iter().map(|&n| chr(e, n)).collect();
-        shape_text(lf, &[], &chars, &[], ctx.2, ctx.3)
+        shape_text(lf, before, &chars, after, ctx.2, ctx.3)
     };
     let u = shape_text(lf, &ctx.0, &uchars, &ctx.1, ctx.2, ctx.3);
     let n = u.len();
@@ -722,14 +734,62 @@ fn shape_disc_run(
     };
     // The items of `u` each discretionary takes: (lo, hi, a, b).
     let mut regions: Vec<(usize, usize, usize, usize)> = Vec::with_capacity(k);
+    // For each discretionary whose region the pre-break text extends to
+    // the left, where it would start otherwise (a character index).
+    let mut pulled: Vec<Option<usize>> = Vec::with_capacity(k);
     for (&a, lists) in starts.iter().zip(&run.lists) {
         let b = a + lists[2].len();
+        // In node mode, glyphs before the discretionary that the text
+        // before it shapes differently when followed by the pre-break text
+        // go into the discretionary (observed: with an added `s t`
+        // ligature followed by an `e s` one, `fes\-tival` gives
+        // `f{(es)-|t|e(st)}ival`, where the unbroken text has no `e s`).
+        // From the first glyph after the previous discretionary.
+        let prev_b = regions.last().map_or(0, |r| r.3);
+        let from = u
+            .iter()
+            .filter_map(|it| match it {
+                ShapedItem::Glyph(g) if g.cluster >= prev_b => Some(g.cluster),
+                _ => None,
+            })
+            .min()
+            .unwrap_or(a)
+            .min(a);
+        let mut cut = a;
+        if lf.request.mode == retex_font::Mode::Node && from < a && !lists[0].is_empty() {
+            let mut src: Vec<u32> = uchars[from..a].to_vec();
+            src.extend(lists[0].iter().map(|&p| chr(e, p)));
+            let items = shape_text(lf, &ctx.0, &src, &[], ctx.2, ctx.3);
+            let glyphs = |items: &[ShapedItem], off: usize| -> Vec<(usize, usize, Option<u16>)> {
+                items
+                    .iter()
+                    .filter_map(|it| match it {
+                        ShapedItem::Glyph(g) => Some((off + g.cluster, n_chars(it), g.glyph)),
+                        ShapedItem::Kern(_) => None,
+                    })
+                    .collect()
+            };
+            let broken = glyphs(&items, from);
+            let unbroken: Vec<_> = glyphs(&u, 0)
+                .into_iter()
+                .filter(|&(c, k, _)| c >= from && c + k <= a)
+                .collect();
+            for (i, &(c, k, g)) in broken.iter().enumerate() {
+                if c >= a {
+                    break;
+                }
+                if unbroken.get(i) != Some(&(c, k, g)) {
+                    cut = c.min(unbroken.get(i).map_or(c, |u| u.0));
+                    break;
+                }
+            }
+        }
         // The items of `u` entirely before the replacement stay in front
         // of the discretionary; those entirely after it, behind.
         let mut lo = 0;
         while lo < n
             && match &u[lo] {
-                ShapedItem::Glyph(g) => g.cluster + n_chars(&u[lo]) <= a,
+                ShapedItem::Glyph(g) => g.cluster + n_chars(&u[lo]) <= cut,
                 ShapedItem::Kern(_) => true,
             }
         {
@@ -765,6 +825,17 @@ fn shape_disc_run(
         if hi < lo {
             return None;
         }
+        pulled.push((cut < a).then(|| {
+            u.iter()
+                .filter_map(|it| match it {
+                    ShapedItem::Glyph(g) if g.cluster + n_chars(it) <= a => {
+                        Some(g.cluster + n_chars(it))
+                    }
+                    _ => None,
+                })
+                .max()
+                .unwrap_or(0)
+        }));
         regions.push((lo, hi, a, b));
     }
     // Groups of discretionaries that become one: overlapping ones in harf
@@ -812,8 +883,33 @@ fn shape_disc_run(
         psrc.extend(pre);
         let mut qsrc = post.clone();
         qsrc.extend(&usrc[b..cb]);
-        let mut pre_items = shape(&psrc);
-        let mut post_items = shape(&qsrc);
+        // Contextual lookups see the text on the other side.
+        let mut left: Vec<u32> = ctx.0.clone();
+        left.extend(&uchars[..ca]);
+        let mut right: Vec<u32> = uchars[cb..].to_vec();
+        right.extend(&ctx.1);
+        let mut pre_items = shape(&psrc, &left, &[]);
+        let mut post_items = shape(&qsrc, &[], &right);
+        // Observed: when the region reaches the end of the run, the glyphs
+        // it takes from the left go into the pre-break text unchanged,
+        // without the substitutions they make with it (with `e s` and
+        // `s t` ligatures as above, `fes\-t` gives `f{e s-|t|e ﬆ}`).
+        if first == last
+            && hi == n
+            && let Some(nca) = pulled[first].filter(|&nca| nca > ca && nca <= a)
+        {
+            let mut head = shape(&usrc[ca..nca], &left, &[]);
+            let mut lsrc: Vec<u32> = left.clone();
+            lsrc.extend(&uchars[ca..nca]);
+            let mut tail = shape(&psrc[nca - ca..], &lsrc, &[]);
+            for it in &mut tail {
+                if let ShapedItem::Glyph(g) = it {
+                    g.cluster += nca - ca;
+                }
+            }
+            head.append(&mut tail);
+            pre_items = head;
+        }
         // Observed in base mode, where TeX's own kerning runs, as with TFM
         // fonts: the discretionaries of explicit hyphens (subtype 2) and
         // of hyphenation (3) get no kern with the glyph before them in
