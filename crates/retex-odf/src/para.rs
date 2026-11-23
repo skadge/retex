@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use crate::collect::{CAPTURED, Item, Node, Picture, Run};
-use crate::styles::{Fonts, StyleSet, escape, pt, text_content, text_props};
+use crate::styles::{Fonts, StyleSet, escape, pt, text_content};
 
 /// What a page's tree holds, in order.
 pub enum Block<'a> {
@@ -233,8 +233,6 @@ pub struct Styles<'a> {
     pub files: Vec<(String, &'static str, Vec<u8>)>,
     /// The links of the page being laid out: boxes and targets.
     pub links: Vec<([f64; 4], String)>,
-    /// The slide of each page (from 1, by page index).
-    pub slide_of_page: Vec<usize>,
     /// Reads a file of the document (a movie's).
     pub read_file: &'a dyn Fn(&str) -> Option<Vec<u8>>,
     /// The media files, by path.
@@ -267,21 +265,10 @@ impl<'a> Styles<'a> {
             images: HashMap::new(),
             files: Vec::new(),
             links: Vec::new(),
-            slide_of_page: Vec::new(),
             read_file,
             media: HashMap::new(),
             last_id: 0,
         }
-    }
-
-    /// The link of an annotation, if one: a URI or a slide.
-    pub fn href(&self, a: &retex_svg::Annotation) -> Option<String> {
-        if let Some(u) = &a.uri {
-            return Some(u.clone());
-        }
-        let p = a.page?;
-        let slide = self.slide_of_page.get(p.checked_sub(1)?)?;
-        Some(format!("#page{slide}"))
     }
 
     /// The name in the package of a media file (or its path, if it cannot
@@ -333,49 +320,6 @@ impl<'a> Styles<'a> {
         self.images.insert(data.to_vec(), name.clone());
         name
     }
-}
-
-/// The spans of a line, raised relative to its baseline, and the
-/// line's ascent and descent; tabs (before runs after pictures) are at
-/// their runs' positions from `left`, added to `tabs`.
-pub fn spans(
-    line: &Line,
-    left: f64,
-    styles: &mut Styles,
-    tabs: &mut Vec<f64>,
-) -> (String, f64, f64) {
-    let y = line.y();
-    let mut out = String::new();
-    let (mut ascent, mut descent) = (0.0f64, 0.0f64);
-    let mut prev: Option<&Run> = None;
-    for &(r, tab) in &line.runs {
-        let face = styles.fonts.get(&r.font);
-        ascent = ascent.max(face.ascent * r.size);
-        descent = descent.max(face.descent * r.size);
-        let props = text_props(face, r.size, r.color, y - r.y, r.small_caps);
-        let style = styles.text.get(props);
-        let mut text = r.text.clone();
-        let gap = prev.map_or(0.0, |p| (r.x0 - p.x1) / r.size.max(p.size));
-        // A space between words; a wider skip is a tab to the run.
-        let tab = tab || gap > 0.6;
-        if let Some(p) = prev
-            && !tab
-            && gap > 0.15
-            && !p.text.ends_with(' ')
-            && !text.starts_with(' ')
-        {
-            text.insert(0, ' ');
-        }
-        if tab {
-            tabs.push(r.x0 - left);
-            out.push_str("<text:tab/>");
-            text = text.trim_start().to_owned();
-        }
-        let prefix = text.chars().count() as isize - r.text.chars().count() as isize;
-        out.push_str(&linked(r, &text, prefix, &style, &styles.links));
-        prev = Some(r);
-    }
-    (out, ascent, descent)
 }
 
 /// The text of a sequence drawn as a picture (its alternative): its

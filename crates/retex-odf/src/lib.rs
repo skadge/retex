@@ -24,6 +24,7 @@ mod package;
 mod para;
 mod picture;
 mod running;
+mod slides;
 mod styles;
 mod zip;
 
