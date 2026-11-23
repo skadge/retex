@@ -1,6 +1,5 @@
 # Changelog
 
-## 2.3.0 (2026-11-23)
 ## Unreleased
 
 * `retex-lsp`: typed queries for hosts that embed the language server
@@ -13,7 +12,7 @@
   of what it describes, and `definition` and `references` answer with
   an array of locations.
 
-## 2.3.0 (2026-11-22)
+## 2.3.0 (2026-11-23)
 
 For editors that embed retex: a draft PDF while the passes run, PDF/X
 and its print checks as data, and cancelling from another thread.
