@@ -1,7 +1,7 @@
 //! `cargo xtask ooxml`: validates the WordprocessingML parts of DOCX files
 //! (`word/document.xml`, `styles.xml`, `numbering.xml`, `footnotes.xml`,
-//! `settings.xml`) against the transitional XML schemas of ECMA-376 with
-//! `xmllint --schema`.
+//! `settings.xml`, `fontTable.xml`) against the transitional XML schemas
+//! of ECMA-376 with `xmllint --schema`.
 //!
 //! The schemas are not in the repository. They are in Part 4 of ECMA-376
 //! (5th edition, Ecma International's site), as
@@ -24,6 +24,7 @@ const PARTS: &[&str] = &[
     "word/numbering.xml",
     "word/footnotes.xml",
     "word/settings.xml",
+    "word/fontTable.xml",
 ];
 
 const XML_XSD: &str = r#"<?xml version="1.0"?>

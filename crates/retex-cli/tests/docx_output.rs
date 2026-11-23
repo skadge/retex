@@ -217,6 +217,7 @@ fn check_package(files: &HashMap<String, Vec<u8>>) {
         "word/document.xml",
         "word/footnotes.xml",
         "word/numbering.xml",
+        "word/fontTable.xml",
     ] {
         let Some(data) = files.get(part) else {
             continue;
@@ -649,6 +650,81 @@ fn contents_lists_nested_tables_and_captions() {
     assert!(caption.contains("<w:fldChar w:fldCharType=\"separate\"/>"));
     assert!(caption.contains(">2</w:t>"), "{caption}");
     assert!(document.contains(" SEQ Table \\* ARABIC "));
+}
+
+/// A book: chapters on right-hand pages, a drop cap, picture bullets.
+const BOOK: &str = r"\documentclass{book}
+\usepackage{lettrine,tikz}
+\renewcommand\labelitemi{\tikz\fill[blue] (0,0) circle (2.5pt);}
+\begin{document}
+\chapter{One}
+\lettrine{T}{his} is a paragraph with a drop cap, long enough to run over
+a few lines so that the dropped letter has lines beside it, and further
+still, until it ends here.
+\begin{itemize}
+\item A picture bullet
+\item Another one
+\end{itemize}
+\chapter{Two}
+Text of chapter two.
+\end{document}
+";
+
+#[test]
+fn right_hand_pages_drop_caps_picture_bullets_and_fonts() {
+    let files = docx("book", BOOK, &[]);
+    let document = text(&files, "word/document.xml");
+    // The second chapter starts a section on the next odd page; its
+    // heading has no page break of its own.
+    assert_eq!(document.matches("<w:sectPr>").count(), 2, "{document}");
+    assert!(
+        document.contains("<w:sectPr><w:type w:val=\"oddPage\"/>"),
+        "{document}"
+    );
+    let first = para_with(&document, "<w:sectPr>");
+    assert!(!first.contains("oddPage"), "{first}");
+    assert!(!para_with(&document, ">Two<").contains("<w:pageBreakBefore/>"));
+    // The drop cap: its letter in a frame over two lines, the rest of the
+    // paragraph after it.
+    let cap = para_with(&document, ">T<");
+    assert!(
+        cap.contains("<w:framePr w:dropCap=\"drop\" w:lines=\"2\""),
+        "{cap}"
+    );
+    assert!(para_with(&document, ">his<").contains("is a paragraph"));
+    // The bullets: a picture (VML), the bullet character as a fallback.
+    let numbering = text(&files, "word/numbering.xml");
+    assert!(numbering.contains("<w:numPicBullet w:numPicBulletId=\"0\"><w:pict>"));
+    assert!(numbering.contains("<w:lvlPicBulletId w:val=\"0\"/>"));
+    assert!(text(&files, "word/_rels/numbering.xml.rels").contains("media/image"));
+    // The fonts: embedded, obfuscated with their keys (Part 1, 17.8.1).
+    let fonts = text(&files, "word/fontTable.xml");
+    assert!(text(&files, "word/settings.xml").contains("<w:embedTrueTypeFonts/>"));
+    let doc = roxmltree::Document::parse(&fonts).unwrap();
+    let rels = text(&files, "word/_rels/fontTable.xml.rels");
+    let rels = roxmltree::Document::parse(&rels).unwrap();
+    let mut embedded = 0;
+    for e in doc
+        .descendants()
+        .filter(|n| n.tag_name().name().starts_with("embed"))
+    {
+        let id = e.attribute((R, "id")).unwrap();
+        let key = e.attribute((W, "fontKey")).unwrap();
+        let target = rels
+            .descendants()
+            .find(|r| r.attribute("Id") == Some(id))
+            .and_then(|r| r.attribute("Target"))
+            .unwrap();
+        let data = &files[&resolve("word/fontTable.xml", target)];
+        let hex: String = key.chars().filter(char::is_ascii_hexdigit).collect();
+        let bytes: Vec<u8> = (0..16)
+            .map(|k| u8::from_str_radix(&hex[2 * k..2 * k + 2], 16).unwrap())
+            .collect();
+        let head: Vec<u8> = (0..4).map(|k| data[k] ^ bytes[15 - k]).collect();
+        assert!(head == b"OTTO" || head == [0, 1, 0, 0], "{head:?}");
+        embedded += 1;
+    }
+    assert!(embedded > 0, "{fonts}");
 }
 
 /// The samples' article: OpenType fonts and mathematics, two columns,

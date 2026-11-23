@@ -11,9 +11,11 @@
 //! (`w:gridSpan`, `w:vMerge`), rules (their thickness, double rules) and
 //! colours; pictures are inline drawings, an SVG picture with a PNG
 //! image beside it for readers without SVG; links are hyperlinks, labels
-//! bookmarks. Text keeps the document's fonts (by name: they are not
-//! embedded), sizes and colours, and paragraphs their alignment, indents,
-//! spaces, baselines and tab stops.
+//! bookmarks, caption numbers sequence fields. Text keeps the document's
+//! fonts (embedded where the ODT embeds them), sizes and colours, and
+//! paragraphs their alignment, indents, spaces, baselines and tab stops;
+//! drop caps are framed paragraphs, picture labels picture bullets, and
+//! right-hand page starts sections of the next odd page.
 //!
 //! WordprocessingML is a schema of sequences: Word rejects a document
 //! whose elements are out of the schema's order (in `w:pPr`, `w:rPr`,
@@ -35,6 +37,7 @@ use crate::styles::escape;
 
 const DOCUMENT: &str = "word/document.xml";
 const FOOTNOTES: &str = "word/footnotes.xml";
+const NUMBERING: &str = "word/numbering.xml";
 
 /// The namespaces of the document's and the footnotes' parts.
 const NAMESPACES: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" \
@@ -75,6 +78,7 @@ pub fn write(flow: &Flow) -> Vec<u8> {
         auto_notes: 0,
         abstract_nums: String::new(),
         nums: 0,
+        pic_bullets: Vec::new(),
     };
     let blocks = flow.joined_blocks();
     let body = d.body(&blocks);
@@ -115,6 +119,9 @@ struct Docx<'a> {
     /// lists.
     abstract_nums: String,
     nums: usize,
+    /// The pictures of picture bullets (`w:numPicBullet`), by file, and
+    /// their XML.
+    pic_bullets: Vec<(String, String)>,
 }
 
 /// What a paragraph has besides its style.
@@ -137,25 +144,46 @@ impl Docx<'_> {
     /// The body: the blocks, in sections where the number of columns
     /// changes, and the last section's properties.
     fn body(&mut self, blocks: &[Block]) -> String {
-        // Sections: the blocks of one column, and those in columns.
-        let mut sections: Vec<(usize, f64, Vec<&Block>)> = Vec::new();
+        // Sections: the blocks of one column, and those in columns; a
+        // new one where a right-hand page starts (LaTeX's
+        // `\cleardoublepage`), of the next odd page.
+        let mut sections: Vec<(usize, f64, Start, Vec<&Block>)> = Vec::new();
         for b in blocks {
+            let start = if self.right_page(b) {
+                Start::OddPage
+            } else {
+                Start::Continuous
+            };
             match b {
                 Block::Columns(n, gap, inner) => {
-                    sections.push((*n, *gap, inner.iter().collect()));
-                    sections.push((1, 0.0, Vec::new()));
+                    sections.push((*n, *gap, start, inner.iter().collect()));
+                    sections.push((1, 0.0, Start::Continuous, Vec::new()));
                 }
-                b => match sections.last_mut() {
-                    Some((1, _, list)) => list.push(b),
-                    _ => sections.push((1, 0.0, vec![b])),
-                },
+                b => {
+                    let new = match sections.last() {
+                        Some((1, _, _, list)) => start == Start::OddPage && !list.is_empty(),
+                        _ => true,
+                    };
+                    match sections.last_mut() {
+                        Some(last) if !new => {
+                            if last.3.is_empty() {
+                                last.2 = start;
+                            }
+                            last.3.push(b);
+                        }
+                        _ => sections.push((1, 0.0, start, vec![b])),
+                    }
+                }
             }
         }
-        sections.retain(|s| !s.2.is_empty());
+        sections.retain(|s| !s.3.is_empty());
+        if let Some(first) = sections.first_mut() {
+            first.2 = Start::First;
+        }
         let mut out = String::new();
         let last = sections.len().saturating_sub(1);
-        for (k, (cols, gap, list)) in sections.iter().enumerate() {
-            let sect = self.sect_pr(*cols, *gap, k > 0);
+        for (k, (cols, gap, start, list)) in sections.iter().enumerate() {
+            let sect = self.sect_pr(*cols, *gap, *start);
             if k == last {
                 self.blocks(&mut out, list, None);
                 out.push_str(&sect);
@@ -165,13 +193,22 @@ impl Docx<'_> {
             }
         }
         if sections.is_empty() {
-            out.push_str(&self.sect_pr(1, 0.0, false));
+            out.push_str(&self.sect_pr(1, 0.0, Start::First));
         }
         out
     }
 
+    /// Whether block `b` starts a right-hand page.
+    fn right_page(&self, b: &Block) -> bool {
+        match b {
+            Block::Para(s, _) | Block::Heading(_, s, _) => self.flow.para_styles[*s].right_page,
+            Block::Columns(_, _, inner) => inner.first().is_some_and(|b| self.right_page(b)),
+            _ => false,
+        }
+    }
+
     /// A section's properties: the page, its margins, the columns.
-    fn sect_pr(&self, cols: usize, gap: f64, continuous: bool) -> String {
+    fn sect_pr(&self, cols: usize, gap: f64, start: Start) -> String {
         let f = self.flow;
         let right = (f.page_width - f.text_left - f.text_width).max(0.0);
         let orient = if f.page_width > f.page_height {
@@ -181,8 +218,10 @@ impl Docx<'_> {
         };
         // CT_SectPr: type, pgSz, pgMar, cols, in this order.
         let mut s = String::from("<w:sectPr>");
-        if continuous {
-            s.push_str("<w:type w:val=\"continuous\"/>");
+        match start {
+            Start::Continuous => s.push_str("<w:type w:val=\"continuous\"/>"),
+            Start::OddPage => s.push_str("<w:type w:val=\"oddPage\"/>"),
+            Start::First => {}
         }
         let _ = write!(
             s,
@@ -344,6 +383,7 @@ impl Docx<'_> {
         );
         for level in 0..9 {
             let (left, hanging) = level_indent(indents.get(level).copied(), level);
+            let mut pic = None;
             let (start, fmt, text) = match labels.get(level) {
                 Some(Label::Number {
                     format,
@@ -362,15 +402,21 @@ impl Docx<'_> {
                     format!("{prefix}%{}{suffix}", level + 1),
                 ),
                 Some(Label::Bullet(c)) => (1, "bullet", c.clone()),
-                // Pictures as bullets: Word's picture bullets are for a
-                // later version; a bullet.
-                _ => (1, "bullet", "\u{2022}".to_owned()),
+                Some(Label::Image(file, size)) => {
+                    pic = self.pic_bullet(file, *size);
+                    (1, "bullet", "\u{2022}".to_owned())
+                }
+                None => (1, "bullet", "\u{2022}".to_owned()),
             };
-            // CT_Lvl: start, numFmt, lvlText, lvlJc, pPr, in this order.
+            let pic = pic.map_or(String::new(), |id| {
+                format!("<w:lvlPicBulletId w:val=\"{id}\"/>")
+            });
+            // CT_Lvl: start, numFmt, lvlText, lvlPicBulletId, lvlJc, pPr,
+            // in this order.
             let _ = write!(
                 self.abstract_nums,
                 "<w:lvl w:ilvl=\"{level}\"><w:start w:val=\"{start}\"/><w:numFmt w:val=\"{fmt}\"/>\
-                 <w:lvlText w:val=\"{}\"/><w:lvlJc w:val=\"left\"/>\
+                 <w:lvlText w:val=\"{}\"/>{pic}<w:lvlJc w:val=\"left\"/>\
                  <w:pPr><w:ind w:left=\"{}\" w:hanging=\"{}\"/></w:pPr></w:lvl>",
                 escape(&text),
                 twips(left),
@@ -379,6 +425,39 @@ impl Docx<'_> {
         }
         self.abstract_nums.push_str("</w:abstractNum>");
         id
+    }
+
+    /// The id of the picture bullet of picture `file` shown at `size`
+    /// (`w:numPicBullet`, an inline drawing related to the numbering's
+    /// part).
+    fn pic_bullet(&mut self, file: &str, (w, h): (f64, f64)) -> Option<usize> {
+        if let Some(k) = self.pic_bullets.iter().position(|(f, _)| f == file) {
+            return Some(k);
+        }
+        let (w, h) = if w > 0.0 && h > 0.0 {
+            (w, h)
+        } else {
+            (9.0, 9.0)
+        };
+        // A VML image (`w:pict`), as readers know picture bullets; its PNG
+        // image for an SVG picture.
+        let (part, png) = self.media_part(file, w)?;
+        let id = self
+            .pkg
+            .relate(NUMBERING, rel::IMAGE, png.as_deref().unwrap_or(&part));
+        let drawing = format!(
+            "<w:pict><v:shape xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" \
+             id=\"bullet{}\" style=\"width:{}pt;height:{}pt\" o:bullet=\"t\"><v:imagedata r:id=\"{id}\" o:title=\"\"/></v:shape></w:pict>",
+            self.pic_bullets.len(),
+            (w * 100.0).round() / 100.0,
+            (h * 100.0).round() / 100.0
+        );
+        let k = self.pic_bullets.len();
+        self.pic_bullets.push((
+            file.to_owned(),
+            format!("<w:numPicBullet w:numPicBulletId=\"{k}\">{drawing}</w:numPicBullet>"),
+        ));
+        Some(k)
     }
 
     /// A paragraph of style `s` with content `l`.
@@ -393,7 +472,9 @@ impl Docx<'_> {
         if st.keep {
             p.push_str("<w:keepNext/>");
         }
-        if st.page_break {
+        // A right-hand page's paragraph starts its section, which starts
+        // the page.
+        if st.page_break && !(st.right_page && self.part == DOCUMENT) {
             p.push_str("<w:pageBreakBefore/>");
         }
         if let Some((num, level)) = extra.num {
@@ -435,11 +516,21 @@ impl Docx<'_> {
             "<w:spacing w:before=\"{}\" w:after=\"0\"{line}/>",
             twips(st.margin_top.max(0.0))
         );
+        // A drop cap: its letters and the rest of the line. TeX's
+        // paragraph starts its first line after the letters, where the
+        // frame is.
+        let drop = st.drop.and_then(|(lines, length)| {
+            (extra.num.is_none() && extra.lead.is_none())
+                .then(|| split_drop(l, length))
+                .flatten()
+                .map(|(cap, rest)| (lines, cap, rest))
+        });
+        let indent = if drop.is_some() { 0.0 } else { st.indent };
         if extra.num.is_none() {
-            let first = if st.indent < 0.0 {
-                format!(" w:hanging=\"{}\"", twips(-st.indent))
-            } else if st.indent > 0.0 {
-                format!(" w:firstLine=\"{}\"", twips(st.indent))
+            let first = if indent < 0.0 {
+                format!(" w:hanging=\"{}\"", twips(-indent))
+            } else if indent > 0.0 {
+                format!(" w:firstLine=\"{}\"", twips(indent))
             } else {
                 String::new()
             };
@@ -464,6 +555,16 @@ impl Docx<'_> {
         if let Some(sect) = extra.sect {
             p.push_str(sect);
         }
+        // A drop cap: its letters a paragraph of their own in a frame
+        // (Part 1, 17.3.1.11), before the paragraph.
+        let mut l = l;
+        let rest;
+        if let Some((lines, cap, after)) = drop {
+            let st = st.clone();
+            self.drop_cap(out, &st, lines, &cap);
+            rest = after;
+            l = &rest;
+        }
         out.push_str("<w:p><w:pPr>");
         out.push_str(&p);
         out.push_str("</w:pPr>");
@@ -472,6 +573,39 @@ impl Docx<'_> {
         }
         self.inlines(out, l);
         out.push_str("</w:p>");
+    }
+
+    /// The paragraph of a drop cap of `lines` lines, of text `cap`: the
+    /// letters in the size that makes a capital as high as the lines
+    /// (Word draws them in their run's size).
+    fn drop_cap(&mut self, out: &mut String, st: &ParaStyle, lines: usize, cap: &[Inline]) {
+        let lines = lines.max(2);
+        let (text, size) = match cap.first() {
+            Some(Inline::Text(t, s)) => (t.clone(), *s),
+            _ => return,
+        };
+        let mut style = self.flow.text_styles[size].clone();
+        let small = style.size.unwrap_or(10.0);
+        let line = st.line.filter(|l| *l > 0.0).unwrap_or(1.2 * small);
+        // The capitals' height from the first line's capitals to the
+        // last line's baseline; a capital's height is about 0.7 of the
+        // font's size.
+        let big = ((lines - 1) as f64 * line + 0.7 * small) / 0.7;
+        style.size = Some(big);
+        style.raise = 0.0;
+        let rpr = run_props(&style);
+        // CT_PPrBase: keepNext, framePr, spacing, in this order.
+        let _ = write!(
+            out,
+            "<w:p><w:pPr><w:keepNext/><w:framePr w:dropCap=\"drop\" w:lines=\"{lines}\" w:hSpace=\"{}\" \
+             w:wrap=\"around\" w:vAnchor=\"text\" w:hAnchor=\"text\"/>\
+             <w:spacing w:before=\"{}\" w:after=\"0\" w:line=\"{}\" w:lineRule=\"exact\"/></w:pPr>\
+             <w:r>{rpr}<w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>",
+            twips(st.drop_distance.max(0.0)),
+            twips(st.margin_top.max(0.0)),
+            twips(lines as f64 * line),
+            escape(&text)
+        );
     }
 
     /// Content of a paragraph.
@@ -958,7 +1092,16 @@ impl Docx<'_> {
         self.pkg.relate(DOCUMENT, rel::STYLES, "word/styles.xml");
         if self.nums > 0 {
             // CT_Numbering: the abstract definitions, then the lists.
-            let mut n = format!("{XML_HEAD}<w:numbering {W}>{}", self.abstract_nums);
+            // CT_Numbering: the picture bullets first.
+            let pics: String = self.pic_bullets.iter().map(|(_, x)| x.as_str()).collect();
+            let ns = if pics.is_empty() {
+                W.to_owned()
+            } else {
+                format!(
+                    "{W} xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\""
+                )
+            };
+            let mut n = format!("{XML_HEAD}<w:numbering {ns}>{pics}{}", self.abstract_nums);
             for id in 1..=self.nums {
                 let _ = write!(
                     n,
@@ -966,9 +1109,8 @@ impl Docx<'_> {
                 );
             }
             n.push_str("</w:numbering>\n");
-            self.pkg.add_part("word/numbering.xml", ctype::NUMBERING, n);
-            self.pkg
-                .relate(DOCUMENT, rel::NUMBERING, "word/numbering.xml");
+            self.pkg.add_part(NUMBERING, ctype::NUMBERING, n);
+            self.pkg.relate(DOCUMENT, rel::NUMBERING, NUMBERING);
         }
         let notes = self.note_id > 0;
         if notes {
@@ -986,11 +1128,17 @@ impl Docx<'_> {
             self.pkg.add_part(FOOTNOTES, ctype::FOOTNOTES, xml);
             self.pkg.relate(DOCUMENT, rel::FOOTNOTES, FOOTNOTES);
         }
-        // CT_Settings: defaultTabStop, autoHyphenation,
-        // characterSpacingControl, footnotePr, compat, in this order.
-        let mut settings = format!(
-            "{XML_HEAD}<w:settings {W}><w:defaultTabStop w:val=\"720\"/><w:autoHyphenation/>\
-             <w:characterSpacingControl w:val=\"doNotCompress\"/>"
+        let embedded = self.fonts();
+        // CT_Settings: embedTrueTypeFonts, defaultTabStop,
+        // autoHyphenation, characterSpacingControl, footnotePr, compat, in
+        // this order.
+        let mut settings = format!("{XML_HEAD}<w:settings {W}>");
+        if embedded {
+            settings.push_str("<w:embedTrueTypeFonts/>");
+        }
+        settings.push_str(
+            "<w:defaultTabStop w:val=\"720\"/><w:autoHyphenation/>\
+             <w:characterSpacingControl w:val=\"doNotCompress\"/>",
         );
         if notes {
             settings.push_str(
@@ -1008,6 +1156,132 @@ impl Docx<'_> {
         self.pkg.properties(f.title.as_deref(), f.lang.as_deref());
         self.pkg.finish()
     }
+}
+
+impl Docx<'_> {
+    /// The font table (`word/fontTable.xml`): the fonts of the text, and
+    /// for those whose files the flow has, the files embedded (Part 1,
+    /// 17.8.1: obfuscated with a key of their own) as regular, bold,
+    /// italic or bold italic. Whether any is embedded.
+    fn fonts(&mut self) -> bool {
+        let f = self.flow;
+        let mut families: Vec<&str> = f
+            .text_styles
+            .iter()
+            .filter_map(|s| s.family.as_deref())
+            .collect();
+        families.sort_unstable();
+        families.dedup();
+        if families.is_empty() {
+            return false;
+        }
+        let mut xml = format!("{XML_HEAD}<w:fonts {NAMESPACES}>");
+        let mut embedded = false;
+        let mut n = 0;
+        for family in families {
+            // CT_Font: altName, panose1, charset, family, notTrueType,
+            // pitch, sig, embedRegular, embedBold, embedItalic,
+            // embedBoldItalic, in this order.
+            let _ = write!(xml, "<w:font w:name=\"{}\">", escape(family));
+            let files: Vec<&crate::flow::Font> =
+                f.fonts.iter().filter(|x| x.family == family).collect();
+            let cff = files.iter().any(|x| {
+                f.files
+                    .get(&x.file)
+                    .is_some_and(|(_, d)| d.starts_with(b"OTTO"))
+            });
+            if cff {
+                xml.push_str("<w:notTrueType/>");
+            }
+            for (element, bold, italic) in [
+                ("embedRegular", false, false),
+                ("embedBold", true, false),
+                ("embedItalic", false, true),
+                ("embedBoldItalic", true, true),
+            ] {
+                let Some(font) = files.iter().find(|x| x.bold == bold && x.italic == italic) else {
+                    continue;
+                };
+                let Some((_, data)) = f.files.get(&font.file) else {
+                    continue;
+                };
+                n += 1;
+                let key = font_key(&format!("{family}/{bold}/{italic}"), data);
+                let part = format!("word/fonts/font{n}.odttf");
+                self.pkg
+                    .add_media(&part, ctype::OBFUSCATED_FONT, obfuscate(data, &key));
+                let id = self.pkg.relate("word/fontTable.xml", rel::FONT, &part);
+                let _ = write!(
+                    xml,
+                    "<w:{element} r:id=\"{id}\" w:fontKey=\"{}\"/>",
+                    guid(&key)
+                );
+                embedded = true;
+            }
+            xml.push_str("</w:font>");
+        }
+        xml.push_str("</w:fonts>\n");
+        self.pkg
+            .add_part("word/fontTable.xml", ctype::FONT_TABLE, xml);
+        self.pkg
+            .relate(DOCUMENT, rel::FONT_TABLE, "word/fontTable.xml");
+        embedded
+    }
+}
+
+/// A font's key: 16 bytes made of its name and data (the same file gives
+/// the same package).
+fn font_key(name: &str, data: &[u8]) -> [u8; 16] {
+    // FNV-1a, 64 bits, twice with different seeds.
+    let hash = |seed: u64| {
+        let mut h = 0xcbf2_9ce4_8422_2325u64 ^ seed;
+        for b in name.as_bytes().iter().chain(data.iter().take(4096)) {
+            h ^= u64::from(*b);
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        h ^= data.len() as u64;
+        h.wrapping_mul(0x0000_0100_0000_01b3)
+    };
+    let mut key = [0u8; 16];
+    key[..8].copy_from_slice(&hash(0).to_be_bytes());
+    key[8..].copy_from_slice(&hash(0x9e37_79b9_7f4a_7c15).to_be_bytes());
+    key
+}
+
+/// The GUID of key `key` as the font table writes it:
+/// `{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}`, its bytes in order.
+fn guid(key: &[u8; 16]) -> String {
+    let hex: String = key.iter().map(|b| format!("{b:02X}")).collect();
+    format!(
+        "{{{}-{}-{}-{}-{}}}",
+        &hex[..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..]
+    )
+}
+
+/// Font data obfuscated with `key` (Part 1, 17.8.1): its first 32 bytes
+/// XORed with the bytes of the key's GUID taken from the last to the
+/// first.
+fn obfuscate(data: &[u8], key: &[u8; 16]) -> Vec<u8> {
+    let mut out = data.to_vec();
+    for (k, b) in out.iter_mut().take(32).enumerate() {
+        *b ^= key[15 - k % 16];
+    }
+    out
+}
+
+/// How a section starts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Start {
+    /// The document's first.
+    First,
+    /// On the same page.
+    Continuous,
+    /// On the next odd page.
+    OddPage,
 }
 
 /// How a cell takes part in a cell spanning rows.
@@ -1358,6 +1632,33 @@ fn math_letter(c: char) -> Option<(char, bool, bool)> {
     }
 }
 
+/// The first `length` characters of line `l` (in its first text) and the
+/// rest of the line.
+fn split_drop(l: &[Inline], length: usize) -> Option<(Vec<Inline>, Vec<Inline>)> {
+    let k = l.iter().position(|i| matches!(i, Inline::Text(..)))?;
+    // Only anchors before it.
+    if !l[..k].iter().all(|i| matches!(i, Inline::Anchor(_))) {
+        return None;
+    }
+    let Inline::Text(t, s) = &l[k] else {
+        return None;
+    };
+    let cut = t
+        .char_indices()
+        .nth(length.max(1))
+        .map_or(t.len(), |(i, _)| i);
+    let (cap, after) = t.split_at(cut);
+    if cap.trim().is_empty() {
+        return None;
+    }
+    let mut rest: Vec<Inline> = l[..k].to_vec();
+    if !after.is_empty() {
+        rest.push(Inline::Text(after.to_owned(), *s));
+    }
+    rest.extend(l[k + 1..].iter().cloned());
+    Some((vec![Inline::Text(cap.to_owned(), *s)], rest))
+}
+
 /// The size of the first text of `blocks`.
 fn first_size(flow: &Flow, blocks: &[Block]) -> Option<f64> {
     blocks.iter().find_map(|b| match b {
@@ -1518,6 +1819,7 @@ mod tests {
             auto_notes: 0,
             abstract_nums: String::new(),
             nums: 0,
+            pic_bullets: Vec::new(),
         }
     }
 

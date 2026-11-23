@@ -437,7 +437,7 @@ impl Html<'_> {
                 format!("list-style-type:\"{}\\a0\\a0\"", css_str(c)),
                 None,
             ),
-            Label::Image(file) => {
+            Label::Image(file, _) => {
                 let url = self
                     .flow
                     .files

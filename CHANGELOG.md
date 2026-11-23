@@ -32,6 +32,16 @@
   sequence fields (`SEQ Figure`, `SEQ Table`) with LaTeX's numbers as
   their values, which a reader numbers again when it updates the
   fields.
+* DOCX output: the font files that the ODT embeds are embedded,
+  obfuscated (ECMA-376 Part 1, 17.8.1) and named in `fontTable.xml`,
+  so the text shows in the document's fonts where they are not
+  installed (LibreOffice uses the embedded CFF-based OpenType fonts of
+  TeX distributions). A chapter that LaTeX starts on
+  a right-hand page starts a section on the next odd page
+  (`w:type="oddPage"`). lettrine's initials are drop caps
+  (`w:framePr w:dropCap`), list labels that are pictures picture
+  bullets (`w:numPicBullet`). `cargo xtask ooxml` validates
+  `fontTable.xml` too.
 
 ## 2.3.0 (2026-11-23)
 

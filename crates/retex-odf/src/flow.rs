@@ -110,8 +110,13 @@ pub struct ParaStyle {
     /// Kept with the next paragraph (a float's parts).
     pub keep: bool,
     pub tabs: Vec<TabStop>,
-    /// A drop cap: its lines and characters.
+    /// A drop cap: its lines and characters, and the space after it
+    /// in points.
     pub drop: Option<(usize, usize)>,
+    pub drop_distance: f64,
+    /// Whether the paragraph starts a right-hand page (LaTeX's
+    /// `\cleardoublepage`).
+    pub right_page: bool,
 }
 
 /// How a list level labels its items.
@@ -126,8 +131,8 @@ pub enum Label {
         start: u32,
     },
     Bullet(String),
-    /// A picture (its file).
-    Image(String),
+    /// A picture: its file, its width and height in points.
+    Image(String, (f64, f64)),
 }
 
 /// Where a list level puts its labels: the space before the label and
@@ -426,7 +431,16 @@ impl Styles {
                                 .to_owned(),
                         ),
                         "list-level-style-image" => {
-                            Label::Image(attr(l, XLINK, "href").unwrap_or("").to_owned())
+                            let size = |k: &str| {
+                                child(l, STYLE, "list-level-properties")
+                                    .and_then(|p| attr(p, FO, k))
+                                    .and_then(length)
+                                    .unwrap_or(0.0)
+                            };
+                            Label::Image(
+                                attr(l, XLINK, "href").unwrap_or("").to_owned(),
+                                (size("width"), size("height")),
+                            )
                         }
                         _ => continue,
                     };
@@ -466,6 +480,7 @@ impl Styles {
                         align: "start".to_owned(),
                         ..ParaStyle::default()
                     };
+                    s.right_page = attr(n, STYLE, "master-page-name") == Some("Right_20_Page");
                     if let Some(p) = child(n, STYLE, "paragraph-properties") {
                         let len = |k: &str| attr(p, FO, k).and_then(length).unwrap_or(0.0);
                         s.align = attr(p, FO, "text-align").unwrap_or("start").to_owned();
@@ -503,6 +518,8 @@ impl Styles {
                                 attr(d, STYLE, k).and_then(|v| v.parse().ok()).unwrap_or(1)
                             };
                             s.drop = Some((n("lines"), n("length")));
+                            s.drop_distance =
+                                attr(d, STYLE, "distance").and_then(length).unwrap_or(0.0);
                         }
                     }
                     self.para.insert(name.to_owned(), s);
