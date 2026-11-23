@@ -568,7 +568,7 @@ and
 .B $biber
 otherwise give the commands that make the index and the bibliography.
 .TP
-.BR \-output\-format= { pdf , pdf\-x4 , pdf\-x1a , pdf,pdf\-x4 , pdf\-ua , dvi , svg , odp , odt , html , md , docx }
+.BR \-output\-format= { pdf , pdf\-x4 , pdf\-x1a , pdf,pdf\-x4 , pdf\-ua , dvi , svg , odp , odt , html , md , docx , pptx }
 Write a PDF file (the default), a DVI file, one SVG file holding all
 pages (laid out as Inkscape lays out a multi-page document, the text as
 editable text in the fonts' families, drawn in the fonts the viewer has;
@@ -586,6 +586,12 @@ beside it), or as an Office Open XML text document, as Word reads it
 .BR docx ;
 headings in Word's heading styles, numbered lists, footnotes, tables,
 pictures and links; fonts named, not embedded).
+For a beamer presentation,
+.B pptx
+writes an Office Open XML presentation, as PowerPoint reads it
+(experimental: frames become slides, overlays appear and disappear
+effects, with editable text, title placeholders, bullets, tables,
+notes, links, transitions and videos; fonts named, not embedded).
 .IP
 .B pdf\-x4
 and

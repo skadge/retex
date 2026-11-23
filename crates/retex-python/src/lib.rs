@@ -258,7 +258,7 @@ impl PyDocument {
     }
 
     /// An OpenDocument text document (`.odt`). The first conversion to
-    /// ODT, ODP, HTML, Markdown or DOCX builds the document again.
+    /// ODT, ODP, HTML, Markdown, DOCX or PPTX builds the document again.
     fn to_odt<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
         let d = Arc::clone(&self.inner);
         let data = py.detach(move || d.to_odt()).map_err(|e| error(py, e))?;
@@ -270,6 +270,15 @@ impl PyDocument {
     fn to_docx<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
         let d = Arc::clone(&self.inner);
         let data = py.detach(move || d.to_docx()).map_err(|e| error(py, e))?;
+        Ok(PyBytes::new(py, &data))
+    }
+
+    /// An Office Open XML presentation (`.pptx`, as PowerPoint reads it;
+    /// experimental): a slide per beamer frame, the fonts named, not
+    /// embedded.
+    fn to_pptx<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+        let d = Arc::clone(&self.inner);
+        let data = py.detach(move || d.to_pptx()).map_err(|e| error(py, e))?;
         Ok(PyBytes::new(py, &data))
     }
 
@@ -315,7 +324,7 @@ impl PyDocument {
 
     /// Writes the document to `path`, in the format its extension names:
     /// `.pdf`, `.svg`, `.odt`, `.odp`, `.html`, `.md` (with the pictures
-    /// in `<stem>_files/` beside it) or `.docx`.
+    /// in `<stem>_files/` beside it), `.docx` or `.pptx`.
     fn save(&self, py: Python<'_>, path: PathBuf) -> PyResult<()> {
         let ext = path
             .extension()
@@ -330,6 +339,7 @@ impl PyDocument {
             "odt" => write(&path, self.to_odt(py)?.as_bytes()),
             "odp" => write(&path, self.to_odp(py)?.as_bytes()),
             "docx" => write(&path, self.to_docx(py)?.as_bytes()),
+            "pptx" => write(&path, self.to_pptx(py)?.as_bytes()),
             "html" | "htm" => write(&path, self.to_html(py)?.as_bytes()),
             "md" => {
                 let stem = path
@@ -355,7 +365,7 @@ impl PyDocument {
                 Ok(())
             }
             _ => Err(PyValueError::new_err(format!(
-                "{}: unknown format (use .pdf, .svg, .odt, .odp, .html, .md or .docx)",
+                "{}: unknown format (use .pdf, .svg, .odt, .odp, .html, .md, .docx or .pptx)",
                 path.display()
             ))),
         }

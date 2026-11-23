@@ -60,11 +60,14 @@ pub enum OutputFormat {
     /// An Office Open XML text document (`.docx`), the text flowing
     /// (retex's own; the PDF is converted).
     Docx,
+    /// An Office Open XML presentation (`.pptx`), a slide per beamer
+    /// frame (retex's own; the PDF is converted).
+    Pptx,
 }
 
 impl OutputFormat {
     /// Whether the PDF is converted by `retex-odf` (an OpenDocument file,
-    /// HTML, Markdown or DOCX).
+    /// HTML, Markdown, DOCX or PPTX).
     pub fn is_odf(self) -> bool {
         matches!(
             self,
@@ -73,6 +76,7 @@ impl OutputFormat {
                 | OutputFormat::Html
                 | OutputFormat::Markdown
                 | OutputFormat::Docx
+                | OutputFormat::Pptx
         )
     }
 
@@ -87,6 +91,7 @@ impl OutputFormat {
             OutputFormat::Html => "html",
             OutputFormat::Markdown => "md",
             OutputFormat::Docx => "docx",
+            OutputFormat::Pptx => "pptx",
         }
     }
 }
@@ -115,6 +120,10 @@ pub const OUTPUT_FORMATS: &[(&str, &str)] = &[
     (
         "docx",
         "an Office Open XML text document, as Word reads it (experimental)",
+    ),
+    (
+        "pptx",
+        "an Office Open XML presentation, as PowerPoint reads it (experimental)",
     ),
 ];
 
@@ -649,6 +658,7 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
                 "html" => OutputFormat::Html,
                 "md" | "markdown" => OutputFormat::Markdown,
                 "docx" => OutputFormat::Docx,
+                "pptx" => OutputFormat::Pptx,
                 // PDF for the press, and accessible PDF: PDF all the same.
                 f if pdfx_variant(f).is_some() => {
                     a.pdfx = pdfx_variant(f);

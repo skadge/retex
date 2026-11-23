@@ -651,8 +651,9 @@ Build:
   -output-format=FMT     pdf (default), dvi, svg (one SVG file), odp (an
                          OpenDocument presentation), odt (an OpenDocument
                          text document), html, md (Markdown and a
-                         directory of pictures) or docx (a Word document;
-                         these five experimental);
+                         directory of pictures), docx (a Word document)
+                         or pptx (a PowerPoint presentation; these six
+                         experimental);
                          pdf-x4, pdf-x1a (a PDF/X for the press), pdf-ua
                          (an accessible PDF, as --accessible); pdf,pdf-x4:
                          the PDF and the PDF/X (<job>.pdf-x4.pdf) at once
@@ -1924,8 +1925,8 @@ fn kept_output(args: &Args, r: &PassResult) -> Option<String> {
 }
 
 /// Whether the PDF is converted after the final pass (`--output-format`
-/// `svg`, `odp`, `odt`, `html`, `md`, `docx`), outside the library (which
-/// converts on demand).
+/// `svg`, `odp`, `odt`, `html`, `md`, `docx`, `pptx`), outside the
+/// library (which converts on demand).
 fn converted(args: &Args) -> bool {
     !args.embedded
         && args
@@ -2043,10 +2044,11 @@ fn prelude_first_line(args: &Args, preludes: &[String]) -> Option<(String, Optio
     ))
 }
 
-/// `--output-format=odp`, `odt`, `html`, `md` or `docx`: after the final
-/// pass, the PDF file becomes an ODP presentation, an ODT text document,
-/// an HTML document, a Markdown document and its pictures or a DOCX text
-/// document (see `retex-odf`), written in its place.
+/// `--output-format=odp`, `odt`, `html`, `md`, `docx` or `pptx`: after
+/// the final pass, the PDF file becomes an ODP presentation, an ODT text
+/// document, an HTML document, a Markdown document and its pictures, a
+/// DOCX text document or a PPTX presentation (see `retex-odf`), written
+/// in its place.
 fn odf_output(args: &Args, r: &mut PassResult) {
     let Some((name, pages, _)) = r.output.clone() else {
         return;
@@ -2172,6 +2174,7 @@ fn convert_odf(
                 cmdline::OutputFormat::Odp => retex_odf::odp(pdf, &opts),
                 cmdline::OutputFormat::Html => retex_odf::html(pdf, &opts),
                 cmdline::OutputFormat::Docx => retex_odf::docx(pdf, &opts),
+                cmdline::OutputFormat::Pptx => retex_odf::pptx(pdf, &opts),
                 _ => retex_odf::odt(pdf, &opts),
             };
             (c.data, Vec::new(), c.warnings)

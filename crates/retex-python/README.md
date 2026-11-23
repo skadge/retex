@@ -26,9 +26,10 @@ pdf = doc.to_pdf()        # bytes
 svg = doc.to_svg()        # str: every page, stacked
 odt = doc.to_odt()        # bytes
 docx = doc.to_docx()      # bytes (experimental)
+pptx = doc.to_pptx()      # bytes (experimental; a beamer deck's slides)
 html = doc.to_html()      # str: one file, fonts and pictures in it
 md = doc.to_markdown()    # str
-doc.save("hello.pdf")     # or .svg, .odt, .odp, .html, .md, .docx
+doc.save("hello.pdf")     # or .svg, .odt, .odp, .html, .md, .docx, .pptx
 ```
 
 A build runs every pass the document needs, BibTeX, biber and makeindex

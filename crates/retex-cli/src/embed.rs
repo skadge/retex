@@ -1491,8 +1491,8 @@ impl Document {
     }
 
     /// The document as an OpenDocument text document (`.odt`), its text
-    /// flowing. The first conversion to ODT, ODP, HTML, Markdown or DOCX
-    /// builds the document again, with the marks of its structure.
+    /// flowing. The first conversion to ODT, ODP, HTML, Markdown, DOCX or
+    /// PPTX builds the document again, with the marks of its structure.
     pub fn to_odt(&self) -> Result<Vec<u8>, Error> {
         Ok(self.convert(OutputFormat::Odt, "")?.0)
     }
@@ -1508,6 +1508,13 @@ impl Document {
     /// page.
     pub fn to_odp(&self) -> Result<Vec<u8>, Error> {
         Ok(self.convert(OutputFormat::Odp, "")?.0)
+    }
+
+    /// The document as an Office Open XML presentation (`.pptx`, as
+    /// PowerPoint reads it), a slide per beamer frame, its overlays as
+    /// animations (experimental). Fonts are named, not embedded.
+    pub fn to_pptx(&self) -> Result<Vec<u8>, Error> {
+        Ok(self.convert(OutputFormat::Pptx, "")?.0)
     }
 
     /// The document as one HTML file (fonts, pictures and images in it).

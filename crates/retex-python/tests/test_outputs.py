@@ -242,6 +242,7 @@ class Save(unittest.TestCase):
                 "odt": self.doc.to_odt(),
                 "odp": self.doc.to_odp(),
                 "docx": self.doc.to_docx(),
+                "pptx": self.doc.to_pptx(),
                 "html": self.doc.to_html().encode("utf-8"),
                 "htm": self.doc.to_html().encode("utf-8"),
                 "md": self.doc.to_markdown(media="out_files").encode("utf-8"),

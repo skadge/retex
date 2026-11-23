@@ -12,7 +12,7 @@ fonts.
     >>> svg = doc.to_svg()          # str: every page, stacked
     >>> png = doc.to_png(0, dpi=150)  # bytes: page 0 (the first) as an image
     >>> a = doc.to_numpy()          # the same as a numpy array (H, W, 3)
-    >>> doc.save("hello.odt")       # .pdf, .svg, .odt, .odp, .html, .md, .docx
+    >>> doc.save("hello.odt")       # .pdf, .svg, .odt, .odp, .html, .md, .docx, .pptx
 
 A build runs every pass the document needs (BibTeX, biber and makeindex
 included). Its diagnostics are in ``doc.diagnostics`` (``doc.errors``,
