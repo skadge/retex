@@ -339,12 +339,35 @@ let outcome = handle.wait_with_progress(|p| eprintln!("{p:?}"));
     \verb|PATH| by default; a program can run itself if it calls
     \verb|retex::worker_entry| first in \verb|main|), retex's cache,
     the \TeX{} Live year, and whether missing packages are downloaded.
-  \item With \verb|WorkerConfig::sandbox| (Linux only, with Landlock),
-    the worker and the programs it runs write only in the projects
-    named and in retex's cache, read only there, in the system's
-    directories and the \TeX{} trees, and connect to the network only
-    to download packages. The shell escape is off. A file outside these
-    directories is not found.
+  \item With \verb|WorkerConfig::sandbox|, the worker's builds and the
+    programs they run write only in the projects named and in retex's
+    caches, read only there, in the system's directories and the
+    \TeX{} trees, and connect to the network only to download packages.
+    The shell escape is off. A file outside these directories is not
+    found. The operating system enforces these rules:
+    \begin{itemize}
+      \item On Linux, with Landlock (kernel 5.13 or later; the network
+        rules need 6.7). The worker confines itself, and the programs
+        it starts inherit the rules.
+      \item On macOS, with a Seatbelt profile, which the worker sets on
+        itself in the same way. Reading, writing, running programs
+        (from the system's directories and the \TeX{} trees only) and
+        the network (ports 80 and 443) are restricted.
+      \item On Windows, with an AppContainer, in which the worker
+        starts its builds. The container reads and writes only the
+        directories granted to it in their access lists; the worker
+        adds these grants when it starts and leaves them in place
+        (\file{sandbox-grants.txt} in retex's cache lists them). The
+        network is closed without downloads; with downloads, the
+        container may connect to any port, and
+        \verb|Worker::confinement| reports \verb|FilesOnly|. A \TeX{}
+        tree installed for all users by an administrator needs a grant
+        that an administrator makes once; the error names the
+        \verb|icacls| command.
+    \end{itemize}
+    The macOS and Windows sandboxes have been compiled and checked but
+    not yet run on those systems. Where the sandbox cannot be set up,
+    \verb|Worker::spawn| fails.
 \end{itemize}
 Programs in other languages run \verb|retex worker| themselves: it
 reads requests on its standard input and writes the build's records

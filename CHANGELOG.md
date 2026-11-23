@@ -55,6 +55,16 @@
   them; links to URLs and slides; notes pages; transitions and timings;
   movies and sounds embedded, with their loop and mute. `cargo xtask
   ooxml` validates PPTX files' parts too.
+* The worker's sandbox (`WorkerConfig::sandbox`) on macOS and Windows,
+  not yet tried on those systems (`docs/design/embedding.md`,
+  "Confinement (R4)", has the checklist). On macOS the worker sets a
+  Seatbelt profile on itself, generated from its rules; on Windows it
+  starts its builds in an AppContainer and grants the projects, the
+  caches and the TeX trees to it in their access lists. With downloads
+  allowed, the Windows container may connect to any port, and
+  `Worker::confinement()` is then `FilesOnly`.
+* A confined worker may write in the TeX Live packages retex keeps
+  beside its cache, so that downloads work in the sandbox.
 
 ## 2.3.0 (2026-11-23)
 

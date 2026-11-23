@@ -92,7 +92,7 @@ WorkerConfig::new() -> WorkerConfig    // #[non_exhaustive], public fields:
     cache_dir: Option<PathBuf>         //   RETEX_CACHE
     texlive_year: Option<u16>          //   RETEX_TL
     downloads: Downloads               //   Downloads::{Settings, Always, Never}
-    sandbox: Option<Sandbox>           //   Linux: Landlock (see below)
+    sandbox: Option<Sandbox>           //   Landlock, Seatbelt, AppContainer (see below)
 Sandbox::new(projects) -> Sandbox      // #[non_exhaustive], public fields:
     projects: Vec<PathBuf>             //   read and written
     read: Vec<PathBuf>                 //   read only, besides the system's and the TeX trees
@@ -149,9 +149,12 @@ retex::worker_entry() -> Option<ExitCode>   // for `program` = the host's own ex
   `retex::worker_entry()` first in `main`; it returns `Some(code)` in
   the worker's processes, which then exit with it.
 * On Windows, without `fork`, every build runs from the start.
-* A worker with a `sandbox` confines itself, and so its builds and the
-  programs they run, with Landlock before it reads its first request:
-  it writes only in the projects and retex's cache, and reads there,
+* A worker with a `sandbox` confines its builds and the programs they
+  run before it reads its first request. On Linux (Landlock) and macOS
+  (Seatbelt) it confines itself, and its children inherit the rules; on
+  Windows it starts its children in an AppContainer (see "Confinement
+  (R4)" below). Its builds write only in the projects and retex's
+  caches, and read there,
   in `read`, in the system's directories (`/usr`, `/etc`, `/opt`,
   `/proc`, ...), in the TeX trees kpathsea finds and the user's
   (`~/texmf`, `~/.texlive*`), and in the user's font directories. It
@@ -160,10 +163,13 @@ retex::worker_entry() -> Option<ExitCode>   // for `program` = the host's own ex
   with `Error::InvalidArgument`; the shell escape is off whatever the
   options say; `TMPDIR` is a folder in the cache. A file outside the
   rules is not found: `\input` reports `file ... not found`, Lua's
-  `io.open` returns `nil`. `Worker::spawn` fails on systems without
-  Landlock (other systems than Linux, kernels before 5.13 or without
-  it enabled); `confinement()` is `FilesOnly` on kernels before 6.7,
-  which cannot restrict the network.
+  `io.open` returns `nil`. `Worker::spawn` fails where the sandbox
+  cannot be set up (Linux kernels before 5.13 or without Landlock
+  enabled, other systems than Linux, macOS and Windows).
+  `confinement()` is `FilesOnly` on Linux kernels before 6.7, which
+  cannot restrict the network, and on Windows with downloads allowed,
+  where the container may connect to any port. The macOS and Windows
+  sandboxes are untested on those systems (see below).
 
 ### Fragments
 
@@ -594,8 +600,8 @@ is the check's. The plan:
   web build report them too.
 
 **5. Windows.** As that page says: worker builds run every pass from the
-start there. The sandbox is also Linux only; `Worker::spawn` with a
-sandbox fails on Windows and macOS.
+start there. The sandbox there is an AppContainer, written and
+cross-compiled but not yet tried on Windows (see "Confinement (R4)").
 
 ## Where things stand (2.0.0)
 
@@ -883,7 +889,7 @@ builds, and keeps the page checkpoints. The snapshot is reused when the
 preamble and the files read before `\begin{document}` are unchanged.
 Not available on Windows (no `fork`), where builds run from the start.
 
-### Confinement (R4): the OS layer done on Linux (2.1.0)
+### Confinement (R4): Linux done (2.1.0); macOS and Windows written, untested
 
 The worker confines itself with Landlock (`crates/retex-cli/src/
 sandbox.rs`) before any other thread starts; its child processes
@@ -898,10 +904,166 @@ The engine treats a file that exists but cannot be opened as not found
 (kpathsea checks that what it finds is readable), so that TeX reports
 it; before, `\input` read such a file as empty.
 
+The rules apply to three sets of directories (`sandbox::Plan`): the
+system's (read, and their programs run), those of `read` (read), and
+the projects with retex's caches (read and written). The caches are
+the versioned cache and the TeX Live packages shared by retex's
+versions (`texlive` beside it), where downloads go.
+
+#### macOS: Seatbelt
+
+The worker sets a Seatbelt profile on itself with `sandbox_init(3)`
+from `libSystem`, as on Linux before its first build; the processes it
+starts afterwards inherit it. The profile, in SBPL, is generated from
+the plan (`sandbox::seatbelt_profile`):
+
+* `(deny default)`, then the metadata of any file (Landlock does not
+  restrict it either), reading in the system's and the `read`
+  directories, reading and writing in the projects and caches, and
+  `/dev/null`, `/dev/zero`, `/dev/random`, `/dev/urandom` and
+  `/dev/dtracehelper` (which the dynamic loader opens).
+* Forking, running programs from the system's directories only (retex
+  itself, biber, Ghostscript; not from the projects), and signals
+  within the sandbox (a cancel is `SIGUSR1` to the child).
+* Reading `sysctl` values, and the Mach services of the C library for
+  user names (`com.apple.system.opendirectoryd.libinfo`), its
+  notifications and logging.
+* With downloads allowed, TCP to ports 80 and 443 and the name
+  resolver's socket (`/private/var/run/mDNSResponder`).
+
+The system's directories are `/System` (with the shared cache of the
+system's libraries), `/usr` (with MacTeX's `/usr/local/texlive`),
+`/bin`, `/sbin`, `/opt` (Homebrew, MacPorts), `/Library/TeX`,
+`/Library/Fonts`, `~/Library/Fonts`, `~/Library/texmf`,
+`/private/etc` and `/private/var/db/timezone`, besides the common ones
+(retex's directory, its settings, `~/texmf`, the TeX trees kpathsea
+finds). Seatbelt compares resolved paths, so the directories are
+resolved first (`/etc` is `/private/etc`, `/var` is `/private/var`).
+The user's temporary directory (`/private/var/folders/...`) is not
+granted, since `TMPDIR` points into the cache, as on Linux. A program
+that asks the system for that directory (`confstr`) instead of reading
+`TMPDIR` cannot write there.
+
+`sandbox_init` with the text of a profile (`flags` 0) is deprecated,
+and its profile language is not documented as a stable interface. It
+is the only way for a program outside the App Store's sandbox to
+confine itself without being started by `sandbox-exec`. If a later
+macOS removes it, `Worker::spawn` with a sandbox fails with Seatbelt's
+message. `confinement()` is `Full`.
+
+#### Windows: an AppContainer
+
+Microsoft's documentation describes three mechanisms that could serve.
+
+* A job object limits a group of processes (their number, memory,
+  time), not their files or network. It does not confine.
+* A low-integrity token (`CreateRestrictedToken`,
+  `SetTokenInformation(TokenIntegrityLevel)`) keeps a process from
+  writing to objects of medium integrity, which all the user's files
+  are. The projects and the cache would have to be labelled low
+  integrity, after which every low-integrity process on the machine
+  (a browser's sandboxed renderer, for one) could write there too. It
+  does not restrict reading or the network.
+* An AppContainer denies by default. A contained process opens a file
+  only if its access list also grants the container's SID,
+  `ALL APPLICATION PACKAGES` or one of the container's capabilities,
+  and reaches the network only through capabilities (`internetClient`
+  for the internet; nothing for the local network or this machine).
+  The lists of Windows' directories and of `Program Files` grant
+  `ALL APPLICATION PACKAGES` reading already.
+
+retex uses an AppContainer, the only one of the three that restricts
+reading and the network. A process cannot enter a container once it
+runs, so the worker itself stays outside and starts its children
+(`retex --serve`) in it with `CreateProcessW` and
+`PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES`; the processes they start
+(biber, Ghostscript) are in the same container. The worker itself only
+writes the overlaid files, in the projects, and starts no other
+program.
+
+The container is named after the rules (`retex.worker.` and a hash of
+the directories), so that each set of projects has its own SID. When
+it starts, the worker adds entries to access lists
+(`SetEntriesInAclW`, `SetNamedSecurityInfoW`, inherited below each
+directory; `sandbox::grant_plan`):
+
+* for the container's SID, reading and writing (`Modify`) on the
+  projects and the caches, and reading on the `read` directories;
+* for `ALL APPLICATION PACKAGES`, reading on the TeX trees, the user's
+  fonts (`%LOCALAPPDATA%\Microsoft\Windows\Fonts`), retex's settings
+  and its program (the file alone, since its directory may be a large
+  build directory). These are not private, and get the access that
+  `Program Files` has.
+
+A directory below one granted as much, or below Windows' and the
+programs' directories, is not granted again, and a grant already in a
+list (its own or inherited) is not made again. The grants stay after
+the worker ends. A container SID is used only by a worker with the
+same directories, which would make the same grants, so a grant left in
+place gives no other process access. Each grant made is appended to
+`sandbox-grants.txt` in the cache (the SID, `read` or `write`, the
+path), and `icacls <path> /remove <SID> /T` removes it. The first grant
+on a large TeX tree rewrites the list of every file below it, once.
+
+Users can change the access lists of what they own. A TeX Live
+installed for all users by an administrator (`C:\texlive`) belongs to
+the administrators, and the grant fails; `Worker::spawn` then fails
+with the `icacls` command an administrator runs once.
+
+With downloads allowed, the container has `internetClient`, which
+allows any port, and `confinement()` is `FilesOnly`. Without, it has
+no capability and no network, and `confinement()` is `Full`. A cancel
+on Windows ends the child process (`TerminateProcess`), as without a
+sandbox; the programs it started are not ended with it.
+
+#### What was tested
+
+On Linux, unit tests of `sandbox.rs` check the profile generated for a
+plan, the grant plan, the container's name and the quoting of the
+command line. Both systems' code is cross-compiled and checked with
+clippy (`cargo xtask cross`). Under Wine (10.0),
+`CreateAppContainerProfile` returns `E_NOTIMPL`, so `Worker::spawn`
+with a sandbox fails and `a_confined_worker` is skipped; Wine does not
+check access lists either. What Wine does run is the start of a child
+without the container attribute (a unit test of `sandbox::windows`):
+the command line, the environment block, the directory and the three
+inherited handles. Neither sandbox has run on its own system.
+
+To try on a Mac with MacTeX:
+
+* [ ] `RETEX_REQUIRE_SANDBOX=1 cargo test -p retex --test worker
+  a_confined_worker` passes (with the variable set, the test fails
+  instead of skipping when the sandbox cannot be set up).
+* [ ] An article with fontspec and a system font, and one with a font
+  in `~/Library/Fonts`, build confined.
+* [ ] biblatex with biber, and an EPS image (Ghostscript from
+  Homebrew), build confined.
+* [ ] With `Downloads::Always`, a missing package is downloaded; with
+  `Never`, the download fails.
+* [ ] Cancelling a confined build stops it within a second (the signal
+  within the sandbox).
+* [ ] The system log (`log show --predicate 'sender == "Sandbox"'`)
+  shows no denials during these builds, besides the file outside the
+  project that the test reads.
+
+To try on Windows, with TeX Live and with MiKTeX, each installed for
+one user and for all users:
+
+* [ ] `RETEX_REQUIRE_SANDBOX=1 cargo test -p retex --test worker
+  a_confined_worker` passes.
+* [ ] The same documents as on the Mac build confined (fonts in
+  `C:\Windows\Fonts` and in the user's fonts, biber, Ghostscript).
+* [ ] With TeX Live installed for all users, `Worker::spawn` fails
+  with the `icacls` command, and works after an administrator runs it.
+* [ ] `sandbox-grants.txt` lists the grants, and a second start of the
+  worker adds none.
+* [ ] With `Downloads::Always`, a missing package is downloaded; with
+  `Never`, the download fails.
+* [ ] A confined build reads no file in `Documents` outside the
+  project, and writes nothing beside the project.
+
 Not done:
 
-* macOS (the sandbox profile) and Windows (a job object with a
-  restricted token): `Worker::spawn` with a sandbox fails there.
 * The `roots` level of `openin_any` and `openout_any`. With the OS
   layer, a file outside the rules already gives TeX's `file not
   found`; a check by name would only change the message, for the files
@@ -1044,7 +1206,7 @@ All 20 crates are on crates.io since 2.0.0 (2026-11-22), `retex` and
 | R1 | SyncTeX, symbols, fixes, written files | 1 | done (2.1.0) |
 | R2 | Cancelling | 2 | done (2.1.0) |
 | R3 | Progress callback | 1 (draft PDF: 2) | done (2.1.0) |
-| R4 | Confinement, unsaved buffers | 2 | overlay and Linux sandbox done (2.1.0); macOS, Windows, `roots` not done; no file trait |
+| R4 | Confinement, unsaved buffers | 2 | overlay and Linux sandbox done (2.1.0); macOS and Windows sandboxes written, untested there; `roots` not done; no file trait |
 | R5 | No process-global state | 2 | done (2.1.0, a worker per project) |
 | R6 | Preamble snapshots | 2 | done (2.1.0) |
 | R7 | SyncTeX reader | 3 | done (2.1.0) |
