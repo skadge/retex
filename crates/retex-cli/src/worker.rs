@@ -37,7 +37,7 @@
 use std::collections::BTreeSet;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, ExitCode, Stdio};
+use std::process::{Command, ExitCode};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -81,8 +81,8 @@ struct Build {
 
 /// The child process of the current project and options.
 struct Session {
-    child: Child,
-    stdin: ChildStdin,
+    child: crate::sandbox::Proc,
+    stdin: Box<dyn Write + Send>,
     /// Its generation, to tell its records from those of a child ended.
     generation: u64,
     /// The project directory, main file and options it builds.
@@ -106,19 +106,19 @@ struct Running {
 pub fn run() -> ExitCode {
     // Confined before any other thread starts: Landlock restricts the
     // calling thread and what it creates.
-    let rules = match crate::sandbox::Rules::from_env() {
+    let sandbox = match crate::sandbox::Rules::from_env() {
         None => {
             emit(&serde_json::json!({"type": "ready", "sandbox": null}));
             None
         }
-        Some(r) => match r.and_then(|r| crate::sandbox::confine(&r).map(|e| (r, e))) {
-            Ok((r, e)) => {
-                let level = match e {
+        Some(r) => match r.and_then(crate::sandbox::confine) {
+            Ok(c) => {
+                let level = match c.enforced {
                     crate::sandbox::Enforced::Full => "full",
                     crate::sandbox::Enforced::Partial => "partial",
                 };
                 emit(&serde_json::json!({"type": "ready", "sandbox": level}));
-                Some(r)
+                Some(c)
             }
             Err(e) => {
                 emit(&serde_json::json!({"type": "ready", "error": e}));
@@ -139,7 +139,7 @@ pub fn run() -> ExitCode {
         let _ = input.send(Msg::Eof);
     });
     let mut w = Worker {
-        rules,
+        sandbox,
         tx,
         sessions: Vec::new(),
         generation: 0,
@@ -152,8 +152,8 @@ pub fn run() -> ExitCode {
 }
 
 struct Worker {
-    /// The rules of a confined worker.
-    rules: Option<crate::sandbox::Rules>,
+    /// The sandbox of a confined worker.
+    sandbox: Option<crate::sandbox::Confined>,
     tx: Sender<Msg>,
     /// The child processes, the most recently used first.
     sessions: Vec<Session>,
@@ -256,7 +256,7 @@ impl Worker {
     /// Build `b` if a confined worker may run it: in one of its projects,
     /// and without the shell escape.
     fn allowed(&self, mut b: Build) -> Result<Build, String> {
-        if let Some(r) = &self.rules {
+        if let Some(r) = self.sandbox.as_ref().map(|s| &s.rules) {
             if !r.writable(&b.dir) {
                 return Err(format!(
                     "{} is not one of the confined worker's projects",
@@ -363,25 +363,25 @@ impl Worker {
             // Overlaid files first, then the usual search path.
             .env(OVERLAY_VAR, &overlay)
             .env("TEXINPUTS", search_path(&overlay, "TEXINPUTS"))
-            .env("BIBINPUTS", search_path(&overlay, "BIBINPUTS"))
-            .envs(
-                self.rules
-                    .as_ref()
-                    .map(|_| ("TMPDIR", crate::sandbox::temp_dir())),
-            )
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            .env("BIBINPUTS", search_path(&overlay, "BIBINPUTS"));
+        if self.sandbox.is_some() {
+            let tmp = crate::sandbox::temp_dir();
+            cmd.env("TMPDIR", &tmp);
+            if cfg!(windows) {
+                cmd.env("TMP", &tmp).env("TEMP", &tmp);
+            }
+        }
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;
             cmd.process_group(0);
         }
-        let mut child = cmd
-            .spawn()
+        let crate::sandbox::Spawned {
+            proc: child,
+            stdin,
+            stdout,
+        } = crate::sandbox::spawn(self.sandbox.as_ref(), &mut cmd)
             .map_err(|e| format!("cannot start retex: {e}"))?;
-        let stdin = child.stdin.take().ok_or("no stdin")?;
-        let stdout = child.stdout.take().ok_or("no stdout")?;
         self.generation += 1;
         let generation = self.generation;
         let tx = self.tx.clone();
@@ -536,14 +536,13 @@ fn stop(mut s: Session) {
     drop(s.stdin);
     let deadline = Instant::now() + Duration::from_millis(500);
     loop {
-        match s.child.try_wait() {
-            Ok(Some(_)) => break,
-            Ok(None) if Instant::now() < deadline => {
+        match s.child.ended() {
+            Ok(true) => break,
+            Ok(false) if Instant::now() < deadline => {
                 std::thread::sleep(Duration::from_millis(20));
             }
             _ => {
-                let _ = s.child.kill();
-                let _ = s.child.wait();
+                s.child.kill();
                 break;
             }
         }

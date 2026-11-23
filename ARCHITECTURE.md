@@ -181,6 +181,32 @@ mechanism.
   in an atomic while it waits for it) and kills that pass when the grace
   period ends. `kill(SIGUSR1)` from the worker to its own child.
 
+* `retex-cli`, module `sandbox::macos` (the worker's sandbox on
+  macOS): `sandbox_init` and `sandbox_free_error` of `libSystem`,
+  declared with `extern "C"` and `libc` types. The profile is a
+  `CString` that outlives the call; the error string the function may
+  allocate is read once up to its NUL and freed with the function its
+  header names. The call changes nothing in the process's memory.
+
+* `retex-cli`, module `sandbox::windows` (the worker's sandbox on
+  Windows), through `windows-sys`. SIDs from `CreateAppContainerProfile`,
+  `DeriveAppContainerSidFromAppContainerName` and
+  `ConvertStringSidToSidW` are owned by a `Sid` that frees each with
+  the function its documentation names (`FreeSid` or `LocalFree`), and
+  the security descriptors and lists of `GetNamedSecurityInfoW` and
+  `SetEntriesInAclW` by a guard that calls `LocalFree`. The entries of
+  a list are read with `GetAce` below the count `GetAclInformation`
+  gives, as their header's type says. To start a child in the
+  container, `CreateProcessW` gets a command line, an environment
+  block, a directory and an attribute list (`SECURITY_CAPABILITIES`
+  and the list of the three handles it inherits) that are all buffers
+  of the calling frame, alive until it returns; the attribute list is
+  deleted before its buffer is freed. The pipes and the null device
+  are `std` types; only they are made inheritable, and only the worker's
+  main thread starts processes. The process and thread handles the call
+  returns become `OwnedHandle`s; `WaitForSingleObject` and
+  `TerminateProcess` act on the process handle while it is owned.
+
 * `retex-cli`, module `watch`: `poll` on stdin without waiting, to see
   whether Enter was pressed in `--watch`, on a structure owned by its
   frame.

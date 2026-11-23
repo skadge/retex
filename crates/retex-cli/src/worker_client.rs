@@ -40,8 +40,10 @@ pub struct WorkerConfig {
     /// Package downloads.
     pub downloads: Downloads,
     /// Confines the worker's processes to the projects, the TeX trees and
-    /// the system's directories (Linux only: [`Worker::spawn`] fails
-    /// elsewhere, and on kernels without Landlock).
+    /// the system's directories: Landlock on Linux, a Seatbelt profile on
+    /// macOS, an AppContainer on Windows. [`Worker::spawn`] fails where
+    /// it cannot be set up (Linux kernels without Landlock, other
+    /// systems).
     pub sandbox: Option<Sandbox>,
 }
 
@@ -76,8 +78,9 @@ pub enum Confinement {
     None,
     /// Every rule of its [`Sandbox`] is enforced.
     Full,
-    /// The rules on files are; those on the network need a newer kernel
-    /// (Linux 6.7).
+    /// The rules on files are; the network is restricted less than the
+    /// rules say: not at all on Linux before 6.7, and on Windows, with
+    /// downloads allowed, to the internet on any port.
     FilesOnly,
 }
 

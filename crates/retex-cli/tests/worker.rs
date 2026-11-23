@@ -160,21 +160,26 @@ fn a_new_build_cancels_the_running_one() {
 }
 
 /// A confined worker reads and writes in its projects, the TeX trees and
-/// the system's directories only.
-#[cfg(target_os = "linux")]
+/// the system's directories only. Where the sandbox cannot be set up
+/// (Linux without Landlock, Wine), the test is skipped, unless
+/// `RETEX_REQUIRE_SANDBOX` is set (on a machine where it should work).
 #[test]
 fn a_confined_worker() {
     let dir = project("confined");
     let outside = std::env::temp_dir().join(format!("retex-worker-secret-{}", std::process::id()));
     std::fs::create_dir_all(&outside).unwrap();
     std::fs::write(outside.join("secret.tex"), "SECRET\n").unwrap();
-    let secret = outside.join("secret.tex");
+    // Forward slashes, which TeX and Lua read on Windows too.
+    let secret = outside
+        .join("secret.tex")
+        .to_string_lossy()
+        .replace('\\', "/");
     std::fs::write(
         dir.join("body.tex"),
         format!(
             "\\directlua{{local f = io.open(\"{0}\") tex.print(f and \"READ\" or \"REFUSED\")}}\n\
              \\input{{{0}}}\n",
-            secret.display()
+            secret
         ),
     )
     .unwrap();
@@ -184,8 +189,16 @@ fn a_confined_worker() {
     config.sandbox = Some(retex::Sandbox::new([&dir]));
     let w = match Worker::spawn(config) {
         Ok(w) => w,
-        Err(e) if format!("{e:?}").contains("not enabled") => {
-            eprintln!("no Landlock here: {e:?}");
+        Err(e)
+            if format!("{e:?}").contains(if cfg!(target_os = "linux") {
+                "not enabled"
+            } else {
+                "the worker's sandbox"
+            }) && std::env::var_os("RETEX_REQUIRE_SANDBOX").is_none() =>
+        {
+            eprintln!("no sandbox here, test skipped: {e:?}");
+            let _ = std::fs::remove_dir_all(&dir);
+            let _ = std::fs::remove_dir_all(&outside);
             return;
         }
         Err(e) => panic!("{e:?}"),

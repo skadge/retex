@@ -21,8 +21,8 @@ path = "src/main.rs"
 doc = false
 
 [lints.rust]
-# One audited unsafe site: fork and pipe for preamble snapshots (see
-# ARCHITECTURE.md, "Audited unsafe sites").
+# The audited unsafe sites (snapshots, the console, the worker's sandbox,
+# ...) are listed in ARCHITECTURE.md, "Audited unsafe sites".
 unsafe_code = "deny"
 missing_docs = "warn"
 
