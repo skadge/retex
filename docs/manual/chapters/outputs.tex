@@ -445,16 +445,22 @@ symbols. Tabulars are tables, with their spans across columns and rows,
 repeated on each page. Images keep their PNG and JPEG files; formulas,
 TikZ pictures and PDF figures are SVG pictures, with a PNG image of each
 for programs that do not read SVG. Links are links, labels bookmarks;
-two-column text is a section of two columns; the page is the PDF's, its
-margins \LaTeX's text block.
+the numbers of captions are fields that count figures and tables.
+Two-column text is a section of two columns, and a chapter that
+\LaTeX{} starts on a right-hand page starts a section on the next odd
+page; the page is the PDF's, its margins \LaTeX's text block.
+\pkg{lettrine}'s initials are drop caps, and list labels that are
+pictures are picture bullets.
 
-The fonts are named, not embedded: the document shows in them where they
-are installed, and in others elsewhere. Letters that \pkg{unicode-math}
-sets as mathematical italic or bold characters are plain letters in
-italic or bold, which most fonts have. The running heads and feet are
-not converted yet. Word applies the lowering of a picture in a line
-(the depth of a formula); LibreOffice puts such pictures on the
-baseline.
+The font files that the OpenDocument text document embeds are embedded
+in the DOCX too, obfuscated as the format requires, so the text shows
+in the document's fonts where they are not installed (LibreOffice
+reads the OpenType fonts of \TeX{} distributions, whose outlines are
+CFF). Letters that \pkg{unicode-math} sets as mathematical italic or
+bold characters are plain letters in italic or bold. The running heads
+and feet are not converted yet. Word applies the lowering of a picture
+in a line (the depth of a formula); LibreOffice puts such pictures on
+the baseline.
 
 \subsection{DVI}
 

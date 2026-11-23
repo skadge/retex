@@ -128,6 +128,20 @@ PPTX writer reads the same way.
   use (their output is unchanged): where each list level puts its
   labels (`Indent`: the space before the label and its width), and the
   thickness of each cell's rules and whether they are double (`Rule`).
+* Phase 2 but for the running heads: caption numbers as fields, the
+  starts of right-hand pages, drop caps, picture bullets and embedded
+  fonts (see *Results of phase 2*). `Flow` has fields
+  (`Inline::Field`, a sequence's name and number format, its value
+  inside), which the HTML and Markdown writers show as their value
+  (`flow::plain`), the size of an image bullet, the space after a drop
+  cap, and whether a paragraph starts a right-hand page.
+* Three faults of the shared front end that phase 1 found, fixed where
+  they arose (`docs/design/odf.md`): `flow.rs` reads a table's own rows
+  (a nested tabular's were rows of the outer table too); a numbered
+  list whose numbers start again is a new list (two `enumerate`s in a
+  row were one list in the ODT); hyperref's anchors between paragraphs
+  start the next paragraph (a heading's anchor was in the line of the
+  table of contents before it).
 
 ## The DOCX writer
 
@@ -146,8 +160,10 @@ PPTX writer reads the same way.
   the count of lists that share a `w:num`); nested lists are levels of
   the same list. Labels: the number formats of the ODT's list styles
   (`1`, `a`, `A`, `i`, `I`, with what comes before and after) or the
-  bullet's character; picture bullets are bullets for now. The levels'
-  indents are the list style's.
+  bullet's character. A picture label is a picture bullet
+  (`w:numPicBullet`, the PNG image in a VML shape, `w:lvlPicBulletId`),
+  with `•` as the level's text for readers without picture bullets.
+  The levels' indents are the list style's.
 * **Footnotes** (`footnotes.xml`, the separators `-1` and `0` as Word
   writes them): numbered by Word while LaTeX's numbers are Word's
   (1, 2, ...), otherwise LaTeX's mark follows the reference
@@ -175,17 +191,40 @@ PPTX writer reads the same way.
 * **Sections**: a section ends with the paragraph whose `w:pPr` holds
   its `w:sectPr` (or with an empty paragraph of a point after a table);
   text in two columns is a continuous section of two columns, the rest
-  of one. Every section has the page and its margins.
+  of one. A paragraph that starts a right-hand page (after
+  `\cleardoublepage`, a chapter of a two-sided book) starts a section
+  of type `oddPage`, and has no page break of its own. Every section
+  has the page and its margins.
+* **Captions**: the number of a figure's or table's caption is a
+  sequence field (`SEQ Figure \* ARABIC`, `ROMAN` and `roman` for
+  roman numbers), a complex field (`w:fldChar`, `w:instrText`) with
+  LaTeX's number as its result, so that a reader that updates fields
+  numbers the captions itself.
+* **Drop caps**: lettrine's letters are a paragraph of their own before
+  the paragraph, in a frame (`w:framePr w:dropCap="drop"`, `w:lines`,
+  `w:hSpace` from the space after them), its line height that of the
+  lines beside it; the letters have the size that makes a capital as
+  high as those lines (a capital's height taken as 0.7 of the size).
+* **Fonts** (`fontTable.xml`): each font of the text, and for those
+  whose files the ODT embeds, the files as obfuscated parts
+  (`word/fonts/fontN.odttf`, Part 1, 17.8.1: the first 32 bytes XORed
+  with the bytes of the key's GUID taken from the last), as
+  `w:embedRegular`, `w:embedBold`, `w:embedItalic` or
+  `w:embedBoldItalic` with the key (`w:fontKey`, made from the font's
+  name and data, so that a build gives the same package), and
+  `w:notTrueType` for CFF-based fonts; `w:embedTrueTypeFonts` in the
+  settings.
 * **Text**: Unicode's mathematical italic and bold letters and digits
-  (unicode-math's) are the plain ones in italic or bold, since the fonts
-  are not embedded and few installed fonts have the mathematical ones.
+  (unicode-math's) are the plain ones in italic or bold, for readers
+  that lack the document's fonts (few installed fonts have the
+  mathematical ones).
 
 ## Plan
 
 | Phase | Content | Estimate |
 |---|---|---|
 | 1, DOCX | styles from roles (`Title`, `Heading1` to `Heading9`, `Caption`, footnote styles), paragraphs and runs, lists (`numbering.xml`, one `w:num` per list), footnotes with LaTeX's marks (`w:customMarkFollows`), tables (`w:gridSpan`, `w:vMerge`, borders, shading, header rows), pictures (PNG, JPEG; SVG with a PNG fallback, lowered by their depth), links and bookmarks, page size and margins, two-column sections, page breaks, tab stops with leaders, the language | 9 to 12 days |
-| 2, DOCX | the page-number header or footer and the running heads (after the ODT work on them), embedded fonts (obfuscated parts), drop caps, odd-page sections, caption numbers as `SEQ` fields | 6 to 8 days |
+| 2, DOCX | the page-number header or footer and the running heads (after the ODT work on them, still open), embedded fonts (obfuscated parts), drop caps, odd-page sections, caption numbers as `SEQ` fields, picture bullets (done) | 6 to 8 days |
 | 3, PPTX | master, layouts and theme; text boxes, bullets, title placeholders, the slide background, pictures, notes, transitions, links; overlays (appear and disappear by shape and by paragraph) | 14 to 17 days |
 | 4, PPTX | tables, image bullets, media (the `p14` extension), links to slides | 8 to 10 days |
 
@@ -203,8 +242,9 @@ luamml, or a pass over the noads, then a mapping to OMML (`m:f`,
   it: every such picture is rasterised (resvg, as `md.rs` does), which
   makes the files larger.
 * **Fonts.** DOCX embeds fonts as obfuscated parts (Part 1, 17.8.1).
-  Whether readers use embedded CFF-based OpenType (Latin Modern `.otf`)
-  is to be tried; phase 1 names the fonts only.
+  LibreOffice and WordCraft use embedded CFF-based OpenType (Latin
+  Modern's `.otf`, see *Results of phase 2*); whether Word does is
+  untested (Word itself embeds TrueType fonts only).
 * **Strict readers.** Word rejects child elements out of the schema's
   order (`w:pPr`, `w:rPr`, `w:tcPr`) that other readers accept. Each
   writer follows the order of the XSDs, and the tests check it.
@@ -260,6 +300,60 @@ table of contents; an article in two columns with a `figure*`;
   footnotes (the symbol as the custom mark), the tables, the images and
   the bookmarks; two-column sections are two columns. It lowers the
   pictures by `w:position`, as Word does, where LibreOffice does not.
-* What both readers show the same, and comes from the shared front end:
-  two `enumerate` lists in a row are one list (the ODT's); a nested
-  tabular's rows are also rows of the outer table (`flow.rs`).
+* What both readers showed the same, and came from the shared front
+  end: two `enumerate` lists in a row were one list (the ODT's); a
+  nested tabular's rows were also rows of the outer table (`flow.rs`).
+  Both are fixed (phase 2).
+
+### Results of phase 2
+
+Documents: those of phase 1; a book with a drop cap (lettrine), a list
+whose labels are TikZ pictures and chapters on right-hand pages; an
+article with hyperref's table of contents, two `enumerate`s in a row, a
+nested tabular and captions of figures and tables; an article with
+formulas in its lines.
+
+* **Schemas**: the parts of phase 1 and `fontTable.xml` validate
+  against the transitional XSDs (`cargo xtask ooxml`).
+* **Fixes in the front end**: the ODT has a list for each `enumerate`
+  and the heading anchors in the headings; the DOCX, HTML and Markdown
+  have the nested tabular in its cell only. LibreOffice shows the two
+  lists from 1 each, the nested table once; the links of the table of
+  contents lead to the headings. `tests/odt/tables.tex`'s ODT is
+  unchanged.
+* **Caption numbers**: WordCraft (`inspect`) finds the `SEQ` fields
+  with their results; `convert --update-fields` numbers them as LaTeX
+  does. LibreOffice reads them as its number sequences (`Figure`,
+  `Table`), as in the ODT.
+* **Right-hand pages**: in both readers each chapter of the book starts
+  on an odd page (LibreOffice inserts the empty pages, which its PDF
+  export leaves out unless `IsSkipEmptyPages` is false, as for the
+  ODT); WordCraft finds three sections, the later ones starting on odd
+  pages.
+* **Drop caps**: LibreOffice draws the letter over its two lines, the
+  text beside it, as in the ODT. WordCraft reads the drop cap
+  (`dropCap` in `inspect`) but scales the letter by its size over the
+  size of the text: the letter of the size Word needs is drawn about
+  2.7 times too large, over the heading above it. Without a size, both
+  readers size the letter to its lines; Word draws the letter in the
+  size of its run, so the run keeps the size.
+* **Picture bullets**: LibreOffice shows the pictures (the VML form;
+  it ignores a `w:drawing` in `w:numPicBullet`, which the schema also
+  allows). WordCraft shows the level's bullet character in either form.
+* **Fonts**: with fontconfig limited to fonts outside TeX's trees,
+  LibreOffice's PDF of the book has the Latin Modern fonts of the DOCX
+  (their CFF outlines, as Type 1 in its PDF), where it substituted
+  DejaVu fonts before; so does the ODT. WordCraft, whose sandbox has no
+  TeX fonts, draws the text in Latin Modern too. Each font is
+  embedded whole (about 110 kB for a Latin Modern face).
+* **Formulas in lines** (item 6 of the plan for phase 2): an anchored
+  picture placed relative to the line (`wp:anchor`,
+  `wp:positionV relativeFrom="line"`, no wrapping, its width held by a
+  space widened with `w:spacing`) puts the formulas at their depth in
+  LibreOffice, but WordCraft draws such pictures at the start of the
+  paragraph; a VML picture (`v:shape` with `position:relative;top`)
+  is lowered in WordCraft and drawn outside the line in LibreOffice.
+  No form works in both, so pictures stay inline with `w:position`,
+  which Word and WordCraft honour and LibreOffice ignores.
+* **WordCraft** `convert --strict` loses no character or picture in the
+  documents.

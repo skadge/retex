@@ -54,7 +54,9 @@ marks of each page (`collect.rs`). What the front ends share:
   the margins of the items; the label gives the list style: a number
   format (`1.`, `a)`, `(iv)`, `[1]`), a bullet character in the label's
   font and colour, or, for labels that are pictures (beamer's balls), an
-  image bullet.
+  image bullet. A top-level label of another kind, or a number that
+  does not follow the previous one (two `enumerate`s in a row), starts
+  a new list.
 - **Fonts** (`styles.rs`): the font files are found by PostScript name
   and embedded in the package; the URW Type 1 fonts (`times`, `helvet`,
   …) by TeX Gyre's, which have their metrics. Formulas whose fonts can
@@ -136,7 +138,9 @@ paragraph, the notes, the links and the embedded video.
   they draw outside pictures (rules, boxes) as a picture first, their
   captions (`Caption` style) whose numbers are the values of a sequence
   of the float's type (`Figure`, `Table`), for Writer to number them.
-  Labels are bookmarks, references (`\ref`) links to them.
+  Labels are bookmarks, references (`\ref`) links to them; hyperref's
+  anchors between paragraphs (a heading's) are bookmarks at the start
+  of the next paragraph.
 - **Tables**: tabulars are `table:table`s, their columns from the cells,
   the rules the cells' borders (of TeX's thickness), formulas and
   pictures in the cells' lines; the rows at least TeX's height. Cells of
@@ -233,14 +237,14 @@ picture.
 | colortbl (`\rowcolor`, `\cellcolor`) | colours lost | cell backgrounds | not in the HTML output | cell shading |
 | makecell | a table in the cell, its narrow column breaking words | lines of the cell | | as the ODT |
 | threeparttable | table; notes a list | unchanged | the notes' labels are letters of the text, not raised | as the ODT |
-| siunitx `S` | table, numbers aligned by TeX's positions | unchanged | | the decimals (pictures) on the baseline in LibreOffice, which ignores `w:position` on pictures |
+| siunitx `S` | table, numbers aligned by TeX's positions | unchanged | | the decimals (pictures) on the baseline in LibreOffice, which ignores `w:position` on pictures (see `docs/design/ooxml.md`, *Results of phase 2*) |
 | tabularray `tblr` | table without rules or spans, text against the rules | `hlines`/`vlines` borders, `\SetCell[c=2]` a span, cells padded by `leftsep` and `rightsep` | dashed and coloured rules are plain; an hline over some columns is a border of the whole row | as the ODT |
 | `longtblr` | table; caption a paragraph | unchanged | | as the ODT |
 | nicematrix `NiceTabular` | text and rules scattered | unchanged | not a table: its rules and blocks are pgf drawings | as the ODT |
 | tabbing | lines | unchanged | | as the ODT |
 | mathematics in cells | pictures in the cells' lines | unchanged | | pictures on the baseline in LibreOffice (not lowered by their depth) |
 | `\footnote` in a cell (minipage), `\footnotemark` | notes; the minipage's table twice | notes; once | the cell's text sits low beside the note's mark | notes; the minipage's letter a custom mark (`w:customMarkFollows`) |
-| nested tabular | a table in a cell | unchanged | the inner table can be wider than its cell | the inner table's rows are also rows of the outer one (`flow.rs` reads a table's rows among all its descendants; the HTML and Markdown have the same) |
+| nested tabular | a table in a cell | unchanged | the inner table can be wider than its cell | a table in the cell (its rows were also rows of the outer table, in the HTML and Markdown too, before `flow.rs` read a table's own rows only) |
 | table in a minipage | the table twice | once | | as the ODT |
 | two tables side by side | one after the other | unchanged | Writer has no tables side by side in a paragraph | as the ODT |
 | `sidewaystable` | the caption turned, the table lost | unchanged | rotated pages are not converted | as the ODT |
