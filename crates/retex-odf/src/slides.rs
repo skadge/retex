@@ -21,11 +21,13 @@
 
 use std::collections::HashMap;
 
+use retex_image::pdf::PdfFile;
 use retex_svg::{Annotation, Page};
 
-use crate::collect::{Node, PageData, Picture, Run};
+use crate::Options;
+use crate::collect::{Collector, Node, PageData, Picture, Probe, Run, small_caps};
 use crate::para::{
-    Block, Grid, GridSlot, Line, ListLevel, Para, Part, Rule, Rules, alt, blocks, lines,
+    Block, Grid, GridSlot, Line, ListLevel, Para, Part, Rule, Rules, Styles, alt, blocks, lines,
     link_pieces, list_levels, media_type, rules, stops,
 };
 use crate::picture::{cut_group, draws, prune, region_picture, strip_marks};
@@ -349,6 +351,31 @@ impl Slide<'_> {
         }
         clicks
     }
+}
+
+/// The slides of every page of `pdf`, written by `write` (with the
+/// fonts, and the files the document refers to, in `Styles`): what it
+/// writes, and the warnings of the conversion.
+pub fn convert<R>(
+    pdf: &PdfFile,
+    opts: &Options,
+    write: impl FnOnce(&Deck, &mut Styles) -> R,
+) -> (R, Vec<String>) {
+    // Two passes: which formulas are pictures, then the pages.
+    let mut probe = Probe::new(crate::styles::Fonts::new(opts.find_font));
+    let _ = retex_svg::convert_pages(pdf, &mut probe);
+    let mut c = Collector::new(probe.pictures, false);
+    let (pages, warnings) = retex_svg::convert_pages(pdf, &mut c);
+    c.finish_page();
+    for page in &mut c.pages {
+        small_caps(&mut page.root, &mut probe.fonts);
+    }
+    while c.pages.len() < pages.len() {
+        c.pages.push(PageData::default());
+    }
+    let mut styles = Styles::new(probe.fonts, opts.read_file);
+    let deck = build(&pages, &c.pages, &mut styles.fonts);
+    (write(&deck, &mut styles), warnings)
 }
 
 /// The slides of the pages of a PDF file: `pages` as `retex-svg` drew

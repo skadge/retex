@@ -18,7 +18,6 @@ use std::fmt::Write as _;
 
 use retex_image::pdf::PdfFile;
 
-use crate::collect::{Collector, PageData, Probe, small_caps};
 use crate::package::{NS, XML_HEAD, package};
 use crate::para::{
     COVERED_CELL, EMPTY_CELL, ListLevel, Nesting, Styles, borders_xml, cell_xml, piece_xml,
@@ -33,24 +32,8 @@ use crate::{Converted, Options};
 
 /// Converts every page of `pdf`.
 pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
-    // Two passes: which formulas are pictures, then the pages.
-    let mut probe = Probe::new(crate::styles::Fonts::new(opts.find_font));
-    let _ = retex_svg::convert_pages(pdf, &mut probe);
-    let mut c = Collector::new(probe.pictures, false);
-    let (pages, warnings) = retex_svg::convert_pages(pdf, &mut c);
-    c.finish_page();
-    for page in &mut c.pages {
-        small_caps(&mut page.root, &mut probe.fonts);
-    }
-    while c.pages.len() < pages.len() {
-        c.pages.push(PageData::default());
-    }
-    let mut styles = Styles::new(probe.fonts, opts.read_file);
-    let deck = slides::build(&pages, &c.pages, &mut styles.fonts);
-    Converted {
-        data: write(&deck, &mut styles),
-        warnings,
-    }
+    let (data, warnings) = slides::convert(pdf, opts, write);
+    Converted { data, warnings }
 }
 
 const MIME: &str = "application/vnd.oasis.opendocument.presentation";

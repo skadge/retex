@@ -606,7 +606,41 @@ pub fn list_level(
         crate::styles::hex(run.color),
         (run.size / text_size.max(1e-6) * 100.0).round()
     );
-    // Numbers: `1.`, `a)`, `(iv)`, ...
+    match numbering(text) {
+        Some(Numbering {
+            format: f,
+            start,
+            prefix,
+            suffix,
+        }) => format!(
+            "<text:list-level-style-number text:level=\"{level}\" style:num-format=\"{f}\" style:num-prefix=\"{}\" style:num-suffix=\"{}\" text:start-value=\"{start}\">{props}{tprops}</text:list-level-style-number>",
+            escape(prefix),
+            escape(suffix)
+        ),
+        None => {
+            let c = text.chars().next().unwrap_or('\u{2022}');
+            format!(
+                "<text:list-level-style-bullet text:level=\"{level}\" text:bullet-char=\"{}\">{props}{tprops}</text:list-level-style-bullet>",
+                escape(&c.to_string())
+            )
+        }
+    }
+}
+
+/// A list label read as a number: its format (`1`, `i`, `I`, `a`, `A`),
+/// its value, and what comes before and after it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Numbering<'t> {
+    pub format: &'static str,
+    pub start: u32,
+    pub prefix: &'static str,
+    pub suffix: &'t str,
+}
+
+/// The number of a list label (`1.`, `a)`, `(iv)`, `[2]`), trimmed;
+/// `None` for a bullet (a letter alone, without anything around it, is
+/// a bullet too).
+pub fn numbering(text: &str) -> Option<Numbering<'_>> {
     let (prefix, rest) = match text.chars().next() {
         Some(c @ ('(' | '[')) => (if c == '(' { "(" } else { "[" }, &text[1..]),
         _ => ("", text),
@@ -637,18 +671,15 @@ pub fn list_level(
         None
     };
     match format {
-        Some((f, start)) if !suffix.is_empty() || !prefix.is_empty() || f == "1" => format!(
-            "<text:list-level-style-number text:level=\"{level}\" style:num-format=\"{f}\" style:num-prefix=\"{}\" style:num-suffix=\"{}\" text:start-value=\"{start}\">{props}{tprops}</text:list-level-style-number>",
-            escape(prefix),
-            escape(suffix)
-        ),
-        _ => {
-            let c = text.chars().next().unwrap_or('\u{2022}');
-            format!(
-                "<text:list-level-style-bullet text:level=\"{level}\" text:bullet-char=\"{}\">{props}{tprops}</text:list-level-style-bullet>",
-                escape(&c.to_string())
-            )
+        Some((f, start)) if !suffix.is_empty() || !prefix.is_empty() || f == "1" => {
+            Some(Numbering {
+                format: f,
+                start,
+                prefix,
+                suffix,
+            })
         }
+        _ => None,
     }
 }
 
