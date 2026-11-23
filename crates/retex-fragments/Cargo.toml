@@ -1,0 +1,17 @@
+[package]
+name = "retex-fragments"
+description = "Pieces of TeX source typeset on pages of their own: the document of a batch of fragments, and each fragment's page, box and diagnostics from the build's log"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

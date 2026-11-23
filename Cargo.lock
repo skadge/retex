@@ -1212,6 +1212,7 @@ dependencies = [
  "retex-bib",
  "retex-engine",
  "retex-font",
+ "retex-fragments",
  "retex-highlight",
  "retex-image",
  "retex-index",
@@ -1273,6 +1274,10 @@ dependencies = [
  "retex-kpath",
  "thiserror",
 ]
+
+[[package]]
+name = "retex-fragments"
+version = "2.3.0"
 
 [[package]]
 name = "retex-fuzz"

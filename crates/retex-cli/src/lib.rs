@@ -61,6 +61,11 @@ mod worker_client;
 /// crate.
 pub use retex_synctex as synctex;
 
+/// The document of a batch of fragments and the reading of its results
+/// ([`Worker::fragments`]): the `retex-fragments` crate, for hosts that
+/// build the document themselves (with the WebAssembly module, say).
+pub use retex_fragments as fragments;
+
 pub use embed::{
     CancelToken, Diagnostic, Document, Error, Fix, Identity, Image, Markdown, Outcome, Outputs,
     PdfX, PdfxRule, PrintCheck, Progress, RenderOptions, Retex, Severity, clean, render_pdf,

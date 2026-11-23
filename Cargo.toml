@@ -35,6 +35,7 @@ retex-mp = { path = "crates/retex-mp", version = "2.3.0" }
 retex-pdfx = { path = "crates/retex-pdfx", version = "2.3.0" }
 retex-texlive = { path = "crates/retex-texlive", version = "2.3.0" }
 retex-synctex = { path = "crates/retex-synctex", version = "2.3.0" }
+retex-fragments = { path = "crates/retex-fragments", version = "2.3.0" }
 thiserror = "2.0"
 usvg = { version = "0.48.1", default-features = false, features = ["text", "svgz"] }
 flate2 = "1.1"
