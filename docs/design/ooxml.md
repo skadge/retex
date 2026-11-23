@@ -76,36 +76,12 @@ overlays, notes, transitions, media and tables): every package,
 `content.xml`, `styles.xml` and each file in it, was the same byte for
 byte.
 
-A PPTX writer takes from the model:
-
-* a `p:sp` text box per `TextFrame` (a `p:ph` of type `title` or
-  `subTitle` for the classes), an `a:p` per paragraph with `a:spcBef`,
-  `a:lnSpc` (`a:spcPts`), `marL`, `indent`, `algn` and `lvl`, and the
-  bullets from the list's levels (`a:buChar` in the label's font and
-  colour, `a:buAutoNum` for numbers, `a:buBlip` for image bullets);
-* `a:r` runs whose `a:rPr` has `sz` (hundredths of a point), `b`, `i`,
-  `baseline` (from the raise), `cap="small"`, `a:solidFill` and
-  `a:latin`, with `a:hlinkClick` for links (to a slide, a relationship
-  to its part and `ppaction://hlinksldjump`);
-* `p:pic` for the background, the pictures and the images,
-  `p:graphicFrame` with an `a:tbl` for the tables (`gridSpan`,
-  `rowSpan`, `hMerge`, `vMerge`, the borders `a:lnL`, `a:lnR`, `a:lnT`
-  and `a:lnB`), and `p:pic` with a video or audio relationship for the
-  media;
-* the animations (`p:timing`) from `Slide::clicks`: a click group per
-  click, an appear or disappear effect (`presetClass` `entr` or `exit`,
-  `presetID` 1) per target, by shape id, or by paragraph (`p:txEl`
-  with `p:pRg`, the paragraph's index in its frame);
-* the notes slide from `notes`, and `p:transition` from the
-  `Transition` (`p:split`, `p:blinds`, `p:zoom`, `p:wipe`,
-  `p:dissolve`, `p:cover`, `p:pull`, `p:push`, `p:fade`), with `advTm`
-  from the advance time.
-
-What the model does not give a PPTX writer yet: PNG renderings of the
-SVG pictures (see *Risks*); a master and layouts (the theme's head and
-foot lines are in each slide's background picture); and the files of
-the media and fonts, which the ODP writer reads through `Styles` and a
-PPTX writer reads the same way.
+The model has two additions for the PPTX writer, which the ODP writer
+does not use (its output is unchanged): each paragraph's own label
+(`Paragraph::label`, from which a numbered item's `startAt` is read),
+and `slides::convert`, the analysis of a PDF file's pages into a `Deck`,
+which both writers call with their own serialisation. The PNG images
+of the SVG pictures are drawn by the PPTX writer, not kept in the model.
 
 ## Done
 
@@ -117,6 +93,8 @@ PPTX writer reads the same way.
   every internal relationship leads to a part, every XML part parses.
 * `slides.rs`: the slide model, from `odp.rs`, whose ODP output is
   unchanged.
+* Phase 3 in part, `-output-format=pptx` (`pptx.rs`), described below
+  with what is left of phases 3 and 4.
 * `Flow` has what DOCX needs besides the running heads: tab-stop
   positions, the page height and top and bottom margins, the header
   rows of a table (a longtable's head), each row's least height, and
@@ -219,14 +197,101 @@ PPTX writer reads the same way.
   that lack the document's fonts (few installed fonts have the
   mathematical ones).
 
+## The PPTX writer
+
+`pptx::write(&Deck)`, PresentationML and DrawingML in the order of the
+transitional XSDs.
+
+* **Fixed parts**: `ppt/presentation.xml` (the slide size from the
+  deck, `p:notesSz` of a portrait letter page as PowerPoint has it, a
+  default text style), one slide master (a white background, a title
+  and a body placeholder, text styles without bullets or spacing), three
+  layouts (`blank`; `titleOnly` with a `title` placeholder; `title` with
+  `ctrTitle` and `subTitle`), a theme (black on white, the links' colour
+  that of the deck's first link, the deck's main font as both theme
+  fonts, three of each format list as the schema has it), `presProps`,
+  `viewProps` and `tableStyles` (PowerPoint's built-in style without
+  lines or fills as the default, so that the cells' own lines are the
+  only ones). A notes master, with a theme of its own, where a slide has
+  notes. A slide's layout is the title slide's where it has a subtitle,
+  title only where it has a title, blank otherwise.
+* **Shapes**, in the model's order, ids from 2:
+  * the background, pictures and images are `p:pic`: PNG and JPEG
+    files as they are; SVG pictures as `asvg:svgBlip` in the `a:blip`'s
+    extension list, the blip itself a PNG image drawn by resvg at 192
+    pixels per inch (at most 4096 pixels a side), as in DOCX. The same
+    file is one media part, and its PNG image is drawn once;
+  * text frames and lines of text are `p:sp` text boxes without insets,
+    fill or autofit; frames set flush left are not wrapped (`wrap="none"`,
+    their lines are TeX's), the others are. A paragraph per paragraph,
+    its lines joined by `a:br`, with `marL`, `indent` (left out when 0:
+    LibreOffice drops the tab stops of a paragraph that has one), `algn`,
+    `lvl`, the exact line height (`a:lnSpc/a:spcPts`), the space before,
+    the tab stops (`a:tabLst`, from the margin) and the bullet. A slide's
+    first title and subtitle are placeholders (`p:ph`);
+  * runs have the size, bold, italic, small capitals, colour and font
+    (`a:latin`, by family name); raised text has `baseline`. Readers
+    draw text with a `baseline` smaller, as superscripts: a raised run
+    smaller than its line has the line's size, which LibreOffice and
+    DeckCraft reduce to about TeX's script size;
+  * bullets: a label's character (`a:buChar`) or number (`a:buAutoNum`,
+    the scheme from the label's format, `startAt` the label's own
+    number, so that no reader's counting matters), in the label's font,
+    colour and size (`a:buSzPts`: the transitional schema types
+    `a:buSzPct` as a percentage string, where PowerPoint writes
+    thousandths); picture bullets (beamer's balls) as `a:buBlip` with
+    the PNG image of the picture, without a size (LibreOffice leaves out
+    a picture bullet sized in points). Continuation paragraphs of an
+    item have `a:buNone` at the item's margin;
+  * tables are `p:graphicFrame`s with an `a:tbl`: the grid, a cell for
+    every slot (`gridSpan`, `rowSpan`, `hMerge` and `vMerge` for the
+    slots that spans cover), TeX's rules as the cells' lines (of TeX's
+    thickness, `cmpd="dbl"` for double rules, `a:noFill` where there is
+    none), no margins, the cell's vertical alignment;
+  * links: `a:hlinkClick` with a hyperlink relationship to a URL, or a
+    slide relationship and `ppaction://hlinksldjump`;
+  * movies and sounds: `p:pic` with `a:videoFile` or `a:audioFile`
+    (ECMA-376's elements, `r:link` to a video or audio relationship: to
+    the media part where the PDF embeds the file or retex reads it, to
+    the file's name otherwise), a poster of one dark grey pixel, and
+    `ppaction://media` as its click action; a media node in `p:timing`
+    (`p:video` or `p:audio`) carries the loop (`repeatCount`) and the
+    mute. Office 2010's media extension (`p14:media` in the `p:nvPr`'s
+    extension list, [MS-PPTX], with the media relationship of Office
+    2007) is not written yet; PowerPoint writes it beside `a:videoFile`
+    for embedded media, and whether PowerPoint plays an embedded file
+    without it is to be checked in PowerPoint.
+* **Animations** (`p:timing`): the main sequence has a click group
+  (`p:par`, its start `indefinite`) per click of `Slide::clicks` that
+  changes something (empty clicks are left out, as in ODP); in it, an
+  effect per target, the first `clickEffect`, the others
+  `withEffect`: preset 1 of class `entr` (Appear) or `exit`
+  (Disappear), a `p:set` of `style.visibility` to `visible` or
+  `hidden`, its target a shape (`p:spTgt`) or a paragraph of it
+  (`p:txEl/p:pRg`, the paragraph's index in the text box, which has a
+  paragraph per model paragraph). The build list has a `p:bldP` per
+  text shape and group (`grpId` 0 for entrances, 1 for exits): by
+  paragraph (`build="p"`, `bldLvl` the deepest level animated) or as a
+  whole (`animBg`). Pictures and tables have no build entry. The time
+  nodes are numbered from 1 in each slide.
+* **Notes**: a notes slide per slide with notes (the slide's picture
+  placeholder, the notes a paragraph per line in the body placeholder).
+* **Transitions** (`p:transition`): PDF's styles as `p:split` (`orient`,
+  `dir`), `p:blinds`, `p:zoom` (Box), `p:wipe`, `p:dissolve` (Dissolve
+  and Glitter), `p:cover` (Fly and Cover), `p:pull` (Uncover), `p:push`
+  and `p:fade`, PDF's direction as the way the slide moves; the speed
+  from the duration (`fast` under 0.75 s, `med` under 1.5 s, `slow`);
+  `advTm` from the advance time.
+* **Fonts** are named, not embedded (`p:embeddedFontLst` is left out).
+
 ## Plan
 
 | Phase | Content | Estimate |
 |---|---|---|
 | 1, DOCX | styles from roles (`Title`, `Heading1` to `Heading9`, `Caption`, footnote styles), paragraphs and runs, lists (`numbering.xml`, one `w:num` per list), footnotes with LaTeX's marks (`w:customMarkFollows`), tables (`w:gridSpan`, `w:vMerge`, borders, shading, header rows), pictures (PNG, JPEG; SVG with a PNG fallback, lowered by their depth), links and bookmarks, page size and margins, two-column sections, page breaks, tab stops with leaders, the language | 9 to 12 days |
 | 2, DOCX | the page-number header or footer and the running heads (after the ODT work on them, still open), embedded fonts (obfuscated parts), drop caps, odd-page sections, caption numbers as `SEQ` fields, picture bullets (done) | 6 to 8 days |
-| 3, PPTX | master, layouts and theme; text boxes, bullets, title placeholders, the slide background, pictures, notes, transitions, links; overlays (appear and disappear by shape and by paragraph) | 14 to 17 days |
-| 4, PPTX | tables, image bullets, media (the `p14` extension), links to slides | 8 to 10 days |
+| 3, PPTX | done: master, layouts and theme; text boxes, bullets, title placeholders, the slide background, pictures, notes, transitions, links (to slides too); overlays (appear and disappear by shape and by paragraph); tables, image bullets, media without the `p14` extension | |
+| 4, PPTX | the media extension (`p14:media`, trimming and autostart from the PDF), what all slides draw alike (the theme's head and foot lines) in the master instead of each slide's background picture, embedded fonts, a check in PowerPoint (bullets' sizes, raised text, the first baseline under exact line spacing) | 6 to 9 days |
 
 Mathematics stays pictures, as in ODT. Editable formulas (OMML in DOCX,
 formula objects in ODT) need the structure of each formula, which the
@@ -357,3 +422,43 @@ formulas in its lines.
   which Word and WordCraft honour and LibreOffice ignores.
 * **WordCraft** `convert --strict` loses no character or picture in the
   documents.
+
+### Results of the PPTX writer
+
+Decks: the samples' talk (`samples/slides`, 13 slides), a talk of the
+corpus (22 slides from 38 pages), the decks of
+`crates/retex-cli/tests/odp_output.rs`, and decks of overlays, notes,
+transitions, media (`multimedia`, `media9`), TikZ and tables (nine
+decks, 72 slides, 226 appear and disappear effects, 86 of them by
+paragraph).
+
+* **ODP** is unchanged: the nine decks' ODP packages are the same byte
+  for byte before and after the PPTX writer.
+* **Schemas**: every XML part under `ppt/` of the nine decks (the
+  presentation, slides, layouts, masters, notes, themes, properties)
+  validates against the transitional XSDs (`cargo xtask ooxml`).
+* **LibreOffice** (26.2): opens the nine decks with all their slides;
+  its PDF of the PPTX shows what its PDF of the ODP shows (text,
+  pictures, tables, bullets, numbers), and the code listings of the
+  samples' talk closer to TeX (their tab stops). For the five decks
+  with overlays, its own conversion of the PPTX to ODP has the same 224
+  effects as retex's ODP, slide by slide, with the same visibility
+  changes; in the overlays deck and the corpus talk, the 67 paragraph
+  targets are paragraphs. The
+  embedded `media9` video is a media player of the package's file.
+  Three of its behaviours shaped the writer: it drops the tab stops of
+  a paragraph that has an `indent` attribute, even 0; it leaves out a
+  picture bullet whose size is in points; it draws text with a
+  `baseline` smaller than its size. Links are underlined in the theme's
+  link colour, as PowerPoint draws them.
+* **DeckCraft** (`deckcraft-cli`): `info`, `render` and `run` read the
+  nine decks: the titles, the layouts (title slide, title only), the
+  notes, the transitions (Box as its `shape` transition) and the
+  videos. `animation.get` lists the 226 effects slide by slide as
+  retex writes them (appear and disappear, on click and with the
+  previous, the paragraph of each paragraph target). It has no picture
+  bullets, so beamer's balls do not show; text bullets and numbers do.
+* What all readers show the same, and comes from the model: alternatives
+  of an overlay (`\alert<2>`) are paragraphs at the same place, drawn
+  over each other where a reader shows every state at once (a PDF
+  export).

@@ -462,6 +462,35 @@ and feet are not converted yet. Word applies the lowering of a picture
 in a line (the depth of a formula); LibreOffice puts such pictures on
 the baseline.
 
+\subsection{PowerPoint presentations}
+\index{PPTX}\index{PowerPoint}
+
+\opt{--output-format=pptx} writes a \pkg{beamer} presentation in Office
+Open XML, the format of Microsoft PowerPoint~\cite{ooxml}. It is
+experimental, and comes from the same analysis of the slides as the
+OpenDocument presentation: a slide per frame, its overlays as
+animations. The text is in text boxes at \TeX's positions, with its line
+breaks, baselines, margins, alignment, fonts, sizes and colours; the
+frame titles and the title page's title and subtitle are title
+placeholders. \env{itemize} and \env{enumerate} items have bullets in
+the label's font and colour, or automatic numbers that start from
+\LaTeX's, and \pkg{beamer}'s balls are picture bullets. What appears or
+disappears on a click (\cs{pause}, \cs{only}, \cs{uncover},
+\texttt{<+->}) appears or disappears in PowerPoint's slide show, by
+shape or by paragraph. Tabulars are tables, with their spans and
+\TeX's rules; images keep their PNG and JPEG files; formulas, TikZ
+pictures, PDF figures and what the theme draws (the slide's background,
+the head and foot lines) are SVG pictures, with a PNG image of each for
+programs that do not read SVG. Links go to their URLs or slides;
+\cs{note} is in the notes page; transitions and \cs{transduration} are
+the slides' transitions and timings. Videos and sounds
+(\cref{sec:odp-video}) are embedded and play on a click; \texttt{loop}
+and \texttt{noaudio} are kept.
+
+The fonts are named, not embedded, as in Word documents. The slide
+master has no part of the theme yet: each slide has its own background
+picture.
+
 \subsection{DVI}
 
 \opt{-output-format=dvi} writes a DVI file, as Lua\TeX{} does.

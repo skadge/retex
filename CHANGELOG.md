@@ -42,6 +42,19 @@
   (`w:framePr w:dropCap`), list labels that are pictures picture
   bullets (`w:numPicBullet`). `cargo xtask ooxml` validates
   `fontTable.xml` too.
+* PPTX output (experimental): `-output-format=pptx`, `Document::to_pptx`
+  in the library and `to_pptx()` and `.pptx` in `save()` in Python write
+  a beamer deck as an Office Open XML presentation, as PowerPoint reads
+  it, from the slide model the ODP output is written from (whose output
+  is unchanged). A slide master with three layouts and a theme; text
+  boxes with TeX's line breaks, baselines, margins and fonts (named, not
+  embedded); frame titles as title placeholders; bullets, numbers and
+  picture bullets; overlays as appear and disappear effects of the main
+  sequence, by shape or by paragraph; tables with their spans and rules;
+  PNG and JPEG images as they are, SVG pictures with a PNG image beside
+  them; links to URLs and slides; notes pages; transitions and timings;
+  movies and sounds embedded, with their loop and mute. `cargo xtask
+  ooxml` validates PPTX files' parts too.
 
 ## 2.3.0 (2026-11-23)
 
