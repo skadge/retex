@@ -882,12 +882,42 @@ fn issue_38_babel_french_footnote_and_interrupted_quote() {
 /// The element `element` (`style:header`, `style:footer-left`, ...) of
 /// the master page `Standard` in `styles`, if any.
 fn master_part<'a>(styles: &'a str, element: &str) -> Option<&'a str> {
-    let master = styles
-        .split("<style:master-page style:name=\"Standard\"")
-        .nth(1)?;
-    let master = &master[..master.find("</style:master-page>")?];
+    master_part_of(styles, "Standard", element)
+}
+
+/// The element `element` of the master page `master` in `styles`, if
+/// any.
+fn master_part_of<'a>(styles: &'a str, master: &str, element: &str) -> Option<&'a str> {
+    let master = master_of(styles, master)?;
     let part = master.split(&format!("<{element}>")).nth(1)?;
     Some(&part[..part.find(&format!("</{element}>"))?])
+}
+
+/// The master page `name` in `styles` (its attributes and content), if
+/// any.
+fn master_of<'a>(styles: &'a str, name: &str) -> Option<&'a str> {
+    let master = styles
+        .split(&format!("<style:master-page style:name=\"{name}\""))
+        .nth(1)?;
+    Some(&master[..master.find("</style:master-page>")?])
+}
+
+/// The definition of the paragraph style of the heading or paragraph
+/// whose text starts with `text` in `content`.
+fn style_of_text<'a>(content: &'a str, text: &str) -> &'a str {
+    let at = content
+        .find(text)
+        .unwrap_or_else(|| panic!("no {text}: {content}"));
+    let p = content[..at]
+        .rfind("<text:h ")
+        .max(content[..at].rfind("<text:p "))
+        .unwrap();
+    let name = content[p..].split('"').nth(1).unwrap();
+    let def = content
+        .split(&format!("<style:style style:name=\"{name}\""))
+        .nth(1)
+        .unwrap();
+    &def[..def.find("</style:style>").unwrap()]
 }
 
 /// Issue #39: fancyhdr's head and foot (set as paragraphs, above and
@@ -943,9 +973,9 @@ fn issue_40_titleps_head() {
     assert!(master_part(&styles, "style:footer").is_none(), "{styles}");
 }
 
-/// The standard page styles: `headings` (the section's title, which
-/// changes, and the page number: the number only), `myheadings` (a fixed
-/// title), and a first page whose style differs (`\thispagestyle`).
+/// The standard page styles: `headings` (the section's number and title,
+/// which change: a chapter field, and the page number), `myheadings` (a
+/// fixed title), and a first page whose style differs (`\thispagestyle`).
 #[test]
 fn running_heads_of_standard_page_styles() {
     let (_, styles) = odt_xml(
@@ -960,6 +990,10 @@ fn running_heads_of_standard_page_styles() {
         !header.contains("METHOD") && !header.contains("INTRO"),
         "{header}"
     );
+    assert!(
+        header.contains("<text:chapter text:display=\"name\" text:outline-level=\"1\">"),
+        "{header}"
+    );
     let (_, styles) = odt_xml(
         "myheadings",
         "\\documentclass{article}\n\\usepackage{lipsum}\n\\pagestyle{myheadings}\n\
@@ -969,10 +1003,15 @@ fn running_heads_of_standard_page_styles() {
     let header = master_part(&styles, "style:header").unwrap_or_else(|| panic!("{styles}"));
     assert!(header.contains("My Running Title"), "{header}");
     assert!(header.contains("<text:page-number"), "{header}");
-    // The first page: no head, its number in the foot.
-    let first = master_part(&styles, "style:header-first").unwrap_or_else(|| panic!("{styles}"));
-    assert!(!first.contains("My Running Title"), "{first}");
-    let foot = master_part(&styles, "style:footer-first").unwrap_or_else(|| panic!("{styles}"));
+    // The first page (a master page of its own, followed by the
+    // standard pages): no head, its number in the foot.
+    let first = master_of(&styles, "First_20_Page").unwrap_or_else(|| panic!("{styles}"));
+    assert!(
+        first.contains("style:next-style-name=\"Standard\""),
+        "{first}"
+    );
+    assert!(!first.contains("<style:header>"), "{first}");
+    let foot = master_part_of(&styles, "First_20_Page", "style:footer").expect(first);
     assert!(foot.contains("<text:page-number"), "{foot}");
 }
 
@@ -1046,4 +1085,147 @@ fn verbatim_keeps_its_spaces() {
     );
     assert!(content.contains("ab<text:s text:c=\"6\"/>cd"), "{content}");
     assert!(!content.contains("words<text:s"), "{content}");
+}
+
+/// Issue #42: a chapter's first page has `plain`'s foot (the page
+/// number) and not titleps's head: a master page `Chapter` of its own,
+/// followed by the standard pages, that the chapter's heading starts.
+#[test]
+fn issue_42_chapter_pages_have_their_own_page_style() {
+    let (content, styles) = odt_xml(
+        "chapterpage",
+        "\\documentclass{book}\n\\usepackage{lipsum}\n\\usepackage{titleps}\n\
+         \\newpagestyle{mystyle}{\\sethead{}{Foo}{\\thepage}\\headrule}\n\
+         \\pagestyle{mystyle}\n\\begin{document}\n\\chapter{A chapter}\n\\lipsum[1-30]\n\
+         \\chapter{Another chapter}\n\\lipsum[1-30]\n\\end{document}\n",
+    );
+    let header = master_part(&styles, "style:header").unwrap_or_else(|| panic!("{styles}"));
+    assert!(header.contains("Foo"), "{header}");
+    assert!(master_part(&styles, "style:footer").is_none(), "{styles}");
+    let chapter = master_of(&styles, "Chapter").unwrap_or_else(|| panic!("{styles}"));
+    assert!(!chapter.contains("<style:header>"), "{chapter}");
+    assert!(
+        chapter.contains("style:next-style-name=\"Standard\""),
+        "{chapter}"
+    );
+    let foot = master_part_of(&styles, "Chapter", "style:footer").expect(chapter);
+    assert!(foot.contains("<text:page-number"), "{foot}");
+    for title in ["A chapter", "Another chapter"] {
+        let style = style_of_text(&content, title);
+        assert!(
+            style.contains("style:master-page-name=\"Chapter\""),
+            "{title}: {style}"
+        );
+    }
+}
+
+/// Issue #43: book's running heads that change (`CHAPTER 1. A CHAPTER`
+/// on the left pages, `1.1. A SECTION` on the right ones) are chapter
+/// fields in capitals; the chapter's label (`Chapter 1`) is the outline
+/// numbering's, so that the fields show its number and its title apart.
+#[test]
+fn issue_43_book_heads_are_chapter_fields() {
+    let (content, styles) = odt_xml(
+        "bookheads",
+        "\\documentclass{book}\n\\usepackage{lipsum}\n\\begin{document}\n\
+         \\chapter{A chapter}\n\\section{A section}\n\\lipsum[1-20]\n\
+         \\section{Another section}\n\\lipsum[21-40]\n\
+         \\chapter{Second chapter}\n\\section{Third section}\n\\lipsum[1-20]\n\\end{document}\n",
+    );
+    let left = master_part(&styles, "style:header-left").unwrap_or_else(|| panic!("{styles}"));
+    let number = "<text:chapter text:display=\"number\" text:outline-level=\"1\">Chapter ";
+    let name = "</text:chapter>. <text:chapter text:display=\"name\" text:outline-level=\"1\">";
+    assert!(left.contains(number) && left.contains(name), "{left}");
+    assert!(left.find("<text:page-number") < left.find(number), "{left}");
+    let right = master_part(&styles, "style:header").unwrap_or_else(|| panic!("{styles}"));
+    assert!(
+        right.contains("<text:chapter text:display=\"name\" text:outline-level=\"2\">"),
+        "{right}"
+    );
+    // In capitals: the spans' style.
+    for part in [left, right] {
+        let span = part
+            .split("<text:chapter")
+            .next()
+            .and_then(|s| s.rsplit("<text:span text:style-name=\"").next())
+            .and_then(|s| s.split('"').next())
+            .unwrap();
+        let def = styles
+            .split(&format!("<style:style style:name=\"{span}\""))
+            .nth(1)
+            .unwrap_or_else(|| panic!("{span}: {styles}"));
+        let def = &def[..def.find("</style:style>").unwrap()];
+        assert!(def.contains("fo:text-transform=\"uppercase\""), "{def}");
+    }
+    // The label is the outline numbering's, the heading's text the title.
+    assert!(
+        styles.contains("style:num-format=\"1\" style:num-prefix=\"Chapter \""),
+        "{styles}"
+    );
+    assert!(!content.contains(">Chapter 1<"), "{content}");
+    let h = content.find(">A chapter<").unwrap();
+    let h = &content[content[..h].rfind("<text:h ").unwrap()..h];
+    assert!(!h.contains("text:is-list-header"), "{h}");
+    // The chapters' first pages: their own master page.
+    assert!(master_of(&styles, "Chapter").is_some(), "{styles}");
+}
+
+/// Issue #44: `\frontmatter`'s pages are numbered in roman numerals (a
+/// master page of the format, the chapter's as well), `\mainmatter`'s
+/// in arabic numerals from 1 (the chapter's heading starts the number);
+/// book's heads are chapter fields in both, the unnumbered chapter
+/// without a number of the outline.
+#[test]
+fn issue_44_frontmatter_and_mainmatter_page_numbers() {
+    let (content, styles) = odt_xml(
+        "frontmatter",
+        "\\documentclass{book}\n\\usepackage{lipsum}\n\\begin{document}\n\\frontmatter\n\
+         \\chapter{Preface}\n\\lipsum[1-20]\n\\mainmatter\n\\chapter{A chapter}\n\
+         \\section{A section}\n\\lipsum[1-20]\n\\end{document}\n",
+    );
+    // The roman pages' layouts.
+    for name in ["Roman_20_Pages", "Roman_20_Chapter"] {
+        let master = master_of(&styles, name).unwrap_or_else(|| panic!("{name}: {styles}"));
+        let layout = master
+            .split("style:page-layout-name=\"")
+            .nth(1)
+            .and_then(|s| s.split('"').next())
+            .unwrap();
+        let def = styles
+            .split(&format!("<style:page-layout style:name=\"{layout}\""))
+            .nth(1)
+            .unwrap();
+        let def = &def[..def.find("</style:page-layout>").unwrap()];
+        assert!(def.contains("style:num-format=\"i\""), "{def}");
+    }
+    let roman = master_of(&styles, "Roman_20_Chapter").unwrap();
+    assert!(
+        roman.contains("style:next-style-name=\"Roman_20_Pages\""),
+        "{roman}"
+    );
+    // The preface starts the roman pages; the chapter the arabic ones,
+    // from 1.
+    let preface = style_of_text(&content, "Preface");
+    assert!(
+        preface.contains("style:master-page-name=\"Roman_20_Chapter\""),
+        "{preface}"
+    );
+    let chapter = style_of_text(&content, "A chapter");
+    assert!(
+        chapter.contains("style:master-page-name=\"Chapter\"")
+            && chapter.contains("style:page-number=\"1\""),
+        "{chapter}"
+    );
+    // The preface: no number; its heads its title.
+    let h = content.find(">Preface<").unwrap();
+    let h = &content[content[..h].rfind("<text:h ").unwrap()..h];
+    assert!(h.contains("text:is-list-header=\"true\""), "{h}");
+    let left = master_part_of(&styles, "Roman_20_Pages", "style:header-left")
+        .unwrap_or_else(|| panic!("{styles}"));
+    assert!(
+        left.contains("<text:chapter text:display=\"name\" text:outline-level=\"1\">Preface"),
+        "{left}"
+    );
+    let left = master_part(&styles, "style:header-left").unwrap_or_else(|| panic!("{styles}"));
+    assert!(left.contains("text:display=\"number\""), "{left}");
 }

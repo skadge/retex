@@ -122,8 +122,18 @@ paragraph, the notes, the links and the embedded video.
   dotted tab leaders).
 - **Headings** are `text:h` with outline levels from LaTeX's levels
   (`Heading N` styles; chapter heads, their paragraphs one heading, start
-  pages). The title, authors and date are paragraphs of their styles, the
-  title the document's; the abstract's paragraphs are `Abstract`.
+  pages). The label of book's and report's chapter heads (`Chapter 1`,
+  a paragraph of its own) is the outline numbering's: the label's words
+  as its prefix, the number, a new line after it (LibreOffice's
+  `loext:label-followed-by="newline"`; ODF's value is a space), in the
+  label's font (`Chapter Label`), so that a chapter field shows the
+  number and the title apart. Unnumbered chapters (`\chapter*`,
+  `\frontmatter`'s) are list headers, without a number; appendices
+  (`Appendix A`, other words) too, their labels text. The readers of
+  `flow.rs` get the labels as text, and of the master pages below only
+  `Right Page` (DOCX's sections on odd pages). The title, authors and date are
+  paragraphs of their styles, the title the document's; the abstract's
+  paragraphs are `Abstract`.
 - **Formulas and pictures** are pictures anchored as characters, at their
   place in the line, on its baseline; displayed ones and pictures between
   paragraphs are paragraphs of their own, where TeX put them (centred, or
@@ -152,19 +162,44 @@ paragraph, the notes, the links and the embedded video.
   tabular without rules in a cell (makecell) is lines of the cell. See
   *Tables* below.
 - **The page** is the PDF's first page, its margins LaTeX's text block.
-  What is outside the block (running heads and feet) is the master
-  page's header and footer (`running.rs`): each page's head and foot
-  line cut at wide spaces into parts at the left, centre and right (tab
-  stops), page numbers as fields; the parts that most pages have, or
-  their page numbers only when the text changes (a section's title in
-  `headings`). Where odd and even pages differ, the even pages' are the
-  left pages' header or footer; where the first page differs, its own
-  are the first page's. Two-column text is in sections of two columns (what spans both,
+  What is outside the block (running heads and feet) is the header and
+  footer of master pages (`running.rs`): each page's head and foot line
+  cut at wide spaces into parts at the left, centre and right (tab
+  stops), page numbers as fields. A part whose text is that of a heading
+  in effect on the page (on it, or the last of its level before it),
+  ignoring case, is chapter fields (`text:chapter`) of the heading's
+  level: its name, and the outline numbering's label (`CHAPTER 1. A
+  CHAPTER`: `display="number"`, then the name) or number
+  (`plain-number`); capitals are the span's `fo:text-transform`. A
+  number in a heading's text is in its name, and the head's punctuation
+  after it is lost (book's `1.1.` is `1.1`). The parts that most pages
+  of a master page have are its header's or footer's, or their page
+  numbers only when the text changes and is no heading's. Where odd and
+  even pages differ (by their page numbers' parity, as in Writer), the
+  even pages' are the left pages' header or footer.
+
+  The pages are grouped by their page numbers' format (arabic, or roman:
+  `\frontmatter`) and, where chapters have labels, by whether their
+  chapter has one (appendices' and unnumbered chapters' heads show
+  their titles only); each group is a master page (`Standard` for the
+  largest, `Roman Pages`, `Unnumbered Pages`), its layout with the
+  format (`style:num-format`). The pages that start chapters
+  (`\thispagestyle{plain}`), where their heads and feet differ, are a
+  master page per group (`Chapter`, `Roman Chapter`) followed by the
+  group's; the first page, where it differs, is `First Page` (not the
+  master page's first-page header: Writer shows that on the first page
+  of each run of the master page, after a chapter's page too). The
+  paragraph that starts a page whose master page is not the one Writer
+  would use (the last page's next) starts it (`style:master-page-name`);
+  where TeX's numbers restart (`\mainmatter`), the paragraph that starts
+  the page (or the closest page before it) starts the number
+  (`style:page-number`). Two-column text is in sections of two columns (what spans both,
   a `figure*`, between them); a page TeX ended early (`\newpage`, a title
   page, a chapter's end) makes the next start a page. Empty pages
   (`\cleardoublepage` in two-sided documents) make the next start a page
-  too, a right-hand one (master page `Right Page`, for which Writer adds
-  an empty page where needed) when it is odd.
+  too, a right-hand one (master page `Right Page`, or `Right` and the
+  page's master page, for which Writer adds an empty page where needed)
+  when it is odd.
 
 ### HTML and Markdown (`html.rs`, `md.rs`)
 
@@ -266,9 +301,10 @@ picture.
 - Text documents: floats stay where TeX put them (they do not float in
   Writer); references are links with TeX's text, not fields; LaTeX's
   numbers of headings and list items are text or Writer's list numbers,
-  not Writer's outline numbering; running heads that change from page
-  to page (`\leftmark`, `\rightmark`) are their page numbers only, not
-  chapter fields, and the rules under and over them are lost; `\thanks` footnotes, marginal notes, side-by-side
+  not Writer's outline numbering (but chapters' labels); running heads
+  that change from page to page and are not headings' texts are their
+  page numbers only, and the rules under and over heads and feet
+  (`\headrule`, fancyhdr's `\headrulewidth`) are lost; `\thanks` footnotes, marginal notes, side-by-side
   minipages are paragraphs in reading order; classes that typeset `\maketitle` their own way
   (revtex, amsart) get no title styles. Rules, frames and colour boxes
   outside floats and tables are lost.

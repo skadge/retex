@@ -65,6 +65,19 @@
   `Worker::confinement()` is then `FilesOnly`.
 * A confined worker may write in the TeX Live packages retex keeps
   beside its cache, so that downloads work in the sandbox.
+* ODT output: running heads that show a heading's text (book's
+  `CHAPTER 1. A CHAPTER` and `1.1. A SECTION`, `headings` in the other
+  classes) are chapter fields, in capitals where TeX's are, and no
+  longer only their page numbers (#43). The label of a chapter head
+  (`Chapter 1`) is Writer's outline numbering, so that the fields show
+  the chapter's number and title; the number in a section's head is
+  the heading's (`1.1`, without book's period). The pages that start a
+  chapter have a page style of their own when their head and foot
+  differ (`plain`'s page number, without titleps's or the class's head,
+  #42), as has the first page (in place of the first-page header, which
+  Writer repeats after each change of page style). `\frontmatter`'s
+  pages are a page style numbered in roman numerals, and the numbers
+  restart where `\mainmatter` restarts them (#44).
 
 ## 2.3.0 (2026-11-23)
 

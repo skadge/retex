@@ -26,13 +26,11 @@ use crate::para::{
     linked, lists, padding, para_parts,
 };
 use crate::picture::{cut_group, draws, region_picture};
-use crate::running::{Outside, heads_and_feet, is_page_number};
+use crate::running::{Heading, Outside, Pages, Start, heads_and_feet, is_page_number};
 use crate::styles::{Fonts, escape, pt, text_content, text_props};
 use crate::{Converted, Options};
 
 const MIME: &str = "application/vnd.oasis.opendocument.text";
-/// The master page of right-hand pages (Writer's "Right Page").
-const RIGHT_PAGE: &str = "Right_20_Page";
 
 /// What a paragraph is.
 #[derive(Clone, Copy, PartialEq)]
@@ -106,6 +104,11 @@ struct Chunk<'a> {
     center_tab: Option<f64>,
     /// The columns of the section it is in.
     cols: usize,
+    /// The page it is on; the master page and the page number it starts,
+    /// if it starts one.
+    page: usize,
+    master: Option<String>,
+    page_number: Option<u32>,
 }
 
 impl Chunk<'_> {
@@ -132,6 +135,9 @@ impl Chunk<'_> {
             bbox: None,
             center_tab: None,
             cols,
+            page: 0,
+            master: None,
+            page_number: None,
         }
     }
 }
@@ -300,6 +306,8 @@ struct Flow<'a> {
     outside: Vec<Outside<'a>>,
     /// The paragraphs converted (those in paragraphs are met again).
     done: HashSet<(usize, usize)>,
+    /// The page being converted.
+    page: usize,
 }
 
 /// An ODT document before it is packaged: its content and styles, the
@@ -314,15 +322,23 @@ pub struct Built {
 
 /// Converts every page of `pdf`.
 pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
-    let b = build(pdf, opts);
+    let b = build_doc(pdf, opts, true);
     Converted {
         data: package(MIME, &b.content, &b.styles, &b.files, b.title.as_deref()),
         warnings: b.warnings,
     }
 }
 
-/// Converts every page of `pdf`, without packaging the document.
+/// Converts every page of `pdf`, without packaging the document, for
+/// the readers of [`crate::flow`]: chapter heads keep their labels
+/// (`Chapter 1`) as text.
 pub fn build(pdf: &PdfFile, opts: &Options) -> Built {
+    build_doc(pdf, opts, false)
+}
+
+/// Converts every page of `pdf`, without packaging the document; with
+/// `numbered`, the labels of chapter heads are the outline numbering's.
+fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
     // Two passes: which formulas are pictures, then the pages.
     let mut probe = Probe::new(Fonts::new(opts.find_font));
     let _ = retex_svg::convert_pages(pdf, &mut probe);
@@ -358,6 +374,7 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Built {
         longtable: None,
         done: HashSet::new(),
         outside: Vec::new(),
+        page: 0,
     };
     for (k, page) in pages.iter().enumerate() {
         let data = c.pages.get(k).unwrap_or(&empty);
@@ -413,6 +430,7 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Built {
         });
         flow.last = None;
         flow.gap = 0.0;
+        flow.page = k + 1;
         // An odd page after empty ones (`\cleardoublepage` in two-sided
         // documents) is a right-hand page.
         flow.right_page = std::mem::take(&mut flow.blank) && k % 2 == 0;
@@ -441,7 +459,55 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Built {
                 .last
                 .is_some_and(|(y, _)| y < b[1] + b[3] * 0.66 || flow.gap > b[3] * 0.3);
     }
-    let body = unique_bookmarks(&flow.body(&mut styles));
+    // The page an empty paragraph would start starts with the next.
+    for k in 1..flow.chunks.len() {
+        let c = &flow.chunks[k - 1];
+        if c.xml.trim().is_empty() {
+            let (page_break, right_page) = (c.page_break, c.right_page);
+            flow.chunks[k].page_break |= page_break;
+            flow.chunks[k].right_page |= right_page;
+        }
+    }
+    let top = flow.top();
+    let labels = if numbered && top == 0 {
+        chapter_labels(&flow.chunks, &mut styles)
+    } else {
+        None
+    };
+    let (w, h) = pages
+        .first()
+        .map_or((612.0, 792.0), |p| (p.width, p.height));
+    let b = pages
+        .first()
+        .map_or([72.0, 72.0, w - 144.0, h - 144.0], |p| block(0, p));
+    let starts = page_starts(&flow.chunks, top, labels.as_ref());
+    let foot = heads_and_feet(
+        &Pages {
+            outside: &flow.outside,
+            count: pages.len(),
+            size: (w, h),
+            block: b,
+            headings: &starts.headings,
+            openers: &starts.openers,
+            starts: &starts.starts,
+        },
+        &mut styles,
+    );
+    if numbered {
+        for (k, a) in starts.chunks.iter().zip(foot.assign) {
+            if let Some((master, number)) = a {
+                flow.chunks[*k].master = Some(master);
+                flow.chunks[*k].page_number = number;
+            }
+        }
+    } else {
+        // For the readers of `flow`: the right-hand pages only (DOCX's
+        // sections that start on odd pages).
+        for c in flow.chunks.iter_mut().filter(|c| c.right_page) {
+            c.master = Some("Right_20_Page".to_owned());
+        }
+    }
+    let body = unique_bookmarks(&flow.body(&mut styles, labels.as_ref()));
     let title = flow
         .chunks
         .iter()
@@ -468,51 +534,19 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Built {
         styles.table_styles(),
         sequence_decls(&flow.sequences),
     );
-    let (w, h) = pages
-        .first()
-        .map_or((612.0, 792.0), |p| (p.width, p.height));
-    let b = pages
-        .first()
-        .map_or([72.0, 72.0, w - 144.0, h - 144.0], |p| block(0, p));
-    let foot = heads_and_feet(&flow.outside, pages.len(), h, b, &mut styles);
-    let layout = |name: &str, usage: &str| {
-        format!(
-            "<style:page-layout style:name=\"{name}\"{usage}><style:page-layout-properties fo:page-width=\"{}\" fo:page-height=\"{}\" fo:margin-top=\"{}\" fo:margin-bottom=\"{}\" fo:margin-left=\"{}\" fo:margin-right=\"{}\" style:print-orientation=\"{}\"/>{}</style:page-layout>\n",
-            pt(w),
-            pt(h),
-            pt(foot.top.unwrap_or(b[1]).max(0.0)),
-            pt(foot.bottom.unwrap_or(h - b[1] - b[3]).max(0.0)),
-            pt(b[0].max(0.0)),
-            pt((w - b[0] - b[2]).max(0.0)),
-            if w > h { "landscape" } else { "portrait" },
-            foot.layout,
-        )
-    };
-    // Right-hand pages (after `\cleardoublepage`): Writer's "Right Page",
-    // followed by standard pages.
-    let (mut layouts, mut masters) = (layout("pm1", ""), String::new());
-    if flow.chunks.iter().any(|c| c.right_page) {
-        layouts.push_str(&layout("pm2", " style:page-usage=\"right\""));
-        let _ = writeln!(
-            masters,
-            "<style:master-page style:name=\"{RIGHT_PAGE}\" style:display-name=\"Right Page\" style:page-layout-name=\"pm2\" style:next-style-name=\"Standard\">{}</style:master-page>",
-            foot.master
-        );
-    }
     let styles_xml = format!(
         "{XML_HEAD}<office:document-styles {NS} office:version=\"1.3\">\n\
          <office:font-face-decls>\n{decls}</office:font-face-decls>\n\
-         <office:styles>\n{}{STYLES}{}{}</office:styles>\n\
-         <office:automatic-styles>\n{}{layouts}</office:automatic-styles>\n\
-         <office:master-styles>\n\
-         <style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\">{}</style:master-page>\n{masters}\
-         </office:master-styles>\n\
+         <office:styles>\n{}{STYLES}{}{}{}</office:styles>\n\
+         <office:automatic-styles>\n{}</office:automatic-styles>\n\
+         <office:master-styles>\n{}</office:master-styles>\n\
          </office:document-styles>\n",
         language(c.pages.iter().find_map(|p| p.language.as_deref())),
-        outline_style(),
+        labels.as_ref().map_or("", |l| l.style.as_str()),
+        outline_style(labels.as_ref()),
         foot.style,
         foot.auto,
-        foot.master,
+        foot.masters,
     );
     Built {
         content,
@@ -890,7 +924,7 @@ impl<'a> Flow<'a> {
         {
             c.xml = strip_label(&c.xml, &l.label);
         }
-        let xml = render(&mut note, 1, styles);
+        let xml = render(&mut note, 1, styles, None);
         self.notes.insert(mark, xml.trim_end().to_owned());
     }
 
@@ -1071,7 +1105,7 @@ impl<'a> Flow<'a> {
             for ch in &mut chunks {
                 (ch.space, ch.cols, ch.page_break, ch.right_page) = (0.0, 1, false, false);
             }
-            let body = render(&mut chunks, 1, styles);
+            let body = render(&mut chunks, 1, styles, None);
             self.last = None;
             let style = styles.cells.get(format!(
                 "<style:table-cell-properties fo:padding-top=\"0pt\" fo:padding-bottom=\"0pt\" fo:padding-left=\"{}\" fo:padding-right=\"{}\"{}{}{}/>",
@@ -1389,6 +1423,7 @@ impl<'a> Flow<'a> {
         if c.role != Role::Table {
             c.xml.insert_str(0, &std::mem::take(&mut self.pending));
         }
+        c.page = self.page;
         self.chunks.push(c);
     }
 
@@ -1424,18 +1459,23 @@ impl<'a> Flow<'a> {
         }
     }
 
-    /// The document's body.
-    fn body(&mut self, styles: &mut Styles) -> String {
-        let top = self
-            .chunks
+    /// The LaTeX level of the top headings.
+    fn top(&self) -> i64 {
+        self.chunks
             .iter()
             .filter_map(|c| match c.role {
                 Role::Heading(l, _) => Some(l),
                 _ => None,
             })
             .min()
-            .unwrap_or(1);
-        let mut out = render(&mut self.chunks, top, styles);
+            .unwrap_or(1)
+    }
+
+    /// The document's body; `labels`: the chapter heads whose labels are
+    /// the outline numbering's.
+    fn body(&mut self, styles: &mut Styles, labels: Option<&ChapterLabels>) -> String {
+        let top = self.top();
+        let mut out = render(&mut self.chunks, top, styles, labels);
         // The footnotes in their places.
         for (k, mark) in self.marks.iter().enumerate() {
             let note = match self.notes.get(&k) {
@@ -1953,6 +1993,17 @@ fn bookmark(k: &str, anchor: bool) -> String {
     format!("<text:bookmark text:name=\"{}\"{mark}/>", escape(k))
 }
 
+/// The bookmarks in `xml`.
+fn bookmarks_in(xml: &str) -> String {
+    let mut out = String::new();
+    for (i, _) in xml.match_indices("<text:bookmark ") {
+        if let Some(e) = xml[i..].find("/>") {
+            out.push_str(&xml[i..i + e + 2]);
+        }
+    }
+    out
+}
+
 /// The mark of an anchor's bookmark until [`unique_bookmarks`].
 const ANCHOR: &str = " retex-anchor";
 
@@ -2080,10 +2131,20 @@ fn sequence_decls(floats: &[String]) -> String {
 }
 
 /// The outline: headings without numbers of Writer's (their numbers are
-/// LaTeX's, in their text).
-fn outline_style() -> String {
+/// LaTeX's, in their text), but for chapters with `labels`: theirs (the
+/// label's words, the number, a new line).
+fn outline_style(labels: Option<&ChapterLabels>) -> String {
     let mut s = String::from("<text:outline-style style:name=\"Outline\">");
-    for l in 1..=10 {
+    if let Some(l) = labels {
+        // (Writer's line after the label: an extension of ODF.)
+        let _ = write!(
+            s,
+            "<text:outline-level-style text:level=\"1\" style:num-format=\"1\" style:num-prefix=\"{} \" text:style-name=\"{LABEL_STYLE}\"><style:list-level-properties text:list-level-position-and-space-mode=\"label-alignment\"><style:list-level-label-alignment xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\" text:label-followed-by=\"space\" loext:label-followed-by=\"newline\" fo:text-indent=\"0pt\" fo:margin-left=\"0pt\"/></style:list-level-properties></text:outline-level-style>",
+            escape(&l.prefix)
+        );
+    }
+    let from = if labels.is_some() { 2 } else { 1 };
+    for l in from..=10 {
         let _ = write!(
             s,
             "<text:outline-level-style text:level=\"{l}\" style:num-format=\"\"/>"
@@ -2091,6 +2152,163 @@ fn outline_style() -> String {
     }
     s.push_str("</text:outline-style>\n");
     s
+}
+
+/// The text style of the labels of chapter heads.
+const LABEL_STYLE: &str = "Chapter_20_Label";
+
+/// The chapter heads whose first paragraph is a label (`Chapter 1`,
+/// book's and report's) that the outline numbering shows: the label's
+/// words (`Chapter`), the heads (`n` of [`Role::Heading`]) and their
+/// numbers, the label's text style.
+struct ChapterLabels {
+    prefix: String,
+    heads: HashMap<i64, String>,
+    style: String,
+}
+
+/// The paragraphs of the headings: the chunks of each (the paragraphs of
+/// a chapter head make one).
+fn heading_groups(chunks: &[Chunk]) -> Vec<(i64, i64, Vec<usize>)> {
+    let mut groups: Vec<(i64, i64, Vec<usize>)> = Vec::new();
+    for (k, c) in chunks.iter().enumerate() {
+        if let Role::Heading(l, n) = c.role {
+            match groups.last_mut() {
+                Some((m, o, ks)) if (*m, *o) == (l, n) && ks.last() == Some(&(k - 1)) => {
+                    ks.push(k);
+                }
+                _ => groups.push((l, n, vec![k])),
+            }
+        }
+    }
+    groups
+}
+
+/// The labels of the chapter heads, if the numbered ones have the same
+/// words and are numbered from 1 (not appendices: their heads keep their
+/// labels as text).
+fn chapter_labels(chunks: &[Chunk], styles: &mut Styles) -> Option<ChapterLabels> {
+    let (mut prefix, mut heads, mut style) = (None::<String>, HashMap::new(), None);
+    for (l, n, ks) in heading_groups(chunks) {
+        if l != 0 || ks.len() < 2 {
+            continue;
+        }
+        let first = &chunks[ks[0]];
+        let text = first.text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let Some((words, number)) = text.rsplit_once(' ') else {
+            continue;
+        };
+        if !number.chars().all(|c| c.is_ascii_digit())
+            || words.chars().any(|c| c.is_ascii_digit())
+            || prefix.as_ref().is_some_and(|p| p != words)
+        {
+            continue;
+        }
+        if number.parse::<usize>() != Ok(heads.len() + 1) {
+            return None;
+        }
+        prefix = Some(words.to_owned());
+        heads.insert(n, number.to_owned());
+        if style.is_none()
+            && let Some(r) = first
+                .para
+                .as_ref()
+                .and_then(|p| p.lines.first())
+                .and_then(|l| l.runs.first())
+        {
+            let face = styles.fonts.get(&r.0.font);
+            style = Some(text_props(face, r.0.size, r.0.color, 0.0, r.0.small_caps));
+        }
+    }
+    Some(ChapterLabels {
+        prefix: prefix?,
+        heads,
+        style: format!(
+            "<style:style style:name=\"{LABEL_STYLE}\" style:display-name=\"Chapter Label\" style:family=\"text\">{}</style:style>\n",
+            style.unwrap_or_default()
+        ),
+    })
+}
+
+/// What the master pages are chosen with: the headings (their pages,
+/// levels and texts), the pages a chapter starts, the paragraphs that
+/// start pages (and their chunks).
+struct PageStarts {
+    headings: Vec<Heading>,
+    openers: HashSet<usize>,
+    starts: Vec<Start>,
+    chunks: Vec<usize>,
+}
+
+/// The headings and the pages' starts of `chunks`; `top`: the LaTeX
+/// level of the top headings.
+fn page_starts(chunks: &[Chunk], top: i64, labels: Option<&ChapterLabels>) -> PageStarts {
+    let mut out = PageStarts {
+        headings: Vec::new(),
+        openers: HashSet::new(),
+        starts: Vec::new(),
+        chunks: Vec::new(),
+    };
+    let text = |ks: &[usize]| {
+        ks.iter()
+            .map(|&k| {
+                chunks[k]
+                    .text
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    for (l, n, ks) in heading_groups(chunks) {
+        let level = (l - top + 1).clamp(1, 10) as usize;
+        let page = chunks[ks[0]].page;
+        let label = labels.and_then(|ls| ls.heads.get(&n)).filter(|_| l == 0);
+        let (name, label) = match label {
+            Some(number) => (text(&ks[1..]), Some((text(&ks[..1]), number.clone()))),
+            None => (text(&ks), None),
+        };
+        // The title: without a number at its start (`1.1`, `A.2`), or a
+        // chapter's label paragraph (`Appendix A`).
+        let title = match name.split_once(' ') {
+            _ if label.is_none() && l == 0 && ks.len() > 1 => text(&ks[1..]),
+            Some((number, rest))
+                if label.is_none()
+                    && number.chars().any(|c| c.is_ascii_digit())
+                    && number.chars().all(|c| c.is_alphanumeric() || c == '.') =>
+            {
+                rest.to_owned()
+            }
+            _ => name.clone(),
+        };
+        out.headings.push(Heading {
+            page,
+            level,
+            name,
+            title,
+            label,
+        });
+    }
+    let mut last_page = 0;
+    for (k, c) in chunks.iter().enumerate() {
+        if c.xml.trim().is_empty() || c.page == last_page {
+            continue;
+        }
+        let chapter = matches!(c.role, Role::Heading(0, _));
+        if chapter {
+            out.openers.insert(c.page);
+        }
+        if k == 0 || c.page_break || chapter {
+            out.starts.push(Start {
+                page: c.page,
+                right: c.right_page,
+            });
+            out.chunks.push(k);
+        }
+        last_page = c.page;
+    }
+    out
 }
 
 /// The common styles: what the paragraphs' styles derive from.
@@ -2119,8 +2337,14 @@ const STYLES: &str = "<style:default-style style:family=\"graphic\"><style:graph
 <text:notes-configuration text:note-class=\"footnote\" text:citation-style-name=\"Footnote_20_Symbol\" text:citation-body-style-name=\"Footnote_20_anchor\" style:num-format=\"1\" text:start-value=\"0\" text:footnotes-position=\"page\" text:start-numbering-at=\"document\"/>\n";
 
 /// Paragraphs as XML, in lists and in sections of columns; `top`: the
-/// level of the top headings.
-fn render(chunks: &mut [Chunk], top: i64, styles: &mut Styles) -> String {
+/// level of the top headings; `labels`: the chapter heads whose labels
+/// are the outline numbering's.
+fn render(
+    chunks: &mut [Chunk],
+    top: i64,
+    styles: &mut Styles,
+    labels: Option<&ChapterLabels>,
+) -> String {
     // List depths: the number of the items' margins open up to a
     // paragraph's (a paragraph in a margin without items, a quote's,
     // is not in a list).
@@ -2156,9 +2380,12 @@ fn render(chunks: &mut [Chunk], top: i64, styles: &mut Styles) -> String {
         if c.xml.trim().is_empty() {
             // The page it would start starts with the next.
             let (page_break, right_page) = (c.page_break, c.right_page);
+            let (master, number) = (c.master.clone(), c.page_number);
             if let Some(next) = chunks.get_mut(k + 1) {
                 next.page_break |= page_break;
                 next.right_page |= right_page;
+                next.master = next.master.take().or(master);
+                next.page_number = next.page_number.or(number);
             }
             k += 1;
             continue;
@@ -2244,17 +2471,20 @@ fn render(chunks: &mut [Chunk], top: i64, styles: &mut Styles) -> String {
         if c.keep {
             page.push_str(" fo:keep-with-next=\"always\"");
         }
+        if let Some(n) = c.page_number {
+            let _ = write!(page, " style:page-number=\"{n}\"");
+        }
         let drop = c.drop.map_or(String::new(), |(lines, length, distance)| {
             format!(
                 "<style:drop-cap style:lines=\"{lines}\" style:length=\"{length}\" style:distance=\"{}\"/>",
                 pt(distance)
             )
         });
-        // A right-hand page: Writer adds an empty page before it where
-        // needed.
+        // The master page it starts (for a right-hand page, Writer adds an
+        // empty page before it where needed).
         let style = styles.para.get_child_on(
             &parent,
-            c.right_page.then_some(RIGHT_PAGE),
+            c.master.as_deref(),
             format!(
                 "<style:paragraph-properties fo:margin-top=\"{}\" fo:margin-bottom=\"0pt\" fo:margin-left=\"{}\" fo:margin-right=\"{}\" fo:text-indent=\"{}\" fo:text-align=\"{}\"{line}{page}>{tabs}{drop}</style:paragraph-properties>",
                 pt(c.space),
@@ -2268,18 +2498,33 @@ fn render(chunks: &mut [Chunk], top: i64, styles: &mut Styles) -> String {
             Role::Heading(l, n) => {
                 nesting.close(&mut out);
                 let mut xml = c.xml.trim_end().to_owned();
+                // A chapter's label that the outline numbering shows: its
+                // bookmarks only; a chapter without one: no number.
+                let label = labels
+                    .filter(|_| l == top)
+                    .map(|ls| ls.heads.contains_key(&n));
+                if label == Some(true) {
+                    xml = bookmarks_in(&xml);
+                }
                 // The paragraphs of a chapter head make one heading.
                 while let Some(next) = chunks.get(k + 1)
                     && next.role == Role::Heading(l, n)
                 {
-                    xml.push_str("<text:line-break/>");
+                    if !xml.is_empty() && !xml.ends_with("/>") || label != Some(true) {
+                        xml.push_str("<text:line-break/>");
+                    }
                     xml.push_str(next.xml.trim_end());
                     k += 1;
                 }
                 let _ = writeln!(
                     out,
-                    "<text:h text:style-name=\"{style}\" text:outline-level=\"{}\">{xml}</text:h>",
-                    (l - top + 1).clamp(1, 10)
+                    "<text:h text:style-name=\"{style}\" text:outline-level=\"{}\"{}>{xml}</text:h>",
+                    (l - top + 1).clamp(1, 10),
+                    if label == Some(false) {
+                        " text:is-list-header=\"true\""
+                    } else {
+                        ""
+                    }
                 );
             }
             _ => {
