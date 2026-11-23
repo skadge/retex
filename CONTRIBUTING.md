@@ -304,17 +304,22 @@ those of `pgf`; test ids are `CONFIG/NAME`.
 
 ```sh
 cargo xtask ooxml --xsd DIR article.docx   # or RETEX_OOXML_XSD=DIR
+cargo xtask ooxml --xsd DIR talk.pptx
 ```
 
 This validates the WordprocessingML parts of DOCX files (the document,
-its styles, numbering, footnotes and settings) against the transitional
-schemas of ECMA-376 with `xmllint --schema`. Word rejects elements out
-of the schemas' order that other readers accept, so a DOCX writer
-change is checked this way. The schemas are not in the repository:
+its styles, numbering, footnotes and settings) and the PresentationML
+and DrawingML parts of PPTX files (every XML part under `ppt/`: slides,
+layouts, masters, notes, themes) against the transitional schemas of
+ECMA-376 with `xmllint --schema`. Word and PowerPoint reject elements
+out of the schemas' order that other readers accept, so a change of the
+DOCX or PPTX writer is checked this way. The schemas are not in the repository:
 `DIR` is the folder of `OfficeOpenXML-XMLSchema-Transitional.zip`, in
 Part 4 of ECMA-376 (5th edition) on Ecma International's site.
 `crates/retex-cli/tests/docx_output.rs` checks the order of the
-elements Word reads as sequences without them.
+elements Word reads as sequences without them;
+`crates/retex-cli/tests/pptx_output.rs` checks the structure of the
+PPTX packages.
 
 ### SVG suite
 

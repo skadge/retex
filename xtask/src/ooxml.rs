@@ -1,7 +1,9 @@
 //! `cargo xtask ooxml`: validates the WordprocessingML parts of DOCX files
 //! (`word/document.xml`, `styles.xml`, `numbering.xml`, `footnotes.xml`,
-//! `settings.xml`, `fontTable.xml`) against the transitional XML schemas
-//! of ECMA-376 with `xmllint --schema`.
+//! `settings.xml`, `fontTable.xml`) and the PresentationML and DrawingML
+//! parts of PPTX files (every XML part under `ppt/`: the presentation,
+//! slides, layouts, masters, notes, themes, properties and table styles)
+//! against the transitional XML schemas of ECMA-376 with `xmllint --schema`.
 //!
 //! The schemas are not in the repository. They are in Part 4 of ECMA-376
 //! (5th edition, Ecma International's site), as
@@ -17,7 +19,8 @@ use std::process::Command;
 
 use crate::util::{Args, Result, TempDir, require_tools};
 
-/// The parts that are validated, where the package has them.
+/// The parts of a DOCX file that are validated, where the package has
+/// them (a PPTX file's are every XML part under `ppt/`).
 const PARTS: &[&str] = &[
     "word/document.xml",
     "word/styles.xml",
@@ -51,7 +54,7 @@ pub fn run(mut args: Args) -> Result<bool> {
     let keep = args.flag("--keep");
     let files = args.positional()?;
     if files.is_empty() {
-        return Err("no DOCX file given".to_owned());
+        return Err("no DOCX or PPTX file given".to_owned());
     }
     require_tools(&["xmllint", "unzip"])?;
     let xsd = fs::canonicalize(&xsd).map_err(|e| format!("{xsd}: {e}"))?;
@@ -76,7 +79,9 @@ pub fn run(mut args: Args) -> Result<bool> {
             ok = false;
             continue;
         }
-        for part in PARTS {
+        let mut parts: Vec<String> = PARTS.iter().map(|p| (*p).to_owned()).collect();
+        xml_parts(&dir, &dir.join("ppt"), &mut parts);
+        for part in &parts {
             let path = dir.join(part);
             if !path.is_file() {
                 continue;
@@ -106,13 +111,36 @@ pub fn run(mut args: Args) -> Result<bool> {
     Ok(ok)
 }
 
+/// The XML parts under folder `folder` (not the relationships), by name
+/// from `root`, sorted.
+fn xml_parts(root: &Path, folder: &Path, out: &mut Vec<String>) {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return;
+    };
+    let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    paths.sort();
+    for p in paths {
+        if p.is_dir() {
+            if p.file_name().is_some_and(|n| n != "_rels") {
+                xml_parts(root, &p, out);
+            }
+        } else if p.extension().is_some_and(|e| e == "xml")
+            && let Ok(rel) = p.strip_prefix(root)
+        {
+            out.push(rel.to_string_lossy().into_owned());
+        }
+    }
+}
+
 /// Writes the schema of the XML namespace's attributes and the wrapper
-/// that imports it and WordprocessingML's, in `dir`; the wrapper's path.
+/// that imports it, WordprocessingML's and PresentationML's (which
+/// imports DrawingML's, the themes'), in `dir`; the wrapper's path.
 fn schemas(dir: &Path, xsd: &Path) -> Result<PathBuf> {
     let xml = dir.join("xml.xsd");
     fs::write(&xml, XML_XSD).map_err(|e| format!("{}: {e}", xml.display()))?;
     let wml = xsd.join("wml.xsd");
-    let wrapper = dir.join("wml-check.xsd");
+    let pml = xsd.join("pml.xsd");
+    let wrapper = dir.join("ooxml-check.xsd");
     // The XML namespace's import first: the first import of a namespace
     // is the one used.
     let text = format!(
@@ -120,9 +148,11 @@ fn schemas(dir: &Path, xsd: &Path) -> Result<PathBuf> {
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
   <xs:import namespace="http://www.w3.org/XML/1998/namespace" schemaLocation="xml.xsd"/>
   <xs:import namespace="http://schemas.openxmlformats.org/wordprocessingml/2006/main" schemaLocation="{}"/>
+  <xs:import namespace="http://schemas.openxmlformats.org/presentationml/2006/main" schemaLocation="{}"/>
 </xs:schema>
 "#,
-        url(&wml)
+        url(&wml),
+        url(&pml)
     );
     fs::write(&wrapper, text).map_err(|e| format!("{}: {e}", wrapper.display()))?;
     Ok(wrapper)

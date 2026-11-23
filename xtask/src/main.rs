@@ -16,7 +16,7 @@
 //! * `cargo xtask index`: makeindex (retex-index) against the installed
 //!   program.
 //! * `cargo xtask wasm`: retex as a WebAssembly module, for the browser.
-//! * `cargo xtask ooxml`: DOCX files against ECMA-376's schemas.
+//! * `cargo xtask ooxml`: DOCX and PPTX files against ECMA-376's schemas.
 //!
 //! See CONTRIBUTING.md for the full option lists.
 
@@ -72,9 +72,9 @@ commands:
          [--wasi-sdk DIR]
   python                  the Python package: its wheel (maturin), tested in a
          new virtual environment (uv) [--keep]
-  ooxml FILE.docx...      the WordprocessingML parts against ECMA-376's transitional
-         --xsd DIR        schemas (xmllint; DIR, or RETEX_OOXML_XSD: the schemas'
-         [--keep]         folder, from ECMA-376 Part 4)
+  ooxml FILE.docx|pptx... the WordprocessingML or PresentationML parts against
+         --xsd DIR        ECMA-376's transitional schemas (xmllint; DIR, or
+         [--keep]         RETEX_OOXML_XSD: the schemas' folder, from ECMA-376 Part 4)
 
 The default candidate engine is target/release/retex.";
 
