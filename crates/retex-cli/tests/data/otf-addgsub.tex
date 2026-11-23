@@ -1,0 +1,61 @@
+% Substitution features added with fonts.handlers.otf.addfeature
+% (tests/otf.rs), in node mode with TeX Live's EB Garamond: single,
+% alternate, multiple and ligature substitutions, chained substitutions
+% with glyph sets before and after (spaces count as `space`), their
+% order (after the font's own features, in order of definition), and
+% discretionaries. Glyphs are named by glyph name, character or code;
+% names the font does not have are left out.
+% otf-addgsub.expected is lualatex's \showbox output (box, glyph,
+% kern and discretionary lines) for these boxes.
+\documentclass{article}
+\usepackage{fontspec}
+\directlua{
+  local add = fonts.handlers.otf.addfeature
+  add{name = "xsub", type = "substitution",
+    data = {["a"] = "Q.long", [0x62] = "R", ["0x0063"] = "S", ["d"] = "nosuch", ["f_f"] = "T"}}
+  add{name = "xalt", type = "alternate", data = {["a"] = {"Q.long", "Q"}, ["b"] = "R"}}
+  add{name = "xmul", type = "multiple", data = {["g"] = {"Q.long", "nosuch", "h"}, ["k"] = "R"}}
+  add{name = "xlig", type = "ligature",
+    data = {["Q"] = {"a", "b"}, ["R"] = {"a", "b", "c"}, ["s_t"] = "s t", ["c_t"] = {"c", "t"},
+            [0xFB06] = {"longs", "t"}, ["S"] = {"d", "nosuch"}}}
+  add{name = "xes", type = "ligature", data = {["Q.long"] = {"e", "s"}}}
+  add{name = "xsplit", type = "chainsubstitution",
+    lookups = {{type = "multiple", data = {["Q.long"] = {"e", "s"}}}},
+    data = {rules = {{after = {{"t", "c", "a"}}, current = {{"Q.long"}}, lookups = {1}}}}}
+  add{name = "xctx", type = "chainsubstitution",
+    lookups = {{type = "substitution", data = {["f"] = "f.short", ["s"] = "longs"}},
+               {type = "substitution", data = {["u"] = "v"}}},
+    data = {rules = {
+      {after = {{"i", "l", "quoteright"}}, current = {{"f"}}, lookups = {1}},
+      {before = {{"a", "e"}}, current = {{"s"}}, after = {{"space", "comma"}}, lookups = {1}},
+      {before = {{"space"}}, current = {{"u"}}, lookups = {2}}}}}
+  add{name = "xcollapse", type = "chainsubstitution",
+    lookups = {{type = "substitution", data = {["b"] = "R"}}},
+    data = {rules = {{current = {{"a"}, {"b"}, {"c"}}, lookups = {nil, 1}}}}}
+  add{name = "xpair", type = "chainsubstitution",
+    lookups = {{type = "substitution", data = {["a"] = "Q", ["b"] = "R"}}},
+    data = {rules = {{current = {{"a"}, {"b"}}, after = {{"x"}}, lookups = {1, 1}}}}}
+  add{name = "xfirst", type = "substitution", data = {["s"] = "R"}}
+  add{name = "xsecond", type = "substitution", data = {["R"] = "Q"}}
+}
+\def\test#1#2{\font\x={file:EBGaramond-Regular.otf:mode=node;#1} at 10pt
+  \setbox0\hbox{\x #2}\showbox0}
+\begin{document}
+\showboxdepth=10 \showboxbreadth=1000
+\test{+xsub}{abcd affe}
+\test{+xalt}{ab}
+\test{xalt=2}{ab}
+\test{xalt=3}{ab}
+\test{+xmul}{agk}
+\test{+xlig}{abc abx est ſt dt}
+\test{+xlig;-liga}{abc fi}
+\test{+xlig;+xes}{est}
+\test{+xes;+xlig}{est}
+\test{+xes;+xsplit}{esta es, escape}
+\test{+xctx}{fi f’ fa as as, ast us, u}
+\test{+xcollapse}{xabcy xaby}
+\test{+xpair}{xabx xaby}
+\test{+xsecond;+xfirst}{as}
+\test{+xlig;+xes;+xsplit}{fes\-tival ac\-tion es\-t}
+\test{+xctx}{of\-f’ ef\-fi}
+\end{document}

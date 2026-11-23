@@ -41,6 +41,19 @@ The changes in detail:
   not at the version's release tag) names its commit: `retex
   2.3.0+154be04`. Releases, and crates from crates.io, show the version
   alone.
+* Features defined with luaotfload's `fonts.handlers.otf.addfeature`
+  of the types `substitution`, `alternate`, `multiple`, `ligature` and
+  `chainsubstitution` apply in node mode, as lualatex applies them;
+  only `kern` did, and the other types were ignored. The substitutions
+  run after the font's own features, in the order of definition; glyph
+  names, characters and code points name the glyphs, each font
+  resolving them against its own glyphs. Chained rules see interword
+  spaces as the glyph `space`, and a rule with several `current` glyphs
+  but one lookup replaces them all, as luaotfload does. In node mode,
+  glyphs before a discretionary that form a ligature with its pre-break
+  text now go into the discretionary, and the pre-break and post-break
+  texts see the text around them as context. Base mode still applies
+  only the added kerns (manual, "Features added from Lua").
 * `retex-lsp`: typed queries for hosts that embed the language server
   in process, without JSON: `Server::completion`, `hover`,
   `definition`, `references`, `symbols`, `diagnostics` and

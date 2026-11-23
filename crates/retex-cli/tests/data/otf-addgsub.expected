@@ -1,0 +1,170 @@
+> \box0=
+.\x 󰀉
+.\x R
+.\x c
+.\kern-0.2 (font)
+.\x d
+.\glue(\spaceskip) 2.0 plus 1.0 minus 0.66667
+.\x 󰀉
+.\kern-0.2 (font)
+.\x T
+.\kern-1.05 (font)
+.\x e
+> \box0=
+.\x 󰀉
+.\x R
+> \box0=
+.\x Q
+.\x R
+> \box0=
+.\x a
+.\x R
+> \box0=
+.\x a
+.\x 󰀉
+.\x h
+.\x R
+> \box0=
+.\x R
+.\glue(\spaceskip) 2.0 plus 1.0 minus 0.66667
+.\x Q
+.\x x
+.\glue(\spaceskip) 2.0 plus 1.0 minus 0.66667
+.\x e
+.\x 󰂳
+.\glue(\spaceskip) 2.0 plus 1.0 minus 0.66667
+.\x ﬆ
+.\glue(\spaceskip) 2.0 plus 1.0 minus 0.66667
+.\x d
+.\x t
+> \box0=
+.\x R
+.\glue(\spaceskip) 2.0 plus 1.0 minus 0.66667
+.\x f
+.\kern0.7 (font)
+.\x i
+> \box0=
+.\x e
+.\x 󰂳
+> \box0=
+.\x e
+.\x 󰂳
+> \box0=
+.\x e
+.\x s
+.\x t
+.\x a
+.\glue(\spaceskip) 2.0 plus 1.0 minus 0.66667
+.\x 󰀉
+.\kern-0.3 (font)
+.\x ,
+.\glue(\spaceskip) 2.0 plus 1.25 minus 0.53333
+.\discretionary (penalty 50)
+..< \x 󰀉
+..< \x -
+..= \x e
+..= \x s
+.\x c
+.\kern-0.15 (font)
+.\x a
+.\x p
+.\x e
+> \box0=
+.\x 󰂬
+.\glue(\spaceskip) 2.0 plus 1.0 minus 0.66667
+.\x 󰂔
+.\x ’
+.\glue(\spaceskip) 2.0 plus 1.0 minus 0.66667
+.\x f
+.\kern-0.25 (font)
+.\x a
+.\glue(\spaceskip) 2.0 plus 1.0 minus 0.66667
+.\x a
+.\x ſ
+.\glue(\spaceskip) 2.0 plus 1.0 minus 0.66667
+.\x a
+.\x ſ
+.\x ,
+.\glue(\spaceskip) 2.0 plus 1.25 minus 0.53333
+.\x a
+.\x s
+.\x t
+.\glue(\spaceskip) 2.0 plus 1.0 minus 0.66667
+.\x v
+.\x s
+.\x ,
+.\glue(\spaceskip) 2.0 plus 1.25 minus 0.53333
+.\x v
+> \box0=
+.\x x
+.\x R
+.\x y
+.\glue(\spaceskip) 2.0 plus 1.0 minus 0.66667
+.\x x
+.\kern-0.15 (font)
+.\x a
+.\x b
+.\kern-0.25 (font)
+.\x y
+> \box0=
+.\x x
+.\x Q
+.\x R
+.\x x
+.\glue(\spaceskip) 2.0 plus 1.0 minus 0.66667
+.\x x
+.\kern-0.15 (font)
+.\x a
+.\x b
+.\kern-0.25 (font)
+.\x y
+> \box0=
+.\x a
+.\x Q
+> \box0=
+.\x f
+.\discretionary (penalty 50)
+..< \x 󰀉
+..< \x -
+..> \x t
+..= \kern-0.25 (font)
+..= \x e
+..= \x 󰂳
+.\x i
+.\x v
+.\kern-0.15 (font)
+.\x a
+.\x l
+.\glue(\spaceskip) 2.0 plus 1.0 minus 0.66667
+.\x a
+.\discretionary (penalty 50)
+..< \x c
+..< \x -
+..> \x t
+..= \x 󰂡
+.\x i
+.\x o
+.\x n
+.\glue(\spaceskip) 2.0 plus 1.0 minus 0.66667
+.\discretionary (penalty 50)
+..< \x e
+..< \x s
+..< \x -
+..> \x t
+..= \x e
+..= \x 󰂳
+> \box0=
+.\x o
+.\discretionary (penalty 50)
+..< \x f
+..< \x -
+..> \x 󰂔
+..= \x 󰂣
+.\x ’
+.\glue(\spaceskip) 2.0 plus 1.0 minus 0.66667
+.\x e
+.\discretionary (penalty 50)
+..< \x f
+..< \x -
+..> \x 󰂬
+..= \x 󰂦

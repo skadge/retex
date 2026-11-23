@@ -665,6 +665,27 @@ fn added_kern_features() {
     );
 }
 
+/// Substitution features added with `fonts.handlers.otf.addfeature`
+/// (`otf-addgsub.tex`): single, alternate, multiple and ligature
+/// substitutions and chained substitutions, with glyphs named in each
+/// form the data allows, applied after the font's own features in order
+/// of definition, and with discretionaries, as lualatex applies them
+/// (`otf-addgsub.expected`).
+#[test]
+fn added_substitution_features() {
+    if !have_font("EBGaramond-Regular.otf") {
+        eprintln!("EBGaramond-Regular.otf not installed; skipped");
+        return;
+    }
+    let got = showboxes("otf-addgsub", |l| {
+        l.starts_with("> \\box0") || l.starts_with('.')
+    });
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-addgsub.expected")).unwrap(),
+    );
+}
+
 /// Characters sharing a glyph (`otf-duplicates.tex`, Inter's U+02BC and
 /// U+2019): luaotfload keys the lookups by the glyph's lowest character,
 /// so the others are not kerned in node and base modes (`’s`, `A’`,

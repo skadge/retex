@@ -101,6 +101,35 @@ computes them, with every point rounded on its own, and
 \texttt{CFF2} font is embedded as lualatex embeds it in both modes, as
 a CFF font at the requested location.
 
+\subsection{Features added from Lua}
+\label{sec:added-features}
+\index{font features!added from Lua}
+
+luaotfload's \texttt{fonts.handlers.otf.addfeature} defines a feature
+from Lua, which a font request then switches on by its name, as
+fontspec's \texttt{RawFeature=\{+ligas\}} does:
+\begin{source}
+\directlua{fonts.handlers.otf.addfeature{
+  name = "ligas", type = "ligature",
+  data = { ["f_b"] = { "f", "b" }, [0xFB06] = { "s", "t" } }}}
+\setmainfont{EBGaramond-Regular.otf}[RawFeature={+ligas}]
+\end{source}
+retex applies the types \texttt{kern}, \texttt{substitution},
+\texttt{alternate}, \texttt{multiple}, \texttt{ligature} and
+\texttt{chainsubstitution} (rules with \texttt{before}, \texttt{current}
+and \texttt{after} glyph sets and nested lookups) as lualatex applies
+them in node mode. The substitutions run after the font's own features,
+in the order in which the features were defined, whatever the order of
+the request; \texttt{-liga} leaves them on. Glyphs are named by glyph
+name, by character or by code point; a name the font lacks drops the
+entry, and a string such as \texttt{"0x0020"} names no glyph. An
+interword space counts as the glyph \texttt{space} in chained rules.
+Each font resolves the names against its own glyphs, so one feature can
+serve the roman and the italic of a family.
+
+lualatex also applies added ligatures and single substitutions in base
+mode (\texttt{Renderer=Basic}); retex applies them in node mode only.
+
 \subsection{The compatibility mode}
 \label{sec:compat}
 \index{compatibility mode}
