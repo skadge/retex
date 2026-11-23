@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.3.0 (2026-11-22)
+## 2.3.0 (2026-11-23)
 
 For editors that embed retex: a draft PDF while the passes run, PDF/X
 and its print checks as data, and cancelling from another thread.
