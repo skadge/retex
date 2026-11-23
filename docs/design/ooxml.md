@@ -21,11 +21,91 @@ lists, tables, notes, pictures, fonts), so that one analysis serves the
 three formats. DOCX is a fourth writer of `Flow`:
 `docx::write(&flow::read(odt::build(pdf, opts)))`.
 
-Presentations have no such model yet. `odp.rs` matches the shapes of a
-frame's overlay pages by their ODF XML, so PPTX needs the slides split
-into a neutral model first (`slides.rs`: typed shapes, overlay
-visibility, text frames, notes, transitions) with ODP as one of its
-writers, whose output must not change.
+Presentations have a model of their own, `slides::Deck` (`slides.rs`,
+see *The slide model* below), which `odp.rs` writes and a PPTX writer
+is to write: `pptx::write(&slides::build(pages, marks, fonts))`.
+
+## The slide model
+
+`slides.rs` analyses the pages into a `Deck`, the slides' size and a
+list of `Slide`s; `odp.rs` serialises it and holds no analysis. The
+lengths are TeX's, in points from the page's top left corner. A slide
+has:
+
+* `states`, the number of PDF pages of its beamer frame (one more than
+  its clicks);
+* `shapes`, in the order drawn, each with the states it is shown in
+  (`Vec<bool>`). A `Shape` is a `Background` (the SVG picture of what
+  the page draws besides the rest, at the page's size), a `Picture` (a
+  marked sequence cut out as SVG, its box and its text as alternative),
+  an `Image` (PNG or JPEG data and its box), a `Table` (the columns'
+  widths, the rows' heights, a `Slot` per column: empty, covered, or a
+  cell with the columns and rows it spans, its vertical alignment,
+  TeX's rules as `Rules` and its lines), a `Media` (box, file name,
+  embedded data, loop and mute) or a `Line` (a line of text outside
+  paragraphs, in a frame of its own);
+* `frames`, the `TextFrame`s over the shapes: a box, a placeholder
+  class (`title`, `subtitle`), whether the frame may grow wider, the
+  levels of its lists (`ListLevel`, an image bullet or a text label with
+  its indents), and its `Paragraph`s, each with its lines, alignment,
+  space before, left margin, first-line indent, line height, list and
+  level in it, and the states it is shown in;
+* `pictures`, the SVG files that the shapes and image bullets name, in
+  the order first shown;
+* `notes`, the `Transition` (PDF's `/S`, `/Dm`, `/M`, `/Di` and `/D`)
+  and the time after which the slide advances (`/Dur`).
+
+Text is in `SpanLine`s (with their ascent and descent) of `Span`s: a
+run (font, size, colour, small capitals), its raise above the baseline,
+whether a tab comes before it, and its text in pieces, each with its
+`Link` (a URI, or a slide by number). A text frame's links are those of
+the slide's last page.
+
+The elements of a frame's pages are matched by keys built from their
+data: a picture's SVG; for the other shapes their kind, lengths to a
+thousandth of a point, colours to eight bits, and their text with its
+font (family, weight, style), size and raise; a paragraph's place,
+label and runs. `Slide::clicks` lists, for each click, the targets that
+appear or disappear: shapes, then text frames, or the paragraphs of a
+frame whose paragraphs are not shown in the same states.
+
+The ODP output of the model was checked against the output before the
+split on nine decks (the sample talk, a corpus talk of 38 pages, the
+decks of `crates/retex-cli/tests/odp_output.rs`, and decks of
+overlays, notes, transitions, media and tables): every package,
+`content.xml`, `styles.xml` and each file in it, was the same byte for
+byte.
+
+A PPTX writer takes from the model:
+
+* a `p:sp` text box per `TextFrame` (a `p:ph` of type `title` or
+  `subTitle` for the classes), an `a:p` per paragraph with `a:spcBef`,
+  `a:lnSpc` (`a:spcPts`), `marL`, `indent`, `algn` and `lvl`, and the
+  bullets from the list's levels (`a:buChar` in the label's font and
+  colour, `a:buAutoNum` for numbers, `a:buBlip` for image bullets);
+* `a:r` runs whose `a:rPr` has `sz` (hundredths of a point), `b`, `i`,
+  `baseline` (from the raise), `cap="small"`, `a:solidFill` and
+  `a:latin`, with `a:hlinkClick` for links (to a slide, a relationship
+  to its part and `ppaction://hlinksldjump`);
+* `p:pic` for the background, the pictures and the images,
+  `p:graphicFrame` with an `a:tbl` for the tables (`gridSpan`,
+  `rowSpan`, `hMerge`, `vMerge`, the borders `a:lnL`, `a:lnR`, `a:lnT`
+  and `a:lnB`), and `p:pic` with a video or audio relationship for the
+  media;
+* the animations (`p:timing`) from `Slide::clicks`: a click group per
+  click, an appear or disappear effect (`presetClass` `entr` or `exit`,
+  `presetID` 1) per target, by shape id, or by paragraph (`p:txEl`
+  with `p:pRg`, the paragraph's index in its frame);
+* the notes slide from `notes`, and `p:transition` from the
+  `Transition` (`p:split`, `p:blinds`, `p:zoom`, `p:wipe`,
+  `p:dissolve`, `p:cover`, `p:pull`, `p:push`, `p:fade`), with `advTm`
+  from the advance time.
+
+What the model does not give a PPTX writer yet: PNG renderings of the
+SVG pictures (see *Risks*); a master and layouts (the theme's head and
+foot lines are in each slide's background picture); and the files of
+the media and fonts, which the ODP writer reads through `Styles` and a
+PPTX writer reads the same way.
 
 ## Done
 
@@ -35,6 +115,8 @@ writers, whose output must not change.
   (EMU, twips, half points, eighths and hundredths of a point,
   colours). Tested for consistency: every part has a content type,
   every internal relationship leads to a part, every XML part parses.
+* `slides.rs`: the slide model, from `odp.rs`, whose ODP output is
+  unchanged.
 * `Flow` has what DOCX needs besides the running heads: tab-stop
   positions, the page height and top and bottom margins, the header
   rows of a table (a longtable's head), each row's least height, and
@@ -104,7 +186,7 @@ writers, whose output must not change.
 |---|---|---|
 | 1, DOCX | styles from roles (`Title`, `Heading1` to `Heading9`, `Caption`, footnote styles), paragraphs and runs, lists (`numbering.xml`, one `w:num` per list), footnotes with LaTeX's marks (`w:customMarkFollows`), tables (`w:gridSpan`, `w:vMerge`, borders, shading, header rows), pictures (PNG, JPEG; SVG with a PNG fallback, lowered by their depth), links and bookmarks, page size and margins, two-column sections, page breaks, tab stops with leaders, the language | 9 to 12 days |
 | 2, DOCX | the page-number header or footer and the running heads (after the ODT work on them), embedded fonts (obfuscated parts), drop caps, odd-page sections, caption numbers as `SEQ` fields | 6 to 8 days |
-| 3, PPTX | `slides.rs` from `odp.rs`; master, layouts and theme; text boxes, bullets, title placeholders, the slide background, pictures, notes, transitions, links; overlays (appear and disappear by shape and by paragraph) | 14 to 17 days |
+| 3, PPTX | master, layouts and theme; text boxes, bullets, title placeholders, the slide background, pictures, notes, transitions, links; overlays (appear and disappear by shape and by paragraph) | 14 to 17 days |
 | 4, PPTX | tables, image bullets, media (the `p14` extension), links to slides | 8 to 10 days |
 
 Mathematics stays pictures, as in ODT. Editable formulas (OMML in DOCX,

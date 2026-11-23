@@ -73,7 +73,7 @@ marks of each page (`collect.rs`). What the front ends share:
 - **The package** (`package.rs`): the ZIP file, its manifest, metadata
   (the title) and settings.
 
-### Presentations (`odp.rs`)
+### Presentations (`slides.rs`, `odp.rs`)
 
 - **Text frames** in the box TeX set the paragraphs in, with TeX's line
   breaks (`text:line-break`), its baselines (fixed line heights; the
