@@ -6,6 +6,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use serde_json::{Value, json};
 
 use crate::text::{Document, Encoding};
+use crate::types::{
+    CodeAction, CodeActionKind, Diagnostic, Fix, Position, Range, Severity, TextEdit,
+};
 use crate::uri;
 
 /// A build, as the server numbers them.
@@ -363,12 +366,14 @@ impl Server {
                 self.shut_down = true;
                 vec![response(&id, Value::Null)]
             }
-            "textDocument/codeAction" => vec![response(&id, self.code_actions(&params))],
-            "textDocument/hover" => vec![response(&id, self.hover(&params))],
-            "textDocument/definition" => vec![response(&id, self.definition(&params))],
-            "textDocument/references" => vec![response(&id, self.references(&params))],
-            "textDocument/completion" => vec![response(&id, self.completion(&params))],
-            "textDocument/documentSymbol" => vec![response(&id, self.document_symbols(&params))],
+            "textDocument/codeAction" => vec![response(&id, self.code_actions_json(&params))],
+            "textDocument/hover" => vec![response(&id, self.hover_json(&params))],
+            "textDocument/definition" => vec![response(&id, self.definition_json(&params))],
+            "textDocument/references" => vec![response(&id, self.references_json(&params))],
+            "textDocument/completion" => vec![response(&id, self.completion_json(&params))],
+            "textDocument/documentSymbol" => {
+                vec![response(&id, self.document_symbols_json(&params))]
+            }
             "textDocument/documentLink" => vec![response(&id, self.document_links(&params))],
             _ => vec![error(&id, -32601, &format!("unknown method {method}"))],
         }
@@ -648,21 +653,115 @@ impl Server {
         }
     }
 
-    fn lsp_range(&self, uri: &str, d: &Diag) -> Value {
-        let line = self.current_line(uri, d).unwrap_or("");
-        let enc = self.encoding;
-        let (a, b) = match d.span {
-            Some((a, b)) => (enc.units(line, a), enc.units(line, b)),
-            // The whole line.
-            None => (0, enc.units(line, usize::MAX)),
-        };
-        json!({
-            "start": { "line": d.line, "character": a },
-            "end": { "line": d.line, "character": b },
-        })
+    /// The text of line `line` of `uri` (canonical), if the server has
+    /// it: from the open document, else as a build's diagnostic of that
+    /// line quoted it.
+    fn line_text(&self, uri: &str, line: u32) -> Option<&str> {
+        if let Some(doc) = self.docs.get(uri) {
+            return Some(doc.line(line as usize));
+        }
+        self.builds
+            .values()
+            .flat_map(|b| b.diags.get(uri).into_iter().flatten())
+            .find(|d| d.line == line && d.source.is_some())
+            .and_then(|d| d.source.as_deref())
     }
 
-    fn lsp_diagnostic(&self, uri: &str, d: &Diag) -> Value {
+    /// A position of `uri` (canonical) in characters, as an LSP position
+    /// in the negotiated encoding. Without the line's text, characters
+    /// (exact for ASCII).
+    fn lsp_position(&self, uri: &str, p: Position) -> Value {
+        let character = match self.line_text(uri, p.line) {
+            Some(l) => self.encoding.units(l, p.character as usize),
+            None => p.character,
+        };
+        json!({ "line": p.line, "character": character })
+    }
+
+    /// A range of `uri` (canonical) in characters, as an LSP range.
+    pub(crate) fn lsp_range(&self, uri: &str, r: Range) -> Value {
+        json!({ "start": self.lsp_position(uri, r.start), "end": self.lsp_position(uri, r.end) })
+    }
+
+    fn lsp_edit(&self, uri: &str, e: &TextEdit) -> Value {
+        json!({ "range": self.lsp_range(uri, e.range), "newText": e.new_text })
+    }
+
+    /// `d` as a host sees it, in characters of its line now.
+    fn diagnostic(&self, uri: &str, d: &Diag) -> Diagnostic {
+        let line = self.current_line(uri, d).unwrap_or("");
+        let n = line.chars().count();
+        let (a, b) = match d.span {
+            Some((a, b)) => (a.min(n), b.min(n)),
+            // The whole line.
+            None => (0, n),
+        };
+        let severity = match d.kind() {
+            "hint" => Severity::Hint,
+            "error" => Severity::Error,
+            "warning" => Severity::Warning,
+            _ => Severity::Note,
+        };
+        Diagnostic {
+            range: Range::on_line(d.line, a, b),
+            severity,
+            origin: d.origin.clone(),
+            message: d.message.clone(),
+            notes: d.notes.clone(),
+            help: d.help.clone(),
+            fixes: self.fixes(uri, d),
+            placed: d.placed,
+            spanned: d.span.is_some(),
+        }
+    }
+
+    /// A diagnostic's fixes, as changes of its line, if the line is still
+    /// what the build saw.
+    fn fixes(&self, uri: &str, d: &Diag) -> Vec<Fix> {
+        let Some(now) = self.current_line(uri, d) else {
+            return Vec::new();
+        };
+        if d.source
+            .as_deref()
+            .is_some_and(|s| s.trim_end() != now.trim_end())
+        {
+            return Vec::new();
+        }
+        let n = now.chars().count();
+        d.fixes
+            .iter()
+            .map(|(a, b, text, title)| {
+                let title = match title {
+                    Some(t) => t.clone(),
+                    None if text.is_empty() => "Remove it".to_owned(),
+                    None => format!("Change to “{text}”"),
+                };
+                let range = Range::on_line(d.line, (*a).min(n), (*b).min(n));
+                Fix {
+                    title,
+                    edit: TextEdit::new(range, text.clone()),
+                }
+            })
+            .collect()
+    }
+
+    /// What the server publishes for the document `uri`: the diagnostics
+    /// of the last builds that read it, and for an open document the
+    /// hints about its current text (instead of the build's). The lines
+    /// follow the edits since the build. Positions count characters
+    /// ([`crate::types`]).
+    pub fn diagnostics(&self, uri: &str) -> Vec<Diagnostic> {
+        self.diagnostics_of(&uri::canonical(uri))
+    }
+
+    fn diagnostics_of(&self, uri: &str) -> Vec<Diagnostic> {
+        self.diags(uri)
+            .iter()
+            .map(|d| self.diagnostic(uri, d))
+            .collect()
+    }
+
+    fn lsp_diagnostic(&self, uri: &str, d: &Diagnostic) -> Value {
         let mut message = d.message.clone();
         for n in &d.notes {
             message.push('\n');
@@ -672,26 +771,36 @@ impl Server {
             message.push_str("\nhelp: ");
             message.push_str(h);
         }
-        let fixes: Vec<Value> = self.edits(uri, d).into_iter().map(|(e, _, _)| e).collect();
+        let fixes: Vec<Value> = d
+            .fixes
+            .iter()
+            .map(|f| self.lsp_edit(uri, &f.edit))
+            .collect();
+        let (severity, kind) = match d.severity {
+            Severity::Error => (ERROR, "error"),
+            Severity::Warning => (WARNING, "warning"),
+            Severity::Hint => (INFORMATION, "hint"),
+            Severity::Note => (HINT, "note"),
+        };
         let mut v = json!({
-            "range": self.lsp_range(uri, d),
-            "severity": d.severity,
+            "range": self.lsp_range(uri, d.range),
+            "severity": severity,
             "source": "retex",
             "message": message,
             // The parts, for clients that show them apart (the browser
             // editor): the fixes are those of the quick fixes.
             "data": {
-                "kind": d.kind(),
+                "kind": kind,
                 "message": d.message,
                 "help": d.help,
                 "notes": d.notes,
                 "fixes": fixes,
                 "placed": d.placed,
                 // Whether the range is the text it is about, not its line.
-                "spanned": d.span.is_some(),
+                "spanned": d.spanned,
             },
         });
-        if d.hint {
+        if d.severity == Severity::Hint {
             v["code"] = json!("hint");
         }
         if let Some(o) = &d.origin {
@@ -702,7 +811,7 @@ impl Server {
 
     fn publish(&mut self, uri: &str) -> Vec<Output> {
         let diags: Vec<Value> = self
-            .diags(uri)
+            .diagnostics_of(uri)
             .iter()
             .map(|d| self.lsp_diagnostic(uri, d))
             .collect();
@@ -732,43 +841,63 @@ impl Server {
         uris.into_iter().flat_map(|u| self.publish(&u)).collect()
     }
 
-    /// A diagnostic's fixes, as text edits of its line, if the line is
-    /// still what the build saw.
-    fn edits(&self, uri: &str, d: &Diag) -> Vec<(Value, String, Option<String>)> {
-        let Some(now) = self.current_line(uri, d) else {
-            return Vec::new();
-        };
-        if d.source
-            .as_deref()
-            .is_some_and(|s| s.trim_end() != now.trim_end())
-        {
-            return Vec::new();
-        }
-        let enc = self.encoding;
-        d.fixes
+    /// The fixes for the lines of `range` in the document `uri` (only the
+    /// lines count): each fix of each diagnostic there, as a quick fix,
+    /// then, if the document has hints with fixes, one action that
+    /// applies the first fix of each hint (one per line).
+    pub fn code_actions(&self, uri: &str, range: Range) -> Vec<CodeAction> {
+        let uri = &uri::canonical(uri);
+        let (from, to) = (range.start.line, range.end.line);
+        let diags = self.diagnostics_of(uri);
+        let mut actions = Vec::new();
+        for d in diags
             .iter()
-            .map(|(a, b, text, title)| {
-                let range = json!({
-                    "start": { "line": d.line, "character": enc.units(now, *a) },
-                    "end": { "line": d.line, "character": enc.units(now, *b) },
+            .filter(|d| d.range.start.line >= from && d.range.start.line <= to)
+        {
+            for (k, f) in d.fixes.iter().enumerate() {
+                actions.push(CodeAction {
+                    title: f.title.clone(),
+                    kind: CodeActionKind::QuickFix,
+                    edits: vec![f.edit.clone()],
+                    diagnostic: Some(d.clone()),
+                    preferred: k == 0,
                 });
-                (
-                    json!({ "range": range, "newText": text }),
-                    text.clone(),
-                    title.clone(),
-                )
-            })
-            .collect()
+            }
+        }
+        // The first fix of each hint, one per line.
+        let mut lines = BTreeSet::new();
+        let mut edits = Vec::new();
+        for d in diags.iter().filter(|d| d.severity == Severity::Hint) {
+            if let Some(f) = d.fixes.first()
+                && lines.insert(d.range.start.line)
+            {
+                edits.push(f.edit.clone());
+            }
+        }
+        edits.sort_by_key(|e| e.range.start);
+        if !edits.is_empty() {
+            actions.push(CodeAction {
+                title: "Fix all hints".to_owned(),
+                kind: CodeActionKind::FixAll,
+                edits,
+                diagnostic: None,
+                preferred: false,
+            });
+        }
+        actions
     }
 
-    fn code_actions(&self, params: &Value) -> Value {
-        let Some(uri) = params.pointer("/textDocument/uri").and_then(Value::as_str) else {
+    fn code_actions_json(&self, params: &Value) -> Value {
+        let Some(raw) = params.pointer("/textDocument/uri").and_then(Value::as_str) else {
             return json!([]);
         };
-        let uri = &uri::canonical(uri);
+        let uri = &uri::canonical(raw);
         let client = self.client(uri);
         let line = |p: &str| params.pointer(p).and_then(Value::as_u64).unwrap_or(0) as u32;
-        let (from, to) = (line("/range/start/line"), line("/range/end/line"));
+        let range = Range::new(
+            Position::new(line("/range/start/line"), 0),
+            Position::new(line("/range/end/line"), 0),
+        );
         let only: Vec<String> = params
             .pointer("/context/only")
             .and_then(Value::as_array)
@@ -780,45 +909,36 @@ impl Server {
             .unwrap_or_default();
         let wants =
             |kind: &str| only.is_empty() || only.iter().any(|o| kind.starts_with(o.as_str()));
-        let diags = self.diags(uri);
-        let mut actions = Vec::new();
-        if wants("quickfix") {
-            for d in diags.iter().filter(|d| d.line >= from && d.line <= to) {
-                for (k, (edit, text, title)) in self.edits(uri, d).into_iter().enumerate() {
-                    let title = match title {
-                        Some(t) => t,
-                        None if text.is_empty() => "Remove it".to_owned(),
-                        None => format!("Change to “{text}”"),
-                    };
-                    actions.push(json!({
-                        "title": title,
-                        "kind": "quickfix",
-                        "diagnostics": [self.lsp_diagnostic(uri, d)],
-                        "isPreferred": k == 0,
-                        "edit": { "changes": { client.clone(): [edit] } },
-                    }));
+        let actions = self
+            .code_actions(raw, range)
+            .into_iter()
+            .filter_map(|a| {
+                let edits: Vec<Value> = a.edits.iter().map(|e| self.lsp_edit(uri, e)).collect();
+                let edit = json!({ "changes": { client.clone(): edits } });
+                match a.kind {
+                    CodeActionKind::QuickFix if wants("quickfix") => {
+                        let diagnostics: Vec<Value> = a
+                            .diagnostic
+                            .iter()
+                            .map(|d| self.lsp_diagnostic(uri, d))
+                            .collect();
+                        Some(json!({
+                            "title": a.title,
+                            "kind": "quickfix",
+                            "diagnostics": diagnostics,
+                            "isPreferred": a.preferred,
+                            "edit": edit,
+                        }))
+                    }
+                    CodeActionKind::FixAll if wants("source.fixAll") => Some(json!({
+                        "title": a.title,
+                        "kind": "source.fixAll",
+                        "edit": edit,
+                    })),
+                    _ => None,
                 }
-            }
-        }
-        if wants("source.fixAll") {
-            // The first fix of each hint, one per line.
-            let mut lines = BTreeSet::new();
-            let mut edits = Vec::new();
-            for d in diags.iter().filter(|d| d.hint) {
-                if let Some((edit, _, _)) = self.edits(uri, d).into_iter().next()
-                    && lines.insert(d.line)
-                {
-                    edits.push(edit);
-                }
-            }
-            if !edits.is_empty() {
-                actions.push(json!({
-                    "title": "Fix all hints",
-                    "kind": "source.fixAll",
-                    "edit": { "changes": { client: edits } },
-                }));
-            }
-        }
+            })
+            .collect();
         Value::Array(actions)
     }
 }
@@ -860,6 +980,12 @@ mod tests {
 
     /// A server with `main.tex` open and its build's records given.
     fn built(records: Vec<Value>) -> (Server, Vec<Output>) {
+        built_with(TEXT, records)
+    }
+
+    /// A server with `main.tex` open with `text`, and its build's
+    /// records given.
+    fn built_with(text: &str, records: Vec<Value>) -> (Server, Vec<Output>) {
         let mut s = Server::new();
         let out = s.handle(msg(Some(1), "initialize", json!({ "capabilities": {} })));
         assert_eq!(
@@ -869,7 +995,7 @@ mod tests {
         let out = s.handle(msg(
             None,
             "textDocument/didOpen",
-            json!({ "textDocument": { "uri": MAIN, "version": 1, "text": TEXT } }),
+            json!({ "textDocument": { "uri": MAIN, "version": 1, "text": text } }),
         ));
         let Some(Output::Build { id, main, .. }) = out.last().cloned() else {
             panic!("no build: {out:?}");
@@ -1095,6 +1221,264 @@ mod tests {
         assert_eq!(
             s.handle(msg(None, "exit", Value::Null)),
             vec![Output::Exit(true)]
+        );
+    }
+
+    // The typed queries against the JSON handlers, on a document whose
+    // lines have characters outside the BMP (two UTF-16 code units each)
+    // before the places asked about, so that the characters of the typed
+    // positions differ from the UTF-16 units of the JSON ones.
+
+    /// Line 3: `𝔸` at character 0, `\textbff` at 2, `\textbf` at 14,
+    /// `sec:a` at 30, `knuth84` at 43, `tex` (of `\tex`) at 53 to 56.
+    const WIDE: &str = "\\documentclass{article}\n\\begin{document}\n\
+                        \\section{Ünï 𝔸}\\label{sec:a}\n\
+                        𝔸 \\textbff{x} \\textbf{y} \\ref{sec:a} \\cite{knuth84} \\tex\n\
+                        $$x$$ 𝔸\n\\end{document}\n";
+
+    fn symbols_record() -> Value {
+        json!({
+            "type": "symbols",
+            "files": [{ "name": "/tex/latex.ltx", "package": "LaTeX kernel" }],
+            "commands": [
+                { "name": "textbf", "kind": "macro", "arguments": "m", "meaning": "\\bfseries #1", "file": 0, "line": 14217 },
+                { "name": "textit", "kind": "macro", "arguments": "m", "meaning": "", "file": 0, "line": 14218 },
+                { "name": "hbox", "kind": "primitive", "arguments": null, "meaning": "", "file": null, "line": null },
+            ],
+            "environments": [],
+            "labels": [{ "name": "sec:a", "number": "1", "page": "1", "title": "Ünï" }],
+            "citations": [{ "key": "knuth84", "label": "1" }],
+            "bibliography": [{ "key": "knuth84", "type": "book", "title": "The TeXbook",
+                               "author": "Knuth, Donald", "year": "1984", "file": "refs.bib", "line": 3 }],
+            "places": [],
+        })
+    }
+
+    /// The server of [`WIDE`], built, and what the build's end published.
+    fn wide() -> (Server, Vec<Output>) {
+        let line = WIDE.split('\n').nth(3).unwrap();
+        built_with(
+            WIDE,
+            vec![
+                symbols_record(),
+                json!({
+                    "type": "diagnostic", "severity": "error", "message": "undefined command \\textbff",
+                    "file": "main.tex", "line": 4, "column": 3, "end_column": 11,
+                    "source": line, "notes": [], "help": ["did you mean \\textbf?"],
+                    "fixes": [{ "column": 3, "end_column": 11, "replacement": "\\textbf", "title": "Use \\textbf" }],
+                }),
+            ],
+        )
+    }
+
+    /// The result of request `method` at `params`.
+    fn request(s: &mut Server, method: &str, params: Value) -> Value {
+        let out = s.handle(msg(Some(99), method, params));
+        messages(&out)[0]["result"].clone()
+    }
+
+    /// The JSON request's position for the typed `pos` (UTF-16).
+    fn at16(s: &Server, pos: Position) -> Value {
+        let line = s.docs[MAIN].line(pos.line as usize);
+        json!({ "textDocument": { "uri": MAIN },
+                "position": { "line": pos.line,
+                              "character": Encoding::Utf16.units(line, pos.character as usize) } })
+    }
+
+    /// A typed range of `main.tex` in UTF-16 units, as the JSON gives it.
+    fn range16(s: &Server, r: Range) -> Value {
+        let p = |p: Position| {
+            let line = s.docs[MAIN].line(p.line as usize);
+            json!({ "line": p.line, "character": Encoding::Utf16.units(line, p.character as usize) })
+        };
+        json!({ "start": p(r.start), "end": p(r.end) })
+    }
+
+    #[test]
+    fn typed_completion() {
+        let (mut s, _) = wide();
+        // `\tex`, and `\ref{se` (the `c:a}` after the cursor).
+        for pos in [Position::new(3, 56), Position::new(3, 32)] {
+            let typed = s.completion(MAIN, pos);
+            let params = at16(&s, pos);
+            let json = request(&mut s, "textDocument/completion", params);
+            let items = json["items"].as_array().unwrap();
+            assert!(!typed.is_empty());
+            assert_eq!(typed.len(), items.len());
+            for (t, j) in typed.iter().zip(items) {
+                assert_eq!(j["label"], t.label.as_str());
+                assert_eq!(j["detail"], t.detail.as_str());
+                assert_eq!(j["textEdit"]["newText"], t.insert_text.as_str());
+                assert_eq!(j["textEdit"]["range"], range16(&s, t.range));
+                assert_eq!(j["insertTextFormat"], if t.snippet { 2 } else { 1 });
+                assert_eq!(
+                    j["documentation"]["value"].as_str(),
+                    t.documentation.as_deref()
+                );
+            }
+        }
+        let c = s.completion(MAIN, Position::new(3, 56));
+        assert_eq!(c[0].label, "\\textbf");
+        assert_eq!(c[0].kind, crate::types::CompletionKind::Macro);
+        assert_eq!(c[0].range, Range::on_line(3, 53, 56));
+        let c = s.completion(MAIN, Position::new(3, 32));
+        assert_eq!(c[0].label, "sec:a");
+        assert_eq!(c[0].range, Range::on_line(3, 30, 32));
+    }
+
+    #[test]
+    fn typed_hover() {
+        let (mut s, _) = wide();
+        for pos in [
+            Position::new(3, 16),
+            Position::new(3, 31),
+            Position::new(3, 45),
+        ] {
+            let typed = s.hover(MAIN, pos).expect("a hover");
+            let params = at16(&s, pos);
+            let json = request(&mut s, "textDocument/hover", params);
+            assert_eq!(json["contents"]["value"], typed.markdown.as_str());
+            assert_eq!(json["range"], range16(&s, typed.range.unwrap()));
+        }
+        let h = s.hover(MAIN, Position::new(3, 16)).unwrap();
+        assert_eq!(h.range, Some(Range::on_line(3, 14, 21)));
+        assert!(h.markdown.contains("LaTeX kernel"), "{}", h.markdown);
+        // Nothing there.
+        assert_eq!(s.hover(MAIN, Position::new(3, 0)), None);
+        let params = at16(&s, Position::new(3, 0));
+        assert_eq!(request(&mut s, "textDocument/hover", params), Value::Null);
+    }
+
+    #[test]
+    fn typed_definition_and_references() {
+        let (mut s, _) = wide();
+        let locations = |s: &Server, l: &[crate::types::Location]| -> Value {
+            l.iter()
+                .map(|l| {
+                    let range = if l.uri == MAIN {
+                        range16(s, l.range)
+                    } else {
+                        json!({ "start": { "line": l.range.start.line, "character": l.range.start.character },
+                                "end": { "line": l.range.end.line, "character": l.range.end.character } })
+                    };
+                    json!({ "uri": l.uri, "range": range })
+                })
+                .collect()
+        };
+        // \ref → \label, \textbf → the kernel, \cite → the .bib entry.
+        for pos in [
+            Position::new(3, 31),
+            Position::new(3, 16),
+            Position::new(3, 45),
+        ] {
+            let typed = s.definition(MAIN, pos);
+            assert_eq!(typed.len(), 1);
+            let params = at16(&s, pos);
+            let json = request(&mut s, "textDocument/definition", params);
+            assert_eq!(json, locations(&s, &typed));
+        }
+        let d = s.definition(MAIN, Position::new(3, 31));
+        assert_eq!(d[0].range, Range::on_line(2, 22, 27));
+        // The label's references, with it.
+        let pos = Position::new(2, 23);
+        let typed = s.references(MAIN, pos, true);
+        assert_eq!(typed.len(), 2);
+        let mut params = at16(&s, pos);
+        params["context"] = json!({ "includeDeclaration": true });
+        let json = request(&mut s, "textDocument/references", params);
+        assert_eq!(json, locations(&s, &typed));
+        assert_eq!(s.references(MAIN, pos, false).len(), 1);
+    }
+
+    #[test]
+    fn typed_symbols() {
+        let (mut s, _) = wide();
+        let typed = s.symbols(MAIN);
+        assert_eq!(typed.len(), 1);
+        assert_eq!(typed[0].name, "Ünï 𝔸");
+        assert_eq!(typed[0].selection_range, Range::on_line(2, 9, 14));
+        let json = request(
+            &mut s,
+            "textDocument/documentSymbol",
+            json!({ "textDocument": { "uri": MAIN } }),
+        );
+        assert_eq!(json[0]["name"], "Ünï 𝔸");
+        assert_eq!(json[0]["detail"], typed[0].detail.as_str());
+        assert_eq!(json[0]["range"], range16(&s, typed[0].range));
+        assert_eq!(
+            json[0]["selectionRange"],
+            range16(&s, typed[0].selection_range)
+        );
+        assert_eq!(json[0]["selectionRange"]["end"]["character"], 15);
+    }
+
+    #[test]
+    fn typed_diagnostics() {
+        let (s, out) = wide();
+        let typed = s.diagnostics(MAIN);
+        let json = published(&out, MAIN).expect("main's diagnostics");
+        assert_eq!(typed.len(), json.len());
+        assert_eq!(typed.len(), 2, "{typed:?}");
+        for (t, j) in typed.iter().zip(json) {
+            assert_eq!(j["range"], range16(&s, t.range));
+            assert_eq!(j["data"]["message"], t.message.as_str());
+            assert_eq!(j["data"]["help"], json!(t.help));
+            let fixes: Vec<Value> = t
+                .fixes
+                .iter()
+                .map(|f| json!({ "range": range16(&s, f.edit.range), "newText": f.edit.new_text }))
+                .collect();
+            assert_eq!(j["data"]["fixes"], json!(fixes));
+            let severity = match t.severity {
+                Severity::Error => 1,
+                Severity::Warning => 2,
+                Severity::Hint => 3,
+                Severity::Note => 4,
+            };
+            assert_eq!(j["severity"], severity);
+        }
+        let d = &typed[0];
+        assert_eq!(d.severity, Severity::Error);
+        assert_eq!(d.range, Range::on_line(3, 2, 10));
+        assert_eq!(d.fixes[0].title, "Use \\textbf");
+        assert_eq!(typed[1].severity, Severity::Hint);
+    }
+
+    #[test]
+    fn typed_code_actions() {
+        let (mut s, _) = wide();
+        let typed = s.code_actions(MAIN, Range::on_line(3, 0, 0));
+        let json = request(
+            &mut s,
+            "textDocument/codeAction",
+            json!({ "textDocument": { "uri": MAIN },
+                    "range": { "start": { "line": 3, "character": 0 }, "end": { "line": 3, "character": 0 } },
+                    "context": { "diagnostics": [] } }),
+        );
+        let json = json.as_array().unwrap();
+        assert_eq!(typed.len(), json.len());
+        assert_eq!(
+            typed.iter().map(|a| a.kind).collect::<Vec<_>>(),
+            [CodeActionKind::QuickFix, CodeActionKind::FixAll]
+        );
+        for (t, j) in typed.iter().zip(json) {
+            assert_eq!(j["title"], t.title.as_str());
+            let edits: Vec<Value> = t
+                .edits
+                .iter()
+                .map(|e| json!({ "range": range16(&s, e.range), "newText": e.new_text }))
+                .collect();
+            assert_eq!(j["edit"]["changes"][MAIN], json!(edits));
+        }
+        assert_eq!(typed[0].title, "Use \\textbf");
+        assert!(typed[0].preferred);
+        assert_eq!(typed[1].title, "Fix all hints");
+        // The fix of `$$`, on line 4 only.
+        let a = s.code_actions(MAIN, Range::on_line(4, 0, 0));
+        assert_eq!(a[0].kind, CodeActionKind::QuickFix);
+        assert_eq!(
+            a[0].diagnostic.as_ref().map(|d| d.severity),
+            Some(Severity::Hint)
         );
     }
 }

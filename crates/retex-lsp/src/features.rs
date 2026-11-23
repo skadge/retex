@@ -9,6 +9,9 @@ use serde_json::{Value, json};
 use crate::index::{Command, Index};
 use crate::scan::{self, Kind, Place};
 use crate::server::Server;
+use crate::types::{
+    CompletionItem, CompletionKind, DocumentSymbol, Hover, Location, Position, Range, SymbolKind,
+};
 use crate::uri;
 
 /// The references a `\ref`-like command takes, and the citations.
@@ -49,6 +52,15 @@ fn code(text: &str) -> String {
     format!("{fence}latex\n{text}\n{fence}")
 }
 
+fn kind_number(k: CompletionKind) -> u32 {
+    match k {
+        CompletionKind::Macro => 3,
+        CompletionKind::Command => 14,
+        CompletionKind::Environment => 7,
+        CompletionKind::Label | CompletionKind::Citation => 18,
+    }
+}
+
 impl Server {
     /// The index of `uri`'s document: the last build of its main file,
     /// else any build's.
@@ -77,36 +89,33 @@ impl Server {
         out
     }
 
-    /// The position of a request: the document, its line and the
-    /// character offset in it.
-    fn at(&self, params: &Value) -> Option<(String, String, usize, u32)> {
-        let u = uri::canonical(params.pointer("/textDocument/uri")?.as_str()?);
+    /// The position of a request (`textDocument` and `position`, in the
+    /// negotiated encoding): its document, as the client spelt it, and
+    /// the position in characters. `None` if the document is not open.
+    fn request_at(&self, params: &Value) -> Option<(String, Position)> {
+        let raw = params.pointer("/textDocument/uri")?.as_str()?;
         let line = params.pointer("/position/line")?.as_u64()? as u32;
         let units = params.pointer("/position/character")?.as_u64()? as u32;
-        let text = self.docs.get(&u)?.line(line as usize).to_owned();
-        let ch = self.encoding.chars(&text, units);
-        Some((u, text, ch, line))
+        let text = self.docs.get(&uri::canonical(raw))?.line(line as usize);
+        let ch = self.encoding.chars(text, units) as u32;
+        Some((raw.to_owned(), Position::new(line, ch)))
     }
 
-    fn range(&self, uri: &str, line: u32, start: usize, end: usize) -> Value {
-        let enc = self.encoding;
-        let (a, b) = match self.docs.get(uri) {
-            Some(d) => {
-                let l = d.line(line as usize);
-                (enc.units(l, start), enc.units(l, end))
-            }
-            // A file not open: counted as characters (exact for ASCII).
-            None => (start as u32, end as u32),
-        };
-        json!({ "start": { "line": line, "character": a }, "end": { "line": line, "character": b } })
+    /// The open document `uri` at `pos`: its canonical URI, the line's
+    /// text, the character offset and the line number.
+    fn at(&self, uri: &str, pos: Position) -> Option<(String, String, usize, u32)> {
+        let u = uri::canonical(uri);
+        let text = self.docs.get(&u)?.line(pos.line as usize).to_owned();
+        Some((u, text, pos.character as usize, pos.line))
     }
 
-    fn location(&self, uri: &str, line: u32, start: usize, end: usize) -> Value {
-        json!({ "uri": self.client(uri), "range": self.range(uri, line, start, end) })
+    fn location(&self, uri: &str, line: u32, start: usize, end: usize) -> Location {
+        Location::new(self.client(uri), Range::on_line(line, start, end))
     }
 
-    /// The command name around character `ch` of `line`, if any.
-    fn command_at(line: &str, ch: usize) -> Option<String> {
+    /// The command name around character `ch` of `line`, if any, and the
+    /// offset of its backslash.
+    fn command_at(line: &str, ch: usize) -> Option<(String, usize)> {
         let chars: Vec<char> = line.chars().collect();
         let mut a = ch.min(chars.len());
         while a > 0 && chars[a - 1].is_ascii_alphabetic() {
@@ -126,7 +135,7 @@ impl Server {
         while b < chars.len() && chars[b].is_ascii_alphabetic() {
             b += 1;
         }
-        (b > a).then(|| chars[a..b].iter().collect())
+        (b > a).then(|| (chars[a..b].iter().collect(), a - 1))
     }
 
     /// The place of the open document `uri` under character `ch` of
@@ -138,13 +147,20 @@ impl Server {
             .find(|p| p.line == line && p.start <= ch && ch <= p.end)
     }
 
-    pub(crate) fn hover(&self, params: &Value) -> Value {
-        let Some((u, line, ch, n)) = self.at(params) else {
-            return Value::Null;
-        };
+    /// What is at `pos` in the open document `uri`: a command's
+    /// signature, where it is defined and its definition; a label's
+    /// number, page and title; a bibliography entry. Positions count
+    /// characters ([`crate::types`]).
+    pub fn hover(&self, uri: &str, pos: Position) -> Option<Hover> {
+        let (u, line, ch, n) = self.at(uri, pos)?;
         let x = self.index(&u);
-        let markdown = |text: String| json!({ "contents": { "kind": "markdown", "value": text } });
         if let Some(p) = self.place_at(&u, n, ch) {
+            let markdown = |text: String| {
+                Some(Hover {
+                    markdown: text,
+                    range: Some(Range::on_line(n, p.start, p.end)),
+                })
+            };
             match p.kind {
                 Kind::Label | Kind::Ref => {
                     let Some(l) = x.and_then(|x| x.labels.get(&p.name)) else {
@@ -183,13 +199,28 @@ impl Server {
                 _ => {}
             }
         }
-        let Some(name) = Self::command_at(&line, ch) else {
+        let (name, start) = Self::command_at(&line, ch)?;
+        let c = x.and_then(|x| x.commands.get(&name))?;
+        Some(Hover {
+            markdown: self.describe(c),
+            range: Some(Range::on_line(n, start, start + 1 + name.chars().count())),
+        })
+    }
+
+    pub(crate) fn hover_json(&self, params: &Value) -> Value {
+        let Some((u, pos)) = self.request_at(params) else {
             return Value::Null;
         };
-        let Some(c) = x.and_then(|x| x.commands.get(&name)) else {
-            return Value::Null;
-        };
-        markdown(self.describe(c))
+        match self.hover(&u, pos) {
+            Some(h) => {
+                let mut v = json!({ "contents": { "kind": "markdown", "value": h.markdown } });
+                if let Some(r) = h.range {
+                    v["range"] = self.lsp_range(&uri::canonical(&u), r);
+                }
+                v
+            }
+            None => Value::Null,
+        }
     }
 
     fn describe(&self, c: &Command) -> String {
@@ -217,41 +248,60 @@ impl Server {
         s
     }
 
-    pub(crate) fn definition(&self, params: &Value) -> Value {
-        let Some((u, line, ch, n)) = self.at(params) else {
-            return Value::Null;
+    /// Where what is at `pos` in the open document `uri` is defined: a
+    /// reference's `\label`, a citation's bibliography entry, the file of
+    /// an `\input` or a bibliography, a command's definition (from the
+    /// last build). Positions count characters ([`crate::types`]).
+    pub fn definition(&self, uri: &str, pos: Position) -> Vec<Location> {
+        let Some((u, line, ch, n)) = self.at(uri, pos) else {
+            return Vec::new();
         };
         let x = self.index(&u);
         if let Some(p) = self.place_at(&u, n, ch) {
             return match p.kind {
-                Kind::Ref | Kind::Label => {
-                    let found: Vec<Value> = self
-                        .places(&u)
-                        .iter()
-                        .filter(|(_, q)| q.kind == Kind::Label && q.name == p.name)
-                        .map(|(f, q)| self.location(f, q.line, q.start, q.end))
-                        .collect();
-                    Value::Array(found)
-                }
-                Kind::Cite => match x.and_then(|x| x.entries.get(&p.name)) {
-                    Some(e) => self.location(&e.at.0, e.at.1.saturating_sub(1), 0, 0),
-                    None => Value::Null,
-                },
-                Kind::Input | Kind::Bibliography => match self.target(&u, &p) {
-                    Some(t) => self.location(&t, 0, 0, 0),
-                    None => Value::Null,
-                },
-                Kind::Section => Value::Null,
+                Kind::Ref | Kind::Label => self
+                    .places(&u)
+                    .iter()
+                    .filter(|(_, q)| q.kind == Kind::Label && q.name == p.name)
+                    .map(|(f, q)| self.location(f, q.line, q.start, q.end))
+                    .collect(),
+                Kind::Cite => x
+                    .and_then(|x| x.entries.get(&p.name))
+                    .map(|e| self.location(&e.at.0, e.at.1.saturating_sub(1), 0, 0))
+                    .into_iter()
+                    .collect(),
+                Kind::Input | Kind::Bibliography => self
+                    .target(&u, &p)
+                    .map(|t| self.location(&t, 0, 0, 0))
+                    .into_iter()
+                    .collect(),
+                Kind::Section => Vec::new(),
             };
         }
-        let Some(name) = Self::command_at(&line, ch) else {
-            return Value::Null;
+        let Some((name, _)) = Self::command_at(&line, ch) else {
+            return Vec::new();
         };
-        match x
-            .and_then(|x| x.commands.get(&name))
+        x.and_then(|x| x.commands.get(&name))
             .and_then(|c| c.defined.clone())
-        {
-            Some((f, l)) => self.location(&f, l.saturating_sub(1), 0, 0),
+            .map(|(f, l)| self.location(&f, l.saturating_sub(1), 0, 0))
+            .into_iter()
+            .collect()
+    }
+
+    fn locations_json(&self, locations: &[Location]) -> Value {
+        Value::Array(
+            locations
+                .iter()
+                .map(|l| {
+                    json!({ "uri": l.uri, "range": self.lsp_range(&uri::canonical(&l.uri), l.range) })
+                })
+                .collect(),
+        )
+    }
+
+    pub(crate) fn definition_json(&self, params: &Value) -> Value {
+        match self.request_at(params) {
+            Some((u, pos)) => self.locations_json(&self.definition(&u, pos)),
             None => Value::Null,
         }
     }
@@ -269,39 +319,45 @@ impl Server {
         Some(uri::resolve(&dir, &name))
     }
 
-    pub(crate) fn references(&self, params: &Value) -> Value {
-        let Some((u, _, ch, n)) = self.at(params) else {
-            return Value::Null;
+    /// The references in the project to the label or bibliography key at
+    /// `pos` in the open document `uri`, with the `\label` itself if
+    /// `with_declaration`. Positions count characters ([`crate::types`]).
+    pub fn references(&self, uri: &str, pos: Position, with_declaration: bool) -> Vec<Location> {
+        let Some((u, _, ch, n)) = self.at(uri, pos) else {
+            return Vec::new();
         };
         let Some(p) = self.place_at(&u, n, ch) else {
+            return Vec::new();
+        };
+        let kinds: &[Kind] = match p.kind {
+            Kind::Label | Kind::Ref if with_declaration => &[Kind::Label, Kind::Ref],
+            Kind::Label | Kind::Ref => &[Kind::Ref],
+            Kind::Cite => &[Kind::Cite],
+            _ => return Vec::new(),
+        };
+        self.places(&u)
+            .iter()
+            .filter(|(_, q)| kinds.contains(&q.kind) && q.name == p.name)
+            .map(|(f, q)| self.location(f, q.line, q.start, q.end))
+            .collect()
+    }
+
+    pub(crate) fn references_json(&self, params: &Value) -> Value {
+        let Some((u, pos)) = self.request_at(params) else {
             return Value::Null;
         };
         let with_declaration = params
             .pointer("/context/includeDeclaration")
             .and_then(Value::as_bool)
             .unwrap_or(true);
-        let kinds: &[Kind] = match p.kind {
-            Kind::Label | Kind::Ref if with_declaration => &[Kind::Label, Kind::Ref],
-            Kind::Label | Kind::Ref => &[Kind::Ref],
-            Kind::Cite => &[Kind::Cite],
-            _ => return Value::Null,
-        };
-        Value::Array(
-            self.places(&u)
-                .iter()
-                .filter(|(_, q)| kinds.contains(&q.kind) && q.name == p.name)
-                .map(|(f, q)| self.location(f, q.line, q.start, q.end))
-                .collect(),
-        )
+        self.locations_json(&self.references(&u, pos, with_declaration))
     }
 
-    pub(crate) fn document_symbols(&self, params: &Value) -> Value {
-        let Some(u) = params.pointer("/textDocument/uri").and_then(Value::as_str) else {
-            return Value::Null;
-        };
-        let u = uri::canonical(u);
-        let Some(d) = self.docs.get(&u) else {
-            return Value::Null;
+    /// The outline of the open document `uri`: its sectioning commands,
+    /// nested by level.
+    pub fn symbols(&self, uri: &str) -> Vec<DocumentSymbol> {
+        let Some(d) = self.docs.get(&uri::canonical(uri)) else {
+            return Vec::new();
         };
         // Sections nested by level, as a flat list of (level, symbol)
         // folded at the end.
@@ -310,7 +366,7 @@ impl Server {
             .into_iter()
             .filter(|p| p.kind == Kind::Section)
             .collect();
-        fn build(server: &Server, uri: &str, s: &[Place], lines: u32) -> Vec<Value> {
+        fn build(s: &[Place], lines: u32) -> Vec<DocumentSymbol> {
             let mut out = Vec::new();
             let mut i = 0;
             while i < s.len() {
@@ -322,20 +378,44 @@ impl Server {
                     .get(j)
                     .map_or(lines.saturating_sub(1), |n| n.line.saturating_sub(1));
                 let p = &s[i];
-                out.push(json!({
-                    "name": p.name,
-                    "detail": format!("\\{}", p.command),
-                    "kind": 2,
-                    "range": { "start": { "line": p.line, "character": 0 },
-                               "end": { "line": end.max(p.line), "character": 0 } },
-                    "selectionRange": server.range(uri, p.line, p.start, p.end),
-                    "children": build(server, uri, &s[i + 1..j], lines),
-                }));
+                out.push(DocumentSymbol {
+                    name: p.name.clone(),
+                    detail: format!("\\{}", p.command),
+                    kind: SymbolKind::Section,
+                    range: Range::new(Position::new(p.line, 0), Position::new(end.max(p.line), 0)),
+                    selection_range: Range::on_line(p.line, p.start, p.end),
+                    children: build(&s[i + 1..j], lines),
+                });
                 i = j;
             }
             out
         }
-        Value::Array(build(self, &u, &sections, lines))
+        build(&sections, lines)
+    }
+
+    pub(crate) fn document_symbols_json(&self, params: &Value) -> Value {
+        let Some(u) = params.pointer("/textDocument/uri").and_then(Value::as_str) else {
+            return Value::Null;
+        };
+        let canonical = uri::canonical(u);
+        if !self.docs.contains_key(&canonical) {
+            return Value::Null;
+        }
+        fn to_json(server: &Server, uri: &str, s: &[DocumentSymbol]) -> Vec<Value> {
+            s.iter()
+                .map(|s| {
+                    json!({
+                        "name": s.name,
+                        "detail": s.detail,
+                        "kind": match s.kind { SymbolKind::Section => 2 },
+                        "range": server.lsp_range(uri, s.range),
+                        "selectionRange": server.lsp_range(uri, s.selection_range),
+                        "children": to_json(server, uri, &s.children),
+                    })
+                })
+                .collect()
+        }
+        Value::Array(to_json(self, &canonical, &self.symbols(u)))
     }
 
     pub(crate) fn document_links(&self, params: &Value) -> Value {
@@ -352,21 +432,33 @@ impl Server {
                 .filter(|p| matches!(p.kind, Kind::Input | Kind::Bibliography))
                 .filter_map(|p| {
                     let t = self.target(&u, p)?;
-                    Some(json!({ "range": self.range(&u, p.line, p.start, p.end), "target": self.client(&t) }))
+                    let range = self.lsp_range(&u, Range::on_line(p.line, p.start, p.end));
+                    Some(json!({ "range": range, "target": self.client(&t) }))
                 })
                 .collect(),
         )
     }
 
-    pub(crate) fn completion(&self, params: &Value) -> Value {
-        let Some((u, line, ch, n)) = self.at(params) else {
-            return Value::Null;
-        };
+    /// The completions at `pos` in the open document `uri`: of a command
+    /// name after a backslash, of an environment after `\begin{`, of a
+    /// label in a reference, of a key in a citation. At most 300; the
+    /// document's own commands first. Positions count characters
+    /// ([`crate::types`]).
+    pub fn completion(&self, uri: &str, pos: Position) -> Vec<CompletionItem> {
+        self.completions(uri, pos)
+            .map(|(items, _)| items)
+            .unwrap_or_default()
+    }
+
+    /// The completions at `pos`, and whether there are more than those;
+    /// `None` where there is nothing to complete.
+    fn completions(&self, uri: &str, pos: Position) -> Option<(Vec<CompletionItem>, bool)> {
+        let (u, line, ch, n) = self.at(uri, pos)?;
         let chars: Vec<char> = line.chars().collect();
-        let before: String = chars[..ch.min(chars.len())].iter().collect();
+        let ch = ch.min(chars.len());
+        let before: String = chars[..ch].iter().collect();
         let x = self.index(&u);
-        let edit_range = |start: usize| self.range(&u, n, start, ch);
-        let mut items: Vec<Value> = Vec::new();
+        let mut items: Vec<CompletionItem> = Vec::new();
         // Inside the braces of a command: `\cmd[…]{partial`, the partial
         // after the last `,` of a list.
         if let Some(open) = before.rfind('{')
@@ -389,12 +481,18 @@ impl Server {
             let partial_start = arg.rfind(',').map_or(0, |i| i + 1);
             let partial = arg[partial_start..].trim_start();
             let start = ch - partial.chars().count();
-            let mut push = |label: &str, detail: String, kind: u32| {
+            let mut push = |label: &str, detail: String, kind: CompletionKind| {
                 if label.starts_with(partial) {
-                    items.push(json!({
-                        "label": label, "kind": kind, "detail": detail,
-                        "textEdit": { "range": edit_range(start), "newText": label },
-                    }));
+                    items.push(CompletionItem {
+                        label: label.to_owned(),
+                        kind,
+                        detail,
+                        documentation: None,
+                        filter_text: None,
+                        insert_text: label.to_owned(),
+                        snippet: false,
+                        range: Range::on_line(n, start, ch),
+                    });
                 }
             };
             match command.as_deref() {
@@ -403,7 +501,11 @@ impl Server {
                         let mut names: Vec<&Command> = x.environments.values().collect();
                         names.sort_by(|a, b| a.name.cmp(&b.name));
                         for e in names {
-                            push(&e.name, e.package.clone().unwrap_or_default(), 7);
+                            push(
+                                &e.name,
+                                e.package.clone().unwrap_or_default(),
+                                CompletionKind::Environment,
+                            );
                         }
                     }
                 }
@@ -418,13 +520,13 @@ impl Server {
                             if !l.title.is_empty() {
                                 d.push_str(&format!(" {}", l.title));
                             }
-                            push(k, d, 18);
+                            push(k, d, CompletionKind::Label);
                         }
                     }
                     // Labels written since the build.
                     for (_, p) in self.places(&u) {
                         if p.kind == Kind::Label && seen.insert(p.name.clone()) {
-                            push(&p.name, "new".to_owned(), 18);
+                            push(&p.name, "new".to_owned(), CompletionKind::Label);
                         }
                     }
                 }
@@ -438,26 +540,24 @@ impl Server {
                                 .flatten()
                                 .collect::<Vec<_>>()
                                 .join(", ");
-                            push(k, d, 18);
+                            push(k, d, CompletionKind::Citation);
                         }
                     }
                 }
                 _ => {}
             }
-            return json!({ "isIncomplete": false, "items": items });
+            return Some((items, false));
         }
         // A command name: `\partial`.
-        let mut a = ch.min(chars.len());
+        let mut a = ch;
         while a > 0 && chars[a - 1].is_ascii_alphabetic() {
             a -= 1;
         }
         if a == 0 || chars[a - 1] != '\\' {
-            return Value::Null;
+            return None;
         }
         let partial: String = chars[a..ch].iter().collect();
-        let Some(x) = x else {
-            return Value::Null;
-        };
+        let x = x?;
         let mut names: Vec<&Command> = x
             .commands
             .values()
@@ -473,7 +573,7 @@ impl Server {
         });
         let incomplete = names.len() > MAX_ITEMS;
         for c in names.into_iter().take(MAX_ITEMS) {
-            let (text, format) = match c.arguments.as_deref() {
+            let (text, snippet) = match c.arguments.as_deref() {
                 Some(a) if self.snippets && a.contains('m') => {
                     let mut s = c.name.clone();
                     let mut k = 0;
@@ -483,20 +583,55 @@ impl Server {
                             s.push_str(&format!("{{${k}}}"));
                         }
                     }
-                    (s, 2)
+                    (s, true)
                 }
-                _ => (c.name.clone(), 1),
+                _ => (c.name.clone(), false),
             };
-            items.push(json!({
-                "label": format!("\\{}", c.name),
-                "filterText": c.name,
-                "kind": if c.kind == "macro" { 3 } else { 14 },
-                "detail": signature(&c.name, c.arguments.as_deref()),
-                "documentation": { "kind": "markdown", "value": self.describe(c) },
-                "insertTextFormat": format,
-                "textEdit": { "range": edit_range(a), "newText": text },
-            }));
+            items.push(CompletionItem {
+                label: format!("\\{}", c.name),
+                kind: if c.kind == "macro" {
+                    CompletionKind::Macro
+                } else {
+                    CompletionKind::Command
+                },
+                detail: signature(&c.name, c.arguments.as_deref()),
+                documentation: Some(self.describe(c)),
+                filter_text: Some(c.name.clone()),
+                insert_text: text,
+                snippet,
+                range: Range::on_line(n, a, ch),
+            });
         }
+        Some((items, incomplete))
+    }
+
+    pub(crate) fn completion_json(&self, params: &Value) -> Value {
+        let Some((u, pos)) = self.request_at(params) else {
+            return Value::Null;
+        };
+        let Some((items, incomplete)) = self.completions(&u, pos) else {
+            return Value::Null;
+        };
+        let canonical = uri::canonical(&u);
+        let items: Vec<Value> = items
+            .iter()
+            .map(|i| {
+                let mut v = json!({
+                    "label": i.label,
+                    "kind": kind_number(i.kind),
+                    "detail": i.detail,
+                    "insertTextFormat": if i.snippet { 2 } else { 1 },
+                    "textEdit": { "range": self.lsp_range(&canonical, i.range), "newText": i.insert_text },
+                });
+                if let Some(f) = &i.filter_text {
+                    v["filterText"] = json!(f);
+                }
+                if let Some(d) = &i.documentation {
+                    v["documentation"] = json!({ "kind": "markdown", "value": d });
+                }
+                v
+            })
+            .collect();
         json!({ "isIncomplete": incomplete, "items": items })
     }
 }
@@ -566,34 +701,46 @@ mod tests {
     #[test]
     fn hover_and_definitions() {
         let s = server();
-        let h = s.hover(&at(4, 20));
+        let h = s.hover_json(&at(4, 20));
         let text = h["contents"]["value"].as_str().unwrap();
         assert!(
             text.contains("\\textbf{…}") && text.contains("LaTeX kernel, `latex.ltx:14217`"),
             "{text}"
         );
-        let h = s.hover(&at(4, 11));
+        let h = s.hover_json(&at(4, 11));
         assert_eq!(h["contents"]["value"], "`sec:a`: 1, page 1: Intro");
-        let h = s.hover(&at(4, 34));
+        let h = s.hover_json(&at(4, 34));
         assert_eq!(
             h["contents"]["value"],
             "Knuth, Donald. *The TeXbook*. 1984. (`@book`, cited as [1])"
         );
         // \ref → \label in the open document.
-        let d = s.definition(&at(4, 11));
+        let d = s.definition_json(&at(4, 11));
         assert_eq!(
             d[0]["range"]["start"],
             json!({ "line": 2, "character": 22 })
         );
         // \cite → the .bib entry; \textbf → the kernel; \input → the file.
-        assert_eq!(s.definition(&at(4, 34))["uri"], "file:///p/refs.bib");
-        assert_eq!(s.definition(&at(4, 34))["range"]["start"]["line"], 2);
-        assert_eq!(s.definition(&at(4, 20))["uri"], "file:///tex/latex.ltx");
-        assert_eq!(s.definition(&at(6, 9))["uri"], "file:///p/chapter.tex");
+        assert_eq!(
+            s.definition_json(&at(4, 34))[0]["uri"],
+            "file:///p/refs.bib"
+        );
+        assert_eq!(
+            s.definition_json(&at(4, 34))[0]["range"]["start"]["line"],
+            2
+        );
+        assert_eq!(
+            s.definition_json(&at(4, 20))[0]["uri"],
+            "file:///tex/latex.ltx"
+        );
+        assert_eq!(
+            s.definition_json(&at(6, 9))[0]["uri"],
+            "file:///p/chapter.tex"
+        );
         // References of the label, with it.
         let mut p = at(2, 24);
         p["context"] = json!({ "includeDeclaration": true });
-        assert_eq!(s.references(&p).as_array().unwrap().len(), 2);
+        assert_eq!(s.references_json(&p).as_array().unwrap().len(), 2);
     }
 
     #[test]
@@ -625,21 +772,21 @@ mod tests {
             "\\input{chapter}",
             "\\tex \\ref{se} \\cite{x,kn} \\begin{it}",
         );
-        let c = s.completion(&at(6, 4));
+        let c = s.completion_json(&at(6, 4));
         assert_eq!(labels(&c), ["\\textbf", "\\textit"]);
         assert_eq!(c["items"][0]["textEdit"]["newText"], "textbf{$1}");
         assert_eq!(c["items"][0]["textEdit"]["range"]["start"]["character"], 1);
-        assert_eq!(labels(&s.completion(&at(6, 12))), ["sec:a", "sec:new"]);
-        let c = s.completion(&at(6, 24));
+        assert_eq!(labels(&s.completion_json(&at(6, 12))), ["sec:a", "sec:new"]);
+        let c = s.completion_json(&at(6, 24));
         assert_eq!(labels(&c), ["knuth84"]);
         assert_eq!(c["items"][0]["textEdit"]["range"]["start"]["character"], 22);
-        assert_eq!(labels(&s.completion(&at(6, 35))), ["itemize"]);
+        assert_eq!(labels(&s.completion_json(&at(6, 35))), ["itemize"]);
     }
 
     #[test]
     fn outline_and_links() {
         let s = server();
-        let o = s.document_symbols(&json!({ "textDocument": { "uri": MAIN } }));
+        let o = s.document_symbols_json(&json!({ "textDocument": { "uri": MAIN } }));
         let o = o.as_array().unwrap();
         assert_eq!(o.len(), 2);
         assert_eq!(o[0]["name"], "Intro");

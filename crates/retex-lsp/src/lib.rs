@@ -15,6 +15,7 @@ pub mod lint;
 pub mod scan;
 pub mod server;
 pub mod text;
+pub mod types;
 pub mod uri;
 
 pub use server::{BuildId, Input, Output, Server};
