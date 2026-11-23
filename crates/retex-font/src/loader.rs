@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use retex_kpath::FileFormat;
 
+use crate::added::AddedFeature;
 use crate::names::NameDatabase;
 use crate::request::{FontRequest, FontSource};
 use crate::shape::Shaper;
@@ -130,8 +131,9 @@ pub struct FontLoader {
     precedence: Vec<Location>,
     /// The database in the order of a precedence other than the default.
     ordered: Option<NameDatabase>,
-    /// Kern features added with `fonts.handlers.otf.addfeature`, by name.
-    added: HashMap<String, Arc<[KernPair]>>,
+    /// Features added with `fonts.handlers.otf.addfeature`, in order of
+    /// definition.
+    added: Vec<(String, AddedFeature)>,
     /// Instances of variable fonts.
     instances: HashMap<InstanceKey, CachedInstance>,
     /// The numbers of instance requests (their `axis=` and `instance=`
@@ -232,7 +234,7 @@ impl FontLoader {
             names: None,
             precedence: DEFAULT_PRECEDENCE.to_vec(),
             ordered: None,
-            added: HashMap::new(),
+            added: Vec::new(),
             instances: HashMap::new(),
             instance_numbers: HashMap::new(),
             spec_outlines: false,
@@ -359,14 +361,21 @@ impl FontLoader {
         std::mem::take(&mut self.notes)
     }
 
-    /// luaotfload's `fonts.handlers.otf.addfeature` for a feature of type
-    /// `kern`: pairs of glyphs and their kern in font units. A font whose
-    /// request turns the feature on gets these kerns (observed: in node
-    /// mode summed with its own into one font kern, in base mode for the
-    /// pairs it does not kern, in HarfBuzz mode none). Fonts loaded
-    /// before are not changed.
-    pub fn add_kern_feature(&mut self, name: &str, pairs: Vec<KernPair>) {
-        self.added.insert(name.to_owned(), pairs.into());
+    /// luaotfload's `fonts.handlers.otf.addfeature`: feature `name`
+    /// for the fonts loaded afterwards whose request turns it on (fonts
+    /// loaded before are not changed). A feature defined again under the
+    /// same name replaces the earlier one.
+    ///
+    /// A kern feature's pairs are added to the font's kerns (observed: in
+    /// node mode summed with its own into one font kern, in base mode for
+    /// the pairs it does not kern, in HarfBuzz mode none). The other types
+    /// substitute glyphs in node mode after the font's own `GSUB`
+    /// features (see [`crate::added`]).
+    pub fn add_feature(&mut self, name: &str, feature: AddedFeature) {
+        match self.added.iter_mut().find(|(n, _)| n == name) {
+            Some(slot) => slot.1 = feature,
+            None => self.added.push((name.to_owned(), feature)),
+        }
     }
 
     /// The added kerns that `request` turns on, by glyph pair of `font`.
@@ -379,7 +388,10 @@ impl FontLoader {
             return None;
         }
         let mut out = HashMap::new();
-        for (name, pairs) in &self.added {
+        for (name, f) in &self.added {
+            let AddedFeature::Kern(pairs) = f else {
+                continue;
+            };
             if crate::shape::feature_on(request, name).is_none() {
                 continue;
             }
@@ -601,6 +613,8 @@ impl FontLoader {
         let tex = TexFont::new(&file, &request, path, tex_size)?;
         let mut shaper = Shaper::new(&file, &request);
         shaper.added_kerns = self.added_kerns(&file, &request);
+        shaper.added_gsub = crate::added::compile(&self.added, &file, &request);
+        shaper.uses_context |= shaper.added_gsub.as_ref().is_some_and(|a| a.uses_context());
         let loaded = Arc::new(LoadedFont {
             file,
             request,

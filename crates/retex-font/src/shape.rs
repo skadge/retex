@@ -155,6 +155,10 @@ pub struct Shaper {
     /// font units, by glyph pair: added to the `GPOS` kerns in node mode;
     /// in base mode, kerns of pairs the font does not kern (observed).
     pub added_kerns: Option<std::sync::Arc<std::collections::HashMap<(u16, u16), i32>>>,
+    /// The substitution features added with `addfeature` that the
+    /// request turns on, applied after the font's `GSUB` lookups in node
+    /// mode (see [`crate::added`]).
+    pub added_gsub: Option<std::sync::Arc<crate::added::AddedGsub>>,
     /// The font's variation sequences (`(base, selector) → glyph`), if
     /// its `cmap` has them (format 14).
     pub variations: Option<std::sync::Arc<std::collections::HashMap<(u32, u32), u16>>>,
@@ -360,8 +364,8 @@ pub(crate) fn select<S>(
 }
 
 #[derive(Debug, Clone)]
-struct Slot {
-    glyph: Option<u16>,
+pub(crate) struct Slot {
+    pub(crate) glyph: Option<u16>,
     code: u32,
     components: Vec<u32>,
     /// See [`ShapedGlyph::parts`].
@@ -376,7 +380,7 @@ struct Slot {
     x_off: i32,
     y_off: i32,
     /// Input index of the first character (see [`ShapedGlyph::cluster`]).
-    cluster: usize,
+    pub(crate) cluster: usize,
     /// The glyph pair kerning sees on the right of a pair, when not
     /// `glyph`: in `mode=base`, the character's own glyph.
     kern_glyph: Option<u16>,
@@ -388,15 +392,15 @@ struct Slot {
     unkeyed: bool,
 }
 
-struct Run<'a> {
+pub(crate) struct Run<'a> {
     font: &'a OpenTypeFont,
     tex: &'a TexFont,
     gdef: Option<&'a Gdef>,
-    slots: Vec<Slot>,
+    pub(crate) slots: Vec<Slot>,
     /// The slots being shaped are `lo..hi`; the others are context, seen
     /// only by backtrack and lookahead sequences.
-    lo: usize,
-    hi: usize,
+    pub(crate) lo: usize,
+    pub(crate) hi: usize,
 }
 
 const MAX_NESTING: usize = 8;
@@ -418,6 +422,7 @@ impl Shaper {
         Shaper {
             uses_context: false,
             added_kerns: None,
+            added_gsub: None,
             tlig: feature_on(request, "tlig").is_some(),
             base: request.mode == crate::request::Mode::Base,
             by_code: request.mode != crate::request::Mode::Harf,
@@ -725,6 +730,11 @@ impl Shaper {
                 run.apply_gsub_lookup(gsub, li, alt, 0);
             }
         }
+        if let Some(added) = &self.added_gsub {
+            for c in &added.0 {
+                run.apply_added(c);
+            }
+        }
         if let Some(gpos) = &font.gpos {
             for &li in &self.gpos_lookups {
                 run.apply_gpos_lookup(gpos, li, 0);
@@ -892,7 +902,7 @@ impl Run<'_> {
         out
     }
 
-    fn set_glyph(&mut self, i: usize, g: u16) {
+    pub(crate) fn set_glyph(&mut self, i: usize, g: u16) {
         let code = self.tex.code_of_glyph(g).unwrap_or(self.slots[i].code);
         let s = &mut self.slots[i];
         s.glyph = Some(g);
@@ -903,7 +913,7 @@ impl Run<'_> {
     /// The glyph of slot `k` as the lookups other than single
     /// substitutions and adjustments see it: none for a duplicate
     /// character (see the module documentation).
-    fn keyed(&self, k: usize) -> Option<u16> {
+    pub(crate) fn keyed(&self, k: usize) -> Option<u16> {
         let s = &self.slots[k];
         s.glyph.filter(|_| !s.unkeyed)
     }
@@ -1010,18 +1020,18 @@ impl Run<'_> {
     }
 
     /// The next non-skipped position after `i`.
-    fn next(&self, i: usize, flag: u16, ms: Option<u16>) -> Option<usize> {
+    pub(crate) fn next(&self, i: usize, flag: u16, ms: Option<u16>) -> Option<usize> {
         (i + 1..self.slots.len()).find(|&k| !self.skipped(self.slots[k].glyph, flag, ms))
     }
 
     /// The next non-skipped position after `i` among the slots being shaped
     /// (for input sequences, which cannot extend into the context).
-    fn next_in(&self, i: usize, flag: u16, ms: Option<u16>) -> Option<usize> {
+    pub(crate) fn next_in(&self, i: usize, flag: u16, ms: Option<u16>) -> Option<usize> {
         self.next(i, flag, ms).filter(|&k| k < self.hi)
     }
 
     /// The previous non-skipped position before `i`.
-    fn prev(&self, i: usize, flag: u16, ms: Option<u16>) -> Option<usize> {
+    pub(crate) fn prev(&self, i: usize, flag: u16, ms: Option<u16>) -> Option<usize> {
         (0..i)
             .rev()
             .find(|&k| !self.skipped(self.slots[k].glyph, flag, ms))
@@ -1100,17 +1110,7 @@ impl Run<'_> {
                     sequences,
                 } => {
                     if let Some(seq) = coverage.get(g).and_then(|k| sequences.get(k as usize)) {
-                        if seq.is_empty() {
-                            self.slots.remove(i);
-                            return 0;
-                        }
-                        let template = self.slots[i].clone();
-                        for (k, &ng) in seq.iter().enumerate() {
-                            if k > 0 {
-                                self.slots.insert(i + k, template.clone());
-                            }
-                            self.set_glyph(i + k, ng);
-                        }
+                        self.multiple(i, seq);
                         return 0;
                     }
                 }
@@ -1151,25 +1151,7 @@ impl Run<'_> {
                         if !ok {
                             continue;
                         }
-                        let comps: Vec<u32> = positions
-                            .iter()
-                            .flat_map(|&k| self.component_codes(k))
-                            .collect();
-                        let parts: Vec<usize> = positions
-                            .iter()
-                            .map(|&k| self.slots[k].components.len().max(1))
-                            .collect();
-                        for &k in positions[1..].iter().rev() {
-                            self.slots.remove(k);
-                        }
-                        self.set_glyph(i, lig.glyph);
-                        self.slots[i].components = comps;
-                        self.slots[i].parts = if parts.iter().all(|&n| n == 1) {
-                            Vec::new()
-                        } else {
-                            parts
-                        };
-                        return positions.len() - 1;
+                        return self.ligature(&positions, lig.glyph);
                     }
                 }
                 GsubSubtable::Context(ctx) => {
@@ -1207,6 +1189,48 @@ impl Run<'_> {
             }
         }
         0
+    }
+
+    /// Replaces the glyph at `i` by the sequence `seq` (removes it when
+    /// `seq` is empty).
+    pub(crate) fn multiple(&mut self, i: usize, seq: &[u16]) {
+        if seq.is_empty() {
+            self.slots.remove(i);
+            return;
+        }
+        let template = self.slots[i].clone();
+        for (k, &ng) in seq.iter().enumerate() {
+            if k > 0 {
+                self.slots.insert(i + k, template.clone());
+            }
+            self.set_glyph(i + k, ng);
+        }
+    }
+
+    /// Forms ligature `glyph` from the glyphs at `positions` (ascending;
+    /// the first one's slot keeps it). Returns the number of glyphs
+    /// removed.
+    pub(crate) fn ligature(&mut self, positions: &[usize], glyph: u16) -> usize {
+        let i = positions[0];
+        let comps: Vec<u32> = positions
+            .iter()
+            .flat_map(|&k| self.component_codes(k))
+            .collect();
+        let parts: Vec<usize> = positions
+            .iter()
+            .map(|&k| self.slots[k].components.len().max(1))
+            .collect();
+        for &k in positions[1..].iter().rev() {
+            self.slots.remove(k);
+        }
+        self.set_glyph(i, glyph);
+        self.slots[i].components = comps;
+        self.slots[i].parts = if parts.iter().all(|&n| n == 1) {
+            Vec::new()
+        } else {
+            parts
+        };
+        positions.len() - 1
     }
 
     fn match_coverages_back(

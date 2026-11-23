@@ -33,9 +33,9 @@ pub struct FontState {
     loader: Option<retex_font::FontLoader>,
     /// The `location-precedence` set before the loader was made.
     precedence: Option<Vec<String>>,
-    /// The kern features added before the loader was made (see
-    /// [`retex_font::FontLoader::add_kern_feature`]).
-    added: Vec<(String, Vec<retex_font::KernPair>)>,
+    /// The features added before the loader was made (see
+    /// [`retex_font::FontLoader::add_feature`]).
+    added: Vec<(String, retex_font::AddedFeature)>,
     /// Engine font id of each loaded font (by `LoadedFont` identity, and
     /// whether the request was `scaled`): luaotfload returns the id of a
     /// font already loaded for an equivalent request (e.g. `Latin Modern
@@ -116,19 +116,18 @@ fonts.hashes.characters = fonts.hashes.characters or font_hash(function(id)
 end)
 fonts.hashes.quads = fonts.hashes.quads or {}
 -- `fonts.handlers.otf.addfeature{ name = …, type = …, data = … }` (or
--- `addfeature(name, spec)`): features of type `kern` apply to the fonts
--- in node mode loaded afterwards with the feature on (libertinus-otf's
--- `+hv-kern`); other types are not supported, and are ignored.
+-- `addfeature(name, spec)`): features of the types `kern`,
+-- `substitution`, `alternate`, `multiple`, `ligature` and
+-- `chainsubstitution` apply to the fonts loaded afterwards with the
+-- feature on (libertinus-otf's `+hv-kern`); other types are ignored.
 fonts.handlers = fonts.handlers or {}
 fonts.handlers.otf = fonts.handlers.otf or {}
 fonts.handlers.otf.addfeature = fonts.handlers.otf.addfeature or function(name, spec)
   if type(name) == "table" then spec, name = name, name.name end
   if type(name) ~= "string" or type(spec) ~= "table" then return end
-  if spec.type == "kern" and type(spec.data) == "table" then
-    native.add_kern_feature(name, spec.data)
-  else
+  if not native.add_feature(name, spec) then
     log("addfeature", 'feature "' .. name .. '" of type "' .. tostring(spec.type)
-      .. '" ignored (retex supports type "kern")')
+      .. '" ignored (retex does not support this type)')
   end
 end
 local initialized = false
@@ -862,52 +861,28 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             Ok(())
         })?,
     )?;
-    // `fonts.handlers.otf.addfeature` of a `kern` feature: its data maps
-    // each first glyph to the second glyphs and their kerns (font units);
-    // a glyph is a character, a glyph name, or a character code.
+    // `fonts.handlers.otf.addfeature`: the feature's name and its
+    // specification (`type`, `data`, and `lookups` for chained
+    // substitutions). Returns false for a type retex does not support.
     native.set(
-        "add_kern_feature",
-        lua.create_function(|lua, (name, data): (String, mlua::Table)| {
-            let key = |v: Value| -> Option<retex_font::GlyphKey> {
-                match v {
-                    Value::String(s) => {
-                        Some(retex_font::GlyphKey::Name(s.to_str().ok()?.to_owned()))
-                    }
-                    Value::Integer(c) => u32::try_from(c).ok().map(retex_font::GlyphKey::Char),
-                    Value::Number(c) if c.fract() == 0.0 && c >= 0.0 => {
-                        Some(retex_font::GlyphKey::Char(c as u32))
-                    }
-                    _ => None,
-                }
+        "add_feature",
+        lua.create_function(|lua, (name, spec): (String, mlua::Table)| {
+            let Some(feature) = added_feature(&spec)? else {
+                return Ok(false);
             };
-            let mut pairs = Vec::new();
-            for entry in data.pairs::<Value, Value>() {
-                let (l, rights) = entry?;
-                let (Some(l), Value::Table(rights)) = (key(l), rights) else {
-                    continue;
-                };
-                for entry in rights.pairs::<Value, Value>() {
-                    let (r, k) = entry?;
-                    let k = match k {
-                        Value::Integer(k) => k as f64,
-                        Value::Number(k) => k,
-                        _ => continue,
-                    };
-                    if let Some(r) = key(r) {
-                        pairs.push((l.clone(), r, k.round() as i32));
-                    }
-                }
-            }
             let state = lua
                 .app_data_ref::<Rc<RefCell<FontState>>>()
                 .map(|s| s.clone())
                 .ok_or_else(|| mlua::Error::runtime("font state missing"))?;
             let mut st = state.borrow_mut();
             match st.loader.as_mut() {
-                Some(l) => l.add_kern_feature(&name, pairs),
-                None => st.added.push((name, pairs)),
+                Some(l) => l.add_feature(&name, feature),
+                None => match st.added.iter_mut().find(|(n, _)| *n == name) {
+                    Some(slot) => slot.1 = feature,
+                    None => st.added.push((name, feature)),
+                },
             }
-            Ok(())
+            Ok(true)
         })?,
     )?;
     native.set(
@@ -968,6 +943,167 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         .call::<mlua::Function>(())?;
     preload.set("luaharfbuzz", harfbuzz)?;
     Ok(())
+}
+
+/// A glyph in the data of an added feature: a glyph name or a character
+/// (a string), or a character code.
+fn glyph_key(v: &Value) -> Option<retex_font::GlyphKey> {
+    match v {
+        Value::String(s) => Some(retex_font::GlyphKey::Name(s.to_str().ok()?.to_owned())),
+        Value::Integer(c) => u32::try_from(*c).ok().map(retex_font::GlyphKey::Char),
+        Value::Number(c) if c.fract() == 0.0 && *c >= 0.0 => {
+            Some(retex_font::GlyphKey::Char(*c as u32))
+        }
+        _ => None,
+    }
+}
+
+/// A list of glyphs: a table of glyphs, or one glyph (a string of
+/// space-separated glyphs for `split`, as ligature components may be).
+fn glyph_keys(v: &Value, split: bool) -> mlua::Result<Vec<retex_font::GlyphKey>> {
+    Ok(match v {
+        Value::Table(t) => {
+            let mut out = Vec::new();
+            for v in t.sequence_values::<Value>() {
+                out.extend(glyph_key(&v?));
+            }
+            out
+        }
+        Value::String(s) if split => s
+            .to_str()?
+            .split_whitespace()
+            .map(|n| retex_font::GlyphKey::Name(n.to_owned()))
+            .collect(),
+        v => glyph_key(v).into_iter().collect(),
+    })
+}
+
+/// The lookup of an added feature of type `kind` with data `data`, if
+/// the type is one of the substitutions.
+fn added_lookup(kind: &str, data: &mlua::Table) -> mlua::Result<Option<retex_font::AddedLookup>> {
+    use retex_font::AddedLookup as L;
+    let mut pairs = Vec::new();
+    for entry in data.pairs::<Value, Value>() {
+        let (k, v) = entry?;
+        if let Some(k) = glyph_key(&k) {
+            pairs.push((k, v));
+        }
+    }
+    Ok(Some(match kind {
+        "substitution" => L::Substitution(
+            pairs
+                .iter()
+                .filter_map(|(k, v)| Some((k.clone(), glyph_key(v)?)))
+                .collect(),
+        ),
+        "alternate" | "multiple" | "ligature" => {
+            let mut out = Vec::new();
+            for (k, v) in pairs {
+                out.push((k, glyph_keys(&v, kind == "ligature")?));
+            }
+            match kind {
+                "alternate" => L::Alternate(out),
+                "multiple" => L::Multiple(out),
+                _ => L::Ligature(out),
+            }
+        }
+        _ => return Ok(None),
+    }))
+}
+
+/// The glyph sets of a chain rule's `before`, `current` or `after`.
+fn glyph_sets(rule: &mlua::Table, key: &str) -> mlua::Result<Vec<Vec<retex_font::GlyphKey>>> {
+    let Value::Table(t) = rule.get::<Value>(key)? else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for v in t.sequence_values::<Value>() {
+        out.push(glyph_keys(&v?, true)?);
+    }
+    Ok(out)
+}
+
+/// The feature that `fonts.handlers.otf.addfeature` defines with `spec`
+/// (its `type`, `data`, and the `lookups` of a chained substitution);
+/// `None` for a type retex does not support.
+fn added_feature(spec: &mlua::Table) -> mlua::Result<Option<retex_font::AddedFeature>> {
+    let kind: String = spec.get::<Option<String>>("type")?.unwrap_or_default();
+    let Value::Table(data) = spec.get::<Value>("data")? else {
+        return Ok(None);
+    };
+    match kind.as_str() {
+        // The data maps each first glyph to the second glyphs and their
+        // kerns (font units).
+        "kern" => {
+            let mut pairs = Vec::new();
+            for entry in data.pairs::<Value, Value>() {
+                let (l, rights) = entry?;
+                let (Some(l), Value::Table(rights)) = (glyph_key(&l), rights) else {
+                    continue;
+                };
+                for entry in rights.pairs::<Value, Value>() {
+                    let (r, k) = entry?;
+                    let k = match k {
+                        Value::Integer(k) => k as f64,
+                        Value::Number(k) => k,
+                        _ => continue,
+                    };
+                    if let Some(r) = glyph_key(&r) {
+                        pairs.push((l.clone(), r, k.round() as i32));
+                    }
+                }
+            }
+            Ok(Some(retex_font::AddedFeature::Kern(pairs)))
+        }
+        "chainsubstitution" => {
+            let mut lookups = Vec::new();
+            if let Value::Table(ls) = spec.get::<Value>("lookups")? {
+                for l in ls.sequence_values::<Value>() {
+                    let l = match l? {
+                        Value::Table(l) => {
+                            let kind: String = l.get::<Option<String>>("type")?.unwrap_or_default();
+                            match l.get::<Value>("data")? {
+                                Value::Table(d) => added_lookup(&kind, &d)?,
+                                _ => None,
+                            }
+                        }
+                        _ => None,
+                    };
+                    // A lookup retex cannot read substitutes nothing.
+                    lookups.push(l.unwrap_or(retex_font::AddedLookup::Substitution(Vec::new())));
+                }
+            }
+            let mut rules = Vec::new();
+            if let Value::Table(rs) = data.get::<Value>("rules")? {
+                for r in rs.sequence_values::<Value>() {
+                    let Value::Table(r) = r? else { continue };
+                    let current = glyph_sets(&r, "current")?;
+                    // One lookup index per position of `current`, nil for
+                    // none.
+                    let mut idx = vec![None; current.len()];
+                    if let Value::Table(ls) = r.get::<Value>("lookups")? {
+                        for (k, slot) in idx.iter_mut().enumerate() {
+                            *slot = match ls.raw_get::<Value>(k + 1)? {
+                                Value::Integer(n) if n >= 1 => Some(n as usize - 1),
+                                Value::Number(n) if n >= 1.0 && n.fract() == 0.0 => {
+                                    Some(n as usize - 1)
+                                }
+                                _ => None,
+                            };
+                        }
+                    }
+                    rules.push(retex_font::ChainRule {
+                        before: glyph_sets(&r, "before")?,
+                        current,
+                        after: glyph_sets(&r, "after")?,
+                        lookups: idx,
+                    });
+                }
+            }
+            Ok(Some(retex_font::AddedFeature::Chain { lookups, rules }))
+        }
+        k => Ok(added_lookup(k, &data)?.map(retex_font::AddedFeature::Lookup)),
+    }
 }
 
 /// The fontloader's parameters of font `lf` (unrounded): those of its
@@ -1160,8 +1296,8 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
             if let Some(p) = &st.precedence {
                 l.set_location_precedence(p);
             }
-            for (name, pairs) in std::mem::take(&mut st.added) {
-                l.add_kern_feature(&name, pairs);
+            for (name, feature) in std::mem::take(&mut st.added) {
+                l.add_feature(&name, feature);
             }
             st.loader = Some(l);
         }
