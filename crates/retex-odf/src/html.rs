@@ -14,7 +14,7 @@
 //! files beside the page, and the document pages of its own per chapter
 //! or section, with links between them.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
 use crate::flow::{Block, Field, Flow, Frame, Inline, Label, ParaStyle, TabKind, TextStyle, plain};
@@ -119,6 +119,15 @@ pub fn write_files(flow: &Flow, opts: &HtmlOptions, stem: &str) -> Vec<(String, 
         let notes = h.notes_html(first_note);
         headings.push(std::mem::take(&mut h.headings));
         bodies.push(format!("{body}{notes}"));
+    }
+    // Links to PDF pages whose anchor is not in the text (a page of
+    // floats only) go to the closest page before it that has one.
+    let all: HashSet<String> = bodies
+        .iter()
+        .flat_map(|b| ids(b).map(str::to_owned))
+        .collect();
+    for b in &mut bodies {
+        *b = page_links(b, &all);
     }
     // The page of each id, for the links between pages.
     let mut owner: HashMap<String, usize> = HashMap::new();
@@ -576,6 +585,33 @@ fn ids(html: &str) -> impl Iterator<Item = &str> {
     html.split(" id=\"")
         .skip(1)
         .filter_map(|r| r.split_once('"').map(|(id, _)| id))
+}
+
+/// `html` with its links to hyperref's anchors of PDF pages (`page.N`,
+/// an index's) that are not among `ids` made links to the closest page
+/// before with an anchor (of an Arabic number).
+fn page_links(html: &str, ids: &HashSet<String>) -> String {
+    let number = |id: &str| id.strip_prefix("page.")?.parse::<u32>().ok();
+    let mut pages: Vec<u32> = ids.iter().filter_map(|i| number(i)).collect();
+    pages.sort_unstable();
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(at) = rest.find(" href=\"#page.") {
+        let (before, after) = rest.split_at(at + 8);
+        out.push_str(before);
+        let id = after.split('"').next().unwrap_or("");
+        if !ids.contains(id)
+            && let Some(n) = number(id)
+            && let Some(p) = pages.iter().rev().find(|&&p| p < n).or(pages.first())
+        {
+            let _ = write!(out, "page.{p}");
+            rest = &after[id.len()..];
+            continue;
+        }
+        rest = after;
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Page `k`'s links to anchors of the other pages, made links to them.
@@ -2030,6 +2066,21 @@ mod tests {
         assert_eq!(
             link_pages(body, 0, &owner, &names),
             "<a href=\"#a\">x</a><a href=\"d-1.html#b\">y</a><a href=\"#c\">z</a>"
+        );
+    }
+
+    #[test]
+    fn links_to_pages_without_anchors() {
+        let ids: HashSet<String> = ["page.3", "page.7", "fig"]
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect();
+        let body = "<a href=\"#page.5\">5</a> <a href=\"#page.7\">7</a> \
+                    <a href=\"#page.1\">1</a> <a href=\"#page.ii\">ii</a>";
+        assert_eq!(
+            page_links(body, &ids),
+            "<a href=\"#page.3\">5</a> <a href=\"#page.7\">7</a> \
+             <a href=\"#page.3\">1</a> <a href=\"#page.ii\">ii</a>"
         );
     }
 }

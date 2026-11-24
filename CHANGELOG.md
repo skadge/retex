@@ -18,7 +18,8 @@
 * HTML output: the fonts are WOFF files with the outlines of the glyphs
   the text needs only (their substitutions and positioning kept for the
   browser's shaping); the manual's fonts take 0.7 MB in place of
-  2.9 MB.
+  2.9 MB. Links to a PDF page's anchor that no paragraph holds go to
+  the closest page before it.
 
 ## 2.5.0 (2026-11-24)
 

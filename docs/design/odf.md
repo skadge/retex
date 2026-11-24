@@ -305,7 +305,9 @@ output improves them.
   font, which the navigation and the lists' labels use; ASCII for all),
   with those `GSUB`'s substitutions give from them and the components
   of composite glyphs (`webfont.rs`); it is written as WOFF 1.0, its
-  tables compressed with zlib.
+  tables compressed with zlib. Links to hyperref's page anchors
+  (`page.N`, an index's) that no paragraph holds go to the closest page
+  before that has one.
 
   Options (`HtmlOptions`): `--html-assets=files` puts the fonts, images,
   SVG pictures over 16 kB and the style sheet in `<job>_files/` (the
