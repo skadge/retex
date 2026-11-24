@@ -14,8 +14,15 @@
   of TeX Live that call `\MakeSentenceCase`), and gives no such hint
   for a `.bib` file alone. A `\usepackage` whose options span several
   lines is now read (it hid biblatex). The hints about capitals come
-  after those about the data (month, year, DOI, names) and are one
+  after those about the data (month, year, DOI, names, ISBN) and are one
   group in the build's summary, which shows five kinds.
+* Hints about `.bib` files: an `isbn` field with more than one ISBN, the
+  ISBN-10 and ISBN-13 of one book, a label after the number
+  (`(Hardcover)`, `(pbk.)`), or a check digit that does not match, at the
+  field, with the ISBN to keep (the ISBN-13 for a pair of one book) as
+  its fix (#50). biber's warning about the same ISBN is left out, and its
+  other warnings are shown once (it writes some twice); those that name
+  an entry are placed at the entry in the `.bib` file.
 * `--draft-images` draws the images as framed boxes with their names
   (graphicx's `draft` option), as `Retex::draft_images` does for the
   library; the worker passes it. `-dra` to `-draft` still stand for

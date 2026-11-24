@@ -1,0 +1,26 @@
+hint: `isbn` holds `(pbk.)` besides the ISBN
+  --> refs.bib:9:31
+  |
+9 |   isbn = {0-937073-80-6 (pbk.)},
+  |                               ^
+  │ help: `isbn` takes the ISBN alone: keep `0-937073-80-6`, and move the rest to `note` if it
+  │       matters
+
+hint: the month `{March}` as text
+  --> refs.bib:10:17
+   |
+10 |   month = {March},
+   |                 ^
+  │ help: write `month = mar`: the styles abbreviate or translate the macro and sort by it,
+  │       BibTeX's and biblatex's alike, and biblatex wants a number or a macro here
+
+hint: `DNA` in a title (and 1 more) may be lowercased
+  --> refs.bib:1:47
+  |
+1 | @misc{a, author = {A. Author}, title = {The DNA of HRI}, year = {2020}}
+  |                                               ^
+  │ also on lines 2, 3
+  │ help: styles that set titles in sentence case (BibTeX's standard styles, most journals',
+  │       biblatex's with `\MakeSentenceCase`) lowercase capitals outside braces: write `{DNA}`
+
+retex: wrote main.pdf (1 page, 12 KB) in <time> s, 3 passes

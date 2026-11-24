@@ -849,6 +849,19 @@ fn field_hints(
                 }
             }
         }
+        "isbn" if matches!(f.kind, ValueKind::Delimited | ValueKind::Number) => {
+            if let Some(p) = isbn_problem(&f.inner) {
+                let fix = p.keep.as_ref().and_then(|k| {
+                    let open = f.raw.chars().next().unwrap_or('{');
+                    let (open, close) = match open {
+                        '"' => ('"', '"'),
+                        _ => ('{', '}'),
+                    };
+                    replace(format!("{open}{k}{close}")).map(|x| x.titled(format!("Keep {k}")))
+                });
+                hint(f.value_line, value_span, p.message, p.help, fix);
+            }
+        }
         "pages" => {
             let v = f.inner.trim();
             for prefix in ["pp.", "p."] {
@@ -937,6 +950,248 @@ fn field_hints(
             }
         }
         _ => {}
+    }
+}
+
+/// What is wrong with the value of an `isbn` field.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IsbnProblem {
+    /// What is wrong.
+    pub message: String,
+    /// What to do.
+    pub help: String,
+    /// The ISBN to keep as the field's whole value, when that is clear.
+    pub keep: Option<String>,
+}
+
+/// An ISBN as written in a field: its text and its digits (`X` for ten).
+struct Isbn {
+    text: String,
+    digits: Vec<u32>,
+}
+
+impl Isbn {
+    /// Whether its check digit is right: for ISBN-10, the sum of the
+    /// digits weighted 10 to 1 is a multiple of 11; for ISBN-13, the sum
+    /// of the digits weighted 1, 3, 1, ... is a multiple of 10.
+    fn valid(&self) -> bool {
+        let d = &self.digits;
+        match d.len() {
+            10 => {
+                d[..9].iter().all(|&x| x < 10)
+                    && d.iter()
+                        .enumerate()
+                        .map(|(i, &x)| (10 - i as u32) * x)
+                        .sum::<u32>()
+                        % 11
+                        == 0
+            }
+            13 => {
+                d.iter().all(|&x| x < 10)
+                    && d.iter()
+                        .enumerate()
+                        .map(|(i, &x)| if i % 2 == 0 { x } else { 3 * x })
+                        .sum::<u32>()
+                        % 10
+                        == 0
+            }
+            _ => false,
+        }
+    }
+
+    /// The digits of the ISBN-13 of the same book: `978`, the first
+    /// nine digits of an ISBN-10, and a new check digit.
+    fn thirteen(&self) -> Vec<u32> {
+        if self.digits.len() == 13 {
+            return self.digits.clone();
+        }
+        let mut d = vec![9, 7, 8];
+        d.extend(self.digits.iter().take(9));
+        let sum: u32 = d
+            .iter()
+            .enumerate()
+            .map(|(i, &x)| if i % 2 == 0 { x } else { 3 * x })
+            .sum();
+        d.push((10 - sum % 10) % 10);
+        d
+    }
+}
+
+/// The ISBNs in `value` (runs of digits and hyphens, an `X` as the last
+/// digit of an ISBN-10, groups separated by single spaces joined while
+/// they make up no more than 13 digits) and the text around them that
+/// is not a separator (labels such as `(Hardcover)`, `pbk.`).
+fn isbns_in(value: &str) -> (Vec<Isbn>, Vec<String>) {
+    let chars: Vec<char> = value.chars().collect();
+    // The runs of digits and hyphens, with where they start and end.
+    let mut runs: Vec<(usize, usize)> = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i].is_ascii_digit() {
+            let s = i;
+            while i < chars.len()
+                && (chars[i].is_ascii_digit()
+                    || chars[i] == '-'
+                    || (matches!(chars[i], 'X' | 'x')
+                        && !chars.get(i + 1).is_some_and(|c| c.is_alphanumeric())))
+            {
+                i += 1;
+            }
+            runs.push((s, i));
+        } else {
+            i += 1;
+        }
+    }
+    let count = |(s, e): (usize, usize)| {
+        chars[s..e]
+            .iter()
+            .filter(|c| c.is_ascii_digit() || matches!(c, 'X' | 'x'))
+            .count()
+    };
+    // Groups separated by single spaces (`978 3 319 11972 4`) make one
+    // ISBN while together they have at most 13 digits.
+    let mut groups: Vec<(usize, usize)> = Vec::new();
+    for r in runs {
+        if let Some(last) = groups.last_mut() {
+            let n = count(*last);
+            let joined = r.0 == last.1 + 1 && chars[last.1] == ' ';
+            if joined && n != 10 && n != 13 && n + count(r) <= 13 {
+                last.1 = r.1;
+                continue;
+            }
+        }
+        groups.push(r);
+    }
+    let mut isbns = Vec::new();
+    let mut rest = String::new();
+    let mut at = 0;
+    // Fewer than nine digits: a number in a label (`2nd ed.`).
+    groups.retain(|&g| count(g) >= 9);
+    for &(s, e) in &groups {
+        rest.extend(&chars[at..s]);
+        rest.push(' ');
+        at = e;
+        let text: String = chars[s..e]
+            .iter()
+            .collect::<String>()
+            .trim_matches('-')
+            .to_owned();
+        let digits = text
+            .chars()
+            .filter_map(|c| match c {
+                'X' | 'x' => Some(10),
+                _ => c.to_digit(10),
+            })
+            .collect();
+        isbns.push(Isbn { text, digits });
+    }
+    rest.extend(&chars[at..]);
+    let labels = rest
+        .split([',', ';', '/', '|'])
+        .map(|l| l.trim().trim_matches(['{', '}']).trim())
+        .filter(|l| !l.is_empty() && !l.eq_ignore_ascii_case("and"))
+        .map(str::to_owned)
+        .collect();
+    (isbns, labels)
+}
+
+/// What is wrong with `value`, an `isbn` field's: biber takes one ISBN
+/// and warns about anything else (several ISBNs, a label such as
+/// `(Hardcover)`, a check digit that does not match), and styles print
+/// the field as it is.
+pub fn isbn_problem(value: &str) -> Option<IsbnProblem> {
+    let value = value.trim();
+    if value.is_empty() {
+        return None;
+    }
+    let (isbns, labels) = isbns_in(value);
+    let quoted = |l: &[String]| {
+        l.iter()
+            .map(|l| format!("`{l}`"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    // A number of 10 or 13 digits; anything else is not an ISBN.
+    let (sized, unsized_): (Vec<&Isbn>, Vec<&Isbn>) = isbns
+        .iter()
+        .partition(|i| matches!(i.digits.len(), 10 | 13));
+    // An ISBN-13 starts with 978 or 979 (979-0 is the ISMN of printed
+    // music).
+    if let Some(bad) = sized.iter().find(|i| {
+        i.digits.len() == 13
+            && !(i.digits[..3] == [9, 7, 8] || (i.digits[..3] == [9, 7, 9] && i.digits[3] != 0))
+    }) {
+        return Some(IsbnProblem {
+            message: format!("`{}` in `isbn` is not an ISBN", bad.text),
+            help: "an ISBN of 13 digits starts with 978 or 979 (not 979-0); check the number \
+                   against the book"
+                .to_owned(),
+            keep: None,
+        });
+    }
+    if let Some(bad) = unsized_.first() {
+        return Some(IsbnProblem {
+            message: format!(
+                "`{}` in `isbn` is not an ISBN: it has {} digits",
+                bad.text,
+                bad.digits.len()
+            ),
+            help: "an ISBN has 10 or 13 digits; check the number against the book".to_owned(),
+            keep: None,
+        });
+    }
+    match sized.as_slice() {
+        [] => None,
+        [one] if !one.valid() => Some(IsbnProblem {
+            message: format!("the check digit of the ISBN `{}` does not match", one.text),
+            help: "a digit is mistyped or missing; check the number against the book (biber \
+                   reports it as invalid)"
+                .to_owned(),
+            keep: None,
+        }),
+        [_] if labels.is_empty() => None,
+        [one] => Some(IsbnProblem {
+            message: format!("`isbn` holds {} besides the ISBN", quoted(&labels)),
+            help: format!(
+                "`isbn` takes the ISBN alone: keep `{}`, and move the rest to `note` if it \
+                 matters",
+                one.text
+            ),
+            keep: Some(one.text.clone()),
+        }),
+        [a, b] if a.digits.len() != b.digits.len() && a.thirteen() == b.thirteen() => {
+            let thirteen = if a.digits.len() == 13 { a } else { b };
+            Some(IsbnProblem {
+                message: "`isbn` holds the ISBN-10 and the ISBN-13 of one book".to_owned(),
+                help: format!(
+                    "`isbn` takes one ISBN: keep the ISBN-13 `{}` and drop the ISBN-10",
+                    thirteen.text
+                ),
+                keep: thirteen.valid().then(|| thirteen.text.clone()),
+            })
+        }
+        several => {
+            let n = match several.len() {
+                2 => "two".to_owned(),
+                3 => "three".to_owned(),
+                n => n.to_string(),
+            };
+            let first = several.iter().find(|i| i.valid());
+            Some(IsbnProblem {
+                message: format!("`isbn` holds {n} ISBNs"),
+                help: match first {
+                    Some(f) => format!(
+                        "`isbn` takes one ISBN: keep `{}` and drop the others, or move them to \
+                         `note`",
+                        f.text
+                    ),
+                    None => {
+                        "`isbn` takes one ISBN; none of these has a matching check digit".to_owned()
+                    }
+                },
+                keep: first.map(|f| f.text.clone()),
+            })
+        }
     }
 }
 
@@ -1109,6 +1364,117 @@ mod tests {
         for case in [TitleCase::AsWritten, TitleCase::Unknown] {
             assert_eq!(m(case), [("the month `{May}` as text".to_owned(), false)]);
         }
+    }
+
+    #[test]
+    fn isbns() {
+        let e = |v: &str| format!("@misc{{k, isbn = {{{v}}}}}\n");
+        let one = |v: &str| {
+            let h = hints("refs.bib", &e(v), TitleCase::Unknown);
+            assert_eq!(
+                h.len(),
+                1,
+                "{v}: {:?}",
+                h.iter().map(|h| &h.message).collect::<Vec<_>>()
+            );
+            let h = &h[0];
+            (h.message.clone(), h.help.clone())
+        };
+        // Valid ones, also as a bare number and with spaces.
+        for ok in [
+            "978-3-319-11972-4",
+            "0-521-15011-6",
+            "9780521150118",
+            "978 3 319 11972 4",
+            "0-8044-2957-X",
+        ] {
+            assert!(
+                hints("refs.bib", &e(ok), TitleCase::Unknown).is_empty(),
+                "{ok}"
+            );
+        }
+        assert!(
+            hints(
+                "refs.bib",
+                "@misc{k, isbn = 9780521150118}\n",
+                TitleCase::Unknown
+            )
+            .is_empty()
+        );
+        // The user's examples (GitLab #50).
+        assert_eq!(
+            one("978-3-319-11972-4 978-3-319-11973-1"),
+            (
+                "`isbn` holds two ISBNs".to_owned(),
+                "`isbn` takes one ISBN: keep `978-3-319-11972-4` and drop the others, or move \
+                 them to `note`"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            fixed(&e("978-3-319-11972-4 978-3-319-11973-1")),
+            "@misc{k, isbn = {978-3-319-11972-4}}"
+        );
+        assert_eq!(
+            one("0521150116, 9780521150118").0,
+            "`isbn` holds the ISBN-10 and the ISBN-13 of one book"
+        );
+        assert_eq!(
+            fixed(&e("0521150116, 9780521150118")),
+            "@misc{k, isbn = {9780521150118}}"
+        );
+        assert_eq!(
+            one("0-08-040236-4 (Hardcover); 0-08-040235-6 (Paperback)").0,
+            "`isbn` holds two ISBNs"
+        );
+        assert_eq!(
+            fixed(&e("0-08-040236-4 (Hardcover); 0-08-040235-6 (Paperback)")),
+            "@misc{k, isbn = {0-08-040236-4}}"
+        );
+        assert_eq!(
+            one("978-0-470-17913-0 (Hardcover)").0,
+            "`isbn` holds `(Hardcover)` besides the ISBN"
+        );
+        assert_eq!(
+            fixed(&e("978-0-470-17913-0 (Hardcover)")),
+            "@misc{k, isbn = {978-0-470-17913-0}}"
+        );
+        let h = &hints(
+            "refs.bib",
+            &e("978-0-470-17913-0 (pbk.)"),
+            TitleCase::Unknown,
+        )[0];
+        assert_eq!(
+            h.fix.as_ref().unwrap().title.as_deref(),
+            Some("Keep 978-0-470-17913-0")
+        );
+        // Two ISBNs of different books, not one book's two.
+        assert_eq!(
+            one("0-521-15011-6, 978-3-319-11972-4").0,
+            "`isbn` holds two ISBNs"
+        );
+        // Check digits.
+        assert_eq!(
+            one("978-3-319-11972-5").0,
+            "the check digit of the ISBN `978-3-319-11972-5` does not match"
+        );
+        assert_eq!(
+            one("0-521-15011-7").0,
+            "the check digit of the ISBN `0-521-15011-7` does not match"
+        );
+        assert!(
+            hints("refs.bib", &e("978-3-319-11972-5"), TitleCase::Unknown)[0]
+                .fix
+                .is_none()
+        );
+        assert_eq!(
+            one("978-3-319-1197-4").0,
+            "`978-3-319-1197-4` in `isbn` is not an ISBN: it has 12 digits"
+        );
+        // A data error: before the capitals in titles.
+        let text = "@misc{k, title = {On DNA}, isbn = {9780521150118 (pbk.)}}\n";
+        let h = hints("refs.bib", text, TitleCase::Sentence);
+        assert!(!h[0].minor && h[1].minor);
     }
 
     #[test]

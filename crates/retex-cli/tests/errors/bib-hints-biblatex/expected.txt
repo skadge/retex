@@ -1,0 +1,31 @@
+warning (biber): legacy month field 'March' in entry 'knuth84' is not an integer - this will probably not sort properly.
+  --> refs.bib:8:1
+  |
+8 | @article{knuth84,
+  | ^
+
+hint: `isbn` holds two ISBNs
+  --> refs.bib:6:46
+  |
+6 |   isbn = {978-3-319-11972-4 978-3-319-11973-1},
+  |                                              ^
+  │ help: `isbn` takes one ISBN: keep `978-3-319-11972-4` and drop the others, or move them to
+  │       `note`
+
+hint: the month `{March}` as text
+  --> refs.bib:13:17
+   |
+13 |   month = {March},
+   |                 ^
+  │ help: write `month = mar`: the styles abbreviate or translate the macro and sort by it,
+  │       BibTeX's and biblatex's alike, and biblatex wants a number or a macro here
+
+hint: the DOI is given as `https://doi.org/`
+  --> refs.bib:14:48
+   |
+14 |   doi = {https://doi.org/10.1093/comjnl/27.2.97},
+   |                                                ^
+  │ help: styles add the resolver themselves (`https://doi.org/`): give the DOI alone, or the link
+  │       is doubled
+
+retex: wrote main.pdf with 1 warning (1 page, 20 KB) in <time> s, 3 passes; log in .retex/main-<hash>/main.log

@@ -704,6 +704,7 @@ fn explain_bibtex(d: &mut Diagnostic, excerpt: &[&str]) {
 /// with one, biber's temporary copies of it are named after it.
 fn biber_diagnostics(blg: &str, sources: &[String], dir: &Path) -> Vec<Diagnostic> {
     let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     for line in blg.lines() {
         let (severity, msg) = if let Some((_, m)) = line.split_once("> ERROR - ") {
             (Severity::Error, m)
@@ -715,22 +716,41 @@ fn biber_diagnostics(blg: &str, sources: &[String], dir: &Path) -> Vec<Diagnosti
         if msg.starts_with("I didn't find a database entry") {
             continue;
         }
+        // biber may write the same warning more than once (an invalid
+        // ISBN, once per reading of the entry): it is shown once.
+        if !seen.insert((severity == Severity::Error, msg)) {
+            continue;
+        }
         let mut d = match msg.strip_prefix("BibTeX subsystem: ") {
             Some(rest) => bib_syntax(severity, rest, sources, dir),
             None => {
                 let mut d = Diagnostic::new(severity, msg);
                 // `Entry k does not parse correctly`: at the entry.
-                if let Some(key) = msg
+                let unparsed = msg
                     .strip_prefix("Entry ")
-                    .and_then(|r| r.strip_suffix(" does not parse correctly"))
-                {
+                    .and_then(|r| r.strip_suffix(" does not parse correctly"));
+                if let Some(key) = unparsed {
                     d.message = format!("entry `{key}` is left out: it does not parse");
-                    if let Some((f, n, src)) = find_entry(sources, dir, key) {
-                        d.file = Some(f);
-                        d.line = Some(n);
-                        d.source = Some(src);
-                        d.column = Some(0);
+                }
+                // Other messages about one entry (`... in entry 'k' ...`,
+                // the data model's `Entry 'k' (refs.bib): ...`): at the
+                // entry too.
+                if let Some(key) = unparsed.or_else(|| quoted_entry(msg))
+                    && let Some((f, n, src)) = find_entry(sources, dir, key)
+                {
+                    // An invalid ISBN that retex's hint about the field
+                    // explains, at the field, with a fix.
+                    if let Some(isbn) = invalid_isbn(msg)
+                        && hints_shown()
+                        && Path::new(&f).is_relative()
+                        && retex_lsp::bibhints::isbn_problem(isbn).is_some()
+                    {
+                        continue;
                     }
+                    d.file = Some(f);
+                    d.line = Some(n);
+                    d.source = Some(src);
+                    d.column = Some(0);
                 }
                 d
             }
@@ -739,6 +759,29 @@ fn biber_diagnostics(blg: &str, sources: &[String], dir: &Path) -> Vec<Diagnosti
         out.push(d);
     }
     out
+}
+
+/// The key of the entry that a message of biber names, as `in entry
+/// 'key'` or `Entry 'key'`.
+fn quoted_entry(msg: &str) -> Option<&str> {
+    let (_, rest) = msg
+        .split_once("in entry '")
+        .or_else(|| msg.split_once("Entry '"))?;
+    let key = rest.split_once('\'')?.0;
+    (!key.is_empty() && !key.contains(char::is_whitespace)).then_some(key)
+}
+
+/// The value of biber's `ISBN '...' in entry 'k' is invalid`.
+fn invalid_isbn(msg: &str) -> Option<&str> {
+    let rest = msg.strip_prefix("ISBN '")?;
+    let (isbn, tail) = rest.split_once("' in entry '")?;
+    tail.contains("' is invalid").then_some(isbn)
+}
+
+/// Whether the build shows the hints about the source (`RETEX_HINTS=0`
+/// turns them off).
+fn hints_shown() -> bool {
+    std::env::var("RETEX_HINTS").as_deref() != Ok("0")
 }
 
 /// biber's report of a syntax error in a data source, `<temporary copy>,
@@ -1067,6 +1110,41 @@ mod tests {
         // The `@` marked.
         assert_eq!(ds[0].column, Some(3));
         assert_eq!(ds[1].severity, Severity::Warning);
+    }
+
+    #[test]
+    fn biber_isbn_warnings() {
+        let dir = std::env::temp_dir().join(format!("retex-biberisbn-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("refs.bib"),
+            "@book{two,\n  isbn = {978-3-319-11972-4 978-3-319-11973-1}}\n\
+             @book{range,\n  isbn = {979-0-2600-0043-8}}\n",
+        )
+        .unwrap();
+        let warn = |m: &str| format!("[1] Biber.pm:1> WARN - {m}\n");
+        let two = "ISBN '978-3-319-11972-4 978-3-319-11973-1' in entry 'two' is invalid - run \
+                   biber with '--validate_datamodel' for details.";
+        let other = "ISBN '979-0-2600-0043-8' in entry 'other' is invalid - run biber with \
+                     '--validate_datamodel' for details.";
+        let model = "Datamodel: Entry 'range' (refs.bib): Invalid field 'x' for entrytype 'book'";
+        let blg = [two, two, other, other, model]
+            .iter()
+            .map(|m| warn(m))
+            .collect::<String>();
+        let ds = biber_diagnostics(&blg, &["refs.bib".to_owned()], &dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        // The ISBNs of `two`: retex's hint says it at the field; the
+        // entry that is not in the file: once; the data model's: at the
+        // entry.
+        let got: Vec<(&str, Option<u32>)> =
+            ds.iter().map(|d| (d.message.as_str(), d.line)).collect();
+        assert_eq!(got, [(other, None), (model, Some(3))]);
+        assert_eq!(quoted_entry(two), Some("two"));
+        assert_eq!(
+            invalid_isbn(two),
+            Some("978-3-319-11972-4 978-3-319-11973-1")
+        );
     }
 
     /// Found by fuzzing: an `.aux` file inputting itself many times.

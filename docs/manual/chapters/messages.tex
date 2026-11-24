@@ -158,6 +158,13 @@ The project's \file{.bib} files (those that \cs{bibliography} and
     the styles turn into a link themselves; \verb|pp.| in \verb|pages|;
   \item names separated by commas instead of \verb|and|, and
     \verb|et al.| where \verb|and others| belongs;
+  \item an \verb|isbn| that holds more than one ISBN
+    (\verb|978-3-319-11972-4 978-3-319-11973-1|), the ISBN-10 and the
+    ISBN-13 of the same book, a label after the number
+    (\verb|(Hardcover)|, \verb|(pbk.)|), or a check digit that does not
+    match; biber takes one ISBN and warns about the others, and the
+    hint names the one to keep (the ISBN-13 for a pair of the same
+    book);
   \item capitals in a title that a style setting titles in sentence
     case lowercases (\verb|DNA| for \verb|{DNA}|).
 \end{itemize}
@@ -180,7 +187,10 @@ errors in the data come first.
 In an editor (\cref{sec:lsp}) they also show duplicate keys and fields,
 entries that are not closed, unknown entry types, missing required
 fields and undefined macros, which BibTeX and biber report at the end of
-a build.
+a build. biber's warning about an invalid ISBN is left out when the hint
+about the field says it, and is shown once (biber writes it twice); its
+warnings that name an entry point to the entry in the \file{.bib}
+file.
 
 \begin{tryit}
   The appendix \cref{sec:sandbox} has a paragraph with a few of these

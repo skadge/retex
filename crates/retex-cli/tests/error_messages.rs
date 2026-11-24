@@ -79,7 +79,10 @@ fn common_mistakes_have_useful_messages() {
         if !bibtex
             && matches!(
                 name.as_str(),
-                "undefined-citation-typo" | "bib-entry-not-closed"
+                "undefined-citation-typo"
+                    | "bib-entry-not-closed"
+                    | "bib-hints-bibtex"
+                    | "bib-hints-biblatex"
             )
         {
             return None;
