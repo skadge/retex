@@ -324,6 +324,9 @@ struct Flow<'a> {
     /// The text properties of the notes' numbers where the notes set
     /// them in their text (babel-french's `1. Text`), full size.
     own_numbers: Option<String>,
+    /// The text properties of the raised marks in the notes: their font,
+    /// size and raise in TeX's first note.
+    raised_numbers: Option<String>,
     /// The names of the sequences of floats' captions' numbers.
     sequences: Vec<String>,
     /// The tables so far.
@@ -402,6 +405,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
         marks: Vec::new(),
         notes: HashMap::new(),
         own_numbers: None,
+        raised_numbers: None,
         sequences: Vec::new(),
         tables: 0,
         longtable: None,
@@ -606,7 +610,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
          <office:master-styles>\n{}</office:master-styles>\n\
          </office:document-styles>\n",
         language(c.pages.iter().find_map(|p| p.language.as_deref())),
-        note_styles(flow.own_numbers.as_deref()),
+        note_styles(flow.own_numbers.as_deref(), flow.raised_numbers.as_deref()),
         labels.as_ref().map_or("", |l| l.style.as_str()),
         outline_style(labels.as_ref()),
         foot.style,
@@ -1072,10 +1076,14 @@ impl<'a> Flow<'a> {
         ctx.in_note = false;
         let mut note = std::mem::replace(&mut self.chunks, chunks);
         (self.open, self.last, self.rest) = (open, last, rest);
-        let indent = note.first().map_or(0.0, |c| c.indent);
+        // (The paragraphs keep TeX's first lines' indents: the first's is
+        // that of the mark, which is Writer's citation.)
         for c in &mut note {
             c.role = Role::Class("Footnote");
-            (c.margin_left, c.indent, c.space, c.cols) = (0.0, 0.0, 0.0, 1);
+            (c.margin_left, c.space, c.cols) = (0.0, 0.0, 1);
+        }
+        if !unlabelled && self.raised_numbers.is_none() {
+            self.raised_numbers = raised_mark(node, styles);
         }
         if unlabelled
             && let Some(c) = note.first_mut()
@@ -1084,9 +1092,6 @@ impl<'a> Flow<'a> {
             // The number is the note's citation, full size and followed by
             // a full stop, where the text's number is (indented).
             c.xml = strip_label(&c.xml, &l.label);
-            if !thanks {
-                c.indent = indent;
-            }
             if !thanks
                 && self.own_numbers.is_none()
                 && let Some(r) = node.runs().into_iter().find(|r| r.taken)
@@ -2595,14 +2600,35 @@ const STYLES: &str = "<style:default-style style:family=\"graphic\"><style:graph
 <style:style style:name=\"Caption\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"extra\"/>\n\
 <style:style style:name=\"Footnote_20_anchor\" style:display-name=\"Footnote Anchor\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style>\n";
 
+/// The text properties of the raised mark of footnote text `node` (of
+/// LaTeX's `\@makefnmark`): its font, its size and its raise above the
+/// baseline of the text after it.
+fn raised_mark(node: &Node, styles: &mut Styles) -> Option<String> {
+    let mut mark = None;
+    node.each_node(&mut |n| {
+        if mark.is_none() && n.role == "fnmark" {
+            mark = n.runs().into_iter().find(|r| r.taken);
+        }
+    });
+    let m = mark?;
+    let base = node
+        .runs()
+        .into_iter()
+        .filter(|r| r.taken && r.size > m.size && r.x0 >= m.x0 && (r.y - m.y).abs() < r.size)
+        .min_by(|a, b| a.x0.total_cmp(&b.x0))?;
+    let face = styles.fonts.get(&m.font);
+    Some(text_props(face, m.size, m.color, base.y - m.y, false))
+}
+
 /// The style of the notes' numbers in the notes and their configuration:
-/// raised, or, where the notes set their numbers in their text
-/// (babel-french's `1. Text`), of text properties `own` and followed by
-/// a full stop and a space.
-fn note_styles(own: Option<&str>) -> String {
-    let (props, suffix) = match own {
-        Some(p) => (p, " style:num-suffix=\". \""),
-        None => (
+/// raised (`raised`: the font, size and raise of TeX's marks), or, where
+/// the notes set their numbers in their text (babel-french's `1. Text`),
+/// of text properties `own` and followed by a full stop and a space.
+fn note_styles(own: Option<&str>, raised: Option<&str>) -> String {
+    let (props, suffix) = match (own, raised) {
+        (Some(p), _) => (p, " style:num-suffix=\". \""),
+        (None, Some(p)) => (p, ""),
+        (None, None) => (
             "<style:text-properties style:text-position=\"super 58%\"/>",
             "",
         ),

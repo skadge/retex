@@ -153,7 +153,11 @@ paragraph, the notes, the links and the embedded video.
   from the left), a formula's number at the column's right edge. The
   cells of displayed alignments are pictures in the lines of their rows.
 - **Footnotes** are `text:note`s, their text at the first mark in the
-  text with its label (LaTeX's symbols are the notes' labels); a text
+  text with its label (LaTeX's symbols are the notes' labels). The
+  citation style of the numbers in the notes has the font, size and
+  raise of the first note's mark (its fnmark's run and the baseline of
+  the text after it), and the notes' paragraphs keep TeX's first-line
+  indents, the mark's for the first. A text
   that sets its number without `\@makefnmark` (babel-french's `1. Text`)
   goes to the first mark whose label starts it, and loses the label,
   which the notes' citations then show full size with a full stop

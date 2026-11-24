@@ -103,6 +103,11 @@
   title is a note of the author's mark; it was a paragraph after the
   first paragraph of the text.
   On pages that flow, a `\vfill` stays at most four lines.
+* ODT output: the numbers of footnotes in the notes have the font, size
+  and raise of TeX's marks (the citation style's text properties), and
+  a note's first line keeps the indent of TeX's; they were Writer's
+  default font, raised and scaled to 58% of a size that varied with the
+  note's lines, at the margin.
 * ODT output: in two-sided documents, the page layout's margins are
   mirrored (`style:page-usage="mirrored"`), so that the even pages have
   LaTeX's even margins; every page had the odd pages' (54pt off with

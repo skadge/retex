@@ -1432,6 +1432,40 @@ fn thanks_is_a_note_of_the_authors_mark() {
     );
 }
 
+/// The numbers of the notes in the notes are TeX's marks: their font and
+/// size, raised as TeX raises them; the note's first line keeps the
+/// mark's indent.
+#[test]
+fn footnote_marks_in_the_notes_are_texs() {
+    let (content, styles) = odt_xml(
+        "marks",
+        "\\documentclass{article}\n\\begin{document}\nA claim\\footnote{The first note.} and \
+         another.\\footnote{The second note, which is a little longer so that it takes more \
+         than one line at the foot of the page, as notes often do.}\n\\end{document}\n",
+    );
+    let symbol = styles
+        .split("style:name=\"Footnote_20_Symbol\"")
+        .nth(1)
+        .and_then(|s| s.split("</style:style>").next())
+        .unwrap_or_else(|| panic!("{styles}"));
+    assert!(symbol.contains("fo:font-size=\"5.97"), "{symbol}");
+    assert!(
+        symbol.contains("style:font-name=\"LM Roman 6\""),
+        "{symbol}"
+    );
+    assert!(symbol.contains("% 100%\""), "{symbol}");
+    let note = content.split("<text:note-body>").nth(2).unwrap();
+    let style = note.split("text:style-name=\"").nth(1).unwrap();
+    let style = &style[..style.find('"').unwrap()];
+    let props = content
+        .split(&format!("style:name=\"{style}\""))
+        .nth(1)
+        .unwrap();
+    let indent = props.split("fo:text-indent=\"").nth(1).unwrap();
+    let indent: f64 = indent[..indent.find("pt").unwrap()].parse().unwrap();
+    assert!(indent > 5.0 && indent < 15.0, "{indent}: {props}");
+}
+
 /// Issue #47: on a page that is a page in Writer too (it starts the
 /// document or follows one TeX ended early, and ends early), stretched
 /// spaces are TeX's whole, at the top of the page too: text that

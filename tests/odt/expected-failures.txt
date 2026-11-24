@@ -4,9 +4,6 @@
 # fails the run; a listed document that passes is reported, to be
 # removed from the list.
 #
-# Footnotes.
-footnotes/english.tex            footnote marks in the notes: one-line notes' half size, a two-line note's in another font
-footnotes/minipage-table.tex     a minipage's note goes to the foot of the page
 # Lists.
 lists/nested.tex                 description items are indented by 25pt
 lists/enumitem.tex               enumitem's leftmargin=* labels are indented by 25pt
