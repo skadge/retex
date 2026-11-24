@@ -7,13 +7,15 @@
 // runs the site's module on the examples of the editor (examples.js),
 // over the site's tree, as the build worker does (tree.js), and writes
 // the format and the indexes they made to `SITE_DIR/seed/`, listed by
-// `seed/index.txt`; the worker fetches them when retex reads them. Then
+// `seed/index.txt` (and which module made them, `seed/version.txt`); the
+// worker fetches them when retex reads them. Then
 // it builds each example again, as on a first visit, and lists what that
 // fetches (`seed/reads/EXAMPLE.txt`): the worker fetches those files all
 // at once before the first build of a project made from the example,
 // instead of one after the other as retex reads them. Run by `cargo
 // xtask wasm --site` when Node (20 or later) is there.
 
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Exit, FileSystem, Wasi } from './wasi.js';
@@ -90,6 +92,36 @@ for (const [path, file] of fs.files('/cache')) {
 }
 writeFileSync(join(site, 'seed/index.txt'), `${lines.join('\n')}\n`);
 console.error(`${join(site, 'seed')}: ${lines.length} files, ${(bytes / 1e6).toFixed(1)} MB`);
+
+// Which module made the seed, over which tree (`seed/version.txt`): a
+// host whose module says the same version (`retex --version`), over the
+// same tree and environment (tree.js), can use the seed. The format
+// holds the version too, and retex makes it again when it differs.
+{
+  let out = '';
+  const wasi = new Wasi({
+    fs,
+    args: ['retex', '--version'],
+    env: ENV,
+    stdout: (b) => { out += new TextDecoder().decode(b); },
+    stderr: () => {},
+  });
+  const instance = await WebAssembly.instantiate(module, { ...wasi.imports(), retex: { snapshot() {} } });
+  try {
+    wasi.start(instance);
+  } catch (e) {
+    if (!(e instanceof Exit)) throw e;
+  }
+  const first = out.split('\n')[0];
+  const version = first.split(' ')[1];
+  if (!first.startsWith('retex ') || !version) throw new Error(`retex --version: ${out}`);
+  const texlive = first.match(/TeX Live (\d{4})/)?.[1] ?? 'none';
+  const tree = createHash('sha256').update(index).digest('hex').slice(0, 16);
+  writeFileSync(
+    join(site, 'seed/version.txt'),
+    `retex ${version}\ntexlive ${texlive}\ntree ${tree}\n`,
+  );
+}
 
 // What a first build of each example fetches, the seed with the tree.
 const seedIndex = `${lines.join('\n')}\n`;

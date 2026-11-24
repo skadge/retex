@@ -19,6 +19,10 @@
   that a main document in a subfolder finds `../shared/macros.tex` and
   its outputs and `.retex/` land beside it. A WASI host cannot change
   the directory a module starts in (`/`).
+* The browser site's caches (`seed/`) name the module and the tree that
+  made them in `seed/version.txt` (`retex 2.4.1`, `texlive 2025`,
+  `tree <hash>`), so that a host running a module of the same version
+  over the same tree can use them.
 * Manual: an appendix on the limits of the office formats (ODT, ODP,
   DOCX, PPTX), with a page and a slide next to LibreOffice's rendering
   of the office file; the chapter on outputs refers to it.
