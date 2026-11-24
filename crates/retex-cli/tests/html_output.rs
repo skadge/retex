@@ -253,3 +253,124 @@ Outer & \begin{tabular}{|c|c|}\hline in1 & in2\\\hline in3 & in4\\\hline\end{tab
     assert_eq!(html.matches(">in1<").count(), 1, "{html}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Runs retex with `args` on the article in `dir` (made if needed).
+fn typeset_in(dir: &std::path::Path, args: &[&str]) {
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::write(dir.join("article.tex"), ARTICLE).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .arg("-interaction=nonstopmode")
+        .args(args)
+        .arg("article.tex")
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+fn fresh_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("retex-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+/// `--html-assets=files`: the fonts and the style sheet beside the page.
+#[test]
+fn html_files_beside_the_page() {
+    let dir = fresh_dir("htmlfiles");
+    typeset_in(&dir, &["--output-format=html", "--html-assets=files"]);
+    let html = std::fs::read_to_string(dir.join("article.html")).unwrap();
+    assert!(
+        html.contains("<link rel=\"stylesheet\" href=\"article_files/style.css\">"),
+        "{html}"
+    );
+    assert!(
+        !html.contains("<style>") && !html.contains("base64"),
+        "{html}"
+    );
+    let css = std::fs::read_to_string(dir.join("article_files/style.css")).unwrap();
+    // The fonts are files, named from the style sheet's directory.
+    let font = css
+        .split("src:url(")
+        .nth(1)
+        .and_then(|r| r.split(')').next())
+        .expect("a font");
+    assert!(!font.starts_with("data:") && !font.contains('/'), "{css}");
+    assert!(dir.join("article_files").join(font).is_file(), "{font}");
+    // Formulas stay in the page.
+    assert!(html.contains("<span class=\"pic\" role=\"img\" aria-label=\"ab\""));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `--html-split=section`: a page per section, with links between them;
+/// an earlier build's extra pages go.
+#[test]
+fn html_split_into_pages() {
+    let dir = fresh_dir("htmlsplit");
+    std::fs::create_dir_all(&dir).unwrap();
+    // A page of an earlier build, which this one does not write.
+    std::fs::write(
+        dir.join("article-7.html"),
+        "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n\
+         <meta name=\"generator\" content=\"retex 0\">\n",
+    )
+    .unwrap();
+    typeset_in(&dir, &["--output-format=html", "--html-split=section"]);
+    let read = |p: &str| std::fs::read_to_string(dir.join(p)).unwrap();
+    let first = read("article.html");
+    let intro = read("article-1.html");
+    let details = read("article-2.html");
+    assert!(!dir.join("article-3.html").exists());
+    assert!(!dir.join("article-7.html").exists());
+    assert!(
+        first.contains("<header>") && !intro.contains("<header>"),
+        "{first}"
+    );
+    assert!(intro.contains("1 Introduction</span></h2>"), "{intro}");
+    assert!(details.contains("1.1 Details</span></h3>"), "{details}");
+    assert!(
+        intro.contains("<title>1 Introduction \u{b7} The Title</title>"),
+        "{intro}"
+    );
+    // The navigation: previous, contents, next, and the pages beside.
+    assert!(
+        intro.contains("<a rel=\"prev\" href=\"article.html\">")
+            && intro.contains("<a rel=\"next\" href=\"article-2.html\">"),
+        "{intro}"
+    );
+    assert!(
+        intro.contains("<a href=\"article-1.html\" aria-current=\"page\">"),
+        "{intro}"
+    );
+    // The footnote on its page; the reference to the figure on its own.
+    assert!(
+        intro.contains("<div class=\"footnote\" id=\"fn1\">"),
+        "{intro}"
+    );
+    assert!(details.contains("<a href=\"#fig\">"), "{details}");
+    // The pages share the style sheet.
+    assert!(details.contains("href=\"article_files/style.css\""));
+    assert!(dir.join("article_files/style.css").is_file());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `--html-raster-above`: pictures larger than the size are images.
+#[test]
+fn html_pictures_as_images() {
+    let dir = fresh_dir("htmlraster");
+    typeset_in(&dir, &["--output-format=html", "--html-raster-above=0"]);
+    let html = std::fs::read_to_string(dir.join("article.html")).unwrap();
+    assert!(!html.contains("<svg"), "{html}");
+    assert!(
+        html.contains("<img class=\"pic\" src=\"data:image/png;base64,"),
+        "{html}"
+    );
+    assert!(html.contains("alt=\"ab\""), "{html}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

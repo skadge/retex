@@ -657,6 +657,12 @@ Build:
                          pdf-x4, pdf-x1a (a PDF/X for the press), pdf-ua
                          (an accessible PDF, as --accessible); pdf,pdf-x4:
                          the PDF and the PDF/X (<job>.pdf-x4.pdf) at once
+  --html-assets=files    HTML: fonts, images and pictures as files in
+                         <job>_files/ (default: inline, in the page)
+  --html-split=chapter   HTML: a page per chapter (section: per section
+                         too; default: none, one page)
+  --html-raster-above=SIZE  HTML: SVG pictures larger than SIZE as PNG
+                         or JPEG images (default: 500k; none: never)
   --list-formats         list the output formats and exit
   -draftmode             typeset without writing the PDF
   --draft-images         images as framed boxes with their names (graphicx's
@@ -2081,14 +2087,19 @@ fn odf_output(args: &Args, r: &mut PassResult) {
         .with_extension(ext)
         .to_string_lossy()
         .into_owned();
-    // Markdown's pictures: in `<job>_files/` beside it.
-    let media = format!(
-        "{}_files",
-        std::path::Path::new(&name)
-            .file_stem()
-            .map_or_else(|| r.job.clone(), |s| s.to_string_lossy().into_owned())
-    );
-    let (data, files, warnings) = convert_odf(&pdf, format, &doc_dir, &media);
+    // Markdown's pictures, and HTML's files: in `<job>_files/` beside it.
+    let stem = std::path::Path::new(&name)
+        .file_stem()
+        .map_or_else(|| r.job.clone(), |s| s.to_string_lossy().into_owned());
+    let media = format!("{stem}_files");
+    let (data, mut files, warnings) =
+        convert_odf(&pdf, format, &doc_dir, &media, &args.html, &stem);
+    // Markdown's pictures are named in their directory.
+    if format == cmdline::OutputFormat::Markdown {
+        for f in &mut files {
+            f.0 = format!("{media}/{}", f.0);
+        }
+    }
     let label = match format {
         cmdline::OutputFormat::Markdown => "Markdown".to_owned(),
         _ => ext.to_ascii_uppercase(),
@@ -2101,37 +2112,75 @@ fn odf_output(args: &Args, r: &mut PassResult) {
         eprintln!("retex: {}: {e}", out_path.display());
         return;
     }
-    if !files.is_empty() {
-        let media_dir = dir.join(&media);
-        // The pictures of an earlier build go.
+    // The files of an earlier build go: the pictures, the HTML pages
+    // after the first.
+    let media_dir = dir.join(&media);
+    if media_dir.is_dir() {
         let _ = std::fs::remove_dir_all(&media_dir);
-        if let Err(e) = std::fs::create_dir_all(&media_dir) {
-            eprintln!("retex: {}: {e}", media_dir.display());
+    }
+    if format == cmdline::OutputFormat::Html {
+        remove_html_pages(&dir, &stem);
+    }
+    for (file, bytes) in &files {
+        let p = dir.join(file);
+        if let Some(parent) = p.parent()
+            && let Err(e) = std::fs::create_dir_all(parent)
+        {
+            eprintln!("retex: {}: {e}", parent.display());
             return;
         }
-        for (file, bytes) in &files {
-            let p = media_dir.join(file);
-            if let Err(e) = std::fs::write(&p, bytes) {
-                eprintln!("retex: {}: {e}", p.display());
-            }
+        if let Err(e) = std::fs::write(&p, bytes) {
+            eprintln!("retex: {}: {e}", p.display());
         }
     }
     let _ = std::fs::remove_file(&pdf_path);
     r.output = Some((out_name, pages, data.len() as u64));
 }
 
-/// A converted document: the file, the pictures that go with it
-/// (Markdown's) and the warnings.
+/// Removes the HTML pages `<stem>-N.html` in `dir` that retex wrote (an
+/// earlier build's, split into more pages).
+fn remove_html_pages(dir: &std::path::Path, stem: &str) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for e in entries.flatten() {
+        let name = e.file_name();
+        let name = name.to_string_lossy();
+        let page = name
+            .strip_prefix(stem)
+            .and_then(|r| r.strip_prefix('-'))
+            .and_then(|r| r.strip_suffix(".html"))
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+        if !page {
+            continue;
+        }
+        // Only a page of retex's.
+        let ours = std::fs::read(e.path()).is_ok_and(|d| {
+            let head = &d[..d.len().min(400)];
+            String::from_utf8_lossy(head).contains("<meta name=\"generator\" content=\"retex ")
+        });
+        if ours {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
+/// A converted document: the file, the files that go with it (paths
+/// relative to the output directory: Markdown's pictures, HTML's pages
+/// and files) and the warnings.
 type Converted = (Vec<u8>, Vec<(String, Vec<u8>)>, Vec<String>);
 
 /// `pdf`, typeset with retex-odf's support code, converted to `format`
-/// (Markdown's pictures in directory `media`); the files it refers to
-/// are read from `doc_dir`.
+/// (Markdown's pictures in directory `media`, HTML as `html` says, its
+/// files named after `stem`); the files it refers to are read from
+/// `doc_dir`.
 fn convert_odf(
     pdf: &retex_image::pdf::PdfFile,
     format: cmdline::OutputFormat,
     doc_dir: &std::path::Path,
     media: &str,
+    html: &retex_odf::HtmlOptions,
+    stem: &str,
 ) -> Converted {
     // The fonts' files, to embed, by PostScript name.
     let names = std::cell::OnceCell::new();
@@ -2171,10 +2220,14 @@ fn convert_odf(
             let m = retex_odf::markdown(pdf, &opts, media);
             (m.text.into_bytes(), m.files, m.warnings)
         }
+        cmdline::OutputFormat::Html => {
+            let mut h = retex_odf::html_files(pdf, &opts, html, stem);
+            let page = h.files.remove(0).1;
+            (page, h.files, h.warnings)
+        }
         f => {
             let c = match f {
                 cmdline::OutputFormat::Odp => retex_odf::odp(pdf, &opts),
-                cmdline::OutputFormat::Html => retex_odf::html(pdf, &opts),
                 cmdline::OutputFormat::Docx => retex_odf::docx(pdf, &opts),
                 cmdline::OutputFormat::Pptx => retex_odf::pptx(pdf, &opts),
                 _ => retex_odf::odt(pdf, &opts),

@@ -170,6 +170,9 @@ pub struct Args {
     pub draftmode: bool,
     /// `-output-format`.
     pub output_format: Option<OutputFormat>,
+    /// `--html-split`, `--html-assets` and `--html-raster-above`: how
+    /// the HTML output is written.
+    pub html: retex_odf::HtmlOptions,
     /// `-output-comment`: the DVI file's comment.
     pub output_comment: Option<String>,
     /// `-progname`: kpathsea's program name.
@@ -316,6 +319,9 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("output-directory", Arg::Required),
     ("prelude", Arg::Required),
     ("output-format", Arg::Required),
+    ("html-split", Arg::Required),
+    ("html-assets", Arg::Required),
+    ("html-raster-above", Arg::Required),
     ("progname", Arg::Required),
     ("recorder", Arg::No),
     ("safer", Arg::No),
@@ -524,6 +530,28 @@ pub fn length(s: &str) -> Result<f64, String> {
     Ok(n * per)
 }
 
+/// A size in bytes such as `500k`, `2M` or `20000` (k and M in powers
+/// of ten), or `none` (no limit).
+pub fn byte_size(s: &str) -> Result<usize, String> {
+    let s = s.trim();
+    if s == "none" {
+        return Ok(usize::MAX);
+    }
+    let (n, per) = match s.char_indices().last() {
+        Some((i, 'k' | 'K')) => (&s[..i], 1_000.0),
+        Some((i, 'M')) => (&s[..i], 1_000_000.0),
+        _ => (s, 1.0),
+    };
+    let n: f64 = n
+        .trim()
+        .parse()
+        .map_err(|_| format!("'{s}' is not a size (500k, 2M, none)"))?;
+    if !(0.0..1e15).contains(&n) {
+        return Err(format!("'{s}' is out of range"));
+    }
+    Ok((n * per).round() as usize)
+}
+
 /// Records option `name` with its value.
 fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> {
     let v = || value.clone().unwrap_or_default();
@@ -683,6 +711,33 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
                     OutputFormat::Pdf
                 }
             })
+        }
+        "html-split" => {
+            a.html.split = match v().as_str() {
+                "none" => retex_odf::HtmlSplit::None,
+                "chapter" => retex_odf::HtmlSplit::Chapter,
+                "section" => retex_odf::HtmlSplit::Section,
+                other => {
+                    return Err(format!(
+                        "--html-split takes none, chapter or section, not {other:?}"
+                    ));
+                }
+            }
+        }
+        "html-assets" => {
+            a.html.files = match v().as_str() {
+                "inline" => false,
+                "files" => true,
+                other => {
+                    return Err(format!(
+                        "--html-assets takes inline or files, not {other:?}"
+                    ));
+                }
+            }
+        }
+        "html-raster-above" => {
+            a.html.raster_above =
+                byte_size(&v()).map_err(|e| format!("--html-raster-above: {e}"))?;
         }
         "output-comment" => a.output_comment = value,
         "progname" => a.progname = value,
@@ -892,5 +947,25 @@ mod tests {
         assert!(bad(&["--bleed=3furlongs"]));
         assert_eq!(length("0.125in"), Ok(9.0));
         assert_eq!(length("72.27pt"), Ok(72.0));
+    }
+
+    #[test]
+    fn html_options() {
+        let a = parse(&[
+            "--html-split=chapter",
+            "--html-assets=files",
+            "--html-raster-above=2M",
+            "t.tex",
+        ]);
+        assert_eq!(a.html.split, retex_odf::HtmlSplit::Chapter);
+        assert!(a.html.files);
+        assert_eq!(a.html.raster_above, 2_000_000);
+        assert_eq!(parse(&["t.tex"]).html.raster_above, 500_000);
+        assert_eq!(byte_size("500k"), Ok(500_000));
+        assert_eq!(byte_size("none"), Ok(usize::MAX));
+        let bad = |args: &[&str]| parse_args(args.iter().map(|s| (*s).to_owned())).is_err();
+        assert!(bad(&["--html-split=page"]));
+        assert!(bad(&["--html-assets=cdn"]));
+        assert!(bad(&["--html-raster-above=big"]));
     }
 }

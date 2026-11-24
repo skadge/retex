@@ -1547,7 +1547,9 @@ impl Document {
             (_, Source::File(p)) => p.parent().map(Path::to_path_buf).unwrap_or_default(),
             _ => PathBuf::new(),
         };
-        let (data, files, _warnings) = crate::convert_odf(&pdf, format, &doc_dir, media);
+        let html = retex_odf::HtmlOptions::default();
+        let (data, files, _warnings) =
+            crate::convert_odf(&pdf, format, &doc_dir, media, &html, "document");
         Ok((data, files))
     }
 }

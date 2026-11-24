@@ -33,6 +33,7 @@ mod zip;
 
 use retex_image::pdf::PdfFile;
 
+pub use html::{HtmlOptions, Split as HtmlSplit};
 pub use zip::unzip;
 
 /// The Lua code that marks a document's structure for the conversion,
@@ -75,11 +76,105 @@ pub fn odt(pdf: &PdfFile, opts: &Options) -> Converted {
 /// Converts the pages of `pdf` to the flowing text of an HTML document
 /// (one file: fonts, pictures and images in it).
 pub fn html(pdf: &PdfFile, opts: &Options) -> Converted {
-    let f = flow::read(odt::build(pdf, opts));
+    let mut f = html_files(pdf, opts, &HtmlOptions::default(), "document");
     Converted {
-        data: html::write(&f).into_bytes(),
+        data: f.files.swap_remove(0).1,
         warnings: f.warnings,
     }
+}
+
+/// An HTML document as files.
+pub struct HtmlFiles {
+    /// The files (path relative to the output directory, data): the
+    /// first page, `<stem>.html`, first.
+    pub files: Vec<(String, Vec<u8>)>,
+    /// What could not be converted, one note each.
+    pub warnings: Vec<String>,
+}
+
+/// Converts the pages of `pdf` to the flowing text of an HTML document,
+/// as `html` says: one file, or pages `<stem>.html`, `<stem>-1.html`, ...
+/// and the files beside them in `<stem>_files/`.
+pub fn html_files(pdf: &PdfFile, opts: &Options, html: &HtmlOptions, stem: &str) -> HtmlFiles {
+    let mut f = flow::read(odt::build(pdf, opts));
+    if f.title.is_none() {
+        f.title = info_title(pdf);
+    }
+    HtmlFiles {
+        files: html::write_files(&f, html, stem),
+        warnings: f.warnings,
+    }
+}
+
+/// The title in the information dictionary of `pdf` (hyperref's
+/// `pdftitle`), for a document without `\maketitle`.
+fn info_title(pdf: &PdfFile) -> Option<String> {
+    use retex_image::pdf::Object;
+    let info = pdf.resolve(pdf.trailer().get(b"Info")?)?;
+    let title = pdf.resolve(info.as_dict()?.get(b"Title")?)?;
+    let Object::String(b) = &*title else {
+        return None;
+    };
+    // A literal string as written (with its escapes).
+    let unescaped;
+    let b = match b.strip_prefix(b"(").and_then(|r| r.strip_suffix(b")")) {
+        Some(inner) => {
+            unescaped = unescape(inner);
+            &unescaped
+        }
+        None => b,
+    };
+    let s = if let Some(u) = b.strip_prefix(&[0xfe, 0xff]) {
+        let units: Vec<u16> = u
+            .chunks_exact(2)
+            .map(|c| u16::from_be_bytes([c[0], c[1]]))
+            .collect();
+        String::from_utf16_lossy(&units)
+    } else if let Some(u) = b.strip_prefix(&[0xef, 0xbb, 0xbf]) {
+        String::from_utf8_lossy(u).into_owned()
+    } else {
+        b.iter().map(|&c| char::from(c)).collect()
+    };
+    let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!s.is_empty()).then_some(s)
+}
+
+/// The bytes of a PDF literal string's text (`\376`, `\(`, `\n`...).
+fn unescape(s: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(s.len());
+    let mut i = 0;
+    while i < s.len() {
+        if s[i] != b'\\' || i + 1 == s.len() {
+            out.push(s[i]);
+            i += 1;
+            continue;
+        }
+        let c = s[i + 1];
+        i += 2;
+        match c {
+            b'0'..=b'7' => {
+                let mut n = u32::from(c - b'0');
+                for _ in 0..2 {
+                    match s.get(i) {
+                        Some(&d @ b'0'..=b'7') => {
+                            n = n * 8 + u32::from(d - b'0');
+                            i += 1;
+                        }
+                        _ => break,
+                    }
+                }
+                out.push(n as u8);
+            }
+            b'n' => out.push(b'\n'),
+            b'r' => out.push(b'\r'),
+            b't' => out.push(b'\t'),
+            b'b' => out.push(8),
+            b'f' => out.push(12),
+            b'\n' | b'\r' => {}
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// Converts the pages of `pdf` to the flowing text of a DOCX document

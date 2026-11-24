@@ -1393,6 +1393,7 @@ name = "retex-odf"
 version = "2.4.1"
 dependencies = [
  "flate2",
+ "jpeg-encoder",
  "resvg",
  "retex-font",
  "retex-image",

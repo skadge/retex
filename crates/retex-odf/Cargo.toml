@@ -19,5 +19,6 @@ retex-image.workspace = true
 retex-font.workspace = true
 retex-svg.workspace = true
 flate2.workspace = true
+jpeg-encoder.workspace = true
 resvg.workspace = true
 roxmltree.workspace = true

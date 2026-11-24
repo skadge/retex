@@ -632,6 +632,45 @@ option of graphicx, given before the document).
 The PDF is written; images are not read, which makes the build faster
 and the PDF smaller.
 .TP
+.BR \-\-html\-assets= { inline , files }
+With
+.BR \-output\-format=html ,
+.B files
+writes the fonts, images, larger pictures and the style sheet as files in
+.IB job _files/
+next to the page instead of in it (default:
+.BR inline ).
+.TP
+.BR \-\-html\-split= { none , chapter , section }
+With
+.BR \-output\-format=html ,
+.B chapter
+writes a page for each chapter (each section in a class without
+chapters, and each part),
+.B section
+one for each section of the two top levels:
+.IB job .html
+holds the title page and the contents, the others are
+.IB job \-1.html\fR,
+.IB job \-2.html\fR...,
+with links between them and the files in
+.IB job _files/\fR.
+.TP
+.BI \-\-html\-raster\-above= size
+With
+.BR \-output\-format=html ,
+SVG pictures larger than
+.I size
+bytes (with
+.B k
+or
+.B M
+for thousands and millions; default
+.BR 500k ;
+.B none
+for no limit) are written as PNG or JPEG images, at twice their size on
+the screen.
+.TP
 .B \-\-list\-formats
 Print the values of
 .BR \-output\-format ,
