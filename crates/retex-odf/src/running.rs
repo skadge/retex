@@ -18,6 +18,7 @@
 //! Where TeX's page numbers restart (`\mainmatter`), the paragraph that
 //! starts the page restarts Writer's.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
@@ -25,13 +26,55 @@ use crate::collect::Run;
 use crate::para::Styles;
 use crate::styles::{StyleSet, escape, pt, text_content, text_props};
 
-/// A run of text above or below a page's text block.
+/// A run of text above or below a page's text block, or a picture (see
+/// [`HeadPicture`]).
 pub struct Outside<'a> {
     pub page: usize,
     pub head: bool,
-    pub run: &'a Run,
+    pub run: Cow<'a, Run>,
+    pub picture: Option<HeadPicture>,
     /// The page's text block.
     pub block: [f64; 4],
+}
+
+/// A picture in a head or foot (fancyhdr's `\includegraphics`): its
+/// file in the package (name, media type, and its data if not added
+/// yet), its box, and its alternative text. Its run's text is a marker
+/// ([`picture_run`]), the same for the same picture on all pages;
+/// the run's baseline is the picture's bottom.
+#[derive(Clone)]
+pub struct HeadPicture {
+    pub name: String,
+    pub mime: &'static str,
+    pub data: Option<Vec<u8>>,
+    pub b: [f64; 4],
+    pub alt: String,
+}
+
+/// The characters around a picture's marker.
+const PIC_START: char = '\u{E000}';
+const PIC_END: char = '\u{E001}';
+
+/// The run of picture `p` in a head or foot: its marker (`key`: what
+/// tells it from other pictures) as text, its bottom its baseline, its
+/// size that of text, so that the spaces around it are measured as
+/// text's.
+pub fn picture_run(p: &HeadPicture, key: &str) -> Run {
+    Run {
+        text: format!("{PIC_START}{key}{PIC_END}"),
+        char_x: Vec::new(),
+        codes: Vec::new(),
+        x0: p.b[0],
+        x1: p.b[2],
+        y: p.b[3],
+        size: 10.0,
+        font: String::new(),
+        color: [0.0; 3],
+        taken: true,
+        eol: false,
+        hyphen: false,
+        small_caps: false,
+    }
 }
 
 /// A heading of the document, for the chapter fields of running heads.
@@ -176,7 +219,7 @@ fn page_line<'a>(runs: &[&'a Outside<'a>], head: bool) -> Option<PageLine<'a>> {
     let mut line: Vec<&Run> = runs
         .iter()
         .filter(|o| edge(o) < dy + 0.6 * o.run.size.max(6.0))
-        .map(|o| o.run)
+        .map(|o| &*o.run)
         .collect();
     line.sort_by(|a, b| a.x0.total_cmp(&b.x0));
     // The parts: (text, first run, x0, x1).
@@ -418,9 +461,53 @@ struct AutoStyles {
     text: StyleSet,
 }
 
+/// The graphic style of the pictures in heads and feet.
+const PIC_STYLE: &str = "MGr1";
+
+/// Text `s` of a part of a head or foot with the pictures of its markers
+/// (see [`HeadPicture`]): pictures anchored as characters, on the
+/// baseline. A picture's file is added to the package the first time.
+fn with_pictures(
+    s: &str,
+    pictures: &mut HashMap<String, HeadPicture>,
+    styles: &mut Styles,
+) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(i) = rest.find(PIC_START)
+        && let Some(j) = rest[i..].find(PIC_END)
+    {
+        out.push_str(&text_content(&rest[..i]));
+        let end = i + j + PIC_END.len_utf8();
+        if let Some(p) = pictures.get_mut(&rest[i..end]) {
+            if let Some(data) = p.data.take() {
+                styles.files.push((p.name.clone(), p.mime, data));
+            }
+            let title = if p.alt.is_empty() {
+                String::new()
+            } else {
+                format!("<svg:title>{}</svg:title>", escape(&p.alt))
+            };
+            let _ = write!(
+                out,
+                "<draw:frame draw:style-name=\"{PIC_STYLE}\" text:anchor-type=\"as-char\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\" draw:z-index=\"0\"><draw:image xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\" draw:mime-type=\"{}\"/>{title}</draw:frame>",
+                pt(p.b[1] - p.b[3]),
+                pt(p.b[2] - p.b[0]),
+                pt(p.b[3] - p.b[1]),
+                escape(&p.name),
+                p.mime
+            );
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(&text_content(rest));
+    out
+}
+
 /// The paragraph of a header or footer: the parts of `line` (its page
 /// numbers only, or all), in the common style `parent` whose text has
-/// properties `base`.
+/// properties `base`; `pictures`: the pictures by marker.
+#[allow(clippy::too_many_arguments)]
 fn paragraph(
     line: &PageLine,
     numbers_only: bool,
@@ -429,6 +516,7 @@ fn paragraph(
     width: f64,
     styles: &mut Styles,
     auto: &mut AutoStyles,
+    pictures: &mut HashMap<String, HeadPicture>,
 ) -> String {
     let mut pieces: Vec<&Piece> = line
         .pieces
@@ -469,6 +557,11 @@ fn paragraph(
             };
         }
         let r = p.run;
+        // A picture, alone: no span.
+        if r.font.is_empty() && !p.number {
+            content.push_str(&with_pictures(&p.text, pictures, styles));
+            continue;
+        }
         let face = styles.fonts.get(&r.font);
         let mut props = text_props(face, r.size, r.color, 0.0, r.small_caps);
         let body = if p.number {
@@ -482,7 +575,7 @@ fn paragraph(
             let mut shown = p.shown.iter();
             for (k, s) in p.text.split(FIELD).enumerate() {
                 if k % 2 == 0 {
-                    body.push_str(&text_content(s));
+                    body.push_str(&with_pictures(s, pictures, styles));
                     continue;
                 }
                 let display = match s.chars().next() {
@@ -518,12 +611,14 @@ fn paragraph(
 
 /// A header or footer of a master page: what it shows on the right-hand
 /// pages (all, if not on the left) and on the left-hand pages, its XML,
-/// its height and its baseline's distance from the text block.
+/// its height above and below the baseline, and its baseline's distance
+/// from the text block.
 struct Element {
     right: Choice,
     left: Option<Choice>,
     xml: String,
-    size: f64,
+    ascent: f64,
+    descent: f64,
     dy: f64,
 }
 
@@ -552,6 +647,8 @@ struct Builder<'s, 'f> {
     common: String,
     base: [Option<String>; 2],
     width: f64,
+    /// The pictures of heads and feet, by marker.
+    pictures: HashMap<String, HeadPicture>,
 }
 
 impl Builder<'_, '_> {
@@ -606,16 +703,33 @@ impl Builder<'_, '_> {
         let mut dys: Vec<f64> = rights.iter().map(|l| l.dy).collect();
         dys.sort_by(f64::total_cmp);
         let dy = dys[dys.len() / 2];
+        // (Text's, not a picture's.)
+        let text = |p: &&Piece| !p.run.font.is_empty();
         let first = line
             .pieces
             .iter()
+            .filter(text)
             .find(|p| p.number || !right.1)
+            .or_else(|| line.pieces.iter().find(text))
             .map_or(line.pieces[0].run, |p| p.run);
         let size = line
             .pieces
             .iter()
+            .filter(text)
             .map(|p| p.run.size)
             .fold(first.size, f64::max);
+        // The height of the line: its text's, or its pictures' above the
+        // baseline.
+        let ascent = line
+            .pieces
+            .iter()
+            .filter(|p| p.number || !right.1)
+            .flat_map(|p| p.text.split(PIC_START).skip(1))
+            .filter_map(|m| {
+                let m = format!("{PIC_START}{}{PIC_END}", m.split(PIC_END).next()?);
+                self.pictures.get(&m).map(|p| p.b[3] - p.b[1])
+            })
+            .fold(0.9 * size, f64::max);
         let (name, element) = if head {
             ("Header", "header")
         } else {
@@ -624,8 +738,12 @@ impl Builder<'_, '_> {
         let base = match &self.base[usize::from(!head)] {
             Some(b) => b.clone(),
             None => {
-                let face = self.styles.fonts.get(&first.font);
-                let base = text_props(face, first.size, first.color, 0.0, first.small_caps);
+                let base = if first.font.is_empty() {
+                    String::new()
+                } else {
+                    let face = self.styles.fonts.get(&first.font);
+                    text_props(face, first.size, first.color, 0.0, first.small_caps)
+                };
                 let _ = writeln!(
                     self.common,
                     "<style:style style:name=\"{name}\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"extra\">{base}</style:style>"
@@ -634,24 +752,39 @@ impl Builder<'_, '_> {
                 base
             }
         };
-        let (w, styles, auto) = (self.width, &mut *self.styles, &mut self.auto);
+        let (w, styles, auto, pics) = (
+            self.width,
+            &mut *self.styles,
+            &mut self.auto,
+            &mut self.pictures,
+        );
         let mut xml = format!(
             "<style:{element}>{}</style:{element}>",
-            paragraph(line, right.1, name, &base, w, styles, auto)
+            paragraph(line, right.1, name, &base, w, styles, auto, pics)
         );
         if let Some(left) = &left {
             let lefts = matching(left, Some(false));
             let _ = write!(
                 xml,
                 "<style:{element}-left>{}</style:{element}-left>",
-                paragraph(lefts[lefts.len() / 2], left.1, name, &base, w, styles, auto)
+                paragraph(
+                    lefts[lefts.len() / 2],
+                    left.1,
+                    name,
+                    &base,
+                    w,
+                    styles,
+                    auto,
+                    pics
+                )
             );
         }
         Some(Element {
             right,
             left,
             xml,
-            size,
+            ascent,
+            descent: 0.3 * size,
             dy,
         })
     }
@@ -802,7 +935,15 @@ pub fn heads_and_feet(doc: &Pages, styles: &mut Styles) -> HeadFoot {
         common: String::new(),
         base: [None, None],
         width: doc.block[2],
+        pictures: HashMap::new(),
     };
+    for o in doc.outside {
+        if let Some(p) = &o.picture {
+            b.pictures
+                .entry(o.run.text.clone())
+                .or_insert_with(|| p.clone());
+        }
+    }
     let mut elements: Vec<Element> = Vec::new();
     let element =
         |b: &mut Builder, elements: &mut Vec<Element>, on: &dyn Fn(usize) -> bool, head: bool| {
@@ -1012,16 +1153,13 @@ pub fn heads_and_feet(doc: &Pages, styles: &mut Styles) -> HeadFoot {
             let head = k == 0;
             // The head or foot: from its line to the text block; the
             // page's margin beyond it.
-            let line_h = 1.2 * e.size;
+            let line_h = e.ascent + e.descent;
             let (space, edge) = if head {
-                (
-                    (e.dy - 0.3 * e.size).max(0.0),
-                    block[1] - e.dy - 0.9 * e.size,
-                )
+                ((e.dy - e.descent).max(0.0), block[1] - e.dy - e.ascent)
             } else {
                 (
-                    (e.dy + 0.3 * e.size - line_h).max(0.0),
-                    h - (block[1] + block[3] + e.dy + 0.3 * e.size),
+                    (e.dy - e.ascent).max(0.0),
+                    h - (block[1] + block[3] + e.dy + e.descent),
                 )
             };
             let (element, gap) = if head {
@@ -1098,6 +1236,12 @@ pub fn heads_and_feet(doc: &Pages, styles: &mut Styles) -> HeadFoot {
         );
     }
     out.style = b.common;
+    if !b.pictures.is_empty() {
+        let _ = writeln!(
+            out.auto,
+            "<style:style style:name=\"{PIC_STYLE}\" style:family=\"graphic\"><style:graphic-properties style:vertical-pos=\"from-top\" style:vertical-rel=\"baseline\" fo:padding=\"0pt\" fo:border=\"none\" draw:stroke=\"none\" draw:fill=\"none\"/></style:style>"
+        );
+    }
     out.auto = b.auto.para.xml + &b.auto.text.xml + &out.auto;
     out
 }

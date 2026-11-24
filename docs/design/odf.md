@@ -177,7 +177,10 @@ paragraph, the notes, the links and the embedded video.
   What is outside the block (running heads and feet) is the header and
   footer of master pages (`running.rs`): each page's head and foot line
   cut at wide spaces into parts at the left, centre and right (tab
-  stops), page numbers as fields. A part whose text is that of a heading
+  stops), page numbers as fields, pictures (fancyhdr's
+  `\includegraphics`) as pictures anchored as characters, each a marker
+  in the line's text (of its size and text, the same on all pages), the
+  header or footer as high as they are. A part whose text is that of a heading
   in effect on the page (on it, or the last of its level before it),
   ignoring case, is chapter fields (`text:chapter`) of the heading's
   level: its name, and the outline numbering's label (`CHAPTER 1. A

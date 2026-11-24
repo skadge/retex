@@ -41,6 +41,13 @@
   parts (`\vspace*{\fill}`, `\vfill`) are where TeX put them; the
   spaces were at most four lines, and none at the top (#47). On pages
   that flow, a `\vfill` stays at most four lines.
+* ODT output: pictures in running heads and feet (fancyhdr's
+  `\fancyhead{\includegraphics{...}}`) are pictures of the header or
+  footer, which is as high as they are; they were paragraphs of the
+  text, one per page (#45). The parts of fancyhdr's head at the top of
+  a page no longer end the paragraph that the page break interrupted,
+  whose lines on the next page were each a paragraph. The DOCX output
+  has the pictures in its headers too.
 
 ## 2.4.1 (2026-11-24)
 

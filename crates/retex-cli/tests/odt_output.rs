@@ -1322,6 +1322,42 @@ fn issue_46_stretched_skips_between_pictures() {
     assert!(styles.contains("fo:margin-left=\"91.8"), "{styles}");
 }
 
+/// Issue #45: a picture in fancyhdr's head is the header's, a picture
+/// anchored as a character, its file in the package; it is not in the
+/// text, and the header is as high as the picture. The head's parts, which
+/// come first on each page, do not end the paragraph that the page break
+/// interrupted.
+#[test]
+fn issue_45_picture_in_a_fancyhdr_head() {
+    let (content, styles) = odt_xml(
+        "headpic",
+        "\\documentclass{article}\n\\usepackage{graphicx}\n\\usepackage{lipsum}\n\
+         \\usepackage{fancyhdr}\n\\setlength{\\headheight}{35pt}\n\\pagestyle{fancy}\n\
+         \\fancyhead[C]{\\includegraphics[height=1cm]{example-image}}\n\
+         \\begin{document}\n\\lipsum[1-12]\n\\end{document}\n",
+    );
+    assert!(!content.contains("<draw:frame"), "{content}");
+    let header = master_part(&styles, "style:header").unwrap_or_else(|| panic!("{styles}"));
+    assert!(
+        header.contains("<draw:frame draw:style-name=\"MGr1\" text:anchor-type=\"as-char\""),
+        "{header}"
+    );
+    assert!(header.contains("<svg:title>Image</svg:title>"), "{header}");
+    assert!(
+        styles.contains("<style:style style:name=\"MGr1\" style:family=\"graphic\">"),
+        "{styles}"
+    );
+    let height = styles
+        .split("<style:header-style><style:header-footer-properties fo:min-height=\"")
+        .nth(1)
+        .unwrap_or_else(|| panic!("{styles}"));
+    let height: f64 = height[..height.find("pt").unwrap()].parse().unwrap();
+    assert!(height > 28.0, "{styles}");
+    // Each paragraph one, across the page breaks (lipsum's paragraphs are
+    // 12 here).
+    assert_eq!(content.matches("<text:p ").count(), 12, "{content}");
+}
+
 /// The space above the paragraph whose text starts with `text`.
 fn space_above(content: &str, text: &str) -> f64 {
     let style = style_of_text(content, text);

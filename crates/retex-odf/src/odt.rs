@@ -14,6 +14,7 @@
 //! pages have it (`running`). Two-column text is a section of two
 //! columns.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
@@ -26,7 +27,9 @@ use crate::para::{
     linked, lists, padding, para_parts,
 };
 use crate::picture::{cut_group, draws, region_picture};
-use crate::running::{Heading, Outside, Pages, Start, heads_and_feet, is_page_number};
+use crate::running::{
+    HeadPicture, Heading, Outside, Pages, Start, heads_and_feet, is_page_number, picture_run,
+};
 use crate::styles::{Fonts, escape, pt, text_content, text_props};
 use crate::{Converted, Options};
 
@@ -718,7 +721,11 @@ impl<'a> Flow<'a> {
                 }
                 Item::Node(n) if n.role == "p" => {
                     self.loose(loose, ctx, styles);
-                    self.end_rest(false, ctx, styles);
+                    // (Not a part of a head or foot, fancyhdr's, before the
+                    // rest of a paragraph a page break interrupted.)
+                    if n.start == (0.0, 0.0) || ctx.in_block(n.start.1) {
+                        self.end_rest(false, ctx, styles);
+                    }
                     self.paragraph(n, ctx, styles);
                 }
                 Item::Node(n) if n.role == "fn" && !ctx.in_note => {
@@ -816,15 +823,28 @@ impl<'a> Flow<'a> {
             self.loose(&mut foot, ctx, styles);
         }
         // A paragraph above or below the text block (fancyhdr's parts of
-        // a head or foot): the head's or foot's text.
+        // a head or foot): the head's or foot's text and pictures.
+        let (top, bottom) = (ctx.block[1], ctx.block[1] + ctx.block[3]);
+        let outside = |p: &Part| match p {
+            Part::Run(r) => !ctx.in_block(r.y),
+            Part::Hole(h) => {
+                hole_box(h, ctx).is_some_and(|b| b[3] < top + 1.0 || b[1] > bottom - 1.0)
+            }
+            Part::Label(_) => false,
+        };
         if ctx.cell.is_none()
             && !ctx.in_note
             && ctx.float.is_none()
             && !parts.is_empty()
-            && parts
-                .iter()
-                .all(|p| matches!(p, Part::Run(r) if !ctx.in_block(r.y)))
+            && parts.iter().all(outside)
         {
+            parts.retain(|p| match p {
+                Part::Hole(h) => {
+                    self.head_picture(h, ctx, styles);
+                    false
+                }
+                _ => true,
+            });
             self.loose(&mut parts, ctx, styles);
             return;
         }
@@ -1401,7 +1421,8 @@ impl<'a> Flow<'a> {
                 self.outside.push(Outside {
                     page: ctx.num,
                     head: r.y < top,
-                    run: r,
+                    run: Cow::Borrowed(r),
+                    picture: None,
                     block: ctx.block,
                 });
             }
@@ -1489,6 +1510,58 @@ impl<'a> Flow<'a> {
             self.last = Some((y, left));
             self.push(c);
         }
+    }
+
+    /// A picture above or below the text block (fancyhdr's
+    /// `\includegraphics`): a picture of the head or foot.
+    fn head_picture(&mut self, h: &Hole, ctx: &mut Ctx, styles: &mut Styles) {
+        let (name, mime, data, b, text) = match h {
+            Hole::Image(i) => (
+                styles.picture(&i.data, i.ext),
+                if i.ext == "png" {
+                    "image/png"
+                } else {
+                    "image/jpeg"
+                },
+                None,
+                [i.x, i.y, i.x + i.width, i.y + i.height],
+                format!("{}", i.data.len()),
+            ),
+            Hole::Math(n) | Hole::Region(n) => {
+                let Some((name, data, b)) = region_picture(&mut ctx.svg, ctx.page, ctx.num, n.id)
+                else {
+                    return;
+                };
+                (name, "image/svg+xml", Some(data), b, alt(n))
+            }
+        };
+        // The same picture on all pages: of the same size and text.
+        let key = format!(
+            "{:.0}x{:.0}:{}",
+            b[2] - b[0],
+            b[3] - b[1],
+            text.chars()
+                .filter(|c| c.is_alphanumeric())
+                .collect::<String>()
+        );
+        let picture = HeadPicture {
+            name,
+            mime,
+            data,
+            b,
+            alt: if matches!(h, Hole::Image(_)) {
+                String::new()
+            } else {
+                text
+            },
+        };
+        self.outside.push(Outside {
+            page: ctx.num,
+            head: b[3] < ctx.block[1] + 1.0,
+            run: Cow::Owned(picture_run(&picture, &key)),
+            picture: Some(picture),
+            block: ctx.block,
+        });
     }
 
     /// A picture of box `b` (an image, a displayed formula, a TikZ
@@ -2072,6 +2145,19 @@ fn image_frame(i: &crate::collect::Picture, baseline: f64, styles: &mut Styles) 
         baseline,
         "",
     )
+}
+
+/// The box of a picture in a line.
+fn hole_box(h: &Hole, ctx: &Ctx) -> Option<[f64; 4]> {
+    match h {
+        Hole::Image(i) => Some([i.x, i.y, i.x + i.width, i.y + i.height]),
+        Hole::Math(n) | Hole::Region(n) => ctx
+            .page
+            .regions
+            .iter()
+            .find(|r| r.0 == n.id && r.1[0] <= r.1[2])
+            .map(|r| r.1),
+    }
 }
 
 /// The sequence `n` drawn as a picture of its own, in a line of baseline
