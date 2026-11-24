@@ -545,12 +545,20 @@ luatexbase.add_to_callback("pre_shipout_filter", function(box)
     number_lists(box.head, { n = 0 })
   end
   -- LaTeX's text block, from the page's top left corner: the page box
-  -- is the side margin and the text width wide.
+  -- is the side margin and the text width wide, but where what is added
+  -- at shipout (geometry's showframe) makes it wider: then the side
+  -- margin is LaTeX's \@themargin.
   local width = dimen("textwidth")
   if width > 0 and box.head then
     local lang = (token.get_macro("languagename") or "english"):gsub("[^%w]", "")
+    local left = box.width - width
+    local defined = pcall(function() return tex.dimen["@themargin"] end)
+    local margin = dimen("@themargin")
+    if defined and left > margin + 65536 then
+      left = margin
+    end
     local p = literal(string.format("/ODF <</TL %s /TT %s /TW %s /TH %s /Lang (%s)>> DP",
-      num(box.width - width), num(dimen("topmargin") + dimen("headheight") + dimen("headsep")),
+      num(left), num(dimen("topmargin") + dimen("headheight") + dimen("headsep")),
       num(width), num(dimen("textheight")), lang))
     box.head = node.insert_before(box.head, box.head, p)
   end

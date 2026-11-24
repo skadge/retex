@@ -789,6 +789,7 @@ impl<'a> Flow<'a> {
                 let content = inline(&parts, None, false, ctx, styles);
                 let width = node.num("W").unwrap_or(ctx.block[2]);
                 let left = node.start.0 - node.num("M").unwrap_or(0.0);
+                let first = content.first_x;
                 let mut c = Chunk::new(
                     left,
                     Role::Body,
@@ -796,6 +797,14 @@ impl<'a> Flow<'a> {
                     self.cols_of(left, left + width, ctx),
                 );
                 c.align = align_of(node);
+                // Where the first picture starts (after the indent, or a
+                // stretched skip).
+                if matches!(c.align, "justify" | "start")
+                    && let Some(x) = first
+                {
+                    c.indent = (x - node.start.0).max(0.0);
+                    c.margin_left = node.start.0 - left;
+                }
                 c.right = left + width;
                 self.push(c);
             }
@@ -1584,6 +1593,8 @@ struct Content {
     /// leaders of dots lead to them; whether such leaders come next.
     tabs: Vec<(f64, f64, bool)>,
     leader: bool,
+    /// Where its first piece starts, if a picture.
+    first_x: Option<f64>,
 }
 
 impl Content {
@@ -1752,15 +1763,26 @@ impl Content {
     fn picture(&mut self, xml: &str, b: [f64; 4], line: Option<(usize, f64)>, eol: bool) {
         let size = (b[3] - b[1]).max(1.0);
         self.tall = self.tall.max(size);
-        match self.separate(line, b[0], size, false) {
+        if self.prev.is_none() && self.xml.is_empty() {
+            self.first_x = Some(b[0]);
+        }
+        // The space before it measured in the text's sizes, not the
+        // picture's (a stretched skip between pictures is a tab).
+        let em = size.min(10.0);
+        match self.separate(line, b[0], em, false) {
             " " => self.xml.push_str("<text:s/>"),
+            "<text:tab/>" => {
+                self.tabs
+                    .push((b[0], b[2], std::mem::take(&mut self.leader)));
+                self.xml.push_str("<text:tab/>");
+            }
             s => self.xml.push_str(s),
         }
         self.xml.push_str(xml);
         self.prev = Some(Prev {
             line,
             x1: b[2],
-            size,
+            size: em,
             eol,
             space: false,
         });

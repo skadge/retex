@@ -1283,3 +1283,41 @@ fn issue_48_french_footnotes() {
         assert!(!def.contains("fo:text-indent=\"0pt\""), "{name}: {def}");
     }
 }
+
+/// The paragraph style named `name`'s definition in `content`.
+fn para_style<'a>(content: &'a str, name: &str) -> &'a str {
+    let def = content
+        .split(&format!("<style:style style:name=\"{name}\""))
+        .nth(1)
+        .unwrap_or_else(|| panic!("no style {name}: {content}"));
+    &def[..def.find("</style:style>").unwrap()]
+}
+
+/// Issue #46: stretched skips between pictures (`\hspace*{\stretch{1}}`)
+/// are tabs to where TeX put the pictures, the first picture indented;
+/// geometry's `showframe`, which widens the page's box, does not move
+/// the text block.
+#[test]
+fn issue_46_stretched_skips_between_pictures() {
+    let (content, styles) = odt_xml(
+        "hstretch",
+        "\\documentclass{article}\n\\usepackage{graphicx}\n\
+         \\usepackage[showframe]{geometry}\n\\begin{document}\n\
+         \\hspace*{\\stretch{1}}\\includegraphics[height=1.5cm]{example-image-a}%\n\
+         \\hspace*{\\stretch{1}}\\includegraphics[height=1.5cm]{example-image-b}%\n\
+         \\hspace*{\\stretch{1}}\\includegraphics[height=1.5cm]{example-image-c}%\n\
+         \\hspace*{\\stretch{1}}\n\\end{document}\n",
+    );
+    let p = content
+        .split("<text:p text:style-name=\"")
+        .find(|p| p.contains("<svg:title>C</svg:title>"))
+        .unwrap_or_else(|| panic!("{content}"));
+    assert_eq!(p.matches("<text:tab/>").count(), 2, "{p}");
+    let def = para_style(&content, &p[..p.find('"').unwrap()]);
+    assert_eq!(def.matches("<style:tab-stop ").count(), 2, "{def}");
+    let indent = def.split("fo:text-indent=\"").nth(1).unwrap();
+    let indent: f64 = indent[..indent.find("pt").unwrap()].parse().unwrap();
+    assert!(indent > 50.0, "{def}");
+    // geometry's left margin: 0.15 of the paper's width (91.8pt).
+    assert!(styles.contains("fo:margin-left=\"91.8"), "{styles}");
+}

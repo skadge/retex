@@ -26,6 +26,13 @@
   the paragraph of its mark; it is a note (#48). The DOCX output sets
   the number in the note the same way (Word shows it; LibreOffice
   raises a DOCX note's number whatever its formatting).
+* ODT output: stretched skips between pictures in a line
+  (`\hspace*{\stretch{1}}` between `\includegraphics`) are tabs to
+  where TeX put the pictures, and the first picture keeps its distance
+  from the margin; the pictures were side by side at the margin (#46).
+  With geometry's `showframe`, which widens the box of the page, the
+  page's left margin was too wide by the frame's extra width; it is
+  LaTeX's.
 
 ## 2.4.1 (2026-11-24)
 
