@@ -124,7 +124,13 @@ fn pages(a: &Layout, b: &Layout) -> Check {
     if na == 0 {
         problems.push("retex's PDF has no pages".to_owned());
     } else {
-        let ratio = effective_pages(b) / effective_pages(a);
+        // A one-page document that runs onto a second page is not
+        // forgiven: its page is the measure of what a page holds.
+        let ratio = if na == 1 {
+            nb as f64
+        } else {
+            effective_pages(b) / effective_pages(a)
+        };
         let in_range = ratio >= tol::PAGE_RATIO.0 && ratio <= tol::PAGE_RATIO.1;
         let one_off = na >= 3 && na.abs_diff(nb) <= 1;
         if !in_range && !one_off {
@@ -539,10 +545,20 @@ pub fn match_figures(a: &Layout, b: &Layout) -> Vec<(FigRef, FigRef)> {
     let mut next = 0;
     for &(pa, ia) in &la {
         let ra = a.pages[pa].figures[ia].rect;
-        let found = (next..lb.len().min(next + 4)).find(|&k| {
-            let (pb, ib) = lb[k];
-            (!same_pages || pa == pb) && similar(&ra, &b.pages[pb].figures[ib].rect)
-        });
+        // The nearest of the next few of a similar size (pictures that
+        // touch are one region on one side and may not be on the other).
+        let found = (next..lb.len().min(next + 4))
+            .filter(|&k| {
+                let (pb, ib) = lb[k];
+                (!same_pages || pa == pb) && similar(&ra, &b.pages[pb].figures[ib].rect)
+            })
+            .min_by(|&k, &l| {
+                let d = |k: usize| {
+                    let r = b.pages[lb[k].0].figures[lb[k].1].rect;
+                    (r.cx() - ra.cx()).abs() + (r.cy() - ra.cy()).abs()
+                };
+                d(k).total_cmp(&d(l))
+            });
         if let Some(k) = found {
             out.push(((pa, ia), lb[k]));
             next = k + 1;
