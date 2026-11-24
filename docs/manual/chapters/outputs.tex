@@ -470,9 +470,31 @@ text document: their parts at the left, centre and right, the page
 number a field, the titles of chapters and sections that change from
 page to page fields of the heading styles, a chapter's first page and
 the left-hand pages with their own; \cs{frontmatter}'s pages are
-numbered in roman numerals, \cs{mainmatter}'s from 1. Word applies the lowering of a picture
-in a line (the depth of a formula); LibreOffice puts such pictures on
-the baseline.
+numbered in roman numerals, \cs{mainmatter}'s from 1.
+
+\paragraph{Limitations.}
+\begin{itemize}
+  \item The files have been checked against the format's schemas and
+    read with LibreOffice and another independent program, but not yet
+    with Word itself. Word is stricter than other programs about the
+    order of a file's elements; a document Word refuses to open is a
+    bug to report.
+  \item Formulas are pictures, as in the OpenDocument text document:
+    they cannot be edited as Word equations.
+  \item A formula in a line is lowered to its depth by Word; LibreOffice
+    ignores this and sets such pictures on the baseline, so they sit
+    a little high.
+  \item A head that shows a chapter's number and title shows them as
+    Word's field gives them: \texttt{CHAPTER 1 A CHAPTER} where \LaTeX{}
+    prints \texttt{CHAPTER 1. A CHAPTER}, and a section's head without
+    \LaTeX's period after the number. The rules above and below heads
+    and feet (\cs{headrule}) are not drawn.
+  \item Whether Word uses embedded fonts whose outlines are CFF (the
+    OpenType fonts of \TeX{} distributions) is not known; Word itself
+    embeds TrueType fonts only. Each face adds about 110\,kB.
+  \item The text flows as Word lays it out, in the document's fonts: pages
+    break where Word breaks them, which may differ from the PDF.
+\end{itemize}
 
 \subsection{PowerPoint presentations}
 \index{PPTX}\index{PowerPoint}
@@ -499,9 +521,26 @@ the slides' transitions and timings. Videos and sounds
 (\cref{sec:odp-video}) are embedded and play on a click; \texttt{loop}
 and \texttt{noaudio} are kept.
 
-The fonts are named, not embedded, as in Word documents. The slide
-master has no part of the theme yet: each slide has its own background
-picture.
+\paragraph{Limitations.}
+\begin{itemize}
+  \item The files have been checked against the format's schemas and
+    read with LibreOffice and another independent program, but not yet
+    with PowerPoint itself; the size of bullets, raised text and the
+    position of a text box's first line are the points to check there.
+  \item The fonts are named, not embedded: on a computer without them,
+    PowerPoint shows the text in another font.
+  \item The slide master has no part of the theme yet: what the theme
+    draws on every slide (its head and foot lines, its background) is a
+    picture on each slide, not in the master.
+  \item Videos are written as the format's base standard has them;
+    PowerPoint's own media extension, with trimming and starting
+    automatically, is not written yet.
+  \item Alternatives of an overlay (\verb|\alert<2>|,
+    \verb|\only<1>{…}\only<2>{…}|) are separate paragraphs at the same
+    place: a program that shows every state at once, as when it exports
+    the slides to PDF, draws them over each other.
+  \item Formulas are pictures, as in the OpenDocument presentation.
+\end{itemize}
 
 \subsection{DVI}
 

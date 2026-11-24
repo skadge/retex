@@ -1,6 +1,36 @@
 # Changelog
 
-## Unreleased
+## 2.4.0 (2026-11-24)
+
+Word and PowerPoint documents, better OpenDocument output, and more for
+programs that embed retex.
+
+Highlights since 2.3.0:
+
+* DOCX output (`-output-format=docx`, `Document::to_docx`, Python's
+  `to_docx`; experimental): styles from the document's roles, lists,
+  footnotes, tables, pictures, links, sections and columns, caption
+  numbers, running heads and feet with their fields, embedded fonts.
+  The files validate against ECMA-376's schemas, and LibreOffice and
+  WordCraft read them; Word itself has not been tried.
+* PPTX output (`-output-format=pptx`, `Document::to_pptx`, Python's
+  `to_pptx`; experimental): beamer's slides with their text, bullets,
+  pictures, tables, links, notes, transitions and media, and overlays
+  as appear and disappear effects on click.
+* ODT output: running heads that change from page to page as chapter
+  fields, chapter opening pages and roman front matter with their own
+  page styles (#42, #43, #44); two `enumerate`s in a row are two
+  lists, a nested tabular's rows stay in their cell, and heading
+  anchors are in the headings (also in HTML and Markdown).
+* For programs: typed queries on the language server
+  (`Server::completion`, `hover`, `definition`, `references`,
+  `symbols`, `diagnostics`, `code_actions`); `retex-fragments`, the
+  fragments' document and results for the browser too; the worker's
+  confinement on macOS (Seatbelt) and Windows (AppContainer), not yet
+  run on those systems.
+* `retex --version` of a development build names its commit.
+
+The changes in detail:
 
 * Manual: a section on the worker's confinement ("retex in programs",
   "Confinement") for Linux, macOS and Windows: what a confined build

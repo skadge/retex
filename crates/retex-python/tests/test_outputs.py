@@ -273,7 +273,7 @@ class Save(unittest.TestCase):
 
     def test_unknown_extension(self):
         with tempfile.TemporaryDirectory() as d:
-            for name in ("out.docx", "out", "out.tex", "out.pdf.bak"):
+            for name in ("out.xlsx", "out", "out.tex", "out.pdf.bak"):
                 path = os.path.join(d, name)
                 with self.assertRaises(ValueError) as cm:
                     self.doc.save(path)
