@@ -48,6 +48,14 @@
   a page no longer end the paragraph that the page break interrupted,
   whose lines on the next page were each a paragraph. The DOCX output
   has the pictures in its headers too.
+* Development: `cargo xtask odt-check` compares the ODT (or DOCX) output,
+  as LibreOffice lays it out, with the PDF of the same document: text,
+  running heads and footnotes in their zones, placement of short lines
+  and pictures, page count. Its torture suite `tests/odt/` holds one
+  document for each reported ODT issue (#37 to #48) and for each topic
+  (running heads, spacing, footnotes, lists, tables, floats, pictures,
+  columns, boxes); `cargo xtask ci --full` runs it against the expected
+  failures listed in `tests/odt/expected-failures.txt`.
 
 ## 2.4.1 (2026-11-24)
 

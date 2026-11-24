@@ -267,6 +267,14 @@ text instead of in mathematics, no tabular-based case was a table
 before (#34): their rows were lines of a paragraph, their rules a
 picture.
 
+`cargo xtask odt-check` makes this comparison for whole documents: the
+torture suite `tests/odt/` (one topic or one reported issue a
+document, one or two pages each) is converted and compared page by page
+with tolerant measures (the text, the zone of each word and picture,
+the placement of short lines and pictures), and
+`tests/odt/expected-failures.txt` lists the differences that remain
+(CONTRIBUTING.md, *ODT layout*).
+
 | Case | Before | After | What remains | DOCX |
 |---|---|---|---|---|
 | `l c r p{}` columns | table; text of `p` cells against the borders | `p` cells padded by `\tabcolsep` | Writer breaks `p` cells' lines again | as the ODT |

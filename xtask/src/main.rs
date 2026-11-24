@@ -17,6 +17,8 @@
 //!   program.
 //! * `cargo xtask wasm`: retex as a WebAssembly module, for the browser.
 //! * `cargo xtask ooxml`: DOCX and PPTX files against ECMA-376's schemas.
+//! * `cargo xtask odt-check`: the ODT (or DOCX) output as LibreOffice lays
+//!   it out, against the PDF (the torture suite `tests/odt/`).
 //!
 //! See CONTRIBUTING.md for the full option lists.
 
@@ -30,6 +32,7 @@ mod index;
 mod l3build;
 mod latex;
 mod lognorm;
+mod odtcheck;
 mod ooxml;
 mod oracle;
 mod pgf;
@@ -46,8 +49,8 @@ const USAGE: &str = "usage: cargo xtask <command> [options]
 
 commands:
   ci                      fmt --check, clippy -D warnings, tests (not the slow ones)
-         [--full]         all tests, the Python package's, and the minimum Rust
-                          version (before a release)
+         [--full]         all tests, the Python package's, the ODT torture suite
+                          (odt-check) and the minimum Rust version (before a release)
   oracle FILE|DIR|GLOB... compare the candidate engine with lualatex
          [--engine CMD] [--keep] [--single-pass] [--external-passes] [--timeout SECS]
   bench FILE.tex          time lualatex and the candidate engine
@@ -75,6 +78,11 @@ commands:
   ooxml FILE.docx|pptx... the WordprocessingML or PresentationML parts against
          --xsd DIR        ECMA-376's transitional schemas (xmllint; DIR, or
          [--keep]         RETEX_OOXML_XSD: the schemas' folder, from ECMA-376 Part 4)
+  odt-check [FILE|DIR...] the ODT (or DOCX) as LibreOffice lays it out, against the
+         [--format odt|docx] [--report DIR] [--engine CMD] [-j N] [--timeout SECS]
+         [--keep]         PDF; without files, the suite tests/odt/ and its expected
+                          failures; --corpus [NAME...] [--tag T] [--limit N]: rank
+                          cached corpus documents (fails nothing)
 
 The default candidate engine is target/release/retex.";
 
@@ -102,6 +110,7 @@ fn main() -> ExitCode {
         "wasm" => wasm::run(args),
         "python" => python::run(args),
         "ooxml" => ooxml::run(args),
+        "odt-check" => odtcheck::run(args),
         "help" | "-h" | "--help" => {
             println!("{USAGE}");
             Ok(true)
@@ -228,7 +237,8 @@ fn browser_crates() -> bool {
 
 /// The gate of every commit; with `full`, of a release: the slow tests
 /// too (`#[ignore = "slow: ..."]`), the Python package's tests (`cargo
-/// xtask python`) and a check with the minimum Rust version.
+/// xtask python`), the ODT torture suite (`cargo xtask odt-check`) and a
+/// check with the minimum Rust version.
 fn ci(full: bool) -> bool {
     let test_all: &[&str] = &["test", "--workspace", "--quiet", "--", "--include-ignored"];
     let mut steps: Vec<&[&str]> = vec![
@@ -288,6 +298,12 @@ fn ci(full: bool) -> bool {
                 eprintln!("xtask ci: the Python package's tests: {e}");
                 return false;
             }
+        }
+        // The ODT torture suite with LibreOffice (cargo xtask odt-check),
+        // against its expected failures; skipped without LibreOffice.
+        if !cargo(&["build", "--release", "-p", "retex"]) || !odtcheck::suite() {
+            eprintln!("xtask ci: the ODT torture suite fails (cargo xtask odt-check)");
+            return false;
         }
         // Through rustup's `cargo`, which selects the toolchain.
         let msrv = ["+1.88", "check", "--workspace", "--all-targets"];

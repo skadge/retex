@@ -66,6 +66,7 @@ pub fn manifest_entries() -> Result<Vec<Entry>> {
 }
 
 pub use fetch::cache_dir;
+pub use fetch::cached as cached_source;
 
 /// Runs the command.
 pub fn run(mut args: Args) -> Result<bool> {

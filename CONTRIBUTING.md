@@ -321,6 +321,56 @@ elements Word reads as sequences without them;
 `crates/retex-cli/tests/pptx_output.rs` checks the structure of the
 PPTX packages.
 
+### ODT layout
+
+```sh
+cargo xtask odt-check                     # the torture suite tests/odt/
+cargo xtask odt-check tests/odt/footnotes/ samples/paper/
+cargo xtask odt-check --format docx       # the DOCX output instead
+cargo xtask odt-check --corpus --limit 30 -j 2   # cached corpus documents, ranked
+```
+
+The tests of `crates/retex-cli/tests/odt_output.rs` check the XML of
+the ODT; this command checks the ODT as LibreOffice lays it out. For
+each document, retex writes the PDF and the ODT (or DOCX), LibreOffice
+(`soffice --headless --convert-to pdf`, a private profile for each of
+the `-j` workers, 3 by default) converts the ODT to PDF, and the two
+PDFs are compared at the scale of the page. The words come from
+`pdftotext -raw -bbox`, the fonts from `pdftohtml -xml`, pictures and
+rules from 40 dpi page images, and the text block from the lengths TeX
+writes to the log (`\textwidth`, `\topmargin`, ...), which also place
+each word in the head, the body, the footnote area or the foot. A
+document fails when LibreOffice does not convert it, or on one of these
+checks:
+
+1. **pages**: the page count (the last page counted by how full it is)
+   within a ratio of 0.75 to 1.34, and the page size;
+2. **text**: the normalised words (ligatures expanded, lower case,
+   hyphenation at line ends undone, mathematics left out) aligned as
+   sequences; text missing, added or out of order beyond 2%, 2% and
+   15%;
+3. **zones**: running heads and feet on the same share of pages with
+   the same words and page numbers, footnote text in the footnote area,
+   pictures in the same zone;
+4. **horizontal**: the text block on odd and even pages, then short
+   lines and pictures within 5% of the text width of their place;
+5. **vertical**: for documents of one or two pages, lines set off by
+   space and pictures within 8% of the text height;
+6. **footnotes**: the marks of the notes (raised, or on the line as
+   with babel-french) and the raised marks in the text.
+
+Head and foot rules are compared too, as warnings: the ODT output
+documents them as lost. The tolerances are in
+`xtask/src/odtcheck/tolerance.rs`. A soft score, the similarity of the
+blurred page images, ranks the HTML report (`target/odt-check/report-odt/index.html`,
+or `--report DIR`), which shows the verdicts and the pages side by side,
+worst first. `tests/odt/expected-failures.txt` (`expected-failures-docx.txt`
+for `--format docx`) lists the documents of the suite that fail at
+present, with the reason; a document that fails without being listed
+fails the run, and a listed document that passes is reported. `cargo
+xtask ci --full` runs the suite. `ODTCHECK_DEBUG=1` writes each side's
+words, zones, pictures and rules beside the thumbnails.
+
 ### SVG suite
 
 ```sh
