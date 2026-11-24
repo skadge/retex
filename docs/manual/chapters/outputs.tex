@@ -345,7 +345,7 @@ captions numbered by Writer; labels are bookmarks and references links;
 two-column text is two columns; the page is the PDF's, its margins
 \LaTeX's text block. The running heads and feet (of the standard page
 styles, \pkg{fancyhdr}, \pkg{titleps}) are the header and footer, with
-their left, centre and right parts and the page number a field, different
+their left, centre and right parts, their pictures, and the page number a field, different
 on even pages and on the first page when \LaTeX's are. A head that shows
 a chapter's or a section's title (\texttt{headings}, book's
 \texttt{CHAPTER 1.\ A CHAPTER}) shows it with chapter fields, which
@@ -356,7 +356,13 @@ The pages that start chapters (\texttt{plain}) have a page style of
 their own; \cs{frontmatter}'s pages are numbered in roman numerals, and
 the numbers restart where \cs{mainmatter} restarts them. The label of a
 chapter head (\texttt{Chapter 1}) is Writer's outline numbering. Small capitals of OpenType fonts are small
-capitals.
+capitals. A page that starts and ends where Writer's does (the first
+page, a title page that \cs{newpage} ends, the last page) keeps
+\TeX's vertical spaces in full, \cs{vfill} and
+\verb|\vspace*{\fill}| included; on other pages a space between
+paragraphs is at most four lines. With \pkg{babel}'s French,
+footnotes show their number in the note full size and followed by a
+full stop, as in the PDF.
 
 \subsubsection{Videos and sounds in presentations}
 \label{sec:odp-video}
