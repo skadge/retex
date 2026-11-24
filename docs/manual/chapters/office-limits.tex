@@ -109,14 +109,23 @@ pictures and spaces are on the page.
     the same place, shown in turn during the slide show; a view that
     shows every state at once, as when the office program exports the
     slides to PDF, draws them over each other
-    (\cref{fig:office-slide}).
-  \item The fonts are named, not embedded: on a computer without them,
-    the text is shown in another font.
+    (\cref{fig:office-slide}). With \opt{--overlays=slides}, each page
+    of a frame is a slide of its own, without animations, as in the PDF.
+  \item In OpenDocument presentations the fonts are named, not
+    embedded: on a computer without them, the text is shown in another
+    font. PowerPoint presentations embed them whole (about 100 to
+    400\,kB a face); most of \TeX's fonts have PostScript outlines,
+    which PowerPoint itself does not embed, and whether it uses them is
+    not known.
   \item What the \pkg{beamer} theme draws on every slide (its
-    background, head and foot lines) is a picture on each slide. In a
-    PowerPoint presentation it is not part of the slide master.
-  \item In PowerPoint presentations, videos are written as the format's
-    base standard has them, without PowerPoint's own extension
-    (trimming, starting automatically).
+    background, head and foot lines) is a picture, which cannot be
+    edited. In a PowerPoint presentation the parts most slides share are
+    one picture in the slide master; slides the theme draws otherwise,
+    such as the title page, keep a picture of their own.
+  \item A video's start and end (\cs{movie}'s \texttt{start} and
+    \texttt{duration}, \texttt{start=} and \texttt{stop=} of a
+    \texttt{run:} link) are kept in PowerPoint presentations only, and
+    LibreOffice plays the whole file. The end is kept only for MP4,
+    QuickTime and WAV files.
 \end{itemize}
 
