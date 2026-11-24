@@ -6,6 +6,10 @@
   (graphicx's `draft` option), as `Retex::draft_images` does for the
   library; the worker passes it. `-dra` to `-draft` still stand for
   `-draftmode`.
+* WebAssembly module: `PWD` sets the current directory at the start, so
+  that a main document in a subfolder finds `../shared/macros.tex` and
+  its outputs and `.retex/` land beside it. A WASI host cannot change
+  the directory a module starts in (`/`).
 * Manual: an appendix on the limits of the office formats (ODT, ODP,
   DOCX, PPTX), with a page and a slide next to LibreOffice's rendering
   of the office file; the chapter on outputs refers to it.

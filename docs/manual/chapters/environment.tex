@@ -31,6 +31,11 @@ retex reads the variables of kpathsea (\var{TEXINPUTS}, \var{TEXMFHOME},
   or \texttt{file://} URL, or a directory with \file{tlpkg/} and
   \file{archive/}. It wins over the setting \texttt{packages.repository}.
 \end{variable}
+\begin{variable}{PWD}
+  In the WebAssembly module only: the directory the build runs in, from
+  which relative names are taken. A WASI program starts in \file{/},
+  and its host cannot change that.
+\end{variable}
 \begin{variable}{RETEX_CONFIG}
   The settings file to read instead of \file{~/.config/retex/retex.toml}
   (\cref{sec:settings}).

@@ -2267,6 +2267,25 @@ pub fn cli_main() -> ExitCode {
     }
 }
 
+/// The WebAssembly module's current directory: `PWD`, when the host sets
+/// it. A WASI program starts in `/` and its host has no call to change
+/// that; wasi-libc keeps the current directory of `chdir` for Rust's and
+/// Lua's file functions alike, so relative names (the main file, `\input`,
+/// the outputs, `.retex/`) are taken from `PWD` from here on. A `PWD` that
+/// is no directory leaves the build in `/`, with a warning.
+#[cfg(target_os = "wasi")]
+fn enter_pwd() {
+    let Some(dir) = std::env::var_os("PWD").filter(|d| !d.is_empty()) else {
+        return;
+    };
+    if let Err(e) = std::env::set_current_dir(&dir) {
+        eprintln!(
+            "retex: PWD: cannot change to {}: {e}",
+            std::path::Path::new(&dir).display()
+        );
+    }
+}
+
 /// The manual page, `retex.1`.
 const MAN_PAGE: &str = include_str!("../retex.1");
 
@@ -2305,6 +2324,8 @@ fn install_man_page() {
 }
 
 fn run_main() -> ExitCode {
+    #[cfg(target_os = "wasi")]
+    enter_pwd();
     install_man_page();
     let invoked_as = std::env::args()
         .next()
