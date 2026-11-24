@@ -1,0 +1,112 @@
+% The limits of the office formats (ODT, ODP, DOCX, PPTX), in one place.
+% The pictures are pages of samples/paper and samples/slides: retex's PDF,
+% and LibreOffice's PDF of the office file retex wrote (images/office-*).
+\section{Limits of the office formats}
+\label{sec:office-limits}
+\index{OpenDocument}\index{DOCX}\index{PPTX}
+
+The OpenDocument text documents and presentations (\opt{--output-format=odt},
+\opt{odp}), Word documents (\opt{docx}) and PowerPoint presentations
+(\opt{pptx}) of \cref{sec:outputs} are experimental. retex writes them
+from its own pages, the positions of their text and pictures, and from
+the structure \LaTeX{} gives them (headings, lists, notes, tables).
+The office program then lays the text out with its own rules, so the
+result is close to the PDF but not the same, and the PDF remains the
+reference.
+
+The files are checked against the formats' schemas and read with
+LibreOffice and other independent programs; Word and PowerPoint
+themselves have not been tried. For text documents, a test suite of
+small documents compares LibreOffice's layout with the PDF: the text,
+what is in the heads, the body and the notes, and where short lines,
+pictures and spaces are on the page.
+
+\subsection{All four formats}
+
+\begin{itemize}
+  \item Formulas, TikZ pictures and PDF figures are pictures (SVG, with
+    a PNG image beside it in Word and PowerPoint files). Formulas
+    cannot be edited as the office program's own equations.
+  \item Text in right-to-left scripts (Arabic, Hebrew), in vertical
+    writing, and in some Indic scripts (Devanagari) does not come
+    through correctly yet.
+  \item What a page or slide draws besides its text and pictures (head
+    rules, \pkg{showframe}'s frames, a theme's lines) is either lost
+    (text documents) or a picture (presentations).
+\end{itemize}
+
+\subsection{Text documents}
+
+\begin{itemize}
+  \item Pages break where the word processor breaks them, in the
+    document's fonts, so a page's last lines and the floats around them
+    may move. A float goes after the paragraph in which \TeX{} placed
+    it (\cref{fig:office-paper}).
+  \item The vertical spaces are \TeX's in full only on pages that start
+    and end where the word processor's do (the first page, a title page
+    that \cs{newpage} ends, the last page). Elsewhere a space between
+    paragraphs is at most four lines.
+  \item A running head shows a chapter's or a section's title with the
+    word processor's fields. Other heads whose text changes from page to
+    page keep only the page number.
+  \item Boxes set side by side (minipages, subfigures) are one under the
+    other, and \pkg{wrapfig}'s pictures are not wrapped by the text.
+\end{itemize}
+
+\noindent In Word documents only:
+\begin{itemize}
+  \item A head with a chapter's number and title reads
+    \texttt{CHAPTER 1 A CHAPTER} where \LaTeX{} prints
+    \texttt{CHAPTER 1. A CHAPTER}; a section's number has no period.
+  \item The embedded fonts are \TeX's OpenType fonts, whose outlines are
+    CFF. Word itself embeds TrueType fonts only, and whether it uses
+    these is not known. Each face adds about 110\,kB.
+  \item LibreOffice sets the formulas in a line on the baseline, a
+    little high (Word lowers them by their depth), and raises the
+    numbers of footnotes whatever their formatting, which matters for
+    \pkg{babel}'s French notes.
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \fbox{\includegraphics[width=0.36\linewidth]{office-paper-pdf.pdf}}\hspace{6mm}
+  \fbox{\includegraphics[width=0.36\linewidth]{office-paper-odt.pdf}}
+  \caption{The second page of \file{samples/paper}: retex's PDF (left)
+    and the ODT as LibreOffice lays it out (right). The text breaks
+    into lines and pages a little differently, and the listing, the
+    table and the plot follow the paragraphs that hold them.}
+  \label{fig:office-paper}
+\end{figure}
+
+\begin{figure}[tbp]
+  \centering
+  \fbox{\includegraphics[width=0.47\linewidth]{office-slide-pdf.pdf}}\hfill
+  \fbox{\includegraphics[width=0.47\linewidth]{office-slide-pptx.pdf}}
+  \caption{A slide of \file{samples/slides} in its last state: retex's
+    PDF (left), and LibreOffice's PDF export of the PPTX (right), which
+    shows the slide's overlays all at once. In the slide show they
+    appear one after the other, as in the PDF.}
+  \label{fig:office-slide}
+\end{figure}
+
+\subsection{Presentations}
+
+\begin{itemize}
+  \item The text is in text boxes at \TeX's positions, with \TeX's line
+    breaks. Editing the text of one box does not move the others.
+  \item Overlays are animations. The alternatives of an overlay
+    (\verb|\only<1>{…}\only<2>{…}|, \verb|\alert<2>|) are paragraphs at
+    the same place, shown in turn during the slide show; a view that
+    shows every state at once, as when the office program exports the
+    slides to PDF, draws them over each other
+    (\cref{fig:office-slide}).
+  \item The fonts are named, not embedded: on a computer without them,
+    the text is shown in another font.
+  \item What the \pkg{beamer} theme draws on every slide (its
+    background, head and foot lines) is a picture on each slide. In a
+    PowerPoint presentation it is not part of the slide master.
+  \item In PowerPoint presentations, videos are written as the format's
+    base standard has them, without PowerPoint's own extension
+    (trimming, starting automatically).
+\end{itemize}
+

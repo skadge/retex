@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+* Manual: an appendix on the limits of the office formats (ODT, ODP,
+  DOCX, PPTX), with a page and a slide next to LibreOffice's rendering
+  of the office file; the chapter on outputs refers to it.
 * Office and HTML outputs (ODT, ODP, DOCX, PPTX, HTML, Markdown): text
   in CFF fonts whose units per em are not 1000 (Inter, Crimson) has its
   size; it was smaller by the ratio of 1000 to the units per em (half
