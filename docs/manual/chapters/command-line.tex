@@ -77,6 +77,21 @@ ignored, and unknown options are reported and skipped.
   file) or \texttt{md} (Markdown and a directory of pictures). The last
   four are experimental (\cref{sec:outputs}).
 \end{option}
+\begin{option}{--html-assets=WHERE}[inline]
+  With \opt{-output-format=html}, \texttt{files} writes the fonts,
+  images, larger pictures and the style sheet as files in
+  \file{<job>_files/} (\cref{sec:outputs}).
+\end{option}
+\begin{option}{--html-split=WHERE}[none]
+  With \opt{-output-format=html}, \texttt{chapter} writes a page for
+  each chapter (each section without chapters) and \texttt{section}
+  one for each section of the two top levels, with links between them.
+\end{option}
+\begin{option}{--html-raster-above=SIZE}[500k]
+  With \opt{-output-format=html}, SVG pictures larger than \meta{SIZE}
+  bytes are written as PNG or JPEG images; \texttt{none} keeps them all
+  in SVG.
+\end{option}
 \begin{option}{--list-formats}
   Print the values of \opt{-output-format}, one a line with what each
   writes, and exit.

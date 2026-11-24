@@ -23,6 +23,34 @@
   made them in `seed/version.txt` (`retex 2.4.1`, `texlive 2025`,
   `tree <hash>`), so that a host running a module of the same version
   over the same tree can use them.
+* HTML output for websites. `--html-assets=files` writes the fonts,
+  images, larger pictures and the style sheet as files in
+  `<job>_files/` instead of in the page; `--html-split=chapter` (or
+  `section`) writes a page per chapter (per section in a class without
+  chapters, and per part), `<job>.html` holding the title page and the
+  contents, with links to the previous, next and contents pages, the
+  list of the pages beside the text on wide screens, and references and
+  footnotes linked across the pages. SVG pictures larger than
+  `--html-raster-above` (default 500 kB) are written as PNG or JPEG
+  images at twice their size on screen: the manual's magazine figure,
+  25 MB of SVG, is a 400 kB image. The manual is published in HTML
+  next to its PDF (`retex-manual.html` on the website, linked from the
+  editor's header), split into chapters: 10 MB in all instead of one
+  file of 41 MB.
+* HTML output: the lines of a table of contents have no page numbers;
+  headings set with titlesec (which the conversion did not see as
+  headings) are found from the table of contents' links, so that they
+  are headings in the HTML; a document without `\maketitle` takes its
+  title from the PDF's (hyperref's `pdftitle`). A table of contents'
+  line at the top of a PDF page has the space above it of the other
+  lines. A word of typewriter text broken at its hyphen at the end of a
+  line is one word again (`hyphen-base`, was `hyphen- base`). After a
+  box drawn as a picture (a tcolorbox), the space below it is no longer
+  counted twice. On a phone, text is aligned left, numbers that hang in
+  the margin are in the text column, tables scroll, and wide boxes of
+  code keep their size and scroll instead of shrinking. Fonts that no
+  text uses are not embedded.
+
 * Manual: an appendix on the limits of the office formats (ODT, ODP,
   DOCX, PPTX), with a page and a slide next to LibreOffice's rendering
   of the office file; the chapter on outputs refers to it.

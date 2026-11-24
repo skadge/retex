@@ -437,7 +437,46 @@ captions, footnotes at the end linked both ways, references linked to
 their labels; the text in the document's fonts (embedded) and sizes, with
 \TeX's alignment, indents and spaces; two-column text in two columns
 (one on narrow screens); formulas, TikZ pictures and PDF figures as SVG
-in the page, images as data. \opt{--output-format=md} writes Markdown
+in the page, images as data. The lines of a table of contents link to
+their headings and have no page numbers. In a document whose headings
+are set by a package such as \pkg{titlesec}, the headings are those the
+table of contents links to (with \pkg{hyperref}).
+
+Three options change how the HTML is written; this manual's HTML
+version, on the project's website, is written with the first two.
+\begin{itemize}
+\item \opt{--html-assets=files} writes the fonts, the images, the
+  larger pictures and the style sheet as files in \file{<job>_files/},
+  next to \file{<job>.html}, instead of in the page. Browsers then load
+  each once and keep it in their cache. The default is
+  \texttt{inline}, one self-contained file.
+\item \opt{--html-split=chapter} writes a page for each chapter (each
+  section in a class without chapters, and each part):
+  \file{<job>.html} holds what comes before the first of them (the
+  title page and the table of contents), and \file{<job>-1.html},
+  \file{<job>-2.html}\dots{} the others. Each page has links to the
+  previous and the next page and to the contents, and, on screens wide
+  enough, the list of the pages beside the text, with the sections of
+  the current page. References and footnotes link across the pages.
+  \texttt{section} also starts a page at each section of the second
+  level; \texttt{none} is the default. Splitting implies
+  \opt{--html-assets=files}.
+\item \opt{--html-raster-above=SIZE} sets the size above which an SVG
+  picture is written as an image: a page of a PDF file with
+  photographs (as \cref{fig:magazine}) can take tens of megabytes as
+  SVG and a few hundred kilobytes as an image. Such a picture is drawn
+  at twice its size in CSS pixels (sharp on screens of high density),
+  as PNG, or as JPEG where that is less than a third of the PNG's size.
+  The size is in bytes, with \texttt{k} or \texttt{M} for thousands and
+  millions; the default is \texttt{500k}, and \texttt{none} keeps every
+  picture in SVG.
+\end{itemize}
+The text column is as wide as the document's text block, and narrower
+on a phone, where tables and pictures wider than the screen shrink or
+scroll on their own. Printed, the pages break where the document's
+pages did before its chapters.
+
+\opt{--output-format=md} writes Markdown
 (CommonMark with GitHub's tables and footnotes): emphasis, strong
 emphasis and code from the fonts, links, footnotes, pipe tables, and the
 pictures as PNG files in \file{<job>_files/}.

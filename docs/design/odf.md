@@ -226,7 +226,7 @@ its style, links, pictures, footnotes, anchors), which the two writers
 share. One analysis serves the three formats; what improves the ODT
 output improves them.
 
-- **HTML** is one file. The title page's paragraphs are the `header`
+- **HTML** is one file by default. The title page's paragraphs are the `header`
   (the title an `h1`, headings `h2` and below), floats `figure`s (their
   parts kept together, with a caption: `figcaption`), the abstract a
   `section`, footnotes `div`s at the end linked both ways, labels
@@ -243,6 +243,50 @@ output improves them.
   its dotted leader. Pictures (formulas, TikZ pictures, PDF figures) are
   SVG in the page (their ids prefixed with the picture's number), images
   data URLs; tables are auto-sized, TeX's rules their cells' borders.
+
+  Options (`HtmlOptions`): `--html-assets=files` puts the fonts, images,
+  SVG pictures over 16 kB and the style sheet in `<job>_files/` (the
+  fonts' URLs relative to the style sheet); formulas stay in the page.
+  `--html-split=chapter|section` cuts the blocks at the headings of the
+  top level that is not a part (one more level for `section`) and at
+  parts, text in columns included (a `Columns` block is cut in two); a
+  paragraph of anchors only just before such a heading goes with it.
+  Page 0 is `<job>.html`, the others `<job>-N.html`. Footnotes are at
+  the end of their page; after all pages are written, each `href="#id"`
+  whose id is on another page gets that page's name. Each page has a
+  `nav.contents` (all pages, the current one's next-level headings,
+  fixed at the left when the window is wider than the text block plus
+  16 rem) and `.pager`s above and below. SVG pictures larger than
+  `--html-raster-above` (500 kB by default) are drawn with `resvg` at
+  twice their width in CSS pixels, on white, and written as PNG, or as
+  JPEG (quality 85) when that is less than a third of the PNG.
+
+  Repairs in the HTML writer only (the ODT is unchanged):
+  - Headings that the support code did not mark (titlesec replaces
+    `\@sect`): when the flow has no heading at all, the lines of the
+    tables of contents whose link goes to a hyperref anchor of a
+    sectioning unit (`part.`, `chapter.`, `section.`, ..., `appendix.`)
+    give the headings: the paragraph holding that anchor (if its text is
+    not much longer than the entry's), else the next paragraph whose
+    text is the entry's (the anchor moved there). A part's number and
+    title in two paragraphs become one heading. Parts are level 1, the
+    others below.
+  - The page number of a contents line (a link to an anchor, then dots
+    or a tab and a number) is dropped.
+  - Space at the top of a PDF page: a paragraph style without space
+    above that is used only at page starts, or three times less than
+    the otherwise identical style with space above, becomes that style.
+  - After a paragraph that is one wide picture (a tcolorbox), the next
+    paragraph's space above is at most 0.8 of the text size (the box's
+    line puts the baseline at the box's foot, and the measured space
+    counts part of the box again).
+  - Typewriter text `a- ` followed by typewriter text starting with a
+    letter loses the space (a hyphen at the end of a line).
+  - Below the width of the text block: justified paragraphs aligned
+    left, hanging indents (section numbers in the margin) brought in,
+    tables scroll, and wide short pictures alone in a paragraph
+    (`.wide`, width over 2.5 times the height) keep their size and
+    scroll.
 - **Markdown** is CommonMark with GitHub's tables and footnotes: bold,
   italic and typewriter text (from the fonts, families of bold fonts
   included) as strong emphasis, emphasis and code, raised and lowered
