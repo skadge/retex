@@ -548,13 +548,13 @@ the origin private file system, per year. The site's subset tree then
 becomes a prefetch list rather than the whole universe. Hosting is open
 question 5.
 
-After 2.4.1 (TeXCraft's R14), the module is built with `download` and
+In 2.5.0 (TeXCraft's R14), the module is built with `download` and
 runs the native code of sections 3 and 4: its repository is a directory,
 `RETEX_REPOSITORY`, that the host serves by fetching each file the
 module opens from a mirror, and the module checks, unpacks and installs
 as natively. Without `RETEX_REPOSITORY` it downloads nothing. The
 interface for hosts is in `docs/design/embedding.md` ("API changes
-after 2.4.1"); the site does not serve such a directory yet.
+in 2.5.0"); the site does not serve such a directory yet.
 
 ## 10. Phased plan
 

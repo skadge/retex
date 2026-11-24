@@ -248,7 +248,7 @@ temporary directory's path.
 them, work on `wasm32-unknown-unknown`: no threads, process ids or
 clock readings in their non-test code. CI checks it.
 
-## For hosts: API changes after 2.4.1
+## For hosts: API changes in 2.5.0
 
 In `main`, not yet released. From TeXCraft's requests for its browser
 build (R14 to R17). They concern the WebAssembly module
@@ -1394,7 +1394,7 @@ All 20 crates are on crates.io since 2.0.0 (2026-11-22), `retex` and
 | R10 | crates.io | | done (2.0.0) |
 | R11 | Fragments | 3 | done (2.1.0) |
 | R12 | Identity, halt on error, draft images, clean | 1 | done (2.1.0) |
-| R14 | Missing files from the browser host | | done (after 2.4.1) |
-| R15 | `--draft-images` | | done (after 2.4.1) |
-| R16 | The current directory in the module | | done (after 2.4.1) |
-| R17 | `seed/version.txt` | | done (after 2.4.1) |
+| R14 | Missing files from the browser host | | done (2.5.0) |
+| R15 | `--draft-images` | | done (2.5.0) |
+| R16 | The current directory in the module | | done (2.5.0) |
+| R17 | `seed/version.txt` | | done (2.5.0) |

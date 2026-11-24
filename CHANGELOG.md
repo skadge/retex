@@ -1,6 +1,37 @@
 # Changelog
 
-## Unreleased
+## 2.5.0 (2026-11-24)
+
+HTML output for websites, with the manual in HTML on the website, a
+fuller PowerPoint output, and fixes of the OpenDocument text output
+found by a new suite of test documents. Hints for `.bib` files are more
+precise, and the language server can add a missing package.
+
+Highlights since 2.4.1:
+
+* HTML output for websites: a page per chapter or section
+  (`--html-split`), fonts and pictures as files beside the page
+  (`--html-assets=files`), large vector pictures as images. The manual
+  is published in HTML next to its PDF.
+* PPTX output: what the beamer theme draws on most slides is in the
+  slide master, the text's fonts are embedded, and videos have
+  PowerPoint's media extension (trimming, autostart). ODP and PPTX:
+  `--overlays=slides` writes a slide per page of a frame.
+* ODT and DOCX output: fixes for #45 to #48, mirrored margins in
+  two-sided documents, boxes side by side as a table, `\underline`,
+  footnote numbers, list indents; `cargo xtask odt-check` compares
+  LibreOffice's layout with the PDF. The manual has an appendix on the
+  limits of the office formats.
+* `.bib` hints: capitals in titles only for styles that lowercase them
+  (#49); malformed `isbn` fields (#50); biber's warnings placed at their
+  entry and shown once.
+* Language server: a quick fix adds `\usepackage{…}` for a command of a
+  package that is not loaded.
+* WebAssembly module: package downloads from a directory the host
+  serves, and `PWD` as the current directory; `--draft-images` on the
+  command line.
+* Variable fonts: kerns vary with the axes in node and base modes, as
+  with lualatex.
 
 * Hints about `.bib` files: the hint about capitals in a title (`DNA`
   that a style may lowercase) is given only when the bibliography style
