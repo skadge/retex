@@ -1,0 +1,25 @@
+% Kerns of variable font instances in node mode (tests/otf.rs), with
+% TeX Live's Junicode VF and Pennstander VF loaded by file name. Pair
+% kerns of both formats vary with their device tables, at coordinates
+% normalized without avar, each delta rounded with halves away from
+% zero; a device table at an offset of 0x8000 or more is not
+% read. Junicode's V-A and ²-. come from format 1 subtables, /-ǹ and
+% «-ǝ from its small class subtable (all varied), A-V and R-ǭ from a
+% large class subtable (not varied). The Pennstander pairs have halves
+% (a-j 17.5, R-Y -10.5, F-J 52.5).
+% otf-vfkern.expected is lualatex's \showbox output (box, glyph and
+% kern lines) for these boxes.
+\documentclass{article}
+\usepackage{fontspec}
+\def\test#1#2#3{\font\x={[#1]:mode=node;+kern;axis={#2}} at 10pt
+  \setbox0\hbox{\x #3}\showbox0}
+\begin{document}
+\showboxdepth=10 \showboxbreadth=1000
+\test{JunicodeVF-Roman.ttf}{wght=400}{VA AV /ǹ «ǝ ². Rǭ}
+\test{JunicodeVF-Roman.ttf}{wght=550,wdth=90}{VA AV /ǹ «ǝ ². Rǭ}
+\test{JunicodeVF-Roman.ttf}{wght=700}{VA AV /ǹ «ǝ ². Rǭ}
+\test{JunicodeVF-Roman.ttf}{wdth=75}{VA AV /ǹ «ǝ ². Rǭ}
+\test{PennstanderVF.ttf}{wght=100}{aj RY FJ ĎW}
+\test{PennstanderVF.ttf}{wght=450,ital=30}{aj RY FJ ĎW}
+\test{PennstanderVF.ttf}{wght=900,ital=100}{aj RY FJ ĎW}
+\end{document}

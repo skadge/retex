@@ -686,6 +686,28 @@ fn added_substitution_features() {
     );
 }
 
+/// Kerns of variable font instances in node mode (`otf-vfkern.tex`,
+/// Junicode VF and Pennstander VF): pair kerns vary with their device
+/// tables at coordinates without avar, deltas rounded halves away from
+/// zero, except where the device offset is 0x8000 or more, as lualatex
+/// kerns them (`otf-vfkern.expected`).
+#[test]
+fn variable_font_kerns() {
+    for f in ["JunicodeVF-Roman.ttf", "PennstanderVF.ttf"] {
+        if !have_font(f) {
+            eprintln!("{f} not installed; skipped");
+            return;
+        }
+    }
+    let got = showboxes("otf-vfkern", |l| {
+        l.starts_with("> \\box0") || l.starts_with('.')
+    });
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-vfkern.expected")).unwrap(),
+    );
+}
+
 /// Characters sharing a glyph (`otf-duplicates.tex`, Inter's U+02BC and
 /// U+2019): luaotfload keys the lookups by the glyph's lowest character,
 /// so the others are not kerned in node and base modes (`’s`, `A’`,

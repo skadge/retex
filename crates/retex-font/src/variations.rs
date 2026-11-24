@@ -1535,22 +1535,20 @@ pub fn instance(
         let w = user[i].clamp(1.0, 1000.0).round() as u16;
         o[4..6].copy_from_slice(&w.to_be_bytes());
     }
-    // With HarfBuzz, GPOS at the location (HarfBuzz's rounding); in node
-    // mode the default instance's (see below).
-    let gpos = match (harf, get("GPOS")?, get("GDEF")?) {
-        (true, Some(p), Some(d)) => {
+    // GPOS at the location: with HarfBuzz at the F2DOT14 coordinates
+    // with avar (HarfBuzz's rounding), in node mode at luaotfload's
+    // (see `bake_gpos`).
+    let gpos = match (get("GPOS")?, get("GDEF")?) {
+        (Some(p), Some(d)) if harf => {
             let q: Vec<f64> = coords
                 .iter()
                 .map(|v| (v * 16384.0).round() / 16384.0)
                 .collect();
-            Some(bake_gpos(p, d, &q)?)
+            Some(bake_gpos(p, d, &q, Baking::HarfBuzz)?)
         }
+        (Some(p), Some(d)) => Some(bake_gpos(p, d, &plain_coords, Baking::Node)?),
         _ => None,
     };
-    // GPOS and GDEF stay as they are: luaotfload's node mode positions
-    // with the default instance's values (observed: Ubuntu's, Roboto
-    // Slab's and EB Garamond's kerns at weight 700 or 800), HarfBuzz
-    // reads the variable font itself (see `crate::harf`).
     // Every table but the variation ones, the outlines and metrics
     // replaced.
     let drop = [
@@ -1662,8 +1660,9 @@ fn instance_cff2(
             post.as_deref_mut(),
         )?;
     }
-    let gpos = match (harf, get("GPOS")?, get("GDEF")?) {
-        (true, Some(p), Some(d)) => Some(bake_gpos(p, d, plain_coords)?),
+    let baking = if harf { Baking::HarfBuzz } else { Baking::Node };
+    let gpos = match (get("GPOS")?, get("GDEF")?) {
+        (Some(p), Some(d)) => Some(bake_gpos(p, d, plain_coords, baking)?),
         _ => None,
     };
     let drop = [
@@ -1693,12 +1692,40 @@ fn instance_cff2(
     Ok((crate::glyf_subset::write_sfnt(*b"OTTO", &refs), None))
 }
 
+/// Whose positioning [`bake_gpos`] reproduces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Baking {
+    /// HarfBuzz's: deltas rounded halves up.
+    HarfBuzz,
+    /// luaotfload's in node mode: deltas rounded halves away from zero,
+    /// and a device table whose offset is 0x8000 or more is not read.
+    Node,
+}
+
 /// `GPOS` with the deltas of its variation device tables (from the item
-/// variation store of `GDEF`) added to its values and anchors, rounded
-/// halves up, and those device tables unlinked: the positioning HarfBuzz
-/// gives at `coords` (observed: Junicode VF's `H`-`a` at width 75 and
-/// weight 350 is -13 - 7.5, -20 units; `a`-`m` 9 - 8.5, 1 unit).
-fn bake_gpos(gpos: &[u8], gdef: &[u8], coords: &[f64]) -> Result<Vec<u8>, Error> {
+/// variation store of `GDEF`) added to its values and anchors, and
+/// those device tables unlinked.
+///
+/// With [`Baking::HarfBuzz`] it is the positioning HarfBuzz gives at
+/// `coords` (observed: Junicode VF's `H`-`a` at width 75 and weight 350
+/// is -13 - 7.5, -20 units; `a`-`m` 9 - 8.5, 1 unit).
+///
+/// With [`Baking::Node`] it is luaotfload's in node mode, at the
+/// coordinates normalized without avar. Pair kerns of both formats and
+/// mark anchors vary, each delta rounded on its own, halves away from
+/// zero (EB Garamond VF italic at weight 600, normalized 0.5: `u`-`’`
+/// is -70 + 17.5, -52 units; `f`-`hyphen` 0 - 17.5, -18; at 700 `a`-`f`
+/// is 0 - 11.25, -11, where avar would give -12). A device table whose
+/// offset is 0x8000 or more is not read, and its value stays the
+/// default instance's. In Junicode VF the value records of three of its
+/// four class pair subtables lie more than 32 KiB into the subtable, so
+/// all their device offsets are that large and their kerns keep their
+/// default values, while the format 1 pairs and those of the small
+/// class subtable vary; a mark anchor of `x` and U+0302 varies on the
+/// base side and not on the mark side, whose device offset is 36760.
+/// In 1326 sampled pairs of Junicode VF, Pennstander VF and two
+/// versions of EB Garamond VF, every kern follows these rules.
+fn bake_gpos(gpos: &[u8], gdef: &[u8], coords: &[f64], baking: Baking) -> Result<Vec<u8>, Error> {
     let mut g = Reader::new(gdef);
     let major = g.u16()?;
     let minor = g.u16()?;
@@ -1716,6 +1743,7 @@ fn bake_gpos(gpos: &[u8], gdef: &[u8], coords: &[f64]) -> Result<Vec<u8>, Error>
         out: &mut out,
         store: &store,
         coords,
+        baking,
         done: std::collections::HashSet::new(),
     };
     let lookups = usize::from(Reader::at(gpos, 8)?.u16()?);
@@ -1742,14 +1770,20 @@ struct Baker<'a, 'b> {
     out: &'b mut Vec<u8>,
     store: &'b ItemVariationStore<'b>,
     coords: &'b [f64],
-    /// Anchors done (anchors may be shared).
+    baking: Baking,
+    /// Anchors and value records done (both may be shared: fonts share
+    /// the pair sets of glyphs that kern alike).
     done: std::collections::HashSet<usize>,
 }
 
 impl Baker<'_, '_> {
-    /// The delta of the variation device table at `at`, if it is one.
-    fn device_delta(&self, at: usize) -> Option<f64> {
-        let mut r = Reader::at(self.src, at).ok()?;
+    /// The delta of the variation device table `off` bytes after `base`,
+    /// if it is one (and luaotfload reads it, see [`bake_gpos`]).
+    fn device_delta(&self, base: usize, off: usize) -> Option<f64> {
+        if off == 0 || (self.baking == Baking::Node && off >= 0x8000) {
+            return None;
+        }
+        let mut r = Reader::at(self.src, base + off).ok()?;
         let outer = usize::from(r.u16().ok()?);
         let inner = usize::from(r.u16().ok()?);
         (r.u16().ok()? == 0x8000).then(|| self.store.delta(outer, inner, self.coords))
@@ -1758,7 +1792,11 @@ impl Baker<'_, '_> {
     fn add(&mut self, at: usize, d: f64) {
         if self.out.len() >= at + 2 {
             let v = f64::from(i16::from_be_bytes([self.out[at], self.out[at + 1]]));
-            let n = (v + (d + 0.5).floor()).clamp(-32768.0, 32767.0) as i16;
+            let d = match self.baking {
+                Baking::HarfBuzz => (d + 0.5).floor(),
+                Baking::Node => d.round(),
+            };
+            let n = (v + d).clamp(-32768.0, 32767.0) as i16;
             self.out[at..at + 2].copy_from_slice(&n.to_be_bytes());
         }
     }
@@ -1772,6 +1810,10 @@ impl Baker<'_, '_> {
     /// A value record of `format` at `at`, its device tables relative to
     /// `base`; returns its size.
     fn value(&mut self, at: usize, format: u16, base: usize) -> Result<usize, Error> {
+        let size = 2 * format.count_ones() as usize;
+        if format & 0xf0 == 0 || !self.done.insert(at) {
+            return Ok(size);
+        }
         let mut fields = [None; 4];
         let mut pos = at;
         for (i, bit) in [1u16, 2, 4, 8].iter().enumerate() {
@@ -1783,9 +1825,8 @@ impl Baker<'_, '_> {
         for (i, bit) in [0x10u16, 0x20, 0x40, 0x80].iter().enumerate() {
             if format & bit != 0 {
                 let off = usize::from(Reader::at(self.src, pos)?.u16()?);
-                if off != 0
-                    && let Some(field) = fields[i]
-                    && let Some(d) = self.device_delta(base + off)
+                if let Some(field) = fields[i]
+                    && let Some(d) = self.device_delta(base, off)
                 {
                     self.add(field, d);
                     self.zero(pos);
@@ -1803,9 +1844,7 @@ impl Baker<'_, '_> {
         }
         for (k, field) in [(at + 6, at + 2), (at + 8, at + 4)] {
             let off = usize::from(Reader::at(self.src, k)?.u16()?);
-            if off != 0
-                && let Some(d) = self.device_delta(at + off)
-            {
+            if let Some(d) = self.device_delta(at, off) {
                 self.add(field, d);
                 self.zero(k);
             }
