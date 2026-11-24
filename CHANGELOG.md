@@ -84,6 +84,12 @@
   WAV files). With `autostart` in a `run:` link, or `autoPlay=true` in
   media9's `flashvars`, the file plays when the slide is shown. The
   ODP output is unchanged.
+* PPTX output: the fonts of the text are embedded (`p:embeddedFontLst`),
+  each face as an Embedded OpenType font part (`.fntdata`, the format
+  of the W3C's member submission, neither compressed nor XORed), the
+  regular, bold, italic and bold italic faces of each family. A deck
+  opened where its fonts are not installed (LibreOffice, and another
+  reader) shows the text in them.
 * Variable fonts: in node and base modes, the kerns and accent
   positions of an instance (`axis=` or `instance=`) now vary with the
   location as in lualatex; they were the default design's. The

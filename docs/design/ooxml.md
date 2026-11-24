@@ -343,7 +343,22 @@ transitional XSDs.
   and `p:fade`, PDF's direction as the way the slide moves; the speed
   from the duration (`fast` under 0.75 s, `med` under 1.5 s, `slow`);
   `advTm` from the advance time.
-* **Fonts** are named, not embedded (`p:embeddedFontLst` is left out).
+* **Fonts**: the faces of the text and of the bullets whose files
+  retex has are embedded (`p:embeddedFontLst`, Part 1, 19.2.1.9), the
+  regular, bold, italic and bold italic face of each family, under the
+  family name the runs' `a:latin` gives; the presentation has
+  `embedTrueTypeFonts="1"`, without which LibreOffice does not read
+  them. A font part (`.fntdata`, `application/x-fontdata`, a font
+  relationship of the presentation) is an Embedded OpenType file, the
+  format PowerPoint and LibreOffice write there (W3C Member Submission
+  of 2008): version 0x00020001, a little-endian header of the font's
+  OS/2 values (PANOSE, weight, italic, `fsType`, Unicode and code page
+  ranges), the `head` table's checksum adjustment and the `name`
+  table's family, style, version and full names in UTF-16LE, then the
+  font file as it is, neither compressed (MicroType Express) nor XORed.
+  The submission allows CFF outlines, which most of LaTeX's OpenType
+  fonts have; PowerPoint writes TrueType fonts only. A font whose
+  `fsType` restricts embedding is named only.
 
 ## Plan
 
@@ -352,7 +367,7 @@ transitional XSDs.
 | 1, DOCX | styles from roles (`Title`, `Heading1` to `Heading9`, `Caption`, footnote styles), paragraphs and runs, lists (`numbering.xml`, one `w:num` per list), footnotes with LaTeX's marks (`w:customMarkFollows`), tables (`w:gridSpan`, `w:vMerge`, borders, shading, header rows), pictures (PNG, JPEG; SVG with a PNG fallback, lowered by their depth), links and bookmarks, page size and margins, two-column sections, page breaks, tab stops with leaders, the language | 9 to 12 days |
 | 2, DOCX | the page-number header or footer and the running heads (after the ODT work on them), embedded fonts (obfuscated parts), drop caps, odd-page sections, caption numbers as `SEQ` fields, picture bullets (done) | 6 to 8 days |
 | 3, PPTX | done: master, layouts and theme; text boxes, bullets, title placeholders, the slide background, pictures, notes, transitions, links (to slides too); overlays (appear and disappear by shape and by paragraph); tables, image bullets, media without the `p14` extension | |
-| 4, PPTX | done: what most slides draw alike (the theme's head and foot lines, the title bar) in the master; a slide per page as an option (`--overlays=slides`); the media extension (`p14:media`, trimming, autostart). Open: embedded fonts, a check in PowerPoint (bullets' sizes, raised text, the first baseline under exact line spacing) | 6 to 9 days |
+| 4, PPTX | done: what most slides draw alike (the theme's head and foot lines, the title bar) in the master; a slide per page as an option (`--overlays=slides`); the media extension (`p14:media`, trimming, autostart); embedded fonts (Embedded OpenType parts). Open: a check in PowerPoint (whether it uses CFF-based fonts embedded this way, bullets' sizes, raised text, the first baseline under exact line spacing) | 6 to 9 days |
 
 Mathematics stays pictures, as in ODT. Editable formulas (OMML in DOCX,
 formula objects in ODT) need the structure of each formula, which the
@@ -597,3 +612,23 @@ Decks: `multimedia`'s `\movie` with `start=1s,duration=1s` of a
 * `multimedia`'s `autostart` is not read: it is a widget's page-open
   action that plays the movie by its title (`/T`), outside the movie's
   annotation.
+
+### Results of the embedded fonts
+
+* **LibreOffice** (26.2), with a new profile, on a deck in Arsenal (a
+  CFF-based OpenType font of TeX Live that fontconfig does not list):
+  its PDF of the PPTX has Arsenal, from the font part; without the part
+  it falls back to Noto Sans. On the metropolis deck its PDF now has
+  Fira Sans and Fira Sans Light, where it had Noto Sans; on the decks
+  whose fonts are installed (Latin Modern) its PDF is the same pixel
+  for pixel.
+* **DeckCraft** draws the metropolis deck in Fira Sans Light from the
+  font parts, and the Arsenal deck in Arsenal.
+* **Schemas**: every part validates.
+* Sizes: the decks grow by the faces' files, 90 to 440 kB each (the
+  samples' talk from 434 kB to 1.8 MB with seven faces, the corpus talk
+  from 638 kB to 1.0 MB with eight, the Madrid deck from 86 kB to
+  223 kB). PowerPoint subsets the fonts when it saves the deck again
+  (`saveSubsetFonts`).
+* Not checked: whether PowerPoint uses an embedded font with CFF
+  outlines (it writes TrueType ones only).

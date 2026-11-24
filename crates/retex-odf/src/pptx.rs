@@ -20,7 +20,8 @@
 //! * What appears and disappears on a click (`Slide::clicks`) is an
 //!   appear or disappear effect of the main sequence (`p:timing`), by
 //!   shape or by paragraph (`p:txEl`, `p:pRg`).
-//! * Fonts are named, not embedded.
+//! * The fonts whose files retex has are embedded as Embedded OpenType
+//!   font parts.
 //!
 //! PresentationML, like WordprocessingML, is a schema of sequences: the
 //! elements below are written in the order of the transitional XSDs.
@@ -106,6 +107,7 @@ pub fn write(deck: &Deck, styles: &mut Styles) -> Vec<u8> {
         images: 0,
         movies: 0,
         slides: deck.slides.len(),
+        fonts: Vec::new(),
     };
     let font = main_font(deck, styles);
     let link_color = link_color(deck);
@@ -227,18 +229,25 @@ pub fn write(deck: &Deck, styles: &mut Styles) -> Vec<u8> {
         w.pkg.relate(PRESENTATION, kind, part);
         w.pkg.add_part(part, ct, xml.into_bytes());
     }
+    // The fonts of the text.
+    let fonts = w.embedded_fonts(styles);
+    let embed = if fonts.is_empty() {
+        String::new()
+    } else {
+        " embedTrueTypeFonts=\"1\"".to_owned()
+    };
     // CT_Presentation: sldMasterIdLst, notesMasterIdLst, sldIdLst, sldSz,
-    // notesSz, defaultTextStyle. In this order.
+    // notesSz, embeddedFontLst, defaultTextStyle. In this order.
     let slide_list = if slide_ids.is_empty() {
         String::new()
     } else {
         format!("<p:sldIdLst>{slide_ids}</p:sldIdLst>")
     };
     let presentation = format!(
-        "{XML_HEAD}<p:presentation {NS} saveSubsetFonts=\"1\">\
+        "{XML_HEAD}<p:presentation {NS} saveSubsetFonts=\"1\"{embed}>\
          <p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"{master_rel}\"/></p:sldMasterIdLst>\
          {notes_master}{slide_list}\
-         <p:sldSz cx=\"{}\" cy=\"{}\"/><p:notesSz cx=\"{}\" cy=\"{}\"/>\
+         <p:sldSz cx=\"{}\" cy=\"{}\"/><p:notesSz cx=\"{}\" cy=\"{}\"/>{fonts}\
          <p:defaultTextStyle>{}</p:defaultTextStyle>\
          </p:presentation>\n",
         slide_size(deck.width),
@@ -271,6 +280,9 @@ struct Pptx {
     movies: usize,
     /// The number of slides (the targets of links).
     slides: usize,
+    /// The fonts of the text and bullets, by PostScript name, in the
+    /// order first used.
+    fonts: Vec<String>,
 }
 
 /// The part of slide `n` (from 1).
@@ -727,6 +739,76 @@ impl Pptx {
         )
     }
 
+    /// Notes that the text uses font `ps` (a PostScript name).
+    fn use_font(&mut self, ps: &str) {
+        if !self.fonts.iter().any(|f| f == ps) {
+            self.fonts.push(ps.to_owned());
+        }
+    }
+
+    /// The fonts of the text embedded (ECMA-376 Part 1, 19.2.1.9), as
+    /// PowerPoint and LibreOffice embed them: each face whose file
+    /// retex has, as an Embedded OpenType font part ([`eot`]) related to
+    /// the presentation, the regular, bold, italic or bold italic face of
+    /// its family; the `p:embeddedFontLst` of the presentation, empty if
+    /// none.
+    fn embedded_fonts(&mut self, styles: &mut Styles) -> String {
+        // The faces of each family: regular, bold, italic, bold italic.
+        let mut families: Vec<(String, [Option<String>; 4])> = Vec::new();
+        for ps in &self.fonts {
+            let face = styles.fonts.get(ps);
+            if face.file.is_none() {
+                continue;
+            }
+            let slot = usize::from(face.bold) + 2 * usize::from(face.italic);
+            match families.iter_mut().find(|f| f.0 == face.family) {
+                Some(f) => {
+                    f.1[slot].get_or_insert_with(|| ps.clone());
+                }
+                None => {
+                    let mut faces = [None, None, None, None];
+                    faces[slot] = Some(ps.clone());
+                    families.push((face.family.clone(), faces));
+                }
+            }
+        }
+        let mut list = String::new();
+        let mut n = 0;
+        for (family, faces) in families {
+            // CT_EmbeddedFontListEntry: font, regular, bold, italic,
+            // boldItalic.
+            let mut entry = String::new();
+            for (tag, ps) in ["regular", "bold", "italic", "boldItalic"]
+                .iter()
+                .zip(faces)
+            {
+                let Some(ps) = ps else {
+                    continue;
+                };
+                let Some(data) = styles.fonts.get(&ps).file.as_ref().and_then(|f| eot(&f.1)) else {
+                    continue;
+                };
+                n += 1;
+                let part = format!("ppt/fonts/font{n}.fntdata");
+                self.pkg.add_media(&part, ctype::FONT_DATA, data);
+                let id = self.pkg.relate(PRESENTATION, rel::FONT, &part);
+                let _ = write!(entry, "<p:{tag} r:id=\"{id}\"/>");
+            }
+            if !entry.is_empty() {
+                let _ = write!(
+                    list,
+                    "<p:embeddedFont><p:font typeface=\"{}\"/>{entry}</p:embeddedFont>",
+                    escape(&family)
+                );
+            }
+        }
+        if list.is_empty() {
+            list
+        } else {
+            format!("<p:embeddedFontLst>{list}</p:embeddedFontLst>")
+        }
+    }
+
     /// A relationship of the slide being written.
     fn relate(&mut self, kind: &str, target: &str) -> String {
         let part = self.part.clone();
@@ -876,6 +958,7 @@ impl Pptx {
             .map(|s| s.run.size)
             .fold(0.0f64, f64::max);
         for s in &line.spans {
+            self.use_font(&s.run.font);
             let r = s.run;
             let face = styles.fonts.get(&r.font);
             let (family, bold, italic) = (face.family.clone(), face.bold, face.italic);
@@ -1105,6 +1188,7 @@ impl Pptx {
         let Some(run) = label.first() else {
             return "<a:buChar char=\"\u{2022}\"/>".to_owned();
         };
+        self.use_font(&run.font);
         let family = styles.fonts.get(&run.font).family.clone();
         // CT_TextParagraphProperties: buClr, buSzPts, buFont, bullet. The
         // size in points: the transitional schema has a bullet's size in
@@ -1650,6 +1734,127 @@ fn media_length(d: &[u8]) -> Option<f64> {
     (scale > 0).then(|| duration as f64 / scale as f64)
 }
 
+/// An OpenType or TrueType font as an Embedded OpenType file (EOT,
+/// version 0x00020001, W3C Member Submission of 2008), the font part
+/// format of PresentationML's embedded fonts: a header of the font's
+/// OS/2, `head` and `name` values, little-endian, then the font file as
+/// it is (neither compressed nor XORed; CFF outlines are allowed). `None`
+/// for a file it cannot read, or a font whose licence restricts
+/// embedding (`fsType` 2).
+fn eot(font: &[u8]) -> Option<Vec<u8>> {
+    let u16_at = |b: &[u8], i: usize| -> Option<u16> {
+        Some(u16::from_be_bytes(b.get(i..i + 2)?.try_into().ok()?))
+    };
+    let u32_at = |b: &[u8], i: usize| -> Option<u32> {
+        Some(u32::from_be_bytes(b.get(i..i + 4)?.try_into().ok()?))
+    };
+    // The table directory.
+    let tables = u16_at(font, 4)?;
+    let table = |tag: &[u8; 4]| -> Option<&[u8]> {
+        (0..usize::from(tables)).find_map(|k| {
+            let r = 12 + 16 * k;
+            if font.get(r..r + 4)? != tag {
+                return None;
+            }
+            let off = u32_at(font, r + 8)? as usize;
+            let len = u32_at(font, r + 12)? as usize;
+            font.get(off..off.checked_add(len)?)
+        })
+    };
+    let os2 = table(b"OS/2")?;
+    let head = table(b"head")?;
+    let name = table(b"name")?;
+    let fs_type = u16_at(os2, 8)?;
+    if fs_type & 0x000f == 0x0002 {
+        return None;
+    }
+    // The strings of the name table: Windows' (UTF-16BE, US English
+    // first), else Macintosh Roman's ASCII.
+    let string = |id: u16| -> Vec<u8> {
+        let count = u16_at(name, 2).unwrap_or(0);
+        let base = usize::from(u16_at(name, 4).unwrap_or(0));
+        let mut best: Option<(u8, Vec<u8>)> = None;
+        for k in 0..usize::from(count) {
+            let r = 6 + 12 * k;
+            let (Some(platform), Some(lang), Some(nid), Some(len), Some(off)) = (
+                u16_at(name, r),
+                u16_at(name, r + 4),
+                u16_at(name, r + 6),
+                u16_at(name, r + 8),
+                u16_at(name, r + 10),
+            ) else {
+                break;
+            };
+            if nid != id {
+                continue;
+            }
+            let start = base + usize::from(off);
+            let Some(raw) = name.get(start..start + usize::from(len)) else {
+                continue;
+            };
+            let (rank, utf16le) = match (platform, lang) {
+                (3, 0x409) => (
+                    0,
+                    raw.chunks(2)
+                        .flat_map(|c| c.iter().rev())
+                        .copied()
+                        .collect(),
+                ),
+                (3, _) => (
+                    1,
+                    raw.chunks(2)
+                        .flat_map(|c| c.iter().rev())
+                        .copied()
+                        .collect(),
+                ),
+                (1, _) => (2, raw.iter().flat_map(|b| [*b & 0x7f, 0]).collect()),
+                _ => continue,
+            };
+            if best.as_ref().is_none_or(|b| rank < b.0) {
+                best = Some((rank, utf16le));
+            }
+        }
+        best.map(|b| b.1).unwrap_or_default()
+    };
+    let mut out = Vec::with_capacity(font.len() + 256);
+    out.extend_from_slice(&[0; 8]); // EOTSize, FontDataSize: below
+    out.extend_from_slice(&0x0002_0001u32.to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes()); // Flags
+    out.extend_from_slice(os2.get(32..42)?); // FontPANOSE
+    out.push(1); // Charset: DEFAULT_CHARSET
+    out.push(u8::from(u16_at(os2, 62)? & 1 == 1)); // Italic
+    out.extend_from_slice(&u32::from(u16_at(os2, 4)?).to_le_bytes()); // Weight
+    out.extend_from_slice(&fs_type.to_le_bytes());
+    out.extend_from_slice(&0x504cu16.to_le_bytes()); // MagicNumber
+    for k in 0..4 {
+        out.extend_from_slice(&u32_at(os2, 42 + 4 * k)?.to_le_bytes()); // UnicodeRange
+    }
+    // CodePageRange, from version 1 of the table.
+    for k in 0..2 {
+        let v = if u16_at(os2, 0)? >= 1 {
+            u32_at(os2, 78 + 4 * k).unwrap_or(0)
+        } else {
+            0
+        };
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out.extend_from_slice(&u32_at(head, 8)?.to_le_bytes()); // CheckSumAdjustment
+    out.extend_from_slice(&[0; 16]); // Reserved1 to 4
+    for id in [1, 2, 5, 4] {
+        // Padding, size, the family, style, version and full names.
+        let s = string(id);
+        out.extend_from_slice(&[0, 0]);
+        out.extend_from_slice(&u16::try_from(s.len()).ok()?.to_le_bytes());
+        out.extend_from_slice(&s);
+    }
+    out.extend_from_slice(&[0, 0, 0, 0]); // Padding5, RootStringSize
+    let size = u32::try_from(out.len() + font.len()).ok()?;
+    out[0..4].copy_from_slice(&size.to_le_bytes());
+    out[4..8].copy_from_slice(&u32::try_from(font.len()).ok()?.to_le_bytes());
+    out.extend_from_slice(font);
+    Some(out)
+}
+
 /// The poster of a movie or sound: a dark grey pixel, stretched.
 fn poster() -> Vec<u8> {
     tiny_skia::Pixmap::new(1, 1)
@@ -1883,5 +2088,69 @@ mod tests {
         let png = svg_png(svg, 10.0).unwrap();
         assert_eq!(&png[1..4], b"PNG");
         assert_eq!(&poster()[1..4], b"PNG");
+    }
+
+    /// A font file of three tables: OS/2 (version 1, weight 700, italic,
+    /// `fsType` `fs_type`), head and name (family `Fam`, Windows).
+    fn sfnt(fs_type: u16) -> Vec<u8> {
+        let mut os2 = vec![0u8; 86];
+        os2[0..2].copy_from_slice(&1u16.to_be_bytes());
+        os2[4..6].copy_from_slice(&700u16.to_be_bytes());
+        os2[8..10].copy_from_slice(&fs_type.to_be_bytes());
+        os2[32..42].copy_from_slice(&[2, 11, 6, 3, 3, 5, 4, 2, 2, 4]);
+        os2[42..46].copy_from_slice(&0x8000_0001u32.to_be_bytes());
+        os2[62..64].copy_from_slice(&1u16.to_be_bytes());
+        os2[78..82].copy_from_slice(&1u32.to_be_bytes());
+        let mut head = vec![0u8; 54];
+        head[8..12].copy_from_slice(&0x1234_5678u32.to_be_bytes());
+        let fam: Vec<u8> = "Fam".encode_utf16().flat_map(u16::to_be_bytes).collect();
+        let mut name = Vec::new();
+        for v in [0u16, 1, 18, 3, 1, 0x409, 1, fam.len() as u16, 0] {
+            name.extend_from_slice(&v.to_be_bytes());
+        }
+        name.extend_from_slice(&fam);
+        let tables: [(&[u8; 4], Vec<u8>); 3] = [(b"OS/2", os2), (b"head", head), (b"name", name)];
+        let mut font = b"OTTO\0\x03\0\0\0\0\0\0".to_vec();
+        let mut offset = 12 + 16 * tables.len();
+        let mut data = Vec::new();
+        for (tag, t) in &tables {
+            font.extend_from_slice(*tag);
+            font.extend_from_slice(&[0; 4]);
+            font.extend_from_slice(&(offset as u32).to_be_bytes());
+            font.extend_from_slice(&(t.len() as u32).to_be_bytes());
+            offset += t.len();
+            data.extend_from_slice(t);
+        }
+        font.extend_from_slice(&data);
+        font
+    }
+
+    #[test]
+    fn embedded_opentype() {
+        let font = sfnt(8);
+        let e = eot(&font).unwrap();
+        let le32 = |i: usize| u32::from_le_bytes(e[i..i + 4].try_into().unwrap());
+        let le16 = |i: usize| u16::from_le_bytes(e[i..i + 2].try_into().unwrap());
+        assert_eq!(le32(0) as usize, e.len());
+        assert_eq!(le32(4) as usize, font.len());
+        assert_eq!(le32(8), 0x0002_0001);
+        assert_eq!(le32(12), 0);
+        assert_eq!(&e[16..26], &[2, 11, 6, 3, 3, 5, 4, 2, 2, 4]);
+        assert_eq!((e[26], e[27]), (1, 1));
+        assert_eq!(le32(28), 700);
+        assert_eq!(le16(32), 8);
+        assert_eq!(le16(34), 0x504c);
+        assert_eq!(le32(36), 0x8000_0001);
+        assert_eq!(le32(52), 1);
+        assert_eq!(le32(60), 0x1234_5678);
+        // The family's name in UTF-16LE, after its padding and size.
+        assert_eq!(le16(80), 0);
+        assert_eq!(le16(82), 6);
+        assert_eq!(&e[84..90], b"F\0a\0m\0");
+        // The font as it is, at the end.
+        assert!(e.ends_with(&font));
+        // A font whose licence restricts embedding is not embedded.
+        assert!(eot(&sfnt(2)).is_none());
+        assert!(eot(b"not a font").is_none());
     }
 }

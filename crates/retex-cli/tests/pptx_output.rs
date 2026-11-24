@@ -464,6 +464,33 @@ fn beamer_deck_as_a_presentation() {
     assert_eq!(count(&pres, P, "sldId"), 5);
     assert_eq!(count(&pres, P, "sldMasterId"), 1);
     assert_eq!(count(&pres, P, "notesMasterId"), 1);
+    // The fonts embedded, as Embedded OpenType parts: the text's LM Sans
+    // 10, its regular and bold faces at least.
+    assert!(pres.contains(" embedTrueTypeFonts=\"1\""), "{pres}");
+    assert!(
+        pres.contains("<p:embeddedFont><p:font typeface=\"LM Sans 10\"/><p:regular r:id="),
+        "{pres}"
+    );
+    let fonts: Vec<String> = rels(&files, "ppt/presentation.xml")
+        .into_iter()
+        .filter(|r| r.1 == "font")
+        .map(|r| r.2)
+        .collect();
+    assert!(fonts.len() >= 2, "{fonts:?}");
+    for f in &fonts {
+        assert!(f.ends_with(".fntdata"));
+        let data = &files[f];
+        // EOT's size, version and magic number; the OpenType file after
+        // the header.
+        assert_eq!(
+            u32::from_le_bytes(data[0..4].try_into().unwrap()) as usize,
+            data.len()
+        );
+        assert_eq!(&data[8..12], &[1, 0, 2, 0]);
+        assert_eq!(&data[34..36], b"LP");
+        let size = u32::from_le_bytes(data[4..8].try_into().unwrap()) as usize;
+        assert_eq!(&data[data.len() - size..][..4], b"OTTO");
+    }
     // The master, its three layouts, and the theme with the deck's font.
     let master = xml(&files, "ppt/slideMasters/slideMaster1.xml");
     assert_eq!(count(&master, P, "sldLayoutId"), 3);

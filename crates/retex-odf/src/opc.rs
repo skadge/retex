@@ -99,6 +99,8 @@ pub mod ctype {
         "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml";
     pub const FOOTER: &str =
         "application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml";
+    /// A font part of a presentation (an Embedded OpenType file).
+    pub const FONT_DATA: &str = "application/x-fontdata";
     pub const OBFUSCATED_FONT: &str =
         "application/vnd.openxmlformats-officedocument.obfuscatedFont";
     pub const THEME: &str = "application/vnd.openxmlformats-officedocument.theme+xml";
