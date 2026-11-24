@@ -1,0 +1,19 @@
+% Boxes and colours: fbox, framebox, colorbox, fcolorbox, parbox,
+% coloured text.
+\documentclass{article}
+\usepackage{xcolor}
+\begin{document}
+\fbox{A framed box} and \framebox[4cm][c]{Centred in 4cm}.
+
+\colorbox{yellow}{On yellow} and \fcolorbox{red}{lightgray}{Red frame,
+grey ground}.
+
+\textcolor{blue}{Blue text} and {\color{red!70!black} dark red text}.
+
+\parbox{5cm}{A parbox of five centimetres, whose text breaks into
+several short lines.}
+\hfill
+\begin{minipage}{5cm}
+A minipage beside it, also five centimetres wide.
+\end{minipage}
+\end{document}

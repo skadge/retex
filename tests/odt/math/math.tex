@@ -1,0 +1,20 @@
+% Mathematics: inline, displayed, numbered equations and align.
+\documentclass{article}
+\usepackage{amsmath}
+\begin{document}
+Inline mathematics such as $x^2+y^2=z^2$ and $\alpha\le\beta$ sits in
+the line of text, and a fraction $\frac{a}{b}$ too.
+\[
+  \int_0^1 f(x)\,dx = \sum_{k=1}^{n} \frac{a_k}{b_k}
+\]
+A numbered equation:
+\begin{equation}\label{eq:e}
+  e^{i\pi} + 1 = 0
+\end{equation}
+and an alignment:
+\begin{align}
+  a &= b + c \\
+  d &= e - f
+\end{align}
+Equation~\eqref{eq:e} is referred to by its number.
+\end{document}

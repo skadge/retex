@@ -1,0 +1,16 @@
+% #42: the head of titleps' \newpagestyle was printed on chapter pages
+% in the ODT.
+\documentclass{book}
+\usepackage{lipsum}
+\usepackage{titleps}
+\newpagestyle{mystyle}[]{
+  \sethead{}{Foo}{\thepage}
+  \headrule
+}
+\pagestyle{mystyle}
+\begin{document}
+\chapter{A chapter}
+\lipsum[1-15]
+\chapter{Another chapter}
+\lipsum[1-30]
+\end{document}

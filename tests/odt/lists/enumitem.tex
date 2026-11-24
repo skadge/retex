@@ -1,0 +1,25 @@
+% Lists: enumitem's labels and spacing, custom item labels.
+\documentclass{article}
+\usepackage{enumitem}
+\begin{document}
+\begin{enumerate}[label=(\alph*)]
+\item Lettered in parentheses
+\item Second
+\end{enumerate}
+\begin{enumerate}[label=\textbf{Step \arabic*.}, leftmargin=*]
+\item Bold labels with a word
+\item Second step
+\end{enumerate}
+\begin{itemize}[label=--, itemsep=0pt]
+\item Dash labels, no space between items
+\item Second
+\end{itemize}
+\begin{itemize}
+\item[$\star$] A custom label
+\item[] No label
+\end{itemize}
+\begin{enumerate}[start=5]
+\item Starts at five
+\item Six
+\end{enumerate}
+\end{document}

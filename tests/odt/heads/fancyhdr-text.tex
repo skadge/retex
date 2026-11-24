@@ -1,0 +1,16 @@
+% Running heads: fancyhdr's head and foot in three parts, text only.
+\documentclass{article}
+\usepackage{lipsum}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{Left head}
+\fancyhead[C]{Centre head}
+\fancyhead[R]{Right head}
+\fancyfoot[L]{Left foot}
+\fancyfoot[C]{\thepage}
+\fancyfoot[R]{Right foot}
+\renewcommand{\headrulewidth}{0pt}
+\begin{document}
+\lipsum[1-7]
+\end{document}

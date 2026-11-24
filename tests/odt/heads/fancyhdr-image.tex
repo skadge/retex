@@ -1,0 +1,16 @@
+% Running heads: a picture at the left of the head, text at its right
+% (#45 with the picture beside text).
+\documentclass{article}
+\usepackage{graphicx}
+\usepackage{lipsum}
+\usepackage{fancyhdr}
+\setlength{\headheight}{30pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\includegraphics[height=0.8cm]{example-image-a}}
+\fancyhead[R]{Annual report}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\begin{document}
+\lipsum[1-7]
+\end{document}

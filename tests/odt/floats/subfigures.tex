@@ -1,0 +1,21 @@
+% Floats: two subfigures side by side (subcaption).
+\documentclass{article}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\begin{document}
+\begin{figure}[ht]
+\centering
+\begin{subfigure}{0.45\linewidth}
+\centering
+\includegraphics[width=\linewidth]{example-image-a}
+\caption{The left one.}
+\end{subfigure}\hfill
+\begin{subfigure}{0.45\linewidth}
+\centering
+\includegraphics[width=\linewidth]{example-image-b}
+\caption{The right one.}
+\end{subfigure}
+\caption{Two subfigures.}
+\end{figure}
+Text after the figure.
+\end{document}

@@ -1,0 +1,22 @@
+% Tables: a longtable with a head, a caption and a few rows.
+\documentclass{article}
+\usepackage{longtable}
+\begin{document}
+\begin{longtable}{|l|r|}
+\caption{A long table}\label{tab:long} \\
+\hline
+Name & Value \\
+\hline
+\endfirsthead
+\hline
+Name & Value \\
+\hline
+\endhead
+alpha & 1 \\
+beta & 2 \\
+gamma & 3 \\
+delta & 4 \\
+\hline
+\end{longtable}
+Table~\ref{tab:long} has four rows.
+\end{document}

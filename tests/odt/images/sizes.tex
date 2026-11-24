@@ -1,0 +1,16 @@
+% Images: sizes given by width, height and scale, centred and not.
+\documentclass{article}
+\usepackage{graphicx}
+\setlength{\parindent}{0pt}
+\begin{document}
+\includegraphics[width=\linewidth,height=3cm]{example-image}
+
+\medskip
+\includegraphics[width=0.3\linewidth]{example-image-a}
+
+\medskip
+{\centering\includegraphics[height=2cm]{example-image-b}\par}
+
+\medskip
+\hfill\includegraphics[scale=0.2]{example-image-c}
+\end{document}

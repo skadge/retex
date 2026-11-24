@@ -1,0 +1,13 @@
+% Floats: a picture with text wrapped around it (wrapfig).
+\documentclass{article}
+\usepackage{graphicx}
+\usepackage{wrapfig}
+\usepackage{lipsum}
+\begin{document}
+\begin{wrapfigure}{r}{0.4\linewidth}
+\centering
+\includegraphics[width=\linewidth]{example-image}
+\caption{Wrapped.}
+\end{wrapfigure}
+\lipsum[1-2]
+\end{document}

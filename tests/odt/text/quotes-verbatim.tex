@@ -1,0 +1,23 @@
+% Displayed text: quote, quotation, verse, verbatim and \verb.
+\documentclass{article}
+\begin{document}
+A paragraph before the quotation.
+\begin{quote}
+A short quotation, indented on both sides, long enough to take two
+lines of the page.
+\end{quote}
+\begin{quotation}
+A longer quotation whose paragraphs are indented. It goes on for a
+while so that it breaks into lines.
+\end{quotation}
+\begin{verse}
+A line of verse,\\
+and another one.
+\end{verse}
+\begin{verbatim}
+int main(void) {
+    return 0;
+}
+\end{verbatim}
+Inline code: \verb|printf("%d")| in the text.
+\end{document}

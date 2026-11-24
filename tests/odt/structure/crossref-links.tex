@@ -1,0 +1,11 @@
+% Cross-references and links (hyperref).
+\documentclass{article}
+\usepackage{hyperref}
+\begin{document}
+\section{First}\label{sec:first}
+See Section~\ref{sec:second} on page~\pageref{sec:second}, and
+\autoref{sec:first}. A web address: \url{https://example.org/path},
+and \href{https://example.org}{a named link}.
+\section{Second}\label{sec:second}
+Back to Section~\ref{sec:first}.
+\end{document}

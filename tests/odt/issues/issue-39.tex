@@ -1,0 +1,18 @@
+% #39: fancyhdr's \fancyhead and \fancyfoot were not in the head and
+% foot of the page in the ODT.
+\documentclass{article}
+\usepackage{lipsum}
+\usepackage{fancyhdr}
+
+\pagestyle{fancy}
+\fancyhead[L,C]{}
+\fancyhead[R]{\textbf{The performance of new graduates}}
+\fancyfoot[L]{From: K. Grant}
+\fancyfoot[C]{To: Dean A. Smith}
+\fancyfoot[R]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{2pt}
+
+\begin{document}
+\lipsum[1-10]
+\end{document}

@@ -1,0 +1,23 @@
+% Tables: tabular with rules, multicolumn and multirow, centred.
+\documentclass{article}
+\usepackage{multirow}
+\begin{document}
+\begin{center}
+\begin{tabular}{|l|c|r|}
+\hline
+Left & Centre & Right \\
+\hline
+\multicolumn{2}{|c|}{Across two} & 3 \\
+\hline
+\multirow{2}{*}{Two rows} & a & b \\
+\cline{2-3}
+ & c & d \\
+\hline
+\end{tabular}
+\end{center}
+A paragraph after the table, to show where the text resumes.
+\begin{tabular}{lp{5cm}}
+Short & A paragraph column whose text runs over several lines of the
+cell. \\
+\end{tabular}
+\end{document}

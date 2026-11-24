@@ -1,0 +1,12 @@
+% #38: with babel-french and a quote, the footnote was not at the foot
+% of the page in the ODT.
+\documentclass[french]{article}
+\usepackage{lipsum}
+\usepackage[paperheight=10cm]{geometry}
+\usepackage{babel}
+\begin{document}
+Foo\footnote{Bar.}.
+\begin{quote}
+  \lipsum[1-5]
+\end{quote}
+\end{document}

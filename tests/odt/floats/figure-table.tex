@@ -1,0 +1,25 @@
+% Floats: a figure and a table with captions, centred, and references.
+\documentclass{article}
+\usepackage{graphicx}
+\usepackage{lipsum}
+\begin{document}
+\lipsum[1]
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.5\linewidth]{example-image-a}
+\caption{A figure with a caption.}\label{fig:a}
+\end{figure}
+Figure~\ref{fig:a} and Table~\ref{tab:a} are floats.
+\begin{table}[ht]
+\centering
+\begin{tabular}{ll}
+\hline
+Key & Value \\
+\hline
+a & 1 \\
+\hline
+\end{tabular}
+\caption{A table with a caption.}\label{tab:a}
+\end{table}
+\lipsum[2]
+\end{document}

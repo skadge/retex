@@ -1,0 +1,12 @@
+% #44: \frontmatter's roman page numbers and \mainmatter's restart were
+% lost in the ODT, and so were the running heads.
+\documentclass{book}
+\usepackage{lipsum}
+\begin{document}
+\frontmatter
+\chapter{A chapter}
+\lipsum[1-15]
+\mainmatter
+\chapter{Another chapter}
+\lipsum[1-15]
+\end{document}

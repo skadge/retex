@@ -1,0 +1,10 @@
+% #48 with kpfonts: the footnote was not at the foot of the page in the
+% ODT.
+\documentclass[french]{article}
+\usepackage{kpfonts}
+\usepackage{lipsum}
+\usepackage{babel}
+\begin{document}
+Foo\footnote{Bar.}.
+\lipsum[1-7]
+\end{document}

@@ -1,0 +1,41 @@
+# Documents of tests/odt/ that cargo xtask odt-check fails at present,
+# each with the reason (a known difference between LibreOffice's layout
+# of the ODT and retex's PDF). A document that fails and is not listed
+# fails the run; a listed document that passes is reported, to be
+# removed from the list.
+#
+# Open issues.
+issues/issue-45.tex              #45: a picture in fancyhdr's head is set in the body
+issues/issue-46.tex              #46: \hspace*{\stretch{1}} between pictures is lost; the text block is offset by showframe's frame
+issues/issue-47.tex              #47: \vspace*{\stretch{1}} is lost; the text block is offset by showframe's frame
+issues/issue-48.tex              #48: babel-french's footnote marks (1. on the line) are raised
+issues/issue-48-kpfonts.tex      #48: with kpfonts, the footnote is not in the footnote area
+issues/issue-38.tex              #48: babel-french's footnote marks (1. on the line) are raised
+# The margins of two-sided documents are the odd pages' on every page.
+issues/issue-42.tex              two-sided: even pages have the odd pages' margins
+issues/issue-43.tex              two-sided: even pages have the odd pages' margins
+issues/issue-44.tex              two-sided: even pages have the odd pages' margins
+heads/fancyhdr-twoside.tex       two-sided: even pages have the odd pages' margins
+# Running heads.
+heads/fancyhdr-image.tex         #45: a picture in fancyhdr's head is set in the body
+# Vertical space.
+spacing/vfill-thirds.tex         #47: \vspace{\stretch{}} is lost
+spacing/vfill-title.tex          #47: \vfill is lost
+spacing/titlepage.tex            #47: the title page's \vfil is lost (title at the top)
+spacing/vspace.tex               \vspace{5cm} is set like \vspace{2cm}
+# Footnotes.
+footnotes/english.tex            footnote marks in the notes: one-line notes' half size, a two-line note's in another font
+footnotes/french.tex             #48: babel-french's footnote marks (1. on the line) are raised
+footnotes/minipage-table.tex     a minipage's note goes to the foot of the page
+footnotes/symbols.tex            \thanks is a paragraph under the title, not a note (docs/design/odf.md)
+# Lists.
+lists/nested.tex                 description items are indented by 25pt
+lists/enumitem.tex               enumitem's leftmargin=* labels are indented by 25pt
+# Floats and pictures.
+floats/figure-table.tex          a float that TeX sets between two lines of a paragraph comes after it
+floats/subfigures.tex            subfigures side by side are stacked
+floats/wrapfig.tex               wrapfig's picture is not wrapped (caption above the text, picture below)
+images/side-by-side.tex          \hfill between pictures is lost; minipages side by side are stacked
+# Text.
+text/styles.tex                  \underline's text is a picture
+tables.tex                       the remaining table cases of docs/design/odf.md (nicematrix, sidewaystable, ...)

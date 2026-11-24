@@ -1,0 +1,18 @@
+% Footnotes: in a minipage (lettered, under the minipage) and in a
+% tabular (\footnotemark and \footnotetext).
+\documentclass{article}
+\begin{document}
+Text with a page note.\footnote{A note at the foot of the page.}
+
+\begin{minipage}{0.6\linewidth}
+A minipage with a note\footnote{A note of the minipage.} inside it.
+\end{minipage}
+
+\bigskip
+\begin{tabular}{|l|l|}
+\hline
+Cell & Cell with a mark\footnotemark \\
+\hline
+\end{tabular}
+\footnotetext{The note of the table cell.}
+\end{document}

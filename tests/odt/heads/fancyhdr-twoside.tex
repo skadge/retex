@@ -1,0 +1,17 @@
+% Running heads: fancyhdr in a two-sided document, left and right pages
+% differ (page number outside, section mark inside).
+\documentclass[twoside]{article}
+\usepackage{lipsum}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[LE,RO]{\thepage}
+\fancyhead[RE]{Even page head}
+\fancyhead[LO]{Odd page head}
+\renewcommand{\headrulewidth}{0pt}
+\begin{document}
+\section{First}
+\lipsum[1-4]
+\section{Second}
+\lipsum[5-8]
+\end{document}

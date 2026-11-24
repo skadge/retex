@@ -1,0 +1,26 @@
+% Images: side by side, spread by \hfill and by \quad, and in minipages
+% with text below.
+\documentclass{article}
+\usepackage{graphicx}
+\setlength{\parindent}{0pt}
+\begin{document}
+\includegraphics[width=0.3\linewidth]{example-image-a}\hfill
+\includegraphics[width=0.3\linewidth]{example-image-b}
+
+\bigskip
+\includegraphics[width=0.2\linewidth]{example-image-a}\quad
+\includegraphics[width=0.2\linewidth]{example-image-b}\quad
+\includegraphics[width=0.2\linewidth]{example-image-c}
+
+\bigskip
+\begin{minipage}[t]{0.45\linewidth}
+\centering
+\includegraphics[width=0.8\linewidth]{example-image-a}\\
+Left picture
+\end{minipage}\hfill
+\begin{minipage}[t]{0.45\linewidth}
+\centering
+\includegraphics[width=0.8\linewidth]{example-image-b}\\
+Right picture
+\end{minipage}
+\end{document}

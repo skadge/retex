@@ -1,0 +1,25 @@
+% Horizontal spacing: \hfill, \hspace, \stretch and quads between words.
+\documentclass{article}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\begin{document}
+Left\hfill Right
+
+\hfill Flush right with hfill
+
+Alpha\hfill Beta\hfill Gamma
+
+\hspace*{\fill}Centred by fills\hspace*{\fill}
+
+One\hspace{3cm}Two
+
+\hspace*{2cm}Indented by two centimetres
+
+Wide\hspace{\stretch{2}}Twice\hspace{\stretch{1}}Once
+
+Quad\quad Quad\quad Quad and qquad\qquad Qquad
+
+Dots\dotfill Leader
+
+Rule\hrulefill Rule
+\end{document}

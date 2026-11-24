@@ -1,0 +1,13 @@
+% Page numbers: roman, then arabic from 1; a page without number.
+\documentclass{article}
+\usepackage{lipsum}
+\begin{document}
+\pagenumbering{roman}
+\thispagestyle{empty}
+\lipsum[1-3]
+\newpage
+\lipsum[4-5]
+\newpage
+\pagenumbering{arabic}
+\lipsum[6-8]
+\end{document}

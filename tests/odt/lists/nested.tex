@@ -1,0 +1,31 @@
+% Lists: itemize and enumerate nested three deep, and description.
+\documentclass{article}
+\begin{document}
+\begin{itemize}
+\item First item
+  \begin{itemize}
+  \item Nested item
+    \begin{itemize}
+    \item Third level
+    \end{itemize}
+  \item Another nested item
+  \end{itemize}
+\item Second item
+\end{itemize}
+\begin{enumerate}
+\item One
+  \begin{enumerate}
+  \item One a
+    \begin{enumerate}
+    \item One a i
+    \end{enumerate}
+  \item One b
+  \end{enumerate}
+\item Two
+\end{enumerate}
+\begin{description}
+\item[Term] Its description, long enough to run onto a second line of
+the page so that the hanging indentation shows.
+\item[Another term] A shorter description.
+\end{description}
+\end{document}

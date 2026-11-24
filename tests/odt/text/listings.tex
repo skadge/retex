@@ -1,0 +1,15 @@
+% Code listings: listings with numbers and a frame.
+\documentclass{article}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\small, numbers=left, frame=single}
+\begin{document}
+A listing:
+\begin{lstlisting}[language=C]
+#include <stdio.h>
+int main(void) {
+    printf("hello\n");
+    return 0;
+}
+\end{lstlisting}
+Text after the listing.
+\end{document}

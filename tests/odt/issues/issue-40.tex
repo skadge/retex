@@ -1,0 +1,14 @@
+% #40: the head of titleps' \newpagestyle was lost in the ODT.
+\documentclass{article}
+\usepackage{lipsum}
+\usepackage{titleps}
+
+\newpagestyle{mystyle}[]{
+  \sethead{Foo}{}{\thepage}
+  \headrule
+}
+
+\begin{document}
+\pagestyle{mystyle}
+\lipsum[1-10]
+\end{document}

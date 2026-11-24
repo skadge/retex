@@ -1,0 +1,24 @@
+% Tables: booktabs rules and a tabularx of the full width.
+\documentclass{article}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\begin{document}
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+Item & \multicolumn{2}{c}{Values} \\
+\cmidrule(lr){2-3}
+ & Low & High \\
+\midrule
+First & 1.5 & 2.25 \\
+Second & 3 & 4 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent\begin{tabularx}{\linewidth}{|l|X|r|}
+\hline
+Label & An X column takes the rest of the line and breaks its text into
+lines as needed & 10 \\
+\hline
+\end{tabularx}
+\end{document}

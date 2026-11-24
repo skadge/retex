@@ -1,0 +1,11 @@
+% Footnotes: symbols instead of numbers, and a \thanks in the title.
+\documentclass{article}
+\renewcommand{\thefootnote}{\fnsymbol{footnote}}
+\title{A Title}
+\author{An Author\thanks{An address.}}
+\date{}
+\begin{document}
+\maketitle
+Text\footnote{A note marked by a symbol.} and more
+text.\footnote{Another note.}
+\end{document}
