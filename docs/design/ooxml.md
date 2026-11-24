@@ -307,11 +307,21 @@ transitional XSDs.
     the file's name otherwise), a poster of one dark grey pixel, and
     `ppaction://media` as its click action; a media node in `p:timing`
     (`p:video` or `p:audio`) carries the loop (`repeatCount`) and the
-    mute. Office 2010's media extension (`p14:media` in the `p:nvPr`'s
-    extension list, [MS-PPTX], with the media relationship of Office
-    2007) is not written yet; PowerPoint writes it beside `a:videoFile`
-    for embedded media, and whether PowerPoint plays an embedded file
-    without it is to be checked in PowerPoint.
+    mute. An embedded file also has Office 2010's media extension, as
+    PowerPoint writes it beside `a:videoFile` ([MS-PPTX] 2.2.4: an
+    `p:ext` of URI `{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}` in the
+    `p:nvPr`'s extension list, `p14:media` with `r:embed`, a
+    relationship of type `http://schemas.microsoft.com/office/2007/relationships/media`
+    to the same part), and `p14:trim` (2.3.3.18: `st` the milliseconds
+    removed from the start, `end` those removed from the end) from
+    pdfpc's `start=` and `stop=` and a movie's `/Start` and `/Duration`
+    (PDF's `[units per-second]` times). The time off the end needs the
+    file's length: MPEG-4 and QuickTime files' movie header (`mvhd`),
+    WAV files' `data` chunk; other files are trimmed at the start only.
+    Media that play when the slide is shown (pdfpc's `autostart`,
+    media9's `autoPlay=true`) have a first group in the main sequence,
+    begun with it (`evt="onBegin"` of the sequence's node), of
+    `mediacall` effects whose `p:cmd` calls `playFrom(0.0)`.
 * **Animations** (`p:timing`): the main sequence has a click group
   (`p:par`, its start `indefinite`) per click of `Slide::clicks` that
   changes something (empty clicks are left out, as in ODP); in it, an
@@ -342,7 +352,7 @@ transitional XSDs.
 | 1, DOCX | styles from roles (`Title`, `Heading1` to `Heading9`, `Caption`, footnote styles), paragraphs and runs, lists (`numbering.xml`, one `w:num` per list), footnotes with LaTeX's marks (`w:customMarkFollows`), tables (`w:gridSpan`, `w:vMerge`, borders, shading, header rows), pictures (PNG, JPEG; SVG with a PNG fallback, lowered by their depth), links and bookmarks, page size and margins, two-column sections, page breaks, tab stops with leaders, the language | 9 to 12 days |
 | 2, DOCX | the page-number header or footer and the running heads (after the ODT work on them), embedded fonts (obfuscated parts), drop caps, odd-page sections, caption numbers as `SEQ` fields, picture bullets (done) | 6 to 8 days |
 | 3, PPTX | done: master, layouts and theme; text boxes, bullets, title placeholders, the slide background, pictures, notes, transitions, links (to slides too); overlays (appear and disappear by shape and by paragraph); tables, image bullets, media without the `p14` extension | |
-| 4, PPTX | done: what most slides draw alike (the theme's head and foot lines, the title bar) in the master; a slide per page as an option (`--overlays=slides`). Open: the media extension (`p14:media`, trimming and autostart from the PDF), embedded fonts, a check in PowerPoint (bullets' sizes, raised text, the first baseline under exact line spacing) | 6 to 9 days |
+| 4, PPTX | done: what most slides draw alike (the theme's head and foot lines, the title bar) in the master; a slide per page as an option (`--overlays=slides`); the media extension (`p14:media`, trimming, autostart). Open: embedded fonts, a check in PowerPoint (bullets' sizes, raised text, the first baseline under exact line spacing) | 6 to 9 days |
 
 Mathematics stays pictures, as in ODT. Editable formulas (OMML in DOCX,
 formula objects in ODT) need the structure of each formula, which the
@@ -562,3 +572,28 @@ metropolis themes (lists, blocks, columns, overlays, a table).
 * Sizes: the corpus talk from 762 kB to 638 kB, Madrid from 111 kB to
   86 kB; decks whose slides differ in their head line (the samples'
   talk) stay about the same.
+
+### Results of the media extension
+
+Decks: `multimedia`'s `\movie` with `start=1s,duration=1s` of a
+3-second MP4 file, a `run:` link with `?start=1&loop`, media9 with
+`autoPlay=true`, and the earlier `multimedia` and media9 decks.
+
+* **Schemas**: the slides validate (the extension's content is
+  outside the transitional schemas, which allow any element in
+  `p:ext`).
+* **LibreOffice** (26.2): its ODP of each PPTX still has the media
+  players with the embedded files (and draws a poster of the video's
+  first frame); media9's `autoPlay` is an `anim:command` `play` of
+  node type `after-previous` in the main sequence. It has no trimming
+  of its own: it plays the whole file.
+* **DeckCraft**: `animation.get` lists the automatic start as a
+  `media` effect `play`, `afterPrevious`; saving the deck as PPTX
+  again writes the same `p14:trim` (`st="1000" end="1000"` for the
+  movie), so it reads the trim.
+* **ODP** is unchanged: the media decks' ODP packages are the same
+  byte for byte (the ODP writer does not use the start, stop and
+  autostart of the model).
+* `multimedia`'s `autostart` is not read: it is a widget's page-open
+  action that plays the movie by its title (`/T`), outside the movie's
+  annotation.

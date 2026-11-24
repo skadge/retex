@@ -76,6 +76,14 @@
   state of a slide at once (exporting to PDF, printing handouts, the
   editor's view) then no longer draw the alternatives of an overlay
   (`\only<1>{A}\only<2>{B}`, `\alert<2>`) over each other.
+* PPTX output: embedded videos and sounds have Office 2010's media
+  extension (`p14:media`, [MS-PPTX]), which PowerPoint writes beside
+  the base standard's element, with the time trimmed off their start
+  and end (`p14:trim`) from a `run:` link's `start=` and `stop=` or
+  `\movie`'s `start` and `duration` (the end for MP4, QuickTime and
+  WAV files). With `autostart` in a `run:` link, or `autoPlay=true` in
+  media9's `flashvars`, the file plays when the slide is shown. The
+  ODP output is unchanged.
 * Variable fonts: in node and base modes, the kerns and accent
   positions of an instance (`axis=` or `instance=`) now vary with the
   location as in lualatex; they were the default design's. The

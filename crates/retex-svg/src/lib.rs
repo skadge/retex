@@ -150,7 +150,8 @@ pub struct Annotation {
     /// The file of a movie, a sound or a link that launches it.
     pub file: Option<String>,
     /// A movie's activation: the entries of its `/A` dictionary with a
-    /// name, number or boolean value (`Mode`, `ShowControls`, ...); for
+    /// name, number or boolean value (`Mode`, `ShowControls`, ...), or a
+    /// time (`Start`, `Duration`, in seconds); for
     /// RichMedia, `Condition` (`PO` page open, `PV` page visible, `XA`
     /// a click).
     pub activation: Vec<(String, String)>,
@@ -2546,6 +2547,15 @@ impl Writer<'_> {
                                     String::from_utf8_lossy(&decode_name(&nm)).into_owned()
                                 }
                                 Some(Object::Bool(b)) => b.to_string(),
+                                // A time as `[units per-second]` (`/Start`,
+                                // `/Duration`), in seconds.
+                                Some(Object::Array(t))
+                                    if t.len() == 2
+                                        && num(&t[1]).is_some_and(|s| s > 0.0)
+                                        && num(&t[0]).is_some() =>
+                                {
+                                    n(num(&t[0]).unwrap_or(0.0) / num(&t[1]).unwrap_or(1.0))
+                                }
                                 Some(o) => match o.as_f64() {
                                     Some(x) => n(x),
                                     None => continue,
@@ -2576,7 +2586,8 @@ impl Writer<'_> {
     /// writes it: the instance's asset when it is a video, else the asset
     /// its Flash player's `source=` names, else the first video among the
     /// assets; its data when the PDF embeds it; `?loop` when the player
-    /// loops; the activation's condition.
+    /// loops, `autostart` when it plays at once (`autoPlay=true`); the
+    /// activation's condition.
     fn rich_media(&self, annot: &Dict, an: &mut Annotation) {
         let pdf = self.pdf;
         let dict = |o: Option<&Object>| match o.and_then(|x| resolve(pdf, x)) {
@@ -2678,8 +2689,17 @@ impl Writer<'_> {
                 Object::Stream(st) => pdf.decode_stream(&st).ok(),
                 _ => None,
             });
-        let looped = var("loop").is_some_and(|v| v == "true");
-        an.file = Some(if looped { format!("{name}?loop") } else { name });
+        // The player's options as pdfpc's after the name (`?loop`).
+        let options: Vec<&str> = [("loop", "loop"), ("autoPlay", "autostart")]
+            .into_iter()
+            .filter(|(k, _)| var(k).is_some_and(|v| v == "true"))
+            .map(|(_, o)| o)
+            .collect();
+        an.file = Some(if options.is_empty() {
+            name
+        } else {
+            format!("{name}?{}", options.join("&"))
+        });
         if let Some(Object::Name(c)) = dict(annot.get(b"RichMediaSettings"))
             .and_then(|s| dict(s.get(b"Activation")))
             .and_then(|a| a.get(b"Condition").and_then(|x| resolve(pdf, x)))

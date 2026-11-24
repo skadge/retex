@@ -666,7 +666,10 @@ fn movies_are_embedded_with_a_poster() {
 \usepackage{multimedia}
 \begin{document}
 \begin{frame}{Movie}
-  \movie[width=4cm,height=3cm,loop]{\rule{4cm}{3cm}}{clip.mp4}
+  \movie[width=4cm,height=3cm,loop,start=1s]{\rule{4cm}{3cm}}{clip.mp4}
+\end{frame}
+\begin{frame}{Sound}
+  \href{run:clip.mp4?autostart&start=2}{\rule{2cm}{1cm}}
 \end{frame}
 \end{document}
 ",
@@ -682,6 +685,25 @@ fn movies_are_embedded_with_a_poster() {
     // Its media node: looped.
     assert!(s.contains("<p:video><p:cMediaNode "));
     assert!(s.contains("repeatCount=\"indefinite\""));
+    // Office 2010's media extension: the same part by a media
+    // relationship, and the second trimmed off its start (the length of
+    // these bytes is not known, so nothing off the end).
+    let media = r.iter().find(|r| r.1 == "media").unwrap();
+    assert_eq!(media.2, movie.2);
+    assert!(
+        s.contains(&format!(
+            "<p:ext uri=\"{{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}}\"><p14:media xmlns:p14=\"http://schemas.microsoft.com/office/powerpoint/2010/main\" r:embed=\"{}\"><p14:trim st=\"1000\"/></p14:media></p:ext>",
+            media.0
+        )),
+        "{s}"
+    );
+    // pdfpc's options: played from the second second when the slide is
+    // shown, not on a click.
+    let s2 = xml(&files, "ppt/slides/slide2.xml");
+    assert!(s2.contains("<p14:trim st=\"2000\"/>"), "{s2}");
+    assert!(s2.contains("presetClass=\"mediacall\""), "{s2}");
+    assert!(s2.contains("<p:cmd type=\"call\" cmd=\"playFrom(0.0)\">"));
+    assert!(!s2.contains("clickEffect"));
 }
 
 #[test]

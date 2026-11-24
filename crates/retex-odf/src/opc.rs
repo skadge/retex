@@ -71,6 +71,9 @@ pub mod rel {
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/video";
     pub const AUDIO: &str =
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/audio";
+    /// The same file, for Office 2010's media extension (`p14:media`,
+    /// [MS-PPTX] 2.3.1.18).
+    pub const MEDIA: &str = "http://schemas.microsoft.com/office/2007/relationships/media";
 }
 
 /// Content types of the parts.

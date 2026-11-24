@@ -243,6 +243,13 @@ pub struct Media<'a> {
     pub embedded: Option<&'a [u8]>,
     pub looped: bool,
     pub muted: bool,
+    /// Where it starts and stops playing, in seconds from the file's
+    /// start (pdfpc's `start=` and `stop=`, a movie's `/Start` and
+    /// `/Duration`); whether it plays when the slide is shown (pdfpc's
+    /// `autostart`, media9's `autoPlay=true`).
+    pub start: Option<f64>,
+    pub stop: Option<f64>,
+    pub autostart: bool,
 }
 
 /// A line of text outside paragraphs, in a frame of its own (its tab
@@ -749,12 +756,28 @@ fn media(a: &Annotation) -> Option<Media<'_>> {
             .find(|(n, _)| n == k)
             .map(|(_, v)| v.as_str())
     };
+    let value = |k: &str| {
+        query
+            .split('&')
+            .find_map(|o| o.strip_prefix(k)?.strip_prefix('='))
+            .and_then(|v| v.parse::<f64>().ok())
+    };
+    let seconds = |v: Option<f64>| v.filter(|s| s.is_finite() && *s > 0.0);
+    // pdfpc's `start=` and `stop=`; a movie's `/Start` and `/Duration`.
+    let start = seconds(value("start").or_else(|| opt("Start")?.parse().ok()));
+    let stop = seconds(value("stop")).or_else(|| {
+        let d = seconds(opt("Duration")?.parse().ok())?;
+        Some(start.unwrap_or(0.0) + d)
+    });
     Some(Media {
         rect: a.rect,
         file,
         embedded: a.embedded.as_deref(),
         looped: matches!(opt("Mode"), Some("Repeat" | "Palindrome")) || flag("loop"),
         muted: flag("noaudio") || flag("mute"),
+        start,
+        stop,
+        autostart: flag("autostart"),
     })
 }
 
@@ -908,6 +931,9 @@ fn key_of(shape: &Shape, fonts: &mut Fonts) -> Vec<u8> {
                 .text(m.file)
                 .flag(m.looped)
                 .flag(m.muted)
+                .flag(m.autostart)
+                .num(m.start.unwrap_or(-1.0))
+                .num(m.stop.unwrap_or(-1.0))
                 .num(b[0])
                 .num(b[1])
                 .num((b[2] - b[0]).max(1.0))

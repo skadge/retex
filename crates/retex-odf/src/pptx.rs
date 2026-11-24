@@ -12,7 +12,8 @@
 //!   order: pictures (`p:pic`; PNG and JPEG images as they are, SVG
 //!   pictures as `asvg:svgBlip` beside a PNG image drawn by resvg),
 //!   tables (`p:graphicFrame` with an `a:tbl`), movies and sounds (`p:pic`
-//!   with `a:videoFile` or `a:audioFile`), lines of text; then the text
+//!   with `a:videoFile` or `a:audioFile`, and Office 2010's `p14:media`
+//!   for an embedded file), lines of text; then the text
 //!   frames, as text boxes (`p:sp`) without insets or autofit, with TeX's
 //!   line breaks, baselines, margins and alignment. Frame titles are
 //!   title placeholders.
@@ -73,6 +74,11 @@ const LAYOUTS: [(&str, &str, &str); 3] = [
 /// The URI of DrawingML's extension that holds an SVG picture beside its
 /// PNG image ([MS-ODRAWXML], `asvg:svgBlip`).
 const SVG_EXT: &str = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}";
+
+/// The URI of Office 2010's media extension in a shape's `p:nvPr`
+/// ([MS-PPTX] 2.2.4), and the namespace of its `p14:media`.
+const MEDIA_EXT: &str = "{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}";
+const P14: &str = "http://schemas.microsoft.com/office/powerpoint/2010/main";
 
 /// PowerPoint's built-in table style without lines or fills ("No Style,
 /// No Grid"): the cells' rules and fills are their own.
@@ -533,6 +539,8 @@ struct MediaNode {
     audio: bool,
     looped: bool,
     muted: bool,
+    /// Whether it plays when the slide is shown.
+    autostart: bool,
 }
 
 impl Pptx {
@@ -651,6 +659,7 @@ impl Pptx {
                         audio,
                         looped: m.looped,
                         muted: m.muted,
+                        autostart: m.autostart,
                     });
                 }
                 Shape::Line(l) => {
@@ -786,8 +795,12 @@ impl Pptx {
             Some(d) => Some(d.to_vec()),
             None => (styles.read_file)(m.file),
         };
+        // Office 2010's media extension, for an embedded file: its media
+        // relationship, and the time trimmed off its start and end.
+        let mut extension = String::new();
         let rid = match data {
             Some(d) => {
+                let length = media_length(&d);
                 let part = match self.media.get(&d) {
                     Some(p) => p.clone(),
                     None => {
@@ -806,7 +819,21 @@ impl Pptx {
                         part
                     }
                 };
-                self.relate(kind, &part)
+                let rid = self.relate(kind, &part);
+                let media_id = self.relate(rel::MEDIA, &part);
+                let trim = trim(m.start, m.stop, length);
+                let media = if trim.is_empty() {
+                    format!("<p14:media xmlns:p14=\"{P14}\" r:embed=\"{media_id}\"/>")
+                } else {
+                    format!(
+                        "<p14:media xmlns:p14=\"{P14}\" r:embed=\"{media_id}\">{trim}</p14:media>"
+                    )
+                };
+                let _ = write!(
+                    extension,
+                    "<p:extLst><p:ext uri=\"{MEDIA_EXT}\">{media}</p:ext></p:extLst>"
+                );
+                rid
             }
             None => {
                 let part = self.part.clone();
@@ -826,7 +853,7 @@ impl Pptx {
                 &format!("<a:blip r:embed=\"{poster_id}\"/>"),
                 [b[0], b[1], (b[2] - b[0]).max(1.0), (b[3] - b[1]).max(1.0)],
                 "<a:hlinkClick r:id=\"\" action=\"ppaction://media\"/>",
-                &format!("<a:{element} r:link=\"{rid}\"/>"),
+                &format!("<a:{element} r:link=\"{rid}\"/>{extension}"),
             ),
             audio,
         )
@@ -1410,7 +1437,9 @@ fn transition(t: Option<&Transition>, advance: Option<f64>) -> String {
 /// The animations of a slide (`p:timing`): the main sequence, a click
 /// group per click with an appear or disappear effect per target; the
 /// media's nodes (their loop and sound); the build list of the text
-/// shapes animated.
+/// shapes animated. Media that play when the slide is shown have a first
+/// group, started with the main sequence, of `playFrom` commands
+/// (`p:cmd`, ECMA-376 Part 1, 19.5.21).
 fn timing(clicks: &[Vec<Effect>], builds: &Builds, media: &[MediaNode]) -> String {
     let clicks: Vec<&Vec<Effect>> = clicks.iter().filter(|c| !c.is_empty()).collect();
     if clicks.is_empty() && media.is_empty() {
@@ -1424,12 +1453,34 @@ fn timing(clicks: &[Vec<Effect>], builds: &Builds, media: &[MediaNode]) -> Strin
     // The build groups: by shape, entrances 0 and exits 1.
     let mut groups: Vec<(usize, u32)> = Vec::new();
     let mut nodes = String::new();
-    if !clicks.is_empty() {
+    let autostart: Vec<usize> = media
+        .iter()
+        .filter(|m| m.autostart)
+        .map(|m| m.spid)
+        .collect();
+    if !clicks.is_empty() || !autostart.is_empty() {
         let seq = next();
         let _ = write!(
             nodes,
             "<p:seq concurrent=\"1\" nextAc=\"seek\"><p:cTn id=\"{seq}\" dur=\"indefinite\" nodeType=\"mainSeq\"><p:childTnLst>"
         );
+        if !autostart.is_empty() {
+            // Begun with the main sequence, not on a click.
+            let (outer, inner) = (next(), next());
+            let _ = write!(
+                nodes,
+                "<p:par><p:cTn id=\"{outer}\" fill=\"hold\"><p:stCondLst><p:cond delay=\"indefinite\"/><p:cond evt=\"onBegin\" delay=\"0\"><p:tn val=\"{seq}\"/></p:cond></p:stCondLst><p:childTnLst><p:par><p:cTn id=\"{inner}\" fill=\"hold\"><p:stCondLst><p:cond delay=\"0\"/></p:stCondLst><p:childTnLst>"
+            );
+            for (k, spid) in autostart.iter().enumerate() {
+                let node = if k == 0 { "afterEffect" } else { "withEffect" };
+                let (effect, cmd) = (next(), next());
+                let _ = write!(
+                    nodes,
+                    "<p:par><p:cTn id=\"{effect}\" presetID=\"1\" presetClass=\"mediacall\" presetSubtype=\"0\" fill=\"hold\" nodeType=\"{node}\"><p:stCondLst><p:cond delay=\"0\"/></p:stCondLst><p:childTnLst><p:cmd type=\"call\" cmd=\"playFrom(0.0)\"><p:cBhvr><p:cTn id=\"{cmd}\" dur=\"1\" fill=\"hold\"/><p:tgtEl><p:spTgt spid=\"{spid}\"/></p:tgtEl></p:cBhvr></p:cmd></p:childTnLst></p:cTn></p:par>"
+                );
+            }
+            nodes.push_str("</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>");
+        }
         for effects in clicks {
             let (outer, inner) = (next(), next());
             let _ = write!(
@@ -1503,6 +1554,100 @@ fn timing(clicks: &[Vec<Effect>], builds: &Builds, media: &[MediaNode]) -> Strin
     format!(
         "<p:timing><p:tnLst><p:par><p:cTn id=\"1\" dur=\"indefinite\" restart=\"never\" nodeType=\"tmRoot\"><p:childTnLst>{nodes}</p:childTnLst></p:cTn></p:par></p:tnLst>{builds_xml}</p:timing>"
     )
+}
+
+/// `p14:trim` ([MS-PPTX] 2.3.3.18): the milliseconds removed from the
+/// start of a file (`start`, in seconds) and from its end (after `stop`,
+/// where its `length` is known); empty if none.
+fn trim(start: Option<f64>, stop: Option<f64>, length: Option<f64>) -> String {
+    let ms = |s: f64| (s * 1000.0).round() as i64;
+    let st = start.map_or(0, ms).max(0);
+    let end = match (stop, length) {
+        (Some(stop), Some(len)) if stop < len => ms(len - stop),
+        _ => 0,
+    };
+    // Each less than the length less the other.
+    let fits = length.is_none_or(|len| st + end < ms(len));
+    if (st == 0 && end == 0) || !fits {
+        return String::new();
+    }
+    let mut attrs = String::new();
+    if st > 0 {
+        let _ = write!(attrs, " st=\"{st}\"");
+    }
+    if end > 0 {
+        let _ = write!(attrs, " end=\"{end}\"");
+    }
+    format!("<p14:trim{attrs}/>")
+}
+
+/// The length in seconds of a movie or sound file: MPEG-4 and QuickTime
+/// (the movie header, `moov`/`mvhd`, ISO/IEC 14496-12) and WAV (the
+/// `data` chunk over the `fmt ` chunk's bytes per second).
+fn media_length(d: &[u8]) -> Option<f64> {
+    let u32_be = |b: &[u8], i: usize| -> Option<u64> {
+        Some(u64::from(u32::from_be_bytes(
+            b.get(i..i + 4)?.try_into().ok()?,
+        )))
+    };
+    let u32_le = |b: &[u8], i: usize| -> Option<u64> {
+        Some(u64::from(u32::from_le_bytes(
+            b.get(i..i + 4)?.try_into().ok()?,
+        )))
+    };
+    // The boxes of `b`: type and content.
+    let boxes = |b: &[u8]| -> Vec<(Vec<u8>, std::ops::Range<usize>)> {
+        let mut out = Vec::new();
+        let mut i = 0;
+        while let Some(size) = u32_be(b, i) {
+            let Some(kind) = b.get(i + 4..i + 8) else {
+                break;
+            };
+            let (head, size) = match size {
+                1 => match (u32_be(b, i + 8), u32_be(b, i + 12)) {
+                    (Some(hi), Some(lo)) => (16, (hi << 32) | lo),
+                    _ => break,
+                },
+                0 => (8, (b.len() - i) as u64),
+                s => (8, s),
+            };
+            let Ok(size) = usize::try_from(size) else {
+                break;
+            };
+            if size < head || i + size > b.len() {
+                break;
+            }
+            out.push((kind.to_vec(), i + head..i + size));
+            i += size;
+        }
+        out
+    };
+    if d.get(0..4) == Some(b"RIFF") && d.get(8..12) == Some(b"WAVE") {
+        let (mut rate, mut data) = (None, None);
+        let mut i = 12;
+        while let (Some(kind), Some(size)) = (d.get(i..i + 4), u32_le(d, i + 4)) {
+            match kind {
+                b"fmt " => rate = u32_le(d, i + 16),
+                b"data" => data = Some(size),
+                _ => {}
+            }
+            i += 8 + usize::try_from(size).ok()? + (size as usize & 1);
+        }
+        return match (rate, data) {
+            (Some(r), Some(n)) if r > 0 => Some(n as f64 / r as f64),
+            _ => None,
+        };
+    }
+    let (_, moov) = boxes(d).into_iter().find(|(k, _)| k == b"moov")?;
+    let moov = &d[moov];
+    let (_, mvhd) = boxes(moov).into_iter().find(|(k, _)| k == b"mvhd")?;
+    let h = &moov[mvhd];
+    let (scale, duration) = match h.first()? {
+        0 => (u32_be(h, 12)?, u32_be(h, 16)?),
+        1 => (u32_be(h, 20)?, (u32_be(h, 24)? << 32) | u32_be(h, 28)?),
+        _ => return None,
+    };
+    (scale > 0).then(|| duration as f64 / scale as f64)
 }
 
 /// The poster of a movie or sound: a dark grey pixel, stretched.
@@ -1615,6 +1760,7 @@ mod tests {
             audio: false,
             looped: true,
             muted: false,
+            autostart: false,
         }];
         let xml = timing(&clicks, &builds, &media);
         parse(&xml);
@@ -1646,6 +1792,69 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), n);
+    }
+
+    #[test]
+    fn media_that_plays_with_the_slide() {
+        let media = [MediaNode {
+            spid: 3,
+            audio: true,
+            looped: false,
+            muted: false,
+            autostart: true,
+        }];
+        let xml = timing(&[], &Builds::default(), &media);
+        parse(&xml);
+        // The main sequence's first group begins with it, not on a click.
+        assert!(xml.contains("nodeType=\"mainSeq\""), "{xml}");
+        assert!(xml.contains("<p:cond evt=\"onBegin\" delay=\"0\"><p:tn val=\"2\"/></p:cond>"));
+        assert!(xml.contains("presetClass=\"mediacall\""));
+        assert!(xml.contains("<p:cmd type=\"call\" cmd=\"playFrom(0.0)\">"));
+        assert!(xml.contains("<p:spTgt spid=\"3\"/>"));
+        assert!(!xml.contains("clickEffect"));
+    }
+
+    #[test]
+    fn media_trimmed() {
+        assert_eq!(trim(None, None, Some(3.0)), "");
+        assert_eq!(trim(Some(1.0), None, Some(3.0)), "<p14:trim st=\"1000\"/>");
+        assert_eq!(
+            trim(Some(1.0), Some(2.5), Some(3.0)),
+            "<p14:trim st=\"1000\" end=\"500\"/>"
+        );
+        // Without the length, the end cannot be trimmed.
+        assert_eq!(trim(None, Some(2.0), None), "");
+        // Nothing would be left.
+        assert_eq!(trim(Some(4.0), None, Some(3.0)), "");
+    }
+
+    #[test]
+    fn media_lengths() {
+        // An MPEG-4 file: `ftyp`, then `moov` with a version 0 `mvhd` of
+        // 3000 units at 1000 a second.
+        let mut mp4 = Vec::new();
+        mp4.extend_from_slice(&16u32.to_be_bytes());
+        mp4.extend_from_slice(b"ftypisom\0\0\0\0");
+        let mut mvhd = vec![0u8; 100];
+        mvhd[12..16].copy_from_slice(&1000u32.to_be_bytes());
+        mvhd[16..20].copy_from_slice(&3000u32.to_be_bytes());
+        mp4.extend_from_slice(&(8 + 8 + 100u32).to_be_bytes());
+        mp4.extend_from_slice(b"moov");
+        mp4.extend_from_slice(&(8 + 100u32).to_be_bytes());
+        mp4.extend_from_slice(b"mvhd");
+        mp4.extend_from_slice(&mvhd);
+        assert_eq!(media_length(&mp4), Some(3.0));
+        // A WAV file of 8000 bytes at 16000 bytes a second.
+        let mut wav = b"RIFF\0\0\0\0WAVEfmt ".to_vec();
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        let mut fmt = vec![0u8; 16];
+        fmt[8..12].copy_from_slice(&16000u32.to_le_bytes());
+        wav.extend_from_slice(&fmt);
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&8000u32.to_le_bytes());
+        wav.extend_from_slice(&[0; 8000]);
+        assert_eq!(media_length(&wav), Some(0.5));
+        assert_eq!(media_length(b"not a movie"), None);
     }
 
     #[test]
