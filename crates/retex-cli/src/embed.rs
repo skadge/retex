@@ -1549,7 +1549,7 @@ impl Document {
         };
         let html = retex_odf::HtmlOptions::default();
         let (data, files, _warnings) =
-            crate::convert_odf(&pdf, format, &doc_dir, media, &html, "document");
+            crate::convert_odf(&pdf, format, &doc_dir, media, &html, "document", false);
         Ok((data, files))
     }
 }

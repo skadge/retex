@@ -663,6 +663,8 @@ Build:
                          too; default: none, one page)
   --html-raster-above=SIZE  HTML: SVG pictures larger than SIZE as PNG
                          or JPEG images (default: 500k; none: never)
+  --overlays=slides      odp, pptx: a slide per page of a beamer frame
+                         (default: animations, one slide per frame)
   --list-formats         list the output formats and exit
   -draftmode             typeset without writing the PDF
   --draft-images         images as framed boxes with their names (graphicx's
@@ -2092,8 +2094,15 @@ fn odf_output(args: &Args, r: &mut PassResult) {
         .file_stem()
         .map_or_else(|| r.job.clone(), |s| s.to_string_lossy().into_owned());
     let media = format!("{stem}_files");
-    let (data, mut files, warnings) =
-        convert_odf(&pdf, format, &doc_dir, &media, &args.html, &stem);
+    let (data, mut files, warnings) = convert_odf(
+        &pdf,
+        format,
+        &doc_dir,
+        &media,
+        &args.html,
+        &stem,
+        args.overlay_slides,
+    );
     // Markdown's pictures are named in their directory.
     if format == cmdline::OutputFormat::Markdown {
         for f in &mut files {
@@ -2173,7 +2182,8 @@ type Converted = (Vec<u8>, Vec<(String, Vec<u8>)>, Vec<String>);
 /// `pdf`, typeset with retex-odf's support code, converted to `format`
 /// (Markdown's pictures in directory `media`, HTML as `html` says, its
 /// files named after `stem`); the files it refers to are read from
-/// `doc_dir`.
+/// `doc_dir`; presentations with a slide per page with
+/// `slide_per_page` (`--overlays=slides`).
 fn convert_odf(
     pdf: &retex_image::pdf::PdfFile,
     format: cmdline::OutputFormat,
@@ -2181,6 +2191,7 @@ fn convert_odf(
     media: &str,
     html: &retex_odf::HtmlOptions,
     stem: &str,
+    slide_per_page: bool,
 ) -> Converted {
     // The fonts' files, to embed, by PostScript name.
     let names = std::cell::OnceCell::new();
@@ -2214,6 +2225,7 @@ fn convert_odf(
     let opts = retex_odf::Options {
         find_font: &find_font,
         read_file: &read_file,
+        slide_per_page,
     };
     match format {
         cmdline::OutputFormat::Markdown => {

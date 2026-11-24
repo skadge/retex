@@ -47,6 +47,9 @@ pub struct Options<'a> {
     pub find_font: &'a dyn Fn(&str) -> Option<Vec<u8>>,
     /// The data of a file the document refers to (a movie), by its name.
     pub read_file: &'a dyn Fn(&str) -> Option<Vec<u8>>,
+    /// Presentations: a slide per page, where a beamer frame's pages (its
+    /// overlays) are otherwise one slide and its animations.
+    pub slide_per_page: bool,
 }
 
 /// The converted document.

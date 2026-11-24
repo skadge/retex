@@ -92,6 +92,12 @@ ignored, and unknown options are reported and skipped.
   bytes are written as PNG or JPEG images; \texttt{none} keeps them all
   in SVG.
 \end{option}
+\begin{option}{--overlays=slides}[animations]
+  With \opt{-output-format=odp} or \texttt{pptx}: a slide for each page
+  of a \pkg{beamer} frame, as in the PDF. By default a frame is one
+  slide, and what its overlays show or hide appears or disappears on a
+  click.
+\end{option}
 \begin{option}{--list-formats}
   Print the values of \opt{-output-format}, one a line with what each
   writes, and exit.

@@ -173,6 +173,9 @@ pub struct Args {
     /// `--html-split`, `--html-assets` and `--html-raster-above`: how
     /// the HTML output is written.
     pub html: retex_odf::HtmlOptions,
+    /// `--overlays=slides`: in ODP and PPTX output, a slide per page of a
+    /// beamer frame instead of one slide and its animations.
+    pub overlay_slides: bool,
     /// `-output-comment`: the DVI file's comment.
     pub output_comment: Option<String>,
     /// `-progname`: kpathsea's program name.
@@ -355,6 +358,7 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("bleed", Arg::Required),
     ("crop-marks", Arg::No),
     ("no-black-overprint", Arg::No),
+    ("overlays", Arg::Required),
     ("symbols", Arg::No),
     ("color", Arg::Required),
     ("hyperlinks", Arg::Required),
@@ -578,6 +582,17 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "bleed" => a.bleed = Some(length(&v()).map_err(|e| format!("--bleed: {e}"))?),
         "crop-marks" => a.crop_marks = true,
         "no-black-overprint" => a.no_black_overprint = true,
+        "overlays" => {
+            a.overlay_slides = match v().as_str() {
+                "slides" => true,
+                "animations" => false,
+                other => {
+                    return Err(format!(
+                        "--overlays={other}: slides or animations (the default)"
+                    ));
+                }
+            }
+        }
         "symbols" => a.symbols = true,
         "quiet" => a.quiet = true,
         "message-format" => {
@@ -967,5 +982,13 @@ mod tests {
         assert!(bad(&["--html-split=page"]));
         assert!(bad(&["--html-assets=cdn"]));
         assert!(bad(&["--html-raster-above=big"]));
+    }
+
+    #[test]
+    fn overlays_option() {
+        assert!(!parse(&["t.tex"]).overlay_slides);
+        assert!(parse(&["--overlays=slides", "-output-format=pptx", "t.tex"]).overlay_slides);
+        assert!(!parse(&["--overlays=animations", "t.tex"]).overlay_slides);
+        assert!(parse_args(["--overlays=pages".to_owned()].into_iter()).is_err());
     }
 }

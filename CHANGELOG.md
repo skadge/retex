@@ -70,6 +70,12 @@
   keeps them whole. Changing the master's picture changes the slides
   that show it, and decks with a theme are smaller (a 22-slide talk,
   from 762 kB to 638 kB).
+* ODP and PPTX output: `--overlays=slides` makes each page of a beamer
+  frame a slide of its own, as in the PDF, instead of one slide whose
+  overlays appear and disappear on clicks. Programs that draw every
+  state of a slide at once (exporting to PDF, printing handouts, the
+  editor's view) then no longer draw the alternatives of an overlay
+  (`\only<1>{A}\only<2>{B}`, `\alert<2>`) over each other.
 * Variable fonts: in node and base modes, the kerns and accent
   positions of an instance (`axis=` or `instance=`) now vary with the
   location as in lualatex; they were the default design's. The

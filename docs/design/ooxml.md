@@ -342,7 +342,7 @@ transitional XSDs.
 | 1, DOCX | styles from roles (`Title`, `Heading1` to `Heading9`, `Caption`, footnote styles), paragraphs and runs, lists (`numbering.xml`, one `w:num` per list), footnotes with LaTeX's marks (`w:customMarkFollows`), tables (`w:gridSpan`, `w:vMerge`, borders, shading, header rows), pictures (PNG, JPEG; SVG with a PNG fallback, lowered by their depth), links and bookmarks, page size and margins, two-column sections, page breaks, tab stops with leaders, the language | 9 to 12 days |
 | 2, DOCX | the page-number header or footer and the running heads (after the ODT work on them), embedded fonts (obfuscated parts), drop caps, odd-page sections, caption numbers as `SEQ` fields, picture bullets (done) | 6 to 8 days |
 | 3, PPTX | done: master, layouts and theme; text boxes, bullets, title placeholders, the slide background, pictures, notes, transitions, links (to slides too); overlays (appear and disappear by shape and by paragraph); tables, image bullets, media without the `p14` extension | |
-| 4, PPTX | done: what most slides draw alike (the theme's head and foot lines, the title bar) in the master. Open: the media extension (`p14:media`, trimming and autostart from the PDF), embedded fonts, a check in PowerPoint (bullets' sizes, raised text, the first baseline under exact line spacing) | 6 to 9 days |
+| 4, PPTX | done: what most slides draw alike (the theme's head and foot lines, the title bar) in the master; a slide per page as an option (`--overlays=slides`). Open: the media extension (`p14:media`, trimming and autostart from the PDF), embedded fonts, a check in PowerPoint (bullets' sizes, raised text, the first baseline under exact line spacing) | 6 to 9 days |
 
 Mathematics stays pictures, as in ODT. Editable formulas (OMML in DOCX,
 formula objects in ODT) need the structure of each formula, which the
@@ -527,7 +527,14 @@ paragraph).
 * What all readers show the same, and comes from the model: alternatives
   of an overlay (`\alert<2>`) are paragraphs at the same place, drawn
   over each other where a reader shows every state at once (a PDF
-  export).
+  export). `--overlays=slides` (`Options::slide_per_page`) makes each
+  page a slide of its own, for ODP and PPTX alike. Other ways were
+  weighed: an emphasis effect (`presetClass="emph"`, `p:animClr`) for
+  `\alert<2>` needs a target smaller than a paragraph (`p:charRg`),
+  which the ODP model cannot express and the readers at hand were not
+  shown to import; it would still leave `\only` and `\alt`
+  overlapping. Grouping the alternatives changes nothing in a view of
+  all states.
 
 ### Results of the master's picture
 

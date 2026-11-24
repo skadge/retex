@@ -78,6 +78,16 @@ const DECK: &str = r"\documentclass{beamer}
 /// The files of the PPTX package retex makes of deck `tex` (named
 /// `name`), with the files `extra` beside it.
 fn pptx(name: &str, tex: &str, extra: &[(&str, Vec<u8>)]) -> HashMap<String, Vec<u8>> {
+    pptx_with(name, tex, extra, &[])
+}
+
+/// [`pptx`], with the options `args`.
+fn pptx_with(
+    name: &str,
+    tex: &str,
+    extra: &[(&str, Vec<u8>)],
+    args: &[&str],
+) -> HashMap<String, Vec<u8>> {
     let dir = std::env::temp_dir().join(format!("retex-pptx{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -86,11 +96,9 @@ fn pptx(name: &str, tex: &str, extra: &[(&str, Vec<u8>)]) -> HashMap<String, Vec
         std::fs::write(dir.join(f), data).unwrap();
     }
     let out = Command::new(env!("CARGO_BIN_EXE_retex"))
-        .args([
-            "-interaction=nonstopmode",
-            "--output-format=pptx",
-            &format!("{name}.tex"),
-        ])
+        .args(["-interaction=nonstopmode", "--output-format=pptx"])
+        .args(args)
+        .arg(format!("{name}.tex"))
         .env("RETEX_CACHE", dir.join("cache"))
         .current_dir(&dir)
         .output()
@@ -736,4 +744,37 @@ fn what_slides_draw_alike_is_in_the_master() {
     let rest = text(&files, &left[0]);
     assert!(!rest.contains("<path d=\"M0 0H"), "{rest}");
     assert!(rest.contains("<use "), "{rest}");
+}
+
+#[test]
+fn overlays_as_slides() {
+    if !have("beamer.cls") {
+        eprintln!("skipped: beamer is not installed");
+        return;
+    }
+    let files = pptx_with(
+        "pages",
+        r"\documentclass{beamer}
+\begin{document}
+\begin{frame}{Alternatives}
+  \only<1>{First version.}\only<2>{Second version.}
+  Text with \alert<2>{alerted} words.
+\end{frame}
+\begin{frame}{Plain}Text.\end{frame}
+\end{document}
+",
+        &[],
+        &["--overlays=slides"],
+    );
+    // A slide per page, without animations; each has one version.
+    let pres = xml(&files, "ppt/presentation.xml");
+    assert_eq!(count(&pres, P, "sldId"), 3, "{pres}");
+    let s1 = xml(&files, "ppt/slides/slide1.xml");
+    let s2 = xml(&files, "ppt/slides/slide2.xml");
+    for s in [&s1, &s2] {
+        assert!(!s.contains("<p:timing>"), "{s}");
+    }
+    assert!(s1.contains("First version") && !s1.contains("Second version"));
+    assert!(s2.contains("Second version") && !s2.contains("First version"));
+    assert!(s2.contains("<a:t>Alternatives</a:t>"));
 }

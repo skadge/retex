@@ -377,17 +377,25 @@ pub fn convert<R>(
         c.pages.push(PageData::default());
     }
     let mut styles = Styles::new(probe.fonts, opts.read_file);
-    let deck = build(&pages, &c.pages, &mut styles.fonts);
+    let deck = build(&pages, &c.pages, &mut styles.fonts, opts.slide_per_page);
     (write(&deck, &mut styles), warnings)
 }
 
 /// The slides of the pages of a PDF file: `pages` as `retex-svg` drew
-/// them, `data` their marks (as many).
-pub fn build<'a>(pages: &[Page], data: &'a [PageData], fonts: &mut Fonts) -> Deck<'a> {
-    // The slides: the pages of a beamer frame make one.
+/// them, `data` their marks (as many); a slide per page with
+/// `per_page`.
+pub fn build<'a>(
+    pages: &[Page],
+    data: &'a [PageData],
+    fonts: &mut Fonts,
+    per_page: bool,
+) -> Deck<'a> {
+    // The slides: the pages of a beamer frame make one, unless each page
+    // is a slide.
     let frame_of = |k: usize| data.get(k).and_then(|d| d.frame);
-    let continues =
-        |k: usize| k > 0 && matches!((frame_of(k - 1), frame_of(k)), (Some(a), Some(b)) if a == b);
+    let continues = |k: usize| {
+        !per_page && k > 0 && matches!((frame_of(k - 1), frame_of(k)), (Some(a), Some(b)) if a == b)
+    };
     let mut slide_of_page: Vec<usize> = Vec::new();
     for k in 0..pages.len() {
         let last = slide_of_page.last().copied().unwrap_or(0);

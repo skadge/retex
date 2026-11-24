@@ -379,6 +379,7 @@ fn pdf_out(data: &[u8]) {
     let opts = retex_odf::Options {
         find_font: &none,
         read_file: &none,
+        slide_per_page: data.len() % 12 >= 6,
     };
     // One more converter per input (each one interprets every page).
     match data.len() % 6 {
