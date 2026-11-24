@@ -158,10 +158,25 @@ The project's \file{.bib} files (those that \cs{bibliography} and
     the styles turn into a link themselves; \verb|pp.| in \verb|pages|;
   \item names separated by commas instead of \verb|and|, and
     \verb|et al.| where \verb|and others| belongs;
-  \item capitals in a title that styles setting titles in sentence case
-    lowercase (\verb|DNA| for \verb|{DNA}|); not for \pkg{biblatex},
-    whose standard styles keep the case.
+  \item capitals in a title that a style setting titles in sentence
+    case lowercases (\verb|DNA| for \verb|{DNA}|).
 \end{itemize}
+The hint about capitals depends on the bibliography style. BibTeX's
+standard styles (\verb|plain|, \verb|unsrt|, \verb|alpha|,
+\verb|abbrv|) and most publishers' apply \verb|change.case$| to titles;
+\pkg{biblatex}'s standard styles print titles as written and change
+their case only with \cs{MakeSentenceCase}, which a style's
+\file{.bbx} or \file{.cbx} file or the preamble applies to titles
+(\verb|\DeclareFieldFormat{titlecase}{\MakeSentenceCase*{#1}}|). After
+a build, retex knows the style from the files the build read: the
+\file{.bst} file BibTeX ran, or the \pkg{biblatex} styles and the
+document's files, searched for \cs{MakeSentenceCase}. An editor knows
+only the open files: the preamble, and a table of the \pkg{biblatex}
+styles of \TeX{} Live that call \cs{MakeSentenceCase}; with a
+\file{.bib} file alone it gives no hint about capitals. These hints come
+after the others and are grouped into one in the summary, so that the
+errors in the data come first.
+
 In an editor (\cref{sec:lsp}) they also show duplicate keys and fields,
 entries that are not closed, unknown entry types, missing required
 fields and undefined macros, which BibTeX and biber report at the end of

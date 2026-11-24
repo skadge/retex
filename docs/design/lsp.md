@@ -229,6 +229,22 @@ All of this is the state at the end of the run. A command defined halfway
 through the document is offered everywhere. That is good enough for a
 first version, and the place in the index shows where it starts.
 
+### The case of titles in `.bib` files
+
+The hint about capitals in a title (`{DNA}`) depends on whether the
+bibliography style changes the case of titles (`bibhints::TitleCase`).
+The server decides from the open files (`lint::title_case`): a
+`\MakeSentenceCase` in them, a biblatex style of a fixed table of TeX
+Live's styles that call it (found by reading their `.bbx` and `.cbx`
+files and the files they load), biblatex otherwise (titles as
+written), BibTeX (`\bibliography`, `\bibliographystyle`) as sentence
+case, and nothing known for a `.bib` file alone, which then has no such
+hints. The CLI knows more after a build: the `.bst` file BibTeX ran
+(`bibhints::bst_title_case`: `"t" change.case$` applied to `title`) or
+the biblatex styles and document files the build read. These hints are
+`minor`: listed after the hints about the data, and grouped by their help
+in the build's summary.
+
 ## Dependencies
 
 `serde_json` only: the server reads and writes the messages as

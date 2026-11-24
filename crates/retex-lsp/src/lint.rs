@@ -13,6 +13,8 @@ use std::path::Path;
 
 use retex_diag::{Diagnostic, Fix, Severity};
 
+pub use crate::bibhints::TitleCase;
+
 /// A hint: where, what, how to fix it.
 pub struct Hint {
     /// The file, as shown (`./chapter.tex`).
@@ -33,6 +35,10 @@ pub struct Hint {
     pub span: Option<(usize, usize)>,
     /// A change of the source line that does what `help` says.
     pub fix: Option<Fix>,
+    /// Whether it may not apply to the document (capitals in a title, for
+    /// a style that may lowercase them): listed after the others, and
+    /// grouped by kind.
+    pub minor: bool,
 }
 
 impl Hint {
@@ -194,6 +200,7 @@ impl Line<'_> {
             help: help.into(),
             span: None,
             fix: None,
+            minor: false,
         }
     }
 
@@ -224,10 +231,20 @@ impl Line<'_> {
 /// environments the project defines, in those files or in its own
 /// packages, are left alone too.
 pub fn hints(root: &Path, main: &str) -> Vec<Hint> {
+    hints_with(root, main, None)
+}
+
+/// [`hints`], with what a build found out about the case of titles in
+/// the bibliography (from the styles it read), if anything; otherwise
+/// the source tells ([`title_case`]). Hints about the `.bib` files'
+/// data come before those about capitals in titles.
+pub fn hints_with(root: &Path, main: &str, case: Option<TitleCase>) -> Vec<Hint> {
     let mut files = vec![main.to_owned()];
     let mut seen = Vec::new();
     let mut sources = Vec::new();
     let mut verbatim = Vec::new();
+    // The project's packages and styles, for the case of titles.
+    let mut styles: Vec<String> = Vec::new();
     while let Some(f) = files.pop() {
         if seen.contains(&f) || seen.len() > 50 {
             continue;
@@ -244,9 +261,23 @@ pub fn hints(root: &Path, main: &str) -> Vec<Hint> {
         };
         let text = String::from_utf8_lossy(&bytes).into_owned();
         verbatim.extend(verbatim_environments(&text));
-        for package in local_packages(&text) {
-            if let Ok(bytes) = std::fs::read(root.join(format!("{package}.sty"))) {
-                verbatim.extend(verbatim_environments(&String::from_utf8_lossy(&bytes)));
+        for package in package_loads(&text) {
+            if let Ok(bytes) = std::fs::read(root.join(format!("{}.sty", package.name))) {
+                let sty = String::from_utf8_lossy(&bytes).into_owned();
+                verbatim.extend(verbatim_environments(&sty));
+                styles.push(sty);
+            }
+            // The project's own biblatex styles.
+            if package.name == "biblatex" {
+                for o in package.options.split(',') {
+                    if let Some((_, v)) = o.split_once('=') {
+                        for ext in ["bbx", "cbx"] {
+                            if let Ok(b) = std::fs::read(root.join(format!("{}.{ext}", v.trim()))) {
+                                styles.push(String::from_utf8_lossy(&b).into_owned());
+                            }
+                        }
+                    }
+                }
             }
         }
         let shown = if f.starts_with("./") || f.starts_with('/') {
@@ -260,7 +291,14 @@ pub fn hints(root: &Path, main: &str) -> Vec<Hint> {
         sources.push((shown, text, f == main));
     }
     let mut out = Vec::new();
-    let biblatex = sources.iter().any(|(_, t, _)| uses_biblatex(t));
+    let case = case.unwrap_or_else(|| {
+        let texts: Vec<&str> = sources
+            .iter()
+            .map(|(_, t, _)| t.as_str())
+            .chain(styles.iter().map(String::as_str))
+            .collect();
+        title_case(&texts)
+    });
     let mut bibs: Vec<String> = Vec::new();
     for (shown, text, is_main) in &sources {
         file_hints_into(shown, text, *is_main, &verbatim, &mut out);
@@ -277,44 +315,121 @@ pub fn hints(root: &Path, main: &str) -> Vec<Hint> {
             out.extend(crate::bibhints::hints_after_build(
                 &shown,
                 &String::from_utf8_lossy(&bytes),
-                !biblatex,
+                case,
             ));
         }
     }
+    // Capitals in titles last: they may not matter for the style.
+    out.sort_by_key(|h| h.minor);
     out
 }
 
 /// The packages `\usepackage` loads (`a`, `b` of `\usepackage[x]{a,b}`):
 /// those of the project are read for its verbatim environments.
 pub fn local_packages(text: &str) -> Vec<String> {
+    package_loads(text).into_iter().map(|p| p.name).collect()
+}
+
+/// A package that `\usepackage` or `\RequirePackage` loads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PackageLoad {
+    /// Its name (`b` of `\usepackage[x]{a,b}`).
+    pub name: String,
+    /// The options of the command, as written (`x`), comments left out.
+    pub options: String,
+    /// The line (1-based) of the command's last character: its `}`, or
+    /// the `]` of a date after it.
+    pub end_line: u32,
+}
+
+/// The code of `text` without its comments, each character with its
+/// line (1-based).
+fn code_chars(text: &str) -> Vec<(char, u32)> {
     let mut out = Vec::new();
-    for l in text.lines() {
-        let code = l.split('%').next().unwrap_or("");
-        for cmd in ["\\usepackage", "\\RequirePackage"] {
-            let mut rest = code;
-            while let Some(i) = rest.find(cmd) {
-                rest = &rest[i + cmd.len()..];
-                let r = rest.trim_start();
-                let r = if r.starts_with('[') {
-                    r.split_once(']').map_or("", |(_, x)| x)
-                } else {
-                    r
-                };
-                if let Some(names) = r
-                    .trim_start()
-                    .strip_prefix('{')
-                    .and_then(|r| r.split_once('}'))
-                {
-                    out.extend(
-                        names
-                            .0
-                            .split(',')
-                            .map(|n| n.trim().to_owned())
-                            .filter(|n| !n.is_empty()),
-                    );
-                }
-            }
+    for (n, l) in text.lines().enumerate() {
+        let chars: Vec<char> = l.chars().collect();
+        let code = comment_start(&chars);
+        let line = n as u32 + 1;
+        out.extend(chars[..code].iter().map(|&c| (c, line)));
+        out.push(('\n', line));
+    }
+    out
+}
+
+/// The packages `text` loads with `\usepackage` and `\RequirePackage`,
+/// in order, their options and names possibly spread over several lines.
+pub fn package_loads(text: &str) -> Vec<PackageLoad> {
+    let chars = code_chars(text);
+    let at = |i: usize, s: &str| {
+        let n = s.chars().count();
+        i + n <= chars.len() && chars[i..i + n].iter().map(|c| c.0).eq(s.chars())
+    };
+    let skip_space = |mut i: usize| {
+        while i < chars.len() && chars[i].0.is_whitespace() {
+            i += 1;
         }
+        i
+    };
+    // The text from `i` (an opening `open`) to its `close`, and the
+    // index of that.
+    let group = |i: usize, open: char, close: char| -> Option<(String, usize)> {
+        if chars.get(i)?.0 != open {
+            return None;
+        }
+        let mut depth = 0usize;
+        let mut s = String::new();
+        for (k, &(c, _)) in chars.iter().enumerate().skip(i + 1) {
+            if c == close && depth == 0 {
+                return Some((s, k));
+            }
+            match c {
+                '{' => depth += 1,
+                '}' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            s.push(c);
+        }
+        None
+    };
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let cmd = ["\\usepackage", "\\RequirePackage"]
+            .into_iter()
+            .find(|c| at(i, c));
+        let Some(cmd) = cmd else {
+            i += 1;
+            continue;
+        };
+        i += cmd.len();
+        if chars.get(i).is_some_and(|c| c.0.is_ascii_alphabetic()) {
+            continue;
+        }
+        let mut j = skip_space(i);
+        let mut options = String::new();
+        if let Some((o, end)) = group(j, '[', ']') {
+            options = o;
+            j = skip_space(end + 1);
+        }
+        let Some((names, end)) = group(j, '{', '}') else {
+            continue;
+        };
+        let mut last = end;
+        // A date: `\usepackage{x}[2020/01/01]`.
+        let k = skip_space(end + 1);
+        if let Some((_, e)) = group(k, '[', ']')
+            && chars[end..e].iter().filter(|c| c.0 == '\n').count() == 0
+        {
+            last = e;
+        }
+        for n in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+            out.push(PackageLoad {
+                name: n.to_owned(),
+                options: options.clone(),
+                end_line: chars[last].1,
+            });
+        }
+        i = end + 1;
     }
     out
 }
@@ -393,22 +508,23 @@ pub fn included_files(text: &str) -> Vec<String> {
 /// files that are not LaTeX source (`.sty`, `.lua`, data files) have none:
 /// the hints are about text and markup in a document.
 pub fn file_hints(file: &str, text: &str, is_main: bool, verbatim: &[String]) -> Vec<Hint> {
-    project_hints(file, text, is_main, verbatim, false)
+    project_hints(file, text, is_main, verbatim, TitleCase::Sentence)
 }
 
-/// The hints of one file of a project ([`file_hints`]); `biblatex`: the
-/// project uses biblatex, whose standard styles keep the case of titles,
-/// so that a `.bib` file's titles need no braces.
+/// The hints of one file of a project ([`file_hints`]); `case`: whether
+/// the project's bibliography style changes the case of titles (see
+/// [`title_case`]), for the hints about capitals in a `.bib` file's
+/// titles.
 pub fn project_hints(
     file: &str,
     text: &str,
     is_main: bool,
     verbatim: &[String],
-    biblatex: bool,
+    case: TitleCase,
 ) -> Vec<Hint> {
     let mut out = Vec::new();
     if is_bib(file) {
-        return crate::bibhints::hints(file, text, !biblatex);
+        return crate::bibhints::hints(file, text, case);
     }
     if is_document_source(file) {
         file_hints_into(file, text, is_main, verbatim, &mut out);
@@ -425,7 +541,97 @@ pub fn is_bib(file: &str) -> bool {
 
 /// Whether `text` loads biblatex.
 pub fn uses_biblatex(text: &str) -> bool {
-    local_packages(text).iter().any(|p| p == "biblatex")
+    local_packages(text)
+        .iter()
+        .any(|p| p == "biblatex" || p == "biblatex-chicago")
+}
+
+/// The biblatex styles of TeX Live whose `.bbx` or `.cbx` files, or the
+/// files they load, call `\MakeSentenceCase` (found by reading them):
+/// with these, capitals in titles may be lowercased.
+const SENTENCE_CASE_STYLES: &[&str] = &[
+    "acmnumeric",
+    "ajc2020unofficial",
+    "apa",
+    "apa6",
+    "bath",
+    "biblatex-cse",
+    "chicago-authordate",
+    "chicago-authordate-trad",
+    "chicago-authordate-trad16",
+    "chicago-notes",
+    "chinese-cajhss",
+    "chinese-cajhssay",
+    "chinese-css",
+    "chinese-erj",
+    "chinese-jmw",
+    "chinese-molc",
+    "hustthesis",
+    "ieee",
+    "ieee-alphabetic",
+    "mla",
+    "mla-new",
+    "mla-strict",
+    "mla7",
+    "phys",
+    "thuthesis-author-year",
+    "thuthesis-bachelor",
+    "thuthesis-numeric",
+    "unified",
+    "univie-ling",
+    "windycity",
+];
+
+/// Whether `text` calls biblatex's `\MakeSentenceCase` (or its starred
+/// form) outside comments.
+pub fn calls_sentence_case(text: &str) -> bool {
+    text.contains("\\MakeSentenceCase")
+        && code_chars(text)
+            .into_iter()
+            .map(|c| c.0)
+            .collect::<String>()
+            .contains("\\MakeSentenceCase")
+}
+
+/// Whether the bibliography style of a document whose source files (and
+/// local packages and styles) are `texts` changes the case of titles,
+/// as far as the source tells:
+///
+/// * a `\MakeSentenceCase` in the source (biblatex's
+///   `\DeclareFieldFormat{titlecase}{\MakeSentenceCase*{#1}}`), or a
+///   biblatex style known to call it: [`TitleCase::Sentence`];
+/// * biblatex otherwise: [`TitleCase::AsWritten`], as its standard
+///   styles print titles as written;
+/// * BibTeX (`\bibliography` or `\bibliographystyle` without biblatex):
+///   [`TitleCase::Sentence`], as the standard styles and most others
+///   apply `change.case$` to titles;
+/// * neither: [`TitleCase::Unknown`].
+pub fn title_case(texts: &[&str]) -> TitleCase {
+    if texts.iter().any(|t| calls_sentence_case(t)) {
+        return TitleCase::Sentence;
+    }
+    let loads: Vec<PackageLoad> = texts.iter().flat_map(|t| package_loads(t)).collect();
+    if loads.iter().any(|p| p.name == "biblatex-chicago") {
+        return TitleCase::Sentence;
+    }
+    if let Some(p) = loads.iter().find(|p| p.name == "biblatex") {
+        let mut styles = p.options.split(',').filter_map(|o| {
+            let (k, v) = o.split_once('=')?;
+            matches!(k.trim(), "style" | "bibstyle" | "citestyle").then(|| v.trim())
+        });
+        if styles.any(|s| SENTENCE_CASE_STYLES.contains(&s)) {
+            return TitleCase::Sentence;
+        }
+        return TitleCase::AsWritten;
+    }
+    let bibtex = |t: &&str| {
+        let code: String = code_chars(t).into_iter().map(|c| c.0).collect();
+        code.contains("\\bibliography{") || code.contains("\\bibliographystyle{")
+    };
+    if texts.iter().any(bibtex) {
+        return TitleCase::Sentence;
+    }
+    TitleCase::Unknown
 }
 
 /// The `.bib` files `text` names (`\bibliography{a,b}`,
@@ -760,6 +966,7 @@ fn hyperref_order(file: &str, text: &str, packages: &[(String, u32)], out: &mut 
             help: "load cleveref after hyperref, or its references are not links".to_owned(),
             span: None,
             fix: None,
+            minor: false,
         });
     }
     let later: Vec<&str> = packages[h + 1..]
@@ -784,6 +991,7 @@ fn hyperref_order(file: &str, text: &str, packages: &[(String, u32)], out: &mut 
                 .to_owned(),
             span: None,
             fix: None,
+            minor: false,
         });
     }
 }
@@ -1328,5 +1536,98 @@ mod tests {
     #[test]
     fn verbatim_is_skipped() {
         assert!(messages("\\begin{verbatim}\n$$ x...\n\\end{verbatim}\n").is_empty());
+    }
+
+    #[test]
+    fn packages_over_several_lines() {
+        let text = "\\documentclass{article}\n\\usepackage[\n  backend=biber, % the default\n  \
+                    style=numeric\n]{biblatex}\n\\usepackage{a,\n  b}[2020/01/01]\n\
+                    % \\usepackage{c}\n\\usepackagex{d}\n";
+        let loads = package_loads(text);
+        let names: Vec<(&str, u32)> = loads
+            .iter()
+            .map(|p| (p.name.as_str(), p.end_line))
+            .collect();
+        assert_eq!(names, [("biblatex", 5), ("a", 7), ("b", 7)]);
+        assert_eq!(loads[0].options, "\n  backend=biber, \n  style=numeric\n");
+        assert!(uses_biblatex(text));
+    }
+
+    #[test]
+    fn case_of_titles() {
+        let case = |t: &str| title_case(&[t]);
+        // biblatex's standard styles keep titles as written.
+        assert_eq!(
+            case("\\usepackage[\n  backend=biber,\n  style=numeric\n]{biblatex}\n"),
+            TitleCase::AsWritten
+        );
+        assert_eq!(
+            case(
+                "\\usepackage{biblatex}\n\
+                 \\DeclareFieldFormat{titlecase}{\\MakeSentenceCase*{#1}}\n"
+            ),
+            TitleCase::Sentence
+        );
+        assert_eq!(
+            case(
+                "\\usepackage{biblatex}\n% \\DeclareFieldFormat{titlecase}{\\MakeSentenceCase*{#1}}\n"
+            ),
+            TitleCase::AsWritten
+        );
+        assert_eq!(
+            case("\\usepackage[style=ieee]{biblatex}\n"),
+            TitleCase::Sentence
+        );
+        assert_eq!(
+            case("\\usepackage{biblatex-chicago}\n"),
+            TitleCase::Sentence
+        );
+        // BibTeX.
+        assert_eq!(
+            case("\\bibliographystyle{plain}\n\\bibliography{refs}\n"),
+            TitleCase::Sentence
+        );
+        assert_eq!(case("Text.\n"), TitleCase::Unknown);
+        // The case of titles over the project's files.
+        assert_eq!(
+            title_case(&["\\input{preamble}\n", "\\usepackage{biblatex}\n"]),
+            TitleCase::AsWritten
+        );
+    }
+
+    #[test]
+    fn project_hints_rank_casing_last() {
+        let dir = std::env::temp_dir().join(format!("retex-lint-case-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let bib = "@misc{a, title = {On DNA}}\n@misc{b, doi = {https://doi.org/10.1/x}}\n";
+        std::fs::write(dir.join("refs.bib"), bib).unwrap();
+        let messages = |main: &str, case| {
+            std::fs::write(dir.join("main.tex"), main).unwrap();
+            hints_with(&dir, "main.tex", case)
+                .into_iter()
+                .map(|h| h.message)
+                .collect::<Vec<_>>()
+        };
+        let bibtex = "\\documentclass{article}\n\\begin{document}\n\\bibliography{refs}\n\
+                      \\end{document}\n";
+        assert_eq!(
+            messages(bibtex, None),
+            [
+                "the DOI is given as `https://doi.org/`",
+                "`DNA` in a title may be lowercased"
+            ]
+        );
+        // What the build found out wins over the source.
+        assert_eq!(
+            messages(bibtex, Some(TitleCase::AsWritten)),
+            ["the DOI is given as `https://doi.org/`"]
+        );
+        let biblatex = "\\documentclass{article}\n\\usepackage[\n  style=numeric\n]{biblatex}\n\
+                        \\addbibresource{refs.bib}\n\\begin{document}\n\\end{document}\n";
+        assert_eq!(
+            messages(biblatex, None),
+            ["the DOI is given as `https://doi.org/`"]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -633,11 +633,20 @@ impl Server {
                 })
                 .flat_map(|d| crate::lint::verbatim_environments(&d.text))
                 .collect();
-            let biblatex = self
-                .docs
-                .values()
-                .any(|d| crate::lint::uses_biblatex(&d.text));
-            for h in crate::lint::project_hints(name, &doc.text, is_main, &verbatim, biblatex) {
+            // Whether the bibliography style changes the case of titles,
+            // from the open files (a `.bib` file alone does not say).
+            let case = if crate::lint::is_bib(name) {
+                let texts: Vec<&str> = self
+                    .docs
+                    .iter()
+                    .filter(|(u, _)| !crate::lint::is_bib(u))
+                    .map(|(_, d)| d.text.as_str())
+                    .collect();
+                crate::lint::title_case(&texts)
+            } else {
+                crate::lint::TitleCase::Unknown
+            };
+            for h in crate::lint::project_hints(name, &doc.text, is_main, &verbatim, case) {
                 out.push(Diag::from_hint(&h));
             }
         }
@@ -1479,6 +1488,53 @@ mod tests {
         assert_eq!(
             a[0].diagnostic.as_ref().map(|d| d.severity),
             Some(Severity::Hint)
+        );
+    }
+
+    #[test]
+    fn capitals_in_titles_follow_the_style() {
+        let mut s = Server::new();
+        s.handle(msg(Some(1), "initialize", json!({ "capabilities": {} })));
+        let bib = "file:///p/refs.bib";
+        let open = |s: &mut Server, uri: &str, text: &str| {
+            s.handle(msg(
+                None,
+                "textDocument/didOpen",
+                json!({ "textDocument": { "uri": uri, "version": 1, "text": text } }),
+            ));
+        };
+        open(&mut s, bib, "@misc{a, title = {On DNA}, month = {May}}\n");
+        let messages = |s: &Server| {
+            s.diagnostics(bib)
+                .into_iter()
+                .map(|d| d.message)
+                .collect::<Vec<_>>()
+        };
+        // The `.bib` file alone: the style is not known.
+        assert_eq!(messages(&s), ["the month `{May}` as text"]);
+        open(
+            &mut s,
+            MAIN,
+            "\\documentclass{article}\n\\usepackage[\n  style=numeric\n]{biblatex}\n",
+        );
+        assert_eq!(messages(&s), ["the month `{May}` as text"]);
+        open(
+            &mut s,
+            MAIN,
+            "\\documentclass{article}\n\\bibliographystyle{plain}\n",
+        );
+        assert_eq!(
+            messages(&s),
+            [
+                "the month `{May}` as text",
+                "`DNA` in a title may be lowercased"
+            ]
+        );
+        // The fix of the capitals: braces.
+        let a = s.code_actions(bib, Range::on_line(0, 0, 0));
+        assert!(
+            a.iter().any(|a| a.edits[0].new_text == "{On {DNA}}"),
+            "{a:?}"
         );
     }
 }

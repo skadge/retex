@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+* Hints about `.bib` files: the hint about capitals in a title (`DNA`
+  that a style may lowercase) is given only when the bibliography style
+  changes the case of titles (#49). After a build, retex knows from the
+  files it read: the `.bst` style that BibTeX ran (whether it applies
+  `"t" change.case$` to titles), or, with biblatex, whether a style's
+  `.bbx` or `.cbx` file or the document calls `\MakeSentenceCase`.
+  biblatex's standard styles print titles as written, so a document
+  with `style=numeric` no longer gets a hint for each capitalised word.
+  The editor decides from the open files (a table of the biblatex styles
+  of TeX Live that call `\MakeSentenceCase`), and gives no such hint
+  for a `.bib` file alone. A `\usepackage` whose options span several
+  lines is now read (it hid biblatex). The hints about capitals come
+  after those about the data (month, year, DOI, names) and are one
+  group in the build's summary, which shows five kinds.
 * `--draft-images` draws the images as framed boxes with their names
   (graphicx's `draft` option), as `Retex::draft_images` does for the
   library; the worker passes it. `-dra` to `-draft` still stand for

@@ -891,7 +891,14 @@ fn update_bibtex(
         }
     }
     if let Some(style) = &bib.style {
-        contents.push(read_input(dir, style, FileFormat::Bst, kpse).unwrap_or_default());
+        let bst = read_input(dir, style, FileFormat::Bst, kpse).unwrap_or_default();
+        // biblatex's own style (`backend=bibtex`) is not about titles.
+        if !bst.is_empty() && style != "biblatex" {
+            crate::explain::set_bst_title_case(retex_lsp::bibhints::bst_title_case(
+                &String::from_utf8_lossy(&bst),
+            ));
+        }
+        contents.push(bst);
     }
     if missing && keep_bbl(dir, job) {
         return Outcome::default();

@@ -527,23 +527,72 @@ fn unprotected_capitals(inner: &str) -> Vec<(usize, usize)> {
     out
 }
 
-/// The hints of the `.bib` file `text`, shown as `file`. `sentence_case`:
-/// the bibliography style may set titles in sentence case (BibTeX's
-/// standard styles and most journal styles do; biblatex's standard
-/// styles do not), so that capitals in titles need braces.
-pub fn hints(file: &str, text: &str, sentence_case: bool) -> Vec<Hint> {
-    hints_of(file, text, sentence_case, true)
+/// Whether a bibliography style changes the case of titles, which
+/// decides whether capitals in a `.bib` file's titles need braces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TitleCase {
+    /// The style sets titles in sentence case: BibTeX's standard styles
+    /// and most others apply `change.case$` to titles, biblatex's styles
+    /// do so with `\MakeSentenceCase`.
+    Sentence,
+    /// The style prints titles as written (biblatex's standard styles).
+    AsWritten,
+    /// Not known (a `.bib` file alone): no hints about capitals, which
+    /// would mostly be noise.
+    Unknown,
+}
+
+/// The hints of the `.bib` file `text`, shown as `file`. `case`: whether
+/// the bibliography style changes the case of titles; only with
+/// [`TitleCase::Sentence`] are capitals in titles reported.
+pub fn hints(file: &str, text: &str, case: TitleCase) -> Vec<Hint> {
+    hints_of(file, text, case, true)
 }
 
 /// The hints of [`hints`] that BibTeX and biber do not report themselves
 /// (entries not closed, duplicate keys and fields, missing fields and
 /// undefined macros are in their messages): those shown at the end of a
 /// build, after the tools' own.
-pub fn hints_after_build(file: &str, text: &str, sentence_case: bool) -> Vec<Hint> {
-    hints_of(file, text, sentence_case, false)
+pub fn hints_after_build(file: &str, text: &str, case: TitleCase) -> Vec<Hint> {
+    hints_of(file, text, case, false)
 }
 
-fn hints_of(file: &str, text: &str, sentence_case: bool, all: bool) -> Vec<Hint> {
+/// Whether the BibTeX style (`.bst` program) `bst` changes the case of
+/// titles: whether it applies `"t" change.case$` (sentence case) to the
+/// `title` field shortly after pushing it, as the standard styles do in
+/// `format.title`.
+pub fn bst_title_case(bst: &str) -> TitleCase {
+    let tokens: Vec<&str> = bst
+        .lines()
+        .map(|l| l.split('%').next().unwrap_or(""))
+        .flat_map(|l| l.split(|c: char| c.is_whitespace() || c == '{' || c == '}'))
+        .filter(|t| !t.is_empty())
+        .collect();
+    let sentence = tokens.iter().enumerate().any(|(i, t)| {
+        let after: Vec<&str> = tokens[i + 1..]
+            .iter()
+            .take(16)
+            .take_while(|t| **t != "FUNCTION")
+            .copied()
+            .collect();
+        *t == "title"
+            && after
+                .windows(2)
+                .any(|w| w[0] == "\"t\"" && w[1].trim_end_matches('$').ends_with("change.case"))
+    });
+    if sentence {
+        TitleCase::Sentence
+    } else {
+        TitleCase::AsWritten
+    }
+}
+
+/// The help of the hint about capitals in a title.
+const CASING_HELP: &str = "styles that set titles in sentence case (BibTeX's standard styles, \
+     most journals', biblatex's with `\\MakeSentenceCase`) lowercase capitals outside braces: \
+     write `{DNA}`";
+
+fn hints_of(file: &str, text: &str, case: TitleCase, all: bool) -> Vec<Hint> {
     let lines: Vec<&str> = text.lines().collect();
     let source = |l: u32| lines.get(l as usize - 1).copied().unwrap_or("").to_owned();
     let mut out = Vec::new();
@@ -559,6 +608,7 @@ fn hints_of(file: &str, text: &str, sentence_case: bool, all: bool) -> Vec<Hint>
                 source: source(line),
                 column: span.1,
                 message,
+                minor: help == CASING_HELP,
                 help,
                 span: Some(span),
                 fix,
@@ -660,9 +710,11 @@ fn hints_of(file: &str, text: &str, sentence_case: bool, all: bool) -> Vec<Hint>
             } else {
                 seen.insert(&f.name, f.line);
             }
-            field_hints(f, &strings, sentence_case, all, &mut hint);
+            field_hints(f, &strings, case, all, &mut hint);
         }
     }
+    // The data's errors first, capitals in titles after them.
+    out.sort_by_key(|h| h.minor);
     out
 }
 
@@ -672,7 +724,7 @@ type HintFn<'a> = dyn FnMut(u32, (usize, usize), String, String, Option<Fix>) + 
 fn field_hints(
     f: &Field,
     strings: &HashSet<String>,
-    sentence_case: bool,
+    case: TitleCase,
     all: bool,
     hint: &mut HintFn<'_>,
 ) {
@@ -850,7 +902,7 @@ fn field_hints(
                 );
             }
         }
-        "title" if sentence_case && f.kind == ValueKind::Delimited => {
+        "title" if case == TitleCase::Sentence && f.kind == ValueKind::Delimited => {
             // Offsets into the line: only on a value of one line.
             if !one_line {
                 return;
@@ -876,9 +928,7 @@ fn field_hints(
                     f.value_line,
                     (base + s, base + e),
                     format!("`{word}` in a title{more} may be lowercased"),
-                    "styles that set titles in sentence case (BibTeX's standard styles and \
-                     most journals') lowercase capitals outside braces: write `{DNA}`"
-                        .to_owned(),
+                    CASING_HELP.to_owned(),
                     replace(format!(
                         "{open}{}{close}",
                         line_fix.into_iter().collect::<String>()
@@ -910,14 +960,14 @@ mod tests {
     use super::*;
 
     fn messages(text: &str) -> Vec<String> {
-        hints("refs.bib", text, true)
+        hints("refs.bib", text, TitleCase::Sentence)
             .into_iter()
             .map(|h| h.message)
             .collect()
     }
 
     fn fixed(text: &str) -> String {
-        let h = hints("refs.bib", text, true);
+        let h = hints("refs.bib", text, TitleCase::Sentence);
         let h = h.iter().find(|h| h.fix.is_some()).expect("a fix");
         let f = h.fix.as_ref().unwrap();
         let chars: Vec<char> = h.source.chars().collect();
@@ -1029,18 +1079,58 @@ mod tests {
         // Capitals at the start of words, commands and math are fine.
         assert!(messages(&e("{A Study of $\\mathcal{O}(N)$ in \\LaTeX}")).is_empty());
         // Not for biblatex's styles.
-        assert!(hints("refs.bib", &e("{The DNA}"), false).is_empty());
+        assert!(hints("refs.bib", &e("{The DNA}"), TitleCase::AsWritten).is_empty());
         // The span is the word.
-        let h = &hints("refs.bib", &e("{The DNA}"), true)[0];
+        let h = &hints("refs.bib", &e("{The DNA}"), TitleCase::Sentence)[0];
         let (s, end) = h.span.unwrap();
         assert_eq!(&h.source[s..end], "DNA");
+    }
+
+    #[test]
+    fn capitals_only_for_a_style_that_lowercases() {
+        let text = "@misc{a, title = {The DNA of LaTeX}}\n@misc{b, month = {May}}\n";
+        let m = |case| {
+            hints("refs.bib", text, case)
+                .into_iter()
+                .map(|h| (h.message, h.minor))
+                .collect::<Vec<_>>()
+        };
+        // Data errors first, capitals after them.
+        assert_eq!(
+            m(TitleCase::Sentence),
+            [
+                ("the month `{May}` as text".to_owned(), false),
+                (
+                    "`DNA` in a title (and 1 more) may be lowercased".to_owned(),
+                    true
+                )
+            ]
+        );
+        for case in [TitleCase::AsWritten, TitleCase::Unknown] {
+            assert_eq!(m(case), [("the month `{May}` as text".to_owned(), false)]);
+        }
+    }
+
+    #[test]
+    fn bst_styles() {
+        let plain = "FUNCTION {format.title}\n{ title empty$\n    { \"\" }\n    \
+                     { title \"t\" change.case$ }\n  if$\n}\n";
+        assert_eq!(bst_title_case(plain), TitleCase::Sentence);
+        // babelbib's own function.
+        let babel = "{ title \"t\" language.change.case titlefont }";
+        assert_eq!(bst_title_case(babel), TitleCase::Sentence);
+        // Commented out, or applied to another field.
+        let kept = "FUNCTION {format.title}\n{ title\n%%  { \"t\" change.case$ }\n  \
+                    \"title\" bibinfo.check\n}\nFUNCTION {format.edition}\n\
+                    { edition \"l\" change.case$ }\nFUNCTION {x}{ type \"t\" change.case$ }\n";
+        assert_eq!(bst_title_case(kept), TitleCase::AsWritten);
     }
 
     #[test]
     fn after_a_build_only_what_the_tools_do_not_report() {
         let text = "@book{d, title = {T}\n@misc{a, publisher = Springer, month = {May}}\n\
                     @misc{a, doi = {doi:10.1/x}}\n";
-        let m: Vec<String> = hints_after_build("refs.bib", text, true)
+        let m: Vec<String> = hints_after_build("refs.bib", text, TitleCase::Sentence)
             .into_iter()
             .map(|h| h.message)
             .collect();

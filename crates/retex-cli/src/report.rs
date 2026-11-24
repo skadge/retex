@@ -71,10 +71,14 @@ const MAX_HINTS: usize = 5;
 
 /// Writes the hints about the document's source.
 fn write_hints(out: &mut impl Write, s: &Style, hints: &[retex_lsp::lint::Hint], all: bool) {
-    // The same hint again: its places are listed with the first.
+    // The same hint again: its places are listed with the first. Minor
+    // hints (capitals in titles) of the same kind, which say the same in
+    // their help, are one group too.
     let mut groups: Vec<(Diagnostic, Vec<String>)> = Vec::new();
     for h in hints {
-        match groups.iter_mut().find(|(d, _)| d.message == h.message) {
+        let same =
+            |d: &Diagnostic| d.message == h.message || (h.minor && d.help.first() == Some(&h.help));
+        match groups.iter_mut().find(|(d, _)| same(d)) {
             Some((d, more)) if d.file.as_deref() == Some(h.file.as_str()) => {
                 more.push(h.line.to_string())
             }
@@ -126,7 +130,7 @@ fn document_hints() -> Vec<retex_lsp::lint::Hint> {
         return Vec::new();
     };
     let root = std::env::current_dir().unwrap_or_default();
-    retex_lsp::lint::hints(&root, &main)
+    retex_lsp::lint::hints_with(&root, &main, crate::explain::title_case())
 }
 
 /// Writes `d` on one line, as GNU programs and compilers write messages,

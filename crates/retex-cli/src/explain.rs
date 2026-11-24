@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use retex_engine::diag::{Diagnostic, Fix, Severity};
+use retex_lsp::lint::TitleCase;
 
 /// The document named on the command line, if any.
 static MAIN_FILE: OnceLock<String> = OnceLock::new();
@@ -37,12 +38,70 @@ static LOADED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new())
 
 /// Sets the packages and classes of the build from the files it read.
 pub fn set_loaded<'a>(files: impl IntoIterator<Item = &'a Path>) {
-    let names = files
-        .into_iter()
+    let files: Vec<&Path> = files.into_iter().collect();
+    let names: Vec<String> = files
+        .iter()
         .filter(|p| p.extension().is_some_and(|e| e == "sty" || e == "cls"))
         .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
         .collect();
+    let biblatex = names.iter().any(|n| n == "biblatex");
     *LOADED.lock().unwrap_or_else(|e| e.into_inner()) = names;
+    let case = biblatex.then(|| biblatex_title_case(&files));
+    *BIBLATEX_CASE.lock().unwrap_or_else(|e| e.into_inner()) = case;
+}
+
+/// Whether the biblatex styles a build read change the case of titles,
+/// when it loaded biblatex.
+static BIBLATEX_CASE: std::sync::Mutex<Option<TitleCase>> = std::sync::Mutex::new(None);
+
+/// Whether the BibTeX style of the last BibTeX run changes the case of
+/// titles.
+static BST_CASE: std::sync::Mutex<Option<TitleCase>> = std::sync::Mutex::new(None);
+
+/// Whether biblatex sets the titles in sentence case, for a build that
+/// read `files`: some of its styles (`.bbx`, `.cbx`), its configuration
+/// or the document's own files call `\MakeSentenceCase` (usually in
+/// `\DeclareFieldFormat{titlecase}`). biblatex's own files only define
+/// it.
+fn biblatex_title_case(files: &[&Path]) -> TitleCase {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let sentence = files.iter().any(|p| {
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy())
+            .unwrap_or_default();
+        if name.starts_with("blx-case") || name == "biblatex.sty" {
+            return false;
+        }
+        let ext = p
+            .extension()
+            .map(|e| e.to_string_lossy())
+            .unwrap_or_default();
+        let style = matches!(ext.as_ref(), "bbx" | "cbx" | "dbx") || name == "biblatex.cfg";
+        let own = p.is_relative() || p.starts_with(&cwd);
+        (style || own)
+            && std::fs::read(p)
+                .is_ok_and(|b| retex_lsp::lint::calls_sentence_case(&String::from_utf8_lossy(&b)))
+    });
+    if sentence {
+        TitleCase::Sentence
+    } else {
+        TitleCase::AsWritten
+    }
+}
+
+/// Records whether the BibTeX style that BibTeX ran with changes the case
+/// of titles.
+pub fn set_bst_title_case(case: TitleCase) {
+    *BST_CASE.lock().unwrap_or_else(|e| e.into_inner()) = Some(case);
+}
+
+/// Whether the bibliography style of the last build changes the case of
+/// titles, if the build found out: from the biblatex styles it read, or
+/// the BibTeX style.
+pub fn title_case() -> Option<TitleCase> {
+    let biblatex = *BIBLATEX_CASE.lock().unwrap_or_else(|e| e.into_inner());
+    biblatex.or_else(|| *BST_CASE.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 /// Whether the build read package (or class) `name`.
