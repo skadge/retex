@@ -187,6 +187,22 @@ fn strip_label(xml: &str, label: &str) -> String {
     xml.to_owned()
 }
 
+/// The label of a footnote's mark of text `text`: its superior figures
+/// (kpfonts' marks, `¹`) as digits, which the note's citation raises.
+fn mark_label(text: &str) -> String {
+    text.trim()
+        .chars()
+        .map(|c| match c {
+            '\u{2070}' => '0',
+            '\u{b9}' => '1',
+            '\u{b2}' => '2',
+            '\u{b3}' => '3',
+            '\u{2074}'..='\u{2079}' => char::from(b'4' + (c as u32 - 0x2074) as u8),
+            _ => c,
+        })
+        .collect()
+}
+
 /// Where footnote `k` goes, until the footnotes are known.
 fn note_mark(k: usize) -> String {
     format!("\u{1}{k}\u{1}")
@@ -296,6 +312,9 @@ struct Flow<'a> {
     /// The footnotes' marks and texts.
     marks: Vec<NoteMark>,
     notes: HashMap<usize, String>,
+    /// The text properties of the notes' numbers where the notes set
+    /// them in their text (babel-french's `1. Text`), full size.
+    own_numbers: Option<String>,
     /// The names of the sequences of floats' captions' numbers.
     sequences: Vec<String>,
     /// The tables so far.
@@ -369,6 +388,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
         right_page: false,
         marks: Vec::new(),
         notes: HashMap::new(),
+        own_numbers: None,
         sequences: Vec::new(),
         tables: 0,
         longtable: None,
@@ -425,7 +445,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
                 for r in n.runs() {
                     ctx.note_of_run.insert(r as *const Run, n.id);
                 }
-                ctx.note_label.insert(n.id, alt(n).trim().to_owned());
+                ctx.note_label.insert(n.id, mark_label(&alt(n)));
             }
         });
         flow.last = None;
@@ -551,11 +571,12 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
     let styles_xml = format!(
         "{XML_HEAD}<office:document-styles {NS} office:version=\"1.3\">\n\
          <office:font-face-decls>\n{decls}</office:font-face-decls>\n\
-         <office:styles>\n{}{STYLES}{}{}{}</office:styles>\n\
+         <office:styles>\n{}{STYLES}{}{}{}{}</office:styles>\n\
          <office:automatic-styles>\n{}</office:automatic-styles>\n\
          <office:master-styles>\n{}</office:master-styles>\n\
          </office:document-styles>\n",
         language(c.pages.iter().find_map(|p| p.language.as_deref())),
+        note_styles(flow.own_numbers.as_deref()),
         labels.as_ref().map_or("", |l| l.style.as_str()),
         outline_style(labels.as_ref()),
         foot.style,
@@ -874,7 +895,7 @@ impl<'a> Flow<'a> {
         let mut label = None;
         node.each_node(&mut |n| {
             if label.is_none() && n.role == "fnmark" {
-                label = Some(alt(n).trim().to_owned());
+                label = Some(mark_label(&alt(n)));
             }
         });
         // A text that sets its label without LaTeX's `\@makefnmark`
@@ -928,6 +949,7 @@ impl<'a> Flow<'a> {
         ctx.in_note = false;
         let mut note = std::mem::replace(&mut self.chunks, chunks);
         (self.open, self.last, self.rest) = (open, last, rest);
+        let indent = note.first().map_or(0.0, |c| c.indent);
         for c in &mut note {
             c.role = Role::Class("Footnote");
             (c.margin_left, c.indent, c.space, c.cols) = (0.0, 0.0, 0.0, 1);
@@ -936,7 +958,16 @@ impl<'a> Flow<'a> {
             && let Some(c) = note.first_mut()
             && let Some(l) = self.marks.iter().chain(&ctx.marks).nth(mark)
         {
+            // The number is the note's citation, full size and followed by
+            // a full stop, where the text's number is (indented).
             c.xml = strip_label(&c.xml, &l.label);
+            c.indent = indent;
+            if self.own_numbers.is_none()
+                && let Some(r) = node.runs().into_iter().find(|r| r.taken)
+            {
+                let face = styles.fonts.get(&r.font);
+                self.own_numbers = Some(text_props(face, r.size, r.color, 0.0, false));
+            }
         }
         let xml = render(&mut note, 1, styles, None);
         self.notes.insert(mark, xml.trim_end().to_owned());
@@ -2350,9 +2381,25 @@ const STYLES: &str = "<style:default-style style:family=\"graphic\"><style:graph
 <style:style style:name=\"Abstract\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"text\"/>\n\
 <style:style style:name=\"Footnote\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"extra\"/>\n\
 <style:style style:name=\"Caption\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"extra\"/>\n\
-<style:style style:name=\"Footnote_20_Symbol\" style:display-name=\"Footnote Symbol\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style>\n\
-<style:style style:name=\"Footnote_20_anchor\" style:display-name=\"Footnote Anchor\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style>\n\
-<text:notes-configuration text:note-class=\"footnote\" text:citation-style-name=\"Footnote_20_Symbol\" text:citation-body-style-name=\"Footnote_20_anchor\" style:num-format=\"1\" text:start-value=\"0\" text:footnotes-position=\"page\" text:start-numbering-at=\"document\"/>\n";
+<style:style style:name=\"Footnote_20_anchor\" style:display-name=\"Footnote Anchor\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style>\n";
+
+/// The style of the notes' numbers in the notes and their configuration:
+/// raised, or, where the notes set their numbers in their text
+/// (babel-french's `1. Text`), of text properties `own` and followed by
+/// a full stop and a space.
+fn note_styles(own: Option<&str>) -> String {
+    let (props, suffix) = match own {
+        Some(p) => (p, " style:num-suffix=\". \""),
+        None => (
+            "<style:text-properties style:text-position=\"super 58%\"/>",
+            "",
+        ),
+    };
+    format!(
+        "<style:style style:name=\"Footnote_20_Symbol\" style:display-name=\"Footnote Symbol\" style:family=\"text\">{props}</style:style>\n\
+         <text:notes-configuration text:note-class=\"footnote\" text:citation-style-name=\"Footnote_20_Symbol\" text:citation-body-style-name=\"Footnote_20_anchor\" style:num-format=\"1\"{suffix} text:start-value=\"0\" text:footnotes-position=\"page\" text:start-numbering-at=\"document\"/>\n"
+    )
+}
 
 /// Paragraphs as XML, in lists and in sections of columns; `top`: the
 /// level of the top headings; `labels`: the chapter heads whose labels

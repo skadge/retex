@@ -18,6 +18,14 @@
   stays in TeX files.
   The manual's settings for Helix and Emacs also start it for `.bib`
   files.
+* ODT output: babel-french's footnotes show their number in the note as
+  the PDF does, full size and followed by a full stop, at the indent of
+  the note's text (the notes' configuration, `style:num-suffix`, and
+  its citation style); it was raised and small. With kpfonts, whose
+  marks are superior figures (`¹`), the footnote was body text after
+  the paragraph of its mark; it is a note (#48). The DOCX output sets
+  the number in the note the same way (Word shows it; LibreOffice
+  raises a DOCX note's number whatever its formatting).
 
 ## 2.4.1 (2026-11-24)
 

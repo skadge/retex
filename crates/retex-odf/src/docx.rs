@@ -1006,21 +1006,26 @@ impl Docx<'_> {
             let hp = half_points(s).max(2);
             format!("<w:sz w:val=\"{hp}\"/><w:szCs w:val=\"{hp}\"/>")
         });
+        // (Not raised, and followed by the configuration's suffix, where
+        // the notes set their numbers in their text: babel-french's `1. `.)
+        let (style, after) = match &self.flow.note_suffix {
+            Some(s) => ("<w:vertAlign w:val=\"baseline\"/>", s.as_str()),
+            None => ("<w:rStyle w:val=\"FootnoteReference\"/>", " "),
+        };
         let own_mark = match &mark.custom {
-            None => format!(
-                "<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/>{size}</w:rPr><w:footnoteRef/></w:r>"
-            ),
+            None => format!("<w:r><w:rPr>{style}{size}</w:rPr><w:footnoteRef/></w:r>"),
             Some(c) => format!(
-                "<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/>{size}</w:rPr><w:t>{}</w:t></w:r>",
+                "<w:r><w:rPr>{style}{size}</w:rPr><w:t>{}</w:t></w:r>",
                 escape(c)
             ),
         } + &format!(
-            "<w:r>{}<w:t xml:space=\"preserve\"> </w:t></w:r>",
+            "<w:r>{}<w:t xml:space=\"preserve\">{}</w:t></w:r>",
             if size.is_empty() {
                 String::new()
             } else {
                 format!("<w:rPr>{size}</w:rPr>")
-            }
+            },
+            escape(after)
         );
         let saved = std::mem::replace(&mut self.part, FOOTNOTES.to_owned());
         let mut text = String::new();
@@ -2088,6 +2093,7 @@ mod tests {
             text_styles: Vec::new(),
             para_styles: Vec::new(),
             fonts: Vec::new(),
+            note_suffix: None,
             files: HashMap::new(),
             warnings: Vec::new(),
         }

@@ -1229,3 +1229,57 @@ fn issue_44_frontmatter_and_mainmatter_page_numbers() {
     let left = master_part(&styles, "style:header-left").unwrap_or_else(|| panic!("{styles}"));
     assert!(left.contains("text:display=\"number\""), "{left}");
 }
+
+/// Issue #48: babel-french's notes show their number full size, followed
+/// by a full stop, at the indent of the text (the notes' configuration and
+/// its citation style); kpfonts' marks (superior figures, `¹`) are the
+/// marks of their notes, which are notes and not body text.
+#[test]
+fn issue_48_french_footnotes() {
+    for (name, fonts) in [("frenchnum", ""), ("frenchkp", "\\usepackage{kpfonts}\n")] {
+        let (content, styles) = odt_xml(
+            name,
+            &format!(
+                "\\documentclass[french]{{article}}\n{fonts}\\usepackage{{babel}}\n\
+                 \\begin{{document}}\nFoo\\footnote{{Bar.}}.\n\\end{{document}}\n"
+            ),
+        );
+        assert_eq!(
+            content.matches("<text:note ").count(),
+            1,
+            "{name}: {content}"
+        );
+        let note = content.split("<text:note ").nth(1).unwrap();
+        let note = &note[..note.find("</text:note>").unwrap()];
+        assert!(
+            note.contains("<text:note-citation>1</text:note-citation>"),
+            "{name}: {note}"
+        );
+        assert!(!content.contains("1. Bar."), "{name}: {content}");
+        assert!(!content.contains('¹'), "{name}: {content}");
+        let config = styles
+            .split("<text:notes-configuration ")
+            .nth(1)
+            .unwrap_or_else(|| panic!("{styles}"));
+        assert!(
+            config[..config.find("/>").unwrap()].contains("style:num-suffix=\". \""),
+            "{name}: {config}"
+        );
+        let symbol = styles
+            .split("style:name=\"Footnote_20_Symbol\"")
+            .nth(1)
+            .unwrap();
+        let symbol = &symbol[..symbol.find("</style:style>").unwrap()];
+        assert!(!symbol.contains("super"), "{name}: {symbol}");
+        assert!(symbol.contains("fo:font-size=\"7.97"), "{name}: {symbol}");
+        // The note's paragraph indented.
+        let p = note.split("<text:p text:style-name=\"").nth(1).unwrap();
+        let p = &p[..p.find('"').unwrap()];
+        let def = content
+            .split(&format!("<style:style style:name=\"{p}\""))
+            .nth(1)
+            .unwrap();
+        let def = &def[..def.find("</style:style>").unwrap()];
+        assert!(!def.contains("fo:text-indent=\"0pt\""), "{name}: {def}");
+    }
+}

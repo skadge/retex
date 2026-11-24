@@ -350,6 +350,9 @@ pub struct Flow {
     pub text_styles: Vec<TextStyle>,
     pub para_styles: Vec<ParaStyle>,
     pub fonts: Vec<Font>,
+    /// What follows the footnotes' numbers in the notes, where they are
+    /// not raised (babel-french's `1. `).
+    pub note_suffix: Option<String>,
     /// The files the document uses: media type and data, by name.
     pub files: HashMap<String, (&'static str, Vec<u8>)>,
     pub warnings: Vec<String>,
@@ -740,6 +743,7 @@ pub fn read(built: Built) -> Flow {
         text_styles: Vec::new(),
         para_styles: Vec::new(),
         fonts: Vec::new(),
+        note_suffix: None,
         files: HashMap::new(),
         warnings: built.warnings,
     };
@@ -766,6 +770,10 @@ pub fn read(built: Built) -> Flow {
                     flow.margin_top = len("margin-top").unwrap_or(flow.margin_top);
                     flow.margin_bottom = len("margin-bottom").unwrap_or(flow.margin_bottom);
                 }
+            }
+            if is(n, TEXT, "notes-configuration") && attr(n, TEXT, "note-class") == Some("footnote")
+            {
+                flow.note_suffix = attr(n, STYLE, "num-suffix").map(str::to_owned);
             }
             if is(n, STYLE, "default-style")
                 && attr(n, STYLE, "family") == Some("paragraph")

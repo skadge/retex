@@ -146,8 +146,10 @@ paragraph, the notes, the links and the embedded video.
 - **Footnotes** are `text:note`s, their text at the first mark in the
   text with its label (LaTeX's symbols are the notes' labels); a text
   that sets its number without `\@makefnmark` (babel-french's `1. Text`)
-  goes to the first mark whose label starts it, and loses the label;
-  texts without a mark (`\thanks` in most classes) stay paragraphs.
+  goes to the first mark whose label starts it, and loses the label,
+  which the notes' citations then show full size with a full stop
+  (`style:num-suffix`), the note's paragraph indented as TeX's; marks
+  of superior figures (kpfonts' `¹`) are their digits; texts without a mark (`\thanks` in most classes) stay paragraphs.
 - **Floats** are their paragraphs kept together: their pictures, and what
   they draw outside pictures (rules, boxes) as a picture first, their
   captions (`Caption` style) whose numbers are the values of a sequence
