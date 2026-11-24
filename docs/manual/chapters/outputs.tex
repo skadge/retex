@@ -343,8 +343,10 @@ of their own; lists are lists, footnotes notes, tabulars tables; formulas
 and TikZ pictures are pictures in the lines, displayed ones paragraphs
 of their own; floats keep their pictures and captions together, the
 captions numbered by Writer; labels are bookmarks and references links;
-two-column text is two columns; the page is the PDF's, its margins
-\LaTeX's text block. The running heads and feet (of the standard page
+two-column text is two columns; minipages and subfigures side by side
+are the cells of a table without borders; \cs{underline} underlines;
+the page is the PDF's, its margins \LaTeX's text block, mirrored in
+two-sided documents. The running heads and feet (of the standard page
 styles, \pkg{fancyhdr}, \pkg{titleps}) are the header and footer, with
 their left, centre and right parts, their pictures, and the page number a field, different
 on even pages and on the first page when \LaTeX's are. A head that shows
@@ -361,7 +363,9 @@ capitals. A page that starts and ends where Writer's does (the first
 page, a title page that \cs{newpage} ends, the last page) keeps
 \TeX's vertical spaces in full, \cs{vfill} and
 \verb|\vspace*{\fill}| included; on other pages a space between
-paragraphs is at most four lines. With \pkg{babel}'s French,
+paragraphs is at most four lines. The numbers of the footnotes in the
+notes have the font, size and raise of \TeX's marks, and a \cs{thanks}
+in the title is a note of the author's mark. With \pkg{babel}'s French,
 footnotes show their number in the note full size and followed by a
 full stop, as in the PDF.
 

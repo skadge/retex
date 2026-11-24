@@ -44,13 +44,23 @@ pictures and spaces are on the page.
     it (\cref{fig:office-paper}).
   \item The vertical spaces are \TeX's in full only on pages that start
     and end where the word processor's do (the first page, a title page
-    that \cs{newpage} ends, the last page). Elsewhere a space between
+    that \cs{newpage} ends, the last page); where they fill such a page
+    to its last line, they are shortened a little, as the word
+    processor's lines can be taller. Elsewhere a space between
     paragraphs is at most four lines.
   \item A running head shows a chapter's or a section's title with the
     word processor's fields. Other heads whose text changes from page to
     page keep only the page number.
-  \item Boxes set side by side (minipages, subfigures) are one under the
-    other, and \pkg{wrapfig}'s pictures are not wrapped by the text.
+  \item Boxes set side by side (minipages, subfigures) are the cells of
+    a table without borders. Two tabulars side by side are one under
+    the other, and \pkg{wrapfig}'s pictures are not wrapped by the
+    text: the picture follows the paragraph, and its caption is in it.
+  \item In two-sided documents the margins are mirrored. Where
+    \LaTeX's even margins are not exactly the odd ones mirrored (the
+    standard classes on A4 paper, which compute \cs{evensidemargin} for
+    letter paper), the even pages' text block is up to 16\,pt off.
+  \item A minipage's footnote is at the foot of the page, not under the
+    minipage.
 \end{itemize}
 
 \noindent In Word documents only:
