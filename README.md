@@ -236,7 +236,9 @@ point by point.
 ## Documentation
 
 * **[The retex manual](https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf)**
-  (PDF, typeset by retex): installing and using retex, every option, the
+  (PDF, typeset by retex; also
+  [in HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual.html),
+  converted by retex): installing and using retex, every option, the
   comparison with lualatex, timings, provenance, and how retex is tested.
   Its source is in [docs/manual/](docs/manual/), and the
   [browser editor](https://severin-lemaignan.gitlab.io/retex) opens it as

@@ -254,8 +254,10 @@ fn site_files(root: &Path, from: &str, to: &Path) -> Result<()> {
 
 /// The manual (`docs/manual`, the files git has) in `dir/manual/`, for
 /// the editor, which opens it on a first visit (`web/examples.js`), with
-/// the list of its files, `files.txt`; and as a PDF, typeset by `retex`,
-/// `dir/retex-manual.pdf`.
+/// the list of its files, `files.txt`; as a PDF, typeset by `retex`,
+/// `dir/retex-manual.pdf`; and as HTML pages beside it,
+/// `dir/retex-manual.html` (the contents), `retex-manual-N.html` (a page
+/// per chapter) and their files, `dir/retex-manual_files/`.
 fn manual(dir: &Path, root: &Path, retex: &Path) -> Result<()> {
     let to = dir.join("manual");
     site_files(root, "docs/manual", &to)?;
@@ -276,6 +278,43 @@ fn manual(dir: &Path, root: &Path, retex: &Path) -> Result<()> {
         dir.join("retex-manual.pdf"),
     )
     .map_err(|e| format!("retex-manual.pdf: {e}"))?;
+    // The HTML version beside it, a page per chapter (after the PDF, in
+    // the same directory: its auxiliary files are settled).
+    eprintln!("$ retex --output-format=html --html-split=chapter retex-manual.tex");
+    let ok = Command::new(retex)
+        .args([
+            "-q",
+            "--output-format=html",
+            "--html-split=chapter",
+            "retex-manual.tex",
+        ])
+        .current_dir(tmp.path())
+        .status()
+        .map_err(|e| format!("cannot run {}: {e}", retex.display()))?
+        .success();
+    if !ok {
+        return Err("the manual's HTML has errors".into());
+    }
+    // An earlier site's pages go.
+    let files = dir.join("retex-manual_files");
+    if files.exists() {
+        std::fs::remove_dir_all(&files).map_err(|e| format!("{}: {e}", files.display()))?;
+    }
+    for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())? {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        let name = path.file_name().expect("a file").to_string_lossy();
+        if name.starts_with("retex-manual") && name.ends_with(".html") {
+            std::fs::remove_file(&path).map_err(|e| format!("{name}: {e}"))?;
+        }
+    }
+    for entry in std::fs::read_dir(tmp.path()).map_err(|e| e.to_string())? {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        let name = path.file_name().expect("a file").to_string_lossy();
+        if name.starts_with("retex-manual") && name.ends_with(".html") {
+            std::fs::copy(&path, dir.join(&*name)).map_err(|e| format!("{name}: {e}"))?;
+        }
+    }
+    util::copy_tree(&tmp.path().join("retex-manual_files"), &files)?;
     Ok(())
 }
 

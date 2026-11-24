@@ -82,8 +82,9 @@ has said so for this release.
   section. Watch it finish, and check the release page's downloads (the
   manual's front page shows the version).
 - [ ] GitLab Pages: the pipeline of the tag publishes the
-  browser editor and the manual PDF (`cargo xtask wasm --site`); check
-  that https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf shows the
+  browser editor and the manual, as a PDF and in HTML (`cargo xtask wasm
+  --site`); check that https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf
+  and https://severin-lemaignan.gitlab.io/retex/retex-manual.html show the
   new version.
 - [ ] **crates.io**: `cargo publish --workspace` (it orders the crates
   itself). It refuses a dirty tree. If there is work since the tag, publish

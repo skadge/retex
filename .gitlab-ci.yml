@@ -288,7 +288,8 @@ release:
 
 # The browser version on GitLab Pages: the WebAssembly module, the editor
 # page and the TeX tree, chosen by typesetting web/tree.txt's documents
-# with the TeX Live of the image (`cargo xtask wasm --site`). The files are
+# with the TeX Live of the image (`cargo xtask wasm --site`), and the
+# manual as a PDF and as HTML pages (retex-manual.html). The files are
 # also written compressed: GitLab Pages sends those to browsers that take
 # them.
 pages:
