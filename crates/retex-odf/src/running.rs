@@ -106,6 +106,9 @@ pub struct Pages<'a> {
     pub count: usize,
     pub size: (f64, f64),
     pub block: [f64; 4],
+    /// Whether the even pages' margins are the odd pages' mirrored (a
+    /// two-sided document whose inner and outer margins differ).
+    pub mirrored: bool,
     pub headings: &'a [Heading],
     /// The pages that start a chapter.
     pub openers: &'a HashSet<usize>,
@@ -1194,8 +1197,12 @@ pub fn heads_and_feet(doc: &Pages, styles: &mut Styles) -> HeadFoot {
             },
             if w > h { "landscape" } else { "portrait" },
         );
+        // (Mirrored: the left margin is the inner one, the right on even
+        // pages.)
         let usage = if master.right {
             " style:page-usage=\"right\""
+        } else if doc.mirrored {
+            " style:page-usage=\"mirrored\""
         } else {
             ""
         };

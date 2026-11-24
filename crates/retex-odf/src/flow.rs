@@ -353,6 +353,9 @@ pub struct Flow {
     /// What follows the footnotes' numbers in the notes, where they are
     /// not raised (babel-french's `1. `).
     pub note_suffix: Option<String>,
+    /// Whether the even pages' margins are the odd pages' mirrored
+    /// (`style:page-usage="mirrored"`).
+    pub mirrored: bool,
     /// The files the document uses: media type and data, by name.
     pub files: HashMap<String, (&'static str, Vec<u8>)>,
     pub warnings: Vec<String>,
@@ -744,6 +747,7 @@ pub fn read(built: Built) -> Flow {
         para_styles: Vec::new(),
         fonts: Vec::new(),
         note_suffix: None,
+        mirrored: false,
         files: HashMap::new(),
         warnings: built.warnings,
     };
@@ -770,6 +774,9 @@ pub fn read(built: Built) -> Flow {
                     flow.margin_top = len("margin-top").unwrap_or(flow.margin_top);
                     flow.margin_bottom = len("margin-bottom").unwrap_or(flow.margin_bottom);
                 }
+            }
+            if is(n, STYLE, "page-layout") && attr(n, STYLE, "page-usage") == Some("mirrored") {
+                flow.mirrored = true;
             }
             if is(n, TEXT, "notes-configuration") && attr(n, TEXT, "note-class") == Some("footnote")
             {

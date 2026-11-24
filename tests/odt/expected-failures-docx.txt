@@ -2,10 +2,6 @@
 # fails at present, each with the reason (see expected-failures.txt for
 # the ODT output).
 #
-issues/issue-42.tex              two-sided: even pages have the odd pages' margins
-issues/issue-43.tex              two-sided: even pages have the odd pages' margins
-issues/issue-44.tex              two-sided: even pages have the odd pages' margins
-heads/fancyhdr-twoside.tex       two-sided: even pages have the odd pages' margins
 # LibreOffice's DOCX import raises footnote numbers in the notes.
 issues/issue-38.tex              babel-french's footnote marks (1. on the line) are raised
 issues/issue-48.tex              babel-french's footnote marks (1. on the line) are raised

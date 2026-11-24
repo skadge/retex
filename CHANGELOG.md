@@ -103,6 +103,14 @@
   title is a note of the author's mark; it was a paragraph after the
   first paragraph of the text.
   On pages that flow, a `\vfill` stays at most four lines.
+* ODT output: in two-sided documents, the page layout's margins are
+  mirrored (`style:page-usage="mirrored"`), so that the even pages have
+  LaTeX's even margins; every page had the odd pages' (54pt off with
+  the standard classes). Where LaTeX's even margins are not exactly the
+  odd ones mirrored (the standard classes on A4 paper), they are the
+  nearest mirrored ones (16pt off). The text block of the even pages
+  was also read wrongly since the fix of geometry's `showframe` (#46).
+  The DOCX output sets `w:mirrorMargins`.
 * ODT output: pictures in running heads and feet (fancyhdr's
   `\fancyhead{\includegraphics{...}}`) are pictures of the header or
   footer, which is as high as they are; they were paragraphs of the

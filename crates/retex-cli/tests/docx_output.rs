@@ -792,6 +792,8 @@ fn running_heads_of_fancyhdr() {
         &[],
     );
     assert!(text(&files, "word/settings.xml").contains("<w:evenAndOddHeaders/>"));
+    // The even pages' margins are the odd pages' mirrored.
+    assert!(text(&files, "word/settings.xml").contains("<w:mirrorMargins/>"));
     let heads = head_feet(&files, "header");
     assert!(heads[0]["default"].contains("Odd head"), "{heads:?}");
     assert!(heads[0]["even"].contains("Even head"), "{heads:?}");

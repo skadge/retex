@@ -199,7 +199,13 @@ paragraph, the notes, the links and the embedded video.
   of a master page have are its header's or footer's, or their page
   numbers only when the text changes and is no heading's. Where odd and
   even pages differ (by their page numbers' parity, as in Writer), the
-  even pages' are the left pages' header or footer.
+  even pages' are the left pages' header or footer. Where the even
+  pages' text block is the odd pages' mirrored (two-sided documents),
+  or nearer that than the odd pages' (the standard classes compute
+  `\evensidemargin` for letter paper: on A4 it is 16pt off the mirror),
+  the page layouts are mirrored (`style:page-usage="mirrored"`, the DOCX
+  `w:mirrorMargins`); the support code reads an even page's side margin
+  from `\evensidemargin`.
 
   The pages are grouped by their page numbers' format (arabic, or roman:
   `\frontmatter`) and, where chapters have labels, by whether their

@@ -521,6 +521,14 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
     let b = pages
         .first()
         .map_or([72.0, 72.0, w - 144.0, h - 144.0], |p| block(0, p));
+    // Two-sided: an even page's text block is the odd pages' mirrored,
+    // or nearer that than the odd pages' (the standard classes compute
+    // `\evensidemargin` for letter paper, which on A4 is 16pt off).
+    let mirrored = pages.iter().enumerate().skip(1).step_by(2).any(|(k, p)| {
+        let e = block(k, p);
+        let off = (e[0] - (w - b[0] - b[2])).abs();
+        (e[0] - b[0]).abs() > 1.0 && off < (e[0] - b[0]).abs() / 2.0
+    });
     let starts = page_starts(&flow.chunks, top, labels.as_ref());
     let foot = heads_and_feet(
         &Pages {
@@ -528,6 +536,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
             count: pages.len(),
             size: (w, h),
             block: b,
+            mirrored,
             headings: &starts.headings,
             openers: &starts.openers,
             starts: &starts.starts,

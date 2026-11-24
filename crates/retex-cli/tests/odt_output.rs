@@ -1069,6 +1069,15 @@ fn running_heads_of_two_sided_documents() {
         left.find("<text:page-number") < left.find("Even head"),
         "{left}"
     );
+    // The even pages' margins are the odd pages' mirrored.
+    assert!(styles.contains("style:page-usage=\"mirrored\""), "{styles}");
+    // One-sided: the same margins on every page.
+    let (_, styles) = odt_xml(
+        "oneside",
+        "\\documentclass{article}\n\\usepackage{lipsum}\n\
+         \\begin{document}\n\\lipsum[1-16]\n\\end{document}\n",
+    );
+    assert!(!styles.contains("mirrored"), "{styles}");
 }
 
 /// hyperref's `\hyperref[label]{text}`: the text is a link to the label's

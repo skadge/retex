@@ -540,6 +540,12 @@ local function number_lists(head, state)
   end
 end
 
+-- Whether LaTeX's document is two-sided (\if@twoside is \iftrue).
+local function two_sided()
+  local t, yes = token.create("if@twoside"), token.create("iftrue")
+  return t.cmdname == yes.cmdname and t.mode == yes.mode
+end
+
 luatexbase.add_to_callback("pre_shipout_filter", function(box)
   if box.head then
     number_lists(box.head, { n = 0 })
@@ -547,13 +553,17 @@ luatexbase.add_to_callback("pre_shipout_filter", function(box)
   -- LaTeX's text block, from the page's top left corner: the page box
   -- is the side margin and the text width wide, but where what is added
   -- at shipout (geometry's showframe) makes it wider: then the side
-  -- margin is LaTeX's \@themargin.
+  -- margin is LaTeX's, \oddsidemargin, or \evensidemargin on the even
+  -- pages of two-sided documents.
   local width = dimen("textwidth")
   if width > 0 and box.head then
     local lang = (token.get_macro("languagename") or "english"):gsub("[^%w]", "")
     local left = box.width - width
-    local defined = pcall(function() return tex.dimen["@themargin"] end)
-    local margin = dimen("@themargin")
+    local defined = pcall(function() return tex.dimen["oddsidemargin"] end)
+    local margin = dimen("oddsidemargin")
+    if two_sided() and tex.count[0] % 2 == 0 then
+      margin = dimen("evensidemargin")
+    end
     if defined and left > margin + 65536 then
       left = margin
     end

@@ -1367,12 +1367,16 @@ impl Docx<'_> {
             self.pkg.relate(DOCUMENT, rel::FOOTNOTES, FOOTNOTES);
         }
         let embedded = self.fonts();
-        // CT_Settings: embedTrueTypeFonts, defaultTabStop,
+        // CT_Settings: embedTrueTypeFonts, mirrorMargins, defaultTabStop,
         // autoHyphenation, characterSpacingControl, footnotePr, compat, in
         // this order.
         let mut settings = format!("{XML_HEAD}<w:settings {W}>");
         if embedded {
             settings.push_str("<w:embedTrueTypeFonts/>");
+        }
+        // (Mirrored margins: w:left is the inner margin.)
+        if self.flow.mirrored {
+            settings.push_str("<w:mirrorMargins/>");
         }
         settings.push_str("<w:defaultTabStop w:val=\"720\"/><w:autoHyphenation/>");
         if self.even_odd {
@@ -2094,6 +2098,7 @@ mod tests {
             para_styles: Vec::new(),
             fonts: Vec::new(),
             note_suffix: None,
+            mirrored: false,
             files: HashMap::new(),
             warnings: Vec::new(),
         }
