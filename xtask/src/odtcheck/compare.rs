@@ -677,27 +677,20 @@ fn measures(lines: &[PLine], pages: usize, g: &Geometry) -> Vec<f64> {
 }
 
 /// The columns of the pages set in several (a measure under
-/// [`MULTI_COLUMN`] of the text width): the left edges of their full
-/// lines; empty for pages of one column.
-fn columns(lines: &[PLine], measures: &[f64], g: &Geometry) -> Vec<Vec<f64>> {
-    (0..measures.len())
-        .map(|p| {
-            if measures[p] >= MULTI_COLUMN * g.width {
+/// [`MULTI_COLUMN`] of the text width): the left edges of as many
+/// columns of the measure as fit the text block, the rest of its width
+/// shared by the gutters; empty for pages of one column.
+fn columns(measures: &[f64], g: &Geometry) -> Vec<Vec<f64>> {
+    measures
+        .iter()
+        .enumerate()
+        .map(|(p, &m)| {
+            if m >= MULTI_COLUMN * g.width || m <= 0.0 {
                 return Vec::new();
             }
-            let mut hist: HashMap<i64, usize> = HashMap::new();
-            for l in lines.iter().filter(|l| l.page == p) {
-                if l.rect.width() >= tol::SHORT_LINE * measures[p] {
-                    *hist.entry((l.rect.x0 / 2.0).round() as i64).or_default() += 1;
-                }
-            }
-            let mut v: Vec<f64> = hist
-                .into_iter()
-                .filter(|&(_, n)| n >= 3)
-                .map(|(x, _)| 2.0 * x as f64)
-                .collect();
-            v.sort_by(f64::total_cmp);
-            v
+            let n = ((g.width / m).round() as usize).max(2);
+            let gap = (g.width - n as f64 * m).max(0.0) / (n - 1) as f64;
+            (0..n).map(|i| g.left(p) + i as f64 * (m + gap)).collect()
         })
         .collect()
 }
@@ -714,7 +707,7 @@ fn column_of(cols: &[f64], r: &Rect) -> Option<(usize, f64)> {
         cols.iter()
             .enumerate()
             .rev()
-            .find(|&(_, &c)| c <= r.x0 + 2.0)
+            .find(|&(_, &c)| c <= r.x0 + 6.0)
             .map_or((0, first), |(i, &c)| (i, c)),
     )
 }
@@ -806,7 +799,7 @@ fn horizontal(a: &Layout, b: &Layout, g: &Geometry) -> Check {
         measures(&la, a.pages.len(), g),
         measures(&lb, b.pages.len(), g),
     );
-    let (ca, cb) = (columns(&la, &ma, g), columns(&lb, &mb, g));
+    let (ca, cb) = (columns(&ma, g), columns(&mb, g));
     let mut compared = 0;
     for (x, y) in match_lines(&la, &lb) {
         let short = |l: &PLine, m: &[f64]| l.rect.width() < tol::SHORT_LINE * m[l.page];
@@ -878,7 +871,7 @@ fn vertical(a: &Layout, b: &Layout, g: &Geometry) -> Check {
         measures(&la, a.pages.len(), g),
         measures(&lb, b.pages.len(), g),
     );
-    let (ca, cb) = (columns(&la, &ma, g), columns(&lb, &mb, g));
+    let (ca, cb) = (columns(&ma, g), columns(&mb, g));
     for (x, y) in match_lines(&la, &lb) {
         if x.page != y.page || x.gap < set_off {
             continue;
