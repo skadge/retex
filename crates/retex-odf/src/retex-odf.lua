@@ -161,6 +161,46 @@ local function built(h)
 end
 
 local LITERAL = node.subtype("pdf_literal")
+local GLYPH = node.id("glyph")
+
+-- Whether a formula is only \underline's box: a vlist of a line of
+-- glyphs over a thin rule as wide as it (\underline{text}, set in
+-- mathematics).
+local function underline(h)
+  local v
+  for n in node.traverse(h) do
+    if n.id == VLIST and not v then
+      v = n
+    elseif n.id == GLYPH or n.id == HLIST or n.id == VLIST or n.id == RULE then
+      return false
+    end
+  end
+  if not v then
+    return false
+  end
+  local line, rule
+  for n in node.traverse(v.head) do
+    if n.id == HLIST and not line and not rule then
+      line = n
+    elseif n.id == RULE and line and not rule then
+      rule = n
+    elseif n.id ~= KERN and n.id ~= GLUE then
+      return false
+    end
+  end
+  if not (line and rule and line.head) or rule.height + rule.depth > 2 * 65536 then
+    return false
+  end
+  if rule.width > 0 and math.abs(rule.width - line.width) > 65536 then
+    return false
+  end
+  for n in node.traverse(line.head) do
+    if n.id == RULE or n.id == VLIST or (n.id == HLIST and n.head and built(n.head)) then
+      return false
+    end
+  end
+  return true
+end
 
 -- Whether a list holds paragraphs (beamer's columns are vertically
 -- centred in mathematics: not a formula) or a title page's parts (in
@@ -490,6 +530,9 @@ luatexbase.add_to_callback("post_mlist_to_hlist_filter", function(head, display)
     return head
   end
   local role = display == "display" and "mathd" or (built(head) and "mathc" or "math")
+  if role == "mathc" and underline(head) then
+    role = "uline"
+  end
   head = node.insert_before(head, head, literal("/ODF <</R (" .. role .. ")>> BDC"))
   node.insert_after(head, node.tail(head), literal("EMC"))
   return head

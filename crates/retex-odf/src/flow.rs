@@ -33,6 +33,8 @@ pub struct TextStyle {
     pub italic: bool,
     /// Whether lowercase letters are small capitals.
     pub small_caps: bool,
+    /// Whether the text is underlined (`\underline`).
+    pub underline: bool,
     /// Raised by this fraction of the size (lowered if negative).
     pub raise: f64,
     /// `uppercase` or `lowercase` (ODF's `fo:text-transform`: the running
@@ -723,6 +725,7 @@ fn text_style(p: Node) -> TextStyle {
         bold: attr(p, FO, "font-weight") == Some("bold"),
         italic: attr(p, FO, "font-style") == Some("italic"),
         small_caps: attr(p, FO, "font-variant") == Some("small-caps"),
+        underline: attr(p, STYLE, "text-underline-style").is_some_and(|u| u != "none"),
         raise,
         case: attr(p, FO, "text-transform")
             .filter(|c| *c == "uppercase" || *c == "lowercase")

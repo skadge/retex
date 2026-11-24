@@ -1497,6 +1497,23 @@ fn description_items_after_a_list_are_at_the_margin() {
     assert!(indent < -20.0, "{indent}: {style}");
 }
 
+/// `\underline` (a formula of a box over a rule) is underlined text, not
+/// a picture; `\underline` of a fraction stays a picture.
+#[test]
+fn underline_is_underlined_text() {
+    let content = odt_content(
+        "uline",
+        "\\documentclass{article}\n\\begin{document}\nSome \\underline{underlined} text, \
+         $\\underline{\\frac{a}{b}}$.\n\\end{document}\n",
+    );
+    let style = text_style(&content, span_style(&content, "underlined"));
+    assert!(
+        style.contains("style:text-underline-style=\"solid\""),
+        "{style}: {content}"
+    );
+    assert_eq!(content.matches("<draw:frame").count(), 1, "{content}");
+}
+
 /// Issue #47: on a page that is a page in Writer too (it starts the
 /// document or follows one TeX ended early, and ends early), stretched
 /// spaces are TeX's whole, at the top of the page too: text that

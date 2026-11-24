@@ -1658,6 +1658,9 @@ impl Html<'_> {
             if t.small_caps {
                 props.push_str("font-variant:small-caps;");
             }
+            if t.underline {
+                props.push_str("text-decoration:underline;");
+            }
             if t.raise.abs() > 0.01 {
                 let _ = write!(props, "vertical-align:{:.3}em;line-height:0;", t.raise);
             }

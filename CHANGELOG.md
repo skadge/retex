@@ -103,6 +103,10 @@
   title is a note of the author's mark; it was a paragraph after the
   first paragraph of the text.
   On pages that flow, a `\vfill` stays at most four lines.
+* ODT output: `\underline{...}` is underlined text
+  (`style:text-underline-style`); it was a picture of the formula that
+  LaTeX sets it in. The DOCX output underlines it (`w:u`), and the HTML
+  output too.
 * ODT output: a description's items, and enumitem's items whose labels
   are words (`leftmargin=*`), after a list were paragraphs of the list's
   last item, 25pt too far right; they are paragraphs at the margin with

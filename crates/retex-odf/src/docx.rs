@@ -1817,6 +1817,9 @@ fn run_props(s: &TextStyle) -> String {
         let hp = half_points(size).max(2);
         let _ = write!(p, "<w:sz w:val=\"{hp}\"/><w:szCs w:val=\"{hp}\"/>");
     }
+    if s.underline {
+        p.push_str("<w:u w:val=\"single\"/>");
+    }
     if p.is_empty() {
         p
     } else {

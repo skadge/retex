@@ -794,6 +794,16 @@ fn running_heads_of_fancyhdr() {
     assert!(text(&files, "word/settings.xml").contains("<w:evenAndOddHeaders/>"));
     // The even pages' margins are the odd pages' mirrored.
     assert!(text(&files, "word/settings.xml").contains("<w:mirrorMargins/>"));
+    let uline = docx(
+        "uline",
+        "\\documentclass{article}\n\\begin{document}\nSome \\underline{underlined} text.\n\
+         \\end{document}\n",
+        &[],
+    );
+    let doc = text(&uline, "word/document.xml");
+    let at = doc.find("underlined").expect(&doc);
+    let run = &doc[doc[..at].rfind("<w:r>").unwrap()..at];
+    assert!(run.contains("<w:u w:val=\"single\"/>"), "{run}");
     let heads = head_feet(&files, "header");
     assert!(heads[0]["default"].contains("Odd head"), "{heads:?}");
     assert!(heads[0]["even"].contains("Even head"), "{heads:?}");

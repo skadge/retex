@@ -244,6 +244,8 @@ struct Ctx<'p> {
     numbers: HashSet<*const Run>,
     float: Option<String>,
     refs: HashMap<*const Run, String>,
+    /// The runs that `\underline` underlines.
+    underlined: HashSet<*const Run>,
 }
 
 impl Ctx<'_> {
@@ -445,6 +447,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
             cell: None,
             float: None,
             refs: HashMap::new(),
+            underlined: HashSet::new(),
         };
         tops.push((ctx.block[1], ctx.block[1] + ctx.block[3], None));
         data.root.each_node(&mut |n| {
@@ -458,6 +461,10 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
                 for r in n.runs() {
                     ctx.refs.insert(r as *const Run, k.to_owned());
                 }
+            }
+            if n.role == "uline" {
+                ctx.underlined
+                    .extend(n.runs().into_iter().map(|r| r as *const Run));
             }
             if n.role == "fnmark" {
                 n.each_node(&mut |m| {
@@ -1884,9 +1891,14 @@ impl Content {
             Some((d, size)) if std::ptr::eq(d, r) => (size, 0.0),
             _ => (r.size, line.map_or(0.0, |l| l.1 - r.y)),
         };
-        let style = styles
-            .text
-            .get(text_props(face, size, r.color, raise, r.small_caps));
+        let mut props = text_props(face, size, r.color, raise, r.small_caps);
+        if ctx.underlined.contains(&(r as *const Run)) {
+            props.insert_str(
+                props.len() - 2,
+                " style:text-underline-style=\"solid\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\"",
+            );
+        }
+        let style = styles.text.get(props);
         let link = ctx.refs.get(&(r as *const Run));
         // A reference's link starts after the space before it.
         if link.is_some() && prefix > 0 && text.starts_with(' ') {

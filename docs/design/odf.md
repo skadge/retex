@@ -149,6 +149,11 @@ paragraph, the notes, the links and the embedded video.
   `Right Page` is in the paragraphs' styles. The title, authors and date are
   paragraphs of their styles, the title the document's; the abstract's
   paragraphs are `Abstract`.
+- **Underlined text**: `\underline`, a formula of a box over a thin rule
+  as wide as it, is marked `uline` by the support code instead of a
+  formula, and its runs are text with `style:text-underline-style`
+  (`w:u` in DOCX); an underlined fraction or other built formula stays
+  a picture.
 - **Formulas and pictures** are pictures anchored as characters, at their
   place in the line, on its baseline; displayed ones and pictures between
   paragraphs are paragraphs of their own, where TeX put them (centred, or
