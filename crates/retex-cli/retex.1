@@ -625,6 +625,13 @@ apply to the PDF/X only.
 .B pdf\-ua
 is \fB\-\-accessible\fR.
 .TP
+.B \-\-draft\-images
+Draw the images as framed boxes with their file names (the
+.B draft
+option of graphicx, given before the document).
+The PDF is written; images are not read, which makes the build faster
+and the PDF smaller.
+.TP
 .B \-\-list\-formats
 Print the values of
 .BR \-output\-format ,

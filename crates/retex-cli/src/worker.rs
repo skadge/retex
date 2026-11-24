@@ -634,7 +634,7 @@ fn child_options(options: &serde_json::Value) -> Vec<String> {
         out.push("-halt-on-error".to_owned());
     }
     if options["draft_images"].as_bool() == Some(true) {
-        out.push("--prelude=\\PassOptionsToPackage{draft}{graphicx}".to_owned());
+        out.push("--draft-images".to_owned());
     }
     if let Some(v) = options["pdfx"]
         .as_str()

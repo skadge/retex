@@ -84,6 +84,13 @@ ignored, and unknown options are reported and skipped.
 \begin{option}{-draftmode}
   Typeset without writing the PDF.
 \end{option}
+\begin{option}{--draft-images}
+  Draw the images as framed boxes with their file names: the
+  \texttt{draft} option of graphicx, given before the document. The PDF
+  is written; the images are not read, which makes the build faster and
+  the PDF smaller. The prefixes \opt{-dra} to \opt{-draft} still stand
+  for \opt{-draftmode}.
+\end{option}
 \begin{option}{--offline}
   Never download missing \TeX{} Live packages (\cref{sec:packages}); also
   \var{RETEX_OFFLINE}. Without it, a build on a terminal asks before

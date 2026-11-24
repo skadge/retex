@@ -147,8 +147,8 @@ pub struct Args {
     /// A build of the library's ([`crate::Retex`]), not of the command
     /// line: no terminal output, the PDF kept whatever the format.
     pub embedded: bool,
-    /// TeX code before the document, from the library
-    /// ([`crate::Retex::draft_images`]): no command-line option.
+    /// TeX code before the document: `--draft-images`
+    /// ([`DRAFT_IMAGES`]), and `--prelude`, which only programs use.
     pub preludes: Vec<String>,
     /// Set to cancel the build (a library build's [`crate::CancelToken`]):
     /// no command-line option.
@@ -362,7 +362,13 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("tl", Arg::Required),
     ("offline", Arg::No),
     ("list-formats", Arg::No),
+    ("draft-images", Arg::No),
 ];
+
+/// The prelude of `--draft-images` ([`crate::Retex::draft_images`]):
+/// graphicx's `draft` option, so that images are framed boxes with their
+/// names.
+pub const DRAFT_IMAGES: &str = "\\PassOptionsToPackage{draft}{graphicx}";
 
 /// The option named `key`: an exact name, or the only one it is a prefix
 /// of. `-h` is `--help` and `-v` is `--version`, as everyone types them
@@ -374,6 +380,8 @@ fn lookup(key: &str) -> Result<(&'static str, Arg), String> {
     match key {
         "h" => return Ok(("help", Arg::No)),
         "v" => return Ok(("version", Arg::No)),
+        // LuaTeX's `-draftmode`, as before `--draft-images`.
+        "dra" | "draf" | "draft" => return Ok(("draftmode", Arg::No)),
         _ => {}
     }
     let matches: Vec<_> = OPTIONS.iter().filter(|(n, _)| n.starts_with(key)).collect();
@@ -629,6 +637,7 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "shell-restricted" => a.shell_escape = Some(2),
         "halt-on-error" => a.halt_on_error = true,
         "draftmode" => a.draftmode = true,
+        "draft-images" => a.preludes.push(DRAFT_IMAGES.to_owned()),
         "output-format" => {
             let v = v();
             let formats: Vec<&str> = v.split(',').map(str::trim).collect();
@@ -758,6 +767,17 @@ mod tests {
             text.starts_with("pdf          PDF (the default)\n"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn draft_images() {
+        let a = parse(&["--draft-images", "t"]);
+        assert_eq!(a.preludes, vec![DRAFT_IMAGES]);
+        assert!(!a.draftmode);
+        // Prefixes of both options are LuaTeX's `-draftmode`.
+        let a = parse(&["-draft", "t"]);
+        assert!(a.draftmode && a.preludes.is_empty() && a.warnings.is_empty());
+        assert_eq!(parse(&["--draft-i", "t"]).preludes.len(), 1);
     }
 
     #[test]

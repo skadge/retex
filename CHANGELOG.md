@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+* `--draft-images` draws the images as framed boxes with their names
+  (graphicx's `draft` option), as `Retex::draft_images` does for the
+  library; the worker passes it. `-dra` to `-draft` still stand for
+  `-draftmode`.
 * Manual: an appendix on the limits of the office formats (ODT, ODP,
   DOCX, PPTX), with a page and a slide next to LibreOffice's rendering
   of the office file; the chapter on outputs refers to it.

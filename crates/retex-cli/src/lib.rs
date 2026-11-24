@@ -659,6 +659,8 @@ Build:
                          the PDF and the PDF/X (<job>.pdf-x4.pdf) at once
   --list-formats         list the output formats and exit
   -draftmode             typeset without writing the PDF
+  --draft-images         images as framed boxes with their names (graphicx's
+                         draft option): faster builds, a smaller PDF
   --tl=YEAR              the TeX Live year (default: the installed TeX
                          Live's; another year, or none installed: retex's
                          own tree of the year, downloaded as needed)

@@ -970,8 +970,7 @@ impl Retex {
         args.embedded = true;
         args.cancel = self.cancel.as_ref().map(|t| t.0.clone());
         if self.draft_images {
-            args.preludes
-                .push("\\PassOptionsToPackage{draft}{graphicx}".to_owned());
+            args.preludes.push(cmdline::DRAFT_IMAGES.to_owned());
         }
         // Files older than this were not written by the build.
         let started = std::time::SystemTime::now() - std::time::Duration::from_millis(5);
