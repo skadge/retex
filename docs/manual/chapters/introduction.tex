@@ -97,7 +97,7 @@ into the public domain (CC0~1.0), and so is this manual.
 \Cref{sec:installing} to \cref{sec:looking-inside} (\emph{Using retex})
 explain how to install retex and use it day to day: compiling documents,
 reading its messages, bibliographies and indexes, rebuilding as you
-write, the other output formats, editors, and the browser editor.
+write, the other output formats, editors, and retex in the browser.
 \Cref{sec:command-line} to \cref{sec:tectonic} (\emph{Reference}) list
 every option and environment variable, and compare retex with lualatex
 point by point and with Tectonic. \Cref{sec:performance} to \cref{sec:testing}
@@ -122,8 +122,9 @@ in \cref{sec:command-line,sec:environment}, in this form:
 They are all in the index at the end of the manual.
 
 \begin{tryit}
-  This manual is a project of the browser editor, as any other: the
-  sentence you are reading is in \file{chapters/introduction.tex}. Hover
+  The sentence you are reading is in
+  \file{chapters/introduction.tex}. In an editor that uses retex's
+  language server (\cref{sec:lsp}), hover
   over \cs{cref} in the source to see what it is, or over the label in
   \verb|\cref{sec:performance}| to see the section it refers to; press
   \key{F12} on it to go to the label.
