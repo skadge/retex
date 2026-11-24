@@ -1682,3 +1682,51 @@ A picture.
         "{content}"
     );
 }
+
+/// titlesec's headings are headings: a part's number and title one, the
+/// outline levels without the gap of an article's missing chapters; a
+/// run-in heading's paragraph is not one.
+#[test]
+fn titlesec_headings_are_headings() {
+    let tex = r"\documentclass{article}
+\usepackage{titlesec}
+\usepackage{hyperref}
+\titleformat{\part}[display]{\centering\sffamily}{\large PART~\thepart}{1ex}{\Huge\bfseries}
+\titleformat{\section}{\sffamily\Large\bfseries}{\llap{\thesection\hskip 0.8em}}{0pt}{}
+\titleformat{\paragraph}[runin]{\bfseries}{}{0pt}{}
+\begin{document}
+\part{Using it}
+\section{First section}
+Text of the first section.
+\subsection{A subsection}
+Text of the subsection.
+\paragraph{Run in.} The paragraph after a run-in heading.
+\end{document}
+";
+    let content = odt_content("titlesec", tex);
+    let heading = |text: &str| {
+        let at = content
+            .find(text)
+            .unwrap_or_else(|| panic!("{text}: {content}"));
+        let h = content[..at].rfind("<text:h ").unwrap();
+        let p = content[..at].rfind("<text:p ").unwrap_or(0);
+        (h > p)
+            .then(|| {
+                content[h..]
+                    .split("text:outline-level=\"")
+                    .nth(1)
+                    .and_then(|r| r.split('"').next())
+                    .unwrap()
+                    .to_owned()
+            })
+            .ok_or(())
+    };
+    assert_eq!(heading("Using it<"), Ok("1".to_owned()));
+    assert_eq!(heading("First section<"), Ok("2".to_owned()));
+    assert_eq!(heading("A subsection<"), Ok("3".to_owned()));
+    assert!(heading("The paragraph after a run-in heading.<").is_err());
+    // The part's number and title: one heading.
+    let part = content.find("Using it<").unwrap();
+    let h = content[..part].rfind("<text:h ").unwrap();
+    assert!(content[h..part].contains("PART"), "{content}");
+}

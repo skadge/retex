@@ -10,6 +10,11 @@
   (`verbatim`, fancyvrb's `Verbatim` and the environments built on it)
   are preformatted text, their indents spaces (HTML: `pre`; ODT: the
   style Preformatted Text).
+* ODT, DOCX and HTML output: headings set by titlesec are headings
+  (outline levels, Word's heading styles), marked where titlesec
+  typesets them; a part's number and title are one heading, and an
+  article's parts and sections have consecutive outline levels. In
+  split HTML, the table of contents' heading stays on the first page.
 
 ## 2.5.0 (2026-11-24)
 

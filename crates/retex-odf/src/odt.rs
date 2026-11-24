@@ -2927,6 +2927,31 @@ struct PageStarts {
     chunks: Vec<usize>,
 }
 
+/// The outline level of the headings of LaTeX level `l` in `chunks`
+/// (`top`: the top headings' level): 1 for the top level, and the levels
+/// in use after it (an article's parts, -1, and sections, 1).
+fn outline_levels(chunks: &[Chunk], top: i64) -> impl Fn(i64) -> usize + use<> {
+    let mut used: Vec<i64> = chunks
+        .iter()
+        .filter_map(|c| match c.role {
+            Role::Heading(l, _) => Some(l),
+            _ => None,
+        })
+        .collect();
+    used.sort_unstable();
+    used.dedup();
+    move |l: i64| {
+        let rank = used.iter().filter(|&&u| u < l).count() as i64;
+        // A level not in use (none): from the top.
+        let level = if used.contains(&l) {
+            rank + 1
+        } else {
+            l - top + 1
+        };
+        level.clamp(1, 10) as usize
+    }
+}
+
 /// The headings and the pages' starts of `chunks`; `top`: the LaTeX
 /// level of the top headings.
 fn page_starts(chunks: &[Chunk], top: i64, labels: Option<&ChapterLabels>) -> PageStarts {
@@ -2948,8 +2973,9 @@ fn page_starts(chunks: &[Chunk], top: i64, labels: Option<&ChapterLabels>) -> Pa
             .collect::<Vec<_>>()
             .join(" ")
     };
+    let outline = outline_levels(chunks, top);
     for (l, n, ks) in heading_groups(chunks) {
-        let level = (l - top + 1).clamp(1, 10) as usize;
+        let level = outline(l);
         let page = chunks[ks[0]].page;
         let label = labels.and_then(|ls| ls.heads.get(&n)).filter(|_| l == 0);
         let (name, label) = match label {
@@ -3071,6 +3097,7 @@ fn render(
     labels: Option<&ChapterLabels>,
     frames: &[BoxFrame],
 ) -> String {
+    let outline = outline_levels(chunks, top);
     // List depths: the number of the items' margins open up to a
     // paragraph's (a paragraph in a margin without items, a quote's,
     // is not in a list).
@@ -3153,7 +3180,7 @@ fn render(
             (c.margin_left, c.indent)
         };
         let parent = match c.role {
-            Role::Heading(l, _) => format!("Heading_20_{}", (l - top + 1).clamp(1, 10)),
+            Role::Heading(l, _) => format!("Heading_20_{}", outline(l)),
             Role::Class(c) => c.to_owned(),
             Role::Body | Role::Table => "Standard".to_owned(),
         };
@@ -3269,7 +3296,7 @@ fn render(
                 let _ = writeln!(
                     out,
                     "<text:h text:style-name=\"{style}\" text:outline-level=\"{}\"{}>{xml}</text:h>",
-                    (l - top + 1).clamp(1, 10),
+                    outline(l),
                     if label == Some(false) {
                         " text:is-list-header=\"true\""
                     } else {

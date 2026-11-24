@@ -440,3 +440,47 @@ After.
     assert!(pre.contains(">  indented</span></pre>"), "{pre}");
     assert!(html.contains("plain</span></pre>"), "{html}");
 }
+
+/// titlesec's headings split the pages; the table of contents' heading
+/// stays on the first page.
+#[test]
+fn html_split_at_titlesec_headings() {
+    let dir = fresh_dir("htmltitlesec");
+    std::fs::create_dir_all(&dir).unwrap();
+    let tex = r"\documentclass{article}
+\usepackage{titlesec}
+\usepackage{hyperref}
+\titleformat{\section}{\sffamily\Large\bfseries}{\thesection}{1em}{}
+\begin{document}
+\tableofcontents
+\section{One}
+First.
+\section{Two}
+Second.
+\end{document}
+";
+    std::fs::write(dir.join("doc.tex"), tex).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "-interaction=nonstopmode",
+            "--output-format=html",
+            "--html-split=chapter",
+            "doc.tex",
+        ])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let read = |p: &str| std::fs::read_to_string(dir.join(p)).unwrap();
+    let first = read("doc.html");
+    assert!(first.contains(">Contents</span></h2>"), "{first}");
+    assert!(read("doc-1.html").contains("One</span></h2>"));
+    assert!(read("doc-2.html").contains("Two</span></h2>"));
+    assert!(!dir.join("doc-3.html").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}

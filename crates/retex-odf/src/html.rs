@@ -214,9 +214,22 @@ fn split(h: &Html, blocks: Vec<Block>, how: Split) -> Vec<Vec<Block>> {
         Block::Columns(_, _, inner) => inner.first().is_some_and(at),
         b => at(b),
     };
+    // A line of a table of contents: a link to a sectioning unit's
+    // anchor first.
+    let contents_line = |b: &Block| match b {
+        Block::Para(_, l) => matches!(
+            l.iter().find(|i| !matches!(i, Inline::Anchor(_))),
+            Some(Inline::Link(href, _)) if href.strip_prefix('#').and_then(unit_level).is_some()
+        ),
+        _ => false,
+    };
     let mut pages: Vec<Vec<Block>> = vec![Vec::new()];
-    for b in flat {
-        if starts(&b) {
+    let mut flat = flat.into_iter().peekable();
+    while let Some(b) = flat.next() {
+        // The table of contents' heading stays on the first page, with
+        // the title page.
+        let contents = pages.len() == 1 && flat.peek().is_some_and(contents_line);
+        if starts(&b) && !contents {
             // Anchors alone just before the heading (hyperref's
             // \phantomsection) go with it.
             let mut moved = Vec::new();

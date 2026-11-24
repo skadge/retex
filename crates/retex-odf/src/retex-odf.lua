@@ -13,7 +13,8 @@
 --                (hyphen) after a hyphenation;
 --   headings     /H level /N number in the mark of a heading's paragraph
 --                (\@startsection's with a skip after; chapter heads, of
---                level 0 and one number for their paragraphs);
+--                level 0 and one number for their paragraphs; titlesec's,
+--                one number for the paragraphs of each);
 --   LaTeX        R (doctitle), (author), (date) around \maketitle's parts;
 --                (fn) around footnotes' texts, (fnmark) around their
 --                marks; /ODF <</R (float) /K (type)>> BDC around floats,
@@ -807,6 +808,32 @@ function retexodf.tcb(upper, title, titled, d, back, frame, titleback)
     "\\let\\retexodf@picbegin\\retexodf@boxbegin")
 end
 
+-- A heading of titlesec's, sectioning command `name` (its hyperref
+-- level `toclevel`, if any): the paragraphs typeset until
+-- retexodf.ttl_end are its (a part's number and title are two). In a
+-- chapter head already marked, nothing.
+local LEVELS = { part = -1, chapter = 0, section = 1, subsection = 2, subsubsection = 3,
+  paragraph = 4, subparagraph = 5 }
+function retexodf.ttl_begin(name, toclevel)
+  if retexodf.keep then
+    return
+  end
+  local level = LEVELS[name] or tonumber(toclevel)
+  if not level then
+    return
+  end
+  retexodf.heading = level
+  retexodf.headings = (retexodf.headings or 0) + 1
+  retexodf.keep = true
+  retexodf.ttl = true
+end
+
+function retexodf.ttl_end()
+  if retexodf.ttl then
+    retexodf.keep, retexodf.heading, retexodf.ttl = nil, nil, nil
+  end
+end
+
 -- The mark of the box found by retexodf.tcb.
 function retexodf.boxbegin()
   if retexodf.box then
@@ -990,6 +1017,18 @@ local tex_code = [[
   \ifdefined\@makechapterhead
     \retexodf@chapter\@makechapterhead
     \retexodf@chapter\@makeschapterhead
+  \fi
+  \@ifpackageloaded{titlesec}{\retexodf@titlesec}{}}%
+% titlesec's headings (it replaces \@sect and the chapter heads): what
+% \ttl@select typesets, for each sectioning command, is the heading.
+\def\retexodf@titlesec{%
+  \ifdefined\ttl@select
+    \let\retexodf@ttlselect\ttl@select
+    \def\ttl@select##1##2##3##4{%
+      \directlua{retexodf.ttl_begin("\luaescapestring{##1}",
+        "\ifcsname toclevel@##1\endcsname\csname toclevel@##1\endcsname\fi")}%
+      \retexodf@ttlselect{##1}{##2}{##3}{##4}%
+      \directlua{retexodf.ttl_end()}}%
   \fi}%
 % hyperref's links that are not \ref's: the entries of the tables of
 % contents (\contentsline's fourth argument is the anchor of the heading;

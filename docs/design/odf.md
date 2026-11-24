@@ -24,7 +24,7 @@ so that the conversion also knows where each mark is:
 | What | How it is found | Marked as |
 |---|---|---|
 | paragraphs | `post_linebreak_filter`: the first and last line boxes | `p`, with `\hsize`, alignment (from `\leftskip`/`\rightskip`), `\@totalleftmargin`, `\baselineskip`; the ends of the other lines, those at a hyphenation apart (`eol`, `hyphen`) |
-| headings | `\@startsection`'s level, set at `\@sect`/`\@ssect` when the heading is displayed; the chapter heads | `/H` level and `/N` number in the heading paragraph's mark |
+| headings | `\@startsection`'s level, set at `\@sect`/`\@ssect` when the heading is displayed; the chapter heads; titlesec's, around `\ttl@select` (which typesets each of its headings), the level from the command's name (`part` -1, `chapter` 0, `section` 1, ...) or hyperref's `\toclevel@` | `/H` level and `/N` number in the heading paragraph's mark (one number for the paragraphs of a chapter head or of a titlesec heading) |
 | list labels | LaTeX's `\@item` (beamer's items end there too) | `label` |
 | formulas | `post_mlist_to_hlist_filter` | `math` (characters only), `mathc` (built: fractions, roots, stacked scripts), `mathd` (displayed) |
 | tabulars | the same filter, in a `tabular` environment (LaTeX before 2026-06-01 sets tabulars in mathematics); from 2026-06-01, the box `\endtabular` built; LuaTeX's alignment rows and cells | `mathc` with `/Table`, or `table` when they hold paragraphs; `row` (rules above and below, their thickness, the row's height), `cell` (columns spanned, rules beside, `\tabcolsep`, colortbl's background) |
@@ -318,8 +318,9 @@ output improves them.
   JPEG (quality 85) when that is less than a third of the PNG.
 
   Repairs in the HTML writer only (the ODT is unchanged):
-  - Headings that the support code did not mark (titlesec replaces
-    `\@sect`): when the flow has no heading at all, the lines of the
+  - Headings that the support code did not mark (a package that
+    replaces `\@sect` other than titlesec): when the flow has no
+    heading at all, the lines of the
     tables of contents whose link goes to a hyperref anchor of a
     sectioning unit (`part.`, `chapter.`, `section.`, ..., `appendix.`)
     give the headings: the paragraph holding that anchor (if its text is
