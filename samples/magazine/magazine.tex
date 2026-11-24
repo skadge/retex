@@ -1,4 +1,4 @@
-% A showcase of retex: four pages of a lifestyle magazine, in full bleed.
+% A showcase of retex: five pages of a lifestyle magazine, in full bleed.
 %
 % The cover is a photograph with its cover star drawn over it in front of
 % the masthead: a lion in micrography, lines of EB Garamond set along its
@@ -11,7 +11,11 @@
 % and the barcode are drawn by MetaPost through luamplib, which retex
 % runs natively. Four OpenType families (Playfair Display, Source Serif 4
 % in two optical sizes, Source Sans 3, Noto Color Emoji, shaped by
-% HarfBuzz). `retex magazine.tex` is the whole build; `retex
+% HarfBuzz). The last page is a type specimen: Junicode's variable font
+% along its weight and width axes, one letter per weight drawn by a Lua
+% loop, and EB Garamond with a long s, historical ligatures and a long Q
+% from OpenType features that the document defines in Lua
+% (fonts.handlers.otf.addfeature). Both fonts are in TeX Live. `retex magazine.tex` is the whole build; `retex
 % -output-format=pdf,pdf-x4 --bleed=3mm --crop-marks magazine.tex` writes
 % the PDF/X-4 for the press beside it, its backgrounds reaching 3 mm into
 % the bleed.
@@ -406,7 +410,105 @@ endfig;
 \AddToShipoutPictureFG*{\AtPageLowerLeft{\at{-3mm}{-3mm}{%
   \color{ink}\rule{\dimexpr\paperwidth+6mm}{11mm}}\at{18mm}{4mm}{\parbox[b]{174mm}{\sffamily
   \fontsize{6}{7.5}\selectfont\color{white!80!ink}Set by retex from one plain-text file, in
-  one command: Playfair Display, Source Serif 4, Source Sans 3 and Noto Color Emoji. The
+  one command: Playfair Display, Source Serif 4, Source Sans 3, Noto Color Emoji, Junicode and EB Garamond. The
   interview runs along a silhouette read in Lua from the picture's alpha channel; the map
   and the barcode are MetaPost, the round and arched photographs clipped by TikZ.}}}}
+\newpage
+
+% ======================================================= type specimen
+% Junicode VF (TeX Live's junicodevf) along its axes, with HarfBuzz; EB
+% Garamond (TeX Live's ebgaramond) in node mode with features defined in
+% Lua, as a book of the eighteenth century would have been set.
+\directlua{
+  local add = fonts.handlers.otf.addfeature
+  % Long s inside a word, round s at its end (before a space, a
+  % punctuation mark or the end of the line).
+  add{name = "longs", type = "chainsubstitution",
+    lookups = {{type = "substitution", data = {["s"] = "longs"}}},
+    data = {rules = {{current = {{"s"}}, after = {{"a", "b", "c", "d", "e", "f", "g",
+      "h", "i", "k", "l", "m", "n", "o", "p", "q", "r", "s", "longs", "t", "u", "w", "y"}},
+      lookups = {1}}}}}
+  % The ligatures of the period, on the long s too.
+  add{name = "histlig", type = "ligature",
+    data = {["c_t"] = {"c", "t"}, ["s_t"] = {"s", "t"}, ["T_h"] = {"T", "h"},
+            ["longs_t"] = {"longs", "t"}, ["longs_longs"] = {"longs", "longs"},
+            ["longs_i"] = {"longs", "i"}}}
+  % The long tail of the capital Q, before u.
+  add{name = "qlong", type = "chainsubstitution",
+    lookups = {{type = "substitution", data = {["Q"] = "Q.long"}}},
+    data = {rules = {{current = {{"Q"}}, after = {{"u"}}, lookups = {1}}}}}
+}
+\newfontfamily\garamond{EBGaramond}[Extension=.otf,UprightFont=*-Regular,
+  ItalicFont=*-Italic]
+\newfontfamily\oldgaramond{EBGaramond}[Extension=.otf,UprightFont=*-Regular,
+  ItalicFont=*-Italic,RawFeature={+longs,+histlig,+qlong}]
+\newcommand\vf[1]{\fontspec{JunicodeVF-Roman.ttf}[Renderer=HarfBuzz,RawFeature={axis={#1}}]}
+\AddToShipoutPictureBG*{\paperbg\folio{9}}
+\noindent\caps[8]{\color{rose}TYPE}\hfill\caps{\color{ink!60}FONTS}\par
+\vspace{2mm}
+{\color{ink}\hrule height 0.4pt}
+\vspace{7mm}
+\noindent{\didone\fontsize{26}{30}\selectfont One file, every weight between}\par
+\vspace{4mm}
+\noindent\begin{minipage}[t]{\colw}
+  \noindent A variable font holds a whole range of designs in one file: its axes, here
+  the weight and the width, run from one end of the design to the other, and a document
+  asks for any point between. The lines on the right are one font, Junicode, at nine
+  points of its axes; the word below changes weight from each letter to the next.
+  \par\vspace{3mm}
+  \noindent The lines below are EB Garamond, a revival of a sixteenth-century face. The
+  first is the font as it comes; the second asks for features that a few lines of Lua
+  define: the long s inside words, the ligatures of the period (c and t, s and t, T and
+  h), and the long tail of a Q before u.
+\end{minipage}\hfill
+\begin{minipage}[t]{\colw}
+  \fontsize{15}{19}\selectfont
+  {\vf{wght=300}Weight 300, a hairline}\par
+  {\vf{wght=450}Weight 450, the text}\par
+  {\vf{wght=600}Weight 600, a heading}\par
+  {\vf{wght=700}Weight 700, the masthead}\par
+  \vspace{2mm}
+  {\vf{wdth=75}Width 75, condensed}\par
+  {\vf{wdth=100}Width 100, as drawn}\par
+  {\vf{wdth=125}Width 125, extended}\par
+  \vspace{2mm}
+  {\vf{wdth=85}Width 85, a narrow column}\par
+  {\vf{wght=350}Weight 350, a caption}\par
+\end{minipage}
+\par\vspace{8mm}
+% One letter at each weight, from 300 to 700.
+\begin{center}
+  \fontsize{54}{58}\selectfont
+  \directlua{
+    local word, bs = "Typography", string.char(92)
+    local n = string.len(word)
+    for i = 1, n do
+      local w = 300 + math.floor((i - 1) * 400 / (n - 1) + 0.5)
+      tex.sprint("{" .. bs .. "vf{wght=" .. w .. "}" .. string.sub(word, i, i) .. "}")
+    end
+  }
+\end{center}
+\vspace{6mm}
+{\color{ink!30}\hrule height 0.4pt}
+\vspace{5mm}
+\noindent\caps{\color{ink!60}AS THE FONT COMES}\par\vspace{1.5mm}
+{\garamond\fontsize{16}{20}\selectfont\noindent The Question of the strictest historians,
+  first asked in the Thoughts of a master, is still discussed: what is a just and
+  faithful page?\par}
+\vspace{4mm}
+\noindent\caps[8]{\color{rose}WITH THE FEATURES DEFINED IN LUA}\par\vspace{1.5mm}
+{\oldgaramond\fontsize{16}{20}\selectfont\noindent The Question of the strictest historians,
+  first asked in the Thoughts of a master, is still discussed: what is a just and
+  faithful page?\par}
+\vspace{6mm}
+\noindent\colorbox{sand}{\parbox{\dimexpr\linewidth-2\fboxsep}{\fontsize{8.5}{10.5}\selectfont
+  \ttfamily
+  local add = fonts.handlers.otf.addfeature\\
+  add\{name = "histlig", type = "ligature",\\
+  \hspace*{2em}data = \{["c\_t"] = \{"c", "t"\}, ["s\_t"] = \{"s", "t"\}, ["T\_h"] = \{"T", "h"\}\}\}\\[2pt]
+  \textbackslash newfontfamily\textbackslash oldgaramond\{EBGaramond\}[\dots,
+  RawFeature=\{+longs,+histlig,+qlong\}]\par
+  \rmfamily\itshape\fontsize{8.5}{10.5}\selectfont\color{ink!70}
+  Three features, defined in Lua in the document's preamble and named in a fontspec
+  option: the long s, the ligatures, the long Q.}}
 \end{document}
