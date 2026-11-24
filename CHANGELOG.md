@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+* Variable fonts: in node and base modes, the kerns and accent
+  positions of an instance (`axis=` or `instance=`) now vary with the
+  location as in lualatex; they were the default design's. The
+  variations come from the device tables of `GPOS`, at the location
+  taken without `avar`, each rounded halves away from zero. As in
+  lualatex, a device table at an offset of 0x8000 or more is not read,
+  so its kern keeps the default value (many class kerns of Junicode).
+  The gate document on variable fonts now has kerning on in node mode
+  (manual, "Variable fonts").
+* With HarfBuzz, a kern in a pair set that several glyphs share was
+  varied once for each of them; it is varied once.
+
 ## 2.4.1 (2026-11-24)
 
 OpenType features defined from Lua: ligatures and substitutions now

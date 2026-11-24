@@ -4,12 +4,12 @@
 % enlarges the capitals) and HVAR and MVAR tables; Pennstander VF has a
 % weight and an italic axis, 2000 units per em, and no HVAR (its widths
 % come from the phantom points of gvar). Both are in TeX Live.
-% Kerning is off in node mode: which kerns luaotfload varies there
-% (GPOS deltas) is not reproduced yet; with HarfBuzz it is on.
+% Kerns and mark anchors vary with the instance in both modes (device
+% tables of GPOS). In node mode Junicode's large class kerning
+% subtables keep their default values (AV), as in lualatex.
 \documentclass[11pt]{article}
 \usepackage[a5paper,margin=15mm]{geometry}
 \usepackage{fontspec}
-\defaultfontfeatures{Kerning=Off}
 \setmainfont{JunicodeVF-Roman.ttf}[ItalicFont=JunicodeVF-Italic.ttf,
   BoldFont=JunicodeVF-Roman.ttf, BoldFeatures={RawFeature={axis={wght=700}}}]
 \newcommand\jun[1]{\fontspec{JunicodeVF-Roman.ttf}[RawFeature={axis={#1}}]}

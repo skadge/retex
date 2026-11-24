@@ -87,9 +87,22 @@ retex reads these requests for fonts with TrueType outlines
 widths, heights and depths of the glyphs are lualatex's in both modes,
 and the lines and pages break at the same places. Those metrics are not
 always the ones the OpenType specification gives: lualatex computes the
-widths without the font's axis mapping (\texttt{avar}), keeps the kerns
-of the default design, and ignores an axis whose tag is in capitals
-(Junicode's \texttt{ENLA}), which retex reports in a warning.
+widths without the font's axis mapping (\texttt{avar}) and ignores an
+axis whose tag is in capitals (Junicode's \texttt{ENLA}), which retex
+reports in a warning.
+
+The kerns and the positions of accents vary with the location as the
+font's \texttt{GPOS} table specifies (its device tables), in node mode
+as lualatex varies them. The location is again taken without
+\texttt{avar}, and each variation is rounded to font units on its own,
+halves away from zero. A device table stored 32\,768 bytes or more
+after the table that refers to it is not read, so its kern keeps the
+value of the default design. This happens in large class kerning
+tables: in Junicode, many class kerns (for example A followed by V)
+keep their default values at every weight and width, while the kerns
+of individual glyph pairs vary. With \texttt{Renderer=HarfBuzz}, every
+device table is read and each variation is rounded halves up, as
+HarfBuzz does.
 
 lualatex rounds the points of a TrueType outline each from the one
 before, so that rounding errors add up along the contour; in Junicode at
