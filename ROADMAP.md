@@ -59,7 +59,7 @@ projects in the browser editor); TeX Live 2026 (P14) is in the manual's
 | 2.3 | 2.3.0 on 2026-11-23, from `main`: for hosts, draft PDFs while the passes run, PDF/X and its print checks as data (R13), `BuildHandle::canceller`, SyncTeX fixes; next, fragments in the browser and typed language-server queries (R8) |
 | 2.4 | 2.4.0 on 2026-11-24, 2.4.1 the same day (ligatures and substitutions defined with `addfeature`), from `main`: DOCX and PPTX output (experimental, `docs/design/ooxml.md`); ODT running heads, chapter and front-matter page styles (#42 to #44); typed language-server queries (R8); `retex-fragments`; the worker's confinement on macOS and Windows |
 | 2.5 | 2.5.0 on 2026-11-24, from `main`: HTML for websites (a page per chapter, files beside the page) and the manual in HTML on the website; PPTX slide master, embedded fonts and media extension; `--overlays=slides`; ODT fixes from the `odt-check` suite (#45 to #48 and more); `.bib` hints for ISBNs and title case (#49, #50); a language-server quick fix adding a missing package; package downloads and `PWD` in the WebAssembly module (TeXCraft R14 to R17) |
-| browser | experimental, since 1.4.0, published on GitLab Pages by CI (`cargo xtask wasm --site`): runs in Chrome and Firefox (Safari not tried); the format and the files each example reads come with the site (a fresh visit's first build of the article: 18 s; a rebuild under a second); problems marked in the source with their fixes; SyncTeX and links in the preview; bibliographies (BibTeX, biber) and indexes (makeindex); what a build is doing shown as it runs; several projects kept in the browser, on a Projects page; long documents' pages drawn as they come into view; GitLab projects opened from a link and edits committed back, to their branch or to a new branch with a merge request, new commits on GitLab merged in (`docs/design/gitlab.md`); next: see `docs/design/browser.md` |
+| browser | a demo since 1.4.0, published on GitLab Pages by CI (`cargo xtask wasm --site`), kept so that the WebAssembly build does not rot; no new features are planned for it. Editors, on the desktop and in the browser, are [TeXCraft](https://severin-lemaignan.gitlab.io/texcraft)'s, which uses retex as its LaTeX engine; retex provides the engine, the WebAssembly module, the language server and the APIs they use (`docs/design/embedding.md`) |
 | speed | the 10× target is not met: 7.5× on m0; one pass of the real-world documents 1.8–3.1×, their full builds 1.8–6.2× (docs/manual/chapters/performance.tex); the corpus (647 documents) a median 2.5×, 2.0× in total; ProfCollege, the slowest, 1.54× (`docs/design/performance.md`); P3 is the plan |
 | real-world samples | raster-identical to fresh lualatex builds with TeX Live 2025 and 2026 (lualatex, BibTeX or biber, lualatex ×2) |
 
@@ -90,6 +90,11 @@ projects in the browser editor); TeX Live 2026 (P14) is in the manual's
    Windows and macOS. A manual page, `retex.1`.
 
 ## Integration target: retex in the browser
+
+No longer a target: the editor work, on the desktop and in
+the browser, is now TeXCraft's (https://severin-lemaignan.gitlab.io/texcraft),
+which embeds retex. retex's own page stays as a demo and as a test of the
+WebAssembly build. The plan below is kept as a record.
 
 The next milestone brings several items together (P2, P4, P10, the SVG
 output, the JSON messages, SyncTeX): a lightweight editor in a web
@@ -168,7 +173,8 @@ Firefox, Chrome and Safari.
 Larger features first (P2, P3), then features beyond what lualatex offers
 (P4–P13), using what only an engine that knows its own state, can snapshot
 it and is fast enough to rerun constantly can do. The browser target
-above is in place (P10, P2's half for the browser); P2, P5, P6, P7, P9
+above is in place (P10, P2's half for the browser) and handed over to
+TeXCraft; P2, P5, P6, P7, P9
 and P16 are done in a first form, with the open items listed under each.
 
 - **P2, packages on demand**: fetch a missing TeX Live package, cache it
@@ -209,7 +215,7 @@ and P16 are done in a first form, with the open items listed under each.
   as one types, hover, definitions, references, completion and the
   outline, from the `--symbols` index; so does the browser editor, with
   the server in a worker. Next: unsaved buffers and incremental builds
-  natively, a VS Code extension.
+  natively, for the editors that use it (TeXCraft's first).
 - **P8, profiling and explaining documents**: `retex profile` (which
   packages and macros take the time) and `retex explain '\macro'` (what
   a command is and where it was defined, down to `latex.ltx` lines) are
@@ -225,7 +231,8 @@ and P16 are done in a first form, with the open items listed under each.
 - **P10, WebAssembly build**: done, the browser target above (WASI,
   an in-memory file system, files fetched from the site). Done too:
   preamble snapshots as memory images, in place of `fork`. Open: page
-  checkpoints the same way, the module's size.
+  checkpoints the same way, the module's size, and what TeXCraft asks
+  for (`docs/design/embedding.md`).
 - **P11, reproducible builds**: `retex.lock` and byte-identical PDFs
   anywhere.
 - **P12, accessibility checks**: `--accessible` (done): LaTeX's tagging

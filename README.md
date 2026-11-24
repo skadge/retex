@@ -6,7 +6,7 @@
 [![macOS Apple silicon](https://img.shields.io/badge/macOS-Apple_silicon-blue?logo=apple&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-aarch64-macos.tar.gz)
 [![macOS Intel](https://img.shields.io/badge/macOS-Intel-blue?logo=apple&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-x86_64-macos.tar.gz)
 [![Ubuntu 26.04 package](https://img.shields.io/badge/Ubuntu_26.04-.deb-blue?logo=ubuntu&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex_amd64.deb)
-[![Try it in your browser](https://img.shields.io/badge/Try_it-in_your_browser-6A4CE0?logo=webassembly&logoColor=white)](https://severin-lemaignan.gitlab.io/retex)
+[![Try it in your browser](https://img.shields.io/badge/Try_it-in_your_browser-6A4CE0?logo=webassembly&logoColor=white)](https://severin-lemaignan.gitlab.io/texcraft)
 
 retex is a TeX engine written in Rust 'from scratch'. It is a clean-room
 reimplementation of `lualatex`. It reads the same LaTeX packages and fonts from
@@ -15,7 +15,7 @@ the pages are pixel-identical to lualatex's at 300 dpi. It is faster, runs on
 its own as many passes as a document needs, and reports each error with what is
 wrong and how to fix it.
 
-**[Try retex in your browser](https://severin-lemaignan.gitlab.io/retex)** (it runs entirely in your web browser, and your files do not leave your computer)
+**[Try retex in your browser with TeXCraft](https://severin-lemaignan.gitlab.io/texcraft)**, a LaTeX editor for the desktop and the web that uses retex as its LaTeX engine (in the browser, retex runs entirely on your computer, and your files do not leave it)
 
 ![A page typeset by retex: article layout, TikZ figure, transformed images, rotated mathematics, and Arabic and Hindi text](samples/hero/hero.png)
 
@@ -229,7 +229,7 @@ repository. Tectonic runs an installed biber, where retex has its own
 biber and makeindex. Tectonic has workspaces described by a
 `Tectonic.toml` file, Makefile dependency rules and an `--untrusted`
 mode, which retex lacks; retex writes PDF/X, tagged PDF, SVG and
-OpenDocument, and has a language server, a browser editor and Python
+OpenDocument, and has a language server, a WebAssembly build and Python
 bindings. The manual's section "retex and Tectonic" compares the two
 point by point.
 
@@ -240,9 +240,11 @@ point by point.
   [in HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual.html),
   converted by retex): installing and using retex, every option, the
   comparison with lualatex, timings, provenance, and how retex is tested.
-  Its source is in [docs/manual/](docs/manual/), and the
-  [browser editor](https://severin-lemaignan.gitlab.io/retex) opens it as
-  a project on a first visit, to read and edit.
+  Its source is in [docs/manual/](docs/manual/).
+* [TeXCraft](https://severin-lemaignan.gitlab.io/texcraft): the editor,
+  on the desktop and in the browser, built on retex. retex's own
+  [browser demo](https://severin-lemaignan.gitlab.io/retex) is kept to
+  test the WebAssembly build, without new features.
 * [ROADMAP.md](ROADMAP.md): status and plans; design notes in
   [docs/design/](docs/design/)
 * [ARCHITECTURE.md](ARCHITECTURE.md): crate layout and design
