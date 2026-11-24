@@ -85,6 +85,14 @@ documentation, and MetaPost's public-domain source, which retex ports. See the m
   `--output-format=pptx` write Word documents and PowerPoint
   presentations from the same analysis (also experimental, not yet
   tried in Word and PowerPoint themselves).
+* `--output-format=html` writes the document as a web page whose text
+  reflows on any screen, with its formulas and figures as SVG, and
+  `--output-format=markdown` as Markdown with its pictures beside it.
+  For a website, `--html-split=chapter` writes a page per chapter, with
+  links between them, and `--html-assets=files` puts the fonts and
+  pictures in files beside the pages; the
+  [HTML version of the manual](https://severin-lemaignan.gitlab.io/retex/retex-manual.html)
+  is made this way.
 * retex takes the same command-line options and writes the same log file
   as LuaTeX, writes SyncTeX for editors, and behaves as LuaTeX under the
   name `lualatex` or with `--compat=lualatex`, for latexmk and l3build.
@@ -167,7 +175,8 @@ import retex
 
 tex = retex.Retex()
 doc = tex(r"\documentclass{article}\begin{document}Hello!\end{document}")
-doc.to_pdf(); doc.to_svg(); doc.to_odt(); doc.to_html(); doc.to_markdown()
+doc.to_pdf(); doc.to_svg(); doc.to_html(); doc.to_markdown()
+doc.to_odt(); doc.to_odp(); doc.to_docx(); doc.to_pptx()
 doc.save("hello.pdf")      # diagnostics in doc.errors, doc.warnings
 ```
 
