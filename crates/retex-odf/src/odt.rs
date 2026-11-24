@@ -442,7 +442,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
             float: None,
             refs: HashMap::new(),
         };
-        tops.push(ctx.block[1]);
+        tops.push((ctx.block[1], ctx.block[1] + ctx.block[3], None));
         data.root.each_node(&mut |n| {
             if n.role == "capnum" {
                 ctx.numbers
@@ -478,6 +478,9 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
         flow.end_rest(true, &mut ctx, &mut styles);
         flow.marks.append(&mut ctx.marks);
         flow.right_page = false;
+        if let Some(t) = tops.last_mut() {
+            t.2 = flow.last.map(|l| l.0);
+        }
         if flow.chunks.len() == before && flow.open.is_none() && flow.last.is_none() {
             // An empty page (but for its head and foot): what follows
             // starts a page.
@@ -614,9 +617,15 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
 /// first, or after one TeX ended early) and end early (`\newpage`, the
 /// last page): their spaces are TeX's whole, `\vfill`'s and
 /// `\vspace*{\fill}`'s at the top included (`tops`: the pages' text
-/// blocks' tops). A title page's parts are where TeX put them, and so is
-/// text that `\vspace*{\stretch{1}}` centres on its page.
-fn stretch_pages(chunks: &mut [Chunk], tops: &[f64], columns: usize) {
+/// blocks' tops and bottoms, and their last baselines). A title page's
+/// parts are where TeX put them, and so is text that
+/// `\vspace*{\stretch{1}}` centres on its page.
+///
+/// Writer's page has less room than TeX's (its lines can be taller, its
+/// foot takes a little more): the spaces added to a page whose last line
+/// is less than [`STRETCH_ROOM`] of its height from the bottom are
+/// shortened, in proportion, to leave that room.
+fn stretch_pages(chunks: &mut [Chunk], tops: &[(f64, f64, Option<f64>)], columns: usize) {
     let mut k = 0;
     while k < chunks.len() {
         let page = chunks[k].page;
@@ -627,18 +636,41 @@ fn stretch_pages(chunks: &mut [Chunk], tops: &[f64], columns: usize) {
             || chunks[end].page_break
             || matches!(chunks[end].role, Role::Heading(0, _));
         if columns == 1 && starts && ends {
+            let before: Vec<f64> = chunks[k..end].iter().map(|c| c.space).collect();
             for c in &mut chunks[k..end] {
                 c.space = c.space.max(c.stretch);
             }
-            if let Some(top) = page.checked_sub(1).and_then(|p| tops.get(p))
+            let t = page.checked_sub(1).and_then(|p| tops.get(p));
+            if let Some(&(top, _, _)) = t
                 && let Some(y) = chunks[k].y0
             {
                 chunks[k].space = (y - top).max(0.0);
+            }
+            let added: f64 = chunks[k..end]
+                .iter()
+                .zip(&before)
+                .map(|(c, b)| (c.space - b).max(0.0))
+                .sum();
+            if let Some(&(top, bottom, Some(last))) = t
+                && added > 0.0
+            {
+                let room = STRETCH_ROOM * (bottom - top);
+                let short = (room - (bottom - last)).clamp(0.0, added);
+                let keep = 1.0 - short / added;
+                for (c, b) in chunks[k..end].iter_mut().zip(&before) {
+                    if c.space > *b {
+                        c.space = b + (c.space - b) * keep;
+                    }
+                }
             }
         }
         k = end;
     }
 }
+
+/// The share of the text block's height that a page of stretched spaces
+/// leaves below its last line (see [`stretch_pages`]).
+const STRETCH_ROOM: f64 = 0.04;
 
 /// The columns of the text: two where most paragraphs are about half
 /// the text block wide.

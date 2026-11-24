@@ -9,8 +9,6 @@ issues/issue-42.tex              two-sided: even pages have the odd pages' margi
 issues/issue-43.tex              two-sided: even pages have the odd pages' margins
 issues/issue-44.tex              two-sided: even pages have the odd pages' margins
 heads/fancyhdr-twoside.tex       two-sided: even pages have the odd pages' margins
-# Vertical space.
-spacing/vfill-thirds.tex         \vspace{\stretch{2}} before the last line runs it onto a second page
 # Footnotes.
 footnotes/english.tex            footnote marks in the notes: one-line notes' half size, a two-line note's in another font
 footnotes/minipage-table.tex     a minipage's note goes to the foot of the page

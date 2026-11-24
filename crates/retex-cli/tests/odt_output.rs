@@ -1421,4 +1421,21 @@ fn issue_47_stretched_vertical_spaces() {
     // (A page that does not start a page in Writer.)
     let end = space_above(&content, "The end.");
     assert!(end < 60.0, "{end}: {content}");
+    // A page that the spaces fill to its last line: they leave room for
+    // Writer's taller lines, and the last line stays on the page (TeX's
+    // text block is 550pt high, the lines 12pt).
+    let content = odt_content(
+        "vthirds",
+        "\\documentclass{article}\n\\begin{document}\nTop.\n\\vspace{\\stretch{1}}\n\n\
+         One third.\n\\vspace{\\stretch{2}}\n\nBottom.\n\\end{document}\n",
+    );
+    let (third, bottom) = (
+        space_above(&content, "One third."),
+        space_above(&content, "Bottom."),
+    );
+    assert!(
+        third > 150.0 && bottom > 300.0,
+        "{third} {bottom}: {content}"
+    );
+    assert!(third + bottom < 550.0 - 36.0 - 15.0, "{third} {bottom}");
 }

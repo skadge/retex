@@ -96,8 +96,11 @@
   the space at the top of the page included: text between two
   `\vspace*{\stretch{1}}` is centred on its page, and a title page's
   parts (`\vspace*{\fill}`, `\vfill`) are where TeX put them; the
-  spaces were at most four lines, and none at the top (#47). On pages
-  that flow, a `\vfill` stays at most four lines.
+  spaces were at most four lines, and none at the top (#47). Where the
+  spaces bring the page's last line within 4% of the text block's
+  height of its bottom, they are shortened in proportion to keep that
+  room, as Writer's lines can be taller than TeX's. On pages that flow,
+  a `\vfill` stays at most four lines.
 * ODT output: pictures in running heads and feet (fancyhdr's
   `\fancyhead{\includegraphics{...}}`) are pictures of the header or
   footer, which is as high as they are; they were paragraphs of the
