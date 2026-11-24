@@ -502,6 +502,7 @@ fn page_elements<'a>(
 ) -> (Vec<Elem<'a>>, Vec<([f64; 4], Link)>) {
     let mut bs = Vec::new();
     blocks(&data.root, None, &mut bs);
+    let bs = loose_math(bs);
     let mut svg = page.svg.clone();
     let mut out = Vec::new();
     let links: Vec<([f64; 4], Link)> = data
@@ -662,6 +663,36 @@ fn page_elements<'a>(
         );
     }
     (out, links)
+}
+
+/// `bs` with the formulas outside paragraphs whose text is all text (the
+/// cells of `align`'s lines, each a formula of its own) as text outside
+/// paragraphs, with the text around them (the equations' numbers): they
+/// were pictures, of nothing, as their glyphs are not drawn.
+fn loose_math(bs: Vec<Block>) -> Vec<Block> {
+    let mut out: Vec<Block> = Vec::with_capacity(bs.len());
+    for b in bs {
+        let runs = match &b {
+            Block::Region(n) if n.role == "math" => {
+                let runs = n.runs();
+                (!runs.is_empty() && runs.iter().all(|r| r.taken)).then_some(runs)
+            }
+            Block::Loose { runs, class: None } => Some(runs.clone()),
+            _ => None,
+        };
+        match (runs, out.last_mut()) {
+            (
+                Some(runs),
+                Some(Block::Loose {
+                    runs: prev,
+                    class: None,
+                }),
+            ) => prev.extend(runs),
+            (Some(runs), _) => out.push(Block::Loose { runs, class: None }),
+            (None, _) => out.push(b),
+        }
+    }
+    out
 }
 
 /// The spans of a line, with the links of `links` (boxes and targets).

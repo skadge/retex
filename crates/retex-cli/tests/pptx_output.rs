@@ -827,3 +827,31 @@ fn overlays_as_slides() {
     assert!(s2.contains("Second version") && !s2.contains("First version"));
     assert!(s2.contains("<a:t>Alternatives</a:t>"));
 }
+
+#[test]
+fn aligned_equations_are_text() {
+    if !have("beamer.cls") {
+        eprintln!("skipped: beamer is not installed");
+        return;
+    }
+    let files = pptx(
+        "align",
+        r"\documentclass{beamer}
+\begin{document}
+\begin{frame}{Math}
+  \begin{align}
+    a &= b + c \\
+    d &= e
+  \end{align}
+\end{frame}
+\end{document}
+",
+        &[],
+    );
+    // Each line of the align environment, its cells as text, and the
+    // equations' numbers.
+    let s = xml(&files, "ppt/slides/slide1.xml");
+    for t in ["a", " =", " b", " +", " c", "(1)", "d", " e", "(2)"] {
+        assert!(s.contains(&format!("<a:t>{t}</a:t>")), "{t}: {s}");
+    }
+}

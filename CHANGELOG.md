@@ -90,6 +90,9 @@
   regular, bold, italic and bold italic faces of each family. A deck
   opened where its fonts are not installed (LibreOffice, and another
   reader) shows the text in them.
+* ODP and PPTX output: the lines of `align` (and of other displays
+  whose cells are formulas of their own, set as text) were missing,
+  only their numbers shown; they are text, each line beside its number.
 * Variable fonts: in node and base modes, the kerns and accent
   positions of an instance (`axis=` or `instance=`) now vary with the
   location as in lualatex; they were the default design's. The

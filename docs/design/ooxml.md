@@ -61,6 +61,11 @@ whether a tab comes before it, and its text in pieces, each with its
 `Link` (a URI, or a slide by number). A text frame's links are those of
 the slide's last page.
 
+A formula outside paragraphs whose glyphs are all text (a cell of an
+`align` line, a formula of its own) is text outside paragraphs, with
+the text around it (the equation's number); it was a picture of
+nothing, its glyphs not drawn in the page's SVG.
+
 The elements of a frame's pages are matched by keys built from their
 data: a picture's SVG; for the other shapes their kind, lengths to a
 thousandth of a point, colours to eight bits, and their text with its
