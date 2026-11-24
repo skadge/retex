@@ -1393,6 +1393,36 @@ fn space_above(content: &str, text: &str) -> f64 {
     top[..top.find("pt").unwrap()].parse().unwrap()
 }
 
+/// A `\thanks` note, which `\maketitle` sets with a mark and a note text
+/// of its own, is a note of the author's mark; the text's notes keep
+/// theirs (the same symbols, the counter restarting after the title).
+#[test]
+fn thanks_is_a_note_of_the_authors_mark() {
+    let content = odt_content(
+        "thanks",
+        "\\documentclass{article}\n\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}\n\
+         \\title{A Title}\n\\author{An Author\\thanks{An address.}}\n\\date{}\n\
+         \\begin{document}\n\\maketitle\nText\\footnote{A note.} and more.\n\\end{document}\n",
+    );
+    let notes: Vec<&str> = content.split("<text:note ").skip(1).collect();
+    assert_eq!(notes.len(), 2, "{content}");
+    let author = content.find("An Author").unwrap();
+    let first = content.find("<text:note ").unwrap();
+    assert!(
+        author < first && first < content.find(">Text<").unwrap(),
+        "{content}"
+    );
+    assert!(
+        notes[0].contains("An address.") && notes[0].contains("text:label=\"∗\""),
+        "{content}"
+    );
+    assert!(!notes[0].contains("∗</text:span>"), "{content}");
+    assert!(
+        notes[1].contains("A note.") && notes[1].contains("text:label=\"∗\""),
+        "{content}"
+    );
+}
+
 /// Issue #47: on a page that is a page in Writer too (it starts the
 /// document or follows one TeX ended early, and ends early), stretched
 /// spaces are TeX's whole, at the top of the page too: text that

@@ -121,7 +121,8 @@ paragraph, the notes, the links and the embedded video.
   a title page's parts and text centred by `\vspace*{\stretch{1}}` are
   where TeX put them, shortened in proportion where the page's last
   line would come within 4% of the text block's height of its bottom,
-  for Writer's taller lines), TeX's baselines (at least, where a
+  for Writer's taller lines; notes that stay paragraphs keep the
+  limit), TeX's baselines (at least, where a
   picture in a line is taller). Writer hyphenates in the document's
   language. Drop caps are drop caps; wide skips are tabs (to right tab
   stops at the line's end; leaders of dots, a table of contents', are
@@ -157,7 +158,12 @@ paragraph, the notes, the links and the embedded video.
   goes to the first mark whose label starts it, and loses the label,
   which the notes' citations then show full size with a full stop
   (`style:num-suffix`), the note's paragraph indented as TeX's; marks
-  of superior figures (kpfonts' `¹`) are their digits; texts without a mark (`\thanks` in most classes) stay paragraphs.
+  of superior figures (kpfonts' `¹`) are their digits. The notes of
+  `\thanks`, which `\maketitle` sets with a mark and a note text of
+  its own (`\@makefnmark`, `\@makefntext`), are notes of the author's
+  mark: the support code marks them too (fn with `/K (thanks)`), and
+  the note's text loses its leading label. Texts without a mark stay
+  paragraphs.
 - **Floats** are their paragraphs kept together: their pictures, and what
   they draw outside pictures (rules, boxes) as a picture first, their
   captions (`Caption` style) whose numbers are the values of a sequence
@@ -373,7 +379,7 @@ the placement of short lines and pictures), and
   not Writer's outline numbering (but chapters' labels); running heads
   that change from page to page and are not headings' texts are their
   page numbers only, and the rules under and over heads and feet
-  (`\headrule`, fancyhdr's `\headrulewidth`) are lost; `\thanks` footnotes, marginal notes, side-by-side
+  (`\headrule`, fancyhdr's `\headrulewidth`) are lost; marginal notes, side-by-side
   minipages are paragraphs in reading order; classes that typeset `\maketitle` their own way
   (revtex, amsart) get no title styles. Rules, frames and colour boxes
   outside floats and tables are lost.

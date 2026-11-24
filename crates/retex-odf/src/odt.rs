@@ -637,8 +637,12 @@ fn stretch_pages(chunks: &mut [Chunk], tops: &[(f64, f64, Option<f64>)], columns
             || matches!(chunks[end].role, Role::Heading(0, _));
         if columns == 1 && starts && ends {
             let before: Vec<f64> = chunks[k..end].iter().map(|c| c.space).collect();
+            // (Not the notes that stay paragraphs, which TeX sets at the
+            // foot.)
             for c in &mut chunks[k..end] {
-                c.space = c.space.max(c.stretch);
+                if c.role != Role::Class("Footnote") {
+                    c.space = c.space.max(c.stretch);
+                }
             }
             let t = page.checked_sub(1).and_then(|p| tops.get(p));
             if let Some(&(top, _, _)) = t
@@ -1010,6 +1014,9 @@ impl<'a> Flow<'a> {
         let text = alt(node);
         let text = text.trim_start();
         let unlabelled = label.is_none();
+        // (`\thanks`'s notes, of `\maketitle`'s own `\@makefntext`,
+        // start with their label, raised, without a space after it.)
+        let thanks = node.mark.prop("K") == Some("thanks");
         let mark = self
             .marks
             .iter()
@@ -1022,9 +1029,10 @@ impl<'a> Flow<'a> {
                         None => {
                             !m.label.is_empty()
                                 && text.strip_prefix(m.label.as_str()).is_some_and(|t| {
-                                    t.starts_with(|c: char| {
-                                        c == '.' || c == ')' || c.is_whitespace()
-                                    })
+                                    thanks
+                                        || t.starts_with(|c: char| {
+                                            c == '.' || c == ')' || c.is_whitespace()
+                                        })
                                 })
                         }
                     }
@@ -1067,8 +1075,11 @@ impl<'a> Flow<'a> {
             // The number is the note's citation, full size and followed by
             // a full stop, where the text's number is (indented).
             c.xml = strip_label(&c.xml, &l.label);
-            c.indent = indent;
-            if self.own_numbers.is_none()
+            if !thanks {
+                c.indent = indent;
+            }
+            if !thanks
+                && self.own_numbers.is_none()
                 && let Some(r) = node.runs().into_iter().find(|r| r.taken)
             {
                 let face = styles.fonts.get(&r.font);

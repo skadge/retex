@@ -704,6 +704,20 @@ local tex_code = [[
     \edef#1{\noexpand\leavevmode\noexpand\retexodf@b{#2}\expandafter\noexpand\csname retexodf@#2\endcsname
       \noexpand\retexodf@e}%
   \fi}%
+% \maketitle's own \@makefnmark and \@makefntext, which set the marks
+% and notes of \thanks (the classes' redefinitions, in its group): a mark
+% (fnmark) and a note (fn) with /K (thanks), whose text starts with its
+% label.
+\def\retexodf@titlemarks{%
+  \ifx\@makefnmark\retexodf@fnmarkwrapped\else
+    \let\retexodf@titlefnmark\@makefnmark
+    \def\@makefnmark{\retexodf@b{fnmark}\retexodf@titlefnmark\retexodf@e}%
+  \fi}%
+\def\retexodf@thanks{%
+  \ifx\@makefntext\retexodf@fntextwrapped\else
+    \let\retexodf@thanksfntext\@makefntext
+    \long\def\@makefntext##1{\retexodf@k{fn}{thanks}{BDC}\retexodf@thanksfntext{##1}\par\retexodf@e}%
+  \fi}%
 \def\retexodf@titlepage{%
   \begingroup
   \retexodf@wrap\inserttitle{doctitle}%
@@ -755,6 +769,10 @@ local tex_code = [[
     \def\maketitle{\retexodf@wrap\@title{doctitle}\retexodf@wrap\@author{author}%
       \retexodf@wrap\@date{date}\retexodf@maketitle}%
   \fi
+  \ifdefined\@maketitle
+    \let\retexodf@innertitle\@maketitle
+    \def\@maketitle{\retexodf@titlemarks\retexodf@innertitle\retexodf@thanks}%
+  \fi
   \ifdefined\@startsection
     \let\retexodf@startsection\@startsection
     \def\@startsection##1##2{\def\retexodf@level{##2}\retexodf@startsection{##1}{##2}}%
@@ -772,8 +790,10 @@ local tex_code = [[
   \ifdefined\@makefntext
     \let\retexodf@makefntext\@makefntext
     \long\def\@makefntext##1{\retexodf@b{fn}\retexodf@makefntext{##1}\par\retexodf@e}%
+    \let\retexodf@fntextwrapped\@makefntext
     \let\retexodf@makefnmark\@makefnmark
     \def\@makefnmark{\retexodf@b{fnmark}\retexodf@makefnmark\retexodf@e}%
+    \let\retexodf@fnmarkwrapped\@makefnmark
   \fi
   \ifdefined\@xfloat
     \let\retexodf@xfloat\@xfloat
