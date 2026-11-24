@@ -1,0 +1,23 @@
+# Documents of tests/odt/ that cargo xtask odt-check --format docx
+# fails at present, each with the reason (see expected-failures.txt for
+# the ODT output).
+#
+issues/issue-42.tex              two-sided: even pages have the odd pages' margins
+issues/issue-43.tex              two-sided: even pages have the odd pages' margins
+issues/issue-44.tex              two-sided: even pages have the odd pages' margins
+heads/fancyhdr-twoside.tex       two-sided: even pages have the odd pages' margins
+# LibreOffice's DOCX import raises footnote numbers in the notes.
+issues/issue-38.tex              babel-french's footnote marks (1. on the line) are raised
+issues/issue-48.tex              babel-french's footnote marks (1. on the line) are raised
+issues/issue-48-kpfonts.tex      babel-french's footnote marks (1. on the line) are raised
+footnotes/french.tex             babel-french's footnote marks (1. on the line) are raised
+spacing/vfill-thirds.tex         \vspace{\stretch{2}} before the last line runs it onto a second page
+footnotes/symbols.tex            \thanks's note runs onto a second page
+lists/nested.tex                 description items are indented by 25pt
+lists/enumitem.tex               enumitem's leftmargin=* labels are indented by 25pt
+floats/figure-table.tex          a float that TeX sets between two lines of a paragraph comes after it
+floats/subfigures.tex            subfigures side by side are stacked
+floats/wrapfig.tex               wrapfig's picture is not wrapped
+images/side-by-side.tex          minipages side by side are stacked; \bigskip between lines of pictures is lost
+text/styles.tex                  \underline's text is a picture
+tables.tex                       the remaining table cases of docs/design/odf.md
