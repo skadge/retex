@@ -1,3 +1,10 @@
+retex (2.4.1-1) resolute; urgency=medium
+
+  * New upstream release: ligatures and substitutions defined with
+    luaotfload's addfeature apply in node mode.
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Tue, 24 Nov 2026 14:00:00 +0100
+
 retex (2.4.0-1) resolute; urgency=medium
 
   * New upstream release: DOCX and PPTX output, ODT running heads and
