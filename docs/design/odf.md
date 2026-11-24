@@ -287,7 +287,7 @@ output improves them.
   background) a `div.box-title`, the others a `div.box-body` with the
   padding; verbatim lines in a row (`Preformatted Text`) are one `pre`
   (lines wrapped where the window is narrower). The text is in the
-  document's fonts (the font files as data URLs) and sizes; paragraphs keep TeX's
+  document's fonts (WOFF files, as data URLs) and sizes; paragraphs keep TeX's
   alignment, indents, spaces (at most a couple of lines: larger ones are
   between parts TeX put apart) and baselines. Lengths are in `rem` of
   the size of most of the text, so that the page has the PDF's
@@ -299,6 +299,13 @@ output improves them.
   its dotted leader. Pictures (formulas, TikZ pictures, PDF figures) are
   SVG in the page (their ids prefixed with the picture's number), images
   data URLs; tables are auto-sized, TeX's rules their cells' borders.
+  A font keeps its tables and glyph ids (`cmap`, `GSUB` and `GPOS` for
+  the browser's shaping), but only the outlines of the glyphs of the
+  characters of the text in its family (all the text for the body's
+  font, which the navigation and the lists' labels use; ASCII for all),
+  with those `GSUB`'s substitutions give from them and the components
+  of composite glyphs (`webfont.rs`); it is written as WOFF 1.0, its
+  tables compressed with zlib.
 
   Options (`HtmlOptions`): `--html-assets=files` puts the fonts, images,
   SVG pictures over 16 kB and the style sheet in `<job>_files/` (the

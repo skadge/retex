@@ -15,6 +15,10 @@
   typesets them; a part's number and title are one heading, and an
   article's parts and sections have consecutive outline levels. In
   split HTML, the table of contents' heading stays on the first page.
+* HTML output: the fonts are WOFF files with the outlines of the glyphs
+  the text needs only (their substitutions and positioning kept for the
+  browser's shaping); the manual's fonts take 0.7 MB in place of
+  2.9 MB.
 
 ## 2.5.0 (2026-11-24)
 

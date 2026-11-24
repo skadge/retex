@@ -14,7 +14,7 @@
 //! files beside the page, and the document pages of its own per chapter
 //! or section, with links between them.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
 
 use crate::flow::{Block, Field, Flow, Frame, Inline, Label, ParaStyle, TabKind, TextStyle, plain};
@@ -90,6 +90,7 @@ pub fn write_files(flow: &Flow, opts: &HtmlOptions, stem: &str) -> Vec<(String, 
         heading_no: 0,
         headings: Vec::new(),
         in_box: false,
+        chars: HashMap::new(),
     };
     let blocks = recover_headings(page_tops(flow, flow.joined_blocks_with_pages()));
     let pages = split(&h, blocks, opts.split);
@@ -722,6 +723,8 @@ struct Html<'a> {
     headings: Vec<Heading>,
     /// Whether the blocks being written are in a box.
     in_box: bool,
+    /// The characters of the text written, by font family (`""`: all).
+    chars: HashMap<String, BTreeSet<char>>,
 }
 
 /// What a paragraph is in the page.
@@ -1343,6 +1346,12 @@ impl Html<'_> {
             match i {
                 Inline::Text(t, s) => {
                     self.used_text[*s] = true;
+                    let family = self.flow.text_styles[*s].family.clone().unwrap_or_default();
+                    self.chars.entry(family).or_default().extend(t.chars());
+                    self.chars
+                        .entry(String::new())
+                        .or_default()
+                        .extend(t.chars());
                     let _ = write!(out, "<span class=\"t{s}\">{}</span>", esc(t));
                 }
                 Inline::Link(href, inner) => {
@@ -1610,6 +1619,16 @@ impl Html<'_> {
             .filter(|(_, u)| **u)
             .filter_map(|(t, _)| t.family.as_deref())
             .collect();
+        // The family of most of the text.
+        let body_family = f
+            .text_styles
+            .iter()
+            .filter(|t| {
+                t.size.is_some_and(|s| (s - self.base).abs() < 0.01) && !t.bold && !t.italic
+            })
+            .find_map(|t| t.family.clone());
+        // The characters of the lists' labels.
+        let labels: BTreeSet<char> = self.list_css.chars().collect();
         for font in &f.fonts {
             let Some((_, data)) = f.files.get(&font.file) else {
                 continue;
@@ -1617,12 +1636,32 @@ impl Html<'_> {
             if !used.contains(&font.family.as_str()) {
                 continue;
             }
-            let (mime, format) = if font.file.ends_with(".otf") {
-                ("font/otf", "opentype")
-            } else {
-                ("font/ttf", "truetype")
+            // The glyphs of the characters of the text in the font (the
+            // body's font: of all the text, for the navigation and the
+            // labels), and of ASCII's, as WOFF.
+            let mut chars: BTreeSet<char> = (' '..='~').collect();
+            chars.extend(self.chars.get(&font.family).into_iter().flatten());
+            if body_family.as_deref() == Some(font.family.as_str()) {
+                chars.extend(self.chars.get("").into_iter().flatten());
+                chars.extend(&labels);
+            }
+            let woff = crate::webfont::subset(data, &chars)
+                .or_else(|| Some(data.clone()))
+                .and_then(|d| crate::webfont::woff(&d));
+            let (name, mime, format, data) = match &woff {
+                Some(w) => {
+                    let stem = font
+                        .file
+                        .rsplit_once('.')
+                        .map_or(font.file.as_str(), |s| s.0);
+                    (format!("{stem}.woff"), "font/woff", "woff", w)
+                }
+                None if font.file.ends_with(".otf") => {
+                    (font.file.clone(), "font/otf", "opentype", data)
+                }
+                None => (font.file.clone(), "font/ttf", "truetype", data),
             };
-            let url = self.assets.url(&font.file, mime, data);
+            let url = self.assets.url(&name, mime, data);
             // The style sheet is in the files' directory.
             let url = match &self.assets.dir {
                 Some(dir) => url
@@ -1638,14 +1677,6 @@ impl Html<'_> {
                 if font.italic { "italic" } else { "normal" },
             );
         }
-        // The family of most of the text.
-        let body_family = f
-            .text_styles
-            .iter()
-            .filter(|t| {
-                t.size.is_some_and(|s| (s - self.base).abs() < 0.01) && !t.bold && !t.italic
-            })
-            .find_map(|t| t.family.clone());
         let family = |t: &TextStyle| -> Option<String> {
             let name = t.family.as_deref()?;
             let lower = name.to_ascii_lowercase();

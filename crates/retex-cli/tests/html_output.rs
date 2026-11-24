@@ -97,8 +97,12 @@ fn html_headings_columns_lists_footnotes_figures_tables_and_fonts() {
     assert!(html.contains("A black box.</span><a id=\"fig\"></a></figcaption>"));
     assert!(html.contains("<a href=\"#fig\">"));
     assert!(html.contains("<table") && html.contains("border-top:1px solid"));
-    // The fonts are in the page.
+    // The fonts are in the page, as WOFF.
     assert!(html.contains("@font-face{font-family:\"LM Roman 10\""));
+    assert!(
+        html.contains("src:url(data:font/woff;base64,d09GR") && html.contains("format(\"woff\")"),
+        "{html}"
+    );
     assert!(html.contains("font-weight:bold;"));
     assert!(html.contains("font-style:italic;"));
 }

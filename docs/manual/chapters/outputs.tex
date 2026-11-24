@@ -439,7 +439,7 @@ These outputs are also experimental, and come from the same analysis of
 the document as the text document. \opt{--output-format=html} writes one HTML file: headings,
 the title page as the header, lists, tables, floats as figures with their
 captions, footnotes at the end linked both ways, references linked to
-their labels; the text in the document's fonts (embedded) and sizes, with
+their labels; the text in the document's fonts and sizes, with
 \TeX's alignment, indents and spaces; two-column text in two columns
 (one on narrow screens); formulas, TikZ pictures and PDF figures as SVG
 in the page, images as data. A \pkg{tcolorbox} box of text between
@@ -450,6 +450,11 @@ their headings and have no page numbers. Headings set by \pkg{titlesec}
 are headings, as in the text documents; in a document whose headings
 are set by another package, the headings are those the table of
 contents links to (with \pkg{hyperref}).
+
+The fonts are embedded as WOFF files with the outlines of the glyphs
+the text needs only (their tables for the browser's shaping are kept
+whole); for this manual, that is about 0.7\,MB in place of 2.9\,MB of
+font files.
 
 Three options change how the HTML is written; this manual's HTML
 version, on the project's website, is written with the first two.
