@@ -46,7 +46,8 @@ the first lines of the file; otherwise the file itself if it has a
   \item[Neovim (0.11 and later)] the retex plugin (\cref{sec:neovim}),
     or, for the server alone, in \file{init.lua}:
 \begin{shell}
-vim.lsp.config('retex', { cmd = { 'retex', 'lsp' }, filetypes = { 'tex' } })
+vim.lsp.config('retex', { cmd = { 'retex', 'lsp' },
+                         filetypes = { 'tex', 'bib' } })
 vim.lsp.enable('retex')
 \end{shell}
   \item[Helix] in \file{languages.toml}:
@@ -58,19 +59,26 @@ args = ["lsp"]
 [[language]]
 name = "latex"
 language-servers = ["retex"]
+
+[[language]]
+name = "bibtex"
+language-servers = ["retex"]
 \end{shell}
+    The second entry gives the hints about \file{.bib} files.
   \item[Emacs (eglot)] in the init file:
 \begin{shell}
 (with-eval-after-load 'eglot
   (add-to-list 'eglot-server-programs
-               '((latex-mode LaTeX-mode) "retex" "lsp")))
+               '((latex-mode LaTeX-mode bibtex-mode) "retex" "lsp")))
 (add-hook 'latex-mode-hook #'eglot-ensure)
 (add-hook 'LaTeX-mode-hook #'eglot-ensure)
+(add-hook 'bibtex-mode-hook #'eglot-ensure)
 \end{shell}
     The variable \verb|eglot-server-programs| exists once eglot is
     loaded, hence \verb|with-eval-after-load|. \verb|latex-mode| is
-    Emacs's own mode, \verb|LaTeX-mode| AUCTeX's. The two hooks start
-    the server when a \file{.tex} file is opened; without them,
+    Emacs's own mode, \verb|LaTeX-mode| AUCTeX's, and
+    \verb|bibtex-mode| the mode of \file{.bib} files. The hooks start
+    the server when a \file{.tex} or \file{.bib} file is opened; without them,
     \verb|M-x eglot| starts it. Eglot is part of Emacs from version~29;
     \verb|retex| must be on Emacs's \verb|exec-path|:
     \verb|M-: (executable-find "retex")| shows where Emacs finds it.
@@ -109,9 +117,11 @@ language-servers = ["retex"]
 \index{Neovim}
 
 retex's repository is also a plugin for Neovim 0.11 and later. It
-starts \verb|retex lsp| for \TeX{} files and adds a completion that
-opens as one types. With Neovim's package manager (Neovim 0.12), in
-\file{init.lua}:
+starts \verb|retex lsp| for \TeX{} and \file{.bib} files and adds, in
+\TeX{} files, a completion that opens as one types. In a \file{.bib}
+file the server marks the hints about its entries (\cref{sec:hints}),
+with their fixes as code actions, and saving it rebuilds the document.
+With Neovim's package manager (Neovim 0.12), in \file{init.lua}:
 \begin{shell}
 vim.pack.add({ 'https://gitlab.com/severin-lemaignan/retex' })
 require('retex').setup()
@@ -146,8 +156,8 @@ The options of \verb|setup()|, here with their default values, are:
 \begin{shell}
 require('retex').setup({
   cmd = { 'retex', 'lsp' }, -- the server's command
-  lsp = true,               -- start it for tex and plaintex files
-  completion = true,        -- the completion above
+  lsp = true,               -- start it for tex, plaintex and bib files
+  completion = true,        -- the completion above (not in bib files)
   title_length = 30,        -- characters of a title in the list
   trigger = '<C-Space>',    -- the key that opens the list (false: none)
 })

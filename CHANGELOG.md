@@ -13,6 +13,11 @@
   (manual, "Variable fonts").
 * With HarfBuzz, a kern in a pair set that several glyphs share was
   varied once for each of them; it is varied once.
+* The Neovim plugin starts the language server for `.bib` files too, so
+  their hints and fixes appear in Neovim; the completion as one types
+  stays in TeX files.
+  The manual's settings for Helix and Emacs also start it for `.bib`
+  files.
 
 ## 2.4.1 (2026-11-24)
 
