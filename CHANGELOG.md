@@ -103,6 +103,10 @@
   title is a note of the author's mark; it was a paragraph after the
   first paragraph of the text.
   On pages that flow, a `\vfill` stays at most four lines.
+* ODT output: a description's items, and enumitem's items whose labels
+  are words (`leftmargin=*`), after a list were paragraphs of the list's
+  last item, 25pt too far right; they are paragraphs at the margin with
+  their lines after the first indented, as in the PDF.
 * ODT output: the numbers of footnotes in the notes have the font, size
   and raise of TeX's marks (the citation style's text properties), and
   a note's first line keeps the indent of TeX's; they were Writer's

@@ -56,7 +56,9 @@ marks of each page (`collect.rs`). What the front ends share:
   font and colour, or, for labels that are pictures (beamer's balls), an
   image bullet. A top-level label of another kind, or a number that
   does not follow the previous one (two `enumerate`s in a row), starts
-  a new list.
+  a new list. An item whose label is a word (`description`, enumitem's
+  `leftmargin=*` labels) is a paragraph with a hanging indent, in the
+  lists whose margins are left of its label only.
 - **Fonts** (`styles.rs`): the font files are found by PostScript name
   and embedded in the package; the URW Type 1 fonts (`times`, `helvet`,
   …) by TeX Gyre's, which have their metrics. Formulas whose fonts can

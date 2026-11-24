@@ -4,9 +4,6 @@
 # fails the run; a listed document that passes is reported, to be
 # removed from the list.
 #
-# Lists.
-lists/nested.tex                 description items are indented by 25pt
-lists/enumitem.tex               enumitem's leftmargin=* labels are indented by 25pt
 # Floats and pictures.
 floats/figure-table.tex          a float that TeX sets between two lines of a paragraph comes after it
 floats/subfigures.tex            subfigures side by side are stacked

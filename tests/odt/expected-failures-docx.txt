@@ -7,8 +7,6 @@ issues/issue-38.tex              babel-french's footnote marks (1. on the line) 
 issues/issue-48.tex              babel-french's footnote marks (1. on the line) are raised
 issues/issue-48-kpfonts.tex      babel-french's footnote marks (1. on the line) are raised
 footnotes/french.tex             babel-french's footnote marks (1. on the line) are raised
-lists/nested.tex                 description items are indented by 25pt
-lists/enumitem.tex               enumitem's leftmargin=* labels are indented by 25pt
 floats/figure-table.tex          a float that TeX sets between two lines of a paragraph comes after it
 floats/subfigures.tex            subfigures side by side are stacked
 floats/wrapfig.tex               wrapfig's picture is not wrapped

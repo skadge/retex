@@ -2660,6 +2660,14 @@ fn render(
             continue;
         };
         let labelled = !p.label.is_empty() || p.label_pic.is_some();
+        // A description's item (its label a word, text of the line, as
+        // enumitem's `leftmargin=*` labels) is no list's item: a
+        // paragraph with a hanging indent, in the lists whose margins are
+        // left of its label only.
+        if p.label_node.is_some() && !labelled {
+            let label = p.lines[0].x0() - (p.l - p.margin);
+            open.retain(|m| *m < label + 0.5);
+        }
         open.retain(|m| *m < p.margin + 0.5 && (!labelled || *m < p.margin - 0.5));
         if labelled && p.margin > 0.5 {
             open.push(p.margin);

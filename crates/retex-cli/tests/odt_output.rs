@@ -1466,6 +1466,37 @@ fn footnote_marks_in_the_notes_are_texs() {
     assert!(indent > 5.0 && indent < 15.0, "{indent}: {props}");
 }
 
+/// A description's items, and enumitem's `leftmargin=*` items whose
+/// labels are words, after a list are no items of its last item: they are
+/// paragraphs at the margin, their lines after the first indented.
+#[test]
+fn description_items_after_a_list_are_at_the_margin() {
+    let content = odt_content(
+        "descr",
+        "\\documentclass{article}\n\\usepackage{enumitem}\n\\begin{document}\n\
+         \\begin{enumerate}\n\\item One\n\\item Two\n\\end{enumerate}\n\
+         \\begin{description}\n\\item[Term] Its description, long enough to run onto a \
+         second line of the page so that the hanging indentation shows.\n\\end{description}\n\
+         \\begin{enumerate}[label=\\textbf{Step \\arabic*.}, leftmargin=*]\n\
+         \\item Bold labels\n\\end{enumerate}\n\\end{document}\n",
+    );
+    let body = &content[content.find("<office:body>").unwrap()..];
+    for text in ["Term", "Step 1."] {
+        let at = body
+            .find(&format!(">{text}<"))
+            .unwrap_or_else(|| panic!("{text}: {body}"));
+        let before = &body[..at];
+        assert!(
+            before.matches("<text:list ").count() == before.matches("</text:list>").count(),
+            "{text} in a list: {content}"
+        );
+    }
+    let style = style_of_text(&content, "Term");
+    let indent = style.split("fo:text-indent=\"").nth(1).unwrap();
+    let indent: f64 = indent[..indent.find("pt").unwrap()].parse().unwrap();
+    assert!(indent < -20.0, "{indent}: {style}");
+}
+
 /// Issue #47: on a page that is a page in Writer too (it starts the
 /// document or follows one TeX ended early, and ends early), stretched
 /// spaces are TeX's whole, at the top of the page too: text that
