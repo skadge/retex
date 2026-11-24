@@ -1321,3 +1321,43 @@ fn issue_46_stretched_skips_between_pictures() {
     // geometry's left margin: 0.15 of the paper's width (91.8pt).
     assert!(styles.contains("fo:margin-left=\"91.8"), "{styles}");
 }
+
+/// The space above the paragraph whose text starts with `text`.
+fn space_above(content: &str, text: &str) -> f64 {
+    let style = style_of_text(content, text);
+    let top = style
+        .split("fo:margin-top=\"")
+        .nth(1)
+        .unwrap_or_else(|| panic!("{text}: {style}"));
+    top[..top.find("pt").unwrap()].parse().unwrap()
+}
+
+/// Issue #47: on a page that is a page in Writer too (it starts the
+/// document or follows one TeX ended early, and ends early), stretched
+/// spaces are TeX's whole, at the top of the page too: text that
+/// `\vspace*{\stretch{1}}` centres, a title page's parts. On pages that
+/// flow, the spaces stay at most a few lines.
+#[test]
+fn issue_47_stretched_vertical_spaces() {
+    let content = odt_content(
+        "vstretch",
+        "\\documentclass{article}\n\\usepackage[showframe]{geometry}\n\\begin{document}\n\
+         \\vspace*{\\stretch{1}}%\nFoo%\n\\vspace*{\\stretch{1}}%\n\\end{document}\n",
+    );
+    let foo = space_above(&content, "Foo");
+    assert!(foo > 250.0 && foo < 300.0, "{foo}: {content}");
+    let content = odt_content(
+        "titlepage",
+        "\\documentclass{article}\n\\usepackage{lipsum}\n\\begin{document}\n\
+         \\vspace*{\\fill}\n\\begin{center}\n{\\Huge The Title}\n\\end{center}\n\\vfill\n\
+         \\begin{center}\nThe University\n\\end{center}\n\\newpage\n\\lipsum[1-6]\n\n\
+         \\vfill\nThe end.\n\\newpage\n\\lipsum[7-12]\n\\end{document}\n",
+    );
+    let title = space_above(&content, "The Title");
+    assert!(title > 200.0, "{title}: {content}");
+    let university = space_above(&content, "The University");
+    assert!(university > 200.0, "{university}: {content}");
+    // (A page that does not start a page in Writer.)
+    let end = space_above(&content, "The end.");
+    assert!(end < 60.0, "{end}: {content}");
+}

@@ -33,6 +33,14 @@
   With geometry's `showframe`, which widens the box of the page, the
   page's left margin was too wide by the frame's extra width; it is
   LaTeX's.
+* ODT output: on the pages that start where Writer's do (the first, or
+  after a page TeX ended early) and that end early themselves
+  (`\newpage`, the last page), the vertical spaces are TeX's in full,
+  the space at the top of the page included: text between two
+  `\vspace*{\stretch{1}}` is centred on its page, and a title page's
+  parts (`\vspace*{\fill}`, `\vfill`) are where TeX put them; the
+  spaces were at most four lines, and none at the top (#47). On pages
+  that flow, a `\vfill` stays at most four lines.
 
 ## 2.4.1 (2026-11-24)
 

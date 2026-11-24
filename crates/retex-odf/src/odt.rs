@@ -82,6 +82,10 @@ struct Chunk<'a> {
     /// The space above it and its line height (0: Writer's).
     space: f64,
     line: f64,
+    /// The space above it in TeX's page, not limited to a few lines (a
+    /// `\vfill`'s), and the top of its first line (see [`Flow::space`]).
+    stretch: f64,
+    y0: Option<f64>,
     /// Its content, and its text.
     xml: String,
     text: String,
@@ -123,6 +127,8 @@ impl Chunk<'_> {
             indent: 0.0,
             space: 0.0,
             line: 0.0,
+            stretch: 0.0,
+            y0: None,
             xml: content.xml,
             text: content.text,
             drop: content.drop,
@@ -327,6 +333,10 @@ struct Flow<'a> {
     done: HashSet<(usize, usize)>,
     /// The page being converted.
     page: usize,
+    /// The space above the next paragraph in TeX's page and the top of
+    /// its first line (see [`Flow::space`]).
+    stretch: Option<f64>,
+    y0: Option<f64>,
 }
 
 /// An ODT document before it is packaged: its content and styles, the
@@ -395,7 +405,10 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
         done: HashSet::new(),
         outside: Vec::new(),
         page: 0,
+        stretch: None,
+        y0: None,
     };
+    let mut tops = Vec::new();
     for (k, page) in pages.iter().enumerate() {
         let data = c.pages.get(k).unwrap_or(&empty);
         if std::env::var_os("RETEX_ODF_DEBUG").is_some() {
@@ -426,6 +439,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
             float: None,
             refs: HashMap::new(),
         };
+        tops.push(ctx.block[1]);
         data.root.each_node(&mut |n| {
             if n.role == "capnum" {
                 ctx.numbers
@@ -479,6 +493,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
                 .last
                 .is_some_and(|(y, _)| y < b[1] + b[3] * 0.66 || flow.gap > b[3] * 0.3);
     }
+    stretch_pages(&mut flow.chunks, &tops, flow.columns.count);
     // The page an empty paragraph would start starts with the next.
     for k in 1..flow.chunks.len() {
         let c = &flow.chunks[k - 1];
@@ -589,6 +604,36 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
         files,
         title: (!title.is_empty()).then_some(title),
         warnings,
+    }
+}
+
+/// The pages that are pages in Writer too, those that start a page (the
+/// first, or after one TeX ended early) and end early (`\newpage`, the
+/// last page): their spaces are TeX's whole, `\vfill`'s and
+/// `\vspace*{\fill}`'s at the top included (`tops`: the pages' text
+/// blocks' tops). A title page's parts are where TeX put them, and so is
+/// text that `\vspace*{\stretch{1}}` centres on its page.
+fn stretch_pages(chunks: &mut [Chunk], tops: &[f64], columns: usize) {
+    let mut k = 0;
+    while k < chunks.len() {
+        let page = chunks[k].page;
+        let end = k + chunks[k..].iter().take_while(|c| c.page == page).count();
+        let starts =
+            k == 0 || chunks[k].page_break || matches!(chunks[k].role, Role::Heading(0, _));
+        let ends = end == chunks.len()
+            || chunks[end].page_break
+            || matches!(chunks[end].role, Role::Heading(0, _));
+        if columns == 1 && starts && ends {
+            for c in &mut chunks[k..end] {
+                c.space = c.space.max(c.stretch);
+            }
+            if let Some(top) = page.checked_sub(1).and_then(|p| tops.get(p))
+                && let Some(y) = chunks[k].y0
+            {
+                chunks[k].space = (y - top).max(0.0);
+            }
+        }
+        k = end;
     }
 }
 
@@ -1282,14 +1327,19 @@ impl<'a> Flow<'a> {
 
     /// The space above a paragraph whose first baseline is `y`, of line
     /// height `b`, in the column at `left`.
+    /// The whole space, and the top of the first line (`y` less `b`), are
+    /// kept for the paragraph (see [`stretch_pages`]).
     fn space(&mut self, y: f64, b: f64, left: f64) -> f64 {
         if let Some((last, _)) = self.last {
             self.gap = self.gap.max(y - last);
         }
+        self.y0 = Some(y - b);
         match self.last {
             // At most a few lines (not `\vfill`'s).
             Some((last, l)) if (l - left).abs() < 1.0 && y > last => {
-                (y - last - b).clamp(0.0, 4.0 * b.max(10.0))
+                let space = (y - last - b).max(0.0);
+                self.stretch = Some(space);
+                space.min(4.0 * b.max(10.0))
             }
             _ => 0.0,
         }
@@ -1478,6 +1528,8 @@ impl<'a> Flow<'a> {
             c.xml.insert_str(0, &std::mem::take(&mut self.pending));
         }
         c.page = self.page;
+        c.stretch = self.stretch.take().unwrap_or(0.0);
+        c.y0 = self.y0.take();
         self.chunks.push(c);
     }
 

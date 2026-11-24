@@ -115,7 +115,11 @@ paragraph, the notes, the links and the embedded video.
   the hyphens of the text); the lines of boxes in a line (a tabular in a
   title) are line breaks. Paragraph styles carry the alignment, the
   margins and the first line's indent, the space above (from the
-  baselines, at most a few lines), TeX's baselines (at least, where a
+  baselines, at most a few lines, but on the pages that start where
+  Writer's do, the first or after a page TeX ended early, and end
+  early: there all of it, `\vfill`'s, and the space at the top, so that
+  a title page's parts and text centred by `\vspace*{\stretch{1}}` are
+  where TeX put them), TeX's baselines (at least, where a
   picture in a line is taller). Writer hyphenates in the document's
   language. Drop caps are drop caps; wide skips are tabs (to right tab
   stops at the line's end; leaders of dots, a table of contents', are
