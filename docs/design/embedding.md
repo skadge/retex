@@ -1,12 +1,13 @@
 # The embedding API: target design
 
 Status of this note: the plan agreed with TeXCraft on 2026-11-22, in
-answer to `texcraft/docs/retex-changes.md` (R1 to R12). It describes the
-API that programs embedding retex will get, so that they can plan
-against it while it is built. Each item has a status: **done** (in
-`main`, with the version it ships in), **in progress**, or **planned**.
-Names and signatures of planned items may still change; done items
-follow semver from the release that ships them.
+answer to `texcraft/docs/retex-changes.md` (R1 to R12; R13 to R17 came
+later). It describes the API that programs embedding retex will get, so
+that they can plan against it while it is built. Each item has a
+status: **done** (in `main`, with the version it ships in), **in
+progress**, or **planned**. Names and signatures of planned items may
+still change; done items follow semver from the release that ships
+them.
 
 ## For hosts: API changes in 2.1.0
 
@@ -246,6 +247,184 @@ temporary directory's path.
 `retex-image`, and `retex-pdf`, `retex-kpath` and `retex-font` under
 them, work on `wasm32-unknown-unknown`: no threads, process ids or
 clock readings in their non-test code. CI checks it.
+
+## For hosts: API changes after 2.4.1
+
+In `main`, not yet released. From TeXCraft's requests for its browser
+build (R14 to R17). They concern the WebAssembly module
+(`cargo xtask wasm`) and its command line; `retex::Retex`, the worker
+and its protocol are unchanged.
+
+```text
+--draft-images                      graphicx's draft option (R15)
+PWD=/project/paper                  the module's current directory (R16)
+RETEX_REPOSITORY=/tlnet             a directory the host serves: downloads (R14)
+seed/version.txt                    retex 2.4.1 / texlive 2025 / tree <hash> (R17)
+```
+
+### Missing files from the host (R14): done
+
+The module is built with the cargo feature `download`, and runs native
+retex's miss hook: a file that kpathsea does not find is looked up in
+TeX Live's package database, the package that holds it is fetched,
+checked and unpacked into `$RETEX_CACHE/texlive/<year>/`, and the
+lookup returns the file, so the build goes on. The module has no
+network, so its repository is a directory, named by `RETEX_REPOSITORY`,
+that the host serves:
+
+```text
+$RETEX_REPOSITORY/tlpkg/texlive.tlpdb.sha512       the database's checksum
+$RETEX_REPOSITORY/tlpkg/texlive.tlpdb.sha512.asc   its signature
+$RETEX_REPOSITORY/tlpkg/texlive.tlpdb.xz           the database: once a year, kept in the cache
+$RETEX_REPOSITORY/archive/<package>.tar.xz         a package: once
+```
+
+These are the paths of a TeX Live repository (tlnet), so the host maps
+the directory onto a mirror: when the module opens a file under it
+(`path_open`), the host fetches the same path from the mirror and
+answers with its bytes, or with `ENOENT` when the mirror has no such
+file. For the module the open is synchronous; a host in a Web Worker
+blocks in it with a synchronous `XMLHttpRequest`, or with
+`Atomics.wait` while another worker fetches. The module only reads
+under the directory, each file once (an archive that fails is asked
+for a second time, as natively, since a mirror may be in the middle of
+an update). The mirror must be of the tree's TeX Live year (the
+`texlive` line of `seed/version.txt`, or the module's `--version`):
+tlnet for the current year,
+`historic/systems/texlive/<year>/tlnet-final` for an earlier one. A
+database of another year is refused with a warning.
+
+What the module does with them is what native retex does
+(`docs/design/package-download.md`): the database's signature is
+checked against TeX Live's key, which the module holds, and the
+database against the signed checksum; an archive against the size and
+SHA-512 the database gives; only the run-time files the database lists
+are unpacked. Only a name that a package of the database holds is
+fetched, so the probes of a build for optional files
+(`\IfFileExists{foo.cfg}`, font fallbacks) cause no request. A build
+fetches at most 200 MB. Each download is reported as a
+`package-download` record with `--message-format=json` (`package`,
+`year`, `bytes`, `file`, `repository`), or a line on stderr. When the
+host keeps `$RETEX_CACHE/texlive/` between builds, a package is fetched
+once: later builds find its files there without opening the
+repository.
+
+The costs, measured in Node 22 with `web/wasi.js`: the first build with
+`RETEX_REPOSITORY` reads and indexes the database (2.7 MB, 20 MB
+unpacked) in about 5 s, once per cache. Afterwards a build reads the
+index from the cache (9 MB) at its first miss, which every LaTeX
+document has (the kernel's probes for optional files): 0.4 s more for a
+plain article (0.83 s instead of 0.46 s). A build resumed from a
+preamble snapshot does not repeat the preamble's probes. The module
+grows from 20.9 to 21.1 MB (the xz and tar readers, SHA-512, the
+signature check).
+
+Without `RETEX_REPOSITORY`, or with a URL in it, downloads are off and
+a missing file stays missing, as before; the diagnostic says "package
+downloads are off (no repository directory in RETEX_REPOSITORY)".
+The module imports nothing new, so a host that does nothing runs it
+unchanged.
+
+Why a directory and not an import (`retex.missing(name, format,
+dist_path)`, as TeXCraft proposed):
+
+* A WebAssembly import cannot be optional: a module that imports
+  `retex.missing` does not instantiate on a host that does not provide
+  it, so every existing host (retex's site and `web/prebuild.mjs`,
+  TeXCraft's current host) would have to add it in the same release,
+  as they added `retex.snapshot`. A separate module build with the
+  import would avoid that, at the price of two modules to build and
+  ship.
+* The lookup stays in the module, where native retex has it: the host
+  needs no package database, no xz, no tar and no checksums, only a
+  mapping from a directory to a URL. The checks make the mirror
+  untrusted, as natively. With an import, each host would map names to
+  packages itself, and the module would ask it about every probe.
+* Any WASI host whose file system can fetch on open can serve it.
+  retex's site already does so for the TeX tree (`web/tree.js`), so it
+  can adopt the same directory once a CORS-enabled mirror exists
+  (question 5 of `package-download.md`).
+
+Tested in Node with a stub host over `web/wasi.js` that serves the
+directory from a local copy: with the test repository of
+`retex-texlive` (its own key, through `RETEX_TEXLIVE_KEYRING`), and
+with TeX Live 2025's signed database and the archives of `epigraph`,
+`nextpage` and `kantlipsum`, a document using `epigraph` and
+`kantlipsum` is built, its three packages fetched in one build and none
+in the next. Without `RETEX_REPOSITORY`, a document using the test
+repository's package fails as before, and the host is asked for
+nothing. `web/prebuild.mjs` builds the site's examples with the new
+module as before.
+
+TeXCraft's side: build its module with `--features download` (as
+`cargo xtask wasm` now does), set `RETEX_REPOSITORY` and serve that
+directory in `texcraft-wasi`'s `path_open`, keep `RETEX_CACHE` between
+builds, and find a mirror that answers with CORS headers.
+
+### Draft images on the command line (R15): done
+
+`--draft-images` draws the images as framed boxes with their names
+(graphicx's `draft` option, given before the document), as
+`Retex::draft_images(true)` does; the PDF is written. The worker now
+passes this option for `draft_images`. LuaTeX's prefixes `-dra` to
+`-draft` still mean `-draftmode`. In the module, a page with a 300 by
+300 pixel PNG gives a PDF of 4 KB with the option and 273 KB without.
+
+### The current directory (R16): done
+
+The module takes its current directory from `PWD` at its start: a
+host that puts the project at `/project` and the main document in
+`/project/paper/main.tex` runs it with `PWD=/project/paper` and
+`main.tex`. Relative names are then taken from that directory: the main
+file, `\input{../shared/macros}` and kpathsea's search of `.`, the
+outputs (`main.pdf`, the log, `-output-directory=out`) and the build
+directory `.retex/`. Absolute names are unchanged (the tree in
+`/texlive`, `RETEX_CACHE`). A `PWD` that is no directory leaves the
+build in `/`, with a warning. Without `PWD` nothing changes. The
+memory image of a preamble snapshot holds the directory, so a host
+that keys its snapshots by main file and arguments adds `PWD` to the
+key.
+
+`PWD` and not a `--cwd DIR` option: it is the variable that names the
+current directory for POSIX programs, a WASI host already passes an
+environment, and an option would have no use natively, where a program
+runs in its directory. Natively, `PWD` is not read. The directory is
+changed with `chdir`, which wasi-libc emulates (WASI has no current
+directory of its own); Rust's standard library and the Lua interpreter
+resolve relative names through that same libc, so both see it.
+
+Tested in Node over `web/wasi.js`: `/project/paper/main.tex` with
+`\input{../shared/macros}` and `\input{sec}`, built with
+`PWD=/project/paper`, writes `main.pdf` and `.retex/` in
+`/project/paper` and nothing in `/`; with `-output-directory=out` (a
+directory that exists, as with lualatex) the PDF goes to
+`/project/paper/out`; `PWD=/nosuch` warns and builds in `/`.
+
+### Which retex made the site's caches (R17): done
+
+`cargo xtask wasm --site` (`web/prebuild.mjs`) writes
+`seed/version.txt` beside `seed/index.txt`:
+
+```text
+retex 2.4.1
+texlive 2025
+tree 597fb3467de0a7e0
+```
+
+`retex` is the version the module gives (the second word of
+`retex --version`): `2.4.1` for a release, `2.4.1+5e06f13` for a build
+of another commit. `texlive` is the TeX Live year of the site's tree,
+and `tree` the first 16 hexadecimal digits of the SHA-256 of
+`tree/index.txt`. A host can use the seed when its module gives the
+same version and it serves the site's tree, at the paths and with the
+environment of `web/tree.js` (`ENV`: the tree in `/texlive`, the cache
+in `/cache`). The format records the version too, and the module makes
+it again when it differs, so a mismatch only costs the download and a
+format build.
+
+Tested with `cargo xtask wasm --site` at this change: the file says
+`retex 2.4.1+5e06f13`, `texlive 2025` and `tree 597fb3467de0a7e0`, and
+the version is the one the site's module gives.
 
 ## For hosts: API changes after 2.3.0
 
@@ -1215,3 +1394,7 @@ All 20 crates are on crates.io since 2.0.0 (2026-11-22), `retex` and
 | R10 | crates.io | | done (2.0.0) |
 | R11 | Fragments | 3 | done (2.1.0) |
 | R12 | Identity, halt on error, draft images, clean | 1 | done (2.1.0) |
+| R14 | Missing files from the browser host | | done (after 2.4.1) |
+| R15 | `--draft-images` | | done (after 2.4.1) |
+| R16 | The current directory in the module | | done (after 2.4.1) |
+| R17 | `seed/version.txt` | | done (after 2.4.1) |
