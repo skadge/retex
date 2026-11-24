@@ -243,6 +243,29 @@ transitional XSDs.
   only ones). A notes master, with a theme of its own, where a slide has
   notes. A slide's layout is the title slide's where it has a subtitle,
   title only where it has a title, blank otherwise.
+* **The master's picture** (`master.rs`): the drawing elements that the
+  background pictures of most slides share are one SVG picture (with
+  its PNG image) in the master's shape tree, under its placeholders.
+  A background picture is the page's SVG: definitions, two groups (the
+  page's transformation and clip), the elements. Elements are compared
+  by their text with the definitions they refer to in place of the
+  ids, which differ from page to page (glyph outlines). An element moves
+  to the master only when no element the slide keeps, drawn before it,
+  overlaps it (boxes from the paths' end and control points, grown by
+  the stroke's width), so that nothing changes in what is drawn; the
+  moved elements keep their order. The set starts from the elements at
+  least half the slides share, in the order of the slide that has most
+  of them; the element most slides fail on is dropped while that makes
+  the number of slides that take the set, times its weight, larger (a
+  glyph weighs a tenth of a fill or a rule, so that a section's name in
+  the head line weighs about one bar; title slides do not count, as
+  their layout is their own). Slides that do not take the set have
+  `showMasterSp="0"` and their whole picture; so do slides whose
+  overlays have pictures of their own (each, with the page's fill,
+  covers those under it where all states are drawn at once). The
+  slides that take it have their picture without the master's
+  elements, or none where nothing is left. The ODP writer does not
+  use it: the ODP output is unchanged.
 * **Shapes**, in the model's order, ids from 2:
   * the background, pictures and images are `p:pic`: PNG and JPEG
     files as they are; SVG pictures as `asvg:svgBlip` in the `a:blip`'s
@@ -319,7 +342,7 @@ transitional XSDs.
 | 1, DOCX | styles from roles (`Title`, `Heading1` to `Heading9`, `Caption`, footnote styles), paragraphs and runs, lists (`numbering.xml`, one `w:num` per list), footnotes with LaTeX's marks (`w:customMarkFollows`), tables (`w:gridSpan`, `w:vMerge`, borders, shading, header rows), pictures (PNG, JPEG; SVG with a PNG fallback, lowered by their depth), links and bookmarks, page size and margins, two-column sections, page breaks, tab stops with leaders, the language | 9 to 12 days |
 | 2, DOCX | the page-number header or footer and the running heads (after the ODT work on them), embedded fonts (obfuscated parts), drop caps, odd-page sections, caption numbers as `SEQ` fields, picture bullets (done) | 6 to 8 days |
 | 3, PPTX | done: master, layouts and theme; text boxes, bullets, title placeholders, the slide background, pictures, notes, transitions, links (to slides too); overlays (appear and disappear by shape and by paragraph); tables, image bullets, media without the `p14` extension | |
-| 4, PPTX | the media extension (`p14:media`, trimming and autostart from the PDF), what all slides draw alike (the theme's head and foot lines) in the master instead of each slide's background picture, embedded fonts, a check in PowerPoint (bullets' sizes, raised text, the first baseline under exact line spacing) | 6 to 9 days |
+| 4, PPTX | done: what most slides draw alike (the theme's head and foot lines, the title bar) in the master. Open: the media extension (`p14:media`, trimming and autostart from the PDF), embedded fonts, a check in PowerPoint (bullets' sizes, raised text, the first baseline under exact line spacing) | 6 to 9 days |
 
 Mathematics stays pictures, as in ODT. Editable formulas (OMML in DOCX,
 formula objects in ODT) need the structure of each formula, which the
@@ -505,3 +528,30 @@ paragraph).
   of an overlay (`\alert<2>`) are paragraphs at the same place, drawn
   over each other where a reader shows every state at once (a PDF
   export).
+
+### Results of the master's picture
+
+Decks: the nine above, the samples' talk (metropolis with its progress
+bar), and three decks of seven to nine frames in the Madrid, Warsaw and
+metropolis themes (lists, blocks, columns, overlays, a table).
+
+* The master has a picture in ten of the twelve decks (the `media9`
+  deck has one slide, the TikZ deck two whose overlays change the
+  drawing). Slides that hide it: the title pages (Madrid, Warsaw, the
+  corpus talk), metropolis's section pages, and the slides whose
+  overlays change the theme's drawing (the progress bar on the
+  samples' talk's TikZ steps, the corpus talk's slides with overlays);
+  19 of 95 slides. In Warsaw, the head
+  line's current section stays on each slide and the rest moves.
+* **LibreOffice** (26.2) draws the master's picture on the slides that
+  show it and hides it where `showMasterSp="0"` (its ODP of the PPTX
+  has `presentation:background-objects-visible="false"` on those
+  pages). Its PDF of each PPTX, at 40 pixels per inch, is the same
+  pixel for pixel as its PDF of the PPTX before the change, for the ten
+  decks compared (the media decks aside).
+* **DeckCraft** draws the master's picture under the slides, and the
+  title pages without it.
+* **Schemas**: every part validates (`cargo xtask ooxml`).
+* Sizes: the corpus talk from 762 kB to 638 kB, Madrid from 111 kB to
+  86 kB; decks whose slides differ in their head line (the samples'
+  talk) stay about the same.

@@ -17,6 +17,7 @@ mod collect;
 mod docx;
 mod flow;
 mod html;
+mod master;
 mod md;
 mod odp;
 mod odt;

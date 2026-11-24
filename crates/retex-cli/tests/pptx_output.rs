@@ -675,3 +675,65 @@ fn movies_are_embedded_with_a_poster() {
     assert!(s.contains("<p:video><p:cMediaNode "));
     assert!(s.contains("repeatCount=\"indefinite\""));
 }
+
+#[test]
+fn what_slides_draw_alike_is_in_the_master() {
+    if !have("beamer.cls") || !have("beamerthemeMadrid.sty") {
+        eprintln!("skipped: beamer or its Madrid theme is not installed");
+        return;
+    }
+    let files = pptx(
+        "madrid",
+        r"\documentclass{beamer}
+\usetheme{Madrid}
+\title{The Title}\subtitle{The Subtitle}\author{An Author}
+\begin{document}
+\begin{frame}\titlepage\end{frame}
+\begin{frame}{One}Some text.\end{frame}
+\begin{frame}{Two}\begin{block}{A block}Text in a block.\end{block}\end{frame}
+\begin{frame}{Three}\begin{itemize}\item An item\end{itemize}\end{frame}
+\end{document}
+",
+        &[],
+    );
+    // The master draws the theme's foot line and frame title bar: an SVG
+    // picture beside its PNG image.
+    let master = xml(&files, "ppt/slideMasters/slideMaster1.xml");
+    assert_eq!(count(&master, P, "pic"), 1, "{master}");
+    assert!(master.contains("<asvg:svgBlip "), "{master}");
+    let images = |part: &str| -> Vec<String> {
+        rels(&files, part)
+            .into_iter()
+            .filter(|r| r.1 == "image")
+            .map(|r| r.2)
+            .collect()
+    };
+    let decoration = images("ppt/slideMasters/slideMaster1.xml");
+    let svg = decoration.iter().find(|p| p.ends_with(".svg")).unwrap();
+    let svg = text(&files, svg);
+    // The page, the foot line's three boxes, the title bar.
+    assert!(svg.matches("<path d=\"M0 0H").count() >= 5, "{svg}");
+    // The title page, which has no title bar, keeps its own picture and
+    // hides the master's; the others show it, and their pictures are
+    // not the master's.
+    let s1 = xml(&files, "ppt/slides/slide1.xml");
+    assert!(s1.contains(" showMasterSp=\"0\""), "{s1}");
+    for n in 2..=4 {
+        let part = format!("ppt/slides/slide{n}.xml");
+        let s = xml(&files, &part);
+        assert!(!s.contains("showMasterSp"), "{s}");
+        for p in images(&part) {
+            assert!(!decoration.contains(&p), "{part}: {p}");
+        }
+    }
+    // What is left of the second slide's picture: the page number, which
+    // differs from slide to slide.
+    let left: Vec<String> = images("ppt/slides/slide2.xml")
+        .into_iter()
+        .filter(|p| p.ends_with(".svg"))
+        .collect();
+    assert_eq!(left.len(), 1, "{left:?}");
+    let rest = text(&files, &left[0]);
+    assert!(!rest.contains("<path d=\"M0 0H"), "{rest}");
+    assert!(rest.contains("<use "), "{rest}");
+}

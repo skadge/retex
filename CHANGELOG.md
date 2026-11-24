@@ -59,6 +59,17 @@
   size; it was smaller by the ratio of 1000 to the units per em (half
   size with Inter), since LuaTeX scales the PDF's `Tf` size for these
   fonts and the font's matrix makes up the rest.
+* PPTX output: what most slides draw alike (a theme's head and foot
+  lines, its frame title bar, the page's colour) is a picture of the
+  slide master, drawn once; each slide's picture keeps only what is its
+  own (a page number, the current section in the head line). Elements
+  move to the master only where nothing the slide keeps is drawn under
+  them, so that the slides look as before; slides drawn otherwise (a
+  title page without the title bar) hide the master's shapes
+  (`showMasterSp`). A slide whose overlays have pictures of their own
+  keeps them whole. Changing the master's picture changes the slides
+  that show it, and decks with a theme are smaller (a 22-slide talk,
+  from 762 kB to 638 kB).
 * Variable fonts: in node and base modes, the kerns and accent
   positions of an instance (`axis=` or `instance=`) now vary with the
   location as in lualatex; they were the default design's. The

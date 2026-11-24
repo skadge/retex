@@ -5,7 +5,9 @@
 //! * The package has one slide master (a white background, a title and
 //!   a body placeholder), three layouts (blank, title only, title slide),
 //!   a theme whose fonts are the deck's main font, and a notes master
-//!   with its own theme where a slide has notes.
+//!   with its own theme where a slide has notes. What most slides draw
+//!   alike (`master.rs`) is a picture of the master; the slides' own
+//!   pictures are without it, and slides drawn otherwise hide it.
 //! * Each shape of the model is a shape of its slide, in the model's
 //!   order: pictures (`p:pic`; PNG and JPEG images as they are, SVG
 //!   pictures as `asvg:svgBlip` beside a PNG image drawn by resvg),
@@ -29,6 +31,7 @@ use resvg::{tiny_skia, usvg};
 use retex_image::pdf::PdfFile;
 
 use crate::collect::Run;
+use crate::master::Master;
 use crate::opc::units::{centipoints, emu};
 use crate::opc::{Package, XML_HEAD, ctype, rel};
 use crate::para::{ListLevel, Numbering, Rule, Rules, Styles, media_type, numbering};
@@ -121,10 +124,26 @@ pub fn write(deck: &Deck, styles: &mut Styles) -> Vec<u8> {
         );
     }
     w.pkg.relate(MASTER, rel::THEME, THEME);
+    // What most slides draw alike, drawn by the master.
+    let shared = crate::master::master(deck);
+    let mut decoration = String::new();
+    if let Some(m) = &shared {
+        w.part = MASTER.to_owned();
+        let blip = w.svg_blip(&m.svg, m.width);
+        decoration = pic(
+            4,
+            "Background 4",
+            "",
+            &blip,
+            [0.0, 0.0, m.width, m.height],
+            "",
+            "",
+        );
+    }
     w.pkg.add_part(
         MASTER,
         ctype::SLIDE_MASTER,
-        master(deck, &layout_ids).into_bytes(),
+        master(deck, &layout_ids, &decoration).into_bytes(),
     );
     w.pkg.add_part(
         THEME,
@@ -160,7 +179,7 @@ pub fn write(deck: &Deck, styles: &mut Styles) -> Vec<u8> {
         let part = slide_part(n);
         let id = w.pkg.relate(PRESENTATION, rel::SLIDE, &part);
         let _ = write!(slide_ids, "<p:sldId id=\"{}\" r:id=\"{id}\"/>", 255 + n);
-        let xml = w.slide(n, slide, styles);
+        let xml = w.slide(n, slide, shared.as_ref().map(|m| (m, m.shown[k])), styles);
         w.pkg.add_part(&part, ctype::SLIDE, xml.into_bytes());
         if !slide.notes.is_empty() {
             let notes_part = format!("ppt/notesSlides/notesSlide{n}.xml");
@@ -364,8 +383,9 @@ fn placeholder(id: usize, name: &str, ph: &str, b: Option<[f64; 4]>) -> String {
 }
 
 /// The slide master: a white background, a title and a body placeholder,
-/// its layouts (`ids`) and the text styles.
-fn master(deck: &Deck, ids: &str) -> String {
+/// what the slides draw alike (`decoration`, a picture), its layouts
+/// (`ids`) and the text styles.
+fn master(deck: &Deck, ids: &str, decoration: &str) -> String {
     let (w, h) = (deck.width, deck.height);
     let title = placeholder(
         2,
@@ -381,7 +401,7 @@ fn master(deck: &Deck, ids: &str) -> String {
     );
     // CT_SlideMaster: cSld, clrMap, sldLayoutIdLst, txStyles.
     format!(
-        "{XML_HEAD}<p:sldMaster {NS}><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree>{TREE_HEAD}{title}{body}</p:spTree></p:cSld>\
+        "{XML_HEAD}<p:sldMaster {NS}><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree>{TREE_HEAD}{decoration}{title}{body}</p:spTree></p:cSld>\
          <p:clrMap bg1=\"lt1\" tx1=\"dk1\" bg2=\"lt2\" tx2=\"dk2\" accent1=\"accent1\" accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\" accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"/>\
          <p:sldLayoutIdLst>{ids}</p:sldLayoutIdLst>\
          <p:txStyles><p:titleStyle>{}</p:titleStyle><p:bodyStyle>{}</p:bodyStyle><p:otherStyle>{}</p:otherStyle></p:txStyles>\
@@ -516,8 +536,16 @@ struct MediaNode {
 }
 
 impl Pptx {
-    /// The XML of slide `n` (its relationships added to the package).
-    fn slide(&mut self, n: usize, slide: &Slide, styles: &mut Styles) -> String {
+    /// The XML of slide `n` (its relationships added to the package);
+    /// `shared`: the master's picture of what the slides draw alike, and
+    /// whether this slide shows it (its backgrounds without it).
+    fn slide(
+        &mut self,
+        n: usize,
+        slide: &Slide,
+        shared: Option<(&Master, bool)>,
+        styles: &mut Styles,
+    ) -> String {
         self.part = slide_part(n);
         let pictures: HashMap<&str, &[u8]> = slide
             .pictures
@@ -551,6 +579,8 @@ impl Pptx {
         let mut builds = Builds::default();
         let mut media = Vec::new();
         let mut shape_ids = Vec::new();
+        // Backgrounds left out (all their elements are the master's).
+        let mut absent = Vec::new();
         for (shape, _) in &slide.shapes {
             next += 1;
             let id = next;
@@ -561,7 +591,11 @@ impl Pptx {
                     width,
                     height,
                 } => {
-                    if let Some(svg) = pictures.get(name.as_str()) {
+                    let svg = match shared {
+                        Some((m, true)) => m.rest.get(name).and_then(|r| r.as_deref()),
+                        _ => pictures.get(name.as_str()).copied(),
+                    };
+                    if let Some(svg) = svg {
                         let blip = self.svg_blip(svg, *width);
                         tree.push_str(&pic(
                             id,
@@ -572,6 +606,8 @@ impl Pptx {
                             "",
                             "",
                         ));
+                    } else {
+                        absent.push(id);
                     }
                 }
                 Shape::Picture { name, rect: b, alt } => {
@@ -661,10 +697,22 @@ impl Pptx {
                     })
                     .collect()
             })
+            .map(|c: Vec<Effect>| {
+                c.into_iter()
+                    .filter(|e| !absent.contains(&e.spid))
+                    .collect()
+            })
             .collect();
+        // A slide that does not show what the master draws alike hides
+        // the master's shapes.
+        let hide = if matches!(shared, Some((_, false))) {
+            " showMasterSp=\"0\""
+        } else {
+            ""
+        };
         // CT_Slide: cSld, clrMapOvr, transition, timing.
         format!(
-            "{XML_HEAD}<p:sld {NS}><p:cSld><p:spTree>{TREE_HEAD}{tree}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>{}{}</p:sld>\n",
+            "{XML_HEAD}<p:sld {NS}{hide}><p:cSld><p:spTree>{TREE_HEAD}{tree}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>{}{}</p:sld>\n",
             transition(slide.transition.as_ref(), slide.advance),
             timing(&clicks, &builds, &media)
         )
@@ -1608,7 +1656,7 @@ mod tests {
             slides: Vec::new(),
         };
         for xml in [
-            master(&deck, ""),
+            master(&deck, "", ""),
             layout("blank", "Blank"),
             layout("titleOnly", "Title Only"),
             layout("title", "Title Slide"),
