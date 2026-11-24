@@ -6,6 +6,15 @@
   (graphicx's `draft` option), as `Retex::draft_images` does for the
   library; the worker passes it. `-dra` to `-draft` still stand for
   `-draftmode`.
+* WebAssembly module: a missing TeX Live file is downloaded as natively
+  when the host serves a repository directory, named by
+  `RETEX_REPOSITORY` (`/tlnet`, with the layout of a TeX Live
+  repository). The module reads the package database and the package's
+  archive from it, checks the signature and checksums, and installs the
+  package's files in `$RETEX_CACHE/texlive/<year>/`; the host only
+  fetches each file it is asked for from a mirror. Without
+  `RETEX_REPOSITORY` a missing file stays missing, as before. The
+  module is built with the cargo feature `download`.
 * WebAssembly module: `PWD` sets the current directory at the start, so
   that a main document in a subfolder finds `../shared/macros.tex` and
   its outputs and `.retex/` land beside it. A WASI host cannot change

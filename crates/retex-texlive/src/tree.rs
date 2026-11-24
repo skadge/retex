@@ -428,7 +428,9 @@ fn remove_empty_parents(file: &Path, root: &Path) {
 /// The tree's lock: a file made with `create_new`, so that two retex
 /// processes (an editor and `--watch`, parallel CI jobs) change the tree
 /// one after the other. A lock older than half an hour is taken to be
-/// left behind by a process that died.
+/// left behind by a process that died. In WebAssembly, every lock is: a
+/// host runs one instance of the module on a file system at a time, and
+/// a lock found there is one of an instance it stopped.
 pub struct Lock(PathBuf);
 
 impl Lock {
@@ -448,11 +450,12 @@ impl Lock {
                     return Ok(Lock(path));
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    let stale = std::fs::metadata(&path)
-                        .and_then(|m| m.modified())
-                        .ok()
-                        .and_then(|t| t.elapsed().ok())
-                        .is_some_and(|age| age.as_secs() > 1800);
+                    let stale = cfg!(target_family = "wasm")
+                        || std::fs::metadata(&path)
+                            .and_then(|m| m.modified())
+                            .ok()
+                            .and_then(|t| t.elapsed().ok())
+                            .is_some_and(|age| age.as_secs() > 1800);
                     if stale {
                         let _ = std::fs::remove_file(&path);
                     } else if start.elapsed().as_secs() > 2000 {

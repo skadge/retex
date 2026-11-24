@@ -195,7 +195,7 @@ fn enable_downloads(p: &Policy) -> Option<String> {
         });
     }
     match p.source.as_str() {
-        "not compiled in" => None,
+        "not compiled in" | NO_REPOSITORY => None,
         "--offline" => Some("run again without --offline".to_owned()),
         "RETEX_OFFLINE" => Some("run again without RETEX_OFFLINE".to_owned()),
         file => Some(format!(
@@ -433,6 +433,13 @@ fn not_downloaded(package: &str) -> Option<String> {
                 .to_owned(),
         );
     }
+    if p.source == NO_REPOSITORY {
+        return Some(
+            "the WebAssembly module downloads packages only from a directory its host \
+             serves (RETEX_REPOSITORY), and none is set"
+                .to_owned(),
+        );
+    }
     if !p.enabled {
         return Some(format!("package downloads are {}", p.describe()));
     }
@@ -617,6 +624,9 @@ impl Policy {
         if self.source == "not compiled in" {
             return self.source.clone();
         }
+        if self.source == NO_REPOSITORY {
+            return "off (no repository directory in RETEX_REPOSITORY)".to_owned();
+        }
         let state = match (self.enabled, self.ask) {
             (false, _) => "off",
             (true, true) => "ask",
@@ -631,6 +641,23 @@ impl Policy {
 }
 
 static POLICY: OnceLock<Policy> = OnceLock::new();
+
+/// The source of the policy of a WebAssembly module whose host serves no
+/// repository: downloads are off.
+const NO_REPOSITORY: &str = "no repository";
+
+/// Whether the configured repository is a directory (or a `file://`
+/// URL): the only kind the WebAssembly module, which has no network,
+/// reads. Its host serves the directory, fetching each file it is asked
+/// for from a mirror.
+fn local_repository() -> bool {
+    #[cfg(feature = "download")]
+    let local =
+        configured_repository().is_some_and(|r| !r.contains("://") || r.starts_with("file://"));
+    #[cfg(not(feature = "download"))]
+    let local = false;
+    local
+}
 
 /// Whether a value of `RETEX_OFFLINE` turns downloads off: anything but
 /// empty, `0`, `false`, `no` and `off` (in any case).
@@ -648,12 +675,19 @@ pub fn decide_policy(offline: bool) -> Policy {
         let file = crate::config::path().map_or_else(String::new, |p| p.display().to_string());
         (v, file)
     });
-    let p = policy_of(
+    let mut p = policy_of(
         cfg!(feature = "download"),
         offline,
         std::env::var("RETEX_OFFLINE").is_ok_and(|v| offline_value(&v)),
         setting,
     );
+    if cfg!(target_os = "wasi") && p.enabled && !local_repository() {
+        p = Policy {
+            enabled: false,
+            ask: false,
+            source: NO_REPOSITORY.to_owned(),
+        };
+    }
     if p.ask {
         // Before any pass forks: the answer is shared with them.
         match std::env::var(ANSWER_VAR)

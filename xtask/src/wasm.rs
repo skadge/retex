@@ -66,7 +66,8 @@ pub fn run(mut args: Args) -> Result<bool> {
         sysroot.join("lib/wasm32-wasip1").display()
     );
     eprintln!(
-        "$ cargo +nightly build --release --target wasm32-wasip1 -p retex --no-default-features"
+        "$ cargo +nightly build --release --target wasm32-wasip1 -p retex --no-default-features \
+         --features download"
     );
     let ok = Command::new("cargo")
         .args([
@@ -76,13 +77,15 @@ pub fn run(mut args: Args) -> Result<bool> {
             "--target",
             "wasm32-wasip1",
         ])
-        // No package downloads in the browser (section 9 of
-        // docs/design/package-download.md).
+        // Package downloads from a directory the host serves
+        // (`RETEX_REPOSITORY`, docs/design/embedding.md); no JPEG XL.
         .args([
             "-Zbuild-std=std,panic_unwind",
             "-p",
             "retex",
             "--no-default-features",
+            "--features",
+            "download",
         ])
         .env("CC_wasm32_wasip1", sdk.join("bin/clang"))
         .env("AR_wasm32_wasip1", sdk.join("bin/llvm-ar"))

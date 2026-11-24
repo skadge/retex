@@ -30,6 +30,9 @@ retex reads the variables of kpathsea (\var{TEXINPUTS}, \var{TEXMFHOME},
   The \TeX{} Live repository packages come from: an \texttt{https://}
   or \texttt{file://} URL, or a directory with \file{tlpkg/} and
   \file{archive/}. It wins over the setting \texttt{packages.repository}.
+  The WebAssembly module, which has no network, reads only a directory,
+  which its host serves by fetching each file from a mirror; without
+  one, it downloads nothing.
 \end{variable}
 \begin{variable}{PWD}
   In the WebAssembly module only: the directory the build runs in, from
