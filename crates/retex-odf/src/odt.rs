@@ -926,8 +926,23 @@ impl<'a> Flow<'a> {
                     c.indent = (x - node.start.0).max(0.0);
                     c.margin_left = node.start.0 - left;
                 }
+                // The space above: from the last baseline to the pictures'
+                // tops (a \bigskip between lines of pictures).
+                if node.start != (0.0, 0.0) && c.tall > 0.0 {
+                    c.space = self.space(node.start.1, c.tall, left);
+                    self.last = Some((node.start.1, left));
+                }
                 c.right = left + width;
                 self.push(c);
+            }
+            // Boxes of paragraphs side by side (minipages, subfigures): a
+            // table.
+            if !parts
+                .iter()
+                .any(|p| matches!(p, Part::Run(_) | Part::Hole(_)))
+                && self.side_by_side(node, &inner, ctx, styles)
+            {
+                return;
             }
             self.inner(inner, ctx, styles);
             return;
@@ -997,6 +1012,176 @@ impl<'a> Flow<'a> {
             self.open = Some(self.chunks.len() - 1);
         }
         self.inner(inner, ctx, styles);
+    }
+
+    /// The boxes of paragraphs side by side in a line of paragraph
+    /// `node` (minipages, subfigures: `inner`'s paragraphs, each box a
+    /// vertical list of its own, `V`), as a table without borders of a
+    /// row, a cell for each box and an empty one for each gap between
+    /// them; whether they were.
+    fn side_by_side(
+        &mut self,
+        node: &'a Node,
+        inner: &[Block<'a>],
+        ctx: &mut Ctx,
+        styles: &mut Styles,
+    ) -> bool {
+        // The boxes: their paragraphs (of a vertical list, or within its
+        // edges: a caption's), left and right edges, first and last
+        // baselines.
+        struct SideBox<'n> {
+            list: f64,
+            paras: Vec<&'n Node>,
+            x: (f64, f64),
+            y: (f64, f64),
+        }
+        let mut boxes: Vec<SideBox> = Vec::new();
+        for b in inner {
+            match b {
+                Block::Para { node: n, .. } => {
+                    let (Some(v), Some(w)) = (n.num("V"), n.num("W")) else {
+                        return false;
+                    };
+                    let (x0, y) = n.start;
+                    let y1 = n.end.1.max(y);
+                    let within =
+                        |b: &SideBox| b.list == v || (x0 > b.x.0 - 1.0 && x0 + w < b.x.1 + 1.0);
+                    match boxes.iter_mut().find(|b| within(b)) {
+                        Some(b) => {
+                            b.paras.push(n);
+                            b.x = (b.x.0.min(x0), b.x.1.max(x0 + w));
+                            b.y = (b.y.0.min(y), b.y.1.max(y1));
+                        }
+                        None => boxes.push(SideBox {
+                            list: v,
+                            paras: vec![n],
+                            x: (x0, x0 + w),
+                            y: (y, y1),
+                        }),
+                    }
+                }
+                Block::Region(_) | Block::Image(_) => {}
+                _ => return false,
+            }
+        }
+        if boxes.len() < 2
+            || ctx.cell.is_some()
+            || boxes.windows(2).any(|w| w[1].x.0 < w[0].x.1 - 1.0)
+            || boxes
+                .iter()
+                .any(|b| b.y.0 > boxes[0].y.1 || b.y.1 < boxes[0].y.0)
+        {
+            return false;
+        }
+        // The columns: a box's width, then the gap to the next.
+        let mut widths = Vec::new();
+        for (k, b) in boxes.iter().enumerate() {
+            if k > 0 {
+                widths.push((b.x.0 - boxes[k - 1].x.1).max(0.0));
+            }
+            widths.push(b.x.1 - b.x.0);
+        }
+        let x0 = boxes[0].x.0;
+        let width: f64 = widths.iter().sum();
+        let (left, col) = self.column_of(x0, x0 + width, ctx);
+        // Above it, the space from the last baseline to the boxes' first
+        // line (its height: the tallest first line's, a picture's).
+        let first = boxes.iter().map(|b| b.y.0).fold(f64::MAX, f64::min);
+        let mut line = node.num("B").unwrap_or(12.0);
+        for r in &ctx.page.regions {
+            if r.1[0] <= r.1[2]
+                && (r.1[3] - first).abs() < 1.5
+                && r.1[0] >= x0 - 1.0
+                && r.1[2] <= x0 + width + 1.0
+            {
+                line = line.max(r.1[3] - r.1[1]);
+            }
+        }
+        let space = self.space(first, line, left);
+        let saved = (
+            std::mem::take(&mut self.chunks),
+            self.open.take(),
+            self.last.take(),
+            std::mem::take(&mut self.rest),
+        );
+        let top = boxes.iter().all(|b| (b.y.0 - first).abs() < 1.0);
+        let cell_style = styles.cells.get(format!(
+            "<style:table-cell-properties fo:padding=\"0pt\" fo:border=\"none\" style:vertical-align=\"{}\"/>",
+            if top { "top" } else { "middle" }
+        ));
+        let mut row = String::from("<table:table-row>");
+        for (k, b) in boxes.iter().enumerate() {
+            if k > 0 {
+                let _ = write!(
+                    row,
+                    "<table:table-cell table:style-name=\"{cell_style}\" office:value-type=\"string\"><text:p/></table:table-cell>"
+                );
+            }
+            let cell = ctx.cell.replace(b.x);
+            for n in &b.paras {
+                self.paragraph(n, ctx, styles);
+            }
+            ctx.cell = cell;
+            let mut chunks = std::mem::take(&mut self.chunks);
+            if let Some(c) = chunks.first_mut() {
+                c.space = 0.0;
+            }
+            for ch in &mut chunks {
+                (ch.cols, ch.page_break, ch.right_page) = (1, false, false);
+            }
+            let body = render(&mut chunks, 1, styles, None);
+            self.last = None;
+            let _ = write!(
+                row,
+                "<table:table-cell table:style-name=\"{cell_style}\" office:value-type=\"string\">{}</table:table-cell>",
+                if body.trim().is_empty() {
+                    "<text:p/>"
+                } else {
+                    body.trim_end()
+                }
+            );
+        }
+        row.push_str("</table:table-row>");
+        (self.chunks, self.open, self.last, self.rest) = saved;
+        let style = styles.tables.get(format!(
+            "<style:table-properties style:width=\"{}\" table:align=\"left\" fo:margin-left=\"{}\" fo:margin-top=\"{}\" fo:margin-bottom=\"0pt\"{}/>",
+            pt(width),
+            pt((x0 - left).max(0.0)),
+            pt(space),
+            if ctx.float.is_some() {
+                " fo:keep-with-next=\"always\""
+            } else {
+                ""
+            }
+        ));
+        self.tables += 1;
+        let mut xml = format!(
+            "<table:table table:name=\"Table{}\" table:style-name=\"{style}\">",
+            self.tables
+        );
+        for w in &widths {
+            let style = styles.columns.get(format!(
+                "<style:table-column-properties style:column-width=\"{}\"/>",
+                pt(*w)
+            ));
+            let _ = write!(xml, "<table:table-column table:style-name=\"{style}\"/>");
+        }
+        xml.push_str(&row);
+        xml.push_str("</table:table>");
+        let mut c = Chunk::new(
+            left,
+            Role::Table,
+            Content {
+                xml,
+                ..Content::default()
+            },
+            self.cols_of(x0, x0 + width, ctx),
+        );
+        c.right = left + col;
+        self.push(c);
+        let last = boxes.iter().map(|b| b.y.1).fold(f64::MIN, f64::max);
+        self.last = Some((last, left));
+        true
     }
 
     /// What is in a paragraph's lines that is not its text: paragraphs

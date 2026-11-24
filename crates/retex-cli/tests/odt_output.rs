@@ -1514,6 +1514,47 @@ fn underline_is_underlined_text() {
     assert_eq!(content.matches("<draw:frame").count(), 1, "{content}");
 }
 
+/// Minipages side by side are the cells of a table without borders (a
+/// cell for the gap between them too); a `\bigskip` between lines of
+/// pictures is the space above the second.
+#[test]
+fn minipages_side_by_side_are_a_table() {
+    let content = odt_content(
+        "sidebyside",
+        "\\documentclass{article}\n\\usepackage{graphicx}\n\\setlength{\\parindent}{0pt}\n\
+         \\begin{document}\n\\includegraphics[width=0.2\\linewidth]{example-image-a}\n\n\
+         \\bigskip\n\\includegraphics[width=0.2\\linewidth]{example-image-b}\n\n\\bigskip\n\
+         \\begin{minipage}[t]{0.45\\linewidth}\nLeft text\n\\end{minipage}\\hfill\n\
+         \\begin{minipage}[t]{0.45\\linewidth}\nRight text\n\\end{minipage}\n\\end{document}\n",
+    );
+    let tables = tables_of(&content);
+    assert_eq!(tables.len(), 1, "{content}");
+    let table = tables[0];
+    assert_eq!(table.matches("<table:table-column ").count(), 3, "{table}");
+    assert_eq!(table.matches("<table:table-row").count(), 1, "{table}");
+    assert!(
+        table.contains("Left text") && table.contains("Right text"),
+        "{table}"
+    );
+    let left = table.find("Left text").unwrap();
+    assert!(
+        table[left..].matches("<table:table-cell").count() == 2,
+        "{table}"
+    );
+    let images: Vec<&str> = content.split("<draw:frame").skip(1).collect();
+    assert_eq!(images.len(), 2, "{content}");
+    let second = &content[..content.find(images[1]).unwrap()];
+    let p = &second[second.rfind("<text:p text:style-name=\"").unwrap() + 25..];
+    let name = &p[..p.find('"').unwrap()];
+    let style = content
+        .split(&format!("style:name=\"{name}\""))
+        .nth(1)
+        .unwrap();
+    let top = style.split("fo:margin-top=\"").nth(1).unwrap();
+    let top: f64 = top[..top.find("pt").unwrap()].parse().unwrap();
+    assert!(top > 8.0 && top < 16.0, "{top}: {content}");
+}
+
 /// Issue #47: on a page that is a page in Writer too (it starts the
 /// document or follows one TeX ended early, and ends early), stretched
 /// spaces are TeX's whole, at the top of the page too: text that

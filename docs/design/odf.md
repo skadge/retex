@@ -149,6 +149,15 @@ paragraph, the notes, the links and the embedded video.
   `Right Page` is in the paragraphs' styles. The title, authors and date are
   paragraphs of their styles, the title the document's; the abstract's
   paragraphs are `Abstract`.
+- **Boxes side by side**: a paragraph whose lines hold only paragraphs
+  of other vertical lists (minipages, subfigures), in boxes that do not
+  overlap and share a line, is a table without borders of one row: a
+  cell for each box, with its paragraphs, and an empty one for each gap
+  (`\hfill`'s), the columns as wide as TeX's boxes; the cells are
+  aligned at the top where the boxes' first baselines are, in the middle
+  otherwise. A paragraph of pictures only has the space above it from
+  the last baseline to the pictures' top (`\bigskip` between lines of
+  pictures).
 - **Underlined text**: `\underline`, a formula of a box over a thin rule
   as wide as it, is marked `uline` by the support code instead of a
   formula, and its runs are text with `style:text-underline-style`
@@ -396,7 +405,7 @@ the placement of short lines and pictures), and
   not Writer's outline numbering (but chapters' labels); running heads
   that change from page to page and are not headings' texts are their
   page numbers only, and the rules under and over heads and feet
-  (`\headrule`, fancyhdr's `\headrulewidth`) are lost; marginal notes, side-by-side
-  minipages are paragraphs in reading order; classes that typeset `\maketitle` their own way
+  (`\headrule`, fancyhdr's `\headrulewidth`) are lost; marginal notes
+  are paragraphs in reading order; classes that typeset `\maketitle` their own way
   (revtex, amsart) get no title styles. Rules, frames and colour boxes
   outside floats and tables are lost.

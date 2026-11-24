@@ -103,6 +103,10 @@
   title is a note of the author's mark; it was a paragraph after the
   first paragraph of the text.
   On pages that flow, a `\vfill` stays at most four lines.
+* ODT output: minipages and subfigures side by side are the cells of a
+  table without borders, where they were one after the other; a
+  `\bigskip` between lines of pictures is kept. The DOCX output has the
+  same table.
 * ODT output: `\underline{...}` is underlined text
   (`style:text-underline-style`); it was a picture of the formula that
   LaTeX sets it in. The DOCX output underlines it (`w:u`), and the HTML

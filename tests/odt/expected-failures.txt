@@ -6,8 +6,6 @@
 #
 # Floats and pictures.
 floats/figure-table.tex          a float that TeX sets between two lines of a paragraph comes after it
-floats/subfigures.tex            subfigures side by side are stacked
 floats/wrapfig.tex               wrapfig's picture is not wrapped (caption above the text, picture below)
-images/side-by-side.tex          minipages side by side are stacked; \bigskip between lines of pictures is lost
 # Tables.
 tables.tex                       the remaining table cases of docs/design/odf.md (nicematrix, sidewaystable, ...)

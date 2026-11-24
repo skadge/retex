@@ -8,7 +8,5 @@ issues/issue-48.tex              babel-french's footnote marks (1. on the line) 
 issues/issue-48-kpfonts.tex      babel-french's footnote marks (1. on the line) are raised
 footnotes/french.tex             babel-french's footnote marks (1. on the line) are raised
 floats/figure-table.tex          a float that TeX sets between two lines of a paragraph comes after it
-floats/subfigures.tex            subfigures side by side are stacked
 floats/wrapfig.tex               wrapfig's picture is not wrapped
-images/side-by-side.tex          minipages side by side are stacked; \bigskip between lines of pictures is lost
 tables.tex                       the remaining table cases of docs/design/odf.md
