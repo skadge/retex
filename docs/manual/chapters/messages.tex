@@ -69,7 +69,10 @@ is cut short; the log has everything.
 When it knows how, retex says what fixes the problem: a misspelled
 command or label gets the names it was probably meant to be, a math
 command in text the formula it belongs to, a missing brace where it is
-missing. Editors apply these as quick fixes (\cref{sec:editors}).
+missing, a command or environment of a package that is not loaded the
+\cs{usepackage} line in the preamble (after the last \cs{usepackage},
+before \pkg{hyperref}, or after \cs{documentclass}). Editors apply these
+as quick fixes (\cref{sec:editors}).
 
 For a package or file that is not installed, retex names the \TeX{}
 Live package that holds it and the command that installs it on your

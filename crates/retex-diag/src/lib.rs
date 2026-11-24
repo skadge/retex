@@ -51,7 +51,9 @@ pub struct Diagnostic {
 }
 
 /// A change to the source line of a diagnostic: some of its characters
-/// replaced by others.
+/// replaced by others. A fix can also change another line (`place`),
+/// such as a `\usepackage` added to the preamble for a command used in
+/// the text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fix {
     /// The 0-based character offset of the first character replaced.
@@ -63,6 +65,21 @@ pub struct Fix {
     /// What it does, in a few words for a menu (`Use \textbf`), if the
     /// diagnostic says.
     pub title: Option<String>,
+    /// The line it changes when that is not the diagnostic's; `start`
+    /// and `end` are then offsets in that line.
+    pub place: Option<FixPlace>,
+}
+
+/// The line that a [`Fix`] changes, when it is not its diagnostic's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FixPlace {
+    /// The file, named as diagnostics name files.
+    pub file: String,
+    /// The line in it (1-based).
+    pub line: u32,
+    /// The text of the line when the fix was made: the fix applies while
+    /// the line is unchanged.
+    pub source: String,
 }
 
 impl Fix {
@@ -74,12 +91,24 @@ impl Fix {
             end,
             replacement: replacement.into(),
             title: None,
+            place: None,
         }
     }
 
     /// The fix with title `title`.
     pub fn titled(mut self, title: impl Into<String>) -> Fix {
         self.title = Some(title.into());
+        self
+    }
+
+    /// The fix changing line `line` of `file` instead of the diagnostic's
+    /// line; `source` is the line's text.
+    pub fn at(mut self, file: impl Into<String>, line: u32, source: impl Into<String>) -> Fix {
+        self.place = Some(FixPlace {
+            file: file.into(),
+            line,
+            source: source.into(),
+        });
         self
     }
 }

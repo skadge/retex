@@ -19,6 +19,12 @@ Kate, Zed\dots) start it for \TeX{} files. It gives them:
     and its fixes as quick fixes;
   \item the hints about the source as you type
     (\cref{sec:hints}), with \enquote{Fix all hints} as a source action;
+    in a \file{.bib} file, the quick fixes give a DOI without its
+    resolver, the month as its macro, the one ISBN to keep, and braces
+    around capitals where the style lowercases them;
+  \item for a command or environment of a package that is not loaded,
+    a quick fix that adds the \cs{usepackage} line to the preamble of
+    the main file, also from another file of the document;
   \item hover: a command's arguments, package and definition; a
     label's number, page and title; a citation's entry;
   \item go to definition: a command's, also in the \TeX{}

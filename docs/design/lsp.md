@@ -216,7 +216,7 @@ Rejected:
 | request | answer |
 |---|---|
 | publishDiagnostics | the build's diagnostics (with retex's help), plus the live lint |
-| codeAction | the diagnostics' `fixes` as quick fixes ("Fix all hints" as a source action) |
+| codeAction | the diagnostics' `fixes` as quick fixes ("Fix all hints" as a source action); a fix of another line or file (below) as a workspace edit of that file |
 | hover | a command's parameters, meaning, place and package; a label's section and page; a citation's entry |
 | definition | a command's definition (the project's file, or the tree's file: read-only in the browser editor, an absolute path natively); a label's `\label`; a key's `.bib` entry |
 | references | the uses of a label or a key |
@@ -228,6 +228,23 @@ Rejected:
 All of this is the state at the end of the run. A command defined halfway
 through the document is offered everywhere. That is good enough for a
 first version, and the place in the index shows where it starts.
+
+### Fixes of another line
+
+Most fixes change the diagnostic's own line. A command or environment of
+a package that is not loaded is fixed in the preamble instead: the CLI
+(`explain.rs`) computes where `\usepackage{pkg}` goes in the main file
+(`retex_lsp::lint::package_insertion`: after the last `\usepackage`
+before `\begin{document}`, before hyperref unless the package follows
+it, else after `\documentclass`; none when the preamble loads it) and
+gives the fix a place (`retex_diag::FixPlace`: file, line, the line's
+text). The JSON record of the fix has `file`, `line` and `source`. The
+server resolves the file like the diagnostic's, moves the line with the
+edits of that file, and offers the fix while the line's text is what the
+build saw. A fix of the diagnostic's document is also in `data.fixes`
+(the browser editor applies those); a fix of another document is only in
+the code action, as a workspace edit of that document. The embedding
+API's `Fix` stays a change of the diagnostic's line and leaves these out.
 
 ### The case of titles in `.bib` files
 

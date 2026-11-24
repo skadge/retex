@@ -23,6 +23,15 @@
   its fix (#50). biber's warning about the same ISBN is left out, and its
   other warnings are shown once (it writes some twice); those that name
   an entry are placed at the entry in the `.bib` file.
+* Language server: quick fixes for a command or environment of a package
+  that is not loaded add `\usepackage{…}` to the preamble of the main
+  file (after the last `\usepackage`, before hyperref, or after
+  `\documentclass`), also for an error in another file of the document;
+  the edit is then in the main file. In JSON records, a fix of another
+  line than the diagnostic's has `file`, `line` and `source`;
+  `retex_diag::Fix` has a `place`, `retex_lsp::Fix` a `uri` and
+  `CodeAction` the edits of other documents (`elsewhere`). The embedding
+  API's fixes stay on the diagnostic's line.
 * `--draft-images` draws the images as framed boxes with their names
   (graphicx's `draft` option), as `Retex::draft_images` does for the
   library; the worker passes it. `-dra` to `-draft` still stand for

@@ -75,12 +75,24 @@ struct Diag {
     source: Option<String>,
     help: Vec<String>,
     notes: Vec<String>,
-    /// (start, end, replacement), character offsets in `source`.
-    /// Each fix's characters, replacement and title.
-    fixes: Vec<(usize, usize, String, Option<String>)>,
+    fixes: Vec<DiagFix>,
     hint: bool,
     /// Whether the build gave its line (else it is the file's first).
     placed: bool,
+}
+
+/// A fix of a [`Diag`].
+#[derive(Clone, Debug)]
+struct DiagFix {
+    /// The characters replaced, offsets in the line.
+    start: usize,
+    end: usize,
+    replacement: String,
+    title: Option<String>,
+    /// The line it changes when not the diagnostic's: the file (as the
+    /// record names it, then its URI), the line (0-based) and its text
+    /// when the fix was made.
+    place: Option<(String, u32, String)>,
 }
 
 /// An edit of a document's lines: lines `first` to `last` replaced by
@@ -96,6 +108,25 @@ fn moved(line: u32, (first, last, delta): Move) -> u32 {
         first
     } else {
         line
+    }
+}
+
+/// The lines of `build`'s diagnostics of `uri`, and of their fixes in
+/// `uri`, after move `m` of its lines.
+fn move_lines(build: &mut Build, uri: &str, m: Move) {
+    for (file, diags) in &mut build.diags {
+        for d in diags {
+            if file == uri {
+                d.line = moved(d.line, m);
+            }
+            for f in &mut d.fixes {
+                if let Some((target, line, _)) = &mut f.place
+                    && target == uri
+                {
+                    *line = moved(*line, m);
+                }
+            }
+        }
     }
 }
 
@@ -142,7 +173,23 @@ impl Diag {
                         let e = f.get("end_column")?.as_u64()?.checked_sub(1)? as usize;
                         let text = f.get("replacement")?.as_str()?.to_owned();
                         let title = f.get("title").and_then(Value::as_str).map(str::to_owned);
-                        Some((c, e.max(c), text, title))
+                        // A fix of another line (a `\usepackage` added to
+                        // the preamble).
+                        let place = match (f.get("file"), f.get("line")) {
+                            (Some(file), Some(line)) => Some((
+                                file.as_str()?.to_owned(),
+                                line.as_u64()?.checked_sub(1)? as u32,
+                                f.get("source")?.as_str()?.to_owned(),
+                            )),
+                            _ => None,
+                        };
+                        Some(DiagFix {
+                            start: c,
+                            end: e.max(c),
+                            replacement: text,
+                            title,
+                            place,
+                        })
                     })
                     .collect()
             })
@@ -177,7 +224,13 @@ impl Diag {
             fixes: h
                 .fix
                 .iter()
-                .map(|f| (f.start, f.end, f.replacement.clone(), f.title.clone()))
+                .map(|f| DiagFix {
+                    start: f.start,
+                    end: f.end,
+                    replacement: f.replacement.clone(),
+                    title: f.title.clone(),
+                    place: None,
+                })
                 .collect(),
             hint: true,
             placed: true,
@@ -311,6 +364,14 @@ impl Server {
                         let file = file.map_or_else(|| main.clone(), |f| uri::resolve(&r.dir, &f));
                         for m in r.moves.get(&file).into_iter().flatten() {
                             d.line = moved(d.line, *m);
+                        }
+                        for f in &mut d.fixes {
+                            if let Some((file, line, _)) = &mut f.place {
+                                *file = uri::resolve(&r.dir, file);
+                                for m in r.moves.get(file.as_str()).into_iter().flatten() {
+                                    *line = moved(*line, *m);
+                                }
+                            }
                         }
                         r.build.diags.entry(file).or_default().push(d);
                     }
@@ -591,16 +652,13 @@ impl Server {
                 (Some(a), Some(b)) => {
                     let m = doc.edit(a, b, text, enc);
                     let running = self.running.values_mut().filter(|r| r.main.is_some());
+                    let builds = self.builds.values_mut();
                     for r in running {
                         r.moves.entry(uri.to_owned()).or_default().push(m);
-                        for d in r.build.diags.get_mut(uri).into_iter().flatten() {
-                            d.line = moved(d.line, m);
-                        }
+                        move_lines(&mut r.build, uri, m);
                     }
-                    for build in self.builds.values_mut() {
-                        for d in build.diags.get_mut(uri).into_iter().flatten() {
-                            d.line = moved(d.line, m);
-                        }
+                    for build in builds {
+                        move_lines(build, uri, m);
                     }
                 }
                 _ => doc.text = text.to_owned(),
@@ -725,31 +783,39 @@ impl Server {
     }
 
     /// A diagnostic's fixes, as changes of its line, if the line is still
-    /// what the build saw.
+    /// what the build saw; a fix of another line (in this document or
+    /// another) applies while that line is what the build saw.
     fn fixes(&self, uri: &str, d: &Diag) -> Vec<Fix> {
-        let Some(now) = self.current_line(uri, d) else {
-            return Vec::new();
-        };
-        if d.source
-            .as_deref()
-            .is_some_and(|s| s.trim_end() != now.trim_end())
-        {
-            return Vec::new();
-        }
-        let n = now.chars().count();
+        let here = self.current_line(uri, d).filter(|now| {
+            d.source
+                .as_deref()
+                .is_none_or(|s| s.trim_end() == now.trim_end())
+        });
         d.fixes
             .iter()
-            .map(|(a, b, text, title)| {
-                let title = match title {
-                    Some(t) => t.clone(),
-                    None if text.is_empty() => "Remove it".to_owned(),
-                    None => format!("Change to “{text}”"),
+            .filter_map(|f| {
+                let (target, line, now) = match &f.place {
+                    Some((file, line, source)) => {
+                        let now = self.line_text(file, *line).unwrap_or(source.as_str());
+                        if now.trim_end() != source.trim_end() {
+                            return None;
+                        }
+                        (Some(file.as_str()), *line, now)
+                    }
+                    None => (None, d.line, here?),
                 };
-                let range = Range::on_line(d.line, (*a).min(n), (*b).min(n));
-                Fix {
+                let n = now.chars().count();
+                let title = match &f.title {
+                    Some(t) => t.clone(),
+                    None if f.replacement.is_empty() => "Remove it".to_owned(),
+                    None => format!("Change to “{}”", f.replacement),
+                };
+                let range = Range::on_line(line, f.start.min(n), f.end.min(n));
+                Some(Fix {
                     title,
-                    edit: TextEdit::new(range, text.clone()),
-                }
+                    edit: TextEdit::new(range, f.replacement.clone()),
+                    uri: target.filter(|t| *t != uri).map(|t| self.client(t)),
+                })
             })
             .collect()
     }
@@ -780,9 +846,12 @@ impl Server {
             message.push_str("\nhelp: ");
             message.push_str(h);
         }
+        // The editor applies these in the document (fixes of another one
+        // are in the code actions only).
         let fixes: Vec<Value> = d
             .fixes
             .iter()
+            .filter(|f| f.uri.is_none())
             .map(|f| self.lsp_edit(uri, &f.edit))
             .collect();
         let (severity, kind) = match d.severity {
@@ -864,10 +933,15 @@ impl Server {
             .filter(|d| d.range.start.line >= from && d.range.start.line <= to)
         {
             for (k, f) in d.fixes.iter().enumerate() {
+                let (edits, elsewhere) = match &f.uri {
+                    None => (vec![f.edit.clone()], Vec::new()),
+                    Some(other) => (Vec::new(), vec![(other.clone(), f.edit.clone())]),
+                };
                 actions.push(CodeAction {
                     title: f.title.clone(),
                     kind: CodeActionKind::QuickFix,
-                    edits: vec![f.edit.clone()],
+                    edits,
+                    elsewhere,
                     diagnostic: Some(d.clone()),
                     preferred: k == 0,
                 });
@@ -878,6 +952,7 @@ impl Server {
         let mut edits = Vec::new();
         for d in diags.iter().filter(|d| d.severity == Severity::Hint) {
             if let Some(f) = d.fixes.first()
+                && f.uri.is_none()
                 && lines.insert(d.range.start.line)
             {
                 edits.push(f.edit.clone());
@@ -889,6 +964,7 @@ impl Server {
                 title: "Fix all hints".to_owned(),
                 kind: CodeActionKind::FixAll,
                 edits,
+                elsewhere: Vec::new(),
                 diagnostic: None,
                 preferred: false,
             });
@@ -923,7 +999,21 @@ impl Server {
             .into_iter()
             .filter_map(|a| {
                 let edits: Vec<Value> = a.edits.iter().map(|e| self.lsp_edit(uri, e)).collect();
-                let edit = json!({ "changes": { client.clone(): edits } });
+                let mut changes = serde_json::Map::new();
+                if !edits.is_empty() {
+                    changes.insert(client.clone(), Value::Array(edits));
+                }
+                for (other, e) in &a.elsewhere {
+                    let canonical = uri::canonical(other);
+                    let edit = self.lsp_edit(&canonical, e);
+                    match changes.get_mut(other).and_then(Value::as_array_mut) {
+                        Some(list) => list.push(edit),
+                        None => {
+                            changes.insert(other.clone(), Value::Array(vec![edit]));
+                        }
+                    }
+                }
+                let edit = json!({ "changes": changes });
                 match a.kind {
                     CodeActionKind::QuickFix if wants("quickfix") => {
                         let diagnostics: Vec<Value> = a
@@ -1489,6 +1579,75 @@ mod tests {
             a[0].diagnostic.as_ref().map(|d| d.severity),
             Some(Severity::Hint)
         );
+    }
+
+    /// The record of an undefined command in `file` whose package the
+    /// build would add to the preamble of `main.tex` (after its line 1).
+    fn missing_package(file: &str, line: u32, source: &str) -> Value {
+        json!({
+            "type": "diagnostic", "severity": "error", "message": "undefined command \\textcolor",
+            "file": file, "line": line, "column": 1, "end_column": 11, "source": source,
+            "notes": ["\\textcolor is defined by the xcolor package, which is not loaded"],
+            "help": ["add \\usepackage{xcolor} to the preamble"],
+            "fixes": [{ "column": 24, "end_column": 24, "replacement": "\n\\usepackage{xcolor}",
+                        "title": "Add \\usepackage{xcolor}", "file": "main.tex", "line": 1,
+                        "source": "\\documentclass{article}" }],
+        })
+    }
+
+    #[test]
+    fn a_package_added_to_the_preamble() {
+        let text =
+            "\\documentclass{article}\n\\begin{document}\n\\textcolor{red}{x}\n\\end{document}\n";
+        let (mut s, out) = built_with(
+            text,
+            vec![
+                missing_package("main.tex", 3, "\\textcolor{red}{x}"),
+                missing_package("chapter.tex", 1, "\\textcolor{red}{y}"),
+            ],
+        );
+        // In the same document: also in the data the browser editor
+        // applies.
+        let d = published(&out, MAIN).unwrap();
+        assert_eq!(
+            d[0]["data"]["fixes"],
+            json!([{ "range": { "start": { "line": 0, "character": 23 },
+                                "end": { "line": 0, "character": 23 } },
+                     "newText": "\n\\usepackage{xcolor}" }])
+        );
+        let a = s.code_actions(MAIN, Range::on_line(2, 0, 0));
+        assert_eq!(a.len(), 1);
+        assert_eq!(a[0].title, "Add \\usepackage{xcolor}");
+        assert_eq!(a[0].edits[0].range, Range::on_line(0, 23, 23));
+        // From a chapter: the edit is in the main file.
+        let chapter = "file:///p/chapter.tex";
+        let d = published(&out, chapter).unwrap();
+        assert_eq!(d[0]["data"]["fixes"], json!([]));
+        let a = s.code_actions(chapter, Range::on_line(0, 0, 0));
+        assert!(a[0].edits.is_empty());
+        assert_eq!(a[0].elsewhere[0].0, MAIN);
+        let json = request(
+            &mut s,
+            "textDocument/codeAction",
+            json!({ "textDocument": { "uri": chapter },
+                    "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 0 } },
+                    "context": { "diagnostics": [] } }),
+        );
+        assert_eq!(
+            json[0]["edit"]["changes"][MAIN][0]["newText"],
+            "\n\\usepackage{xcolor}"
+        );
+        assert!(json[0]["edit"]["changes"].get(chapter).is_none());
+        // The preamble's line edited: no fix.
+        s.handle(msg(
+            None,
+            "textDocument/didChange",
+            json!({ "textDocument": { "uri": MAIN, "version": 2 },
+                    "contentChanges": [{ "range": { "start": { "line": 0, "character": 15 },
+                                                   "end": { "line": 0, "character": 22 } },
+                                         "text": "report" }] }),
+        ));
+        assert!(s.code_actions(chapter, Range::on_line(0, 0, 0)).is_empty());
     }
 
     #[test]

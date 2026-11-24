@@ -1205,6 +1205,9 @@ pub(crate) fn diagnostic(v: &serde_json::Value) -> Diagnostic {
             .as_array()
             .map(|a| {
                 a.iter()
+                    // A fix of another line (a `\usepackage` added to the
+                    // preamble) is for editors, which take the LSP's.
+                    .filter(|f| f.get("line").is_none())
                     .filter_map(|f| {
                         Some(Fix {
                             column: f["column"].as_u64()? as u32,

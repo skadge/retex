@@ -539,6 +539,54 @@ pub fn is_bib(file: &str) -> bool {
         .is_some_and(|(b, e)| !b.is_empty() && e.eq_ignore_ascii_case("bib"))
 }
 
+/// The line (1-based) of the main file `text` after which
+/// `\usepackage{name}` goes: that of the last `\usepackage` of its
+/// preamble, else that of its `\documentclass`. `None` when it loads
+/// the package already, or has no `\documentclass` before
+/// `\begin{document}`.
+pub fn package_insertion(text: &str, name: &str) -> Option<u32> {
+    let chars = code_chars(text);
+    let code: String = chars.iter().map(|c| c.0).collect();
+    let char_at = |byte: usize| code[..byte].chars().count();
+    let begin = code.find("\\begin{document}")?;
+    let begin_line = chars[char_at(begin)].1;
+    let class = code[..begin].find("\\documentclass")?;
+    // The end of `\documentclass[...]{...}`: its first `}` after the `{`
+    // of its argument (the options may be over several lines).
+    let mut i = class + "\\documentclass".len();
+    let rest = &code[i..begin];
+    let after_options = match rest.trim_start().strip_prefix('[') {
+        Some(r) => {
+            let close = r.find(']')?;
+            i += rest.len() - r.len() + close + 1;
+            &code[i..begin]
+        }
+        None => rest,
+    };
+    let close = after_options.find('}')?;
+    let class_line = chars[char_at(i + close)].1;
+    let loads: Vec<PackageLoad> = package_loads(text)
+        .into_iter()
+        .filter(|p| p.end_line < begin_line)
+        .collect();
+    if loads.iter().any(|p| p.name == name) {
+        return None;
+    }
+    // hyperref comes last, except for the packages that follow it.
+    let before = match loads.iter().position(|p| p.name == "hyperref") {
+        Some(h) if !AFTER_HYPERREF.contains(&name) => &loads[..h],
+        _ => &loads[..],
+    };
+    Some(
+        before
+            .iter()
+            .map(|p| p.end_line)
+            .filter(|&l| l >= class_line)
+            .max()
+            .unwrap_or(class_line),
+    )
+}
+
 /// Whether `text` loads biblatex.
 pub fn uses_biblatex(text: &str) -> bool {
     local_packages(text)
@@ -1551,6 +1599,24 @@ mod tests {
         assert_eq!(names, [("biblatex", 5), ("a", 7), ("b", 7)]);
         assert_eq!(loads[0].options, "\n  backend=biber, \n  style=numeric\n");
         assert!(uses_biblatex(text));
+    }
+
+    #[test]
+    fn where_a_package_goes() {
+        let doc = "% a comment\n\\documentclass[\n  a4paper\n]{article}\n\\usepackage{amsmath}\n\
+                   \\usepackage[\n  colorlinks\n]{hyperref}\n\\newcommand\\x{}\n\\begin{document}\n\
+                   \\usepackage{late}\n\\end{document}\n";
+        // Before hyperref, except for those that follow it.
+        assert_eq!(package_insertion(doc, "xcolor"), Some(5));
+        assert_eq!(package_insertion(doc, "cleveref"), Some(8));
+        assert_eq!(package_insertion(doc, "amsmath"), None);
+        let bare = "\\documentclass[\n  a4paper\n]{article}\n\\begin{document}\n\\end{document}\n";
+        assert_eq!(package_insertion(bare, "xcolor"), Some(3));
+        assert_eq!(package_insertion("\\begin{document}\n", "xcolor"), None);
+        assert_eq!(
+            package_insertion("\\input{preamble}\nText.\n", "xcolor"),
+            None
+        );
     }
 
     #[test]

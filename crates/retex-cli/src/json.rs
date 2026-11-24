@@ -311,18 +311,25 @@ pub fn diagnostic(d: &Diagnostic, hint: bool, span: Option<(usize, usize)>) -> O
         .raw("fixes", &fixes(d))
 }
 
-/// The fixes of `d`: their columns from 1, the end excluded.
+/// The fixes of `d`: their columns from 1, the end excluded; a fix of
+/// another line than the diagnostic's names its file, line and text.
 fn fixes(d: &Diagnostic) -> String {
     let items: Vec<String> = d
         .fixes
         .iter()
         .map(|f| {
-            Object::fields()
+            let mut o = Object::fields()
                 .num("column", Some((f.start + 1) as f64))
                 .num("end_column", Some((f.end + 1) as f64))
                 .str("replacement", &f.replacement)
-                .opt_str("title", f.title.as_deref())
-                .finish()
+                .opt_str("title", f.title.as_deref());
+            if let Some(p) = &f.place {
+                o = o
+                    .str("file", p.file.strip_prefix("./").unwrap_or(&p.file))
+                    .num("line", Some(f64::from(p.line)))
+                    .str("source", p.source.trim_end());
+            }
+            o.finish()
         })
         .collect();
     format!("[{}]", items.join(","))
@@ -479,6 +486,18 @@ mod tests {
                 .num("pages", Some(3.0))
                 .finish(),
             "{\"type\":\"finished\",\"seconds\":0.250,\"pages\":3}"
+        );
+        // A fix of another line.
+        d.fixes = vec![
+            retex_engine::diag::Fix::new(23, 23, "\n\\usepackage{xcolor}")
+                .titled("Add \\usepackage{xcolor}")
+                .at("./main.tex", 1, "\\documentclass{article}"),
+        ];
+        assert_eq!(
+            fixes(&d),
+            "[{\"column\":24,\"end_column\":24,\"replacement\":\"\\n\\\\usepackage{xcolor}\",\
+             \"title\":\"Add \\\\usepackage{xcolor}\",\"file\":\"main.tex\",\"line\":1,\
+             \"source\":\"\\\\documentclass{article}\"}]"
         );
         assert_eq!(string("a\u{1}\tb"), "\"a\\u0001\\tb\"");
     }

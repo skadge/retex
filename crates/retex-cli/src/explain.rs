@@ -1808,6 +1808,7 @@ fn undefined_command(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
         {
             d.help
                 .push(format!("add \\usepackage{{{p}}} to the preamble"));
+            d.fixes.extend(add_package_fix(ctx, p));
         }
         return true;
     }
@@ -1829,6 +1830,25 @@ fn undefined_command(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
             .to_owned(),
     );
     true
+}
+
+/// The fix adding `\usepackage{pkg}` to the preamble of the main file,
+/// after its last `\usepackage` (before hyperref) or its
+/// `\documentclass`, unless the build or the preamble loads it.
+fn add_package_fix(ctx: &Context, pkg: &str) -> Option<Fix> {
+    if loaded(pkg) {
+        return None;
+    }
+    let main = ctx.main_file()?;
+    let text = ctx.source(&main)?;
+    let line = retex_lsp::lint::package_insertion(&text, pkg)?;
+    let source = text.lines().nth(line as usize - 1)?;
+    let end = source.chars().count();
+    Some(
+        Fix::new(end, end, format!("\n\\usepackage{{{pkg}}}"))
+            .titled(format!("Add \\usepackage{{{pkg}}}"))
+            .at(main, line, source),
+    )
 }
 
 /// The fixes of `d` that replace the command `name`, where its source
@@ -1929,6 +1949,7 @@ fn unknown_environment(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> boo
             ));
             d.help
                 .push(format!("add \\usepackage{{{pkg}}} to the preamble"));
+            d.fixes.extend(add_package_fix(ctx, pkg));
         }
     } else if THEOREMS.contains(&env.as_str()) {
         let mut title = env.clone();
@@ -4010,6 +4031,30 @@ mod tests {
         assert_eq!(found.first(), Some(&root.join("figures/logo.pdf")));
         std::fs::remove_dir_all(&root).unwrap();
         std::fs::remove_dir_all(&real).unwrap();
+    }
+
+    #[test]
+    fn a_package_added_to_the_preamble() {
+        let root = scratch("addpackage");
+        std::fs::write(
+            root.join("paper.tex"),
+            "\\documentclass{article}\n\\usepackage{amsmath}\n\\usepackage{hyperref}\n\
+             \\begin{document}\n\\textcolor{red}{x}\n\\end{document}\n",
+        )
+        .unwrap();
+        let ctx = Context::new(root.clone(), Some("paper.tex".to_owned()));
+        let f = add_package_fix(&ctx, "xcolor").expect("a fix");
+        assert_eq!(f.replacement, "\n\\usepackage{xcolor}");
+        assert_eq!(f.title.as_deref(), Some("Add \\usepackage{xcolor}"));
+        assert_eq!((f.start, f.end), (20, 20));
+        let place = f.place.expect("a place");
+        assert_eq!(
+            (place.file.as_str(), place.line, place.source.as_str()),
+            ("./paper.tex", 2, "\\usepackage{amsmath}")
+        );
+        // Loaded already: no fix.
+        assert!(add_package_fix(&ctx, "amsmath").is_none());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

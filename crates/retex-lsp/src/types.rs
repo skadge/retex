@@ -211,8 +211,13 @@ pub struct Fix {
     /// What it does, for a menu: the title retex gave it (`Use \textbf`),
     /// else `Change to “…”` or `Remove it`.
     pub title: String,
-    /// The change, on the diagnostic's line.
+    /// The change: on the diagnostic's line, or on another line (a
+    /// `\usepackage` added to the preamble).
     pub edit: TextEdit,
+    /// The document of the change when it is not the diagnostic's (the
+    /// main file, for a package that a chapter's command needs), as the
+    /// client spells its URI.
+    pub uri: Option<String>,
 }
 
 /// A diagnostic of a document: what the server publishes for it with
@@ -265,6 +270,9 @@ pub struct CodeAction {
     /// The changes, in the document of the request, in the order of its
     /// lines.
     pub edits: Vec<TextEdit>,
+    /// Changes of other documents (their URI as the client spells it): a
+    /// `\usepackage` added to the main file for a command of a chapter.
+    pub elsewhere: Vec<(String, TextEdit)>,
     /// The diagnostic a quick fix fixes.
     pub diagnostic: Option<Diagnostic>,
     /// Whether it is the diagnostic's likeliest fix.
