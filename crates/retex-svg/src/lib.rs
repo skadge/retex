@@ -2252,7 +2252,9 @@ impl Writer<'_> {
                 codes: &codes,
                 start: page(first),
                 end: page(last),
-                size: first[2].hypot(first[3]),
+                // The em, not the `Tf` size: LuaTeX scales the latter
+                // for CFF fonts whose units per em are not 1000.
+                size: first[2].hypot(first[3]) * font.em,
                 font: font.base_font.rsplit('+').next().unwrap_or(""),
                 color,
                 alpha: gs.fill_alpha,

@@ -378,6 +378,31 @@ fn cleardoublepage_starts_a_right_hand_page() {
 /// hyperref's anchor of a heading is in the heading (not at the end of
 /// the paragraph before it, a line of the contents); two enumerates in a
 /// row are two lists.
+/// Inter (TeX Live's `inter`) has 2048 units per em and CFF outlines:
+/// LuaTeX writes its `Tf` size as 1000/2048 of the font's size, the
+/// font's own matrix making up the rest. The text keeps TeX's size.
+#[test]
+fn a_cff_font_of_2048_units_per_em_keeps_its_size() {
+    let (content, styles) = odt_xml(
+        "inter",
+        r"\documentclass[10pt]{article}
+\usepackage{fontspec}
+\setmainfont{Inter}
+\begin{document}
+Some text in Inter, long enough to fill a line or two of the page, so
+that the paragraph has a size of its own in the document's styles.
+\end{document}
+",
+    );
+    let sizes: Vec<f64> = format!("{content}{styles}")
+        .split("fo:font-size=\"")
+        .skip(1)
+        .filter_map(|s| s.split("pt\"").next()?.parse().ok())
+        .collect();
+    assert!(sizes.iter().any(|s| (s - 10.0).abs() < 0.05), "{sizes:?}");
+    assert!(sizes.iter().all(|&s| s > 6.0), "{sizes:?}");
+}
+
 #[test]
 fn heading_anchors_and_lists_in_a_row() {
     let content = odt_content(

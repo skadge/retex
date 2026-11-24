@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* Office and HTML outputs (ODT, ODP, DOCX, PPTX, HTML, Markdown): text
+  in CFF fonts whose units per em are not 1000 (Inter, Crimson) has its
+  size; it was smaller by the ratio of 1000 to the units per em (half
+  size with Inter), since LuaTeX scales the PDF's `Tf` size for these
+  fonts and the font's matrix makes up the rest.
 * Variable fonts: in node and base modes, the kerns and accent
   positions of an instance (`axis=` or `instance=`) now vary with the
   location as in lualatex; they were the default design's. The
