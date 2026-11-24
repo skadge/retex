@@ -59,9 +59,9 @@ impl Hole<'_> {
 }
 
 /// The roles of what TeX puts between the lines of a paragraph from
-/// elsewhere (and, for the text front end, tables).
+/// elsewhere (and, for the text front end, tables and boxes of text).
 pub const NESTED: &[&str] = &["fn", "float"];
-pub const TEXT_NESTED: &[&str] = &["fn", "float", "table"];
+pub const TEXT_NESTED: &[&str] = &["fn", "float", "table", "box"];
 
 /// The presentation class of the text of a role.
 pub fn class_of(role: &str) -> Option<&'static str> {

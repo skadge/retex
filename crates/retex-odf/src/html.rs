@@ -17,7 +17,7 @@
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use crate::flow::{Block, Field, Flow, Inline, Label, ParaStyle, TabKind, TextStyle, plain};
+use crate::flow::{Block, Field, Flow, Frame, Inline, Label, ParaStyle, TabKind, TextStyle, plain};
 
 /// The size of most of the text, in CSS pixels.
 const TEXT_PX: f64 = 18.0;
@@ -89,6 +89,7 @@ pub fn write_files(flow: &Flow, opts: &HtmlOptions, stem: &str) -> Vec<(String, 
         heading_ids: false,
         heading_no: 0,
         headings: Vec::new(),
+        in_box: false,
     };
     let blocks = recover_headings(page_tops(flow, flow.joined_blocks_with_pages()));
     let pages = split(&h, blocks, opts.split);
@@ -295,6 +296,7 @@ fn page_tops(flow: &Flow, mut blocks: Vec<Block>) -> Vec<Block> {
             && a.line_at_least == b.line_at_least
             && a.page_break == b.page_break
             && a.keep == b.keep
+            && a.frame == b.frame
             && a.drop == b.drop
             && a.tabs.len() == b.tabs.len()
             && a.tabs
@@ -705,6 +707,8 @@ struct Html<'a> {
     heading_no: usize,
     /// The headings of the page being written.
     headings: Vec<Heading>,
+    /// Whether the blocks being written are in a box.
+    in_box: bool,
 }
 
 /// What a paragraph is in the page.
@@ -953,6 +957,57 @@ impl Html<'_> {
                 k += n;
                 continue;
             }
+            // A box of paragraphs (tcolorbox's): its blocks in a frame.
+            if !self.in_box
+                && let Some(f) = self.frame_of(&blocks[k])
+            {
+                let mut end = k;
+                let mut last = f.last;
+                while !last
+                    && end + 1 < blocks.len()
+                    && let Some(g) = self.frame_of(&blocks[end + 1])
+                    && g.same_box(&f)
+                {
+                    end += 1;
+                    last = g.last;
+                }
+                let html = self.boxed(&blocks[k..=end]);
+                out.push_str(&html);
+                k = end + 1;
+                continue;
+            }
+            // Verbatim lines: preformatted text.
+            if self.is_pre(&blocks[k]) {
+                let n = blocks[k..].iter().take_while(|b| self.is_pre(b)).count();
+                let mut lines = Vec::with_capacity(n);
+                let mut class = String::new();
+                let mut size = None;
+                for b in &blocks[k..k + n] {
+                    if let Block::Para(s, l) = b {
+                        if class.is_empty() {
+                            class = self.para_class(*s);
+                        }
+                        size = size.or_else(|| {
+                            l.iter().find_map(|i| match i {
+                                Inline::Text(_, t) => self.flow.text_styles[*t].size,
+                                _ => None,
+                            })
+                        });
+                        lines.push(self.inlines(l));
+                    }
+                }
+                // The lines' spacing from their text's size.
+                let style = size.map_or(String::new(), |v| {
+                    format!(" style=\"font-size:{};line-height:1.3\"", self.rem(v))
+                });
+                let _ = writeln!(
+                    out,
+                    "<pre class=\"{class}\"{style}>{}</pre>",
+                    lines.join("\n")
+                );
+                k += n;
+                continue;
+            }
             // Frames (`\fbox`) drawn around pictures: a picture of rules
             // only before a paragraph of pictures, which the conversion
             // cut out of it. The pictures get a border instead.
@@ -984,6 +1039,110 @@ impl Html<'_> {
             out.push_str(&html);
             k += 1;
         }
+        out
+    }
+
+    /// The frame of the box a block is in (its first paragraph's).
+    fn frame_of(&self, b: &Block) -> Option<Frame> {
+        match b {
+            Block::Para(s, _) | Block::Heading(_, s, _) => self.flow.para_styles[*s].frame.clone(),
+            Block::List(_, items, _) => items.first()?.first().and_then(|b| self.frame_of(b)),
+            _ => None,
+        }
+    }
+
+    /// Whether a block is a verbatim line.
+    fn is_pre(&self, b: &Block) -> bool {
+        matches!(b, Block::Para(s, l) if !l.is_empty()
+            && self.flow.para_styles[*s].parent == "Preformatted_20_Text")
+    }
+
+    /// A box's blocks: its title (the paragraphs at its start on another
+    /// background than its last's) and its body, in its frame.
+    fn boxed(&mut self, blocks: &[Block]) -> String {
+        let frames: Vec<Option<Frame>> = blocks.iter().map(|b| self.frame_of(b)).collect();
+        let body_frame = frames
+            .iter()
+            .rev()
+            .flatten()
+            .next()
+            .cloned()
+            .unwrap_or_default();
+        let titles = if blocks.len() > 1 {
+            frames
+                .iter()
+                .take_while(|f| {
+                    f.as_ref()
+                        .is_some_and(|f| f.background != body_frame.background)
+                })
+                .count()
+                .min(blocks.len() - 1)
+        } else {
+            0
+        };
+        let mut style = String::new();
+        for (side, rule) in ["top", "bottom", "left", "right"]
+            .iter()
+            .zip(&body_frame.rules)
+        {
+            if let Some((w, color)) = rule {
+                let _ = write!(style, "border-{side}:{} solid {color};", self.rem(*w));
+            }
+        }
+        if let Some(b) = &body_frame.background {
+            let _ = write!(style, "background:{b};");
+        }
+        // The space above the box: its first paragraph's.
+        if let Some(Block::Para(s, _) | Block::Heading(_, s, _)) = blocks.first() {
+            let top = self.flow.para_styles[*s].margin_top.min(2.4 * self.base);
+            if top > 0.0 {
+                let _ = write!(style, "margin-top:{};", self.rem(top));
+            }
+        }
+        let padding = |h: &Self, f: &Frame, top: f64, bottom: f64| {
+            format!(
+                "padding:{} {} {} {}",
+                h.rem(top),
+                h.rem(f.padding[3]),
+                h.rem(bottom),
+                h.rem(f.padding[2])
+            )
+        };
+        let was = std::mem::replace(&mut self.in_box, true);
+        let mut out = format!("<div class=\"box\" style=\"{style}\">\n");
+        if titles > 0 {
+            let f = frames[0].clone().unwrap_or_default();
+            let mut title_style = padding(self, &f, f.padding[0], f.padding[1]);
+            if let Some(b) = &f.background {
+                let _ = write!(title_style, ";background:{b}");
+            }
+            let inner = self.blocks(&blocks[..titles], false);
+            let _ = write!(
+                out,
+                "<div class=\"box-title\" style=\"{title_style}\">\n{inner}</div>\n"
+            );
+        }
+        let body = &frames[titles..];
+        let mut top = body
+            .iter()
+            .flatten()
+            .map(|f| f.padding[0])
+            .fold(0.0, f64::max);
+        let bottom = body
+            .iter()
+            .flatten()
+            .map(|f| f.padding[1])
+            .fold(0.0, f64::max);
+        if top == 0.0 {
+            top = bottom;
+        }
+        let body_style = padding(self, &body_frame, top, bottom);
+        let inner = self.blocks(&blocks[titles..], false);
+        let _ = write!(
+            out,
+            "<div class=\"box-body\" style=\"{body_style}\">\n{inner}</div>\n</div>\n"
+        );
+        self.in_box = was;
         out
     }
 
@@ -1509,6 +1668,9 @@ impl Html<'_> {
              a:not([href]){{text-decoration:none}}\n\
              ul,ol{{padding-left:2em}}\n\
              figure{{break-inside:avoid;margin:0.6rem 0}}\n\
+             .box{{break-inside:avoid-page}}\n\
+             .box-title>:first-child,.box-body>:first-child{{margin-top:0}}\n\
+             pre{{margin:0;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;text-indent:0;hyphens:none;-webkit-hyphens:none}}\n\
              .framed .pic{{outline:1px solid;outline-offset:3px}}\n\
              .cols{{column-fill:balance}}\n\
              .pic{{display:inline-block;max-width:100%;height:auto;line-height:0;text-indent:0}}\n\

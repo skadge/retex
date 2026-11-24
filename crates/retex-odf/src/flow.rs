@@ -122,6 +122,30 @@ pub struct ParaStyle {
     /// Whether the paragraph starts a right-hand page (LaTeX's
     /// `\cleardoublepage`).
     pub right_page: bool,
+    /// The box it is in (a tcolorbox's), if one.
+    pub frame: Option<Frame>,
+}
+
+/// The frame of a box of paragraphs, as each of its paragraphs' style
+/// gives it: its rules (thickness in points, colour `#rrggbb`; top,
+/// bottom, left, right), the space between them and the text in points
+/// (in the same order; the box's first paragraph has the space above,
+/// its last the space below), its background, and whether it ends the
+/// box (`style:join-border="false"`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Frame {
+    pub rules: [Option<(f64, String)>; 4],
+    pub padding: [f64; 4],
+    pub background: Option<String>,
+    pub last: bool,
+}
+
+impl Frame {
+    /// Whether `other` is a paragraph of a box like this one's (its rules
+    /// alike).
+    pub fn same_box(&self, other: &Frame) -> bool {
+        self.rules == other.rules
+    }
 }
 
 /// How a list level labels its items.
@@ -612,6 +636,35 @@ impl Styles {
                                         .unwrap_or(0.0),
                                 });
                             }
+                        }
+                        let rule = |k: &str| {
+                            let v = attr(p, FO, k)?;
+                            let mut words = v.split_whitespace();
+                            let w = words.next().and_then(length)?;
+                            let color = words.find(|w| w.starts_with('#'))?;
+                            (v != "none").then(|| (w, color.to_owned()))
+                        };
+                        let rules = [
+                            rule("border-top"),
+                            rule("border-bottom"),
+                            rule("border-left"),
+                            rule("border-right"),
+                        ];
+                        let background = attr(p, FO, "background-color")
+                            .filter(|c| c.starts_with('#'))
+                            .map(str::to_owned);
+                        if rules.iter().any(Option::is_some) || background.is_some() {
+                            s.frame = Some(Frame {
+                                rules,
+                                padding: [
+                                    len("padding-top"),
+                                    len("padding-bottom"),
+                                    len("padding-left"),
+                                    len("padding-right"),
+                                ],
+                                background,
+                                last: attr(p, STYLE, "join-border") == Some("false"),
+                            });
                         }
                         if let Some(d) = child(p, STYLE, "drop-cap") {
                             let n = |k: &str| {

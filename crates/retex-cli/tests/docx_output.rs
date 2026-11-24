@@ -880,3 +880,40 @@ fn the_samples_article() {
     // Mathematical italic letters are italic letters.
     assert!(!document.contains('\u{1D714}'));
 }
+
+/// A tcolorbox of text: its paragraphs with the box's rules and
+/// background (`w:pBdr`, `w:shd`), its verbatim lines text.
+#[test]
+fn a_box_of_text_is_paragraphs_with_borders() {
+    let tex = r"\documentclass{article}
+\usepackage{tcolorbox,fancyvrb}
+\begin{document}
+Before.
+\begin{tcolorbox}[colback=yellow!10, colframe=red, title=Note]
+Inside the box.
+\end{tcolorbox}
+\begin{tcolorbox}
+\begin{Verbatim}
+$ retex doc.tex
+\end{Verbatim}
+\end{tcolorbox}
+After.
+\end{document}
+";
+    let files = docx("textbox", tex, &[]);
+    let document = text(&files, "word/document.xml");
+    let inside = para_with(&document, "Inside the box.");
+    assert!(
+        inside.contains("<w:pBdr><w:top w:val=\"single\""),
+        "{inside}"
+    );
+    assert!(inside.contains("w:color=\"FF0000\""), "{inside}");
+    assert!(inside.contains("<w:shd w:val=\"clear\""), "{inside}");
+    assert!(
+        para_with(&document, "Note").contains("<w:pBdr>"),
+        "{document}"
+    );
+    assert!(para_with(&document, "$ retex doc.tex").contains("<w:pBdr>"));
+    assert!(!para_with(&document, "After.").contains("<w:pBdr>"));
+    assert!(!document.contains("<w:drawing>"), "{document}");
+}

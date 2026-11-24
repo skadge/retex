@@ -442,7 +442,10 @@ captions, footnotes at the end linked both ways, references linked to
 their labels; the text in the document's fonts (embedded) and sizes, with
 \TeX's alignment, indents and spaces; two-column text in two columns
 (one on narrow screens); formulas, TikZ pictures and PDF figures as SVG
-in the page, images as data. The lines of a table of contents link to
+in the page, images as data. A \pkg{tcolorbox} box of text between
+paragraphs is text in a frame drawn by CSS (its rules, background and
+title), and verbatim lines are preformatted text; a box of a fixed
+height, or one set in a line, stays a picture. The lines of a table of contents link to
 their headings and have no page numbers. In a document whose headings
 are set by a package such as \pkg{titlesec}, the headings are those the
 table of contents links to (with \pkg{hyperref}).

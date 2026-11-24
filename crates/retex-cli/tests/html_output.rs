@@ -374,3 +374,69 @@ fn html_pictures_as_images() {
     assert!(html.contains("alt=\"ab\""), "{html}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Typesets document `tex` (named `name`) as HTML: the page.
+fn html_of(name: &str, tex: &str) -> String {
+    let dir = fresh_dir(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("{name}.tex")), tex).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "-interaction=nonstopmode",
+            "--output-format=html",
+            &format!("{name}.tex"),
+        ])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let html = std::fs::read_to_string(dir.join(format!("{name}.html"))).unwrap_or_else(|_| {
+        panic!(
+            "no HTML:\n{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    html
+}
+
+/// tcolorbox's boxes of text: their paragraphs in a frame of CSS (the
+/// title on its background), their verbatim lines preformatted text.
+#[test]
+fn html_boxes_of_text_and_verbatim() {
+    let tex = r"\documentclass{article}
+\usepackage{tcolorbox,fancyvrb}
+\begin{document}
+Before.
+\begin{tcolorbox}[colback=yellow!10, colframe=red, title=Note]
+Inside the box.
+\end{tcolorbox}
+\begin{tcolorbox}[colback=blue!5, colframe=blue!5]
+\begin{Verbatim}
+$ retex doc.tex
+  indented
+\end{Verbatim}
+\end{tcolorbox}
+\begin{verbatim}
+plain
+\end{verbatim}
+After.
+\end{document}
+";
+    let html = html_of("htmlbox", tex);
+    assert!(!html.contains("<svg"), "{html}");
+    assert!(
+        html.contains("<div class=\"box\" style=\"border-top:"),
+        "{html}"
+    );
+    assert!(html.contains("solid #FF0000;") && html.contains("background:#FFFFE5;"));
+    assert!(html.contains("<div class=\"box-title\""), "{html}");
+    assert!(html.contains(";background:#808080\">"), "{html}");
+    assert!(html.contains("Inside the box.</span></p>"), "{html}");
+    // The verbatim lines: one `pre`, the indent spaces.
+    let pre = html.split("<pre ").nth(1).expect("a pre");
+    assert!(pre.contains("$ retex doc.tex</span>\n"), "{pre}");
+    assert!(pre.contains(">  indented</span></pre>"), "{pre}");
+    assert!(html.contains("plain</span></pre>"), "{html}");
+}

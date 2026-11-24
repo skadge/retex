@@ -116,6 +116,99 @@ struct Chunk<'a> {
     page: usize,
     master: Option<String>,
     page_number: Option<u32>,
+    /// The box it is in ([`Flow::frames`]), and whether it is the box's
+    /// title.
+    frame: Option<(usize, bool)>,
+}
+
+/// The paragraph style of verbatim lines.
+const PRE: &str = "Preformatted_20_Text";
+
+/// A box of text (tcolorbox's) its paragraphs are in: the space between
+/// its edges and its column's (left, right), its rules' thickness and
+/// the space between them and the text (top, bottom, left, right; the
+/// title's), its colours (`RRGGBB`: the interior, the rules, the
+/// title's background).
+#[derive(Clone, Debug, Default)]
+struct BoxFrame {
+    margin: (f64, f64),
+    rules: [f64; 4],
+    padding: [f64; 4],
+    title_padding: [f64; 4],
+    back: Option<String>,
+    rule_color: Option<String>,
+    title_back: Option<String>,
+}
+
+impl BoxFrame {
+    /// The box of sequence `n` (role `box`) in the column from `left`,
+    /// `width` wide.
+    fn of(n: &Node, left: f64, width: f64) -> BoxFrame {
+        let v = |k: &str| n.num(k).unwrap_or(0.0).max(0.0);
+        let color = |k: &str| {
+            n.mark
+                .prop(k)
+                .filter(|c| c.len() == 6 && c.chars().all(|c| c.is_ascii_hexdigit()))
+                .map(str::to_owned)
+        };
+        let x0 = n.start.0;
+        BoxFrame {
+            margin: ((x0 - left).max(0.0), (left + width - x0 - v("W")).max(0.0)),
+            rules: [v("Rt"), v("Rb"), v("Rl"), v("Rr")],
+            padding: [v("Pt"), v("Pb"), v("Pl"), v("Pr")],
+            title_padding: [v("Tt"), v("Tb"), v("Tl"), v("Tr")],
+            back: color("Bg"),
+            rule_color: color("Fr"),
+            title_back: color("Tg"),
+        }
+    }
+
+    /// The left edge of its text, and the right edge, in the column from
+    /// `left`, `width` wide.
+    fn inner(&self, left: f64, width: f64) -> (f64, f64) {
+        (
+            left + self.margin.0 + self.rules[2] + self.padding[2],
+            left + width - self.margin.1 - self.rules[3] - self.padding[3],
+        )
+    }
+
+    /// The paragraph properties of a paragraph in it (`title`: of its
+    /// title; `first`, `last`: whether it starts or ends the box): its
+    /// rules, the space between them and the text, its background.
+    fn props(&self, title: bool, first: bool, last: bool) -> String {
+        let pad = if title {
+            &self.title_padding
+        } else {
+            &self.padding
+        };
+        let color = self.rule_color.as_deref().unwrap_or("000000");
+        let rule = |w: f64| {
+            if w > 0.0 {
+                format!("{} solid #{color}", pt(w))
+            } else {
+                "none".to_owned()
+            }
+        };
+        let back = if title { &self.title_back } else { &self.back };
+        let mut out = format!(
+            " fo:border-top=\"{}\" fo:border-bottom=\"{}\" fo:border-left=\"{}\" fo:border-right=\"{}\" fo:padding-top=\"{}\" fo:padding-bottom=\"{}\" fo:padding-left=\"{}\" fo:padding-right=\"{}\"",
+            rule(self.rules[0]),
+            rule(self.rules[1]),
+            rule(self.rules[2]),
+            rule(self.rules[3]),
+            pt(if first || title { pad[0] } else { 0.0 }),
+            pt(if last || title { pad[1] } else { 0.0 }),
+            pt(pad[2]),
+            pt(pad[3]),
+        );
+        if let Some(b) = back {
+            let _ = write!(out, " fo:background-color=\"#{b}\"");
+        }
+        if last {
+            out.push_str(" style:join-border=\"false\"");
+        }
+        out
+    }
 }
 
 impl Chunk<'_> {
@@ -147,6 +240,7 @@ impl Chunk<'_> {
             page: 0,
             master: None,
             page_number: None,
+            frame: None,
         }
     }
 }
@@ -246,6 +340,9 @@ struct Ctx<'p> {
     refs: HashMap<*const Run, String>,
     /// The runs that `\underline` underlines.
     underlined: HashSet<*const Run>,
+    /// Where the text of the verbatim line being converted starts (its
+    /// leading spaces are the space after it).
+    code: Option<f64>,
 }
 
 impl Ctx<'_> {
@@ -345,6 +442,8 @@ struct Flow<'a> {
     /// its first line (see [`Flow::space`]).
     stretch: Option<f64>,
     y0: Option<f64>,
+    /// The boxes of text.
+    frames: Vec<BoxFrame>,
 }
 
 /// An ODT document before it is packaged: its content and styles, the
@@ -416,6 +515,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
         page: 0,
         stretch: None,
         y0: None,
+        frames: Vec::new(),
     };
     let mut tops = Vec::new();
     for (k, page) in pages.iter().enumerate() {
@@ -448,6 +548,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
             float: None,
             refs: HashMap::new(),
             underlined: HashSet::new(),
+            code: None,
         };
         tops.push((ctx.block[1], ctx.block[1] + ctx.block[3], None));
         data.root.each_node(&mut |n| {
@@ -811,6 +912,32 @@ impl<'a> Flow<'a> {
                         }
                     }
                 }
+                Item::Node(n) if n.role == "box" => {
+                    self.loose(loose, ctx, styles);
+                    self.end_rest(false, ctx, styles);
+                    self.text_box(n, ctx, styles);
+                }
+                Item::Node(n) if n.role == "boxtitle" => {
+                    self.loose(loose, ctx, styles);
+                    let before = self.chunks.len();
+                    self.walk(n, ctx, loose, styles);
+                    self.loose(loose, ctx, styles);
+                    for c in &mut self.chunks[before..] {
+                        if c.frame.is_none() {
+                            c.frame = Some((usize::MAX, true));
+                        }
+                    }
+                }
+                Item::Node(n) if n.role == "code" => {
+                    // A verbatim line: a paragraph of its own.
+                    self.loose(loose, ctx, styles);
+                    let (class, code) = (ctx.class, ctx.code);
+                    ctx.class = Some(PRE);
+                    ctx.code = Some(n.start.0 + n.num("X").unwrap_or(0.0));
+                    self.walk(n, ctx, loose, styles);
+                    self.loose(loose, ctx, styles);
+                    (ctx.class, ctx.code) = (class, code);
+                }
                 Item::Node(n) if CAPTURED.contains(&n.role.as_str()) => {
                     // Formulas in the rest of an interrupted paragraph, in
                     // text outside paragraphs (a cell's, a displayed
@@ -956,9 +1083,15 @@ impl<'a> Flow<'a> {
             p.bullet = Some((name, b));
         }
         let mut content = inline(&parts, Some(&p), false, ctx, styles);
+        // A line of LaTeX's verbatim: its indent as spaces.
+        let code = node.mark.prop("C").is_some();
+        if code {
+            lead_spaces(&mut content, &parts, p.lines[0].x0() - p.l);
+        }
         content.xml.insert_str(0, &bookmarks(node));
         let role = match (node.num("H"), node.num("N")) {
             (Some(h), Some(n)) => Role::Heading(h as i64, n as i64),
+            _ if code => Role::Class(PRE),
             _ => match ctx.class.or_else(|| class_in(node)) {
                 Some(c) => Role::Class(c),
                 None if node.mark.prop("E") == Some("abstract") => Role::Class("Abstract"),
@@ -979,9 +1112,9 @@ impl<'a> Flow<'a> {
                 1
             },
         );
-        c.align = align;
+        c.align = if code { "start" } else { align };
         c.margin_left = p.l - left;
-        if matches!(align, "justify" | "start") {
+        if matches!(align, "justify" | "start") && !code {
             c.indent = p.lines[0].x0() - p.l;
         }
         // The right edge of the box: from the paragraph's end mark, or for
@@ -1129,7 +1262,7 @@ impl<'a> Flow<'a> {
             for ch in &mut chunks {
                 (ch.cols, ch.page_break, ch.right_page) = (1, false, false);
             }
-            let body = render(&mut chunks, 1, styles, None);
+            let body = render(&mut chunks, 1, styles, None, &self.frames);
             self.last = None;
             let _ = write!(
                 row,
@@ -1193,6 +1326,7 @@ impl<'a> Flow<'a> {
                 Block::Nested(n) if n.role == "fn" => self.footnote(n, ctx, styles),
                 Block::Nested(n) if n.role == "float" => self.float(n, ctx, styles),
                 Block::Nested(n) if n.role == "table" => self.table(n, ctx, styles),
+                Block::Nested(n) if n.role == "box" => self.text_box(n, ctx, styles),
                 Block::Nested(n) => {
                     let mut loose = Vec::new();
                     self.walk(n, ctx, &mut loose, styles);
@@ -1200,6 +1334,59 @@ impl<'a> Flow<'a> {
                 }
                 _ => {}
             }
+        }
+    }
+
+    /// A box of text (tcolorbox's, sequence `node`): its paragraphs, in
+    /// its frame ([`BoxFrame`]), their margins from the box's text.
+    fn text_box(&mut self, node: &'a Node, ctx: &mut Ctx, styles: &mut Styles) {
+        let (left, width) = self.column_of(
+            node.start.0,
+            node.start.0 + node.num("W").unwrap_or(0.0),
+            ctx,
+        );
+        let frame = BoxFrame::of(node, left, width);
+        let (l, r) = frame.inner(left, width);
+        // The space above: from the last baseline to the box's top.
+        let prev = self.last;
+        let top = node.start.1 - node.num("H").unwrap_or(0.0);
+        let before = self.chunks.len();
+        let mut loose = Vec::new();
+        self.walk(node, ctx, &mut loose, styles);
+        self.loose(&mut loose, ctx, styles);
+        let k = self.frames.len();
+        let mut first = true;
+        for c in &mut self.chunks[before..] {
+            match c.frame {
+                // A box in the box: its own frame.
+                Some((f, _)) if f != usize::MAX => continue,
+                Some((_, title)) => c.frame = Some((k, title)),
+                None => c.frame = Some((k, false)),
+            }
+            // Its margins from the box's text (a verbatim line's and a
+            // paragraph's in a box of its own are from their column).
+            let x0 = c.left + c.margin_left;
+            let x1 = c.right - c.margin_right;
+            c.left = l;
+            c.right = r;
+            c.margin_left = (x0 - l).max(0.0);
+            c.margin_right = (r - x1).max(0.0);
+            if first {
+                let size = c.line.max(10.0);
+                c.space = match prev {
+                    Some((y, _)) if top > y => (top - y - 0.3 * size).clamp(0.0, 2.0 * size),
+                    // At the top of a page, the box's space above (TeX
+                    // dropped it).
+                    _ => 0.5 * size,
+                };
+                first = false;
+            }
+        }
+        self.frames.push(frame);
+        // What follows is spaced from the box's foot (as from a baseline
+        // a line's ascent above it, which the next line's spacing counts).
+        if node.start != (0.0, 0.0) && self.chunks.len() > before {
+            self.last = Some((node.start.1 - 4.0, left));
         }
     }
 
@@ -1292,7 +1479,7 @@ impl<'a> Flow<'a> {
                 self.own_numbers = Some(text_props(face, r.size, r.color, 0.0, false));
             }
         }
-        let xml = render(&mut note, 1, styles, None);
+        let xml = render(&mut note, 1, styles, None, &self.frames);
         self.notes.insert(mark, xml.trim_end().to_owned());
     }
 
@@ -1473,7 +1660,7 @@ impl<'a> Flow<'a> {
             for ch in &mut chunks {
                 (ch.space, ch.cols, ch.page_break, ch.right_page) = (0.0, 1, false, false);
             }
-            let body = render(&mut chunks, 1, styles, None);
+            let body = render(&mut chunks, 1, styles, None, &self.frames);
             self.last = None;
             let style = styles.cells.get(format!(
                 "<style:table-cell-properties fo:padding-top=\"0pt\" fo:padding-bottom=\"0pt\" fo:padding-left=\"{}\" fo:padding-right=\"{}\"{}{}{}/>",
@@ -1716,8 +1903,20 @@ impl<'a> Flow<'a> {
                 })
                 .unwrap_or(10.0);
             let parts: Vec<Part> = line.into_iter().map(|(p, _)| p).collect();
-            let content = inline(&parts, None, true, ctx, styles);
+            let mut content = inline(&parts, None, true, ctx, styles);
             let (left, width) = self.column_of(x0, x1, ctx);
+            // A verbatim line: its indent as spaces, from where its text
+            // starts.
+            if let (Some(PRE), Some(start)) = (ctx.class, ctx.code) {
+                lead_spaces(&mut content, &parts, x0 - start);
+                let mut c = Chunk::new(left, Role::Class(PRE), content, self.cols_of(x0, x1, ctx));
+                c.margin_left = (start - left).max(0.0);
+                c.space = self.space(y, size * 1.2, left);
+                c.right = left + width;
+                self.last = Some((y, left));
+                self.push(c);
+                continue;
+            }
             // A displayed formula's number: after it, at the column's right
             // edge, the formula centred.
             if self.last.is_some()
@@ -1903,7 +2102,7 @@ impl<'a> Flow<'a> {
     /// the outline numbering's.
     fn body(&mut self, styles: &mut Styles, labels: Option<&ChapterLabels>) -> String {
         let top = self.top();
-        let mut out = render(&mut self.chunks, top, styles, labels);
+        let mut out = render(&mut self.chunks, top, styles, labels, &self.frames);
         // The footnotes in their places.
         for (k, mark) in self.marks.iter().enumerate() {
             let note = match self.notes.get(&k) {
@@ -2373,6 +2572,31 @@ fn sequence(
 
 /// A picture anchored as a character: file `name` (of media type `mime`
 /// if not an image file's), its box `b` and the baseline of its line.
+/// Spaces at the start of `content` (a verbatim line's) for the space
+/// `indent` before its text, in characters of the line's first run.
+fn lead_spaces(content: &mut Content, parts: &[Part], indent: f64) {
+    let Some(width) = parts.iter().find_map(|p| match p {
+        Part::Run(r) if !r.text.is_empty() => Some((r.x1 - r.x0) / r.text.chars().count() as f64),
+        _ => None,
+    }) else {
+        return;
+    };
+    let n = (indent / width.max(0.1)).round();
+    if n >= 1.0 {
+        let n = n as usize;
+        // In the first span (the line's font).
+        let at = if content.xml.starts_with("<text:span ") {
+            content.xml.find('>').map_or(0, |e| e + 1)
+        } else {
+            0
+        };
+        content
+            .xml
+            .insert_str(at, &format!("<text:s text:c=\"{n}\"/>"));
+        content.text.insert_str(0, &" ".repeat(n));
+    }
+}
+
 fn char_frame(name: &str, mime: Option<&str>, b: [f64; 4], baseline: f64, alt: &str) -> String {
     let mime = mime.map_or(String::new(), |m| format!(" draw:mime-type=\"{m}\""));
     let title = if alt.is_empty() {
@@ -2795,6 +3019,7 @@ const STYLES: &str = "<style:default-style style:family=\"graphic\"><style:graph
 <style:style style:name=\"Abstract\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"text\"/>\n\
 <style:style style:name=\"Footnote\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"extra\"/>\n\
 <style:style style:name=\"Caption\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"extra\"/>\n\
+<style:style style:name=\"Preformatted_20_Text\" style:display-name=\"Preformatted Text\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"html\"/>\n\
 <style:style style:name=\"Footnote_20_anchor\" style:display-name=\"Footnote Anchor\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style>\n";
 
 /// The text properties of the raised mark of footnote text `node` (of
@@ -2844,6 +3069,7 @@ fn render(
     top: i64,
     styles: &mut Styles,
     labels: Option<&ChapterLabels>,
+    frames: &[BoxFrame],
 ) -> String {
     // List depths: the number of the items' margins open up to a
     // paragraph's (a paragraph in a margin without items, a quote's,
@@ -2982,6 +3208,22 @@ fn render(
         if let Some(n) = c.page_number {
             let _ = write!(page, " style:page-number=\"{n}\"");
         }
+        // A box's paragraph: its rules, padding and background.
+        let frame_of = |k: usize| {
+            chunks
+                .get(k)
+                .and_then(|c: &Chunk| c.frame)
+                .filter(|f| f.0 < frames.len())
+                .map(|f| f.0)
+        };
+        let boxed = match c.frame {
+            Some((f, title)) if f < frames.len() => frames[f].props(
+                title,
+                k == 0 || frame_of(k - 1) != Some(f),
+                frame_of(k + 1) != Some(f),
+            ),
+            _ => String::new(),
+        };
         let drop = c.drop.map_or(String::new(), |(lines, length, distance)| {
             format!(
                 "<style:drop-cap style:lines=\"{lines}\" style:length=\"{length}\" style:distance=\"{}\"/>",
@@ -2994,10 +3236,10 @@ fn render(
             &parent,
             c.master.as_deref(),
             format!(
-                "<style:paragraph-properties fo:margin-top=\"{}\" fo:margin-bottom=\"0pt\" fo:margin-left=\"{}\" fo:margin-right=\"{}\" fo:text-indent=\"{}\" fo:text-align=\"{}\"{line}{page}>{tabs}{drop}</style:paragraph-properties>",
+                "<style:paragraph-properties fo:margin-top=\"{}\" fo:margin-bottom=\"0pt\" fo:margin-left=\"{}\" fo:margin-right=\"{}\" fo:text-indent=\"{}\" fo:text-align=\"{}\"{line}{page}{boxed}>{tabs}{drop}</style:paragraph-properties>",
                 pt(c.space),
-                pt(margin),
-                pt(c.margin_right),
+                pt(margin + c.frame.and_then(|f| frames.get(f.0)).map_or(0.0, |f| f.margin.0)),
+                pt(c.margin_right + c.frame.and_then(|f| frames.get(f.0)).map_or(0.0, |f| f.margin.1)),
                 pt(indent),
                 c.align,
             ),

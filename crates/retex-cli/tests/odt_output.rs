@@ -1601,3 +1601,84 @@ fn issue_47_stretched_vertical_spaces() {
     );
     assert!(third + bottom < 550.0 - 36.0 - 15.0, "{third} {bottom}");
 }
+
+/// A tcolorbox of text (with a title, a verbatim line, LaTeX's
+/// verbatim): paragraphs with the box's rules, padding and background,
+/// the last of each box ending its border; verbatim lines preformatted,
+/// their indent spaces. A box of a fixed height stays a picture.
+#[test]
+fn a_box_of_text_is_paragraphs_with_borders() {
+    let tex = r"\documentclass{article}
+\usepackage{tcolorbox,fancyvrb}
+\begin{document}
+Before.
+\begin{tcolorbox}[colback=yellow!10, colframe=red, title=Note]
+Inside the box.
+
+A second paragraph.
+\end{tcolorbox}
+\begin{tcolorbox}
+\begin{Verbatim}
+$ retex doc.tex
+  indented
+\end{Verbatim}
+\end{tcolorbox}
+\begin{verbatim}
+plain
+   three
+\end{verbatim}
+\begin{tcolorbox}[height=3cm]
+A picture.
+\end{tcolorbox}
+\end{document}
+";
+    let (content, styles) = odt_xml("textbox", tex);
+    let style_of = |text: &str| {
+        let at = content
+            .find(text)
+            .unwrap_or_else(|| panic!("{text}: {content}"));
+        let open = content[..at].rfind("<text:p text:style-name=\"").unwrap();
+        let name = content[open + 25..].split('"').next().unwrap();
+        let def = content
+            .find(&format!("<style:style style:name=\"{name}\""))
+            .unwrap();
+        content[def..]
+            .split("</style:style>")
+            .next()
+            .unwrap()
+            .to_owned()
+    };
+    let inside = style_of(">Inside the box.<");
+    assert!(
+        inside.contains("fo:border-left=\"1.417pt solid #FF0000\""),
+        "{inside}"
+    );
+    assert!(
+        inside.contains("fo:background-color=\"#FFFFE5\""),
+        "{inside}"
+    );
+    assert!(inside.contains("fo:padding-left=\"14.173pt\""), "{inside}");
+    assert!(!inside.contains("join-border"), "{inside}");
+    let second = style_of(">A second paragraph.<");
+    assert!(second.contains("style:join-border=\"false\""), "{second}");
+    // The title on its background (tcolorbox's grey).
+    assert!(style_of(">Note<").contains("fo:background-color=\"#808080\""));
+    // Verbatim lines: preformatted, in their boxes, indented by spaces.
+    let line = style_of(">$ retex doc.tex<");
+    assert!(
+        line.contains("Preformatted_20_Text") && line.contains("fo:border-top"),
+        "{line}"
+    );
+    assert!(
+        content.contains("<text:s text:c=\"2\"/>indented"),
+        "{content}"
+    );
+    assert!(style_of(">plain<").contains("Preformatted_20_Text"));
+    assert!(content.contains("<text:s text:c=\"3\"/>three"), "{content}");
+    assert!(styles.contains("style:name=\"Preformatted_20_Text\""));
+    // The box of a fixed height: a picture (its text the picture's).
+    assert!(
+        content.contains("<svg:title>A picture.</svg:title>"),
+        "{content}"
+    );
+}

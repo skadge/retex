@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+* HTML, ODT and DOCX output: tcolorbox's boxes of text (those between
+  paragraphs, of their natural height) are text in a frame, no longer
+  pictures: paragraphs with the box's rules, padding and background
+  (HTML: a `div` with CSS borders, the title on its own background;
+  ODT and DOCX: paragraph borders and shading). Verbatim lines
+  (`verbatim`, fancyvrb's `Verbatim` and the environments built on it)
+  are preformatted text, their indents spaces (HTML: `pre`; ODT: the
+  style Preformatted Text).
+
 ## 2.5.0 (2026-11-24)
 
 HTML output for websites, with the manual in HTML on the website, a

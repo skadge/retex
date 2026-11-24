@@ -31,6 +31,11 @@
 --                theme's parts; on title pages, (doctitle), (subtitle),
 --                (author), (institute), (date) around their texts;
 --   pictures     R (picture) around pgf (TikZ) pictures;
+--   boxes        (text documents) R (box) around the picture of a
+--                tcolorbox of text (its geometry and colours, see
+--                retexodf.tcb), (boxtitle) around its title; R (code)
+--                around the lines of fancyvrb's verbatim, /C 1 in the
+--                marks of LaTeX's verbatim lines;
 --   lists        R (label) around the labels of list items;
 --   pages        /ODF <</Frame n /Slide k /Part p>> DP: the number of
 --                beamer's frame (counted by this code), the slide in it,
@@ -112,11 +117,13 @@ luatexbase.add_to_callback("post_linebreak_filter", function(head)
   if retexodf.heading then
     heading = string.format(" /H %d /N %d", retexodf.heading, retexodf.headings)
   end
+  -- A line of LaTeX's verbatim (a paragraph of its own): /C 1.
+  local code = token.get_macro("retexodf@code") and " /C 1" or ""
   local props = string.format(
-    "/ODF <</R (p) /W %s /A (%s) /D %d /M %s /I %s /B %s /E (%s)%s>> BDC",
+    "/ODF <</R (p) /W %s /A (%s) /D %d /M %s /I %s /B %s /E (%s)%s%s>> BDC",
     num(tex.hsize), alignment(), count("@listdepth") or 0,
     num(dimen("@totalleftmargin")), num(tex.parindent),
-    num(tex.baselineskip and tex.baselineskip.width), env:gsub("[()\\]", ""), heading)
+    num(tex.baselineskip and tex.baselineskip.width), env:gsub("[()\\]", ""), heading, code)
   local b = literal(props)
   if first.head then
     first.head = node.insert_before(first.head, first.head, b)
@@ -745,6 +752,69 @@ function retexodf.tblr(n)
   end
 end
 
+-- Whether list `h` holds a mark of one of `roles`.
+local function holds_role(h, roles)
+  for n in node.traverse(h) do
+    if n.id == WHATSIT and n.subtype == LITERAL and n.data then
+      local role = n.data:match("^/ODF <</R %((%a+)%)")
+      if role and roles[role] then
+        return true
+      end
+    end
+    if (n.id == HLIST or n.id == VLIST) and n.head and holds_role(n.head, roles) then
+      return true
+    end
+  end
+  return false
+end
+
+-- A tcolorbox about to be drawn (text documents only): when its upper
+-- part (box `upper`) holds paragraphs or verbatim lines, its title (box
+-- `title`, if `titled`) is marked (boxtitle), and the picture its frame
+-- is drawn in is marked (box) instead of (picture), with the box's
+-- geometry: its width /W, rules /Rl /Rr /Rt /Rb, the spaces between them
+-- and the upper part's text /Pl /Pr /Pt /Pb and the title's /Tl /Tr /Tt
+-- /Tb, its height /H, the corners' radius /Arc (in bp), and its colours
+-- (RRGGBB): the interior /Bg, the frame /Fr, the title's background /Tg.
+-- Lengths are given in sp.
+function retexodf.tcb(upper, title, titled, d, back, frame, titleback)
+  local u = tex.getbox(upper)
+  if not (u and u.head and holds_role(u.head, { p = true, code = true })) then
+    return
+  end
+  local t = titled and tex.getbox(title)
+  if t and t.head then
+    wrap(t, "/ODF <</R (boxtitle)>> BDC")
+  end
+  local keys = { "W", "Rl", "Rr", "Rt", "Rb", "Pl", "Pr", "Pt", "Pb", "Tl", "Tr", "Tt", "Tb", "H",
+    "Arc" }
+  local props = {}
+  for i, k in ipairs(keys) do
+    props[#props + 1] = string.format("/%s %s", k, num(d[i]))
+  end
+  local function color(k, v)
+    if v and v:match("^%x%x%x%x%x%x$") then
+      props[#props + 1] = string.format("/%s (%s)", k, v:upper())
+    end
+  end
+  color("Bg", back)
+  color("Fr", frame)
+  if t then
+    color("Tg", titleback)
+  end
+  retexodf.box = "/ODF <</R (box) " .. table.concat(props, " ") .. ">> BDC"
+  tex.sprint(luatexbase.registernumber("catcodetable@atletter"),
+    "\\let\\retexodf@picbegin\\retexodf@boxbegin")
+end
+
+-- The mark of the box found by retexodf.tcb.
+function retexodf.boxbegin()
+  if retexodf.box then
+    node.write(literal(retexodf.box))
+    retexodf.box = nil
+  end
+end
+
 local tex_code = [[
 \protected\def\retexodf@b#1{\pdfextension literal{/ODF <</R (#1)>> BDC}}%
 \protected\def\retexodf@e{\pdfextension literal{EMC}}%
@@ -804,8 +874,57 @@ local tex_code = [[
 \def\retexodf@pgf{%
   \let\retexodf@bp\pgfsys@beginpicture
   \let\retexodf@ep\pgfsys@endpicture
-  \def\pgfsys@beginpicture{\retexodf@b{picture}\retexodf@bp}%
-  \def\pgfsys@endpicture{\retexodf@ep\retexodf@e}}%
+  \def\pgfsys@beginpicture{\retexodf@picbegin\retexodf@bp}%
+  \def\pgfsys@endpicture{\retexodf@ep\retexodf@pice}}%
+% A picture is marked (picture); the one a tcolorbox of text is drawn in
+% (box) (\retexodf@picbegin is \retexodf@boxbegin for it, see
+% retexodf.tcb). Pictures in it start again with (picture).
+\def\retexodf@picture{\retexodf@b{picture}\let\retexodf@pice\retexodf@e}%
+\let\retexodf@picbegin\retexodf@picture
+\def\retexodf@boxbegin{\directlua{retexodf.boxbegin()}\let\retexodf@pice\retexodf@e
+  \let\retexodf@picbegin\retexodf@picture}%
+% tcolorbox's boxes (text documents only): a box between paragraphs (its
+% `before' not empty, which `nobeforeafter' and \tcbox's empty) of its
+% natural height is looked at as it is drawn (retexodf.tcb).
+\def\retexodf@sp#1{\number\dimexpr#1\relax}%
+\def\retexodf@hex#1#2{\extractcolorspec{#1}\retexodf@spec
+  \expandafter\convertcolorspec\retexodf@spec{HTML}#2}%
+\def\retexodf@tcbbox{%
+  \iftcb@fixedheight\else\ifx\kvtcb@beforebox\@empty\else
+    \retexodf@hex{tcbcolback}\retexodf@cback
+    \retexodf@hex{tcbcolframe}\retexodf@cframe
+    \retexodf@hex{tcbcolbacktitle}\retexodf@ctitle
+    \directlua{retexodf.tcb(\number\tcb@upperbox, \number\tcb@titlebox,
+      \iftcb@hasTitle true\else false\fi, {\retexodf@sp\kvtcb@width,
+      \retexodf@sp\kvtcb@left@rule, \retexodf@sp\kvtcb@right@rule,
+      \retexodf@sp\kvtcb@top@rule, \retexodf@sp\kvtcb@bottom@rule,
+      \retexodf@sp{\kvtcb@boxsep+\kvtcb@leftupper},
+      \retexodf@sp{\kvtcb@boxsep+\kvtcb@rightupper},
+      \retexodf@sp{\kvtcb@boxsep+\kvtcb@top}, \retexodf@sp{\kvtcb@boxsep+\kvtcb@bottom},
+      \retexodf@sp{\kvtcb@boxsep+\kvtcb@lefttitle},
+      \retexodf@sp{\kvtcb@boxsep+\kvtcb@righttitle},
+      \retexodf@sp{\kvtcb@boxsep+\kvtcb@toptitle},
+      \retexodf@sp{\kvtcb@boxsep+\kvtcb@bottomtitle},
+      \ifdefined\tcb@height\retexodf@sp\tcb@height\else 0\fi,
+      \retexodf@sp\kvtcb@arc}, "\retexodf@cback", "\retexodf@cframe", "\retexodf@ctitle")}%
+  \fi\fi}%
+\def\retexodf@tcb{\AddToHook{env/tcb@drawing/begin}{\retexodf@tcbbox}}%
+% fancyvrb's lines (Verbatim and the environments built on it): each
+% line marked (code), with the list's left margin /X in bp; LaTeX's
+% verbatim: its lines' paragraphs marked /C 1 (\retexodf@code defined).
+\def\retexodf@inbp#1{\strip@pt\dimexpr(#1)*7200/7227\relax}%
+\def\retexodf@fancyvrb{%
+  \let\retexodf@fvline\FV@ListProcessLine
+  \def\FV@ListProcessLine##1{\hbox{\pdfextension literal{/ODF <</R (code) /X
+    \retexodf@inbp{\leftmargin}>> BDC}\retexodf@fvline{##1}\retexodf@e}}}%
+% What only the text documents mark: tcolorbox's boxes, verbatim lines.
+\def\retexodf@textdoc{%
+  \ifdefined\AddToHook\@ifpackageloaded{tcolorbox}{\retexodf@tcb}{}\fi
+  \ifdefined\FV@ListProcessLine\retexodf@fancyvrb\fi
+  \ifdefined\@verbatim\retexodf@verbatim\fi}%
+\def\retexodf@verbatim{%
+  \let\retexodf@atverbatim\@verbatim
+  \def\@verbatim{\retexodf@atverbatim\def\retexodf@code{}}}%
 \let\retexodf@item\@item
 \def\@item[#1]{\retexodf@item[{\retexodf@b{label}#1\retexodf@e}]}%
 % \maketitle's parts are marked in classes known to typeset them alike.
@@ -990,6 +1109,8 @@ local tex_code = [[
   \retexodf@tabulars
   \ifdefined\LT@echunk\ifdefined\LT@makecaption\retexodf@longtable\fi\fi
   \ifdefined\pgfsys@beginpicture\retexodf@pgf\fi
+  \directlua{if retexodf.text then tex.sprint(luatexbase.registernumber("catcodetable@atletter"),
+    string.char(92) .. "retexodf@textdoc") end}%
   \ifcsname __tblr_put_one_cell:n\endcsname
     \ifcsname __tblr_put_one_row:n\endcsname
       \ifcsname __tblr_build_one_table:nnNN\endcsname

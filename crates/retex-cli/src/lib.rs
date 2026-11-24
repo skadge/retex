@@ -2017,7 +2017,18 @@ fn odf_prelude(args: &Args) -> Option<String> {
     if p.contains(['"', '%', '#', '{', '}', '\\']) {
         return None;
     }
-    Some(format!("\\directlua{{dofile(\"{p}\")}}"))
+    // The text documents' formats mark what presentations keep drawn
+    // (tcolorbox's boxes of text, verbatim lines).
+    let text = !matches!(
+        args.output_format,
+        Some(cmdline::OutputFormat::Odp | cmdline::OutputFormat::Pptx)
+    );
+    let set = if text {
+        "retexodf = {text = true} "
+    } else {
+        ""
+    };
+    Some(format!("\\directlua{{{set}dofile(\"{p}\")}}"))
 }
 
 /// The first line and job name that run `preludes` (retex-odf's support

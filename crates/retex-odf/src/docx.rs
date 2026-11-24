@@ -31,8 +31,8 @@ use std::fmt::Write as _;
 use resvg::{tiny_skia, usvg};
 
 use crate::flow::{
-    Block, Cell, Field, Flow, HeadFoot, Indent, Inline, Label, Master, ParaStyle, Rule, TabKind,
-    TextStyle,
+    Block, Cell, Field, Flow, Frame, HeadFoot, Indent, Inline, Label, Master, ParaStyle, Rule,
+    TabKind, TextStyle,
 };
 use crate::opc::units::{color, eighths, emu, half_points, twips};
 use crate::opc::{Package, XML_HEAD, ctype, rel};
@@ -692,8 +692,8 @@ impl Docx<'_> {
     /// A paragraph of style `s` with content `l`.
     fn para(&mut self, out: &mut String, s: usize, l: &[Inline], extra: Extra) {
         let st = &self.flow.para_styles[s];
-        // CT_PPrBase: pStyle, keepNext, pageBreakBefore, numPr, tabs,
-        // spacing, ind, jc; then (CT_PPr) sectPr. In this order.
+        // CT_PPrBase: pStyle, keepNext, pageBreakBefore, numPr, pBdr, shd,
+        // tabs, spacing, ind, jc; then (CT_PPr) sectPr. In this order.
         let mut p = String::new();
         if let Some(name) = extra.style {
             let _ = write!(p, "<w:pStyle w:val=\"{name}\"/>");
@@ -715,9 +715,20 @@ impl Docx<'_> {
                 "<w:numPr><w:ilvl w:val=\"{level}\"/><w:numId w:val=\"{num}\"/></w:numPr>"
             );
         }
+        // A box's paragraph: its rules and background. Word draws a
+        // border outside the text (the space between them its `w:space`):
+        // the text is inset by the rule and that space.
+        let (inset_left, inset_right) = match &st.frame {
+            Some(f) => {
+                p.push_str(&box_borders(f));
+                let w = |k: usize| f.rules[k].as_ref().map_or(0.0, |r| r.0);
+                (w(2) + f.padding[2].min(31.0), w(3) + f.padding[3].min(31.0))
+            }
+            None => (0.0, 0.0),
+        };
         // ODF measures tab stops from the paragraph's left margin, Word
         // from the page's.
-        let left = extra.list_left.unwrap_or(st.margin_left);
+        let left = extra.list_left.unwrap_or(st.margin_left) + inset_left;
         if !st.tabs.is_empty() {
             p.push_str("<w:tabs>");
             for t in &st.tabs {
@@ -766,12 +777,13 @@ impl Docx<'_> {
             } else {
                 String::new()
             };
-            if twips(left) != 0 || twips(st.margin_right) != 0 || !first.is_empty() {
+            let right = st.margin_right + inset_right;
+            if twips(left) != 0 || twips(right) != 0 || !first.is_empty() {
                 let _ = write!(
                     p,
                     "<w:ind w:left=\"{}\" w:right=\"{}\"{first}/>",
                     twips(left),
-                    twips(st.margin_right)
+                    twips(right)
                 );
             }
         }
@@ -1736,6 +1748,45 @@ fn heading(level: usize) -> &'static str {
         "Heading8", "Heading9",
     ];
     H[level.clamp(1, 9) - 1]
+}
+
+/// The borders and shading of a box's paragraph (`w:pBdr`, `w:shd`):
+/// its rules, the sides without one in the background's colour (for the
+/// space between the text and the box's edge); the spaces top and bottom
+/// those at the left, the same for all of a box's paragraphs (Word puts
+/// one border around paragraphs whose borders are alike).
+fn box_borders(f: &Frame) -> String {
+    let back = f.background.as_deref().map(color);
+    let side = |name: &str, k: usize, space: f64| -> String {
+        let space = space.round().clamp(0.0, 31.0) as i64;
+        match (&f.rules[k], &back) {
+            (Some((w, c)), _) => format!(
+                "<w:{name} w:val=\"single\" w:sz=\"{}\" w:space=\"{space}\" w:color=\"{}\"/>",
+                eighths(*w).min(96),
+                color(c)
+            ),
+            (None, Some(b)) => format!(
+                "<w:{name} w:val=\"single\" w:sz=\"2\" w:space=\"{space}\" w:color=\"{b}\"/>"
+            ),
+            (None, None) => String::new(),
+        }
+    };
+    let mut out = String::from("<w:pBdr>");
+    out.push_str(&side("top", 0, f.padding[2]));
+    out.push_str(&side("left", 2, f.padding[2]));
+    out.push_str(&side("bottom", 1, f.padding[2]));
+    out.push_str(&side("right", 3, f.padding[3]));
+    out.push_str("</w:pBdr>");
+    if out == "<w:pBdr></w:pBdr>" {
+        out.clear();
+    }
+    if let Some(b) = back {
+        let _ = write!(
+            out,
+            "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"{b}\"/>"
+        );
+    }
+    out
 }
 
 /// The paragraph style of a paragraph's role, if not `Normal`.

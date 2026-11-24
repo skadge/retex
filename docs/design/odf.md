@@ -31,6 +31,8 @@ so that the conversion also knows where each mark is:
 | longtable's rows | `\LT@echunk`'s box of rows; the head's and foot's boxes at `\LT@get@widths`; `\LT@makecaption` | each row a `table` with `/LT` (the table's number) and `/Hd` or `/Ft`, which the conversion joins; `caption` |
 | tabularray's tables | its macros that put a row, a cell, and build a table (boxes, no alignment) | `table`, `row`, `cell` (spans and rules from its data; the cells a cell spans not marked) |
 | TikZ/pgf pictures | `\pgfsys@beginpicture`/`\pgfsys@endpicture` | `picture` |
+| tcolorbox's boxes of text (text documents only) | the hook `env/tcb@drawing/begin`: a box whose `before` is not empty (not `nobeforeafter`, not `\tcbox`), of its natural height, whose upper part holds paragraphs or verbatim lines | `box` in place of the `picture` of its frame's picture, with its width, rules, paddings (the upper part's and the title's), height, corners' radius and colours (interior, frame, title); `boxtitle` around the title's box |
+| verbatim lines (text documents only) | fancyvrb's `\FV@ListProcessLine` (`Verbatim`, the environments built on it, minted's); LaTeX's `\@verbatim` | `code` around each line, with the list's left margin `/X`; `/C 1` in the marks of LaTeX's verbatim lines |
 | LaTeX's parts | `\maketitle`'s `\@title`, `\@author`, `\@date` (standard classes, IEEEtran, KOMA-Script); `\@makefntext`, `\@makefnmark`; `\@xfloat` to `\@endfloatbox`; `\@makecaption`; `\label`, `\ref` | `doctitle`, `author`, `date`; `fn`, `fnmark`; `float` (with its type), `caption`, `capnum`; points `label`, `ref` (with the key) |
 | the page | `pre_shipout_filter`: LaTeX's text block and `\languagename` | a point with the block and the language |
 | beamer's parts | `\addtobeamertemplate` on frametitle, headline, footline, sidebars, navigation symbols, backgrounds; the title page's `\inserttitle` & co | `title`, `header`, `footer`, … , `doctitle`, `subtitle`, `author`, `institute`, `date` |
@@ -149,6 +151,20 @@ paragraph, the notes, the links and the embedded video.
   `Right Page` is in the paragraphs' styles. The title, authors and date are
   paragraphs of their styles, the title the document's; the abstract's
   paragraphs are `Abstract`.
+- **Boxes of text** (tcolorbox's, marked `box`): their paragraphs, those
+  of the title included, have the box's rules (`fo:border-*`, in the
+  frame's colour), the space between them and the text
+  (`fo:padding-*`; above on the box's first paragraph, below on its
+  last) and the background (the title's on the title's paragraphs); the
+  last paragraph ends the border (`style:join-border="false"`), so that
+  boxes in a row are apart. Their margins are from the box's text; the
+  first has the space from the last baseline to the box's top, the next
+  paragraph after the box the space from its foot. The corners' radius,
+  shadows and overlays are lost.
+- **Verbatim lines** (`code`, `/C`) are paragraphs of style
+  `Preformatted Text`, aligned left, their indent spaces (`text:s`, in
+  characters of the line's first run, from where the list's text
+  starts).
 - **Boxes side by side**: a paragraph whose lines hold only paragraphs
   of other vertical lists (minipages, subfigures), in boxes that do not
   overlap and share a line, is a table without borders of one row: a
@@ -264,8 +280,14 @@ output improves them.
   (the title an `h1`, headings `h2` and below), floats `figure`s (their
   parts kept together, with a caption: `figcaption`), the abstract a
   `section`, footnotes `div`s at the end linked both ways, labels
-  anchors that references link to. The text is in the document's fonts
-  (the font files as data URLs) and sizes; paragraphs keep TeX's
+  anchors that references link to. A box of text's paragraphs (those
+  whose style has rules or a background, up to the one that ends the
+  border) are a `div.box` with the rules as CSS borders and the
+  background, the title's paragraphs (at its start, on another
+  background) a `div.box-title`, the others a `div.box-body` with the
+  padding; verbatim lines in a row (`Preformatted Text`) are one `pre`
+  (lines wrapped where the window is narrower). The text is in the
+  document's fonts (the font files as data URLs) and sizes; paragraphs keep TeX's
   alignment, indents, spaces (at most a couple of lines: larger ones are
   between parts TeX put apart) and baselines. Lengths are in `rem` of
   the size of most of the text, so that the page has the PDF's
