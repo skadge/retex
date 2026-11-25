@@ -54,6 +54,12 @@
   default output mode, where they were in the log only. Text hidden
   this way is no longer in the image's invisible, searchable text
   layer.
+* ODT and DOCX output: `\newpage` after lines that stretched spaces
+  (`\vspace*{\stretch{1}}`) spread over the page starts a page (#56).
+  Whether TeX ended a page early was judged from where its last line
+  is, which stretched glue can put at the bottom; a page that a forced
+  break ends now ends early when its material's natural height is less
+  than two thirds of the text block's.
 
 ## 2.5.0 (2026-11-24)
 

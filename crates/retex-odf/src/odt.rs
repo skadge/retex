@@ -613,13 +613,17 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
             continue;
         }
         // A page TeX ended early (less than two thirds full) or spread
-        // (a title page).
+        // (a title page). Where a forced break (`\newpage`) ended it, how
+        // full it is is its material's natural height: stretched glue
+        // (`\vspace*{\stretch{1}}`) can put its last line at the bottom
+        // and spread its lines evenly.
         let b = ctx.block;
+        let forced = data.forced.is_some_and(|h| h < b[3] * 0.66);
         flow.page_break = flow.open.is_none()
             && flow.columns.count == 1
             && flow
                 .last
-                .is_some_and(|(y, _)| y < b[1] + b[3] * 0.66 || flow.gap > b[3] * 0.3);
+                .is_some_and(|(y, _)| forced || y < b[1] + b[3] * 0.66 || flow.gap > b[3] * 0.3);
     }
     chapter_heads_first(&mut flow.chunks);
     stretch_pages(&mut flow.chunks, &tops, flow.columns.count);

@@ -1,0 +1,11 @@
+% #56: \newpage was lost in the ODT after lines that stretched spaces
+% spread over the page.
+\documentclass{article}
+\begin{document}
+Foo\vspace*{\stretch{1}}\par
+Foo\vspace*{\stretch{1}}\par
+Foo\vspace*{\stretch{1}}\par
+Foo\vspace*{\stretch{1}}\par
+\newpage
+Bar (should be on a new page).
+\end{document}

@@ -1857,3 +1857,33 @@ fn issue_54_epigraphhead_on_the_chapters_page() {
         "{content}"
     );
 }
+
+const ISSUE_56: &str = "\\documentclass{article}\n\\begin{document}\n\
+    Foo\\vspace*{\\stretch{1}}\\par\nFoo\\vspace*{\\stretch{1}}\\par\n\
+    Foo\\vspace*{\\stretch{1}}\\par\nFoo\\vspace*{\\stretch{1}}\\par\n\
+    \\newpage\nBar (should be on a new page).\n\\end{document}\n";
+
+/// Issue #56: a page that `\newpage` ended, whose stretched spaces put
+/// its last line near the bottom of the text block, ends early: the
+/// next paragraph starts a page, and the spaces above the lines are
+/// TeX's.
+#[test]
+fn issue_56_newpage_after_stretched_spaces() {
+    let content = odt_content("newpage56", ISSUE_56);
+    assert!(
+        style_of_text(&content, ">Bar").contains("fo:break-before=\"page\""),
+        "{content}"
+    );
+    assert_eq!(
+        content.matches("fo:break-before=\"page\"").count(),
+        1,
+        "{content}"
+    );
+    // The lines are a quarter of the text block apart.
+    let tops: Vec<f64> = content
+        .split("fo:margin-top=\"")
+        .skip(1)
+        .filter_map(|t| t[..t.find("pt")?].parse().ok())
+        .collect();
+    assert!(tops.iter().any(|&t| t > 100.0), "{content}");
+}

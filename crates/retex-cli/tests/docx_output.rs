@@ -552,6 +552,24 @@ Second page.
     assert!(!para_with(&document, "First page.").contains("<w:pageBreakBefore/>"));
 }
 
+/// Issue #56: `\newpage` after lines that stretched spaces spread over
+/// the page is a page break too.
+#[test]
+fn issue_56_newpage_after_stretched_spaces() {
+    let tex = "\\documentclass{article}\n\\begin{document}\n\
+        Foo\\vspace*{\\stretch{1}}\\par\nFoo\\vspace*{\\stretch{1}}\\par\n\
+        Foo\\vspace*{\\stretch{1}}\\par\nFoo\\vspace*{\\stretch{1}}\\par\n\
+        \\newpage\nBar (should be on a new page).\n\\end{document}\n";
+    let files = docx("newpage56", tex, &[]);
+    let document = text(&files, "word/document.xml");
+    assert!(para_with(&document, "Bar (should").contains("<w:pageBreakBefore/>"));
+    assert_eq!(
+        document.matches("<w:pageBreakBefore/>").count(),
+        1,
+        "{document}"
+    );
+}
+
 #[test]
 fn two_columns_are_a_section_of_two_columns() {
     let files = docx("twocol", TWO_COLUMNS, &[]);

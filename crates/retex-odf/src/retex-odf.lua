@@ -43,7 +43,8 @@
 --                and the page of a frame with frame breaks;
 --                /ODF <</TL x /TT y /TW w /TH h /Lang (name)>> DP:
 --                LaTeX's text block, from the page box's corner, and the
---                language;
+--                language; /Nat n where a forced break ended the page,
+--                the natural height of its material;
 --   notes        /ODF <</R (note) /T <UTF-8 text>>> DP: the text of
 --                beamer's notes of a slide.
 
@@ -597,6 +598,22 @@ local function two_sided()
   return t.cmdname == yes.cmdname and t.mode == yes.mode
 end
 
+-- The natural height of the page the output routine was given (\box255
+-- without its stretch and shrink): with \outputpenalty at shipout, it
+-- tells a page that a forced break (\newpage, \clearpage) ended early,
+-- whose last line stretched glue (\vspace*{\stretch{1}}, \vfill) may have
+-- pushed to the bottom.
+local natural = 0
+luatexbase.add_to_callback("pre_output_filter", function(head)
+  natural = 0
+  if head then
+    local b = node.vpack(node.copy_list(head))
+    natural = b.height + b.depth
+    node.flush_node(b)
+  end
+  return true
+end, "retexodf.natural")
+
 luatexbase.add_to_callback("pre_shipout_filter", function(box)
   if box.head then
     number_lists(box.head, { n = 0 })
@@ -618,9 +635,13 @@ luatexbase.add_to_callback("pre_shipout_filter", function(box)
     if defined and left > margin + 65536 then
       left = margin
     end
-    local p = literal(string.format("/ODF <</TL %s /TT %s /TW %s /TH %s /Lang (%s)>> DP",
+    local forced = ""
+    if tex.outputpenalty <= -10000 then
+      forced = " /Nat " .. num(natural)
+    end
+    local p = literal(string.format("/ODF <</TL %s /TT %s /TW %s /TH %s /Lang (%s)%s>> DP",
       num(left), num(dimen("topmargin") + dimen("headheight") + dimen("headsep")),
-      num(width), num(dimen("textheight")), lang))
+      num(width), num(dimen("textheight")), lang, forced))
     box.head = node.insert_before(box.head, box.head, p)
   end
   -- The frames' own count: beamer's frame number stays the same for

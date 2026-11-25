@@ -35,7 +35,7 @@ so that the conversion also knows where each mark is:
 | `\fbox`'s and `\framebox`'s frames (text documents only) | `\@frameb@x`, the box it frames looked at | `fbox` around text, with the rules' thickness `/W` and the space `/S`; `picture` around a box without glyphs (`\includegraphics`), so that its picture has the frame; `framed` around paragraphs (a `\parbox`), left as they are |
 | verbatim lines (text documents only) | fancyvrb's `\FV@ListProcessLine` (`Verbatim`, the environments built on it, minted's); LaTeX's `\@verbatim` | `code` around each line, with the list's left margin `/X`; `/C 1` in the marks of LaTeX's verbatim lines |
 | LaTeX's parts | `\maketitle`'s `\@title`, `\@author`, `\@date` (standard classes, IEEEtran, KOMA-Script); `\@makefntext`, `\@makefnmark`; `\@xfloat` to `\@endfloatbox`; `\@makecaption`; `\label`, `\ref` | `doctitle`, `author`, `date`; `fn`, `fnmark`; `float` (with its type), `caption`, `capnum`; points `label`, `ref` (with the key) |
-| the page | `pre_shipout_filter`: LaTeX's text block and `\languagename` | a point with the block and the language |
+| the page | `pre_shipout_filter`: LaTeX's text block and `\languagename`; `\outputpenalty` and, from `pre_output_filter`, the natural height of `\box255` | a point with the block and the language, and the natural height where a forced break ended the page |
 | beamer's parts | `\addtobeamertemplate` on frametitle, headline, footline, sidebars, navigation symbols, backgrounds; the title page's `\inserttitle` & co | `title`, `header`, `footer`, … , `doctitle`, `subtitle`, `author`, `institute`, `date` |
 | frames and overlays | `\frame` counted; `pre_shipout_filter` | a point with the frame's count, beamer's slide number and frame-break page |
 | notes | beamer's `\beamer@framenotesend`: the notes typeset in a box, their text extracted | a point with the text |
@@ -284,7 +284,13 @@ paragraph, the notes, the links and the embedded video.
   the page (or the closest page before it) starts the number
   (`style:page-number`). Two-column text is in sections of two columns (what spans both,
   a `figure*`, between them); a page TeX ended early (`\newpage`, a title
-  page, a chapter's end) makes the next start a page. Empty pages
+  page, a chapter's end) makes the next start a page. A page ended
+  early when its last baseline is above two thirds of the text block,
+  its lines are spread (a space of more than 30% of the block between
+  them), or a forced break (`\outputpenalty` at most -10000) ended it
+  with material of a natural height below two thirds of the block.
+  Stretched glue (`\vspace*{\stretch{1}}` after each line, #56) can put
+  the last line of such a page at its bottom. Empty pages
   (`\cleardoublepage` in two-sided documents) make the next start a page
   too, a right-hand one (master page `Right Page`, or `Right` and the
   page's master page, for which Writer adds an empty page where needed)

@@ -182,6 +182,9 @@ pub struct PageData {
     /// (`\languagename`).
     pub text_block: Option<[f64; 4]>,
     pub language: Option<String>,
+    /// The natural height of the page's material where a forced break
+    /// (`\newpage`, `\clearpage`) ended it.
+    pub forced: Option<f64>,
 }
 
 /// Roles whose content is drawn in its own picture (for `math`, what
@@ -374,6 +377,7 @@ impl Hooks for Collector {
         ) {
             page.text_block = Some([at.0 + x, at.1 + y, w, h]);
             page.language = mark.prop("Lang").map(str::to_owned);
+            page.forced = num("Nat");
         }
         if let (Some(f), Some(page)) = (num("Frame"), self.pages.last_mut()) {
             page.frame = Some((f as i64, num("Part").unwrap_or(0.0) as i64));
