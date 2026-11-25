@@ -20,7 +20,7 @@ use std::fmt::Write as _;
 
 use retex_image::pdf::PdfFile;
 
-use crate::collect::{CAPTURED, Collector, Item, Node, PageData, Probe, Run, small_caps};
+use crate::collect::{CAPTURED, Collector, Item, Node, PageData, Probe, Run, glyph_forms};
 use crate::package::{NS, XML_HEAD, package};
 use crate::para::{
     Block, Grid, Hole, Nesting, Para, Part, Styles, TEXT_NESTED, alt, background, borders, lines,
@@ -485,7 +485,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
     let (pages, warnings) = retex_svg::convert_pages(pdf, &mut c);
     c.finish_page();
     for page in &mut c.pages {
-        small_caps(&mut page.root, &mut probe.fonts);
+        glyph_forms(&mut page.root, &mut probe.fonts);
     }
     let mut styles = Styles::new(probe.fonts, opts.read_file);
     let empty = PageData::default();

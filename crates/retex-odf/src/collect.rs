@@ -29,7 +29,7 @@ pub struct Run {
     pub eol: bool,
     pub hyphen: bool,
     /// Whether the run's lowercase letters are small capitals (see
-    /// [`small_caps`]).
+    /// [`glyph_forms`]).
     pub small_caps: bool,
 }
 
@@ -490,18 +490,38 @@ fn decode_uri(uri: &str) -> Option<(Vec<u8>, &'static str)> {
     Some((out, ext))
 }
 
+/// What a character of a run is shown as (see [`glyph_forms`]).
+#[derive(Clone, Copy, PartialEq)]
+enum Form {
+    Plain,
+    SmallCap,
+    Superior,
+    Inferior,
+}
+
+/// The size of superscripts and subscripts set with an OpenType font's
+/// superior and inferior glyphs, and how far they are raised and lowered,
+/// in the text's size: LaTeX's `\textsuperscript` with Computer Modern's
+/// mathematics (7pt for 10pt, raised by 3.6pt; lowered by 1.5pt).
+const SCRIPT_SIZE: f64 = 0.7;
+const SUPERIOR_RAISE: f64 = 0.36;
+const INFERIOR_DROP: f64 = 0.15;
+
 /// Marks the runs of `node` and its descendants whose lowercase letters
 /// are an OpenType font's small or petite capitals (`smcp`, `pcap`, as
 /// `\textsc` sets them): the text is the letters (the fonts' `ToUnicode`
-/// maps), the glyphs the capitals. A run with both is cut where they
-/// change.
-pub fn small_caps(node: &mut Node, fonts: &mut Fonts) {
+/// maps), the glyphs the capitals. Runs of an OpenType font's superior
+/// or inferior glyphs (`sups`, `subs`, `sinf`: realscripts'
+/// `\textsuperscript`, which kpfonts loads), which TeX sets on the
+/// baseline, become text of a smaller size raised (lowered) as LaTeX
+/// raises its superscripts. A run with several is cut where they change.
+pub fn glyph_forms(node: &mut Node, fonts: &mut Fonts) {
     let items = std::mem::take(&mut node.items);
     for item in items {
         let r = match item {
             Item::Run(r) => r,
             Item::Node(mut n) => {
-                small_caps(&mut n, fonts);
+                glyph_forms(&mut n, fonts);
                 node.items.push(Item::Node(n));
                 continue;
             }
@@ -516,29 +536,41 @@ pub fn small_caps(node: &mut Node, fonts: &mut Fonts) {
             continue;
         }
         let face = fonts.get(&r.font);
-        // Each character's kind: a small capital, a lowercase letter
-        // that is not, or neither (it goes with the letters before it).
-        let kinds: Vec<Option<bool>> = chars
+        let scripts: Vec<Option<bool>> = chars
             .iter()
             .zip(&r.codes)
-            .map(|(&c, &code)| {
-                if face.is_small_cap(c, code) {
-                    Some(true)
-                } else if c.is_lowercase() {
-                    Some(false)
-                } else {
-                    None
-                }
+            .map(|(&c, &code)| face.script(c, code))
+            .collect();
+        let scripted = scripts.iter().any(Option::is_some);
+        // Each character's form: a small capital, a superior or inferior
+        // glyph, a letter (lowercase; any letter or digit in a run with
+        // scripts) that is none of these, or neither (it goes with the
+        // letters before it).
+        let kinds: Vec<Option<Form>> = chars
+            .iter()
+            .zip(&r.codes)
+            .zip(&scripts)
+            .map(|((&c, &code), script)| match script {
+                Some(true) => Some(Form::Superior),
+                Some(false) => Some(Form::Inferior),
+                None if face.is_small_cap(c, code) => Some(Form::SmallCap),
+                None if c.is_lowercase() || (scripted && c.is_alphanumeric()) => Some(Form::Plain),
+                None => None,
             })
             .collect();
-        if !kinds.contains(&Some(true)) {
+        if kinds.iter().flatten().all(|k| *k == Form::Plain) {
             node.items.push(Item::Run(r));
             continue;
         }
         // The pieces: cut where a letter's kind differs from the last
         // letter's, before the spaces ahead of it.
         let mut cuts = vec![0];
-        let mut kind = kinds.iter().flatten().next().copied().unwrap_or(false);
+        let mut kind = kinds
+            .iter()
+            .flatten()
+            .next()
+            .copied()
+            .unwrap_or(Form::Plain);
         let mut piece_kinds = vec![kind];
         for (i, k) in kinds.iter().enumerate() {
             if let Some(k) = *k
@@ -559,6 +591,11 @@ pub fn small_caps(node: &mut Node, fonts: &mut Fonts) {
         for (j, w) in cuts.windows(2).enumerate() {
             let (a, b) = (w[0], w[1]);
             let last = j + 1 == n;
+            let (size, y) = match piece_kinds[j] {
+                Form::Superior => (r.size * SCRIPT_SIZE, r.y - r.size * SUPERIOR_RAISE),
+                Form::Inferior => (r.size * SCRIPT_SIZE, r.y + r.size * INFERIOR_DROP),
+                _ => (r.size, r.y),
+            };
             node.items.push(Item::Run(Run {
                 text: chars[a..b].iter().collect(),
                 char_x: r.char_x[a..b].to_vec(),
@@ -567,7 +604,9 @@ pub fn small_caps(node: &mut Node, fonts: &mut Fonts) {
                 x1: if last { r.x1 } else { r.char_x[b] },
                 eol: r.eol && last,
                 hyphen: r.hyphen && last,
-                small_caps: piece_kinds[j],
+                small_caps: piece_kinds[j] == Form::SmallCap,
+                size,
+                y,
                 ..r.clone()
             }));
         }

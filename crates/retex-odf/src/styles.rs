@@ -18,9 +18,12 @@ pub struct FontFace {
     /// The font file to embed, and its name in the package.
     pub file: Option<(String, Vec<u8>)>,
     /// The glyph of each character, and the small and petite capitals
-    /// (OpenType features `smcp`, `pcap`) that replace a glyph.
+    /// (OpenType features `smcp`, `pcap`) that replace a glyph; the
+    /// superior and inferior glyphs (`sups`; `subs`, `sinf`).
     cmap: Option<retex_font::cmap::Cmap>,
     small_caps: HashSet<(u16, u16)>,
+    superiors: HashSet<(u16, u16)>,
+    inferiors: HashSet<(u16, u16)>,
 }
 
 impl FontFace {
@@ -40,8 +43,11 @@ impl FontFace {
             let (bold, italic) = style_of(f.name(2).unwrap_or(&lower));
             let upem = f64::from(f.units_per_em().max(1));
             let (asc, desc) = (f64::from(f.hhea.ascender), f64::from(f.hhea.descender));
-            let small_caps = small_caps(&f);
-            let cmap = (!small_caps.is_empty()).then(|| f.cmap.clone());
+            let small_caps = substitutions(&f, &[b"smcp", b"pcap"]);
+            let superiors = substitutions(&f, &[b"sups"]);
+            let inferiors = substitutions(&f, &[b"subs", b"sinf"]);
+            let cmap = (!small_caps.is_empty() || !superiors.is_empty() || !inferiors.is_empty())
+                .then(|| f.cmap.clone());
             let ext = if data.starts_with(b"OTTO") {
                 "otf"
             } else {
@@ -57,6 +63,8 @@ impl FontFace {
                 file: Some((format!("Fonts/{ps_name}.{ext}"), data)),
                 cmap,
                 small_caps,
+                superiors,
+                inferiors,
             };
         }
         let family = ps_name.split('-').next().unwrap_or(ps_name).to_owned();
@@ -71,6 +79,8 @@ impl FontFace {
             file: None,
             cmap: None,
             small_caps: HashSet::new(),
+            superiors: HashSet::new(),
+            inferiors: HashSet::new(),
         }
     }
 
@@ -88,21 +98,33 @@ impl FontFace {
                     .is_some_and(|g| self.small_caps.contains(&(g, code)))
             })
     }
+
+    /// Whether character `c`, shown with glyph `code`, is a superior
+    /// (`Some(true)`) or inferior (`Some(false)`) form of it: the glyph
+    /// that `sups` (`subs`, `sinf`) puts for the character's (realscripts'
+    /// `\textsuperscript` with an OpenType font, as kpfonts sets it).
+    pub fn script(&self, c: char, code: u32) -> Option<bool> {
+        let code = u16::try_from(code).ok()?;
+        let g = self.cmap.as_ref()?.glyph(c as u32)?;
+        if self.superiors.contains(&(g, code)) {
+            Some(true)
+        } else if self.inferiors.contains(&(g, code)) {
+            Some(false)
+        } else {
+            None
+        }
+    }
 }
 
-/// The single substitutions of a font's `smcp` and `pcap` features: the
-/// glyphs and their small (petite) capitals.
-fn small_caps(f: &OpenTypeFont) -> HashSet<(u16, u16)> {
+/// The single substitutions of a font's features `tags` (`smcp` and
+/// `pcap`: the glyphs and their small, or petite, capitals).
+fn substitutions(f: &OpenTypeFont, tags: &[&[u8; 4]]) -> HashSet<(u16, u16)> {
     use retex_font::layout::GsubSubtable;
     let mut out = HashSet::new();
     let Some(gsub) = &f.gsub else {
         return out;
     };
-    for feature in gsub
-        .features
-        .iter()
-        .filter(|f| matches!(&f.tag.0, b"smcp" | b"pcap"))
-    {
+    for feature in gsub.features.iter().filter(|f| tags.contains(&&f.tag.0)) {
         for &l in &feature.lookups {
             let Some(lookup) = gsub.lookups.get(usize::from(l)) else {
                 continue;

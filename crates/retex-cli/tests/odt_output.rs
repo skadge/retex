@@ -1805,3 +1805,29 @@ fn issue_52_fbox_frames() {
     // 2cm (56.9pt) and twice 3.4pt (the image alone is 57.7pt wide).
     assert!(width > 62.5 && width < 67.0, "{width}");
 }
+
+/// Issue #53: `\textsuperscript` is raised text of a smaller size, with
+/// kpfonts (whose superior glyphs TeX sets on the baseline) as with Latin
+/// Modern (which TeX raises); the text before it is on the baseline.
+#[test]
+fn issue_53_superscripts_with_superior_glyphs() {
+    for (name, preamble) in [("supkp", "\\usepackage{kpfonts}\n"), ("suplm", "")] {
+        let content = odt_content(
+            name,
+            &format!(
+                "\\documentclass{{article}}\n{preamble}\\begin{{document}}\n\
+                 1\\textsuperscript{{st}}\n\\end{{document}}\n"
+            ),
+        );
+        let one = text_style(&content, span_style(&content, ">1"));
+        assert!(!one.contains("text-position"), "{name}: {content}");
+        let st = text_style(&content, span_style(&content, ">st"));
+        let raise = st
+            .split("style:text-position=\"")
+            .nth(1)
+            .unwrap_or_else(|| panic!("{name}: {st}"));
+        let raise: f64 = raise[..raise.find('%').unwrap()].parse().unwrap();
+        assert!(raise > 30.0 && raise < 70.0, "{name}: {st}");
+        assert!(st.contains("fo:font-size=\"6.97"), "{name}: {st}");
+    }
+}

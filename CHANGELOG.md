@@ -33,6 +33,13 @@
   shown (#52). Framed text has a character border of TeX's rule and
   space (ODT: LibreOffice's `loext:border`; DOCX: `w:bdr`; HTML: a CSS
   border); a frame around a picture is part of the picture.
+* ODT, DOCX and HTML output: `\textsuperscript` with kpfonts is raised
+  (#53). kpfonts sets it with the font's superior glyphs (OpenType
+  `sups`) on the baseline; those runs, and the inferior glyphs of
+  `\textsubscript`, are now text of 70% of the size, raised (lowered)
+  as LaTeX raises its superscripts. A line's baseline is no longer
+  taken from a superscript that has more characters than the text
+  before it (`1\textsuperscript{st}` with Latin Modern lowered the `1`).
 
 ## 2.5.0 (2026-11-24)
 

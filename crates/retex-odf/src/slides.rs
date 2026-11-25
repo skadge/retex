@@ -25,7 +25,7 @@ use retex_image::pdf::PdfFile;
 use retex_svg::{Annotation, Page};
 
 use crate::Options;
-use crate::collect::{Collector, Node, PageData, Picture, Probe, Run, small_caps};
+use crate::collect::{Collector, Node, PageData, Picture, Probe, Run, glyph_forms};
 use crate::para::{
     Block, Grid, GridSlot, Line, ListLevel, Para, Part, Rule, Rules, Styles, alt, blocks, lines,
     link_pieces, list_levels, media_type, rules, stops,
@@ -378,7 +378,7 @@ pub fn convert<R>(
     let (pages, warnings) = retex_svg::convert_pages(pdf, &mut c);
     c.finish_page();
     for page in &mut c.pages {
-        small_caps(&mut page.root, &mut probe.fonts);
+        glyph_forms(&mut page.root, &mut probe.fonts);
     }
     while c.pages.len() < pages.len() {
         c.pages.push(PageData::default());

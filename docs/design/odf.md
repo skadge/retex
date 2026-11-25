@@ -52,7 +52,14 @@ marks of each page (`collect.rs`). What the front ends share:
   text styles in the document's fonts, raised and lowered scripts, links
   (`\href`) cut at their boxes' edges. Glyphs that an OpenType font's
   `smcp` or `pcap` puts for lowercase letters (`\textsc`) are the
-  letters in a style with small capitals.
+  letters in a style with small capitals. Glyphs that `sups` puts for
+  a character (realscripts' `\textsuperscript`, which kpfonts loads;
+  TeX sets them on the baseline) are the character at 70% of the size,
+  raised by 36% of the text's size, as LaTeX's `\textsuperscript` with
+  Computer Modern's mathematics; those of `subs` and `sinf` are lowered
+  by 15%. A line's baseline is that of its run with the most
+  characters, unless that run is a script of a run 1.15 to 1.6 times
+  its size, near its baseline.
 - **Lists**: paragraphs inside a list margin are list items, nested by
   the margins of the items; the label gives the list style: a number
   format (`1.`, `a)`, `(iv)`, `[1]`), a bullet character in the label's

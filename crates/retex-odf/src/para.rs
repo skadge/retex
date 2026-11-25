@@ -174,12 +174,30 @@ impl Line<'_> {
         self.runs.last().map_or(0.0, |r| r.0.x1)
     }
 
-    /// The baseline: that of the run with the most characters.
+    /// The baseline: that of the run with the most characters, unless it
+    /// is a script of a larger run's (`1st`, whose `st` is raised and
+    /// smaller): then the larger run's. (A drop cap, more than 1.6 times
+    /// the text's size, is not such a run.)
     pub fn y(&self) -> f64 {
-        self.runs
+        let Some(main) = self
+            .runs
             .iter()
             .max_by_key(|r| r.0.text.trim().chars().count())
-            .map_or(0.0, |r| r.0.y)
+            .map(|r| r.0)
+        else {
+            return 0.0;
+        };
+        self.runs
+            .iter()
+            .map(|r| r.0)
+            .filter(|r| {
+                r.size > 1.15 * main.size
+                    && r.size < 1.6 * main.size
+                    && (r.y - main.y).abs() > 0.5
+                    && (r.y - main.y).abs() < 0.5 * r.size
+            })
+            .max_by_key(|r| r.text.trim().chars().count())
+            .map_or(main.y, |r| r.y)
     }
 }
 
