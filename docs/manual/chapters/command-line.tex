@@ -71,11 +71,15 @@ ignored, and unknown options are reported and skipped.
   (\cref{sec:synctex}); $-1$ writes it uncompressed.
 \end{option}
 \begin{option}{-output-format=FORMAT}[pdf]
-  \texttt{pdf}, \texttt{dvi}, \texttt{svg} (one SVG file holding all the
-  pages), \texttt{odp} (an OpenDocument presentation, from beamer),
-  \texttt{odt} (an OpenDocument text document), \texttt{html} (one HTML
-  file) or \texttt{md} (Markdown and a directory of pictures). The last
-  four are experimental (\cref{sec:outputs}).
+  \texttt{pdf}, \texttt{pdf-x4} or \texttt{pdf-x1a} (a PDF/X for the
+  press), \texttt{pdf-ua} (as \opt{--accessible}), \texttt{dvi},
+  \texttt{svg} (one SVG file holding all the pages), \texttt{odp} (an
+  OpenDocument presentation, from beamer), \texttt{odt} (an OpenDocument
+  text document), \texttt{docx} (a Word document), \texttt{pptx} (a
+  PowerPoint presentation, from beamer), \texttt{html} (a web page, or
+  several with \opt{--html-split}) or \texttt{md} (Markdown and a
+  directory of pictures). The office formats, HTML and Markdown are
+  experimental (\cref{sec:outputs,sec:office-limits}).
 \end{option}
 \begin{option}{--html-assets=WHERE}[inline]
   With \opt{-output-format=html}, \texttt{files} writes the fonts,
