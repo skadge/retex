@@ -1887,3 +1887,37 @@ fn issue_56_newpage_after_stretched_spaces() {
         .collect();
     assert!(tops.iter().any(|&t| t > 100.0), "{content}");
 }
+
+/// Issue #57: the lines of a table of contents end in a right tab stop
+/// at the text width, with a dotted leader where LaTeX sets leaders of
+/// dots (each dot a formula of its own in `\@dottedtocline`), which are
+/// not text.
+#[test]
+fn issue_57_contents_page_numbers_at_the_right() {
+    let content = odt_content(
+        "toc57",
+        "\\documentclass{article}\n\\begin{document}\n\\tableofcontents\n\
+         \\section{Foo}\n\\subsection{Bar}\n\\subsection{Baz}\n\\end{document}\n",
+    );
+    let section = style_of_text(&content, ">1 Foo<");
+    assert!(
+        section.contains("<style:tab-stop style:position=\"343.711pt\" style:type=\"right\"/>"),
+        "{section}"
+    );
+    let line = content[content.find("1.1 Bar<").unwrap() + 8..]
+        .split("</text:p>")
+        .next()
+        .unwrap();
+    assert_eq!(line.matches("<text:tab/>").count(), 1, "{line}");
+    assert!(!line.contains('.'), "{line}");
+    for entry in [">1.1 Bar<", ">1.2 Baz<"] {
+        let style = style_of_text(&content, entry);
+        assert!(
+            style.contains(
+                "<style:tab-stop style:position=\"343.711pt\" style:type=\"right\" \
+                 style:leader-style=\"dotted\" style:leader-text=\".\"/>"
+            ),
+            "{style}"
+        );
+    }
+}

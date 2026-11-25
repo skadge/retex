@@ -528,3 +528,23 @@ Second.
     assert!(!dir.join("doc-3.html").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Issue #57: a subsection's line of the table of contents is a row with
+/// a dotted leader before its page number, its dots not text.
+#[test]
+fn html_contents_leaders() {
+    let html = html_of(
+        "toc57",
+        "\\documentclass{article}\n\\begin{document}\n\\tableofcontents\n\
+         \\section{Foo}\n\\subsection{Bar}\n\\subsection{Baz}\n\\end{document}\n",
+    );
+    let line = html[html.find("1.1 Bar").unwrap() + 7..]
+        .split("</p>")
+        .next()
+        .unwrap();
+    assert!(
+        line.contains("<span class=\"fill leader\"></span>"),
+        "{line}"
+    );
+    assert!(!line.contains('.'), "{line}");
+}

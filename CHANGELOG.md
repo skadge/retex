@@ -60,6 +60,11 @@
   is, which stretched glue can put at the bottom; a page that a forced
   break ends now ends early when its material's natural height is less
   than two thirds of the text block's.
+* ODT, DOCX and HTML output: in a table of contents, the page numbers of
+  subsections (and of other lines with leaders of dots) are at the right
+  margin, after a dotted tab leader (#57). LaTeX sets each dot of the
+  leaders in a formula of its own; those dots were text, followed by a
+  space, and the page number came where Writer's line ended.
 
 ## 2.5.0 (2026-11-24)
 

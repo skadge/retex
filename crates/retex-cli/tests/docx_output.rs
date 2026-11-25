@@ -960,3 +960,24 @@ fn fbox_is_a_run_border() {
     );
     assert!(!run(">Before<").contains("<w:bdr"), "{document}");
 }
+
+/// Issue #57: the lines of a table of contents end in a right tab at the
+/// text width, with a dotted leader for a subsection's, its dots not
+/// text.
+#[test]
+fn issue_57_contents_page_numbers_at_the_right() {
+    let tex = "\\documentclass{article}\n\\begin{document}\n\\tableofcontents\n\
+        \\section{Foo}\n\\subsection{Bar}\n\\subsection{Baz}\n\\end{document}\n";
+    let files = docx("toc57", tex, &[]);
+    let document = text(&files, "word/document.xml");
+    let line = para_with(&document, ">1.1 Bar<");
+    assert!(
+        line.contains("<w:tab w:val=\"right\" w:leader=\"dot\" w:pos=\"6874\"/>"),
+        "{line}"
+    );
+    assert!(!line[line.find("Bar<").unwrap()..].contains('.'), "{line}");
+    assert!(
+        para_with(&document, ">1 Foo<").contains("<w:tab w:val=\"right\" w:pos=\"6874\"/>"),
+        "{document}"
+    );
+}

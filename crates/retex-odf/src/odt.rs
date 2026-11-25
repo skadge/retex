@@ -2471,6 +2471,41 @@ impl Content {
     }
 }
 
+/// The runs of `parts` that are leaders of dots, each dot a run of its
+/// own (LaTeX's `\@dottedtocline` sets each in a formula): three or more
+/// runs of one dot in a row, on one baseline, evenly spaced.
+fn leader_dots(parts: &[Part]) -> HashSet<*const Run> {
+    let mut out = HashSet::new();
+    let mut row: Vec<&Run> = Vec::new();
+    let mut flush = |row: &mut Vec<&Run>| {
+        if row.len() >= 3 {
+            out.extend(row.iter().map(|r| *r as *const Run));
+        }
+        row.clear();
+    };
+    for p in parts {
+        let Part::Run(r) = p else {
+            flush(&mut row);
+            continue;
+        };
+        if r.text.trim() != "." {
+            flush(&mut row);
+            continue;
+        }
+        let even = match row[..] {
+            [] => true,
+            [a] => (r.y - a.y).abs() < 0.5 && r.x0 > a.x1,
+            [.., a, b] => (r.y - b.y).abs() < 0.5 && ((r.x0 - b.x0) - (b.x0 - a.x0)).abs() < 0.5,
+        };
+        if !even {
+            flush(&mut row);
+        }
+        row.push(r);
+    }
+    flush(&mut row);
+    out
+}
+
 /// The content of the parts of a paragraph (`para`: the paragraph they
 /// are of, whose label is left out), as XML and as text: lines joined,
 /// the hyphens of hyphenations dropped, the lines of boxes in a line
@@ -2506,6 +2541,7 @@ fn inline(
         .unwrap_or_default();
     let label_pic = para.and_then(|p| p.label_pic.map(|l| l.0));
     let first = ls.first().map(|l| (0, l.y()));
+    let dots = leader_dots(parts);
     let mut c = Content::default();
     // A drop cap: a first run of a letter or two much larger than the
     // next, lowered by some lines.
@@ -2535,6 +2571,7 @@ fn inline(
             Part::Run(r) if ctx.note_of_run.contains_key(&(*r as *const Run)) => {
                 c.note(ctx.note_of_run[&(*r as *const Run)], r.x1, ctx, styles);
             }
+            Part::Run(r) if dots.contains(&(*r as *const Run)) => c.leader = true,
             Part::Run(r) if !label.contains(&(*r as *const Run)) => {
                 c.run(
                     r,

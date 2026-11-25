@@ -145,7 +145,9 @@ paragraph, the notes, the links and the embedded video.
   picture in a line is taller). Writer hyphenates in the document's
   language. Drop caps are drop caps; wide skips are tabs (to right tab
   stops at the line's end; leaders of dots, a table of contents', are
-  dotted tab leaders), between pictures too (wider than two of 10pt's
+  dotted tab leaders, whether the dots are one run or, as in LaTeX's
+  `\@dottedtocline`, three or more runs of one dot evenly spaced on a
+  baseline, each a formula of its own), between pictures too (wider than two of 10pt's
   ems, whatever the pictures' heights), the first picture of a line of
   pictures indented to where TeX put it.
 - **Headings** are `text:h` with outline levels from LaTeX's levels
