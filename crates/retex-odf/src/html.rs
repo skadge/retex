@@ -322,10 +322,12 @@ fn page_tops(flow: &Flow, mut blocks: Vec<Block>) -> Vec<Block> {
             && a.frame == b.frame
             && a.drop == b.drop
             && a.tabs.len() == b.tabs.len()
-            && a.tabs
-                .iter()
-                .zip(&b.tabs)
-                .all(|(x, y)| x.kind == y.kind && x.leader == y.leader && x.position == y.position)
+            && a.tabs.iter().zip(&b.tabs).all(|(x, y)| {
+                x.kind == y.kind
+                    && x.leader == y.leader
+                    && x.solid == y.solid
+                    && x.position == y.position
+            })
     };
     let mut to: Vec<usize> = (0..n).collect();
     for s in 0..n {
@@ -1351,7 +1353,11 @@ impl Html<'_> {
                 let stop = tabs.get(k - 1);
                 match stop {
                     Some(t) if t.kind == TabKind::Right => {
-                        let leader = if t.leader { " leader" } else { "" };
+                        let leader = match (t.leader, t.solid) {
+                            (true, true) => " leader line",
+                            (true, false) => " leader",
+                            _ => "",
+                        };
                         let _ = write!(out, "<span class=\"fill{leader}\"></span>");
                     }
                     _ => out.push_str("<span class=\"tab\"></span>"),
@@ -1764,6 +1770,7 @@ impl Html<'_> {
              .tabs{{display:flex;align-items:baseline;text-indent:0}}\n\
              .tabs>.fill{{flex:1;min-width:1em}}\n\
              .tabs>.leader{{border-bottom:1px dotted;margin:0 0.3em}}\n\
+             .tabs>.line{{border-bottom-style:solid}}\n\
              .tab{{display:inline-block;width:1.5em}}\n\
              .fnref{{line-height:0}}\n\
              .footnotes{{margin-top:2rem;font-size:0.9rem}}\n\

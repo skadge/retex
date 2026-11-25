@@ -65,6 +65,16 @@
   margin, after a dotted tab leader (#57). LaTeX sets each dot of the
   leaders in a formula of its own; those dots were text, followed by a
   space, and the page number came where Writer's line ended.
+* ODT, DOCX and HTML output: TeX's rules are shown (#52). `\rule`,
+  `\vrule` and `\hrule` outside tables, frames, formulas and pictures
+  are pictures of their size, in their line (raised or lowered as TeX
+  put them) or between paragraphs; `\hrulefill` before text on its line
+  is a tab whose leader is a rule (DOCX: `w:leader="underscore"`), so
+  that the text after it stays on the line. Struts, the rules that the
+  output routine makes (running heads and feet, the footnotes' rule,
+  geometry's `showframe`) and rules drawn across text (ulem's `\uline`
+  and `\sout`, the ground of `\colorbox`) are not pictures; the frame of
+  xcolor's `\fcolorbox` is a border, as that of `\fbox`.
 
 ## 2.5.0 (2026-11-24)
 

@@ -737,7 +737,11 @@ impl Docx<'_> {
                     TabKind::Center => "center",
                     TabKind::Right => "right",
                 };
-                let leader = if t.leader { " w:leader=\"dot\"" } else { "" };
+                let leader = match (t.leader, t.solid) {
+                    (true, true) => " w:leader=\"underscore\"",
+                    (true, false) => " w:leader=\"dot\"",
+                    _ => "",
+                };
                 let _ = write!(
                     p,
                     "<w:tab w:val=\"{kind}\"{leader} w:pos=\"{}\"/>",

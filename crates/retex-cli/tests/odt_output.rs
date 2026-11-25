@@ -1921,3 +1921,79 @@ fn issue_57_contents_page_numbers_at_the_right() {
         );
     }
 }
+
+/// The frames (`draw:frame`, as characters) of `content`: their `svg:y`,
+/// width and height, in points.
+fn frames(content: &str) -> Vec<[f64; 3]> {
+    content
+        .split("<draw:frame ")
+        .skip(1)
+        .map(|f| {
+            let v = |k: &str| -> f64 {
+                let v = f.split(&format!("{k}=\"")).nth(1).unwrap_or("0pt\"");
+                v[..v.find("pt").unwrap_or(0)].parse().unwrap_or(0.0)
+            };
+            [v("svg:y"), v("svg:width"), v("svg:height")]
+        })
+        .collect()
+}
+
+/// Issue #52 (a comment): TeX's rules are pictures of their size, in
+/// their lines (raised and lowered as TeX put them) or paragraphs of
+/// their own; a table's rules stay its borders, an `\fbox`'s frame a
+/// border; the footnotes' rule, struts and the rules of ulem's
+/// underlines are not pictures.
+#[test]
+fn issue_52_rules_are_pictures() {
+    let content = odt_content(
+        "rules",
+        "\\documentclass{article}\n\\usepackage[normalem]{ulem}\n\\begin{document}\n\
+         Foo \\rule{5cm}{0.4pt} Bar\\rule{0pt}{3ex}\n\n\
+         Raised \\rule[0.5ex]{2cm}{1pt} and lowered \\rule[-1ex]{3mm}{2ex}.\n\n\
+         \\noindent\\rule{\\linewidth}{0.4pt}\n\n\
+         A line \\hrulefill\\ filled.\n\n\\hrule\nAfter the rule\\footnote{A note.}, \
+         \\uline{underlined}, \\fbox{framed} and\n\
+         \\begin{tabular}{|l|}\\hline a\\\\\\hline\\end{tabular}.\n\\end{document}\n",
+    );
+    let body = &content[content.find("<office:body>").unwrap()..];
+    let all = frames(body);
+    // In the lines: the rule of 5cm (141.7pt; its picture a little
+    // larger), the raised and the lowered rule.
+    let foo = body[..body.find(">Bar").unwrap()]
+        .rsplit("<text:p ")
+        .next()
+        .unwrap();
+    let [y, w, h] = frames(foo)[0];
+    assert!(
+        w > 141.0 && w < 144.0 && h < 2.0 && y > -1.5 && y < 0.0,
+        "{foo}"
+    );
+    let raised = &body[body.find(">Raised").unwrap()..];
+    let raised = &raised[..raised.find("</text:p>").unwrap()];
+    let r = frames(raised);
+    assert_eq!(r.len(), 2, "{raised}");
+    // 0.5ex (2.15pt) above the baseline, 1pt high.
+    assert!(r[0][0] + r[0][2] < -1.0 && r[0][0] > -4.5, "{raised}");
+    // 1ex below the baseline, 2ex high: across it.
+    assert!(r[1][0] < -3.5 && r[1][0] + r[1][2] > 3.5, "{raised}");
+    // \hrulefill before text: a tab with a rule as its leader.
+    let filled = &body[body.find(">A line").unwrap()..];
+    assert!(
+        filled[..filled.find("</text:p>").unwrap()].contains("<text:tab/>"),
+        "{body}"
+    );
+    assert!(
+        style_of_text(&content, ">A line").contains("style:leader-style=\"solid\""),
+        "{content}"
+    );
+    // \rule{\linewidth} and \hrule: the text width (345pt).
+    assert_eq!(
+        all.iter().filter(|f| f[1] > 344.0 && f[1] < 347.0).count(),
+        2,
+        "{all:?}"
+    );
+    // Nothing else: the strut, the footnotes' rule, the underline, the
+    // frame and the table's rules are not pictures.
+    assert_eq!(all.len(), 5, "{all:?}");
+    assert!(body.contains("<table:table "), "{body}");
+}

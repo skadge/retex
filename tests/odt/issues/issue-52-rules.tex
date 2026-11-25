@@ -1,0 +1,17 @@
+% #52 (comment): TeX's rules were lost in the ODT, in a line and between
+% paragraphs; tables' rules and \fbox's frames are not drawn twice.
+\documentclass{article}
+\begin{document}
+Foo \rule{5cm}{0.4pt} Bar
+
+Raised \rule[0.5ex]{2cm}{1pt} rule, a box \rule{1cm}{1cm} and a lowered
+\rule[-1ex]{3mm}{2ex} rule.
+
+\noindent\rule{\linewidth}{0.4pt}
+
+A line \hrulefill\ filled.
+
+\hrule
+After the rule, \fbox{framed} and
+\begin{tabular}{|l|}\hline a\\\hline\end{tabular}.
+\end{document}

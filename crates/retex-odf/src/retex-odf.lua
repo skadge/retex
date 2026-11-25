@@ -31,7 +31,8 @@
 --                (sidebar), (navigation), (background) around the
 --                theme's parts; on title pages, (doctitle), (subtitle),
 --                (author), (institute), (date) around their texts;
---   pictures     R (picture) around pgf (TikZ) pictures;
+--   pictures     R (picture) around pgf (TikZ) pictures; with /Rule 1
+--                around TeX's rules (text documents);
 --   boxes        (text documents) R (box) around the picture of a
 --                tcolorbox of text (its geometry and colours, see
 --                retexodf.tcb), (boxtitle) around its title; R (code)
@@ -614,9 +615,88 @@ luatexbase.add_to_callback("pre_output_filter", function(head)
   return true
 end, "retexodf.natural")
 
+-- TeX's rules (text documents): \rule, \vrule, \hrule and the rules of
+-- leaders (\hrulefill) that the conversion does not draw or convert
+-- otherwise (the rules of tables, \fbox's frames, formulas, pictures,
+-- labels, tcolorbox's frames, alignments) are marked (picture) with
+-- /Rule 1 one by one, so that each is a picture in its line or between
+-- paragraphs; the rules of leaders with /Leader 1 too. Rules without
+-- width or height (struts) are not, nor those the output routine makes
+-- (attribute retexodf@norule): the footnotes' rule, the rules of running
+-- heads and feet, what is drawn at shipout.
+local RUNNING = -1073741824
+local NOT_RULES = {
+  table = true, row = true, cell = true, fbox = true, framed = true,
+  picture = true, math = true, mathc = true, mathd = true, label = true,
+  box = true, boxtitle = true, code = true, uline = true,
+}
+local norule = luatexbase.new_attribute("retexodf@norule")
+
+function retexodf.norule()
+  tex.setattribute(norule, 1)
+end
+
+local function visible_rule(n)
+  if node.has_attribute(n, norule) then
+    return false
+  end
+  if n.id == GLUE then
+    return n.leader ~= nil and n.leader.id == RULE
+  end
+  if n.subtype ~= 0 or n.width == 0 then
+    return false
+  end
+  local h, d = n.height, n.depth
+  return h == RUNNING or d == RUNNING or h + d > 0
+end
+
+-- The subtypes of the rows and cells of alignments (\halign): their
+-- rules are a table's (longtable's \hline between its chunks).
+local ALIGN_ROW, ALIGN_CELL = 4, 5
+
+local function find_rules(parent, stack, out, align)
+  for n in node.traverse(parent.head) do
+    if n.id == WHATSIT and n.subtype == LITERAL and n.data then
+      local role = n.data:match("^/ODF <</R %((%a+)%)")
+      if n.data == "EMC" then
+        stack[#stack] = nil
+      elseif n.data:find("BDC", 1, true) or n.data:find("BMC", 1, true) then
+        stack[#stack + 1] = role or ""
+      end
+    elseif (n.id == HLIST or n.id == VLIST) and n.head then
+      find_rules(n, stack, out,
+        align or (n.id == HLIST and (n.subtype == ALIGN_ROW or n.subtype == ALIGN_CELL)))
+    elseif not align and (n.id == RULE or (n.id == GLUE and parent.id == HLIST))
+        and visible_rule(n) then
+      local inside = false
+      for _, r in ipairs(stack) do
+        inside = inside or NOT_RULES[r] or false
+      end
+      if not inside then
+        out[#out + 1] = { parent, n }
+      end
+    end
+  end
+end
+
+local function mark_rules(box)
+  local found = {}
+  find_rules(box, {}, found, false)
+  for _, f in ipairs(found) do
+    local parent, n = f[1], f[2]
+    local leader = n.id == GLUE and " /Leader 1" or ""
+    parent.head = node.insert_before(parent.head, n,
+      literal("/ODF <</R (picture) /Rule 1" .. leader .. ">> BDC"))
+    node.insert_after(parent.head, n, literal("EMC"))
+  end
+end
+
 luatexbase.add_to_callback("pre_shipout_filter", function(box)
   if box.head then
     number_lists(box.head, { n = 0 })
+    if retexodf.text then
+      mark_rules(box)
+    end
   end
   -- LaTeX's text block, from the page's top left corner: the page box
   -- is the side margin and the text width wide, but where what is added
@@ -990,16 +1070,26 @@ local tex_code = [[
   \def\FV@ListProcessLine##1{\hbox{\pdfextension literal{/ODF <</R (code) /X
     \retexodf@inbp{\leftmargin}>> BDC}\retexodf@fvline{##1}\retexodf@e}}}%
 % What only the text documents mark: tcolorbox's boxes, verbatim lines,
-% the frames of \fbox and \framebox.
+% the frames of \fbox and \framebox (and of xcolor's \fcolorbox); the
+% rules that the output routine makes (running heads and feet, the
+% footnotes' rule, what is drawn at shipout: geometry's showframe) are
+% left out of the rules marked at shipout.
 \def\retexodf@textdoc{%
   \ifdefined\AddToHook\@ifpackageloaded{tcolorbox}{\retexodf@tcb}{}\fi
   \ifdefined\FV@ListProcessLine\retexodf@fancyvrb\fi
   \ifdefined\@verbatim\retexodf@verbatim\fi
-  \ifdefined\@frameb@x\retexodf@frameb@x\fi}%
+  \ifdefined\@frameb@x\retexodf@frameb@x\fi
+  \ifdefined\XC@frameb@x\retexodf@xcframeb@x\fi
+  \output\expandafter{\expandafter\retexodf@norule\the\output}}%
+\protected\def\retexodf@norule{\directlua{retexodf.norule()}}%
 \def\retexodf@frameb@x{%
   \let\retexodf@framebx\@frameb@x
   \def\@frameb@x##1{\directlua{retexodf.fbox(\number\@tempboxa, \number\fboxrule,
     \number\fboxsep)}\retexodf@framebx{##1}\retexodf@e}}%
+\def\retexodf@xcframeb@x{%
+  \let\retexodf@xcframebx\XC@frameb@x
+  \def\XC@frameb@x##1{\directlua{retexodf.fbox(\number\@tempboxa, \number\fboxrule,
+    \number\fboxsep)}\retexodf@xcframebx{##1}\retexodf@e}}%
 \def\retexodf@verbatim{%
   \let\retexodf@atverbatim\@verbatim
   \def\@verbatim{\retexodf@atverbatim\def\retexodf@code{}}}%

@@ -548,3 +548,16 @@ fn html_contents_leaders() {
     );
     assert!(!line.contains('.'), "{line}");
 }
+
+/// Issue #52 (a comment): a rule in a line is a picture in it.
+#[test]
+fn html_rules_are_pictures() {
+    let html = html_of(
+        "rules52",
+        "\\documentclass{article}\n\\begin{document}\n\
+         Foo \\rule{5cm}{0.4pt} Bar\n\\end{document}\n",
+    );
+    let line = &html[html.find(">Foo").unwrap()..];
+    let line = &line[..line.find("Bar").unwrap()];
+    assert!(line.contains("<svg"), "{line}");
+}

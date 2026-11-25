@@ -100,7 +100,7 @@ struct Chunk<'a> {
     /// a page starts with it, whether that page is a right-hand one (after
     /// TeX's empty pages: `\cleardoublepage`) and whether it is kept with
     /// the next (a float's parts).
-    tabs: Vec<(f64, f64, bool)>,
+    tabs: Vec<(f64, f64, Leader)>,
     right: f64,
     page_break: bool,
     right_page: bool,
@@ -1025,6 +1025,14 @@ impl<'a> Flow<'a> {
                     self.loose(loose, ctx, styles);
                     self.end_rest(false, ctx, styles);
                     if n.role == "navigation" {
+                        continue;
+                    }
+                    // The rules of running heads and feet stay out.
+                    if n.mark.prop("Rule").is_some()
+                        && hole_box(&Hole::Region(n), ctx).is_none_or(|b| {
+                            b[3] < ctx.block[1] + 1.0 || b[1] > ctx.block[1] + ctx.block[3] - 1.0
+                        })
+                    {
                         continue;
                     }
                     // On the formula's baseline (a number on it after it).
@@ -2001,7 +2009,7 @@ impl<'a> Flow<'a> {
                 c.align = "start";
                 c.margin_left = 0.0;
                 c.center_tab = Some((c.left + c.right) / 2.0);
-                c.tabs.push((x0, x1, false));
+                c.tabs.push((x0, x1, Leader::None));
                 c.bbox = None;
                 continue;
             }
@@ -2231,10 +2239,10 @@ struct Content {
     dropped: Option<(*const Run, f64)>,
     /// The height of the tallest picture.
     tall: f64,
-    /// The tabs: where the text after them starts and ends, and whether
-    /// leaders of dots lead to them; whether such leaders come next.
-    tabs: Vec<(f64, f64, bool)>,
-    leader: bool,
+    /// The tabs: where the text after them starts and ends, and the
+    /// leaders that lead to them; the leaders that come next.
+    tabs: Vec<(f64, f64, Leader)>,
+    leader: Leader,
     /// Where its first piece starts, if a picture.
     first_x: Option<f64>,
 }
@@ -2305,7 +2313,7 @@ impl Content {
         // Leaders of dots (a table of contents'): a tab's.
         let t = r.text.trim();
         if t.len() > 4 && t.chars().all(|c| c == '.' || c == ' ') {
-            self.leader = true;
+            self.leader = Leader::Dots;
             return;
         }
         let mut text = r.text.clone();
@@ -2471,6 +2479,35 @@ impl Content {
     }
 }
 
+/// What leads to a tab stop.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Leader {
+    #[default]
+    None,
+    /// Dots (a table of contents').
+    Dots,
+    /// A rule (`\hrulefill`).
+    Line,
+}
+
+/// The rules of leaders in `parts` (`\hrulefill`) that text follows on
+/// their line: a tab's leader, which keeps the text at the line's end
+/// where Writer's words are wider than TeX's.
+fn leader_rules(parts: &[Part]) -> HashSet<usize> {
+    let mut out = HashSet::new();
+    for (k, p) in parts.iter().enumerate() {
+        if let Part::Hole(Hole::Region(n)) = p
+            && n.mark.prop("Leader").is_some()
+            && parts[k + 1..].iter().any(
+                |q| matches!(q, Part::Run(r) if (r.y - n.start.1).abs() < 1.0 && r.x0 > n.start.0),
+            )
+        {
+            out.insert(n.id);
+        }
+    }
+    out
+}
+
 /// The runs of `parts` that are leaders of dots, each dot a run of its
 /// own (LaTeX's `\@dottedtocline` sets each in a formula): three or more
 /// runs of one dot in a row, on one baseline, evenly spaced.
@@ -2504,6 +2541,51 @@ fn leader_dots(parts: &[Part]) -> HashSet<*const Run> {
     }
     flush(&mut row);
     out
+}
+
+/// The rules of `parts` (marked `/Rule`) drawn across text of their
+/// line, under it, through it or behind it (ulem's `\uline` and `\sout`,
+/// `\colorbox`'s ground): not pictures of their own, which would move
+/// the text.
+fn rules_on_text(parts: &[Part], ctx: &Ctx) -> HashSet<usize> {
+    let runs: Vec<&Run> = parts
+        .iter()
+        .filter_map(|p| match p {
+            Part::Run(r) => Some(*r),
+            _ => None,
+        })
+        .collect();
+    parts
+        .iter()
+        .filter_map(|p| match p {
+            Part::Hole(Hole::Region(n)) if n.mark.prop("Rule").is_some() => Some(*n),
+            _ => None,
+        })
+        .filter(|n| {
+            let Some(b) = hole_box(&Hole::Region(n), ctx) else {
+                return false;
+            };
+            // Across a run, under it or behind it (`\colorbox`'s ground).
+            let across = runs.iter().any(|r| {
+                r.x0 < b[2] - 1.0
+                    && r.x1 > b[0] + 1.0
+                    && b[1] < r.y + 0.5 * r.size
+                    && b[3] > r.y - r.size
+            });
+            // A thin rule from the end of a run to the start of the next
+            // (under the space between two words).
+            let near: Vec<&&Run> = runs
+                .iter()
+                .filter(|r| {
+                    b[1] > r.y - r.size && b[3] < r.y + 0.5 * r.size && b[3] - b[1] < 0.3 * r.size
+                })
+                .collect();
+            across
+                || near.iter().any(|r| (r.x1 - b[0]).abs() < 1.5)
+                    && near.iter().any(|r| (r.x0 - b[2]).abs() < 1.5)
+        })
+        .map(|n| n.id)
+        .collect()
 }
 
 /// The content of the parts of a paragraph (`para`: the paragraph they
@@ -2542,6 +2624,8 @@ fn inline(
     let label_pic = para.and_then(|p| p.label_pic.map(|l| l.0));
     let first = ls.first().map(|l| (0, l.y()));
     let dots = leader_dots(parts);
+    let decorations = rules_on_text(parts, ctx);
+    let lines_to_tabs = leader_rules(parts);
     let mut c = Content::default();
     // A drop cap: a first run of a letter or two much larger than the
     // next, lowered by some lines.
@@ -2571,7 +2655,7 @@ fn inline(
             Part::Run(r) if ctx.note_of_run.contains_key(&(*r as *const Run)) => {
                 c.note(ctx.note_of_run[&(*r as *const Run)], r.x1, ctx, styles);
             }
-            Part::Run(r) if dots.contains(&(*r as *const Run)) => c.leader = true,
+            Part::Run(r) if dots.contains(&(*r as *const Run)) => c.leader = Leader::Dots,
             Part::Run(r) if !label.contains(&(*r as *const Run)) => {
                 c.run(
                     r,
@@ -2600,7 +2684,15 @@ fn inline(
                 c.note(ctx.note_of_node[&n.id], x1, ctx, styles);
             }
             Part::Hole(h) => {
-                if label_pic.is_some() && h.region() == label_pic {
+                if label_pic.is_some() && h.region() == label_pic
+                    || matches!(h, Hole::Region(n) if decorations.contains(&n.id))
+                {
+                    continue;
+                }
+                if let Hole::Region(n) = h
+                    && lines_to_tabs.contains(&n.id)
+                {
+                    c.leader = Leader::Line;
                     continue;
                 }
                 let (xml, b, eol, line) = match h {
@@ -2785,7 +2877,12 @@ fn region_frame(
     styles: &mut Styles,
 ) -> Option<(String, [f64; 4])> {
     let (name, data, b) = region_picture(&mut ctx.svg, ctx.page, ctx.num, n.id)?;
-    let base = baseline.filter(|y| *y > b[1] && *y <= b[3]).unwrap_or(b[3]);
+    // A rule keeps its place above or below its line's baseline (`\rule`
+    // raised by its first argument).
+    let rule = n.mark.prop("Rule").is_some();
+    let base = baseline
+        .filter(|y| rule || (*y > b[1] && *y <= b[3]))
+        .unwrap_or(b[3]);
     let xml = char_frame(&name, Some("image/svg+xml"), b, base, &alt(n));
     styles.files.push((name, "image/svg+xml", data));
     Some((xml, b))
@@ -3348,10 +3445,10 @@ fn render(
                 } else {
                     (x0 - origin, "")
                 };
-                let leader = if leader {
-                    " style:leader-style=\"dotted\" style:leader-text=\".\""
-                } else {
-                    ""
+                let leader = match leader {
+                    Leader::None => "",
+                    Leader::Dots => " style:leader-style=\"dotted\" style:leader-text=\".\"",
+                    Leader::Line => " style:leader-style=\"solid\" style:leader-width=\"auto\"",
                 };
                 let _ = write!(
                     tabs,

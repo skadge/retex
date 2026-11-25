@@ -84,13 +84,14 @@ impl TextStyle {
     }
 }
 
-/// A tab stop: whether it is right-aligned or centred, whether dots lead
-/// to it, and where it is (points from the paragraph's left margin, as
-/// ODF measures them).
+/// A tab stop: whether it is right-aligned or centred, whether dots (or
+/// a rule, `solid`) lead to it, and where it is (points from the
+/// paragraph's left margin, as ODF measures them).
 #[derive(Clone, Copy, Debug)]
 pub struct TabStop {
     pub kind: TabKind,
     pub leader: bool,
+    pub solid: bool,
     pub position: f64,
 }
 
@@ -636,6 +637,7 @@ impl Styles {
                                     },
                                     leader: attr(t, STYLE, "leader-style")
                                         .is_some_and(|l| l != "none"),
+                                    solid: attr(t, STYLE, "leader-style") == Some("solid"),
                                     position: attr(t, STYLE, "position")
                                         .and_then(length)
                                         .unwrap_or(0.0),

@@ -32,7 +32,8 @@ so that the conversion also knows where each mark is:
 | tabularray's tables | its macros that put a row, a cell, and build a table (boxes, no alignment) | `table`, `row`, `cell` (spans and rules from its data; the cells a cell spans not marked) |
 | TikZ/pgf pictures | `\pgfsys@beginpicture`/`\pgfsys@endpicture` | `picture` |
 | tcolorbox's boxes of text (text documents only) | the hook `env/tcb@drawing/begin`: a box whose `before` is not empty (not `nobeforeafter`, not `\tcbox`), of its natural height, whose upper part holds paragraphs or verbatim lines | `box` in place of the `picture` of its frame's picture, with its width, rules, paddings (the upper part's and the title's), height, corners' radius and colours (interior, frame, title); `boxtitle` around the title's box |
-| `\fbox`'s and `\framebox`'s frames (text documents only) | `\@frameb@x`, the box it frames looked at | `fbox` around text, with the rules' thickness `/W` and the space `/S`; `picture` around a box without glyphs (`\includegraphics`), so that its picture has the frame; `framed` around paragraphs (a `\parbox`), left as they are |
+| `\fbox`'s and `\framebox`'s frames (text documents only) | `\@frameb@x` (and xcolor's `\XC@frameb@x`, `\fcolorbox`'s), the box it frames looked at | `fbox` around text, with the rules' thickness `/W` and the space `/S`; `picture` around a box without glyphs (`\includegraphics`), so that its picture has the frame; `framed` around paragraphs (a `\parbox`), left as they are |
+| TeX's rules (text documents only) | `pre_shipout_filter`: rule nodes of a width and a height (not struts), the rules of leaders (`\hrulefill`), outside the marks of tables, frames, formulas, pictures, labels and boxes and outside the rows of alignments (longtable's `\hline` between its chunks); not those made with the attribute `retexodf@norule` (set at the start of the output routine: the rules of running heads and feet, the footnotes' rule, what is drawn at shipout such as geometry's `showframe`) | `picture` with `/Rule 1` around each, `/Leader 1` for leaders |
 | verbatim lines (text documents only) | fancyvrb's `\FV@ListProcessLine` (`Verbatim`, the environments built on it, minted's); LaTeX's `\@verbatim` | `code` around each line, with the list's left margin `/X`; `/C 1` in the marks of LaTeX's verbatim lines |
 | LaTeX's parts | `\maketitle`'s `\@title`, `\@author`, `\@date` (standard classes, IEEEtran, KOMA-Script); `\@makefntext`, `\@makefnmark`; `\@xfloat` to `\@endfloatbox`; `\@makecaption`; `\label`, `\ref` | `doctitle`, `author`, `date`; `fn`, `fnmark`; `float` (with its type), `caption`, `capnum`; points `label`, `ref` (with the key) |
 | the page | `pre_shipout_filter`: LaTeX's text block and `\languagename`; `\outputpenalty` and, from `pre_output_filter`, the natural height of `\box255` | a point with the block and the language, and the natural height where a forced break ended the page |
@@ -149,7 +150,13 @@ paragraph, the notes, the links and the embedded video.
   `\@dottedtocline`, three or more runs of one dot evenly spaced on a
   baseline, each a formula of its own), between pictures too (wider than two of 10pt's
   ems, whatever the pictures' heights), the first picture of a line of
-  pictures indented to where TeX put it.
+  pictures indented to where TeX put it. TeX's rules are pictures, at
+  their height above or below the baseline (`\rule[0.5ex]`); the rule of
+  a leader (`\hrulefill`) that text follows on its line is a tab whose
+  leader is a solid line (`style:leader-style="solid"`), so that Writer's
+  wider words do not push the text after it to the next line. Rules
+  across, under or behind a word (ulem's, the ground of `\colorbox`) and
+  thin rules under the space between two words are left out.
 - **Headings** are `text:h` with outline levels from LaTeX's levels
   (`Heading N` styles; chapter heads, their paragraphs one heading, start
   pages). The label of book's and report's chapter heads (`Chapter 1`,
@@ -471,5 +478,6 @@ the placement of short lines and pictures), and
   page numbers only, and the rules under and over heads and feet
   (`\headrule`, fancyhdr's `\headrulewidth`) are lost; marginal notes
   are paragraphs in reading order; classes that typeset `\maketitle` their own way
-  (revtex, amsart) get no title styles. Rules, frames and colour boxes
-  outside floats and tables are lost.
+  (revtex, amsart) get no title styles. Colour boxes outside floats and
+  tables are lost, and so are the rules drawn across text (ulem's
+  underlines) and the rules of running heads and feet.

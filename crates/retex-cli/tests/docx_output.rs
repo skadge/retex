@@ -981,3 +981,22 @@ fn issue_57_contents_page_numbers_at_the_right() {
         "{document}"
     );
 }
+
+/// Issue #52 (a comment): TeX's rules are pictures, `\hrulefill` before
+/// text a tab's leader; an `\fbox`'s frame stays a run's border.
+#[test]
+fn issue_52_rules_are_pictures() {
+    let tex = "\\documentclass{article}\n\\begin{document}\n\
+        Foo \\rule{5cm}{0.4pt} Bar\n\n\\hrule\nA line \\hrulefill\\ filled, \\fbox{framed}.\n\
+        \\end{document}\n";
+    let files = docx("rules52", tex, &[]);
+    let document = text(&files, "word/document.xml");
+    assert!(
+        para_with(&document, ">Foo<").contains("<wp:inline "),
+        "{document}"
+    );
+    assert_eq!(document.matches("<wp:inline ").count(), 2, "{document}");
+    let line = para_with(&document, ">A line<");
+    assert!(line.contains("w:leader=\"underscore\""), "{line}");
+    assert!(document.contains("<w:bdr "), "{document}");
+}

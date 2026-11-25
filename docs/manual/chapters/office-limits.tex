@@ -32,7 +32,11 @@ pictures and spaces are on the page.
     through correctly yet.
   \item What a page or slide draws besides its text and pictures (head
     rules, \pkg{showframe}'s frames, a theme's lines) is either lost
-    (text documents) or a picture (presentations).
+    (text documents) or a picture (presentations). In text documents,
+    the rules of the text (\cs{rule}, \cs{hrule}) are pictures of their
+    size, and \cs{hrulefill} before text is a tab with a rule as its
+    leader; the rules that \pkg{ulem} draws under or through words are
+    lost.
 \end{itemize}
 
 \subsection{Text documents}
