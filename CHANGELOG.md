@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* SVG images: text in a font family that cannot be found is set in the
+  generic family its name suggests (monospace for names such as Courier
+  or Code, serif for names such as Times or Georgia, sans-serif
+  otherwise), where it was always serif. The generic families also fall
+  back to Latin Modern Roman, Sans and Mono, so a TeX tree without the
+  desktop's fonts has all three (#58).
 * ODT, DOCX, ODP and PPTX output no longer remove `<job>_files/`: only
   HTML with its files beside the page, and Markdown, empty it before
   writing theirs, so an ODT built beside a split HTML leaves the HTML's

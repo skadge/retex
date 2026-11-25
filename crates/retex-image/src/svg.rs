@@ -666,25 +666,61 @@ fn image_resolver() -> usvg::ImageHrefResolver<'static> {
     }
 }
 
-/// Generic families, as the fonts a Linux desktop would choose.
+/// Generic families, as the fonts a Linux desktop would choose, then the
+/// faces of a TeX tree (which may have none of the desktop's fonts).
 const SERIF: &[&str] = &[
     "DejaVu Serif",
     "Liberation Serif",
     "Noto Serif",
     "TeX Gyre Termes",
+    "Latin Modern Roman",
 ];
 const SANS: &[&str] = &[
     "DejaVu Sans",
     "Liberation Sans",
     "Noto Sans",
     "TeX Gyre Heros",
+    "Latin Modern Sans",
 ];
 const MONO: &[&str] = &[
     "DejaVu Sans Mono",
     "Liberation Mono",
     "Noto Sans Mono",
     "TeX Gyre Cursor",
+    "Latin Modern Mono",
 ];
+
+/// The generic family a font family's name suggests, for a family that
+/// cannot be loaded: monospace for code fonts, serif for the names of
+/// serif faces, sans-serif otherwise.
+fn guessed_generic(name: &str) -> usvg::FontFamily {
+    let n = name.to_ascii_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| n.contains(w));
+    if has(&["mono", "courier", "code", "consol", "typewriter", "menlo"]) {
+        usvg::FontFamily::Monospace
+    } else if !has(&["sans"])
+        && has(&[
+            "serif",
+            "times",
+            "roman",
+            "garamond",
+            "georgia",
+            "palatino",
+            "baskerville",
+            "bodoni",
+            "caslon",
+            "cambria",
+            "book",
+            "minion",
+            "charter",
+            "didot",
+        ])
+    {
+        usvg::FontFamily::Serif
+    } else {
+        usvg::FontFamily::SansSerif
+    }
+}
 
 /// usvg's font selection, loading the font files the finder names on
 /// demand (instead of all installed fonts up front).
@@ -735,13 +771,37 @@ fn font_resolver() -> usvg::FontResolver<'static> {
     let default_fallback = usvg::FontResolver::default_fallback_selector();
     usvg::FontResolver {
         select_font: Box::new(move |font, db| {
+            // usvg falls back to its serif family when none of the
+            // families can be had: a family the finder cannot load is
+            // replaced by the generic family its name suggests, and the
+            // last fallback is sans-serif.
+            let mut found = false;
+            let mut first_named = None;
             for f in font.families() {
-                if let usvg::FontFamily::Named(name) = f {
-                    load2(db, name);
+                match f {
+                    usvg::FontFamily::Named(name) => {
+                        found |= load2(db, name);
+                        first_named.get_or_insert(name.as_str());
+                    }
+                    _ => found = true,
                 }
             }
             generic(db);
-            default_font(font, db)
+            if found {
+                return default_font(font, db);
+            }
+            let wanted = first_named.map_or(usvg::FontFamily::SansSerif, guessed_generic);
+            let name = match wanted {
+                usvg::FontFamily::Serif => return default_font(font, db),
+                usvg::FontFamily::Monospace => db.family_name(&usvg::fontdb::Family::Monospace),
+                _ => db.family_name(&usvg::fontdb::Family::SansSerif),
+            }
+            .to_owned();
+            let serif = db.family_name(&usvg::fontdb::Family::Serif).to_owned();
+            Arc::make_mut(db).set_serif_family(name);
+            let id = default_font(font, db);
+            Arc::make_mut(db).set_serif_family(serif);
+            id
         }),
         select_fallback: Box::new(move |c, used, db| {
             generic2(db);
@@ -2248,6 +2308,47 @@ mod tests {
         assert!(c.warnings.is_empty(), "{:?}", c.warnings);
         let content = contents(&c.pdf);
         assert!(content.contains("0 1 0 rg") && !content.contains("1 0 0 rg"));
+    }
+
+    /// A family the finder cannot load is replaced by the generic family
+    /// its name suggests, here with a finder that knows only Latin Modern
+    /// (a TeX tree without the desktop's fonts, #58).
+    #[test]
+    fn unknown_families_by_their_name() {
+        let dir = Path::new("/usr/share/texmf/fonts/opentype/public/lm");
+        let file = |f: &str| dir.join(f);
+        if !file("lmsans10-regular.otf").is_file() {
+            return;
+        }
+        set_font_finder(Arc::new(move |name: &str| {
+            let f = match name {
+                "Latin Modern Roman" => "lmroman10-regular.otf",
+                "Latin Modern Sans" => "lmsans10-regular.otf",
+                "Latin Modern Mono" => "lmmono10-regular.otf",
+                _ => return Vec::new(),
+            };
+            vec![file(f)]
+        }));
+        let draw = |family: &str| {
+            let svg = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="50"><text x="5" y="40" font-family="{family}" font-size="30">Ag</text></svg>"#
+            );
+            contents(&to_pdf(svg.as_bytes(), None).unwrap().pdf)
+        };
+        let (sans, mono, serif) = (
+            draw("Latin Modern Sans"),
+            draw("Latin Modern Mono"),
+            draw("Latin Modern Roman"),
+        );
+        assert!(sans != mono && sans != serif && mono != serif);
+        assert_eq!(draw("Roboto"), sans);
+        assert_eq!(draw("Inter"), sans);
+        assert_eq!(draw("Courier New"), mono);
+        assert_eq!(draw("Fira Code"), mono);
+        assert_eq!(draw("Georgia"), serif);
+        assert_eq!(draw("Roboto, serif"), serif);
+        assert_eq!(draw("sans-serif"), sans);
+        FINDER.with_borrow_mut(|x| *x = None);
     }
 
     /// A nested SVG image whose size overflows made usvg panic (found
