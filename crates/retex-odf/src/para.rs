@@ -489,11 +489,24 @@ impl<'a> Para<'a> {
             }
         }
         let mut label_pic = None;
-        // The label LaTeX marked: its text, or its picture.
-        if let Some(Part::Label(n)) = parts
+        // The label LaTeX marked: its text, or its picture. An empty label
+        // before another (that of `center`'s `\item`, which the first
+        // item of a list in it carries too) is not the item's.
+        let shows = |n: &Node| {
+            n.runs().iter().any(|r| r.taken)
+                || regions.iter().any(|r| r.0 == n.id && r.1[0] <= r.1[2])
+        };
+        let leading: Vec<&Part> = parts
             .iter()
-            .find(|p| !matches!(p, Part::Hole(h) if h.region().is_none()))
+            .filter(|p| !matches!(p, Part::Hole(h) if h.region().is_none()))
+            .collect();
+        let mut skip = 0;
+        while let [Part::Label(n), Part::Label(_), ..] = leading[skip..]
+            && !shows(n)
         {
+            skip += 1;
+        }
+        if let Some(Part::Label(n)) = leading.get(skip) {
             label = n.runs().into_iter().filter(|r| r.taken).collect();
             // A word (description lists): text, at the start of the line.
             if is_word_label(&label) {
@@ -528,10 +541,13 @@ impl<'a> Para<'a> {
         if lines.is_empty() {
             return None;
         }
-        let label_node = parts.iter().find_map(|p| match p {
-            Part::Label(n) => Some(*n),
-            _ => None,
-        });
+        let label_node = parts
+            .iter()
+            .filter_map(|p| match p {
+                Part::Label(n) => Some(*n),
+                _ => None,
+            })
+            .nth(skip);
         Some(Para {
             bullet: None,
             label_pic,

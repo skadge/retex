@@ -1,0 +1,23 @@
+% #51: the first item of a list inside center, flushright or flushleft was
+% indented in the ODT.
+\documentclass{article}
+\begin{document}
+\begin{center}
+  \begin{itemize}
+  \item Foo
+  \item Bar
+  \end{itemize}
+\end{center}
+\begin{flushright}
+  \begin{enumerate}
+  \item Foo
+  \item Bar
+  \end{enumerate}
+\end{flushright}
+\begin{flushleft}
+  \begin{description}
+  \item[Foo:] Bar
+  \item[Foo] Bar
+  \end{description}
+\end{flushleft}
+\end{document}

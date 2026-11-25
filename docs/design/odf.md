@@ -56,7 +56,10 @@ marks of each page (`collect.rs`). What the front ends share:
   the margins of the items; the label gives the list style: a number
   format (`1.`, `a)`, `(iv)`, `[1]`), a bullet character in the label's
   font and colour, or, for labels that are pictures (beamer's balls), an
-  image bullet. A top-level label of another kind, or a number that
+  image bullet. Of the labels before a paragraph's text, an empty one
+  followed by another is not the item's: the first item of a list in
+  `center` or `flushleft` carries the environment's empty label too.
+  A top-level label of another kind, or a number that
   does not follow the previous one (two `enumerate`s in a row), starts
   a new list. An item whose label is a word (`description`, enumitem's
   `leftmargin=*` labels) is a paragraph with a hanging indent, in the

@@ -1730,3 +1730,35 @@ Text of the subsection.
     let h = content[..part].rfind("<text:h ").unwrap();
     assert!(content[h..part].contains("PART"), "{content}");
 }
+
+/// Issue #51: the first item of a list in `center`, `flushright` or
+/// `flushleft` (which carries the empty label of the environment's
+/// `\item` before its own) is an item of the list, numbered from 1; the
+/// first item of a description has the hanging indent of the others.
+#[test]
+fn issue_51_lists_in_center_and_flush_environments() {
+    let content = odt_content(
+        "listcenter",
+        "\\documentclass{article}\n\\begin{document}\n\
+         \\begin{center}\n\\begin{itemize}\n\\item Foo\n\\item Bar\n\\end{itemize}\n\\end{center}\n\
+         \\begin{flushright}\n\\begin{enumerate}\n\\item Eins\n\\item Zwei\n\\end{enumerate}\n\
+         \\end{flushright}\n\\begin{flushleft}\n\\begin{description}\n\\item[Term:] One\n\
+         \\item[Word] Two\n\\end{description}\n\\end{flushleft}\n\\end{document}\n",
+    );
+    let body = &content[content.find("<office:body>").unwrap()..];
+    for text in [">Foo<", ">Eins<"] {
+        let at = body.find(text).unwrap_or_else(|| panic!("{text}: {body}"));
+        let before = &body[..at];
+        assert!(
+            before.matches("<text:list ").count() > before.matches("</text:list>").count(),
+            "{text} in a list: {body}"
+        );
+    }
+    assert!(!body.contains(">•<") && !body.contains(">1.<"), "{body}");
+    assert!(content.contains("text:start-value=\"1\""), "{content}");
+    assert!(!content.contains("text:start-value=\"2\""), "{content}");
+    for text in [">Term:<", ">Word<"] {
+        let style = style_of_text(&content, text);
+        assert!(style.contains("fo:text-indent=\"-"), "{text}: {style}");
+    }
+}

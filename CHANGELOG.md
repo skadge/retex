@@ -24,6 +24,11 @@
   browser's shaping); the manual's fonts take 0.7 MB in place of
   2.9 MB. Links to a PDF page's anchor that no paragraph holds go to
   the closest page before it.
+* ODT, DOCX and HTML output: the first item of a list inside `center`,
+  `flushleft` or `flushright` is an item of the list (it was a
+  paragraph with its label as text, and the list numbered from 2). The
+  empty label of the environment's own `\item` is no longer taken for
+  the item's (#51).
 
 ## 2.5.0 (2026-11-24)
 
