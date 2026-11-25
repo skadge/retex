@@ -1831,3 +1831,29 @@ fn issue_53_superscripts_with_superior_glyphs() {
         assert!(st.contains("fo:font-size=\"6.97"), "{name}: {st}");
     }
 }
+
+/// Issue #54: epigraph's `\epigraphhead`, which the page's head draws
+/// before the chapter head, comes after the chapter head, on its page
+/// (no page break after it), at TeX's place across the page.
+#[test]
+fn issue_54_epigraphhead_on_the_chapters_page() {
+    let content = odt_content(
+        "epihead",
+        "\\documentclass{book}\n\\usepackage{epigraph}\n\\begin{document}\n\
+         \\chapter{Bar}\n\\epigraphhead{Foo}\nText.\n\\chapter{Baz}\nMore.\n\\end{document}\n",
+    );
+    let body = &content[content.find("<office:body>").unwrap()..];
+    let bar = body.find(">Bar<").unwrap_or_else(|| panic!("{body}"));
+    let foo = body.find(">Foo<").unwrap_or_else(|| panic!("{body}"));
+    assert!(bar < foo, "{body}");
+    let style = style_of_text(&content, ">Foo<");
+    assert!(!style.contains("break-before"), "{style}");
+    let margin = style.split("fo:margin-left=\"").nth(1).unwrap();
+    let margin: f64 = margin[..margin.find("pt").unwrap()].parse().unwrap();
+    assert!(margin > 150.0, "{style}");
+    // The second chapter starts its page.
+    assert!(
+        style_of_text(&content, ">Baz<").contains("fo:break-before=\"page\""),
+        "{content}"
+    );
+}

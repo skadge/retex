@@ -40,6 +40,12 @@
   as LaTeX raises its superscripts. A line's baseline is no longer
   taken from a superscript that has more characters than the text
   before it (`1\textsuperscript{st}` with Latin Modern lowered the `1`).
+* ODT, DOCX and HTML output: epigraph's `\epigraphhead` is on its
+  chapter's first page, after the chapter head and at TeX's place across
+  the page (#54). The page's head draws it before the chapter head, so
+  it came first and the chapter head's page break left it on a page of
+  its own. Paragraphs that come before a chapter head on its page but lie
+  below the head's top now follow the head.
 
 ## 2.5.0 (2026-11-24)
 

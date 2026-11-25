@@ -621,6 +621,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
                 .last
                 .is_some_and(|(y, _)| y < b[1] + b[3] * 0.66 || flow.gap > b[3] * 0.3);
     }
+    chapter_heads_first(&mut flow.chunks);
     stretch_pages(&mut flow.chunks, &tops, flow.columns.count);
     // The page an empty paragraph would start starts with the next.
     for k in 1..flow.chunks.len() {
@@ -741,6 +742,58 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
         files,
         title: (!title.is_empty()).then_some(title),
         warnings,
+    }
+}
+
+/// The paragraphs of a page that come before its chapter head in TeX's
+/// content stream but lie below the head's top come after the head: the
+/// page's head draws them first (epigraph's `\epigraphhead`, in a picture
+/// of `\@oddhead` that reaches into the text block), and the chapter head
+/// starts a page in Writer, which would leave them on the page before.
+/// (Text above the head's top, of a chapter head that does not start a
+/// page, stays where it is.)
+fn chapter_heads_first(chunks: &mut [Chunk]) {
+    let mut k = 0;
+    while k < chunks.len() {
+        let page = chunks[k].page;
+        let end = k + chunks[k..].iter().take_while(|c| c.page == page).count();
+        let head = (k + 1..end).find(|&j| matches!(chunks[j].role, Role::Heading(0, _)));
+        if let Some(h) = head
+            && let Role::Heading(_, n) = chunks[h].role
+            && let Some(top) = chunks[h].para.as_ref().map(|p| {
+                let first = &p.lines[0];
+                let size = first.runs.iter().map(|r| r.0.size).fold(0.0, f64::max);
+                p.first_y() - size
+            })
+            && chunks[k..h].iter().all(|c| {
+                !matches!(c.role, Role::Heading(..))
+                    && c.para.as_ref().is_some_and(|p| p.first_y() > top)
+            })
+        {
+            let group = h + chunks[h..end]
+                .iter()
+                .take_while(|c| c.role == Role::Heading(0, n))
+                .count();
+            let (page_break, right_page) = (chunks[k].page_break, chunks[k].right_page);
+            let (left, right) = (chunks[h].left, chunks[h].right);
+            chunks[k..group].rotate_left(h - k);
+            chunks[k].page_break = page_break;
+            chunks[k].right_page = right_page;
+            for c in &mut chunks[k + group - h..group] {
+                c.page_break = false;
+                c.right_page = false;
+                c.space = 0.0;
+                c.stretch = 0.0;
+                // At TeX's place across the chapter head's column (the
+                // margins of epigraph's minipage, set in the head).
+                if c.left >= left - 0.5 && c.right <= right + 0.5 {
+                    c.margin_left += c.left - left;
+                    c.margin_right += right - c.right;
+                    (c.left, c.right) = (left, right);
+                }
+            }
+        }
+        k = end;
     }
 }
 

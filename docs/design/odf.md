@@ -124,7 +124,11 @@ paragraph, the notes, the links and the embedded video.
   sequence is closed at the end of the page) goes on with the text at the
   top of the next page; what TeX put between the lines of a paragraph
   split across columns or pages (a float, a footnote's text) comes after
-  it.
+  it. Paragraphs before a page's chapter head in the stream that lie
+  below the head's top (epigraph's `\epigraphhead`, a minipage in a
+  picture of the page's head that reaches into the text block) come
+  after the head, at their place across the column, so that the head's
+  page break does not leave them on a page of their own.
 - **Paragraphs flow**: their lines are joined for Writer to break again,
   the hyphens of hyphenations dropped (the support code tells them from
   the hyphens of the text); the lines of boxes in a line (a tabular in a
