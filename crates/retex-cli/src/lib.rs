@@ -2133,9 +2133,18 @@ fn odf_output(args: &Args, r: &mut PassResult) {
         return;
     }
     // The files of an earlier build go: the pictures, the HTML pages
-    // after the first.
+    // after the first. Only a format that writes `<job>_files/` empties
+    // it, so that an ODT or DOCX built beside a split HTML leaves the
+    // HTML's files alone.
+    let writes_media = match format {
+        cmdline::OutputFormat::Markdown => true,
+        cmdline::OutputFormat::Html => {
+            args.html.files || args.html.split != retex_odf::HtmlSplit::None
+        }
+        _ => false,
+    };
     let media_dir = dir.join(&media);
-    if media_dir.is_dir() {
+    if writes_media && media_dir.is_dir() {
         let _ = std::fs::remove_dir_all(&media_dir);
     }
     if format == cmdline::OutputFormat::Html {

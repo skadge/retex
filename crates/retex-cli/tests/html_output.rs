@@ -312,6 +312,23 @@ fn html_files_beside_the_page() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// An ODT or DOCX built in the same directory leaves the HTML's
+/// `<job>_files/` alone: only HTML with files and Markdown write there.
+#[test]
+fn office_output_keeps_the_html_files() {
+    let dir = fresh_dir("htmlkeep");
+    typeset_in(&dir, &["--output-format=html", "--html-assets=files"]);
+    let css = dir.join("article_files/style.css");
+    assert!(css.is_file());
+    typeset_in(&dir, &["--output-format=odt"]);
+    typeset_in(&dir, &["--output-format=docx"]);
+    assert!(
+        css.is_file(),
+        "the ODT or DOCX build removed article_files/"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `--html-split=section`: a page per section, with links between them;
 /// an earlier build's extra pages go.
 #[test]

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+* ODT, DOCX, ODP and PPTX output no longer remove `<job>_files/`: only
+  HTML with its files beside the page, and Markdown, empty it before
+  writing theirs, so an ODT built beside a split HTML leaves the HTML's
+  fonts and pictures in place.
 * HTML, ODT and DOCX output: tcolorbox's boxes of text (those between
   paragraphs, of their natural height) are text in a frame, no longer
   pictures: paragraphs with the box's rules, padding and background
