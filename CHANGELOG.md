@@ -46,6 +46,14 @@
   it came first and the chapter head's page break left it on a page of
   its own. Paragraphs that come before a chapter head on its page but lie
   below the head's top now follow the head.
+* SVG images: an SVG file whose elements all have `visibility="hidden"`
+  (as in the slides of a LibreOffice Impress SVG export) draws nothing,
+  as the SVG specification and browsers have it, and now gets a warning
+  that says so (#55). The SVG converter's warnings (this one and those
+  about unsupported features such as filters) are also shown in the
+  default output mode, where they were in the log only. Text hidden
+  this way is no longer in the image's invisible, searchable text
+  layer.
 
 ## 2.5.0 (2026-11-24)
 

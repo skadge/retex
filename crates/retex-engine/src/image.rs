@@ -241,6 +241,21 @@ impl Engine {
         }
         for (cat, msg) in &info.warnings {
             self.luatex_warning(&format!("file {name}) ({cat}"), msg);
+            // The SVG converter's warnings have no LuaTeX counterpart and
+            // are shown in the default output mode too.
+            if cat == "svg inclusion" {
+                let mut d = crate::diag::Diagnostic::new(
+                    crate::diag::Severity::Warning,
+                    format!("{name}: {msg}"),
+                );
+                if let Some((file, line, _, _)) = self.source_location() {
+                    d.file = Some(file);
+                    d.line = Some(line);
+                }
+                if let Some(list) = self.diagnostics.as_mut() {
+                    list.push(d);
+                }
+            }
         }
 
         let natural = retex_image::natural_size(&info);

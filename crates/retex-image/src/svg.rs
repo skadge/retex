@@ -135,6 +135,9 @@ pub fn to_pdf(data: &[u8], dir: Option<&Path>) -> Result<Converted, Error> {
     let mut c = Canvas::default();
     c.cm(Transform::from_row(0.75, 0.0, 0.0, -0.75, 0.0, hpt));
     w.children(&mut c, tree.root());
+    if w.hidden && !w.drawn {
+        w.warn("nothing is drawn, since every element of the SVG file has visibility hidden");
+    }
     Ok(w.finish(c, [0.0, 0.0, wpt as f64, hpt as f64]))
 }
 
@@ -1019,6 +1022,10 @@ struct Writer<'a> {
     empty_glyph: Option<usize>,
     /// Whether the page uses transparency (and gets a page group).
     transparency: bool,
+    /// Whether a shape, image or glyph was drawn.
+    drawn: bool,
+    /// Whether a shape, image or glyph was left out for its `visibility`.
+    hidden: bool,
     /// How often each path of the tree occurs, by [`shape_key`].
     shape_counts: HashMap<String, usize>,
     /// The form XObjects of the paths written once (see [`shared`]).
@@ -1036,6 +1043,8 @@ impl<'a> Writer<'a> {
             upem: HashMap::new(),
             empty_glyph: None,
             transparency: false,
+            drawn: false,
+            hidden: false,
             shape_counts: HashMap::new(),
             shape_forms: HashMap::new(),
         };
@@ -1308,8 +1317,10 @@ impl<'a> Writer<'a> {
 
     fn path(&mut self, c: &mut Canvas, p: &usvg::Path) {
         if !p.is_visible() {
+            self.hidden = true;
             return;
         }
+        self.drawn = true;
         if let Some(key) = shape_key(p)
             && shared(&key, self.shape_counts.get(&key).copied().unwrap_or(0))
         {
@@ -1701,8 +1712,10 @@ impl<'a> Writer<'a> {
 
     fn image(&mut self, c: &mut Canvas, img: &usvg::Image) {
         if !img.is_visible() {
+            self.hidden = true;
             return;
         }
+        self.drawn = true;
         let size = img.size();
         let interpolate = !matches!(
             img.rendering_mode(),
@@ -1801,6 +1814,9 @@ impl<'a> Writer<'a> {
     /// the glyph's position, as wide as its advance.
     fn invisible_text(&mut self, c: &mut Canvas, t: &usvg::Text) {
         for span in t.layouted() {
+            if !span.visible {
+                continue;
+            }
             let glyphs = &span.positioned_glyphs;
             for (i, g) in glyphs.iter().enumerate() {
                 if g.text.is_empty() || g.text.chars().all(char::is_control) {
@@ -2195,6 +2211,45 @@ mod tests {
         assert_eq!(b, [0.0, 0.0, 150.0, 75.0]);
     }
 
+    /// The streams of `pdf`, decompressed.
+    fn contents(pdf: &[u8]) -> String {
+        let mut content = String::new();
+        let mut rest = pdf;
+        while let Some(i) = find(rest, b"stream\n") {
+            let mut out = Vec::new();
+            let mut z = flate2::read::ZlibDecoder::new(&rest[i + 7..]);
+            let _ = std::io::Read::read_to_end(&mut z, &mut out);
+            content.push_str(&String::from_utf8_lossy(&out));
+            rest = &rest[i + 7..];
+        }
+        content
+    }
+
+    /// Elements with `visibility="hidden"` (inherited by the elements of a
+    /// group) are left out; a file that draws nothing for that reason
+    /// gets a warning (#55: a slide exported with its content hidden).
+    #[test]
+    fn hidden_elements() {
+        let hidden = br##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+            <g visibility="hidden"><g><rect width="50" height="50" fill="red"/></g></g>
+            <rect x="50" width="50" height="50" style="visibility:hidden"/>
+        </svg>"##;
+        let c = to_pdf(hidden, None).unwrap();
+        assert_eq!(c.warnings.len(), 1, "{:?}", c.warnings);
+        assert!(c.warnings[0].contains("visibility hidden"));
+        assert!(!contents(&c.pdf).contains(" rg"));
+        // A visible element inside a hidden group is drawn, and the hidden
+        // ones are left out without a warning.
+        let partly = br##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+            <g visibility="hidden"><rect width="50" height="50" fill="red"/>
+            <rect x="50" width="50" height="50" fill="#00ff00" visibility="visible"/></g>
+        </svg>"##;
+        let c = to_pdf(partly, None).unwrap();
+        assert!(c.warnings.is_empty(), "{:?}", c.warnings);
+        let content = contents(&c.pdf);
+        assert!(content.contains("0 1 0 rg") && !content.contains("1 0 0 rg"));
+    }
+
     /// A nested SVG image whose size overflows made usvg panic (found
     /// by fuzzing): the image is left out.
     #[test]
@@ -2404,16 +2459,7 @@ mod tests {
         // One form without a transparency group, drawn 20 times.
         assert_eq!(pdf.matches("/Subtype/Form").count(), 1, "{pdf}");
         assert!(!pdf.contains("/Group<</S/Transparency"));
-        // The streams, decompressed.
-        let mut content = String::new();
-        let mut rest = &c.pdf[..];
-        while let Some(i) = find(rest, b"stream\n") {
-            let mut out = Vec::new();
-            let mut z = flate2::read::ZlibDecoder::new(&rest[i + 7..]);
-            let _ = std::io::Read::read_to_end(&mut z, &mut out);
-            content.push_str(&String::from_utf8_lossy(&out));
-            rest = &rest[i + 7..];
-        }
+        let content = contents(&c.pdf);
         assert_eq!(content.matches("/X0 Do").count(), 20);
         // The red one, the small ones and the gradients are drawn in place.
         assert!(content.contains("1 0 0 rg"));
