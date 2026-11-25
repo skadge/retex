@@ -1903,6 +1903,14 @@ impl Html<'_> {
             if t.underline {
                 props.push_str("text-decoration:underline;");
             }
+            if let Some((w, c, space)) = &t.border {
+                let _ = write!(
+                    props,
+                    "border:{} solid {c};padding:{};",
+                    self.rem(w.max(0.75)),
+                    self.rem(*space)
+                );
+            }
             if t.raise.abs() > 0.01 {
                 let _ = write!(props, "vertical-align:{:.3}em;line-height:0;", t.raise);
             }

@@ -32,6 +32,7 @@ so that the conversion also knows where each mark is:
 | tabularray's tables | its macros that put a row, a cell, and build a table (boxes, no alignment) | `table`, `row`, `cell` (spans and rules from its data; the cells a cell spans not marked) |
 | TikZ/pgf pictures | `\pgfsys@beginpicture`/`\pgfsys@endpicture` | `picture` |
 | tcolorbox's boxes of text (text documents only) | the hook `env/tcb@drawing/begin`: a box whose `before` is not empty (not `nobeforeafter`, not `\tcbox`), of its natural height, whose upper part holds paragraphs or verbatim lines | `box` in place of the `picture` of its frame's picture, with its width, rules, paddings (the upper part's and the title's), height, corners' radius and colours (interior, frame, title); `boxtitle` around the title's box |
+| `\fbox`'s and `\framebox`'s frames (text documents only) | `\@frameb@x`, the box it frames looked at | `fbox` around text, with the rules' thickness `/W` and the space `/S`; `picture` around a box without glyphs (`\includegraphics`), so that its picture has the frame; `framed` around paragraphs (a `\parbox`), left as they are |
 | verbatim lines (text documents only) | fancyvrb's `\FV@ListProcessLine` (`Verbatim`, the environments built on it, minted's); LaTeX's `\@verbatim` | `code` around each line, with the list's left margin `/X`; `/C 1` in the marks of LaTeX's verbatim lines |
 | LaTeX's parts | `\maketitle`'s `\@title`, `\@author`, `\@date` (standard classes, IEEEtran, KOMA-Script); `\@makefntext`, `\@makefnmark`; `\@xfloat` to `\@endfloatbox`; `\@makecaption`; `\label`, `\ref` | `doctitle`, `author`, `date`; `fn`, `fnmark`; `float` (with its type), `caption`, `capnum`; points `label`, `ref` (with the key) |
 | the page | `pre_shipout_filter`: LaTeX's text block and `\languagename` | a point with the block and the language |
@@ -164,6 +165,15 @@ paragraph, the notes, the links and the embedded video.
   first has the space from the last baseline to the box's top, the next
   paragraph after the box the space from its foot. The corners' radius,
   shadows and overlays are lost.
+- **Framed text** (`\fbox`, `\framebox`, marked `fbox`): its runs have a
+  character border of TeX's rule and space, in the text's colour
+  (`loext:border`, `loext:padding`: ODF has no borders in text
+  properties, and Writer reads LibreOffice's extension; `w:bdr` in
+  DOCX, a CSS border in HTML); the spaces before and after are outside
+  it. Writer joins the borders of runs in a row (of different fonts
+  too). The paragraph's lines are at least TeX's baselines apart, so
+  that Writer widens a line for its frame, as TeX does. The width of a
+  `\framebox[3cm]` is lost, the text inside it set at TeX's place.
 - **Verbatim lines** (`code`, `/C`) are paragraphs of style
   `Preformatted Text`, aligned left, their indent spaces (`text:s`, in
   characters of the line's first run, from where the list's text

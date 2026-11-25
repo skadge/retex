@@ -340,6 +340,9 @@ struct Ctx<'p> {
     refs: HashMap<*const Run, String>,
     /// The runs that `\underline` underlines.
     underlined: HashSet<*const Run>,
+    /// The runs in the frame of an `\fbox`: its rules' thickness and the
+    /// space between them and the text.
+    framed: HashMap<*const Run, (f64, f64, usize)>,
     /// Where the text of the verbatim line being converted starts (its
     /// leading spaces are the space after it).
     code: Option<f64>,
@@ -548,6 +551,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
             float: None,
             refs: HashMap::new(),
             underlined: HashSet::new(),
+            framed: HashMap::new(),
             code: None,
         };
         tops.push((ctx.block[1], ctx.block[1] + ctx.block[3], None));
@@ -561,6 +565,12 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
             {
                 for r in n.runs() {
                     ctx.refs.insert(r as *const Run, k.to_owned());
+                }
+            }
+            if n.role == "fbox" {
+                let frame = (n.num("W").unwrap_or(0.4), n.num("S").unwrap_or(3.0), n.id);
+                for r in n.runs() {
+                    ctx.framed.insert(r as *const Run, frame);
                 }
             }
             if n.role == "uline" {
@@ -2148,6 +2158,8 @@ struct Prev {
     /// does.
     eol: bool,
     space: bool,
+    /// The `\fbox` it is in (its sequence).
+    frame: Option<usize>,
 }
 
 /// A paragraph's content being written.
@@ -2282,14 +2294,39 @@ impl Content {
                 " style:text-underline-style=\"solid\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\"",
             );
         }
+        // An `\fbox`'s frame: a character border (LibreOffice's extension
+        // of ODF's text properties), in the text's colour; its line at
+        // least TeX's baselines apart, which Writer then widens for the
+        // frame, as TeX does.
+        if let Some(&(w, s, _)) = ctx.framed.get(&(r as *const Run)) {
+            self.tall = self.tall.max(size + 2.0 * (w + s));
+            props.insert_str(
+                props.len() - 2,
+                &format!(
+                    " loext:border=\"{} solid {}\" loext:padding=\"{}\"",
+                    pt(w),
+                    crate::styles::hex(r.color),
+                    pt(s)
+                ),
+            );
+        }
         let style = styles.text.get(props);
         let link = ctx.refs.get(&(r as *const Run));
-        // A reference's link starts after the space before it.
-        if link.is_some() && prefix > 0 && text.starts_with(' ') {
+        // A reference's link, and an `\fbox`'s frame, start after the
+        // space before it (not the spaces between the frame's words).
+        let frame = ctx.framed.get(&(r as *const Run)).map(|f| f.2);
+        let framed = frame.is_some();
+        let opens = framed && self.prev.as_ref().is_none_or(|p| p.frame != frame);
+        if (link.is_some() || opens) && prefix > 0 && text.starts_with(' ') {
             self.xml.push_str("<text:s/>");
             self.text.push(' ');
             text.remove(0);
             prefix -= 1;
+        }
+        // (The space after a framed line's end is outside the frame.)
+        let after = framed && r.eol && !r.hyphen && text.len() > 1 && text.ends_with(' ');
+        if after {
+            text.pop();
         }
         let mut xml = match ctx.float.as_deref() {
             // A caption's number: a sequence's value.
@@ -2306,12 +2343,18 @@ impl Content {
         }
         self.xml.push_str(&xml);
         self.text.push_str(&text);
+        if after {
+            self.xml.push_str("<text:s/>");
+            self.text.push(' ');
+            text.push(' ');
+        }
         self.prev = Some(Prev {
             line,
             x1: r.x1,
             size: r.size,
             eol: r.eol,
             space: text.ends_with(' '),
+            frame,
         });
     }
 
@@ -2363,6 +2406,7 @@ impl Content {
             size: em,
             eol,
             space: false,
+            frame: None,
         });
         if eol {
             self.xml.push_str("<text:s/>");

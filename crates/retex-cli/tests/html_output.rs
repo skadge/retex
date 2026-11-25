@@ -462,6 +462,29 @@ After.
     assert!(html.contains("plain</span></pre>"), "{html}");
 }
 
+/// Issue #52: the text of an `\fbox` is a span with a CSS border.
+#[test]
+fn html_fbox_is_a_bordered_span() {
+    let html = html_of(
+        "htmlfbox",
+        "\\documentclass{article}\n\\begin{document}\nBefore \\fbox{Framed} after.\n\\end{document}\n",
+    );
+    let at = html
+        .find(">Framed</span>")
+        .unwrap_or_else(|| panic!("{html}"));
+    let class = &html[..at];
+    let class = &class[class.rfind("class=\"").unwrap() + 7..];
+    let class = &class[..class.find('"').unwrap()];
+    let rule = html
+        .split(&format!(".{class}{{"))
+        .nth(1)
+        .unwrap_or_else(|| panic!("{class}: {html}"));
+    assert!(
+        rule[..rule.find('}').unwrap()].contains("border:"),
+        "{rule}"
+    );
+}
+
 /// titlesec's headings split the pages; the table of contents' heading
 /// stays on the first page.
 #[test]

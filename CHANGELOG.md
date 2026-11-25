@@ -29,6 +29,10 @@
   paragraph with its label as text, and the list numbered from 2). The
   empty label of the environment's own `\item` is no longer taken for
   the item's (#51).
+* ODT, DOCX and HTML output: the frames of `\fbox` and `\framebox` are
+  shown (#52). Framed text has a character border of TeX's rule and
+  space (ODT: LibreOffice's `loext:border`; DOCX: `w:bdr`; HTML: a CSS
+  border); a frame around a picture is part of the picture.
 
 ## 2.5.0 (2026-11-24)
 

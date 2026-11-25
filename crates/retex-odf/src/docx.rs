@@ -1827,8 +1827,8 @@ fn level_indent(indent: Option<Indent>, level: usize) -> (f64, f64) {
 /// The properties of a run of text in style `s` (`w:rPr`, empty if
 /// none).
 fn run_props(s: &TextStyle) -> String {
-    // EG_RPrBase: rFonts, b, i, smallCaps, color, position, sz, szCs, in
-    // this order.
+    // EG_RPrBase: rFonts, b, i, smallCaps, color, position, sz, szCs, u,
+    // bdr, in this order.
     let mut p = String::new();
     if let Some(f) = &s.family {
         let f = escape(f);
@@ -1870,6 +1870,17 @@ fn run_props(s: &TextStyle) -> String {
     }
     if s.underline {
         p.push_str("<w:u w:val=\"single\"/>");
+    }
+    // An `\fbox`'s frame: the run's border (eighths of a point thick, the
+    // space in points).
+    if let Some((w, c, space)) = &s.border {
+        let _ = write!(
+            p,
+            "<w:bdr w:val=\"single\" w:sz=\"{}\" w:space=\"{}\" w:color=\"{}\"/>",
+            ((w * 8.0).round() as i64).clamp(2, 96),
+            (space.round() as i64).clamp(0, 31),
+            color(c)
+        );
     }
     if p.is_empty() {
         p

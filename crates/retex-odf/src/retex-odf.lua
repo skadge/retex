@@ -842,6 +842,30 @@ function retexodf.boxbegin()
   end
 end
 
+-- Whether a list holds glyphs.
+local function holds_glyphs(h)
+  for n in node.traverse(h) do
+    if n.id == GLYPH or ((n.id == HLIST or n.id == VLIST) and n.head and holds_glyphs(n.head)) then
+      return true
+    end
+  end
+  return false
+end
+
+-- The mark of \fbox's (and \framebox's) frame around box `box`, of rules
+-- `rule` thick at `sep` from it (text documents only): (fbox) around
+-- text, (picture) around what holds no text (\includegraphics), whose
+-- picture then has the frame, (framed) around paragraphs (a \parbox),
+-- which the conversion leaves as they are.
+function retexodf.fbox(box, rule, sep)
+  local b = tex.getbox(box)
+  local role = "picture"
+  if b and b.head and holds_glyphs(b.head) then
+    role = holds_text(b.head) and "framed" or "fbox"
+  end
+  node.write(literal(string.format("/ODF <</R (%s) /W %s /S %s>> BDC", role, num(rule), num(sep))))
+end
+
 local tex_code = [[
 \protected\def\retexodf@b#1{\pdfextension literal{/ODF <</R (#1)>> BDC}}%
 \protected\def\retexodf@e{\pdfextension literal{EMC}}%
@@ -944,11 +968,17 @@ local tex_code = [[
   \let\retexodf@fvline\FV@ListProcessLine
   \def\FV@ListProcessLine##1{\hbox{\pdfextension literal{/ODF <</R (code) /X
     \retexodf@inbp{\leftmargin}>> BDC}\retexodf@fvline{##1}\retexodf@e}}}%
-% What only the text documents mark: tcolorbox's boxes, verbatim lines.
+% What only the text documents mark: tcolorbox's boxes, verbatim lines,
+% the frames of \fbox and \framebox.
 \def\retexodf@textdoc{%
   \ifdefined\AddToHook\@ifpackageloaded{tcolorbox}{\retexodf@tcb}{}\fi
   \ifdefined\FV@ListProcessLine\retexodf@fancyvrb\fi
-  \ifdefined\@verbatim\retexodf@verbatim\fi}%
+  \ifdefined\@verbatim\retexodf@verbatim\fi
+  \ifdefined\@frameb@x\retexodf@frameb@x\fi}%
+\def\retexodf@frameb@x{%
+  \let\retexodf@framebx\@frameb@x
+  \def\@frameb@x##1{\directlua{retexodf.fbox(\number\@tempboxa, \number\fboxrule,
+    \number\fboxsep)}\retexodf@framebx{##1}\retexodf@e}}%
 \def\retexodf@verbatim{%
   \let\retexodf@atverbatim\@verbatim
   \def\@verbatim{\retexodf@atverbatim\def\retexodf@code{}}}%

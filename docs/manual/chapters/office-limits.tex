@@ -65,6 +65,10 @@ pictures and spaces are on the page.
     rules, padding and background; its rounded corners, shadows and
     overlays are lost. In a Word document, the space between a box's
     rule and its text is the same above and below as at the left.
+  \item The frame of an \cs{fbox} or \cs{framebox} is a border of its
+    text, or part of the picture it frames. A \cs{framebox} of a given
+    width is as wide as its text, and the frame of a box of paragraphs
+    (\cs{fbox}\verb|{\parbox{...}}|) is lost.
 \end{itemize}
 
 \noindent In Word documents only:

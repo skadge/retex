@@ -78,4 +78,5 @@ pub const NS: &str = "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:offic
      xmlns:smil=\"urn:oasis:names:tc:opendocument:xmlns:smil-compatible:1.0\" \
      xmlns:anim=\"urn:oasis:names:tc:opendocument:xmlns:animation:1.0\" \
      xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\" \
-     xmlns:xhtml=\"http://www.w3.org/1999/xhtml\"";
+     xmlns:xhtml=\"http://www.w3.org/1999/xhtml\" \
+     xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\"";

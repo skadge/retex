@@ -917,3 +917,28 @@ After.
     assert!(!para_with(&document, "After.").contains("<w:pBdr>"));
     assert!(!document.contains("<w:drawing>"), "{document}");
 }
+
+/// Issue #52: the text of an `\fbox` has a border (`w:bdr`), the text
+/// around it none.
+#[test]
+fn fbox_is_a_run_border() {
+    let files = docx(
+        "fbox",
+        "\\documentclass{article}\n\\begin{document}\nBefore \\fbox{Framed} after.\n\\end{document}\n",
+        &[],
+    );
+    let document = text(&files, "word/document.xml");
+    let run = |t: &str| {
+        let at = document
+            .find(t)
+            .unwrap_or_else(|| panic!("{t}: {document}"));
+        let start = document[..at].rfind("<w:r>").unwrap();
+        &document[start..at]
+    };
+    assert!(
+        run(">Framed<")
+            .contains("<w:bdr w:val=\"single\" w:sz=\"3\" w:space=\"3\" w:color=\"000000\"/>"),
+        "{document}"
+    );
+    assert!(!run(">Before<").contains("<w:bdr"), "{document}");
+}

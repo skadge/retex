@@ -20,6 +20,7 @@ const SVG: &str = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
 const TABLE: &str = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
 const DRAW: &str = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
 const XLINK: &str = "http://www.w3.org/1999/xlink";
+const LOEXT: &str = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
 
 /// The style of a run of text.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -40,6 +41,10 @@ pub struct TextStyle {
     /// `uppercase` or `lowercase` (ODF's `fo:text-transform`: the running
     /// heads' chapter fields where TeX's heads change the case).
     pub case: Option<String>,
+    /// The frame of an `\fbox` around the text: its rules' thickness in
+    /// points and colour (`#rrggbb`), and the space between them and the
+    /// text in points (LibreOffice's `loext:border`, `loext:padding`).
+    pub border: Option<(f64, String, f64)>,
 }
 
 impl TextStyle {
@@ -783,6 +788,13 @@ fn text_style(p: Node) -> TextStyle {
         case: attr(p, FO, "text-transform")
             .filter(|c| *c == "uppercase" || *c == "lowercase")
             .map(str::to_owned),
+        border: attr(p, LOEXT, "border").and_then(|v| {
+            let mut words = v.split_whitespace();
+            let w = words.next().and_then(length)?;
+            let color = words.find(|w| w.starts_with('#'))?;
+            let padding = attr(p, LOEXT, "padding").and_then(length).unwrap_or(0.0);
+            Some((w, color.to_owned(), padding))
+        }),
     }
 }
 

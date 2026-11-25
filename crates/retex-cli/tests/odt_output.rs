@@ -1762,3 +1762,46 @@ fn issue_51_lists_in_center_and_flush_environments() {
         assert!(style.contains("fo:text-indent=\"-"), "{text}: {style}");
     }
 }
+
+/// Issue #52: the text of `\fbox` and `\framebox` has a character border
+/// of TeX's rule and space; an `\fbox` around a picture is a picture with
+/// the frame (wider than the image by the space and the rules).
+#[test]
+fn issue_52_fbox_frames() {
+    let content = odt_content(
+        "fbox",
+        "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n\
+         Before \\fbox{Foo} and \\framebox{Bar} after.\n\n\
+         \\fbox{\\includegraphics[width=2cm]{example-image.png}}\n\\end{document}\n",
+    );
+    for text in ["Foo", "Bar"] {
+        let style = text_style(&content, span_style(&content, text));
+        assert!(
+            style.contains("loext:border=\"0.398pt solid #000000\" loext:padding=\"2.989pt\""),
+            "{text}: {style}"
+        );
+    }
+    assert!(
+        !text_style(&content, span_style(&content, "Before")).contains("border"),
+        "{content}"
+    );
+    // The line with the frames is taller than TeX's baselines.
+    assert!(
+        style_of_text(&content, ">Before<").contains("style:line-height-at-least="),
+        "{content}"
+    );
+    assert!(
+        content.contains(
+            "xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\""
+        ),
+        "{content}"
+    );
+    let width = content
+        .split("<draw:frame ")
+        .nth(1)
+        .and_then(|f| f.split("svg:width=\"").nth(1))
+        .unwrap_or_else(|| panic!("{content}"));
+    let width: f64 = width[..width.find("pt").unwrap()].parse().unwrap();
+    // 2cm (56.9pt) and twice 3.4pt (the image alone is 57.7pt wide).
+    assert!(width > 62.5 && width < 67.0, "{width}");
+}
