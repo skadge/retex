@@ -25,6 +25,7 @@
 mod babel;
 mod bench;
 mod bib;
+mod bundle;
 mod corpus;
 mod cross;
 mod diff;
@@ -84,6 +85,12 @@ commands:
                           failures; --corpus [NAME...] [--tag T] [--limit N]: rank
                           cached corpus documents (fails nothing)
 
+  bundle-check ARCHIVE    the documents of crates/retex-data/core/ typeset by retex in
+         [--retex BIN]    bwrap with only the bundle ARCHIVE, no TeX Live and no
+         [--online]       network, against lualatex (cargo xtask oracle); a T1
+         [--keep]         document must fail naming the package lm (--online: and
+                          download it)
+
 The default candidate engine is target/release/retex.";
 
 fn main() -> ExitCode {
@@ -97,6 +104,7 @@ fn main() -> ExitCode {
     let result = match command.as_str() {
         "ci" => Ok(ci(args.flag("--full"))),
         "oracle" => oracle::run(args),
+        "bundle-check" => bundle::run(args),
         "bench" => bench::run(args),
         "pgf" => pgf::run(args),
         "latex2e" => latex::run("latex2e", args),

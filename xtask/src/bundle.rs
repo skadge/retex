@@ -1,0 +1,185 @@
+//! `cargo xtask bundle-check ARCHIVE`: the bundle's documents typeset
+//! with nothing but the bundle visible (`docs/design/bundles.md`,
+//! section 8).
+//!
+//! retex runs in `bwrap` with the system's programs and libraries, the
+//! archive and its own binary, and the TeX trees hidden by empty `tmpfs`
+//! mounts (`/usr/share/texlive`, `/usr/share/texmf`, `/var/lib/texmf`,
+//! `/etc/texmf`), without network and with a cleared environment. The
+//! documents of `crates/retex-data/core/` go through `cargo xtask oracle`
+//! with that sandbox as the candidate engine, against `lualatex` of the
+//! installed TeX Live. Then `crates/retex-data/checks/t1.tex`, which
+//! needs Latin Modern's Type 1 fonts, must fail offline with an error
+//! naming the package `lm`; with `--online`, the same sandbox with the
+//! network must download `lm` and typeset it.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::util::{self, Args, Result, TempDir};
+
+const USAGE: &str = "usage: cargo xtask bundle-check ARCHIVE [--retex BIN] [--online] [--keep]";
+
+/// The wrapper that runs `retex` in the sandbox.
+fn wrapper(retex: &Path, archive: &Path, cache: &Path, network: bool) -> String {
+    let file = archive
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    // The TeX trees and bundles of the system, hidden where they exist
+    // (bwrap cannot make a mount point in the read-only /usr).
+    let hidden: String = [
+        "/usr/share/texlive",
+        "/usr/share/texmf",
+        "/var/lib/texmf",
+        "/etc/texmf",
+        "/usr/local/share/texmf",
+        "/usr/local/share/retex",
+        "/usr/share/retex",
+        "/usr/local/texlive",
+    ]
+    .iter()
+    .filter(|d| Path::new(d).is_dir())
+    .map(|d| format!("--tmpfs {d} "))
+    .collect();
+    format!(
+        "#!/bin/sh\n\
+         # retex with the bundle {file} and no TeX Live (cargo xtask bundle-check)\n\
+         exec bwrap --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 \\\n\
+         \x20 --symlink usr/bin /bin --ro-bind /etc /etc --proc /proc --dev /dev --tmpfs /tmp \\\n\
+         \x20 {hidden}\\\n\
+         \x20 --ro-bind '{retex}' /sandbox/bin/retex --ro-bind '{archive}' /sandbox/{file} \\\n\
+         \x20 --bind '{cache}' /sandbox/cache --bind \"$PWD\" \"$PWD\" --chdir \"$PWD\" \\\n\
+         \x20 {net}--clearenv --setenv PATH /usr/bin --setenv HOME /sandbox/cache/home \\\n\
+         \x20 --setenv RETEX_CACHE /sandbox/cache --setenv RETEX_BUNDLE /sandbox/{file} \\\n\
+         \x20 --setenv SOURCE_DATE_EPOCH \"${{SOURCE_DATE_EPOCH:-{epoch}}}\" \\\n\
+         \x20 --setenv FORCE_SOURCE_DATE \"${{FORCE_SOURCE_DATE:-1}}\" \\\n\
+         \x20 --setenv max_print_line \"${{max_print_line:-79}}\" \\\n\
+         \x20 /sandbox/bin/retex \"$@\"\n",
+        retex = retex.display(),
+        archive = archive.display(),
+        cache = cache.display(),
+        // With the network, the name lookup's configuration, which
+        // systemd's /etc/resolv.conf links into /run.
+        net = if !network {
+            "--unshare-net ".to_owned()
+        } else if Path::new("/run/systemd/resolve").is_dir() {
+            "--ro-bind /run/systemd/resolve /run/systemd/resolve ".to_owned()
+        } else {
+            String::new()
+        },
+        epoch = util::SOURCE_DATE_EPOCH,
+    )
+}
+
+fn write_wrapper(dir: &Path, name: &str, text: &str) -> Result<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let p = dir.join(name);
+    std::fs::write(&p, text).map_err(|e| format!("{}: {e}", p.display()))?;
+    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755))
+        .map_err(|e| e.to_string())?;
+    Ok(p)
+}
+
+/// Runs `wrapper` on `doc` in a copy of its directory; returns the exit
+/// status, the standard error and whether a PDF was written.
+fn typeset(wrapper: &Path, doc: &Path, args: &[&str]) -> Result<(bool, String, bool)> {
+    let tmp = TempDir::new("bundle-check", false)?;
+    util::copy_document_dir(doc, tmp.path())?;
+    let name = doc.file_name().ok_or("a document has a name")?;
+    let out = Command::new(wrapper)
+        .args(args)
+        .arg(name)
+        .current_dir(tmp.path())
+        .output()
+        .map_err(|e| format!("{}: {e}", wrapper.display()))?;
+    let mut pdf = PathBuf::from(name);
+    pdf.set_extension("pdf");
+    Ok((
+        out.status.success(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+        tmp.path().join(pdf).is_file(),
+    ))
+}
+
+/// Runs the command; returns whether every check passed.
+pub fn run(mut args: Args) -> Result<bool> {
+    let root = util::workspace_root();
+    let retex = args
+        .value(&["--retex"])?
+        .map_or_else(|| root.join("target/release/retex"), PathBuf::from);
+    let online = args.flag("--online");
+    let keep = args.flag("--keep");
+    let archive = match args.positional()?.as_slice() {
+        [a] => PathBuf::from(a),
+        _ => return Err(USAGE.to_owned()),
+    };
+    let archive =
+        std::fs::canonicalize(&archive).map_err(|e| format!("{}: {e}", archive.display()))?;
+    let retex = std::fs::canonicalize(&retex).map_err(|e| format!("{}: {e}", retex.display()))?;
+    if Command::new("bwrap").arg("--version").output().is_err() {
+        return Err("bundle-check needs bwrap (bubblewrap)".to_owned());
+    }
+    let tmp = TempDir::new("bundle-sandbox", keep)?;
+    let cache = tmp.path().join("cache");
+    std::fs::create_dir_all(cache.join("home")).map_err(|e| e.to_string())?;
+    let offline = write_wrapper(
+        tmp.path(),
+        "retex",
+        &wrapper(&retex, &archive, &cache, false),
+    )?;
+    let mut ok = true;
+
+    // Nothing else is visible: `--version` names the bundle as the tree.
+    let v = Command::new(&offline)
+        .arg("--version")
+        .output()
+        .map_err(|e| e.to_string())?;
+    let version = String::from_utf8_lossy(&v.stdout);
+    println!("{version}");
+
+    // The documents, against lualatex of the installed TeX Live.
+    let docs = root.join("crates/retex-data/core");
+    // The logs differ in their line breaks (the bundle's tree is at
+    // another path than the reference's): not compared.
+    let mut oracle = vec![
+        "--no-log".to_owned(),
+        "--engine".to_owned(),
+        offline.display().to_string(),
+        docs.join("*.tex").display().to_string(),
+    ];
+    if keep {
+        oracle.push("--keep".to_owned());
+    }
+    if !crate::oracle::run(Args::new(oracle))? {
+        eprintln!("bundle-check: the documents typeset from the bundle differ from lualatex's");
+        ok = false;
+    }
+
+    // A T1 document offline: an error naming the package.
+    let t1 = root.join("crates/retex-data/checks/t1.tex");
+    let (_, stderr, pdf) = typeset(&offline, &t1, &[])?;
+    let named = stderr.contains("`lm`");
+    println!(
+        "t1.tex offline: {} PDF; the error names lm: {named}\n{stderr}",
+        if pdf { "a" } else { "no" }
+    );
+    if !named {
+        ok = false;
+    }
+    if online {
+        let net = write_wrapper(
+            tmp.path(),
+            "retex-net",
+            &wrapper(&retex, &archive, &cache, true),
+        )?;
+        let (status, stderr, pdf) = typeset(&net, &t1, &[])?;
+        println!("t1.tex online: status ok {status}, PDF {pdf}\n{stderr}");
+        let lm = cache.join("texlive/2026/texmf-dist/fonts/type1/public/lm/lmr10.pfb");
+        if !(status && pdf && lm.is_file()) {
+            eprintln!("bundle-check: t1.tex did not download lm and typeset");
+            ok = false;
+        }
+    }
+    Ok(ok)
+}

@@ -26,6 +26,10 @@ pub struct Normalizer {
     addr: Regex,
     luaotfload: Regex,
     output_written: Regex,
+    /// The trees of retex's bundles of TeX Live packages, extracted in a
+    /// cache (`…/bundle/<16 hex digits>/texmf-dist`): `<TEXMFDIST>` and
+    /// `<TEXMFSYSVAR>`, as the reference's TeX Live trees.
+    bundle: Regex,
 }
 
 impl Normalizer {
@@ -82,6 +86,8 @@ impl Normalizer {
                 .expect("valid regex"),
             output_written: Regex::new(r"^(Output written on .*\(\d+ pages?), \d+ bytes\)\.$")
                 .expect("valid regex"),
+            bundle: Regex::new(r"/[^ ()\x22]*/bundle/[0-9a-f]{16}/texmf-(dist|var)")
+                .expect("valid regex"),
         }
     }
 
@@ -122,6 +128,18 @@ impl Normalizer {
                 if l.contains(prefix.as_str()) {
                     l = l.replace(prefix.as_str(), placeholder);
                 }
+            }
+            if l.contains("/bundle/") {
+                l = self
+                    .bundle
+                    .replace_all(&l, |c: &regex::Captures| {
+                        if &c[1] == "dist" {
+                            "<TEXMFDIST>"
+                        } else {
+                            "<TEXMFSYSVAR>"
+                        }
+                    })
+                    .into_owned();
             }
             if let Some(c) = self.luaotfload.captures(&l) {
                 l = format!("luaotfload | {} : <cache message>{}", &c[1], &c[2]);

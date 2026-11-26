@@ -28,7 +28,7 @@ pub const MAX_PASSES: u32 = 5;
 
 const USAGE: &str = "usage: cargo xtask oracle FILE.tex|DIR|GLOB... [--engine CMD] \
                      [--reference lualatex|pdflatex] [--keep] [--single-pass] \
-                     [--external-passes] [--timeout SECS]";
+                     [--external-passes] [--timeout SECS] [--no-log]";
 
 struct Options {
     engine: EngineCmd,
@@ -39,6 +39,9 @@ struct Options {
     reference_passes: bool,
     candidate_passes: bool,
     timeout: Duration,
+    /// The logs are not compared (`--no-log`): runs whose trees are at
+    /// other paths break their lines elsewhere.
+    no_log: bool,
 }
 
 /// One compiled side (reference or candidate).
@@ -132,6 +135,7 @@ pub fn run(mut args: Args) -> Result<bool> {
     let single = args.flag("--single-pass");
     let external = args.flag("--external-passes");
     let timeout = args.parsed::<u64>(&["--timeout"])?.unwrap_or(600);
+    let no_log = args.flag("--no-log");
     let inputs = args.positional()?;
     if inputs.is_empty() {
         return Err(USAGE.into());
@@ -155,6 +159,7 @@ pub fn run(mut args: Args) -> Result<bool> {
         reference,
         keep,
         timeout: Duration::from_secs(timeout),
+        no_log,
     };
     let normalizer = Normalizer::from_environment();
     let mut summary = Vec::new();
@@ -288,12 +293,14 @@ fn compare_file(file: &Path, opts: &Options, normalizer: &Normalizer) -> Result<
             exit_str(cand_side.exit)
         ),
     }];
-    checks.push(compare_logs(
-        (ref_side.log.as_deref(), ref_side.dir.path()),
-        (cand_side.log.as_deref(), cand_side.dir.path()),
-        &stem,
-        normalizer,
-    ));
+    if !opts.no_log {
+        checks.push(compare_logs(
+            (ref_side.log.as_deref(), ref_side.dir.path()),
+            (cand_side.log.as_deref(), cand_side.dir.path()),
+            &stem,
+            normalizer,
+        ));
+    }
     let out_dir = util::workspace_root().join("target/oracle").join(&stem);
     let _ = fs::remove_dir_all(&out_dir);
     match (&ref_side.pdf, &cand_side.pdf) {
