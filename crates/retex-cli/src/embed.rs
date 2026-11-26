@@ -1442,6 +1442,44 @@ impl Document {
         Ok(retex_svg::convert(&pdf).svg)
     }
 
+    /// Page `page` (numbered from 0) as an SVG document of its own: the
+    /// page's size in points (`width="…pt"`, the `viewBox` in PDF
+    /// points), no background, glyphs as outlines, so that it shows the
+    /// same without the document's fonts. It is the picture
+    /// [`Document::render_with`] draws, for a formula or a
+    /// [`Typeset`](crate::Typeset) fragment placed in a web page or
+    /// another program.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NoSuchPage`] for a page the document does not have,
+    /// [`Error::Internal`] if the PDF cannot be read.
+    pub fn page_to_svg(&self, page: u32) -> Result<String, Error> {
+        let pdf = parse_pdf(&self.pdf)?;
+        let pages = pdf.page_count();
+        if page >= pages {
+            return Err(Error::NoSuchPage { page, pages });
+        }
+        let (svg, _warnings) = retex_svg::convert_page(&pdf, page + 1)
+            .ok_or_else(|| Error::Internal(format!("page {page} cannot be read")))?;
+        Ok(svg.svg)
+    }
+
+    /// Every page as an SVG document of its own, as
+    /// [`Document::page_to_svg`] makes them, with the PDF read once: for
+    /// the pages of a batch of fragments.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Internal`] if the PDF cannot be read.
+    pub fn pages_to_svg(&self) -> Result<Vec<String>, Error> {
+        let pdf = parse_pdf(&self.pdf)?;
+        struct NoHooks;
+        impl retex_svg::Hooks for NoHooks {}
+        let (pages, _warnings) = retex_svg::convert_pages(&pdf, &mut NoHooks);
+        Ok(pages.into_iter().map(|p| p.svg).collect())
+    }
+
     /// Page `page` (numbered from 0) as an image of `dpi` dots per inch,
     /// on white (see [`Document::render_with`]).
     pub fn render(&self, page: u32, dpi: f64) -> Result<Image, Error> {

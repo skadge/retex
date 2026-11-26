@@ -57,6 +57,17 @@ fn renders_pages_to_images() {
     ));
     assert!(matches!(doc.render(0, 0.0), Err(Error::InvalidArgument(_))));
     assert!(matches!(doc.render(0, 1e6), Err(Error::InvalidArgument(_))));
+    // One page as an SVG document of its own, A4 in points.
+    let svg = doc.page_to_svg(1).expect("svg");
+    assert!(svg.contains("<svg"), "{svg:.300}");
+    assert!(svg.contains("viewBox=\"0 0 595."), "{svg:.300}");
+    let pages = doc.pages_to_svg().expect("svg");
+    assert_eq!(pages.len(), 2);
+    assert!(pages[1].contains("viewBox=\"0 0 595."));
+    assert!(matches!(
+        doc.page_to_svg(2),
+        Err(Error::NoSuchPage { page: 2, pages: 2 })
+    ));
 }
 
 /// PNG and JPEG images are drawn (mwe's example images: grey fields).
