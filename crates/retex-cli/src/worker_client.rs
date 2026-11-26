@@ -15,8 +15,10 @@ use crate::embed::{Error, Identity, Outcome, Outputs, Progress, Retex};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Downloads {
-    /// As retex's settings say (`packages.download`); without a terminal
-    /// to ask on, a setting of `ask` does not download.
+    /// As retex's settings say (`packages.download`, `RETEX_OFFLINE` in
+    /// the host's environment). The worker has no terminal to ask on, so
+    /// the default setting, `ask`, downloads without asking, as the
+    /// program does without a terminal.
     #[default]
     Settings,
     /// Downloads what is missing.
@@ -92,15 +94,34 @@ impl WorkerConfig {
 }
 
 /// A build for a [`Worker`].
+///
+/// ```
+/// use retex::{BuildRequest, Retex};
+///
+/// let request = BuildRequest {
+///     options: Retex::new().synctex(true),
+///     overlay: vec![("chapter1.tex".into(), "The text of the unsaved buffer.".into())],
+///     ..BuildRequest::new("/home/me/thesis", "thesis.tex")
+/// };
+/// # let _ = request;
+/// ```
 #[derive(Clone, Debug)]
 pub struct BuildRequest {
     /// The project's directory (absolute).
     pub dir: PathBuf,
     /// The main file, relative to `dir`.
     pub main: String,
-    /// The options: those of [`Retex`] that a worker uses (`synctex`,
-    /// `symbols`, `identity`, `halt_on_error`, `draft_images`, `passes`,
-    /// `shell_escape`).
+    /// The options: those of [`Retex`] that a worker uses
+    /// ([`synctex`](Retex::synctex), [`symbols`](Retex::symbols),
+    /// [`identity`](Retex::identity),
+    /// [`halt_on_error`](Retex::halt_on_error),
+    /// [`draft_images`](Retex::draft_images), [`passes`](Retex::passes),
+    /// [`shell_escape`](Retex::shell_escape), and the PDF/X options
+    /// [`pdfx`](Retex::pdfx), [`bleed_mm`](Retex::bleed_mm),
+    /// [`crop_marks`](Retex::crop_marks) and
+    /// [`output_intent`](Retex::output_intent)). The others
+    /// (`accessible`, `working_dir`, `job_name`, `file`, `keep_files`,
+    /// `on_progress`, `cancel_token`) are not passed on.
     pub options: Retex,
     /// Files of the project replaced by text the host holds (unsaved
     /// buffers), by name relative to `dir`.
@@ -130,9 +151,21 @@ struct Shared {
 }
 
 /// A worker process: builds documents on request, keeping the preamble
-/// snapshot of each project between builds (see `docs/design/
-/// embedding.md`, phase 2). Its builds run one at a time; a new build
-/// cancels the one that runs. Dropping it ends the process.
+/// snapshot of each project between builds. Its builds run one at a
+/// time; a new build cancels the one that runs. Dropping it ends the
+/// process (it is killed if it has not ended 2 seconds after the
+/// request). The guide's chapter [`worker`](crate::guide::worker)
+/// describes it.
+///
+/// ```no_run
+/// use retex::{BuildRequest, Worker, WorkerConfig};
+///
+/// let worker = Worker::spawn(WorkerConfig::new())?;
+/// let outcome = worker.build(BuildRequest::new("/home/me/thesis", "thesis.tex"))?.wait();
+/// let doc = outcome.result?;
+/// println!("{} pages, {} errors", doc.pages(), doc.errors().count());
+/// # Ok::<(), retex::Error>(())
+/// ```
 pub struct Worker {
     child: Child,
     shared: Arc<Shared>,
@@ -140,7 +173,14 @@ pub struct Worker {
 }
 
 impl Worker {
-    /// Starts a worker process.
+    /// Starts a worker process and waits until it is ready.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] when the program cannot be started (no `retex` on
+    /// the `PATH`, say); [`Error::Internal`] when it does not answer
+    /// within 30 seconds, or when its sandbox cannot be set up (the
+    /// message says why).
     pub fn spawn(config: WorkerConfig) -> Result<Worker, Error> {
         let program = config
             .program
@@ -259,6 +299,14 @@ impl Worker {
 
     /// Starts build `request` and returns at once. A build that runs is
     /// cancelled first.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] when `request.dir` cannot be made absolute,
+    /// [`Error::Internal`] when the worker's process has ended. A request
+    /// the worker refuses (a directory outside its sandbox, or one that
+    /// does not exist) gives a handle whose outcome is
+    /// [`Error::InvalidArgument`].
     pub fn build(&self, request: BuildRequest) -> Result<BuildHandle, Error> {
         let dir = std::path::absolute(&request.dir).map_err(|e| Error::Io(e.to_string()))?;
         let id = {
@@ -362,7 +410,9 @@ fn options_core(
     })
 }
 
-/// A build of a [`Worker`].
+/// A build of a [`Worker`] ([`Worker::build`]) or in process
+/// ([`Retex::spawn`]). It is `Send` and not `Sync`: waiting takes it,
+/// and [`BuildHandle::canceller`] gives what other threads keep.
 pub struct BuildHandle {
     inner: Inner,
 }
@@ -627,7 +677,10 @@ pub(crate) fn overlay_name(name: &str) -> String {
 
 pub use retex_fragments::{Fragment, FragmentMode};
 
-/// The result of one [`Fragment`].
+/// The result of one [`Fragment`]. Its dimensions are in TeX points
+/// (1/72.27 inch); its page is the box, in PDF points (1/72 inch)
+/// `width_pt * 72 / 72.27` wide, with the baseline `depth_pt` above the
+/// bottom edge.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct Typeset {
@@ -662,7 +715,28 @@ impl Worker {
     /// An error in a fragment is in its [`Typeset::diagnostics`] and does
     /// not change the other fragments, except an error that ends the
     /// build (`\end{document}` in a fragment, say): the fragments after it
-    /// have no page.
+    /// have no page. The guide's chapter
+    /// [`fragments`](crate::guide::fragments) shows how to place the
+    /// pages on a baseline.
+    ///
+    /// ```no_run
+    /// use retex::{Fragment, FragmentMode, Worker, WorkerConfig};
+    ///
+    /// let worker = Worker::spawn(WorkerConfig::new())?;
+    /// let f = Fragment { id: 1, source: "e^{i\\pi}+1=0".into(), mode: FragmentMode::InlineMath };
+    /// let (doc, typeset) = worker.fragments("/home/me/notes", "\\usepackage{amsmath}", &[f])?;
+    /// if let Some(page) = typeset[0].page {
+    ///     let svg = doc.page_to_svg(page)?;
+    ///     println!("depth {} pt, {} bytes of SVG", typeset[0].depth_pt, svg.len());
+    /// }
+    /// # Ok::<(), retex::Error>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] when the document cannot be written in `dir`, and
+    /// the errors of [`Worker::build`] and of the build itself (a
+    /// preamble that stops the build gives [`Error::Failed`]).
     pub fn fragments(
         &self,
         dir: impl AsRef<Path>,

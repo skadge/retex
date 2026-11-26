@@ -31,6 +31,20 @@ static BUILD: Mutex<()> = Mutex::new(());
 
 /// A retex configuration, which compiles documents ([`Retex::compile`],
 /// [`Retex::compile_file`]).
+///
+/// The options are set by methods that take and return the value; a
+/// configuration is cheap to clone and compiles any number of
+/// documents. The guide's chapter [`compiling`](crate::guide::compiling)
+/// describes them.
+///
+/// ```no_run
+/// use retex::Retex;
+///
+/// let tex = Retex::new().passes(3).synctex(true);
+/// let doc = tex.compile_file("paper.tex")?;
+/// std::fs::write("paper.pdf", doc.pdf())?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Debug, Default)]
 pub struct Retex {
     passes: Option<u32>,
@@ -57,9 +71,20 @@ pub struct Retex {
 
 /// Cancels a build ([`Retex::cancel_token`]) from another thread: the
 /// build stops at the next check (TeX checks at the end of each macro),
-/// between passes, and before BibTeX, biber and makeindex. A long
-/// computation in Lua is not interrupted (the worker process stops it,
-/// see [`Worker`](crate::Worker)).
+/// between passes, and before BibTeX, biber and makeindex. Lua code is
+/// checked every 2^22 instructions. A token stays cancelled: every later
+/// build given it stops at once.
+///
+/// ```no_run
+/// let token = retex::CancelToken::new();
+/// let stop = token.clone();
+/// std::thread::spawn(move || {
+///     std::thread::sleep(std::time::Duration::from_secs(5));
+///     stop.cancel();
+/// });
+/// let outcome = retex::Retex::new().cancel_token(token).compile_file_outcome("long.tex");
+/// assert!(outcome.cancelled || outcome.result.is_ok());
+/// ```
 #[derive(Clone, Debug, Default)]
 pub struct CancelToken(Arc<std::sync::atomic::AtomicBool>);
 
@@ -440,6 +465,11 @@ impl Image {
     }
 
     /// The image as a PNG file (RGB if it is opaque, RGBA otherwise).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Internal`] if the PNG encoder fails (an image whose
+    /// `rgba` does not have `4 * width * height` bytes).
     pub fn to_png(&self) -> Result<Vec<u8>, Error> {
         let opaque = self.rgba.chunks_exact(4).all(|px| px[3] == 255);
         let mut out = Vec::new();
@@ -608,13 +638,17 @@ impl Retex {
         Retex::default()
     }
 
-    /// At most `n` passes (default 5; 1 runs TeX once, as `lualatex`).
+    /// At most `n` passes (default 5; 1 runs TeX once, as `lualatex`; 0
+    /// counts as 1). A build reruns TeX while the auxiliary files change,
+    /// and runs BibTeX, biber and makeindex between passes as needed.
     pub fn passes(mut self, n: u32) -> Retex {
         self.passes = Some(n.max(1));
         self
     }
 
-    /// Whether `\write18` runs programs (default: no).
+    /// Whether `\write18` runs programs (default: no). Off means none,
+    /// not even the restricted list of `texmf.cnf` (`--no-shell-escape`).
+    /// A [`Worker`](crate::Worker) with a sandbox ignores this option.
     pub fn shell_escape(mut self, on: bool) -> Retex {
         self.shell_escape = on;
         self
@@ -631,6 +665,17 @@ impl Retex {
     /// inputs) are found in, relative names being relative to it. Default:
     /// the directory of the document file; for a document given as text,
     /// the build's temporary directory.
+    ///
+    /// The build sets the process's current directory to it while it
+    /// runs (see the guide's [`threads`](crate::guide::threads)).
+    ///
+    /// ```no_run
+    /// let doc = retex::Retex::new()
+    ///     .working_dir("/home/me/notes")
+    ///     .compile(r"\documentclass{article}\begin{document}\input{today}\end{document}")?;
+    /// # let _ = doc;
+    /// # Ok::<(), retex::Error>(())
+    /// ```
     pub fn working_dir(mut self, dir: impl Into<PathBuf>) -> Retex {
         self.working_dir = Some(dir.into());
         self
@@ -644,20 +689,35 @@ impl Retex {
     }
 
     /// A file the document reads (a picture, a `.bib` file, a package),
-    /// put in the build's directory under `name` before the build.
+    /// put in the build's directory under `name` before the build. The
+    /// name is relative and may contain directories, which are made.
+    ///
+    /// ```no_run
+    /// let doc = retex::Retex::new()
+    ///     .file("logo.png", std::fs::read("logo.png")?)
+    ///     .file("macros.sty", "\\ProvidesPackage{macros}\n\\newcommand\\R{\\mathbb{R}}\n")
+    ///     .compile(
+    ///         r"\documentclass{article}\usepackage{graphicx,amssymb,macros}
+    /// \begin{document}\includegraphics{logo.png} $x\in\R$\end{document}",
+    ///     )?;
+    /// # let _ = doc;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn file(mut self, name: impl Into<String>, data: impl Into<Vec<u8>>) -> Retex {
         self.files.push((name.into(), data.into()));
         self
     }
 
     /// Keeps the build's files (auxiliary files, log, PDF) in `dir`
-    /// instead of a temporary directory that is removed.
+    /// instead of a temporary directory that is removed. The directory
+    /// is made if needed.
     pub fn keep_files(mut self, dir: impl Into<PathBuf>) -> Retex {
         self.keep_files = Some(dir.into());
         self
     }
 
-    /// Writes SyncTeX data ([`Document::synctex`]; default: no).
+    /// Writes SyncTeX data ([`Document::synctex`]; default: no), read
+    /// with [`retex::synctex`](crate::synctex).
     pub fn synctex(mut self, on: bool) -> Retex {
         self.synctex = on;
         self
@@ -693,7 +753,23 @@ impl Retex {
     /// Calls `f` as the build goes on, on the build's thread: when a pass
     /// starts and between passes at once, for pages and files at most
     /// every 100 ms. `f` should not block (a host with a user interface
-    /// sends the value on a channel).
+    /// sends the value on a channel). The function is shared by the
+    /// clones of this value, and by the [`Document`]s it builds, which
+    /// keep their options for the conversions that build them again.
+    ///
+    /// ```no_run
+    /// use retex::Progress;
+    ///
+    /// let doc = retex::Retex::new()
+    ///     .on_progress(|p| match p {
+    ///         Progress::Pass { n, reason } => eprintln!("pass {n} {reason:?}"),
+    ///         Progress::Pages { shipped, .. } => eprintln!("{shipped} pages"),
+    ///         _ => {}
+    ///     })
+    ///     .compile_file("thesis.tex")?;
+    /// # let _ = doc;
+    /// # Ok::<(), retex::Error>(())
+    /// ```
     pub fn on_progress(mut self, f: impl FnMut(Progress) + Send + 'static) -> Retex {
         self.progress = Some(ProgressFn(Arc::new(Mutex::new(f))));
         self
@@ -727,6 +803,15 @@ impl Retex {
     /// gives the build's progress, cancels it and waits for its
     /// [`Outcome`]. The handle's progress replaces an `on_progress`
     /// callback, and its cancel a `cancel_token`, of these options.
+    ///
+    /// ```no_run
+    /// let handle = retex::Retex::new().spawn(r"\documentclass{article}\begin{document}x\end{document}");
+    /// let stop = handle.canceller(); // for another thread
+    /// # let _ = &stop;
+    /// let outcome = handle.wait();
+    /// println!("{} pages", outcome.result?.pages());
+    /// # Ok::<(), retex::Error>(())
+    /// ```
     pub fn spawn(&self, source: &str) -> crate::BuildHandle {
         let source = source.to_owned();
         crate::BuildHandle::local(self.clone(), move |r| r.compile_outcome(&source))
@@ -742,6 +827,17 @@ impl Retex {
     /// Also writes a PDF/X of `variant` for the press, beside the PDF for
     /// the screen, with its print checks ([`Document::pdfx`],
     /// [`Document::print_checks`]), as `-output-format=pdf,pdf-x4` does.
+    ///
+    /// ```no_run
+    /// let doc = retex::Retex::new()
+    ///     .pdfx(retex::PdfX::X4)
+    ///     .bleed_mm(3.0)
+    ///     .crop_marks(true)
+    ///     .output_intent("FOGRA51")
+    ///     .compile_file("poster.tex")?;
+    /// std::fs::write("poster-print.pdf", doc.pdfx().unwrap_or_default())?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn pdfx(mut self, variant: PdfX) -> Retex {
         self.pdfx = Some(variant);
         self
@@ -780,12 +876,35 @@ impl Retex {
         })
     }
 
-    /// Compiles the document `source`, the text of a `.tex` file.
+    /// Compiles the document `source`, the text of a `.tex` file, written
+    /// as `document.tex` (or `<job>.tex`) into the build's directory.
+    ///
+    /// ```no_run
+    /// let doc = retex::Retex::new()
+    ///     .compile(r"\documentclass{article}\begin{document}Hello\end{document}")?;
+    /// assert_eq!(doc.pages(), 1);
+    /// # Ok::<(), retex::Error>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Failed`] when the build writes no PDF, with its
+    /// diagnostics and log; [`Error::Io`] when the build's directory or
+    /// the given files cannot be written; [`Error::Internal`] when
+    /// retex itself fails. A document with errors that still writes a
+    /// PDF is not an error: see [`Document::errors`].
     pub fn compile(&self, source: &str) -> Result<Document, Error> {
         self.compile_outcome(source).result
     }
 
-    /// Compiles the document file `path`.
+    /// Compiles the document file `path`. Its directory is the build's
+    /// current directory (unless [`Retex::working_dir`]), and its name
+    /// the job name (unless [`Retex::job_name`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Retex::compile`], and [`Error::Io`] when `path` is not a
+    /// file.
     pub fn compile_file(&self, path: impl AsRef<Path>) -> Result<Document, Error> {
         self.compile_file_outcome(path).result
     }
@@ -1085,15 +1204,25 @@ impl Retex {
     }
 }
 
-/// Removes the build files the command line keeps for document `main`
-/// (`.retex/<job>-<hash>/` in its directory, the directory a build from
-/// an editor runs in); `job` is the job name, by default the file's name.
-/// The cache shared by all documents (fonts, formats, figures) is left
-/// alone, as are the files of a library build ([`Retex::keep_files`]),
 /// Draws page `page` (from 0) of the PDF file `pdf`, any PDF, as
 /// [`Document::render_with`] draws a document's: a host's preview of a
 /// project's PDF figures, for instance. Fonts the PDF does not embed and
 /// what the SVG output leaves out are not drawn.
+///
+/// ```no_run
+/// let figure = std::fs::read("figure.pdf")?;
+/// let options = retex::RenderOptions::new().dpi(96.0);
+/// let png = retex::render_pdf(&figure, 0, &options)?.to_png()?;
+/// std::fs::write("figure.png", png)?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+///
+/// # Errors
+///
+/// [`Error::NoSuchPage`] for a page the file does not have,
+/// [`Error::InvalidArgument`] for a resolution that is not a positive
+/// number or an image of more than 2^28 pixels, [`Error::Internal`] for a
+/// file that cannot be read as a PDF.
 pub fn render_pdf(pdf: &[u8], page: u32, options: &RenderOptions) -> Result<Image, Error> {
     check_dpi(options.dpi)?;
     let pdf = parse_pdf(pdf)?;
@@ -1106,7 +1235,23 @@ pub fn render_pdf(pdf: &[u8], page: u32, options: &RenderOptions) -> Result<Imag
     rasterize(&svg, options)
 }
 
-/// which are where the host put them. No build files is not an error.
+/// Removes the build files the command line keeps for document `main`
+/// (`.retex/<job>-<hash>/` in its directory, the directory a build from
+/// an editor runs in); `job` is the job name, by default the file's name.
+/// The cache shared by all documents (fonts, formats, figures) is left
+/// alone, as are the files of a library build ([`Retex::keep_files`]),
+/// which are where the host put them, and those of a [`Worker`](crate::Worker)
+/// (`.retex/worker-<job>/`). No build files is not an error.
+///
+/// ```no_run
+/// retex::clean("thesis/thesis.tex", None)?;
+/// # Ok::<(), std::io::Error>(())
+/// ```
+///
+/// # Errors
+///
+/// The error of [`std::fs::canonicalize`] when `main` does not exist, or
+/// of [`std::fs::remove_dir_all`].
 pub fn clean(main: impl AsRef<Path>, job: Option<&str>) -> std::io::Result<()> {
     let main = main.as_ref();
     let abs = std::fs::canonicalize(main)?;
@@ -1436,7 +1581,12 @@ impl Document {
             .filter(|d| d.severity == Severity::Error)
     }
 
-    /// The document as one SVG document of all its pages, stacked.
+    /// The document as one SVG document of all its pages, laid out as
+    /// Inkscape lays out a multi-page document: side by side on one
+    /// canvas whose size is the first page's, so that a browser shows the
+    /// first page only. Text is kept as `<text>` elements where it can be
+    /// (drawn with the viewer's fonts); [`Document::page_to_svg`] gives
+    /// one page with its glyphs as outlines.
     pub fn to_svg(&self) -> Result<String, Error> {
         let pdf = parse_pdf(&self.pdf)?;
         Ok(retex_svg::convert(&pdf).svg)
@@ -1487,9 +1637,23 @@ impl Document {
     }
 
     /// Page `page` (numbered from 0) as an image, drawn as `options` say.
+    ///
+    /// ```no_run
+    /// # let doc = retex::Retex::new().compile("")?;
+    /// let options = retex::RenderOptions::new().dpi(300.0).transparent(true).crop(true);
+    /// let png = doc.render_with(0, &options)?.to_png()?;
+    /// # let _ = png;
+    /// # Ok::<(), retex::Error>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NoSuchPage`] for a page the document does not have,
+    /// [`Error::InvalidArgument`] for a resolution that is not a positive
+    /// number or an image of more than 2^28 pixels.
     /// The page goes through its SVG document (the one of
-    /// [`Document::to_svg`], glyphs as outlines), drawn by resvg; JPEG
-    /// images and what the SVG output leaves out are not drawn.
+    /// [`Document::page_to_svg`], glyphs as outlines), drawn by resvg;
+    /// what the SVG output leaves out is not drawn.
     pub fn render_with(&self, page: u32, options: &RenderOptions) -> Result<Image, Error> {
         render_pdf(&self.pdf, page, options)
     }
@@ -1532,7 +1696,14 @@ impl Document {
 
     /// The document as an OpenDocument text document (`.odt`), its text
     /// flowing. The first conversion to ODT, ODP, HTML, Markdown, DOCX or
-    /// PPTX builds the document again, with the marks of its structure.
+    /// PPTX builds the document again, with the marks of its structure,
+    /// in this process and with the options and source of the first
+    /// build (for a [`Worker`](crate::Worker)'s document, from the
+    /// project's files on disk, without its overlay and sandbox).
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Retex::compile`], from that second build.
     pub fn to_odt(&self) -> Result<Vec<u8>, Error> {
         Ok(self.convert(OutputFormat::Odt, "")?.0)
     }

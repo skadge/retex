@@ -2720,16 +2720,16 @@ fn run_main() -> ExitCode {
     }
 }
 
-/// `--version`: retex's version and what a bug report needs to know of
-/// the TeX installation it uses: on the first line `retex 1.2.0 (TeX
-/// Live 2025, LaTeX 2025-11-01; LuaTeX 1.22 compatible)`, on the second
-/// the TeX Live year, its tree and why (`retex_texlive::Selection`), or
-/// why `--tl` or `RETEX_TL` cannot be followed.
 /// retex's version as `--version` shows it: the crate's version, and for
 /// a development build (a Git checkout not at the version's tag) the
 /// commit, as `2.3.0+154be04` (see `build.rs`).
 pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), env!("RETEX_BUILD"));
 
+/// `--version`: retex's version and what a bug report needs to know of
+/// the TeX installation it uses: on the first line `retex 1.2.0 (TeX
+/// Live 2025, LaTeX 2025-11-01; LuaTeX 1.22 compatible)`, on the second
+/// the TeX Live year, its tree and why (`retex_texlive::Selection`), or
+/// why `--tl` or `RETEX_TL` cannot be followed.
 fn version_text(
     request: Result<Option<retex_texlive::Request>, retex_texlive::year::Error>,
 ) -> String {
