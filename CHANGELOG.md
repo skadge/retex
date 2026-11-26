@@ -22,6 +22,25 @@
   named with its extension is reported as an image, and a file of the
   same name with another extension (the SVG drawing a PDF is made from)
   is named.
+* Hints about obsolete packages, at the end of a build and in editors:
+  `subfigure` and `subfig` (subcaption), `epsfig` and `psfig`
+  (graphicx), `a4` and `a4wide` (the class option a4paper),
+  `fullpage` (geometry with `margin=1in`), `times`, `palatino`,
+  `pslatex` and `utopia` (newtx, newpx, fourier, or TeX Gyre fonts with
+  fontspec, the latter alone in a document that loads fontspec),
+  `mathptm`, `mathpple`, `ae` and `aecompl`, `doublespace`,
+  `fancyheadings`, `scrpage2`, `caption2`, `glossary`, `t1enc`,
+  `isolatin1`, `umlaut` and `floatfig`. Each names its replacement and
+  says what to change; `fancyheadings` (to fancyhdr) and `t1enc` (to
+  `\usepackage[T1]{fontenc}`) have a fix, as their replacements take
+  the same commands. Minor hints, listed last, for
+  `\usepackage[utf8]{inputenc}` (UTF-8 is LaTeX's default input
+  encoding since 2018) and for `\usepackage[T1]{fontenc}` in a document
+  that loads fontspec.
+* Hints about plain TeX commands in a LaTeX document: `\over`,
+  `\choose` and `\atop` in math (`\frac`, `\binom`, `\genfrac`), and
+  `\centerline` (`\centering` or the center environment). Definitions
+  and plain TeX files (with `\bye`) are left alone.
 
 ## 2.5.2 (2026-11-26)
 

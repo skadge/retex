@@ -140,7 +140,15 @@ which \TeX{} accepts without a word and which show in the output:
     \LaTeX{} the wrong spacing; \env{eqnarray}, which puts too much space
     around the relations;
   \item obsolete font commands (\verb|{\bf …}|, \cs{it}, \cs{rm},
-    \cs{tt}\dots);
+    \cs{tt}\dots), and plain \TeX{} commands with a \LaTeX{} equivalent
+    (\cs{over}, \cs{choose} and \cs{atop} in math for \cs{frac},
+    \cs{binom} and \cs{genfrac}; \cs{centerline} for \cs{centering});
+  \item obsolete packages (in the table below), with their replacement;
+    \pkg{inputenc} with the option \texttt{utf8}, which is not needed
+    since UTF-8 became \LaTeX's default input encoding in 2018;
+    \pkg{fontenc} with \texttt{T1} in a document that loads
+    \pkg{fontspec}, where it selects 8-bit fonts that lack the characters
+    after U+00FF. The last two are listed after the other hints;
   \item a space swallowed after a command (\verb|\LaTeX is|);
   \item a line break allowed between a word and its reference
     (\verb|Figure \ref{…}|) where a tie belongs (\verb|Figure~\ref{…}|);
@@ -155,7 +163,48 @@ which \TeX{} accepts without a word and which show in the output:
   \item \pkg{hyperref} loaded before packages that should come before
     it, \pkg{cleveref} before \pkg{hyperref}.
 \end{itemize}
-Most of them come with their fix. Five kinds are shown at most; the
+The obsolete packages are among those that l2tabu (the list of obsolete
+commands and packages in \TeX{} Live's documentation) or CTAN name as
+obsolete, with the replacement they give; \pkg{fullpage} is not
+obsolete, but \pkg{geometry} sets the same margins for any paper size. A fix replaces the package only where
+the replacement takes the same commands and options; otherwise the help
+says what changes. For the font packages, the help names the
+replacement for pdf\LaTeX{} and the one for Lua\LaTeX{} with
+\pkg{fontspec}, or only the latter when the document loads
+\pkg{fontspec}.
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{30mm}LL@{}}
+\toprule
+package & replacement & fix\\
+\midrule
+\pkg{subfigure}, \pkg{subfig} & \pkg{subcaption} (a \env{subfigure}
+  environment or \cs{subcaptionbox} per part) & no\\
+\pkg{epsfig}, \pkg{psfig} & \pkg{graphicx} and \cs{includegraphics} & no\\
+\pkg{a4}, \pkg{a4wide} & the class option \texttt{a4paper}, and
+  \pkg{geometry} for the margins & no\\
+\pkg{fullpage} & \pkg{geometry} with \texttt{margin=1in} & no\\
+\pkg{times}, \pkg{pslatex} & \pkg{newtxtext} and \pkg{newtxmath}; TeX
+  Gyre Termes with \pkg{fontspec} & no\\
+\pkg{palatino} & \pkg{newpxtext} and \pkg{newpxmath}; TeX Gyre Pagella
+  with \pkg{fontspec} & no\\
+\pkg{mathptm}, \pkg{mathpple} & \pkg{mathptmx}, \pkg{mathpazo} & no\\
+\pkg{utopia} & \pkg{fourier}; Erewhon with \pkg{fontspec} & no\\
+\pkg{ae}, \pkg{aecompl} & \pkg{lmodern} with \pkg{fontenc} and \texttt{T1};
+  nothing under Lua\LaTeX{} & no\\
+\pkg{doublespace} & \pkg{setspace} & no\\
+\pkg{fancyheadings} & \pkg{fancyhdr} & yes\\
+\pkg{scrpage2} & \pkg{scrlayer-scrpage} & no\\
+\pkg{caption2} & \pkg{caption} & no\\
+\pkg{glossary} & \pkg{glossaries} & no\\
+\pkg{t1enc} & \pkg{fontenc} with \texttt{T1} & yes\\
+\pkg{isolatin1}, \pkg{isolatin}, \pkg{umlaut} & a file in UTF-8, or
+  \pkg{inputenc} with the file's encoding & no\\
+\pkg{floatfig} & \pkg{floatflt} or \pkg{wrapfig} & no\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Most of the hints come with their fix. Five kinds are shown at most; the
 environment variable \var{RETEX_HINTS} shows all of them (\texttt{all})
 or none (\texttt{0}).
 
