@@ -1,14 +1,4 @@
-//! retex, a TeX engine compatible with LuaTeX: the `retex` program's
-//! driver as a library, to embed retex in other programs.
-//!
-//! [`Retex`] compiles a LaTeX document, given as text or as a file, to a
-//! [`Document`]: its PDF, and the other output formats made from it (SVG,
-//! ODT, ODP, HTML, Markdown). See the manual's chapter on embedding.
-//!
-//! The command line ([`cli_main`]) follows `luatex`'s conventions
-//! ([`cmdline`]): options start with one or two dashes (`-ini`,
-//! `--interaction=nonstopmode`, `-jobname=x`), and the remaining
-//! arguments form the first input line.
+#![doc = include_str!("../doc/lib.md")]
 
 use std::process::ExitCode;
 
