@@ -2541,6 +2541,9 @@ fn run_main() -> ExitCode {
     if let Some(first) = args.rest.first().filter(|f| !f.starts_with(['\\', '&'])) {
         explain::set_main_file(first);
     }
+    if let Some(dir) = args.output_dir.as_deref().filter(|d| *d != ".") {
+        explain::set_output_dir(dir);
+    }
     console::set_color_choice(args.color);
     console::set_links(args.hyperlinks, args.hyperlink_format.clone());
 

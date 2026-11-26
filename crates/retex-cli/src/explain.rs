@@ -31,6 +31,15 @@ pub fn set_main_file(name: &str) {
     let _ = MAIN_FILE.set(name.to_owned());
 }
 
+/// The output directory given on the command line, where TeX also looks
+/// for the files it reads.
+static OUTPUT_DIR: OnceLock<String> = OnceLock::new();
+
+/// Sets the output directory named on the command line.
+pub fn set_output_dir(dir: &str) {
+    let _ = OUTPUT_DIR.set(dir.to_owned());
+}
+
 /// The packages and classes the last build read (`microtype` for
 /// `microtype.sty`), so that a hint does not suggest loading one that
 /// is loaded.
@@ -1205,16 +1214,25 @@ fn missing_file(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
     if eps_conversion(d, ctx, &name) {
         return true;
     }
-    let image =
-        Path::new(&name).extension().is_none() && marked_cs(d).is_none_or(|c| c != "\\input");
+    let ext = Path::new(&name)
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase());
+    let image_ext = ext
+        .as_deref()
+        .is_some_and(|e| IMAGE_EXTENSIONS.contains(&e) || matches!(e, "eps" | "ps"));
+    let image = (ext.is_none() || image_ext) && marked_cs(d).is_none_or(|c| c != "\\input");
     if image
-        && d.source
-            .as_ref()
-            .is_some_and(|s| s.contains("\\includegraphics"))
+        && (image_ext
+            || d.source
+                .as_ref()
+                .is_some_and(|s| s.contains("\\includegraphics")))
     {
         missing_image(d, ctx, &name);
         return true;
     }
+    // A file of the document's own (an image, or a name with a
+    // directory): it is not looked for in TeX Live.
+    let own = image_ext || name.contains('/') || name.contains('\\');
     let (headline, note, command) = describe_file(&name);
     rewrite(d, headline);
     d.notes.extend(note);
@@ -1293,6 +1311,19 @@ fn missing_file(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
             d.help
                 .push(format!("did you mean {}?", similar.join(" or ")));
         }
+        if own {
+            d.notes.push(if Path::new(&name).is_absolute() {
+                format!("there is no file {name}")
+            } else {
+                format!(
+                    "retex looked for {name} {}",
+                    join_places(&search_places(&[]))
+                )
+            });
+            d.help
+                .push("check the spelling and the path (relative to the document)".to_owned());
+            return true;
+        }
         match crate::texlive::missing_file(&name) {
             crate::texlive::Missing::Package { notes, help } => {
                 d.notes.extend(notes);
@@ -1324,6 +1355,71 @@ fn missing_file(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
     true
 }
 
+/// Where TeX looks for a file of the document's: the directory of the
+/// document, the output directory (`-output-directory`), and the
+/// directories of `\graphicspath` (`dirs`, for an image).
+fn search_places(dirs: &[String]) -> Vec<String> {
+    let mut places = vec!["next to the document".to_owned()];
+    if let Some(out) = OUTPUT_DIR.get() {
+        places.push(format!("in the output directory {out}"));
+    }
+    match dirs {
+        [] => {}
+        [one] => places.push(format!("in the \\graphicspath directory {one}")),
+        more => places.push(format!(
+            "in the \\graphicspath directories {}",
+            more.join(", ")
+        )),
+    }
+    places
+}
+
+/// `a`, `a and b`, `a, b and c`.
+fn join_places(places: &[String]) -> String {
+    match places {
+        [] => String::new(),
+        [one] => one.clone(),
+        [init @ .., last] => format!("{} and {last}", init.join(", ")),
+    }
+}
+
+/// The directories of the document's `\graphicspath{{dir/}...}`: in the
+/// file of the error, else in the main document (the last one given).
+fn graphicspath(ctx: &Context, file: Option<&str>) -> Vec<String> {
+    let mut files: Vec<String> = file.map(str::to_owned).into_iter().collect();
+    files.extend(ctx.main.clone());
+    for f in files {
+        let Some(text) = ctx.source(&f) else {
+            continue;
+        };
+        let mut dirs = None;
+        for line in text.lines() {
+            let code = line.split('%').next().unwrap_or("");
+            let Some(i) = code.find("\\graphicspath") else {
+                continue;
+            };
+            let rest = code[i + "\\graphicspath".len()..].trim_start();
+            let Some(rest) = rest.strip_prefix('{') else {
+                continue;
+            };
+            let mut found = Vec::new();
+            let mut r = rest.trim_start();
+            while let Some(after) = r.strip_prefix('{') {
+                let Some((dir, more)) = after.split_once('}') else {
+                    break;
+                };
+                found.push(dir.to_owned());
+                r = more.trim_start();
+            }
+            dirs = Some(found);
+        }
+        if let Some(d) = dirs {
+            return d;
+        }
+    }
+    Vec::new()
+}
+
 /// `./dir` for the directory of `path`, relative to the project.
 fn shown_dir(ctx: &Context, path: &Path) -> String {
     let dir = path.parent().unwrap_or(Path::new("."));
@@ -1339,10 +1435,25 @@ fn missing_image(d: &mut Diagnostic, ctx: &Context, name: &str) {
     let base = Path::new(name)
         .file_name()
         .map_or(name.to_owned(), |f| f.to_string_lossy().into_owned());
+    // With an extension, the file of that name; without, the files of
+    // that stem.
+    let given_ext = Path::new(name).extension().is_some();
+    let stem = if given_ext {
+        Path::new(name)
+            .file_stem()
+            .map_or(base.clone(), |s| s.to_string_lossy().into_owned())
+    } else {
+        base.clone()
+    };
     let mut usable = Vec::new();
     let mut other = Vec::new();
     walk(&ctx.root, 0, &mut |p| {
-        if p.file_stem().is_some_and(|s| s.to_string_lossy() == base) {
+        let matches = if given_ext {
+            p.file_name().is_some_and(|f| f.to_string_lossy() == base)
+        } else {
+            p.file_stem().is_some_and(|s| s.to_string_lossy() == base)
+        };
+        if matches {
             let ext = p
                 .extension()
                 .map(|e| e.to_string_lossy().to_lowercase())
@@ -1387,12 +1498,54 @@ fn missing_image(d: &mut Diagnostic, ctx: &Context, name: &str) {
         d.help.push("convert it to PDF, PNG or JPEG".to_owned());
         return;
     }
-    d.notes.push(
-        "retex looks for the name with the extensions .pdf, .png, .jpg, .jpeg, .jbig2, .jb2, .svg, \
-         .jp2, .jpx, .gif, .webp, .tif, .tiff and .jxl, next to the document and in the \\graphicspath \
-         directories"
-            .to_owned(),
-    );
+    let dirs = graphicspath(ctx, d.file.as_deref());
+    let places = join_places(&search_places(&dirs));
+    d.notes.push(if given_ext {
+        format!("retex looked for {name} {places}")
+    } else {
+        format!(
+            "retex looked for {name} with the extensions .pdf, .png, .jpg, .jpeg, .jbig2, .jb2, \
+             .svg, .jp2, .jpx, .gif, .webp, .tif, .tiff and .jxl, {places}"
+        )
+    });
+    // The same name with another extension where the image is looked
+    // for: a source the image is made from (an SVG drawing for a PDF,
+    // converted by a makefile), or the wrong extension.
+    if given_ext {
+        let rel = Path::new(name);
+        let sibling = std::iter::once(String::new())
+            .chain(dirs.iter().cloned())
+            .find_map(|prefix| {
+                let dir = ctx.root.join(&prefix).join(rel.parent()?);
+                let mut found: Vec<String> = std::fs::read_dir(&dir)
+                    .ok()?
+                    .filter_map(Result::ok)
+                    .map(|e| e.path())
+                    .filter(|p| {
+                        p.is_file()
+                            && p.file_stem().is_some_and(|s| s.to_string_lossy() == stem)
+                            && p.file_name().is_some_and(|f| f.to_string_lossy() != base)
+                    })
+                    .filter_map(|p| {
+                        let shown = Path::new(&prefix).join(rel.parent()?).join(p.file_name()?);
+                        let parts: Vec<_> = shown
+                            .components()
+                            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                            .collect();
+                        Some(parts.join("/"))
+                    })
+                    .collect();
+                found.sort();
+                found.into_iter().next()
+            });
+        if let Some(s) = sibling {
+            d.notes.push(format!(
+                "there is {s}, of the same name with another extension: if {name} is made \
+                 from it, make it before the build"
+            ));
+            return;
+        }
+    }
     let similar: Vec<String> = {
         let mut v = Vec::new();
         walk(&ctx.root, 0, &mut |p| {
@@ -1400,9 +1553,9 @@ fn missing_image(d: &mut Diagnostic, ctx: &Context, name: &str) {
                 .extension()
                 .map(|e| e.to_string_lossy().to_lowercase())
                 .unwrap_or_default();
-            if let Some(stem) = p.file_stem().map(|s| s.to_string_lossy().into_owned())
+            if let Some(found) = p.file_stem().map(|s| s.to_string_lossy().into_owned())
                 && IMAGE_EXTENSIONS.contains(&ext.as_str())
-                && edit_distance(&stem, &base) <= 2
+                && edit_distance(&found, &stem) <= 2
             {
                 let rel = p.strip_prefix(&ctx.root).unwrap_or(p).with_extension("");
                 v.push(rel.display().to_string());
@@ -4106,6 +4259,44 @@ mod tests {
             "{:?}",
             out[0].help
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// An image named with its extension and a directory: the places
+    /// looked in, with the `\graphicspath` directories of the preamble.
+    #[test]
+    fn missing_image_with_extension_and_graphicspath() {
+        let root = scratch("image-ext");
+        std::fs::write(
+            root.join("paper.tex"),
+            "\\documentclass{article}\n\\usepackage{graphicx}\n\
+             \\graphicspath{{images/}{figures/}} % \\graphicspath{{old/}}\n\
+             \\begin{document}\n\\includegraphics{intro/robots.pdf}\n\\end{document}\n",
+        )
+        .unwrap();
+        let mut d = error(Some("LaTeX"), "File `intro/robots.pdf' not found.", &[]);
+        d.file = Some("./paper.tex".to_owned());
+        d.line = Some(5);
+        d.source = Some("\\includegraphics{intro/robots.pdf}".to_owned());
+        let ctx = || Context::new(root.clone(), Some("paper.tex".to_owned()));
+        let out = explain(std::slice::from_ref(&d), &ctx());
+        assert_eq!(out[0].message, "image `intro/robots.pdf` not found");
+        let looked = "retex looked for intro/robots.pdf next to the document and in the \
+                      \\graphicspath directories images/, figures/";
+        assert_eq!(out[0].notes, [looked]);
+        // The drawing the PDF is made from.
+        std::fs::create_dir_all(root.join("figures/intro")).unwrap();
+        std::fs::write(root.join("figures/intro/robots.svg"), "").unwrap();
+        let out = explain(&[d], &ctx());
+        assert_eq!(
+            out[0].notes,
+            [
+                looked,
+                "there is figures/intro/robots.svg, of the same name with another extension: if \
+                 intro/robots.pdf is made from it, make it before the build"
+            ]
+        );
+        assert!(out[0].help.is_empty(), "{:?}", out[0].help);
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -557,6 +557,25 @@ fn downloads_turned_off() {
         "{err}"
     );
     assert!(!err.contains("not downloaded"), "{err}");
+    // A file of the document's own (a name with a directory, an image) is
+    // not looked up in TeX Live: the error says where retex looked, and
+    // the summary does not list it.
+    for (file, looked) in [
+        (
+            "chapters/nosuch.tex",
+            "retex looked for chapters/nosuch.tex next to the document",
+        ),
+        (
+            "robot.pdf",
+            "retex looked for robot.pdf next to the document",
+        ),
+    ] {
+        let (ok, err) = build(&d, file, &["--offline"], &env);
+        assert!(!ok);
+        assert!(err.contains(looked), "{err}");
+        assert!(!err.contains("no package of TeX Live"), "{err}");
+        assert!(!err.contains("in no package"), "{err}");
+    }
     // As a JSON record.
     build(&d, "demo.sty", &["--offline"], &env);
     let out = retex(

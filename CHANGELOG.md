@@ -12,6 +12,16 @@
   the switch are followed by a line saying that they come from LuaTeX's
   mode and are not counted. Stopping the first pass early also saves
   most of its time.
+* A missing file of the document's own (an image, or a name with a
+  directory such as `\includegraphics{intro/robots.pdf}` or
+  `\input{chapters/intro}`) is not looked up in TeX Live's package
+  database, and the closing summary no longer lists it as being in no
+  package of TeX Live. The error names where retex looked: the
+  document's directory, the output directory given by
+  `-output-directory`, and the `\graphicspath` directories. An image
+  named with its extension is reported as an image, and a file of the
+  same name with another extension (the SVG drawing a PDF is made from)
+  is named.
 
 ## 2.5.2 (2026-11-26)
 

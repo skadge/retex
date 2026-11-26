@@ -101,6 +101,16 @@ installer has its own database, of the installed packages only, which
 names the package of an installed file that has gone missing. Without a
 database, the message names \verb|tlmgr search --global --file|.
 
+A file of the document's own is not looked up in \TeX{} Live. This
+holds for images and for names with a directory
+(\verb|\includegraphics{intro/robots.pdf}|,
+\verb|\input{chapters/intro}|). For these, the message names the places
+retex looked in: the document's directory, the output directory when
+\opt{-output-directory} gives one, and the directories of
+\cs{graphicspath} for an image. A file there of the same name with
+another extension, such as the SVG drawing a PDF is made from, is named
+as well.
+
 \subsection{The summary line}
 
 The last line says what came out. On a terminal:
