@@ -8,6 +8,7 @@ retex [options] &format [args]
 retex profile [options] file[.tex]
 retex explain [options] \name... [file[.tex]]
 retex packages list|which|install|update|prune [args]
+retex bundle list [--locked] [options]
 retex config [--global] key [value]
 retex lsp
 retex --luaonly file [args]
@@ -17,8 +18,9 @@ retex typesets the \LaTeX{} (or plain \TeX) document \meta{file} into
 arguments are a line of input; if it begins with \texttt{\&}, the next
 word names the format to use, as with \prog{luatex}. When retex runs
 under its own name and the first argument is \texttt{profile},
-\texttt{explain}, \texttt{lsp}, \texttt{packages} or \texttt{config},
-it is a command (\cref{sec:looking-inside,sec:lsp,sec:packages}).
+\texttt{explain}, \texttt{lsp}, \texttt{packages}, \texttt{bundle} or
+\texttt{config}, it is a command
+(\cref{sec:looking-inside,sec:lsp,sec:packages,sec:bundles}).
 
 Options may start with one dash or two, may be abbreviated to a unique
 prefix, and take their value after \texttt{=} or as the next argument.

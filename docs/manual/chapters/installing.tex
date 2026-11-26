@@ -144,6 +144,85 @@ with \verb|\setmainfont|, such as \texttt{TeX Gyre Pagella}, is found
 only once its package is in the tree, since the package database has no
 font names; \texttt{retex packages install tex-gyre} installs that one.
 
+\subsection{Bundles of \TeX{} Live packages}
+\label{sec:bundles}
+
+A bundle is an archive of chosen \TeX{} Live packages of one year, with
+their licences, which retex reads as a \TeX{} Live tree. With one, a
+system without \TeX{} Live typesets the documents the bundle covers
+without network. retex's bundle \texttt{core},
+\file{retex-core-2026.tar.xz}, holds 63 packages of \TeX{} Live 2026
+(9.7~MB, 47~MB unpacked): the \LaTeX{} kernel and its packages, the
+\textsf{article} class with the AMS packages, \pkg{graphicx},
+\pkg{xcolor}, the \pkg{tools}, \pkg{geometry}, \pkg{hyperref},
+\pkg{babel} with English and its hyphenation patterns, Ti\emph{k}Z,
+\pkg{standalone}, \pkg{preview}, \pkg{fontspec} and
+\pkg{unicode-math} with the OpenType fonts of Latin Modern, Computer
+Modern and the AMS fonts, and the standard Bib\TeX{} styles. Latin
+Modern's Type~1 fonts are left out for size: a document with
+\verb|\usepackage[T1]{fontenc}| needs them, and retex downloads the
+package \texttt{lm} for it (\cref{sec:packages}); offline, its error
+names the package:
+\begin{shell}
+error: font `ec-lmr10' not found
+  | ec-lmr10.tfm is in the TeX Live package `lm', which retex's bundle
+  |   retex-core-2026 has only in part
+  | help: connect to the network: retex then downloads the TeX Live package `lm'
+\end{shell}
+
+retex looks for a bundle in this order: \var{RETEX_BUNDLE}, an archive
+or an extracted tree (\texttt{none} turns bundles off); the bundle
+compiled into retex with the cargo feature \texttt{bundled}
+(\texttt{cargo install retex --features bundled}); a file
+\file{retex-\meta{name}-\meta{year}.tar.xz} in the directory of the
+\prog{retex} program or in \file{../share/retex/} beside it; and the
+trees \file{/usr/share/retex/texlive-\meta{year}/} and
+\file{/usr/local/share/retex/texlive-\meta{year}/}. The Python module
+passes the archive of the package \texttt{retex-data} when it is
+installed (\texttt{pip install retex[bundled]}). An archive with a
+\file{.sha256} file beside it is checked against it. The first run that
+uses an archive extracts it into \file{bundle/\meta{checksum}/} of the
+cache directory, once, and builds its format.
+
+The year decides whether a bundle is used, since retex never mixes
+\TeX{} Live years in a run (\cref{sec:packages}):
+\begin{itemize}
+\item without an installed \TeX{} Live, the first bundle found is the
+  run's tree and gives the year;
+\item with \opt{--tl=\meta{year}} (or \var{RETEX_TL}) and no installed
+  \TeX{} Live of that year, the first bundle of that year is the run's
+  tree;
+\item with an installed \TeX{} Live, a bundle of its year is searched
+  after it, and a bundle of another year is not used.
+\end{itemize}
+Files the bundle lacks are downloaded as without it, after the bundle
+in the search order. \opt{--version} names the bundles found and the
+one used.
+
+\paragraph{Making a bundle.}
+\texttt{retex bundle \meta{list}} makes
+\file{retex-\meta{name}-\meta{year}.tar.xz}, its \file{.sha256} and
+the lock \file{\meta{list}.lock}. The list names documents
+(\texttt{doc}, \texttt{class}, \texttt{package}), \TeX{} Live
+packages (\texttt{tlpkg}), directories of the tree (\texttt{dir}),
+run-time files to leave out (\texttt{exclude}) and other lists
+(\texttt{include}), in the format of the browser version's
+\file{web/tree.txt}. retex typesets the documents with
+\opt{-recorder}, records every file its file lookups find, and takes
+the \TeX{} Live packages of these files whole. It writes their run-time
+files, the generated language files and font map, the file databases,
+the licences, the source containers of the GPL packages and a
+\file{MANIFEST.toml} listing each package with its revision and
+licences, as a tar with sorted names, modification time~0 and owner~0,
+compressed with xz. The lock records the packages' revisions and the
+archive's checksums; \texttt{retex bundle \meta{list} --locked} makes
+the same archive again, byte for byte, as long as \TeX{} Live's
+repository (or a directory given with \opt{--containers}) has these
+revisions. The list of \texttt{core} is
+\file{crates/retex-data/core.txt} in retex's repository; making its
+archive took 4.9~minutes on the test machine, 2.6~minutes with
+\opt{--locked} (most of it the xz compression).
+
 \subsection{Missing \TeX{} Live packages}
 \label{sec:packages}
 

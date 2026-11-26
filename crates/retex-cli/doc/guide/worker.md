@@ -13,6 +13,8 @@ is ready (at most 30 seconds). [`WorkerConfig`] says how:
   `Some` in the worker's processes;
 * [`WorkerConfig::cache_dir`]: retex's cache (`RETEX_CACHE`);
 * [`WorkerConfig::texlive_year`]: the TeX Live year (`RETEX_TL`);
+* [`WorkerConfig::bundle`]: a bundle of TeX Live packages
+  (`RETEX_BUNDLE`, see the chapter [`texlive`](crate::guide::texlive));
 * [`WorkerConfig::downloads`]: whether missing packages are downloaded
   ([`Downloads`]: as retex's settings say, always, or never);
 * [`WorkerConfig::sandbox`]: the confinement of its builds (below).

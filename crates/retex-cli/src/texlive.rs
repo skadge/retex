@@ -41,17 +41,60 @@ pub fn kpathsea() -> Option<retex_kpath::Kpathsea> {
     retex_kpath::Kpathsea::new(kopts).ok()
 }
 
-/// Chooses the TeX Live of the run from `request` and the installed
-/// TeX Live.
+/// Chooses the TeX Live of the run from `request`, the installed TeX
+/// Live and the bundles of TeX Live packages found
+/// (`crate::bundles`). The bundle chosen is extracted on its first use;
+/// one that cannot be used is left out, with a warning.
 pub fn select(request: Option<Request>) -> Result<Selection, year::Error> {
     let installed = kpathsea().and_then(|mut k| year::installed(&mut k));
-    Selection::choose(request, installed).map(with_own_tree)
+    let found = crate::bundles::candidates();
+    let years: Vec<(u16, String)> = found.iter().map(|c| (c.year, c.label())).collect();
+    let (mut s, used) = Selection::choose_with_bundles(request.clone(), installed.clone(), &years)?;
+    if let Some(i) = used {
+        let c = &found[i];
+        match crate::bundles::activate(c) {
+            Ok(b) => {
+                s.bundle = Some(b.root.clone());
+                crate::bundles::set_active(b, c.clone());
+            }
+            Err(e) => {
+                bundle_warning(format!("the bundle {} is not used: {e}", c.describe()));
+                s = Selection::choose(request, installed)?;
+            }
+        }
+    }
+    Ok(with_own_tree(s))
+}
+
+/// Warnings about bundles, given with the selection's.
+static BUNDLE_WARNINGS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn bundle_warning(w: String) {
+    BUNDLE_WARNINGS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(w);
+}
+
+/// The warnings of the selection (`Selection::warnings`) and of the
+/// bundles found.
+pub fn warnings(s: &Selection) -> Vec<String> {
+    let mut out = s.warnings();
+    out.extend(crate::bundles::warnings());
+    out.append(&mut BUNDLE_WARNINGS.lock().unwrap_or_else(|e| e.into_inner()));
+    out
+}
+
+/// Whether the run's tree is a bundle of TeX Live packages (no TeX Live
+/// of its year is installed).
+pub fn bundle_is_root() -> bool {
+    get().is_some_and(|s| s.tree.is_none() && s.bundle.is_some())
 }
 
 /// `s`, with retex's own tree of its year when it uses no installed
-/// TeX Live.
+/// TeX Live and no bundle.
 pub fn with_own_tree(mut s: Selection) -> Selection {
-    if s.tree.is_none() {
+    if s.tree.is_none() && s.bundle.is_none() {
         s.own = Some(
             Tree::new(&crate::texlive_cache(), s.year)
                 .root()
@@ -85,6 +128,14 @@ pub fn shown_path(p: &std::path::Path) -> String {
 /// every kpathsea of the process is set to it. The error is the
 /// diagnostic to show when the tree cannot be made.
 pub fn prepare_own_tree() -> Result<(), Box<retex_engine::diag::Diagnostic>> {
+    // A bundle is a complete tree: nothing to download first.
+    if let Some(s) = get()
+        && s.tree.is_none()
+        && let Some(b) = &s.bundle
+    {
+        retex_kpath::set_tree(Some(b.clone()));
+        return Ok(());
+    }
     let Some(tree) = own_tree() else {
         return Ok(());
     };
@@ -204,6 +255,102 @@ fn enable_downloads(p: &Policy) -> Option<String> {
     }
 }
 
+/// The TeX Live options of the builds of the embedding API, as the
+/// first build of the process gave them: the year, downloads and bundle.
+type EmbeddedKey = (Option<u16>, crate::Downloads, Option<std::path::PathBuf>);
+
+/// The TeX Live of a process's builds through `Retex`, chosen at its
+/// first build as `run_main` chooses it for the program
+/// (`docs/design/bundles.md`, section 7): the year, the bundle, the
+/// download policy (no question is asked), top-up downloads and retex's
+/// own tree. A later build with other options is refused, since
+/// kpathsea's tree is the process's.
+pub fn prepare_embedded(
+    year: Option<u16>,
+    downloads: crate::Downloads,
+    bundle: Option<std::path::PathBuf>,
+) -> Result<(), crate::Error> {
+    static EMBEDDED: OnceLock<(EmbeddedKey, Result<(), Box<retex_engine::diag::Diagnostic>>)> =
+        OnceLock::new();
+    let key = (year, downloads, bundle);
+    let (first, result) = EMBEDDED.get_or_init(|| (key.clone(), setup_embedded(&key)));
+    if *first != key {
+        return Err(crate::Error::InvalidArgument(format!(
+            "the TeX Live of this process was chosen by its first build ({}); a build with \
+             other TeX Live options ({}) needs another process",
+            describe_key(first),
+            describe_key(&key)
+        )));
+    }
+    result.clone().map_err(|d| crate::Error::Failed {
+        diagnostics: vec![crate::Diagnostic {
+            severity: crate::Severity::Error,
+            message: d.message.clone(),
+            origin: None,
+            file: None,
+            line: None,
+            column: None,
+            source: None,
+            notes: d.notes.clone(),
+            help: d.help.clone(),
+            end_column: None,
+            fixes: Vec::new(),
+        }],
+        log: String::new(),
+    })
+}
+
+fn describe_key(k: &EmbeddedKey) -> String {
+    format!(
+        "texlive {}, downloads {:?}, bundle {}",
+        k.0.map_or_else(|| "unset".to_owned(), |y| y.to_string()),
+        k.1,
+        k.2.as_ref()
+            .map_or_else(|| "unset".to_owned(), |p| p.display().to_string())
+    )
+}
+
+fn setup_embedded(key: &EmbeddedKey) -> Result<(), Box<retex_engine::diag::Diagnostic>> {
+    use retex_engine::diag::{Diagnostic, Severity};
+    // The program chose already (a program that runs `run_main` too).
+    if get().is_some() {
+        return Ok(());
+    }
+    let fail = |e: year::Error| Box::new(Diagnostic::new(Severity::Error, e.to_string()));
+    crate::bundles::set_explicit(key.2.clone());
+    let request = match key.0 {
+        Some(year) => Some(Request {
+            year,
+            source: year::Reason::Program,
+        }),
+        None => request_from(None).map_err(fail)?,
+    };
+    let s = select(request).map_err(fail)?;
+    set(s);
+    match key.1 {
+        crate::Downloads::Never => {
+            decide_policy(true);
+        }
+        crate::Downloads::Always => {
+            let _ = POLICY.set(Policy {
+                enabled: cfg!(feature = "download"),
+                ask: false,
+                source: if cfg!(feature = "download") {
+                    "the embedding program's option".to_owned()
+                } else {
+                    "not compiled in".to_owned()
+                },
+            });
+        }
+        _ => {
+            decide_policy(false);
+        }
+    }
+    allow_prompt(false);
+    enable_top_up();
+    prepare_own_tree()
+}
+
 /// Records the run's choice.
 pub fn set(s: Selection) {
     let _ = SELECTION.set(s);
@@ -283,6 +430,15 @@ pub enum Missing {
 /// package of the year, else the installed TeX Live's
 /// (`tlpkg/texlive.tlpdb`), which lists the installed packages only.
 pub fn missing_file(name: &str) -> Missing {
+    missing_file_as(name, retex_kpath::FileFormat::Tex)
+}
+
+/// As [`missing_file`], for the TFM font `name` (`ec-lmr10`).
+pub fn missing_font(name: &str) -> Missing {
+    missing_file_as(name, retex_kpath::FileFormat::Tfm)
+}
+
+fn missing_file_as(name: &str, format: retex_kpath::FileFormat) -> Missing {
     use retex_texlive::tlpdb::{Index, relative_search_path};
     let Some(sel) = get().cloned().or_else(|| select(None).ok()) else {
         return Missing::Unknown;
@@ -290,7 +446,6 @@ pub fn missing_file(name: &str) -> Missing {
     let Some(mut k) = kpathsea() else {
         return Missing::Unknown;
     };
-    let format = retex_kpath::FileFormat::Tex;
     let path = relative_search_path(&mut k, format);
     let names = retex_kpath::candidate_names(name, format);
     let file = name.rsplit('/').next().unwrap_or(name);
@@ -341,6 +496,42 @@ pub fn missing_file(name: &str) -> Missing {
             ));
         }
         return Missing::Package { notes, help };
+    }
+    // Without the year's database: the bundle's names the packages it
+    // has in part (Latin Modern without its Type 1 fonts).
+    if let Some((b, _)) = crate::bundles::active()
+        && let Some(index) = crate::bundles::index()
+        && let Some(hit) = index.find(&path, &names)
+    {
+        let file = hit.path.rsplit('/').next().unwrap_or(file);
+        note_lacking(file, Some((hit.package, hit.collection)));
+        let mut help = Vec::new();
+        let p = policy();
+        if p.enabled {
+            help.push(format!(
+                "connect to the network: retex then downloads the TeX Live package `{}`",
+                hit.package
+            ));
+        } else {
+            help.push(format!(
+                "let retex download the TeX Live package `{}`: package downloads are {}",
+                hit.package,
+                p.describe()
+            ));
+        }
+        help.push(format!(
+            "or install it now: `retex packages install {}`",
+            hit.package
+        ));
+        return Missing::Package {
+            notes: vec![format!(
+                "{file} is in the TeX Live package `{}`, which retex's bundle {} has only \
+                 in part",
+                hit.package,
+                b.label()
+            )],
+            help,
+        };
     }
     if let Some(tree) = &sel.tree {
         let db = tree.join("tlpkg/texlive.tlpdb");
@@ -990,6 +1181,11 @@ pub fn tree() -> Option<Tree> {
 /// when the run uses it: beside those of the installed TeX Live, so that
 /// runs with and without `--tl` do not rebuild each other's.
 pub fn format_dir() -> Option<std::path::PathBuf> {
+    if bundle_is_root()
+        && let Some((b, _)) = crate::bundles::active()
+    {
+        return Some(crate::cache_dir().join("fmt").join(&b.key));
+    }
     let t = own_tree()?;
     Some(crate::cache_dir().join(format!("texlive-{}", t.year())))
 }
@@ -1240,7 +1436,27 @@ pub fn install(
         _ => tree.install(index, package, &repo),
     }));
     crate::progress::downloaded(installed.is_ok().then_some(size));
+    // Beside a bundle, the download tree's font map has the map lines of
+    // the packages installed there (see `downloaded_font_map`).
+    if installed.is_ok() && bundle_is_root() {
+        let _ = tree.write_font_map(index);
+    }
     installed
+}
+
+/// The font map of the packages downloaded beside the run's bundle, when
+/// it uses one: the bundle's `pdftex.map` has only its own packages'
+/// map lines.
+pub fn downloaded_font_map() -> Option<String> {
+    if !bundle_is_root() {
+        return None;
+    }
+    let t = tree()?;
+    std::fs::read_to_string(
+        t.root()
+            .join("texmf-var/fonts/map/pdftex/updmap/pdftex.map"),
+    )
+    .ok()
 }
 
 static TOP_UP: OnceLock<()> = OnceLock::new();
@@ -1277,6 +1493,9 @@ pub fn install_hook(kpse: &mut retex_kpath::Kpathsea) {
             }
         }
         kpse.set_miss_hook(Box::new(move |miss| {
+            if let Some(f) = crate::bundles::find(miss.dist_path, miss.candidates) {
+                return Some(f);
+            }
             let mut guard = STATE.lock().unwrap_or_else(|e| e.into_inner());
             let st = guard.as_mut()?;
             if st.index.is_none() {
@@ -1407,6 +1626,9 @@ pub fn install_hook(kpse: &mut retex_kpath::Kpathsea) {
         // Packages installed by a retex with downloads are still found.
         let mut index: Option<Option<retex_texlive::Index>> = None;
         kpse.set_miss_hook(Box::new(move |miss| {
+            if let Some(f) = crate::bundles::find(miss.dist_path, miss.candidates) {
+                return Some(f);
+            }
             let index = index.get_or_insert_with(|| tree.index()).as_ref()?;
             let hit = index.find(miss.dist_path, miss.candidates)?;
             let file = tree.file(&hit.path);

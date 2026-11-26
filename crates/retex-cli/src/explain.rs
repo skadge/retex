@@ -3798,6 +3798,15 @@ fn fonts(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
         return false;
     };
     rewrite(d, format!("font `{name}` not found"));
+    // A TeX font (a TFM file) that a TeX Live package has.
+    if !name.contains('.')
+        && let crate::texlive::Missing::Package { notes, help } =
+            crate::texlive::missing_font(&name)
+    {
+        d.notes.extend(notes);
+        d.help.extend(help);
+        return true;
+    }
     let found = font_files(ctx, &name);
     if let Some(p) = found.first() {
         let dir = shown_dir(ctx, p);

@@ -26,6 +26,10 @@ pub mod worker {
     #![doc = include_str!("../doc/guide/worker.md")]
 }
 
+pub mod texlive {
+    #![doc = include_str!("../doc/guide/texlive.md")]
+}
+
 pub mod editors {
     #![doc = include_str!("../doc/guide/editors.md")]
 }

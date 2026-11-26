@@ -40,7 +40,14 @@ default = ["download", "jxl"]
 # Downloading missing TeX Live packages (retex-texlive's `download`).
 # Without it, retex builds without an HTTP client, xz or tar, and only
 # names the packages of missing files.
-download = ["retex-texlive/download"]
+download = ["archive", "retex-texlive/download"]
+# Reading the archives of bundles of TeX Live packages (xz and tar, no
+# network), which `download` and `bundled` include.
+archive = ["retex-texlive/archive"]
+# The bundle `core` of TeX Live packages compiled into the program
+# (the crate retex-data, about 9.5 MB): documents that need no other
+# package typeset without a TeX Live installation and without network.
+bundled = ["archive", "dep:retex-data"]
 # JPEG XL images (retex-image's `jxl`, jxl-oxide). The browser version,
 # built without default features, leaves it out.
 jxl = ["retex-image/jxl"]
@@ -54,6 +61,7 @@ retex-index.workspace = true
 retex-highlight.workspace = true
 retex-kpath.workspace = true
 retex-texlive.workspace = true
+retex-data = { path = "../retex-data", version = "2026.0.0", optional = true }
 retex-lua.workspace = true
 retex-pdf.workspace = true
 retex-font.workspace = true

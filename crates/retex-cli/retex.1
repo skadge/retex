@@ -894,6 +894,14 @@ options (editors, latexmk, CI); see
 .BR \-\-tl ,
 which wins.
 .TP
+.B RETEX_BUNDLE
+A bundle of \*(TX Live packages: an archive
+.BI retex\- NAME \- YEAR .tar.xz
+or its extracted tree, used before the others found (see
+.BR BUNDLES );
+.B none
+uses no bundle.
+.TP
 .B RETEX_OFFLINE
 Set to
 .B 1
@@ -1095,6 +1103,46 @@ Without a network, a run gives up on a download after 3 seconds for the
 name lookup and 3 for the connection, and the runs of the next 10 minutes
 do not try again; once the package database is there, runs that need no
 new package do not use the network at all.
+.\"=====================================================================
+.SH BUNDLES
+A bundle is an archive of \*(TX Live packages of one year, with their
+licences, made by
+.BR "retex bundle" .
+retex reads it as a \*(TX Live tree when no \*(TX Live of its year is
+installed, and searches it after the installed one of its year.
+Bundles are looked for in this order:
+.BR RETEX_BUNDLE ;
+the bundle compiled into retex (the cargo feature
+.BR bundled );
+.BI retex\- NAME \- YEAR .tar.xz
+in the directory of the
+.B retex
+executable or in
+.B ../share/retex/
+beside it, with its
+.B .sha256
+file if present; and the trees
+.BI /usr/share/retex/texlive\- YEAR /
+(the Debian package
+.BR retex\-data )
+and
+.BI /usr/local/share/retex/texlive\- YEAR /\fR.
+Without an installed \*(TX Live and without
+.BR \-\-tl ,
+the first bundle found gives the year;
+with
+.BR \-\-tl ,
+the first bundle of that year is used unless the installed \*(TX Live
+is of that year.
+An archive is extracted once into
+.BI ~/.cache/retex/bundle/ CHECKSUM /\fR,
+and its format is built once.
+A file that the bundle lacks is downloaded as without a bundle
+(see
+.BR "PACKAGE DOWNLOADS" );
+offline, the error names its \*(TX Live package.
+.B \-\-version
+names the bundles found and the one used.
 .\"=====================================================================
 .SH "EXIT STATUS"
 0 if the document was typeset without errors, 1 if there were errors

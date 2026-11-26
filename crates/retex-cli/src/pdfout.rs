@@ -719,6 +719,18 @@ impl PdfBackend {
                 m.get(&tfm)
             });
         }
+        // Beside a bundle, packages downloaded have their map lines in
+        // the download tree's map.
+        if entry.is_none()
+            && crate::texlive::bundle_is_root()
+            && find(&format!("{tfm}.pfb"), FileFormat::Type1).is_some()
+            && let Some(text) = crate::texlive::downloaded_font_map()
+        {
+            entry = engine.with_font_map(|m| {
+                m.merge(&text);
+                m.get(&tfm)
+            });
+        }
         let Some(entry) = entry else {
             return self.setup_pk(engine, f, &tfm);
         };

@@ -39,6 +39,10 @@ pub struct WorkerConfig {
     pub cache_dir: Option<PathBuf>,
     /// The TeX Live year (`RETEX_TL`), instead of retex's choice.
     pub texlive_year: Option<u16>,
+    /// A bundle of TeX Live packages (`RETEX_BUNDLE`): an archive
+    /// `retex-NAME-YEAR.tar.xz` or its extracted tree, as
+    /// [`Retex::bundle`](crate::Retex::bundle) takes it.
+    pub bundle: Option<PathBuf>,
     /// Package downloads.
     pub downloads: Downloads,
     /// Confines the worker's processes to the projects, the TeX trees and
@@ -197,6 +201,9 @@ impl Worker {
         }
         if let Some(y) = config.texlive_year {
             cmd.env("RETEX_TL", y.to_string());
+        }
+        if let Some(b) = &config.bundle {
+            cmd.env("RETEX_BUNDLE", b);
         }
         if let Some(sb) = &config.sandbox {
             let abs = |v: &[PathBuf]| -> Result<Vec<String>, Error> {

@@ -17,7 +17,10 @@ formats in more detail:
 A build reads the LaTeX kernel, the packages and the fonts from an
 installed TeX Live (2025 or 2026), found as kpathsea finds it: through
 `kpsewhich` on the `PATH` and its `texmf.cnf`, or in the usual places
-(`/usr/share/texlive`, `/usr/local/share/texmf`). The environment
+(`/usr/share/texlive`, `/usr/local/share/texmf`); or from a bundle of
+TeX Live packages (the cargo feature `bundled`, or an archive made by
+`retex bundle`), see the guide's chapter
+[`texlive`](crate::guide::texlive). The environment
 variables of kpathsea and LuaTeX apply (`TEXINPUTS`, `TEXMFHOME`,
 `openout_any`, ...). Programs such as `lualatex`, `bibtex`, `biber` and
 `makeindex` are not needed: retex runs BibTeX, biber and makeindex in
@@ -30,16 +33,16 @@ on Linux, `~/Library/Caches/retex/<version>` on macOS,
 `%LOCALAPPDATA%\retex\<version>` on Windows), or in the directory that
 `RETEX_CACHE` names.
 
-The `retex` program and the [`Worker`]'s builds go further. With the
-`download` feature (on by default), a file that the TeX tree lacks is
-looked up in TeX Live's package database and its package downloaded
-into the cache; without an installed TeX Live they make a tree of
-their own there from downloaded packages; `RETEX_TL` and the
-configuration file choose the TeX Live year. A build in the calling
-process ([`Retex`]) does none of this in this version: it uses the TeX
-Live that kpathsea finds, as it is. `RETEX_OFFLINE=1` turns downloads
-off at run time, and a build without the feature has no network code
-and names the package of a missing file in its diagnostic.
+With the `download` feature (on by default), a file that the TeX tree
+lacks is looked up in TeX Live's package database and its package
+downloaded into the cache; without an installed TeX Live and without a
+bundle, a build makes a tree of its own there from downloaded
+packages; [`Retex::texlive`], `RETEX_TL` and the configuration file
+choose the TeX Live year. Builds in the calling process ([`Retex`]),
+the `retex` program and the [`Worker`]'s builds do this alike.
+`RETEX_OFFLINE=1` and [`Retex::downloads`] turn downloads off, and a
+build without the feature has no network code and names the package of
+a missing file in its diagnostic.
 
 # A first build
 

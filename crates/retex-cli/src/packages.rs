@@ -285,6 +285,20 @@ fn not_compiled_in() -> ExitCode {
 /// Removes the packages whose run-time files are all in the system's
 /// TeX Live now (or all, with `all`).
 fn prune(tree: &Tree, all: bool) -> ExitCode {
+    // The extracted bundles that this run does not use.
+    #[cfg(feature = "archive")]
+    for dir in retex_texlive::bundle::read::unused(
+        &crate::bundles::cache(),
+        crate::bundles::active().map(|(b, _)| b.root.as_path()),
+    ) {
+        match std::fs::remove_dir_all(&dir) {
+            Ok(()) => println!(
+                "{}: removed (an extracted bundle not in use)",
+                dir.display()
+            ),
+            Err(e) => eprintln!("retex packages: {}: {e}", dir.display()),
+        }
+    }
     let list = tree.installed();
     if list.is_empty() {
         println!("no packages downloaded for TeX Live {}", tree.year());

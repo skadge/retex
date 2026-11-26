@@ -12,12 +12,14 @@ documentation only; the types they describe are at the crate's root.
 5. [`progress`]: progress reports, drafts, cancelling, builds on a
    thread of their own.
 6. [`worker`]: the worker process, unsaved buffers, confinement.
-7. [`editors`]: SyncTeX, the symbols record, the language server,
+7. [`texlive`]: the TeX Live of a build, bundles of TeX Live packages,
+   downloads, the year.
+8. [`editors`]: SyncTeX, the symbols record, the language server,
    quick fixes, previews.
-8. [`threads`]: which types are `Send` and `Sync`, builds from
+9. [`threads`]: which types are `Send` and `Sync`, builds from
    several threads, the state a process shares between builds.
-9. [`wasm`]: retex in the browser.
-10. [`stability`]: which crates and types follow semantic versioning.
+10. [`wasm`]: retex in the browser.
+11. [`stability`]: which crates and types follow semantic versioning.
 
 Code examples that need TeX Live are marked `no_run` when they write
 files or take long; they are compiled by `cargo test`, and the others

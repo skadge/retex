@@ -41,6 +41,39 @@
   `\choose` and `\atop` in math (`\frac`, `\binom`, `\genfrac`), and
   `\centerline` (`\centering` or the center environment). Definitions
   and plain TeX files (with `\bye`) are left alone.
+Bundles of TeX Live packages: an archive of chosen packages of one TeX
+Live year, with their licences, which retex reads as a TeX Live tree,
+so that common documents typeset without a TeX Live installation and
+without network.
+
+* `retex bundle LIST` makes `retex-NAME-YEAR.tar.xz` from a list of
+  documents, TeX Live packages and exclusions (the directives of the
+  browser's `web/tree.txt`, with `tlpkg`, `exclude` and `include`): it
+  typesets the documents with `-recorder`, takes the packages of the
+  files they read, and writes the run-time files, the generated
+  language files and font map, `ls-R`, the licences, the sources of the
+  GPL packages and `MANIFEST.toml` as a deterministic tar compressed
+  with xz. `LIST.lock` records the packages' revisions and the
+  archive's checksums; `--locked` makes the archive of the lock again
+  and checks it.
+* The bundle `core` (`crates/retex-data/core.txt` and `core.lock`): 62
+  packages of TeX Live 2026 for the article class with the AMS
+  packages, graphics, hyperref, babel's English, TikZ, standalone,
+  preview, fontspec and unicode-math with Latin Modern's OpenType
+  fonts. Latin Modern's Type 1 fonts are left out: documents with
+  `\usepackage[T1]{fontenc}` get them by download.
+* retex finds a bundle in `RETEX_BUNDLE`, compiled in (the new cargo
+  feature `bundled` and the crate `retex-data`), next to the
+  executable, or in `/usr/share/retex/texlive-YEAR/`; extracts an
+  archive once into the cache, keyed by its checksum; and uses it as
+  the tree of the run when no TeX Live of its year is installed, or
+  after the installed TeX Live of its year. `--version` names the
+  bundles found and the one used. A file the bundle lacks is downloaded
+  as before; offline, its error names the package.
+* Library: builds in the calling process (`Retex`) now choose their TeX
+  Live as the program does, with downloads, retex's own tree and
+  bundles: `Retex::texlive`, `Retex::downloads` and `Retex::bundle`, and
+  the guide's chapter `texlive`.
 
 ## 2.5.2 (2026-11-26)
 

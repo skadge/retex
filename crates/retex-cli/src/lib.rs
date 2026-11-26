@@ -8,6 +8,7 @@ pub mod alloc;
 mod bib;
 #[cfg(feature = "download")]
 mod bundle;
+mod bundles;
 mod cmdline;
 mod config;
 mod console;
@@ -258,7 +259,7 @@ fn make_engine(opts: &Options, term: Box<dyn std::io::Write>, installed_tree: bo
             }
             // The format of an own tree is made from it, with its
             // downloads; in top-up mode, from the system's files only.
-            if !installed_tree || texlive::own_tree().is_some() {
+            if !installed_tree || texlive::own_tree().is_some() || texlive::bundle_is_root() {
                 texlive::install_hook(&mut k);
             }
             engine.kpse = Some(retex_kpath::shared(k));
@@ -2693,7 +2694,7 @@ fn run_main() -> ExitCode {
         match texlive::select(request) {
             Ok(s) => {
                 if friendly {
-                    for w in s.warnings() {
+                    for w in texlive::warnings(&s) {
                         report::early(&retex_engine::diag::Diagnostic::new(
                             retex_engine::diag::Severity::Warning,
                             w,
@@ -2820,11 +2821,38 @@ fn version_text(
 ) -> String {
     let mut k = texlive::kpathsea();
     let installed = k.as_mut().and_then(retex_texlive::year::installed);
+    // The bundles found, none extracted: `--version` changes nothing.
+    let found = bundles::candidates();
+    let years: Vec<(u16, String)> = found.iter().map(|c| (c.year, c.label())).collect();
     let selection = request
-        .and_then(|r| retex_texlive::Selection::choose(r, installed))
-        .map(texlive::with_own_tree);
+        .and_then(|r| retex_texlive::Selection::choose_with_bundles(r, installed, &years))
+        .map(|(mut s, used)| {
+            // The bundle's tree, or its archive until it is extracted.
+            if let Some(i) = used {
+                s.bundle = match (bundles::extracted(&found[i]), &found[i].kind) {
+                    (Some(b), _) => Some(b.root),
+                    (None, bundles::Kind::Archive(p) | bundles::Kind::Tree(p)) => Some(p.clone()),
+                    (None, bundles::Kind::Compiled) => {
+                        Some(std::path::PathBuf::from("(compiled in)"))
+                    }
+                };
+            }
+            texlive::with_own_tree(s)
+        });
     let mut parts = Vec::new();
     match &selection {
+        // A bundle of TeX Live packages; its kernel once extracted.
+        Ok(s) if s.tree.is_none() && s.bundle.is_some() => {
+            k = None;
+            if s.bundle
+                .as_ref()
+                .is_some_and(|b| b.join("MANIFEST.toml").is_file())
+            {
+                retex_kpath::set_tree(s.bundle.clone());
+                k = texlive::kpathsea();
+            }
+            parts.push(format!("TeX Live {}", s.year));
+        }
         // retex's own tree, once made: its year and kernel.
         Ok(s) if s.own.is_some() => {
             k = None;
@@ -2854,6 +2882,7 @@ fn version_text(
     } else {
         format!("{}; ", parts.join(", "))
     };
+    let bundle_lines = bundles::version_lines(selection.as_ref().ok());
     let mut texlive = match selection {
         Ok(s) => {
             let line = s.to_string();
@@ -2862,6 +2891,10 @@ fn version_text(
         }
         Err(e) => format!("TeX Live: {e}"),
     };
+    for l in bundle_lines {
+        texlive.push('\n');
+        texlive.push_str(&l);
+    }
     texlive.push_str(&format!(
         "\npackage downloads: {}",
         texlive::decide_policy(false).describe()

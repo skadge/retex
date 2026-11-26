@@ -67,6 +67,9 @@ pub struct Retex {
     draft_images: bool,
     progress: Option<ProgressFn>,
     cancel: Option<CancelToken>,
+    texlive: Option<u16>,
+    downloads: crate::Downloads,
+    bundle: Option<PathBuf>,
 }
 
 /// Cancels a build ([`Retex::cancel_token`]) from another thread: the
@@ -691,6 +694,44 @@ impl Retex {
         Retex::default()
     }
 
+    /// The TeX Live year, as `--tl` gives it to the program: a year other
+    /// than the installed TeX Live's is taken from a bundle of that year
+    /// or from retex's own tree, made by downloading packages. Without
+    /// it, the year comes from `RETEX_TL`, the configuration file, the
+    /// installed TeX Live or the bundle found, as for the program.
+    ///
+    /// The TeX Live of a process is chosen at its first build, from
+    /// that build's [`texlive`](Self::texlive),
+    /// [`downloads`](Self::downloads) and [`bundle`](Self::bundle);
+    /// a later build with other values fails with
+    /// [`Error::InvalidArgument`]. The guide's chapter
+    /// [`texlive`](crate::guide::texlive) describes the choice.
+    pub fn texlive(mut self, year: u16) -> Retex {
+        self.texlive = Some(year);
+        self
+    }
+
+    /// Whether files the TeX Live in use lacks are downloaded, with their
+    /// TeX Live packages, into retex's tree of the year. The default,
+    /// [`Downloads::Settings`](crate::Downloads::Settings), follows
+    /// `packages.download` and `RETEX_OFFLINE` and downloads without
+    /// asking, as the program does without a terminal.
+    pub fn downloads(mut self, downloads: crate::Downloads) -> Retex {
+        self.downloads = downloads;
+        self
+    }
+
+    /// A bundle of TeX Live packages to use first: an archive
+    /// `retex-NAME-YEAR.tar.xz` (made by `retex bundle`) or its
+    /// extracted tree. An archive is extracted once into retex's cache.
+    /// The bundle is used when no TeX Live of its year is installed, or
+    /// after the installed TeX Live of its year; otherwise it is not
+    /// (see [`texlive`](Self::texlive)).
+    pub fn bundle(mut self, path: impl Into<PathBuf>) -> Retex {
+        self.bundle = Some(path.into());
+        self
+    }
+
     /// At most `n` passes (default 5; 1 runs TeX once, as `lualatex`; 0
     /// counts as 1). A build reruns TeX while the auxiliary files change,
     /// and runs BibTeX, biber and makeindex between passes as needed.
@@ -1157,6 +1198,7 @@ impl Retex {
         });
         crate::report::reset();
         crate::progress::reset_build();
+        crate::texlive::prepare_embedded(self.texlive, self.downloads, self.bundle.clone())?;
         crate::json::start_capture();
         if let Some(ProgressFn(f)) = self.progress.clone().filter(|_| !marked) {
             let mut state = ProgressState::new(dir.to_path_buf());
