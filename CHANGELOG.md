@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 2.5.2 (2026-11-26)
+
+The library's documentation on docs.rs: a front page and a guide in ten
+chapters with tested examples, among them one on rendering fragments
+(formulas, TikZ pictures) for other programs. Pages as SVG documents of
+their own, with ids that do not clash when several are placed in one
+HTML page.
 
 * Library: the ids that `Document::page_to_svg` and `pages_to_svg`
   define start with the page's number (`p1-c1`), so the pages of one

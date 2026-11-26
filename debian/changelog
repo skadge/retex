@@ -1,3 +1,10 @@
+retex (2.5.2-1) resolute; urgency=medium
+
+  * New upstream release: the library's documentation and guide on
+    docs.rs; pages as SVG documents of their own, with distinct ids.
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Thu, 26 Nov 2026 17:30:00 +0100
+
 retex (2.5.1-1) resolute; urgency=medium
 
   * New upstream release: fixes of the ODT, DOCX and HTML output (lists
