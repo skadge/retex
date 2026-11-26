@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* Library: the ids that `Document::page_to_svg` and `pages_to_svg`
+  define start with the page's number (`p1-c1`), so the pages of one
+  document can be written inline into one HTML page, and
+  `page_to_svg_with` and `pages_to_svg_with` take an `SvgOptions` whose
+  `id_prefix` keeps apart the SVGs of different builds (a formula per
+  build).
 * The library's documentation on docs.rs: a front page (requirements,
   a first build, `Retex` or `Worker`, the cargo features, platforms)
   and a guide in ten chapters (`retex::guide`) on compiling, results,

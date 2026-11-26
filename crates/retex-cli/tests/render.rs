@@ -68,6 +68,39 @@ fn renders_pages_to_images() {
         doc.page_to_svg(2),
         Err(Error::NoSuchPage { page: 2, pages: 2 })
     ));
+    // The ids an SVG defines start with the page's number, and with the
+    // prefix asked for: SVGs inlined in one HTML page do not clash.
+    let ids = |svg: &str| -> Vec<String> {
+        svg.split(" id=\"")
+            .skip(1)
+            .map(|s| s[..s.find('"').unwrap()].to_owned())
+            .collect()
+    };
+    let first = ids(&pages[0]);
+    assert!(!first.is_empty(), "{:.400}", pages[0]);
+    assert!(first.iter().all(|id| id.starts_with("p1-")), "{first:?}");
+    assert!(ids(&pages[1]).iter().all(|id| id.starts_with("p2-")));
+    assert_eq!(ids(&svg), ids(&pages[1]));
+    let options = retex::SvgOptions::new().id_prefix("eq7-");
+    let mine = ids(&doc.page_to_svg_with(0, &options).expect("svg"));
+    assert!(mine.iter().all(|id| id.starts_with("eq7-p1-")), "{mine:?}");
+    let all = doc.pages_to_svg_with(&options).expect("svg");
+    assert!(ids(&all[1]).iter().all(|id| id.starts_with("eq7-p2-")));
+    // Every reference is to an id the document defines.
+    for page in &all {
+        let defined = ids(page);
+        for r in page
+            .split("url(#")
+            .skip(1)
+            .chain(page.split("href=\"#").skip(1))
+        {
+            let r = &r[..r.find([')', '"']).unwrap()];
+            assert!(defined.iter().any(|d| d == r), "{r} is not defined");
+        }
+    }
+    let odd = retex::SvgOptions::new().id_prefix("7 eq");
+    let odd = ids(&doc.page_to_svg_with(0, &odd).expect("svg"));
+    assert!(odd.iter().all(|id| id.starts_with("_7_eqp1-")), "{odd:?}");
 }
 
 /// PNG and JPEG images are drawn (mwe's example images: grey fields).

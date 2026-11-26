@@ -42,11 +42,22 @@ std::fs::write("formula.png", png)?;
 
 [`Document::page_to_svg`] gives the page without a background and with
 its glyphs as outlines, so it shows the same in a browser that does not
-have the document's fonts; its `width` and `height` are in points. Each SVG
-document numbers its definitions from 1 (`id="c1"`, `id="f2"`, ...),
-so two of them written inline into one HTML page refer to each other's
-definitions; placed as images (`<img src>`, a `data:` URL) they stay
-apart, and inline they need their identifiers renamed. The
+have the document's fonts; its `width` and `height` are in points. The
+ids an SVG document defines (`id="p1-c1"`, `id="p1-f2"`, ...) start
+with its page's number, so the pages of one document, a batch of
+fragments, can be written inline into one HTML page. SVG documents of
+different builds need a prefix each, given with [`SvgOptions`] to
+[`Document::page_to_svg_with`]:
+
+```no_run
+# let doc = retex::Retex::new().compile("")?;
+let options = retex::SvgOptions::new().id_prefix("eq7-");
+let svg = doc.page_to_svg_with(0, &options)?; // id="eq7-p1-c1", ...
+# let _ = svg;
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+Placed as images (`<img src>`, a `data:` URL) they need no prefix. The
 transparent background and the crop (to the painted pixels, with a
 margin of 2 points) suit an image laid over the application's own
 background. A TikZ picture works the same way, with
@@ -247,6 +258,8 @@ PNG files with its metrics.
 [`Typeset`]: crate::Typeset
 [`Document::page_to_svg`]: crate::Document::page_to_svg
 [`Document::pages_to_svg`]: crate::Document::pages_to_svg
+[`Document::page_to_svg_with`]: crate::Document::page_to_svg_with
+[`SvgOptions`]: crate::SvgOptions
 [`Document::render_all`]: crate::Document::render_all
 [`fragments::Batch`]: crate::fragments::Batch
 [`fragments::Batch::results`]: crate::fragments::Batch::results

@@ -661,6 +661,10 @@ struct Writer<'a> {
     defs: String,
     warnings: Vec<String>,
     next_id: usize,
+    /// The start of every id the document defines (clip paths, glyphs,
+    /// gradients, ...), so that several SVG documents placed in one HTML
+    /// page do not define the same ids.
+    id_prefix: String,
     fonts: HashMap<u32, Rc<Font>>,
     next_font_key: u32,
     glyphs: HashMap<(u32, GlyphId), Option<String>>,
@@ -701,7 +705,7 @@ impl Writer<'_> {
 
     fn id(&mut self, prefix: &str) -> String {
         self.next_id += 1;
-        format!("{prefix}{}", self.next_id)
+        format!("{}{prefix}{}", self.id_prefix, self.next_id)
     }
 }
 
@@ -767,6 +771,16 @@ pub fn convert(pdf: &PdfFile) -> Converted {
 /// outlines, telling `hooks` about the text and marked content. Also
 /// returns what could not be converted.
 pub fn convert_pages(pdf: &PdfFile, hooks: &mut dyn Hooks) -> (Vec<Page>, Vec<String>) {
+    convert_pages_with_ids(pdf, hooks, &|_| String::new())
+}
+
+/// As [`convert_pages`], the ids of page `i` (from 1) starting with
+/// `prefix(i)`: the pages can then be placed in one HTML page.
+pub fn convert_pages_with_ids(
+    pdf: &PdfFile,
+    hooks: &mut dyn Hooks,
+    prefix: &dyn Fn(u32) -> String,
+) -> (Vec<Page>, Vec<String>) {
     let mut w = Writer::new(pdf, hooks);
     for i in 1..=pdf.page_count() {
         if let Ok(p) = pdf.page(i) {
@@ -778,6 +792,7 @@ pub fn convert_pages(pdf: &PdfFile, hooks: &mut dyn Hooks) -> (Vec<Page>, Vec<St
         let Ok(p) = pdf.page(i) else {
             continue;
         };
+        w.id_prefix = prefix(i);
         out.push(w.page_document(i, &p));
     }
     (out, w.warnings)
@@ -787,9 +802,19 @@ pub fn convert_pages(pdf: &PdfFile, hooks: &mut dyn Hooks) -> (Vec<Page>, Vec<St
 /// [`convert_pages`] does, without hooks. Also returns what could not be
 /// converted. `None` if there is no such page.
 pub fn convert_page(pdf: &PdfFile, number: u32) -> Option<(Page, Vec<String>)> {
+    convert_page_with_ids(pdf, number, "")
+}
+
+/// As [`convert_page`], every id starting with `prefix`.
+pub fn convert_page_with_ids(
+    pdf: &PdfFile,
+    number: u32,
+    prefix: &str,
+) -> Option<(Page, Vec<String>)> {
     let p = pdf.page(number).ok()?;
     let mut hooks = NoHooks;
     let mut w = Writer::new(pdf, &mut hooks);
+    w.id_prefix = prefix.to_owned();
     for i in 1..=pdf.page_count() {
         if let Ok(q) = pdf.page(i) {
             w.page_numbers.insert(q.obj, i as usize);
@@ -890,6 +915,7 @@ impl<'a> Writer<'a> {
             defs: String::new(),
             warnings: Vec::new(),
             next_id: 0,
+            id_prefix: String::new(),
             fonts: HashMap::new(),
             next_font_key: 1 << 24,
             glyphs: HashMap::new(),

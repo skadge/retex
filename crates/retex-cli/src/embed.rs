@@ -374,6 +374,59 @@ pub struct Markdown {
     pub files: Vec<(String, Vec<u8>)>,
 }
 
+/// How [`Document::page_to_svg_with`] and [`Document::pages_to_svg_with`]
+/// write their SVG documents.
+///
+/// Every id an SVG document defines (its clip paths, glyph outlines,
+/// gradients, ...) starts with the page's number, `p1-` for the first
+/// page, so the pages of one document never define the same id. SVG
+/// documents of different builds placed inline in one HTML page (a
+/// formula per build, say) need a prefix of their own each:
+///
+/// ```
+/// let options = retex::SvgOptions::new().id_prefix("eq7-");
+/// # let _ = options;
+/// ```
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SvgOptions {
+    id_prefix: String,
+}
+
+impl SvgOptions {
+    /// No prefix before the pages' own (`p1-`, `p2-`, ...).
+    pub fn new() -> SvgOptions {
+        SvgOptions::default()
+    }
+
+    /// The start of every id, before the page's number. Characters that
+    /// an XML name cannot hold become `_`, and a prefix that does not
+    /// start with a letter or `_` gets a `_` in front, so `"7 eq"`
+    /// becomes `_7_eq`.
+    pub fn id_prefix(mut self, prefix: impl Into<String>) -> SvgOptions {
+        let prefix: String = prefix
+            .into()
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || matches!(c, '-' | '_' | '.') {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        self.id_prefix = match prefix.chars().next() {
+            Some(c) if !(c.is_alphabetic() || c == '_') => format!("_{prefix}"),
+            _ => prefix,
+        };
+        self
+    }
+
+    /// The ids' start on page `page` (from 1).
+    fn page_prefix(&self, page: u32) -> String {
+        format!("{}p{page}-", self.id_prefix)
+    }
+}
+
 /// How [`Document::render_with`] draws a page: at what resolution, on
 /// what background, cropped or not.
 ///
@@ -1605,28 +1658,51 @@ impl Document {
     /// [`Error::NoSuchPage`] for a page the document does not have,
     /// [`Error::Internal`] if the PDF cannot be read.
     pub fn page_to_svg(&self, page: u32) -> Result<String, Error> {
+        self.page_to_svg_with(page, &SvgOptions::new())
+    }
+
+    /// Page `page` (numbered from 0) as [`Document::page_to_svg`] writes
+    /// it, its ids as `options` has them (see [`SvgOptions`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Document::page_to_svg`].
+    pub fn page_to_svg_with(&self, page: u32, options: &SvgOptions) -> Result<String, Error> {
         let pdf = parse_pdf(&self.pdf)?;
         let pages = pdf.page_count();
         if page >= pages {
             return Err(Error::NoSuchPage { page, pages });
         }
-        let (svg, _warnings) = retex_svg::convert_page(&pdf, page + 1)
+        let prefix = options.page_prefix(page + 1);
+        let (svg, _warnings) = retex_svg::convert_page_with_ids(&pdf, page + 1, &prefix)
             .ok_or_else(|| Error::Internal(format!("page {page} cannot be read")))?;
         Ok(svg.svg)
     }
 
     /// Every page as an SVG document of its own, as
     /// [`Document::page_to_svg`] makes them, with the PDF read once: for
-    /// the pages of a batch of fragments.
+    /// the pages of a batch of fragments. The pages' ids differ, so they
+    /// can be placed inline in one HTML page.
     ///
     /// # Errors
     ///
     /// [`Error::Internal`] if the PDF cannot be read.
     pub fn pages_to_svg(&self) -> Result<Vec<String>, Error> {
+        self.pages_to_svg_with(&SvgOptions::new())
+    }
+
+    /// Every page as [`Document::pages_to_svg`] writes them, their ids as
+    /// `options` has them (see [`SvgOptions`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Document::pages_to_svg`].
+    pub fn pages_to_svg_with(&self, options: &SvgOptions) -> Result<Vec<String>, Error> {
         let pdf = parse_pdf(&self.pdf)?;
         struct NoHooks;
         impl retex_svg::Hooks for NoHooks {}
-        let (pages, _warnings) = retex_svg::convert_pages(&pdf, &mut NoHooks);
+        let (pages, _warnings) =
+            retex_svg::convert_pages_with_ids(&pdf, &mut NoHooks, &|i| options.page_prefix(i));
         Ok(pages.into_iter().map(|p| p.svg).collect())
     }
 

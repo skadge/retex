@@ -59,7 +59,8 @@ pub use retex_fragments as fragments;
 
 pub use embed::{
     CancelToken, Diagnostic, Document, Error, Fix, Identity, Image, Markdown, Outcome, Outputs,
-    PdfX, PdfxRule, PrintCheck, Progress, RenderOptions, Retex, Severity, clean, render_pdf,
+    PdfX, PdfxRule, PrintCheck, Progress, RenderOptions, Retex, Severity, SvgOptions, clean,
+    render_pdf,
 };
 pub use worker_client::{
     BuildCanceller, BuildHandle, BuildRequest, Confinement, Downloads, Fragment, FragmentMode,
