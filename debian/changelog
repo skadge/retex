@@ -1,3 +1,11 @@
+retex (2.5.1-1) resolute; urgency=medium
+
+  * New upstream release: fixes of the ODT, DOCX and HTML output (lists
+    in centred text, frames, superscripts, epigraphs, page breaks, the
+    table of contents, rules); SVG font fallback by family name.
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Wed, 25 Nov 2026 23:00:00 +0100
+
 retex (2.5.0-1) resolute; urgency=medium
 
   * New upstream release: HTML output for websites and the manual in

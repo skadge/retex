@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 2.5.1 (2026-11-25)
+
+Fixes of the office and HTML output reported on the issue tracker
+(#51 to #54, #56, #57): lists in centred text, the frames of `\fbox`,
+superscripts with kpfonts, epigraphs on a chapter's page, `\newpage`
+after stretched space, the table of contents' page numbers, and TeX's
+rules, which were dropped. HTML pages have subset WOFF fonts, and
+tcolorbox's boxes and verbatim lines are text. SVG images warn when
+all their content is hidden (#55), and text in a font family that
+cannot be found takes the generic family its name suggests (#58).
 
 * SVG images: text in a font family that cannot be found is set in the
   generic family its name suggests (monospace for names such as Courier
