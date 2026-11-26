@@ -27,6 +27,7 @@ use crate::para::{
     linked, lists, padding, para_parts,
 };
 use crate::picture::{cut_group, draws, region_picture};
+use crate::restyle;
 use crate::running::{
     HeadPicture, Heading, Outside, Pages, Start, heads_and_feet, is_page_number, picture_run,
 };
@@ -46,6 +47,33 @@ enum Role {
     Heading(i64, i64),
     /// A paragraph of a named style (`Title`, `Author`, ...).
     Class(&'static str),
+    /// An entry of a table of contents of a LaTeX level (0 for
+    /// chapters), or of a list of figures ([`LOF`]), of tables ([`LOT`])
+    /// or of other floats ([`LOX`]).
+    Contents(i64),
+}
+
+/// The levels of the entries of lists of figures, tables and other
+/// floats.
+const LOF: i64 = 100;
+const LOT: i64 = 101;
+const LOX: i64 = 102;
+
+/// The level of an entry of a table of contents of type `ty`
+/// (`\contentsline`'s first argument).
+fn contents_level(ty: &str) -> i64 {
+    match ty {
+        "part" => -1,
+        "chapter" => 0,
+        "section" => 1,
+        "subsection" => 2,
+        "subsubsection" => 3,
+        "paragraph" => 4,
+        "subparagraph" => 5,
+        "figure" => LOF,
+        "table" => LOT,
+        _ => LOX,
+    }
 }
 
 /// The `fo:text-align` of a paragraph.
@@ -488,6 +516,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
         glyph_forms(&mut page.root, &mut probe.fonts);
     }
     let mut styles = Styles::new(probe.fonts, opts.read_file);
+    styles.indexes = numbered;
     let empty = PageData::default();
     let block = |k: usize, p: &retex_svg::Page| {
         c.pages
@@ -740,6 +769,15 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
         foot.auto,
         foot.masters,
     );
+    // The ODT: the roles' named styles, with the formatting most of
+    // their paragraphs and runs share (the readers of `flow` get the
+    // paragraphs' own styles).
+    let (content, styles_xml) = if numbered {
+        restyle::apply(&content, &styles_xml)
+    } else {
+        let common = restyle::common_styles(&HashMap::new());
+        (content, styles_xml.replace(restyle::COMMON, &common))
+    };
     Built {
         content,
         styles: styles_xml,
@@ -1170,7 +1208,10 @@ impl<'a> Flow<'a> {
             _ => match ctx.class.or_else(|| class_in(node)) {
                 Some(c) => Role::Class(c),
                 None if node.mark.prop("E") == Some("abstract") => Role::Class("Abstract"),
-                None => Role::Body,
+                None => match node.mark.prop("T") {
+                    Some(t) => Role::Contents(contents_level(t)),
+                    None => Role::Body,
+                },
             },
         };
         let width = node.num("W").unwrap_or(ctx.block[2]);
@@ -2985,13 +3026,17 @@ fn bookmarks(node: &Node) -> String {
 
 /// The style of the text of a role in `node` (a title page's part).
 fn class_in(node: &Node) -> Option<&'static str> {
-    let mut found = None;
-    node.each_node(&mut |n| {
-        if found.is_none() {
-            found = class_of(&n.role);
-        }
-    });
-    found
+    // Not the floats TeX put between the paragraph's lines (their
+    // captions are not the paragraph's).
+    if node.role == "float" {
+        return None;
+    }
+    class_of(&node.role).or_else(|| {
+        node.items.iter().find_map(|i| match i {
+            Item::Node(n) => class_in(n),
+            _ => None,
+        })
+    })
 }
 
 /// The default paragraph style: hyphenated in the document's language
@@ -3259,28 +3304,10 @@ fn page_starts(chunks: &[Chunk], top: i64, labels: Option<&ChapterLabels>) -> Pa
     out
 }
 
-/// The common styles: what the paragraphs' styles derive from.
+/// The common styles: what the paragraphs' styles derive from (the
+/// paragraph and character styles of the roles, see [`restyle`]).
 const STYLES: &str = "<style:default-style style:family=\"graphic\"><style:graphic-properties draw:stroke=\"none\" draw:fill=\"none\"/></style:default-style>\n\
-<style:style style:name=\"Standard\" style:family=\"paragraph\" style:class=\"text\"/>\n\
-<style:style style:name=\"Heading\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:next-style-name=\"Standard\" style:class=\"text\"><style:paragraph-properties fo:keep-with-next=\"always\"/></style:style>\n\
-<style:style style:name=\"Heading_20_1\" style:display-name=\"Heading 1\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:default-outline-level=\"1\" style:class=\"text\"/>\n\
-<style:style style:name=\"Heading_20_2\" style:display-name=\"Heading 2\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:default-outline-level=\"2\" style:class=\"text\"/>\n\
-<style:style style:name=\"Heading_20_3\" style:display-name=\"Heading 3\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:default-outline-level=\"3\" style:class=\"text\"/>\n\
-<style:style style:name=\"Heading_20_4\" style:display-name=\"Heading 4\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:default-outline-level=\"4\" style:class=\"text\"/>\n\
-<style:style style:name=\"Heading_20_5\" style:display-name=\"Heading 5\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:default-outline-level=\"5\" style:class=\"text\"/>\n\
-<style:style style:name=\"Heading_20_6\" style:display-name=\"Heading 6\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:default-outline-level=\"6\" style:class=\"text\"/>\n\
-<style:style style:name=\"Heading_20_7\" style:display-name=\"Heading 7\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:default-outline-level=\"7\" style:class=\"text\"/>\n\
-<style:style style:name=\"Heading_20_8\" style:display-name=\"Heading 8\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:default-outline-level=\"8\" style:class=\"text\"/>\n\
-<style:style style:name=\"Heading_20_9\" style:display-name=\"Heading 9\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:default-outline-level=\"9\" style:class=\"text\"/>\n\
-<style:style style:name=\"Heading_20_10\" style:display-name=\"Heading 10\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:default-outline-level=\"10\" style:class=\"text\"/>\n\
-<style:style style:name=\"Title\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:class=\"chapter\"/>\n\
-<style:style style:name=\"Subtitle\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:class=\"chapter\"/>\n\
-<style:style style:name=\"Author\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"chapter\"/>\n\
-<style:style style:name=\"Date\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"chapter\"/>\n\
-<style:style style:name=\"Abstract\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"text\"/>\n\
-<style:style style:name=\"Footnote\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"extra\"/>\n\
-<style:style style:name=\"Caption\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"extra\"/>\n\
-<style:style style:name=\"Preformatted_20_Text\" style:display-name=\"Preformatted Text\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"html\"/>\n\
+<!--retex-common-styles-->\n\
 <style:style style:name=\"Footnote_20_anchor\" style:display-name=\"Footnote Anchor\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style>\n";
 
 /// The text properties of the raised mark of footnote text `node` (of
@@ -3322,6 +3349,153 @@ fn note_styles(own: Option<&str>, raised: Option<&str>) -> String {
     )
 }
 
+/// A table of contents, or a list of figures or tables, as an index
+/// (`text:table-of-content`, `text:illustration-index`,
+/// `text:table-index`): its kind (0, [`LOF`] or [`LOT`]), its title (the
+/// heading just before its entries, if one), its first and last entries
+/// (chunks), its name.
+struct Index {
+    kind: i64,
+    title: Option<usize>,
+    first: usize,
+    last: usize,
+    name: String,
+}
+
+impl Index {
+    fn element(&self) -> &'static str {
+        match self.kind {
+            LOF => "illustration-index",
+            LOT => "table-index",
+            _ => "table-of-content",
+        }
+    }
+
+    /// The paragraph style of its title.
+    fn heading(&self) -> &'static str {
+        match self.kind {
+            LOF => "Figure_20_Index_20_Heading",
+            LOT => "Table_20_Index_20_Heading",
+            _ => "Contents_20_Heading",
+        }
+    }
+
+    /// Its start, up to its body's: the source (the title, the template
+    /// of each level's entries: a link to the heading's text, a right tab
+    /// stop, dotted where TeX's are, the page number), for Writer to
+    /// update it.
+    fn open(&self, chunks: &[Chunk], outline: &dyn Fn(i64) -> usize) -> String {
+        let title = self.title.map_or(String::new(), |t| {
+            format!(
+                "<text:index-title-template text:style-name=\"{}\">{}</text:index-title-template>",
+                self.heading(),
+                escape(chunks[t].text.trim())
+            )
+        });
+        let entries = &chunks[self.first..=self.last];
+        let dots = |level: Option<usize>| {
+            entries.iter().any(|c| {
+                let at = match c.role {
+                    Role::Contents(l) => level.is_none_or(|v| v == outline(l)),
+                    _ => false,
+                };
+                at && c.tabs.iter().any(|t| t.2 == Leader::Dots)
+            })
+        };
+        let leader = |d: bool| if d { "." } else { " " };
+        let el = self.element();
+        let name = escape(&self.name);
+        if self.kind != 0 {
+            let seq = if self.kind == LOF { "Figure" } else { "Table" };
+            let style = if self.kind == LOF {
+                "Figure_20_Index_20_1"
+            } else {
+                "Table_20_Index_20_1"
+            };
+            return format!(
+                "<text:{el} text:name=\"{name}\" text:protected=\"true\"><text:{el}-source text:caption-sequence-name=\"{seq}\" text:caption-sequence-format=\"caption\">{title}<text:{el}-entry-template text:style-name=\"{style}\"><text:index-entry-text/><text:index-entry-tab-stop style:type=\"right\" style:leader-char=\"{}\"/><text:index-entry-page-number/></text:{el}-entry-template></text:{el}-source><text:index-body>\n",
+                leader(dots(None))
+            );
+        }
+        let max = entries
+            .iter()
+            .filter_map(|c| match c.role {
+                Role::Contents(l) => Some(outline(l)),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(1);
+        let mut templates = String::new();
+        for level in 1..=max {
+            let _ = write!(
+                templates,
+                "<text:table-of-content-entry-template text:outline-level=\"{level}\" text:style-name=\"{}\"><text:index-entry-link-start/><text:index-entry-text/><text:index-entry-link-end/><text:index-entry-tab-stop style:type=\"right\" style:leader-char=\"{}\"/><text:index-entry-page-number/></text:table-of-content-entry-template>",
+                restyle::contents(level),
+                leader(dots(Some(level)))
+            );
+        }
+        format!(
+            "<text:{el} text:name=\"{name}\" text:protected=\"true\"><text:{el}-source text:outline-level=\"{max}\">{title}{templates}</text:{el}-source><text:index-body>\n"
+        )
+    }
+}
+
+/// The tables of contents and lists of figures and tables of `chunks`:
+/// runs of their entries, each with the heading just before it (in the
+/// same columns) as its title.
+fn indexes(chunks: &[Chunk]) -> Vec<Index> {
+    let kind_of = |c: &Chunk| match c.role {
+        Role::Contents(l) if l == LOF || l == LOT => Some(l),
+        Role::Contents(LOX) => None,
+        Role::Contents(_) => Some(0),
+        _ => None,
+    };
+    let mut out: Vec<Index> = Vec::new();
+    let mut k = 0;
+    while k < chunks.len() {
+        let Some(kind) = kind_of(&chunks[k]).filter(|_| !chunks[k].xml.trim().is_empty()) else {
+            k += 1;
+            continue;
+        };
+        let (first, mut last) = (k, k);
+        let mut j = k + 1;
+        while j < chunks.len() {
+            let c = &chunks[j];
+            if kind_of(c) == Some(kind) && c.cols == chunks[first].cols {
+                if !c.xml.trim().is_empty() {
+                    last = j;
+                }
+            } else if !c.xml.trim().is_empty() {
+                break;
+            }
+            j += 1;
+        }
+        let title = (0..first)
+            .rev()
+            .find(|&t| !chunks[t].xml.trim().is_empty())
+            .filter(|&t| {
+                matches!(chunks[t].role, Role::Heading(..))
+                    && chunks[t].cols == chunks[first].cols
+                    && out.last().is_none_or(|i| i.last < t)
+            });
+        let n = out.iter().filter(|i| i.kind == kind).count() + 1;
+        let name = match kind {
+            LOF => format!("Illustration Index{n}"),
+            LOT => format!("Table Index{n}"),
+            _ => format!("Table of Contents{n}"),
+        };
+        out.push(Index {
+            kind,
+            title,
+            first,
+            last,
+            name,
+        });
+        k = last + 1;
+    }
+    out
+}
+
 /// Paragraphs as XML, in lists and in sections of columns; `top`: the
 /// level of the top headings; `labels`: the chapter heads whose labels
 /// are the outline numbering's.
@@ -3336,11 +3510,14 @@ fn render(
     // List depths: the number of the items' margins open up to a
     // paragraph's (a paragraph in a margin without items, a quote's,
     // is not in a list).
-    let mut open: Vec<f64> = Vec::new();
+    // (Each with the right margin of its item: a paragraph of another
+    // right margin, a quote's after a list's item, is not in the item.)
+    let mut open: Vec<(f64, f64)> = Vec::new();
     for c in chunks.iter_mut() {
         if matches!(c.role, Role::Heading(..)) {
             open.clear();
         }
+        let right = c.margin_right;
         let Some(p) = c.para.as_mut() else {
             continue;
         };
@@ -3351,11 +3528,14 @@ fn render(
         // left of its label only.
         if p.label_node.is_some() && !labelled {
             let label = p.lines[0].x0() - (p.l - p.margin);
-            open.retain(|m| *m < label + 0.5);
+            open.retain(|m| m.0 < label + 0.5);
         }
-        open.retain(|m| *m < p.margin + 0.5 && (!labelled || *m < p.margin - 0.5));
+        open.retain(|m| m.0 < p.margin + 0.5 && (!labelled || m.0 < p.margin - 0.5));
+        if !labelled && let Some(k) = open.iter().position(|m| (m.1 - right).abs() > 1.0) {
+            open.truncate(k);
+        }
         if labelled && p.margin > 0.5 {
-            open.push(p.margin);
+            open.push((p.margin, right));
         }
         p.depth = open.len();
     }
@@ -3366,12 +3546,23 @@ fn render(
             .collect::<Vec<_>>(),
         styles,
     );
+    let indexes = if styles.indexes {
+        indexes(chunks)
+    } else {
+        Vec::new()
+    };
     let mut out = String::new();
     let mut nesting = Nesting::default();
     let mut cols = 1;
     let mut sections = 0;
     let mut k = 0;
     while k < chunks.len() {
+        if let Some(ix) = indexes.iter().find(|i| i.first == k || i.title == Some(k))
+            && (ix.title == Some(k) || ix.title.is_none())
+        {
+            nesting.close(&mut out);
+            out.push_str(&ix.open(chunks, &outline));
+        }
         let c = &chunks[k];
         if c.xml.trim().is_empty() {
             // The page it would start starts with the next.
@@ -3415,8 +3606,17 @@ fn render(
             (c.margin_left, c.indent)
         };
         let parent = match c.role {
+            Role::Heading(..) if indexes.iter().any(|i| i.title == Some(k)) => indexes
+                .iter()
+                .find(|i| i.title == Some(k))
+                .map_or("", |i| i.heading())
+                .to_owned(),
             Role::Heading(l, _) => format!("Heading_20_{}", outline(l)),
             Role::Class(c) => c.to_owned(),
+            Role::Contents(LOF) => "Figure_20_Index_20_1".to_owned(),
+            Role::Contents(LOT) => "Table_20_Index_20_1".to_owned(),
+            Role::Contents(LOX) => "Index".to_owned(),
+            Role::Contents(l) => restyle::contents(outline(l)).to_owned(),
             Role::Body | Role::Table => "Standard".to_owned(),
         };
         // TeX's baselines, but for lines with pictures taller than
@@ -3528,6 +3728,19 @@ fn render(
                     xml.push_str(next.xml.trim_end());
                     k += 1;
                 }
+                if indexes.iter().any(|i| i.title == Some(k)) {
+                    // A table of contents' heading: its index's title.
+                    let _ = writeln!(
+                        out,
+                        "<text:index-title text:name=\"{}_Head\"><text:p text:style-name=\"{style}\">{xml}</text:p></text:index-title>",
+                        indexes
+                            .iter()
+                            .find(|i| i.title == Some(k))
+                            .map_or("", |i| i.name.as_str())
+                    );
+                    k += 1;
+                    continue;
+                }
                 let _ = writeln!(
                     out,
                     "<text:h text:style-name=\"{style}\" text:outline-level=\"{}\"{}>{xml}</text:h>",
@@ -3558,6 +3771,10 @@ fn render(
                 );
                 if d == 0 {
                     out.push('\n');
+                }
+                if let Some(ix) = indexes.iter().find(|i| i.last == k) {
+                    nesting.close(&mut out);
+                    let _ = writeln!(out, "</text:index-body></text:{}>", ix.element());
                 }
             }
         }

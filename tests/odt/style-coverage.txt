@@ -1,0 +1,10 @@
+# The least style coverage of some documents of tests/odt/ in the ODT
+# output: the share of their paragraphs without formatting of their own
+# (named styles, or overrides that only place the paragraph) and the
+# share of their characters without an automatic text style, in
+# percent. cargo xtask odt-check fails a document below either.
+structure/maketitle-abstract.tex   95  99
+structure/sections-toc.tex         85  99
+footnotes/english.tex              95  99
+lists/nested.tex                   70  99
+text/twocolumn.tex                 65  95

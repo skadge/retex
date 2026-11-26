@@ -11,6 +11,7 @@
 //! documents known to fail, with the reason.
 
 mod compare;
+pub mod coverage;
 mod layout;
 mod report;
 mod score;
@@ -27,11 +28,13 @@ use std::time::{Duration, Instant};
 use crate::raster;
 use crate::util::{self, Args, EngineCmd, Result};
 use compare::Check;
+use coverage::Coverage;
 use layout::Geometry;
 
 const USAGE: &str = "usage: cargo xtask odt-check [FILE|DIR...] [--format odt|docx] \
                      [--report DIR] [--engine CMD] [-j N] [--timeout SECS] [--keep]
        cargo xtask odt-check --corpus [NAME...] [--tag T]... [--limit N] [options]
+       cargo xtask odt-check --styles FILE.odt|FILE.docx...
 
 Without files, the torture suite tests/odt/ with its expected failures.";
 
@@ -51,6 +54,9 @@ struct Job {
     /// Name in the report (the path from the workspace root, or the
     /// corpus entry's name).
     name: String,
+    /// The least style coverage (shares of paragraphs and characters),
+    /// if the suite sets one.
+    least: Option<(f64, f64)>,
     /// The directory copied for the runs.
     src: PathBuf,
     /// The main file, relative to `src`.
@@ -72,6 +78,8 @@ pub struct DocResult {
     pub dir: String,
     pub thumbs: (Vec<String>, Vec<String>),
     pub elapsed: Duration,
+    /// How much of the document's formatting comes from named styles.
+    pub coverage: Option<Coverage>,
 }
 
 impl DocResult {
@@ -117,6 +125,33 @@ fn expectations_path(format: &str) -> PathBuf {
     suite_dir().join(name)
 }
 
+/// The file of the least style coverage of a format's documents.
+fn coverage_path(format: &str) -> PathBuf {
+    let name = if format == "odt" {
+        "style-coverage.txt".to_owned()
+    } else {
+        format!("style-coverage-{format}.txt")
+    };
+    suite_dir().join(name)
+}
+
+/// The least style coverage of documents (relative to `tests/odt/`):
+/// the shares of their paragraphs and of their characters, in percent.
+fn read_least_coverage(path: &Path) -> BTreeMap<String, (f64, f64)> {
+    let text = fs::read_to_string(path).unwrap_or_default();
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .filter_map(|l| {
+            let mut w = l.split_whitespace();
+            let doc = w.next()?.to_owned();
+            let p = w.next()?.trim_end_matches('%').parse().ok()?;
+            let c = w.next()?.trim_end_matches('%').parse().ok()?;
+            Some((doc, (p, c)))
+        })
+        .collect()
+}
+
 /// Reads an expectations file: a document (relative to `tests/odt/`)
 /// a line, then its reason; `#` starts a comment line.
 fn read_expectations(path: &Path) -> BTreeMap<String, String> {
@@ -132,6 +167,9 @@ fn read_expectations(path: &Path) -> BTreeMap<String, String> {
 }
 
 pub fn run(mut args: Args) -> Result<bool> {
+    if args.flag("--styles") {
+        return styles_only(args.positional()?);
+    }
     let root = util::workspace_root();
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
     let format = args
@@ -185,6 +223,7 @@ pub fn run(mut args: Args) -> Result<bool> {
             inputs
         };
         let expected = read_expectations(&expectations_path(&format));
+        let least = read_least_coverage(&coverage_path(&format));
         util::expand_inputs(&inputs)?
             .into_iter()
             .map(|f| {
@@ -199,6 +238,7 @@ pub fn run(mut args: Args) -> Result<bool> {
                     .and_then(|r| expected.get(&*r.to_string_lossy()))
                     .map_or(Expect::Pass, |r| Expect::Fail(r.clone()));
                 Job {
+                    least: in_suite.and_then(|r| least.get(&*r.to_string_lossy()).copied()),
                     name,
                     src: abs.parent().unwrap_or(&root).to_path_buf(),
                     main: PathBuf::from(abs.file_name().unwrap_or_default()),
@@ -240,6 +280,30 @@ pub fn run(mut args: Args) -> Result<bool> {
     Ok(ok)
 }
 
+/// The style coverage of ODT and DOCX files, without LibreOffice: a
+/// line each, the roles of each, and the total.
+fn styles_only(files: Vec<String>) -> Result<bool> {
+    let mut all = coverage::Coverage::default();
+    for f in &files {
+        let c = coverage::of_file(Path::new(f))?;
+        println!("{f}: {}", c.summary());
+        for line in c.by_role().lines() {
+            println!("    {line}");
+        }
+        for (k, v) in &c.roles {
+            all.roles.entry(k.clone()).or_default().add(v);
+        }
+        all.total.add(&c.total);
+    }
+    if files.len() > 1 {
+        println!("total: {}", all.summary());
+        for line in all.by_role().lines() {
+            println!("    {line}");
+        }
+    }
+    Ok(true)
+}
+
 /// Prints one line a document and the unexpected outcomes; whether the
 /// run met the expectations (newly passing documents are reported but
 /// do not fail it).
@@ -249,11 +313,16 @@ fn summarize(results: &[DocResult], corpus: bool) -> bool {
     for r in results {
         let verdict = if r.passed() { "pass" } else { "FAIL" };
         println!(
-            "{:<48} {verdict:<4} score {:>3.0}%  pages {}/{}  {}",
+            "{:<48} {verdict:<4} score {:>3.0}%  pages {}/{}  {}{}",
             r.name,
             100.0 * r.score,
             r.pages.0,
             r.pages.1,
+            r.coverage.as_ref().map_or(String::new(), |c| format!(
+                "styles {:.0}%/{:.0}%  ",
+                c.total.paragraph_share(),
+                c.total.char_share()
+            )),
             r.failed_checks().join(",")
         );
         for c in r.checks.iter().filter(|c| !c.ok || c.warn) {
@@ -278,6 +347,34 @@ fn summarize(results: &[DocResult], corpus: bool) -> bool {
                 ));
             }
             _ => {}
+        }
+    }
+    // The style coverage of all the documents.
+    let mut all = coverage::Counts::default();
+    let mut roles: BTreeMap<String, coverage::Counts> = BTreeMap::new();
+    for c in results.iter().filter_map(|r| r.coverage.as_ref()) {
+        all.add(&c.total);
+        for (k, v) in &c.roles {
+            roles.entry(k.clone()).or_default().add(v);
+        }
+    }
+    if all.paragraphs > 0 {
+        println!(
+            "odt-check: named styles: {:.1}% of {} paragraphs, {:.1}% of {} characters",
+            all.paragraph_share(),
+            all.paragraphs,
+            all.char_share(),
+            all.chars
+        );
+        for (k, v) in &roles {
+            println!(
+                "    {k:<28} {:>5.1}% of {:>5} paragraphs ({} structural)  {:>5.1}% of {:>6} characters",
+                v.paragraph_share(),
+                v.paragraphs,
+                v.structural,
+                v.char_share(),
+                v.chars
+            );
         }
     }
     if corpus {
@@ -341,6 +438,7 @@ fn check_document(job: &Job, ctx: &Ctx, worker: usize) -> DocResult {
         dir: dir.clone(),
         thumbs: (Vec::new(), Vec::new()),
         elapsed: Duration::ZERO,
+        coverage: None,
     };
     if let Err(e) = check_into(job, ctx, worker, &dir, &mut result) {
         result.checks.push(Check {
@@ -400,6 +498,35 @@ fn check_into(job: &Job, ctx: &Ctx, worker: usize, dir: &str, out: &mut DocResul
     }
     let doc_copy = report.join(format!("document.{}", ctx.format));
     fs::copy(&office, &doc_copy).map_err(|e| e.to_string())?;
+    // The style coverage, against the suite's least.
+    match coverage::of_file(&doc_copy) {
+        Ok(c) => {
+            if let Some((p, ch)) = job.least {
+                let (sp, sc) = (c.total.paragraph_share(), c.total.char_share());
+                out.checks.push(Check {
+                    name: "styles",
+                    ok: sp + 1e-9 >= p && sc + 1e-9 >= ch,
+                    skipped: false,
+                    warn: false,
+                    detail: format!(
+                        "{} (at least {p:.0}% and {ch:.0}%)\n{}",
+                        c.summary(),
+                        c.by_role().trim_end()
+                    ),
+                });
+            }
+            out.coverage = Some(c);
+        }
+        Err(e) => {
+            out.checks.push(Check {
+                name: "styles",
+                ok: job.least.is_none(),
+                skipped: false,
+                warn: true,
+                detail: format!("no style coverage: {e}"),
+            });
+        }
+    }
 
     // LibreOffice.
     let b_pdf = report.join("libreoffice.pdf");
@@ -568,6 +695,7 @@ fn corpus_jobs(names: &[String], tags: &[String], limit: usize) -> Result<Vec<Jo
             continue;
         };
         out.push(Job {
+            least: None,
             name: e.name.clone(),
             src: tree,
             main: PathBuf::from(&e.main),

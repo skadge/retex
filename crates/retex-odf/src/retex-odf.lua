@@ -39,6 +39,8 @@
 --                around the lines of fancyvrb's verbatim, /C 1 in the
 --                marks of LaTeX's verbatim lines;
 --   lists        R (label) around the labels of list items;
+--   contents     /T (type) in the marks of the entries of tables of
+--                contents and lists of figures (\contentsline's type);
 --   pages        /ODF <</Frame n /Slide k /Part p>> DP: the number of
 --                beamer's frame (counted by this code), the slide in it,
 --                and the page of a frame with frame breaks;
@@ -122,6 +124,12 @@ luatexbase.add_to_callback("post_linebreak_filter", function(head)
   end
   -- A line of LaTeX's verbatim (a paragraph of its own): /C 1.
   local code = token.get_macro("retexodf@code") and " /C 1" or ""
+  -- An entry of a table of contents (or of a list of figures): /T
+  -- (type), \contentsline's first argument.
+  if retexodf.toc then
+    code = code .. string.format(" /T (%s)", (retexodf.toc:gsub("[()\\]", "")))
+    retexodf.toc = nil
+  end
   local props = string.format(
     "/ODF <</R (p) /W %s /A (%s) /D %d /M %s /I %s /B %s /E (%s)%s%s>> BDC",
     num(tex.hsize), alignment(), count("@listdepth") or 0,
@@ -1155,6 +1163,11 @@ local tex_code = [[
   \protected\def\ref{\@ifstar{\retexodf@refs*}{\retexodf@refs{}}}%
   \def\retexodf@refs##1##2{\retexodf@k{ref}{##2}{BDC}\retexodf@ref##1{##2}\retexodf@e}%
   \@ifpackageloaded{hyperref}{\retexodf@hyperref}{}%
+  \ifdefined\contentsline
+    \let\retexodf@tocline\contentsline
+    \def\contentsline##1{\directlua{retexodf.toc = "\luaescapestring{##1}"}%
+      \retexodf@tocline{##1}}%
+  \fi
   \ifdefined\@makechapterhead
     \retexodf@chapter\@makechapterhead
     \retexodf@chapter\@makeschapterhead

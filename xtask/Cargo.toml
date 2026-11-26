@@ -13,4 +13,5 @@ workspace = true
 [dependencies]
 png.workspace = true
 regex = "1.11"
+roxmltree.workspace = true
 serde_json.workspace = true

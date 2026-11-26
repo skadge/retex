@@ -1,5 +1,6 @@
 //! `--output-format=odt`: an article as an OpenDocument text document.
 
+use std::collections::HashMap;
 use std::process::Command;
 
 const ARTICLE: &str = r"\documentclass{article}
@@ -74,7 +75,7 @@ fn article_flowing_text_headings_lists_footnotes_formulas_figures_and_tables() {
         let f = files.iter().find(|f| f.0 == name);
         String::from_utf8(f.unwrap_or_else(|| panic!("no {name}")).1.clone()).unwrap()
     };
-    let content = file("content.xml");
+    let content = resolved(&file("content.xml"), &file("styles.xml"));
     let manifest = file("META-INF/manifest.xml");
     // The title page's parts are paragraphs of their styles, the title the
     // document's.
@@ -91,9 +92,9 @@ fn article_flowing_text_headings_lists_footnotes_formulas_figures_and_tables() {
     assert!(styled(">The Title<").contains("style:parent-style-name=\"Title\""));
     assert!(styled(">An Author<").contains("style:parent-style-name=\"Author\""));
     assert!(file("meta.xml").contains("<dc:title>The Title</dc:title>"));
-    // Headings with outline levels.
-    assert!(content.contains("text:outline-level=\"1\"><text:span"));
-    assert!(content.contains(">1 Introduction</text:span></text:h>"));
+    // Headings with outline levels, of the headings' styles.
+    assert!(content.contains("<text:h text:style-name=\"Heading_20_1\" text:outline-level=\"1\">"));
+    assert!(content.contains(">1 Introduction</text:h>"));
     assert!(content.contains("text:outline-level=\"2\""));
     // The paragraph is one, its lines joined (no line breaks) and its
     // inline formula a picture anchored as a character.
@@ -106,18 +107,22 @@ fn article_flowing_text_headings_lists_footnotes_formulas_figures_and_tables() {
     assert!(para.contains("text:anchor-type=\"as-char\""), "{para}");
     assert!(para.contains("<svg:title>ab</svg:title>"), "{para}");
     assert!(para.contains(
-        "<text:a xlink:type=\"simple\" xlink:href=\"https://example.org\">the site</text:a>"
-    ));
+        "<text:a text:style-name=\"Internet_20_link\" text:visited-style-name=\"Visited_20_Internet_20_Link\" xlink:type=\"simple\" xlink:href=\"https://example.org\">the site</text:a>"
+    ), "{para}");
     // The footnote is a note where its mark is, its text in it.
     assert!(
-        para.contains("footnote</text:span><text:note text:id=\"ftn0\" text:note-class=\"footnote\"><text:note-citation>1</text:note-citation><text:note-body><text:p "),
+        para.contains("footnote<text:note text:id=\"ftn0\" text:note-class=\"footnote\"><text:note-citation>1</text:note-citation><text:note-body><text:p text:style-name=\"Footnote\">"),
         "{para}"
     );
-    assert!(para.contains(">The footnote text.</text:span></text:p></text:note-body></text:note>"));
+    assert!(para.contains(">The footnote text.</text:p></text:note-body></text:note>"));
     assert_eq!(content.matches("The footnote text.").count(), 1);
-    // The list is a list.
+    // The list is a list, of the named list style of bullets.
     assert_eq!(content.matches("<text:list-item>").count(), 2, "{content}");
-    assert!(content.contains("<text:list-level-style-bullet text:level=\"1\""));
+    assert!(
+        content.contains("<text:list text:style-name=\"List_20_Bullet\">"),
+        "{content}"
+    );
+    assert!(file("styles.xml").contains("<text:list-style style:name=\"List_20_Bullet\" style:display-name=\"List Bullet\"><text:list-level-style-bullet text:level=\"1\""));
     // The displayed formula is a paragraph of its own.
     assert!(
         content
@@ -138,7 +143,7 @@ fn article_flowing_text_headings_lists_footnotes_formulas_figures_and_tables() {
     );
     assert!(caption.contains("text:name=\"Figure\" text:formula=\"ooow:Figure+1\" style:num-format=\"1\">1</text:sequence>"));
     assert!(caption.contains("<text:bookmark text:name=\"fig\"/>"));
-    assert!(styled("A black box.").contains("style:parent-style-name=\"Caption\""));
+    assert!(styled("A black box.").contains("style:parent-style-name=\"Figure\""));
     assert!(
         content.contains(
             "<text:sequence-decl text:display-outline-level=\"0\" text:name=\"Figure\"/>"
@@ -150,7 +155,7 @@ fn article_flowing_text_headings_lists_footnotes_formulas_figures_and_tables() {
     assert!(picture.contains("<draw:image"), "{picture}");
     assert!(content.contains("fo:keep-with-next=\"always\""));
     assert!(
-        content.contains("xlink:href=\"#fig\"><text:span"),
+        content.contains("xlink:href=\"#fig\">1</text:a>"),
         "{content}"
     );
     // The tabular is a table: its columns, rows and cells, a cell
@@ -164,7 +169,7 @@ fn article_flowing_text_headings_lists_footnotes_formulas_figures_and_tables() {
         .unwrap();
     assert_eq!(table.matches("<table:table-column ").count(), 2, "{table}");
     assert_eq!(table.matches("<table:table-row ").count(), 3, "{table}");
-    assert!(table.contains(">Name</text:span>") && table.contains(">Value</text:span>"));
+    assert!(table.contains(">Name<") && table.contains(">Value<"));
     assert!(table.contains("<svg:title>x2</svg:title>"), "{table}");
     assert!(
         table.contains("table:number-columns-spanned=\"2\""),
@@ -222,8 +227,11 @@ fn a_paragraph_across_a_page_break_keeps_its_margins() {
         .unwrap();
     let data = std::fs::read(dir.join("quote.odt")).expect("an ODT");
     let files = retex_odf::unzip(&data).expect("a ZIP package");
-    let content = files.iter().find(|f| f.0 == "content.xml").unwrap();
-    let content = String::from_utf8(content.1.clone()).unwrap();
+    let file = |n: &str| {
+        let f = files.iter().find(|f| f.0 == n).unwrap();
+        String::from_utf8(f.1.clone()).unwrap()
+    };
+    let content = resolved(&file("content.xml"), &file("styles.xml"));
     // The right margin of each paragraph's style.
     let margin = |style: &str| {
         let at = content
@@ -432,9 +440,182 @@ fn heading_anchors_and_lists_in_a_row() {
 }
 
 /// The content of the ODT that retex makes of document `tex`, in a
-/// directory of its own named after `name`.
+/// directory of its own named after `name`, its styles resolved (see
+/// [`resolved`]).
 fn odt_content(name: &str, tex: &str) -> String {
     odt_xml(name, tex).0
+}
+
+/// A style of the document: the style it derives from, its paragraph
+/// and text properties (qualified names), the elements in its
+/// paragraph properties (tab stops), whether it is automatic.
+#[derive(Clone, Default)]
+struct Def {
+    parent: Option<String>,
+    master: Option<String>,
+    para: Vec<(String, String)>,
+    children: String,
+    text: Vec<(String, String)>,
+    automatic: bool,
+}
+
+fn defs(xml: &str, automatic: bool, out: &mut HashMap<(String, String), Def>) {
+    let doc = roxmltree::Document::parse(xml).expect("XML");
+    let qname = |n: roxmltree::Node, a: &roxmltree::Attribute| match a
+        .namespace()
+        .and_then(|ns| n.lookup_prefix(ns))
+    {
+        Some(p) => format!("{p}:{}", a.name()),
+        None => a.name().to_owned(),
+    };
+    for st in doc.descendants().filter(|n| n.tag_name().name() == "style") {
+        let attr = |k: &str| {
+            st.attributes()
+                .find(|a| a.name() == k)
+                .map(|a| a.value().to_owned())
+        };
+        let (Some(name), Some(family)) = (attr("name"), attr("family")) else {
+            continue;
+        };
+        let in_auto = st
+            .ancestors()
+            .any(|a| a.tag_name().name() == "automatic-styles");
+        let mut d = Def {
+            parent: attr("parent-style-name"),
+            master: attr("master-page-name"),
+            automatic: automatic && in_auto,
+            ..Def::default()
+        };
+        for c in st.children().filter(|c| c.is_element()) {
+            let attrs = c.attributes().map(|a| (qname(c, &a), a.value().to_owned()));
+            match c.tag_name().name() {
+                "paragraph-properties" => {
+                    d.para = attrs.collect();
+                    for e in c.children().filter(|e| e.is_element()) {
+                        d.children.push_str(&xml[e.range()]);
+                    }
+                }
+                "text-properties" => d.text = attrs.collect(),
+                _ => {}
+            }
+        }
+        out.insert((family, name), d);
+    }
+}
+
+/// `content` with its automatic paragraph and text styles, and the named
+/// ones its paragraphs and spans use, resolved: each defined (in place of
+/// the automatic styles) with all the properties it has through the
+/// styles it derives from, its parent the named style of its role. The
+/// tests read the properties a paragraph or a run has wherever its
+/// styles put them.
+fn resolved(content: &str, styles: &str) -> String {
+    let mut all = HashMap::new();
+    defs(styles, false, &mut all);
+    defs(content, true, &mut all);
+    let resolve = |family: &str, name: &str| -> Def {
+        let mut chain = Vec::new();
+        let mut n = Some(name.to_owned());
+        while let Some(k) = n {
+            let Some(d) = all.get(&(family.to_owned(), k.clone())) else {
+                break;
+            };
+            chain.push((k, d.clone()));
+            n = d.parent.clone();
+        }
+        // The role: the first named style of the chain.
+        let mut out = Def {
+            parent: chain
+                .iter()
+                .find(|(_, d)| !d.automatic)
+                .map(|(k, _)| k.clone()),
+            master: chain.first().and_then(|(_, d)| d.master.clone()),
+            ..Def::default()
+        };
+        for (_, d) in chain.iter().rev() {
+            for (k, v) in &d.para {
+                out.para.retain(|(a, _)| a != k);
+                out.para.push((k.clone(), v.clone()));
+            }
+            for (k, v) in &d.text {
+                out.text.retain(|(a, _)| a != k);
+                out.text.push((k.clone(), v.clone()));
+            }
+            if !d.children.is_empty() {
+                out.children = d.children.clone();
+            }
+        }
+        out
+    };
+    let used = |attr: &str| -> Vec<String> {
+        let mut v: Vec<String> = content
+            .match_indices(attr)
+            .map(|(i, m)| {
+                let r = &content[i + m.len()..];
+                r[..r.find('"').unwrap()].to_owned()
+            })
+            .collect();
+        v.sort();
+        v.dedup();
+        v
+    };
+    let mut defs_xml = String::new();
+    let names: Vec<String> = used("text:style-name=\"");
+    for name in names {
+        for family in ["paragraph", "text"] {
+            if !all.contains_key(&(family.to_owned(), name.clone())) {
+                continue;
+            }
+            let d = resolve(family, &name);
+            let mut x = format!("<style:style style:name=\"{name}\" style:family=\"{family}\"");
+            if let Some(p) = &d.parent {
+                x.push_str(&format!(" style:parent-style-name=\"{p}\""));
+            }
+            if let Some(m) = &d.master {
+                x.push_str(&format!(" style:master-page-name=\"{m}\""));
+            }
+            x.push('>');
+            if family == "paragraph" {
+                x.push_str("<style:paragraph-properties");
+                for (k, v) in &d.para {
+                    x.push_str(&format!(" {k}=\"{v}\""));
+                }
+                x.push_str(&format!(">{}</style:paragraph-properties>", d.children));
+            }
+            x.push_str("<style:text-properties");
+            for (k, v) in &d.text {
+                x.push_str(&format!(" {k}=\"{v}\""));
+            }
+            x.push_str("/></style:style>\n");
+            defs_xml.push_str(&x);
+        }
+    }
+    // The other automatic styles (lists, tables, sections, pictures) as
+    // they are.
+    let start = content.find("<office:automatic-styles>").unwrap() + 25;
+    let end = content.find("</office:automatic-styles>").unwrap();
+    let doc = roxmltree::Document::parse(content).unwrap();
+    let mut others = String::new();
+    if let Some(a) = doc
+        .descendants()
+        .find(|n| n.tag_name().name() == "automatic-styles")
+    {
+        for c in a.children().filter(|c| c.is_element()) {
+            let family = c
+                .attributes()
+                .find(|a| a.name() == "family")
+                .map(|a| a.value());
+            if !matches!(family, Some("paragraph" | "text")) {
+                others.push_str(&content[c.range()]);
+                others.push('\n');
+            }
+        }
+    }
+    format!(
+        "{}\n{others}{defs_xml}{}",
+        &content[..start],
+        &content[end..]
+    )
 }
 
 /// The content and the styles of the ODT that retex makes of document
@@ -467,7 +648,8 @@ fn odt_xml(name: &str, tex: &str) -> (String, String) {
         String::from_utf8(f.1.clone()).unwrap()
     };
     let _ = std::fs::remove_dir_all(&dir);
-    (file("content.xml"), file("styles.xml"))
+    let styles = file("styles.xml");
+    (resolved(&file("content.xml"), &styles), styles)
 }
 
 /// The tables of `content` (what is inside `table:table`; for nested
@@ -831,19 +1013,39 @@ fn hyperref_links_and_their_targets() {
 fn text_style<'a>(content: &'a str, name: &str) -> &'a str {
     let def = content
         .split(&format!(
-            "<style:style style:name=\"{name}\" style:family=\"text\">"
+            "<style:style style:name=\"{name}\" style:family=\"text\""
         ))
         .nth(1)
+        .or_else(|| {
+            content
+                .split(&format!(
+                    "<style:style style:name=\"{name}\" style:family=\"paragraph\""
+                ))
+                .nth(1)
+        })
         .unwrap_or_else(|| panic!("no text style {name}"));
     &def[..def.find("</style:style>").unwrap()]
 }
 
-/// The style of the first span whose text ends with `text` in `content`.
+/// The style of the run whose text ends with `text` in `content`: of the
+/// span that holds it, or of its paragraph (text outside spans).
 fn span_style<'a>(content: &'a str, text: &str) -> &'a str {
-    let before = &content[..content
-        .find(&format!("{text}</text:span>"))
-        .unwrap_or_else(|| panic!("no span {text}: {content}"))];
-    let name = &before[before.rfind("text:style-name=\"").unwrap() + 17..];
+    let at = content
+        .find(&format!("{text}<"))
+        .unwrap_or_else(|| panic!("no run {text}: {content}"));
+    let before = &content[..at];
+    let para = before
+        .rfind("<text:p ")
+        .max(before.rfind("<text:h "))
+        .unwrap();
+    let open = before.rfind("<text:span ").filter(|&o| o > para);
+    let close = before.rfind("</text:span>");
+    let start = match open {
+        Some(o) if close.is_none_or(|c| c < o) => o,
+        _ => para,
+    };
+    let name = &content[start..];
+    let name = &name[name.find("text:style-name=\"").unwrap() + 17..];
     &name[..name.find('"').unwrap()]
 }
 
@@ -894,14 +1096,17 @@ fn issue_38_babel_french_footnote_and_interrupted_quote() {
         note.contains("<text:note-citation>1</text:note-citation>"),
         "{note}"
     );
-    assert!(note.contains(">Bar.</text:span>"), "{note}");
+    assert!(note.contains(">Bar.</text:p>"), "{note}");
     assert!(!content.contains("1. Bar."), "{content}");
     let para = content
         .split("<text:p ")
         .find(|p| p.contains("Pellentesque a"))
         .unwrap_or_else(|| panic!("no paragraph: {content}"));
     assert!(para.contains("nulla. Cum sociis"), "{para}");
-    assert!(!para.contains(">1</text:span>"), "{para}");
+    assert!(
+        !para.contains(">1</text:span>") && !para.contains(" 1 "),
+        "{para}"
+    );
 }
 
 /// The element `element` (`style:header`, `style:footer-left`, ...) of
@@ -1737,7 +1942,7 @@ Text of the subsection.
 /// first item of a description has the hanging indent of the others.
 #[test]
 fn issue_51_lists_in_center_and_flush_environments() {
-    let content = odt_content(
+    let (content, styles) = odt_xml(
         "listcenter",
         "\\documentclass{article}\n\\begin{document}\n\
          \\begin{center}\n\\begin{itemize}\n\\item Foo\n\\item Bar\n\\end{itemize}\n\\end{center}\n\
@@ -1755,8 +1960,9 @@ fn issue_51_lists_in_center_and_flush_environments() {
         );
     }
     assert!(!body.contains(">•<") && !body.contains(">1.<"), "{body}");
-    assert!(content.contains("text:start-value=\"1\""), "{content}");
-    assert!(!content.contains("text:start-value=\"2\""), "{content}");
+    let lists = format!("{content}{styles}");
+    assert!(lists.contains("text:start-value=\"1\""), "{lists}");
+    assert!(!lists.contains("text:start-value=\"2\""), "{lists}");
     for text in [">Term:<", ">Word<"] {
         let style = style_of_text(&content, text);
         assert!(style.contains("fo:text-indent=\"-"), "{text}: {style}");
@@ -1816,10 +2022,10 @@ fn issue_53_superscripts_with_superior_glyphs() {
             name,
             &format!(
                 "\\documentclass{{article}}\n{preamble}\\begin{{document}}\n\
-                 1\\textsuperscript{{st}}\n\\end{{document}}\n"
+                 Some words of text before the first 1\\textsuperscript{{st}}\n\\end{{document}}\n"
             ),
         );
-        let one = text_style(&content, span_style(&content, ">1"));
+        let one = text_style(&content, span_style(&content, "the first 1"));
         assert!(!one.contains("text-position"), "{name}: {content}");
         let st = text_style(&content, span_style(&content, ">st"));
         let raise = st
@@ -1904,7 +2110,7 @@ fn issue_57_contents_page_numbers_at_the_right() {
         section.contains("<style:tab-stop style:position=\"343.711pt\" style:type=\"right\"/>"),
         "{section}"
     );
-    let line = content[content.find("1.1 Bar<").unwrap() + 8..]
+    let line = content[content.find("1.1 Bar<").unwrap() + 7..]
         .split("</text:p>")
         .next()
         .unwrap();
@@ -1996,4 +2202,246 @@ fn issue_52_rules_are_pictures() {
     // frame and the table's rules are not pictures.
     assert_eq!(all.len(), 5, "{all:?}");
     assert!(body.contains("<table:table "), "{body}");
+}
+
+/// A document with a paragraph of each role, for the named styles of the
+/// ODT and DOCX outputs.
+pub const STYLED: &str = r"\documentclass{article}
+\title{A Small Article}
+\author{Ann Author}
+\date{1 January 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+This is the abstract, a few words long enough to fill a line or two of
+text in the abstract environment of the article class.
+\end{abstract}
+\tableofcontents
+\section{Introduction}
+First paragraph of the introduction, with \emph{emphasis}, \textbf{bold}
+and \texttt{code} text. It goes on for a while so that the line breaks.\footnote{A footnote.}
+
+Second paragraph with an indent. Lorem ipsum dolor sit amet, consectetur
+adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore.
+
+Third paragraph with an indent. Lorem ipsum dolor sit amet, consectetur
+adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore.
+\subsection{Lists}
+Before the lists.
+\begin{itemize}
+\item One item.
+\item Two items.
+\end{itemize}
+\begin{enumerate}
+\item First.
+\item Second.
+\end{enumerate}
+\begin{quote}
+A quotation that is long enough to fill more than one line of text in the
+quote environment of LaTeX, after a list.
+\end{quote}
+\section{Results}
+Text before the figure.
+\begin{figure}[h]
+\centering
+\rule{3cm}{1cm}
+\caption{A figure.}
+\end{figure}
+More text after the figure, long enough for a line or two of the page.
+\subsection{Discussion}
+More text. More text. More text. More text. More text. More text.
+\end{document}
+";
+
+/// The named styles of the roles: each paragraph has the style of its
+/// role (`Heading 1`, `Text body`, `First line indent`, `List 1`,
+/// `Numbering 1`, `Quotations`, `Figure`, `Contents 1`, `Footnote`, ...),
+/// which carries the formatting most of the role's paragraphs have; the
+/// runs in italics, bold and the typewriter font have the character
+/// styles `Emphasis`, `Strong Emphasis` and `Source Text`; the lists
+/// named list styles; the table of contents is an index. What
+/// automatic styles remain differ from their role's.
+#[test]
+fn paragraphs_and_runs_have_the_named_styles_of_their_roles() {
+    let dir = std::env::temp_dir().join(format!("retex-odtroles-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("roles.tex"), STYLED).unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "-interaction=nonstopmode",
+            "--output-format=odt",
+            "roles.tex",
+        ])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let data = std::fs::read(dir.join("roles.odt")).expect("an ODT");
+    let _ = std::fs::remove_dir_all(&dir);
+    let files = retex_odf::unzip(&data).expect("a ZIP package");
+    let file = |n: &str| {
+        let f = files.iter().find(|f| f.0 == n).unwrap();
+        String::from_utf8(f.1.clone()).unwrap()
+    };
+    let (content, styles) = (file("content.xml"), file("styles.xml"));
+    let body = &content[content.find("<office:body>").unwrap()..];
+    // The common style of the paragraph holding `text`.
+    let role = |text: &str| {
+        let at = body
+            .rfind(text)
+            .unwrap_or_else(|| panic!("no {text}: {body}"));
+        let p = body[..at]
+            .rfind("<text:p ")
+            .max(body[..at].rfind("<text:h "))
+            .unwrap();
+        let name = body[p..].split('"').nth(1).unwrap().to_owned();
+        let auto = format!(
+            "<style:style style:name=\"{name}\" style:family=\"paragraph\" style:parent-style-name=\""
+        );
+        match content.split(&auto).nth(1) {
+            Some(rest) => rest.split('"').next().unwrap().to_owned(),
+            None => name,
+        }
+    };
+    for (text, style) in [
+        ("A Small Article", "Title"),
+        ("Ann Author", "Author"),
+        ("1 January 2026", "Date"),
+        ("This is the abstract", "Abstract"),
+        (">1 Introduction<", "Heading_20_1"),
+        (">1.1 Lists<", "Heading_20_2"),
+        ("First paragraph", "Text_20_body"),
+        ("Second paragraph", "First_20_line_20_indent"),
+        ("One item.", "List_20_1"),
+        ("First.", "Numbering_20_1"),
+        ("A quotation", "Quotations"),
+        ("A figure.", "Figure"),
+        ("A footnote.", "Footnote"),
+    ] {
+        assert_eq!(role(text), style, "{text}: {body}");
+    }
+    // Paragraphs like their role's have no automatic style of their own.
+    assert!(
+        body.contains("<text:p text:style-name=\"First_20_line_20_indent\">Third paragraph"),
+        "{body}"
+    );
+    assert!(
+        body.contains("<text:h text:style-name=\"Heading_20_"),
+        "{body}"
+    );
+    // The roles' styles carry the measured formatting: Standard the
+    // body's font, Heading 1 its size and weight, First line indent the
+    // indent.
+    let common = |name: &str| {
+        let s = styles
+            .split(&format!("<style:style style:name=\"{name}\""))
+            .nth(1)
+            .unwrap_or_else(|| panic!("no {name}: {styles}"));
+        s[..s.find("</style:style>").or(s.find("/>")).unwrap()].to_owned()
+    };
+    assert!(
+        common("Standard").contains("style:font-name=\"LM Roman 10\""),
+        "{styles}"
+    );
+    let h1 = common("Heading_20_1");
+    assert!(
+        h1.contains("fo:font-weight=\"bold\"") && h1.contains("fo:font-size=\"14.346pt\""),
+        "{h1}"
+    );
+    assert!(
+        common("First_20_line_20_indent").contains("fo:text-indent=\"14.944pt\""),
+        "{styles}"
+    );
+    // Character styles.
+    assert!(
+        body.contains(
+            "<text:span text:style-name=\"Emphasis\"><text:s text:c=\"1\"/>emphasis</text:span>"
+        ),
+        "{body}"
+    );
+    assert!(body.contains("<text:span text:style-name=\"Strong_20_Emphasis\"><text:s text:c=\"1\"/>bold</text:span>"), "{body}");
+    assert!(
+        body.contains(
+            "<text:span text:style-name=\"Source_20_Text\"><text:s text:c=\"1\"/>code</text:span>"
+        ),
+        "{body}"
+    );
+    assert!(
+        common("Source_20_Text").contains("style:font-name=\"LM Mono 10\""),
+        "{styles}"
+    );
+    // Named list styles.
+    assert!(
+        body.contains("<text:list text:style-name=\"List_20_Bullet\">"),
+        "{body}"
+    );
+    assert!(
+        body.contains("<text:list text:style-name=\"Numbering_20_123\">"),
+        "{body}"
+    );
+    assert!(styles.contains(
+        "<text:list-style style:name=\"Numbering_20_123\" style:display-name=\"Numbering 123\">"
+    ));
+    // The quote after the list is not in it.
+    let quote = body.find("A quotation").unwrap();
+    assert_eq!(
+        body[..quote].matches("<text:list ").count(),
+        body[..quote].matches("</text:list>").count(),
+        "{body}"
+    );
+    // The table of contents is an index, its heading the index's title.
+    assert!(body.contains("<text:table-of-content text:name=\"Table of Contents1\" text:protected=\"true\"><text:table-of-content-source text:outline-level=\"2\"><text:index-title-template text:style-name=\"Contents_20_Heading\">Contents</text:index-title-template>"), "{body}");
+    assert!(body.contains("<text:index-title text:name=\"Table of Contents1_Head\"><text:p text:style-name=\"Contents_20_Heading\">Contents</text:p></text:index-title>"), "{body}");
+    assert_eq!(role("1 Introduction<text:tab/>"), "Contents_20_1");
+    assert_eq!(role("1.1 Lists<text:tab/>"), "Contents_20_2");
+    assert!(body.contains("</text:index-body></text:table-of-content>"));
+    // What automatic paragraph styles there are differ from their
+    // role's in each property they set.
+    let doc = roxmltree::Document::parse(&content).unwrap();
+    let sdoc = roxmltree::Document::parse(&styles).unwrap();
+    let mut automatic = 0;
+    for st in doc.descendants().filter(|n| n.tag_name().name() == "style") {
+        let attr = |n: roxmltree::Node, k: &str| {
+            n.attributes()
+                .find(|a| a.name() == k)
+                .map(|a| a.value().to_owned())
+        };
+        if attr(st, "family").as_deref() != Some("paragraph") {
+            continue;
+        }
+        automatic += 1;
+        let parent = attr(st, "parent-style-name").unwrap();
+        let Some(def) = sdoc.descendants().find(|n| {
+            n.tag_name().name() == "style" && attr(*n, "name").as_deref() == Some(parent.as_str())
+        }) else {
+            continue;
+        };
+        for props in st
+            .children()
+            .filter(|c| c.tag_name().name() == "paragraph-properties")
+        {
+            for a in props.attributes() {
+                let theirs = def
+                    .children()
+                    .filter(|c| c.tag_name().name() == "paragraph-properties")
+                    .find_map(|c| {
+                        c.attributes()
+                            .find(|b| b.name() == a.name())
+                            .map(|b| b.value())
+                    });
+                assert_ne!(
+                    theirs,
+                    Some(a.value()),
+                    "{} in {parent}: {content}",
+                    a.name()
+                );
+            }
+        }
+    }
+    let paragraphs = body.matches("<text:p ").count() + body.matches("<text:h ").count();
+    assert!(
+        automatic * 4 < paragraphs,
+        "{automatic} of {paragraphs}: {content}"
+    );
 }

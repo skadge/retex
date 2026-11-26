@@ -773,6 +773,10 @@ enum Role {
     Author,
     Abstract,
     Caption,
+    /// An entry of a table of contents or of a list of figures.
+    Contents,
+    /// A paragraph of a quotation (margins at both sides).
+    Quote,
     Other,
 }
 
@@ -783,6 +787,11 @@ fn role(s: &ParaStyle) -> Role {
         "Author" | "Date" => Role::Author,
         "Abstract" => Role::Abstract,
         "Caption" => Role::Caption,
+        "Figure_20_Index_20_1" | "Table_20_Index_20_1" => Role::Contents,
+        p if p.starts_with("Contents_20_") => Role::Contents,
+        "Standard" if s.margin_left > 1.0 && s.margin_right > 1.0 && s.frame.is_none() => {
+            Role::Quote
+        }
         _ => Role::Other,
     }
 }
@@ -1008,6 +1017,25 @@ impl Html<'_> {
                     out.push_str(&self.block(b));
                 }
                 out.push_str("</section>\n");
+                k += n;
+                continue;
+            }
+            // A table of contents' entries in a `nav`, a quotation's
+            // paragraphs in a `blockquote`.
+            if let Some((r, tag)) = match self.para_role(&blocks[k]) {
+                Some(Role::Contents) => Some((Role::Contents, "nav class=\"toc\"")),
+                Some(Role::Quote) => Some((Role::Quote, "blockquote")),
+                _ => None,
+            } {
+                let n = blocks[k..]
+                    .iter()
+                    .take_while(|b| self.para_role(b) == Some(r))
+                    .count();
+                let _ = writeln!(out, "<{tag}>");
+                for b in &blocks[k..k + n] {
+                    out.push_str(&self.block(b));
+                }
+                let _ = writeln!(out, "</{}>", tag.split(' ').next().unwrap_or(tag));
                 k += n;
                 continue;
             }
@@ -1747,7 +1775,7 @@ impl Html<'_> {
             "html{{font-size:{TEXT_PX}px;-webkit-text-size-adjust:100%}}\n\
              body{{margin:0;background:#fff;color:#000;color-scheme:light}}\n\
              main{{box-sizing:content-box;max-width:{width};margin:0 auto;padding:2.5rem 1rem 4rem;font-family:{};line-height:1.2;text-align:justify;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word}}\n\
-             p,h1,h2,h3,h4,h5,h6,figure,figcaption,table,ul,ol{{margin:0;font-size:inherit;font-weight:inherit}}\n\
+             p,h1,h2,h3,h4,h5,h6,figure,figcaption,table,ul,ol,blockquote{{margin:0;font-size:inherit;font-weight:inherit}}\n\
              h1,h2,h3,h4,h5,h6{{break-after:avoid;hyphens:manual}}\n\
              header{{margin-bottom:1rem}}\n\
              a{{color:inherit;text-decoration-color:#7a8cbf;text-underline-offset:0.15em}}\n\

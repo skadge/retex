@@ -258,6 +258,9 @@ pub struct Styles<'a> {
     /// The last number given to an `xml:id`: ids are unique in the
     /// document, not only on their slide.
     pub last_id: usize,
+    /// Whether tables of contents are indexes (`text:table-of-content`:
+    /// the ODT document, not the readers of `flow`).
+    pub indexes: bool,
 }
 
 impl<'a> Styles<'a> {
@@ -286,6 +289,7 @@ impl<'a> Styles<'a> {
             read_file,
             media: HashMap::new(),
             last_id: 0,
+            indexes: false,
         }
     }
 

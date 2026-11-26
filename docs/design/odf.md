@@ -305,6 +305,95 @@ paragraph, the notes, the links and the embedded video.
   page's master page, for which Writer adds an empty page where needed)
   when it is odd.
 
+### Named styles (`restyle.rs`)
+
+The ODT is built with an automatic style for each paragraph and each
+run, which carries TeX's measured formatting in full. A pass over the
+finished document (`restyle::apply`, ODT output only: the readers of
+`flow.rs` keep the paragraphs' own styles) gives each paragraph the
+named style of its role and moves the formatting that the role's
+paragraphs share into that style, so that editing the style in a word
+processor changes every paragraph of the role.
+
+| Role | Paragraph style (ODF name) | Parent |
+|---|---|---|
+| body text, first after a heading or not indented | `Text body` (`Text_20_body`) | `Standard` |
+| body text with a first-line indent | `First line indent` | `Text body` |
+| margins at both sides (`quote`, `quotation`) | `Quotations` | `Text body` |
+| a displayed formula with its number (a centred tab stop) | `Equation` | `Text body` |
+| list item at depth N (1 to 5) | `List N`, numbered lists `Numbering N` | `List` |
+| verbatim lines | `Preformatted Text` | `Standard` |
+| table cells | `Table Contents` | `Text body` |
+| captions | `Figure`, `Table` (by the caption's sequence), `Caption` | `Caption` |
+| headings | `Heading 1` to `Heading 10` | `Heading` |
+| `\maketitle` | `Title`, `Subtitle`, `Author`, `Date` | `Heading`, `Standard` |
+| the abstract and its heading | `Abstract`, `Abstract Heading` | `Text body`, `Heading` |
+| footnotes | `Footnote` | `Standard` |
+| table of contents | `Contents Heading`, `Contents 1` to `Contents 10` | `Heading`, `Index` |
+| lists of figures and tables | `Figure Index Heading`, `Figure Index 1`, `Table Index ...` | `Heading`, `Index` |
+
+The names are LibreOffice's for its own styles where it has one (seen
+in documents LibreOffice writes; `Equation`, `Author`, `Date`,
+`Abstract` and `Abstract Heading` are retex's).
+
+- **The role's formatting** is, for each property (alignment, space
+  above, left and right margins, first-line indent, line height, tab
+  stops), the value most of the role's paragraphs have, within a
+  tolerance: 0.35 of the value or 1.5pt for the space above (TeX's glue
+  stretches), 0.6pt for margins and indents, 0.3pt for line heights,
+  tab stops to the point; the median of that group. The text
+  properties (font, size, weight, style, colour) are the combination
+  most of the role's characters have. `Standard` has the font of the
+  body text; each style writes only what differs from its parent.
+- **A paragraph** keeps an automatic style (child of its role's style)
+  only for the properties that differ from its role's beyond the
+  tolerance: a centred paragraph, a `\vspace`, the space above at the
+  top of a page, a box's rules, a page break, a master page. A
+  property its role has and it has not is written with its default
+  (`fo:text-indent="0pt"`, an empty `style:tab-stops`).
+- **Runs** lose their span where their text properties are their
+  paragraph's. A run that differs by the italic shape is `Emphasis`, by
+  the bold weight `Strong Emphasis`, by the typewriter font most such
+  runs have `Source Text` (whose font that is); what else differs (a
+  size, a colour, small capitals, a raise) is an automatic text style,
+  child of the character style where one applies. Links to URLs have
+  `Internet link` (`text:a`'s style, without properties of its own: the
+  colour of `colorlinks` stays on the runs).
+- **Lists**: the list style most lists of a kind use (bullets; numbers
+  in arabic, alphabetic or roman numerals) is a named list style,
+  `List Bullet`, `Numbering 123`, `Numbering abc`, `Numbering ABC`,
+  `Numbering ivx`, `Numbering IVX`; lists whose labels or indents
+  differ keep automatic list styles.
+- **Tables of contents** are indexes: the support code marks the
+  entries (`/T`, `\contentsline`'s type), the heading before them is
+  the index's title, and `text:table-of-content` (or
+  `text:illustration-index`, `text:table-index` for `\listoffigures` and
+  `\listoftables`) holds the entries as TeX set them, with a template
+  per level (a link to the heading's text, a right tab stop, dotted
+  where TeX's are, the page number), from which Writer builds the index
+  again when it is updated.
+- **Section numbers stay text** in the headings: LaTeX's numbers can be
+  of any form (`\thesection` redefined, appendices' letters, numbers
+  set by `\setcounter`, unnumbered headings among numbered ones), which
+  outline numbering represents only in part; references (`\ref`) are
+  text too, and would not follow a renumbering. The headings keep their
+  outline levels (the navigator lists them), and an updated table of
+  contents shows the numbers with the titles. Chapter labels of books
+  remain outline numbering (see *Headings* above).
+
+`cargo xtask odt-check` reports the **style coverage** of each
+document: the share of its paragraphs whose style is a named style
+without overrides (or with overrides that only start a page or keep it
+with the next), and the share of its characters without an automatic
+text style, by role and in total; `--styles FILE...` reports it for
+ODT and DOCX files without LibreOffice. `tests/odt/style-coverage.txt`
+and `style-coverage-docx.txt` set a least coverage for some documents,
+which the check fails below. On the torture suite (60 documents), the
+paragraphs went from 2% to 71% and the characters from 0% to 99.7%
+(ODT; DOCX from 0% to 69% and from 0% to 99.6%); what remains is mostly the space above headings and paragraphs
+after lists, tables and figures, the alignment of table cells by column,
+and the tab stops of lines with several tabs.
+
 ### HTML and Markdown (`html.rs`, `md.rs`)
 
 `--output-format=html` and `md` are the text document's: the ODT
@@ -318,7 +407,9 @@ output improves them.
 - **HTML** is one file by default. The title page's paragraphs are the `header`
   (the title an `h1`, headings `h2` and below), floats `figure`s (their
   parts kept together, with a caption: `figcaption`), the abstract a
-  `section`, footnotes `div`s at the end linked both ways, labels
+  `section`, a table of contents' lines a `nav.toc`, a quotation's
+  paragraphs a `blockquote`, footnotes `div`s at the end linked both
+  ways, labels
   anchors that references link to. A box of text's paragraphs (those
   whose style has rules or a background, up to the one that ends the
   border) are a `div.box` with the rules as CSS borders and the
@@ -473,7 +564,9 @@ the placement of short lines and pictures), and
 - Text documents: floats stay where TeX put them (they do not float in
   Writer); references are links with TeX's text, not fields; LaTeX's
   numbers of headings and list items are text or Writer's list numbers,
-  not Writer's outline numbering (but chapters' labels); running heads
+  not Writer's outline numbering (but chapters' labels; see *Named
+  styles*); the headers' and footers' paragraphs keep automatic styles
+  of `Header` and `Footer`; running heads
   that change from page to page and are not headings' texts are their
   page numbers only, and the rules under and over heads and feet
   (`\headrule`, fancyhdr's `\headrulewidth`) are lost; marginal notes

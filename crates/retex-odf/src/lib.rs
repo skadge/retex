@@ -31,6 +31,7 @@ mod package;
 mod para;
 mod picture;
 mod pptx;
+mod restyle;
 mod running;
 mod slides;
 mod styles;
