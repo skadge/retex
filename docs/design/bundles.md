@@ -1,6 +1,7 @@
 # Design: bundled TeX Live packages
 
-Status: proposal, 2026-11-26. No code yet. Extends
+Status: implemented in part, 2026-11-26 (section 11 says what and how
+it differs from the proposal). Extends
 `docs/design/package-download.md` (downloads, own tree, years) and
 `docs/design/browser.md` (the browser's subset tree).
 
@@ -28,6 +29,21 @@ Decided by the maintainer:
 - A larger list (`papers`, about 80 MB compressed) is not stored in git
   and not distributed for now. Its list is the second test case of
   `retex bundle`.
+- git holds the list and its lock (the TeX Live year, the packages with
+  their revisions, the archive's SHA-256), not the archive; the release
+  job makes the archive with `retex bundle --locked`.
+- The archive is extracted once into the cache, keyed by its SHA-256,
+  and read as a read-only tree after any installed TeX Live. Builds in
+  the calling process (`Retex`) get the same bundle and downloads as
+  the program.
+
+Decided on the open questions of the proposal (section 10):
+
+- Latin Modern's Type 1, AFM and PFM files are left out of core.
+- Documents with T1 encoding get Latin Modern's Type 1 files by
+  download when online; there is no second crate.
+- Beamer is not in core.
+- Hyphenation: English only.
 
 All numbers below were measured on the maintainer's machine (x86_64,
 8 cores, Linux 7.0) on 2026-11-26, with the scheme-full TeX Live 2026
@@ -770,22 +786,169 @@ checksums compared with the lock, the sandboxed oracle run of section
 `retex-data`, and the crate's publication. retex's own release only
 links the current `retex-data` version.
 
-## 10. Open questions
+## 10. Decisions on the open questions
 
-1. Beamer in core: 0.33 MB, leaving 0.16 MB below 10 000 000 bytes.
-   Proposed: no.
-2. Hyphenation beyond English: German, French, Spanish, Italian and
-   Portuguese patterns cost 265 KB compressed (with their babel
-   language packages, more). Proposed: no for the first version.
-3. Latin Modern without its Type 1 and AFM files: confirm with the GUST
-   e-foundry that this satisfies the GUST Font License (LPPL clause 6),
-   or ship `lm` whole and ask crates.io for a larger limit (core would
-   be about 18 MB).
-4. Core in git or built in CI: proposed CI with the list and lock in git
-   (section 6).
-5. `T1` documents offline: accept that they need a download, or make a
-   second crate (`retex-data-lm`, about 8.6 MB) for Latin Modern's
-   Type 1 fonts?
-6. The measurement scripts of this note (recording with `strace`,
-   mapping to packages, sizes) as a `cargo xtask bundle-size`, or left
-   out until `retex bundle` exists?
+1. Beamer is not in core.
+2. Hyphenation: English only (`hyphen-base` and `hyphen-english`).
+3. Latin Modern's Type 1, AFM and PFM files (and its TFM files) are
+   left out of core. The manifest names `lm`'s revision and the
+   repository with its complete containers.
+4. Core is built in CI from the list and lock in git (section 6).
+5. T1 documents get Latin Modern's Type 1 fonts by download when
+   online; there is no `retex-data-lm`.
+6. The measurement scripts stay outside the repository; `retex bundle
+   --sizes` gives the per-package sizes of section 3 for any list.
+
+## 11. Implementation (2026-11-26)
+
+### What exists
+
+- `retex-texlive::bundle` (`crates/retex-texlive/src/bundle/`): the
+  list format (`list`), the lock (`lock`), the small TOML subset of the
+  manifest and lock (`toml`), the extra fields of tlpdb entries
+  (`entry`), extraction (`read`, feature `archive`) and making (`make`,
+  feature `download`). `Selection::choose_with_bundles` in `year.rs`
+  implements the table of section 7, with unit tests.
+- `retex bundle LIST [--year] [--from URL|installed] [--containers DIR]
+  [--lock FILE] [--locked] [--out DIR] [--name] [--licences DIR]
+  [--sizes] [--message-format=json]` (`crates/retex-cli/src/bundle.rs`).
+- The search order, extraction and use in `crates/retex-cli/src/bundles.rs`
+  and `texlive.rs`; `Retex::texlive`, `Retex::downloads` and
+  `Retex::bundle`; the guide's chapter `texlive`.
+- The crate `crates/retex-data` with the list `core.txt`, its documents
+  `core/`, the lock `core.lock`, the generic licence texts `licenses/`,
+  and a `build.rs` that includes the archive when it is in the crate's
+  directory; the cargo feature `bundled` of `retex`.
+- `cargo xtask bundle-check ARCHIVE [--online]`, the sandboxed test of
+  section 8.
+
+### Differences from the proposal
+
+- **Where the lists are.** `crates/retex-data/` instead of `bundles/`,
+  so that the published crate carries its list and lock, and `build.rs`
+  reads the constants from the lock.
+- **The manifest** has no `tar-sha256` (a file cannot hold the checksum
+  of the tar it is in), no `retex-bundle` version and no tlpdb checksum
+  or date: each would change the tar with every retex release or every
+  day of tlnet, and `--locked` could never match. The lock has the
+  tlpdb's URL and SHA-512, the tar's and the archive's SHA-256 and the
+  archive's size.
+- **The bundle's database.** `tlpkg/texlive.tlpdb` holds, for each
+  package, its entry reduced to the name, revision, container,
+  licence, `execute` lines and run-time files, the excluded ones
+  included, and a fixed `00texlive.config` (`depend release/YEAR`;
+  tlnet's has a revision that changes daily). retex reads it to find
+  files of the bundle after an installed TeX Live, and to name the
+  package of an excluded file offline ("`ec-lmr10.tfm` is in the TeX
+  Live package `lm`, which retex's bundle retex-core-2026 has only in
+  part"). It costs about 25 KB compressed.
+- **The recording.** retex's `-recorder` file and every file found by
+  its kpathsea, written to the file `RETEX_RECORD_FILES` names (one
+  write per line, so that forked passes can share it). The format is
+  rebuilt in the first document's run so that its files are recorded.
+  Files recorded in a tree of another state of the year are mapped by
+  their area (`tex/latex`, `fonts/tfm`) and name when their path is in
+  no package: `nameref.sty` moved from `hyperref` to a package of its
+  own in tlnet after the installed TeX Live 2026 was made.
+- **63 packages, not 64.** The documents reach `nameref` (new), and
+  neither `lualibs` nor `fontname`: retex's luaotfload is native and
+  does not load lualibs, and retex reads no `texfonts.map`. Core is
+  therefore for retex only; lualatex cannot run from it.
+- **retex-data is a path dependency with a version**
+  (`path = "../retex-data", version = "2026.0.0"`): crates.io resolves
+  the version, the workspace the path. A build from a Git checkout has
+  no archive unless `retex bundle crates/retex-data/core.txt --locked
+  --out crates/retex-data` made it; `retex_data::available()` is then
+  false and retex looks for bundles elsewhere. `build.rs` refuses to
+  build a package (`Cargo.toml.orig` present) without the archive.
+- **The download tree beside a bundle** keeps its own font map
+  (`texmf-var/fonts/map/pdftex/updmap/pdftex.map`), which the PDF
+  writer reads for the Type 1 fonts of packages downloaded there; the
+  bundle's map already has `lm.map`'s lines.
+- **The format** of a bundle tree is in
+  `<cache>/<version>/fmt/<key>/`, with `key` a 64-bit hash of the
+  bundle's `MANIFEST.toml`, so that a tree installed by a package
+  manager (no archive checksum) gets a key too.
+- **In-process builds**: the first `Retex` build of a process chooses
+  the TeX Live; a later build with other `texlive`, `downloads` or
+  `bundle` values fails with `Error::InvalidArgument` (section 7, item
+  3, first option).
+
+### Measurements
+
+On the maintainer's machine, with a debug build of retex (the `dev`
+profile, optimized):
+
+| | |
+|---|---:|
+| core: packages, files | 63, 3055 |
+| tar | 47 114 240 bytes |
+| archive (lzma-rust2, preset 9) | 9 668 508 bytes |
+| the same tar with `xz -9` / `xz -9e` (liblzma 5.8) | 9 688 728 / 9 635 300 bytes |
+| `retex bundle core.txt` (five documents, fetching from tlnet with a container cache) | 292 s, 0.91 GB peak |
+| `retex bundle core.txt --locked` (containers cached) | 158 s, 0.90 GB peak |
+| two `--locked` runs | the same SHA-256 (`80340ce1…`) |
+
+The archive leaves 331 492 bytes below 10 000 000. Most of the time of
+`retex bundle` is the xz compression of 45 MB at preset 9. The
+`.crate` of retex-data is 9 723 416 bytes; the wheel of the Python
+package retex-data 9 674 544 bytes.
+
+Using it: a first run of `unicode.tex` with the bundle compiled in
+(feature `bundled`), in a sandbox without TeX Live, took 10.9 s and 193
+MB (extraction about 1.6 s, the format 5.2 s, two passes); the next
+runs need neither.
+
+### The offline check
+
+`cargo xtask bundle-check` with a bundle made by `retex bundle
+core.txt --from installed` from the installed TeX Live 2026 (62
+packages: there `nameref.sty` is still in `hyperref`; 9 662 756 bytes),
+and that TeX Live's lualatex as the reference: the five documents of
+`core/`, typeset by retex in `bwrap` with only the archive, gave the
+same PDF fonts and 0 differing pixels at 300 dpi. Their logs differ
+only where TeX breaks lines, since the bundle's tree is at another
+path (the check passes `--no-log` to the oracle, and the log normalizer
+maps `…/bundle/<key>/texmf-dist` to `<TEXMFDIST>`). `checks/t1.tex`
+offline wrote a PDF without its text fonts and ended with errors such
+as
+
+```
+error: font `ec-lmr10` not found
+  | ec-lmr10.tfm is in the TeX Live package `lm`, which retex's bundle
+  |   retex-core-2026 has only in part
+  | help: connect to the network: retex then downloads the TeX Live package `lm`
+  |       or install it now: `retex packages install lm`
+```
+
+and with the network it downloaded the package database and `lm`
+(11.9 MB) and typeset in 8.9 s. Against Debian's TeX Live 2025
+lualatex, the tlnet bundle gave identical pages for four of the five
+documents (the fifth differs by 264 pixels, from TikZ's versions).
+
+### What remains
+
+- **The Debian package `retex-data`** (section 9): not written. It
+  needs a source package of its own (its version is the data's), with a
+  `debian/rules` that unpacks the archive into
+  `/usr/share/retex/texlive-YEAR/` (retex finds trees there), a
+  `debian/copyright` generated from `MANIFEST.toml` in DEP-5 form (one
+  `Files:` stanza per package, its licence identifiers mapped to SPDX
+  names), the lintian overrides of section 9 checked with the deb job's
+  strict gate, and a `deb` job step that installs it in a container
+  without TeX Live and typesets `core/`.
+- **The release CI job** `bundle` is written (`.gitlab-ci.yml`) and not
+  run: whether `bwrap` works in GitLab's container runners (user
+  namespaces) is not known; without it, `cargo xtask bundle-check`
+  stops with an error, and the step would have to go.
+- **Publishing**: retex-data 2026.0.0 must be on crates.io before the
+  next `cargo publish` of retex (its optional dependency must resolve);
+  `RELEASING.md` has the steps.
+- **`tree.rs` sharing the list format** (section 6): `web/tree.txt` is
+  unchanged, and the browser's tree still takes directories.
+- **The `papers` list**: not written; `include`, `dir` and the
+  `class`/`package` documents are tested on small lists only.
+- **`retex bundle` without a container cache on a moved tlnet**: a
+  locked revision that tlnet no longer has is taken from `--containers`
+  only; the snapshot service and `--from-archive` of section 6 are not
+  implemented.
