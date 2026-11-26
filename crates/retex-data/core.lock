@@ -6,9 +6,9 @@ year = 2026
 tlpdb-url = "https://mirrors.ctan.org/systems/texlive/tlnet"
 tlpdb-sha512 = "336f76eff1a9e6a5bb910ca52360c633ba06e6b619810c0980953f7f71836b5aa8abc984e187dc40331d6daf1f5dd10f776ff4eae3278656c918ebb9a46751fb"
 exclude = ["fonts/afm/", "*.pfm", "scripts/", "doc/", "source/", "fonts/type1/public/lm/", "fonts/tfm/public/lm/"]
-tar-sha256 = "5638835627ea4d8d4587f8b839794c39e28dd9d70df377c99939580dff578f82"
-archive-sha256 = "390f2efe2d78c7488bf280458ac80fec46f55adfd03fd37a1f82f79244c68793"
-archive-bytes = 9639504
+tar-sha256 = "fedb6497bb7002b3705d3ca919a5d6762a01894ee1892481b8844518518a8e66"
+archive-sha256 = "7a88de7b16fa23a80c813840fab6a0dd6fd4f9646d1bec8716fd29cdfc15e8e1"
+archive-bytes = 9669084
 
 [[package]]
 name = "amscls"
@@ -249,6 +249,11 @@ container-sha512 = "97d7174b09c07b207704063107fc2282b7b2533f14cf3ffc24db02e1d173
 name = "pdfescape"
 revision = 79461
 container-sha512 = "25e9c69209cde2be2cbed5afeee2912023883ad245c7b69a817df1b7ce0ff0d9a47bcc4d0d5e9592f6f8b03db612ac5a24616ca86d08bcab9f44723b966ad890"
+
+[[package]]
+name = "pdftex"
+revision = 79618
+container-sha512 = "1df1a9eea3632b5ed9ef4ec742b9745a80e0764784affbc872c6a4156f0239945a0c26f9003f1178bff70a09c8cf13735dd42f33c8ab8ebe0cae8e7c91fc5987"
 
 [[package]]
 name = "pdftexcmds"

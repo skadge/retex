@@ -17,6 +17,10 @@ tlpkg fontspec unicode-math luaotfload pgf lm lm-math standalone preview url
 # options of the package being loaded are not empty, as in a fragment
 # batch with preview's options.
 tlpkg grfext
+# pdftex has glyphtounicode.tex, which LaTeX reads with \file_get:nnN when
+# the format is built and puts in \everyjob; without it the variable is
+# \q_no_value, which expands to itself, and every job loops at its start.
+tlpkg pdftex
 # The standard BibTeX styles, which retex's BibTeX reads between passes,
 # and the British English patterns (babel's british and UKenglish).
 tlpkg bibtex hyphen-english
