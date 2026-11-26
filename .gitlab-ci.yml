@@ -13,6 +13,10 @@
 # The tests are not run here: before a release, `cargo xtask ci --full` and
 # `cargo xtask cross --wine` (CONTRIBUTING.md).
 #
+# On a tag retex-data-VERSION (the versions of the crate retex-data, by
+# TeX Live year: retex-data-2026.0.0), only the "bundle" job runs: the
+# archive of TeX Live packages of docs/design/bundles.md.
+#
 # The browser version and the manual are published on GitLab Pages
 # ("pages" job, docs/design/browser.md) by the pipeline of a tag only.
 # Pushes to a branch start no pipeline.
@@ -45,6 +49,8 @@ binaries:
   stage: build
   image: ghcr.io/rust-cross/cargo-zigbuild:0.23.4
   rules:
+    - if: $CI_COMMIT_TAG =~ /^retex-data-/
+      when: never
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG == null
       when: never
     - when: on_success
@@ -118,6 +124,8 @@ manual:
   stage: build
   image: texlive/texlive:latest
   rules:
+    - if: $CI_COMMIT_TAG =~ /^retex-data-/
+      when: never
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG == null
       when: never
     - when: on_success
@@ -159,6 +167,8 @@ deb:
   stage: build
   image: ubuntu:26.04
   rules:
+    - if: $CI_COMMIT_TAG =~ /^retex-data-/
+      when: never
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG == null
       when: never
     - when: on_success
@@ -240,6 +250,8 @@ release:
   stage: release
   image: registry.gitlab.com/gitlab-org/cli:latest
   rules:
+    - if: $CI_COMMIT_TAG =~ /^retex-data-/
+      when: never
     - if: $CI_COMMIT_TAG
   needs:
     - binaries
@@ -286,6 +298,67 @@ release:
           filepath: /retex-manual.pdf
           link_type: other
 
+# The bundle `core` of TeX Live packages (docs/design/bundles.md, section
+# 9), on a tag retex-data-VERSION: the archive made again from
+# crates/retex-data/core.lock with `retex bundle --locked`, which fails
+# unless it has the lock's checksum; its documents typeset in a sandbox
+# with only the archive (cargo xtask bundle-check, which needs bwrap and
+# user namespaces); the crate's package listed; the Python wheel built;
+# and the archive, its checksum and the wheel uploaded to the package
+# registry under retex-data/VERSION. The containers fetched are kept in
+# the job's cache and artefacts, so that the archive can be made again
+# while tlnet has moved on. Publishing the crate (cargo publish -p
+# retex-data) and the wheel (PyPI) needs their tokens and is done by
+# hand (RELEASING.md).
+bundle:
+  stage: build
+  image: texlive/texlive:latest
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^retex-data-/
+  variables:
+    CARGO_HOME: ${CI_PROJECT_DIR}/.cargo-home
+    RUSTUP_HOME: ${CI_PROJECT_DIR}/.rustup
+    DEBIAN_FRONTEND: noninteractive
+  cache:
+    key: retex-bundle
+    paths:
+      - .cargo-home/registry
+      - .containers/
+  script:
+    - |
+      set -eu
+      apt-get update -qq
+      apt-get install -y -qq --no-install-recommends build-essential curl ca-certificates \
+        git bubblewrap poppler-utils python3 python3-venv xz-utils
+      curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+      . "$CARGO_HOME/env"
+      VERSION=${CI_COMMIT_TAG#retex-data-}
+      CRATE_VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' crates/retex-data/Cargo.toml | head -n 1)
+      [ "$CRATE_VERSION" = "$VERSION" ] ||
+        { echo "tag $CI_COMMIT_TAG is not the version of crates/retex-data"; exit 1; }
+      cargo build --release --locked -p retex -p xtask
+      target/release/retex bundle crates/retex-data/core.txt --locked \
+        --out crates/retex-data --containers .containers
+      ARCHIVE=$(ls crates/retex-data/retex-core-*.tar.xz)
+      # Section 8, item 4: a margin below crates.io's 10 MB.
+      [ "$(stat -c %s "$ARCHIVE")" -le 9900000 ] || { echo "$ARCHIVE: over 9.9 MB"; exit 1; }
+      target/release/xtask bundle-check "$ARCHIVE" --retex target/release/retex
+      cargo package -p retex-data --list --allow-dirty | grep -q '^retex-core-.*\.tar\.xz$'
+      cp "$ARCHIVE" "$ARCHIVE.sha256" crates/retex-data/python/retex_data/
+      python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q build
+      /tmp/venv/bin/python -m build --wheel --outdir dist crates/retex-data/python
+      mkdir -p bundle && cp "$ARCHIVE" "$ARCHIVE.sha256" dist/*.whl bundle/
+      for f in bundle/*; do
+        curl --fail --silent --show-error --header "JOB-TOKEN: $CI_JOB_TOKEN" \
+          --upload-file "$f" \
+          "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/retex-data/$VERSION/$(basename "$f")"
+      done
+  artifacts:
+    paths:
+      - bundle/
+      - .containers/
+    expire_in: 1 year
+
 # The browser version on GitLab Pages: the WebAssembly module, the editor
 # page and the TeX tree, chosen by typesetting web/tree.txt's documents
 # with the TeX Live of the image (`cargo xtask wasm --site`), and the
@@ -296,6 +369,8 @@ pages:
   stage: deploy
   image: texlive/texlive:latest
   rules:
+    - if: $CI_COMMIT_TAG =~ /^retex-data-/
+      when: never
     - if: $CI_COMMIT_TAG
   needs: []
   variables:

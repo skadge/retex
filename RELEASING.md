@@ -86,8 +86,9 @@ has said so for this release.
   --site`); check that https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf
   and https://severin-lemaignan.gitlab.io/retex/retex-manual.html show the
   new version.
-- [ ] **crates.io**: `cargo publish --workspace` (it orders the crates
-  itself). It refuses a dirty tree. If there is work since the tag, publish
+- [ ] **crates.io**: `cargo publish --workspace --exclude retex-data` (it
+  orders the crates itself; retex-data has its own releases, below, and
+  its version must be on crates.io before retex's). It refuses a dirty tree. If there is work since the tag, publish
   from a temporary worktree at the tag, with a target directory of its
   own.
 - [ ] **PyPI** (main's releases only; the `1.6` series has no Python
@@ -102,6 +103,29 @@ has said so for this release.
   (`1.7.0b2` for `1.7.0-beta.2`).
   Then, in a fresh virtual environment, `pip install retex==X.Y.Z` and
   run an example of `crates/retex-python/examples`.
+
+## The bundle of TeX Live packages (retex-data)
+
+retex-data has its own versions, by TeX Live year (2026.0.0, 2026.1.0
+for a refresh, 2027.0.0 for the next year), independent of retex's
+(`docs/design/bundles.md`).
+
+- [ ] A refresh: `retex bundle crates/retex-data/core.txt --out DIR`
+  (it writes a new `core.lock`), `cargo xtask bundle-check
+  DIR/retex-core-YEAR.tar.xz`, and the version in
+  `crates/retex-data/Cargo.toml`, `crates/retex-data/python/pyproject.toml`
+  and retex's dependency (`crates/retex-cli/Cargo.toml`); a new year
+  also in `crates/retex-data/python/retex_data/__init__.py` and in the
+  optional dependency `bundled` of `crates/retex-python/pyproject.toml`.
+- [ ] Tag `retex-data-VERSION` and push it: the `bundle` job makes the
+  archive from the lock, checks it, and uploads the archive, its
+  `.sha256` and the wheel to the package registry under
+  `retex-data/VERSION`.
+- [ ] crates.io: from a checkout of the tag, with the job's archive in
+  `crates/retex-data/`, `cargo package -p retex-data --list --allow-dirty`
+  shows `retex-core-YEAR.tar.xz`; then `cargo publish -p retex-data
+  --allow-dirty` (the archive is not in Git, which makes the tree dirty).
+- [ ] PyPI: `uv publish` the job's wheel `retex_data-VERSION-py3-none-any.whl`.
 
 ## 6. After
 
