@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+* HTML, ODT and DOCX output: citations link to their entry in the
+  bibliography (natbib's and biblatex's, which link with hyperref's
+  `\hyper@natlinkstart`); the HTML manual's references are links.
 * A document that runs again as pdflatex after an error of its first
   pass in LuaTeX's mode (a pdfTeX primitive such as `\pdfmapfile` in the
   preamble): the pass in LuaTeX's mode stops at that error, and the

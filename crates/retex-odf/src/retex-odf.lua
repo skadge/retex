@@ -1201,6 +1201,16 @@ local tex_code = [[
   \let\retexodf@hyperlink\hyperlink
   \def\hyperlink##1##2{\protected@edef\retexodf@name{##1}%
     \retexodf@hyperlink{##1}{\retexodf@k{ref}{\retexodf@name}{BDC}##2\retexodf@e}}%
+  % Citations (natbib's and biblatex's) link with \hyper@natlinkstart
+  % and \hyper@natlinkend to the anchor cite.KEY of the entry, which
+  % \hyper@natanchorstart puts in the bibliography.
+  \ifdefined\hyper@natlinkstart
+    \let\retexodf@natlinkstart\hyper@natlinkstart
+    \def\hyper@natlinkstart##1{\protected@edef\retexodf@name{cite.##1}%
+      \retexodf@k{ref}{\retexodf@name}{BDC}\retexodf@natlinkstart{##1}}%
+    \let\retexodf@natlinkend\hyper@natlinkend
+    \def\hyper@natlinkend{\retexodf@natlinkend\retexodf@e}%
+  \fi
   \ifdefined\AddToHook
     \AddToHook{shipout/background}{%
       \protected@edef\retexodf@page{page.\thepage}\retexodf@k{anchor}{\retexodf@page}{DP}}%

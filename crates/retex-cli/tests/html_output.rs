@@ -561,3 +561,61 @@ fn html_rules_are_pictures() {
     let line = &line[..line.find("Bar").unwrap()];
     assert!(line.contains("<svg"), "{line}");
 }
+
+/// Citations link to their entry in the bibliography: hyperref's
+/// \hyper@natlinkstart (natbib's and biblatex's citations) to the anchor
+/// cite.KEY of the entry, kept because a link goes to it.
+#[test]
+fn citations_link_to_the_bibliography() {
+    let dir = fresh_dir("htmlcite");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("c.tex"),
+        r"\documentclass{article}
+\usepackage[numbers]{natbib}
+\usepackage{hyperref}
+\begin{document}
+See \cite{knuth}.
+\begin{thebibliography}{1}
+\bibitem{knuth} Donald E. Knuth. \emph{The \TeX book}. 1984.
+\end{thebibliography}
+\end{document}
+",
+    )
+    .unwrap();
+    for format in ["html", "odt"] {
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args([
+                "-interaction=nonstopmode",
+                &format!("--output-format={format}"),
+                "c.tex",
+            ])
+            .env("RETEX_CACHE", dir.join("cache"))
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    let html = std::fs::read_to_string(dir.join("c.html")).unwrap();
+    assert!(html.contains("<a href=\"#cite.knuth\">"), "{html}");
+    assert!(html.contains("id=\"cite.knuth\""), "{html}");
+    // content.xml is deflated: read it with unzip, where there is one.
+    let content = Command::new("unzip")
+        .args(["-p", "c.odt", "content.xml"])
+        .current_dir(&dir)
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    if !content.is_empty() {
+        assert!(content.contains("xlink:href=\"#cite.knuth\""), "{content}");
+        assert!(
+            content.contains("<text:bookmark text:name=\"cite.knuth\"/>"),
+            "{content}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
