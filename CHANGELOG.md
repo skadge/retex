@@ -5,6 +5,46 @@
 * HTML, ODT and DOCX output: citations link to their entry in the
   bibliography (natbib's and biblatex's, which link with hyperref's
   `\hyper@natlinkstart`); the HTML manual's references are links.
+* The office outputs use named styles for the roles of paragraphs and
+  runs. In ODT, each paragraph has the style of its role (`Text body`,
+  `First line indent`, `Heading 1`, `List 1`, `Numbering 1`,
+  `Quotations`, `Figure`, `Table Contents`, `Footnote`, `Contents 1`,
+  ...), and the formatting most paragraphs of the role have (font, size,
+  weight, alignment, indent, space above, line height, tab stops) is in
+  that style, the body text's font in `Standard`; italic, bold and
+  typewriter runs have `Emphasis`, `Strong Emphasis` and `Source Text`,
+  lists the list styles `List Bullet` and `Numbering 123`. Paragraphs
+  and runs keep automatic styles only for what differs from their
+  style. Before, every paragraph and run had an automatic style with all
+  of its formatting, so that editing `Heading 1` changed nothing. On the
+  ODT torture suite, the paragraphs without formatting of their own went
+  from 2% to 71%, the characters from 0% to 99.7%. DOCX does the same
+  with Word's built-in styles (`Body Text`, `Body Text First Indent`,
+  `List Bullet`, `List Number`, `Quote`, `caption`, `toc 1`, `Emphasis`,
+  `Strong`, `HTML Code`).
+* The table of contents of an ODT is an index (`text:table-of-content`,
+  with the lists of figures and tables as illustration and table
+  indexes) that the word processor can update, its heading the index's
+  title; in DOCX it is a `TOC` field around the entries, after a `TOC
+  Heading` paragraph. The support code marks the entries
+  (`\contentsline`).
+* A quotation after a list item is no longer a paragraph of the item.
+* A paragraph that TeX broke around a float no longer takes the style
+  of the float's caption.
+* HTML: the lines of a table of contents are in a `nav`, a quotation's
+  paragraphs in a `blockquote`.
+* PPTX and ODP: on a slide with a title, the text box with the most text
+  is the body placeholder (`outline` in ODP, `body` of the new layout
+  `Title and Content` in PPTX). The PPTX master's title and body text
+  styles have the font, size and colour of most of the titles' and
+  bodies' text.
+* `cargo xtask odt-check` reports the style coverage of each document
+  (paragraphs and characters without formatting of their own, by role
+  and in total), checks the least coverage that
+  `tests/odt/style-coverage.txt` sets for some documents, and with
+  `--styles FILE...` reports it for ODT and DOCX files without
+  LibreOffice.
+
 * A document that runs again as pdflatex after an error of its first
   pass in LuaTeX's mode (a pdfTeX primitive such as `\pdfmapfile` in the
   preamble): the pass in LuaTeX's mode stops at that error, and the

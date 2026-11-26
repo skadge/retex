@@ -65,6 +65,15 @@ pictures and spaces are on the page.
     letter paper), the even pages' text block is up to 16\,pt off.
   \item A minipage's footnote is at the foot of the page, not under the
     minipage.
+  \item The styles of the roles have the formatting most of their
+    paragraphs have. What differs remains the paragraph's or the run's
+    own formatting: the space above a heading or a paragraph after a
+    list, a table or a figure, the alignment of table cells by column,
+    the tab stops of lines with several tabs, sizes and colours inside
+    a paragraph. The heads' and feet's paragraphs keep their own
+    formatting. Section numbers are text, so a section added in the
+    word processor is not numbered, and the numbers of the following
+    sections do not change.
   \item A \pkg{tcolorbox} box of text is paragraphs with the box's
     rules, padding and background; its rounded corners, shadows and
     overlays are lost. In a Word document, the space between a box's
@@ -115,7 +124,12 @@ pictures and spaces are on the page.
 
 \begin{itemize}
   \item The text is in text boxes at \TeX's positions, with \TeX's line
-    breaks. Editing the text of one box does not move the others.
+    breaks. Editing the text of one box does not move the others. A
+    slide's title is the title placeholder; on a slide with a title, the
+    text box with the most text is the body placeholder, whose default
+    text style (in the master) has the font and size of most body text.
+    The text keeps its own formatting in the boxes, so changing the
+    master's text styles does not change it.
   \item Overlays are animations. The alternatives of an overlay
     (\verb|\only<1>{…}\only<2>{…}|, \verb|\alert<2>|) are paragraphs at
     the same place, shown in turn during the slide show; a view that

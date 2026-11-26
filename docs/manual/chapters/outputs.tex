@@ -370,6 +370,31 @@ in the title is a note of the author's mark. With \pkg{babel}'s French,
 footnotes show their number in the note full size and followed by a
 full stop, as in the PDF.
 
+Each paragraph has the named style of its role: \texttt{Text body} and
+\texttt{First line indent} for the body text, \texttt{Heading 1} and
+below, \texttt{Title}, \texttt{Author}, \texttt{Date},
+\texttt{Abstract}, \texttt{List 1} and \texttt{Numbering 1} (and
+deeper levels) for list items, \texttt{Quotations}, \texttt{Preformatted
+Text} for verbatim lines, \texttt{Figure} and \texttt{Table} for
+captions, \texttt{Table Contents} in tables, \texttt{Footnote},
+\texttt{Contents 1} and below in the table of contents. The formatting
+that most paragraphs of a role have in the PDF (font, size, weight,
+alignment, indent, space above, line height) is that style's, and the
+body text's font is that of \texttt{Standard}, from which the others
+derive; changing a style in the word processor changes all its
+paragraphs. Italic, bold and typewriter text have the character styles
+\texttt{Emphasis}, \texttt{Strong Emphasis} and \texttt{Source Text};
+lists have the list styles \texttt{List Bullet} and \texttt{Numbering
+123} (or \texttt{abc}, \texttt{ivx}, \ldots). A paragraph or a run
+keeps formatting of its own only where it differs from its style: a
+centred paragraph, a \cs{vspace}, \cs{small} text, a colour, a page
+break. Small differences in spacing (less than a point or a quarter
+of the space) are the style's, so the layout can differ from the PDF
+by that much. The table of contents is an index of the word processor,
+which it can update, with the entries as \LaTeX{} set them; so are the
+lists of figures and tables. The numbers of the sections stay text in
+the headings, as \LaTeX{} printed them.
+
 \subsubsection{Videos and sounds in presentations}
 \label{sec:odp-video}
 \index{video}\index{multimedia}\index{media9}
@@ -518,6 +543,16 @@ Two-column text is a section of two columns, and a chapter that
 page; the page is the PDF's, its margins \LaTeX's text block.
 \pkg{lettrine}'s initials are drop caps, and list labels that are
 pictures are picture bullets.
+
+The paragraphs and runs have Word's built-in styles for their roles, as
+in the OpenDocument text document: \texttt{Body Text}, \texttt{Body
+Text First Indent}, the headings, \texttt{List Bullet} and
+\texttt{List Number}, \texttt{Quote}, \texttt{caption},
+\texttt{footnote text}, \texttt{toc 1} and below, \texttt{TOC
+Heading}; \texttt{Emphasis}, \texttt{Strong} and \texttt{HTML Code}
+for italic, bold and typewriter text. Each style has the formatting
+most of its paragraphs have, and a paragraph or run only what differs.
+The table of contents is a field that the word processor updates.
 
 The font files that the OpenDocument text document embeds are embedded
 in the DOCX too, obfuscated as the format requires, so the text shows
