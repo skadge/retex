@@ -1,0 +1,47 @@
+warning (Package inputenc): inputenc package ignored with utf8 based engines
+  --> /usr/share/texlive/texmf-dist/tex/latex/base/inputenc.sty:164
+
+hint: package fullpage sets fixed margins, geometry sets them for any paper
+  --> main.tex:3:20
+  |
+3 | \usepackage{fullpage}
+  |                    ^
+  │ help: fullpage sets all four margins to 1 inch (1.5 cm with its option cm);
+  │       \usepackage[margin=1in]{geometry} sets the same
+
+hint: package subfigure is obsolete, subcaption replaces it
+  --> main.tex:4:21
+  |
+4 | \usepackage{subfigure}
+  |                     ^
+  │ help: subfigure is unmaintained and conflicts with hyperref; with subcaption, a part is a
+  │       subfigure environment or a \subcaptionbox instead of \subfigure
+
+hint: package epsfig is obsolete, graphicx replaces it
+  --> main.tex:5:18
+  |
+5 | \usepackage{epsfig}
+  |                  ^
+  │ help: epsfig is kept for documents written for psfig; with graphicx, \epsfig{file=x,width=w}
+  │       is \includegraphics[width=w]{x}
+
+hint: \centerline is a plain TeX command
+  --> main.tex:8:1
+  |
+8 | \centerline{A title}
+  | ^^^^^^^^^^^
+  │ help: write \centering inside the group or environment, or use a center environment;
+  │       \centerline does not work with color and misplaces text in lists
+
+hint: \over is a plain TeX command
+  --> main.tex:9:15
+  |
+9 | A fraction $a \over b$, and another:
+  |               ^^^^^
+  │ also on lines 10
+  │ help: write \frac{…}{…}; amsmath warns about \over, whose numerator is all that comes before
+  │       it in the group
+
+hint: 1 more kinds of hints (RETEX_HINTS=all shows them all, RETEX_HINTS=0 none)
+
+retex: wrote main.pdf with 1 warning (1 page, 22 KB) in <time> s, 2 passes; log in .retex/main-<hash>/main.log

@@ -720,6 +720,9 @@ pub fn is_document_source(file: &str) -> bool {
 
 fn file_hints_into(file: &str, text: &str, is_main: bool, defined: &[String], out: &mut Vec<Hint>) {
     let german = text.contains("ngerman") || text.contains("{german}");
+    let lua = written_for_lua(text);
+    // Plain TeX, where \over and \centerline are the way to go.
+    let latex = !text.contains("\\bye") && (!is_main || text.contains("\\documentclass"));
     let mut in_math_env = 0usize;
     let mut verbatim: Option<String> = None;
     let mut in_document = !is_main || !text.contains("\\begin{document}");
@@ -815,11 +818,12 @@ fn file_hints_into(file: &str, text: &str, is_main: bool, defined: &[String], ou
             math,
             code,
         };
+        package_hints(&line, lua, out);
         if !in_document {
             preamble_hints(&line, &mut packages, out);
             continue;
         }
-        text_hints(&line, german, out);
+        text_hints(&line, german, latex, out);
         // \label before \caption in a float: \ref then gives the section's
         // number.
         if in_float {
@@ -1044,8 +1048,411 @@ fn hyperref_order(file: &str, text: &str, packages: &[(String, u32)], out: &mut 
     }
 }
 
+/// What a fix of an obsolete package's `\usepackage` does.
+#[derive(Clone, Copy)]
+enum Replace {
+    /// No fix: the replacement has other commands or options.
+    No,
+    /// The package's name becomes this one, the options stay.
+    Name(&'static str),
+    /// The whole command, when it loads this package alone and without
+    /// options, becomes this text.
+    Command(&'static str),
+}
+
+/// An obsolete package and what replaces it.
+struct Obsolete {
+    name: &'static str,
+    /// The replacement, as the message names it.
+    new: &'static str,
+    /// Why, and what to change, in one line.
+    help: &'static str,
+    /// The help for a document written for LuaLaTeX (one that loads
+    /// fontspec), where it differs.
+    lua_help: Option<&'static str>,
+    replace: Replace,
+    /// The message, for a package that is not obsolete but has a
+    /// better replacement.
+    message: Option<&'static str>,
+}
+
+const fn obsolete(name: &'static str, new: &'static str, help: &'static str) -> Obsolete {
+    Obsolete {
+        name,
+        new,
+        help,
+        lua_help: None,
+        replace: Replace::No,
+        message: None,
+    }
+}
+
+/// Obsolete packages, from l2tabu (the list of obsolete commands and
+/// packages, in TeX Live's documentation), CTAN's topic "obsolete" and
+/// the packages' own descriptions. A fix only where the replacement takes
+/// the same commands and options.
+const OBSOLETE_PACKAGES: &[Obsolete] = &[
+    obsolete(
+        "subfigure",
+        "subcaption",
+        "subfigure is unmaintained and conflicts with hyperref; with subcaption, a part is a \
+         subfigure environment or a \\subcaptionbox instead of \\subfigure",
+    ),
+    obsolete(
+        "subfig",
+        "subcaption",
+        "subfig is unmaintained and conflicts with hyperref; with subcaption, a part is a \
+         subfigure environment or a \\subcaptionbox instead of \\subfloat",
+    ),
+    obsolete(
+        "epsfig",
+        "graphicx",
+        "epsfig is kept for documents written for psfig; with graphicx, \
+         \\epsfig{file=x,width=w} is \\includegraphics[width=w]{x}",
+    ),
+    obsolete(
+        "psfig",
+        "graphicx",
+        "with graphicx, \\psfig{file=x,width=w} is \\includegraphics[width=w]{x}",
+    ),
+    obsolete(
+        "a4",
+        "the class option a4paper",
+        "the versions of a4 differ in their layout; the paper size is the class option \
+         a4paper (\\documentclass[a4paper]{…}), other margins are set with geometry",
+    ),
+    obsolete(
+        "a4wide",
+        "the class option a4paper",
+        "the versions of a4wide differ in their layout; the paper size is the class option \
+         a4paper (\\documentclass[a4paper]{…}), wider text with geometry \
+         (\\usepackage[margin=2.5cm]{geometry})",
+    ),
+    Obsolete {
+        message: Some("package fullpage sets fixed margins, geometry sets them for any paper"),
+        ..obsolete(
+            "fullpage",
+            "geometry",
+            "fullpage sets all four margins to 1 inch (1.5 cm with its option cm); \
+             \\usepackage[margin=1in]{geometry} sets the same",
+        )
+    },
+    Obsolete {
+        lua_help: Some(
+            "times sets the text fonts only, as 8-bit fonts; with fontspec, \
+             \\setmainfont{TeX Gyre Termes}, and \\setmathfont{TeX Gyre Termes Math} with \
+             unicode-math",
+        ),
+        ..obsolete(
+            "times",
+            "newtx or TeX Gyre Termes",
+            "times sets no math fonts (PSNFSS calls it obsolete); for pdflatex \
+             \\usepackage{newtxtext,newtxmath}, for LuaLaTeX fontspec's \
+             \\setmainfont{TeX Gyre Termes}",
+        )
+    },
+    Obsolete {
+        lua_help: Some(
+            "palatino sets the text fonts only, as 8-bit fonts; with fontspec, \
+             \\setmainfont{TeX Gyre Pagella}, and \\setmathfont{TeX Gyre Pagella Math} with \
+             unicode-math",
+        ),
+        ..obsolete(
+            "palatino",
+            "newpx or TeX Gyre Pagella",
+            "palatino sets no math fonts (PSNFSS calls it obsolete); for pdflatex \
+             \\usepackage{newpxtext,newpxmath}, for LuaLaTeX fontspec's \
+             \\setmainfont{TeX Gyre Pagella}",
+        )
+    },
+    Obsolete {
+        lua_help: Some(
+            "pslatex is for 8-bit fonts; with fontspec, \\setmainfont{TeX Gyre Termes}, and \
+             \\setmathfont{TeX Gyre Termes Math} with unicode-math",
+        ),
+        ..obsolete(
+            "pslatex",
+            "newtx or TeX Gyre Termes",
+            "pslatex does not work with the T1 encoding and sets a condensed Courier; for \
+             pdflatex \\usepackage{newtxtext,newtxmath}, for LuaLaTeX fontspec's \
+             \\setmainfont{TeX Gyre Termes}",
+        )
+    },
+    obsolete(
+        "mathptm",
+        "mathptmx",
+        "mathptmx is the successor of mathptm",
+    ),
+    obsolete(
+        "mathpple",
+        "mathpazo",
+        "mathpple lacks symbols and takes some from the Euler fonts; mathpazo is its successor",
+    ),
+    Obsolete {
+        lua_help: Some(
+            "utopia is for 8-bit fonts; with fontspec, \\setmainfont{Erewhon}, an OpenType \
+             font based on Utopia",
+        ),
+        ..obsolete(
+            "utopia",
+            "fourier",
+            "fourier is the successor of utopia, with math fonts; for LuaLaTeX, fontspec's \
+             \\setmainfont{Erewhon}, an OpenType font based on Utopia",
+        )
+    },
+    Obsolete {
+        lua_help: Some(
+            "remove it: LuaLaTeX's default font is Latin Modern, with the accented letters \
+             as single characters",
+        ),
+        ..obsolete(
+            "ae",
+            "lmodern",
+            "ae builds accented letters from two characters, which a PDF reader cannot \
+             search or copy; for pdflatex \\usepackage{lmodern} with \
+             \\usepackage[T1]{fontenc}, for LuaLaTeX nothing (Latin Modern is its default)",
+        )
+    },
+    Obsolete {
+        lua_help: Some(
+            "remove it: LuaLaTeX's default font is Latin Modern, with the accented letters \
+             as single characters",
+        ),
+        ..obsolete(
+            "aecompl",
+            "lmodern",
+            "aecompl completes the ae fonts; for pdflatex \\usepackage{lmodern} with \
+             \\usepackage[T1]{fontenc}, for LuaLaTeX nothing (Latin Modern is its default)",
+        )
+    },
+    obsolete(
+        "doublespace",
+        "setspace",
+        "setspace replaces doublespace, with \\doublespacing, \\onehalfspacing and \
+         \\setstretch{…}",
+    ),
+    Obsolete {
+        replace: Replace::Name("fancyhdr"),
+        ..obsolete(
+            "fancyheadings",
+            "fancyhdr",
+            "load fancyhdr instead; fancyheadings is now a stub that loads it \
+             (\\headrulewidth is set with \\renewcommand there)",
+        )
+    },
+    obsolete(
+        "scrpage2",
+        "scrlayer-scrpage",
+        "KOMA-Script no longer has scrpage2; its successor scrlayer-scrpage is described in \
+         the KOMA-Script guide (scrguide)",
+    ),
+    obsolete(
+        "caption2",
+        "caption",
+        "caption (version 3) replaces caption2; caption's documentation describes the \
+         commands and options that changed",
+    ),
+    obsolete(
+        "glossary",
+        "glossaries",
+        "glossaries is the successor by the same author; its documentation describes the \
+         move from glossary",
+    ),
+    Obsolete {
+        replace: Replace::Command("\\usepackage[T1]{fontenc}"),
+        ..obsolete(
+            "t1enc",
+            "fontenc with T1",
+            "write \\usepackage[T1]{fontenc}; it selects the same encoding",
+        )
+    },
+    obsolete(
+        "isolatin1",
+        "inputenc",
+        "save the file in UTF-8, LaTeX's default input encoding since 2018; a Latin-1 file \
+         needs \\usepackage[latin1]{inputenc} under pdflatex",
+    ),
+    obsolete(
+        "isolatin",
+        "inputenc",
+        "save the file in UTF-8, LaTeX's default input encoding since 2018; a Latin-1 file \
+         needs \\usepackage[latin1]{inputenc} under pdflatex",
+    ),
+    obsolete(
+        "umlaut",
+        "inputenc",
+        "save the file in UTF-8, LaTeX's default input encoding since 2018; a Latin-1 file \
+         needs \\usepackage[latin1]{inputenc} under pdflatex",
+    ),
+    obsolete(
+        "floatfig",
+        "floatflt or wrapfig",
+        "floatfig was written for LaTeX 2.09 and does not work with current LaTeX; floatflt \
+         is its successor, wrapfig an alternative",
+    ),
+];
+
+/// A `\usepackage` or `\RequirePackage` on one line.
+struct PackageCommand {
+    /// Character offsets of the command, from its backslash to after its
+    /// `}`.
+    start: usize,
+    end: usize,
+    options: String,
+    /// The names, with the character offsets of each.
+    names: Vec<(String, usize, usize)>,
+}
+
+/// The `\usepackage` and `\RequirePackage` commands of the code of
+/// `line` that end on it.
+fn package_commands(line: &Line) -> Vec<PackageCommand> {
+    let chars: Vec<char> = line.text.chars().take(line.code).collect();
+    let n = chars.len();
+    let at = |i: usize, s: &str| {
+        let k = s.chars().count();
+        i + k <= n && chars[i..i + k].iter().copied().eq(s.chars())
+    };
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < n {
+        let Some(cmd) = ["\\usepackage", "\\RequirePackage"]
+            .into_iter()
+            .find(|c| at(i, c))
+        else {
+            i += 1;
+            continue;
+        };
+        let start = i;
+        let mut j = i + cmd.len();
+        i = j;
+        if chars.get(j).is_some_and(|c| c.is_ascii_alphabetic()) {
+            continue;
+        }
+        while j < n && chars[j] == ' ' {
+            j += 1;
+        }
+        let mut options = String::new();
+        if chars.get(j) == Some(&'[') {
+            let Some(close) = (j..n).find(|&k| chars[k] == ']') else {
+                break;
+            };
+            options = chars[j + 1..close].iter().collect();
+            j = close + 1;
+            while j < n && chars[j] == ' ' {
+                j += 1;
+            }
+        }
+        if chars.get(j) != Some(&'{') {
+            continue;
+        }
+        let Some(close) = (j..n).find(|&k| chars[k] == '}') else {
+            break;
+        };
+        let mut names = Vec::new();
+        let mut k = j + 1;
+        while k < close {
+            let from = k;
+            while k < close && chars[k] != ',' {
+                k += 1;
+            }
+            let raw: String = chars[from..k].iter().collect();
+            let lead = raw.len() - raw.trim_start().len();
+            let name = raw.trim();
+            if !name.is_empty() {
+                let s = from + raw[..lead].chars().count();
+                names.push((name.to_owned(), s, s + name.chars().count()));
+            }
+            k += 1;
+        }
+        out.push(PackageCommand {
+            start,
+            end: close + 1,
+            options,
+            names,
+        });
+        i = close + 1;
+    }
+    out
+}
+
+/// Whether `text` is written for LuaLaTeX (or XeLaTeX): it loads fontspec
+/// or a package built on it.
+fn written_for_lua(text: &str) -> bool {
+    package_loads(text).iter().any(|p| {
+        matches!(
+            p.name.as_str(),
+            "fontspec" | "unicode-math" | "polyglossia" | "luacode" | "luatexja-fontspec"
+        )
+    })
+}
+
+/// Hints about the packages a line loads: obsolete ones, and input and
+/// font encodings that are not needed.
+fn package_hints(line: &Line, lua: bool, out: &mut Vec<Hint>) {
+    for cmd in package_commands(line) {
+        // In \verb|…| or typewriter text: masked.
+        if line.chars.get(cmd.start) != Some(&'\\') {
+            continue;
+        }
+        let alone = cmd.names.len() == 1;
+        for (name, s, e) in &cmd.names {
+            if let Some(o) = OBSOLETE_PACKAGES.iter().find(|o| o.name == name) {
+                let help = match o.lua_help {
+                    Some(h) if lua => h,
+                    _ => o.help,
+                };
+                let message = match o.message {
+                    Some(m) => m.to_owned(),
+                    None => format!("package {name} is obsolete, {} replaces it", o.new),
+                };
+                let hint = line.hint(*e, message, help).span(*s, *e);
+                out.push(match o.replace {
+                    Replace::Name(new) => hint.fix(*s, *e, new),
+                    Replace::Command(text) if alone && cmd.options.trim().is_empty() => {
+                        hint.fix(cmd.start, cmd.end, text)
+                    }
+                    _ => hint,
+                });
+                continue;
+            }
+            let options: Vec<&str> = cmd.options.split(',').map(str::trim).collect();
+            let unneeded = match name.as_str() {
+                "inputenc" if options == ["utf8"] => Some((
+                    "\\usepackage[utf8]{inputenc} is not needed",
+                    "remove it: UTF-8 is LaTeX's default input encoding since 2018, and \
+                     LuaLaTeX ignores inputenc",
+                )),
+                "fontenc" if lua && options.contains(&"T1") => Some((
+                    "fontenc with T1 is for pdflatex's 8-bit fonts",
+                    "remove it: fontspec sets the Unicode encoding TU, and under LuaLaTeX, \
+                     T1 fonts lack the characters after U+00FF",
+                )),
+                _ => None,
+            };
+            if let Some((message, help)) = unneeded {
+                let mut hint = line.hint(*e, message, help).span(*s, *e);
+                hint.minor = true;
+                out.push(if alone && options.len() == 1 {
+                    hint.fix(cmd.start, cmd.end, "")
+                } else {
+                    hint
+                });
+            }
+        }
+    }
+}
+
 /// Hints about the text of the document.
-fn text_hints(line: &Line, german: bool, out: &mut Vec<Hint>) {
+fn text_hints(line: &Line, german: bool, latex: bool, out: &mut Vec<Hint>) {
+    // Definitions may use the primitives on purpose.
+    let defines = [
+        "\\def",
+        "\\newcommand",
+        "\\renewcommand",
+        "\\providecommand",
+    ]
+    .iter()
+    .any(|d| find(line, d).is_some());
     let chars = &line.chars;
     let code = line.code;
     // A straight quote is reported once per line.
@@ -1126,6 +1533,37 @@ fn text_hints(line: &Line, german: bool, out: &mut Vec<Hint>) {
                     }
                 }
                 out.push(hint);
+                i = end;
+                continue;
+            }
+            // Plain TeX's fractions and centring.
+            let plain = match name.as_str() {
+                "over" if math => Some(
+                    "write \\frac{…}{…}; amsmath warns about \\over, whose numerator is all \
+                     that comes before it in the group",
+                ),
+                "choose" if math => {
+                    Some("write \\binom{…}{…} of amsmath, which takes the two parts as arguments")
+                }
+                "atop" if math => Some(
+                    "write \\genfrac{}{}{0pt}{}{…}{…} of amsmath, or \\substack{… \\\\ …} \
+                     below a sum",
+                ),
+                "centerline" if !math => Some(
+                    "write \\centering inside the group or environment, or use a center \
+                     environment; \\centerline does not work with color and misplaces text \
+                     in lists",
+                ),
+                _ => None,
+            };
+            if let Some(help) = plain
+                && latex
+                && !defines
+            {
+                out.push(
+                    line.hint(end, format!("\\{name} is a plain TeX command"), help)
+                        .span(i, end),
+                );
                 i = end;
                 continue;
             }
@@ -1579,6 +2017,92 @@ mod tests {
         let mut out = Vec::new();
         file_hints_into("./t.tex", "{\\bf x \\it y}\n\\bf z\n", false, &[], &mut out);
         assert!(out.iter().all(|h| h.fix.is_none()));
+    }
+
+    #[test]
+    fn obsolete_packages() {
+        let hints = |text: &str| {
+            let mut out = Vec::new();
+            file_hints_into("./t.tex", text, false, &[], &mut out);
+            out
+        };
+        let m = messages("\\usepackage{subfigure}\n\\usepackage[cm]{fullpage}% a4wide\n");
+        assert_eq!(
+            m,
+            [
+                "package subfigure is obsolete, subcaption replaces it",
+                "package fullpage sets fixed margins, geometry sets them for any paper"
+            ]
+        );
+        // One hint per package of a list, at its name.
+        let h = hints("\\usepackage{amsmath, epsfig,times}\n");
+        assert_eq!(h.len(), 2);
+        assert_eq!((h[0].span, h[1].span), (Some((21, 27)), Some((28, 33))));
+        assert!(h[1].help.contains("newtxtext") && h[1].help.contains("TeX Gyre Termes"));
+        assert!(h.iter().all(|h| h.fix.is_none()));
+        // Written for LuaLaTeX: only the fontspec way.
+        let h = hints("\\usepackage{fontspec}\n\\usepackage{palatino}\n");
+        assert!(h[0].help.starts_with("palatino sets the text fonts only"));
+        assert!(!h[0].help.contains("newpx"));
+        assert!(messages("\\usepackage{fancyhdr,subcaption}\n% \\usepackage{subfig}\n").is_empty());
+        assert!(messages("\\usepackagex{subfig}\n\\RequirePackage{caption2}\n").len() == 1);
+        // Quoted, not loaded.
+        assert!(messages("Not \\verb|\\usepackage[utf8]{inputenc}|.\n").is_empty());
+    }
+
+    #[test]
+    fn obsolete_package_fixes() {
+        assert_eq!(
+            fixed("\\usepackage[myheadings]{fancyheadings}"),
+            "\\usepackage[myheadings]{fancyhdr}"
+        );
+        assert_eq!(
+            fixed("\\usepackage{t1enc} % fonts"),
+            "\\usepackage[T1]{fontenc} % fonts"
+        );
+        // t1enc with others in the list: no fix.
+        let mut out = Vec::new();
+        file_hints_into(
+            "./t.tex",
+            "\\usepackage{t1enc,amsmath}\n",
+            false,
+            &[],
+            &mut out,
+        );
+        assert!(out[0].fix.is_none());
+        assert_eq!(fixed("\\usepackage[utf8]{inputenc}"), "");
+        // \usepackage[T1]{fontenc} is right for pdflatex.
+        assert!(messages("\\usepackage[T1]{fontenc}\n").is_empty());
+        let lua = "\\usepackage[T1]{fontenc}\n\\usepackage{fontspec}\n";
+        let mut out = Vec::new();
+        file_hints_into("./t.tex", lua, false, &[], &mut out);
+        assert_eq!(out.len(), 1);
+        assert!(out[0].minor && out[0].fix.is_some());
+        assert_eq!(
+            out[0].message,
+            "fontenc with T1 is for pdflatex's 8-bit fonts"
+        );
+        assert!(messages("\\usepackage[latin1]{inputenc}\n").is_empty());
+    }
+
+    #[test]
+    fn plain_tex_commands() {
+        let m = messages("$a \\over b$, ${n \\choose k}$ and $\\overline{x}$\n");
+        assert_eq!(
+            m,
+            [
+                "\\over is a plain TeX command",
+                "\\choose is a plain TeX command"
+            ]
+        );
+        assert_eq!(messages("\\centerline{A title}\n").len(), 1);
+        assert!(messages("\\newcommand\\half{{1\\over 2}}\n").is_empty());
+        assert!(messages("\\over in text is not math\n").is_empty());
+        // A plain TeX document.
+        let plain = "$a \\over b$\n\\centerline{x}\n\\bye\n";
+        let mut out = Vec::new();
+        file_hints_into("./t.tex", plain, true, &[], &mut out);
+        assert!(out.is_empty());
     }
 
     #[test]
