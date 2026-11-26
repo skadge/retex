@@ -37,6 +37,10 @@ and readable messages
 .BR list | which | install | update | prune
 .RI [ ARGS ]
 .br
+.B retex bundle
+.I LIST
+.RI [ OPTION ].\|.\|.
+.br
 .B retex config
 .RB [ \-\-global ]
 .I KEY
@@ -219,6 +223,66 @@ every one).
 and
 .B \-\-offline
 are taken as for a build.
+.B prune
+also removes the extracted bundles (see
+.BR BUNDLES )
+that the run does not use.
+.TP
+.BI bundle " LIST"
+Make a bundle of \*(TX Live packages,
+.BI retex\- NAME \- YEAR .tar.xz
+with its
+.B .sha256
+file, and the lock
+.I LIST\fB.lock\fR
+(see
+.BR BUNDLES ).
+The list names documents
+.RB ( doc
+.IR PATTERN ,
+.B class
+and
+.B package
+lines), \*(TX Live packages
+.RB ( tlpkg ),
+directories of the tree
+.RB ( dir ,
+.BR read ),
+run-time files left out
+.RB ( exclude
+.IR DIR /
+or
+.BI * .ext\fR)
+and other lists
+.RB ( include );
+other lines of the browser's tree list
+.RB ( font ,
+.BR examples )
+are ignored, and unknown lines are errors.
+The documents are typeset by this retex with
+.B \-recorder
+and the packages of the files they read are taken.
+.B \-\-locked
+takes the lock's packages and revisions instead and fails unless the
+archive has the lock's checksum;
+.BI \-\-from " URL"
+or
+.B "\-\-from installed"
+says where the packages come from (default: the year's repository);
+.BI \-\-containers " DIR"
+keeps the packages' containers there for later runs;
+.BI \-\-year " YEAR" ,
+.BI \-\-out " DIR" ,
+.BI \-\-name " NAME" ,
+.BI \-\-lock " FILE" ,
+.BI \-\-licences " DIR"
+(the generic licence texts),
+.B \-\-sizes
+(each package compressed alone, for the report) and
+.B \-\-message\-format=json
+complete it.
+The archive is deterministic: sorted paths, modification time 0, owner 0,
+xz at preset 9.
 .TP
 .B check
 Check PDF files, made by retex or anything else, as a PDF/X of the

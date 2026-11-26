@@ -1,0 +1,326 @@
+# The lock of the bundle `core` of TeX Live 2026: written by `retex bundle`, checked by
+# `retex bundle --locked`. Do not edit; make it again from the list.
+format = 1
+name = "core"
+year = 2026
+tlpdb-url = "https://mirrors.ctan.org/systems/texlive/tlnet"
+tlpdb-sha512 = "336f76eff1a9e6a5bb910ca52360c633ba06e6b619810c0980953f7f71836b5aa8abc984e187dc40331d6daf1f5dd10f776ff4eae3278656c918ebb9a46751fb"
+exclude = ["fonts/afm/", "*.pfm", "scripts/", "doc/", "source/", "fonts/type1/public/lm/", "fonts/tfm/public/lm/"]
+tar-sha256 = "15f2ee0e61795bdfd3b9aeeac9d53855b000cad28d870c2d88cdac1fd3f9a68a"
+archive-sha256 = "80340ce1568eca1034d2f8a76615bb8e4b8c3fea12d25a911ade26114e492212"
+archive-bytes = 9668508
+
+[[package]]
+name = "amscls"
+revision = 77682
+container-sha512 = "84f4f0dcd7844ed51c6f2ab5bfb97b78e4beabd77f6f037ba2b853fd048646f746a4b39218a0b36e5f67a63d563046a2c4aa2169c3131577f369927659531792"
+
+[[package]]
+name = "amsfonts"
+revision = 77682
+container-sha512 = "be514397b9844ae4a4f2e4f8c79d78e8b3b434bacffc18ccde3cbca462bfc49cbf7affd75b70fb013266c00f8f9be8636729ee18ee1274b0241ad74293751450"
+
+[[package]]
+name = "amsmath"
+revision = 80868
+container-sha512 = "e86ea09fbde28557ee62aa7efe9153850591bda991f94b2eb8544e15a61d1bc6f995323f621cc35a80eb300bc03c6b265fba0b76844c932a7d96109c8d7a7ae4"
+
+[[package]]
+name = "atbegshi"
+revision = 79461
+container-sha512 = "35d16e9d0566ec7bf7928fc443f763a942e9e93499dbed4d83416bfa33cf39dd0a6003dfb3f220cac5b28b950bb3224887ffeeab94ba744098b63d23187fd66b"
+
+[[package]]
+name = "atveryend"
+revision = 79461
+container-sha512 = "bf4e066a4b8c3a346471234ba1708a9c770d5ec761bfdd04beadff150b6b2be93bfc9f5756b4213059f65f8dc514d395afa021c1581dc786cc4fab5e0415fd15"
+
+[[package]]
+name = "babel"
+revision = 81049
+container-sha512 = "46c00c19ba9118bfbc0a50a27d1e84976ff5c397c8d902c37ce2dd60a92cbee09740a40dedd03cebc008095fb531606b1acbb1b5cb81aa397292d11e4e5265a0"
+
+[[package]]
+name = "babel-english"
+revision = 77682
+container-sha512 = "7fd348777fef761e1a3b89b729ee0b89a20331d1cd7637a9a809043f2397b0cc3e889925967bf221824e245ea1f2ecdb4598e6568fa76b34fdaa6976b6e31f31"
+
+[[package]]
+name = "bibtex"
+revision = 77830
+container-sha512 = "caf442c0fd7cf927741171f53a765d94b2c9547a866061cf496f5051bac4decabfc35bb9c81eeb9d9c0ac60f8c8e0adbe044e5d02bba8b96cdecb2119d48dd38"
+
+[[package]]
+name = "bigintcalc"
+revision = 79461
+container-sha512 = "e7230b29a08d1ef9d84254eff59c4db1dce1a9afd2a8d70f8e71c14f34a2d8fdd7f87840d2df055fba1821170504a2519bc7d73e719cca33cc03e74e171a62c1"
+
+[[package]]
+name = "bitset"
+revision = 79461
+container-sha512 = "fec1098a0affe5ac333cf813ed2183b7c2975ffd9f1dc281bcc7f9c608592ce5139b40b5b65363378d079b9bb77ae4a837916d6641476f312f681815ad4141fa"
+
+[[package]]
+name = "cm"
+revision = 57963
+container-sha512 = "e65b2096ca183ca21d8ff987489223bc98750fcbaf4f9f9a9996f5153a76c5587d1ad77693234d02f80753b8b8cb86fd957514f82065bd7aab9eb64bad9003a3"
+
+[[package]]
+name = "epstopdf-pkg"
+revision = 79461
+container-sha512 = "4a5121f3bc7e268b4e3201c2d441052cbc595b372bb49401844d313d24014e0021bef983b2ad1051cbc3ff165c93de0b8160548281e89e67a4abc3a8da5e12ee"
+
+[[package]]
+name = "etoolbox"
+revision = 77682
+container-sha512 = "0de30a7f0329add368a764d28d5be57b23a5c552e80472d48b5e0c78be6c13c6e032bd09620ad2690198f88dbfcaa723dd22bdbf3054da1b63a8e115f7a45ecb"
+
+[[package]]
+name = "firstaid"
+revision = 80868
+container-sha512 = "b727c91002b5fc3c458f7594a18ed8ccea9bdf5b1096205795484f3353a180942858d4bd465d7799811b8dacc248fcdb225e7f25eca20ef4694efd13e7f9eb33"
+
+[[package]]
+name = "fontspec"
+revision = 79934
+container-sha512 = "e3841905e4babb74d2cdb74653cdc424b0ce353c3f9f9f17426654e539445cb763865a7a341dab21966bd3a17cfbfb4ca237f1257882d2901610c88e15e1deeb"
+
+[[package]]
+name = "geometry"
+revision = 81252
+container-sha512 = "a3edbb710e16ef65ba670b14778392b00a588f0ec6d6aeeab901c4cc05fc9600f069a8d21d882140f9f2756240798250b65b2c44552625cbe32e54042ae3cae4"
+
+[[package]]
+name = "gettitlestring"
+revision = 81207
+container-sha512 = "d74d33f5e21dfaa8c5445b6b49c7039da05298cfde8b3e66ec56f423d17aeee1cd8f3b266670331c9c5169848d3e28ac8b26d46e391923aa6b0b7f64de417afa"
+
+[[package]]
+name = "graphics"
+revision = 80868
+container-sha512 = "53c99e66f919de66df458f221f1e571c4cdd364dc8d9080affad641c1533cccaba05de924981b371a3436ca0bcc440db24cb65ae8cbadfc9c71280db94ca9d45"
+
+[[package]]
+name = "graphics-cfg"
+revision = 41448
+container-sha512 = "e1015d360b56f63f1b9790daf16e2101e6af995bd1e45288ea604ae94e20196cab22e7e54d318aa79fa386123032a928be70a57154d409321e04f03ecf97ab75"
+
+[[package]]
+name = "graphics-def"
+revision = 76719
+container-sha512 = "5fedc5bd4ac2313c920b23addb5753f6f90ec5def0b9f7e8fa6b31248c01a5246331f0d266d367d806931f61e824925099d9bf61f805f81c21385007f7f832b3"
+
+[[package]]
+name = "hycolor"
+revision = 79461
+container-sha512 = "2da57e41723e7db7d610425d59eb290a1e20b6bcb0052fda9694fcd082f85d7d27e25f076932c1082ab608a7a6dcf2746cbc3fbfe51a0790b06298efdd48a6be"
+
+[[package]]
+name = "hyperref"
+revision = 80959
+container-sha512 = "9d44ae51ab4af005fd8c1abe9577ea617ca447bc9b24f4175cfdf157fb18ce631ccbc895a05aa27c899a269d0407ada2641c303fb0fb690e49240a0fcdda9254"
+
+[[package]]
+name = "hyphen-base"
+revision = 78076
+container-sha512 = "dc110200707c395dd61dcf30ed32b8eb4dd648fbb98eaa897e473ff683fe79af05464028a4b0a4685c9c17ebf61f19c592825f2a778d512ad68e1a57925a033f"
+
+[[package]]
+name = "hyphen-english"
+revision = 78069
+container-sha512 = "574aba29d055953ebb4bbaa63fcb88afa0375a9bb7c7cfd06340e8a9641f7f3b347a0564dd235c6bb2fb5258fef2f9edbb696df37f5d88a218d642982f2f6f5e"
+
+[[package]]
+name = "iftex"
+revision = 81180
+container-sha512 = "5c64a42ca687120e5e5d8f0260ada903e60a79d5ca443ea8e7137c5953137a46421ab1f3d198ceb3103c6f9e59219e6d837adba2ac64c6e63efe7a4eb1d594f4"
+
+[[package]]
+name = "infwarerr"
+revision = 79461
+container-sha512 = "646b6a43b4fe964192bcfe0b0af7149bcfdefbb1bd6f44806176c07e41fb3be17a6227329745e195649342a371f4044505c829f2075d5efb232ea93e5d535fa2"
+
+[[package]]
+name = "intcalc"
+revision = 79461
+container-sha512 = "94515d10212baead746e1fa1b39baca6146bf42eea09579a5b6c06a3649b08cc37a4dd0f9f4d2e4d1644e04ceaabdee0d26cc6c317e20450c06ddecd0e988bdb"
+
+[[package]]
+name = "knuth-lib"
+revision = 57963
+container-sha512 = "47d50b1966dc5a3adf4921c297d9ed5917035e917098154fc08d1c72ebd0ba70ebfa41735c7ae52c5087d62242bcfa9b0b49914c6da4f392e2d4c56a6d72807d"
+
+[[package]]
+name = "kpathsea"
+revision = 79498
+container-sha512 = "46db6b1d08a53e057d95b7f4484b53a78f974ad7f4f35ecfd033add5dbfda987dfe6e00cc99a5866f87a8cb3611d0824d8a465a58d04b429b3e3ecd3f2ebded6"
+
+[[package]]
+name = "kvdefinekeys"
+revision = 79461
+container-sha512 = "31c04dd6f185fdc807b4dc1901a04bdbba306ad4af95669ace38f9809bc15da5e60725993d16af60612797d5f74f1a09c40003a167293756abd4dffdb9afa1d7"
+
+[[package]]
+name = "kvoptions"
+revision = 81194
+container-sha512 = "6d62817dd3fde31212a589cadf6009bc5001e1ecb840f801a62ce0ae4a794be17823e51e1ac64797eeeb1ffdf1df6452c6d727363eb77f0d5a2deb2d8a8b1059"
+
+[[package]]
+name = "kvsetkeys"
+revision = 79461
+container-sha512 = "2ed2a56d262ef1d14ad7de4ce580aa3dc12fa0d9358fabe56e1346617e7c8bd86aaa6e04d6101b3bf7515fbd7b4b48f0b8767f14f70db67c1c058c3af90ecfb1"
+
+[[package]]
+name = "l3kernel"
+revision = 81255
+container-sha512 = "cb665ed437c287719f4b21498d3ab6d2549a62995bb363bef0b1b723febed3ee4731113a7ce880f046315290a2953c0b7be05dbb430979720e381c5c52b86840"
+
+[[package]]
+name = "l3packages"
+revision = 76637
+container-sha512 = "47a7365cb7d3c00ccc6a88917d7500d45cc5c1eb5faa6a6ea9b263dfe43426284fa6f2091a7f20b6a8cc82313ec8248f6137f97853c0a36049ca0f20a13cdc8c"
+
+[[package]]
+name = "latex"
+revision = 80868
+container-sha512 = "325f77d78d93be245e53943808a2020ef926688527e36151f45f3c7dc7087ad251c2dd1db0096cd58f049bd5df972b2303aa92d6bb5ed396572430c02813f341"
+
+[[package]]
+name = "latex-fonts"
+revision = 79618
+container-sha512 = "64915845acf0218c69802c9602ceb126412cc02cf856f430dd89e915536c318c61f53801db8a888b2eb1d03ef252eb3cd2563612f4ee26891ff261737ceabd1e"
+
+[[package]]
+name = "latexconfig"
+revision = 68923
+container-sha512 = "22e233cad5742691da573249b3f9cd4ea0c6ccf4e31a757837d710ca863e0cccd089106e523e40fb541255f3795d963273ccdf70211f19ff3caecb30d7fefcbe"
+
+[[package]]
+name = "lm"
+revision = 77682
+container-sha512 = "c4fae36dbf06177583c2dd3431176deca7f6fc1919a2aa9d7dbef89b77f26501e7d323dbda3a72fb3c9644074f8c4aec90d0389d72d87ab4dd38efd99b757d5b"
+
+[[package]]
+name = "lm-math"
+revision = 67718
+container-sha512 = "2fad475b347824d564525de51ed5bd1cc7ab2fc27fd826a00e86ebabd7d85afce2f7a4c85d9620c9b66d14ea0c813a269a13843a0b27eb7d0ca3e294114aad26"
+
+[[package]]
+name = "ltxcmds"
+revision = 79461
+container-sha512 = "e123a338ecffc630d5f2447e4f2fd5df05b1ee06d0a2d7630625b4528b83ae6e4972aa9417d51efbc0a41621611c5020e50d50b62d985991d22dcd08c55441d1"
+
+[[package]]
+name = "lua-uni-algos"
+revision = 76195
+container-sha512 = "50022083eb3659c994e571d9bd9c9a916b9b47e34c2776e73515afdff0361b49fac8da59c1532a578a5518c70236983be4bbb2412845a30064d421ba3c85bf66"
+
+[[package]]
+name = "lualatex-math"
+revision = 77682
+container-sha512 = "d20188549889ac56c1f3f886f56ca787247a7e323d4d0a1664bd0a95427ef70228e3ae0fe316faacf2107f37c22fe81f7945fdaee4be9ee7613216f95bc73f1e"
+
+[[package]]
+name = "luaotfload"
+revision = 74324
+container-sha512 = "4300e5f4b3fe37babb12cc36cc5a130c1a0f246db6e3b8955813c62f41b698e5a08443eb7b41c8afe4fab08184e508838e1a4210206240e53a50b7b66f736bf6"
+
+[[package]]
+name = "luatex85"
+revision = 77682
+container-sha512 = "6b522aaa83baec1a6a9a7afbe13b8d34d52bf60dcc2210ebdd21e0ebde1ae070ed441b94affa1114688d73974be364839d0dc5d4f177dd2628f061167d3664d8"
+
+[[package]]
+name = "mptopdf"
+revision = 80243
+container-sha512 = "3ae7dd927813ee0255641b8f7e5beefb33dde5893dbeaa39987476451c419f06d0386d29f3a892f11c92684de1063380927d2dd8a4084773579a398bda858ded"
+
+[[package]]
+name = "nameref"
+revision = 80948
+container-sha512 = "97d7174b09c07b207704063107fc2282b7b2533f14cf3ffc24db02e1d173084f238eb3b840fff81c952f3ba212913074aebae42dc1bf98c707930dc42a47f91a"
+
+[[package]]
+name = "pdfescape"
+revision = 79461
+container-sha512 = "25e9c69209cde2be2cbed5afeee2912023883ad245c7b69a817df1b7ce0ff0d9a47bcc4d0d5e9592f6f8b03db612ac5a24616ca86d08bcab9f44723b966ad890"
+
+[[package]]
+name = "pdftex"
+revision = 79618
+container-sha512 = "1df1a9eea3632b5ed9ef4ec742b9745a80e0764784affbc872c6a4156f0239945a0c26f9003f1178bff70a09c8cf13735dd42f33c8ab8ebe0cae8e7c91fc5987"
+
+[[package]]
+name = "pdftexcmds"
+revision = 81091
+container-sha512 = "1adec4f5faedd0d6af9051dcdfa2bde4f608159de3a2c33974dea2eef612fd7e32a4dca090ebe3aaeeec40df0faf024c9b8e90882c158b156d727a993829f73c"
+
+[[package]]
+name = "pgf"
+revision = 79866
+container-sha512 = "03b616664e33bbe6dcf54e6cfe86fce58d4e08175c2b1d7dc37d493f61dfd0797ed0abcadafbd591c08c33b117dcee4362f82bf39787fd388dccb2117462dd0a"
+
+[[package]]
+name = "preview"
+revision = 71662
+container-sha512 = "4473785d21e7729fccc9b523b0d31572e2d437126ba585d8e74266af4a098a2b3f329331ccd188438edc573d540d31905a74fbbb723c472344e6e3e5c42ae1a9"
+
+[[package]]
+name = "refcount"
+revision = 79461
+container-sha512 = "a3cf2f2dcea4641d19f96cee5631f3c218770f33eb4ffb9560f2c33e1e7911911039680c89aae98807f9509f2fdaa6c76ff8d2e240b1c7e99b99284b5628191c"
+
+[[package]]
+name = "rerunfilecheck"
+revision = 79461
+container-sha512 = "bdca3107b24a51cdc5b8284b25822a6f235723967a5dce8055ed34299b5ce4cb7cbd14f359f11c6ff7dbdce558ccdf5e2626adbd5f36bba83b26e37382b8d598"
+
+[[package]]
+name = "standalone"
+revision = 77682
+container-sha512 = "cef5596a6f8999f0f66245d7a4568d47fb091235df999e9a539e89009e4f67f932e0fa5c0eb69d5bd5c186fd76ca6e4de5e00109e0d6e3c9be54162ed6eefe32"
+
+[[package]]
+name = "stringenc"
+revision = 79461
+container-sha512 = "581007b261584771dcaedefa982511c8e9869a085ae6da15b13fad86ec5b832ea17c96067eaa66c302f1af7624de0b4f3edf402abf54d8993b2d8e32ef73d1b2"
+
+[[package]]
+name = "tex-ini-files"
+revision = 78524
+container-sha512 = "bb60c588186061ea9489ca7c2778d0cb2ddc9d6628d39433938596b3a5ba6d688cce7fed1840a7fb281ea3379df897303d6e1bd33cc5d2bc46e7395416739627"
+
+[[package]]
+name = "tools"
+revision = 80868
+container-sha512 = "3a9a104e254e20bb34413ed2e64d515d10ca01dc9e628a09ca792470eca687b60203da51ace2e7be11fe6a234cb866652f64b959b79bbddc7871558b71e27263"
+
+[[package]]
+name = "unicode-data"
+revision = 80380
+container-sha512 = "45f63c930ac35d6072fb51f2575bc5d56df79422b26a26523f03af95b5599bd5867c7ac527d787256fe4df9afa4ae9ff4c4b8a25d30ede1ebec951cdc34be534"
+
+[[package]]
+name = "unicode-math"
+revision = 78251
+container-sha512 = "93fe2940832b0b06aa193b1d1986a3cfa5b24f1d9cb8de6609b4e11236b95858c0dce05ef50021c94764e26fc9b4d02c032461fce45f070bcb5b3ce99f8f43b5"
+
+[[package]]
+name = "uniquecounter"
+revision = 79461
+container-sha512 = "37e18ccc52fbb4c8acb84226af85da37d4ccc0775b5bf52cdac0568841e3c67bb26ee29711c60cbe01cbfc7a295ea584965b80c072c1bb793bc464de04436f90"
+
+[[package]]
+name = "url"
+revision = 77682
+container-sha512 = "4d036b664abd4917c9237aaa84bd5f93baa5589fda698543ac31fe18ab686ec25926a127733435a0cb5f4230d0d3be05b392c0395eb57991e3e9f0b93fe4a35a"
+
+[[package]]
+name = "xcolor"
+revision = 77682
+container-sha512 = "3ba03742b310e82e5d51df140ac1322afd46d0e18700e3b827f6d5771fd94ee2d82e3d284c548c8159f1360a8ec0c085c65e33c03dc71fb9f308ad66e4f930aa"
+
+[[package]]
+name = "xkeyval"
+revision = 77682
+container-sha512 = "e4f77650932e1ce95396fdf884dbda84ce3e95bb494825d231ab9e8441392efe3df5e1f5214e741ebf276619ab700fb313ea7304ab0be93121ec89a11377d8a8"

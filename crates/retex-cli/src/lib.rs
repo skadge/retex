@@ -6,6 +6,8 @@ mod a11y;
 #[doc(hidden)]
 pub mod alloc;
 mod bib;
+#[cfg(feature = "download")]
+mod bundle;
 mod cmdline;
 mod config;
 mod console;
@@ -606,6 +608,7 @@ Usage: retex [options] file.tex
        retex profile [options] file.tex     where the time goes
        retex explain '\\name'... [file.tex]   what commands are, where defined
        retex packages list|which|install|update|prune   downloaded packages
+       retex bundle LIST [--locked]         an archive of TeX Live packages
        retex config [--global] KEY [VALUE]  settings (packages.download)
        retex check --pdfx=x-4 FILE.pdf     PDF/X conformance and print checks
 
@@ -2490,6 +2493,16 @@ fn run_main() -> ExitCode {
         match raw.first().map(String::as_str) {
             Some("config") => return config::run(&raw[1..]),
             Some("packages") => return packages::run(&raw[1..]),
+            #[cfg(feature = "download")]
+            Some("bundle") => return bundle::run(&raw[1..]),
+            #[cfg(not(feature = "download"))]
+            Some("bundle") => {
+                eprintln!(
+                    "retex bundle: this retex is built without package downloads (the cargo \
+                     feature `download`), which making a bundle needs"
+                );
+                return ExitCode::from(2);
+            }
             Some("worker") if raw.len() == 1 => return worker::run(),
             Some("check") if raw.len() > 1 => return preflight::run(&raw[1..]),
             _ => {}

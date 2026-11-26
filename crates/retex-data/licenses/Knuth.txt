@@ -1,0 +1,16 @@
+Files of Donald E. Knuth in TeX Live (licence identifier `knuth`)
+
+The packages cm, knuth-lib and bibtex hold files written by Donald E.
+Knuth (and, for bibtex, Oren Patashnik). Each file states its terms in
+its header. The header of plain.tex, for example:
+
+  Unlimited copying and redistribution of this file are permitted as long
+  as this file is not modified. Modifications are permitted, but only if
+  the resulting file is not named plain.tex.
+
+and the header of the Computer Modern sources (cmr10.mf):
+
+  THIS IS THE OFFICIAL COMPUTER MODERN SOURCE FILE cmr10.mf BY D E KNUTH.
+  IT MUST NOT BE MODIFIED IN ANY WAY UNLESS THE FILE NAME IS CHANGED!
+
+This bundle holds these files unmodified.

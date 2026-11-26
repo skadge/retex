@@ -1,0 +1,6 @@
+# The archive, made by `retex bundle core.txt --locked` (see README.md).
+*.tar.xz
+*.tar.xz.sha256
+# What building the Python package leaves.
+python/build/
+python/*.egg-info/

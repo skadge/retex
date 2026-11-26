@@ -1,0 +1,31 @@
+\documentclass[11pt]{article}
+\usepackage[english]{babel}
+\usepackage[a4paper,margin=25mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{array,tabularx,multicol,verbatim,calc,xspace,bm}
+\usepackage{url}
+\usepackage{hyperref}
+\newtheorem{theorem}{Theorem}
+\title{A test article}\author{A. Author}
+\begin{document}
+\maketitle
+\tableofcontents
+\section{Intro}\label{s:i}
+Text with \textbf{bold}, \emph{emphasis}, \texttt{mono}, \textsf{sans}, \textsc{Small caps}
+and a reference to Section~\ref{s:i}, \url{https://example.org}, \href{https://example.org}{link}.
+\textcolor{red}{Red}. Hyphenation: supercalifragilisticexpialidocious characterisation.
+\begin{theorem}For all $x\in\mathbb{R}$, $e^{i\pi}+1=0$ and $\bm{\alpha}$.\end{theorem}
+\begin{proof}Trivial.\end{proof}
+\begin{align}
+  \int_0^\infty e^{-x^2}\,dx &= \frac{\sqrt\pi}{2} \label{eq:g}\\
+  \sum_{n=1}^\infty \frac1{n^2} &= \frac{\pi^2}{6}, \quad \mathcal{L}\mathfrak{g}
+\end{align}
+\begin{tabularx}{\linewidth}{lX}\hline a & b\\\hline\end{tabularx}
+\begin{figure}[h]\centering\fbox{\rule{1cm}{1cm}}\caption{A figure}\end{figure}
+\begin{verbatim}verbatim\end{verbatim}
+\begin{multicols}{2}one two three four five six\end{multicols}
+\footnote{A note.}
+\begin{thebibliography}{1}\bibitem{k} A. Book.\end{thebibliography}
+\end{document}

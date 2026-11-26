@@ -1,0 +1,30 @@
+# The bundle `core` (docs/design/bundles.md): the TeX Live packages that
+# the documents in core/ read, and the packages named below, which no
+# typesetting run reaches or which are named for clarity.
+#
+# `retex bundle core.txt` makes retex-core-YEAR.tar.xz and core.lock;
+# `retex bundle core.txt --locked` makes the archive of the lock again.
+
+doc core/*.tex
+
+# kpathsea has texmf.cnf, which kpathsea reads before any lookup;
+# hyphen-base the start of the language files.
+tlpkg kpathsea hyphen-base
+tlpkg latex l3kernel l3packages amsmath amsfonts amscls graphics graphics-cfg
+tlpkg graphics-def xcolor tools hyperref geometry babel babel-english
+tlpkg fontspec unicode-math luaotfload pgf lm lm-math standalone preview url
+# The standard BibTeX styles, which retex's BibTeX reads between passes,
+# and the British English patterns (babel's british and UKenglish).
+tlpkg bibtex hyphen-english
+# Not here: lualibs, which lualatex's luaotfload loads and retex's (a
+# native one) does not, and fontname's texfonts.map, which retex does not
+# read. lualatex itself cannot run from this bundle.
+
+# Files that LuaTeX and retex never read: Adobe and Windows font
+# metrics, command-line scripts, documentation and sources that some
+# packages list as run-time files.
+exclude fonts/afm/ *.pfm scripts/ doc/ source/
+# Latin Modern's Type 1 fonts and TFM metrics (8.6 MB compressed): the
+# OpenType fonts are kept. Documents with \usepackage[T1]{fontenc} get
+# them by download.
+exclude fonts/type1/public/lm/ fonts/tfm/public/lm/

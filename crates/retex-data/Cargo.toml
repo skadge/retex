@@ -1,0 +1,37 @@
+[package]
+name = "retex-data"
+description = "TeX Live packages for retex without a TeX Live installation: the archive of its bundle `core`"
+# The TeX Live year: 2026.0.0, 2026.1.0 for a refresh within the year,
+# 2027.0.0 for the next year (docs/design/bundles.md).
+version = "2026.0.0"
+edition.workspace = true
+rust-version.workspace = true
+# The crate's code is CC0-1.0; the TeX Live files in the archive keep
+# their own licences, which LICENSING.md and the archive's MANIFEST.toml
+# and LICENSES/ give.
+license-file = "LICENSING.md"
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["tex", "latex", "texlive", "fonts"]
+categories = ["text-processing"]
+build = "build.rs"
+# The archive is not in git: the release job makes it here with
+# `retex bundle core.txt --locked` before `cargo publish`.
+include = [
+    "/Cargo.toml",
+    "/build.rs",
+    "/src/**",
+    "/README.md",
+    "/LICENSING.md",
+    "/core.txt",
+    "/core.lock",
+    "/core/**",
+    "/licenses/**",
+    "/retex-core-*.tar.xz",
+]
+
+[lints]
+workspace = true
+
+[dependencies]
