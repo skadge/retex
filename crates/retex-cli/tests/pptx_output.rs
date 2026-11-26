@@ -493,7 +493,7 @@ fn beamer_deck_as_a_presentation() {
     }
     // The master, its three layouts, and the theme with the deck's font.
     let master = xml(&files, "ppt/slideMasters/slideMaster1.xml");
-    assert_eq!(count(&master, P, "sldLayoutId"), 3);
+    assert_eq!(count(&master, P, "sldLayoutId"), 4);
     let theme = xml(&files, "ppt/theme/theme1.xml");
     for tag in ["clrScheme", "fontScheme", "fmtScheme"] {
         assert_eq!(count(&theme, A, tag), 1, "{tag}");
@@ -525,7 +525,7 @@ fn beamer_deck_as_a_presentation() {
             .2
     };
     assert_eq!(layout(1), "ppt/slideLayouts/slideLayout3.xml");
-    assert_eq!(layout(2), "ppt/slideLayouts/slideLayout2.xml");
+    assert_eq!(layout(2), "ppt/slideLayouts/slideLayout4.xml");
     assert!(
         xml(&files, &layout(1)).contains("type=\"title\""),
         "the title slide's layout"
@@ -854,4 +854,32 @@ fn aligned_equations_are_text() {
     for t in ["a", " =", " b", " +", " c", "(1)", "d", " e", "(2)"] {
         assert!(s.contains(&format!("<a:t>{t}</a:t>")), "{t}: {s}");
     }
+}
+
+/// A slide with a title has its body in the body placeholder of the
+/// layout `Title and Content`; the master's body text style has the size
+/// of most body text.
+#[test]
+fn the_body_of_a_titled_slide_is_the_body_placeholder() {
+    if !have("beamer.cls") {
+        eprintln!("skipped: beamer is not installed");
+        return;
+    }
+    let files = pptx("body", DECK, &[]);
+    let slide = text(&files, "ppt/slides/slide2.xml");
+    assert_eq!(
+        slide.matches("<p:ph type=\"body\" idx=\"1\"/>").count(),
+        1,
+        "{slide}"
+    );
+    let rels = text(&files, "ppt/slides/_rels/slide2.xml.rels");
+    assert!(rels.contains("slideLayout4.xml"), "{rels}");
+    let layout = text(&files, "ppt/slideLayouts/slideLayout4.xml");
+    assert!(layout.contains("type=\"obj\"") && layout.contains("<p:ph type=\"body\" idx=\"1\"/>"));
+    let master = text(&files, "ppt/slideMasters/slideMaster1.xml");
+    let body = master.split("<p:bodyStyle>").nth(1).unwrap();
+    assert!(
+        body.starts_with("<a:lvl1pPr") && body.contains("<a:defRPr sz=\"1"),
+        "{body}"
+    );
 }

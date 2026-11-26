@@ -62,7 +62,7 @@ const THEME: &str = "ppt/theme/theme1.xml";
 const NOTES_THEME: &str = "ppt/theme/theme2.xml";
 
 /// The layouts: part, `type`, name.
-const LAYOUTS: [(&str, &str, &str); 3] = [
+const LAYOUTS: [(&str, &str, &str); 4] = [
     ("ppt/slideLayouts/slideLayout1.xml", "blank", "Blank"),
     (
         "ppt/slideLayouts/slideLayout2.xml",
@@ -70,6 +70,11 @@ const LAYOUTS: [(&str, &str, &str); 3] = [
         "Title Only",
     ),
     ("ppt/slideLayouts/slideLayout3.xml", "title", "Title Slide"),
+    (
+        "ppt/slideLayouts/slideLayout4.xml",
+        "obj",
+        "Title and Content",
+    ),
 ];
 
 /// The URI of DrawingML's extension that holds an SVG picture beside its
@@ -151,7 +156,7 @@ pub fn write(deck: &Deck, styles: &mut Styles) -> Vec<u8> {
     w.pkg.add_part(
         MASTER,
         ctype::SLIDE_MASTER,
-        master(deck, &layout_ids, &decoration).into_bytes(),
+        master(deck, &layout_ids, &decoration, styles).into_bytes(),
     );
     w.pkg.add_part(
         THEME,
@@ -385,6 +390,79 @@ fn list_style(font: &str, size: u32, color: &str) -> String {
     s
 }
 
+/// The text of the frames of class `class` (titles, bodies): for each
+/// list level (0 outside lists, then 1, 2, ...), the font family, size
+/// (hundredths of a point) and colour of most of its characters.
+fn text_of(deck: &Deck, class: &str, styles: &mut Styles) -> Vec<Option<(String, u32, String)>> {
+    let mut count: Vec<HashMap<(String, u32, String), usize>> = Vec::new();
+    for slide in &deck.slides {
+        for f in slide.frames.iter().filter(|f| f.class == Some(class)) {
+            for p in &f.paras {
+                let level = p.level.min(8);
+                while count.len() <= level {
+                    count.push(HashMap::new());
+                }
+                for line in &p.lines {
+                    for s in &line.spans {
+                        let n: usize = s.pieces.iter().map(|(t, _)| t.trim().len()).sum();
+                        let family = styles.fonts.get(&s.run.font).family.clone();
+                        let size = (s.run.size * 100.0).round() as u32;
+                        *count[level]
+                            .entry((family, size, rgb(s.run.color)))
+                            .or_default() += n;
+                    }
+                }
+            }
+        }
+    }
+    count
+        .into_iter()
+        .map(|c| {
+            c.into_iter()
+                .max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0)))
+                .map(|(k, _)| k)
+        })
+        .collect()
+}
+
+/// A master's text style (`p:titleStyle`, `p:bodyStyle`) from what most
+/// of its placeholders' text has, level by level (level 1 the text
+/// outside lists and in their first level), `size` where nothing is
+/// known.
+fn measured_style(levels: &[Option<(String, u32, String)>], size: u32) -> String {
+    let at = |k: usize| {
+        levels
+            .get(k)
+            .cloned()
+            .flatten()
+            .or_else(|| levels.iter().flatten().next().cloned())
+    };
+    let mut s = String::new();
+    for k in 1..=9 {
+        // Level 1: the text outside lists, or else the lists' first.
+        let m = if k == 1 {
+            at(0).or_else(|| at(1))
+        } else {
+            at(k)
+        };
+        let (font, size, color) = match m {
+            Some((f, z, c)) => (escape(&f), z, format!("<a:srgbClr val=\"{c}\"/>")),
+            None => (
+                "+mn-lt".to_owned(),
+                size,
+                "<a:schemeClr val=\"tx1\"/>".to_owned(),
+            ),
+        };
+        // CT_TextParagraphProperties: lnSpc, spcBef, spcAft, bullet,
+        // defRPr. CT_TextCharacterProperties: fill, latin.
+        let _ = write!(
+            s,
+            "<a:lvl{k}pPr marL=\"0\" algn=\"l\" rtl=\"0\"><a:lnSpc><a:spcPct val=\"100000\"/></a:lnSpc><a:spcBef><a:spcPts val=\"0\"/></a:spcBef><a:spcAft><a:spcPts val=\"0\"/></a:spcAft><a:buNone/><a:defRPr sz=\"{size}\" kern=\"0\"><a:solidFill>{color}</a:solidFill><a:latin typeface=\"{font}\"/></a:defRPr></a:lvl{k}pPr>"
+        );
+    }
+    s
+}
+
 /// A placeholder shape of a master or layout: its type (and index), its
 /// box.
 fn placeholder(id: usize, name: &str, ph: &str, b: Option<[f64; 4]>) -> String {
@@ -403,7 +481,7 @@ fn placeholder(id: usize, name: &str, ph: &str, b: Option<[f64; 4]>) -> String {
 /// The slide master: a white background, a title and a body placeholder,
 /// what the slides draw alike (`decoration`, a picture), its layouts
 /// (`ids`) and the text styles.
-fn master(deck: &Deck, ids: &str, decoration: &str) -> String {
+fn master(deck: &Deck, ids: &str, decoration: &str, styles: &mut Styles) -> String {
     let (w, h) = (deck.width, deck.height);
     let title = placeholder(
         2,
@@ -424,8 +502,8 @@ fn master(deck: &Deck, ids: &str, decoration: &str) -> String {
          <p:sldLayoutIdLst>{ids}</p:sldLayoutIdLst>\
          <p:txStyles><p:titleStyle>{}</p:titleStyle><p:bodyStyle>{}</p:bodyStyle><p:otherStyle>{}</p:otherStyle></p:txStyles>\
          </p:sldMaster>\n",
-        list_style("+mj-lt", 2000, "tx1"),
-        list_style("+mn-lt", 1400, "tx1"),
+        measured_style(&text_of(deck, "title", styles), 2000),
+        measured_style(&text_of(deck, "outline", styles), 1400),
         list_style("+mn-lt", 1800, "tx1"),
     )
 }
@@ -435,6 +513,16 @@ fn master(deck: &Deck, ids: &str, decoration: &str) -> String {
 fn layout(kind: &str, name: &str) -> String {
     let shapes = match kind {
         "titleOnly" => placeholder(2, "Title 1", "<p:ph type=\"title\"/>", None),
+        "obj" => format!(
+            "{}{}",
+            placeholder(2, "Title 1", "<p:ph type=\"title\"/>", None),
+            placeholder(
+                3,
+                "Content Placeholder 2",
+                "<p:ph type=\"body\" idx=\"1\"/>",
+                None
+            )
+        ),
         "title" => format!(
             "{}{}",
             placeholder(2, "Title 1", "<p:ph type=\"ctrTitle\"/>", None),
@@ -582,6 +670,8 @@ impl Pptx {
         };
         let layout = if class("subtitle") {
             2
+        } else if class("outline") {
+            3
         } else if class("title") {
             1
         } else {
@@ -593,6 +683,7 @@ impl Pptx {
             title: if layout == 2 { "ctrTitle" } else { "title" },
             title_used: false,
             subtitle_used: false,
+            body_used: false,
         };
         let mut tree = String::new();
         let mut next = 1;
@@ -1326,6 +1417,7 @@ struct Placeholders {
     title: &'static str,
     title_used: bool,
     subtitle_used: bool,
+    body_used: bool,
 }
 
 impl Placeholders {
@@ -1339,6 +1431,10 @@ impl Placeholders {
             Some("subtitle") if !self.subtitle_used => {
                 self.subtitle_used = true;
                 Some("<p:ph type=\"subTitle\" idx=\"1\"/>".to_owned())
+            }
+            Some("outline") if !self.body_used => {
+                self.body_used = true;
+                Some("<p:ph type=\"body\" idx=\"1\"/>".to_owned())
             }
             _ => None,
         }
@@ -2069,9 +2165,13 @@ mod tests {
             height: 273.0,
             slides: Vec::new(),
         };
+        let find = |_: &str| None;
+        let read = |_: &str| None;
+        let mut styles = Styles::new(crate::styles::Fonts::new(&find), &read);
         for xml in [
-            master(&deck, "", ""),
+            master(&deck, "", "", &mut styles),
             layout("blank", "Blank"),
+            layout("obj", "Title and Content"),
             layout("titleOnly", "Title Only"),
             layout("title", "Title Slide"),
             theme("t", "Latin Modern Sans", "0000FF"),

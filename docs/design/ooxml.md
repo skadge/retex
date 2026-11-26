@@ -137,16 +137,41 @@ of the SVG pictures are drawn by the PPTX writer, not kept in the model.
 
 ## The DOCX writer
 
-* **Styles** (`styles.xml`): `Normal`, and for the roles Word's
-  built-in styles under the names Word knows them by: `heading 1` to
-  `heading 9` (with their outline levels), `Title`, `Subtitle`,
-  `caption`, `footnote text`, `footnote reference`; `Author`, `Date`
-  and `Abstract` are styles of their own. The defaults are the main
-  font and size of the text and the language (`w:lang`). Paragraphs
-  carry TeX's alignment, indents, space above and baselines (exact, or
-  at least where a picture is taller) as direct formatting, runs the
-  font (by name), size, colour, bold, italic, small capitals and the
-  raise (`w:position`).
+* **Styles** (`styles.xml`, `wordstyles.rs`): the roles of the ODT's
+  named styles (`docs/design/odf.md`, *Named styles*, the same
+  function `restyle::role`) as Word's built-in styles, by the ids and
+  names Word gives them: `BodyText` (`Body Text`),
+  `BodyTextFirstIndent`, `Quote`, `ListBullet` and `ListNumber` (`2`
+  to `5` for deeper levels), `Caption` (`caption`), `TOCHeading`,
+  `TOC1` to `TOC9` (`toc 1`), `TableofFigures`, `FootnoteText`,
+  `HTMLPreformatted`, `Heading1` to `Heading9` (`heading 1`, with their
+  outline levels), `Title`, `Subtitle`, `Header`, `Footer`; `Author`,
+  `Date`, `Abstract`, `AbstractHeading`, `Equation` and
+  `TableContents` are styles of their own. Character styles:
+  `Emphasis`, `Strong`, `HTMLCode` (`HTML Code`, the typewriter font of
+  most such runs), `Hyperlink` (runs of links to URLs that have no
+  other), `FootnoteReference`. The defaults are the main font and size
+  of the text and the language (`w:lang`). A first pass over the
+  document (the writer run without output, pictures not drawn) sees
+  each paragraph's style, properties and runs; each style then has the
+  alignment, space above, indents, line height and tab stops most of
+  its paragraphs have, and the font, size, weight, style and colour of
+  most of their characters, within the ODT's tolerances, less what the
+  style it is based on has. A paragraph's `w:pPr` has its style and
+  only what differs from it (the attributes of `w:spacing` and `w:ind`
+  one by one; tab stops of the style cleared where the paragraph's
+  differ); a run's `w:rPr` a character style where it differs by the
+  italic shape, the bold weight or the typewriter font, and what else
+  differs. Letters of unicode-math in italic or bold keep direct
+  formatting (they are no emphasis). List items keep their numbering
+  (`w:numPr`, each list its own `w:num`), whose levels hold the
+  indents.
+* **Tables of contents**: their entries (`TOC1` ...) are the result of
+  a `TOC` field (`TOC \o "1-N" \h \z \u`; `TOC \h \z \c "Figure"`
+  and `"Table"` for the lists of figures and tables), its start in the
+  first entry and its end in the last, the heading before them
+  `TOCHeading` (based on `Heading1`, outline level 9 as Word's own, so
+  that it is not an entry).
 * **Lists** (`numbering.xml`): an abstract definition and a `w:num` for
   each list, so that each list counts from its own start (Word continues
   the count of lists that share a `w:num`); nested lists are levels of
@@ -238,16 +263,26 @@ transitional XSDs.
 * **Fixed parts**: `ppt/presentation.xml` (the slide size from the
   deck, `p:notesSz` of a portrait letter page as PowerPoint has it, a
   default text style), one slide master (a white background, a title
-  and a body placeholder, text styles without bullets or spacing), three
-  layouts (`blank`; `titleOnly` with a `title` placeholder; `title` with
-  `ctrTitle` and `subTitle`), a theme (black on white, the links' colour
+  and a body placeholder, text styles without bullets or spacing, the
+  title's and the body's levels in the font, size and colour of most of
+  the titles' and bodies' characters at that level), four layouts
+  (`blank`; `titleOnly` with a `title` placeholder; `title` with
+  `ctrTitle` and `subTitle`; `obj`, *Title and Content*, with `title`
+  and `body`), a theme (black on white, the links' colour
   that of the deck's first link, the deck's main font as both theme
   fonts, three of each format list as the schema has it), `presProps`,
   `viewProps` and `tableStyles` (PowerPoint's built-in style without
   lines or fills as the default, so that the cells' own lines are the
   only ones). A notes master, with a theme of its own, where a slide has
   notes. A slide's layout is the title slide's where it has a subtitle,
-  title only where it has a title, blank otherwise.
+  title and content where it has a title and a body, title only where
+  it has a title, blank otherwise. The body of a slide with a title
+  (`slides::mark_body`) is its text frame of the most characters
+  outside the title and subtitle, the class `outline` of the model: the
+  `body` placeholder in PPTX, a frame of `presentation:class="outline"`
+  in ODP. Its paragraphs and runs keep TeX's formatting as direct
+  properties (the master's text styles apply to text typed in the
+  placeholder).
 * **The master's picture** (`master.rs`): the drawing elements that the
   background pictures of most slides share are one SVG picture (with
   its PNG image) in the master's shape tree, under its placeholders.

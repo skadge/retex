@@ -239,6 +239,13 @@ fn beamer_slides_titles_lists_and_formulas() {
         "{columns}"
     );
     assert_eq!(frame_of("Below one"), frame_of("Below two"));
+    // The body of a slide with a title is the outline placeholder.
+    let second = content.split("<draw:page ").nth(2).unwrap();
+    assert_eq!(
+        second.matches("presentation:class=\"outline\"").count(),
+        1,
+        "{second}"
+    );
     // The pictures are in the package and its manifest.
     for f in files.iter().filter(|f| f.0.starts_with("Pictures/")) {
         assert!(manifest.contains(&format!("manifest:full-path=\"{}\"", f.0)));

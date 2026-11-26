@@ -132,7 +132,8 @@ pub enum Align {
 /// A text frame: paragraphs set in one vertical list, one under the
 /// other, in the box TeX set them in.
 pub struct TextFrame<'a> {
-    /// The presentation class: `title` or `subtitle` for placeholders.
+    /// The presentation class of placeholders: `title`, `subtitle`, or
+    /// `outline` for a titled slide's body.
     pub class: Option<&'static str>,
     pub x: f64,
     pub y: f64,
@@ -435,6 +436,7 @@ pub fn build<'a>(
             links = l;
         }
         let mut slide = compose(elems, &links, fonts);
+        mark_body(&mut slide);
         for d in data.iter().take(end).skip(k) {
             for n in &d.notes {
                 if !slide.notes.contains(n) {
@@ -454,6 +456,38 @@ pub fn build<'a>(
         width,
         height,
         slides,
+    }
+}
+
+/// The body of a slide with a title: its text frame (outside the title
+/// and subtitle) of the most characters, the `outline` placeholder
+/// (PowerPoint's `body`), whose text styles are the master's.
+fn mark_body(slide: &mut Slide) {
+    let titled = slide.frames.iter().any(|f| f.class == Some("title"))
+        || slide
+            .shapes
+            .iter()
+            .any(|(s, _)| matches!(s, Shape::Line(l) if l.class == Some("title")));
+    if !titled {
+        return;
+    }
+    let chars = |f: &TextFrame| -> usize {
+        f.paras
+            .iter()
+            .flat_map(|p| &p.lines)
+            .flat_map(|l| &l.spans)
+            .flat_map(|s| &s.pieces)
+            .map(|(t, _)| t.trim().chars().count())
+            .sum()
+    };
+    if let Some(body) = slide
+        .frames
+        .iter_mut()
+        .filter(|f| f.class.is_none())
+        .max_by_key(|f| chars(f))
+        .filter(|f| chars(f) > 0)
+    {
+        body.class = Some("outline");
     }
 }
 
