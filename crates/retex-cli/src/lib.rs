@@ -838,8 +838,48 @@ fn on_progress(engine: &mut Engine) {
         progress::reading(&file.path);
     }
     if let Some(d) = &engine.diagnostics {
+        use std::sync::atomic::Ordering::Relaxed;
+        let from = PDFTEX_PROBE_SEEN.swap(d.len(), Relaxed).min(d.len());
+        if pdftex_probe_failed(&d[from..]) {
+            // The pass is abandoned for a build as pdflatex: it stops
+            // here, and its errors are not shown.
+            engine.cancel = Some(std::sync::Arc::new(std::sync::atomic::AtomicBool::new(
+                true,
+            )));
+            return;
+        }
         report::live(d);
     }
+}
+
+/// Whether the pass running is one whose error characteristic of pdfTeX
+/// makes the build run again as pdflatex ([`Driver::pdftex_rerun`]).
+static PDFTEX_PROBE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether that pass has met such an error.
+static PDFTEX_PROBE_FAILED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// The diagnostics of the pass that [`on_progress`] has looked at.
+static PDFTEX_PROBE_SEEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Whether the pass is a [`PDFTEX_PROBE`] that has met its error, among
+/// the diagnostics `new` or earlier ones: the build runs again as
+/// pdflatex, and the pass stops at its next progress report.
+fn pdftex_probe_failed(new: &[retex_engine::diag::Diagnostic]) -> bool {
+    use std::sync::atomic::Ordering::Relaxed;
+    if !PDFTEX_PROBE.load(Relaxed) {
+        return false;
+    }
+    if !PDFTEX_PROBE_FAILED.load(Relaxed)
+        && new.iter().any(|d| {
+            d.severity == retex_engine::diag::Severity::Error
+                && identity::pdftex_failure(&d.message).is_some()
+        })
+    {
+        PDFTEX_PROBE_FAILED.store(true, Relaxed);
+    }
+    PDFTEX_PROBE_FAILED.load(Relaxed)
 }
 
 /// `os.execute` that writes the command's output to the log (default
@@ -963,7 +1003,10 @@ fn prepare_pass(
         engine.log_header = texlive::log_line();
     }
     if interactive {
-        engine.prompt_hook = Some(Box::new(report::before_prompt));
+        engine.prompt_hook = Some(Box::new(|d, prompt| {
+            // A pass abandoned for a build as pdflatex asks nothing.
+            !pdftex_probe_failed(d) && report::before_prompt(d, prompt)
+        }));
     }
     if friendly {
         report::new_pass();
@@ -1456,6 +1499,7 @@ impl Driver {
     /// Runs the passes, the first already run if `first` is its result (a
     /// pass resumed from the browser's snapshot); returns the exit code.
     fn run_from(&mut self, mut snapshots: bool, mut first: Option<PassResult>) -> u8 {
+        use std::sync::atomic::Ordering::Relaxed;
         loop {
             let last_allowed = self.pass == self.max_passes;
             let buffer = Buffer::default();
@@ -1474,7 +1518,12 @@ impl Driver {
                 };
                 let hook = (snapshots && self.pass == 1 && !last_allowed)
                     .then(|| snapshot::hook(self.clone()));
-                let result = match run_pass(&self.args, &self.opts, term, self.friendly, hook) {
+                PDFTEX_PROBE.store(self.may_rerun_as_pdftex(), Relaxed);
+                PDFTEX_PROBE_FAILED.store(false, Relaxed);
+                PDFTEX_PROBE_SEEN.store(0, Relaxed);
+                let result = run_pass(&self.args, &self.opts, term, self.friendly, hook);
+                PDFTEX_PROBE.store(false, Relaxed);
+                let result = match result {
                     Ok(r) => r,
                     Err(code) => return code,
                 };
@@ -1501,6 +1550,26 @@ impl Driver {
     /// ([`identity::may_rerun`]). The reason names the error and where it
     /// is (`\pdfstrcmp undefined in LuaTeX, doc.tex:4`).
     fn pdftex_rerun(&self, result: &PassResult) -> Option<String> {
+        if !self.may_rerun_as_pdftex() {
+            return None;
+        }
+        let (why, d) = result
+            .diagnostics
+            .iter()
+            .filter(|d| d.severity == retex_engine::diag::Severity::Error)
+            .find_map(|d| identity::pdftex_failure(&d.message).map(|w| (w, d)))?;
+        let file = d.file.as_deref().map(|f| f.strip_prefix("./").unwrap_or(f));
+        Some(match (file, d.line) {
+            (Some(f), Some(l)) => format!("{why}, {f}:{l}"),
+            (Some(f), None) => format!("{why}, {f}"),
+            _ => why,
+        })
+    }
+
+    /// Whether an error of the coming pass that shows a document written
+    /// for pdfTeX makes the build run again as pdflatex
+    /// ([`Driver::pdftex_rerun`]).
+    fn may_rerun_as_pdftex(&self) -> bool {
         if !self.friendly
             || self.args.pdftex
             || self.args.ini
@@ -1509,27 +1578,13 @@ impl Driver {
             || self.watch
             || cfg!(target_family = "wasm")
         {
-            return None;
+            return false;
         }
-        let (why, d) = result
-            .diagnostics
-            .iter()
-            .filter(|d| d.severity == retex_engine::diag::Severity::Error)
-            .find_map(|d| identity::pdftex_failure(&d.message).map(|w| (w, d)))?;
-        let main = self
-            .args
+        self.args
             .rest
             .first()
-            .filter(|f| !f.starts_with(['\\', '&']))?;
-        if !identity::may_rerun(std::path::Path::new(main)) {
-            return None;
-        }
-        let file = d.file.as_deref().map(|f| f.strip_prefix("./").unwrap_or(f));
-        Some(match (file, d.line) {
-            (Some(f), Some(l)) => format!("{why}, {f}:{l}"),
-            (Some(f), None) => format!("{why}, {f}"),
-            _ => why,
-        })
+            .filter(|f| !f.starts_with(['\\', '&']))
+            .is_some_and(|main| identity::may_rerun(std::path::Path::new(main)))
     }
 
     fn new_build(&mut self) {
@@ -1591,6 +1646,19 @@ impl Driver {
             if let Some(dir) = aux_dir(&self.args) {
                 let _ = std::fs::create_dir_all(&dir);
                 let _ = std::fs::write(dir.join(IDENTITY_FILE), format!("pdflatex\n{why}\n"));
+            }
+            // Only the build as pdflatex is reported: what this pass
+            // reported is forgotten, and errors it showed already are
+            // said to be its own.
+            let shown = report::abandon_pass();
+            if self.friendly && shown > 0 && report::config().format == report::Format::Human {
+                let _hold = progress::hold(false);
+                let errors = if shown == 1 {
+                    "the error above comes from LuaTeX's mode and is".to_owned()
+                } else {
+                    format!("the {shown} errors above come from LuaTeX's mode and are")
+                };
+                eprintln!("retex: building again as pdflatex ({why}); {errors} not counted");
             }
             self.args.pdftex = true;
             self.opts.pdftex = true;

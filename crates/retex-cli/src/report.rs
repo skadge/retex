@@ -319,6 +319,15 @@ pub fn reset() {
         .clear();
 }
 
+/// Forgets what a pass that is abandoned (the build runs again as
+/// pdflatex) reported: the errors shown while it ran, and the files it
+/// missed. Returns the number of errors it showed.
+pub fn abandon_pass() -> usize {
+    SEEN_ERRORS.store(0, std::sync::atomic::Ordering::Relaxed);
+    crate::texlive::forget_lacking();
+    std::mem::take(&mut *shown()).len()
+}
+
 /// An error's message, file and line.
 pub type ErrorKey = (String, Option<String>, Option<u32>);
 

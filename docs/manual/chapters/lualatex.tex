@@ -345,8 +345,12 @@ a package of their own (a style file next to the document that calls
 \verb|\pdfstrcmp|). When the first pass in Lua\TeX's mode stops at such
 an error (a pdf\TeX{} primitive that lualatex does not define, or
 xypdf's request for pdf\TeX), and nothing in the sources points to
-Lua\TeX, retex runs the build again from the start as pdflatex, and
-reports only that build. The summary line names the error
+Lua\TeX, retex stops that pass at the error, runs the build again from
+the start as pdflatex, and reports only that build: its errors, their
+number and the missing files are those of the build as pdflatex. Errors
+of the first pass shown before the switch are followed by a line saying
+that they come from Lua\TeX's mode and are not counted. The summary line
+names the error
 (\verb|as pdflatex (\pdfstrcmp undefined in LuaTeX, paper.tex:4)|). The
 choice is kept in the document's auxiliary directory (the file
 \file{identity} of \file{.retex/}), and later builds start as pdflatex.

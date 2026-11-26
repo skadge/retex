@@ -282,6 +282,73 @@ A and A: \same{A}{A}.
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The build that runs again as pdflatex is the one reported: the
+/// errors of the pass in LuaTeX's mode are not counted, an error shown
+/// before the switch is said to be of LuaTeX's mode, and the pdfTeX
+/// primitive that caused the switch is not reported as an error.
+#[test]
+fn the_build_as_pdflatex_is_the_one_reported() {
+    if Command::new("kpsewhich")
+        .arg("pdflatex.ini")
+        .output()
+        .map_or(true, |o| o.stdout.is_empty())
+    {
+        eprintln!("skipped: no pdflatex.ini");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-pdflatex-report-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("doc.tex"),
+        r"\documentclass{article}
+\undefinedbeforemap
+\PackageWarning{mine}{a warning}
+\usepackage{graphicx}
+\pdfmapfile{+nosuch-regular.map}
+\graphicspath{{images/}}
+\begin{document}
+Text.
+\includegraphics{intro/robots.pdf}
+\end{document}
+",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--color=never", "doc.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(
+        err.contains("as pdflatex (\\pdfmapfile undefined in LuaTeX, doc.tex:5)"),
+        "{err}"
+    );
+    assert!(!err.contains("undefined command \\pdfmapfile"), "{err}");
+    assert!(
+        err.contains(
+            "retex: building again as pdflatex (\\pdfmapfile undefined in LuaTeX, doc.tex:5); \
+             the error above comes from LuaTeX's mode and is not counted"
+        ),
+        "{err}"
+    );
+    // The build as pdflatex reports its own errors, the one shown during
+    // the pass in LuaTeX's mode included.
+    assert_eq!(
+        err.matches("undefined command \\undefinedbeforemap")
+            .count(),
+        2,
+        "{err}"
+    );
+    assert!(
+        err.contains("wrote doc.pdf with 2 errors and 2 warnings"),
+        "{err}"
+    );
+    assert!(!err.contains("in no package"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// pdfTeX's expandable utilities in the pdfTeX identity: the lines are
 /// those `pdftex -ini -etex` (1.40.28) prints for the same probe.
 #[test]

@@ -385,6 +385,12 @@ static FAILURES: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new
 
 /// Notes that the build lacked `file`, which `package` (in `collection`)
 /// holds, or no package when `None`.
+/// Forgets the missing files recorded so far (those of a pass that is
+/// abandoned).
+pub fn forget_lacking() {
+    LACKING.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
+
 fn note_lacking(file: &str, package: Option<(&str, Option<&str>)>) {
     let mut l = LACKING.lock().unwrap_or_else(|e| e.into_inner());
     match package {

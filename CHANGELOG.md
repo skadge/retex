@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+* A document that runs again as pdflatex after an error of its first
+  pass in LuaTeX's mode (a pdfTeX primitive such as `\pdfmapfile` in the
+  preamble): the pass in LuaTeX's mode stops at that error, and the
+  terminal, the error count and the list of missing files are those of
+  the build as pdflatex. The errors of the abandoned pass were shown and
+  some of them hid the same errors of the build as pdflatex; the primitive
+  that caused the switch was reported as an error. Errors shown before
+  the switch are followed by a line saying that they come from LuaTeX's
+  mode and are not counted. Stopping the first pass early also saves
+  most of its time.
+
 ## 2.5.2 (2026-11-26)
 
 The library's documentation on docs.rs: a front page and a guide in ten
