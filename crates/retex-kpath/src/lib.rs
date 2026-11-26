@@ -118,6 +118,31 @@ pub fn set_tree(root: Option<PathBuf>) {
         .unwrap_or_else(std::sync::PoisonError::into_inner) = root;
 }
 
+/// The file that every file found is appended to, one path per line,
+/// when `RETEX_RECORD_FILES` names one: `retex bundle` learns this way
+/// which files a document reads, also those Lua finds (`require`,
+/// `kpse.find_file`), which `-recorder` does not list. Lines are
+/// appended with one write each, so that the passes forked from a
+/// snapshot can share the file.
+fn record(found: &Path) {
+    use std::io::Write;
+    static FILE: std::sync::OnceLock<Option<std::sync::Mutex<std::fs::File>>> =
+        std::sync::OnceLock::new();
+    let file = FILE.get_or_init(|| {
+        let path = std::env::var_os("RETEX_RECORD_FILES").filter(|p| !p.is_empty())?;
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .ok()
+            .map(std::sync::Mutex::new)
+    });
+    if let Some(f) = file {
+        let mut f = f.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _ = f.write_all(format!("{}\n", found.display()).as_bytes());
+    }
+}
+
 /// The tree set by [`set_tree`].
 pub fn tree() -> Option<PathBuf> {
     TREE.read()
@@ -519,6 +544,14 @@ impl Kpathsea {
     /// Finds the first file matching `name` in the search path of `format`,
     /// like `kpsewhich -format=… name`.
     pub fn find_file(&mut self, name: &str, format: FileFormat) -> Option<PathBuf> {
+        let found = self.find_file_uncounted(name, format);
+        if let Some(f) = &found {
+            record(f);
+        }
+        found
+    }
+
+    fn find_file_uncounted(&mut self, name: &str, format: FileFormat) -> Option<PathBuf> {
         let candidates = candidate_names(name, format);
         // Absolute and explicitly relative names bypass the search path.
         if is_absolute_or_explicit_relative(name) {
