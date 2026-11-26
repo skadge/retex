@@ -1,7 +1,12 @@
 \documentclass{article}
 \usepackage{amsmath}
+% A batch with graphics: the graphics driver loads epstopdf-base at
+% \begin{document} while preview's options are current, and with options
+% epstopdf-base loads grfext.
+\usepackage{tikz}
 \usepackage[active,tightpage]{preview}
 \setlength\PreviewBorder{0pt}
 \begin{document}
 \setbox0=\hbox{$\displaystyle \frac{a}{b}$}\begin{preview}\copy0\end{preview}
+\begin{preview}\tikz\draw (0,0) circle (1pt);\end{preview}
 \end{document}
