@@ -161,6 +161,7 @@ Rust.
 [`WorkerConfig::program`]: crate::WorkerConfig::program
 [`WorkerConfig::cache_dir`]: crate::WorkerConfig::cache_dir
 [`WorkerConfig::texlive_year`]: crate::WorkerConfig::texlive_year
+[`WorkerConfig::bundle`]: crate::WorkerConfig::bundle
 [`WorkerConfig::downloads`]: crate::WorkerConfig::downloads
 [`WorkerConfig::sandbox`]: crate::WorkerConfig::sandbox
 [`Downloads`]: crate::Downloads

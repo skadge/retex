@@ -71,3 +71,9 @@ network: the article class with the AMS packages, graphics, xcolor,
 hyperref, babel's English, TikZ, standalone, preview, fontspec and
 unicode-math with Latin Modern. The archive's `MANIFEST.toml` lists its
 packages and their licences.
+
+[`Retex::texlive`]: crate::Retex::texlive
+[`Retex::downloads`]: crate::Retex::downloads
+[`Retex::bundle`]: crate::Retex::bundle
+[`Error::InvalidArgument`]: crate::Error::InvalidArgument
+[`Downloads`]: crate::Downloads
