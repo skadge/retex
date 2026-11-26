@@ -15,10 +15,14 @@ categories.workspace = true
 workspace = true
 
 [features]
-# Downloading TeX Live's package database and packages: the network,
-# the archives' formats and the signature check. Off, the crate only
-# reads databases that are already there.
-download = ["dep:ureq", "dep:lzma-rust2", "dep:tar", "dep:sha2"]
+# Reading archives: xz, tar and SHA-2, for the bundles of TeX Live
+# packages (`bundle`) and the packages downloaded.
+archive = ["dep:lzma-rust2", "dep:tar", "dep:sha2"]
+# Downloading TeX Live's package database and packages: the network and
+# the signature check; and making bundles (`retex bundle`), which needs
+# the xz encoder. Off, the crate only reads databases that are already
+# there.
+download = ["archive", "dep:ureq", "lzma-rust2/encoder"]
 
 [dependencies]
 retex-kpath.workspace = true

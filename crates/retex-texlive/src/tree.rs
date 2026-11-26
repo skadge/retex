@@ -102,6 +102,14 @@ impl Tree {
         }
     }
 
+    /// The tree of `year` at `root` (a bundle being made or extracted).
+    pub fn at(root: &Path, year: u16) -> Tree {
+        Tree {
+            root: root.to_path_buf(),
+            year,
+        }
+    }
+
     /// Its directory.
     pub fn root(&self) -> &Path {
         &self.root

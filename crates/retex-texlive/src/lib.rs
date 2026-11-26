@@ -12,10 +12,13 @@
 //! says how the system installs a package (section 6); [`tree`] is
 //! retex's own tree for a year, where packages are installed. With the
 //! feature `download`, [`repo`] fetches from TeX Live's repositories and
-//! [`openpgp`] checks the package database's signature.
+//! [`openpgp`] checks the package database's signature. [`bundle`] reads
+//! (feature `archive`) and makes (feature `download`) the bundles of
+//! packages that retex ships for use without a TeX Live installation.
 
 #![forbid(unsafe_code)]
 
+pub mod bundle;
 pub mod generated;
 #[cfg(feature = "download")]
 pub mod openpgp;
