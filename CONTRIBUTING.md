@@ -5,8 +5,11 @@
 * **Gate.** Every commit passes `cargo xtask ci`, which runs
   `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo test --workspace` (except the tests marked
-  `#[ignore = "slow: ..."]`) and `cargo clippy -p retex --no-default-features`
-  (retex without package downloads). Before a release, `cargo xtask ci --full` runs
+  `#[ignore = "slow: ..."]`; the doctests of the library's guide
+  included), `cargo rustdoc -p retex -- -D warnings` (the documentation
+  that docs.rs shows, without broken links) and
+  `cargo clippy -p retex --no-default-features` (retex without package
+  downloads). Before a release, `cargo xtask ci --full` runs
   those too, and checks the minimum Rust version (`cargo +1.88 check`).
 * **Releases.** A tag `X.Y.Z` (the version of `Cargo.toml`, without a `v`)
   starts the GitLab pipeline of `.gitlab-ci.yml`: the programs for Linux, Windows and

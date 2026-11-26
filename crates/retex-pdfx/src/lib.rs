@@ -1,3 +1,7 @@
+//! A part of [retex](https://docs.rs/retex) without a stable API: its
+//! items may change in any release. Programs use the
+//! [`retex`](https://docs.rs/retex) crate.
+//!
 //! PDF/X for retex: a finished PDF rewritten as a PDF/X (ISO 15930), the
 //! restricted PDF that printers ask for.
 //!

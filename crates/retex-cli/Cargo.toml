@@ -11,6 +11,12 @@ readme.workspace = true
 keywords.workspace = true
 categories.workspace = true
 
+# docs.rs: the API is the same on every platform (no public item depends
+# on the target or on a feature), so one target is built, with the
+# default features.
+[package.metadata.docs.rs]
+targets = ["x86_64-unknown-linux-gnu"]
+
 [lib]
 name = "retex"
 path = "src/lib.rs"

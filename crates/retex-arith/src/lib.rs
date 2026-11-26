@@ -1,3 +1,7 @@
+//! A part of [retex](https://docs.rs/retex) without a stable API: its
+//! items may change in any release. Programs use the
+//! [`retex`](https://docs.rs/retex) crate.
+//!
 //! TeX-exact fixed-point arithmetic.
 //!
 //! TeX does all dimension arithmetic with integers. A dimension is a *scaled*

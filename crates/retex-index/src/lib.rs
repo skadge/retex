@@ -1,3 +1,7 @@
+//! A part of [retex](https://docs.rs/retex) without a stable API: its
+//! items may change in any release. Programs use the
+//! [`retex`](https://docs.rs/retex) crate.
+//!
 //! Index processing for retex: makeindex.
 //!
 //! makeindex reads the entries LaTeX writes to an `.idx` file

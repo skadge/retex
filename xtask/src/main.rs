@@ -252,6 +252,12 @@ fn ci(full: bool) -> bool {
             "warnings",
         ],
         &["test", "--workspace", "--quiet"],
+        // The library's documentation (docs.rs): no broken links, no
+        // rustdoc warnings. Its examples run as doctests in the step
+        // above.
+        &[
+            "rustdoc", "-p", "retex", "--lib", "--quiet", "--", "-D", "warnings",
+        ],
         // retex without package downloads (no HTTP client, xz or tar).
         &[
             "clippy",

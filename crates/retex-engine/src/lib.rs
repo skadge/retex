@@ -1,3 +1,7 @@
+//! A part of [retex](https://docs.rs/retex) without a stable API: its
+//! items may change in any release. Programs use the
+//! [`retex`](https://docs.rs/retex) crate.
+//!
 //! The retex TeX engine: a clean-room implementation of LuaTeX's
 //! typesetting machine.
 //!

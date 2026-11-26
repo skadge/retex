@@ -1,3 +1,7 @@
+//! A part of [retex](https://docs.rs/retex) without a stable API: its
+//! items may change in any release. Programs use the
+//! [`retex`](https://docs.rs/retex) crate.
+//!
 //! PDF backend for retex.
 //!
 //! This crate turns shipped-out pages into a PDF file the way LuaTeX 1.22's

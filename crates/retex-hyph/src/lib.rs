@@ -1,3 +1,7 @@
+//! A part of [retex](https://docs.rs/retex) without a stable API: its
+//! items may change in any release. Programs use the
+//! [`retex`](https://docs.rs/retex) crate.
+//!
 //! Liang hyphenation with LuaTeX semantics.
 //!
 //! TeX finds hyphenation points with Frank Liang's patterns (Liang, *Word

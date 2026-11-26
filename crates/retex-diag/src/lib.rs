@@ -1,3 +1,7 @@
+//! A part of [retex](https://docs.rs/retex) without a stable API: its
+//! items may change in any release. Programs use the
+//! [`retex`](https://docs.rs/retex) crate.
+//!
 //! Structured diagnostics for retex's default output mode.
 //!
 //! In compatibility mode the terminal shows exactly what LuaTeX prints. In

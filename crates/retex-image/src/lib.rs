@@ -1,3 +1,7 @@
+//! A part of [retex](https://docs.rs/retex) without a stable API: its
+//! items may change in any release. Programs use the
+//! [`retex`](https://docs.rs/retex) crate.
+//!
 //! Image inclusion: what `\saveimageresource` needs to know about PNG,
 //! JPEG, JPEG 2000, JBIG2, PDF and SVG files (LuaTeX's formats) and GIF,
 //! WebP, TIFF and JPEG XL files, and the data the PDF backend embeds. An

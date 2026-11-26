@@ -1,3 +1,7 @@
+//! A part of [retex](https://docs.rs/retex) without a stable API: its
+//! items may change in any release. Programs use the
+//! [`retex`](https://docs.rs/retex) crate.
+//!
 //! LPeg, parsing expression grammars for Lua, as bundled with LuaTeX.
 //!
 //! LuaTeX 1.22 (TeX Live 2025) has LPeg 1.0.1 built in: the global `lpeg`

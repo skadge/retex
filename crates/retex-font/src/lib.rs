@@ -1,3 +1,7 @@
+//! A part of [retex](https://docs.rs/retex) without a stable API: its
+//! items may change in any release. Programs use the
+//! [`retex`](https://docs.rs/retex) crate.
+//!
 //! OpenType font loading for retex: a native replacement for luaotfload.
 //!
 //! LuaTeX itself only knows TFM fonts and fonts handed to it as Lua tables

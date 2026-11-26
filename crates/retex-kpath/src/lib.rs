@@ -1,3 +1,7 @@
+//! A part of [retex](https://docs.rs/retex) without a stable API: its
+//! items may change in any release. Programs use the
+//! [`retex`](https://docs.rs/retex) crate.
+//!
 //! A native implementation of the parts of kpathsea that TeX engines use.
 //!
 //! kpathsea finds files in a TeX installation from search paths defined in

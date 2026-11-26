@@ -1,3 +1,7 @@
+//! A part of [retex](https://docs.rs/retex) without a stable API: its
+//! items may change in any release. Programs use the
+//! [`retex`](https://docs.rs/retex) crate.
+//!
 //! TeX Live as retex sees it: which year a run uses, and what TeX Live's
 //! package database (`texlive.tlpdb`) says about the files of that year.
 //!

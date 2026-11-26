@@ -1,3 +1,7 @@
+//! A part of [retex](https://docs.rs/retex) without a stable API: its
+//! items may change in any release. Programs use the
+//! [`retex`](https://docs.rs/retex) crate.
+//!
 //! SVG output: the pages of a PDF file as one SVG document.
 //!
 //! The document is laid out as Inkscape lays out a multi-page document:

@@ -1,3 +1,7 @@
+//! A part of [retex](https://docs.rs/retex) without a stable API: its
+//! items may change in any release. Programs use the
+//! [`retex`](https://docs.rs/retex) crate.
+//!
 //! MetaPost for retex: the MetaPost language and the `mplib` library that
 //! LuaTeX embeds, ported from MetaPost 2.11 (`mp.w` and its number systems,
 //! in the public domain).
