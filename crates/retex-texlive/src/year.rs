@@ -33,6 +33,8 @@ pub enum Reason {
     Flag,
     /// `RETEX_TL` in the environment.
     Env,
+    /// The option of the program that embeds retex (`Retex::texlive`).
+    Program,
     /// `texlive.year` in the configuration file at this path.
     Config(PathBuf),
     /// The `release-texlive.txt` file at this path.
@@ -48,6 +50,9 @@ pub enum Reason {
     },
     /// No TeX Live is installed: [`DEFAULT_YEAR`].
     Default,
+    /// No TeX Live is installed: the year of the bundle of TeX Live
+    /// packages named (`retex-core-2026`).
+    Bundle(String),
 }
 
 impl std::fmt::Display for Reason {
@@ -55,6 +60,7 @@ impl std::fmt::Display for Reason {
         match self {
             Reason::Flag => f.write_str("from --tl"),
             Reason::Env => f.write_str("from RETEX_TL"),
+            Reason::Program => f.write_str("from the embedding program's option"),
             Reason::Config(p) => write!(f, "from texlive.year in {}", p.display()),
             Reason::ReleaseFile(p) => write!(f, "from {}", p.display()),
             Reason::KernelDate { root, .. } => write!(
@@ -63,6 +69,7 @@ impl std::fmt::Display for Reason {
                 root.display()
             ),
             Reason::Default => f.write_str("no TeX Live installed"),
+            Reason::Bundle(b) => write!(f, "no TeX Live installed: the year of {b}"),
         }
     }
 }
@@ -140,6 +147,10 @@ pub struct Selection {
     /// retex's own tree of the year, when it is the tree used (set by
     /// the program, which knows where its trees are).
     pub own: Option<PathBuf>,
+    /// The tree of the bundle of TeX Live packages used, once extracted
+    /// (set by the program): the run's tree when [`Selection::tree`] is
+    /// `None`, else searched after the installed TeX Live.
+    pub bundle: Option<PathBuf>,
     /// Why this year.
     pub reason: Reason,
     /// The installed TeX Live, if there is one.
@@ -154,6 +165,7 @@ impl Selection {
                 year: r.year,
                 tree: Some(i.root.clone()),
                 own: None,
+                bundle: None,
                 reason: r.source,
                 installed: Some(i),
             }),
@@ -161,6 +173,7 @@ impl Selection {
                 year: r.year,
                 tree: None,
                 own: None,
+                bundle: None,
                 reason: r.source,
                 installed,
             }),
@@ -168,6 +181,7 @@ impl Selection {
                 year: i.year,
                 tree: Some(i.root.clone()),
                 own: None,
+                bundle: None,
                 reason: i.source.clone(),
                 installed: Some(i),
             }),
@@ -175,10 +189,51 @@ impl Selection {
                 year: DEFAULT_YEAR,
                 tree: None,
                 own: None,
+                bundle: None,
                 reason: Reason::Default,
                 installed: None,
             }),
         }
+    }
+
+    /// Chooses the year as [`Selection::choose`] does, with `bundles` the
+    /// years and names of the bundles found, in their order of
+    /// precedence (`docs/design/bundles.md`, section 7). Returns the
+    /// selection and the index of the bundle used, if any:
+    ///
+    /// * with an installed TeX Live of the run's year, the first bundle
+    ///   of that year, searched after it;
+    /// * without an installed TeX Live of the year asked for, the first
+    ///   bundle of that year, as the run's tree;
+    /// * with nothing installed and no year asked for, the first bundle,
+    ///   whose year becomes the run's.
+    ///
+    /// Otherwise no bundle, and the run uses retex's own tree as
+    /// without bundles.
+    pub fn choose_with_bundles(
+        request: Option<Request>,
+        installed: Option<Installed>,
+        bundles: &[(u16, String)],
+    ) -> Result<(Self, Option<usize>), Error> {
+        if request.is_none()
+            && installed.is_none()
+            && let Some((year, name)) = bundles.first()
+        {
+            return Ok((
+                Selection {
+                    year: *year,
+                    tree: None,
+                    own: None,
+                    bundle: None,
+                    reason: Reason::Bundle(name.clone()),
+                    installed: None,
+                },
+                Some(0),
+            ));
+        }
+        let s = Selection::choose(request, installed)?;
+        let used = bundles.iter().position(|(y, _)| *y == s.year);
+        Ok((s, used))
     }
 
     /// The warnings a run gives once about this choice, also without
@@ -191,12 +246,16 @@ impl Selection {
             && self.tree.is_none()
         {
             out.push(format!(
-                "the installed TeX Live {} ({}) is not used: TeX Live {} ({}) comes from \
-                 retex's own tree",
+                "the installed TeX Live {} ({}) is not used: TeX Live {} ({}) comes from {}",
                 i.year,
                 i.root.display(),
                 self.year,
-                self.reason
+                self.reason,
+                if self.bundle.is_some() {
+                    "retex's bundle of TeX Live packages"
+                } else {
+                    "retex's own tree"
+                }
             ));
             return out;
         }
@@ -227,6 +286,15 @@ impl std::fmt::Display for Selection {
     /// `TeX Live 2025: /usr/share/texlive (from
     /// /usr/share/texlive/release-texlive.txt)`.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let (None, Some(b)) = (&self.tree, &self.bundle) {
+            return write!(
+                f,
+                "TeX Live {}: {} ({}; retex's bundle of TeX Live packages)",
+                self.year,
+                b.display(),
+                self.reason
+            );
+        }
         match (&self.tree, &self.own) {
             (Some(t), _) => write!(
                 f,
@@ -346,6 +414,53 @@ mod tests {
             root: "/usr/share/texlive".into(),
             source: Reason::ReleaseFile("/usr/share/texlive/release-texlive.txt".into()),
         }
+    }
+
+    #[test]
+    fn bundles() {
+        let b = |y: u16| (y, format!("retex-core-{y}"));
+        let req = |year| {
+            Some(Request {
+                year,
+                source: Reason::Flag,
+            })
+        };
+        // A system TeX Live of the bundle's year: searched after it.
+        let (s, i) = Selection::choose_with_bundles(None, Some(inst(2026)), &[b(2026)]).unwrap();
+        assert_eq!((s.year, s.tree.is_some(), i), (2026, true, Some(0)));
+        // Of another year: unused.
+        let (s, i) = Selection::choose_with_bundles(None, Some(inst(2025)), &[b(2026)]).unwrap();
+        assert_eq!((s.year, s.tree.is_some(), i), (2025, true, None));
+        // No system TeX Live: the first bundle's year.
+        let (s, i) = Selection::choose_with_bundles(None, None, &[b(2025), b(2026)]).unwrap();
+        assert_eq!((s.year, i), (2025, Some(0)));
+        assert_eq!(s.reason, Reason::Bundle("retex-core-2025".into()));
+        assert_eq!(
+            s.reason.to_string(),
+            "no TeX Live installed: the year of retex-core-2025"
+        );
+        // --tl of the bundle's year, beside a system TeX Live of another.
+        let (s, i) =
+            Selection::choose_with_bundles(req(2026), Some(inst(2025)), &[b(2025), b(2026)])
+                .unwrap();
+        assert_eq!((s.year, s.tree.is_none(), i), (2026, true, Some(1)));
+        // --tl of a year without a bundle: retex's own tree.
+        let (s, i) = Selection::choose_with_bundles(req(2024), None, &[b(2026)]).unwrap();
+        assert_eq!((s.year, s.tree.is_none(), i), (2024, true, None));
+        // No bundle: as before.
+        let (s, i) = Selection::choose_with_bundles(None, None, &[]).unwrap();
+        assert_eq!(
+            (s.year, &s.reason, i),
+            (DEFAULT_YEAR, &Reason::Default, None)
+        );
+        let mut s = s;
+        s.bundle = Some("/c/bundle/0123".into());
+        s.reason = Reason::Bundle("retex-core-2026".into());
+        assert_eq!(
+            s.to_string(),
+            "TeX Live 2026: /c/bundle/0123 (no TeX Live installed: the year of \
+             retex-core-2026; retex's bundle of TeX Live packages)"
+        );
     }
 
     #[test]
