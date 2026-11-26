@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+* The library's documentation on docs.rs: a front page (requirements,
+  a first build, `Retex` or `Worker`, the cargo features, platforms)
+  and a guide in ten chapters (`retex::guide`) on compiling, results,
+  output formats, fragments for other programs (formulas as SVG and
+  PNG with their baseline), progress and cancelling, the worker,
+  editors, threads, WebAssembly and API stability. Its examples are
+  doctests, compiled by `cargo test` and run where they are quick;
+  `cargo xtask ci` also checks the documentation with
+  `rustdoc -D warnings`. The crate has three example programs
+  (`compile`, `fragment_svg`, `worker_progress`). The other crates'
+  front pages say that they have no stable API.
+* `Document::page_to_svg(page)` and `Document::pages_to_svg()`: one page,
+  or every page, as an SVG document of its own (glyphs as outlines, no
+  background), for formulas and fragments placed in other programs.
+  `Document::to_svg` gives all pages on one canvas, as before.
+* Documentation fixes: `render_pdf` and `clean` had each other's
+  descriptions; `Document::render_with` said that JPEG images are not
+  drawn (they are); `Document::to_svg` said that its pages are
+  stacked (they are side by side); `Downloads::Settings` said that a worker does not
+  download with the setting `ask` (it does, as the program does without
+  a terminal); `BuildRequest::options` now lists the PDF/X options that
+  a worker passes on.
+
 ## 2.5.1 (2026-11-25)
 
 Fixes of the office and HTML output reported on the issue tracker

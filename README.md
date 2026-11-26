@@ -1,6 +1,7 @@
 # <img src="docs/logo/retex.svg" alt="" width="48" align="center"> retex
 
 [![crates.io](https://img.shields.io/crates/v/retex)](https://crates.io/crates/retex)
+[![docs.rs](https://img.shields.io/docsrs/retex)](https://docs.rs/retex)
 [![Linux x86_64](https://img.shields.io/badge/Linux-x86__64-blue?logo=linux&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-x86_64-linux.tar.gz)
 [![Windows x86_64](https://img.shields.io/badge/Windows-x86__64-blue?logo=windows&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-x86_64-windows.zip)
 [![macOS Apple silicon](https://img.shields.io/badge/macOS-Apple_silicon-blue?logo=apple&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-aarch64-macos.tar.gz)
@@ -185,7 +186,9 @@ doc.save("hello.pdf")      # diagnostics in doc.errors, doc.warnings
 ```
 
 The package's source is in [crates/retex-python](crates/retex-python)
-(built with maturin); in Rust, `retex::Retex::new().compile(source)?`.
+(built with maturin); in Rust, `retex::Retex::new().compile(source)?`,
+with the API documentation and a guide with examples on
+[docs.rs](https://docs.rs/retex).
 For editors, `retex::Worker` (or `retex worker`, JSON lines on stdin
 and stdout) rebuilds a project from the snapshot of its preamble,
 typesets unsaved buffers, cancels builds and can run in a Landlock
