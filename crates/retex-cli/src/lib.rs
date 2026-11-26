@@ -22,6 +22,7 @@ mod console;
 mod describe;
 mod embed;
 mod explain;
+pub mod guide;
 mod identity;
 mod index;
 mod json;
