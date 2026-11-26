@@ -38,10 +38,10 @@ hint: \over is a plain TeX command
   |
 9 | A fraction $a \over b$, and another:
   |               ^^^^^
-  │ also on lines 10
+  │ also on line 10
   │ help: write \frac{…}{…}; amsmath warns about \over, whose numerator is all that comes before
   │       it in the group
 
-hint: 1 more kinds of hints (RETEX_HINTS=all shows them all, RETEX_HINTS=0 none)
+hint: 1 more kind of hint (RETEX_HINTS=all shows them all, RETEX_HINTS=0 none)
 
 retex: wrote main.pdf with 1 warning (1 page, 22 KB) in <time> s, 2 passes; log in .retex/main-<hash>/main.log

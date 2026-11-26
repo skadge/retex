@@ -97,7 +97,7 @@ fn write_hints(out: &mut impl Write, s: &Style, hints: &[retex_lsp::lint::Hint],
                 String::new()
             };
             let lines = if more.iter().all(|m| !m.contains(':')) {
-                "on lines "
+                if n == 1 { "on line " } else { "on lines " }
             } else {
                 "at "
             };
@@ -113,9 +113,12 @@ fn write_hints(out: &mut impl Write, s: &Style, hints: &[retex_lsp::lint::Hint],
     if hints.len() > shown {
         let _ = writeln!(
             out,
-            "{}: {} more kinds of hints (RETEX_HINTS=all shows them all, RETEX_HINTS=0 none)\n",
+            "{}: {} (RETEX_HINTS=all shows them all, RETEX_HINTS=0 none)\n",
             s.paint("1;36", "hint"),
-            hints.len() - MAX_HINTS
+            match hints.len() - MAX_HINTS {
+                1 => "1 more kind of hint".to_owned(),
+                n => format!("{n} more kinds of hints"),
+            }
         );
     }
 }
