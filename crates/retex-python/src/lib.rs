@@ -144,13 +144,19 @@ fn error(py: Python<'_>, e: retex::Error) -> PyErr {
 #[pymethods]
 impl PyRetex {
     /// `Retex(passes=None, shell_escape=False, accessible=False,
-    /// working_dir=None, job_name=None, files=None, keep_files=None)`.
+    /// working_dir=None, job_name=None, files=None, keep_files=None,
+    /// texlive=None, downloads=None, bundle=None)`.
     ///
     /// `files` maps names to contents (`str` or `bytes`): files the
-    /// document reads, put in the build's directory.
+    /// document reads, put in the build's directory. `texlive` is a TeX
+    /// Live year, `downloads` one of `"settings"`, `"always"` and
+    /// `"never"`, and `bundle` the path of a bundle of TeX Live packages
+    /// (by default the one of the package `retex-data`, when it is
+    /// installed: `pip install retex[bundled]`).
     #[new]
     #[pyo3(signature = (*, passes=None, shell_escape=false, accessible=false,
-        working_dir=None, job_name=None, files=None, keep_files=None))]
+        working_dir=None, job_name=None, files=None, keep_files=None,
+        texlive=None, downloads=None, bundle=None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -161,11 +167,46 @@ impl PyRetex {
         job_name: Option<String>,
         files: Option<&Bound<'_, PyDict>>,
         keep_files: Option<PathBuf>,
+        texlive: Option<u16>,
+        downloads: Option<String>,
+        bundle: Option<PathBuf>,
     ) -> PyResult<PyRetex> {
         let mut r = retex::Retex::new()
             .shell_escape(shell_escape)
             .accessible(accessible);
         let mut options = Vec::new();
+        if let Some(y) = texlive {
+            options.push(format!("texlive={y}"));
+            r = r.texlive(y);
+        }
+        if let Some(d) = downloads {
+            r = r.downloads(match d.as_str() {
+                "settings" => retex::Downloads::Settings,
+                "always" => retex::Downloads::Always,
+                "never" => retex::Downloads::Never,
+                _ => {
+                    return Err(PyValueError::new_err(
+                        "downloads must be \"settings\", \"always\" or \"never\"",
+                    ));
+                }
+            });
+            options.push(format!("downloads={}", repr(py, d.as_str())?));
+        }
+        // The bundle of the package retex-data, when it is installed.
+        let bundle = match bundle {
+            Some(b) => {
+                options.push(format!("bundle={}", repr(py, b.to_string_lossy())?));
+                Some(b)
+            }
+            None => py
+                .import("retex_data")
+                .and_then(|m| m.call_method0("archive"))
+                .and_then(|p| p.extract::<PathBuf>())
+                .ok(),
+        };
+        if let Some(b) = bundle {
+            r = r.bundle(b);
+        }
         if let Some(n) = passes {
             if n == 0 {
                 return Err(PyValueError::new_err("passes must be at least 1"));

@@ -1,0 +1,32 @@
+# The Python package retex-data: the archive of retex's bundle `core`,
+# for `pip install retex[bundled]`. One wheel for all platforms
+# (py3-none-any). The archive is not in Git: the release job copies
+# retex-core-YEAR.tar.xz and its .sha256 into retex_data/ first (see
+# crates/retex-data/README.md).
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "retex-data"
+version = "2026.0.0"
+description = "TeX Live packages for retex without a TeX Live installation: the archive of its bundle core"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { file = "LICENSING.md" }
+keywords = ["latex", "tex", "texlive", "retex"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Text Processing :: Markup :: LaTeX",
+]
+
+[project.urls]
+Homepage = "https://gitlab.com/severin-lemaignan/retex"
+Repository = "https://gitlab.com/severin-lemaignan/retex"
+
+[tool.setuptools]
+packages = ["retex_data"]
+
+[tool.setuptools.package-data]
+retex_data = ["*.tar.xz", "*.tar.xz.sha256"]

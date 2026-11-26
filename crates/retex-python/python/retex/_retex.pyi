@@ -57,6 +57,9 @@ class Retex:
         job_name: Optional[str] = None,
         files: Optional[Mapping[str, Union[str, bytes]]] = None,
         keep_files: Union[str, PathLike[str], None] = None,
+        texlive: Optional[int] = None,
+        downloads: Optional[str] = None,
+        bundle: Union[str, PathLike[str], None] = None,
     ) -> None: ...
     def __call__(self, source: str) -> Document: ...
     def compile(self, source: str) -> Document: ...
