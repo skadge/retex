@@ -6,6 +6,8 @@
 [![macOS Apple silicon](https://img.shields.io/badge/macOS-Apple_silicon-blue?logo=apple&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-aarch64-macos.tar.gz)
 [![macOS Intel](https://img.shields.io/badge/macOS-Intel-blue?logo=apple&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-x86_64-macos.tar.gz)
 [![Ubuntu 26.04 package](https://img.shields.io/badge/Ubuntu_26.04-.deb-blue?logo=ubuntu&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex_amd64.deb)
+[![User manual (PDF)](https://img.shields.io/badge/User_manual-PDF-2E7D32?logo=readthedocs&logoColor=white)](https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf)
+[![User manual (HTML)](https://img.shields.io/badge/User_manual-HTML-2E7D32?logo=readthedocs&logoColor=white)](https://severin-lemaignan.gitlab.io/retex/retex-manual.html)
 [![Try it in your browser](https://img.shields.io/badge/Try_it-in_your_browser-6A4CE0?logo=webassembly&logoColor=white)](https://severin-lemaignan.gitlab.io/texcraft)
 
 retex is a TeX engine written in Rust 'from scratch'. It is a clean-room
@@ -14,6 +16,8 @@ an installed TeX Live tree and produces the same PDF. On the documents we test,
 the pages are pixel-identical to lualatex's at 300 dpi. It is faster, runs on
 its own as many passes as a document needs, and reports each error with what is
 wrong and how to fix it.
+
+**The user manual:** [PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf) or [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual.html) (installing, the command line, compatibility with lualatex, the other output formats, retex in editors and in programs).
 
 **[Try retex in your browser with TeXCraft](https://severin-lemaignan.gitlab.io/texcraft)**, a LaTeX editor for the desktop and the web that uses retex as its LaTeX engine (in the browser, retex runs entirely on your computer, and your files do not leave it)
 
