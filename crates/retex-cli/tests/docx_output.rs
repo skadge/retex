@@ -472,9 +472,17 @@ fn article_headings_lists_footnotes_tables_pictures_and_links() {
     assert!(styles.contains("<w:name w:val=\"footnote text\"/>"));
     assert!(styles.contains("<w:lang w:val=\"en-US\"/>"));
     assert!(text(&files, "docProps/core.xml").contains("<dc:title>The Title</dc:title>"));
-    // Runs: bold, italic, colour, raised text.
-    assert!(document.contains("<w:b/>"));
-    assert!(document.contains("<w:i/>"));
+    // Runs: bold and italic (the character styles Strong and
+    // Emphasis), colour, raised text.
+    assert!(
+        document.contains("<w:rStyle w:val=\"Strong\"/>"),
+        "{document}"
+    );
+    assert!(
+        document.contains("<w:rStyle w:val=\"Emphasis\"/>"),
+        "{document}"
+    );
+    assert!(styles.contains("w:styleId=\"Strong\"><w:name w:val=\"Strong\"/>"));
     assert!(document.contains("<w:color w:val=\"FF0000\"/>"));
     let raised = para_with(&document, ">up<");
     assert!(raised.contains("<w:position w:val=\""), "{raised}");
@@ -799,7 +807,12 @@ fn running_heads_of_fancyhdr() {
     let page = foot.find(" PAGE ").expect(foot);
     assert!(grant < smith && smith < page, "{foot}");
     assert_eq!(foot.matches("<w:tab/>").count(), 2, "{foot}");
-    assert!(foot.contains("<w:tab w:val=\"right\""), "{foot}");
+    // The tab stops: the footer's, or its style's.
+    let styles = text(&files, "word/styles.xml");
+    assert!(
+        foot.contains("<w:tab w:val=\"right\"") || styles.contains("<w:tab w:val=\"right\""),
+        "{foot}"
+    );
 
     let files = docx(
         "twoside",
@@ -958,7 +971,7 @@ fn fbox_is_a_run_border() {
             .contains("<w:bdr w:val=\"single\" w:sz=\"3\" w:space=\"3\" w:color=\"000000\"/>"),
         "{document}"
     );
-    assert!(!run(">Before<").contains("<w:bdr"), "{document}");
+    assert!(!run(">Before").contains("<w:bdr"), "{document}");
 }
 
 /// Issue #57: the lines of a table of contents end in a right tab at the
@@ -970,14 +983,27 @@ fn issue_57_contents_page_numbers_at_the_right() {
         \\section{Foo}\n\\subsection{Bar}\n\\subsection{Baz}\n\\end{document}\n";
     let files = docx("toc57", tex, &[]);
     let document = text(&files, "word/document.xml");
+    let styles = text(&files, "word/styles.xml");
+    let style = |id: &str| {
+        let s = styles
+            .split(&format!("w:styleId=\"{id}\">"))
+            .nth(1)
+            .unwrap_or_else(|| panic!("no {id}: {styles}"));
+        s[..s.find("</w:style>").unwrap()].to_owned()
+    };
+    // The entries are of the styles toc 1 and toc 2, whose tab stops
+    // they have, in a field (TOC) after a heading of TOC Heading.
     let line = para_with(&document, ">1.1 Bar<");
+    assert!(line.contains("<w:pStyle w:val=\"TOC2\"/>"), "{line}");
     assert!(
-        line.contains("<w:tab w:val=\"right\" w:leader=\"dot\" w:pos=\"6874\"/>"),
-        "{line}"
+        style("TOC2").contains("<w:tab w:val=\"right\" w:leader=\"dot\" w:pos=\"6874\"/>"),
+        "{styles}"
     );
+    assert!(document.contains("<w:instrText xml:space=\"preserve\"> TOC \\o &quot;1-2&quot; \\h \\z \\u </w:instrText>"), "{document}");
+    assert!(para_with(&document, ">Contents<").contains("<w:pStyle w:val=\"TOCHeading\"/>"));
     assert!(!line[line.find("Bar<").unwrap()..].contains('.'), "{line}");
     assert!(
-        para_with(&document, ">1 Foo<").contains("<w:tab w:val=\"right\" w:pos=\"6874\"/>"),
+        style("TOC1").contains("<w:tab w:val=\"right\" w:pos=\"6874\"/>"),
         "{document}"
     );
 }
@@ -992,11 +1018,165 @@ fn issue_52_rules_are_pictures() {
     let files = docx("rules52", tex, &[]);
     let document = text(&files, "word/document.xml");
     assert!(
-        para_with(&document, ">Foo<").contains("<wp:inline "),
+        para_with(&document, ">Foo").contains("<wp:inline "),
         "{document}"
     );
     assert_eq!(document.matches("<wp:inline ").count(), 2, "{document}");
-    let line = para_with(&document, ">A line<");
+    let line = para_with(&document, ">A line");
     assert!(line.contains("w:leader=\"underscore\""), "{line}");
     assert!(document.contains("<w:bdr "), "{document}");
+}
+
+/// A document with a paragraph of each role, for the named styles of the
+/// ODT and DOCX outputs.
+pub const STYLED: &str = r"\documentclass{article}
+\title{A Small Article}
+\author{Ann Author}
+\date{1 January 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+This is the abstract, a few words long enough to fill a line or two of
+text in the abstract environment of the article class.
+\end{abstract}
+\tableofcontents
+\section{Introduction}
+First paragraph of the introduction, with \emph{emphasis}, \textbf{bold}
+and \texttt{code} text. It goes on for a while so that the line breaks.\footnote{A footnote.}
+
+Second paragraph with an indent. Lorem ipsum dolor sit amet, consectetur
+adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore.
+
+Third paragraph with an indent. Lorem ipsum dolor sit amet, consectetur
+adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore.
+\subsection{Lists}
+Before the lists.
+\begin{itemize}
+\item One item.
+\item Two items.
+\end{itemize}
+\begin{enumerate}
+\item First.
+\item Second.
+\end{enumerate}
+\begin{quote}
+A quotation that is long enough to fill more than one line of text in the
+quote environment of LaTeX, after a list.
+\end{quote}
+\section{Results}
+Text before the figure.
+\begin{figure}[h]
+\centering
+\rule{3cm}{1cm}
+\caption{A figure.}
+\end{figure}
+More text after the figure, long enough for a line or two of the page.
+\subsection{Discussion}
+More text. More text. More text. More text. More text. More text.
+\end{document}
+";
+
+/// The named styles of the roles in Word's terms: paragraphs of `Body
+/// Text`, `Body Text First Indent`, `List Bullet`, `List Number`,
+/// `Quote`, `caption`, `toc 1`, `footnote text` and the headings, with
+/// what most of their paragraphs have; runs of `Emphasis`, `Strong` and
+/// `HTML Code`. Most paragraphs have no formatting of their own.
+#[test]
+fn paragraphs_and_runs_have_word_styles_of_their_roles() {
+    let files = docx("roles", STYLED, &[]);
+    let document = text(&files, "word/document.xml");
+    let styles = text(&files, "word/styles.xml");
+    let notes = text(&files, "word/footnotes.xml");
+    // (Of the last paragraph with the text: a heading's, not its entry
+    // in the table of contents.)
+    let style_of = |doc: &str, t: &str| {
+        let i = doc.rfind(t).unwrap_or_else(|| panic!("no {t}: {doc}"));
+        let p = &doc[doc[..i].rfind("<w:p>").unwrap()..];
+        p.split("<w:pStyle w:val=\"")
+            .nth(1)
+            .map_or("Normal".to_owned(), |r| {
+                r.split('"').next().unwrap().to_owned()
+            })
+    };
+    for (text, style) in [
+        ("A Small Article", "Title"),
+        ("Ann Author", "Author"),
+        (">Abstract<", "AbstractHeading"),
+        (">1 Introduction<", "Heading1"),
+        ("First paragraph", "BodyText"),
+        ("Second paragraph", "BodyTextFirstIndent"),
+        ("One item.", "ListBullet"),
+        ("First.", "ListNumber"),
+        ("A quotation", "Quote"),
+        ("A figure.", "Caption"),
+        (">Contents<", "TOCHeading"),
+    ] {
+        assert_eq!(style_of(&document, text), style, "{text}: {document}");
+    }
+    assert_eq!(style_of(&notes, "A footnote."), "FootnoteText");
+    let third = para_with(&document, "Third paragraph");
+    assert!(
+        third.starts_with("<w:p><w:pPr><w:pStyle w:val=\"BodyTextFirstIndent\"/></w:pPr><w:r><w:t"),
+        "{third}"
+    );
+    // The styles: Body Text's alignment and line height, the first
+    // indent of Body Text First Indent, heading 1's size and weight.
+    let style = |id: &str| {
+        let s = styles
+            .split(&format!("w:styleId=\"{id}\">"))
+            .nth(1)
+            .unwrap_or_else(|| panic!("no {id}: {styles}"));
+        s[..s.find("</w:style>").unwrap()].to_owned()
+    };
+    assert!(
+        style("BodyText").contains("<w:jc w:val=\"both\"/>"),
+        "{styles}"
+    );
+    assert!(
+        style("BodyTextFirstIndent").contains("<w:ind w:firstLine=\"299\"/>"),
+        "{styles}"
+    );
+    let h1 = style("Heading1");
+    assert!(
+        h1.contains("<w:b/>") && h1.contains("<w:sz w:val=\"29\"/>"),
+        "{h1}"
+    );
+    assert!(style("Heading1").contains("<w:name w:val=\"heading 1\"/>"));
+    assert!(style("TOC1").contains("<w:name w:val=\"toc 1\"/>"));
+    // Character styles.
+    for (t, s) in [
+        ("emphasis<", "Emphasis"),
+        ("bold<", "Strong"),
+        ("code<", "HTMLCode"),
+    ] {
+        let at = document.find(t).unwrap_or_else(|| panic!("{t}"));
+        let run = &document[document[..at].rfind("<w:r>").unwrap()..at];
+        assert!(
+            run.contains(&format!("<w:rStyle w:val=\"{s}\"/>")),
+            "{t}: {run}"
+        );
+    }
+    assert!(style("HTMLCode").contains("LM Mono 10"), "{styles}");
+    // The table of contents: a field around its entries.
+    assert!(
+        document.contains(" TOC \\o &quot;1-2&quot; \\h \\z \\u "),
+        "{document}"
+    );
+    // Most paragraphs have no formatting of their own.
+    let paragraphs = document.matches("<w:p>").count();
+    let formatted = document
+        .split("<w:p>")
+        .skip(1)
+        .filter(|p| {
+            let ppr = p.split("</w:pPr>").next().unwrap_or("");
+            p.starts_with("<w:pPr>")
+                && ["<w:jc ", "<w:ind ", "<w:spacing ", "<w:tabs>"]
+                    .iter()
+                    .any(|e| ppr.contains(e))
+        })
+        .count();
+    assert!(
+        formatted * 4 < paragraphs,
+        "{formatted} of {paragraphs}: {document}"
+    );
 }

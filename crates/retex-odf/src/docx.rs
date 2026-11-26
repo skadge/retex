@@ -36,7 +36,9 @@ use crate::flow::{
 };
 use crate::opc::units::{color, eighths, emu, half_points, twips};
 use crate::opc::{Package, XML_HEAD, ctype, rel};
+use crate::restyle::{self, Place};
 use crate::styles::escape;
+use crate::wordstyles::{self, Roles, Seen, heading};
 
 const DOCUMENT: &str = "word/document.xml";
 const FOOTNOTES: &str = "word/footnotes.xml";
@@ -67,29 +69,59 @@ const SPACER: &str = "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line
 
 /// Writes `flow` as a DOCX package.
 pub fn write(flow: &Flow) -> Vec<u8> {
-    let mut d = Docx {
-        flow,
-        pkg: Package::new(),
-        part: DOCUMENT.to_owned(),
-        media: HashMap::new(),
-        drawings: 0,
-        bookmarks: HashMap::new(),
-        bookmark_names: HashSet::new(),
-        bookmark_id: 0,
-        notes: String::new(),
-        note_id: 0,
-        auto_notes: 0,
-        abstract_nums: String::new(),
-        nums: 0,
-        pic_bullets: Vec::new(),
-        head_feet: HashMap::new(),
-        even_odd: false,
-    };
     let blocks = flow.joined_blocks_with_pages();
+    // A first pass sees the paragraphs (their styles' roles, properties
+    // and runs), from which the roles' styles are made; the second
+    // writes the document.
+    let mut probe = Docx::new(flow, Roles::default());
+    probe.collect = Some(Vec::new());
+    let _ = probe.body(&blocks);
+    let seen = probe.collect.take().unwrap_or_default();
+    let roles = Roles::new(&seen, main_family(flow).as_deref(), flow.text_size());
+    let mut d = Docx::new(flow, roles);
     let body = d.body(&blocks);
     let document =
         format!("{XML_HEAD}<w:document {NAMESPACES}><w:body>{body}</w:body></w:document>\n");
     d.finish(document)
+}
+
+impl<'a> Docx<'a> {
+    fn new(flow: &'a Flow, roles: Roles) -> Docx<'a> {
+        Docx {
+            flow,
+            pkg: Package::new(),
+            part: DOCUMENT.to_owned(),
+            media: HashMap::new(),
+            drawings: 0,
+            bookmarks: HashMap::new(),
+            bookmark_names: HashSet::new(),
+            bookmark_id: 0,
+            notes: String::new(),
+            note_id: 0,
+            auto_notes: 0,
+            abstract_nums: String::new(),
+            nums: 0,
+            pic_bullets: Vec::new(),
+            head_feet: HashMap::new(),
+            even_odd: false,
+            collect: None,
+            roles,
+            in_cell: false,
+            in_link: false,
+            style: "Normal",
+            next: Next::default(),
+        }
+    }
+}
+
+/// What the next paragraph has besides its own: a style (a table of
+/// contents' heading), runs before and after its content (a field's
+/// start and end).
+#[derive(Default)]
+struct Next {
+    style: Option<&'static str>,
+    lead: Option<String>,
+    tail: Option<String>,
 }
 
 /// A footnote's mark.
@@ -132,6 +164,17 @@ struct Docx<'a> {
     head_feet: HashMap<(String, bool, Kind), String>,
     /// Whether left-hand pages have headers or footers of their own.
     even_odd: bool,
+    /// The paragraphs seen in the first pass (`None` when writing).
+    collect: Option<Vec<Seen>>,
+    /// The roles' styles.
+    roles: Roles,
+    /// Whether the paragraphs being written are in a table's cell, the
+    /// runs in a link to a URL; the style of the paragraph being written.
+    in_cell: bool,
+    in_link: bool,
+    style: &'static str,
+    /// What the next paragraph has besides its own.
+    next: Next,
 }
 
 /// What a header or footer part holds: a master page's header or footer
@@ -170,6 +213,9 @@ struct Extra<'s> {
     sect: Option<&'s str>,
     /// The runs that start it (a footnote's mark).
     lead: Option<String>,
+    /// The lists it is in: whether the innermost is numbered, and how
+    /// many.
+    list: Option<(bool, usize)>,
 }
 
 impl Docx<'_> {
@@ -475,15 +521,36 @@ impl Docx<'_> {
     /// Blocks, the last paragraph ending section `sect` (an empty one
     /// where the last block is not a paragraph).
     fn blocks(&mut self, out: &mut String, blocks: &[&Block], sect: Option<&str>) {
+        let fields = contents_fields(self.flow, blocks);
         for (k, b) in blocks.iter().enumerate() {
             let last = k + 1 == blocks.len();
+            // A table of contents: a field (`TOC`) whose value is its
+            // entries, the heading before them `TOC Heading`.
+            if fields.iter().any(|f| f.title == Some(k)) {
+                self.next.style = Some("TOCHeading");
+            }
+            // A centred paragraph before the abstract's: its heading.
+            if let (Block::Para(s, _), Some(Block::Para(t, _))) = (b, blocks.get(k + 1)) {
+                let (st, next) = (&self.flow.para_styles[*s], &self.flow.para_styles[*t]);
+                if st.parent == "Standard" && st.align == "center" && next.parent == "Abstract" {
+                    self.next.style = Some("AbstractHeading");
+                }
+            }
+            if let Some(f) = fields.iter().find(|f| f.first == k) {
+                self.next.lead = Some(format!(
+                    "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText xml:space=\"preserve\"> {} </w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>",
+                    escape(&f.instruction)
+                ));
+            }
+            if fields.iter().any(|f| f.last == k) {
+                self.next.tail = Some("<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>".to_owned());
+            }
             match b {
                 Block::Para(s, l) if last && sect.is_some() => self.para(
                     out,
                     *s,
                     l,
                     Extra {
-                        style: para_role(&self.flow.para_styles[*s]),
                         sect,
                         ..Extra::default()
                     },
@@ -513,15 +580,7 @@ impl Docx<'_> {
 
     fn block(&mut self, out: &mut String, b: &Block) {
         match b {
-            Block::Para(s, l) => self.para(
-                out,
-                *s,
-                l,
-                Extra {
-                    style: para_role(&self.flow.para_styles[*s]),
-                    ..Extra::default()
-                },
-            ),
+            Block::Para(s, l) => self.para(out, *s, l, Extra::default()),
             Block::Heading(level, s, l) => self.para(
                 out,
                 *s,
@@ -533,7 +592,7 @@ impl Docx<'_> {
             ),
             Block::List(labels, items, indents) => {
                 let num = self.numbering(labels, indents);
-                self.list(out, num, 0, items, indents);
+                self.list(out, num, 0, items, indents, labels);
             }
             Block::Table {
                 widths,
@@ -567,8 +626,10 @@ impl Docx<'_> {
         level: usize,
         items: &[Vec<Block>],
         indents: &[Indent],
+        labels: &[Label],
     ) {
         let (left, _) = level_indent(indents.first().copied(), level);
+        let numbered = matches!(labels.get(level), Some(Label::Number { .. }));
         for item in items {
             let mut labelled = false;
             for b in item {
@@ -576,7 +637,7 @@ impl Docx<'_> {
                     Block::Para(s, l) | Block::Heading(_, s, l) => {
                         let style = match b {
                             Block::Heading(level, _, _) => Some(heading(*level)),
-                            _ => para_role(&self.flow.para_styles[*s]),
+                            _ => None,
                         };
                         let first = !labelled;
                         labelled = true;
@@ -588,12 +649,20 @@ impl Docx<'_> {
                                 style,
                                 num: first.then_some((num, level.min(8))),
                                 list_left: Some(left),
+                                list: Some((numbered, level + 1)),
                                 ..Extra::default()
                             },
                         );
                     }
                     Block::List(_, inner, _) => {
-                        self.list(out, num, level + 1, inner, indents.get(1..).unwrap_or(&[]));
+                        self.list(
+                            out,
+                            num,
+                            level + 1,
+                            inner,
+                            indents.get(1..).unwrap_or(&[]),
+                            labels,
+                        );
                     }
                     b => self.block(out, b),
                 }
@@ -689,14 +758,38 @@ impl Docx<'_> {
         Some(k)
     }
 
-    /// A paragraph of style `s` with content `l`.
+    /// A paragraph of style `s` with content `l`: of the Word style of
+    /// its role, with what it has of its own against that style.
     fn para(&mut self, out: &mut String, s: usize, l: &[Inline], extra: Extra) {
         let st = &self.flow.para_styles[s];
+        let next = std::mem::take(&mut self.next);
+        let lead = extra.lead.or(next.lead);
+        // Its role's style.
+        let style = next
+            .style
+            .or(extra.style)
+            .unwrap_or_else(|| match st.parent.as_str() {
+                "Header" => "Header",
+                "Footer" => "Footer",
+                parent => wordstyles::word_style(restyle::role(&Place {
+                    parent,
+                    in_cell: self.in_cell,
+                    list: extra.list,
+                    margin_left: st.margin_left,
+                    margin_right: st.margin_right,
+                    indent: st.indent,
+                    center_tab: st.tabs.iter().any(|t| t.kind == TabKind::Center),
+                    sequence: l.iter().find_map(|i| match i {
+                        Inline::Field(Field::Seq { name, .. }, _) => Some(name.as_str()),
+                        _ => None,
+                    }),
+                })),
+            });
         // CT_PPrBase: pStyle, keepNext, pageBreakBefore, numPr, pBdr, shd,
         // tabs, spacing, ind, jc; then (CT_PPr) sectPr. In this order.
         let mut p = String::new();
-        if let Some(name) = extra.style {
-            let _ = write!(p, "<w:pStyle w:val=\"{name}\"/>");
+        if style != "Normal" {
+            let _ = write!(p, "<w:pStyle w:val=\"{style}\"/>");
         }
         if st.keep {
             p.push_str("<w:keepNext/>");
@@ -729,77 +822,36 @@ impl Docx<'_> {
         // ODF measures tab stops from the paragraph's left margin, Word
         // from the page's.
         let left = extra.list_left.unwrap_or(st.margin_left) + inset_left;
-        if !st.tabs.is_empty() {
-            p.push_str("<w:tabs>");
-            for t in &st.tabs {
-                let kind = match t.kind {
-                    TabKind::Left => "left",
-                    TabKind::Center => "center",
-                    TabKind::Right => "right",
-                };
-                let leader = match (t.leader, t.solid) {
-                    (true, true) => " w:leader=\"underscore\"",
-                    (true, false) => " w:leader=\"dot\"",
-                    _ => "",
-                };
-                let _ = write!(
-                    p,
-                    "<w:tab w:val=\"{kind}\"{leader} w:pos=\"{}\"/>",
-                    twips(left + t.position)
-                );
-            }
-            p.push_str("</w:tabs>");
-        }
-        let line = match st.line {
-            Some(l) if l > 0.0 => format!(
-                " w:line=\"{}\" w:lineRule=\"{}\"",
-                twips(l),
-                if st.line_at_least { "atLeast" } else { "exact" }
-            ),
-            _ => String::new(),
-        };
-        let _ = write!(
-            p,
-            "<w:spacing w:before=\"{}\" w:after=\"0\"{line}/>",
-            twips(st.margin_top.max(0.0))
-        );
         // A drop cap: its letters and the rest of the line. TeX's
         // paragraph starts its first line after the letters, where the
         // frame is.
         let drop = st.drop.and_then(|(lines, length)| {
-            (extra.num.is_none() && extra.lead.is_none())
+            (extra.num.is_none() && lead.is_none())
                 .then(|| split_drop(l, length))
                 .flatten()
                 .map(|(cap, rest)| (lines, cap, rest))
         });
         let indent = if drop.is_some() { 0.0 } else { st.indent };
-        if extra.num.is_none() {
-            let first = if indent < 0.0 {
-                format!(" w:hanging=\"{}\"", twips(-indent))
-            } else if indent > 0.0 {
-                format!(" w:firstLine=\"{}\"", twips(indent))
-            } else {
-                String::new()
-            };
-            let right = st.margin_right + inset_right;
-            if twips(left) != 0 || twips(right) != 0 || !first.is_empty() {
-                let _ = write!(
-                    p,
-                    "<w:ind w:left=\"{}\" w:right=\"{}\"{first}/>",
-                    twips(left),
-                    twips(right)
-                );
-            }
+        // Its properties, and those it has of its own against its
+        // style's (a list item's margins are its numbering's).
+        let margins = extra
+            .num
+            .is_none()
+            .then_some((left, st.margin_right + inset_right, indent));
+        let props = wordstyles::para_props(st, margins, left);
+        if let Some(seen) = self.collect.as_mut() {
+            let mut runs = Vec::new();
+            text_runs(l, self.flow, &mut runs);
+            seen.push(Seen {
+                style,
+                para: props.clone(),
+                runs,
+            });
         }
-        let jc = match st.align.as_str() {
-            "center" => Some("center"),
-            "end" | "right" => Some("right"),
-            "justify" => Some("both"),
-            _ => None,
-        };
-        if let Some(jc) = jc {
-            let _ = write!(p, "<w:jc w:val=\"{jc}\"/>");
-        }
+        let own = self.roles.para_own(style, &props);
+        let (tabs, rest) = self.roles.ppr(style, &own);
+        p.push_str(&tabs);
+        p.push_str(&rest);
         if let Some(sect) = extra.sect {
             p.push_str(sect);
         }
@@ -813,13 +865,19 @@ impl Docx<'_> {
             rest = after;
             l = &rest;
         }
-        out.push_str("<w:p><w:pPr>");
-        out.push_str(&p);
-        out.push_str("</w:pPr>");
-        if let Some(lead) = extra.lead {
+        out.push_str("<w:p>");
+        if !p.is_empty() {
+            let _ = write!(out, "<w:pPr>{p}</w:pPr>");
+        }
+        if let Some(lead) = lead {
             out.push_str(&lead);
         }
+        let saved = std::mem::replace(&mut self.style, style);
         self.inlines(out, l);
+        self.style = saved;
+        if let Some(tail) = next.tail {
+            out.push_str(&tail);
+        }
         out.push_str("</w:p>");
     }
 
@@ -875,7 +933,9 @@ impl Docx<'_> {
                     let mut style = self.flow.text_styles[*s].clone();
                     style.bold |= bold;
                     style.italic |= italic;
-                    let rpr = run_props(&style);
+                    let rpr = self
+                        .roles
+                        .rpr(self.style, &style, bold || italic, self.in_link);
                     match &mut run {
                         Some((r, text)) if *r == rpr => text.push_str(&t),
                         _ => {
@@ -905,7 +965,9 @@ impl Docx<'_> {
                             i => vec![i.clone()],
                         })
                         .collect();
+                    let saved = std::mem::replace(&mut self.in_link, !href.starts_with('#'));
                     self.inlines(out, &flat);
+                    self.in_link = saved;
                     out.push_str("</w:hyperlink>");
                 }
                 Inline::Picture {
@@ -935,7 +997,12 @@ impl Docx<'_> {
                     let rpr = inner
                         .iter()
                         .find_map(|i| match i {
-                            Inline::Text(_, s) => Some(run_props(&self.flow.text_styles[*s])),
+                            Inline::Text(_, s) => Some(self.roles.rpr(
+                                self.style,
+                                &self.flow.text_styles[*s],
+                                false,
+                                false,
+                            )),
                             _ => None,
                         })
                         .unwrap_or_default();
@@ -1143,6 +1210,10 @@ impl Docx<'_> {
     /// The media part of picture `file` (shown `width` points wide), and
     /// for an SVG picture its PNG image.
     fn media_part(&mut self, file: &str, width: f64) -> Option<(String, Option<String>)> {
+        // (The first pass draws no pictures.)
+        if self.collect.is_some() {
+            return None;
+        }
         if let Some(m) = self.media.get(file) {
             return Some(m.clone());
         }
@@ -1322,9 +1393,11 @@ impl Docx<'_> {
             Merge::Continue => &[][..],
             _ => &cell.blocks[..],
         };
+        let saved = std::mem::replace(&mut self.in_cell, true);
         for b in blocks {
             self.block(out, b);
         }
+        self.in_cell = saved;
         // A cell ends with a paragraph.
         if !matches!(
             blocks.last(),
@@ -1342,7 +1415,7 @@ impl Docx<'_> {
         self.pkg.add_part(DOCUMENT, ctype::DOCUMENT, document);
         self.pkg.relate("", rel::OFFICE_DOCUMENT, DOCUMENT);
         self.pkg
-            .add_part("word/styles.xml", ctype::STYLES, styles(f));
+            .add_part("word/styles.xml", ctype::STYLES, styles(f, &self.roles));
         self.pkg.relate(DOCUMENT, rel::STYLES, "word/styles.xml");
         if self.nums > 0 {
             // CT_Numbering: the abstract definitions, then the lists.
@@ -1745,13 +1818,66 @@ fn instruction(field: &Field) -> String {
     }
 }
 
-/// The style of a heading of `level` (1 for the top).
-fn heading(level: usize) -> &'static str {
-    const H: [&str; 9] = [
-        "Heading1", "Heading2", "Heading3", "Heading4", "Heading5", "Heading6", "Heading7",
-        "Heading8", "Heading9",
-    ];
-    H[level.clamp(1, 9) - 1]
+/// A table of contents (or a list of figures or tables) as a field: its
+/// title's block (the heading before it), its first and last entries'
+/// blocks, the field's instruction.
+struct ContentsField {
+    title: Option<usize>,
+    first: usize,
+    last: usize,
+    instruction: String,
+}
+
+/// The tables of contents of `blocks`: runs of paragraphs of the
+/// entries' styles (`Contents N`, `Figure Index 1`, `Table Index 1`).
+fn contents_fields(flow: &Flow, blocks: &[&Block]) -> Vec<ContentsField> {
+    let kind = |b: &Block| match b {
+        Block::Para(s, _) => {
+            let p = flow.para_styles[*s].parent.as_str();
+            if let Some(l) = p
+                .strip_prefix("Contents_20_")
+                .and_then(|l| l.parse::<usize>().ok())
+            {
+                Some((0, l))
+            } else if p == "Figure_20_Index_20_1" {
+                Some((1, 1))
+            } else if p == "Table_20_Index_20_1" {
+                Some((2, 1))
+            } else {
+                None
+            }
+        }
+        _ => None,
+    };
+    let mut out = Vec::new();
+    let mut k = 0;
+    while k < blocks.len() {
+        let Some((family, _)) = kind(blocks[k]) else {
+            k += 1;
+            continue;
+        };
+        let first = k;
+        let mut depth = 1;
+        while k < blocks.len() && kind(blocks[k]).is_some_and(|x| x.0 == family) {
+            depth = depth.max(kind(blocks[k]).map_or(1, |x| x.1));
+            k += 1;
+        }
+        let title = first
+            .checked_sub(1)
+            .filter(|&t| matches!(blocks[t], Block::Heading(..)));
+        let instruction = match family {
+            0 => format!("TOC \\o \"1-{}\" \\h \\z \\u", depth.min(9)),
+            1 => "TOC \\h \\z \\c \"Figure\"".to_owned(),
+            _ => "TOC \\h \\z \\c \"Table\"".to_owned(),
+        };
+        out.push(ContentsField {
+            title,
+            first,
+            last: k - 1,
+            instruction,
+        });
+    }
+    out
 }
 
 /// The borders and shading of a box's paragraph (`w:pBdr`, `w:shd`):
@@ -1791,30 +1917,6 @@ fn box_borders(f: &Frame) -> String {
         );
     }
     out
-}
-
-/// The paragraph style of a paragraph's role, if not `Normal`.
-fn para_role(s: &ParaStyle) -> Option<&'static str> {
-    Some(match s.parent.as_str() {
-        "Title" => "Title",
-        "Subtitle" => "Subtitle",
-        "Author" => "Author",
-        "Date" => "Date",
-        "Abstract" => "Abstract",
-        "Caption" => "Caption",
-        "Footnote" => "FootnoteText",
-        "Header" => "Header",
-        "Footer" => "Footer",
-        p => {
-            if let Some(level) = p
-                .strip_prefix("Heading_20_")
-                .and_then(|l| l.parse::<usize>().ok())
-            {
-                return Some(heading(level));
-            }
-            return None;
-        }
-    })
 }
 
 /// A list level's left margin and the hanging width of its labels.
@@ -1890,6 +1992,23 @@ fn run_props(s: &TextStyle) -> String {
         p
     } else {
         format!("<w:rPr>{p}</w:rPr>")
+    }
+}
+
+/// The runs of content `l` (in links and fields too): their text
+/// properties and characters.
+fn text_runs(l: &[Inline], flow: &Flow, out: &mut Vec<(restyle::Props, usize)>) {
+    for i in l {
+        match i {
+            Inline::Text(t, s) => {
+                let n = t.chars().filter(|c| !c.is_whitespace()).count();
+                if n > 0 {
+                    out.push((wordstyles::text_props(&flow.text_styles[*s]), n));
+                }
+            }
+            Inline::Link(_, l) | Inline::Field(_, l) => text_runs(l, flow, out),
+            _ => {}
+        }
     }
 }
 
@@ -2033,8 +2152,12 @@ fn main_family(flow: &Flow) -> Option<String> {
 /// `word/styles.xml`: the defaults (the main font, size and the
 /// language), `Normal`, Word's built-in styles for the roles (by the
 /// names Word knows them by), and styles of their own for the title
-/// page's other parts.
-fn styles(flow: &Flow) -> String {
+/// `word/styles.xml`: the defaults (the main font, size and the
+/// language), Word's built-in styles for the roles (by the names Word
+/// knows them by) and styles of their own for the title page's other
+/// parts, each with the formatting most of its paragraphs and runs have
+/// (see `wordstyles.rs`).
+fn styles(flow: &Flow, roles: &Roles) -> String {
     let mut s = format!("{XML_HEAD}<w:styles {W}><w:docDefaults><w:rPrDefault><w:rPr>");
     // EG_RPrBase: rFonts, sz, szCs, lang.
     if let Some(f) = main_family(flow) {
@@ -2052,52 +2175,14 @@ fn styles(flow: &Flow) -> String {
     s.push_str(
         "</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults>",
     );
-    // CT_Style: name, basedOn, next, uiPriority, semiHidden,
-    // unhideWhenUsed, qFormat, pPr, rPr, tblPr, in this order.
     s.push_str(
-        "<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:qFormat/></w:style>\
-         <w:style w:type=\"character\" w:default=\"1\" w:styleId=\"DefaultParagraphFont\"><w:name w:val=\"Default Paragraph Font\"/><w:uiPriority w:val=\"1\"/><w:semiHidden/><w:unhideWhenUsed/></w:style>\
+        "<w:style w:type=\"character\" w:default=\"1\" w:styleId=\"DefaultParagraphFont\"><w:name w:val=\"Default Paragraph Font\"/><w:uiPriority w:val=\"1\"/><w:semiHidden/><w:unhideWhenUsed/></w:style>\
          <w:style w:type=\"table\" w:default=\"1\" w:styleId=\"TableNormal\"><w:name w:val=\"Normal Table\"/><w:uiPriority w:val=\"99\"/><w:semiHidden/><w:unhideWhenUsed/>\
          <w:tblPr><w:tblInd w:w=\"0\" w:type=\"dxa\"/><w:tblCellMar><w:top w:w=\"0\" w:type=\"dxa\"/><w:left w:w=\"108\" w:type=\"dxa\"/><w:bottom w:w=\"0\" w:type=\"dxa\"/><w:right w:w=\"108\" w:type=\"dxa\"/></w:tblCellMar></w:tblPr></w:style>\
          <w:style w:type=\"numbering\" w:default=\"1\" w:styleId=\"NoList\"><w:name w:val=\"No List\"/><w:uiPriority w:val=\"99\"/><w:semiHidden/><w:unhideWhenUsed/></w:style>",
     );
-    for level in 1..=9 {
-        let _ = write!(
-            s,
-            "<w:style w:type=\"paragraph\" w:styleId=\"Heading{level}\"><w:name w:val=\"heading {level}\"/>\
-             <w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:uiPriority w:val=\"9\"/>{}<w:qFormat/>\
-             <w:pPr><w:keepNext/><w:outlineLvl w:val=\"{}\"/></w:pPr></w:style>",
-            if level > 1 { "<w:unhideWhenUsed/>" } else { "" },
-            level - 1
-        );
-    }
-    for (id, name, priority, custom) in [
-        ("Title", "Title", 10, false),
-        ("Subtitle", "Subtitle", 11, false),
-        ("Author", "Author", 0, true),
-        ("Date", "Date", 0, true),
-        ("Abstract", "Abstract", 0, true),
-    ] {
-        let _ = write!(
-            s,
-            "<w:style w:type=\"paragraph\"{} w:styleId=\"{id}\"><w:name w:val=\"{name}\"/>\
-             <w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/>{}<w:qFormat/></w:style>",
-            if custom { " w:customStyle=\"1\"" } else { "" },
-            if priority > 0 {
-                format!("<w:uiPriority w:val=\"{priority}\"/>")
-            } else {
-                String::new()
-            }
-        );
-    }
-    s.push_str(
-        "<w:style w:type=\"paragraph\" w:styleId=\"Caption\"><w:name w:val=\"caption\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:uiPriority w:val=\"35\"/><w:unhideWhenUsed/><w:qFormat/></w:style>\
-         <w:style w:type=\"paragraph\" w:styleId=\"Header\"><w:name w:val=\"header\"/><w:basedOn w:val=\"Normal\"/><w:uiPriority w:val=\"99\"/><w:unhideWhenUsed/></w:style>\
-         <w:style w:type=\"paragraph\" w:styleId=\"Footer\"><w:name w:val=\"footer\"/><w:basedOn w:val=\"Normal\"/><w:uiPriority w:val=\"99\"/><w:unhideWhenUsed/></w:style>\
-         <w:style w:type=\"paragraph\" w:styleId=\"FootnoteText\"><w:name w:val=\"footnote text\"/><w:basedOn w:val=\"Normal\"/><w:uiPriority w:val=\"99\"/><w:unhideWhenUsed/></w:style>\
-         <w:style w:type=\"character\" w:styleId=\"FootnoteReference\"><w:name w:val=\"footnote reference\"/><w:basedOn w:val=\"DefaultParagraphFont\"/><w:uiPriority w:val=\"99\"/><w:unhideWhenUsed/><w:rPr><w:vertAlign w:val=\"superscript\"/></w:rPr></w:style>\
-         </w:styles>\n",
-    );
+    s.push_str(&roles.styles());
+    s.push_str("</w:styles>\n");
     s
 }
 
@@ -2131,24 +2216,7 @@ mod tests {
 
     fn docx() -> Docx<'static> {
         let f: &'static Flow = Box::leak(Box::new(empty_flow()));
-        Docx {
-            flow: f,
-            pkg: Package::new(),
-            part: DOCUMENT.to_owned(),
-            media: HashMap::new(),
-            drawings: 0,
-            bookmarks: HashMap::new(),
-            bookmark_names: HashSet::new(),
-            bookmark_id: 0,
-            notes: String::new(),
-            note_id: 0,
-            auto_notes: 0,
-            abstract_nums: String::new(),
-            nums: 0,
-            pic_bullets: Vec::new(),
-            head_feet: HashMap::new(),
-            even_odd: false,
-        }
+        Docx::new(f, Roles::default())
     }
 
     fn empty_flow() -> Flow {
@@ -2210,14 +2278,23 @@ mod tests {
 
     #[test]
     fn roles() {
-        let style = |p: &str| ParaStyle {
-            parent: p.to_owned(),
-            ..ParaStyle::default()
+        let role = |parent: &str, indent: f64| {
+            wordstyles::word_style(restyle::role(&Place {
+                parent,
+                in_cell: false,
+                list: None,
+                margin_left: 0.0,
+                margin_right: 0.0,
+                indent,
+                center_tab: false,
+                sequence: None,
+            }))
         };
-        assert_eq!(para_role(&style("Title")), Some("Title"));
-        assert_eq!(para_role(&style("Heading_20_3")), Some("Heading3"));
-        assert_eq!(para_role(&style("Footnote")), Some("FootnoteText"));
-        assert_eq!(para_role(&style("Standard")), None);
+        assert_eq!(role("Title", 0.0), "Title");
+        assert_eq!(role("Heading_20_3", 0.0), "Heading3");
+        assert_eq!(role("Footnote", 0.0), "FootnoteText");
+        assert_eq!(role("Standard", 0.0), "BodyText");
+        assert_eq!(role("Standard", 15.0), "BodyTextFirstIndent");
         assert_eq!(heading(12), "Heading9");
     }
 }

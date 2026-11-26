@@ -36,6 +36,7 @@ mod running;
 mod slides;
 mod styles;
 mod webfont;
+mod wordstyles;
 mod zip;
 
 use retex_image::pdf::PdfFile;
