@@ -1,3 +1,11 @@
+retex (2.6.0-1) resolute; urgency=medium
+
+  * New upstream release: bundles of TeX Live packages (retex bundle);
+    named styles in the office outputs; safeguards against expansion
+    loops; lualatex's metrics for variable fonts.
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Fri, 27 Nov 2026 08:00:00 +0100
+
 retex (2.5.2-1) resolute; urgency=medium
 
   * New upstream release: the library's documentation and guide on

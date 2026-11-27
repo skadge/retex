@@ -1,7 +1,54 @@
 # Changelog
 
-## Unreleased
+## 2.6.0 (2026-11-27)
 
+Bundles of TeX Live packages: with the cargo feature `bundled` (the
+crate `retex-data`, or `pip install retex[bundled]`), retex carries 64
+packages of TeX Live 2026 and typesets articles, formulas and TikZ
+pictures on a machine without TeX Live and without a network. Named
+styles for the roles of paragraphs in the office outputs, safeguards
+against runs that do not end, and lualatex's metrics for variable fonts.
+
+Highlights since 2.5.2:
+
+* `retex bundle` makes an archive of TeX Live packages from a list of
+  documents, with the licences and a lock of the packages' revisions;
+  the bundle `core` is compiled in with the feature `bundled`, or found
+  next to the executable or in `/usr/share/retex/`.
+* ODT and DOCX documents use named styles (headings, captions, lists,
+  quotations, the table of contents as an index), so that they can be
+  restyled in LibreOffice and Word; ODP and PPTX put a slide's body in
+  the body placeholder.
+* A macro that expands to itself is an error, and a pass that expands
+  macros without progress stops with an "Expansion loop" error
+  (`--max-expansions`); the log is written as the run goes and on
+  Ctrl-C; `Retex::timeout` limits a build of the library, and fragment
+  batches have a limit of 60 seconds.
+* Variable fonts: heights, depths and the widths of composite glyphs
+  are lualatex's, and the embedded outlines are drawn at the weight of
+  the widths.
+* HTML, ODT and DOCX: citations link to their bibliography entry.
+* Hints about obsolete packages (with their replacement) and plain TeX
+  commands in LaTeX documents; a missing image of the document's own is
+  no longer looked up in TeX Live.
+* TeX Live downloads use one mirror per run and retry on another mirror.
+
+* ODT and DOCX output: the chapter heads of fncychap's styles
+  (`PetersLenny`, `Sonny`, `Rejne`, ...) are one heading on the
+  chapter's page (#59). A rule between the label ("Chapter 1") and the
+  title made the title a heading of its own, which started a new page;
+  every heading of a chapter's level started one, also after a rule
+  above the head on the same page. The rules of `PetersLenny`'s frame
+  around the number are still placed one after the other, in the text,
+  instead of around it.
+* A build cancelled, interrupted or over its time limit while it builds
+  the format (its first run after an update) is a cancelled build:
+  `Outcome::cancelled` is set and its error says so, and the program
+  ends with the status of a cancelled build. It was reported as a
+  failed format build, with no diagnostics.
+* A closed pipe on standard output (`retex --version | head -1`) ends
+  retex quietly on Unix, as it ends other programs, instead of an
+  "internal error: failed printing to stdout".
 * TeX Live downloads (`retex bundle`, `retex packages`, the packages
   downloaded during a run) resolve CTAN's redirector `mirrors.ctan.org`
   once and take every later file from the mirror it named: the tlpdb's
@@ -191,8 +238,8 @@ without network.
   with xz. `LIST.lock` records the packages' revisions and the
   archive's checksums; `--locked` makes the archive of the lock again
   and checks it.
-* The bundle `core` (`crates/retex-data/core.txt` and `core.lock`): 62
-  packages of TeX Live 2026 for the article class with the AMS
+* The bundle `core` (`crates/retex-data/core.txt` and `core.lock`): 64
+  packages of TeX Live 2026 (an archive of 9.7 MB) for the article class with the AMS
   packages, graphics, hyperref, babel's English, TikZ, standalone,
   preview, fontspec and unicode-math with Latin Modern's OpenType
   fonts. Latin Modern's Type 1 fonts are left out: documents with

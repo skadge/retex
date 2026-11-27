@@ -71,8 +71,13 @@ Options, all keyword arguments of `Retex`:
 `Retex.compile_file(path)` compiles a `.tex` file, its directory being
 the working directory.
 
-retex needs a TeX Live installation (2025 or 2026) for the LaTeX
-packages and fonts. Builds release the GIL. They run one at a time in a
+retex takes the LaTeX packages and fonts from a TeX Live installation
+(2025 or 2026), or downloads them from TeX Live's repository.
+`pip install retex[bundled]` also installs the package `retex-data`, 64
+packages of TeX Live 2026 (the article class, the AMS packages,
+graphics, hyperref, TikZ, fontspec, unicode-math and Latin Modern's
+OpenType fonts), with which documents that need only these typeset
+without TeX Live and without a network. Builds release the GIL. They run one at a time in a
 process, and change the current directory while they run.
 
 Build the wheel with [maturin](https://www.maturin.rs/): `maturin build

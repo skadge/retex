@@ -73,7 +73,11 @@ documentation, and MetaPost's public-domain source, which retex ports. See the m
   it. retex downloads the TeX Live package that holds the file (asking
   once on a terminal) and goes on. Without TeX Live, retex makes a tree
   of its own and downloads what documents need, so `cargo install retex`
-  is enough to start.
+  is enough to start. Built with the cargo feature `bundled`, retex
+  carries 64 packages of TeX Live 2026 (the crate `retex-data`: the
+  article class, the AMS packages, graphics, hyperref, TikZ, fontspec,
+  unicode-math and Latin Modern's OpenType fonts) and typesets documents
+  that need only these with neither TeX Live nor a network.
 * `-output-format=pdf-x4` (or `pdf-x1a`) writes a PDF/X for the press,
   with `--bleed` and `--crop-marks`, and checks the result after GWG
   2022 (image resolution, ink coverage, small text, the bleed);
@@ -220,7 +224,7 @@ in the manual, "retex in editors".
 
 ## Status
 
-**Status:** 2.5.2. Large documents compile
+**Status:** 2.6.0. Large documents compile
 correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 MetaPost figures (luamplib),
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,
@@ -240,8 +244,8 @@ and BibTeX as needed, and downloads the support files it lacks. Tectonic
 is derived from XeTeX's C and C++ code and compiles documents written for
 xelatex, with its files from a bundle of one TeX Live release; retex
 reimplements LuaTeX and compiles documents written for lualatex, with the
-files of the installed TeX Live or packages downloaded from TeX Live's
-repository. Tectonic runs an installed biber, where retex has its own
+files of the installed TeX Live, packages downloaded from TeX Live's
+repository or a bundle of TeX Live packages. Tectonic runs an installed biber, where retex has its own
 biber and makeindex. Tectonic has workspaces described by a
 `Tectonic.toml` file, Makefile dependency rules and an `--untrusted`
 mode, which retex lacks; retex writes PDF/X, tagged PDF, SVG and
