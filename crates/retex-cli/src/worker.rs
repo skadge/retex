@@ -77,6 +77,9 @@ struct Build {
     main: String,
     options: serde_json::Value,
     files: Vec<(String, String)>,
+    /// The wall-clock limit of the build (`timeout_ms`), which is not an
+    /// option of the child process.
+    timeout: Option<Duration>,
 }
 
 /// The child process of the current project and options.
@@ -100,6 +103,8 @@ struct Running {
     started: SystemTime,
     /// When a cancel was asked for.
     cancelled: Option<Instant>,
+    /// When the build is cancelled for its time limit.
+    deadline: Option<Instant>,
 }
 
 /// `retex worker`.
@@ -173,6 +178,7 @@ impl Worker {
             let msg = match rx.recv_timeout(Duration::from_millis(100)) {
                 Ok(m) => m,
                 Err(RecvTimeoutError::Timeout) => {
+                    self.check_timeout();
                     self.check_grace();
                     continue;
                 }
@@ -205,6 +211,7 @@ impl Worker {
                     }
                 }
             }
+            self.check_timeout();
             self.check_grace();
         }
     }
@@ -334,6 +341,7 @@ impl Worker {
             },
         };
         self.running = Some(Running {
+            deadline: b.timeout.and_then(|t| Instant::now().checked_add(t)),
             build: b,
             generation,
             started,
@@ -498,6 +506,20 @@ impl Worker {
         }
     }
 
+    /// Cancels the running build when its time limit is over, and says
+    /// so (a `timeout` record).
+    fn check_timeout(&mut self) {
+        let Some(r) = self.running.as_ref() else {
+            return;
+        };
+        if r.cancelled.is_some() || r.deadline.is_none_or(|d| Instant::now() < d) {
+            return;
+        }
+        let seconds = r.build.timeout.map_or(0.0, |t| t.as_secs_f64());
+        emit(&serde_json::json!({"type": "timeout", "id": r.build.id, "seconds": seconds}));
+        self.cancel_running();
+    }
+
     /// Ends the child of a cancelled build that did not stop in time.
     fn check_grace(&mut self) {
         let late = self
@@ -592,6 +614,7 @@ fn parse_build(v: &serde_json::Value) -> Result<Build, String> {
         main,
         options: v["options"].clone(),
         files,
+        timeout: v["timeout_ms"].as_u64().map(Duration::from_millis),
     })
 }
 

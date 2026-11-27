@@ -51,7 +51,18 @@ pub struct WorkerConfig {
     /// it cannot be set up (Linux kernels without Landlock, other
     /// systems).
     pub sandbox: Option<Sandbox>,
+    /// The time limit of a batch of fragments ([`Worker::fragments`]),
+    /// [`DEFAULT_FRAGMENTS_TIMEOUT`] when not given; `Duration::MAX` for
+    /// none.
+    pub fragments_timeout: Option<std::time::Duration>,
 }
+
+/// The time limit of a batch of fragments when
+/// [`WorkerConfig::fragments_timeout`] is not given: an interface that
+/// shows fragments gets an error instead of waiting for a document that
+/// does not end. The first batch of a preamble builds its snapshot (and
+/// may build the format and download packages) within it too.
+pub const DEFAULT_FRAGMENTS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// The confinement of a [`Worker`]: the directories its builds may read
 /// and write. Builds of projects outside them are refused, and the
@@ -123,7 +134,10 @@ pub struct BuildRequest {
     /// [`shell_escape`](Retex::shell_escape), and the PDF/X options
     /// [`pdfx`](Retex::pdfx), [`bleed_mm`](Retex::bleed_mm),
     /// [`crop_marks`](Retex::crop_marks) and
-    /// [`output_intent`](Retex::output_intent)). The others
+    /// [`output_intent`](Retex::output_intent)), and its time limit
+    /// [`timeout`](Retex::timeout), after which the worker cancels the
+    /// build (and ends its process if it has not stopped 4 seconds
+    /// later). The others
     /// (`accessible`, `working_dir`, `job_name`, `file`, `keep_files`,
     /// `on_progress`, `cancel_token`) are not passed on.
     pub options: Retex,
@@ -174,6 +188,7 @@ pub struct Worker {
     child: Child,
     shared: Arc<Shared>,
     confinement: Confinement,
+    fragments_timeout: std::time::Duration,
 }
 
 impl Worker {
@@ -284,6 +299,9 @@ impl Worker {
             child,
             shared,
             confinement: Confinement::None,
+            fragments_timeout: config
+                .fragments_timeout
+                .unwrap_or(DEFAULT_FRAGMENTS_TIMEOUT),
         };
         let ready = ready_rx
             .recv_timeout(std::time::Duration::from_secs(30))
@@ -339,6 +357,7 @@ impl Worker {
             "main": request.main,
             "options": options_json(&request.options),
             "files": files,
+            "timeout_ms": request.options.time_limit().map(|t| t.as_millis() as u64),
         });
         self.send(&line)?;
         Ok(BuildHandle {
@@ -632,7 +651,13 @@ impl WorkerBuild {
             .and_then(|p| std::fs::read(p).ok())
             .map(|b| String::from_utf8_lossy(&b).into_owned())
             .unwrap_or_default();
-        let cancelled = finished["status"] == "cancelled";
+        let timed_out = self.records.iter().any(|v| v["type"] == "timeout");
+        if timed_out {
+            diagnostics.push(crate::embed::Diagnostic::error(
+                &crate::embed::timeout_message(self.request.options.time_limit()),
+            ));
+        }
+        let cancelled = finished["status"] == "cancelled" || timed_out;
         let pdf = path("pdf").and_then(|p| std::fs::read(p).ok());
         let result = match pdf {
             Some(pdf) => Ok(crate::embed::Document::from_worker(
@@ -655,6 +680,7 @@ impl WorkerBuild {
             result,
             outputs,
             cancelled,
+            timed_out,
         }
     }
 }
@@ -665,6 +691,7 @@ fn failed(message: &str) -> Outcome {
         result: Err(Error::Internal(message.to_owned())),
         outputs: Arc::default(),
         cancelled: false,
+        timed_out: false,
     }
 }
 
@@ -722,7 +749,10 @@ impl Worker {
     /// An error in a fragment is in its [`Typeset::diagnostics`] and does
     /// not change the other fragments, except an error that ends the
     /// build (`\end{document}` in a fragment, say): the fragments after it
-    /// have no page. The guide's chapter
+    /// have no page. A batch that runs longer than
+    /// [`WorkerConfig::fragments_timeout`] (60 seconds by default) is
+    /// cancelled and gives [`Error::Failed`], whose diagnostics end with
+    /// an error that says so. The guide's chapter
     /// [`fragments`](crate::guide::fragments) shows how to place the
     /// pages on a baseline.
     ///
@@ -762,7 +792,7 @@ impl Worker {
             .map_err(|e| Error::Io(format!("{}: {e}", path.display())))?;
         let outcome = self
             .build(BuildRequest {
-                options: Retex::new().passes(1),
+                options: Retex::new().passes(1).timeout(self.fragments_timeout),
                 ..BuildRequest::new(&dir, rel.clone())
             })?
             .wait();

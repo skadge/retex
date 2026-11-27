@@ -67,6 +67,7 @@ pub struct Retex {
     draft_images: bool,
     progress: Option<ProgressFn>,
     cancel: Option<CancelToken>,
+    timeout: Option<std::time::Duration>,
     texlive: Option<u16>,
     downloads: crate::Downloads,
     bundle: Option<PathBuf>,
@@ -344,8 +345,12 @@ pub struct Outcome {
     pub result: Result<Document, Error>,
     /// What the build wrote besides the PDF.
     pub outputs: Arc<Outputs>,
-    /// Whether the build was cancelled ([`Retex::cancel_token`]).
+    /// Whether the build was cancelled ([`Retex::cancel_token`], or its
+    /// time limit).
     pub cancelled: bool,
+    /// Whether the build was cancelled because it ran longer than its
+    /// time limit ([`Retex::timeout`]).
+    pub timed_out: bool,
 }
 
 /// A compiled document: its PDF, what the build reported, and the other
@@ -877,6 +882,35 @@ impl Retex {
         self
     }
 
+    /// Cancels a build that runs longer than `limit`, wall-clock time
+    /// from its start (every pass, BibTeX, biber and makeindex, and the
+    /// format when it is built): it stops as with a
+    /// [`cancel_token`](Self::cancel_token), its outcome is
+    /// [`Outcome::timed_out`], and its diagnostics end with an error that
+    /// says so. Its log goes up to where it stopped. There is no limit by
+    /// default (and none with `Duration::MAX`); a worker build
+    /// ([`BuildRequest`](crate::BuildRequest)) takes it too.
+    ///
+    /// ```no_run
+    /// use std::time::Duration;
+    ///
+    /// let outcome = retex::Retex::new()
+    ///     .timeout(Duration::from_secs(30))
+    ///     .compile_file_outcome("paper.tex");
+    /// if outcome.timed_out {
+    ///     eprintln!("paper.tex took more than 30 seconds");
+    /// }
+    /// ```
+    pub fn timeout(mut self, limit: std::time::Duration) -> Retex {
+        self.timeout = Some(limit);
+        self
+    }
+
+    /// The time limit ([`timeout`](Self::timeout)).
+    pub(crate) fn time_limit(&self) -> Option<std::time::Duration> {
+        self.timeout
+    }
+
     /// The options a worker build uses: SyncTeX, symbols, identity, halt
     /// on error, draft images, passes, shell escape.
     #[allow(clippy::type_complexity)]
@@ -1016,6 +1050,7 @@ impl Retex {
             result: Err(e),
             outputs: Arc::default(),
             cancelled: false,
+            timed_out: false,
         };
         let path = match std::path::absolute(path.as_ref()) {
             Ok(p) => p,
@@ -1044,12 +1079,24 @@ impl Retex {
                     result: Err(e),
                     outputs: Arc::default(),
                     cancelled: false,
+                    timed_out: false,
                 };
             }
         };
         let mut outputs = Outputs::default();
         let mut cancelled = false;
-        let result = self.build_in(&dir, source, marked, &mut outputs, &mut cancelled);
+        let limit = Limit::start(self.cancel.as_ref(), self.timeout);
+        let mut result = self.build_in(&dir, source, marked, &mut outputs, &mut cancelled, &limit);
+        let timed_out = limit.finish();
+        if timed_out {
+            cancelled = true;
+            let d = Diagnostic::error(&timeout_message(self.timeout));
+            match &mut result {
+                Ok(doc) => doc.diagnostics.push(d),
+                Err(Error::Failed { diagnostics, .. }) => diagnostics.push(d),
+                Err(_) => {}
+            }
+        }
         if self.keep_files.is_none() {
             let _ = std::fs::remove_dir_all(&dir);
         }
@@ -1061,6 +1108,7 @@ impl Retex {
             }),
             outputs,
             cancelled,
+            timed_out,
         }
     }
 
@@ -1071,6 +1119,7 @@ impl Retex {
         marked: bool,
         outputs: &mut Outputs,
         cancelled: &mut bool,
+        limit: &Limit,
     ) -> Result<Document, Error> {
         for (name, data) in &self.files {
             let p = dir.join(name);
@@ -1181,7 +1230,7 @@ impl Retex {
         argv.push(main_name);
         let mut args = cmdline::parse_args(argv.into_iter()).map_err(Error::Internal)?;
         args.embedded = true;
-        args.cancel = self.cancel.as_ref().map(|t| t.0.clone());
+        args.cancel = limit.flag.clone();
         if self.draft_images {
             args.preludes.push(cmdline::DRAFT_IMAGES.to_owned());
         }
@@ -1297,6 +1346,83 @@ impl Retex {
             marked: OnceLock::new(),
         })
     }
+}
+
+/// The cancel flag of a build ([`Retex::cancel_token`]) with its time
+/// limit ([`Retex::timeout`]): without a limit, the token's own flag;
+/// with one, a flag of the build's that a thread sets when the token is
+/// cancelled or the time is over.
+pub(crate) struct Limit {
+    flag: Option<Arc<std::sync::atomic::AtomicBool>>,
+    watch: Option<(std::thread::JoinHandle<bool>, std::sync::mpsc::Sender<()>)>,
+}
+
+impl Limit {
+    /// Starts the watch of `timeout` (and of `token`) for a build.
+    pub(crate) fn start(
+        token: Option<&CancelToken>,
+        timeout: Option<std::time::Duration>,
+    ) -> Limit {
+        use std::sync::atomic::Ordering::Relaxed;
+        let Some(timeout) = timeout else {
+            return Limit {
+                flag: token.map(|t| t.0.clone()),
+                watch: None,
+            };
+        };
+        let flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (done, ended) = std::sync::mpsc::channel::<()>();
+        let set = flag.clone();
+        let token = token.cloned();
+        let Some(deadline) = std::time::Instant::now().checked_add(timeout) else {
+            // `Duration::MAX`: no limit.
+            return Limit {
+                flag: token.map(|t| t.0.clone()),
+                watch: None,
+            };
+        };
+        let watch = std::thread::Builder::new()
+            .name("retex-timeout".to_owned())
+            .spawn(move || {
+                loop {
+                    let now = std::time::Instant::now();
+                    if now >= deadline {
+                        set.store(true, Relaxed);
+                        return true;
+                    }
+                    let wait = (deadline - now).min(std::time::Duration::from_millis(50));
+                    match ended.recv_timeout(wait) {
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                        _ => return false,
+                    }
+                    if token.as_ref().is_some_and(CancelToken::is_cancelled) {
+                        set.store(true, Relaxed);
+                    }
+                }
+            })
+            .ok();
+        Limit {
+            flag: Some(flag),
+            watch: watch.map(|w| (w, done)),
+        }
+    }
+
+    /// The build ended: whether its time limit was over.
+    pub(crate) fn finish(self) -> bool {
+        let Some((watch, done)) = self.watch else {
+            return false;
+        };
+        let _ = done.send(());
+        watch.join().unwrap_or(false)
+    }
+}
+
+/// The error of a build stopped by its time limit.
+pub(crate) fn timeout_message(limit: Option<std::time::Duration>) -> String {
+    format!(
+        "the build was stopped after {} s, its time limit (Retex::timeout)",
+        limit.map_or(0.0, |l| l.as_secs_f64())
+    )
 }
 
 /// Draws page `page` (from 0) of the PDF file `pdf`, any PDF, as

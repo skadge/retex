@@ -66,8 +66,8 @@ pub use embed::{
     render_pdf,
 };
 pub use worker_client::{
-    BuildCanceller, BuildHandle, BuildRequest, Confinement, Downloads, Fragment, FragmentMode,
-    Sandbox, Typeset, Worker, WorkerConfig,
+    BuildCanceller, BuildHandle, BuildRequest, Confinement, DEFAULT_FRAGMENTS_TIMEOUT, Downloads,
+    Fragment, FragmentMode, Sandbox, Typeset, Worker, WorkerConfig,
 };
 
 use cmdline::{Args, Mode, parse_args};
@@ -541,7 +541,9 @@ fn build_format_in(
         halt_on_error: false,
         output_comment: None,
         int_params: Vec::new(),
-        cancel: None,
+        // A format build that does not end can be cancelled, as the
+        // job's pass can.
+        cancel: base.cancel.clone(),
         max_expansions: base.max_expansions,
     };
     let mut engine = make_engine(&opts, Box::new(std::io::sink()), true);

@@ -399,6 +399,48 @@ fn cancelling_a_build() {
     Retex::new().compile(HELLO).expect("build");
 }
 
+/// A build longer than its time limit is cancelled, with its log up to
+/// there and an error that names the limit.
+#[test]
+fn a_build_over_its_time_limit() {
+    let _serial = serial();
+    let long = "\\documentclass{article}\n\\begin{document}\nx\n\\count255=0\n\
+                \\def\\step{\\advance\\count255 by 1 \\ifnum\\count255<2000000000 \\expandafter\\step\\fi}\n\
+                \\step\n\\end{document}\n";
+    let started = std::time::Instant::now();
+    let outcome = Retex::new()
+        .timeout(std::time::Duration::from_secs(2))
+        .compile_outcome(long);
+    assert!(outcome.timed_out);
+    assert!(outcome.cancelled);
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(20),
+        "{:?}",
+        started.elapsed()
+    );
+    let Err(Error::Failed { diagnostics, log }) = outcome.result else {
+        panic!(
+            "not a failed build: {:?}",
+            outcome.result.map(|d| d.pages())
+        );
+    };
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.message.contains("time limit") && d.message.contains("2 s")),
+        "{diagnostics:?}"
+    );
+    // The log goes up to where the build stopped.
+    assert!(log.contains("the build was cancelled"), "{log}");
+    assert!(log.contains("\\step"), "{log}");
+    // Without a limit, or within it, a build is not affected.
+    let doc = Retex::new()
+        .timeout(std::time::Duration::from_secs(600))
+        .compile(HELLO)
+        .expect("build");
+    assert_eq!(doc.errors().count(), 0, "{:?}", doc.diagnostics());
+}
+
 /// A long computation in Lua stops too.
 #[test]
 fn cancelling_a_build_in_lua() {

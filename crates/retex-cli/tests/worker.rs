@@ -135,6 +135,74 @@ fn builds_overlays_and_cancels() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A build longer than its time limit is cancelled by the worker.
+#[test]
+fn a_worker_build_over_its_time_limit() {
+    let dir = project("timeout");
+    let w = worker();
+    let long = BuildRequest {
+        options: Retex::new().timeout(Duration::from_secs(3)),
+        overlay: vec![(
+            "body.tex".to_owned(),
+            "\\count255=0 \\def\\step{\\advance\\count255 by 1 \\ifnum\\count255<2000000000 \
+             \\expandafter\\step\\fi}\\step\n"
+                .to_owned(),
+        )],
+        ..BuildRequest::new(&dir, "paper.tex")
+    };
+    let started = Instant::now();
+    let outcome = w.build(long).unwrap().wait();
+    assert!(outcome.timed_out);
+    assert!(outcome.cancelled);
+    assert!(
+        started.elapsed() < Duration::from_secs(40),
+        "{:?}",
+        started.elapsed()
+    );
+    let Err(retex::Error::Failed { diagnostics, .. }) = outcome.result else {
+        panic!("not a failed build");
+    };
+    assert!(
+        diagnostics.iter().any(|d| d.message.contains("time limit")),
+        "{diagnostics:?}"
+    );
+    drop(w);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A batch of fragments with one that never ends stops at the batch's
+/// time limit.
+#[test]
+fn fragments_over_their_time_limit() {
+    use retex::{Fragment, FragmentMode};
+    let dir = project("fragments-timeout");
+    let mut config = WorkerConfig::new();
+    config.program = Some(PathBuf::from(env!("CARGO_BIN_EXE_retex")));
+    config.fragments_timeout = Some(Duration::from_secs(20));
+    let w = Worker::spawn(config).expect("worker");
+    let endless = Fragment {
+        id: 1,
+        source: "\\count255=0 \\loop\\advance\\count255 by 1 \\iftrue\\repeat".into(),
+        mode: FragmentMode::Text { width_pt: 100.0 },
+    };
+    let started = Instant::now();
+    let r = w.fragments(&dir, "", &[endless]);
+    assert!(
+        started.elapsed() < Duration::from_secs(60),
+        "{:?}",
+        started.elapsed()
+    );
+    let Err(retex::Error::Failed { diagnostics, .. }) = r else {
+        panic!("not a failed batch");
+    };
+    assert!(
+        diagnostics.iter().any(|d| d.message.contains("time limit")),
+        "{diagnostics:?}"
+    );
+    drop(w);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A new build while one runs cancels it.
 #[test]
 fn a_new_build_cancels_the_running_one() {
