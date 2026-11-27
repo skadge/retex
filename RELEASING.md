@@ -111,8 +111,14 @@ for a refresh, 2027.0.0 for the next year), independent of retex's
 (`docs/design/bundles.md`).
 
 - [ ] A refresh: `retex bundle crates/retex-data/core.txt --out DIR`
-  (it writes a new `core.lock`), `cargo xtask bundle-check
-  DIR/retex-core-YEAR.tar.xz`, and the version in
+  (it records the documents in retex's own tree of the year, checks the
+  archive by typesetting them with it alone, and writes a new
+  `core.lock` only if they all pass), then `cargo xtask bundle-check`
+  without an argument: it makes the archive of the lock from tlnet
+  (`retex bundle --locked`) and checks that one. An archive made
+  `--from installed` is not the lock's and may hold files the lock's
+  lacks (the `pdftex` package was missed this way); bundle-check
+  refuses it unless `--any-archive` is given. Then the version in
   `crates/retex-data/Cargo.toml`, `crates/retex-data/python/pyproject.toml`
   and retex's dependency (`crates/retex-cli/Cargo.toml`); a new year
   also in `crates/retex-data/python/retex_data/__init__.py` and in the

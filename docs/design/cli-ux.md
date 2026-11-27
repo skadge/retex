@@ -741,6 +741,68 @@ at …" and exits 101 instead of Rust's raw panic message. A
   into an urgency hint. Low value: the PDF viewer is usually what one
   looks at.
 
+### 14. Runs that do not end
+
+A TeX run that loops prints nothing, so a hang must be stopped by
+retex and leave a log. In place (the pdftex incident of
+`docs/design/bundles.md` was a format whose `\everyjob` expanded
+`\q_no_value` forever):
+
+- **Self-expanding macros** (`retex_engine::loops`). In `macro_call`,
+  a parameterless macro whose replacement text is one control sequence
+  that leads back to it through at most 8 such macros (none
+  `\protected` after the first, since an `\edef` stops there) is an
+  error, unless the expansion is a single step (`\expandafter`, Lua's
+  `token.expand`, the `one_step` flag): every other caller reads the
+  result and expands it again, so the expansion provably repeats. The
+  macro is ignored. The help names an expl3 quark (`q_` names) and the
+  variable that holds it, and the token list or macro it was read from.
+  The test costs a length comparison per macro call.
+- **The watchdog.** A counter of macro calls, and the count at the last
+  progress: a command of main control (`main_loop` after `get_x_token`;
+  assignments, boxes and characters all go through it) or a line read.
+  The check runs every 2^20 calls, or at the limit
+  (`--max-expansions`, `RETEX_MAX_EXPANSIONS`, 10^8 by default); then
+  the next 100 000 calls (fewer for a lower limit) are counted by macro
+  and the pass ends with a fatal error naming the five most frequent.
+  The check also writes the log to its file.
+- **Calibration.** `RETEX_DEBUG_EXPANSIONS=1` prints each run's macro
+  expansions and its longest stretch without progress (measured at the
+  checks, so within 2^20). On 640 corpus documents that lualatex
+  typesets (all passes, the default mode; the pgf manual, pgfplots'
+  example, l3kernel's and tabularray's documentation among them; 3.6
+  billion expansions in all, 549 million for the pgf manual), the
+  largest stretch a check saw was 58 487 expansions: no stretch reached
+  2^20 + 58 487, about 1.11 million, so the limit is about 90 times
+  above it. A loop of macro calls alone runs 10^8 of them in about 5
+  seconds; one with conditionals and arguments takes longer.
+- **Overhead.** On a loop of three macro calls and an assignment per
+  iteration (9 million calls), 1.71 s of user time against 1.68 s
+  without the safeguards (the least of 10 runs each), about 2 %; on
+  documents the difference is within the noise of the measurement
+  (l3styleguide, one pass: 0.94 s against 1.00 s, least of 10, on a
+  loaded machine).
+- **The format.** When a format is dumped, the token lists a job
+  starts with are searched for a macro whose single-token chain ends at
+  a self-expanding one, and IniTeX records the files it looked for and
+  did not find (`\input`, `\openin`, `\filesize`, `kpse.find_file`).
+  A finding is a warning in the format's log and, for the formats
+  retex builds, a warning diagnostic with the missing files.
+- **The log** is flushed every 32 lines, at every error and at every
+  check of the watchdog. Ctrl-C and `SIGTERM` set the interrupt flag (a
+  pass checks it at the end of each token list), arm a 3-second alarm,
+  and the program ends with the signal once the log is written; a
+  second signal or the alarm ends it at once. Outside a build
+  (`--watch` waiting) a signal ends the program at once. The worker's
+  child keeps its own `SIGUSR1` cancel.
+- **Time limits** are the host's: `Retex::timeout` (a thread of the
+  build sets its cancel flag at the deadline), the worker's
+  `timeout_ms` (its main loop cancels the build, then ends the child
+  after its 4-second grace). No default for the CLI or for `Retex`: a
+  long document may take many minutes, and the two checks above stop
+  the loops TeX cannot leave. `Worker::fragments` has 60 seconds by
+  default, since an interface waits for it.
+
 ### Not proposed
 
 - A TUI, alternate screen, or raw-mode keyboard shortcuts.

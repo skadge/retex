@@ -69,6 +69,11 @@ retex reads the variables of kpathsea (\var{TEXINPUTS}, \var{TEXMFHOME},
   \texttt{off}, \texttt{stats} or \texttt{verify}: the figure cache
   (\cref{sec:figure-cache}).
 \end{variable}
+\begin{variable}{RETEX_MAX_EXPANSIONS}[100000000]
+  The default of \opt{--max-expansions}: the macro expansions without
+  progress after which a pass stops (\cref{sec:endless}); \texttt{0} for
+  no limit.
+\end{variable}
 \begin{variable}{RETEX_HYPERLINK_FORMAT}
   The default of \opt{--hyperlink-format}.
 \end{variable}
@@ -96,6 +101,8 @@ retex reads the variables of kpathsea (\var{TEXINPUTS}, \var{TEXMFHOME},
 
 For debugging retex itself: \var{RETEX_DEBUG_PASSES} reports what the
 pass driver does, \var{RETEX_TIMING} reports timings,
+\var{RETEX_DEBUG_EXPANSIONS} reports each run's macro expansions and
+its longest stretch of them without progress (within about a million),
 \var{RETEX_NO_SNAPSHOT} turns off the preamble snapshot, and
 \var{RETEX_CHECKPOINT_MS} sets the least time, in milliseconds, between
 the page checkpoints of \opt{--watch} (150 by default).

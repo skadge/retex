@@ -19,6 +19,54 @@
   Garamond VF the strokes were drawn at another weight than the widths
   were taken (wght 485 drawn as 499) and accents sat up to 7 units from
   lualatex's.
+* A macro whose replacement text is the macro itself (`\def\a{\a}`, an
+  expl3 quark such as `\q_no_value`, or a short cycle of such macros) is
+  an error where its expansion would be expanded again, instead of a run
+  that loops forever without a message, as TeX's and LuaTeX's do. The
+  error names the macro, the variable that holds a quark, and the token
+  list it was read from (`\everyjob`); the macro is then ignored.
+  Comparisons (`\ifx`, `\quark_if_no_value:NTF`) and single expansions
+  (`\expandafter`) are not affected.
+* A pass that expands 100 million macros without executing a command or
+  reading a line of input stops with a fatal error, "Expansion loop",
+  that names the macros expanded most often. `--max-expansions=N` and
+  `RETEX_MAX_EXPANSIONS` set the limit (0: none); the longest such
+  stretch in 640 corpus documents (the TikZ manual among them) is
+  under 1.2 million. `RETEX_DEBUG_EXPANSIONS=1` reports a run's figures.
+* A format whose `\everyjob` (or `\everypar`, `\output`, ...) holds a
+  macro that expands to itself is reported when it is built, with the
+  files the build looked for and did not find: LaTeX 2026 reads
+  `glyphtounicode.tex` with `\file_get:nnN` into `\everyjob`, and a tree
+  without it (a bundle without the package `pdftex`) made a format whose
+  every job hung at its start.
+* The log is written to its file as the run goes (every 32 lines, at
+  each error, and every million macro expansions), so a run that hangs
+  or is killed leaves its log up to that point. Ctrl-C and `SIGTERM`
+  stop the pass at its next check with a fatal error and the log
+  written, then end retex with the signal; a second signal, or 3
+  seconds without the pass stopping, ends it at once. Before, the
+  process ended at once and the buffered part of the log was lost.
+* The library: `Retex::timeout` cancels a build that runs longer than a
+  wall-clock limit (also a worker build, through its request's
+  options); its `Outcome` has `timed_out` set, and its diagnostics end
+  with an error naming the limit. `Worker::fragments` has a limit by
+  default, 60 seconds (`WorkerConfig::fragments_timeout`). A format
+  built by a cancelled build stops too.
+* `retex bundle` records the files its documents read in retex's own
+  tree of the bundle's year, with packages downloaded from the bundle's
+  repository and the installed TeX Live hidden, so that what the
+  format's build reads in that year's kernel is in the bundle; it
+  recorded them in the installed TeX Live (2025 on a machine with no
+  2026), whose kernel does not read `glyphtounicode.tex`, and dropped
+  the package `pdftex`. The archive is then checked: the list's
+  documents are typeset with it alone (no other tree, no downloads, a
+  new cache), each within `--timeout` seconds (600), and the lock is
+  written only when all of them typeset without errors.
+* `cargo xtask bundle-check` checks the archive of `core.lock`: without
+  an argument it makes it with `retex bundle --locked`, and an archive
+  given must have the lock's SHA-256 (`--any-archive` for another).
+  Each run has a time limit (`--timeout`, 300 seconds).
+
 * HTML, ODT and DOCX output: citations link to their entry in the
   bibliography (natbib's and biblatex's, which link with hyperref's
   `\hyper@natlinkstart`); the HTML manual's references are links.

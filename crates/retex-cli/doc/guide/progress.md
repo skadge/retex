@@ -85,6 +85,56 @@ conversions to the office formats, HTML and Markdown build the document
 again with the options of the first build (see
 [`formats`](super::formats)), and so with its token.
 
+# Time limits
+
+[`Retex::timeout`] cancels a build that runs longer than a wall-clock
+limit, counted from its start: every pass, BibTeX, biber and
+makeindex, and the format when the build makes it. The build stops as
+with a token (a thread of the build's own sets its cancel flag when
+the time is over, or when the build's [`CancelToken`] is cancelled),
+and its [`Outcome`] has `timed_out` set as well as `cancelled`. Its
+diagnostics end with an error that names the limit, and the log of a
+failed build ([`Error::Failed`](crate::Error::Failed)) goes up to
+where TeX stopped.
+
+```no_run
+use std::time::Duration;
+
+let outcome = retex::Retex::new()
+    .timeout(Duration::from_secs(60))
+    .compile_file_outcome("slow.tex");
+if outcome.timed_out {
+    if let Err(retex::Error::Failed { log, .. }) = &outcome.result {
+        let last: Vec<&str> = log.lines().rev().take(5).collect();
+        eprintln!("stopped after 60 s; the log ends with {last:?}");
+    }
+}
+```
+
+There is no limit by default: a long document (a manual of a thousand
+pages) may need many minutes, and only the host knows what its users
+wait for. A host that typesets what users type sets one. A worker's
+builds take the limit of their [`BuildRequest`](crate::BuildRequest)
+options; the worker cancels the build when it is over and ends its
+process if the build has not stopped 4 seconds later (a computation in
+Lua). [`Worker::fragments`](crate::Worker::fragments) has a limit by
+default, 60 seconds
+([`WorkerConfig::fragments_timeout`](crate::WorkerConfig::fragments_timeout)),
+since an interface waits for its fragments.
+
+In process, a build stops only where it checks its flag: TeX at the
+end of each token list, Lua every 2^22 instructions, the driver
+between passes and tools. A package download or a long step of the
+PDF writer runs to its end first. A host that must be able to end any
+build at once runs it in a [`Worker`](crate::Worker), whose process is
+ended when the build does not stop.
+
+Two of TeX's endless loops do not need a limit: a macro that expands to
+itself (an expl3 variable that holds `\q_no_value`, say) is an error,
+and 100 million macro expansions without progress stop the pass with
+a fatal error that names the macros (see the manual's section on
+endless expansions; `RETEX_MAX_EXPANSIONS` sets the number).
+
 # Builds on a thread of their own
 
 [`Retex::spawn`] and [`Retex::spawn_file`] start a build on a new
@@ -126,6 +176,7 @@ runs.
 
 [`Retex::on_progress`]: crate::Retex::on_progress
 [`Retex::cancel_token`]: crate::Retex::cancel_token
+[`Retex::timeout`]: crate::Retex::timeout
 [`Retex::compile`]: crate::Retex::compile
 [`Retex::spawn`]: crate::Retex::spawn
 [`Retex::spawn_file`]: crate::Retex::spawn_file

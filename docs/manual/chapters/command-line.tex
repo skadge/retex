@@ -55,6 +55,12 @@ ignored, and unknown options are reported and skipped.
   Run at most \meta{N} passes; \opt{--passes=1} gives the classic single
   run.
 \end{option}
+\begin{option}{--max-expansions=N}[100000000]
+  Stop a pass after \meta{N} macro expansions in a row without a command
+  executed or a line of input read, an expansion that never ends
+  (\cref{sec:endless}); \texttt{0} for no limit. \var{RETEX_MAX_EXPANSIONS}
+  gives the default.
+\end{option}
 \begin{option}{--interactive}
   Stop at each error and ask what to do, as \TeX{} does on a terminal
   (\opt{-interaction=errorstopmode}). By default retex reports every

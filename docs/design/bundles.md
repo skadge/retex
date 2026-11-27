@@ -819,8 +819,9 @@ links the current `retex-data` version.
   `core/`, the lock `core.lock`, the generic licence texts `licenses/`,
   and a `build.rs` that includes the archive when it is in the crate's
   directory; the cargo feature `bundled` of `retex`.
-- `cargo xtask bundle-check ARCHIVE [--online]`, the sandboxed test of
-  section 8.
+- `cargo xtask bundle-check [ARCHIVE] [--online]`, the sandboxed test of
+  section 8, on the archive of `core.lock` (see "The pdftex incident"
+  below).
 
 ### Differences from the proposal
 
@@ -925,6 +926,49 @@ and with the network it downloaded the package database and `lm`
 (11.9 MB) and typeset in 8.9 s. Against Debian's TeX Live 2025
 lualatex, the tlnet bundle gave identical pages for four of the five
 documents (the fifth differs by 264 pixels, from TikZ's versions).
+
+### The pdftex incident
+
+A lock made from tlnet lacked the package `pdftex`. LaTeX 2026 reads
+`glyphtounicode.tex` (in `pdftex`) with `\file_get:nnN` when its format
+is built and puts the contents in `\everyjob`; without the file the
+variable is `\q_no_value`, an expl3 quark (a macro whose replacement
+text is itself), and every job expanded it forever before reading its
+first line. The program embedding retex hung at full CPU without a log.
+Three things let it through:
+
+- **The recording ran in another kernel.** The documents were typeset
+  in the installed TeX Live (2025 on the machine that made the lock),
+  whose `latex.ltx` does not read `glyphtounicode.tex` under LuaTeX at
+  all. The packages of a bundle come from the year's repository, so the
+  recording now runs there: `--tl=YEAR`, the installed TeX Live hidden
+  (`TEXMFCNF` set to an empty directory), no bundle (`RETEX_BUNDLE=none`),
+  and retex's own tree of the year downloading from the bundle's
+  repository (`RETEX_REPOSITORY` for `--from`). The files read in that
+  tree, which is in the recording's cache, are kept, the format's build
+  included (a run there downloads `pdftex` "for glyphtounicode.tex").
+  `--from installed` still records in the installed TeX Live, which is
+  then of the bundle's year.
+- **Nothing typeset with the archive before the lock was written.**
+  `retex bundle` now typesets the list's documents with the new archive
+  alone (an empty `TEXMFCNF` directory, `RETEX_BUNDLE` the archive,
+  `--offline`, a new cache so that the format is built from it, an
+  empty `HOME`, no other variable), each within `--timeout` seconds
+  (600), and writes no lock when one fails; with `--locked` it fails.
+  On the archive of the lock before the fix, each document fails with
+  "Macro \q_no_value expands to itself", after the warning that the
+  format is broken.
+- **bundle-check ran on another archive.** It was given an archive
+  made `--from installed`, which still had `pdftex`. Without ARCHIVE it
+  now makes the lock's archive with `retex bundle --locked`; an ARCHIVE
+  given must have the lock's SHA-256 (`--any-archive` overrides). Its
+  runs of retex have a time limit (`timeout` around `bwrap`, 300 s).
+
+The engine's side (an error for a self-expanding macro, the watchdog
+for expansions without progress, the check of a format's `\everyjob`
+with the files the build did not find, the log written as the run
+goes, `Retex::timeout`) is described in `docs/design/cli-ux.md`,
+section 14.
 
 ### What remains
 

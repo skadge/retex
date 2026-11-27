@@ -78,7 +78,10 @@ if let Ok(doc) = outcome.result {
   directory and stay there for the next build; the [`Document`]'s PDF,
   log and other files are read from there.
 * A worker runs one build at a time. A new request cancels the build
-  that runs, whose [`Outcome`] then has `cancelled` set. A cancelled
+  that runs, whose [`Outcome`] then has `cancelled` set. A build with a
+  time limit ([`Retex::timeout`](crate::Retex::timeout) in its
+  request's options) is cancelled when it is over, and its outcome has
+  `timed_out` set too. A cancelled
   pass that has not stopped 2 seconds later is killed.
 
 A [`Retex`] value in a request carries the options;

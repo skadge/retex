@@ -214,6 +214,14 @@ that runs: an application typesetting as its user types sends the
 newest batch, and the older one ends cancelled. On Windows, without
 snapshots, every batch runs from the start.
 
+A batch has a time limit, 60 seconds unless
+[`WorkerConfig::fragments_timeout`](crate::WorkerConfig::fragments_timeout)
+gives another (`Duration::MAX` for none): a fragment that never ends
+(an endless `\loop`, say) gives [`Error::Failed`](crate::Error::Failed)
+after it, with an error that names the limit, instead of a batch that
+waits forever. The first batch of a preamble, which builds its
+snapshot (and the format, the first time), runs within it too.
+
 # Caching
 
 retex keeps its LaTeX format in its cache directory (`RETEX_CACHE`),

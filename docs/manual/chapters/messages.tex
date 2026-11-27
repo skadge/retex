@@ -292,6 +292,60 @@ paper.tex:6: note: Hello from the document
     is version~2, and stable: fields are only added.
 \end{itemize}
 
+\subsection{Endless expansions}
+\label{sec:endless}
+
+\TeX{} expands a macro whose replacement text is the macro itself
+forever, without a message, and so does Lua\TeX. retex reports two
+kinds of such loops.
+
+A parameterless macro whose replacement text is a single control
+sequence leading back to it (\verb|\def\a{\a}|, or \verb|\a| to
+\verb|\b| to \verb|\a|) is an error where its expansion would be
+expanded again; the macro is then ignored, as an undefined command is,
+and the build goes on. Under \cs{expandafter}, which expands once, and
+in comparisons (\cs{ifx}, \cs{meaning}) such a macro is not reported.
+The expl3 quarks are such macros: \cs{q_no_value} is what
+\cs{file_get:nnN} and \cs{prop_get:NnN} store when a lookup fails, and
+the help names the variable that holds it:
+\begin{shell}
+! Macro \q_no_value expands to itself.
+\@@data@glyphtounicode ->\q_no_value
+...
+The variable \@@data@glyphtounicode holds \q_no_value and was used as
+text.
+\end{shell}
+
+Any other loop is stopped by a limit: when 100 million macro expansions
+(several seconds) follow one another without a command executed, an
+assignment made or a line of input read, the pass stops with a fatal
+error that names the macros expanded most often:
+\begin{shell}
+! Expansion loop (no command in 100000000 macro expansions).
+...
+Expanded most often in the last 100000 expansions:
+  \b (50%), \a (50%)
+\end{shell}
+The longest such stretch in the 640 documents of arXiv and CTAN that
+retex is tested on (the TikZ manual and pgfplots' among them) is under
+1.2 million expansions.
+\opt{--max-expansions} or \var{RETEX_MAX_EXPANSIONS} raises the limit,
+and \texttt{0} turns it off.
+
+A format whose \cs{everyjob} (or another token list a job starts with)
+holds such a macro is reported when it is built, with the files the
+build looked for and did not find: \LaTeX{} reads
+\file{glyphtounicode.tex} with \cs{file_get:nnN} when its format is
+built, and a \TeX{} tree without it gives a format whose every job
+begins with the error above.
+
+The log is written as the run goes, at least every 32 lines and while
+macros are expanded, so a run that is killed leaves its log up to that
+point. Ctrl-C or \texttt{SIGTERM} stops the pass at its next check (a
+fatal error, ``the build was cancelled''), with the log written, and
+ends retex with the signal; a second signal, or three seconds without
+the pass stopping, ends it at once.
+
 \subsection{TeX's own dialog}
 
 \opt{--interactive} stops at each error and asks what to do, as \TeX{}
