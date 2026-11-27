@@ -784,6 +784,24 @@ fn file_hints_into(file: &str, text: &str, is_main: bool, defined: &[String], ou
                     float_label = None;
                 }
             }
+            // \verb|...$...|: its argument opens and closes no math.
+            if starts("\\verb") && !chars.get(i + 5).is_some_and(|c| c.is_alphabetic()) {
+                let mut j = i + 5;
+                if chars.get(j) == Some(&'*') {
+                    j += 1;
+                }
+                if let Some(&delim) = chars.get(j).filter(|_| j < code) {
+                    let close = chars[j + 1..]
+                        .iter()
+                        .position(|&c| c == delim)
+                        .map_or(chars.len(), |k| j + 2 + k);
+                    for m in &mut math[i..close.min(chars.len())] {
+                        *m = inline || in_math_env > 0;
+                    }
+                    i = close;
+                    continue;
+                }
+            }
             if chars[i] == '\\'
                 && i + 1 < code
                 && matches!(chars[i + 1], '$' | '%' | '\\' | '{' | '}' | '&' | '#' | '_')
@@ -884,6 +902,9 @@ fn mask_raw_arguments(mut chars: Vec<char>, code: usize) -> Vec<char> {
             // `\verb|…|`, and `\lstinline|…|` with a delimiter.
             let delimited = name == "verb"
                 || (name == "lstinline" && j < code && !matches!(chars[j], '{' | '['));
+            if name == "verb" && chars.get(j) == Some(&'*') {
+                j += 1;
+            }
             if delimited && j < code {
                 let delim = chars[j];
                 let end = chars[j + 1..code]
@@ -1967,6 +1988,9 @@ mod tests {
         assert!(m.iter().any(|m| m.contains("`sin`")), "{m:?}");
         assert_eq!(m.len(), 2, "{m:?}");
         assert!(messages("x^10 in text is not math\n").is_empty());
+        // A dollar sign in \verb opens no math, on its line or after it.
+        assert!(messages("apply \\verb|change.case$| to\n\\cs{q_no_value}\n").is_empty());
+        assert_eq!(messages("\\verb*!$! then $x^10$\n").len(), 1);
     }
 
     #[test]
