@@ -904,8 +904,10 @@ mod tests {
     /// format is built, which a run in the own tree records there.
     #[test]
     fn files_of_the_own_tree_are_kept() {
-        let cache = Path::new("/w/.retex-bundle-cache");
-        let dir = Path::new("/w/.retex-bundle-1/doc-0");
+        // A root that is absolute on Windows too.
+        let root = Path::new(if cfg!(windows) { r"C:\w" } else { "/w" });
+        let cache = &root.join(".retex-bundle-cache");
+        let dir = &root.join(".retex-bundle-1/doc-0");
         let g2u = cache.join("texlive/2026/texmf-dist/tex/generic/pdftex/glyphtounicode.tex");
         assert!(kept(&g2u, dir, cache));
         assert_eq!(
@@ -913,7 +915,7 @@ mod tests {
             Some("texmf-dist/tex/generic/pdftex/glyphtounicode.tex")
         );
         assert!(kept(
-            Path::new("/usr/share/texlive/texmf-dist/tex/latex/base/latex.ltx"),
+            &root.join("texlive/texmf-dist/tex/latex/base/latex.ltx"),
             dir,
             cache
         ));

@@ -145,7 +145,19 @@ class Stubs(unittest.TestCase):
         # Every stub keyword is accepted, with its default.
         retex.Retex(**dict(zip(kwonly, defaults)))
         self.assertEqual(
-            kwonly, ["passes", "shell_escape", "accessible", "working_dir", "job_name", "files", "keep_files"]
+            kwonly,
+            [
+                "passes",
+                "shell_escape",
+                "accessible",
+                "working_dir",
+                "job_name",
+                "files",
+                "keep_files",
+                "texlive",
+                "downloads",
+                "bundle",
+            ],
         )
         for cls_name, cls in (("Document", retex.Document), ("Retex", retex.Retex)):
             for name, node in self.classes[cls_name].items():

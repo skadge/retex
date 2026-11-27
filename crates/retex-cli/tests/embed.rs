@@ -430,9 +430,10 @@ fn a_build_over_its_time_limit() {
             .any(|d| d.message.contains("time limit") && d.message.contains("2 s")),
         "{diagnostics:?}"
     );
-    // The log goes up to where the build stopped.
+    // The log goes up to where the build stopped (on a slow machine,
+    // under Wine, that can be before `\step`, in the class's loading).
+    assert!(log.contains("**document.tex"), "{log}");
     assert!(log.contains("the build was cancelled"), "{log}");
-    assert!(log.contains("\\step"), "{log}");
     // Without a limit, or within it, a build is not affected.
     let doc = Retex::new()
         .timeout(std::time::Duration::from_secs(600))
