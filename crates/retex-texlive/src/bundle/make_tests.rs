@@ -131,6 +131,26 @@ fn a_lock_of_other_revisions_fails_before_fetching() {
         containers: Some(d.join("containers")),
     };
     let a = make_with(&kept, &d.join("a"), None).unwrap();
+    // The lock's packages from another address of the repository (a
+    // mirror): the lock's archive, whose manifest has the lock's address.
+    let elsewhere = make(&Input {
+        name: "test",
+        year: 2025,
+        tlpdb: &tlpdb,
+        tlpdb_url: "https://mirror.example.org/tlnet",
+        repository_tlpdb: None,
+        packages: &packages,
+        exclude: &[],
+        licences: &d,
+        source: Source::Repository,
+        fetcher: &kept,
+        out: &d.join("e"),
+        locked: Some(&a.lock),
+        sizes: false,
+    })
+    .unwrap();
+    assert_eq!(elsewhere.lock.tar_sha256, a.lock.tar_sha256);
+    assert_eq!(elsewhere.lock.tlpdb_url, "https://mirror.example.org/tlnet");
     // The lock has revision 41 of `demo`, the repository 42.
     let mut lock = a.lock.clone();
     let demo = lock.packages.iter_mut().find(|p| p.name == "demo").unwrap();

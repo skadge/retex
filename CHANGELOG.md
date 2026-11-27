@@ -22,6 +22,12 @@
   the locked containers. It used to fetch and build the whole archive
   and only then report that the archive's contents differ from the
   lock's.
+* `retex bundle --locked --from URL` with another mirror than the
+  lock's (`--from https://ftp.fau.de/ctan/systems/texlive/tlnet`) makes
+  the lock's archive. The bundle's `MANIFEST.toml` recorded the address
+  the package database was fetched from, so that the tar differed from
+  the lock's in that line alone; a locked build now records the lock's
+  address there.
 
 * Variable fonts (TrueType outlines): the heights and depths of an
   instance's glyphs are lualatex's. luaotfload takes them from the

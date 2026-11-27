@@ -710,7 +710,15 @@ fn manifest(input: &Input, packages: &[PackageReport], sources: &[String]) -> St
     .int("format", super::FORMAT)
     .str("name", input.name)
     .int("year", i64::from(input.year))
-    .str("tlpdb-url", input.tlpdb_url)
+    // A locked build has the lock's packages, wherever their database
+    // was fetched from this time (another mirror, a local copy): its
+    // archive is the lock's, with the lock's address of the database.
+    .str(
+        "tlpdb-url",
+        input
+            .locked
+            .map_or(input.tlpdb_url, |l| l.tlpdb_url.as_str()),
+    )
     .list("exclude", input.exclude)
     .list("sources", sources);
     for p in packages {

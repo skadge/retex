@@ -420,6 +420,11 @@ file. A manifest with per-file checksums would add about 90 KB of
 incompressible hashes; the container checksums and the tar's SHA-256
 are enough to verify a rebuild.
 
+The manifest's `tlpdb-url` of a `--locked` build is the lock's, not the
+address its database was fetched from: the same packages fetched from
+another mirror (`--from https://ftp.fau.de/ctan/systems/texlive/tlnet`)
+make the same tar.
+
 ### Determinism
 
 Sorted paths (C locale), mtime 0, owner and group 0, modes `0644` and
