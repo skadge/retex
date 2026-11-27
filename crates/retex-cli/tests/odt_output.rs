@@ -2128,6 +2128,40 @@ fn issue_57_contents_page_numbers_at_the_right() {
     }
 }
 
+/// #59: fncychap's chapter heads (a rule between "Chapter 1" and the
+/// title) are one heading on one page, not a page for the title.
+#[test]
+fn issue_59_fncychap_chapter_head_on_one_page() {
+    for style in ["PetersLenny", "Sonny", "Rejne", "Bjarne"] {
+        let content = odt_content(
+            &format!("fncy59{style}"),
+            &format!(
+                "\\documentclass{{report}}\n\\usepackage[{style}]{{fncychap}}\n\
+                 \\begin{{document}}\n\\chapter{{Foo}}\nSome text.\n\\chapter{{Bar}}\nMore.\n\
+                 \\end{{document}}\n"
+            ),
+        );
+        let body = &content[content.find("<office:text").unwrap()..];
+        assert_eq!(body.matches("<text:h ").count(), 2, "{style}: {body}");
+        // One page per chapter: the second chapter's start only.
+        let breaks = content
+            .split("<style:style ")
+            .filter(|s| {
+                s.contains("fo:break-before=\"page\"") || s.contains("style:master-page-name=")
+            })
+            .filter_map(|s| s.split('"').nth(1))
+            .filter(|name| body.contains(&format!("text:style-name=\"{name}\"")))
+            .map(|name| body.matches(&format!("text:style-name=\"{name}\"")).count())
+            .sum::<usize>();
+        assert!(breaks <= 2, "{style}: {breaks} page starts: {body}");
+        let foo = body.find(">Foo<").or_else(|| body.find(">FOO<")).unwrap();
+        let bar = body.find(">Bar<").or_else(|| body.find(">BAR<")).unwrap();
+        let first = &body[..foo];
+        assert_eq!(first.matches("<text:h ").count(), 1, "{style}: {first}");
+        assert!(bar > foo);
+    }
+}
+
 /// The frames (`draw:frame`, as characters) of `content`: their `svg:y`,
 /// width and height, in points.
 fn frames(content: &str) -> Vec<[f64; 3]> {

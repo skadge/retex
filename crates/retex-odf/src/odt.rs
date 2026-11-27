@@ -654,6 +654,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
                 .last
                 .is_some_and(|(y, _)| forced || y < b[1] + b[3] * 0.66 || flow.gap > b[3] * 0.3);
     }
+    chapter_head_rules(&mut flow.chunks);
     chapter_heads_first(&mut flow.chunks);
     stretch_pages(&mut flow.chunks, &tops, flow.columns.count);
     // The page an empty paragraph would start starts with the next.
@@ -784,6 +785,54 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
         files,
         title: (!title.is_empty()).then_some(title),
         warnings,
+    }
+}
+
+/// A paragraph of rules only between two paragraphs of the same chapter
+/// head, on its page, is part of the head: fncychap's styles draw a rule
+/// between the label ("Chapter 1") and the title, and the head is then
+/// one heading (#59), not two.
+fn chapter_head_rules(chunks: &mut [Chunk]) {
+    // Between the rules: only tabs and spaces.
+    let blank = |s: &str| {
+        let mut s = s.trim();
+        while let Some(t) = s.strip_prefix('<') {
+            let Some(end) = t.find("/>") else {
+                return false;
+            };
+            if !(t.starts_with("text:tab") || t.starts_with("text:s ") || t.starts_with("text:s/"))
+            {
+                return false;
+            }
+            s = t[end + 2..].trim_start();
+        }
+        s.is_empty()
+    };
+    let rules_only = |c: &Chunk| {
+        let mut rest = c.xml.as_str();
+        let mut any = false;
+        while let Some(i) = rest.find("<draw:frame") {
+            if !blank(&rest[..i]) {
+                return false;
+            }
+            let Some(j) = rest[i..].find("</draw:frame>") else {
+                return false;
+            };
+            rest = &rest[i + j + "</draw:frame>".len()..];
+            any = true;
+        }
+        any && blank(rest)
+    };
+    for k in 1..chunks.len().saturating_sub(1) {
+        if let (Role::Heading(l, n), Role::Heading(m, o)) = (chunks[k - 1].role, chunks[k + 1].role)
+            && (l, n) == (m, o)
+            && !matches!(chunks[k].role, Role::Heading(..))
+            && chunks[k - 1].page == chunks[k].page
+            && chunks[k + 1].page == chunks[k].page
+            && rules_only(&chunks[k])
+        {
+            chunks[k].role = Role::Heading(l, n);
+        }
     }
 }
 
@@ -3658,7 +3707,17 @@ fn render(
             }
             tabs.push_str("</style:tab-stops>");
         }
-        let mut page = if c.page_break || matches!(c.role, Role::Heading(0, _)) && k > 0 {
+        // A chapter's heading starts a page when it is the first
+        // paragraph of its TeX page: fncychap's styles set the chapter's
+        // head as several paragraphs (rules, "Chapter 1", the title),
+        // which share their page (#59).
+        let first_on_page = chunks[..k]
+            .iter()
+            .rev()
+            .find(|p| !p.xml.trim().is_empty())
+            .is_none_or(|p| p.page != c.page);
+        let chapter = matches!(c.role, Role::Heading(0, _)) && k > 0 && first_on_page;
+        let mut page = if c.page_break || chapter {
             " fo:break-before=\"page\""
         } else {
             ""
