@@ -77,6 +77,7 @@ pub mod image;
 pub mod init;
 pub mod input;
 pub mod linebreak;
+pub mod loops;
 pub mod maincontrol;
 pub mod math;
 pub mod mathdisplay;

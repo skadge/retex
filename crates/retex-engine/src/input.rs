@@ -428,20 +428,7 @@ impl Engine {
     pub fn begin_token_list(&mut self, list: TokenList, kind: TokKind) {
         // tex.web §323: with \tracingmacros>1, token lists that TeX
         // inserts itself are shown (`\everypar->...`).
-        let name = match kind {
-            TokKind::OutputText => Some("output"),
-            TokKind::EveryParText => Some("everypar"),
-            TokKind::EveryMathText => Some("everymath"),
-            TokKind::EveryDisplayText => Some("everydisplay"),
-            TokKind::EveryHboxText => Some("everyhbox"),
-            TokKind::EveryVboxText => Some("everyvbox"),
-            TokKind::EveryJobText => Some("everyjob"),
-            TokKind::EveryCrText => Some("everycr"),
-            TokKind::EveryEofText => Some("everyeof"),
-            TokKind::MarkText => Some("mark"),
-            TokKind::WriteText => Some("write"),
-            _ => None,
-        };
+        let name = kind.param_name();
         if let Some(name) = name
             && self
                 .eqtb

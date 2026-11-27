@@ -475,8 +475,22 @@ impl Engine {
         // Fast path: a macro without parameters, not traced.
         if let Some(mac) = &self.eqtb.meaning(self.cur_cs).mac
             && mac.tokens[0] == Token::END_MATCH
-            && self.eqtb.int(ip::TRACINGMACROS) <= 0
         {
+            // A macro whose replacement text leads back to itself, where
+            // its expansion would be expanded again: TeX would loop
+            // forever (`crate::loops`).
+            if !one_step
+                && mac.tokens.len() == 2
+                && mac.tokens[1].is_cs()
+                && let Some(through) = self.expansion_cycle(self.cur_cs, mac.tokens[1].cs_id())
+            {
+                self.report_self_expanding(self.cur_cs, &through);
+                return;
+            }
+            if self.eqtb.int(ip::TRACINGMACROS) > 0 {
+                self.macro_call_slow(one_step);
+                return;
+            }
             let tokens = mac.tokens.clone();
             // A native implementation (`crate::native`); 1 = known to
             // have none.
@@ -497,6 +511,12 @@ impl Engine {
             self.begin_macro(tokens, 1, self.cur_cs, param_start);
             return;
         }
+        self.macro_call_slow(one_step);
+    }
+
+    /// [`macro_call`](Self::macro_call) for a macro with parameters or
+    /// traced.
+    fn macro_call_slow(&mut self, one_step: bool) {
         // The argument being scanned is kept in `runaway_list` while
         // tokens are read, to be shown if it runs away; an enclosing
         // scan's list is put back afterwards.
