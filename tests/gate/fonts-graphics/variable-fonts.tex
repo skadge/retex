@@ -7,6 +7,9 @@
 % Kerns and mark anchors vary with the instance in both modes (device
 % tables of GPOS). In node mode Junicode's large class kerning
 % subtables keep their default values (AV), as in lualatex.
+% The framed glyphs show the heights and depths of the TeX fonts, which
+% lualatex takes from the unrounded outlines of the instance; composite
+% glyphs of Pennstander keep the width of the default design.
 \documentclass[11pt]{article}
 \usepackage[a5paper,margin=15mm]{geometry}
 \usepackage{fontspec}
@@ -59,5 +62,18 @@ widths and font metrics follow.}
 {\penn{wght=400}Regular \sample}\par
 {\penn{wght=900}Black \sample}\par
 {\penn{wght=600,ital=100}Italic 600 \sample}
+
+\textbf{Accented letters} (composite glyphs, whose width in Pennstander
+comes from the default design)\par
+{\penn{wght=900}Black \'e\`e\^e\"e \^o \`A préférence même}\par
+{\jun{wght=650}650 \'e\`e\^e\"e \^o \`A préférence même}
+
+\textbf{Heights and depths} (each glyph framed by its box)\par
+\newcommand\framed[1]{{\fboxsep=0pt \fboxrule=0.2pt \fbox{#1}\hskip2pt}}
+\newcommand\frames{\framed{(}\framed{)}\framed{0}\framed{6}\framed{9}%
+  \framed{e}\framed{\^e}\framed{g}\framed{p}\framed{A}\framed{\`A}}
+{\Large\jun{wght=650}\frames}\par
+{\Large\jun{wdth=80,wght=300}\frames}\par
+{\Large\penn{wght=900}\frames}
 
 \end{document}
