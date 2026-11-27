@@ -180,6 +180,14 @@ mirror of the last one and the number of attempts:
 `.../archive/amsmath.tar.xz: timeout: receive response (from the mirror
 https://ctan.example.org/systems/texlive/tlnet, the last of 4 attempts)`.
 
+A container that a `--locked` bundle build needs at a revision the
+tlpdb no longer has is not a mirror inconsistency: tlnet keeps only the
+latest revision of each package. The build compares the lock's
+revisions and container checksums with the tlpdb before it fetches any
+container and fails at once, naming each package that differs (`lock
+r123, repository r130`), unless the directory of kept containers
+(`--containers`) has the locked one (`docs/design/bundles.md`).
+
 **Politeness.** The tlpdb is fetched at most once a day per year, and
 only when needed (an index miss, see 3, or an explicit update). Archives
 are fetched once and kept.

@@ -98,3 +98,80 @@ fn make_twice_and_extract() {
     assert!(read::unused(&cache, Some(&bundle.root)).is_empty());
     std::fs::remove_dir_all(&d).unwrap();
 }
+
+#[test]
+fn a_lock_of_other_revisions_fails_before_fetching() {
+    let d = temp("moved");
+    let repo = Repository::new(concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/repo"));
+    let tlpdb =
+        String::from_utf8(repo::unxz(&repo.get("tlpkg/texlive.tlpdb.xz").unwrap()).unwrap())
+            .unwrap();
+    let packages: BTreeSet<String> = ["demo", "hyphen-base", "kpathsea"]
+        .map(str::to_owned)
+        .into();
+    let make_with = |fetcher: &Fetcher, out: &Path, locked: Option<&Lock>| {
+        make(&Input {
+            name: "test",
+            year: 2025,
+            tlpdb: &tlpdb,
+            tlpdb_url: repo.base(),
+            repository_tlpdb: None,
+            packages: &packages,
+            exclude: &[],
+            licences: &d,
+            source: Source::Repository,
+            fetcher,
+            out,
+            locked,
+            sizes: false,
+        })
+    };
+    let kept = Fetcher {
+        repository: repo.clone(),
+        containers: Some(d.join("containers")),
+    };
+    let a = make_with(&kept, &d.join("a"), None).unwrap();
+    // The lock has revision 41 of `demo`, the repository 42.
+    let mut lock = a.lock.clone();
+    let demo = lock.packages.iter_mut().find(|p| p.name == "demo").unwrap();
+    demo.revision = 41;
+    let sum = demo.container_sha512.clone();
+    // A repository that cannot be read: the error comes before any fetch.
+    let nowhere = Fetcher {
+        repository: Repository::new(&d.join("nowhere").to_string_lossy()),
+        containers: None,
+    };
+    let e = make_with(&nowhere, &d.join("b"), Some(&lock)).unwrap_err();
+    assert!(e.contains("`demo` (lock r41, repository r42)"), "{e}");
+    assert!(e.contains("--containers"), "{e}");
+    assert!(!e.contains("hyphen-base"), "{e}");
+    // The same revision with another container checksum.
+    let mut other = a.lock.clone();
+    let demo = other
+        .packages
+        .iter_mut()
+        .find(|p| p.name == "demo")
+        .unwrap();
+    demo.container_sha512 = "0".repeat(128);
+    let e = make_with(&kept, &d.join("c"), Some(&other)).unwrap_err();
+    assert!(
+        e.contains("`demo` (lock r42, repository r42 with another container checksum)"),
+        "{e}"
+    );
+    // A locked container among the kept ones is used: the check passes.
+    std::fs::copy(
+        d.join("containers/demo.r42.tar.xz"),
+        d.join("containers/demo.r41.tar.xz"),
+    )
+    .unwrap();
+    assert_eq!(
+        sha512_hex(&std::fs::read(d.join("containers/demo.r41.tar.xz")).unwrap()),
+        sum
+    );
+    let e = make_with(&kept, &d.join("d"), Some(&lock)).unwrap_err();
+    assert!(
+        e.contains("its container of revision 41 has no entry"),
+        "{e}"
+    );
+    std::fs::remove_dir_all(&d).unwrap();
+}

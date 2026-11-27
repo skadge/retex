@@ -995,4 +995,9 @@ section 14.
 - **`retex bundle` without a container cache on a moved tlnet**: a
   locked revision that tlnet no longer has is taken from `--containers`
   only; the snapshot service and `--from-archive` of section 6 are not
-  implemented.
+  implemented. Before it fetches any container, `--locked` compares
+  each package's revision and container checksum in the repository's
+  tlpdb with the lock's; when they differ and `--containers` does not
+  have the locked container, the build stops at once and names the
+  packages (`lock r73984, repository r74120`). A container whose
+  checksum is not the lock's is never used.

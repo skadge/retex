@@ -288,6 +288,61 @@ pub fn make(input: &Input) -> Result<Report, String> {
     result
 }
 
+/// Before anything is fetched: the packages of `lock` whose revision or
+/// container checksum in the repository's database (`entries`) is not
+/// the lock's, and whose locked container is not in the directory of
+/// kept containers, make an error that names them. TeX Live's
+/// repository has only the latest revision of each package, so that
+/// their locked containers cannot come from it.
+fn locked_check(
+    input: &Input,
+    lock: &Lock,
+    entries: &BTreeMap<String, Entry>,
+) -> Result<(), String> {
+    let mut moved = Vec::new();
+    for name in input.packages {
+        let Some(p) = lock.packages.iter().find(|p| &p.name == name) else {
+            return Err(format!("`{name}` is not in the lock"));
+        };
+        let current = entries.get(name);
+        let same = current.is_some_and(|e| {
+            e.revision == p.revision
+                && (p.container_sha512.is_empty() || e.run.checksum == p.container_sha512)
+        });
+        if same
+            || input
+                .fetcher
+                .kept(name, "", p.revision, &p.container_sha512)
+                .is_some()
+        {
+            continue;
+        }
+        moved.push(match current {
+            None => format!("`{name}` (lock r{}, not in the repository)", p.revision),
+            Some(e) if e.revision == p.revision => format!(
+                "`{name}` (lock r{}, repository r{} with another container checksum)",
+                p.revision, e.revision
+            ),
+            Some(e) => format!(
+                "`{name}` (lock r{}, repository r{})",
+                p.revision, e.revision
+            ),
+        });
+    }
+    if moved.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "{} has other revisions than the lock: {}. The repository has only the latest \
+         revision of each package; the locked containers can come from a directory of \
+         containers of those revisions (--containers), from a repository or snapshot of \
+         the lock's date (--from), or the bundle from its published archive, the \
+         canonical copy",
+        input.tlpdb_url,
+        moved.join(", ")
+    ))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn make_in(
     input: &Input,
@@ -297,6 +352,9 @@ fn make_in(
     repo_entries: Option<&BTreeMap<String, Entry>>,
     index: &crate::Index,
 ) -> Result<Report, String> {
+    if let (Source::Repository, Some(lock)) = (&input.source, input.locked) {
+        locked_check(input, lock, entries)?;
+    }
     let mut warnings = Vec::new();
     let mut reports = Vec::new();
     let mut tlpdb = format!(

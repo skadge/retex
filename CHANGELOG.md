@@ -15,6 +15,14 @@
   from another mirror; when all attempts fail, the message names the
   mirror of the last one. A missing file (404) and a repository that
   cannot be reached at all are not retried.
+* `retex bundle --locked` compares the revisions and container
+  checksums of the lock with the repository's package database before
+  it fetches any container, and stops at once naming the packages that
+  differ (`lock r73984, repository r74120`), unless `--containers` has
+  the locked containers. It used to fetch and build the whole archive
+  and only then report that the archive's contents differ from the
+  lock's.
+
 * Variable fonts (TrueType outlines): the heights and depths of an
   instance's glyphs are lualatex's. luaotfload takes them from the
   unrounded outline of the instance, written with cubic curves, rather
