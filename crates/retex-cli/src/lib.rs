@@ -1136,6 +1136,20 @@ fn prepare_pass(
                         d
                     }
                     Err(e) => {
+                        // A build cancelled (or interrupted) while it
+                        // builds the format is a cancelled build, not a
+                        // broken format.
+                        let cancelled = opts
+                            .cancel
+                            .as_ref()
+                            .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed))
+                            || retex_engine::INTERRUPT.load(std::sync::atomic::Ordering::Relaxed);
+                        if cancelled {
+                            eprintln!(
+                                "retex: the build was cancelled while it built the {name} format"
+                            );
+                            return Err(CANCELLED);
+                        }
                         eprintln!("retex: {e}");
                         return Err(1);
                     }

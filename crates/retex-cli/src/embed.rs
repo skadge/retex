@@ -1322,11 +1322,19 @@ impl Retex {
         let log = std::fs::read(&log_path)
             .map(|b| String::from_utf8_lossy(&b).into_owned())
             .unwrap_or_default();
+        // A build cancelled before its pass (while it built the format)
+        // reports no end: the token says it.
+        if finished.is_none() && self.cancel.as_ref().is_some_and(CancelToken::is_cancelled) {
+            *cancelled = true;
+            diagnostics.push(Diagnostic::error(
+                "the build was cancelled before its first pass (while it built the format)",
+            ));
+        }
         let finished = finished.unwrap_or_default();
         if let Some(also) = finished["also_output"].as_str() {
             outputs.pdfx = std::fs::read(dir.join(also)).ok();
         }
-        *cancelled = finished["status"] == "cancelled";
+        *cancelled |= finished["status"] == "cancelled";
         let output = finished["output"].as_str().map(str::to_owned);
         let pdf = output
             .filter(|o| o.ends_with(".pdf"))
