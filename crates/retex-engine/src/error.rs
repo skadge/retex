@@ -451,6 +451,8 @@ impl Engine {
             self.printer.selector = sel;
         }
         self.printer.print_ln();
+        // An error is in the log file at once, also if the run then hangs.
+        self.printer.flush_log();
     }
 
     /// Reads a line from the terminal, echoing it to the log

@@ -301,19 +301,76 @@ pub fn taskbar_shown(on: bool) {
     RESET_TASKBAR.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// On a terminal, makes Ctrl-C leave it clean: the progress line erased,
-/// the progress in the tab ended, the title restored; then the program
-/// ends as interrupted (status 130).
+/// The signal that interrupted the build (`SIGINT`, `SIGTERM`; on Windows
+/// 2 for Ctrl-C), 0 if none.
+static SIGNALLED: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+/// Whether a build runs: an interrupt outside one (`--watch` waiting for
+/// a change) ends the process at once.
+static BUILDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Says whether a build runs, for the interrupt handler.
+pub fn building(on: bool) {
+    BUILDING.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether the interrupt handler resets the terminal (it is one).
+static RESET_TERMINAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Seconds an interrupted build has to stop and write its log before the
+/// process ends without it (a long computation in Lua, which TeX's
+/// interrupt checks do not see).
+#[cfg(any(unix, windows))]
+const GRACE: u32 = 3;
+
+/// Makes `SIGINT` (Ctrl-C) and `SIGTERM` stop the build as a cancel does:
+/// the pass ends with a fatal error at its next interrupt check and
+/// writes its log, no further pass or tool runs, and the program then
+/// ends as interrupted ([`end_if_interrupted`]). A second signal, or
+/// [`GRACE`] seconds without the build stopping, ends the process at
+/// once. On a terminal the progress line is erased first, the progress
+/// in the tab ended and the title restored.
 pub fn handle_interrupts() {
-    if interactive() {
-        install_handler();
+    RESET_TERMINAL.store(interactive(), std::sync::atomic::Ordering::Relaxed);
+    install_handler();
+}
+
+/// After an interrupted build: ends the process as the signal does by
+/// default (status 130 for Ctrl-C), now that the log is written.
+pub fn end_if_interrupted() {
+    let sig = SIGNALLED.load(std::sync::atomic::Ordering::Relaxed);
+    if sig == 0 {
+        return;
     }
+    use std::io::Write;
+    let _ = std::io::stdout().flush();
+    let _ = std::io::stderr().flush();
+    end_by(sig);
+}
+
+/// Ends the process as signal `sig` does by default.
+#[cfg(unix)]
+fn end_by(sig: i32) -> ! {
+    // SAFETY: back to the default action, which ends the process.
+    unsafe {
+        libc::signal(sig, libc::SIG_DFL);
+        libc::raise(sig);
+    }
+    std::process::exit(128 + sig);
+}
+
+#[cfg(not(unix))]
+fn end_by(sig: i32) -> ! {
+    std::process::exit(128 + sig);
 }
 
 /// The bytes the interrupt handler writes.
 #[cfg(any(unix, windows))]
 fn reset_sequences(out: &mut dyn FnMut(&[u8])) {
     use std::sync::atomic::Ordering::Relaxed;
+    if !RESET_TERMINAL.load(Relaxed) {
+        return;
+    }
     out(b"\r\x1b[2K");
     if RESET_TASKBAR.load(Relaxed) {
         out(TASKBAR_END.as_bytes());
@@ -325,30 +382,51 @@ fn reset_sequences(out: &mut dyn FnMut(&[u8])) {
 
 #[cfg(unix)]
 fn install_handler() {
+    use std::sync::atomic::Ordering::Relaxed;
     extern "C" fn on_interrupt(sig: libc::c_int) {
-        // Only async-signal-safe calls: write(2), signal(2), raise(3).
+        // Only async-signal-safe calls: write(2), alarm(2), signal(2),
+        // raise(3), and lock-free atomics.
         reset_sequences(&mut |b| {
             // SAFETY: writing a static buffer to stderr.
             unsafe { libc::write(libc::STDERR_FILENO, b.as_ptr().cast(), b.len()) };
         });
-        // SAFETY: back to the default action, which ends the process as
-        // interrupted.
-        unsafe {
-            libc::signal(sig, libc::SIG_DFL);
-            libc::raise(sig);
+        if BUILDING.load(Relaxed) && SIGNALLED.compare_exchange(0, sig, Relaxed, Relaxed).is_ok() {
+            retex_engine::INTERRUPT.store(true, Relaxed);
+            // SAFETY: alarm(2) is async-signal-safe.
+            unsafe { libc::alarm(GRACE) };
+        } else {
+            // SAFETY: as in `end_by`.
+            unsafe {
+                libc::signal(sig, libc::SIG_DFL);
+                libc::raise(sig);
+            }
         }
     }
-    // SAFETY: installs a handler that makes only async-signal-safe calls.
+    extern "C" fn on_grace_over(_: libc::c_int) {
+        let sig = SIGNALLED.load(Relaxed);
+        if sig != 0 {
+            // SAFETY: as in `end_by`.
+            unsafe {
+                libc::signal(sig, libc::SIG_DFL);
+                libc::raise(sig);
+            }
+        }
+    }
+    // SAFETY: installs handlers that make only async-signal-safe calls.
     unsafe {
+        let handler = on_interrupt as extern "C" fn(libc::c_int) as libc::sighandler_t;
+        libc::signal(libc::SIGINT, handler);
+        libc::signal(libc::SIGTERM, handler);
         libc::signal(
-            libc::SIGINT,
-            on_interrupt as extern "C" fn(libc::c_int) as libc::sighandler_t,
+            libc::SIGALRM,
+            on_grace_over as extern "C" fn(libc::c_int) as libc::sighandler_t,
         );
     }
 }
 
 #[cfg(windows)]
 fn install_handler() {
+    use std::sync::atomic::Ordering::Relaxed;
     use windows_sys::Win32::System::Console::{CTRL_C_EVENT, SetConsoleCtrlHandler};
     unsafe extern "system" fn on_interrupt(kind: u32) -> windows_sys::core::BOOL {
         if kind == CTRL_C_EVENT {
@@ -358,12 +436,20 @@ fn install_handler() {
                 let _ = err.write_all(b);
             });
             let _ = err.flush();
+            if BUILDING.load(Relaxed) && SIGNALLED.compare_exchange(0, 2, Relaxed, Relaxed).is_ok()
+            {
+                retex_engine::INTERRUPT.store(true, Relaxed);
+                // The handler runs on a thread of its own: the build has
+                // the grace period to stop, then the default handler ends
+                // the process.
+                std::thread::sleep(std::time::Duration::from_secs(GRACE.into()));
+            }
         }
         // Not handled: the default handler ends the process.
         0
     }
     // SAFETY: registers a handler (run on a thread of its own) that only
-    // writes to stderr.
+    // writes to stderr, sets atomics and sleeps.
     unsafe { SetConsoleCtrlHandler(Some(on_interrupt), 1) };
 }
 

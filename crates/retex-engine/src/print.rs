@@ -111,6 +111,8 @@ pub struct Printer {
     log: Option<Box<dyn Write>>,
     /// `\write` streams that are open, by stream number.
     write_files: Vec<Option<Box<dyn Write>>>,
+    /// Lines ended in the log since it was last written to its file.
+    log_lines: u32,
 }
 
 impl std::fmt::Debug for Printer {
@@ -122,6 +124,11 @@ impl std::fmt::Debug for Printer {
             .finish_non_exhaustive()
     }
 }
+
+/// The lines after which the log is written to its file (see
+/// [`Printer::flush_log`]): a write per few kilobytes, which costs nothing
+/// measurable even for the logs of `\tracingall`.
+pub const LOG_FLUSH_LINES: u32 = 32;
 
 impl Printer {
     /// A printer writing to `term`.
@@ -149,6 +156,7 @@ impl Printer {
             term,
             log: None,
             write_files: Vec::new(),
+            log_lines: 0,
         }
     }
 
@@ -166,6 +174,25 @@ impl Printer {
     pub fn close_log(&mut self) {
         if let Some(mut log) = self.log.take() {
             let _ = log.flush();
+        }
+    }
+
+    /// Writes what the log has buffered to its file.
+    pub fn flush_log(&mut self) {
+        self.log_lines = 0;
+        if let Some(log) = self.log.as_mut() {
+            let _ = log.flush();
+        }
+    }
+
+    /// A line of the log ended: every [`LOG_FLUSH_LINES`] lines, the log
+    /// is written to its file, so that a run that hangs or is killed
+    /// leaves its log up to that point.
+    #[inline]
+    fn log_line_ended(&mut self) {
+        self.log_lines += 1;
+        if self.log_lines >= LOG_FLUSH_LINES {
+            self.flush_log();
         }
     }
 
@@ -252,10 +279,12 @@ impl Printer {
                 self.wlog(b"\n");
                 self.term_offset = 0;
                 self.file_offset = 0;
+                self.log_line_ended();
             }
             Selector::LogOnly => {
                 self.wlog(b"\n");
                 self.file_offset = 0;
+                self.log_line_ended();
             }
             Selector::TermOnly => {
                 self.wterm(b"\n");

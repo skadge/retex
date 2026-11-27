@@ -25,7 +25,9 @@
 //! files looked for and not found while the format was built are in
 //! [`Engine::missing_files`], for the message.
 //!
-//! The watchdog costs an increment and a comparison per macro call.
+//! The watchdog costs an increment and a comparison per macro call; every
+//! [`WATCH_INTERVAL`] calls it also flushes the log, so that a run that
+//! is killed leaves its log up to that point.
 
 use std::collections::HashMap;
 
@@ -316,6 +318,7 @@ impl Engine {
                 (self.max_expansions - since).min(WATCH_INTERVAL)
             };
             w.next = w.expansions + left;
+            self.printer.flush_log();
             return;
         }
         let now = w.expansions;

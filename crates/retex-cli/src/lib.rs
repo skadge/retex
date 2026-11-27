@@ -2841,9 +2841,15 @@ fn run_main() -> ExitCode {
         }
         progress::enable();
         progress::start_pass(1, "");
+    }
+    // The worker's child process has its own cancel (`serve.rs`).
+    if !serve::enabled() {
         console::handle_interrupts();
     }
+    console::building(true);
     let code = driver.run(snapshots);
+    console::building(false);
+    console::end_if_interrupted();
     if let Some(summary) = driver.profile.take() {
         print_profile(&driver.args, &summary);
     }
@@ -2863,7 +2869,10 @@ fn run_main() -> ExitCode {
             }
         }
         driver.new_build();
+        console::building(true);
         driver.run(snapshots);
+        console::building(false);
+        console::end_if_interrupted();
     }
 }
 

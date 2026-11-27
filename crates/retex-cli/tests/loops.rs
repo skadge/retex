@@ -291,3 +291,61 @@ fn a_format_with_a_loop_in_everyjob() {
     );
     assert!(log.contains("[job]"), "{log}");
 }
+
+/// `SIGTERM` and `SIGINT` stop the pass at its next interrupt check: the
+/// log is written up to there, then the process ends by the signal.
+#[cfg(unix)]
+#[test]
+fn a_terminated_run_writes_its_log() {
+    use std::os::unix::process::ExitStatusExt;
+    // A loop with progress, which only a signal ends.
+    let d = dir("sigterm");
+    std::fs::write(
+        d.join("t.tex"),
+        "\\catcode`\\{=1 \\catcode`\\}=2 \\message{[before]}\n\
+         \\def\\step{\\advance\\count1 by 1 \\step}\\step\n\\end\n",
+    )
+    .unwrap();
+    for (mode, signal) in [
+        ("-interaction=nonstopmode", "TERM"),
+        ("--interactive", "INT"),
+        // Killed without a chance to stop: the log is still written up to
+        // the loop, which flushes it as it goes.
+        ("-interaction=nonstopmode", "KILL"),
+    ] {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args(["-ini", mode, "t.tex"])
+            .current_dir(&d)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(1500));
+        let killed = Command::new("kill")
+            .args([format!("-{signal}"), child.id().to_string()])
+            .status()
+            .unwrap();
+        assert!(killed.success());
+        let started = Instant::now();
+        let status = loop {
+            if let Some(s) = child.try_wait().unwrap() {
+                break s;
+            }
+            assert!(started.elapsed() < Duration::from_secs(30), "no end");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let log = std::fs::read_to_string(d.join("t.log")).unwrap_or_default();
+        assert!(log.contains("[before]"), "{signal}: {log}");
+        let expected = match signal {
+            "TERM" => 15,
+            "INT" => 2,
+            _ => 9,
+        };
+        if expected != 9 {
+            assert!(log.contains("the build was cancelled"), "{signal}: {log}");
+        }
+        assert_eq!(status.signal(), Some(expected), "{signal}: {status:?}");
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
