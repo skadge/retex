@@ -465,6 +465,10 @@ impl Engine {
     /// Calls a user macro (`macro_call`, §389).
     pub fn macro_call(&mut self) {
         let one_step = std::mem::take(&mut self.one_step);
+        self.watchdog.expansions += 1;
+        if self.watchdog.expansions >= self.watchdog.next {
+            self.expansion_watch();
+        }
         self.check_snapshot();
         if self.check_figure() {
             return;

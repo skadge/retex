@@ -787,6 +787,7 @@ impl Engine {
             }
         }
         self.print_memory_stats();
+        self.report_expansions();
         // Observed after a fatal error (an emergency stop): in PDF mode
         // there is no PDF file and the log ends with LuaTeX's notice; in
         // DVI mode the notice comes before the usual last lines.

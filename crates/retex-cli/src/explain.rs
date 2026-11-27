@@ -305,6 +305,7 @@ pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
             option_clash,
             scripts,
             numbers_and_units,
+            endless_expansion,
             definitions,
             tables_and_floats,
             references,
@@ -2939,6 +2940,56 @@ const LENGTH_COMMANDS: &[&str] = &[
     "\\resizebox",
     "\\linespread",
 ];
+
+/// "Macro ... expands to itself" and "Expansion loop" (retex's own
+/// errors, `retex_engine::loops`): their help says what loops and where
+/// it was read, and becomes the notes, one per sentence; the limit of
+/// the watchdog becomes the help.
+fn endless_expansion(d: &mut Diagnostic, _ctx: &Context, _st: &mut State) -> bool {
+    let itself = d.message.starts_with("Macro ") && d.message.contains(" expands to itself");
+    let watchdog = d.message.starts_with("Expansion loop");
+    if !itself && !watchdog {
+        return false;
+    }
+    let text = d
+        .help
+        .iter()
+        // The list of macros (indented) ends a sentence.
+        .map(|l| {
+            if l.starts_with("  ") {
+                format!("{}.", l.trim())
+            } else {
+                l.trim().to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    d.help.clear();
+    d.notes.clear();
+    for sentence in text.split_inclusive(". ") {
+        let sentence = sentence.trim().trim_end_matches('.');
+        if sentence.is_empty() || sentence.starts_with("I'll ") {
+            continue;
+        }
+        if sentence.starts_with("A document that needs more") {
+            d.help.push(
+                "a document that needs more expansions raises the limit with \
+                 --max-expansions=N or RETEX_MAX_EXPANSIONS (0: no limit)"
+                    .to_owned(),
+            );
+            continue;
+        }
+        d.notes.push(sentence.to_owned());
+    }
+    if itself && d.message.contains("\\q_no_value") {
+        d.help.push(
+            "a file the variable was read from is missing: with LaTeX's own variables, \
+             the format was built without it (see the warning when it was built)"
+                .to_owned(),
+        );
+    }
+    true
+}
 
 /// "Missing number", "Illegal unit of measure".
 fn numbers_and_units(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {

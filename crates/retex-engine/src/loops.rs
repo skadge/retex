@@ -2,21 +2,73 @@
 //!
 //! TeX expands a macro whose replacement text is the macro itself
 //! (`\def\a{\a}`, an expl3 quark such as `\q_no_value`) forever, without
-//! a message: nothing changes from one expansion to the next. A
-//! parameterless macro whose replacement text is a single control
-//! sequence, which leads back to the macro through at most
-//! [`CYCLE_LENGTH`] such macros, is reported as an error where its
-//! expansion would be expanded again (not under `\expandafter` or Lua's
-//! `token.expand`, which expand once): the expansion provably repeats.
-//! The macro is then ignored, as an undefined control sequence is.
+//! a message: nothing changes from one expansion to the next. retex stops
+//! such loops in two ways.
+//!
+//! * A parameterless macro whose replacement text is a single control
+//!   sequence, which leads back to the macro through at most
+//!   [`CYCLE_LENGTH`] such macros, is reported as an error where its
+//!   expansion would be expanded again (not under `\expandafter` or Lua's
+//!   `token.expand`, which expand once): the expansion provably repeats.
+//!   The macro is then ignored, as an undefined control sequence is.
+//! * A watchdog counts macro expansions. When [`Engine::max_expansions`]
+//!   of them happen without main control executing a command (every
+//!   assignment, box and character goes through it) and without a line
+//!   of input being read, the run stops with a fatal error that names the
+//!   macros expanded most often in the last [`SAMPLE`] expansions (as
+//!   many as the limit, if it is lower).
+//!
+//! The watchdog costs an increment and a comparison per macro call.
+
+use std::collections::HashMap;
 
 use crate::Engine;
 use crate::hash::CsId;
 use crate::input::{Level, TokKind};
 use crate::token::Token;
 
+/// The default of [`Engine::max_expansions`]: about 5 to 20 seconds of
+/// expansion. The longest stretch without progress in the documents
+/// retex is tested on is under 1.2 million expansions
+/// (docs/design/cli-ux.md, section 14).
+pub const DEFAULT_MAX_EXPANSIONS: u64 = 100_000_000;
+
 /// How many macros a cycle of single-token replacement texts may have.
 pub const CYCLE_LENGTH: usize = 8;
+
+/// The expansions between two checks of the watchdog.
+const WATCH_INTERVAL: u64 = 1 << 20;
+
+/// The expansions counted by macro, once the limit is reached, before the
+/// run stops.
+const SAMPLE: u64 = 100_000;
+
+/// The watchdog's state.
+#[derive(Debug, Default)]
+pub struct Watchdog {
+    /// Macro calls so far.
+    pub(crate) expansions: u64,
+    /// The value of `expansions` at the last command or input line.
+    pub(crate) progress: u64,
+    /// The value of `expansions` at which [`Engine::expansion_watch`]
+    /// runs next.
+    pub(crate) next: u64,
+    /// The macros expanded since the limit was reached, and when the
+    /// counting started.
+    sample: Option<(u64, HashMap<CsId, u32>)>,
+    /// The longest stretch without progress seen by a check (within
+    /// [`WATCH_INTERVAL`] of the longest there was), for
+    /// `RETEX_DEBUG_EXPANSIONS`.
+    longest: u64,
+}
+
+impl Watchdog {
+    /// Main control executed a command, or a line was read.
+    #[inline]
+    pub(crate) fn progress(&mut self) {
+        self.progress = self.expansions;
+    }
+}
 
 impl TokKind {
     /// The token list parameter a list of this kind comes from
@@ -161,5 +213,106 @@ impl Engine {
         help.push("I'll ignore it.".to_owned());
         self.help_owned(help);
         self.error();
+    }
+
+    /// The watchdog's check, every [`WATCH_INTERVAL`] macro calls and at
+    /// every call once the limit is reached.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn expansion_watch(&mut self) {
+        let sample = self.sample_size();
+        let w = &mut self.watchdog;
+        let since = w.expansions - w.progress;
+        w.longest = w.longest.max(since);
+        if self.max_expansions == 0 || since < self.max_expansions {
+            w.sample = None;
+            let left = if self.max_expansions == 0 {
+                WATCH_INTERVAL
+            } else {
+                (self.max_expansions - since).min(WATCH_INTERVAL)
+            };
+            w.next = w.expansions + left;
+            return;
+        }
+        let now = w.expansions;
+        let (start, counts) = w.sample.get_or_insert_with(|| (now, HashMap::new()));
+        if *start < w.progress {
+            // Progress since the counting started: not the same loop.
+            w.sample = None;
+            w.next = now + 1;
+            return;
+        }
+        *counts.entry(self.cur_cs).or_default() += 1;
+        w.next = now + 1;
+        if now - *start >= sample {
+            self.expansion_loop_stop();
+        }
+    }
+
+    /// The expansions counted by macro before the run stops: [`SAMPLE`],
+    /// at most the limit.
+    fn sample_size(&self) -> u64 {
+        SAMPLE.min(self.max_expansions)
+    }
+
+    /// `RETEX_DEBUG_EXPANSIONS`: the run's macro expansions and its
+    /// longest stretch of them without progress, on stderr (the
+    /// calibration of [`DEFAULT_MAX_EXPANSIONS`]).
+    pub(crate) fn report_expansions(&self) {
+        if std::env::var_os("RETEX_DEBUG_EXPANSIONS").is_some() {
+            let w = &self.watchdog;
+            eprintln!(
+                "[expansions] {} macro expansions, at most {} without progress (to within {})",
+                w.expansions,
+                w.longest.max(w.expansions - w.progress),
+                WATCH_INTERVAL
+            );
+        }
+    }
+
+    /// Ends the run for an expansion loop.
+    fn expansion_loop_stop(&mut self) -> ! {
+        let counts = self
+            .watchdog
+            .sample
+            .take()
+            .map(|(_, c)| c)
+            .unwrap_or_default();
+        let mut top: Vec<(CsId, u32)> = counts.into_iter().collect();
+        top.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        top.truncate(5);
+        let total = self.sample_size() as f64;
+        let names: Vec<String> = top
+            .iter()
+            .map(|&(cs, n)| {
+                format!(
+                    "{} ({:.0}%)",
+                    self.cs_text(cs),
+                    (f64::from(n) * 100.0 / total).min(100.0)
+                )
+            })
+            .collect();
+        let limit = self.max_expansions;
+        self.normalize_selector();
+        self.print_err("Expansion loop (no command in ");
+        self.printer.print_int(limit as i64);
+        self.printer.print_str(" macro expansions)");
+        let mut help = vec![
+            format!("TeX expanded macros {limit} times without executing a"),
+            "command or reading a line of input, as an endless loop does.".to_owned(),
+        ];
+        if !names.is_empty() {
+            help.push(format!(
+                "Expanded most often in the last {} expansions:",
+                self.sample_size()
+            ));
+            for chunk in names.chunks(3) {
+                help.push(format!("  {}", chunk.join(", ")));
+            }
+        }
+        help.push("A document that needs more expansions raises the limit with".to_owned());
+        help.push("--max-expansions=N or RETEX_MAX_EXPANSIONS (0: no limit).".to_owned());
+        self.help_owned(help);
+        self.succumb();
     }
 }

@@ -1094,6 +1094,7 @@ impl Engine {
             Some(Level::Text(t)) if matches!(t.source, LineSource::Lua(_))
         );
         if !self.input.force_eof && self.read_next_line() {
+            self.watchdog.progress();
             if let Some(toks) = self.pending_lua_tokens.take() {
                 self.begin_token_list(std::rc::Rc::from(toks), TokKind::Inserted);
                 return false;

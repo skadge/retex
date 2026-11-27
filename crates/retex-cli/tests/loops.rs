@@ -127,6 +127,76 @@ fn single_expansions_and_comparisons_are_not_loops() {
 }
 
 #[test]
+fn expansion_without_progress_stops_the_pass() {
+    let log = ini(
+        "watchdog",
+        "\\def\\a{\\b\\a}\\def\\b{}\\a",
+        &["--max-expansions=200000"],
+    );
+    assert!(
+        log.contains("! Expansion loop (no command in 200000 macro expansions)."),
+        "{log}"
+    );
+    assert!(log.contains("\\b (50%), \\a (50%)"), "{log}");
+    assert!(log.contains("--max-expansions=N"), "{log}");
+}
+
+/// In the default mode, the build ends with the pass that loops (the
+/// next would only loop again), and the diagnostic names the macros.
+#[test]
+fn an_expansion_loop_ends_the_build() {
+    let d = dir("build");
+    std::fs::write(
+        d.join("doc.tex"),
+        "\\documentclass{article}\n\\def\\a{\\b\\a}\\def\\b{}\n\
+         \\begin{document}\nHello.\\label{x}\\a\n\\end{document}\n",
+    )
+    .unwrap();
+    let (term, ok) = run(
+        &d,
+        &["--max-expansions=1000000", "doc.tex"],
+        Duration::from_secs(300),
+    );
+    let _ = std::fs::remove_dir_all(&d);
+    assert!(!ok, "{term}");
+    assert!(
+        term.contains("error: Expansion loop (no command in 1000000 macro expansions)"),
+        "{term}"
+    );
+    assert!(term.contains("\\b (50%), \\a (50%)"), "{term}");
+    assert!(term.contains("1 pass"), "{term}");
+}
+
+#[test]
+fn a_loop_that_executes_commands_is_progress() {
+    // 300000 iterations of a loop, each of a few macro expansions and an
+    // assignment: far more expansions than the limit, with progress.
+    let log = ini(
+        "progress",
+        "\\countdef\\n=1 \\n=0\
+         \\def\\step{\\advance\\n 1 \\ifnum\\n<300000 \\expandafter\\step\\fi}\\step\
+         \\message{[\\the\\n]}",
+        &["--max-expansions=100000"],
+    );
+    assert!(!log.contains("Expansion loop"), "{log}");
+    assert!(log.contains("[300000]"), "{log}");
+}
+
+#[test]
+fn no_limit_with_zero() {
+    // An expansion-only stretch longer than a small limit, which a limit
+    // of 0 lets through.
+    let body = "\\def\\first#1{#1}\\def\\gobble#1{}\
+                \\def\\a#1{\\ifnum#1>0 \\expandafter\\first\\else\\expandafter\\gobble\\fi\
+                {\\expandafter\\a\\expandafter{\\the\\numexpr#1-1}}}\
+                \\edef\\x{\\a{50000}}\\message{[done]}";
+    let log = ini("nolimit", body, &["--max-expansions=0"]);
+    assert!(log.contains("[done]"), "{log}");
+    let log = ini("limit", body, &["--max-expansions=10000"]);
+    assert!(log.contains("! Expansion loop"), "{log}");
+}
+
+#[test]
 fn an_expl3_variable_holding_no_value() {
     // A LaTeX document: \q_no_value from a failed \file_get:nnN, used as
     // text, is an error that names the variable; compared, it is not.

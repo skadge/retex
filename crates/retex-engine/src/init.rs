@@ -95,6 +95,9 @@ pub struct Options {
     /// Set to stop the run at the next interrupt check, as a fatal error
     /// (a cancelled library build); see also [`crate::INTERRUPT`].
     pub cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    /// The macro expansions without progress after which the run stops
+    /// ([`crate::loops`]); 0 for no limit.
+    pub max_expansions: u64,
 }
 
 impl Default for Options {
@@ -116,6 +119,7 @@ impl Default for Options {
             output_comment: None,
             int_params: Vec::new(),
             cancel: None,
+            max_expansions: crate::loops::DEFAULT_MAX_EXPANSIONS,
         }
     }
 }
@@ -211,6 +215,8 @@ impl Engine {
             dump_requested: false,
             exec_context: false,
             one_step: false,
+            watchdog: Default::default(),
+            max_expansions: options.max_expansions,
             origins: None,
             profiler: None,
             figures: Default::default(),

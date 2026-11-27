@@ -195,6 +195,9 @@ pub struct Args {
     pub synctex: Option<i64>,
     /// `--passes=N`: maximum number of passes (1 = classic behaviour).
     pub passes: Option<u32>,
+    /// `--max-expansions=N`: the macro expansions without progress after
+    /// which a pass stops (0: no limit).
+    pub max_expansions: Option<u64>,
     /// `--compat=lualatex`: terminal output exactly as LuaTeX's.
     pub compat: bool,
     /// `--compat=pdftex` (or `pdflatex`): the pdfTeX identity, so far for
@@ -347,6 +350,7 @@ const OPTIONS: &[(&str, Arg)] = &[
     // retex's own.
     ("compat", Arg::Required),
     ("passes", Arg::Required),
+    ("max-expansions", Arg::Required),
     ("watch", Arg::No),
     ("serve", Arg::No),
     ("interactive", Arg::No),
@@ -670,6 +674,9 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "fmt" => a.fmt = value,
         "passes" => {
             a.passes = Some(v().parse().map_err(|_| "--passes needs a number")?);
+        }
+        "max-expansions" => {
+            a.max_expansions = Some(v().parse().map_err(|_| "--max-expansions needs a number")?);
         }
         "file-line-error" | "file-line-error-style" => a.file_line_error = true,
         "no-file-line-error" | "no-file-line-error-style" => a.file_line_error = false,

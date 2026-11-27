@@ -505,6 +505,18 @@ fn build_format(name: &str, dir: &std::path::Path, base: &Options) -> Result<Vec
     result
 }
 
+/// The macro expansions without progress after which a pass stops
+/// (`--max-expansions`, else `RETEX_MAX_EXPANSIONS`; 0: no limit).
+fn max_expansions(args: &Args) -> u64 {
+    args.max_expansions
+        .or_else(|| {
+            std::env::var("RETEX_MAX_EXPANSIONS")
+                .ok()
+                .and_then(|v| v.trim().parse().ok())
+        })
+        .unwrap_or(retex_engine::loops::DEFAULT_MAX_EXPANSIONS)
+}
+
 /// Builds the format `name` in the directory `dir`, writing it and its
 /// log to the directory `out`.
 fn build_format_in(
@@ -530,6 +542,7 @@ fn build_format_in(
         output_comment: None,
         int_params: Vec::new(),
         cancel: None,
+        max_expansions: base.max_expansions,
     };
     let mut engine = make_engine(&opts, Box::new(std::io::sink()), true);
     // Where the format's macros are defined, for `retex profile` and
@@ -635,6 +648,9 @@ Build:
   --no-black-overprint   a PDF/X's black text under 12 pt and black lines
                          under 2 pt knock out (default: they overprint)
   --passes=N             at most N passes (1: a single run, as lualatex)
+  --max-expansions=N     stop a pass after N macro expansions without a
+                         command or a line of input, an endless loop
+                         (default: 100000000; 0: no limit)
   --interactive          stop at errors and ask, as TeX does on a terminal
                          (default: report every error and go on)
   -halt-on-error         stop at the first error
@@ -715,8 +731,9 @@ for retex (-kpathsea-debug, -mktex, ...) are ignored. Options may be
 abbreviated, and a value may follow as the next argument.
 
 Environment: NO_COLOR, CLICOLOR_FORCE, RETEX_HINTS=0|all, RETEX_CACHE,
-RETEX_TL=YEAR, RETEX_OFFLINE=1, RETEX_REPOSITORY, SOURCE_DATE_EPOCH, and TeX Live's variables (TEXINPUTS, ...). Debugging:
-RETEX_TIMING=1, RETEX_DEBUG_PASSES=1, RETEX_NO_SNAPSHOT=1,
+RETEX_TL=YEAR, RETEX_OFFLINE=1, RETEX_REPOSITORY, RETEX_MAX_EXPANSIONS=N,
+SOURCE_DATE_EPOCH, and TeX Live's variables (TEXINPUTS, ...). Debugging:
+RETEX_TIMING=1, RETEX_DEBUG_PASSES=1, RETEX_DEBUG_EXPANSIONS=1, RETEX_NO_SNAPSHOT=1,
 RETEX_CHECKPOINT_MS=N (the least time between page checkpoints of --watch).
 ";
 
@@ -1449,6 +1466,7 @@ impl Driver {
             output_comment: args.output_comment.clone(),
             int_params: start_int_params(&args, friendly),
             cancel: args.cancel.clone(),
+            max_expansions: max_expansions(&args),
         };
         // A profile is of one pass, with the auxiliary files of the last
         // build.
@@ -1679,7 +1697,13 @@ impl Driver {
         if cancelled {
             result.code = CANCELLED;
         }
-        let last_allowed = self.pass == self.max_passes || cancelled;
+        // An endless expansion (`retex_engine::loops`) would only repeat
+        // in the next pass.
+        let looped = result
+            .diagnostics
+            .iter()
+            .any(|d| d.message.starts_with("Expansion loop"));
+        let last_allowed = self.pass == self.max_passes || cancelled || looped;
         report::add_shown(&result.shown_errors);
         if result.profile.is_some() {
             self.profile = result.profile.take();
@@ -2964,6 +2988,7 @@ fn run_explain(mut args: Args) -> ExitCode {
         output_comment: None,
         int_params: start_int_params(&args, false),
         cancel: None,
+        max_expansions: max_expansions(&args),
     };
     // The descriptions are printed, and the process ends, at
     // `\begin{document}` (see `run_pass`).

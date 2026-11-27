@@ -660,6 +660,12 @@ pub struct Engine {
     /// implementations do not run there (see [`native`]). `expand` clears
     /// it on entry.
     pub one_step: bool,
+    /// The count of macro expansions that stops expansion loops
+    /// ([`loops`]).
+    pub(crate) watchdog: loops::Watchdog,
+    /// The macro expansions without progress after which the run stops
+    /// ([`loops`]); 0 for no limit.
+    pub max_expansions: u64,
     /// Where macros are defined (`retex profile`, `retex explain`).
     pub origins: Option<Box<profile::Origins>>,
     /// The sampling profiler (`retex profile`).
