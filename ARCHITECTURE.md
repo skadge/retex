@@ -211,6 +211,11 @@ mechanism.
   whether Enter was pressed in `--watch`, on a structure owned by its
   frame.
 
+* `retex-cli`, the program's `main` (`main.rs`): on Unix, `signal`
+  sets `SIGPIPE` back to its default action before the driver starts
+  any thread, so that a closed pipe on standard output ends the program
+  as it ends other Unix programs. The library does not change it.
+
 * `retex-cli`, module `alloc`: the global allocator, calling mimalloc's
   C functions (`libmimalloc-sys`).
 

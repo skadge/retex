@@ -447,3 +447,32 @@ fn man_page_documents_the_options() {
     }
     assert!(n > 15, "{help}");
 }
+
+#[test]
+#[cfg(unix)]
+fn a_closed_pipe_on_standard_output_ends_quietly() {
+    // `retex --version | head -1` once reported "internal error: failed
+    // printing to stdout". The reading end is closed before retex starts.
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .arg("--help")
+        .stdout(writer)
+        .stderr(std::process::Stdio::piped())
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!err.contains("internal error"), "{err}");
+    use std::os::unix::process::ExitStatusExt;
+    assert_eq!(
+        out.status.signal(),
+        Some(libc_sigpipe()),
+        "{:?}",
+        out.status
+    );
+}
+
+#[cfg(unix)]
+fn libc_sigpipe() -> i32 {
+    13 // SIGPIPE on Linux and macOS
+}
