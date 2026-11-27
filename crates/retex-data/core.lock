@@ -4,11 +4,11 @@ format = 1
 name = "core"
 year = 2026
 tlpdb-url = "https://mirrors.ctan.org/systems/texlive/tlnet"
-tlpdb-sha512 = "336f76eff1a9e6a5bb910ca52360c633ba06e6b619810c0980953f7f71836b5aa8abc984e187dc40331d6daf1f5dd10f776ff4eae3278656c918ebb9a46751fb"
+tlpdb-sha512 = "ee906f54521d536146a3eb384d8be165a75cc06a35f1f3c25a9644a5a9d26c5bf20cbbbe20085a2501578b511d9a82909e254f4be59ead21ce632515c4db1b6d"
 exclude = ["fonts/afm/", "*.pfm", "scripts/", "doc/", "source/", "fonts/type1/public/lm/", "fonts/tfm/public/lm/"]
-tar-sha256 = "fedb6497bb7002b3705d3ca919a5d6762a01894ee1892481b8844518518a8e66"
-archive-sha256 = "7a88de7b16fa23a80c813840fab6a0dd6fd4f9646d1bec8716fd29cdfc15e8e1"
-archive-bytes = 9669084
+tar-sha256 = "a4357cb5f0308151520a2e885488d5cb020408014c1e7bcb1dc35b1c1564fa7e"
+archive-sha256 = "66edb1bed6ae8ee77756ed278789b31f8e2b7df4284eed363314dbe564321f53"
+archive-bytes = 9667932
 
 [[package]]
 name = "amscls"
@@ -87,8 +87,8 @@ container-sha512 = "e3841905e4babb74d2cdb74653cdc424b0ce353c3f9f9f17426654e53944
 
 [[package]]
 name = "geometry"
-revision = 81252
-container-sha512 = "a3edbb710e16ef65ba670b14778392b00a588f0ec6d6aeeab901c4cc05fc9600f069a8d21d882140f9f2756240798250b65b2c44552625cbe32e54042ae3cae4"
+revision = 81301
+container-sha512 = "7d9738c04dd01584744ef3c66849bdeb857202bfccde3571d11a5c313262823acafdc7d144d3d7a8b2de492def6f4ff7ec9aa8957322849651d3e4f135d19c8a"
 
 [[package]]
 name = "gettitlestring"
