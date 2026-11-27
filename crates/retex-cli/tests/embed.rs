@@ -407,6 +407,14 @@ fn a_build_over_its_time_limit() {
     let long = "\\documentclass{article}\n\\begin{document}\nx\n\\count255=0\n\
                 \\def\\step{\\advance\\count255 by 1 \\ifnum\\count255<2000000000 \\expandafter\\step\\fi}\n\
                 \\step\n\\end{document}\n";
+    // Without a limit, or within it, a build is not affected; it also
+    // builds the format, which under Wine takes longer than the bound
+    // below.
+    let doc = Retex::new()
+        .timeout(std::time::Duration::from_secs(600))
+        .compile(HELLO)
+        .expect("build");
+    assert_eq!(doc.errors().count(), 0, "{:?}", doc.diagnostics());
     let started = std::time::Instant::now();
     let outcome = Retex::new()
         .timeout(std::time::Duration::from_secs(2))
@@ -434,12 +442,6 @@ fn a_build_over_its_time_limit() {
     // under Wine, that can be before `\step`, in the class's loading).
     assert!(log.contains("**document.tex"), "{log}");
     assert!(log.contains("the build was cancelled"), "{log}");
-    // Without a limit, or within it, a build is not affected.
-    let doc = Retex::new()
-        .timeout(std::time::Duration::from_secs(600))
-        .compile(HELLO)
-        .expect("build");
-    assert_eq!(doc.errors().count(), 0, "{:?}", doc.diagnostics());
 }
 
 /// A long computation in Lua stops too.
