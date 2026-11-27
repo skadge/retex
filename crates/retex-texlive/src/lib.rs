@@ -25,6 +25,8 @@ pub mod openpgp;
 #[cfg(feature = "download")]
 pub mod repo;
 pub mod system;
+#[cfg(all(test, feature = "download", not(target_family = "wasm")))]
+mod testserver;
 pub mod tlpdb;
 pub mod tree;
 pub mod year;

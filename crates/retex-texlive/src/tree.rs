@@ -233,47 +233,40 @@ impl Tree {
                     continue;
                 }
             };
-            // Through CTAN's redirector, each file may come from another
-            // mirror, and a mirror being updated may have a new checksum
-            // with the old signature or database: a few more tries.
+            // A mirror being synchronised may have a new checksum with the
+            // old signature or database: the three files again, from
+            // another mirror behind a redirector.
             let mut sum = sum;
-            let mut tries = 0;
-            let asc = loop {
+            let mut attempts = 1;
+            let (asc, text) = loop {
                 let asc = r.get("tlpkg/texlive.tlpdb.sha512.asc").map_err(fetch)?;
-                match crate::openpgp::verify(&sum, &asc, keys) {
-                    Ok(()) => break asc,
-                    Err(_) if tries < RETRIES => {
-                        tries += 1;
-                        sum = r.get("tlpkg/texlive.tlpdb.sha512").map_err(fetch)?;
+                let failed = match crate::openpgp::verify(&sum, &asc, keys) {
+                    Err(e) => format!("{}: {e}", r.url("tlpkg/texlive.tlpdb.sha512.asc")),
+                    Ok(()) => {
+                        let want = String::from_utf8_lossy(&sum)
+                            .split_whitespace()
+                            .next()
+                            .unwrap_or_default()
+                            .to_ascii_lowercase();
+                        let url = r.url("tlpkg/texlive.tlpdb.xz");
+                        let xz = r.get("tlpkg/texlive.tlpdb.xz").map_err(fetch)?;
+                        match repo::unxz(&xz) {
+                            Ok(t) if sha512_hex(&t) == want => break (asc, t),
+                            Ok(_) => format!("{url}: its checksum is not the signed one"),
+                            Err(e) => format!("{url}: {e}"),
+                        }
                     }
-                    Err(e) => {
-                        return Err(Error::Integrity(format!(
-                            "{}: {e}",
-                            r.url("tlpkg/texlive.tlpdb.sha512.asc")
-                        )));
-                    }
+                };
+                if attempts > repo::RETRIES || !r.is_remote() {
+                    return Err(Error::Integrity(format!(
+                        "{failed}{}",
+                        attempts_note(r, attempts)
+                    )));
                 }
-            };
-            let want = String::from_utf8_lossy(&sum)
-                .split_whitespace()
-                .next()
-                .unwrap_or_default()
-                .to_ascii_lowercase();
-            let url = r.url("tlpkg/texlive.tlpdb.xz");
-            let mut tries = 0;
-            let text = loop {
-                let xz = r.get("tlpkg/texlive.tlpdb.xz").map_err(fetch)?;
-                let text = repo::unxz(&xz).map_err(|e| Error::Integrity(format!("{url}: {e}")));
-                match text {
-                    Ok(t) if sha512_hex(&t) == want => break t,
-                    _ if tries < RETRIES => tries += 1,
-                    Ok(_) => {
-                        return Err(Error::Integrity(format!(
-                            "{url}: its checksum is not the signed one"
-                        )));
-                    }
-                    Err(e) => return Err(e),
-                }
+                r.next_mirror();
+                repo::pause(attempts);
+                attempts += 1;
+                sum = r.get("tlpkg/texlive.tlpdb.sha512").map_err(fetch)?;
             };
             let text = String::from_utf8_lossy(&text);
             let index = Index::parse(&text);
@@ -328,14 +321,27 @@ impl Tree {
         }
         let rel = format!("archive/{package}.tar.xz");
         let url = repository.url(&rel);
-        let data = repository.get(&rel).map_err(fetch)?;
-        if (info.size != 0 && data.len() as u64 != info.size)
-            || (!info.checksum.is_empty() && sha512_hex(&data) != info.checksum)
-        {
-            return Err(Error::Integrity(format!(
-                "{url}: not the archive the package database describes (size or checksum)"
-            )));
-        }
+        // A mirror behind a redirector may be at another state than the
+        // one the database came from: the archive again, from another.
+        let mut attempts = 1;
+        let data = loop {
+            let data = repository.get(&rel).map_err(fetch)?;
+            if (info.size == 0 || data.len() as u64 == info.size)
+                && (info.checksum.is_empty() || sha512_hex(&data) == info.checksum)
+            {
+                break data;
+            }
+            if attempts > repo::RETRIES || !repository.is_remote() {
+                return Err(Error::Integrity(format!(
+                    "{url}: not the archive the package database describes (size or \
+                     checksum){}",
+                    attempts_note(repository, attempts)
+                )));
+            }
+            repository.next_mirror();
+            repo::pause(attempts);
+            attempts += 1;
+        };
         let tar = repo::unxz(&data).map_err(|e| Error::Integrity(format!("{url}: {e}")))?;
         let wanted: std::collections::HashSet<&str> =
             info.runfiles.iter().map(String::as_str).collect();
@@ -403,11 +409,10 @@ impl Tree {
     }
 }
 
-/// How many more times the package database is fetched when its
-/// checksum, signature and data do not match (mirrors in the middle of an
-/// update, behind CTAN's redirector).
 #[cfg(feature = "download")]
-const RETRIES: u32 = 2;
+fn attempts_note(r: &crate::repo::Repository, attempts: u32) -> String {
+    crate::repo::attempts_note(r.mirror().as_deref(), attempts)
+}
 
 /// Writes `path` through a temporary file and a rename.
 pub(crate) fn write_atomically(path: &Path, data: &[u8]) -> std::io::Result<()> {
@@ -605,6 +610,102 @@ mod tests {
             "{ls_r}"
         );
         assert!(ls_r.contains("./web2c:\ntexmf.cnf\n"), "{ls_r}");
+        std::fs::remove_dir_all(&c).unwrap();
+    }
+
+    #[test]
+    fn a_mirror_out_of_step_then_a_good_one() {
+        use crate::testserver::{Reply, Server, repo_file};
+        // The first mirror the redirector names has a new checksum with
+        // the old signature, and its archives are not the database's.
+        let s = Server::start(|path, n| {
+            if let Some(rel) = path.strip_prefix("/r/") {
+                let m = if n == 0 { "stale" } else { "good" };
+                return Reply::Redirect(format!("/{m}/{rel}"));
+            }
+            let (mirror, rel) = path[1..].split_once('/').unwrap();
+            let Some(data) = repo_file(rel) else {
+                return Reply::Status(404);
+            };
+            match (mirror, rel) {
+                ("stale", "tlpkg/texlive.tlpdb.sha512") => Reply::Body(
+                    String::from_utf8(data)
+                        .unwrap()
+                        .replacen('f', "e", 1)
+                        .into(),
+                ),
+                ("stale", r) if r.starts_with("archive/") => Reply::Body(b"old".to_vec()),
+                _ => Reply::Body(data),
+            }
+        });
+        let c = cache("mirrors");
+        let tree = Tree::new(&c, 2025);
+        let r = Repository::new(&format!("{}/r", s.base));
+        let index = tree
+            .fetch_tlpdb(std::slice::from_ref(&r), &test_keys())
+            .unwrap();
+        assert_eq!(index.release(), Some(2025));
+        assert_eq!(r.mirror(), Some(format!("{}/good", s.base)));
+        // The redirector is recorded, not the mirror.
+        assert_eq!(tree.repository(), Some(r.base().to_owned()));
+        let log = s.log();
+        assert_eq!(
+            log[..4],
+            [
+                "/r/tlpkg/texlive.tlpdb.sha512",
+                "/stale/tlpkg/texlive.tlpdb.sha512",
+                "/stale/tlpkg/texlive.tlpdb.sha512.asc",
+                "/r/tlpkg/texlive.tlpdb.sha512"
+            ]
+        );
+        assert!(
+            log[3..].iter().all(|p| !p.starts_with("/stale/")),
+            "{log:?}"
+        );
+        // An archive: from the good mirror, without the redirector.
+        let before = s.log().len();
+        assert!(tree.install(&index, "demo", &r).unwrap() > 0);
+        assert_eq!(s.log()[before..], ["/good/archive/demo.tar.xz"]);
+        // An archive that does not match on the stale mirror: from the
+        // good one after a retry.
+        r.next_mirror();
+        let before = s.log().len();
+        assert!(tree.install(&index, "hyphen-base", &r).unwrap() > 0);
+        assert_eq!(
+            s.log()[before..],
+            [
+                "/r/archive/hyphen-base.tar.xz",
+                "/stale/archive/hyphen-base.tar.xz",
+                "/r/archive/hyphen-base.tar.xz",
+                "/good/archive/hyphen-base.tar.xz"
+            ]
+        );
+        // Signatures that never match: the error names the mirror.
+        let bad = Server::start(|path, _| {
+            if let Some(rel) = path.strip_prefix("/r/") {
+                return Reply::Redirect(format!("/m/{rel}"));
+            }
+            let rel = path.strip_prefix("/m/").unwrap_or_default();
+            match repo_file(rel) {
+                Some(d) if rel == "tlpkg/texlive.tlpdb.sha512" => {
+                    Reply::Body(String::from_utf8(d).unwrap().replacen('f', "e", 1).into())
+                }
+                Some(d) => Reply::Body(d),
+                None => Reply::Status(404),
+            }
+        });
+        let r = Repository::new(&format!("{}/r", bad.base));
+        let e = Tree::new(&c, 2025)
+            .fetch_tlpdb(&[r], &test_keys())
+            .unwrap_err()
+            .to_string();
+        assert!(
+            e.ends_with(&format!(
+                "(from the mirror {}/m, the last of 4 attempts)",
+                bad.base
+            )),
+            "{e}"
+        );
         std::fs::remove_dir_all(&c).unwrap();
     }
 

@@ -149,9 +149,36 @@ dependency is refused (open question 2), the fallback is to fetch the
 `.sha512` from the primary TUG host over HTTPS and only the archives
 from mirrors; weaker, but still not trusting arbitrary mirrors.
 
-Mirror inconsistency (a mirror whose tlpdb is newer than its archives)
-shows up as a checksum mismatch: retry once through the redirector,
-then fail with the mirror's name.
+**Mirror pinning.** `mirrors.ctan.org` answers each request with a
+redirect (307) to a mirror chosen at random, and mirrors synchronise at
+different times. Two requests through it may therefore reach mirrors at
+different states, so that a `.sha512` and its `.sha512.asc`, or the
+tlpdb and an archive, do not belong together. retex resolves the
+redirector once: the first request of a repository is sent without
+following redirects, the `Location` it receives minus the requested
+relative path (`tlpkg/texlive.tlpdb.sha512`) is the repository's base
+on that mirror, and the later requests of the process (signature,
+tlpdb, archives, bundle containers) go there directly. The tree keeps
+the redirector's address in `tlpdb/repository`, not the mirror's, so a
+later run resolves it again. A configured repository that does not
+redirect, and a local directory, are used as before; a configured one
+that does redirect is pinned in the same way.
+
+**Retries.** A request is tried again up to 3 times, after 0.5, 1 and
+2 s, on a timeout, a failed connection to a mirror, a server error
+(5xx) or a body cut short; before each retry the pinned mirror is
+dropped, so that the redirector names another one. The same holds for
+data that fails its check: a signature that does not match the
+`.sha512` (all three tlpdb files are fetched again), a tlpdb whose
+checksum is not the signed one, and an archive or bundle container
+whose checksum is not the tlpdb's. A local repository is not retried.
+Two failures are not retried: a 404 (the historic fallback for a year
+missing from tlnet works as before), and a repository whose own name or
+server cannot be reached (no network; retrying would only delay the
+pause of section 8). When all attempts fail, the message names the
+mirror of the last one and the number of attempts:
+`.../archive/amsmath.tar.xz: timeout: receive response (from the mirror
+https://ctan.example.org/systems/texlive/tlnet, the last of 4 attempts)`.
 
 **Politeness.** The tlpdb is fetched at most once a day per year, and
 only when needed (an index miss, see 3, or an explicit update). Archives

@@ -1429,12 +1429,9 @@ pub fn install(
     let repo = Repository::new(&base);
     let size = index.package(package).map_or(0, |p| p.size);
     notice(Some(package), tree.year(), size, file, repo.base());
-    // A mirror behind the redirector may be out of step: once more,
-    // unless the network does not answer.
-    let installed = note_network(tree.install(index, package, &repo).or_else(|e| match e {
-        retex_texlive::tree::Error::Unreachable(_) => Err(e),
-        _ => tree.install(index, package, &repo),
-    }));
+    // A mirror behind the redirector that is out of step is retried
+    // there, from other mirrors.
+    let installed = note_network(tree.install(index, package, &repo));
     crate::progress::downloaded(installed.is_ok().then_some(size));
     // Beside a bundle, the download tree's font map has the map lines of
     // the packages installed there (see `downloaded_font_map`).

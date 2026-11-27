@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+* TeX Live downloads (`retex bundle`, `retex packages`, the packages
+  downloaded during a run) resolve CTAN's redirector `mirrors.ctan.org`
+  once and take every later file from the mirror it named: the tlpdb's
+  `.sha512`, its signature, the tlpdb and the packages' archives. Each
+  request through the redirector could reach another mirror, at another
+  state of its synchronisation, so that `retex bundle` failed with
+  "the signature does not match the data and the TeX Live key". A
+  timeout, a failed connection to a mirror, a server error (5xx), a
+  signature that does not match and an archive whose checksum is not
+  the tlpdb's are retried up to 3 times, after 0.5, 1 and 2 s, each time
+  from another mirror; when all attempts fail, the message names the
+  mirror of the last one. A missing file (404) and a repository that
+  cannot be reached at all are not retried.
 * Variable fonts (TrueType outlines): the heights and depths of an
   instance's glyphs are lualatex's. luaotfload takes them from the
   unrounded outline of the instance, written with cubic curves, rather

@@ -46,38 +46,43 @@ impl Fetcher {
         revision: u32,
         checksum: &str,
     ) -> Result<Vec<u8>, String> {
-        let file = format!("{name}{kind}.r{revision}.tar.xz");
-        if let Some(dir) = &self.containers
-            && let Ok(data) = std::fs::read(dir.join(&file))
-            && sha512_hex(&data) == checksum
-        {
+        if let Some(data) = self.kept(name, kind, revision, checksum) {
             return Ok(data);
         }
+        let file = format!("{name}{kind}.r{revision}.tar.xz");
         let rel = format!("archive/{name}{kind}.tar.xz");
-        let mut last = String::new();
-        // A mirror behind CTAN's redirector may be out of step: twice more.
-        for _ in 0..3 {
-            match self.repository.get(&rel) {
-                Ok(data) if sha512_hex(&data) == checksum => {
-                    if let Some(dir) = &self.containers {
-                        let _ = std::fs::create_dir_all(dir);
-                        let _ = crate::tree::write_atomically(&dir.join(&file), &data);
-                    }
-                    return Ok(data);
+        // The checksum comes from the package database the repository
+        // served, or from a lock that agrees with it. Another one means a
+        // mirror at another state, behind a redirector.
+        let mut attempts = 1;
+        loop {
+            let data = self.repository.get(&rel).map_err(|e| e.to_string())?;
+            if sha512_hex(&data) == checksum {
+                if let Some(dir) = &self.containers {
+                    let _ = std::fs::create_dir_all(dir);
+                    let _ = crate::tree::write_atomically(&dir.join(&file), &data);
                 }
-                Ok(_) => {
-                    last = format!(
-                        "{}: not revision {revision} of `{name}` (another checksum): the \
-                         repository has another revision now; a directory of kept containers \
-                         (--containers) can have the locked one",
-                        self.repository.url(&rel)
-                    );
-                }
-                Err(e @ repo::Error::Unreachable { .. }) => return Err(e.to_string()),
-                Err(e) => last = e.to_string(),
+                return Ok(data);
             }
+            if attempts > repo::RETRIES || !self.repository.is_remote() {
+                return Err(format!(
+                    "{}: not revision {revision} of `{name}` (another checksum){}",
+                    self.repository.url(&rel),
+                    repo::attempts_note(self.repository.mirror().as_deref(), attempts)
+                ));
+            }
+            self.repository.next_mirror();
+            repo::pause(attempts);
+            attempts += 1;
         }
-        Err(last)
+    }
+
+    /// The container of [`Fetcher::get`] when the directory of kept
+    /// containers has it, with that checksum.
+    fn kept(&self, name: &str, kind: &str, revision: u32, checksum: &str) -> Option<Vec<u8>> {
+        let dir = self.containers.as_ref()?;
+        let data = std::fs::read(dir.join(format!("{name}{kind}.r{revision}.tar.xz"))).ok()?;
+        (sha512_hex(&data) == checksum).then_some(data)
     }
 }
 
