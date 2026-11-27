@@ -107,9 +107,12 @@ HarfBuzz does.
 lualatex rounds the points of a TrueType outline each from the one
 before, so that rounding errors add up along the contour; in Junicode at
 weight 650, most glyphs have a point 2 to 4 units off (of 1000 to the
-em), a few up to 10. retex embeds the outlines as the specification
-computes them, with every point rounded on its own, and
-\opt{--compat=lualatex} embeds lualatex's. With
+em), a few up to 10. retex embeds lualatex's outlines with every point
+rounded on its own, and \opt{--compat=lualatex} embeds them as lualatex
+rounds them. The outlines stay at lualatex's location, without
+\texttt{avar}, where the widths, heights and depths are taken, and the
+accents of composite glyphs keep the offsets of the default design, as
+in lualatex. With
 \texttt{Renderer=HarfBuzz}, both are HarfBuzz's outlines. A
 \texttt{CFF2} font is embedded as lualatex embeds it in both modes, as
 a CFF font at the requested location.
@@ -192,8 +195,8 @@ accessibility checks & for tagged documents (\cref{sec:accessible}) &
   none\\
 \texttt{COLR} version~1 and SVG glyphs & in colour & their base
   glyphs\\
-outlines of variable TrueType fonts & the specification's
-  (\cref{sec:variable-fonts}) & luaotfload's\\
+outlines of variable TrueType fonts & luaotfload's, each point
+  rounded on its own (\cref{sec:variable-fonts}) & luaotfload's\\
 \opt{--watch}, \texttt{retex explain}, \texttt{retex profile} & yes & no\\
 \bottomrule
 \end{tabularx}

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+* Variable fonts (TrueType outlines): the heights and depths of an
+  instance's glyphs are lualatex's. luaotfload takes them from the
+  unrounded outline of the instance, written with cubic curves, rather
+  than from the rounded points: the box of the control points, each side
+  rounded, with the off-curve points that close a contour counted as
+  they are. retex took the box of the rounded points, which differed by
+  a unit for a third of the glyphs of EB Garamond VF and up to 5 units in
+  Junicode VF, enough to move a TikZ node anchored at a label of
+  oldstyle figures. In fonts without `HVAR` (Pennstander VF), a composite
+  glyph keeps the width of the default design, as in lualatex (an accented
+  letter at weight 900 was 31 units too wide). In retex's default mode,
+  the embedded outlines are now luaotfload's with every point rounded
+  on its own: they were the specification's, at the location mapped by
+  `avar` and with the offsets of composite glyphs varied, so that in EB
+  Garamond VF the strokes were drawn at another weight than the widths
+  were taken (wght 485 drawn as 499) and accents sat up to 7 units from
+  lualatex's.
 * HTML, ODT and DOCX output: citations link to their entry in the
   bibliography (natbib's and biblatex's, which link with hyperref's
   `\hyper@natlinkstart`); the HTML manual's references are links.

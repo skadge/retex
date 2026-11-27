@@ -315,15 +315,20 @@ impl FontLoader {
                     // A font of its own, the same metrics and bytes.
                     Some((_, (f, b, _))) => (Arc::new((**f).clone()), b.clone()),
                     None => {
-                        let (b, f) = crate::variations::instance(&data, index, &user, harf, false)?;
-                        let mut parsed = OpenTypeFont::parse(&b, 0)?;
-                        parsed.fractional_advances = f.map(Arc::new);
+                        let inst = crate::variations::instance(&data, index, &user, harf, false)?;
+                        let mut parsed = OpenTypeFont::parse(&inst.bytes, 0)?;
+                        parsed.fractional_advances = inst.fractional.map(Arc::new);
+                        // Heights and depths from luaotfload's boxes.
+                        if inst.boxes.is_some() {
+                            parsed.glyf_bboxes = inst.boxes;
+                        }
                         // The TeX font from luaotfload's instance, the
-                        // outlines embedded from the specification's.
+                        // outlines embedded with every point rounded on
+                        // its own.
                         let b = if self.spec_outlines && !harf && !cff2 {
-                            crate::variations::instance(&data, index, &user, false, true)?.0
+                            crate::variations::instance(&data, index, &user, false, true)?.bytes
                         } else {
-                            b
+                            inst.bytes
                         };
                         (Arc::new(parsed), Arc::new(b))
                     }

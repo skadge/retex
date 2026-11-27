@@ -1084,28 +1084,53 @@ pub fn fvar(data: &[u8], index: u32) -> Option<Fvar> {
     Fvar::parse(table(&dir, data, "fvar").ok()??).ok()
 }
 
+/// The static font of [`instance`], with what the TeX font needs beyond
+/// its bytes.
+pub struct InstanceFont {
+    /// The font file (TrueType, or CFF for a `CFF2` font).
+    pub bytes: Vec<u8>,
+    /// luaotfload's advance widths from phantom points, with their
+    /// fractions (fonts without `HVAR`, node mode).
+    pub fractional: Option<Vec<f64>>,
+    /// luaotfload's glyph boxes (node mode, TrueType outlines), from
+    /// which the TeX font's heights and depths come; see
+    /// [`luaotfload_box`].
+    pub boxes: Option<Vec<Option<[i16; 4]>>>,
+}
+
 /// The static font (a TrueType font file) of font `index` of `data` at
 /// the user coordinates `user` (one per `fvar` axis). Its advance widths
 /// are luaotfload's (`HVAR` at the location normalized without `avar`),
 /// or with `harf` HarfBuzz's (normalized with `avar`, observed: Junicode
 /// VF at width 75 and weight 350). luaotfload's widths from phantom
-/// points keep their fractions: they come back too, for the TeX font.
+/// points keep their fractions: they come back too, for the TeX font, as
+/// do luaotfload's glyph boxes.
 ///
-/// TrueType outlines are luaotfload's, or with `spec` (implied by
-/// `harf`) the specification's, as HarfBuzz and fontTools make them:
-/// F2DOT14 coordinates, deltas inferred from the original points and
-/// every point rounded on its own. luaotfload's rounding of each point
-/// from the one before lets errors add up along an outline (in
-/// Junicode VF at weight 650, most glyphs have a point 2 to 4 units off,
-/// a few 10). The widths do not depend on `spec`.
+/// TrueType outlines are luaotfload's, or with `harf` the
+/// specification's, as HarfBuzz and fontTools make them: at the location
+/// normalized with `avar`, in F2DOT14 coordinates, deltas inferred from
+/// the original points, the offsets of composite glyphs varied, and every
+/// point rounded on its own. With `spec` (and not `harf`), the outlines
+/// are luaotfload's with every point rounded on its own: luaotfload's
+/// rounding of each point from the one before lets errors add up along
+/// an outline (in Junicode VF at weight 650, most glyphs have a point 2
+/// to 4 units off, a few 10). The location, and with it the weight of
+/// the strokes and the places of the accents, stay luaotfload's, which
+/// the widths, heights and depths of the TeX font follow. The widths do
+/// not depend on `spec`.
 pub fn instance(
     data: &[u8],
     index: u32,
     user: &[f64],
     harf: bool,
     spec: bool,
-) -> Result<(Vec<u8>, Option<Vec<f64>>), Error> {
-    let spec = spec || harf;
+) -> Result<InstanceFont, Error> {
+    // Each point rounded on its own (HarfBuzz's instances, and retex's
+    // default mode).
+    let round_each = spec || harf;
+    // The specification's location, deltas and composites (HarfBuzz's
+    // instances).
+    let spec_geometry = harf;
     let dir = TableDirectory::parse(data, index)?;
     let fvar =
         Fvar::parse(table(&dir, data, "fvar")?.ok_or(Error::MissingTable(Tag::new("fvar")))?)?;
@@ -1117,7 +1142,7 @@ pub fn instance(
     // as its widths and its CFF2 outlines (observed: EB Garamond VF at
     // weight 450, whose avar maps 0.125 to 0.145; Junicode VF has no
     // avar).
-    let outline_coords: Vec<f64> = if spec {
+    let outline_coords: Vec<f64> = if spec_geometry {
         coords
             .iter()
             .map(|v| (v * 16384.0).round() / 16384.0)
@@ -1147,7 +1172,13 @@ pub fn instance(
         } else {
             &fvar.normalize(user, None)
         };
-        return instance_cff2(&dir, data, index, cff2, at, &plain_coords, &coords, harf);
+        let (bytes, fractional) =
+            instance_cff2(&dir, data, index, cff2, at, &plain_coords, &coords, harf)?;
+        return Ok(InstanceFont {
+            bytes,
+            fractional,
+            boxes: None,
+        });
     }
     let head = get("head")?.ok_or(Error::MissingTable(Tag::new("head")))?;
     let hhea = get("hhea")?.ok_or(Error::MissingTable(Tag::new("hhea")))?;
@@ -1227,7 +1258,7 @@ pub fn instance(
         let mut all = base.clone();
         all.extend_from_slice(&phantom);
         let tuples = match &gvar {
-            Some(gv) => glyph_deltas(gv, gid, &outline_coords, &all, &ends, spec)?,
+            Some(gv) => glyph_deltas(gv, gid, &outline_coords, &all, &ends, spec_geometry)?,
             None => Vec::new(),
         };
         let mut deltas = vec![(0.0, 0.0); all.len()];
@@ -1261,9 +1292,16 @@ pub fn instance(
             None if harf => adv + (deltas[n + 1].0 - deltas[n].0).round(),
             // The phantom points' delta with its fraction (observed:
             // Pennstander VF's `e` at weight 600 and italic 100 is 1111.37
-            // units wide in LuaTeX's TeX font).
+            // units wide in LuaTeX's TeX font). A composite glyph keeps
+            // its width, as its components keep their offsets (observed:
+            // Pennstander VF at weight 900, `egrave` 1092 units wide where
+            // `e` is 1123 and the phantom points of both give 1123).
             None => {
-                let exact = adv + deltas[n + 1].0 - deltas[n].0;
+                let exact = if matches!(decoded, Glyph::Composite { .. }) {
+                    adv
+                } else {
+                    adv + deltas[n + 1].0 - deltas[n].0
+                };
                 fractional.push(exact);
                 exact.round()
             }
@@ -1272,7 +1310,7 @@ pub fn instance(
             fractional.push(advance);
         }
         advances.push(advance.max(0.0) as u16);
-        if !spec {
+        if !spec_geometry {
             match &decoded {
                 Glyph::Composite { components, .. } => exact.push(Exact::Composite(
                     components
@@ -1315,7 +1353,7 @@ pub fn instance(
                         d.1 += t[i].1;
                     }
                 }
-                if !spec {
+                if !spec_geometry {
                     exact.push(Exact::Simple {
                         points: acc.clone(),
                         on: points.iter().map(|p| p.2).collect(),
@@ -1327,7 +1365,7 @@ pub fn instance(
                 let cur: Vec<(f64, f64)> = acc
                     .iter()
                     .map(|&(fx, fy)| {
-                        if spec {
+                        if round_each {
                             return ((fx + 0.5).floor(), (fy + 0.5).floor());
                         }
                         ix += (fx - px).round();
@@ -1373,8 +1411,26 @@ pub fn instance(
     // (each component instanced) moved by their offsets, then rounded as
     // TrueType stores them, each from the point before across the
     // components (observed: EB Garamond VF at weight 450, `i` and the
-    // accented capitals: all 20 glyphs of a test identical).
-    if !spec {
+    // accented capitals: all 20 glyphs of a test identical). With
+    // `round_each`, every point is rounded on its own.
+    // luaotfload's boxes of the glyphs, for the TeX font (see
+    // `luaotfload_box`).
+    let mut lua_boxes: Vec<Option<[i16; 4]>> = Vec::new();
+    if !spec_geometry {
+        for (g, e) in exact.iter().enumerate() {
+            lua_boxes.push(match e {
+                Exact::Empty => None,
+                Exact::Simple { points, on, ends } => luaotfload_box(points, on, ends),
+                Exact::Composite(_) => {
+                    let (mut pts, mut on, mut ends) = (Vec::new(), Vec::new(), Vec::new());
+                    if flatten(&exact, g, (0.0, 0.0), 0, &mut pts, &mut on, &mut ends) {
+                        luaotfload_box(&pts, &on, &ends)
+                    } else {
+                        None
+                    }
+                }
+            });
+        }
         for (g, glyph) in glyphs.iter_mut().enumerate() {
             if !matches!(exact.get(g), Some(Exact::Composite(_))) {
                 continue;
@@ -1391,6 +1447,9 @@ pub fn instance(
                 .iter()
                 .zip(&on)
                 .map(|(&(fx, fy), &o)| {
+                    if round_each {
+                        return ((fx + 0.5).floor() as i32, (fy + 0.5).floor() as i32, o);
+                    }
                     ix += (fx - px).round();
                     iy += (fy - py).round();
                     (px, py) = (fx, fy);
@@ -1579,10 +1638,95 @@ pub fn instance(
         .map(|(t, d)| (t.as_str(), d.as_slice()))
         .collect();
     let fractional = (hvar_store.is_none() && !harf).then_some(fractional);
-    Ok((
-        crate::glyf_subset::write_sfnt([0, 1, 0, 0], &refs),
+    // A glyph luaotfload's way cannot box (a composite scaled or placed by
+    // points) keeps the box of its instanced outline.
+    let boxes = (!spec_geometry).then(|| {
+        lua_boxes
+            .iter()
+            .zip(&boxes)
+            .map(|(l, b)| l.or(b.map(|b| b.map(|v| v as i16))))
+            .collect()
+    });
+    Ok(InstanceFont {
+        bytes: crate::glyf_subset::write_sfnt([0, 1, 0, 0], &refs),
         fractional,
-    ))
+        boxes,
+    })
+}
+
+/// luaotfload's box of a glyph of an instance (`[xmin, ymin, xmax,
+/// ymax]`), from its exact points (`points`, on-curve flags `on`, contour
+/// ends `ends`) before rounding: the box of the control points of the
+/// outline written with cubic curves (each quadratic segment from p0 by
+/// q to p1 becomes the cubic p0, p0 + 2/3 (q - p0), p1 + 2/3 (q - p1),
+/// p1, with implied on-curve points halfway between two off-curve ones),
+/// except that the off-curve points after a contour's last on-curve
+/// point count as they are. Each side is rounded to font units, halves
+/// away from zero. It is neither the box of the points nor that of the
+/// curves, and not the box of luaotfload's rounded outline (observed:
+/// `\ht` and `\dp` of 88 characters in lualatex, all 1760 values, for
+/// EB Garamond VF and its italic at six weights, Junicode VF at weight
+/// 650 and at weight 300 and width 80, Pennstander VF at weights 100 and
+/// 900; at 460 EB Garamond's oldstyle six is 640 units high, its highest
+/// point at 640.55 and its curve at 639.56; at 450 the oldstyle nine is
+/// 194 units deep for a lowest point at -193.5; at 650 Junicode's
+/// parenthesis is 185 units deep, the off-curve point that closes its
+/// contour at -185.17, its curve at -179.8).
+fn luaotfload_box(points: &[(f64, f64)], on: &[bool], ends: &[usize]) -> Option<[i16; 4]> {
+    let mut b = [
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    ];
+    let mut add = |(x, y): (f64, f64)| {
+        b[0] = b[0].min(x);
+        b[1] = b[1].min(y);
+        b[2] = b[2].max(x);
+        b[3] = b[3].max(y);
+    };
+    let mut start = 0;
+    for &end in ends {
+        if end >= points.len() || end < start {
+            break;
+        }
+        let n = end - start + 1;
+        let at = |k: usize| start + k % n;
+        let is_on = |i: usize| on.get(i).copied().unwrap_or(true);
+        let last_on = (start..=end).rev().find(|&i| is_on(i));
+        for k in 0..n {
+            let i = at(k);
+            // The off-curve points that close the contour, after its last
+            // on-curve point, count with their own coordinates.
+            if is_on(i) || last_on.is_none_or(|l| i > l) {
+                add(points[i]);
+                continue;
+            }
+            // The on-curve ends of the segment of off-curve point i.
+            let q = points[i];
+            let mid = |j: usize| {
+                if on.get(j).copied().unwrap_or(true) {
+                    points[j]
+                } else {
+                    ((points[j].0 + q.0) / 2.0, (points[j].1 + q.1) / 2.0)
+                }
+            };
+            let p0 = mid(at(k + n - 1));
+            let p1 = mid(at(k + 1));
+            add(p0);
+            add(p1);
+            add((
+                p0.0 + 2.0 / 3.0 * (q.0 - p0.0),
+                p0.1 + 2.0 / 3.0 * (q.1 - p0.1),
+            ));
+            add((
+                p1.0 + 2.0 / 3.0 * (q.0 - p1.0),
+                p1.1 + 2.0 / 3.0 * (q.1 - p1.1),
+            ));
+        }
+        start = end + 1;
+    }
+    (b[0] <= b[2]).then(|| b.map(|v| v.round() as i16))
 }
 
 /// The instance of a font with CFF2 outlines: a `CFF ` table (see
@@ -2059,8 +2203,9 @@ mod tests {
         let Ok(data) = std::fs::read(path) else {
             return;
         };
-        let (bytes, fractional) = instance(&data, 0, &[700.0], false, false).unwrap();
-        assert!(fractional.is_none());
+        let inst = instance(&data, 0, &[700.0], false, false).unwrap();
+        let bytes = inst.bytes;
+        assert!(inst.fractional.is_none());
         let f = crate::font::OpenTypeFont::parse(&bytes, 0).unwrap();
         let cff = f.cff.as_ref().unwrap();
         assert_eq!(cff.control_box(1).unwrap(), Some([-4.0, 0.0, 679.0, 694.0]));
@@ -2072,20 +2217,30 @@ mod tests {
     /// luaotfload's composites (EB Garamond VF, not in TeX Live; skipped
     /// without it): `i` is one outline, its dot at the font's offset and
     /// rounded on from the dotless i's last point, as in lualatex's PDF.
-    #[test]
-    fn composite_as_luaotfload_instances_it() {
-        let Some(home) = std::env::var_os("HOME") else {
-            return;
-        };
-        let path = std::path::Path::new(&home).join(".fonts/EBGaramond-VariableFont_wght.ttf");
-        let Ok(data) = std::fs::read(&path) else {
-            return;
-        };
-        let (bytes, _) = instance(&data, 0, &[450.0], false, false).unwrap();
-        let dir = TableDirectory::parse(&bytes, 0).unwrap();
-        let head = table(&dir, &bytes, "head").unwrap().unwrap();
-        let loca = table(&dir, &bytes, "loca").unwrap().unwrap();
-        let glyf = table(&dir, &bytes, "glyf").unwrap().unwrap();
+    /// EB Garamond VF (upright), which is not in TeX Live, from the user's
+    /// fonts; tests that need it are skipped without it.
+    fn eb_garamond() -> Option<Vec<u8>> {
+        let home = std::env::var_os("HOME")?;
+        std::fs::read(std::path::Path::new(&home).join(".fonts/EBGaramond-VariableFont_wght.ttf"))
+            .ok()
+    }
+
+    /// A font of TeX Live's, found by kpsewhich, if installed.
+    fn tex_live_font(file: &str) -> Option<Vec<u8>> {
+        let out = std::process::Command::new("kpsewhich")
+            .arg(file)
+            .output()
+            .ok()?;
+        std::fs::read(String::from_utf8_lossy(&out.stdout).trim()).ok()
+    }
+
+    /// The points of glyph `gid` of the TrueType font `bytes`, which must
+    /// be a simple glyph.
+    fn simple_points(bytes: &[u8], gid: usize) -> Vec<(f64, f64)> {
+        let dir = TableDirectory::parse(bytes, 0).unwrap();
+        let head = table(&dir, bytes, "head").unwrap().unwrap();
+        let loca = table(&dir, bytes, "loca").unwrap().unwrap();
+        let glyf = table(&dir, bytes, "glyf").unwrap().unwrap();
         let long = i16::from_be_bytes([head[50], head[51]]) != 0;
         let at = |g: usize| {
             if long {
@@ -2094,11 +2249,25 @@ mod tests {
                 usize::from(u16::from_be_bytes([loca[g * 2], loca[g * 2 + 1]])) * 2
             }
         };
-        // Glyph 481 is `i`.
-        let Glyph::Simple { points, .. } = decode_glyph(&glyf[at(481)..at(482)]).unwrap() else {
-            panic!("`i` is not one outline");
+        let Glyph::Simple { points, .. } = decode_glyph(&glyf[at(gid)..at(gid + 1)]).unwrap()
+        else {
+            panic!("glyph {gid} is not one outline");
         };
-        let dot: Vec<(f64, f64)> = points[46..52].iter().map(|p| (p.0, p.1)).collect();
+        points.iter().map(|p| (p.0, p.1)).collect()
+    }
+
+    /// luaotfload's composites (EB Garamond VF): `i` is one outline, its
+    /// dot at the font's offset and rounded on from the dotless i's last
+    /// point, as in lualatex's PDF.
+    #[test]
+    fn composite_as_luaotfload_instances_it() {
+        let Some(data) = eb_garamond() else {
+            return;
+        };
+        let bytes = instance(&data, 0, &[450.0], false, false).unwrap().bytes;
+        // Glyph 481 is `i`.
+        let points = simple_points(&bytes, 481);
+        let dot: Vec<(f64, f64)> = points[46..52].to_vec();
         assert_eq!(
             dot,
             [
@@ -2109,6 +2278,111 @@ mod tests {
                 (72.0, 593.0),
                 (104.0, 625.0)
             ]
+        );
+    }
+
+    /// The box luaotfload gives a glyph: off-curve points count by two
+    /// thirds of their distance from the curve's ends, except those that
+    /// close a contour; halves round away from zero.
+    #[test]
+    fn luaotfload_boxes() {
+        // A square with a bump above (one off-curve point between two
+        // on-curve ones) and a closing off-curve point below.
+        let points = [
+            (0.0, 0.0),
+            (100.0, 0.0),
+            (100.0, 100.0),
+            (50.0, 160.0),
+            (0.0, 100.0),
+            (0.0, -30.0),
+        ];
+        let on = [true, true, true, false, true, false];
+        assert_eq!(luaotfload_box(&points, &on, &[5]), Some([0, -30, 100, 140]));
+        // Two off-curve points in a row: their implied on-curve midpoint
+        // ends both segments.
+        let points = [(0.0, 0.0), (0.0, 90.0), (100.0, 90.0), (100.0, 0.0)];
+        let on = [true, false, false, true];
+        // Midpoint (50, 90); controls at y 60 and 90.
+        assert_eq!(luaotfload_box(&points, &on, &[3]), Some([0, 0, 100, 90]));
+        let points = [(0.0, -193.5), (10.5, -193.5), (10.5, 0.0)];
+        assert_eq!(
+            luaotfload_box(&points, &[true; 3], &[2]),
+            Some([0, -194, 11, 0])
+        );
+    }
+
+    /// The heights and depths of an instance's glyphs are lualatex's
+    /// (EB Garamond VF; measured with `\ht` and `\dp` in lualatex).
+    #[test]
+    fn instance_boxes_eb_garamond() {
+        let Some(data) = eb_garamond() else {
+            return;
+        };
+        let boxes = |w: f64| {
+            instance(&data, 0, &[w], false, false)
+                .unwrap()
+                .boxes
+                .unwrap()
+        };
+        let b460 = boxes(460.0);
+        // zero.tosf, 417 by 14 (from 417.3 and -14).
+        let zero = b460[2241].unwrap();
+        assert_eq!((zero[3], zero[1]), (417, -14));
+        // six.tosf: 640 high, where its highest point is at 640.55 and
+        // the outline luaotfload embeds reaches 641.
+        assert_eq!(b460[2247].unwrap()[3], 640);
+        // nine.tosf at 450: 194 deep, its lowest point at -193.5.
+        assert_eq!(boxes(450.0)[2250].unwrap()[1], -194);
+    }
+
+    /// Junicode VF at weight 650: the parenthesis is 185 units deep, the
+    /// off-curve point that closes its contour at -185.17 (its curve at
+    /// -179.8).
+    #[test]
+    fn instance_boxes_closing_off_curve() {
+        let Some(data) = tex_live_font("JunicodeVF-Roman.ttf") else {
+            return;
+        };
+        let inst = instance(&data, 0, &[650.0, 100.0, 0.0], false, false).unwrap();
+        assert_eq!(inst.boxes.unwrap()[3819].unwrap()[1], -185);
+    }
+
+    /// Pennstander VF (no HVAR) at weight 900: a composite glyph keeps the
+    /// width of the default design, 1092 units for `egrave` where `e`
+    /// (from its phantom points) is 1123, as in lualatex.
+    #[test]
+    fn composite_widths_without_hvar() {
+        let Some(data) = tex_live_font("PennstanderVF.ttf") else {
+            return;
+        };
+        let inst = instance(&data, 0, &[900.0, 0.0], false, false).unwrap();
+        let widths = inst.fractional.unwrap();
+        assert_eq!((widths[391], widths[406]), (1123.0, 1092.0));
+    }
+
+    /// The outlines of retex's default mode (`spec`) are at luaotfload's
+    /// location, without avar, and its composites keep the font's offsets;
+    /// only the rounding differs. EB Garamond VF's avar maps 0.5875
+    /// (weight 635) to 0.6445, and its oldstyle six has an offset varied
+    /// by 34 units at the heaviest weight.
+    #[test]
+    fn default_mode_outlines_at_luaotfload_location() {
+        let Some(data) = eb_garamond() else {
+            return;
+        };
+        let at635 = instance(&data, 0, &[635.0], false, true).unwrap().bytes;
+        // `A`, points 5 to 8: 10.89, 28.94; 22.78, 32.76; 51.13, 40.76;
+        // 94.54, 73.94 unrounded.
+        assert_eq!(
+            simple_points(&at635, 1)[5..9],
+            [(11.0, 29.0), (23.0, 33.0), (51.0, 41.0), (95.0, 74.0)]
+        );
+        // six.tosf is one outline, at the offset of the font (lualatex's
+        // first point is at 235 too; 242 with the offset varied).
+        let at460 = instance(&data, 0, &[460.0], false, true).unwrap().bytes;
+        assert_eq!(
+            simple_points(&at460, 2247)[..3],
+            [(235.0, -14.0), (169.0, -14.0), (83.0, 40.0)]
         );
     }
 
