@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.6.1 (2026-11-28)
+
+* pdflatex in a bundle or in retex's own tree: the format is built with
+  the hyphenation patterns of the installed packages (English, with the
+  bundle `core`), so that it builds offline; it stopped at the first
+  missing pattern file, and with downloads it fetched all 68 pattern
+  packages on the first run. A document that asks for another language
+  has its patterns downloaded, the format built again and the build
+  started over; offline, a warning names the package. The library and
+  the Python module do the same (`Downloads::Never` gives the warning).
+
 ## 2.6.0 (2026-11-27)
 
 Bundles of TeX Live packages: with the cargo feature `bundled` (the

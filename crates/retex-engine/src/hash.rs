@@ -99,6 +99,15 @@ pub struct CsTable {
     /// Ids of the active characters (not in `map`, whose keys can be any
     /// string of bytes in the pdfTeX identity).
     actives: HashMap<u32, CsId, FastHash>,
+    /// Names whose first use is recorded ([`CsTable::watch`]).
+    watch: Option<Box<Watch>>,
+}
+
+/// The names a [`CsTable`] watches, and those used so far.
+#[derive(Debug, Clone, Default)]
+struct Watch {
+    names: std::collections::HashSet<Box<[u8]>>,
+    seen: Vec<Box<[u8]>>,
 }
 
 /// "No control sequence" (TeX's `cur_cs = 0` for character tokens).
@@ -123,6 +132,7 @@ impl CsTable {
             names: Vec::with_capacity(32768),
             kinds: Vec::with_capacity(32768),
             actives: HashMap::default(),
+            watch: None,
         };
         t.names.push(Box::from(&b""[..]));
         t.kinds.push(CsKind::Undefined);
@@ -162,7 +172,44 @@ impl CsTable {
         self.names.push(Box::from(name));
         self.kinds.push(kind);
         self.map.insert(Box::from(name), id);
+        self.note_use(name);
         id
+    }
+
+    /// Records the use of `name` when it is watched: a control sequence
+    /// that is not in the table (made by [`lookup_or_insert`], or looked
+    /// for by `\ifcsname`).
+    ///
+    /// [`lookup_or_insert`]: Self::lookup_or_insert
+    pub fn note_use(&mut self, name: &[u8]) {
+        if let Some(w) = &mut self.watch
+            && w.names.contains(name)
+            && !w.seen.iter().any(|s| &s[..] == name)
+        {
+            w.seen.push(Box::from(name));
+        }
+    }
+
+    /// Watches `names`: the first use of each that is not yet in the
+    /// table is recorded ([`watched`](Self::watched)). The pdfTeX
+    /// identity watches the `\l@<language>` of the languages its format
+    /// was built without, which babel tests for.
+    pub fn watch(&mut self, names: impl IntoIterator<Item = Vec<u8>>) {
+        let names: std::collections::HashSet<Box<[u8]>> =
+            names.into_iter().map(Vec::into_boxed_slice).collect();
+        self.watch = (!names.is_empty()).then(|| {
+            Box::new(Watch {
+                names,
+                seen: Vec::new(),
+            })
+        });
+    }
+
+    /// The watched names used so far, in the order of their first use.
+    pub fn watched(&self) -> Vec<&[u8]> {
+        self.watch
+            .as_ref()
+            .map_or_else(Vec::new, |w| w.seen.iter().map(|s| &s[..]).collect())
     }
 
     /// Looks a name up without creating it.
@@ -240,6 +287,7 @@ impl CsTable {
             names: Vec::with_capacity(entries.len()),
             kinds: Vec::with_capacity(entries.len()),
             actives: HashMap::default(),
+            watch: None,
         };
         for (i, (name, kind)) in entries.into_iter().enumerate() {
             let id = CsId(i as u32);
@@ -287,5 +335,23 @@ mod tests {
         assert_eq!(t.name(f), b"fi");
         assert_eq!(t.lookup(b"fi"), None);
         assert_eq!(t.kind(NULL_CS), &CsKind::Null);
+    }
+
+    #[test]
+    fn watched_names() {
+        let mut t = CsTable::new();
+        t.lookup_or_insert(b"l@ngerman");
+        t.watch([
+            b"l@ngerman".to_vec(),
+            b"l@french".to_vec(),
+            b"l@dutch".to_vec(),
+        ]);
+        // Already in the table: not a new use.
+        t.lookup_or_insert(b"l@ngerman");
+        t.lookup_or_insert(b"l@dutch");
+        t.note_use(b"l@french");
+        t.lookup_or_insert(b"l@dutch");
+        t.note_use(b"l@other");
+        assert_eq!(t.watched(), [&b"l@dutch"[..], &b"l@french"[..]]);
     }
 }

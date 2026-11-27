@@ -91,6 +91,32 @@ pub fn bundle_is_root() -> bool {
     get().is_some_and(|s| s.tree.is_none() && s.bundle.is_some())
 }
 
+/// Whether the run uses no installed TeX Live: its tree is a bundle or
+/// retex's own tree, whose generated `language.dat` lists every language
+/// of the package database, installed or not.
+pub fn tree_is_generated() -> bool {
+    get().is_some_and(|s| s.tree.is_none() && (s.bundle.is_some() || s.own.is_some()))
+}
+
+/// The TeX Live packages of the run's tree, when it uses no installed
+/// TeX Live: the bundle's, and those downloaded into retex's tree of
+/// the year.
+pub fn installed_packages() -> std::collections::HashSet<String> {
+    let mut out: std::collections::HashSet<String> = tree()
+        .map(|t| t.installed().into_iter().map(|p| p.name).collect())
+        .unwrap_or_default();
+    if let Some((b, _)) = crate::bundles::active() {
+        out.extend(b.packages.iter().map(|(n, _)| n.clone()));
+    }
+    out
+}
+
+/// Whether downloads of packages are on in this run (they may still be
+/// asked for, or paused).
+pub fn downloads_enabled() -> bool {
+    cfg!(feature = "download") && policy().enabled
+}
+
 /// `s`, with retex's own tree of its year when it uses no installed
 /// TeX Live and no bundle.
 pub fn with_own_tree(mut s: Selection) -> Selection {

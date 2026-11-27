@@ -356,7 +356,11 @@ impl Engine {
         } else {
             match self.hash.lookup(name) {
                 Some(cs) if self.eqtb.meaning(cs).cmd != Cmd::UndefinedCs => cs,
-                _ => crate::hash::UNDEFINED_CS,
+                Some(_) => crate::hash::UNDEFINED_CS,
+                None => {
+                    self.hash.note_use(name);
+                    crate::hash::UNDEFINED_CS
+                }
             }
         };
         self.last_cs_name = cs;

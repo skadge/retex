@@ -199,6 +199,18 @@ Files the bundle lacks are downloaded as without it, after the bundle
 in the search order. \opt{--version} names the bundles found and the
 one used.
 
+pdf\TeX{} loads hyphenation patterns only when it builds a format. In
+a bundle and in retex's own tree, the pdflatex format is therefore
+built with the languages whose packages are installed: English, with
+the bundle \texttt{core}. When a document asks for another language
+(\verb|\usepackage[ngerman]{babel}|), retex downloads the package of
+its patterns (\texttt{hyphen-german}), builds the format again with it
+and starts the build over, once per language. With downloads off, the
+document is typeset with \pkg{babel}'s fallback patterns, and a warning
+names the package. With an installed \TeX{} Live, the pdflatex format
+has the languages of that installation. LuaLaTeX loads patterns when a
+document first uses a language and is not concerned.
+
 \paragraph{Making a bundle.}
 \texttt{retex bundle \meta{list}} makes
 \file{retex-\meta{name}-\meta{year}.tar.xz}, its \file{.sha256} and

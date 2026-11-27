@@ -477,7 +477,86 @@ fn format_key(name: &str, pdftex: bool) -> String {
             .unwrap_or_default();
         key.push_str(&format!("{} {size} {time}\n", path.display()));
     }
+    // The languages of pdflatex's format, which grow with the packages
+    // of patterns downloaded.
+    if pdftex && let Some((dat, _)) = pdftex_languages(&mut kpse) {
+        key.push_str(&format!(
+            "languages {:016x}\n",
+            retex_engine::files::content_hash(dat.as_bytes())
+        ));
+    }
     key
+}
+
+/// The `language.dat` of a format of the pdfTeX identity in a tree that
+/// is a bundle or retex's own (`texlive::tree_is_generated`), and the
+/// languages it leaves out: pdfTeX loads patterns only when it builds a
+/// format, and the tree's `language.dat` lists every language of TeX
+/// Live, also those of packages not installed. The format is built with
+/// the installed ones; a document that asks for another has its package
+/// downloaded and the format built again ([`Driver::missing_languages`]).
+/// `None` for an installed TeX Live, whose `language.dat` lists its own
+/// languages.
+fn pdftex_languages(
+    kpse: &mut retex_kpath::Kpathsea,
+) -> Option<(String, Vec<retex_texlive::generated::LeftOut>)> {
+    if !texlive::tree_is_generated() {
+        return None;
+    }
+    let path = kpse.find_file("language.dat", retex_kpath::FileFormat::Tex)?;
+    let dat = std::fs::read_to_string(path).ok()?;
+    let installed = texlive::installed_packages();
+    Some(retex_texlive::generated::installed_languages(&dat, |p| {
+        installed.contains(p)
+    }))
+}
+
+/// The languages pdflatex's format was built without, by the names of
+/// their `\l@<name>`, for the pass about to run in `engine`.
+static LEFT_OUT: std::sync::Mutex<Vec<retex_texlive::generated::LeftOut>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Looks for the TeX file `name` in the installed tree with the download
+/// hook: when the run downloads packages, the package that has it is
+/// installed. Whether it is found.
+fn fetch_tex_file(name: &str, pdftex: bool) -> bool {
+    let mut kopts = kpath_options(pdftex);
+    kopts.cache_dir = Some(cache_dir().join("kpse"));
+    let Ok(mut k) = retex_kpath::Kpathsea::with_env(kopts, Box::new(InstalledTreeEnv)) else {
+        return false;
+    };
+    texlive::install_hook(&mut k);
+    k.find_file(name, retex_kpath::FileFormat::Tex).is_some()
+}
+
+/// Makes `engine` (of the pdfTeX identity, its format loaded) watch for
+/// the languages its format was built without ([`pdftex_languages`]).
+fn watch_languages(engine: &mut Engine) {
+    let left = engine
+        .kpse
+        .as_ref()
+        .and_then(|k| pdftex_languages(&mut k.borrow_mut()))
+        .map(|(_, l)| l)
+        .unwrap_or_default();
+    engine
+        .hash
+        .watch(left.iter().map(|l| format!("l@{}", l.name).into_bytes()));
+    *LEFT_OUT.lock().unwrap_or_else(|e| e.into_inner()) = left;
+}
+
+/// The languages left out of the format that the pass in `engine` asked
+/// for (see [`watch_languages`]).
+fn languages_asked(engine: &Engine) -> Vec<retex_texlive::generated::LeftOut> {
+    let left = LEFT_OUT.lock().unwrap_or_else(|e| e.into_inner());
+    engine
+        .hash
+        .watched()
+        .iter()
+        .filter_map(|n| {
+            let name = n.strip_prefix(b"l@")?;
+            left.iter().find(|l| l.name.as_bytes() == name).cloned()
+        })
+        .collect()
 }
 
 /// The file a format is made from: `<name>.ini`, except for the plain
@@ -552,8 +631,23 @@ fn build_format_in(
     engine.record_origins();
     // The current directory is first on the search path: build where the
     // job's own files (an unpacked latex.ltx, say) cannot be picked up.
+    // pdfTeX's format in a bundle or an own tree: with the languages of
+    // the installed packages, from a `language.dat` in the directory of
+    // the build, found first.
+    let mut cwd_build = dir;
+    if opts.pdftex
+        && let Some((dat, left)) = engine
+            .kpse
+            .as_ref()
+            .and_then(|k| pdftex_languages(&mut k.borrow_mut()))
+        && !left.is_empty()
+    {
+        std::fs::write(out.join("language.dat"), dat)
+            .map_err(|e| format!("{}: {e}", out.display()))?;
+        cwd_build = out;
+    }
     let cwd = std::env::current_dir().ok();
-    let _ = std::env::set_current_dir(dir);
+    let _ = std::env::set_current_dir(cwd_build);
     let outcome = engine.run();
     if let Some(cwd) = cwd {
         let _ = std::env::set_current_dir(cwd);
@@ -885,6 +979,9 @@ struct PassResult {
     indexes: Vec<(String, String)>,
     /// The images the job saved: object number, file, source line.
     images: Vec<preflight::ImageSource>,
+    /// The languages the job asked for that its format (pdflatex's, in a
+    /// tree of retex's own or a bundle) was built without.
+    languages: Vec<retex_texlive::generated::LeftOut>,
 }
 
 /// The exit status of a cancelled pass or build (as for an interrupt).
@@ -1165,6 +1262,9 @@ fn prepare_pass(
         // errorstopmode (observed: `luatex -fmt=luatex` stops at an error).
         engine.err.interaction = opts.interaction;
         format_path = Some(path);
+        if opts.pdftex {
+            watch_languages(&mut engine);
+        }
     }
     // Default mode: what shell commands print (minted's `which pygmentize`)
     // goes to the log, not to the terminal.
@@ -1359,7 +1459,9 @@ fn finish_pass(
             line: i.source.as_ref().map(|s| s.1),
         })
         .collect();
+    let languages = languages_asked(&engine);
     Ok(PassResult {
+        languages,
         synctex: engine.synctex.kept.take(),
         images,
         format: format_path,
@@ -1471,6 +1573,9 @@ struct Driver {
     /// Whether the checks of the written PDF found errors that fail the
     /// build: those of `--accessible`, and a PDF/X that could not be made.
     output_errors: bool,
+    /// The packages of hyphenation patterns downloaded for the languages
+    /// of this run, or tried ([`Driver::missing_languages`]).
+    languages_tried: Vec<String>,
 }
 
 impl Driver {
@@ -1548,6 +1653,7 @@ impl Driver {
             // A program restarted by `--watch` opened the viewer already.
             opened: std::env::var_os(watch::CHANGED_VAR).is_some(),
             output_errors: false,
+            languages_tried: Vec::new(),
         }
     }
 }
@@ -1615,6 +1721,73 @@ impl Driver {
                 Next::Restart => snapshots = false,
             }
         }
+    }
+
+    /// The languages the pass asked for that pdflatex's format was built
+    /// without (`pdftex_languages`): with downloads on, their packages
+    /// are downloaded and the build starts again, the format built again
+    /// with them; else a warning for each package.
+    fn missing_languages(&mut self, result: &mut PassResult) -> Option<Next> {
+        if result.languages.is_empty() {
+            return None;
+        }
+        // By package: its languages asked for, and a file it has.
+        let mut packages: Vec<(String, Vec<String>, String)> = Vec::new();
+        for l in &result.languages {
+            match packages.iter_mut().find(|p| p.0 == l.package) {
+                Some(p) => p.1.push(l.name.clone()),
+                None => packages.push((l.package.clone(), vec![l.name.clone()], l.file.clone())),
+            }
+        }
+        let new: Vec<&(String, Vec<String>, String)> = packages
+            .iter()
+            .filter(|p| !self.languages_tried.contains(&p.0))
+            .collect();
+        if !new.is_empty() && texlive::downloads_enabled() && !self.cancel_requested() {
+            let mut fetched = Vec::new();
+            for (package, names, file) in &new {
+                self.languages_tried.push(package.clone());
+                if fetch_tex_file(file, self.opts.pdftex) {
+                    fetched.extend(names.iter().cloned());
+                }
+            }
+            if !fetched.is_empty() {
+                report::abandon_pass();
+                if report::config().format == report::Format::Human {
+                    let _hold = progress::hold(false);
+                    eprintln!(
+                        "retex: building the pdflatex format again, with the hyphenation \
+                         patterns of {}",
+                        fetched.join(", ")
+                    );
+                }
+                self.pass = 1;
+                self.seen.clear();
+                if self.friendly {
+                    progress::start_pass(1, "again with new hyphenation patterns");
+                }
+                return Some(Next::Restart);
+            }
+        }
+        for (package, names, _) in &packages {
+            let mut d = retex_engine::diag::Diagnostic::new(
+                retex_engine::diag::Severity::Warning,
+                format!(
+                    "the pdflatex format has no hyphenation patterns for {}",
+                    names.join(", ")
+                ),
+            );
+            d.notes.push(format!(
+                "pdfTeX loads hyphenation patterns only when it builds its format, and \
+                 these are in the TeX Live package `{package}`, which is not installed"
+            ));
+            d.help.push(format!(
+                "a build with package downloads allowed downloads `{package}` and builds \
+                 the format again with it"
+            ));
+            result.diagnostics.push(d);
+        }
+        None
     }
 
     /// Prepares the driver for a new build (`--watch`).
@@ -1744,6 +1917,9 @@ impl Driver {
                 progress::start_pass(1, "again as pdflatex");
             }
             return Next::Restart;
+        }
+        if let Some(next) = self.missing_languages(&mut result) {
+            return next;
         }
         // A cancelled build ends with this pass: no tools, no more passes.
         let cancelled = result.code == CANCELLED || self.cancel_requested();

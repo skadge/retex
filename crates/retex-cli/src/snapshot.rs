@@ -564,6 +564,12 @@ fn encode(r: &PassResult) -> Vec<u8> {
         e.str(input);
         e.str(output);
     }
+    e.u64(r.languages.len() as u64);
+    for l in &r.languages {
+        e.str(&l.name);
+        e.str(&l.package);
+        e.str(&l.file);
+    }
     e.0
 }
 
@@ -615,7 +621,15 @@ fn decode(data: &[u8]) -> Option<PassResult> {
         })
     })?;
     let indexes = d.vec(|d| Some((d.str()?, d.str()?)))?;
+    let languages = d.vec(|d| {
+        Some(retex_texlive::generated::LeftOut {
+            name: d.str()?,
+            package: d.str()?,
+            file: d.str()?,
+        })
+    })?;
     Some(PassResult {
+        languages,
         synctex,
         images,
         format,
@@ -673,6 +687,11 @@ mod tests {
                 line: Some(4),
             }],
             indexes: vec![("ndx".into(), "nnd".into())],
+            languages: vec![retex_texlive::generated::LeftOut {
+                name: "ngerman".into(),
+                package: "hyphen-german".into(),
+                file: "loadhyph-de-1996.tex".into(),
+            }],
         };
         let back = decode(&encode(&r)).unwrap();
         assert_eq!(encode(&back), encode(&r));

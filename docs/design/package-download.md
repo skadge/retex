@@ -283,7 +283,10 @@ year, not from what is installed: `language.dat`, `language.def` and
 `addMap`/`addMixedMap` lines. Generating from the full tlpdb makes them
 independent of the order in which packages arrived (so the format does
 not change as packages are added), and a pattern or map file referenced
-there is fetched on demand like any other file. `AddFormat` lines are
+there is fetched on demand like any other file. pdfTeX's format, which
+loads every listed language when it is built, is made from a copy with
+only the languages of installed packages (`docs/design/bundles.md`,
+"Hyphenation patterns per language"). `AddFormat` lines are
 ignored (retex builds its own formats); `postaction` lines (shortcuts,
 file associations) are ignored.
 

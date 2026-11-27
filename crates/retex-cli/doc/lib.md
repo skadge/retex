@@ -44,6 +44,15 @@ the `retex` program and the [`Worker`]'s builds do this alike.
 build without the feature has no network code and names the package of
 a missing file in its diagnostic.
 
+pdfTeX loads hyphenation patterns only when it builds its format. From
+a bundle or retex's own tree, the pdflatex format
+([`Identity::PdfLatex`], or a document written for pdflatex) has the
+languages of the installed packages. A build that asks for another
+language downloads its package and starts again with a new format,
+once per language (a pdflatex format takes about 30 s to build); with
+downloads off, the document gets a warning ("the pdflatex format has no
+hyphenation patterns for ngerman") that names the package.
+
 # A first build
 
 ```no_run

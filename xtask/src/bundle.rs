@@ -20,7 +20,11 @@
 //! installed TeX Live. Then `crates/retex-data/checks/t1.tex`, which
 //! needs Latin Modern's Type 1 fonts, must fail offline with an error
 //! naming the package `lm`; with `--online`, the same sandbox with the
-//! network must download `lm` and typeset it.
+//! network must download `lm` and typeset it. `checks/pdflatex.tex`, in
+//! the pdfTeX identity, must typeset offline (its format is built with
+//! the bundle's languages only); with `--online`,
+//! `checks/pdflatex-german.tex` must download German's patterns and
+//! build the format again with them.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -261,6 +265,14 @@ pub fn run(mut args: Args) -> Result<bool> {
     if !named {
         ok = false;
     }
+    // As pdflatex offline: the format has the bundle's languages.
+    let pdflatex = root.join("crates/retex-data/checks/pdflatex.tex");
+    let (status, stderr, pdf) = typeset(&offline, &pdflatex, &[])?;
+    println!("pdflatex.tex offline: status ok {status}, PDF {pdf}\n{stderr}");
+    if !(status && pdf) {
+        eprintln!("bundle-check: pdflatex.tex did not typeset offline");
+        ok = false;
+    }
     if online {
         let net = write_wrapper(
             tmp.path(),
@@ -272,6 +284,17 @@ pub fn run(mut args: Args) -> Result<bool> {
         let lm = cache.join("texlive/2026/texmf-dist/fonts/type1/public/lm/lmr10.pfb");
         if !(status && pdf && lm.is_file()) {
             eprintln!("bundle-check: t1.tex did not download lm and typeset");
+            ok = false;
+        }
+        // German as pdflatex: the patterns downloaded, the format built
+        // again with them.
+        let german = root.join("crates/retex-data/checks/pdflatex-german.tex");
+        let (status, stderr, pdf) = typeset(&net, &german, &[])?;
+        println!("pdflatex-german.tex online: status ok {status}, PDF {pdf}\n{stderr}");
+        if !(status && pdf && stderr.contains("hyphenation patterns of")) {
+            eprintln!(
+                "bundle-check: pdflatex-german.tex did not download German's patterns and typeset"
+            );
             ok = false;
         }
     }

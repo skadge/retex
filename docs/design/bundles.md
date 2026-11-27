@@ -392,6 +392,31 @@ same tlpdb then give the same format, and a pattern or font file that
 the bundle lacks is fetched on demand like any other file (offline,
 LuaTeX warns that the patterns are missing, as it does today).
 
+pdfTeX loads patterns only when it builds a format (`hyphen.cfg` reads
+every line of `language.dat`), so a format built from the full list
+needs every pattern package: offline from the bundle it stopped at the
+first missing file (`dehypht-x-2024-02-28.tex`), and online it
+downloaded 68 packages (1.7 MB) on the first run. In a bundle or an own
+tree (no installed TeX Live), retex builds the pdfTeX identity's format
+from a `language.dat` with only the languages of installed packages
+(`retex_texlive::generated::installed_languages`, by the `% from
+PACKAGE:` comments), written into the build's directory, which the
+search finds first; the format key holds a hash of that list. After
+loading the format, the engine watches the `\l@<name>` of the languages
+left out (`CsTable::watch`): a control sequence of one of these names
+made or looked for by `\ifcsname` is recorded, which covers babel's
+tests (`\ifx\l@ngerman\@undefined`, `\ifdefined\l@french`), made
+before its `\adddialect` defines the name. After the pass, with
+downloads on, retex looks up the language's loader file through the
+download hook, which installs its package; the build restarts from its
+first pass, and the new key builds the format again (the format build
+downloads `hyph-utf8` and the like as it needs them). With downloads
+off, or when the download fails, the pass ends with a warning per
+package. Measured: an English document as pdflatex typeset offline from
+the 2026.0.0 archive; `ngerman` with downloads fetched `babel-german`,
+then `hyphen-german`, `dehyph` and `hyph-utf8`, and the second build
+hyphenated "Do-nau-dampf-schiff-fahrts-ge-sell-schafts-ka-pi-tän".
+
 `MANIFEST.toml`:
 
 ```toml

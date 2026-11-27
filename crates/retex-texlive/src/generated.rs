@@ -302,6 +302,62 @@ pub fn language_files(
     LanguageFiles { dat, def, lua }
 }
 
+/// A language of `language.dat` left out of a format: its name or one of
+/// its synonyms, the package with its patterns and the file that loads
+/// them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeftOut {
+    /// The name (`ngerman`) or synonym (`ngerman-x-latest`).
+    pub name: String,
+    /// The package (`hyphen-german`).
+    pub package: String,
+    /// The file that loads the patterns (`loadhyph-de-1996.tex`).
+    pub file: String,
+}
+
+/// `language.dat` for a format that loads patterns when it is built
+/// (pdfTeX's): the text `dat` (TeX Live's layout, the languages of each
+/// package under a comment `% from PACKAGE:`) with only the languages of
+/// the packages that `installed` accepts, and the names left out. The
+/// languages before the first such comment (`hyphen-base`'s start) are
+/// kept.
+pub fn installed_languages(dat: &str, installed: impl Fn(&str) -> bool) -> (String, Vec<LeftOut>) {
+    let mut out = String::with_capacity(dat.len());
+    let mut left_out = Vec::new();
+    // The package of the lines that follow, and whether it is kept.
+    let mut package: Option<&str> = None;
+    let mut keep = true;
+    // The file of the last language, for its synonyms.
+    let mut file = "";
+    for line in dat.lines() {
+        let t = line.trim();
+        if let Some(p) = t.strip_prefix("% from ").and_then(|r| r.strip_suffix(':')) {
+            package = Some(p.trim());
+            keep = installed(p.trim());
+        } else if !t.is_empty() && !t.starts_with('%') && package.is_some() {
+            let first = t.split_whitespace().next().unwrap_or("");
+            let name = match first.strip_prefix('=') {
+                Some(synonym) => synonym,
+                None => {
+                    file = t.split_whitespace().nth(1).unwrap_or("");
+                    first
+                }
+            };
+            if !keep {
+                left_out.push(LeftOut {
+                    name: name.to_owned(),
+                    package: package.unwrap_or_default().to_owned(),
+                    file: file.to_owned(),
+                });
+                continue;
+            }
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    (out, left_out)
+}
+
 /// The `ls-R` file database of the tree at `root`: every directory below
 /// it, with its files and subdirectories, in kpathsea's format.
 pub fn ls_r(root: &Path) -> String {
@@ -364,6 +420,51 @@ mod tests {
         assert_eq!(h.patterns, None);
         let h = Hyphen::parse("x", "name=a file= file_exceptions=").unwrap_or_default();
         assert_eq!(h, Hyphen::default());
+    }
+
+    #[test]
+    fn languages_of_installed_packages() {
+        let dat = "% language.us\nenglish hyphen.tex % do not change!\n=usenglish\n\
+                   nohyphenation\tzerohyph.tex\n% from dehyph-exptl:\n\
+                   german-x-2024-02-28 dehypht-x-2024-02-28.tex\n=german-x-latest\n\
+                   % from hyphen-english:\nukenglish loadhyph-en-gb.tex\n=british\n\n\
+                   % from hyphen-german:\ngerman loadhyph-de-1901.tex\n\
+                   ngerman loadhyph-de-1996.tex\n=ngerman-x-latest\n";
+        let (kept, left) = installed_languages(dat, |p| p == "hyphen-english");
+        assert_eq!(
+            kept,
+            "% language.us\nenglish hyphen.tex % do not change!\n=usenglish\n\
+             nohyphenation\tzerohyph.tex\n% from dehyph-exptl:\n\
+             % from hyphen-english:\nukenglish loadhyph-en-gb.tex\n=british\n\n\
+             % from hyphen-german:\n"
+        );
+        let names: Vec<(&str, &str, &str)> = left
+            .iter()
+            .map(|l| (l.name.as_str(), l.package.as_str(), l.file.as_str()))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                (
+                    "german-x-2024-02-28",
+                    "dehyph-exptl",
+                    "dehypht-x-2024-02-28.tex"
+                ),
+                (
+                    "german-x-latest",
+                    "dehyph-exptl",
+                    "dehypht-x-2024-02-28.tex"
+                ),
+                ("german", "hyphen-german", "loadhyph-de-1901.tex"),
+                ("ngerman", "hyphen-german", "loadhyph-de-1996.tex"),
+                ("ngerman-x-latest", "hyphen-german", "loadhyph-de-1996.tex"),
+            ]
+        );
+        // Everything installed: the text as it was.
+        assert_eq!(
+            installed_languages(dat, |_| true),
+            (dat.to_owned(), Vec::new())
+        );
     }
 
     #[test]
