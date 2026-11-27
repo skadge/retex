@@ -24,6 +24,10 @@ fn project(name: &str) -> PathBuf {
 fn worker() -> Worker {
     let mut config = WorkerConfig::new();
     config.program = Some(PathBuf::from(env!("CARGO_BIN_EXE_retex")));
+    // Not the default 60 s for fragments: under Wine on a loaded
+    // machine, a first batch with its format takes longer. The limit
+    // itself is tested in embed.rs.
+    config.fragments_timeout = Some(std::time::Duration::from_secs(1200));
     Worker::spawn(config).expect("worker")
 }
 
