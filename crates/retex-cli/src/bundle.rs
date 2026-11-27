@@ -5,9 +5,19 @@
 //! The packages are those of the list's `tlpkg` and `dir` lines and
 //! those holding the files its documents read, typeset by this retex
 //! with `-recorder` and with every file found by its kpathsea recorded
-//! (`RETEX_RECORD_FILES`), which adds what Lua finds. With `--locked`,
-//! the packages and revisions are the lock's, and the archive must have
-//! the lock's checksums.
+//! (`RETEX_RECORD_FILES`), which adds what Lua finds. The documents are
+//! typeset in retex's own tree of the bundle's year, with packages
+//! downloaded from the bundle's repository and the installed TeX Live
+//! hidden (with `--from installed`, in the installed TeX Live): the
+//! files read are those of the kernel and packages that go into the
+//! bundle, the format's build included. With `--locked`, the packages
+//! and revisions are the lock's, and the archive must have the lock's
+//! checksums.
+//!
+//! The archive is then checked: the documents are typeset with it alone
+//! (no other TeX tree, no downloads, a cache of their own, so that the
+//! format is built from it), each within a time limit. The lock is
+//! written only when every document is typeset without errors.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -39,8 +49,12 @@ Options:
   --licences DIR          the generic licence texts (default: licenses/
                           beside LIST)
   --sizes                 also compress each package alone, for the report
+  --timeout SECS          the time limit of each document's run (default 600)
   --message-format=json   the report as one JSON object
 ";
+
+/// The time limit of a document's run, by default.
+const DEFAULT_TIMEOUT: u64 = 600;
 
 #[derive(Default)]
 struct Options {
@@ -55,6 +69,7 @@ struct Options {
     licences: Option<PathBuf>,
     sizes: bool,
     json: bool,
+    timeout: Option<u64>,
 }
 
 fn parse(args: &[String]) -> Result<Options, String> {
@@ -88,6 +103,13 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--name" => o.name = Some(value(key)?),
             "--licences" | "--licenses" => o.licences = Some(value(key)?.into()),
             "--sizes" => o.sizes = true,
+            "--timeout" => {
+                o.timeout = Some(
+                    value(key)?
+                        .parse()
+                        .map_err(|_| "--timeout takes a number of seconds".to_owned())?,
+                );
+            }
             "--message-format" => match value(key)?.as_str() {
                 "json" => o.json = true,
                 "human" => o.json = false,
@@ -284,11 +306,16 @@ fn bundle_in(
         }
         None => (repo_text.clone(), repo_url.clone(), Source::Repository),
     };
+    let docs = documents(list, work)?;
     let packages: BTreeSet<String> = match locked {
         Some(l) => l.packages.iter().map(|p| p.name.clone()).collect(),
         None => {
             let entries = retex_texlive::bundle::entry::parse(&tlpdb);
-            select(o, list, list_dir, &entries, work)?
+            // The documents in the year's own tree, from the repository
+            // the packages come from, unless they come from the
+            // installed TeX Live.
+            let own = (!installed).then_some(OwnTree { year, repository });
+            select(o, list, list_dir, &entries, &docs, work, own.as_ref())?
         }
     };
     say(
@@ -321,6 +348,15 @@ fn bundle_in(
     for w in &report.warnings {
         say(o, &format!("warning: {w}"));
     }
+    verify(
+        o,
+        &docs,
+        list_dir,
+        &report.archive,
+        year,
+        work,
+        locked.is_some(),
+    )?;
     let lock_note;
     match locked {
         Some(l) => {
@@ -354,15 +390,197 @@ fn bundle_in(
     Ok(())
 }
 
+/// The documents of the list: its `doc` patterns, and a document for
+/// each of its `class` and `package` lines, generated in `work`.
+fn documents(list: &List, work: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut docs = Vec::new();
+    for pattern in &list.docs {
+        docs.extend(list::expand(pattern)?);
+    }
+    let generated = work.join("generated");
+    for (names, class) in [(&list.classes, true), (&list.packages, false)] {
+        for n in names {
+            let dir = generated.join(format!("{}-{n}", if class { "class" } else { "package" }));
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            let doc = dir.join("doc.tex");
+            std::fs::write(&doc, list::test_document(n, class)).map_err(|e| e.to_string())?;
+            docs.push(doc);
+        }
+    }
+    Ok(docs)
+}
+
+/// The tree the documents are recorded in when the packages come from a
+/// repository: retex's own tree of `year`, downloading from
+/// `repository` (the year's tlnet when `None`).
+struct OwnTree<'a> {
+    year: u16,
+    repository: Option<&'a str>,
+}
+
+/// The time limit of a document's run.
+fn doc_timeout(o: &Options) -> std::time::Duration {
+    std::time::Duration::from_secs(o.timeout.unwrap_or(DEFAULT_TIMEOUT))
+}
+
+/// Runs `cmd` until it ends or `limit` is over (then it is killed):
+/// its exit status, `None` for a run killed, and its standard error.
+fn run_limited(
+    cmd: &mut std::process::Command,
+    limit: std::time::Duration,
+) -> Result<(Option<std::process::ExitStatus>, String), String> {
+    use std::io::Read;
+    let mut child = cmd
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("cannot run {:?}: {e}", cmd.get_program()))?;
+    let mut stderr = child.stderr.take();
+    let reader = std::thread::spawn(move || {
+        let mut s = String::new();
+        if let Some(e) = stderr.as_mut() {
+            let _ = e.read_to_string(&mut s);
+        }
+        s
+    });
+    let started = std::time::Instant::now();
+    let status = loop {
+        if let Some(s) = child.try_wait().map_err(|e| e.to_string())? {
+            break Some(s);
+        }
+        if started.elapsed() > limit {
+            let _ = child.kill();
+            let _ = child.wait();
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    Ok((status, reader.join().unwrap_or_default()))
+}
+
+/// Typesets `docs` with retex (this program) and the archive `archive`
+/// alone: no installed TeX Live (an empty `TEXMFCNF` directory), no other
+/// bundle, no downloads, a new cache (the format is built from the
+/// archive) and an empty `HOME`, each document within the time limit.
+/// Fails, naming the documents, when one of them has errors, writes no
+/// PDF or does not end in time.
+fn verify(
+    o: &Options,
+    docs: &[PathBuf],
+    list_dir: &Path,
+    archive: &Path,
+    year: u16,
+    work: &Path,
+    locked: bool,
+) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| format!("this program's path: {e}"))?;
+    let root = work.join("verify");
+    let _ = std::fs::remove_dir_all(&root);
+    let (cache, home, cnf) = (
+        root.join("cache"),
+        root.join("home"),
+        root.join("no-texmf-cnf"),
+    );
+    for d in [&cache, &home, &cnf] {
+        std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+    }
+    let limit = doc_timeout(o);
+    let mut failed = Vec::new();
+    let mut format_broken = false;
+    for (n, doc) in docs.iter().enumerate() {
+        let shown = doc
+            .strip_prefix(list_dir)
+            .unwrap_or(doc)
+            .display()
+            .to_string();
+        say(
+            o,
+            &format!("checking the archive: {shown} ({}/{})", n + 1, docs.len()),
+        );
+        let dir = root.join(format!("doc-{n}"));
+        copy_dir(doc.parent().unwrap_or(Path::new(".")), &dir)?;
+        let file = doc.file_name().ok_or("a document without a name")?;
+        let mut cmd = std::process::Command::new(&exe);
+        cmd.arg(format!("--tl={year}"))
+            .args(["--offline", "-interaction=nonstopmode"])
+            .arg(file)
+            .current_dir(&dir)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("HOME", &home)
+            .env("TEXMFCNF", &cnf)
+            .env("RETEX_CACHE", &cache)
+            .env("RETEX_BUNDLE", archive)
+            .env("RETEX_OFFLINE", "1")
+            .env("RETEX_NO_SNAPSHOT", "1");
+        if let Some(v) = std::env::var_os("SOURCE_DATE_EPOCH") {
+            cmd.env("SOURCE_DATE_EPOCH", v);
+        }
+        let (status, stderr) = run_limited(&mut cmd, limit)?;
+        // The warning of a format built broken (the first document's run
+        // builds it), with its notes.
+        let mut lines = stderr.lines();
+        while let Some(l) = lines.next() {
+            if l.contains("format is broken") {
+                say(o, l.trim_start_matches("warning: "));
+                for note in lines.by_ref().take_while(|n| n.starts_with("  ")) {
+                    say(o, note.trim_start_matches([' ', '\u{2502}']).trim());
+                }
+                format_broken = true;
+            }
+        }
+        let problem = match status {
+            None => Some(format!("did not end within {} s", limit.as_secs())),
+            Some(s) if !s.success() => Some(format!(
+                "failed ({s}): {}",
+                stderr
+                    .lines()
+                    .filter(|l| l.starts_with("error") || l.contains("Emergency stop"))
+                    .take(3)
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            )),
+            Some(_) => None,
+        };
+        if let Some(p) = problem {
+            say(o, &format!("{shown} {p}"));
+            failed.push(format!("{shown} {p}"));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&root);
+    if failed.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "the archive {} does not typeset the list's documents on its own{}{}: {}",
+        archive.display(),
+        if format_broken {
+            " (the format built from it is broken, see above)"
+        } else {
+            ""
+        },
+        if locked {
+            ""
+        } else {
+            ", so the lock is not written"
+        },
+        failed.join("; ")
+    ))
+}
+
 /// The packages of the list: its `tlpkg` names, the packages with files
 /// under its `dir` paths, and those holding the files its documents
-/// read.
+/// read (typeset in `own`, else in the installed TeX Live).
+#[allow(clippy::too_many_arguments)]
 fn select(
     o: &Options,
     list: &List,
     list_dir: &Path,
     entries: &BTreeMap<String, retex_texlive::bundle::entry::Entry>,
+    docs: &[PathBuf],
     work: &Path,
+    own: Option<&OwnTree<'_>>,
 ) -> Result<BTreeSet<String>, String> {
     let mut packages = BTreeSet::new();
     for p in &list.tlpkgs {
@@ -403,21 +621,6 @@ fn select(
             say(o, &format!("warning: no package has files under {d}/"));
         }
     }
-    // The documents.
-    let mut docs = Vec::new();
-    for pattern in &list.docs {
-        docs.extend(list::expand(pattern)?);
-    }
-    let generated = work.join("generated");
-    for (names, class) in [(&list.classes, true), (&list.packages, false)] {
-        for n in names {
-            let dir = generated.join(format!("{}-{n}", if class { "class" } else { "package" }));
-            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-            let doc = dir.join("doc.tex");
-            std::fs::write(&doc, list::test_document(n, class)).map_err(|e| e.to_string())?;
-            docs.push(doc);
-        }
-    }
     // retex's cache for the runs: kept between runs of `retex bundle`
     // (the font names of a whole TeX Live take minutes to index), but
     // without the format, which the first document builds again so that
@@ -442,7 +645,14 @@ fn select(
                 n + 1
             ),
         );
-        let files = record(&exe, doc, &work.join(format!("doc-{n}")), &cache)?;
+        let files = record(
+            &exe,
+            doc,
+            &work.join(format!("doc-{n}")),
+            &cache,
+            own,
+            doc_timeout(o),
+        )?;
         for f in files {
             let Some(rel) = tree_path(&f) else {
                 continue;
@@ -503,8 +713,16 @@ fn tree_path(path: &Path) -> Option<String> {
 
 /// The files that `doc` reads, typeset by `exe` in a copy of its
 /// directory in `dir`, with `cache` as retex's cache (so that the
-/// format's files are recorded in the first document's run).
-fn record(exe: &Path, doc: &Path, dir: &Path, cache: &Path) -> Result<Vec<PathBuf>, String> {
+/// format's files are recorded in the first document's run), in the
+/// year's own tree `own` if given, within `limit`.
+fn record(
+    exe: &Path,
+    doc: &Path,
+    dir: &Path,
+    cache: &Path,
+    own: Option<&OwnTree<'_>>,
+    limit: std::time::Duration,
+) -> Result<Vec<PathBuf>, String> {
     copy_dir(doc.parent().unwrap_or(Path::new(".")), dir)?;
     let file = doc.file_name().ok_or("a document without a name")?;
     let job = doc
@@ -512,20 +730,41 @@ fn record(exe: &Path, doc: &Path, dir: &Path, cache: &Path) -> Result<Vec<PathBu
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
     let recorded = dir.join(".retex-recorded");
-    let status = std::process::Command::new(exe)
-        .args(["-recorder", "-interaction=nonstopmode"])
-        .arg(file)
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(["-recorder", "-interaction=nonstopmode"])
         .current_dir(dir)
         .env("RETEX_RECORD_FILES", &recorded)
         .env("RETEX_CACHE", cache)
-        .env("RETEX_NO_SNAPSHOT", "1")
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .map_err(|e| format!("cannot run {}: {e}", exe.display()))?;
-    if !status.success() {
-        eprintln!("retex bundle: warning: {} has errors", doc.display());
+        .env("RETEX_NO_SNAPSHOT", "1");
+    if let Some(t) = own {
+        // The installed TeX Live hidden (kpathsea finds no texmf.cnf), no
+        // bundle: the year's own tree, which downloads what the runs
+        // read, the format's build included.
+        let cnf = cache.join("no-texmf-cnf");
+        std::fs::create_dir_all(&cnf).map_err(|e| format!("{}: {e}", cnf.display()))?;
+        cmd.arg(format!("--tl={}", t.year))
+            .env("TEXMFCNF", &cnf)
+            .env("RETEX_BUNDLE", "none")
+            .env("RETEX_DOWNLOAD_ANSWER", "yes")
+            .env_remove("RETEX_OFFLINE")
+            .env_remove("RETEX_TL");
+        if let Some(r) = t.repository {
+            cmd.env("RETEX_REPOSITORY", r);
+        }
+    }
+    cmd.arg(file);
+    match run_limited(&mut cmd, limit)?.0 {
+        None => {
+            return Err(format!(
+                "{} did not end within {} s (--timeout)",
+                doc.display(),
+                limit.as_secs()
+            ));
+        }
+        Some(s) if !s.success() => {
+            eprintln!("retex bundle: warning: {} has errors", doc.display());
+        }
+        Some(_) => {}
     }
     let mut out: Vec<PathBuf> = std::fs::read_to_string(&recorded)
         .unwrap_or_default()
@@ -542,10 +781,20 @@ fn record(exe: &Path, doc: &Path, dir: &Path, cache: &Path) -> Result<Vec<PathBu
             .filter_map(|l| l.strip_prefix("INPUT "))
             .map(PathBuf::from),
     );
-    out.retain(|p| p.is_absolute() && !p.starts_with(dir) && !p.starts_with(cache));
+    out.retain(|p| kept(p, dir, cache));
     out.sort();
     out.dedup();
     Ok(out)
+}
+
+/// Whether a file recorded in a run in `dir` with the cache `cache` is
+/// one of a TeX tree: not the document's own, and in the cache only in
+/// the own tree of a year (`<cache>/texlive/YEAR/texmf-dist/...`), not a
+/// format or a file database.
+fn kept(p: &Path, dir: &Path, cache: &Path) -> bool {
+    p.is_absolute()
+        && !p.starts_with(dir)
+        && (!p.starts_with(cache) || p.starts_with(cache.join("texlive")))
 }
 
 /// The first file named `name` under `dir`.
@@ -640,4 +889,38 @@ fn print_report(o: &Options, r: &make::Report, lock_note: &str) {
         r.lock.archive_bytes,
         r.lock.archive_sha256
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The files a run read in the year's own tree (downloaded into the
+    /// cache) count; the cache's other files and the document's do not.
+    /// LaTeX 2026 reads glyphtounicode.tex (package `pdftex`) when its
+    /// format is built, which a run in the own tree records there.
+    #[test]
+    fn files_of_the_own_tree_are_kept() {
+        let cache = Path::new("/w/.retex-bundle-cache");
+        let dir = Path::new("/w/.retex-bundle-1/doc-0");
+        let g2u = cache.join("texlive/2026/texmf-dist/tex/generic/pdftex/glyphtounicode.tex");
+        assert!(kept(&g2u, dir, cache));
+        assert_eq!(
+            tree_path(&g2u).as_deref(),
+            Some("texmf-dist/tex/generic/pdftex/glyphtounicode.tex")
+        );
+        assert!(kept(
+            Path::new("/usr/share/texlive/texmf-dist/tex/latex/base/latex.ltx"),
+            dir,
+            cache
+        ));
+        assert!(!kept(&cache.join("2.5.2/fmt/lualatex.fmt"), dir, cache));
+        assert!(!kept(
+            &cache.join("bundle/abc/texmf-dist/x.sty"),
+            dir,
+            cache
+        ));
+        assert!(!kept(&dir.join("doc.aux"), dir, cache));
+        assert!(!kept(Path::new("relative.tex"), dir, cache));
+    }
 }

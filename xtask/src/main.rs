@@ -85,11 +85,14 @@ commands:
                           failures; --corpus [NAME...] [--tag T] [--limit N]: rank
                           cached corpus documents (fails nothing)
 
-  bundle-check ARCHIVE    the documents of crates/retex-data/core/ typeset by retex in
-         [--retex BIN]    bwrap with only the bundle ARCHIVE, no TeX Live and no
-         [--online]       network, against lualatex (cargo xtask oracle); a T1
-         [--keep]         document must fail naming the package lm (--online: and
-                          download it)
+  bundle-check [ARCHIVE]  the documents of crates/retex-data/core/ typeset by retex in
+         [--retex BIN]    bwrap with only the bundle, no TeX Live and no network,
+         [--online]       against lualatex (cargo xtask oracle); a T1 document must
+         [--keep]         fail naming the package lm (--online: and download it).
+         [--timeout S]    The bundle is the archive of core.lock, made by retex
+         [--any-archive]  bundle --locked; an ARCHIVE given must have the lock's
+                          SHA-256 (--any-archive: any). Each run within S seconds
+                          (default 300)
 
 The default candidate engine is target/release/retex.";
 

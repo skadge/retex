@@ -1,6 +1,15 @@
-//! `cargo xtask bundle-check ARCHIVE`: the bundle's documents typeset
+//! `cargo xtask bundle-check [ARCHIVE]`: the bundle's documents typeset
 //! with nothing but the bundle visible (`docs/design/bundles.md`,
 //! section 8).
+//!
+//! The archive is the one of `crates/retex-data/core.lock`: without
+//! ARCHIVE, `retex bundle crates/retex-data/core.txt --locked` makes it
+//! from the lock's repository; an ARCHIVE given must have the lock's
+//! SHA-256 (`--any-archive` takes another, an archive under test). An
+//! archive made otherwise (`--from installed`) may hold files the lock's
+//! does not, and pass where the lock's archive fails. Each run of retex
+//! has a time limit (`--timeout`, 300 seconds by default): a document
+//! that does not end fails.
 //!
 //! retex runs in `bwrap` with the system's programs and libraries, the
 //! archive and its own binary, and the TeX trees hidden by empty `tmpfs`
@@ -18,10 +27,14 @@ use std::process::Command;
 
 use crate::util::{self, Args, Result, TempDir};
 
-const USAGE: &str = "usage: cargo xtask bundle-check ARCHIVE [--retex BIN] [--online] [--keep]";
+const USAGE: &str = "usage: cargo xtask bundle-check [ARCHIVE] [--retex BIN] [--online] [--keep] \
+                     [--timeout SECS] [--any-archive]";
+
+/// The time limit of each run of retex, by default.
+const DEFAULT_TIMEOUT: u64 = 300;
 
 /// The wrapper that runs `retex` in the sandbox.
-fn wrapper(retex: &Path, archive: &Path, cache: &Path, network: bool) -> String {
+fn wrapper(retex: &Path, archive: &Path, cache: &Path, network: bool, timeout: u64) -> String {
     let file = archive
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -45,7 +58,7 @@ fn wrapper(retex: &Path, archive: &Path, cache: &Path, network: bool) -> String 
     format!(
         "#!/bin/sh\n\
          # retex with the bundle {file} and no TeX Live (cargo xtask bundle-check)\n\
-         exec bwrap --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 \\\n\
+         exec timeout --kill-after=10 {timeout} bwrap --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 \\\n\
          \x20 --symlink usr/bin /bin --ro-bind /etc /etc --proc /proc --dev /dev --tmpfs /tmp \\\n\
          \x20 {hidden}\\\n\
          \x20 --ro-bind '{retex}' /sandbox/bin/retex --ro-bind '{archive}' /sandbox/{file} \\\n\
@@ -102,6 +115,70 @@ fn typeset(wrapper: &Path, doc: &Path, args: &[&str]) -> Result<(bool, String, b
     ))
 }
 
+/// The value of `key = "..."` in the lock `text`.
+fn lock_value<'a>(text: &'a str, key: &str) -> Option<&'a str> {
+    text.lines()
+        .find_map(|l| l.strip_prefix(key)?.trim_start().strip_prefix('='))
+        .map(|v| v.trim().trim_matches('"'))
+}
+
+/// Fails unless `archive` has the SHA-256 of the lock `lock`.
+fn check_locked(archive: &Path, lock: &Path) -> Result<()> {
+    let text = std::fs::read_to_string(lock).map_err(|e| format!("{}: {e}", lock.display()))?;
+    let want = lock_value(&text, "archive-sha256")
+        .ok_or_else(|| format!("{}: no archive-sha256", lock.display()))?;
+    let out = Command::new("sha256sum")
+        .arg(archive)
+        .output()
+        .map_err(|e| format!("sha256sum: {e}"))?;
+    let have = String::from_utf8_lossy(&out.stdout)
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .to_owned();
+    if have != want {
+        return Err(format!(
+            "{} is not the archive of {} (SHA-256 {have}, the lock has {want}): leave ARCHIVE \
+             out to make the lock's archive, or pass --any-archive to check this one",
+            archive.display(),
+            lock.display()
+        ));
+    }
+    Ok(())
+}
+
+/// The archive of the lock `lock`, made by `retex bundle --locked` in
+/// `dir` from the lock's repository.
+fn locked_archive(
+    retex: &Path,
+    root: &Path,
+    lock: &Path,
+    dir: &Path,
+    timeout: u64,
+) -> Result<PathBuf> {
+    let list = root.join("crates/retex-data/core.txt");
+    let out = dir.join("archive");
+    println!("bundle-check: making the archive of {}", lock.display());
+    let status = Command::new(retex)
+        .arg("bundle")
+        .arg(&list)
+        .arg("--locked")
+        .arg("--lock")
+        .arg(lock)
+        .arg("--out")
+        .arg(&out)
+        .args(["--timeout", &timeout.to_string()])
+        .status()
+        .map_err(|e| format!("{}: {e}", retex.display()))?;
+    if !status.success() {
+        return Err(format!("retex bundle {} --locked failed", list.display()));
+    }
+    let text = std::fs::read_to_string(lock).map_err(|e| format!("{}: {e}", lock.display()))?;
+    let name = lock_value(&text, "name").unwrap_or("core");
+    let year = lock_value(&text, "year").unwrap_or_default();
+    Ok(out.join(format!("retex-{name}-{year}.tar.xz")))
+}
+
 /// Runs the command; returns whether every check passed.
 pub fn run(mut args: Args) -> Result<bool> {
     let root = util::workspace_root();
@@ -110,23 +187,40 @@ pub fn run(mut args: Args) -> Result<bool> {
         .map_or_else(|| root.join("target/release/retex"), PathBuf::from);
     let online = args.flag("--online");
     let keep = args.flag("--keep");
-    let archive = match args.positional()?.as_slice() {
-        [a] => PathBuf::from(a),
+    let any_archive = args.flag("--any-archive");
+    let timeout = match args.value(&["--timeout"])? {
+        Some(t) => t
+            .parse()
+            .map_err(|_| "--timeout takes a number of seconds".to_owned())?,
+        None => DEFAULT_TIMEOUT,
+    };
+    let given = match args.positional()?.as_slice() {
+        [a] => Some(PathBuf::from(a)),
+        [] => None,
         _ => return Err(USAGE.to_owned()),
     };
-    let archive =
-        std::fs::canonicalize(&archive).map_err(|e| format!("{}: {e}", archive.display()))?;
     let retex = std::fs::canonicalize(&retex).map_err(|e| format!("{}: {e}", retex.display()))?;
     if Command::new("bwrap").arg("--version").output().is_err() {
         return Err("bundle-check needs bwrap (bubblewrap)".to_owned());
     }
     let tmp = TempDir::new("bundle-sandbox", keep)?;
+    let lock = root.join("crates/retex-data/core.lock");
+    let archive = match given {
+        Some(a) => {
+            let a = std::fs::canonicalize(&a).map_err(|e| format!("{}: {e}", a.display()))?;
+            if !any_archive {
+                check_locked(&a, &lock)?;
+            }
+            a
+        }
+        None => locked_archive(&retex, &root, &lock, tmp.path(), timeout)?,
+    };
     let cache = tmp.path().join("cache");
     std::fs::create_dir_all(cache.join("home")).map_err(|e| e.to_string())?;
     let offline = write_wrapper(
         tmp.path(),
         "retex",
-        &wrapper(&retex, &archive, &cache, false),
+        &wrapper(&retex, &archive, &cache, false, timeout),
     )?;
     let mut ok = true;
 
@@ -171,7 +265,7 @@ pub fn run(mut args: Args) -> Result<bool> {
         let net = write_wrapper(
             tmp.path(),
             "retex-net",
-            &wrapper(&retex, &archive, &cache, true),
+            &wrapper(&retex, &archive, &cache, true, timeout),
         )?;
         let (status, stderr, pdf) = typeset(&net, &t1, &[])?;
         println!("t1.tex online: status ok {status}, PDF {pdf}\n{stderr}");
