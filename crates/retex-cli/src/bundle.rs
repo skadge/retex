@@ -281,6 +281,9 @@ fn bundle_in(
         &format!("fetching the package database of TeX Live {year}"),
     );
     let (repo_text, repo_url) = fetch_tlpdb(year, repository, work)?;
+    if let Some(m) = Repository::new(&repo_url).mirror() {
+        say(o, &format!("from the mirror {m}"));
+    }
     let (tlpdb, tlpdb_url, source) = match &installed_root {
         Some(i) => {
             let db = i.root.join("tlpkg/texlive.tlpdb");
