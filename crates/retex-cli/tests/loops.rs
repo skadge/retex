@@ -234,3 +234,60 @@ fn an_expl3_variable_holding_no_value() {
     );
     assert_eq!(log.matches("expands to itself").count(), 1, "{log}");
 }
+
+/// A format whose `\everyjob` holds a self-expanding macro is reported
+/// when it is dumped, with the files the run did not find; its jobs then
+/// stop at the error.
+#[test]
+fn a_format_with_a_loop_in_everyjob() {
+    let d = dir("format");
+    std::fs::write(
+        d.join("broken.ini"),
+        "\\catcode`\\{=1 \\catcode`\\}=2\n\
+         \\openin1=retex-no-such-file \\ifeof1 \\def\\data{\\novalue}\\fi\n\
+         \\def\\novalue{\\novalue}\\everyjob{\\data}\\dump\n",
+    )
+    .unwrap();
+    let (term, _) = run(
+        &d,
+        &["-ini", "-interaction=nonstopmode", "broken.ini"],
+        Duration::from_secs(60),
+    );
+    // The lines of the log joined: they are broken at 79 characters.
+    let log = std::fs::read_to_string(d.join("broken.log"))
+        .unwrap_or_default()
+        .replace('\n', "");
+    assert!(
+        log.contains(
+            "Warning: \\everyjob holds \\data, whose replacement text is \\novalue, \
+             which expands to itself; every job would begin with an error."
+        ),
+        "{log}\n{term}"
+    );
+    assert!(
+        log.contains("Files looked for and not found: retex-no-such-file."),
+        "{log}"
+    );
+    std::fs::write(d.join("job.tex"), "\\message{[job]}\\end\n").unwrap();
+    let (term, _) = run(
+        &d,
+        &[
+            "--compat=lualatex",
+            "-fmt=broken",
+            "-interaction=nonstopmode",
+            "job.tex",
+        ],
+        Duration::from_secs(60),
+    );
+    let log = std::fs::read_to_string(d.join("job.log")).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&d);
+    assert!(
+        log.contains("! Macro \\novalue expands to itself."),
+        "{log}\n{term}"
+    );
+    assert!(
+        log.contains("It was read from the replacement text of \\data."),
+        "{log}"
+    );
+    assert!(log.contains("[job]"), "{log}");
+}

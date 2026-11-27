@@ -18,6 +18,13 @@
 //!   macros expanded most often in the last [`SAMPLE`] expansions (as
 //!   many as the limit, if it is lower).
 //!
+//! When a format is dumped, [`Engine::job_start_loops`] looks for such a
+//! macro in the token lists a job starts with (`\everyjob`, `\everypar`,
+//! ...): LaTeX puts into `\everyjob` what `\file_get:nnN` read when the
+//! format was built, and `\q_no_value` when the file was not found. The
+//! files looked for and not found while the format was built are in
+//! [`Engine::missing_files`], for the message.
+//!
 //! The watchdog costs an increment and a comparison per macro call.
 
 use std::collections::HashMap;
@@ -114,6 +121,83 @@ impl Engine {
             through.push(next);
             next = t[1].cs_id();
         }
+    }
+
+    /// The macros of the token lists a job starts with whose expansion
+    /// would never end, in words (`\everyjob holds \x, whose replacement
+    /// text is \q_no_value, which expands to itself`), for the warning
+    /// of a format build.
+    pub fn job_start_loops(&mut self) -> Vec<String> {
+        use crate::primitives_gen::assign_toks as t;
+        let lists = [
+            (t::EVERYJOB, "everyjob"),
+            (t::EVERYPAR, "everypar"),
+            (t::EVERYMATH, "everymath"),
+            (t::EVERYDISPLAY, "everydisplay"),
+            (t::EVERYHBOX, "everyhbox"),
+            (t::EVERYVBOX, "everyvbox"),
+            (t::EVERYCR, "everycr"),
+            (t::EVERYEOF, "everyeof"),
+            (t::OUTPUT, "output"),
+        ];
+        let mut found = Vec::new();
+        for (param, name) in lists {
+            let toks = self.eqtb.toks_param(param).clone();
+            let mut seen = Vec::new();
+            for tok in toks.iter().filter(|t| t.is_cs()) {
+                let cs = tok.cs_id();
+                if seen.contains(&cs) {
+                    continue;
+                }
+                seen.push(cs);
+                if let Some(path) = self.loop_path(cs) {
+                    found.push(self.describe_loop(name, &path));
+                }
+            }
+        }
+        found
+    }
+
+    /// The macros from `cs` along replacement texts of a single control
+    /// sequence to one that expands to itself (directly or through a
+    /// cycle), which ends the path; `None` if there is none within
+    /// [`CYCLE_LENGTH`] steps.
+    fn loop_path(&self, cs: CsId) -> Option<Vec<CsId>> {
+        let mut path = vec![cs];
+        let mut cur = cs;
+        for _ in 0..CYCLE_LENGTH {
+            let mac = self.eqtb.meaning(cur).mac.as_ref()?;
+            let t = &mac.tokens;
+            if t.len() != 2 || t[0] != Token::END_MATCH || !t[1].is_cs() {
+                return None;
+            }
+            if self.expansion_cycle(cur, t[1].cs_id()).is_some() {
+                return Some(path);
+            }
+            cur = t[1].cs_id();
+            path.push(cur);
+        }
+        None
+    }
+
+    /// The finding of [`job_start_loops`](Self::job_start_loops) for
+    /// list `list` and the path of [`loop_path`](Self::loop_path).
+    fn describe_loop(&mut self, list: &str, path: &[CsId]) -> String {
+        let names: Vec<String> = path.iter().map(|&c| self.cs_text(c)).collect();
+        let last = path[path.len() - 1];
+        let quark = names.last().cloned().unwrap_or_default();
+        let mut s = format!("\\{list} holds {}", names[0]);
+        for n in &names[1..] {
+            s.push_str(&format!(", whose replacement text is {n}"));
+        }
+        s.push_str(", which expands to itself");
+        if self.hash.name(last) == b"q_no_value" {
+            s.push_str(&format!(
+                " ({quark} is what expl3 stores for a lookup that failed, such as \
+                 \\file_get:nnN of a file that is not found)"
+            ));
+        }
+        s
     }
 
     /// The name of control sequence `cs` as messages show it.

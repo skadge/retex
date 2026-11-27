@@ -562,7 +562,44 @@ fn build_format_in(
             dir.join(format!("{name}.log")).display()
         ));
     }
+    for d in format_findings(name, &mut engine) {
+        report::early(&d);
+    }
     std::fs::read(out.join(format!("{name}.fmt"))).map_err(|e| e.to_string())
+}
+
+/// The warnings about a format just built: a token list a job starts
+/// with that holds a macro whose expansion never ends (LaTeX's
+/// `\everyjob` with `\q_no_value` from a file not found), with the files
+/// the build looked for and did not find.
+fn format_findings(name: &str, engine: &mut Engine) -> Vec<retex_engine::diag::Diagnostic> {
+    let found = engine.job_start_loops();
+    let missing = &engine.missing_files;
+    found
+        .into_iter()
+        .map(|f| {
+            let mut d = retex_engine::diag::Diagnostic::new(
+                retex_engine::diag::Severity::Warning,
+                format!("the {name} format is broken: {f}"),
+            );
+            d.notes.push(
+                "every document then begins with the error \"Macro ... expands to itself\""
+                    .to_owned(),
+            );
+            if !missing.is_empty() {
+                d.notes.push(format!(
+                    "files the format build looked for and did not find: {}",
+                    missing.join(", ")
+                ));
+            }
+            d.help.push(
+                "install the TeX Live packages of those files (a bundle must have them), \
+                 then build the format again (remove it from retex's cache)"
+                    .to_owned(),
+            );
+            d
+        })
+        .collect()
 }
 
 /// The file of a document's auxiliary directory that keeps the identity

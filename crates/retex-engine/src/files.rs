@@ -224,8 +224,21 @@ impl Engine {
         // sandbox, as the worker's) is not found, as with kpathsea, which
         // checks that a file it finds is readable: TeX then reports it
         // instead of reading it as empty.
-        self.find_input_file_unchecked(name, fmt)
-            .filter(|p| std::fs::File::open(p).is_ok())
+        let found = self
+            .find_input_file_unchecked(name, fmt)
+            .filter(|p| std::fs::File::open(p).is_ok());
+        if found.is_none() {
+            self.record_missing(name);
+        }
+        found
+    }
+
+    /// IniTeX: records that file `name` was looked for and not found
+    /// ([`Engine::missing_files`]).
+    pub fn record_missing(&mut self, name: &str) {
+        if self.ini_version && !self.missing_files.iter().any(|n| n == name) {
+            self.missing_files.push(name.to_owned());
+        }
     }
 
     fn find_input_file_unchecked(

@@ -666,6 +666,10 @@ pub struct Engine {
     /// The macro expansions without progress after which the run stops
     /// ([`loops`]); 0 for no limit.
     pub max_expansions: u64,
+    /// IniTeX: the files looked for and not found (`\input`, `\openin`,
+    /// `\filesize`, Lua's `kpse.find_file`), in order, for the checks of
+    /// a format build ([`loops`]).
+    pub missing_files: Vec<String>,
     /// Where macros are defined (`retex profile`, `retex explain`).
     pub origins: Option<Box<profile::Origins>>,
     /// The sampling profiler (`retex profile`).

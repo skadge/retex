@@ -53,6 +53,9 @@ fn find(lua: &Lua, name: &str, fmt: FileFormat) -> mlua::Result<Option<String>> 
         });
         // The pass driver must see job files appear or change.
         e.record_probe(name, found.as_deref());
+        if found.is_none() {
+            e.record_missing(name);
+        }
         found.map(|p| p.to_string_lossy().into_owned())
     })
 }

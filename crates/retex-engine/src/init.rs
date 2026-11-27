@@ -217,6 +217,7 @@ impl Engine {
             one_step: false,
             watchdog: Default::default(),
             max_expansions: options.max_expansions,
+            missing_files: Vec::new(),
             origins: None,
             profiler: None,
             figures: Default::default(),
@@ -667,6 +668,20 @@ impl Engine {
         } else {
             Selector::TermAndLog
         };
+        // A format whose jobs would begin with an endless expansion
+        // (`crate::loops`): said before the dump, which goes on.
+        for finding in self.job_start_loops() {
+            self.printer.print_nl("Warning: ");
+            self.printer.print_str(&finding);
+            self.printer
+                .print_str("; every job would begin with an error.");
+            if !self.missing_files.is_empty() {
+                let missing = self.missing_files.join(", ");
+                self.printer.print_nl("Files looked for and not found: ");
+                self.printer.print_str(&missing);
+                self.printer.print_char('.' as u32);
+            }
+        }
         self.printer.print_nl("Beginning to dump on file ");
         self.printer.print_bytes(path.to_string_lossy().as_bytes());
         self.printer.print_nl("");
