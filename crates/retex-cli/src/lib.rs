@@ -521,13 +521,18 @@ static LEFT_OUT: std::sync::Mutex<Vec<retex_texlive::generated::LeftOut>> =
 /// hook: when the run downloads packages, the package that has it is
 /// installed. Whether it is found.
 fn fetch_tex_file(name: &str, pdftex: bool) -> bool {
+    fetch_file(name, retex_kpath::FileFormat::Tex, pdftex)
+}
+
+/// As [`fetch_tex_file`], for a file of `format`.
+fn fetch_file(name: &str, format: retex_kpath::FileFormat, pdftex: bool) -> bool {
     let mut kopts = kpath_options(pdftex);
     kopts.cache_dir = Some(cache_dir().join("kpse"));
     let Ok(mut k) = retex_kpath::Kpathsea::with_env(kopts, Box::new(InstalledTreeEnv)) else {
         return false;
     };
     texlive::install_hook(&mut k);
-    k.find_file(name, retex_kpath::FileFormat::Tex).is_some()
+    k.find_file(name, format).is_some()
 }
 
 /// Makes `engine` (of the pdfTeX identity, its format loaded) watch for
@@ -1578,6 +1583,9 @@ struct Driver {
     /// The packages of hyphenation patterns downloaded for the languages
     /// of this run, or tried ([`Driver::missing_languages`]).
     languages_tried: Vec<String>,
+    /// The font packages downloaded for fonts asked for by name in this
+    /// build ([`Driver::missing_fonts`]), or tried.
+    fonts_tried: Vec<String>,
 }
 
 impl Driver {
@@ -1656,6 +1664,7 @@ impl Driver {
             opened: std::env::var_os(watch::CHANGED_VAR).is_some(),
             output_errors: false,
             languages_tried: Vec::new(),
+            fonts_tried: Vec::new(),
         }
     }
 }
@@ -1729,6 +1738,66 @@ impl Driver {
     /// without (`pdftex_languages`): with downloads on, their packages
     /// are downloaded and the build starts again, the format built again
     /// with them; else a warning for each package.
+    /// After a pass in which fontspec found no font of a family it was
+    /// asked for by name (`\setmainfont{TeX Gyre Pagella}`): when
+    /// downloads are on and the package database has a file of that
+    /// family ([`texlive::font_file`]), its package is downloaded and the
+    /// build starts again. Without downloads, the diagnostic names the
+    /// package (`explain`).
+    fn missing_fonts(&mut self, result: &PassResult) -> Option<Next> {
+        if self.opts.pdftex || !texlive::downloads_enabled() || self.cancel_requested() {
+            return None;
+        }
+        let mut names: Vec<String> = Vec::new();
+        for name in result
+            .diagnostics
+            .iter()
+            .filter_map(explain::fontspec_missing)
+        {
+            if !name.contains('.') && !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        let mut fetched: Vec<(String, String)> = Vec::new();
+        for name in names {
+            let Some((file, package)) = texlive::font_file(&name) else {
+                continue;
+            };
+            if self.fonts_tried.contains(&package) {
+                continue;
+            }
+            self.fonts_tried.push(package.clone());
+            let format = if file.to_ascii_lowercase().ends_with(".otf") {
+                retex_kpath::FileFormat::OpenType
+            } else {
+                retex_kpath::FileFormat::TrueType
+            };
+            if fetch_file(&file, format, false) {
+                fetched.push((name, package));
+            }
+        }
+        if fetched.is_empty() {
+            return None;
+        }
+        // The fonts' names are read again, with the new files.
+        retex_font::names::NameDatabase::forget_shared();
+        report::abandon_pass();
+        if report::config().format == report::Format::Human {
+            let _hold = progress::hold(false);
+            let list: Vec<String> = fetched
+                .iter()
+                .map(|(name, package)| format!("{name} (`{package}`)"))
+                .collect();
+            eprintln!("retex: building again with the fonts {}", list.join(", "));
+        }
+        self.pass = 1;
+        self.seen.clear();
+        if self.friendly {
+            progress::start_pass(1, "again with new fonts");
+        }
+        Some(Next::Restart)
+    }
+
     fn missing_languages(&mut self, result: &mut PassResult) -> Option<Next> {
         if result.languages.is_empty() {
             return None;
@@ -1921,6 +1990,9 @@ impl Driver {
             return Next::Restart;
         }
         if let Some(next) = self.missing_languages(&mut result) {
+            return next;
+        }
+        if let Some(next) = self.missing_fonts(&result) {
             return next;
         }
         // A cancelled build ends with this pass: no tools, no more passes.

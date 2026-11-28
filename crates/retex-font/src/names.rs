@@ -425,13 +425,15 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
     }
 }
 
+/// The databases of [`NameDatabase::shared`], by directories.
+type Shared = Vec<(Vec<PathBuf>, std::sync::Arc<NameDatabase>)>;
+static SHARED: std::sync::Mutex<Shared> = std::sync::Mutex::new(Vec::new());
+
 impl NameDatabase {
     /// The database of `dirs`, scanned once per process (the font loader
     /// and SVG text share it), through the cache file in `cache_dir`.
     pub fn shared(dirs: Vec<PathBuf>, cache_dir: Option<&Path>) -> std::sync::Arc<NameDatabase> {
-        type Cache = Vec<(Vec<PathBuf>, std::sync::Arc<NameDatabase>)>;
-        static CACHE: std::sync::Mutex<Cache> = std::sync::Mutex::new(Vec::new());
-        let mut c = CACHE
+        let mut c = SHARED
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some((_, db)) = c.iter().find(|(d, _)| *d == dirs) {
@@ -440,6 +442,16 @@ impl NameDatabase {
         let db = std::sync::Arc::new(NameDatabase::scan_cached(&dirs, cache_dir));
         c.push((dirs, db.clone()));
         db
+    }
+
+    /// Forgets the databases of [`NameDatabase::shared`]: the next one
+    /// is scanned again (after fonts were installed), reading only the
+    /// files that are new or changed.
+    pub fn forget_shared() {
+        SHARED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
     }
 
     /// The database with its entries ordered by `rank` (lowest first),

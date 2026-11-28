@@ -3833,14 +3833,25 @@ fn font_files(ctx: &Context, name: &str) -> Vec<PathBuf> {
     found
 }
 
+/// The font that fontspec reports it cannot find (`The font "TeX Gyre
+/// Pagella" cannot be found`), from the diagnostic `d`: as the report
+/// gives it (its origin `Package fontspec`), or as the pass's result
+/// has it (`Package fontspec Error: ... The font ...`).
+pub(crate) fn fontspec_missing(d: &Diagnostic) -> Option<String> {
+    const FONT: &str = "The font \"";
+    let fontspec = d.origin.as_deref() == Some("Package fontspec")
+        || d.message.starts_with("Package fontspec Error");
+    let at = d.message.find(FONT).filter(|_| fontspec)?;
+    let (name, tail) = d.message[at + FONT.len()..].split_once('"')?;
+    tail.trim_start()
+        .starts_with("cannot be found")
+        .then(|| name.to_owned())
+}
+
 /// Fonts that cannot be found, from fontspec or TeX.
 fn fonts(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
-    let name = if d.origin.as_deref() == Some("Package fontspec")
-        && let Some(rest) = d.message.strip_prefix("The font \"")
-        && let Some((name, tail)) = rest.split_once('"')
-        && tail.contains("cannot be found")
-    {
-        name.to_owned()
+    let name = if let Some(name) = fontspec_missing(d) {
+        name
     } else if d.message.contains(" not loadable")
         && let Some(name) = font_request(&d.message)
     {
@@ -4180,6 +4191,30 @@ fn font_shapes(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fonts_fontspec_cannot_find() {
+        let raw = Diagnostic::new(
+            Severity::Error,
+            "Package fontspec Error:  (fontspec)                The font \"TeX Gyre \
+             Pagella\" cannot be found; this (fontspec) may be but usually is not a fontspec bug."
+                .to_owned(),
+        );
+        assert_eq!(fontspec_missing(&raw).as_deref(), Some("TeX Gyre Pagella"));
+        let mut reported = Diagnostic::new(
+            Severity::Error,
+            "The font \"FiraSans\" cannot be found; this may be...".to_owned(),
+        );
+        reported.origin = Some("Package fontspec".to_owned());
+        assert_eq!(fontspec_missing(&reported).as_deref(), Some("FiraSans"));
+        reported.origin = Some("Package other".to_owned());
+        assert_eq!(fontspec_missing(&reported), None);
+        let other = Diagnostic::new(
+            Severity::Error,
+            "Package fontspec Error: The font \"X\" is not OpenType".to_owned(),
+        );
+        assert_eq!(fontspec_missing(&other), None);
+    }
 
     #[test]
     fn what_makes_a_page_too_tall() {

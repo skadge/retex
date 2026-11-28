@@ -492,7 +492,13 @@ fn missing_file_as(name: &str, format: retex_kpath::FileFormat) -> Missing {
         REPOSITORY.get_or_init(|| retex_texlive::Tree::new(&crate::texlive_cache(), year).index())
         && index.release().is_none_or(|r| r == year)
     {
-        let Some(hit) = index.find(&path, &names) else {
+        // A font family (fontspec's name): its file.
+        let family = || {
+            (format == retex_kpath::FileFormat::Tfm)
+                .then(|| index.font_package(name))
+                .flatten()
+        };
+        let Some(hit) = index.find(&path, &names).or_else(family) else {
             note_lacking(name, None);
             return Missing::NotInTexLive(format!(
                 "no package of TeX Live {year} has a file {name}"
@@ -1201,6 +1207,28 @@ pub fn policy() -> Policy {
 pub fn tree() -> Option<Tree> {
     let s = get()?;
     Some(Tree::new(&crate::texlive_cache(), s.year))
+}
+
+/// The font file of the family `name` (fontspec's
+/// `\setmainfont{TeX Gyre Pagella}`) in the year's package database, and
+/// its package, for downloading the package
+/// ([`retex_texlive::Index::font_package`]); `None` without a database
+/// or a match.
+pub fn font_file(name: &str) -> Option<(String, String)> {
+    let found = |index: &retex_texlive::Index| {
+        index.font_package(name).map(|h| {
+            let file = h.path.rsplit('/').next().unwrap_or(&h.path).to_owned();
+            (file, h.package.to_owned())
+        })
+    };
+    #[cfg(feature = "download")]
+    {
+        let st = STATE.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(Some(index)) = st.as_ref().and_then(|s| s.index.as_ref()) {
+            return found(index);
+        }
+    }
+    found(&tree()?.index()?)
 }
 
 /// The directory of the formats built from retex's own tree of the year,

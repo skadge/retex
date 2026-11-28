@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+* A font asked for by its family name (`\setmainfont{TeX Gyre
+  Pagella}`) that no installed font has is matched against the font
+  files of TeX Live's package database (`texgyrepagella-regular.otf`,
+  in `tex-gyre`): with downloads on, retex downloads the package and
+  starts the build again; offline, the error names the package. The
+  package database has no font names, so a family was found only once
+  its package was installed.
+
 ## 2.6.3 (2026-11-28)
 
 The formats built before the first document, from the command line.

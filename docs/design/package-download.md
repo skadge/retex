@@ -233,14 +233,22 @@ for correctness, since every runfile is reachable through the index.
 bootstrap set.
 
 **Font names.** `\setmainfont{TeX Gyre Pagella}` is a name lookup, not
-a file lookup, and the tlpdb has no font names. retex needs a
-family-to-file index per TeX Live year, built by a retex CI job that
-unpacks the year's font packages once and reads their `name` tables
-(retex-font already does this for the luaotfload name database).
-Published as a small signed artefact per year (estimated well under
-1 MB compressed). Until it exists, name lookups that fail print which
-packages might hold the family (by `catalogue-topics font` and the name)
-instead of fetching.
+a file lookup, and the tlpdb has no font names. retex matches the name
+against the tlpdb's OpenType and TrueType files under `fonts/opentype/`
+and `fonts/truetype/` (`Index::font_package`): a file matches when its
+name, without spaces, dashes and case, is the family's alone
+(`DejaVuSansMono.ttf`) or followed by style words
+(`texgyrepagella-regular.otf`, `FiraSans-LightItalic.otf`); of the
+packages with matches, the one with the most. After a pass in which
+fontspec reported a family it could not find, the driver downloads
+the package of a matching file, forgets the process's font name
+database and starts the build again (once per package and build).
+Checked on TeX Live 2026 with the families of the browser demo and
+others (TeX Gyre, DejaVu, Fira, Libertinus, Inconsolata, Noto, EB
+Garamond, STIX Two, XITS). Families whose files are named otherwise
+(Latin Modern's `lmroman10-regular.otf`, Linux Libertine's
+`LinLibertine_R.otf`) are not found; a family-to-file index per year,
+read from the fonts' `name` tables by a CI job, would cover them.
 
 **Lookup cost.** The index is loaded only on the first miss of a run,
 from a compact binary form cached next to the tree (the same

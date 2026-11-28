@@ -370,6 +370,54 @@ impl Index {
         None
     }
 
+    /// The OpenType or TrueType file of the font family `name`, as
+    /// fontspec asks for one (`\setmainfont{TeX Gyre Pagella}`), and its
+    /// package. The database lists files, not font names: a file matches
+    /// when its name without spaces, dashes and case is the family's
+    /// (`DejaVuSansMono.ttf` for `DejaVu Sans Mono`), or is the family's
+    /// followed by style words (`texgyrepagella-regular.otf`,
+    /// `FiraSans-Regular.otf`). Of the packages with such files, the one
+    /// with the most; between equal ones, the first by name.
+    pub fn font_package(&self, name: &str) -> Option<Hit<'_>> {
+        let want = squash(name);
+        if want.len() < 3 {
+            return None;
+        }
+        // By package: the number of matching files and the first one.
+        let mut found: Vec<(u32, usize, &Entry)> = Vec::new();
+        for e in &self.entries {
+            let base = self.str(e.base);
+            let Some((stem, ext)) = base.rsplit_once('.') else {
+                continue;
+            };
+            if !matches!(ext.to_ascii_lowercase().as_str(), "otf" | "ttf" | "ttc") {
+                continue;
+            }
+            let dir = self.str(self.dirs[e.dir as usize]);
+            if !(dir.starts_with("fonts/opentype/") || dir.starts_with("fonts/truetype/")) {
+                continue;
+            }
+            let have = squash(stem);
+            if !have.strip_prefix(want.as_str()).is_some_and(is_style) {
+                continue;
+            }
+            match found.iter_mut().find(|f| f.0 == e.package) {
+                Some(f) => f.1 += 1,
+                None => found.push((e.package, 1, e)),
+            }
+        }
+        let name_of = |id: u32| self.str(self.packages[id as usize].name);
+        let (package, _, e) = found
+            .into_iter()
+            .min_by(|a, b| b.1.cmp(&a.1).then_with(|| name_of(a.0).cmp(name_of(b.0))))?;
+        let p = &self.packages[package as usize];
+        Some(Hit {
+            package: self.str(p.name),
+            collection: self.collection_name(p),
+            path: self.path(e),
+        })
+    }
+
     /// The index in binary form, with `key` (what it was made from: the
     /// database's checksum) to check when it is read back.
     pub fn to_bytes(&self, key: &str) -> Vec<u8> {
@@ -571,6 +619,49 @@ pub fn relative_search_path(
     kpse.dist_search_path(format)
 }
 
+/// `name` in lower case, without what is not a letter or a digit.
+fn squash(name: &str) -> String {
+    name.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
+}
+
+/// Whether `rest` (squashed) is style words only, or nothing: what
+/// follows a family's name in the name of one of its files.
+fn is_style(rest: &str) -> bool {
+    const WORDS: [&str; 22] = [
+        "regular",
+        "roman",
+        "book",
+        "normal",
+        "medium",
+        "semibold",
+        "demibold",
+        "extrabold",
+        "ultrabold",
+        "bold",
+        "italic",
+        "oblique",
+        "slanted",
+        "extralight",
+        "ultralight",
+        "light",
+        "thin",
+        "black",
+        "heavy",
+        "upright",
+        "it",
+        "bf",
+    ];
+    if rest.is_empty() {
+        return true;
+    }
+    WORDS
+        .iter()
+        .any(|w| rest.strip_prefix(w).is_some_and(is_style))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -677,6 +768,63 @@ runfiles size=1
         assert_eq!(i.find(&latex_path(), &n).unwrap().package, "pgf");
         let n = vec!["other/pgfutil-common.tex".to_owned()];
         assert_eq!(i.find(&latex_path(), &n), None);
+    }
+
+    const FONTS: &str = "\
+name tex-gyre
+category Package
+runfiles size=4
+ texmf-dist/fonts/opentype/public/tex-gyre/texgyrepagella-regular.otf
+ texmf-dist/fonts/opentype/public/tex-gyre/texgyrepagella-bolditalic.otf
+ texmf-dist/fonts/opentype/public/tex-gyre/texgyreheros-regular.otf
+ texmf-dist/fonts/type1/public/tex-gyre/qplr.pfb
+
+name tex-gyre-math
+category Package
+runfiles size=1
+ texmf-dist/fonts/opentype/public/tex-gyre-math/texgyrepagella-math.otf
+
+name dejavu
+category Package
+runfiles size=2
+ texmf-dist/fonts/truetype/public/dejavu/DejaVuSans.ttf
+ texmf-dist/fonts/truetype/public/dejavu/DejaVuSansMono.ttf
+
+name fira
+category Package
+runfiles size=2
+ texmf-dist/fonts/opentype/bboxtype/FiraSans/FiraSans-Regular.otf
+ texmf-dist/fonts/opentype/bboxtype/FiraSans/FiraSans-LightItalic.otf
+
+name other
+category Package
+runfiles size=2
+ texmf-dist/fonts/opentype/other/FiraSans-Regular.otf
+ texmf-dist/tex/latex/other/texgyrepagella.otf
+";
+
+    #[test]
+    fn fonts_by_family_name() {
+        let i = Index::parse(FONTS);
+        let package = |name: &str| i.font_package(name).map(|h| h.package);
+        assert_eq!(package("TeX Gyre Pagella"), Some("tex-gyre"));
+        assert_eq!(
+            i.font_package("TeX Gyre Pagella").unwrap().path,
+            "texmf-dist/fonts/opentype/public/tex-gyre/texgyrepagella-bolditalic.otf"
+        );
+        assert_eq!(package("TeX Gyre Pagella Math"), Some("tex-gyre-math"));
+        assert_eq!(package("TeX Gyre Heros"), Some("tex-gyre"));
+        assert_eq!(package("DejaVu Sans Mono"), Some("dejavu"));
+        assert_eq!(package("DejaVu Sans"), Some("dejavu"));
+        // More files than the other package's one.
+        assert_eq!(package("FiraSans"), Some("fira"));
+        assert_eq!(package("Fira Sans"), Some("fira"));
+        // A prefix that is not followed by style words, a Type 1 font, a
+        // file outside the font directories.
+        assert_eq!(package("Fira"), None);
+        assert_eq!(package("TeX Gyre"), None);
+        assert_eq!(package("qplr"), None);
+        assert_eq!(package("Lm"), None);
     }
 
     #[test]
