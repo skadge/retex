@@ -2,6 +2,17 @@
 
 ## 2.6.1 (2026-11-28)
 
+pdflatex from a bundle or from retex's own tree of TeX Live.
+
+Highlights since 2.6.0:
+
+* pdflatex's format in a bundle or in retex's own tree has the
+  hyphenation patterns of the installed packages, and builds offline;
+  a document in another language has its patterns downloaded and the
+  format built again.
+
+Changes in detail:
+
 * pdflatex in a bundle or in retex's own tree: the format is built with
   the hyphenation patterns of the installed packages (English, with the
   bundle `core`), so that it builds offline; it stopped at the first
