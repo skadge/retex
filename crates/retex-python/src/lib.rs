@@ -276,7 +276,7 @@ impl PyRetex {
     }
 
     /// Makes what a first build makes before it typesets (the TeX tree,
-    /// the LaTeX format, the default fonts' data), so that the first
+    /// lualatex's and pdflatex's formats, the default fonts' data), so that the first
     /// document builds as fast as later ones. Releases the GIL: call it
     /// on a thread of its own when the program starts.
     fn prepare(&self, py: Python<'_>) -> PyResult<()> {

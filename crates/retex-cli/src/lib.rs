@@ -30,6 +30,7 @@ mod pages;
 mod pdfout;
 mod pdfx;
 mod preflight;
+mod prepare;
 mod profile;
 mod progress;
 mod report;
@@ -756,6 +757,7 @@ Usage: retex [options] file.tex
        retex explain '\\name'... [file.tex]   what commands are, where defined
        retex packages list|which|install|update|prune   downloaded packages
        retex bundle LIST [--locked]         an archive of TeX Live packages
+       retex prepare                        the formats, before the first build
        retex config [--global] KEY [VALUE]  settings (packages.download)
        retex check --pdfx=x-4 FILE.pdf     PDF/X conformance and print checks
 
@@ -2747,6 +2749,7 @@ fn run_main() -> ExitCode {
         match raw.first().map(String::as_str) {
             Some("config") => return config::run(&raw[1..]),
             Some("packages") => return packages::run(&raw[1..]),
+            Some("prepare") => return prepare::run(&raw[1..]),
             #[cfg(feature = "download")]
             Some("bundle") => return bundle::run(&raw[1..]),
             #[cfg(not(feature = "download"))]

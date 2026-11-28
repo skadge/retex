@@ -491,9 +491,11 @@ display formulas take about 130 milliseconds.
     cache builds it (about 5 seconds for lualatex's, 30 for
     pdflatex's), and with a bundle or without \TeX\ Live first extracts
     or downloads the tree. \verb|prepare()| (\verb|Retex::prepare| in
-    Rust) does this ahead of time, for the configuration's identity: a
-    program calls it on a thread of its own when it starts, and its
-    first build then takes the time of a later one.
+    Rust) does this ahead of time, for both formats (or the one of the
+    identity the configuration sets): a program calls it on a thread of
+    its own when it starts, and its first build then takes the time of a
+    later one. \texttt{retex prepare} does the same from the command
+    line.
   \item The OpenDocument, HTML and Markdown outputs need the marks of
     the document's structure (\cref{sec:outputs}), so the first of
     these conversions builds the document again with them; SVG converts

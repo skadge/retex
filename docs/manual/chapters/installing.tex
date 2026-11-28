@@ -86,6 +86,14 @@ retex follows the \TeX{} Live it finds: with \TeX{} Live 2026's \LaTeX{}
 it typesets as \TeX{} Live 2026's lualatex (Lua\TeX{} 1.24) does
 (\cref{sec:tl2026}).
 
+\texttt{retex prepare} builds the formats without a document:
+lualatex's (about 5 seconds) and pdflatex's, for documents written for
+pdflatex (about 30 seconds); \opt{--lualatex} or \opt{--pdflatex}
+builds only one. With \opt{--tl} and \opt{--offline} as for a build,
+it also makes retex's own tree of \TeX{} Live packages
+(\cref{sec:own-tree}), for example in a container image or after an
+update, so that the first document builds as fast as later ones.
+
 \subsection{Without \TeX{} Live}
 \label{sec:own-tree}
 

@@ -1053,11 +1053,11 @@ impl Retex {
     /// takes the time of an ordinary build; when everything is ready, it
     /// takes a fraction of a second.
     ///
-    /// The format is lualatex's, or pdflatex's with
-    /// [`Identity::PdfLatex`]; with [`Identity::Auto`], a program that
-    /// also opens documents written for pdflatex calls it a second time
-    /// with [`Identity::PdfLatex`] (pdflatex's format takes about 30
-    /// seconds to build, lualatex's about 5). Of the configuration,
+    /// With [`Identity::Auto`] (the default), whose builds run a document
+    /// written for pdflatex as pdflatex, it makes both formats,
+    /// lualatex's first (about 5 seconds to build), then pdflatex's
+    /// (about 30); with [`Identity::LuaLatex`] or [`Identity::PdfLatex`],
+    /// the one of that identity. Of the configuration,
     /// [`Retex::texlive`], [`Retex::bundle`], [`Retex::downloads`],
     /// [`Retex::on_progress`], [`Retex::cancel_token`] and
     /// [`Retex::timeout`] apply.
@@ -1079,9 +1079,27 @@ impl Retex {
     /// As [`Retex::compile`]: [`Error::Failed`] when the format cannot be
     /// built (no TeX tree, or a package missing with downloads off).
     pub fn prepare(&self) -> Result<(), Error> {
+        match self.identity {
+            Identity::Auto => {
+                self.prepare_lualatex()?;
+                self.prepare_identity(Identity::PdfLatex)
+            }
+            identity => self.prepare_identity(identity),
+        }
+    }
+
+    /// [`Retex::prepare`] for lualatex's format only, as Auto builds use it
+    /// (for `retex prepare`).
+    pub(crate) fn prepare_lualatex(&self) -> Result<(), Error> {
+        self.prepare_identity(Identity::Auto)
+    }
+
+    /// [`Retex::prepare`] for one identity: a short document built with
+    /// the configuration's tree and downloads.
+    fn prepare_identity(&self, identity: Identity) -> Result<(), Error> {
         let tex = Retex {
             passes: Some(1),
-            identity: self.identity,
+            identity,
             progress: self.progress.clone(),
             cancel: self.cancel.clone(),
             timeout: self.timeout,

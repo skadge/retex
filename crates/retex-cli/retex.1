@@ -41,6 +41,11 @@ and readable messages
 .I LIST
 .RI [ OPTION ].\|.\|.
 .br
+.B retex prepare
+.RB [ \-\-lualatex | \-\-pdflatex ]
+.RB [ \-\-tl=\fIYEAR\fP ]
+.RB [ \-\-offline ]
+.br
 .B retex config
 .RB [ \-\-global ]
 .I KEY
@@ -297,6 +302,20 @@ Each file's checks end with a list of those that warn or fail; with
 .BR \-\-verbose ,
 of every check, the ones passed included.
 The exit status is 1 if a file is not a PDF/X of the variant.
+.TP
+.B prepare
+Build what the first build of a document builds before it typesets, so
+that it starts at once: retex's own tree of \*(TX Live packages or a
+bundle's extracted tree when they are used, lualatex's format (about 5
+seconds) and pdflatex's (about 30 seconds), in retex's cache.
+.B \-\-lualatex
+or
+.B \-\-pdflatex
+builds only one;
+.B \-\-tl
+and
+.B \-\-offline
+are as for a build.
 .TP
 .B config
 Show or change the user's settings (see

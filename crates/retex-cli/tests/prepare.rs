@@ -53,16 +53,23 @@ fn in_child(cache: &Path) {
     tex.prepare().expect("prepare");
     eprintln!("prepare: {:?}", started.elapsed());
     let fmts = formats(cache);
-    assert!(
-        fmts.iter().any(|f| f.ends_with("lualatex.fmt")),
-        "no lualatex format in {fmts:?}"
-    );
+    for name in ["lualatex.fmt", "pdflatex.fmt"] {
+        assert!(
+            fmts.iter().any(|f| f.ends_with(name)),
+            "no {name} in {fmts:?}"
+        );
+    }
     let started = Instant::now();
     let doc = tex
         .compile(r"\documentclass{article}\begin{document}Hello\end{document}")
         .expect("compile");
     assert_eq!(doc.pages(), 1);
-    // No other format: the build used the prepared one.
+    // A document written for pdflatex uses the other prepared format.
+    let doc = tex
+        .compile("% !TEX program = pdflatex\n\\documentclass{article}\\begin{document}Hello\\end{document}")
+        .expect("compile as pdflatex");
+    assert_eq!(doc.pages(), 1);
+    // No other format: the builds used the prepared ones.
     assert_eq!(formats(cache), fmts);
     eprintln!("first build after prepare: {:?}", started.elapsed());
 }

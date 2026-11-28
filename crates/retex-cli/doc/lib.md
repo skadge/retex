@@ -28,8 +28,9 @@ process.
 
 The first build of a process that finds no LaTeX format in retex's
 cache makes one from the TeX Live tree (a few seconds) and keeps it;
-[`Retex::prepare`] makes it ahead of time, on a thread of the program's
-choosing.
+[`Retex::prepare`] makes it (lualatex's and pdflatex's) ahead of time,
+on a thread of the program's choosing, and `retex prepare` from the
+command line.
 The cache is in the platform's cache directory (`~/.cache/retex/<version>`
 on Linux, `~/Library/Caches/retex/<version>` on macOS,
 `%LOCALAPPDATA%\retex\<version>` on Windows), or in the directory that

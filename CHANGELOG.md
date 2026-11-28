@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+* `retex prepare` builds lualatex's and pdflatex's formats, and retex's
+  own tree of TeX Live packages when it is used, without a document
+  (`--lualatex` or `--pdflatex` for one of them, `--tl`, `--offline`):
+  for a container image, or after an update.
+* `Retex::prepare` (and `prepare()` in Python) with the default
+  identity builds pdflatex's format after lualatex's, since such a
+  build runs a document written for pdflatex as pdflatex; in 2.6.2 it
+  built lualatex's only.
+
 ## 2.6.2 (2026-11-28)
 
 PDF/X output in the browser, and the format built ahead of the first
