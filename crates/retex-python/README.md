@@ -71,6 +71,16 @@ Options, all keyword arguments of `Retex`:
 `Retex.compile_file(path)` compiles a `.tex` file, its directory being
 the working directory.
 
+`Retex.prepare()` builds the LaTeX format (about 5 seconds, once per
+version of retex) and the TeX tree before the first build. A program calls it on a thread when it starts,
+so that its first document builds as fast as later ones:
+
+```python
+import threading
+tex = retex.Retex()
+threading.Thread(target=tex.prepare).start()
+```
+
 retex takes the LaTeX packages and fonts from a TeX Live installation
 (2025 or 2026), or downloads them from TeX Live's repository.
 `pip install retex[bundled]` also installs the package `retex-data`, 64

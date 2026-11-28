@@ -1043,6 +1043,57 @@ impl Retex {
         self.build(&Source::Text(source.to_owned()), false)
     }
 
+    /// Makes what the first build of a document would make before it
+    /// typesets: the TeX tree (a bundle, or retex's own tree of
+    /// downloaded packages), the LaTeX format in retex's cache, and the
+    /// font data of LaTeX's default fonts. A later build with the same
+    /// TeX Live year, bundle and identity, in this process or another
+    /// (a [`crate::Worker`]), starts from them. A program calls it on a
+    /// thread of its own when it starts, so that the user's first build
+    /// takes the time of an ordinary build; when everything is ready, it
+    /// takes a fraction of a second.
+    ///
+    /// The format is lualatex's, or pdflatex's with
+    /// [`Identity::PdfLatex`]; with [`Identity::Auto`], a program that
+    /// also opens documents written for pdflatex calls it a second time
+    /// with [`Identity::PdfLatex`] (pdflatex's format takes about 30
+    /// seconds to build, lualatex's about 5). Of the configuration,
+    /// [`Retex::texlive`], [`Retex::bundle`], [`Retex::downloads`],
+    /// [`Retex::on_progress`], [`Retex::cancel_token`] and
+    /// [`Retex::timeout`] apply.
+    ///
+    /// ```no_run
+    /// let tex = retex::Retex::new();
+    /// let ready = std::thread::spawn({
+    ///     let tex = tex.clone();
+    ///     move || tex.prepare()
+    /// });
+    /// // ... later, the user's first document:
+    /// ready.join().unwrap()?;
+    /// let doc = tex.compile_file("paper.tex")?;
+    /// # Ok::<(), retex::Error>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// As [`Retex::compile`]: [`Error::Failed`] when the format cannot be
+    /// built (no TeX tree, or a package missing with downloads off).
+    pub fn prepare(&self) -> Result<(), Error> {
+        let tex = Retex {
+            passes: Some(1),
+            identity: self.identity,
+            progress: self.progress.clone(),
+            cancel: self.cancel.clone(),
+            timeout: self.timeout,
+            texlive: self.texlive,
+            downloads: self.downloads,
+            bundle: self.bundle.clone(),
+            ..Retex::default()
+        };
+        tex.compile(r"\documentclass{article}\begin{document}x\end{document}")
+            .map(|_| ())
+    }
+
     /// [`compile_file`](Self::compile_file), with what the build wrote
     /// besides the PDF, also when it failed.
     pub fn compile_file_outcome(&self, path: impl AsRef<Path>) -> Outcome {

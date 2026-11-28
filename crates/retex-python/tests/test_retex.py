@@ -17,6 +17,13 @@ Hello from Python! See section~\ref{s}.
 """
 
 
+class Prepare(unittest.TestCase):
+    def test_prepare_then_compile(self):
+        tex = retex.Retex()
+        self.assertIsNone(tex.prepare())
+        self.assertEqual(tex(HELLO).pages, 1)
+
+
 class Formats(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

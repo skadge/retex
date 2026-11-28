@@ -225,8 +225,9 @@ snapshot (and the format, the first time), runs within it too.
 # Caching
 
 retex keeps its LaTeX format in its cache directory (`RETEX_CACHE`),
-made once by the first build of a process that finds none; later
-builds and processes load it. It keeps no cache of fragments: an
+made once by the first build of a process that finds none
+([`Retex::prepare`](crate::Retex::prepare) makes it ahead of time);
+later builds and processes load it. It keeps no cache of fragments: an
 application that shows the same formula again keeps the SVG or image
 itself, keyed by the preamble, the source and the mode, and sends only
 the fragments it does not have.

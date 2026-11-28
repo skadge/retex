@@ -27,7 +27,9 @@ variables of kpathsea and LuaTeX apply (`TEXINPUTS`, `TEXMFHOME`,
 process.
 
 The first build of a process that finds no LaTeX format in retex's
-cache makes one from the TeX Live tree (a few seconds) and keeps it.
+cache makes one from the TeX Live tree (a few seconds) and keeps it;
+[`Retex::prepare`] makes it ahead of time, on a thread of the program's
+choosing.
 The cache is in the platform's cache directory (`~/.cache/retex/<version>`
 on Linux, `~/Library/Caches/retex/<version>` on macOS,
 `%LOCALAPPDATA%\retex\<version>` on Windows), or in the directory that

@@ -26,7 +26,8 @@ program does at its start, from these sources in this order:
 
 An archive is extracted once, into `bundle/<checksum>/` of retex's
 cache (about 1.5 s for the bundle `core`), and its format is built
-once from it. `RETEX_BUNDLE=none` turns bundles off.
+once from it; [`Retex::prepare`] does both before the first build.
+`RETEX_BUNDLE=none` turns bundles off.
 
 The choice is the process's: kpathsea's tree is set for the whole
 process. A later build with another [`Retex::texlive`],
@@ -73,6 +74,7 @@ unicode-math with Latin Modern. The archive's `MANIFEST.toml` lists its
 packages and their licences.
 
 [`Retex::texlive`]: crate::Retex::texlive
+[`Retex::prepare`]: crate::Retex::prepare
 [`Retex::downloads`]: crate::Retex::downloads
 [`Retex::bundle`]: crate::Retex::bundle
 [`Error::InvalidArgument`]: crate::Error::InvalidArgument
