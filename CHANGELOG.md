@@ -1,5 +1,38 @@
 # Changelog
 
+## 2.6.2 (2026-11-28)
+
+PDF/X output in the browser, and the format built ahead of the first
+build.
+
+Highlights since 2.6.1:
+
+* `Retex::prepare` (`prepare()` in Python) builds the LaTeX format and
+  the TeX tree before the first build, so that a program can do it in
+  the background when it starts.
+* A build with `-output-format=pdf,pdf-x4` (or `pdf-x1a`) in the
+  browser writes its PDF/X (#56).
+
+Changes in detail:
+
+* `Retex::prepare` makes what the first build of a process makes
+  before it typesets (a bundle's extracted tree or retex's own tree,
+  the format of the configuration's identity, the data of LaTeX's
+  default fonts), with the configuration's TeX Live year, bundle and
+  downloads; the next build in this process or a worker then takes the
+  time of a later build (0.3 s for a short article, against 4.5 s
+  with the lualatex format to build).
+* The PDF/X checks render the pages on the calling thread where no
+  thread can be started, as in WebAssembly: a print build in the
+  browser stopped with an internal error after writing the PDF for the
+  screen, and every later build of the page ended with an uncaught
+  exception (#56).
+* In the browser, a panic in a pass resumed from a snapshot ends the
+  module with status 101, as in a pass from the start.
+* In the browser, a resumed pdflatex pass that downloads hyphenation
+  patterns runs the build again from the start; it ended as a failed
+  build.
+
 ## 2.6.1 (2026-11-28)
 
 pdflatex from a bundle or from retex's own tree of TeX Live.
