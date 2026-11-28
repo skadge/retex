@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 2.6.3 (2026-11-28)
+
+The formats built before the first document, from the command line.
+
+Highlights since 2.6.2:
+
+* `retex prepare` builds lualatex's and pdflatex's formats without a
+  document, for a container image or after an update.
+
+Changes in detail:
 
 * `retex prepare` builds lualatex's and pdflatex's formats, and retex's
   own tree of TeX Live packages when it is used, without a document
