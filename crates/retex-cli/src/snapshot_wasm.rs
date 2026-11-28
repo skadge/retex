@@ -221,8 +221,13 @@ fn resume() {
     let code = match crate::finish_pass(&args, engine, t.format, run) {
         Ok(result) => match driver.after_pass(result, &[]) {
             crate::Next::Done(code) => code,
-            // Not on wasm (Driver::pdftex_rerun).
-            crate::Next::Restart => 1,
+            // A pass to run again from the start (a pdflatex format
+            // with newly downloaded hyphenation patterns): the page
+            // runs the build from `_start`.
+            crate::Next::Restart => {
+                let _ = std::io::stdout().flush();
+                std::process::exit(STALE);
+            }
             crate::Next::Rerun => {
                 save_state(&driver);
                 let _ = std::io::stdout().flush();
