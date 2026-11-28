@@ -1335,7 +1335,10 @@ fn prepare_pass(
     // minted 2's commands are answered in process (`minted2.rs`), and its
     // test of the shell escape passes (retex-engine's `PACKAGE_ADDITIONS`).
     engine.minted2_in_process = (friendly || cfg!(target_os = "wasi")) && !minted2::external();
-    engine.spec_font_outlines = friendly;
+    // Variable TrueType fonts' outlines are lualatex's, in both modes:
+    // with every point rounded on its own, the strokes came out a little
+    // lighter than lualatex's (#60).
+    engine.spec_font_outlines = false;
     engine.embedded = args.embedded;
     engine.backend = Some(Box::new(LazyPdf {
         inner: None,

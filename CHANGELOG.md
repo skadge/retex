@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* Variable TrueType fonts: retex's default mode embeds the instances'
+  outlines as lualatex rounds them (each point from the one before),
+  as `--compat=lualatex` did. Rounded each on its own, the strokes and
+  accents moved by a unit here and there, and text came out slightly
+  lighter or heavier than lualatex's (EB Garamond VF from 5 to 50 pt:
+  up to 9353 pixels per page at 300 dpi, now none) (#60, #62).
 * The browser demo has no TeX tree of its own any more: its retex
   makes a tree from the TeX Live packages a document needs, downloaded
   from texlive.skadge.org, a mirror of TeX Live that allows web pages
