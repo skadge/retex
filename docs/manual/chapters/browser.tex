@@ -3,8 +3,8 @@
 \index{browser}\index{WebAssembly}\index{TeXCraft}
 
 retex also runs in a web browser, compiled to WebAssembly: the engine
-typesets the document in the page, from a \TeX{} tree it fetches and
-keeps in the browser, and the files stay on the reader's computer.
+typesets the document in the page, from a \TeX{} tree it keeps in the
+browser, and the files stay on the reader's computer.
 
 The editor for this is TeXCraft, a \LaTeX{} editor for the desktop and
 the web that uses retex as its \LaTeX{} engine:
@@ -18,7 +18,14 @@ its WebAssembly module and the interfaces they use (\cref{sec:embedding}).
 
 retex's own page, \url{https://severin-lemaignan.gitlab.io/retex}, is a
 small editor kept as a demonstration and as a test of the WebAssembly
-build. It gets no new features.
+build. It gets no new features. The site has no \TeX{} tree: retex
+makes its own in the browser, as it does without \TeX{} Live
+(\cref{sec:own-tree}), from the \TeX{} Live packages a document needs,
+downloaded from a mirror of \TeX{} Live that allows web pages to read
+it (\url{https://texlive.skadge.org}). The first build downloads the
+package database and the packages of the \LaTeX{} format, and builds
+the format (a minute or more); the tree and the format stay in the
+browser for later visits.
 
 \subsection{What the WebAssembly build cannot do}
 

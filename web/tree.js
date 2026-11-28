@@ -1,64 +1,49 @@
-// The TeX tree and the environment retex runs in, for the build worker
-// (worker.js) and for the caches made with the site (prebuild.mjs): both
-// must see the same files, at the same times, under the same paths, for
-// the format and the indexes made with the site to be valid in the page.
+// The environment retex runs in, for the build worker (worker.js).
 //
-// The tree is listed by `tree/index.txt`, a line per file: its size and
-// its path (under `/texlive`), then, for the small files fetched with the
-// others of their directory, the number of their pack (`tree/packs/N`)
-// and their offset in it. A file is fetched the first time retex opens
-// it: `read(path, size)` gets the bytes of a path of the site.
+// The site has no TeX tree: retex makes its own under
+// `/cache/texlive/<YEAR>/` from the TeX Live packages it downloads, the
+// first time a document needs each one. Its repository is a directory,
+// `/tlnet/<snapshot>/` (`RETEX_REPOSITORY`), whose files the worker
+// fetches from a mirror of TeX Live by year and snapshot that allows
+// this site to read it (CORS): `/tlnet/<snapshot>/<file>` is
+// `<SERVER>/<YEAR>/<snapshot>/<file>`, and `<SERVER>/<YEAR>/current`
+// names the newest snapshot. retex checks the database's signature and
+// each archive's checksum, so the server is not trusted.
+//
+// The site has only fonts that TeX Live lacks (the Arabic and Devanagari
+// of the manual's front page), listed by `fonts/index.txt` (size and
+// name), in the user's tree (`$HOME/texmf`).
+
+/// The TeX Live year of retex's tree, and the mirror its packages come
+/// from.
+export const YEAR = 2026;
+export const SERVER = 'https://texlive.skadge.org/tlnet';
+
+/// Where the site's fonts are, in the file system of the module.
+export const FONTS = '/home/texmf/fonts/truetype/site';
 
 export const ENV = {
   HOME: '/home',
   RETEX_CACHE: '/cache',
-  TEXMFCNF: '/texlive/texmf-dist/web2c',
-  SELFAUTOLOC: '/texlive/bin/wasm32-wasi',
-  SELFAUTODIR: '/texlive/bin',
-  SELFAUTOPARENT: '/texlive',
-  SELFAUTOGRANDPARENT: '/',
+  RETEX_CONFIG: '/home/retex.toml',
+  RETEX_TL: String(YEAR),
 };
 
-/// Adds the files of the tree listed by `index` to `fs`; returns their
-/// number. `read(url, size, path)` fetches a file (`path`: the file read,
-/// for the progress shown).
-export function addTree(fs, index, read) {
+/// The settings of retex (`RETEX_CONFIG`): packages are downloaded
+/// without asking (the page says so).
+export const CONFIG = 'packages.download = "always"\n';
+
+/// Adds the fonts listed by `index` to `fs`, each fetched the first time
+/// retex reads it with `read(url, size, path)`; returns their number.
+export function addFonts(fs, index, read) {
   let files = 0;
-  const packs = new Map();
-  const packSizes = new Map();
-  const pack = (n, path) => {
-    if (!packs.has(n)) packs.set(n, read(`tree/packs/${n}`, packSizes.get(n), path));
-    return packs.get(n);
-  };
   for (const line of index.split('\n')) {
-    const [size, path, n, offset] = line.split(' ');
-    if (!path) continue;
+    const [size, name] = line.split(' ');
+    if (!name || name.includes('/')) continue;
     const bytes = Number(size);
-    let fetch;
-    if (n === undefined) {
-      fetch = () => read(`tree${path}`, bytes, path);
-    } else {
-      const start = Number(offset);
-      packSizes.set(n, Math.max(packSizes.get(n) ?? 0, start + bytes));
-      fetch = () => pack(n, path).slice(start, start + bytes);
-    }
-    fs.add(path, null, fetch, bytes);
+    const path = `${FONTS}/${name}`;
+    fs.add(path, null, () => read(`fonts/${name}`, bytes, path), bytes);
     files++;
   }
   return files;
-}
-
-/// Adds the caches made with the site, listed by `seed/index.txt` (size
-/// and path under `/cache`), to `fs`, but those it has already; returns
-/// the paths added.
-export function addSeed(fs, index, read) {
-  const added = [];
-  for (const line of index.split('\n')) {
-    const [size, path] = line.split(' ');
-    if (!path || fs.lookup(path)) continue;
-    const bytes = Number(size);
-    fs.add(path, null, () => read(`seed${path}`, bytes, path), bytes);
-    added.push(path);
-  }
-  return added;
 }

@@ -23,15 +23,22 @@
 //! `--site DIR`, the site of the browser version is assembled in `DIR`:
 //! the module, the language server's module (`retex-lsp-wasm`, for
 //! `wasm32-unknown-unknown`: plain Rust, on stable), the pages of `web/`,
-//! the TeX tree (see [`tree`]) and, with Node, the format made from them
-//! (`web/prebuild.mjs`).
+//! the manual and the fonts TeX Live lacks ([`FONTS`]). The site has no
+//! TeX tree: in the page, retex makes its own from the TeX Live packages
+//! it downloads (`web/tree.js`).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::util::{self, Args, Result};
 
-mod tree;
+/// The fonts of the site, which TeX Live lacks: the Arabic and Devanagari
+/// of the manual's front page (as `samples/hero/hero.tex`), from Debian's
+/// `fonts-noto-core`.
+const FONTS: [&str; 2] = [
+    "/usr/share/fonts/truetype/noto/NotoNaskhArabic-",
+    "/usr/share/fonts/truetype/noto/NotoSerifDevanagari-",
+];
 
 const USAGE: &str = "usage: cargo xtask wasm [--wasi-sdk DIR] [--site DIR]";
 
@@ -114,7 +121,8 @@ pub fn run(mut args: Args) -> Result<bool> {
     }
 }
 
-/// Assembles the site in `dir`: the module, the pages and the TeX tree.
+/// Assembles the site in `dir`: the module, the pages, the manual and the
+/// fonts.
 fn assemble(dir: &Path, module: &Path, target_dir: &Path, sdk: &Path) -> Result<bool> {
     let root = util::workspace_root();
     eprintln!("$ cargo build --release --target wasm32-unknown-unknown -p retex-lsp-wasm");
@@ -148,18 +156,15 @@ fn assemble(dir: &Path, module: &Path, target_dir: &Path, sdk: &Path) -> Result<
     let retex = target_dir
         .join("release")
         .join(format!("retex{}", std::env::consts::EXE_SUFFIX));
-    eprintln!("the TeX tree of web/tree.txt:");
-    let tree = tree::select(&root.join("web/tree.txt"), &retex)?;
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let written = tree::write(&tree, &dir.join("tree"))?;
-    eprintln!(
-        "{}: {} files ({} packs and {} files alone), {:.1} MB",
-        dir.join("tree").display(),
-        written.files,
-        written.packs,
-        written.files - written.packed,
-        written.bytes as f64 / 1e6
-    );
+    // The site of an earlier version had a TeX tree and caches made with it.
+    for old in ["tree", "seed"] {
+        let old = dir.join(old);
+        if old.exists() {
+            std::fs::remove_dir_all(&old).map_err(|e| format!("{}: {e}", old.display()))?;
+        }
+    }
+    let fonts = fonts(&dir.join("fonts"))?;
     manual(dir, &root, &retex)?;
     // The examples whose files are on the site (`site:` in
     // web/examples.js), each a directory of web/examples.
@@ -172,8 +177,8 @@ fn assemble(dir: &Path, module: &Path, target_dir: &Path, sdk: &Path) -> Result<
             &dir.join("examples").join(&*name),
         )?;
     }
-    // The site's build: what the module and the tree are.
-    let mut key = std::fs::read(dir.join("tree/index.txt")).map_err(|e| e.to_string())?;
+    // The site's build: what the module and the fonts are.
+    let mut key = fonts.into_bytes();
     key.extend(std::fs::read(module).map_err(|e| e.to_string())?);
     key.extend(std::fs::read(&lsp).map_err(|e| e.to_string())?);
     let build = format!("{:016x}", fnv(&key));
@@ -210,7 +215,6 @@ fn assemble(dir: &Path, module: &Path, target_dir: &Path, sdk: &Path) -> Result<
         }
     }
     std::fs::copy(module, dir.join("retex.wasm")).map_err(|e| e.to_string())?;
-    prebuild(dir, &root)?;
     eprintln!("{}: the site", dir.display());
     Ok(true)
 }
@@ -318,51 +322,46 @@ fn manual(dir: &Path, root: &Path, retex: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Makes the format and the indexes of the tree with the site
-/// (`web/prebuild.mjs`, in Node: `NODE`, or `node`), so that the page
-/// fetches them instead of making them on its first build. Without Node
-/// 20 or later (WebAssembly exceptions, `crypto`), the site has none and
-/// the page makes them.
-fn prebuild(dir: &Path, root: &Path) -> Result<()> {
-    // Those of an earlier module would not fit.
-    let seed = dir.join("seed");
-    if seed.exists() {
-        std::fs::remove_dir_all(&seed).map_err(|e| format!("{}: {e}", seed.display()))?;
+/// Copies the files of [`FONTS`] into `dir`, with their list,
+/// `index.txt` (size and name, which `web/tree.js` reads); returns the
+/// list. A font missing on this machine is said, and left out.
+fn fonts(dir: &Path) -> Result<String> {
+    if dir.exists() {
+        std::fs::remove_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
-    let node = std::env::var("NODE").unwrap_or_else(|_| "node".to_owned());
-    let version = Command::new(&node)
-        .arg("--version")
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned());
-    let major = version.as_deref().and_then(|v| {
-        v.trim_start_matches('v')
-            .split('.')
-            .next()?
-            .parse::<u32>()
-            .ok()
-    });
-    if major.is_none_or(|m| m < 20) {
-        eprintln!(
-            "warning: no Node 20 or later ({}): the site has no prebuilt format, the page \
-             makes it on its first build (set NODE to another Node)",
-            version.as_deref().unwrap_or("not found")
-        );
-        return Ok(());
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let mut index = String::new();
+    for prefix in FONTS {
+        let prefix = Path::new(prefix);
+        let (Some(from), Some(start)) = (prefix.parent(), prefix.file_name()) else {
+            continue;
+        };
+        let start = start.to_string_lossy();
+        let mut names: Vec<String> = std::fs::read_dir(from)
+            .map(|d| {
+                d.flatten()
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .filter(|n| n.starts_with(&*start) && n.ends_with(".ttf"))
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.sort();
+        if names.is_empty() {
+            eprintln!(
+                "warning: no {}*.ttf: the site has no such font (Debian's fonts-noto-core)",
+                prefix.display()
+            );
+        }
+        for name in names {
+            let to = dir.join(&name);
+            let size = std::fs::copy(from.join(&name), &to)
+                .map_err(|e| format!("{}: {e}", to.display()))?;
+            index.push_str(&format!("{size} {name}\n"));
+        }
     }
-    eprintln!("$ {node} web/prebuild.mjs {}", dir.display());
-    let ok = Command::new(&node)
-        .arg(root.join("web/prebuild.mjs"))
-        .arg(dir)
-        .status()
-        .map_err(|e| format!("cannot run {node}: {e}"))?
-        .success();
-    if ok {
-        Ok(())
-    } else {
-        Err("web/prebuild.mjs failed: the examples do not build".to_owned())
-    }
+    std::fs::write(dir.join("index.txt"), &index).map_err(|e| e.to_string())?;
+    eprintln!("{}: {} fonts", dir.display(), index.lines().count());
+    Ok(index)
 }
 
 /// FNV-1a.

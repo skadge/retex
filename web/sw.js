@@ -1,10 +1,11 @@
 // The service worker of the editor page. It makes the page cross-origin
 // isolated, which GitLab Pages cannot do with headers of its own, so that
 // the build worker can wait for the files the page fetches for it (see
-// worker.js); and it keeps the engine, the language server, the TeX tree
-// and the caches made with the site (the format) in the browser's cache.
-// `cargo xtask wasm --site` puts the site's build in the cache's name: a
-// new site replaces the cache.
+// worker.js); and it keeps the engine, the language server and the
+// site's fonts in the browser's cache. `cargo xtask wasm --site` puts
+// the site's build in the cache's name: a new site replaces the cache.
+// The build worker keeps retex's tree of downloaded TeX Live packages in
+// a cache of its own, which a new site keeps.
 
 const CACHE = 'retex-@BUILD@';
 
@@ -13,8 +14,10 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     for (const key of await caches.keys()) {
-      // The engine and the tree, and what the build worker keeps.
-      if (key !== CACHE && key !== `${CACHE}-state`) await caches.delete(key);
+      // The engine and the fonts, and what the build worker keeps: retex's
+      // tree of TeX Live packages (`retex-texlive-<year>`) from site to
+      // site, the rest with the site.
+      if (key !== CACHE && key !== `${CACHE}-state` && !key.startsWith('retex-texlive-')) await caches.delete(key);
     }
     await self.clients.claim();
   })());
@@ -25,8 +28,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== location.origin || event.request.method !== 'GET') return;
   event.respondWith((async () => {
     const cached = url.pathname.endsWith('/retex.wasm') || url.pathname.endsWith('/lsp.wasm')
-      || url.pathname.includes('/tree/')
-      || url.pathname.includes('/seed/');
+      || url.pathname.includes('/fonts/');
     let response;
     // A cache that fails (seen on a first visit in Chrome, every request
     // failing at once) leaves the network.

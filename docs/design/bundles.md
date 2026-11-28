@@ -81,7 +81,10 @@ repository (open question 6).
   they read. That is 8080 files, 185 MB. TeXCraft's
   `apps/texcraft-web/tree.txt` is derived from it and adds `read` lines
   for the files Lua opens itself, the publishers' BibTeX styles and the
-  colour profiles. Neither maps files to TeX Live packages.
+  colour profiles. Neither maps files to TeX Live packages. (Since
+  2026-11-28 retex's site has no tree: its module makes its own from
+  downloaded packages, `browser.md`; `web/tree.txt` and `tree.rs` are
+  gone, and TeXCraft keeps its own list.)
 
 ## 2. The core list
 

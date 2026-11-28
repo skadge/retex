@@ -341,9 +341,8 @@ dist_path)`, as TeXCraft proposed):
   untrusted, as natively. With an import, each host would map names to
   packages itself, and the module would ask it about every probe.
 * Any WASI host whose file system can fetch on open can serve it.
-  retex's site already does so for the TeX tree (`web/tree.js`), so it
-  can adopt the same directory once a CORS-enabled mirror exists
-  (question 5 of `package-download.md`).
+  retex's site does since 2026-11-28, from the CORS-enabled mirror
+  `texlive.skadge.org` (`web/worker.js`, `browser.md`).
 
 Tested in Node with a stub host over `web/wasi.js` that serves the
 directory from a local copy: with the test repository of
@@ -402,7 +401,12 @@ directory that exists, as with lualatex) the PDF goes to
 
 ### Which retex made the site's caches (R17): done
 
-`cargo xtask wasm --site` (`web/prebuild.mjs`) writes
+Since retex's site has no TeX tree (2026-11-28: its module makes its
+own from packages downloaded through `RETEX_REPOSITORY`, see
+`browser.md`), it has no seed and no `seed/version.txt`; a host that
+builds a seed from a tree of its own (TeXCraft's `cargo xtask
+tree-site`) writes the file as described here. Until then,
+`cargo xtask wasm --site` (`web/prebuild.mjs`) wrote
 `seed/version.txt` beside `seed/index.txt`:
 
 ```text

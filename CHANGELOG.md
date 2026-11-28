@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* The browser demo has no TeX tree of its own any more: its retex
+  makes a tree from the TeX Live packages a document needs, downloaded
+  from texlive.skadge.org, a mirror of TeX Live that allows web pages
+  to read it, and keeps it in the browser from visit to visit. The
+  site went from a 185 MB tree to none (35 MB in all); a first visit's
+  build of the manual takes about a minute more (Chrome: 197 s, then
+  135 s).
 * A font asked for by its family name (`\setmainfont{TeX Gyre
   Pagella}`) that no installed font has is matched against the font
   files of TeX Live's package database (`texgyrepagella-regular.otf`,

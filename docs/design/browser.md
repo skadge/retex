@@ -101,7 +101,48 @@ the tree's files in the browser's cache, under a name that changes with
 each site. Without a service worker the worker sends synchronous
 requests.
 
-## Packages
+## Packages downloaded (2026-11-28)
+
+The site no longer has a TeX tree. In the page, retex makes its own
+tree of TeX Live (as natively without TeX Live, `package-download.md`)
+under `/cache/texlive/<year>/`, from the packages a document needs.
+Its repository is a directory, `RETEX_REPOSITORY=/tlnet/<snapshot>`,
+that the build worker serves: when the module opens a file there that
+the file system lacks (`FileSystem.missing` in `web/wasi.js`), the
+worker fetches it from `https://texlive.skadge.org/tlnet/<year>/<snapshot>/`,
+a mirror of tlnet by dated snapshot that sends CORS headers for this
+site (and `http://localhost:8768`), and the module goes on: the fetch
+is synchronous, as the tree's files were, so no build stops and starts
+again for a download. The page does not know a file's size before
+fetching it: it says the size first, then copies the bytes into
+shared memory of that size (`fetch-copy`). The snapshot is the one of
+the database retex keeps (`tlpdb/repository`), else the server's
+newest (`<year>/current`), so that a database and its archives come
+from one snapshot; an archive missing from a kept snapshot when the
+server names another drops the database. Each address is asked for at
+most once a visit, one at a time. retex checks the database's
+signature and each archive's checksum: the server is not trusted.
+
+The tree stays in the browser's cache `retex-texlive-<year>`, which a
+new site keeps (the packages do not change with retex); the format and
+the indexes stay with the site's build. Files keep their modification
+times in the cache (`x-mtime`), since the format's key has those of
+the kernel's files; the list of installed packages is written last, so
+that a save cut short leaves packages to download again. The site
+keeps only the fonts TeX Live lacks (Noto Naskh Arabic and Noto Serif
+Devanagari, for the manual's front page), in `$HOME/texmf`. Fonts
+asked for by name (`\setmainfont{TeX Gyre Pagella}`) are downloaded by
+retex's match of family names to font files (`Index::font_package`).
+
+Measured in headless Chrome 129 on a local server (with the mirror over
+the network), the manual, which a first visit opens: 197 s on a first
+visit (80 packages, 29 MB of archives, the format built in the page),
+135 s on the next visit (nothing downloaded, the format kept), which
+is the manual's three passes. The site is 35 MB (the module, the
+manual, the examples); the tree alone was 185 MB.
+The sections below describe the tree the site had until then.
+
+## Packages (until 2026-11-28)
 
 CTAN's mirrors send no CORS headers (checked on `mirrors.ctan.org`, its
 redirect targets and seven large mirrors): a page cannot fetch from them.

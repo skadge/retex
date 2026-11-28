@@ -360,11 +360,11 @@ bundle:
     expire_in: 1 year
 
 # The browser version on GitLab Pages: the WebAssembly module, the editor
-# page and the TeX tree, chosen by typesetting web/tree.txt's documents
-# with the TeX Live of the image (`cargo xtask wasm --site`), and the
-# manual as a PDF and as HTML pages (retex-manual.html). The files are
-# also written compressed: GitLab Pages sends those to browsers that take
-# them.
+# page, the fonts TeX Live lacks (`cargo xtask wasm --site`; the page's
+# retex downloads TeX Live packages from texlive.skadge.org), and the
+# manual, typeset with the TeX Live of the image, as a PDF and as HTML
+# pages (retex-manual.html). The files are also written compressed:
+# GitLab Pages sends those to browsers that take them.
 pages:
   stage: deploy
   image: texlive/texlive:latest
@@ -386,9 +386,8 @@ pages:
       set -eu
       apt-get update -qq
       # fonts-noto-core: the Arabic and Devanagari fonts of the manual's
-      # front page (web/tree.txt), which TeX Live does not have.
-      apt-get install -y -qq --no-install-recommends curl ca-certificates gcc libc6-dev xz-utils nodejs fonts-noto-core
-      node --version
+      # front page (xtask/src/wasm.rs, FONTS), which TeX Live does not have.
+      apt-get install -y -qq --no-install-recommends curl ca-certificates gcc libc6-dev xz-utils fonts-noto-core
       curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
         sh -s -- -y --profile minimal --default-toolchain stable
       export PATH=$CARGO_HOME/bin:$PATH

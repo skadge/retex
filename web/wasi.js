@@ -68,7 +68,22 @@ class Dir {
 
 /// The file system: directories and files under `/`.
 export class FileSystem {
-  constructor() { this.root = new Dir(); }
+  constructor() {
+    this.root = new Dir();
+    /// `missing(path)`: called when the module looks up a path that is
+    /// not there; it may add the file (a download) and returns whether it
+    /// did.
+    this.missing = null;
+  }
+
+  /// The node at `path`, or the file `missing` adds for it.
+  find(path) {
+    const node = this.lookup(path);
+    if (node || !this.missing) return node;
+    // As an absolute path without `.`, `..` and doubled slashes.
+    const normal = `/${split(path).join('/')}`;
+    return this.missing(normal) ? this.lookup(normal) : undefined;
+  }
 
   /// The node at `path` (absolute, `/`-separated), or undefined.
   lookup(path) {
@@ -94,11 +109,14 @@ export class FileSystem {
   }
 
   /// Adds a file at `path`, with its bytes or a function fetching them
-  /// and their size.
-  add(path, data, fetch, size) {
+  /// and their size, and its modification time (nanoseconds) if it has
+  /// one already.
+  add(path, data, fetch, size, mtime) {
     const parts = split(path);
     const name = parts.pop();
-    this.mkdirs(parts.join('/')).children.set(name, new File(data, fetch, size));
+    const file = new File(data, fetch, size);
+    if (mtime !== undefined) file.mtime = mtime;
+    this.mkdirs(parts.join('/')).children.set(name, file);
   }
 
   /// Removes the file at `path`, if there is one.
@@ -199,7 +217,7 @@ export class Wasi {
     if (!dir || !(dir.node instanceof Dir)) throw new WasiError(ERRNO.BADF);
     const rel = this.string(ptr, len);
     const path = rel.startsWith('/') ? rel : `${dir.path}/${rel}`;
-    return { path, node: this.fs.lookup(path) };
+    return { path, node: this.fs.find(path) };
   }
 
   writeFilestat(ptr, node) {

@@ -189,6 +189,10 @@ worker.onmessage = ({ data }) => {
     fetchFor(data);
     return;
   }
+  if (data.type === 'fetch-copy') {
+    copyFor(data);
+    return;
+  }
   if (data.type === 'progress') {
     showProgress(progressText(data));
     return;
@@ -201,18 +205,34 @@ worker.onmessage = ({ data }) => {
   pending.delete(data.id);
 };
 
-/// Fetches a file of the TeX tree into the shared memory the build worker
-/// waits on (see worker.js); again, a few times, when the network fails
-/// (Chrome cancels requests when the machine's network changes).
+/// Files fetched for the build worker whose size it did not know, until
+/// it gives the memory to copy them into (`fetch-copy`).
+const fetchedFor = new Map();
+
+/// Fetches a file into the shared memory the build worker waits on (see
+/// worker.js): a file of the site, or of the package repository, whose
+/// size the worker does not know (`size` undefined): the page then says
+/// the size (`control[0]` 3, `control[2]` the size) and copies the bytes
+/// when asked (`fetch-copy`), or says the server has no such file (4).
+/// Again, a few times, when the network fails (Chrome cancels requests
+/// when the machine's network changes); the package server's files once,
+/// with a time limit.
 async function fetchFor({ url, size, control, data }) {
   // The worker waits while `control[0]` is 0: it is set once, at the end.
   let done = 2;
-  for (let attempt = 0; attempt < 6; attempt++) {
+  const sized = size !== undefined;
+  for (let attempt = 0; attempt < (sized ? 6 : 1); attempt++) {
     if (attempt) await new Promise((r) => setTimeout(r, 300 * attempt));
     try {
-      const response = await fetch(url);
+      const response = await fetch(url, sized ? {} : { signal: AbortSignal.timeout(120000) });
       if (response.ok) {
         const bytes = new Uint8Array(await response.arrayBuffer());
+        if (!sized) {
+          fetchedFor.set(url, bytes);
+          control[2] = bytes.length;
+          done = 3;
+          break;
+        }
         // A download cut short: again.
         if (bytes.length < size) continue;
         new Uint8Array(data).set(bytes.subarray(0, data.byteLength));
@@ -220,10 +240,21 @@ async function fetchFor({ url, size, control, data }) {
         break;
       }
       control[1] = response.status;
+      if (!sized && response.status === 404) done = 4;
       if (response.status < 500) break;
     } catch { /* again */ }
   }
   Atomics.store(control, 0, done);
+  Atomics.notify(control, 0);
+}
+
+/// Copies a file fetched by [`fetchFor`] into the memory the worker gives
+/// for it.
+function copyFor({ url, control, data }) {
+  const bytes = fetchedFor.get(url);
+  fetchedFor.delete(url);
+  if (bytes) new Uint8Array(data).set(bytes);
+  Atomics.store(control, 0, bytes ? 1 : 2);
   Atomics.notify(control, 0);
 }
 const call = (message) => new Promise((resolve) => {
@@ -609,7 +640,7 @@ async function build(requested = false) {
   // quiet running line.
   const rebuild = shownKey === key && !(firstBuild && !seeded);
   if (rebuild) $('status').toggleAttribute('data-updating', true);
-  else setStatus('busy', firstBuild && !seeded ? 'Building the LaTeX format (once, a few seconds)…' : 'Building…');
+  else setStatus('busy', firstBuild && !seeded ? 'Downloading TeX Live packages and building the LaTeX format (once, a minute or two)…' : 'Building…');
   const doc = format !== 'pdf';
   syncDocuments();
   const id = await lsp.started(project.main);
@@ -1363,30 +1394,11 @@ editor.on('inputRead', (cm, change) => {
   if (/^[\\{,A-Za-z]$/.test(change.text.join(''))) setTimeout(showCompletion, 0);
 });
 
-/// The TeX tree's files, as `tree/index.txt` lists them (see tree.js):
-/// by path, the URL of their bytes and where they are in it.
-let treeIndex = null;
-
-/// The text of file `path` of the TeX tree (`/texlive/…`), fetched as the
-/// build worker fetches it, without waiting for its build.
+/// The text of file `path` of retex's tree (`/cache/texlive/…`), from
+/// the build worker, which has the files the builds downloaded.
 async function readTree(path) {
-  treeIndex ??= fetch('tree/index.txt').then((r) => r.text()).then((text) => {
-    const files = new Map();
-    for (const line of text.split('\n')) {
-      const [size, p, n, offset] = line.split(' ');
-      if (!p) continue;
-      files.set(p, n === undefined
-        ? { url: `tree${p}`, start: 0, size: Number(size) }
-        : { url: `tree/packs/${n}`, start: Number(offset), size: Number(size) });
-    }
-    return files;
-  });
-  const f = (await treeIndex).get(path);
-  if (!f) return null;
-  const r = await fetch(f.url);
-  if (!r.ok) return null;
-  const bytes = new Uint8Array(await r.arrayBuffer());
-  return new TextDecoder().decode(bytes.subarray(f.start, f.start + f.size));
+  const { bytes } = await call({ type: 'read', path });
+  return bytes ? new TextDecoder().decode(bytes) : null;
 }
 
 /// A file of the TeX tree, read-only in the editor (a definition).
