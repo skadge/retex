@@ -897,9 +897,14 @@ pub fn check(pdf: &[u8]) -> Result<Vec<Finding>, Error> {
         .collect();
     // The bleed on the rendered pages, beside the checks of the objects.
     let mut out = std::thread::scope(|s| {
-        let edges = s.spawn(|| crate::edges::pages(pdf, &pages));
+        let edges =
+            std::thread::Builder::new().spawn_scoped(s, || crate::edges::pages(pdf, &pages));
         let mut out = check_table(&t);
-        out.extend(edges.join().unwrap_or_default());
+        match edges {
+            Ok(edges) => out.extend(edges.join().unwrap_or_default()),
+            // No thread starts (WebAssembly has none): after the objects.
+            Err(_) => out.extend(crate::edges::pages(pdf, &pages)),
+        }
         out
     });
     out.sort_by_key(|f| (f.page, f.kind));

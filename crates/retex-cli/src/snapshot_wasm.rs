@@ -179,8 +179,21 @@ pub static ENGINE_THREAD_PROCESS: std::sync::atomic::AtomicU32 =
 /// Exits with [`STALE`] if the snapshot no longer fits the files. The
 /// exit is the page's exception through this function (as through
 /// `_start`), hence `C-unwind`.
+///
+/// A panic ends the module as it ends `_start` (the panic hook has said
+/// why): with status 101, not with the panic's exception, which nothing
+/// in the page catches.
 #[unsafe(no_mangle)]
 pub extern "C-unwind" fn retex_resume() {
+    if std::panic::catch_unwind(resume).is_err() {
+        let _ = std::io::stdout().flush();
+        let _ = std::io::stderr().flush();
+        std::process::exit(101);
+    }
+}
+
+/// [`retex_resume`]'s work; it ends with the module's exit.
+fn resume() {
     let Some(t) = TAKEN.with(|t| t.borrow_mut().take()) else {
         std::process::exit(STALE);
     };

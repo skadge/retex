@@ -117,38 +117,44 @@ fn apply(m: &[f64; 6], (x, y): (f64, f64)) -> (f64, f64) {
 /// with the boxes of [`page`]) of the PDF `pdf`. The pages are converted,
 /// rendered and judged in parallel, on up to four threads, each reading
 /// the file on its own (it is read through caches that are not shared
-/// between threads).
+/// between threads), or on this one where threads cannot be started.
 pub(crate) fn pages(pdf: &[u8], pages: &[(u32, (Rect, Rect, Rect))]) -> Vec<Finding> {
     let threads = std::thread::available_parallelism()
         .map_or(1, |n| n.get())
         .clamp(1, 4)
         .min(pages.len());
     let next = AtomicUsize::new(0);
+    let work = || {
+        let mut found = Vec::new();
+        let Ok(file) = PdfFile::parse(pdf) else {
+            return found;
+        };
+        while let Some(&(n, (crop, trim, bleed))) = pages.get(next.fetch_add(1, Ordering::Relaxed))
+        {
+            let drawn = retex_svg::convert_page(&file, n).and_then(|(p, _)| Drawn::svg(&p).ok());
+            if let Some(d) = drawn {
+                found.extend(page(&d, n, crop, trim, bleed));
+            }
+        }
+        found
+    };
     let mut out: Vec<Finding> = std::thread::scope(|s| {
         let workers: Vec<_> = (0..threads)
-            .map(|_| {
-                s.spawn(|| {
-                    let mut found = Vec::new();
-                    let Ok(file) = PdfFile::parse(pdf) else {
-                        return found;
-                    };
-                    while let Some(&(n, (crop, trim, bleed))) =
-                        pages.get(next.fetch_add(1, Ordering::Relaxed))
-                    {
-                        let drawn = retex_svg::convert_page(&file, n)
-                            .and_then(|(p, _)| Drawn::svg(&p).ok());
-                        if let Some(d) = drawn {
-                            found.extend(page(&d, n, crop, trim, bleed));
-                        }
-                    }
-                    found
-                })
-            })
+            .filter_map(|_| std::thread::Builder::new().spawn_scoped(s, work).ok())
             .collect();
-        workers
-            .into_iter()
-            .flat_map(|w| w.join().unwrap_or_default())
-            .collect()
+        // Where no thread starts (WebAssembly has none), the pages are
+        // judged on this one.
+        let mut found = if workers.is_empty() {
+            work()
+        } else {
+            Vec::new()
+        };
+        found.extend(
+            workers
+                .into_iter()
+                .flat_map(|w| w.join().unwrap_or_default()),
+        );
+        found
     });
     out.sort_by_key(|f| f.page);
     out
