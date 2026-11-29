@@ -324,7 +324,9 @@ fn manual(dir: &Path, root: &Path, retex: &Path) -> Result<()> {
             let page = name
                 .strip_prefix(job)
                 .and_then(|r| r.strip_suffix(".html"))
-                .is_some_and(|r| r.is_empty() || r[1..].parse::<u32>().is_ok() && r.starts_with('-'));
+                .is_some_and(|r| {
+                    r.is_empty() || r[1..].parse::<u32>().is_ok() && r.starts_with('-')
+                });
             if page {
                 std::fs::copy(&path, dir.join(&*name)).map_err(|e| format!("{name}: {e}"))?;
             }
