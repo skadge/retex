@@ -80,6 +80,10 @@ ignorate, e le opzioni sconosciute vengono segnalate e saltate.
   \opt{-no-shell-escape} li vieta. Per impostazione predefinita possono
   essere eseguiti solo i programmi elencati da
   \var{shell_escape_commands} in \file{texmf.cnf}.
+  \opt{--shell-in-process} consente solo i comandi a cui retex risponde
+  da sé, \prog{latexminted} di minted, \prog{makeindex} e
+  \prog{pygmentize} di minted~2, e non avvia alcun programma (il
+  predefinito di retex nei programmi, \cref{sec:embedding}).
 \end{option}
 \begin{option}{-synctex=N}
   Scrive \file{<job>.synctex.gz} per la ricerca diretta e inversa

@@ -63,8 +63,8 @@ pub use retex_fragments as fragments;
 
 pub use embed::{
     CancelToken, Diagnostic, Document, Error, Fix, Identity, Image, Markdown, Outcome, Outputs,
-    PdfX, PdfxRule, PrintCheck, Progress, RenderOptions, Retex, Severity, SvgOptions, clean,
-    render_pdf,
+    PdfX, PdfxRule, PrintCheck, Progress, RenderOptions, Retex, Severity, ShellEscape, SvgOptions,
+    clean, render_pdf,
 };
 pub use worker_client::{
     BuildCanceller, BuildHandle, BuildRequest, Confinement, DEFAULT_FRAGMENTS_TIMEOUT, Downloads,
@@ -622,6 +622,7 @@ fn build_format_in(
         epoch: base.epoch,
         utc: base.utc,
         shell_escape: base.shell_escape,
+        shell_in_process: base.shell_in_process,
         line_lengths: (79, 79, 50),
         halt_on_error: false,
         output_comment: None,
@@ -1632,6 +1633,7 @@ impl Driver {
             ),
             utc: args.utc,
             shell_escape: args.shell_escape.unwrap_or(2),
+            shell_in_process: args.shell_in_process && args.shell_escape == Some(2),
             line_lengths: (79, 79, 50),
             halt_on_error: args.halt_on_error,
             output_comment: args.output_comment.clone(),
@@ -3299,6 +3301,7 @@ fn run_explain(mut args: Args) -> ExitCode {
         ),
         utc: args.utc,
         shell_escape: args.shell_escape.unwrap_or(2),
+        shell_in_process: args.shell_in_process && args.shell_escape == Some(2),
         line_lengths: (79, 79, 50),
         halt_on_error: false,
         output_comment: None,

@@ -419,7 +419,7 @@ fn options_core(
     halt: bool,
     draft: bool,
     passes: Option<u32>,
-    shell: bool,
+    shell: crate::ShellEscape,
 ) -> serde_json::Value {
     serde_json::json!({
         "identity": match identity {
@@ -432,7 +432,9 @@ fn options_core(
         "halt_on_error": halt,
         "draft_images": draft,
         "passes": passes,
-        "shell_escape": shell,
+        "shell": shell.name(),
+        // For a worker of an earlier version, which reads only this.
+        "shell_escape": shell == crate::ShellEscape::On,
     })
 }
 

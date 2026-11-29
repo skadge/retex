@@ -51,7 +51,7 @@ class Retex:
         self,
         *,
         passes: Optional[int] = None,
-        shell_escape: bool = False,
+        shell_escape: Optional[bool] = None,
         accessible: bool = False,
         working_dir: Union[str, PathLike[str], None] = None,
         job_name: Optional[str] = None,
@@ -60,6 +60,7 @@ class Retex:
         texlive: Optional[int] = None,
         downloads: Optional[str] = None,
         bundle: Union[str, PathLike[str], None] = None,
+        shell: Optional[str] = None,
     ) -> None: ...
     def __call__(self, source: str) -> Document: ...
     def compile(self, source: str) -> Document: ...

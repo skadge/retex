@@ -65,6 +65,10 @@ fn get(lua: &Lua, k: &str) -> mlua::Result<Value> {
         "development_id" => Value::Integer(7673),
         "banner" => Value::String(lua.create_string("This is LuaTeX, Version 1.22.0")?),
         "shell_escape" => Value::Integer(with_engine(lua, |e| e.shell_escape).unwrap_or(2).into()),
+        // retex's in-process mode (see shell.lua); not LuaTeX's.
+        "retex_shell_in_process" => {
+            Value::Boolean(with_engine(lua, |e| e.shell_in_process).unwrap_or(false))
+        }
         "ini_version" => Value::Boolean(with_engine(lua, |e| e.ini_version).unwrap_or(false)),
         "linenumber" => Value::Integer(with_engine(lua, |e| e.input.line()).unwrap_or(0).into()),
         "filename" => {

@@ -73,7 +73,11 @@ ignored, and unknown options are reported and skipped.
 \begin{option}{-shell-escape}
   Allow \cs{write18} and the Lua functions that run programs.
   \opt{-no-shell-escape} disallows them. By default only the programs
-  listed by \var{shell_escape_commands} in \file{texmf.cnf} may run.
+  listed by \var{shell_escape_commands} in \file{texmf.cnf} may run
+  (\opt{-shell-restricted}). \opt{--shell-in-process} allows only the
+  commands retex answers itself, minted's \prog{latexminted},
+  \prog{makeindex} and minted~2's \prog{pygmentize}, and starts no
+  program (the default of retex in programs, \cref{sec:embedding}).
 \end{option}
 \begin{option}{-synctex=N}
   Write \file{<job>.synctex.gz} for forward and inverse search

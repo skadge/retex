@@ -81,6 +81,8 @@ pub struct Options {
     /// Shell escape: 0 disabled, 1 enabled, 2 restricted to the commands
     /// in `shell_escape_commands` (LuaTeX's `status.shell_escape`).
     pub shell_escape: u8,
+    /// With `shell_escape` 2: only the commands retex answers in process.
+    pub shell_in_process: bool,
     /// `max_print_line`, `error_line`, `half_error_line`.
     pub line_lengths: (usize, usize, usize),
     /// `-halt-on-error`.
@@ -114,6 +116,7 @@ impl Default for Options {
             epoch: None,
             utc: false,
             shell_escape: 2,
+            shell_in_process: false,
             line_lengths: (79, 79, 50),
             halt_on_error: false,
             output_comment: None,
@@ -174,6 +177,7 @@ impl Engine {
             cs: KnownCs::default(),
             ini_version: options.ini,
             shell_escape: options.shell_escape,
+            shell_in_process: options.shell_in_process,
             minted2_in_process: false,
             spec_font_outlines: false,
             format_ident: String::new(),

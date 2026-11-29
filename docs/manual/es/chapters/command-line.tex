@@ -81,6 +81,10 @@ notifican y se omiten.
   \opt{-no-shell-escape} los prohíbe. Por omisión solo pueden
   ejecutarse los programas que enumera \var{shell_escape_commands} en
   \file{texmf.cnf}.
+  \opt{--shell-in-process} solo permite las órdenes que retex responde
+  por sí mismo, \prog{latexminted} de minted, \prog{makeindex} y
+  \prog{pygmentize} de minted~2, y no inicia ningún programa (la opción
+  por omisión de retex en programas, \cref{sec:embedding}).
 \end{option}
 \begin{option}{-synctex=N}
   Escribe \file{<job>.synctex.gz} para la búsqueda directa y la inversa

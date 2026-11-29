@@ -48,7 +48,7 @@ static BUILD: Mutex<()> = Mutex::new(());
 #[derive(Clone, Debug, Default)]
 pub struct Retex {
     passes: Option<u32>,
-    shell_escape: bool,
+    shell: ShellEscape,
     /// The PDF/X asked for (`x4`, `x1a`), its bleed (millimetres), crop
     /// marks and output intent.
     pdfx: Option<PdfX>,
@@ -106,6 +106,62 @@ impl CancelToken {
     /// Whether [`cancel`](Self::cancel) was called.
     pub fn is_cancelled(&self) -> bool {
         self.0.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+/// What `\write18`, Lua's `os.execute` and `io.popen` may run
+/// ([`Retex::shell`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ShellEscape {
+    /// Nothing (`--no-shell-escape`).
+    Off,
+    /// Only the commands retex answers itself, without starting a
+    /// program: minted's `latexminted`, `makeindex`, minted 2's
+    /// `pygmentize` (`--shell-in-process`). Documents see the restricted
+    /// mode (`\pdfshellescape` and `status.shell_escape` are 2), so
+    /// minted works; any other command is refused. The default.
+    #[default]
+    InProcess,
+    /// TeX Live's restricted list (`shell_escape_commands` of
+    /// `texmf.cnf`), as `retex doc.tex` has it (`--shell-restricted`):
+    /// the programs on the list that retex does not answer itself
+    /// (`repstopdf`, `extractbb`, `bibtex`, ...) run.
+    Restricted,
+    /// Any program (`--shell-escape`).
+    On,
+}
+
+impl ShellEscape {
+    /// The command-line option.
+    pub(crate) fn option(self) -> &'static str {
+        match self {
+            ShellEscape::Off => "--no-shell-escape",
+            ShellEscape::InProcess => "--shell-in-process",
+            ShellEscape::Restricted => "--shell-restricted",
+            ShellEscape::On => "--shell-escape",
+        }
+    }
+
+    /// The name in a worker's build request (`"shell"`).
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            ShellEscape::Off => "off",
+            ShellEscape::InProcess => "in-process",
+            ShellEscape::Restricted => "restricted",
+            ShellEscape::On => "on",
+        }
+    }
+
+    /// The mode named `name` ([`ShellEscape::name`]).
+    pub(crate) fn from_name(name: &str) -> Option<ShellEscape> {
+        Some(match name {
+            "off" => ShellEscape::Off,
+            "in-process" => ShellEscape::InProcess,
+            "restricted" => ShellEscape::Restricted,
+            "on" => ShellEscape::On,
+            _ => return None,
+        })
     }
 }
 
@@ -745,11 +801,24 @@ impl Retex {
         self
     }
 
-    /// Whether `\write18` runs programs (default: no). Off means none,
-    /// not even the restricted list of `texmf.cnf` (`--no-shell-escape`).
-    /// A [`Worker`](crate::Worker) with a sandbox ignores this option.
+    /// Whether `\write18` runs any program (`true`, [`ShellEscape::On`])
+    /// or none (`false`, [`ShellEscape::Off`]). Without it, or
+    /// [`Retex::shell`], a build runs only the commands retex answers
+    /// itself ([`ShellEscape::InProcess`]), so that minted works.
     pub fn shell_escape(mut self, on: bool) -> Retex {
-        self.shell_escape = on;
+        self.shell = if on {
+            ShellEscape::On
+        } else {
+            ShellEscape::Off
+        };
+        self
+    }
+
+    /// What the shell escape may run (default:
+    /// [`ShellEscape::InProcess`]). A [`Worker`](crate::Worker) with a
+    /// sandbox runs at most the commands retex answers itself.
+    pub fn shell(mut self, mode: ShellEscape) -> Retex {
+        self.shell = mode;
         self
     }
 
@@ -914,7 +983,9 @@ impl Retex {
     /// The options a worker build uses: SyncTeX, symbols, identity, halt
     /// on error, draft images, passes, shell escape.
     #[allow(clippy::type_complexity)]
-    pub(crate) fn worker_options(&self) -> (bool, bool, Identity, bool, bool, Option<u32>, bool) {
+    pub(crate) fn worker_options(
+        &self,
+    ) -> (bool, bool, Identity, bool, bool, Option<u32>, ShellEscape) {
         (
             self.synctex,
             self.symbols,
@@ -922,7 +993,7 @@ impl Retex {
             self.halt_on_error,
             self.draft_images,
             self.passes,
-            self.shell_escape,
+            self.shell,
         )
     }
 
@@ -1250,14 +1321,7 @@ impl Retex {
         if let Some(n) = self.passes {
             argv.push(format!("--passes={n}"));
         }
-        argv.push(
-            if self.shell_escape {
-                "--shell-escape"
-            } else {
-                "--no-shell-escape"
-            }
-            .to_owned(),
-        );
+        argv.push(self.shell.option().to_owned());
         if let Some(v) = self.pdfx {
             argv.push(format!(
                 "-output-format=pdf,{}",

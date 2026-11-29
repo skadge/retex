@@ -558,6 +558,10 @@ pub struct Engine {
     pub ini_version: bool,
     /// Shell escape mode (see [`init::Options::shell_escape`]).
     pub shell_escape: u8,
+    /// With `shell_escape` 2: only the commands retex answers in process
+    /// run, and no program (`--shell-in-process`, the embedding
+    /// interface's default).
+    pub shell_in_process: bool,
     /// Whether minted 2's commands are answered in process (retex's
     /// default mode): its test of the shell escape then passes (see
     /// `PACKAGE_ADDITIONS`).

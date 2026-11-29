@@ -62,7 +62,8 @@ Options, all keyword arguments of `Retex`:
 | option | meaning |
 |---|---|
 | `passes` | at most this many passes (default 5; 1 runs TeX once) |
-| `shell_escape` | let `\write18` run programs (default `False`) |
+| `shell` | what `\write18` may run: `"in-process"` (default: only the commands retex answers itself, minted's `latexminted` among them, and no program), `"restricted"` (TeX Live's list), `"on"`, `"off"` |
+| `shell_escape` | `True` is `shell="on"`, `False` `shell="off"` |
 | `accessible` | tagged PDF, checked for accessibility (PDF/UA-2) |
 | `working_dir` | where the document's own files (pictures, `.bib`) are |
 | `job_name` | the job name (default `document`) |

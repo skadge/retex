@@ -108,7 +108,8 @@ documents they did not write:
   that does not stop within 2 seconds is killed;
 * the process can be confined by the operating system to the
   project's directories ([`Sandbox`]: Landlock on Linux, Seatbelt on
-  macOS, an AppContainer on Windows), with the shell escape off;
+  macOS, an AppContainer on Windows), running at most the commands
+  retex answers itself in the shell escape;
 * its builds download missing packages as [`WorkerConfig::downloads`]
   says, and use the TeX Live year set for it;
 * a crash or a runaway document ends the worker's process, not the

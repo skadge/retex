@@ -164,6 +164,10 @@ pub struct Args {
     pub utc: bool,
     /// `-shell-escape` (1), `-no-shell-escape` (0), `-shell-restricted` (2).
     pub shell_escape: Option<u8>,
+    /// `--shell-in-process`: the restricted mode (2), with only the
+    /// commands retex answers itself and no program (the embedding
+    /// interface's default).
+    pub shell_in_process: bool,
     /// `-halt-on-error`: stop at the first error.
     pub halt_on_error: bool,
     /// `-draftmode`: typeset, but write no PDF file.
@@ -684,7 +688,14 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         "8bit" => a.eight_bit = true,
         "shell-escape" | "enable-write18" => a.shell_escape = Some(1),
         "no-shell-escape" | "disable-write18" => a.shell_escape = Some(0),
-        "shell-restricted" => a.shell_escape = Some(2),
+        "shell-restricted" => {
+            a.shell_escape = Some(2);
+            a.shell_in_process = false;
+        }
+        "shell-in-process" => {
+            a.shell_escape = Some(2);
+            a.shell_in_process = true;
+        }
         "halt-on-error" => a.halt_on_error = true,
         "draftmode" => a.draftmode = true,
         "draft-images" => a.preludes.push(DRAFT_IMAGES.to_owned()),

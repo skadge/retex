@@ -47,8 +47,12 @@ Argument & Bedeutung\\
 \midrule
 \texttt{passes} & höchstens so viele Durchläufe (Vorgabe 5; bei 1 läuft
   \TeX{} einmal, wie \prog{lualatex})\\
-\texttt{shell\_escape} & erlaubt \cs{write18}, Programme auszuführen
-  (Vorgabe \texttt{False})\\
+\texttt{shell} & was \cs{write18} ausführen darf: \texttt{"in-process"}
+  (Standard: nur die Befehle, die retex selbst beantwortet, darunter
+  \prog{latexminted} von minted, und kein Programm), \texttt{"restricted"}
+  (die Liste von \TeX{} Live), \texttt{"on"}, \texttt{"off"}\\
+\texttt{shell\_escape} & \texttt{True} entspricht \texttt{shell="on"},
+  \texttt{False} \texttt{shell="off"}\\
 \texttt{accessible} & versieht das PDF mit Tags und prüft es, wie
   \opt{--accessible} (\cref{sec:accessible})\\
 \texttt{working\_dir} & das Verzeichnis der Dateien des Dokuments
@@ -273,6 +277,39 @@ eines Builds, die Ausgabeformate, für andere Programme gesetzte Formeln
 mit ihren Maßen, Fortschritt und Abbruch, den Worker und die Frage,
 was auf welchem Thread laufen darf.
 
+\subsection{Shell-Escape}
+\label{sec:embedding-shell}
+
+Was \cs{write18} und \verb|os.execute| von Lua ausführen dürfen, legt
+\verb|shell| in Python und \verb|Retex::shell| in Rust fest, in einem von
+vier Modi:
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}llX@{}}
+\toprule
+Python & Rust & was läuft\\
+\midrule
+\texttt{"in-process"} & \verb|ShellEscape::InProcess| & nur die Befehle,
+  die retex selbst beantwortet, \prog{latexminted} von minted,
+  \prog{makeindex} und \prog{pygmentize} von minted~2; kein Programm wird
+  gestartet (der Standard)\\
+\texttt{"restricted"} & \verb|ShellEscape::Restricted| & die
+  eingeschränkte Liste von \TeX{} Live (\var{shell_escape_commands}), wie
+  bei \texttt{retex doc.tex}: die Programme der Liste, die retex nicht
+  selbst beantwortet, etwa \prog{repstopdf} oder \prog{extractbb}, laufen\\
+\texttt{"on"} & \verb|ShellEscape::On| & jedes Programm\\
+\texttt{"off"} & \verb|ShellEscape::Off| & nichts\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Mit dem Standard funktioniert minted, und ein Dokument beliebiger
+Herkunft startet kein Programm: Dokumente sehen den eingeschränkten Modus
+(\cs{pdfshellescape} ist~2), und ein Befehl, den retex nicht beantwortet,
+wird abgelehnt. \verb|shell_escape=True| (\verb|Retex::shell_escape(true)|)
+entspricht \texttt{"on"}, \verb|False| \texttt{"off"}. Ein abgeschotteter
+Worker (\cref{sec:confinement}) erlaubt höchstens \texttt{"in-process"}.
+Auf der Kommandozeile wählt \opt{--shell-in-process} den Standard der
+Programme.
+
 \subsection{Optionen für Editoren}
 \label{sec:rust-editors}
 
@@ -394,8 +431,7 @@ darf
   \item sich nur zum Herunterladen fehlender Pakete mit dem Netz
     verbinden, und nur, wenn Downloads erlaubt sind.
 \end{itemize}
-Shell-Escape ist abgeschaltet, unabhängig davon, was das Dokument
-verlangt. Alles andere ist unerreichbar. Ein Dokument kann weder die
+Shell-Escape führt höchstens die Befehle aus, die retex selbst beantwortet (\prog{latexminted} von minted, \prog{makeindex}), unabhängig davon, was Dokument und Anfrage verlangen. Alles andere ist unerreichbar. Ein Dokument kann weder die
 Dateien des Benutzers außerhalb des Projekts lesen, etwa
 \file{~/.ssh}, noch irgendwo anders schreiben.
 

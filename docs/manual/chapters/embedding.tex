@@ -46,8 +46,12 @@ argument & meaning\\
 \midrule
 \texttt{passes} & at most this many passes (default 5; 1 runs \TeX{} once,
   as \prog{lualatex})\\
-\texttt{shell\_escape} & let \cs{write18} run programs (default
-  \texttt{False})\\
+\texttt{shell} & what \cs{write18} may run: \texttt{"in-process"}
+  (default: only the commands retex answers itself, minted's
+  \prog{latexminted} among them, and no program), \texttt{"restricted"}
+  (\TeX{} Live's list), \texttt{"on"}, \texttt{"off"}\\
+\texttt{shell\_escape} & \texttt{True} is \texttt{shell="on"},
+  \texttt{False} \texttt{shell="off"}\\
 \texttt{accessible} & tag the PDF and check it, as \opt{--accessible}
   (\cref{sec:accessible})\\
 \texttt{working\_dir} & where the document's own files are (pictures,
@@ -262,6 +266,38 @@ compiled and run as tests: the options of a build, the output formats,
 formulas typeset for other programs with their metrics, progress and
 cancelling, the worker, and what may run on which thread.
 
+\subsection{The shell escape}
+\label{sec:embedding-shell}
+
+What \cs{write18} and Lua's \verb|os.execute| may run is set by
+\verb|shell| in Python and by \verb|Retex::shell| in Rust, one of four
+modes:
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}llX@{}}
+\toprule
+Python & Rust & what runs\\
+\midrule
+\texttt{"in-process"} & \verb|ShellEscape::InProcess| & only the
+  commands retex answers itself, minted's \prog{latexminted},
+  \prog{makeindex} and minted~2's \prog{pygmentize}; no program is
+  started (the default)\\
+\texttt{"restricted"} & \verb|ShellEscape::Restricted| & \TeX{} Live's
+  restricted list (\var{shell_escape_commands}), as \texttt{retex
+  doc.tex}: the programs on it that retex does not answer itself, such
+  as \prog{repstopdf} or \prog{extractbb}, run\\
+\texttt{"on"} & \verb|ShellEscape::On| & any program\\
+\texttt{"off"} & \verb|ShellEscape::Off| & nothing\\
+\bottomrule
+\end{tabularx}
+\end{center}
+With the default, minted works and a document from anywhere starts no
+program: documents see the restricted mode (\cs{pdfshellescape} is~2),
+and a command retex does not answer is refused. \verb|shell_escape=True|
+(\verb|Retex::shell_escape(true)|) is \texttt{"on"}, \verb|False| is
+\texttt{"off"}. A confined worker (\cref{sec:confinement}) allows at most
+\texttt{"in-process"}. On the command line, \opt{--shell-in-process}
+selects the default of programs.
+
 \subsection{Options for editors}
 \label{sec:rust-editors}
 
@@ -372,7 +408,9 @@ figures), can:
   \item connect to the network only to download missing packages, and
     only when downloads are allowed.
 \end{itemize}
-The shell escape is off, whatever the document asks. Everything else
+The shell escape runs at most the commands retex answers itself
+(minted's \prog{latexminted}, \prog{makeindex}), whatever the document
+and the request ask. Everything else
 is out of reach: a document cannot read the user's files outside the
 project, such as \file{~/.ssh}, or write anywhere else.
 

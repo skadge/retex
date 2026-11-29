@@ -143,9 +143,15 @@ fn error(py: Python<'_>, e: retex::Error) -> PyErr {
 
 #[pymethods]
 impl PyRetex {
-    /// `Retex(passes=None, shell_escape=False, accessible=False,
+    /// `Retex(passes=None, shell_escape=None, accessible=False,
     /// working_dir=None, job_name=None, files=None, keep_files=None,
-    /// texlive=None, downloads=None, bundle=None)`.
+    /// texlive=None, downloads=None, bundle=None, shell=None)`.
+    ///
+    /// `shell` is what the shell escape may run: `"in-process"` (the
+    /// default: only the commands retex answers itself, such as minted's
+    /// `latexminted`, and no program), `"off"`, `"restricted"` (TeX Live's
+    /// list, as `retex doc.tex`) or `"on"`; `shell_escape=True` is
+    /// `"on"`, `shell_escape=False` `"off"`.
     ///
     /// `files` maps names to contents (`str` or `bytes`): files the
     /// document reads, put in the build's directory. `texlive` is a TeX
@@ -154,14 +160,14 @@ impl PyRetex {
     /// (by default the one of the package `retex-data`, when it is
     /// installed: `pip install retex[bundled]`).
     #[new]
-    #[pyo3(signature = (*, passes=None, shell_escape=false, accessible=false,
+    #[pyo3(signature = (*, passes=None, shell_escape=None, accessible=false,
         working_dir=None, job_name=None, files=None, keep_files=None,
-        texlive=None, downloads=None, bundle=None))]
+        texlive=None, downloads=None, bundle=None, shell=None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
         passes: Option<u32>,
-        shell_escape: bool,
+        shell_escape: Option<bool>,
         accessible: bool,
         working_dir: Option<PathBuf>,
         job_name: Option<String>,
@@ -170,11 +176,26 @@ impl PyRetex {
         texlive: Option<u16>,
         downloads: Option<String>,
         bundle: Option<PathBuf>,
+        shell: Option<String>,
     ) -> PyResult<PyRetex> {
-        let mut r = retex::Retex::new()
-            .shell_escape(shell_escape)
-            .accessible(accessible);
+        let mut r = retex::Retex::new().accessible(accessible);
         let mut options = Vec::new();
+        if let Some(on) = shell_escape {
+            r = r.shell_escape(on);
+        }
+        if let Some(m) = &shell {
+            r = r.shell(match m.as_str() {
+                "off" => retex::ShellEscape::Off,
+                "in-process" => retex::ShellEscape::InProcess,
+                "restricted" => retex::ShellEscape::Restricted,
+                "on" => retex::ShellEscape::On,
+                _ => {
+                    return Err(PyValueError::new_err(
+                        "shell must be \"off\", \"in-process\", \"restricted\" or \"on\"",
+                    ));
+                }
+            });
+        }
         if let Some(y) = texlive {
             options.push(format!("texlive={y}"));
             r = r.texlive(y);
@@ -214,8 +235,11 @@ impl PyRetex {
             r = r.passes(n);
             options.push(format!("passes={n}"));
         }
-        if shell_escape {
-            options.push("shell_escape=True".to_owned());
+        if let Some(on) = shell_escape {
+            options.push(format!(
+                "shell_escape={}",
+                if on { "True" } else { "False" }
+            ));
         }
         if accessible {
             options.push("accessible=True".to_owned());
@@ -245,6 +269,9 @@ impl PyRetex {
         if let Some(d) = keep_files {
             options.push(format!("keep_files={}", repr(py, d.to_string_lossy())?));
             r = r.keep_files(d);
+        }
+        if let Some(m) = &shell {
+            options.push(format!("shell={}", repr(py, m.as_str())?));
         }
         Ok(PyRetex {
             inner: r,

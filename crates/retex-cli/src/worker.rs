@@ -270,7 +270,15 @@ impl Worker {
                     b.dir.display()
                 ));
             }
+            // At most the commands retex answers itself: no program.
             if let Some(o) = b.options.as_object_mut() {
+                let asked = shell_of(&serde_json::Value::Object(o.clone()));
+                let mode = if asked == crate::ShellEscape::Off {
+                    crate::ShellEscape::Off
+                } else {
+                    crate::ShellEscape::InProcess
+                };
+                o.insert("shell".to_owned(), mode.name().into());
                 o.insert("shell_escape".to_owned(), false.into());
             }
         }
@@ -677,15 +685,25 @@ fn child_options(options: &serde_json::Value) -> Vec<String> {
     if let Some(n) = options["passes"].as_u64() {
         out.push(format!("--passes={}", n.max(1)));
     }
-    out.push(
-        if options["shell_escape"].as_bool() == Some(true) {
-            "--shell-escape"
-        } else {
-            "--no-shell-escape"
-        }
-        .to_owned(),
-    );
+    out.push(shell_of(options).option().to_owned());
     out
+}
+
+/// The shell escape of a build request: `shell` (`off`, `in-process`,
+/// `restricted`, `on`), else a client's `shell_escape` of an earlier
+/// version (`true`: on, `false`: off), else the default, in process.
+fn shell_of(options: &serde_json::Value) -> crate::ShellEscape {
+    if let Some(m) = options["shell"]
+        .as_str()
+        .and_then(crate::ShellEscape::from_name)
+    {
+        return m;
+    }
+    match options["shell_escape"].as_bool() {
+        Some(true) => crate::ShellEscape::On,
+        Some(false) => crate::ShellEscape::Off,
+        None => crate::ShellEscape::InProcess,
+    }
 }
 
 /// `dir` first, then the search path of variable `var` (or the default

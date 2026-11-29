@@ -157,6 +157,7 @@ class Stubs(unittest.TestCase):
                 "texlive",
                 "downloads",
                 "bundle",
+                "shell",
             ],
         )
         for cls_name, cls in (("Document", retex.Document), ("Retex", retex.Retex)):

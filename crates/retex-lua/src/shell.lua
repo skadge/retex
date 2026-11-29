@@ -16,6 +16,15 @@ local function mode()
   return status.shell_escape
 end
 
+-- retex's in-process mode (the embedding interface's default): documents
+-- see the restricted mode (status.shell_escape is 2), but only the
+-- commands retex answers itself run (latexminted, makeindex, minted 2's
+-- pygmentize); no program is started.
+local function in_process_only()
+  return status.retex_shell_in_process == true
+end
+local NO_PROGRAM = "Command execution disabled: retex runs only the commands it answers itself"
+
 -- The words of a command line, honouring single and double quotes.
 local function words(cmd)
   local out, cur, i, n, inword = {}, {}, 1, #cmd, false
@@ -266,6 +275,7 @@ function os.execute(cmd)
   end
   if m == 0 then return nil, "All command execution disabled." end
   if m == 2 then
+    if in_process_only() then return nil, NO_PROGRAM end
     local why
     cmd, why = restricted(cmd)
     if why then return nil, "Quoting error in system command line." end
@@ -284,6 +294,7 @@ function os.retex_runsystem(cmd)
   if m == 2 then
     local q, why = restricted(cmd)
     if why or not q then return "restricted" end
+    if in_process_only() and not in_process(cmd, true) then return "restricted" end
   end
   os.execute(cmd)
   return m == 1 and "executed" or "allowed"
@@ -314,6 +325,7 @@ function os.spawn(cmd)
     os.retex_tool_output(out)
     return status
   end
+  if in_process_only() then return nil, NO_PROGRAM end
   local ok, how, code = execute(with_output_directory(table.concat(line, " "), true))
   if how == "exit" then return code end
   if how == "signal" then return nil, "signal " .. tostring(code) end
@@ -329,6 +341,7 @@ local function do_popen(cmd, how, merge_stderr)
   local m = mode()
   if m == 0 then return nil, "all command execution is disabled" end
   if m == 2 then
+    if in_process_only() then return nil, "specific command execution disabled" end
     local why
     cmd, why = restricted(cmd)
     if why then return nil, "bad command line quoting" end

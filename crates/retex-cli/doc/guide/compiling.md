@@ -112,12 +112,19 @@ cross-references or for a preview.
 
 # Shell escape
 
-[`Retex::shell_escape`] decides whether `\write18` may run programs.
-It is off by default, and then no program runs, not even the restricted list of `texmf.cnf`
-(`--no-shell-escape`). minted needs no shell escape in retex, which
-highlights code itself. A document from an untrusted source is better
-built by a confined [`Worker`](crate::Worker) (see
-[`worker`](super::worker)), where the shell escape is always off.
+[`Retex::shell`] decides what `\write18` and Lua's `os.execute` may run
+([`ShellEscape`]). By default ([`ShellEscape::InProcess`]) they run only
+the commands retex answers itself, without starting a program: minted's
+`latexminted`, `makeindex` and minted 2's `pygmentize`, so that minted
+works; the document sees the restricted mode, and any other command is
+refused. [`ShellEscape::Restricted`] allows TeX Live's restricted list
+(`shell_escape_commands` of `texmf.cnf`), as `retex doc.tex` does, and
+then the programs on it run (`repstopdf`, `extractbb`, `bibtex`, ...);
+[`ShellEscape::On`] allows any program, [`ShellEscape::Off`] none.
+[`Retex::shell_escape`] is `On` (`true`) or `Off` (`false`). A document
+from an untrusted source is better built by a confined
+[`Worker`](crate::Worker) (see [`worker`](super::worker)), which runs at
+most the commands retex answers itself.
 
 # Keeping the build's files
 
@@ -164,6 +171,12 @@ does not touch a `keep_files` directory or a worker's build files.
 [`Retex::file`]: crate::Retex::file
 [`Retex::passes`]: crate::Retex::passes
 [`Retex::shell_escape`]: crate::Retex::shell_escape
+[`Retex::shell`]: crate::Retex::shell
+[`ShellEscape`]: crate::ShellEscape
+[`ShellEscape::InProcess`]: crate::ShellEscape::InProcess
+[`ShellEscape::Restricted`]: crate::ShellEscape::Restricted
+[`ShellEscape::On`]: crate::ShellEscape::On
+[`ShellEscape::Off`]: crate::ShellEscape::Off
 [`Retex::keep_files`]: crate::Retex::keep_files
 [`Retex::identity`]: crate::Retex::identity
 [`Retex::halt_on_error`]: crate::Retex::halt_on_error
