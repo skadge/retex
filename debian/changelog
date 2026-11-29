@@ -1,3 +1,10 @@
+retex (2.8.0-1) resolute; urgency=medium
+
+  * New upstream release: the shell escape of the library and the worker
+    runs, by default, the commands retex answers itself (minted works).
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Sun, 29 Nov 2026 23:30:00 +0100
+
 retex (2.7.3-1) resolute; urgency=medium
 
   * New upstream release: T1 text in pdfLaTeX mode without cm-super drawn

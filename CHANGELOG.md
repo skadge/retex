@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.8.0 (2026-11-29)
+
+minted in retex in programs: the shell escape of the library, the
+worker and Python runs, by default, the commands retex answers itself.
+
+Highlights since 2.7.3:
+
+* `Retex::shell(ShellEscape)` (`shell=` in Python): `InProcess`, the
+  default, runs only the commands retex answers itself (minted's
+  `latexminted`, `makeindex`) and starts no program, so minted works
+  through `Retex` and the `Worker`; `Restricted` is TeX Live's list, as
+  on the command line (#71).
+
+Changes in detail:
+
+* The shell escape of retex in programs (`Retex`, the `Worker`, Python):
+  `Retex::shell(ShellEscape)` with `Off`, `InProcess`, `Restricted`
+  (TeX Live's list, as `retex doc.tex`) and `On`, and `shell=` in
+  Python. The default is `InProcess` (`--shell-in-process` on the
+  command line): only the commands retex answers itself run (minted's
+  `latexminted`, `makeindex`, minted 2's `pygmentize`), and no program
+  is started; documents see the restricted mode. minted worked only on
+  the command line: the library's default turned the shell escape off
+  entirely (#71). `Retex::shell_escape(bool)` keeps its meaning (`On`
+  or `Off`); a confined worker allows at most `InProcess`.
+
 ## 2.7.3 (2026-11-29)
 
 T1 text in pdfLaTeX mode without cm-super (#70).

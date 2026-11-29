@@ -1,4 +1,4 @@
-.TH RETEX 1 "November 2026" "retex 2.7.3" "User Commands"
+.TH RETEX 1 "November 2026" "retex 2.8.0" "User Commands"
 .\"=====================================================================
 .if t .ds TX \fRT\\h'-0.1667m'\\v'0.20v'E\\v'-0.20v'\\h'-0.125m'X\fP
 .if n .ds TX TeX
@@ -819,7 +819,16 @@ Allow \fB\ewrite18\fR and the Lua functions that run programs.
 Disallow them.
 By default, only the programs listed by \fBshell_escape_commands\fR in
 .B texmf.cnf
-may run.
+may run
+.RB ( \-shell\-restricted ).
+.TP
+.B \-\-shell\-in\-process
+Allow only the commands retex answers itself (minted's
+.BR latexminted ,
+.BR makeindex ,
+minted 2's
+.BR pygmentize ),
+and start no program: the default of the library and the worker.
 .TP
 .BR \-ini ", " \-fmt= \fINAME\fR
 Build a format (IniTeX), or use format
