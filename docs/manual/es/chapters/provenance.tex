@@ -1,0 +1,137 @@
+\section{Procedencia en sala limpia}
+\label{sec:provenance}
+\index{sala limpia}
+
+retex está escrito desde cero y se publica bajo CC0. No se ha leído el
+código de ninguna otra implementación de \TeX{} (Lua\TeX, pdf\TeX,
+Xe\TeX, luaotfload, HarfBuzz\dots), fuera cual fuera su licencia. Su
+comportamiento se establece a partir de la salida de lualatex sobre
+documentos de prueba propios, de los valores que devuelve la interfaz
+Lua documentada de Lua\TeX, y de la documentación y las especificaciones
+publicadas. Dos tipos de programas son excepciones y se usan como
+referencia: los de Knuth, cuyas condiciones lo permiten, y MetaPost, que
+es de dominio público (ambos se tratan más abajo). La política completa
+está en \file{CONTRIBUTING.md}, en el repositorio.
+
+\subsection{Los programas de Knuth}
+
+Tres de los programas publicados por Knuth, uno de ellos con un archivo
+de cambios, se usan como referencia para los algoritmos que retex
+comparte con ellos:
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lLL@{}}
+\toprule
+archivo & qué es & uso\\
+\midrule
+\file{tex.web} & \emph{\TeX: The Program}~\cite{texprogram} & la
+  semántica de \TeX82\\
+\file{etex.ch} & el archivo de cambios de e-\TeX{} para \file{tex.web},
+  de P.~Breitenlohner y el equipo NTS & las extensiones de e-\TeX\\
+\file{mf.web} & \emph{METAFONT: The Program}~\cite{mfprogram} & el
+  generador de números aleatorios que Lua\TeX{} comparte con METAFONT,
+  y los algoritmos que MetaPost hereda de METAFONT\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Su lectura está permitida por tres razones:
+\begin{itemize}
+  \item Son obras publicadas cuyas condiciones permiten la copia sin
+    restricciones. \file{tex.web} y \file{mf.web} empiezan así:
+    \enquote{Unlimited copying and redistribution of this file are
+    permitted as long as this file is not modified. Modifications are
+    permitted, but only if the resulting file is not named tex.web}
+    (o \file{mf.web}, respectivamente). \file{etex.ch} permite la copia
+    siempre que la copia no se modifique. Los dos programas están
+    impresos además como volúmenes B y D de \emph{Computers \&
+    Typesetting}. No están bajo las licencias GPL, MIT o Apache: sus
+    condiciones rigen las copias de los propios archivos.
+  \item retex no los copia ni los modifica. Se leen como documentación,
+    igual que un libro de texto; el código de retex es una
+    implementación independiente en Rust, y ninguno de los archivos
+    forma parte del repositorio.
+  \item Describen el comportamiento de referencia. Para \TeX82, e-\TeX{}
+    y el generador de números aleatorios de METAFONT, estos programas
+    \emph{son} la especificación: Lua\TeX{} documenta su comportamiento
+    como el de \TeX{} y e-\TeX, y sus números aleatorios siguen el
+    generador de METAFONT.
+\end{itemize}
+Los archivos, con la licencia al principio de cada uno, están en CTAN:
+\begin{itemize}
+  \item \url{https://ctan.org/tex-archive/systems/knuth/dist/tex/tex.web}
+  \item \url{https://ctan.org/tex-archive/systems/knuth/dist/mf/mf.web}
+\end{itemize}
+y \file{etex.ch} está en el árbol de fuentes de \TeX{} Live, como
+\file{texk/web2c/etexdir/etex.ch}.
+
+\subsection{MetaPost}
+
+El MetaPost de retex (el crate \file{retex-mp}, detrás de la biblioteca
+\verb|mplib| de Lua\TeX{} que usa luamplib) es una adaptación a Rust de
+MetaPost~2.11, cuyo código fuente es de dominio público:
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+archivo & qué es\\
+\midrule
+\file{mp.w} & el intérprete de MetaPost, de John Hobby y Taco
+  Hoekwater\\
+\file{mpmath.w}, \file{mpmathdouble.w}, \file{mpmathdecimal.w} & los
+  sistemas numéricos escalado, doble y decimal\\
+\file{psout.w}, \file{tfmin.w} & las figuras exportadas y las métricas
+  de fuentes \TeX{} que lee\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Estos archivos CWEB declaran que son de dominio público, de modo que
+retex puede adaptarlos; lo hace como con todo lo demás, bajo CC0.
+MetaPost se basa en METAFONT, y \file{mf.web} (véase más arriba) explica
+buena parte de lo que \file{mp.w} da por supuesto.
+\begin{itemize}
+  \item No se leyeron las bibliotecas que enlaza MetaPost, que no son de
+    dominio público (MPFR, GMP, el decNumber de IBM), ni el enlace Lua
+    de la biblioteca en Lua\TeX{} (\file{lmplib.c}). El sistema numérico
+    binario (MPFR) no está implementado.
+  \item En su lugar, la aritmética decimal está escrita a partir de la
+    especificación \emph{General Decimal Arithmetic} de Mike Cowlishaw,
+    la que implementa decNumber, y de la guía de usuario de decNumber;
+    sus números tienen como máximo 38 cifras (MetaPost admite~1000). La
+    interfaz Lua \verb|mplib| sigue el manual de Lua\TeX{} y lo que
+    devuelve lualatex en documentos de prueba.
+  \item La adaptación se comprueba con \verb|mpost| (las transcripciones
+    de ejecuciones de \verb|mpost -ini|, en cada sistema numérico) y con
+    lualatex y luamplib; el comportamiento descubierto de este modo se
+    marca como \enquote{Observed} en el código.
+\end{itemize}
+
+\subsection{Bibliografías e índices}
+
+Para BibTeX, biber y makeindex rige la misma regla.
+\begin{description}[font=\sffamily\bfseries\color{ink}]
+  \item[No leído] el código fuente de BibTeX (\file{bibtex.web} y sus
+    archivos de cambios), bibtex8 y bibtexu, biber (sus módulos de Perl,
+    su tabla de \LaTeX{} a Unicode: la de retex se construye a partir de
+    los datos de Unicode y de la documentación de \LaTeX), makeindex
+    (cualquier copia), xindy, mendex, upmendex, y cualquier otra
+    implementación (citeproc, hayagriva, pybtex, la adaptación de BibTeX
+    de tectonic\dots).
+  \item[Permitido] su documentación (\emph{BibTeXing} \cite{btxdoc},
+    \emph{Designing BibTeX Styles}~\cite{btxhak}, los manuales de
+    biblatex~\cite{biblatex} y de biber~\cite{biber}, la página de
+    manual y los artículos de makeindex~\cite{makeindex,chenharrison}),
+    el esquema \file{bcf.rng} del archivo de control de biber (parte de
+    su especificación), los archivos \file{.bst}, \file{.ist} y de
+    biblatex (son entradas, como los paquetes para el motor), las
+    especificaciones y los datos de Unicode (UCA, DUCET, CLDR), y la
+    ejecución de los programas instalados sobre entradas de prueba para
+    comparar sus salidas.
+\end{description}
+Buena parte de lo que hacen estos programas no figura en su
+documentación y se averiguó ejecutándolos; esas reglas se marcan como
+\enquote{Observed} en el código. El algoritmo de ordenación de
+makeindex, por ejemplo, se identificó comparando el número de
+comparaciones que notifica con distintos quicksort candidatos (mediana
+de tres a partir de seis entradas, particiones de menos de cuatro
+elementos ordenadas por inserción): un diseño de libro de texto, escrito
+a partir de esa descripción.

@@ -1,0 +1,666 @@
+\section{Otros formatos de salida}
+\label{sec:outputs}
+
+\subsection{PDF accesible}
+\label{sec:accessible}
+\index{PDF accesible}\index{etiquetado}
+
+Un PDF etiquetado contiene, además de la página, la estructura del
+documento: títulos, párrafos, listas, tablas, figuras con su texto
+alternativo, el orden de lectura y el idioma. Los lectores de pantalla
+la necesitan, y la norma PDF/UA~\cite{pdfua2} la describe. \LaTeX{}
+puede etiquetar él mismo los documentos, con
+\verb|\DocumentMetadata{tagging=on}|.
+\begin{shell}
+$ retex --accessible paper.tex
+\end{shell}
+produce un PDF etiquetado y accesible (PDF/UA-2, PDF~2.0) con el
+etiquetado propio de \LaTeX, para un documento que no lo pide, como si
+empezara con
+\begin{source}
+\DocumentMetadata{tagging=on, pdfstandard=ua-2, pdfversion=2.0}
+\end{source}
+Un documento con su propio \cs{DocumentMetadata} lo conserva, y la
+clase \pkg{beamer} queda sin etiquetar, ya que \LaTeX{} todavía no la
+admite. A continuación, retex informa de lo que se les escaparía a los
+lectores de pantalla:
+\begin{itemize}
+  \item un documento sin título o sin idioma;
+  \item imágenes sin texto alternativo, dado con
+    \verb|\includegraphics[alt={…}]{plot}|;
+  \item figuras de TikZ sin texto alternativo, cuyos dibujos \LaTeX{}
+    oculta en otro caso a los lectores de pantalla sin ningún aviso:
+    \verb|\begin{tikzpicture}[alt={…}]|;
+  \item fórmulas sin MathML, y otros mensajes del etiquetado de \LaTeX,
+    explicados en palabras.
+\end{itemize}
+Con \opt{--accessible}, un PDF sin título o sin idioma hace fallar la
+compilación: retex lo escribe, pero termina con un error. Las
+comprobaciones se ejecutan también en los documentos que activan ellos
+mismos el etiquetado, donde solo informan (y no en el modo de
+compatibilidad, \cref{sec:compat}). En nuestras pruebas, los PDF
+etiquetados de retex tienen la misma estructura que los de lualatex y
+superan el perfil PDF/UA-2 de veraPDF. El etiquetado modifica un poco la
+composición y tarda más, como con lualatex, y por eso no está activado
+por omisión.
+
+\subsection{PDF para imprenta: PDF/X}
+\label{sec:pdfx}
+\index{PDF/X}\index{imprenta}
+
+PDF/X es el subconjunto de PDF que aceptan las imprentas: el color se
+define en función de las tintas, el archivo nombra la condición de
+impresión para la que se hizo, y no contiene elementos interactivos
+(enlaces, formularios, JavaScript)~\cite{pdfx4}. Un PDF producido por
+\LaTeX{} no cumple estos requisitos.
+\begin{shell}
+$ retex -output-format=pdf-x4 book.tex
+\end{shell}
+escribe \file{book.pdf} como PDF/X-4, la versión que piden la mayoría
+de las imprentas. \opt{-output-format=pdf-x1a} escribe un PDF/X-1a,
+para flujos de impresión más antiguos; PDF/X-1a no admite ni color RGB
+ni transparencias. La condición de impresión por omisión es la
+impresión offset sobre papel estucado (FOGRA39, el perfil del paquete
+\pkg{colorprofiles}).
+\begin{shell}
+$ retex -output-format=pdf,pdf-x4 --bleed=3mm --crop-marks book.tex
+\end{shell}
+escribe, a partir de una sola compilación, \file{book.pdf} para la
+pantalla, con sus enlaces, y \file{book.pdf-x4.pdf} para la imprenta,
+con 3\,mm de sangrado y marcas de corte. El sangrado y las marcas de
+corte solo se aplican al PDF/X.
+
+\paragraph{La condición de impresión.} \opt{--output-intent} nombra la
+condición de impresión para la que se convierten los colores, por su
+nombre en el registro de datos de caracterización del ICC o como un
+archivo de perfil CMYK, como el que proporciona una imprenta
+(\opt{--output-intent=printer.icc}). Los nombres conocidos son FOGRA39
+(el valor por omisión), FOGRA51 y FOGRA52 (las condiciones PSO v3 de
+ISO 12647-2:2013), FOGRA27 a FOGRA47, GRACoL, GRACoL2013, SWOP, SWOP5,
+SNAP e IFRA26. El perfil de un nombre se busca en \TeX{} Live y en los
+directorios ICC del sistema (\file{/usr/share/color/icc} en Linux, donde
+el paquete colord instala la mayoría de ellos,
+\file{/Library/ColorSync/Profiles} en macOS); si no se encuentra, la
+compilación se detiene con el nombre del archivo necesario. FOGRA51 y
+GRACoL2013 no tienen un perfil libre en esos lugares; sus perfiles los
+distribuyen la ECI e Idealliance.
+
+Un documento que declara él mismo PDF/X, con
+\begin{source}
+\DocumentMetadata{pdfstandard=X-4}
+\end{source}
+o con el paquete \pkg{pdfx}, se convierte sin la opción. \LaTeX{}
+registra la declaración, pero no produce la mayor parte de lo que exige
+la norma.
+
+\paragraph{La conversión.} No se necesita ni \pkg{pdfx} ni
+\cs{DocumentMetadata}. Después de la última pasada, retex reescribe el
+PDF de la siguiente manera.
+\begin{itemize}
+  \item Añade las partes que identifican un PDF/X: la intención de
+    salida (el perfil ICC de la condición de impresión), la versión en
+    los metadatos XMP, la clave \texttt{Trapped} y una TrimBox en cada
+    página (la propia página cuando el documento no define ninguna).
+    Los metadatos de \pkg{pdfx}, \pkg{hyperref} o \cs{DocumentMetadata}
+    se conservan y se completan. Un título vacío, que \pkg{hyperref}
+    escribe cuando el documento no da ninguno, se sustituye por el
+    nombre del documento.
+  \item Convierte el color a CMYK mediante el perfil de salida: texto,
+    filetes, dibujos y sombreados y, en un PDF/X-1a, imágenes. El gris
+    y el negro se convierten solo a tinta negra, lo que mantiene nítido
+    el texto pequeño. Un PDF/X-4 conserva sus imágenes en RGB, marcadas
+    como sRGB, para que la imprenta las convierta con los ajustes de la
+    máquina, y conserva sus transparencias, fundidas en CMYK. En un
+    PDF/X-1a, las transparencias se aplanan: las zonas cubiertas por
+    objetos transparentes se convierten en imágenes CMYK a 400~ppp, y el
+    texto y los dibujos situados encima quedan sin cambios.
+  \item Elimina lo que una imprenta no usa: enlaces, comentarios, campos
+    de formulario, acciones, JavaScript y funciones de transferencia.
+    Los campos de formulario y los sellos marcados como imprimibles se
+    dibujan antes en la página, como los imprime un visor. Los
+    marcadores se conservan. Las capas se conservan en un PDF/X-4;
+    PDF/X-1a no las admite, así que se eliminan las capas ocultas por
+    omisión y las demás se funden en la página.
+  \item Desplaza las cajas de página al interior de la MediaBox, y la
+    TrimBox al interior de la BleedBox.
+  \item Pone en sobreimpresión el texto negro de menos de 12\,pt y las
+    líneas negras de menos de 2\,pt, como pide GWG~2022: las tintas que
+    quedan debajo se conservan, de modo que un registro imperfecto de
+    las planchas no deja un borde blanco a su alrededor. Se considera
+    negro cualquier tono de la tinta negra sola (CMYK $0,0,0,k$, la
+    conversión del gris); la sobreimpresión se aplica en el modo de
+    sobreimpresión~1, en el que el negro sigue sustituyendo a la tinta
+    negra de debajo. Por tanto, un gris claro sobre un color se imprime
+    como una mezcla de ambos. Con \opt{--no-black-overprint}, ese texto
+    y esas líneas reservan las tintas de debajo.
+\end{itemize}
+Cada cambio con un efecto visible se notifica en una nota, por ejemplo
+el número de enlaces eliminados o las imágenes aplanadas.
+
+La salida PDF/X-4 sigue además la especificación del Ghent Workgroup
+(GWG~2022~\cite{gwg2022}), que usan las imprentas para sus
+comprobaciones. La norma admite texto y dibujos en RGB marcados como
+sRGB; la especificación del GWG solo admite RGB en las imágenes.
+
+\paragraph{Lo que la conversión no cambia.} La salida es un PDF/X
+válido, pero algunas propiedades del documento determinan cómo se
+imprime, y conviene comprobarlas en una prueba de la imprenta.
+\begin{itemize}
+  \item \emph{Color.} Los colores RGB situados fuera de la gama
+    imprimible del papel, como los azules y verdes saturados, se
+    imprimen más apagados. Los colores que deben coincidir (un logotipo,
+    una marca) conviene definirlos en CMYK con valores de la imprenta o
+    del diseñador, por ejemplo
+    \verb|\definecolor{brand}{cmyk}{1,.45,0,.2}|. Los colores CMYK no se
+    convierten.
+  \item \emph{Sangrado y corte.} Las imágenes o los fondos que llegan al
+    borde de la página deben extenderse 3~mm más allá, porque el papel
+    se corta después de imprimir. Con \opt{--bleed=3mm}, la página tal
+    como se diseñó pasa a ser la TrimBox (donde se corta el papel), la
+    BleedBox es 3\,mm mayor por cada lado, y la página crece hasta ella.
+    El contenido se desplaza con las cajas, de modo que lo que el
+    documento dibuja más allá del borde de su página se imprime en el
+    sangrado. Un fondo colocado con \pkg{eso-pic} o TikZ solo tiene que
+    sobrepasar el papel, por ejemplo
+\begin{source}
+\AddToShipoutPictureBG*{\AtPageLowerLeft{\put(\LenToUnit{-3mm},\LenToUnit{-3mm})
+  {\includegraphics[width=\dimexpr\paperwidth+6mm]{photo}}}}
+\end{source}
+    El PDF para pantalla muestra la página tal como se diseñó, ya que
+    los visores recortan el dibujo en el borde de la página.
+    \opt{--crop-marks} añade marcas de corte en las esquinas de la
+    TrimBox, fuera de la BleedBox, en color de registro (todas las
+    tintas), como esperan las imprentas; la página crece para dejarles
+    sitio. Un documento que define su propia TrimBox, con el paquete
+    \pkg{crop} o con
+\begin{source}
+\pdfvariable pageattr{/TrimBox [8.504 8.504 428.03 306.14]
+                      /BleedBox [0 0 436.54 314.65]}
+\end{source}
+    (una tarjeta de 148\,mm por 105\,mm con 3\,mm de sangrado, en puntos
+    desde la esquina inferior izquierda) la conserva, y el sangrado se
+    coloca a su alrededor. Sin TrimBox ni \opt{--bleed}, retex usa la
+    página entera. El texto suele mantenerse 5~mm por dentro del corte.
+  \item \emph{Texto pequeño y líneas finas.} Las tintas no se imprimen
+    en registro exacto. Por eso conviene imprimir el texto de menos de
+    12\,pt solo con tinta negra, y no en negro enriquecido (negro con
+    cian, magenta y amarillo), y el texto pequeño en color con el menor
+    número posible de tintas. El texto blanco sobre fondo de color
+    necesita 8\,pt o más, y las líneas 0,25\,pt o más.
+  \item \emph{Tinta total.} Las mezclas oscuras con más del 320\,\% de
+    cobertura total de tinta se secan mal sobre papel estucado. Los
+    colores oscuros suelen ser negro con pequeñas cantidades de las
+    demás tintas.
+  \item \emph{Imágenes.} La impresión necesita unos 300~píxeles por
+    pulgada al tamaño impreso; una imagen de 1200 píxeles de ancho se
+    imprime a 10\,cm. La conversión no añade resolución. PDF/X-1a no
+    admite imágenes JPEG~2000; se aceptan JPEG y PNG.
+  \item \emph{Fuentes.} Las fuentes se incrustan siempre. Las fuentes de
+    mapa de bits (Type~3), que es lo que son las antiguas fuentes de
+    \TeX{} sin \pkg{cm-super} o Latin Modern, se imprimen mal; las
+    fuentes OpenType cargadas con \pkg{fontspec} no tienen este
+    problema.
+  \item \emph{Contenido interactivo.} Los enlaces, los formularios y los
+    comentarios no están en el PDF/X. El PDF para lectura en pantalla es
+    un archivo aparte (\opt{-output-format=pdf,pdf-x4}).
+\end{itemize}
+
+\paragraph{Comprobaciones de impresión.} Después de escribir un PDF/X,
+retex comprueba en él lo que las verificaciones previas de las imprentas
+señalan más allá de la norma, con los límites de la especificación
+GWG~2022 para la impresión offset en hojas. Cada hallazgo es una
+advertencia con su página y la línea de la fuente que lo dibujó, como
+\begin{shell}
+warning (print): page 3: image photo.jpg prints at 120 ppi, below 150 ppi
+  --> book.tex:212
+\end{shell}
+\begin{itemize}
+  \item una imagen de menos de 150~píxeles por pulgada a su tamaño
+    impreso (una imagen de un bit, de menos de 550) y, como notas, una
+    de entre 150 y 224~píxeles por pulgada, que puede imprimirse poco
+    nítida, y una de más de 1200, que agranda el archivo sin imprimirse
+    con más finura;
+  \item una tinta total superior al 320\,\%, en un color o en los
+    píxeles de una imagen CMYK;
+  \item texto de menos de 12\,pt en negro enriquecido, texto de menos
+    de 8\,pt impreso con más de una tinta, y texto blanco de menos de
+    8\,pt;
+  \item un objeto blanco en sobreimpresión, que no se imprime;
+  \item texto negro de menos de 12\,pt y líneas negras de menos de
+    2\,pt dibujados sobre otras tintas sin sobreimpresión (en el modo de
+    sobreimpresión~1), lo que ocurre en un PDF hecho con
+    \opt{--no-black-overprint} o con otro programa;
+  \item una línea de menos de 0,25\,pt, o de grosor~0;
+  \item color de registro (la separación \texttt{All}) en la página;
+  \item contenido a menos de 3\,mm por dentro del corte, y elementos
+    gráficos que llegan al borde de la página y se detienen antes del
+    final del sangrado;
+  \item fuentes de mapa de bits (Type~3).
+\end{itemize}
+Los tamaños y los grosores se comparan en puntos PostScript (bp), la
+unidad de PDF y de la especificación, de modo que un texto compuesto a
+8\,pt en \TeX{} (7,97\,bp) queda por debajo del límite para el texto
+blanco; \verb|\fontsize{8bp}{10bp}| lo cumple. Una fuente CFF cuyos
+contornos están en 2048 unidades por eme (Playfair Display, por ejemplo)
+se incrusta en el PDF como la incrusta Lua\TeX, con sus glifos dibujados
+2,048 veces más grandes que el tamaño que fija el PDF. Las verificaciones
+previas de las imprentas leen el tamaño fijado, y lo mismo hacen las
+comprobaciones de texto pequeño, con una nota que da el tamaño dibujado.
+La conversión a PDF/X escribe esas fuentes con la FontMatrix de sus
+unidades por eme y compone su texto al tamaño al que se dibuja, de modo
+que en un PDF/X ambos tamaños coinciden. Los hallazgos de un mismo tipo
+se agrupan, una advertencia por línea de la fuente, con las páginas y
+su número, de modo que una página de imágenes a sangre da una sola
+advertencia y no una por objeto. El lugar en la fuente procede de los
+registros SyncTeX de la compilación, guardados en memoria cuando no se
+pide ningún archivo SyncTeX, y, para una imagen, del
+\cs{includegraphics} que la leyó. Los elementos dibujados al enviar la
+página (\pkg{eso-pic}, estilos de página) se sitúan en la línea que
+\TeX{} estaba leyendo cuando se envió la página a la salida. No se
+comprueban las marcas de corte ni lo que queda fuera de la BleedBox.
+
+Las dos comprobaciones relativas al corte tratan los gráficos incluidos
+como imágenes enteras. Para el sangrado, la página se rasteriza a
+100~píxeles por pulgada en franjas a lo largo de los cuatro bordes de la
+TrimBox, y cada píxel se considera tinta o papel (papel cuando ninguno
+de sus canales de color baja de 247 sobre 255, aproximadamente un tono
+del 3\,\%, de modo que los objetos blancos y las partes más claras de
+las imágenes cuentan como papel). Donde hay tinta a menos de 0,5\,mm
+por dentro del corte y ninguna en la banda que va de 0,75\,mm a
+0,25\,mm antes del final del sangrado, en 0,5\,mm a lo largo del borde,
+el elemento gráfico se queda corto. El sangrado necesario es el de la
+página, hasta 3\,mm, o 3\,mm cuando la página no tiene ninguno; fuera
+de la CropBox la página cuenta como papel. Se ignoran los tramos de
+menos de 1\,mm, y los tramos separados por menos de 2\,mm se notifican
+como uno solo. La advertencia da la longitud a lo largo de cada borde y
+los lugares, en milímetros desde la esquina superior izquierda del corte
+(o \enquote{the whole right edge}, \enquote{all four edges}):
+\begin{shell}
+warning (print): page 3: art at the edge of the page stops short of the
+  3 mm bleed along 40 mm of the right edge (120 to 160 mm from the top)
+\end{shell}
+Por tanto, un dibujo hecho de muchas piezas pequeñas que cruza el corte,
+o un fondo bajo elementos que se detienen en el corte, no da ninguna
+advertencia. Para el margen de seguridad, el texto y los trazados del
+contenido de la página se juzgan uno a uno, y un archivo PDF o SVG
+incluido (un XObject de formulario) como un solo objeto, por la caja de
+lo que pinta con tinta, incluidos los formularios y las imágenes que
+contiene. Un gráfico que cruza el corte sale de la página y sus partes
+no se comprueban, y uno que queda a menos de 3\,mm por dentro del corte
+se notifica una vez. Una imagen es un solo objeto.
+
+\paragraph{Comprobación de un PDF.}
+\begin{shell}
+$ retex check --pdfx=x-4 flyer.pdf
+\end{shell}
+ejecuta las mismas comprobaciones de impresión sobre un PDF producido por
+cualquier programa, con las páginas como lugares, e informa de lo que
+le impide ser un PDF/X-4 (o, con \opt{--pdfx=x-1a}, un PDF/X-1a): su
+identificación y su intención de salida, sus cajas de página, las
+fuentes no incrustadas, los espacios de color y las transparencias que
+la variante no admite, y el contenido interactivo. El código de salida
+es~1 si el archivo no es un PDF/X de la variante. Estas comprobaciones
+no equivalen a una validación con la herramienta de verificación previa
+de una imprenta, que sigue siendo la referencia.
+
+\paragraph{La lista de comprobaciones.} Una compilación que escribe un
+PDF/X, y \prog{retex check}, terminan con una lista de las
+comprobaciones que advierten o fallan, primero las reglas de la norma y
+después las comprobaciones de impresión:
+\begin{shell}
+PDF/X-4 checks of magazine.pdf-x4.pdf: 27 checks, 25 passed, 1 warning
+ print
+  ⚠ images of 150 ppi or more: page 1
+\end{shell}
+Con \opt{--verbose}, la lista incluye todas las comprobaciones, también
+las superadas (\texttt{✓}) y las notas (\texttt{ℹ}); sin advertencias ni
+errores, la lista se omite. En un terminal sin Unicode, las marcas son
+las palabras \texttt{ok}, \texttt{note}, \texttt{warn} y \texttt{fail}.
+
+\subsection{SyncTeX}
+\label{sec:synctex}
+\index{SyncTeX}
+
+\begin{shell}
+$ retex -synctex=1 paper.tex
+\end{shell}
+escribe \file{paper.synctex.gz} junto al PDF, para la búsqueda directa
+(de una línea de la fuente a su lugar en el PDF) y la búsqueda inversa
+(del PDF a la fuente) en editores y visores~\cite{synctex}. El archivo
+tiene los mismos registros que el de lualatex: las búsquedas dan los
+mismos resultados, y en documentos sencillos los archivos son idénticos.
+\opt{-synctex=-1} lo escribe sin comprimir.
+
+\subsection{SVG}
+\index{SVG}
+
+\opt{--output-format=svg} escribe todo el documento como un único
+archivo SVG, con sus páginas una al lado de otra, como dispone Inkscape
+un documento de varias páginas. El texto sigue siendo texto, en las
+familias de las fuentes del documento, de modo que se puede editar en
+Inkscape y buscar en un navegador; las matemáticas y las escrituras que
+necesitan formación de glifos quedan como contornos.
+
+\subsection{Presentaciones y documentos de texto OpenDocument}
+\index{OpenDocument}
+
+Estas dos salidas son experimentales. En lugar de imágenes de las
+páginas, producen documentos que los programas de ofimática editan como
+propios~\cite{odf}; la \cref{sec:office-limits} enumera sus límites.
+
+\opt{--output-format=odp} escribe una presentación \pkg{beamer} como una
+presentación OpenDocument para LibreOffice Impress (y, a través de él,
+PowerPoint). Contiene texto editable en las fuentes del documento, en
+las posiciones de \TeX{} y con sus saltos de línea; los títulos de los
+marcos y la página de título como marcadores de posición de título;
+\env{itemize}, \env{enumerate} y \env{description} como listas; las
+tablas como tablas; las figuras de TikZ y las fórmulas que no pueden
+ser texto como imágenes; las superposiciones como animaciones, párrafo
+a párrafo (o, con \opt{--overlays=slides}, una diapositiva por página
+de un marco); \cs{note} en la vista de notas; los enlaces; las
+transiciones entre diapositivas; y las películas, los sonidos y los
+archivos multimedia lanzados, incrustados y reproducidos en su lugar
+(\cref{sec:odp-video}).
+
+\opt{--output-format=odt} escribe un artículo, un informe o un libro
+como un documento de texto OpenDocument que LibreOffice Writer (o Word)
+trata como propio. Los párrafos fluyen en el orden de lectura (una
+columna tras otra, sin los guiones de la división silábica de \TeX) con
+su alineación, sus sangrías y su espaciado, en las fuentes del
+documento, incrustadas; los títulos son títulos, con niveles de esquema;
+el título, los autores y la fecha tienen estilos de párrafo propios; las
+listas son listas, las notas al pie notas, los \texttt{tabular} tablas;
+las fórmulas y las figuras de TikZ son imágenes en las líneas, y las
+fórmulas en display párrafos propios; los flotantes mantienen juntas
+sus imágenes y sus leyendas, numeradas por Writer; las etiquetas son
+marcadores y las referencias enlaces; el texto a dos columnas es texto
+a dos columnas; las minipáginas y las subfiguras situadas una junto a
+otra son las celdas de una tabla sin bordes; \cs{underline} subraya; la
+página es la del PDF, y sus márgenes, la caja de texto de \LaTeX,
+reflejada en los documentos a doble cara. Las cabeceras y los pies (de
+los estilos de página estándar, \pkg{fancyhdr}, \pkg{titleps}) son la
+cabecera y el pie de página, con sus partes izquierda, central y
+derecha, sus imágenes y el número de página como campo, distintos en
+las páginas pares y en la primera página cuando lo son los de \LaTeX.
+Una cabecera que muestra el título de un capítulo o de una sección
+(\texttt{headings}, el \texttt{CHAPTER 1.\ A CHAPTER} de book) lo
+muestra con campos de capítulo, que Writer actualiza en cada página; el
+número en el título de una sección es el del título (\texttt{1.1},
+donde la cabecera de book tiene \texttt{1.1.}). Las demás cabeceras
+cuyo texto cambia de una página a otra solo conservan el número de
+página. Las páginas que empiezan capítulos (\texttt{plain}) tienen un
+estilo de página propio; las páginas de \cs{frontmatter} se numeran en
+números romanos, y la numeración se reinicia donde la reinicia
+\cs{mainmatter}. La etiqueta de una cabecera de capítulo
+(\texttt{Chapter 1}) es la numeración de esquema de Writer. Las
+versalitas de las fuentes OpenType son versalitas. Una página que
+empieza y termina donde lo hace la de Writer (la primera página, una
+página de título que termina un \cs{newpage}, la última página)
+conserva por completo los espacios verticales de \TeX, incluidos
+\cs{vfill} y \verb|\vspace*{\fill}|; en las demás páginas, un espacio
+entre párrafos es como máximo de cuatro líneas. Los números de las notas
+al pie en las propias notas tienen la fuente, el tamaño y la elevación
+de las llamadas de \TeX, y un \cs{thanks} en el título es una nota con
+la llamada del autor. Con el francés de \pkg{babel}, las notas al pie
+muestran su número en la nota a tamaño completo y seguido de un punto,
+como en el PDF.
+
+Cada párrafo tiene el estilo con nombre de su función: \texttt{Text
+body} y \texttt{First line indent} para el texto principal,
+\texttt{Heading 1} y siguientes, \texttt{Title}, \texttt{Author},
+\texttt{Date}, \texttt{Abstract}, \texttt{List 1} y \texttt{Numbering
+1} (y niveles más profundos) para los elementos de lista,
+\texttt{Quotations}, \texttt{Preformatted Text} para las líneas
+literales, \texttt{Figure} y \texttt{Table} para las leyendas,
+\texttt{Table Contents} en las tablas, \texttt{Footnote}, y
+\texttt{Contents 1} y siguientes en el índice general. El formato que
+tienen en el PDF la mayoría de los párrafos de una función (fuente,
+tamaño, grosor, alineación, sangría, espacio superior, altura de línea)
+es el de ese estilo, y la fuente del texto principal es la de
+\texttt{Standard}, del que derivan los demás; al cambiar un estilo en el
+procesador de textos cambian todos sus párrafos. El texto en cursiva, en
+negrita y en mecanografiada tiene los estilos de carácter
+\texttt{Emphasis}, \texttt{Strong Emphasis} y \texttt{Source Text}; las
+listas tienen los estilos de lista \texttt{List Bullet} y
+\texttt{Numbering 123} (o \texttt{abc}, \texttt{ivx}, \ldots). Un
+párrafo o un fragmento de texto solo conserva un formato propio allí
+donde difiere de su estilo: un párrafo centrado, un \cs{vspace}, texto
+en \cs{small}, un color, un salto de página. Las pequeñas diferencias de
+espaciado (menos de un punto o de un cuarto del espacio) son las del
+estilo, de modo que la composición puede diferir del PDF en esa medida.
+El índice general es un índice del procesador de textos, que este puede
+actualizar, con las entradas tal como las compuso \LaTeX; lo mismo vale
+para las listas de figuras y de tablas. Los números de las secciones
+siguen siendo texto en los títulos, tal como los imprimió \LaTeX.
+
+\subsubsection{Vídeos y sonidos en las presentaciones}
+\label{sec:odp-video}
+\index{video@vídeo}\index{multimedia}\index{media9}
+
+Un vídeo en una presentación \pkg{beamer} se coloca con uno de tres
+métodos; cada uno se convierte en un reproductor multimedia en el ODP,
+en el lugar y con el tamaño del vídeo en el PDF, con el archivo de
+vídeo incrustado en el ODP (\file{Media/}), de modo que la presentación
+lo reproduce sin el archivo original. Los formatos de vídeo son MP4,
+WebM, Ogg, QuickTime, AVI, Matroska y MPEG; los de sonido, MP3, WAV,
+Ogg, M4A, FLAC y AAC. Un archivo que no se puede leer se enlaza por su
+nombre en lugar de incrustarse.
+
+\paragraph{El paquete \pkg{multimedia}.} \cs{movie} muestra su primer
+argumento (un fotograma de presentación, aquí una imagen) y reproduce el
+archivo del segundo; \texttt{loop} hace que el reproductor del ODP se
+repita en bucle. \cs{sound} funciona igual para los sonidos.
+\begin{source}
+\usepackage{multimedia}
+...
+\movie[width=6cm,height=4.5cm,loop]{\includegraphics[width=6cm]{poster}}{clip.mp4}
+\end{source}
+En el PDF, \cs{movie} escribe una anotación de película, que ya pocos
+visores de PDF reproducen.
+
+\paragraph{Un enlace \texttt{run:}.} Un enlace que lanza el archivo de
+vídeo, tal como lo espera el programa de presentaciones pdfpc:
+\begin{source}
+\href{run:clip.mp4?loop&noaudio}{\includegraphics[width=6cm]{poster}}
+\end{source}
+Las opciones situadas después de \texttt{?} siguen la convención de
+pdfpc; el reproductor del ODP se repite con \texttt{loop}, y se silencia
+con \texttt{noaudio} o \texttt{mute}. Un visor de PDF distinto de pdfpc
+abre el archivo del enlace con el reproductor del sistema, y entonces
+necesita el nombre sin opciones (\verb|run:clip.mp4|).
+
+\paragraph{El paquete \pkg{media9}.} \cs{includemedia} incrusta un
+reproductor Flash (\file{VPlayer9.swf}) en el PDF y, con
+\texttt{addresource}, el propio vídeo; \texttt{source} en
+\texttt{flashvars} nombra el vídeo, y \texttt{loop=true} lo repite en
+bucle:
+\begin{source}
+\usepackage{media9}
+...
+\includemedia[
+  addresource=example-movie.mp4,
+  flashvars={source=example-movie.mp4 & autoPlay=true & loop=true},
+  passcontext
+]{\includegraphics[height=0.45\linewidth]{example-movie}}{VPlayer9.swf}
+\end{source}
+El ODP toma el vídeo del PDF, sin el reproductor Flash. Sin
+\texttt{addresource}, toma del directorio del documento el archivo que
+nombra \texttt{source}. En el PDF, el vídeo se reproduce en los visores
+que admiten las anotaciones de \pkg{media9} (Okular en Linux, por
+ejemplo); la mayoría de los visores de PDF ya no admiten Flash.
+
+La activación de un vídeo y su intervalo de tiempo
+(\texttt{activate=pageopen} y \texttt{autoPlay} de \pkg{media9},
+\texttt{autostart}, \texttt{start} y \texttt{stop} de pdfpc) no se
+trasladan: en el ODP, el vídeo empieza desde el principio cuando se hace
+clic en él. El ejemplo de vídeo de pdfpc
+(\file{pdfpc-video-example.tex}, con \cs{movie}, sus opciones y enlaces
+\texttt{run:}) da un reproductor para cada uno de sus vídeos.
+
+\subsection{HTML y Markdown}
+\index{HTML}\index{Markdown}
+
+Estas salidas también son experimentales, y proceden del mismo análisis
+del documento que el documento de texto. \opt{--output-format=html}
+escribe un único archivo HTML. Contiene los títulos, la página de título
+como cabecera, las listas, las tablas, los flotantes como figuras con
+sus leyendas, las notas al pie al final, enlazadas en ambos sentidos, y
+las referencias enlazadas a sus etiquetas; el texto en las fuentes y los
+tamaños del documento, con la alineación, las sangrías y los espacios de
+\TeX; el texto a dos columnas en dos columnas (una en las pantallas
+estrechas); las fórmulas, las figuras de TikZ y las figuras PDF como SVG
+en la página, y las imágenes como datos. Un recuadro de texto de
+\pkg{tcolorbox} entre párrafos es texto en un marco dibujado con CSS
+(sus filetes, su fondo y su título), y las líneas literales son texto
+preformateado; un recuadro de altura fija, o uno situado dentro de una
+línea, sigue siendo una imagen. Las líneas de un índice general enlazan
+con sus títulos y no tienen números de página. Los títulos compuestos
+por \pkg{titlesec} son títulos, como en los documentos de texto; en un
+documento cuyos títulos los compone otro paquete, los títulos son
+aquellos a los que enlaza el índice general (con \pkg{hyperref}).
+
+Las fuentes se incrustan como archivos WOFF que solo contienen los
+contornos de los glifos que necesita el texto (sus tablas para la
+formación de glifos del navegador se conservan enteras); para este
+manual, son unos 0,7\,MB en lugar de los 2,9\,MB de los archivos de
+fuente.
+
+Tres opciones cambian la forma de escribir el HTML; la versión HTML de
+este manual, en el sitio web del proyecto, se escribe con las dos
+primeras.
+\begin{itemize}
+\item \opt{--html-assets=files} escribe las fuentes, las imágenes, las
+  figuras más grandes y la hoja de estilo como archivos en
+  \file{<job>_files/}, junto a \file{<job>.html}, en lugar de dentro de
+  la página. Los navegadores cargan entonces cada uno una sola vez y lo
+  guardan en su caché. El valor por omisión es \texttt{inline}, un único
+  archivo autónomo.
+\item \opt{--html-split=chapter} escribe una página por capítulo (por
+  sección en una clase sin capítulos, y por parte): \file{<job>.html}
+  contiene lo que precede al primero de ellos (la página de título y el
+  índice general), y \file{<job>-1.html}, \file{<job>-2.html}\dots{} los
+  demás. Cada página tiene enlaces a la página anterior, a la siguiente
+  y al índice general y, en las pantallas suficientemente anchas, la
+  lista de las páginas junto al texto, con las secciones de la página
+  actual. Las referencias y las notas al pie enlazan entre páginas.
+  \texttt{section} empieza también una página en cada sección del
+  segundo nivel; \texttt{none} es el valor por omisión. La división
+  implica \opt{--html-assets=files}.
+\item \opt{--html-raster-above=SIZE} fija el tamaño por encima del cual
+  una figura SVG se escribe como imagen: una página de un archivo PDF
+  con fotografías (como la \cref{fig:magazine}) puede ocupar decenas de
+  megabytes como SVG y unos cientos de kilobytes como imagen. Una figura
+  así se dibuja al doble de su tamaño en píxeles CSS (nítida en las
+  pantallas de alta densidad), como PNG, o como JPEG cuando ocupa menos
+  de un tercio del PNG. El tamaño se expresa en bytes, con \texttt{k} o
+  \texttt{M} para millares y millones; el valor por omisión es
+  \texttt{500k}, y \texttt{none} conserva todas las figuras en SVG.
+\end{itemize}
+La columna de texto es tan ancha como la caja de texto del documento, y
+más estrecha en un teléfono, donde las tablas y las figuras más anchas
+que la pantalla se reducen o se desplazan por sí solas. Al imprimirse,
+las páginas se cortan donde lo hacían las páginas del documento antes
+de sus capítulos.
+
+\opt{--output-format=md} escribe Markdown (CommonMark con las tablas y
+las notas al pie de GitHub): énfasis, énfasis fuerte y código según las
+fuentes, enlaces, notas al pie, tablas con barras verticales, y las
+figuras como archivos PNG en \file{<job>_files/}.
+
+\subsection{Documentos de Word}
+\index{DOCX}\index{Word}
+
+\opt{--output-format=docx} escribe el documento de texto en Office Open
+XML, el formato de Microsoft Word~\cite{ooxml}. Es experimental, y
+procede del mismo análisis que el documento de texto OpenDocument. Los
+títulos tienen los estilos de título predefinidos de Word y sus niveles
+de esquema; el título, el subtítulo y las leyendas tienen los estilos de
+Word de esos nombres, y los autores, la fecha y el resumen estilos
+propios. Las listas son párrafos numerados, y cada lista cuenta a partir
+de su propio primer número. Las notas al pie son notas, numeradas por
+Word, con los símbolos de \LaTeX{} donde \LaTeX{} las marca con
+símbolos. Los \texttt{tabular} son tablas, con sus celdas que abarcan
+varias columnas y filas, los filetes de \TeX{} como bordes de las celdas
+(del grosor de \TeX, dobles donde lo son los de \LaTeX), los colores de
+\pkg{colortbl} y la cabecera de \pkg{longtable} repetida en cada página.
+Las imágenes conservan sus archivos PNG y JPEG; las fórmulas, las
+figuras de TikZ y las figuras PDF son imágenes SVG, con una imagen PNG
+de cada una para los programas que no leen SVG. Los enlaces son enlaces,
+y las etiquetas marcadores; los números de las leyendas son campos que
+cuentan figuras y tablas. El texto a dos columnas es una sección de dos
+columnas, y un capítulo que \LaTeX{} empieza en una página derecha
+empieza una sección en la siguiente página impar; la página es la del
+PDF, y sus márgenes, la caja de texto de \LaTeX. Las iniciales de
+\pkg{lettrine} son capitulares, y las etiquetas de lista que son
+imágenes son viñetas de imagen.
+
+Los párrafos y los fragmentos de texto tienen los estilos predefinidos
+de Word para sus funciones, como en el documento de texto OpenDocument:
+\texttt{Body Text}, \texttt{Body Text First Indent}, los títulos,
+\texttt{List Bullet} y \texttt{List Number}, \texttt{Quote},
+\texttt{caption}, \texttt{footnote text}, \texttt{toc 1} y siguientes,
+\texttt{TOC Heading}; \texttt{Emphasis}, \texttt{Strong} y
+\texttt{HTML Code} para el texto en cursiva, en negrita y en
+mecanografiada. Cada estilo tiene el formato que tienen la mayoría de
+sus párrafos, y un párrafo o fragmento solo lo que difiere. El índice
+general es un campo que actualiza el procesador de textos.
+
+Los archivos de fuente que incrusta el documento de texto OpenDocument
+se incrustan también en el DOCX, ofuscados como exige el formato, de
+modo que el texto se muestra en las fuentes del documento allí donde no
+están instaladas (LibreOffice lee las fuentes OpenType de las
+distribuciones de \TeX, cuyos contornos son CFF). Las letras que
+\pkg{unicode-math} compone como caracteres matemáticos en cursiva o en
+negrita son letras normales en cursiva o en negrita. Las cabeceras y los
+pies son las cabeceras y los pies de página de las secciones, como en el
+documento de texto OpenDocument: sus partes a la izquierda, en el centro
+y a la derecha, el número de página como campo, los títulos de capítulos
+y secciones que cambian de una página a otra como campos de los estilos
+de título, y la primera página de un capítulo y las páginas izquierdas
+con los suyos propios; las páginas de \cs{frontmatter} se numeran en
+números romanos, y las de \cs{mainmatter} a partir de 1.
+
+\paragraph{Limitaciones.} La \cref{sec:office-limits} enumera lo que esta
+salida no traslada, junto con los demás formatos de ofimática.
+
+\subsection{Presentaciones de PowerPoint}
+\index{PPTX}\index{PowerPoint}
+
+\opt{--output-format=pptx} escribe una presentación \pkg{beamer} en
+Office Open XML, el formato de Microsoft PowerPoint~\cite{ooxml}. Es
+experimental, y procede del mismo análisis de las diapositivas que la
+presentación OpenDocument: una diapositiva por marco, con sus
+superposiciones como animaciones. El texto está en cuadros de texto en
+las posiciones de \TeX, con sus saltos de línea, sus líneas base, sus
+márgenes, su alineación, sus fuentes, sus tamaños y sus colores; los
+títulos de los marcos y el título y el subtítulo de la página de título
+son marcadores de posición de título. Los elementos de \env{itemize} y
+\env{enumerate} tienen viñetas en la fuente y el color de la etiqueta, o
+números automáticos que empiezan en los de \LaTeX, y las bolas de
+\pkg{beamer} son viñetas de imagen. Lo que aparece o desaparece con un
+clic (\cs{pause}, \cs{only}, \cs{uncover}, \texttt{<+->}) aparece o
+desaparece en la presentación de PowerPoint, por forma o por párrafo.
+Los \texttt{tabular} son tablas, con sus celdas combinadas y los filetes
+de \TeX; las imágenes conservan sus archivos PNG y JPEG; las fórmulas,
+las figuras de TikZ, las figuras PDF y lo que dibuja el tema (el fondo
+de la diapositiva, las líneas de cabecera y de pie) son imágenes SVG,
+con una imagen PNG de cada una para los programas que no leen SVG. Los
+enlaces llevan a sus URL o a sus diapositivas; \cs{note} está en la
+página de notas; las transiciones y \cs{transduration} son las
+transiciones y los tiempos de las diapositivas. Los vídeos y los sonidos
+(\cref{sec:odp-video}) se incrustan y se reproducen con un clic; se
+conservan \texttt{loop} y \texttt{noaudio}.
+
+\paragraph{Limitaciones.} La \cref{sec:office-limits} enumera lo que esta
+salida no traslada, junto con los demás formatos de ofimática.
+
+\subsection{DVI}
+
+\opt{-output-format=dvi} escribe un archivo DVI, como Lua\TeX.
+
+\begin{tryit}
+  Este manual se puede compilar con \opt{-output-format=html} o
+  \texttt{markdown}, o como PDF accesible con \opt{--accessible}, que
+  enumera lo que se les escaparía a los lectores de pantalla: las
+  figuras de TikZ de la portada no tienen texto alternativo.
+\end{tryit}

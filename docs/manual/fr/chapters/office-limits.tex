@@ -1,0 +1,178 @@
+% Les limites des formats bureautiques (ODT, ODP, DOCX, PPTX), réunies ici.
+% Les images sont des pages de samples/paper et samples/slides : le PDF de
+% retex, et le PDF que LibreOffice tire du fichier bureautique écrit par
+% retex (images/office-*).
+\section{Limites des formats bureautiques}
+\label{sec:office-limits}
+\index{OpenDocument}\index{DOCX}\index{PPTX}
+
+Les documents texte et les présentations OpenDocument
+(\opt{--output-format=odt}, \opt{odp}), les documents Word (\opt{docx})
+et les présentations PowerPoint (\opt{pptx}) décrits à la
+\cref{sec:outputs} sont expérimentaux. retex les écrit à partir de ses
+propres pages, c'est-à-dire de la position de leur texte et de leurs
+images, et de la structure que \LaTeX{} leur donne (titres, listes,
+notes, tableaux). Le logiciel de bureautique compose ensuite le texte
+selon ses propres règles. Le résultat est donc proche du PDF sans lui
+être identique, et le PDF reste la référence.
+
+Les fichiers sont vérifiés par rapport aux schémas des formats et ouverts
+avec LibreOffice et d'autres programmes indépendants; Word et PowerPoint
+eux-mêmes n'ont pas été essayés. Pour les documents texte, une suite de
+tests formée de petits documents compare la mise en page de LibreOffice
+au PDF. Elle porte sur le texte, sur ce qui se trouve dans les en-têtes,
+le corps et les notes, et sur la place des lignes courtes, des images et
+des espaces dans la page.
+
+\subsection{Les quatre formats}
+
+\begin{itemize}
+  \item Les formules, les figures TikZ et les figures PDF sont des images
+    (SVG, accompagnées d'une image PNG dans les fichiers Word et
+    PowerPoint). Les formules ne peuvent pas être modifiées comme les
+    équations propres au logiciel de bureautique.
+  \item Le texte dans les écritures de droite à gauche (arabe, hébreu),
+    en écriture verticale et dans certaines écritures indiennes
+    (devanagari) n'est pas encore restitué correctement.
+  \item Ce qu'une page ou une diapositive dessine en plus de son texte et
+    de ses images (filets d'en-tête, cadres de \pkg{showframe}, lignes
+    d'un thème) est soit perdu (documents texte), soit converti en image
+    (présentations). Dans les documents texte, les filets du texte
+    (\cs{rule}, \cs{hrule}) sont des images de même taille, et un
+    \cs{hrulefill} placé avant du texte devient une tabulation dont le
+    caractère de remplissage est un filet. Les traits que \pkg{ulem}
+    trace sous les mots ou à travers eux sont perdus.
+\end{itemize}
+
+\subsection{Documents texte}
+
+\begin{itemize}
+  \item Les pages se coupent là où le traitement de texte les coupe, dans
+    les polices du document, si bien que les dernières lignes d'une page
+    et les flottants voisins peuvent se déplacer. Un flottant est placé
+    après le paragraphe dans lequel \TeX{} l'a placé
+    (\cref{fig:office-paper}).
+  \item Les espaces verticaux sont entièrement ceux de \TeX{} seulement
+    sur les pages qui commencent et finissent au même endroit que celles
+    du traitement de texte (la première page, une page de titre terminée
+    par \cs{newpage}, la dernière page). Lorsqu'ils remplissent une telle
+    page jusqu'à sa dernière ligne, ils sont légèrement réduits, car les
+    lignes du traitement de texte peuvent être plus hautes. Ailleurs,
+    un espace entre paragraphes vaut au plus quatre lignes.
+  \item Un titre courant affiche le titre d'un chapitre ou d'une section
+    au moyen des champs du traitement de texte. Les autres en-têtes dont
+    le texte change d'une page à l'autre ne conservent que le numéro de
+    page.
+  \item Les boîtes placées côte à côte (minipages, sous-figures) sont les
+    cellules d'un tableau sans bordures. Deux environnements tabular côte
+    à côte sont placés l'un sous l'autre, et le texte ne contourne pas
+    les images de \pkg{wrapfig}. L'image suit alors le paragraphe, qui
+    contient sa légende.
+  \item Dans les documents recto verso, les marges sont symétriques.
+    Lorsque les marges paires de \LaTeX{} ne sont pas exactement le
+    reflet des marges impaires (c'est le cas des classes standard sur
+    papier A4, qui calculent \cs{evensidemargin} pour le format letter),
+    le bloc de texte des pages paires peut être décalé de 16\,pt au plus.
+  \item La note de bas de page d'une minipage se trouve au pied de la
+    page et non sous la minipage.
+  \item Les styles associés à chaque rôle reprennent la mise en forme de
+    la plupart des paragraphes concernés. Les écarts restent une mise en
+    forme propre au paragraphe ou au fragment de texte. C'est le cas de
+    l'espace au-dessus d'un titre ou d'un paragraphe qui suit une liste,
+    un tableau ou une figure, de l'alignement des cellules de tableau par
+    colonne, des taquets de tabulation des lignes à plusieurs tabulations,
+    et des tailles et couleurs à l'intérieur d'un paragraphe. Les
+    paragraphes des en-têtes et des pieds de page conservent leur propre
+    mise en forme. Les numéros de section sont du texte. Une section
+    ajoutée dans le traitement de texte n'est donc pas numérotée, et les
+    numéros des sections suivantes ne changent pas.
+  \item Une boîte de texte \pkg{tcolorbox} devient une suite de
+    paragraphes avec les filets, les marges intérieures et le fond de la
+    boîte; ses coins arrondis, ses ombres et ses superpositions sont
+    perdus. Dans un document Word, l'espace entre le filet d'une boîte et
+    son texte est le même en haut et en bas qu'à gauche.
+  \item Le cadre d'un \cs{fbox} ou d'un \cs{framebox} est une bordure de
+    son texte, ou fait partie de l'image qu'il encadre. Un \cs{framebox}
+    de largeur donnée a la largeur de son texte, et le cadre d'une boîte
+    de paragraphes (\cs{fbox}\verb|{\parbox{...}}|) est perdu.
+\end{itemize}
+
+\noindent Dans les documents Word uniquement:
+\begin{itemize}
+  \item Un en-tête contenant le numéro et le titre d'un chapitre se lit
+    \texttt{CHAPTER 1 A CHAPTER} là où \LaTeX{} imprime
+    \texttt{CHAPTER 1. A CHAPTER}; le numéro d'une section n'est pas
+    suivi d'un point.
+  \item Les polices incorporées sont les polices OpenType de \TeX, dont
+    les contours sont au format CFF. Word lui-même n'incorpore que des
+    polices TrueType, et on ne sait pas s'il utilise celles-ci. Chaque
+    fonte ajoute environ 110\,ko.
+  \item LibreOffice place les formules en ligne sur la ligne de base, un
+    peu trop haut (Word les abaisse de leur profondeur), et surélève les
+    numéros de notes de bas de page quelle que soit leur mise en forme,
+    ce qui a des conséquences pour les notes à la française de
+    \pkg{babel}.
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \fbox{\includegraphics[width=0.36\linewidth]{office-paper-pdf.pdf}}\hspace{6mm}
+  \fbox{\includegraphics[width=0.36\linewidth]{office-paper-odt.pdf}}
+  \caption{La deuxième page de \file{samples/paper}: le PDF de retex (à
+    gauche) et l'ODT tel que LibreOffice le met en page (à droite). Le
+    texte se coupe en lignes et en pages un peu différemment, et le
+    listing, le tableau et le graphique suivent les paragraphes qui les
+    contiennent.}
+  \label{fig:office-paper}
+\end{figure}
+
+\begin{figure}[tbp]
+  \centering
+  \fbox{\includegraphics[width=0.47\linewidth]{office-slide-pdf.pdf}}\hfill
+  \fbox{\includegraphics[width=0.47\linewidth]{office-slide-pptx.pdf}}
+  \caption{Une diapositive de \file{samples/slides} dans son état final:
+    le PDF de retex (à gauche) et l'export PDF du PPTX par LibreOffice (à
+    droite), qui montre toutes les étapes de la diapositive à la fois.
+    Pendant le diaporama, elles apparaissent l'une après l'autre, comme
+    dans le PDF.}
+  \label{fig:office-slide}
+\end{figure}
+
+\subsection{Présentations}
+
+\begin{itemize}
+  \item Le texte se trouve dans des zones de texte placées aux positions
+    calculées par \TeX, avec les coupures de ligne de \TeX. Modifier le
+    texte d'une zone ne déplace pas les autres. Le titre d'une
+    diapositive occupe l'espace réservé au titre. Sur une diapositive
+    pourvue d'un titre, la zone qui contient le plus de texte occupe
+    l'espace réservé au corps, dont le style de texte par défaut (dans le
+    masque) a la police et la taille de la majeure partie du texte
+    courant. Le texte garde sa propre mise en forme dans les zones, et
+    modifier les styles de texte du masque ne le change donc pas.
+  \item Les étapes (\emph{overlays}) d'un cadre deviennent des
+    animations, et les variantes d'une étape
+    (\verb|\only<1>{…}\only<2>{…}|, \verb|\alert<2>|) des paragraphes
+    situés au même endroit, affichés tour à tour pendant le diaporama. Une vue qui montre tous
+    les états à la fois, comme l'export PDF des diapositives par le
+    logiciel de bureautique, les superpose (\cref{fig:office-slide}).
+    Avec \opt{--overlays=slides}, chaque page d'un cadre devient une
+    diapositive distincte, sans animations, comme dans le PDF.
+  \item Dans les présentations OpenDocument, les polices sont nommées et
+    non incorporées. Sur un ordinateur qui ne les possède pas, le texte
+    s'affiche dans une autre police. Les présentations PowerPoint les
+    incorporent en entier (environ 100 à 400\,ko par fonte). La plupart
+    des polices de \TeX{} ont des contours PostScript, que PowerPoint
+    lui-même n'incorpore pas, et on ne sait pas s'il les utilise.
+  \item Ce que le thème \pkg{beamer} dessine sur chaque diapositive (son
+    fond, ses bandeaux d'en-tête et de pied) est une image, qui ne peut
+    pas être modifiée. Dans une présentation PowerPoint, les éléments
+    communs à la plupart des diapositives forment une seule image dans le
+    masque des diapositives. Les diapositives que le thème dessine
+    autrement, comme la page de titre, gardent leur propre image.
+  \item Le début et la fin d'une vidéo (\texttt{start} et
+    \texttt{duration} de \cs{movie}, \texttt{start=} et \texttt{stop=}
+    d'un lien \texttt{run:}) ne sont conservés que dans les présentations
+    PowerPoint, et LibreOffice lit le fichier entier. La fin n'est
+    conservée que pour les fichiers MP4, QuickTime et WAV.
+\end{itemize}

@@ -1,0 +1,97 @@
+% La sandbox: una pagina da modificare, in un editor o altrove.
+% Tutto ciò che si trova qui è fatto per essere modificato, guastato e
+% riparato.
+\section{La sandbox}
+\label{sec:sandbox}
+\index{sandbox}
+
+Questa pagina esiste per essere modificata. Il suo sorgente è
+\file{it/chapters/sandbox.tex}; in un editor web che esegue retex,
+oppure con \opt{--watch} (\cref{sec:watching}), il PDF segue le
+modifiche.
+
+\begin{tryit}
+  La composizione dell'intero manuale richiede pochi secondi, di più in
+  un browser. Per provare rapidamente, si può compilare la sola sandbox:
+  basta togliere il \texttt{\%} davanti a
+  \verb|\includeonly{it/chapters/sandbox}| nel file principale,
+  \file{retex-manual-it.tex}. I riferimenti alle altre sezioni
+  continuano a funzionare, grazie all'ultima compilazione completa.
+  Rimettendo il \texttt{\%} si torna all'intero manuale.
+\end{tryit}
+
+\subsection{Testo}
+
+\TeX{} divide i paragrafi in righe tutto in una volta, scegliendo le
+interruzioni che danno all'intero paragrafo l'aspetto
+migliore~\cite{knuthplass}. Allungando questo paragrafo, le interruzioni
+si spostano. Si può cambiare \cs{emph}\{\emph{una parola}\} in
+\cs{textbf}\{\textbf{una parola}\}, aggiungere una nota a piè di
+pagina\footnote{Come questa.} o un riferimento all'introduzione,
+\cref{sec:introduction}.
+
+\subsection{Matematica}
+
+L'integrale di Gauss della pagina iniziale, ancora una volta:
+\begin{equation}
+  \label{eq:gauss}
+  \int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi},
+  \qquad
+  \sum_{k=1}^{\infty} \frac{1}{k^2} = \frac{\pi^2}{6}.
+\end{equation}
+La formula~\eqref{eq:gauss} è composta in TeX Gyre Pagella Math, un font
+matematico OpenType.
+
+\subsection{Una figura}
+
+\begin{center}
+\begin{tikzpicture}[scale=0.9]
+  \draw[ink!30] (-0.2,0) -- (6.4,0) (0,-1.2) -- (0,1.2);
+  \draw[very thick, coral, domain=0:6.28, samples=80, smooth]
+    plot (\x, {sin(\x r)});
+  \draw[very thick, teal, domain=0:6.28, samples=80, smooth]
+    plot (\x, {cos(\x r)});
+  \node[coral, right] at (6.3,0.1) {$\sin x$};
+  \node[teal, right] at (6.3,1) {$\cos x$};
+\end{tikzpicture}
+\end{center}
+
+\subsection{Una tabella}
+
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+documento & lualatex & retex\\
+\midrule
+articolo di una pagina & 0,62\,s & 0,16\,s\\
+il manuale di pgf/TikZ & 260\,s & 122\,s\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Errori da correggere}
+
+Il paragrafo seguente, tra i commenti, contiene errori comuni; \TeX{} li
+accetta, e il PDF li mostra. I suggerimenti di retex li evidenziano uno
+per uno nel sorgente: si possono correggere singolarmente, oppure tutti
+insieme con \emph{Fix all hints}.
+
+% Errori voluti (i suggerimenti di retex li indicano).
+% (Togliere il commento alle righe seguenti.)
+% He said "hello" and left... See Figure \ref{fig:none} for pages 10-20,
+% and {\bf this} is $$x^10$$ in bold.
+
+\begin{tryit}
+  Togliendo il \texttt{\%} all'inizio delle due righe qui sopra, in
+  \file{it/chapters/sandbox.tex}, i suggerimenti compaiono nel sorgente
+  durante la scrittura, e la compilazione segnala il riferimento a una
+  figura che non esiste, insieme a ciò che si poteva intendere.
+\end{tryit}
+
+\subsection{Altre scritture}
+
+La pagina iniziale contiene arabo e hindi, composti da HarfBuzz:
+\foreignlanguage{arabic}{مرحبا بالعالم} significa \enquote{ciao, mondo}
+in arabo, scritto da destra a sinistra, e
+\foreignlanguage{hindi}{नमस्ते दुनिया} lo stesso in hindi. Le lingue sono
+configurate in \file{retex-manual.sty}, con babel.

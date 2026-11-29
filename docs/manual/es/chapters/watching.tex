@@ -1,0 +1,70 @@
+\section{Recompilación durante la escritura}
+\label{sec:watching}
+
+\subsection{\texorpdfstring{\opt{--watch}}{--watch}}
+\index{modo de vigilancia}
+
+\begin{shell}
+$ retex --watch --open paper.tex
+\end{shell}
+mantiene retex en ejecución. El documento se vuelve a compilar cada vez
+que cambia un archivo que usa (el archivo principal, los archivos que
+incluye, sus imágenes, su bibliografía), y \opt{--open} abre el PDF en
+el visor una vez terminada la primera compilación. Los visores que
+recargan un archivo modificado (la mayoría lo hacen) siguen los cambios.
+
+Una recompilación no empieza desde el principio. retex guarda puntos de
+control de la compilación en las páginas que ha enviado a la salida;
+tras una modificación, la recompilación empieza en la última página
+anterior a la modificación. En cuanto la recompilación llega al mismo
+estado que tenía la compilación anterior en la misma página, retex
+escribe el PDF de inmediato, con las páginas de la compilación anterior
+a partir de ese punto, y las comprueba con el resto de la
+recompilación. En un documento largo, una modificación en la página 30
+llega al PDF en el tiempo que se tarda en componer una o dos páginas.
+Una modificación del preámbulo hace empezar de nuevo desde el
+principio.
+
+En un terminal, cada recompilación sustituye los mensajes de la
+anterior (el historial de desplazamiento los conserva, y
+\opt{--no-clear} lo mantiene todo en pantalla), y termina con una línea
+de estado: cuándo se ejecutó, qué cambió, dónde se reanudó la
+recompilación y si los errores están corregidos. El título de la ventana
+indica si el documento está bien (\texttt{✓} o \texttt{✗}).
+\opt{--notify} avisa cuando aparecen errores o cuando se corrigen (una
+notificación de escritorio en iTerm2, WezTerm, Ghostty, kitty y foot, y
+la campana en los demás). Los errores nunca detienen la vigilancia.
+\key{Enter} fuerza una recompilación completa, y
+\key{Ctrl}\,+\,\key{C} la termina.
+
+\subsection{La caché de figuras}
+\label{sec:figure-cache}
+\index{cache de figuras@caché de figuras}
+
+Las figuras de TikZ están entre lo más lento que compone \TeX, y la
+mayoría no cambian de una compilación a la siguiente. retex guarda las
+figuras que compone en una caché (\file{figures} en su directorio de
+caché, como máximo 128\,MB). Una figura cuya fuente y cuyo estado
+inicial no han cambiado se reproduce desde la caché en lugar de
+componerse, con la misma salida, byte a byte. Las recompilaciones de
+documentos con muchas figuras son entre una cuarta parte y un tercio más
+rápidas. Por ahora se trata de las figuras situadas dentro de un párrafo
+o de una fórmula; una figura que empieza un párrafo propio (sola en un
+\env{figure}, por ejemplo), ejecuta código Lua, crea objetos PDF
+(sombreados, patrones) o escribe mensajes se compone cada vez. El modo
+de compatibilidad no usa la caché.
+
+\begin{variable}{RETEX_FIGURES}[on]
+  \texttt{off} desactiva la caché de figuras; \texttt{stats} muestra al
+  final de cada pasada lo que hizo; \texttt{verify} compone cada figura
+  y la compara con su registro.
+\end{variable}
+
+\subsection{Otros datos que se conservan}
+
+Además del formato y de las figuras, el directorio de caché de retex
+contiene el índice de los nombres de las fuentes (la parte más lenta de
+un primer \cs{setmainfont}), las listas de archivos del árbol \TeX{} y
+las imágenes que decodificó o comprimió para el PDF. Lo comparten todos
+los documentos, y se guarda por versión de retex: una versión nueva
+empieza con uno vacío.

@@ -1,0 +1,312 @@
+\section{Literaturverzeichnisse, Indizes und Glossare}
+\label{sec:bibliographies}
+
+Ein Literaturverzeichnis oder ein Index braucht ein Programm zwischen
+zwei \LaTeX-Läufen: BibTeX~\cite{btxdoc} oder biber~\cite{biber}, um
+die zitierten Quellen zu sortieren und zu formatieren, makeindex~\cite{makeindex},
+um die Indexeinträge und die Einträge der Glossare zu sortieren. retex
+führt diese Programme selbst aus, zwischen seinen Durchläufen, wenn sich
+ihre Eingaben geändert haben. Für BibTeX, biber und makeindex verwendet
+es eigene Implementierungen im selben Prozess. Es muss also nichts
+weiter installiert sein, und Literaturverzeichnisse und Indizes
+funktionieren auch im Browser, wo sich kein Programm starten lässt.
+
+\subsection{Welche Programme laufen und wie}
+\label{sec:tools}
+\index{externe Programme}
+
+Ein Dokument wählt seine Programme über die Pakete, die es lädt. retex
+führt jedes auf eine von drei Arten aus; eine vierte Gruppe bleibt dem
+Benutzer überlassen.
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{26mm}LL@{}}
+\toprule
+Programm & Ausführung durch retex & für\\
+\midrule
+\multicolumn{3}{@{}l}{\emph{In retex implementiert, im selben Prozess}}\\
+BibTeX & eigene Implementierung & \cs{bibliography}; \pkg{multibib}, \pkg{bibunits},
+  \pkg{bibtopic}, \pkg{chapterbib}\\
+biber & eigene Implementierung & \pkg{biblatex}\\
+makeindex & eigene Implementierung & \pkg{makeidx}, \pkg{imakeidx}, \pkg{doc},
+  \pkg{nomencl}, das Paket \pkg{index}, \pkg{glossaries}\\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Lua-Skript von xindex, mit dem Lua von retex}}\\
+xindex & \file{xindex.lua} aus \TeX{} Live, mit dem Lua von retex;
+  \prog{texlua} wird nicht gebraucht & \pkg{xindex}\\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Installierte Programme, von retex gestartet}}\\
+xindy, texindy & das installierte Programm, mit den Optionen aus dem
+  Dokument & \pkg{glossaries} mit \texttt{xindy}; \pkg{imakeidx} mit
+  \texttt{xindy} oder \texttt{texindy}\\
+biber & das installierte Programm & andere Datenquellen als
+  \file{.bib}-Dateien (biblatexml, RIS\dots)\\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Nicht von retex gestartet, sondern vom Benutzer}}\\
+bib2gls & & \pkg{glossaries-extra} mit \texttt{record}\\
+mendex, upmendex & & japanische Indizes\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Fehlt ein installiertes Programm, meldet der Durchlauf das. Ohne
+\prog{texindy} erzeugt die makeindex-Implementierung von retex einen
+\pkg{imakeidx}-Index, mit einer Warnung (makeindex sortiert und
+gruppiert die Einträge nach seinen eigenen Regeln, nicht nach denen von
+xindy); ohne \prog{xindy} fehlt ein Glossar der Option \texttt{xindy},
+und der Durchlauf meldet einen Fehler. \var{RETEX_BIB} und
+\var{RETEX_MAKEINDEX} ersetzen die eigenen Implementierungen von BibTeX,
+biber, makeindex und xindex durch die installierten Programme
+(\cref{sec:bib,sec:makeindex}), und eine \file{latexmkrc} des Projekts
+kann die Befehle angeben, die Index und Literaturverzeichnis erzeugen
+(\cref{sec:latexmkrc}).
+
+Ein Programm der letzten Gruppe wird wie bei lualatex ausgeführt:
+Nachdem retex die Hilfsdateien geschrieben hat, wird das Programm auf
+sie angewendet und retex danach erneut aufgerufen. Mit \opt{--no-aux-dir}
+liegen die Hilfsdateien neben dem Dokument, wie lualatex sie
+hinterlässt, und das Programm läuft dort wie gewohnt
+(\cref{sec:aux-dir}). retex hat außerdem ein eigenes MetaPost für
+\pkg{luamplib} und eine eigene Syntaxhervorhebung für \pkg{minted}
+(\cref{sec:minted}); Dokumente, die andere Programme über den
+Shell-Escape starten, starten sie wie mit lualatex.
+
+\subsection{Die \texorpdfstring{\file{latexmkrc}}{latexmkrc} eines Projekts}
+\label{sec:latexmkrc}
+\index{latexmkrc}\index{latexmk}
+
+Ein für latexmk eingerichtetes Projekt kann sein Indexprogramm, sein
+BibTeX und sein biber in einer \file{latexmkrc}-Datei festlegen:
+\begin{source}
+$makeindex = 'texindy -L french -C utf8 %O -o %D %S';
+$bibtex = 'bibtex8 -W -c cp1252 %O %S';
+$biber = 'biber --validate-datamodel %O %S';
+\end{source}
+retex liest \file{latexmkrc} und \file{.latexmkrc} im Verzeichnis des
+Dokuments (nicht die \file{~/.latexmkrc} des Benutzers, damit ein
+Durchlauf nicht vom Rechner abhängt). Die letzte Zuweisung jeder
+Variablen gibt den Befehl an, der anstelle des Programms läuft, das
+retex sonst ausführen würde:
+\begin{description}
+\item[\texttt{\$makeindex}] erzeugt den Hauptindex. \texttt{\%S} steht
+  für \file{<job>.idx}, \texttt{\%D} für \file{<job>.ind}.
+\item[\texttt{\$bibtex}] erzeugt jedes BibTeX-Literaturverzeichnis, das
+  des Jobs und die von \pkg{multibib}, \pkg{bibunits}, \pkg{bibtopic}
+  und \pkg{chapterbib} (\cref{sec:bib}). \texttt{\%S} steht für den
+  Namen der \file{.aux}-Datei ohne Endung, \texttt{\%D} für die
+  \file{.bbl}-Datei.
+\item[\texttt{\$biber}] erzeugt das Literaturverzeichnis von
+  \pkg{biblatex}. \texttt{\%S} steht für den Namen des Jobs,
+  \texttt{\%D} für die \file{.bbl}-Datei.
+\end{description}
+In allen drei Fällen steht \texttt{\%B} für den Namen des Jobs und
+\texttt{\%O} für nichts; ein Befehl ohne \texttt{\%S} oder \texttt{\%B}
+erhält \texttt{\%S} am Ende. Ein Befehl, der nur aus dem Programm ohne
+Optionen besteht (\texttt{bibtex \%O \%S}, die Voreinstellung von
+latexmk), ändert nichts, und das BibTeX von retex läuft.
+\texttt{makeindex} mit Optionen führt das makeindex von retex aus. Ein
+anderes Programm, oder \prog{bibtex} oder \prog{biber} mit Optionen,
+läuft in der installierten Fassung; fehlt es, übernimmt das eigene
+Programm von retex die Arbeit, mit einer Warnung. Befehle, die latexmk
+als Perl-Unterprogramme ausführt (\texttt{internal \dots}), bleiben
+unberücksichtigt, ebenso die übrigen Einstellungen von latexmk wie
+\texttt{\$bibtex\_use}. retex führt BibTeX und biber aus, wenn sich
+ihre Eingaben ändern.
+
+Der Durchlauf meldet, wenn ein Befehl aus einer \file{latexmkrc}
+stammt, in seiner Zusammenfassung und am Ende der Protokolldatei:
+\begin{shell}
+retex: the index is made by `texindy -L french -C utf8 -o paper.ind paper.idx',
+  as latexmkrc:1 asks
+\end{shell}
+\opt{--no-latexmkrc} lässt die Datei für einen Durchlauf weg, die
+Einstellung \texttt{latexmkrc.read} (\texttt{no}) für alle Durchläufe.
+Im Kompatibilitätsmodus wird die Datei gelesen, aber der
+Protokolldatei wird nichts hinzugefügt; sie bleibt die von lualatex.
+
+\subsection{BibTeX und biber}
+\label{sec:bib}
+\index{BibTeX}\index{biber}
+
+Ein Dokument mit \cs{bibliographystyle} und \cs{bibliography} erhält
+einen BibTeX-Lauf, wenn sich die Zitate, der Stil oder die Datenbanken
+in seiner \file{.aux}-Datei geändert haben; ein Dokument mit
+\pkg{biblatex} erhält einen biber-Lauf, wenn sich seine Steuerdatei
+\file{.bcf} geändert hat (oder einen BibTeX-Lauf mit der
+biblatex-Option \texttt{backend=bibtex}). Es ist nichts zu
+konfigurieren: Das Dokument wird wie für lualatex geschrieben und mit
+retex kompiliert.
+
+\index{multibib}\index{bibunits}\index{bibtopic}\index{chapterbib}%
+Manche Pakete erzeugen mehrere Literaturverzeichnisse, jedes aus einer
+eigenen \file{.aux}-Datei: \pkg{multibib} (\file{<name>.aux} für jedes
+\cs{newcites}), \pkg{bibunits} (\file{bu1.aux}, \file{bu2.aux}, \dots),
+\pkg{bibtopic} (\file{<job>1.aux}, \dots) und \pkg{chapterbib} (die
+\file{.aux}-Datei jeder mit \cs{include} eingebundenen Datei). Mit
+lualatex wird BibTeX für jede dieser Dateien von Hand aufgerufen. retex
+ruft es für jede \file{.aux}-Datei des Durchlaufs auf, die eine eigene
+\cs{bibdata}-Zeile hat, sobald sich die Eingaben dieser Datei geändert
+haben. Die \file{.aux}-Dateien von \cs{include} bilden nur mit
+\pkg{chapterbib} eigene Literaturverzeichnisse; ohne das Paket gehören
+ihre Zitate zum Literaturverzeichnis des Jobs.
+
+Das BibTeX von retex schreibt byteweise dieselbe \file{.bbl}-Datei wie
+BibTeX 0.99d, mit denselben Warnungen. Es liest die \file{.aux}-Datei,
+analysiert die Datenbanken (Makros, Verkettung, \texttt{@preamble},
+\texttt{@comment}, die Fehlerbehandlung), führt den \file{.bst}-Stil mit
+seinen 37 eingebauten Funktionen aus~\cite{btxhak}, behandelt
+Querverweise und \texttt{-min-crossrefs}, sortiert und bricht die
+Zeilen der \file{.bbl}-Datei um wie BibTeX. Wie BibTeX arbeitet es auf
+Bytes: UTF-8 wird durchgereicht, aber als Bytes gemessen und
+abgeschnitten. Die festen Kapazitäten von BibTeX (\texttt{max\_strings}
+und ähnliche) sind keine Grenzen.
+
+Das biber von retex umfasst den Teil von biber, den Dokumente nutzen:
+die Steuerdatei, Datenbanken im BibTeX-Format in UTF-8 und anderen
+Kodierungen, die Umwandlung von \LaTeX{} in Unicode, Namen im
+BibTeX-Format und im erweiterten Format \texttt{family=…}, Datumsangaben
+(ISO~8601 und die von biblatex unterstützten EDTF-Erweiterungen),
+Sortiervorlagen und Locales (mit dem Unicode Collation
+Algorithm~\cite{uca} und den Anpassungen der Locales), Labels
+(\texttt{labelalpha}, \texttt{extradate}, \texttt{extraalpha}), die
+Eindeutigkeit von Namen und Listen (\texttt{uniquename},
+\texttt{uniquelist}, \texttt{singletitle}\dots), Vererbung
+(\texttt{crossref}, \texttt{xref}, \texttt{xdata}, Sets), Source Maps
+und die \file{.bbl}-Datei von biblatex 3.21, wie biber 2.21 sie
+schreibt. Nicht implementiert sind der Tool-Modus von biber, andere
+Datenbankformate (biblatexml, RIS, Zotero RDF, EndNote XML), entfernte
+Datenbanken und die Validierung des Datenmodells. Ein Dokument, das
+eines davon braucht, erhält das installierte \prog{biber}.
+
+In den Testfällen von \cref{sec:bib-harness} sind die
+\file{.bbl}-Dateien in allen 1249 Fällen identisch mit denen von BibTeX
+und in 148 von 149 Fällen mit denen von biber.
+
+Fehler in einer Datenbank sind Fehler des Durchlaufs, an ihrer Zeile
+der \file{.bib}-Datei und in Worten beschrieben:
+\begin{shell}
+error (biber): syntax error in the .bib file: found ",", expected one of:
+  number, name (entry type, key, field, or macro name) or quoted string
+  ({...} or "...")
+  --> refs.bib:4:12
+  |
+4 |   year   = ,
+  |            ^
+  │ biber stops at a syntax error: the bibliography is empty until it is fixed
+\end{shell}
+Nach einem solchen Fehler werden die Warnungen, die aus ihm folgen
+(jedes Zitat des Eintrags undefiniert), nicht wiederholt.
+
+\begin{variable}{RETEX_BIB}
+  \texttt{external} führt die installierten Programme \prog{bibtex} und
+  \prog{biber} anstelle der eigenen von retex aus.
+\end{variable}
+
+\subsection{makeindex}
+\label{sec:makeindex}
+\index{makeindex}
+
+Ein Dokument mit einem Index (\pkg{makeidx}, \pkg{imakeidx} oder das
+Paket \pkg{doc} von \file{.dtx}-Dateien) erhält einen makeindex-Lauf,
+wenn sich seine Indexeinträge geändert haben. Für mit \pkg{doc}
+erstellte Dokumentation verwendet retex die Stile von doc,
+\file{gind.ist} für den Index und \file{gglo.ist} für die
+Änderungsliste (\file{<job>.glo} nach \file{<job>.gls}).
+\index{nomencl}\index{index (Paket)}%
+Das Symbolverzeichnis von \pkg{nomencl} (\file{<job>.nlo}) wird mit dem
+Stil von nomencl, \file{nomencl.ist}, nach \file{<job>.nls} sortiert.
+Das Paket \pkg{index} definiert weitere Indizes mit
+\cs{newindex}\marg{tag}\marg{in}\marg{out}\marg{title}; retex sortiert
+jeden, der Einträge hat, von \file{<job>.<in>} nach
+\file{<job>.<out>}, mit den Endungen aus dem Dokument.
+\index{xindex}\index{xindy}
+Mit dem Paket \pkg{xindex} führt retex statt makeindex das Programm
+xindex aus, als \texttt{xindex <job>}: das Lua-Skript des Programms aus
+\TeX{} Live, ausgeführt vom Lua von retex. \pkg{imakeidx} mit der
+Option \texttt{xindy} (oder \texttt{texindy}) verlangt
+\texttt{texindy <job>.idx}, das der eingeschränkte Shell-Escape nicht
+ausführt; retex führt diese Kommandozeile mit dem installierten
+\prog{texindy} aus, und die Erinnerung von \pkg{imakeidx}, sie von Hand
+auszuführen, entfällt. Dokumente, die makeindex selbst über den
+Shell-Escape aufrufen, wie \pkg{imakeidx} es für seine mehreren Indizes
+tut, erhalten ebenfalls das makeindex von retex: Im Standardmodus wird
+eine \texttt{makeindex}-Kommandozeile, die \texttt{os.execute} oder
+\texttt{io.popen} startet, im selben Prozess ausgeführt, wie es der
+eingeschränkte Shell-Escape erlaubt. (Im Kompatibilitätsmodus läuft wie
+bei lualatex das installierte Programm.)
+
+Das makeindex von retex schreibt byteweise dieselbe \file{.ind}-Datei
+wie makeindex 2.17, dasselbe Protokoll (\file{.ilg}) und dieselben
+Meldungen. Das umfasst die Stildateien, die Einträge mit ihren Ebenen,
+eigentlichen Schlüsseln, Kapselungen und Bereichen, Seitenzahlen jeder
+Art, die Reihenfolge von makeindex für Schlüssel und für gleichrangige
+Einträge, das Zusammenfassen von Seiten zu Bereichen und den
+Zeilenumbruch. Es liest die Kommandozeilenoptionen \texttt{-c},
+\texttt{-g}, \texttt{-i}, \texttt{-l}, \texttt{-q}, \texttt{-r},
+\texttt{-s}, \texttt{-o}, \texttt{-t} und \texttt{-p}. Nicht
+implementiert sind \texttt{-L} (Sortierung nach Locale) und \texttt{-T}
+(Thai). Von den anderen Indexprogrammen führt retex xindex (mit dem Lua
+von retex) und die installierten Programme xindy oder texindy aus;
+mendex und upmendex bleiben dem Benutzer überlassen (\cref{sec:tools}).
+
+Das makeindex von retex erzeugt den Index dieses Handbuchs. Die
+Einträge der Optionen und Umgebungsvariablen schreiben die Umgebungen,
+die sie beschreiben (\file{retex-manual.sty}), und makeindex sortiert
+sie zwischen zwei Durchläufen.
+
+\begin{variable}{RETEX_MAKEINDEX}
+  \texttt{external} führt das installierte \prog{makeindex} anstelle
+  des eigenen von retex aus, auch für die Kommandozeilen des
+  Shell-Escapes, und das installierte \prog{xindex} anstelle seines
+  Skripts mit dem Lua von retex.
+\end{variable}
+
+\subsection{Glossare}
+\label{sec:glossaries}
+\index{glossaries}\index{makeglossaries}
+
+Mit \pkg{glossaries} und \pkg{glossaries-extra} schreibt
+\cs{makeglossaries} die Einträge jedes Glossars in eine eigene Datei
+(\file{.glo} für das Hauptglossar, \file{.acn} für die Akronyme, andere
+Endungen für die Glossare von \cs{newglossary}) sowie eine Stildatei
+für makeindex (\file{.ist}). Mit lualatex sortiert das Skript
+\prog{makeglossaries} sie zwischen zwei Läufen. retex tut, was dieses
+Skript tut, anhand der Zeilen, die das Paket in die \file{.aux}-Datei
+schreibt: Nach einem Durchlauf führt es sein eigenes makeindex für
+jedes Glossar aus, dessen Einträge oder Stil sich geändert haben, mit
+dem Stil und der Sortierung des Pakets (\texttt{-l} für die
+Paketoption \texttt{order=letter}). Die Glossardateien sind byteweise
+dieselben wie die von \prog{makeglossaries} mit makeindex~2.17. Wird
+ein Eintrag auf einer Seite sowohl mit einem expliziten Format
+(\texttt{format=hyperbf}) als auch ohne verwendet, meldet makeindex
+widersprüchliche Formate und führt die Seite zweimal auf; retex gibt
+dann jeder Verwendung dieses Eintrags auf dieser Seite dasselbe, das
+explizite Format und führt makeindex erneut aus, wie
+\prog{makeglossaries} es tut. Ein Glossar ohne Einträge erhält wie bei
+\prog{makeglossaries} eine Datei, die nur \cs{null} enthält, und eine
+Warnung; die Paketoption \texttt{nomain} lässt ein unbenutztes
+Hauptglossar weg.
+
+Mit der Paketoption \texttt{automake} ruft das Paket makeindex über den
+Shell-Escape auf. Im Standardmodus läuft dieser Befehl im selben
+Prozess, und die Glossare sind dieselben.
+
+Mit der Paketoption \texttt{xindy} ist die Stildatei ein xindy-Modul
+(\file{.xdy}), und retex führt das installierte \prog{xindy} aus, mit
+der Sprache und Codepage aus dem Dokument. retex hat kein eigenes
+xindy; diese Dokumente brauchen es installiert. Die Option
+\texttt{record} von glossaries-extra sortiert die Einträge mit
+\prog{bib2gls}, das retex nicht ausführt; ein solches Dokument erhält
+eine Warnung, und seine Glossare bleiben leer.
+\cs{makenoidxglossaries} sortiert die Einträge in \TeX{} und braucht
+kein Programm.
+
+\begin{tryit}
+  Ein weiteres Werk in diesem Absatz zitieren: \verb|\cite{knuthplass}|
+  (die Einträge stehen in \file{retex-manual.bib}; die
+  Vervollständigung listet sie nach \verb|\cite{| auf). Das
+  Literaturverzeichnis am Ende des Handbuchs folgt, von biber sortiert.
+  Danach irgendwo \verb|\index{Sandbox}| einfügen: Der Eintrag erscheint
+  im Index.
+\end{tryit}

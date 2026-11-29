@@ -1,0 +1,118 @@
+\section{Geschwindigkeit}
+\label{sec:performance}
+
+\subsection{Artikel und Projektanträge}
+
+Gemessen auf einem Rechner (8 Kerne, \TeX{} Live 2025, gefüllte
+Schrift-Caches). Ein Durchlauf: der Median von fünf Läufen, mit
+vorhandenen Hilfsdateien. Vollständiger Build: aus einem leeren
+Verzeichnis, lualatex mit BibTeX oder biber und zwei weiteren
+lualatex-Läufen, gegenüber einem einzigen \verb|retex doc.tex|.
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}Lrr@{}}
+\toprule
+Dokument & lualatex & retex\\
+\midrule
+einseitiger Artikel (\enquote{Hello world}), ein Durchlauf & 0,62\,s & 0,16\,s\\
+dreiseitiger ACM-Artikel (acmart, BibTeX), ein Durchlauf & 6,3\,s & 2,0\,s\\
+\quad derselbe, vollständiger Build & 19,2\,s & 2,9\,s\\
+neunseitiger ACM-Artikel (acmart, biblatex), ein Durchlauf & 8,7\,s & 4,1\,s\\
+\quad derselbe, vollständiger Build & 27,3\,s & 7,6\,s\\
+30-seitiger Projektantrag (biblatex, TikZ, viele Pakete), ein Durchlauf &
+  7,7\,s & 4,1\,s\\
+\quad derselbe, vollständiger Build & 25,8\,s & 8,3\,s\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Gemessen am 21.\,11.\,2026 mit retex 2.0.0-beta.4 (vollständige Builds:
+der Median von drei Läufen). retex führt BibTeX und biber im eigenen
+Prozess aus. Am meisten gewinnen daher die biblatex-Dokumente, da biber
+1,7 bis 3,9\,s jedes lualatex-Builds beansprucht. Die
+Literaturverzeichnisse und die Seiten sind mit denen von lualatex
+identisch.
+
+\subsection{Umfangreiche Handbücher und Präsentationen}
+
+Paket-Handbücher und Präsentationen von CTAN, auf demselben Rechner,
+jeweils ein Dokument zur Zeit. Ein Durchlauf: der dritte Lauf von
+lualatex gegenüber einem zweiten Lauf von
+\verb|retex --compat=lualatex|, beide mit den Hilfsdateien eines
+abgeschlossenen Builds. Vollständiger Build: drei lualatex-Läufe
+gegenüber einem einzigen \verb|retex doc.tex| aus einem leeren
+Verzeichnis, das so lange erneut setzt, bis die Hilfsdateien sich nicht
+mehr ändern. Alle ergeben Seiten, die pixelgenau mit denen von lualatex
+übereinstimmen.
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+ & & \multicolumn{2}{c}{ein Durchlauf} & \multicolumn{2}{c@{}}{vollständiger Build}\\
+\cmidrule(lr){3-4}\cmidrule(l){5-6}
+Dokument & Seiten & lualatex & retex & lualatex ×3 & retex\\
+\midrule
+pgf/TikZ-Handbuch & 1323 & 260\,s & 122\,s & 784\,s & 369\,s\\
+chemfig-Handbuch & 93 & 71\,s & 57\,s & 214\,s & 172\,s\\
+tabularray-Handbuch & 222 & 74\,s & 21\,s & 223\,s & 65\,s\\
+forest (\file{forest.dtx}) & 170 & 5,3\,s & 2,5\,s & 15,8\,s & 6,6\,s\\
+tikz-cd-Handbuch & 18 & 4,5\,s & 2,7\,s & 12,8\,s & 7,1\,s\\
+metropolis-Beamer-Demo & 33 & 3,6\,s & 1,9\,s & 11,2\,s & 4,0\,s\\
+\bottomrule
+\end{tabular}
+\end{center}
+(Gemessen am 21.\,11.\,2026 mit retex 2.0.0-beta.4, auf einem
+unbelasteten Rechner.)
+
+Das Korpus aus \cref{sec:corpus} liefert neuere Zahlen für die größten
+davon und für das Handbuch von ProfCollege (619 Seiten MetaPost und
+TikZ, über luamplib): vollständige Builds, gemessen am 21.\,11.\,2026
+mit retex 2.0.0-beta.4, jeweils drei Dokumente gleichzeitig auf
+demselben Rechner, für beide Programme also langsamer als in der
+Tabelle oben.
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Dokument & Seiten & lualatex & retex & Beschleunigung\\
+\midrule
+ProfCollege-Handbuch & 619 & 1295\,s & 756\,s & 1,71×\\
+pgf/TikZ-Handbuch & 1323 & 918\,s & 442\,s & 2,08×\\
+tabularray-Handbuch & 222 & 259\,s & 74\,s & 3,50×\\
+chemfig-Handbuch & 93 & 240\,s & 192\,s & 1,25×\\
+\bottomrule
+\end{tabular}
+\end{center}
+Bei den 647 für lualatex geschriebenen Dokumenten des Korpus ist ein
+vollständiger Build im Median 2,5-mal schneller als mit lualatex, und
+zusammen werden sie 1,95-mal schneller gebaut (4294\,s gegenüber
+8356\,s). Mehr als die Hälfte eines ProfCollege-Durchlaufs entfällt auf
+Lua (überwiegend die Arbeit von luamplib rund um den MetaPost-Interpreter,
+der selbst wenig Zeit braucht), pgf und xint; nativer Code für xint und
+für die Anbindung von luamplib sind die nächsten Schritte.
+
+\subsection{Woher die Geschwindigkeit kommt}
+
+\begin{itemize}
+  \item Spätere Durchläufe setzen nach der Präambel fort, von einem bei
+    \verb|\begin{document}| angelegten Snapshot der Engine, und
+    \opt{--watch} von einem Prüfpunkt auf der letzten Seite vor der
+    Änderung.
+  \item Für einige der Makros, in denen Dokumente ihre Zeit verbringen
+    (Teile von expl3, darunter seine regulären Ausdrücke und
+    Integer-Arrays; pgfkeys und pgfmath), gibt es Implementierungen in
+    Rust. retex verwendet sie, wenn die Makros so definiert sind, wie die
+    Pakete sie definieren, und prüft sie gegen die Ergebnisse der Makros
+    selbst.
+  \item Die Werkzeuge laufen im eigenen Prozess. Es wird kein BibTeX-,
+    biber- oder makeindex-Programm gestartet, was insbesondere den
+    Perl-Start von biber einspart.
+  \item Bilder und Abbildungen werden zwischengespeichert. retex liest
+    nur die Header von Bildern, kopiert ihre Daten ohne Dekodierung,
+    komprimiert Abbildungsseiten einmal und spielt TikZ-Bilder erneut ab
+    (\cref{sec:figure-cache}).
+  \item Schriften werden einmal geladen. Ihre Namen sind im Cache
+    indiziert, und die Schriften und Streams des PDF werden in anderen
+    Threads komprimiert.
+\end{itemize}
+\texttt{retex profile} (\cref{sec:looking-inside}) zeigt, wofür ein
+Dokument seine eigene Zeit verbraucht.

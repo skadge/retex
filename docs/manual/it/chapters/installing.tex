@@ -1,0 +1,409 @@
+\section{Installazione di retex}
+\label{sec:installing}
+
+retex è un unico programma, \prog{retex}. Legge i file di macro di
+\LaTeX{} e i font da un'installazione di \TeX{} Live 2025 o 2026, e
+rispetta le variabili d'ambiente e le impostazioni di \file{texmf.cnf}
+usate da kpathsea e da Lua\TeX{} (\var{TEXINPUTS}, \var{TEXFONTS},
+\var{openout_any}, \var{shell_escape} e così via). In assenza di un
+\TeX{} Live installato, costruisce un proprio albero a partire dai
+pacchetti di \TeX{} Live, scaricati man mano che i documenti ne hanno
+bisogno (\cref{sec:own-tree}). Non richiede \prog{lualatex}, né
+\prog{bibtex}, \prog{biber} o \prog{makeindex}.
+
+\subsection{Programmi delle release}
+
+Ogni release su GitLab comprende programmi per Linux (x86\_64, glibc
+2.28 o successiva), Windows (x86\_64) e macOS (Apple silicon e Intel).
+Gli ultimi si trovano sempre a questi indirizzi:
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Linux x86\_64 & \href{https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-x86_64-linux.tar.gz}{\file{retex-x86_64-linux.tar.gz}}\\
+Windows x86\_64 & \href{https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-x86_64-windows.zip}{\file{retex-x86_64-windows.zip}}\\
+macOS Apple silicon & \href{https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-aarch64-macos.tar.gz}{\file{retex-aarch64-macos.tar.gz}}\\
+macOS Intel & \href{https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex-x86_64-macos.tar.gz}{\file{retex-x86_64-macos.tar.gz}}\\
+\bottomrule
+\end{tabular}
+\end{center}
+Si estrae l'archivio e si colloca \file{retex} in una directory del
+\var{PATH}. I programmi per macOS non sono notarizzati, perciò macOS
+rifiuta di avviarne uno scaricato finché non se ne rimuove l'attributo di
+quarantena:
+\begin{shell}
+$ xattr -d com.apple.quarantine retex
+\end{shell}
+
+\subsection{Pacchetto per Ubuntu}
+
+Ogni release comprende anche un pacchetto Debian per Ubuntu 26.04
+(amd64), compilato su quel sistema con il Rust di Ubuntu e provato con
+il suo \TeX{} Live 2025:
+\href{https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex_amd64.deb}{\file{retex_amd64.deb}}.
+\begin{shell}
+$ sudo apt install ./retex_amd64.deb
+\end{shell}
+Installa \file{/usr/bin/retex} e la relativa pagina di manuale, e
+raccomanda il pacchetto \pkg{texlive-latex-recommended} di \TeX{} Live.
+Sugli altri sistemi derivati da Debian il pacchetto si compila dai
+sorgenti (\file{debian/README.source}).
+
+\subsection{Da crates.io o dai sorgenti}
+
+Con una toolchain Rust (Rust 1.88 o successivo), retex si installa da
+\href{https://crates.io/crates/retex}{crates.io}:
+\begin{shell}
+$ cargo install retex
+\end{shell}
+oppure si compila da un clone del repository, come
+\file{target/release/retex}:
+\begin{shell}
+$ git clone https://gitlab.com/severin-lemaignan/retex.git
+$ cd retex
+$ cargo build --release
+\end{shell}
+Il repository contiene anche una pagina di manuale,
+\file{crates/retex-cli/retex.1}.
+
+retex scarica i pacchetti di \TeX{} Live mancanti (\cref{sec:packages}).
+Per farlo servono un client HTTPS e i decodificatori degli archivi di
+\TeX{} Live, contenuti nella feature cargo \texttt{download}, attiva
+per impostazione predefinita. Senza di essa retex non contiene alcun
+codice di rete; indica comunque il pacchetto di un file mancante e usa i
+pacchetti scaricati in precedenza:
+\begin{shell}
+$ cargo install retex --no-default-features
+\end{shell}
+
+\subsection{La prima esecuzione}
+
+La prima volta che compila un documento \LaTeX, retex costruisce il
+proprio formato \LaTeX{} dal \TeX{} Live installato (pochi secondi) e lo
+conserva nella sua directory di cache, insieme all'indice dei nomi dei
+font (\var{RETEX_CACHE}, \cref{sec:environment}). Per verificare che
+cosa retex ha trovato:
+\begin{shell}
+$ retex --version
+retex 2.7.0 (TeX Live 2025, LaTeX 2025-11-01; LuaTeX 1.22 compatible)
+TeX Live 2025: /usr/share/texlive (from /usr/share/texlive/release-texlive.txt)
+package downloads: ask (default)
+\end{shell}
+retex segue il \TeX{} Live che trova: con il \LaTeX{} di \TeX{} Live
+2026 compone come il lualatex di \TeX{} Live 2026 (Lua\TeX{} 1.24)
+(\cref{sec:tl2026}).
+
+\texttt{retex prepare} costruisce i formati senza un documento: quello
+di lualatex (circa 5 secondi) e quello di pdflatex, per i documenti
+scritti per pdflatex (circa 30 secondi); \opt{--lualatex} o
+\opt{--pdflatex} ne costruisce uno solo. Con \opt{--tl} e
+\opt{--offline}, come per una compilazione, crea anche l'albero di
+pacchetti di \TeX{} Live proprio di retex (\cref{sec:own-tree}), per
+esempio in un'immagine di container o dopo un aggiornamento, così che il
+primo documento si compili rapidamente come i successivi.
+
+\subsection{Senza \TeX{} Live}
+\label{sec:own-tree}
+
+Su un sistema senza \TeX{} Live (una macchina nuova, un container, un
+\texttt{cargo install} senza distribuzione \TeX), retex crea un proprio
+albero di \TeX{} Live 2026 in \file{texlive/2026/} della directory di
+cache (\cref{sec:packages}) e lo usa come unico albero \TeX. La prima
+esecuzione lo comunica, dopo la domanda della \cref{sec:packages} quando
+è eseguita in un terminale (la risposta vale anche per i pacchetti di cui
+il documento ha bisogno più avanti nell'esecuzione):
+\begin{shell}
+retex: no TeX Live installed: making retex's own TeX Live 2026 in
+  ~/.cache/retex/texlive/2026 (packages are downloaded as documents need
+  them; --offline never downloads packages)
+\end{shell}
+Scarica il database dei pacchetti, poi il pacchetto \texttt{kpathsea},
+il cui \file{texmf.cnf} dà all'albero la struttura e i percorsi di
+ricerca di \TeX{} Live (\var{TEXMFHOME} viene comunque cercato per
+primo), e \texttt{hyphen-base}. retex scrive poi i file che l'installer
+di \TeX{} Live genera e che nessun pacchetto contiene:
+\file{language.dat}, \file{language.def} e \file{language.dat.lua}, a
+partire da tutti i pattern di sillabazione elencati nel database dei
+pacchetti (i file dei pattern arrivano quando una lingua viene usata), e
+\file{pdftex.map}, dalle mappe dei font dei pacchetti installati. Ogni
+altro pacchetto viene scaricato quando la costruzione del formato o un
+documento cerca uno dei suoi file. Per un \texttt{article} con
+\texttt{amsmath}, \texttt{graphicx} e \texttt{hyperref} si tratta di 45
+pacchetti e 18~MB di archivi (77~MB estratti, più altri 30~MB per il
+database dei pacchetti e il suo indice), per la maggior parte i font
+Latin Modern (\texttt{lm}, 12~MB). La prima esecuzione ha richiesto
+27~secondi in un container con una connessione domestica; le successive
+non hanno bisogno della rete. Il primo download di un'esecuzione indica
+il repository; gli altri occupano una riga ciascuno. Il formato di
+questo albero è tenuto separato da quello di un \TeX{} Live installato
+(\cref{sec:environment}).
+
+Lo stesso albero serve per un anno diverso da quello installato:
+\opt{--tl=2026} su un sistema con \TeX{} Live 2025 usa il \TeX{} Live
+2026 di retex, e avverte che quello installato non viene usato.
+
+Con i download disattivati (con \opt{--offline} o \var{RETEX_OFFLINE},
+con l'impostazione \texttt{packages.download}, oppure in un retex
+compilato senza la feature \texttt{download}) e nessun albero ancora
+creato, o
+quando la rete non risponde, l'esecuzione si ferma con un unico errore
+che ne spiega il motivo e indica come installare \TeX{} Live con il
+gestore di pacchetti del sistema:
+\begin{shell}
+error: no TeX Live found
+  | retex takes the LaTeX kernel, packages and fonts from a TeX Live installation
+  | no texmf.cnf with a LaTeX kernel was found beside kpsewhich (on PATH) or in
+  | the usual places (/usr/share/texlive, /usr/local/share/texmf, /etc/texmf)
+  | retex cannot make its own TeX Live tree: package downloads are off (from --offline)
+  | help: install TeX Live: `sudo apt install texlive-luatex texlive-latex-recommended`
+  |       or run again without --offline
+\end{shell}
+Un albero creato una volta funziona anche offline. Il database dei
+pacchetti non contiene i nomi dei font, perciò un font richiesto con il
+nome della famiglia tramite \verb|\setmainfont|, come
+\texttt{TeX Gyre Pagella}, viene confrontato con i nomi dei file
+OpenType e TrueType del database (\file{texgyrepagella-regular.otf}, in
+\texttt{tex-gyre}); con i download attivi, retex scarica quel pacchetto
+dopo la passata e ricomincia la compilazione; offline, l'errore indica
+il pacchetto. Una famiglia i cui file hanno un nome diverso
+(\file{lmroman10-regular.otf} di Latin Modern) viene trovata solo dopo
+l'installazione del suo pacchetto (\texttt{retex packages install lm}).
+
+\subsection{Bundle di pacchetti di \TeX{} Live}
+\label{sec:bundles}
+
+Un bundle è un archivio di pacchetti scelti di \TeX{} Live di un certo
+anno, con le relative licenze, che retex legge come un albero di \TeX{}
+Live. Con un bundle, un sistema senza \TeX{} Live compone senza rete i
+documenti che il bundle copre. Il bundle \texttt{core} di retex,
+\file{retex-core-2026.tar.xz}, contiene 63 pacchetti di \TeX{} Live
+2026 (9,7~MB, 47~MB estratti): il nucleo di \LaTeX{} e i suoi pacchetti,
+la classe \textsf{article} con i pacchetti AMS, \pkg{graphicx},
+\pkg{xcolor}, i \pkg{tools}, \pkg{geometry}, \pkg{hyperref},
+\pkg{babel} con l'inglese e i suoi pattern di sillabazione, Ti\emph{k}Z,
+\pkg{standalone}, \pkg{preview}, \pkg{fontspec} e \pkg{unicode-math}
+con i font OpenType di Latin Modern, Computer Modern e i font AMS, e gli
+stili Bib\TeX{} standard. I font Type~1 di Latin Modern sono esclusi per
+contenere le dimensioni: un documento con
+\verb|\usepackage[T1]{fontenc}| ne ha bisogno, e retex scarica per esso
+il pacchetto \texttt{lm} (\cref{sec:packages}); offline, il suo errore
+indica il pacchetto:
+\begin{shell}
+error: font `ec-lmr10' not found
+  | ec-lmr10.tfm is in the TeX Live package `lm', which retex's bundle
+  |   retex-core-2026 has only in part
+  | help: connect to the network: retex then downloads the TeX Live package `lm'
+\end{shell}
+
+retex cerca un bundle in quest'ordine: \var{RETEX_BUNDLE}, un archivio o
+un albero estratto (\texttt{none} disattiva i bundle); il bundle
+compilato dentro retex con la feature cargo \texttt{bundled}, che si
+attiva con \texttt{cargo install retex --features bundled}; un file
+\file{retex-\meta{nome}-\meta{anno}.tar.xz} nella directory del
+programma \prog{retex} o in \file{../share/retex/} accanto a essa; e gli
+alberi \file{/usr/share/retex/texlive-\meta{anno}/} e
+\file{/usr/local/share/retex/texlive-\meta{anno}/}. Il modulo Python
+passa l'archivio del pacchetto \texttt{retex-data} quando questo è
+installato (\texttt{pip install retex[bundled]}). Un archivio accompagnato
+da un file \file{.sha256} viene verificato rispetto a esso. La prima
+esecuzione che usa un archivio lo estrae, una sola volta, in
+\file{bundle/\meta{checksum}/} della directory di cache, e ne costruisce
+il formato.
+
+L'anno decide se un bundle viene usato, poiché retex non mescola mai
+anni diversi di \TeX{} Live in un'esecuzione (\cref{sec:packages}):
+\begin{itemize}
+\item senza un \TeX{} Live installato, il primo bundle trovato è
+  l'albero dell'esecuzione e ne determina l'anno;
+\item con \opt{--tl=\meta{anno}} (o \var{RETEX_TL}) e nessun \TeX{}
+  Live installato di quell'anno, il primo bundle di quell'anno è
+  l'albero dell'esecuzione;
+\item con un \TeX{} Live installato, un bundle dello stesso anno viene
+  cercato dopo di esso, e un bundle di un altro anno non viene usato.
+\end{itemize}
+I file che mancano al bundle vengono scaricati come in sua assenza, dopo
+il bundle nell'ordine di ricerca. \opt{--version} indica i bundle
+trovati e quello usato.
+
+pdf\TeX{} carica i pattern di sillabazione solo quando costruisce un
+formato. In un bundle e nell'albero proprio di retex, il formato di
+pdflatex viene quindi costruito con le lingue i cui pacchetti sono
+installati: l'inglese, con il bundle \texttt{core}. Quando un documento
+richiede un'altra lingua (\verb|\usepackage[ngerman]{babel}|), retex
+scarica il pacchetto dei relativi pattern (\texttt{hyphen-german}),
+ricostruisce il formato con esso e ricomincia la compilazione, una volta
+per lingua. Con i download disattivati, il documento viene composto con i
+pattern di riserva di \pkg{babel} e un avvertimento indica il pacchetto.
+Con un \TeX{} Live installato, il formato di pdflatex contiene le lingue
+di quell'installazione. LuaLaTeX carica i pattern quando un documento usa
+una lingua per la prima volta, e non è interessato da questo meccanismo.
+
+\paragraph{Creazione di un bundle.}
+\texttt{retex bundle \meta{lista}} crea
+\file{retex-\meta{nome}-\meta{anno}.tar.xz}, il relativo \file{.sha256}
+e il file di lock \file{\meta{lista}.lock}. La lista indica documenti
+(\texttt{doc}, \texttt{class}, \texttt{package}), pacchetti di \TeX{}
+Live (\texttt{tlpkg}), directory dell'albero (\texttt{dir}), file di
+runtime da escludere (\texttt{exclude}) e altre liste
+(\texttt{include}). retex compone i documenti con \opt{-recorder},
+registra ogni file trovato dalle sue ricerche di file e prende per intero
+i pacchetti di \TeX{} Live di questi file. Ne scrive i file di runtime, i
+file di lingua e la mappa dei font generati, i database dei file, le
+licenze, i contenitori dei sorgenti dei pacchetti GPL e un
+\file{MANIFEST.toml} che elenca ogni pacchetto con la sua revisione e le
+sue licenze, in un tar con i nomi ordinati, data di modifica~0 e
+proprietario~0, compresso con xz. Il file di lock registra le revisioni
+dei pacchetti e i checksum dell'archivio; \texttt{retex bundle
+\meta{lista} --locked} rifà lo stesso archivio, byte per byte, finché il
+repository di \TeX{} Live (o una directory indicata con
+\opt{--containers}) contiene quelle revisioni. La lista di \texttt{core}
+è \file{crates/retex-data/core.txt} nel repository di retex; la creazione
+del suo archivio ha richiesto 4,9~minuti sulla macchina di prova,
+2,6~minuti con \opt{--locked} (per la maggior parte la compressione xz).
+
+\subsection{Pacchetti di \TeX{} Live mancanti}
+\label{sec:packages}
+
+Quando un documento ha bisogno di un file che il \TeX{} Live installato
+non ha, retex può scaricare il pacchetto di \TeX{} Live che lo contiene e
+proseguire; il file viene trovato nella stessa esecuzione. Per
+impostazione predefinita (l'impostazione \texttt{packages.download} vale
+\texttt{ask}), una compilazione in un terminale chiede prima conferma,
+una volta per esecuzione:
+\begin{shell}
+retex: lmroman10-regular.otf is in the TeX Live package `lm` (11.9 MB), which is not installed
+retex: download missing TeX Live packages? [yes/no/always/never] (Enter: yes)
+\end{shell}
+Quando il \TeX{} Live è quello di una distribuzione (Debian, Ubuntu,
+Fedora, Arch), il cui gestore di pacchetti è il modo più adatto per
+completarlo (i pacchetti sono allora condivisi con altri programmi e
+aggiornati con il sistema), retex indica prima il comando di quel
+gestore, e Invio rifiuta il download:
+\begin{shell}
+retex: siunitx.sty is in the TeX Live package `siunitx` (1.2 MB), which is not installed
+retex: the system's package manager installs it: `sudo apt install texlive-science`
+retex: or download it for retex only? [yes/no/always/never] (Enter: no)
+\end{shell}
+retex non esegue da sé il gestore di pacchetti. \texttt{yes} (o Invio,
+quando la domanda non propone un comando di sistema) e \texttt{no}
+valgono per il resto dell'esecuzione, comprese le passate successive, e
+per le ricompilazioni di \opt{--watch}; \texttt{always} e \texttt{never}
+impostano inoltre \texttt{packages.download} a quel valore nel file di
+configurazione (\cref{sec:settings}), così che le esecuzioni successive
+non chiedano. Una compilazione che non può chiedere scarica senza
+chiedere, come faceva retex prima della versione 1.8: quando stdin o
+stderr non è un terminale (uno script, la CI, un editor), con
+\opt{--message-format=json}, con \texttt{-interaction=batchmode},
+\texttt{nonstopmode} o \texttt{scrollmode}, e nella modalità di
+compatibilità. Anche \texttt{retex packages install} scarica senza
+chiedere.
+
+In un terminale, la riga di avanzamento conta i pacchetti scaricati e
+una riga sottostante indica quello in corso di download; alla fine della
+compilazione, una riga li riassume:
+\begin{shell}
+retex: downloaded 1 TeX Live package (7 KB) from
+  https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final;
+  --offline never downloads packages
+\end{shell}
+Quando l'output non è un terminale (un file di log, un editor), ogni
+pacchetto riceve una riga propria al momento del download. I pacchetti
+sono quelli dell'anno del \TeX{} Live in uso (\opt{--tl}), presi dal
+repository di \TeX{} Live: il \texttt{tlnet-final} congelato per un anno
+passato, tlnet (tramite \texttt{mirrors.ctan.org}) per l'anno corrente.
+Il primo download recupera il database dei pacchetti dell'anno (circa
+3 MB), verificato con la firma di \TeX{} Live; ogni pacchetto viene
+verificato con il checksum del database. Si installano soltanto i file
+di runtime dei pacchetti (niente programmi, niente documentazione), in
+\file{texlive/<year>/} della directory di cache, accanto alle directory
+delle versioni (dentro \var{RETEX_CACHE} quando è impostata). retex vi
+cerca dopo l'intero percorso di ricerca del \TeX{} Live installato,
+perciò un pacchetto scaricato non nasconde mai un file installato, e una
+volta che un pacchetto è installato con gli strumenti del sistema viene
+usata quella copia. Le dipendenze di un pacchetto non vengono scaricate
+con esso: ogni file viene recuperato quando serve. Un'esecuzione scarica
+al massimo 200 MB.
+
+I download si disattivano con \opt{--offline} per una sola esecuzione,
+con \var{RETEX_OFFLINE} nell'ambiente (\texttt{export RETEX\_OFFLINE=1}
+per una sessione di shell senza rete), o in modo permanente con
+l'impostazione \texttt{packages.download} (\cref{sec:settings}):
+\begin{shell}
+$ retex config --global packages.download never
+$ retex config packages.download
+never
+$ retex config --list
+packages.download = never
+\end{shell}
+L'opzione e la variabile prevalgono sull'impostazione; \texttt{always}
+riattiva i download senza la domanda, \texttt{ask} con la domanda
+(\texttt{auto}, il valore delle versioni precedenti, equivale ad
+\texttt{always}). La modalità di compatibilità (\opt{--compat=lualatex})
+scarica e usa i pacchetti come la modalità predefinita, senza chiedere.
+\opt{--version} e \opt{--verbose} indicano se i download sono attivi e
+perché. Con i download disattivati, il messaggio per un file mancante
+indica comunque il suo pacchetto e il comando che lo installa sul sistema
+(\cref{sec:messages}), se il database dei pacchetti dell'anno è
+presente. Una compilazione a cui sono mancati file di questo tipo termina
+con un riepilogo: i pacchetti, i file per cui ciascuno serviva, il motivo
+per cui non sono stati scaricati (download disattivati e da che cosa,
+download sospesi, l'errore di un download) e un unico comando del gestore
+di pacchetti del sistema che li installa tutti:
+\begin{shell}
+retex: the document needs the TeX Live package `pgf` (for tikz.sty), which is not installed
+  not downloaded: package downloads are off (from --offline)
+  help: run again without --offline
+        or install it with the system's package manager: `sudo apt install texlive-pictures`
+        (probably; `apt-file search tikz.sty` tells for sure)
+\end{shell}
+Con \opt{--message-format=json} si tratta di un record
+\texttt{missing-packages}.
+
+Senza rete, retex non attende a lungo. La maggior parte delle esecuzioni
+non usa affatto la rete: una volta presente il database dei pacchetti, un
+file che nessun pacchetto contiene risulta mancante senza interrogare il
+repository, e nulla viene recuperato per i file che il \TeX{} Live
+installato possiede. Quando serve un download e la rete non risponde,
+l'esecuzione rinuncia dopo 3~secondi per la risoluzione del nome e
+3~secondi per la connessione, e le esecuzioni dei 10~minuti successivi
+non riprovano (il file \file{texlive/network-down} nella directory di
+cache registra l'ora). Un file mancante riceve allora una nota che
+avverte che i download sono sospesi; \texttt{retex packages install}
+riprova subito. Una rete che risponde con un errore (host inesistente,
+connessione rifiutata) costa pochi millisecondi e non sospende nulla.
+
+\texttt{packages.repository}, o \var{RETEX_REPOSITORY}, indica un altro
+repository con la struttura di \TeX{} Live: il \texttt{tlnet} di un
+mirror, una copia locale, un DVD di \TeX{} Live. \texttt{retex packages}
+gestisce ciò che è stato scaricato:
+\begin{description}
+  \item[\texttt{retex packages list}] i pacchetti scaricati per l'anno,
+    con la revisione e la dimensione;
+  \item[\texttt{retex packages which} \meta{file}\dots] il pacchetto di
+    ciascun file, e se è installato, scaricato o nessuna delle due cose;
+  \item[\texttt{retex packages install} \meta{pacchetto o file}\dots]
+    scarica subito, per preparare una cache di CI;
+  \item[\texttt{retex packages update}] recupera di nuovo il database
+    dei pacchetti (le modifiche dell'anno corrente sono quotidiane);
+  \item[\texttt{retex packages prune}] rimuove i pacchetti che il
+    \TeX{} Live installato ora possiede; con \texttt{--all}, tutti.
+\end{description}
+
+\subsection{Piattaforme}
+
+retex è sviluppato e provato su Linux. \textbf{Il supporto di Windows e
+macOS è sperimentale}. I programmi vengono compilati e verificati
+soltanto da Linux. Entrambi si compilano, superano il linter e si
+collegano; il programma per Windows supera la suite di test e compone gli
+esempi in modo identico sotto Wine (tranne due che richiedono makeindex,
+lì un programma Linux). Nessuno dei due è ancora stato eseguito su una
+vera macchina Windows o macOS, e le segnalazioni su ciò che funziona e
+ciò che non funziona sono benvenute. Su Windows ogni passata parte
+dall'inizio, perché lo snapshot del preambolo e i checkpoint di pagina di
+\opt{--watch} richiedono la chiamata di sistema \texttt{fork}.
+
+\begin{remark}
+Per provare retex non serve alcuna installazione: TeXCraft, un editor
+che usa retex come motore, lo esegue in una pagina web
+(\cref{sec:browser}).
+\end{remark}

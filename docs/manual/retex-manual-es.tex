@@ -1,0 +1,93 @@
+% El manual de retex, en español.
+%
+% Se compila con el propio retex:   retex retex-manual-es.tex
+% (retex ejecuta biber y makeindex entre sus pasadas, dentro del mismo
+% proceso).
+%
+% En el editor del navegador (https://severin-lemaignan.gitlab.io/retex)
+% este manual es el proyecto de una primera visita: se puede leer,
+% modificar, romper, y el PDF sigue cada cambio. La maquetación y el
+% marcado están en retex-manual.sty, la portada en hero.tex, y cada parte
+% del manual en un archivo de es/chapters/.
+\documentclass[11pt, twoside]{article}
+% Sin punto tras los números de sección en el índice general, como en
+% los títulos.
+\PassOptionsToPackage{es-nosectiondot}{babel}
+\usepackage[spanish]{retex-manual}
+\renewcommand\retexmanualheader{El manual de retex}
+\renewcommand\retexmanualtryit{Pruébelo}
+\renewcommand\retexmanualoptionname{opción}
+\renewcommand\retexmanualvariablename{variable de entorno}
+\renewcommand\retexmanualcommandname{orden}
+\renewcommand\retexmanuallanguagesname{Idiomas}
+% La Í de «Índice» en la cabecera es más alta que las letras inglesas.
+\setlength{\headheight}{13pt}
+% Los nombres de las referencias: «sección», en minúscula dentro de la
+% frase, como en la tipografía española (\Cref al principio de la frase).
+\crefname{section}{sección}{secciones}
+\Crefname{section}{Sección}{Secciones}
+\crefname{subsection}{sección}{secciones}
+\Crefname{subsection}{Sección}{Secciones}
+\crefname{subsubsection}{sección}{secciones}
+\Crefname{subsubsection}{Sección}{Secciones}
+\crefname{figure}{figura}{figuras}
+\Crefname{figure}{Figura}{Figuras}
+\crefname{equation}{ecuación}{ecuaciones}
+\Crefname{equation}{Ecuación}{Ecuaciones}
+\addbibresource{retex-manual.bib}
+\graphicspath{{images/}}
+\makeindex
+
+% Durante los experimentos, basta con compilar las partes modificadas:
+% al quitar el comentario de la línea siguiente, retex compone solo el
+% espacio de pruebas (las demás partes conservan sus números y sus
+% referencias de la última compilación completa).
+% \includeonly{es/chapters/sandbox}
+
+\hypersetup{
+  pdftitle={El manual de retex},
+  pdfsubject={retex, un motor TeX compatible con LuaLaTeX},
+  pdfkeywords={TeX, LaTeX, LuaTeX, retex},
+}
+
+\title{El manual de retex}
+
+\begin{document}
+
+\include{es/chapters/front}
+
+\include{es/chapters/introduction}
+
+\part{Uso de retex}
+\include{es/chapters/installing}
+\include{es/chapters/compiling}
+\include{es/chapters/messages}
+\include{es/chapters/bibliographies}
+\include{es/chapters/watching}
+\include{es/chapters/outputs}
+\include{es/chapters/editors}
+\include{es/chapters/browser}
+\include{es/chapters/embedding}
+\include{es/chapters/looking-inside}
+
+\part{Referencia}
+\include{es/chapters/command-line}
+\include{es/chapters/environment}
+\include{es/chapters/lualatex}
+
+\part{El interior de retex}
+\include{es/chapters/performance}
+\include{es/chapters/provenance}
+\include{es/chapters/testing}
+
+\appendix
+\include{es/chapters/office-limits}
+\include{es/chapters/sandbox}
+\include{es/chapters/history}
+
+\printbibliography[heading=bibintoc]
+\clearpage\phantomsection
+\addcontentsline{toc}{section}{Índice alfabético}
+\printindex
+
+\end{document}

@@ -1,0 +1,96 @@
+% El espacio de pruebas: una página para modificar, en un editor o en
+% cualquier otro lugar. Todo lo que hay aquí está pensado para editarse,
+% romperse y arreglarse.
+\section{El espacio de pruebas}
+\label{sec:sandbox}
+\index{espacio de pruebas}
+
+Esta página está aquí para modificarla. Su fuente es
+\file{es/chapters/sandbox.tex}; en un editor web que ejecuta retex, o con
+\opt{--watch} (\cref{sec:watching}), el PDF sigue cada modificación.
+
+\begin{tryit}
+  El manual completo tarda unos segundos en componerse, y más en un
+  navegador. Para probar cosas deprisa, se puede compilar solo el
+  espacio de pruebas: basta con quitar el \texttt{\%} delante de
+  \verb|\includeonly{es/chapters/sandbox}| en el archivo principal,
+  \file{retex-manual-es.tex}. Las referencias a otras secciones siguen
+  funcionando, a partir de la última compilación completa. Al volver a
+  poner el \texttt{\%} se vuelve a ver el manual entero.
+\end{tryit}
+
+\subsection{Texto}
+
+\TeX{} corta los párrafos en líneas de una sola vez, eligiendo los
+cortes que dan el mejor aspecto al párrafo entero~\cite{knuthplass}. Si
+se alarga este párrafo, los cortes se desplazan. Se puede cambiar
+\cs{emph}\{\emph{una palabra}\} por \cs{textbf}\{\textbf{una palabra}\},
+añadir una nota al pie\footnote{Como esta.} o una referencia a la
+introducción, \cref{sec:introduction}.
+
+\subsection{Matemáticas}
+
+La integral de Gauss de la portada, una vez más:
+\begin{equation}
+  \label{eq:gauss}
+  \int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi},
+  \qquad
+  \sum_{k=1}^{\infty} \frac{1}{k^2} = \frac{\pi^2}{6}.
+\end{equation}
+La \cref{eq:gauss} está compuesta en TeX Gyre Pagella Math, una fuente
+matemática OpenType.
+
+\subsection{Una figura}
+
+\begin{center}
+\begin{tikzpicture}[scale=0.9]
+  \draw[ink!30] (-0.2,0) -- (6.4,0) (0,-1.2) -- (0,1.2);
+  \draw[very thick, coral, domain=0:6.28, samples=80, smooth]
+    plot (\x, {sin(\x r)});
+  \draw[very thick, teal, domain=0:6.28, samples=80, smooth]
+    plot (\x, {cos(\x r)});
+  \node[coral, right] at (6.3,0.1) {$\sin x$};
+  \node[teal, right] at (6.3,1) {$\cos x$};
+\end{tikzpicture}
+\end{center}
+
+\subsection{Una tabla}
+
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+documento & lualatex & retex\\
+\midrule
+artículo de una página & 0,62\,s & 0,16\,s\\
+el manual de pgf/TikZ & 260\,s & 122\,s\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Errores que corregir}
+
+El párrafo siguiente, entre los comentarios, está escrito con errores
+frecuentes; \TeX{} los acepta, y el PDF los muestra. Las sugerencias de
+retex marcan cada uno en la fuente, y se pueden corregir uno por uno, o
+todos a la vez con \emph{Fix all hints}.
+
+% Errores a propósito (las sugerencias de retex los señalan).
+% (Quite el comentario de las líneas siguientes.)
+% Dijo "hola" y se fue... Véase la figura \ref{fig:none} para las páginas 10-20,
+% y {\bf esto} es $$x^10$$ en negrita.
+
+\begin{tryit}
+  Basta con quitar el \texttt{\%} al principio de las dos líneas
+  anteriores, en \file{es/chapters/sandbox.tex}: las sugerencias
+  aparecen en la fuente durante la escritura, y la compilación informa
+  de la referencia a una figura que no existe, con lo que podría haberse
+  querido decir.
+\end{tryit}
+
+\subsection{Otras escrituras}
+
+La portada contiene árabe e hindi, formados por HarfBuzz:
+\foreignlanguage{arabic}{مرحبا بالعالم} es \enquote{hola, mundo} en
+árabe, escrito de derecha a izquierda, y
+\foreignlanguage{hindi}{नमस्ते दुनिया} lo mismo en hindi. Los idiomas se
+configuran en \file{retex-manual.sty}, con babel.

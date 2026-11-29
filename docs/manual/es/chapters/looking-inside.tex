@@ -1,0 +1,76 @@
+\section{El interior de un documento}
+\label{sec:looking-inside}
+
+Dos órdenes responden a preguntas que un registro no resuelve: en qué
+se va el tiempo de una compilación, y qué es una orden.
+
+\subsection{En qué se va el tiempo}
+
+\begin{command}{retex profile}{[\meta{opciones}] \meta{archivo.tex}}
+  Compone una pasada del documento, con los archivos auxiliares de la
+  última compilación, y muestra en qué se fue el tiempo.
+\end{command}
+El informe va a la salida estándar, después de los mensajes habituales;
+el tiempo se muestrea cada milisegundo. Aquí se perfila la portada de
+este manual, aislada (\file{samples/hero/hero.tex} en el repositorio):
+\begin{shell}
+$ retex profile hero.tex
+profile of hero.tex: one pass in 2.38 s (sampled every 1 ms)
+
+Phases
+    14.9 ms   1%  start (format, Lua)
+     1.19 s  50%  preamble
+     1.17 s  49%  document (1 page)
+     8.5 ms   0%  end (finishing the PDF)
+
+Reading package files (with the packages they load)
+     0.14 s   6%  fontspec
+     0.13 s   6%  tcolorbox
+     0.11 s   5%  pgfplots
+...
+Time by package (where the running code was defined)
+     0.66 s  28%  expl3
+     0.47 s  20%  tikz
+     0.43 s  18%  pgfplots
+     0.28 s  12%  LaTeX kernel
+     0.21 s   9%  your document
+...
+Engine work
+     1.74 s  73%  TeX (macros and typesetting)
+     0.41 s  17%  Lua
+     0.22 s   9%  font loading
+...
+Macros (own time, with the macros they call, calls)
+        own      with     calls
+     0.14 s    0.14 s         3  \pgfplots@addplotimpl@expression@@
+     0.12 s    0.12 s       106  \extract@font
+...
+\end{shell}
+Las secciones son las fases de la pasada (y las páginas más lentas), el
+tiempo de lectura de los archivos de cada paquete, el tiempo pasado en
+las macros de cada paquete (el paquete que definió la macro en
+ejecución: el documento, un paquete, la clase, el núcleo de \LaTeX), el
+trabajo del motor por tipo, y las macros con más tiempo propio.
+\opt{--stacks=}\meta{archivo} escribe además las muestras como pilas
+colapsadas, para las herramientas de gráficos de llama.
+
+\subsection{Qué es una orden}
+
+\begin{command}{retex explain}{\meta{\textbackslash nombre}\dots{} [\meta{archivo.tex}]}
+  Ejecuta el preámbulo del documento y, en \verb|\begin{document}|,
+  indica qué es cada orden. No se compone nada.
+\end{command}
+Para cada nombre, retex indica si es una macro (con sus parámetros y
+aquello a lo que se expande), una primitiva u otra cosa; dónde se
+definió, archivo y línea, y dónde se hicieron las definiciones
+anteriores; los demás nombres con el mismo significado; la orden que
+hay detrás de una orden robusta, de una orden con argumento opcional o
+de una orden de documento (\cs{NewDocumentCommand}, con su
+especificación de argumentos); si retex la ejecuta de forma nativa; y,
+para un nombre no definido, los nombres definidos que se le parecen.
+\begin{shell}
+$ retex explain '\section' paper.tex
+\end{shell}
+Sin documento, los nombres se explican en un artículo mínimo. Los
+nombres pueden darse sin su barra invertida. El código de salida es~1
+si algún nombre no está definido.

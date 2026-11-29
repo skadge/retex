@@ -1,0 +1,77 @@
+\section{Einblick in ein Dokument}
+\label{sec:looking-inside}
+
+Zwei Befehle beantworten Fragen, die ein Protokoll offenlässt: wohin die
+Zeit eines Builds geht und was ein Befehl ist.
+
+\subsection{Wohin die Zeit geht}
+
+\begin{command}{retex profile}{[\meta{Optionen}] \meta{Datei.tex}}
+  Setzt einen Durchlauf des Dokuments mit den Hilfsdateien des letzten
+  Builds und zeigt, wofür die Zeit verbraucht wurde.
+\end{command}
+Der Bericht geht nach den üblichen Meldungen an die Standardausgabe; die
+Zeit wird jede Millisekunde abgetastet. Hier wird die Titelseite dieses
+Handbuchs allein profiliert (\file{samples/hero/hero.tex} im Repository):
+\begin{shell}
+$ retex profile hero.tex
+profile of hero.tex: one pass in 2.38 s (sampled every 1 ms)
+
+Phases
+    14.9 ms   1%  start (format, Lua)
+     1.19 s  50%  preamble
+     1.17 s  49%  document (1 page)
+     8.5 ms   0%  end (finishing the PDF)
+
+Reading package files (with the packages they load)
+     0.14 s   6%  fontspec
+     0.13 s   6%  tcolorbox
+     0.11 s   5%  pgfplots
+...
+Time by package (where the running code was defined)
+     0.66 s  28%  expl3
+     0.47 s  20%  tikz
+     0.43 s  18%  pgfplots
+     0.28 s  12%  LaTeX kernel
+     0.21 s   9%  your document
+...
+Engine work
+     1.74 s  73%  TeX (macros and typesetting)
+     0.41 s  17%  Lua
+     0.22 s   9%  font loading
+...
+Macros (own time, with the macros they call, calls)
+        own      with     calls
+     0.14 s    0.14 s         3  \pgfplots@addplotimpl@expression@@
+     0.12 s    0.12 s       106  \extract@font
+...
+\end{shell}
+Die Abschnitte des Berichts sind die Phasen des Durchlaufs (und die
+langsamsten Seiten), die Zeit zum Lesen der Dateien jedes Pakets, die
+Zeit in den Makros jedes Pakets (maßgeblich ist das Paket, das das
+laufende Makro definiert hat: das Dokument, ein Paket, die Klasse, der
+\LaTeX-Kernel), die Arbeit der Engine nach Art und die Makros mit der
+meisten eigenen Zeit. \opt{--stacks=}\meta{Datei} schreibt die
+Stichproben zusätzlich als zusammengefasste Stacks, für
+Flame-Graph-Werkzeuge.
+
+\subsection{Was ein Befehl ist}
+
+\begin{command}{retex explain}{\meta{\textbackslash Name}\dots{} [\meta{Datei.tex}]}
+  Führt die Präambel des Dokuments aus und gibt bei
+  \verb|\begin{document}| an, was jeder Befehl ist. Gesetzt wird nichts.
+\end{command}
+Zu jedem Namen gibt retex an, ob er ein Makro ist (mit seinen Parametern
+und dem, wozu es expandiert), ein Primitiv oder etwas anderes; wo er
+definiert wurde, mit Datei und Zeile, und wo frühere Definitionen
+stattfanden; die anderen Namen mit derselben Bedeutung; den Befehl
+hinter einem robusten Befehl, einem Befehl mit optionalem Argument oder
+einem Dokumentbefehl (\cs{NewDocumentCommand}, mit seiner
+Argumentspezifikation); ob retex ihn nativ ausführt; und bei einem
+undefinierten Namen die definierten Namen, die ihm ähneln.
+\begin{shell}
+$ retex explain '\section' paper.tex
+\end{shell}
+Ohne Dokument werden die Namen in einem minimalen article-Dokument
+erklärt. Die Namen dürfen ohne ihren Backslash angegeben werden. Der
+Exit-Status ist~1, wenn ein Name undefiniert ist.

@@ -1,0 +1,452 @@
+\section{Cómo se prueba retex}
+\label{sec:testing}
+
+El objetivo de retex es la misma salida que lualatex. Sus pruebas
+comparan ambos a todas las escalas: primitivas aisladas, los conjuntos
+de pruebas de los paquetes, documentos reales y las herramientas que se
+ejecutan entre pasadas. Todo lo que se describe aquí se ejecuta desde
+el repositorio con \verb|cargo xtask|; \file{CONTRIBUTING.md} contiene
+las reglas para las contribuciones (cada cambio debe superar
+\verb|cargo xtask ci|).
+
+\begin{description}[font=\sffamily\bfseries\color{ink}]
+  \item[Pruebas unitarias y diferenciales] (\verb|cargo xtask ci|): las
+    pruebas propias de los crates; entrada \TeX{} ejecutada por retex y
+    comprobada con salidas observadas de Lua\TeX; las macros nativas
+    comprobadas con las macros que sustituyen; los mensajes de error,
+    con la salida de terminal esperada.
+  \item[Ejemplos] (\verb|cargo xtask oracle|): los documentos de
+    \file{tests/gate/} (una función cada uno: texto, matemáticas,
+    fuentes y gráficos, TikZ, idiomas), compuestos por lualatex y por
+    retex, con sus páginas rasterizadas a 300\,ppp y comparadas píxel a
+    píxel, y sus registros normalizados y comparados. Los documentos de
+    muestra de \file{samples/} (un artículo, unas diapositivas, un
+    documento multilingüe, una revista) son propios de retex;
+    \verb|cargo xtask cross| comprueba que las demás plataformas dan las
+    mismas páginas.
+  \item[Conjuntos de pruebas] (\verb|cargo xtask latex2e|, \texttt{l3},
+    \texttt{pgf}, \texttt{babel}): los conjuntos l3build del núcleo de
+    \LaTeX, expl3, pgf y babel, con retex como motor
+    (\cref{sec:conformance}).
+  \item[El corpus] (\verb|cargo xtask corpus|): documentos reales
+    (\cref{sec:corpus}).
+  \item[Bibliografías e índices] (\verb|cargo xtask bib|,
+    \verb|cargo xtask index|): el BibTeX, el biber y el makeindex de
+    retex frente a los programas instalados
+    (\cref{sec:bib-harness,sec:index-harness}).
+  \item[Fuzzing]: el analizador léxico, el analizador de fuentes y el
+    generador de PDF.
+\end{description}
+
+\subsection{El corpus}
+\label{sec:corpus}
+\index{corpus}
+
+Los conjuntos l3build prueban los paquetes de función en función; el
+corpus prueba lo que la gente compila: artículos con sus propias
+macros, clases de editoriales, bibliografías incluidas y muchas
+figuras, y la documentación de paquetes muy usados. Contiene 638
+artículos de arXiv (de 2001 a 2026, 112 categorías temáticas, las clases
+de revista de revtex, amsart, IEEEtran, llncs, acmart, elsarticle\dots),
+110 manuales de paquetes de CTAN y cinco documentos de GitHub; 111 de
+estos documentos están escritos para pdf\TeX{} y se comparan con
+pdflatex (\texttt{engine}, más abajo). Otros cinco manuales, con la
+etiqueta \texttt{luatexja} (los de Lua\TeX-ja, del archivo de \TeX{}
+Live 2025), necesitan \pkg{luatexja} y las fuentes Harano Aji (el
+\texttt{texlive-lang-japanese} de Debian, o \TeX{} Live 2026).
+\begin{shell}
+$ cargo build --release -p retex
+$ cargo xtask corpus fetch                   # download what is not cached yet
+$ cargo xtask corpus run -j 4                # everything; a table and a summary
+$ cargo xtask corpus run --tag beamer        # the entries with a tag
+$ cargo xtask corpus run '2104.*' siunitx    # entries by name (wildcards)
+$ cargo xtask corpus run --engine lualatex   # self-test: all must be identical
+$ cargo xtask corpus run --engine "target/release/retex profile"
+$ cargo xtask corpus run '24*' --prelude '\DocumentMetadata{tagging=on}'
+$ cargo xtask corpus list --tag tikz-heavy
+\end{shell}
+
+\subsubsection{El manifiesto}
+
+\file{corpus/manifest.toml} enumera las entradas, en un subconjunto de
+TOML (cadenas de una línea, enteros y matrices de cadenas):
+\begin{shell}
+[[entry]]
+name = "1706.03762v7"
+title = "Attention Is All You Need (cs.CL, 2017)"
+source = "arxiv:1706.03762v7"
+sha256 = "2e7a7d9ee2520d22eb23dae0cb148e167be02a30d6cb3f11b1c67723194339c6"
+main = "ms.tex"
+tags = ["arxiv", "cs", "article", "natbib", "microtype", "hyperref", "xcolor"]
+\end{shell}
+\begin{description}[font=\ttfamily\color{ink}, style=nextline]
+  \item[source] \texttt{arxiv:}\meta{id} con una versión, que se
+    descarga de \file{https://arxiv.org/e-print/}\meta{id};
+    \texttt{texlive:}\meta{pkg}\texttt{.doc} o \texttt{.source}, un
+    archivo comprimido del repositorio congelado de \TeX{} Live 2025
+    (\texttt{tlnet-final} en el archivo histórico de \TeX{} Live;
+    \var{RETEX_CORPUS_TLNET} elige otra réplica), que fija la versión de
+    la documentación de CTAN, ya que CTAN solo conserva la actual (un
+    archivo zip dentro de su documentación, como el que ProfCollege
+    incluye con las fuentes de su manual, se desempaqueta donde está);
+    o \texttt{url:}\meta{url}. Varias entradas pueden compartir una
+    fuente.
+  \item[sha256] del archivo comprimido descargado: \texttt{fetch}
+    rechaza un archivo cuyo hash difiere.
+  \item[main] el archivo principal, relativo a la raíz del archivo
+    comprimido. Los motores se ejecutan en su directorio, sobre una
+    copia de todo el árbol.
+  \item[tags] la fuente (\texttt{arxiv}, \texttt{ctan}), el campo de
+    arXiv, la clase del documento, los paquetes destacables, y
+    \texttt{tikz-heavy} (15 figuras o más), \texttt{expl3},
+    \texttt{figures} (10 \cs{includegraphics} o más), \texttt{bbl} (un
+    archivo \file{.bbl} incluido), \texttt{dtx} y \texttt{large} (50
+    páginas o más).
+  \item[exclude] por qué no se ejecuta la entrada (porque lualatex
+    falla con ella, por ejemplo); \texttt{--all} incluye esas entradas.
+  \item[timeout] el límite de cada ejecución de un motor, en segundos
+    (600 por omisión).
+  \item[engine] la referencia, cuando no es lualatex: \texttt{pdflatex}
+    para los documentos escritos para pdf\TeX{} (\pkg{inputenc} de 8
+    bits, \pkg{xypdf}, primitivas de pdf\TeX), que retex ejecuta
+    entonces con \opt{--compat=pdflatex}. Sus referencias se guardan
+    aparte en la caché.
+  \item[prepare] tareas que cada motor ejecuta antes del documento,
+    cada una \texttt{JOB=CODE}: por ejemplo, las imágenes de los temas
+    de la guía de usuario de beamer. No se cronometran, y solo se
+    compara el PDF del documento. La tarea del manual de ProfCollege
+    escribe \file{ProfCollegeT.sty}, el nombre de la copia del paquete
+    de su autor, y omite los ejercicios aleatorios de \cs{CourseNombre}
+    y las pantallas de calculadora, que hacen fallar el lualatex de
+    \TeX{} Live 2025; también fija las semillas aleatorias (la de \TeX,
+    la de Lua y, por tanto, la de MetaPost), y una segunda tarea
+    construye las cartas de juego que incluye el manual.
+  \item[also] más archivos comprimidos, cada uno \texttt{SOURCE@SHA256},
+    cuyos archivos se colocan junto al archivo principal: el manual de
+    marginalia, en el archivo \file{.doc}, lee su \file{.dtx}, que está
+    en el archivo \file{.source}.
+  \item[args] opciones que reciben ambos motores: \opt{-shell-escape}
+    para el manual de ProfCollege, que enumera directorios mediante el
+    intérprete de órdenes. Solo para documentos del archivo de \TeX{}
+    Live, que son de confianza.
+\end{description}
+Los documentos no están en el repositorio, ya que sus licencias varían.
+
+\subsubsection{La caché}
+
+Los archivos comprimidos se desempaquetan en \var{RETEX_CORPUS_DIR},
+por omisión \file{~/.cache/retex-corpus}
+(\file{~/Library/Caches/retex-corpus} en macOS). Está fuera de la copia
+de trabajo, de modo que \verb|cargo clean| y los worktrees no vuelven a
+descargarlo todo (cada descarga de arXiv supone un coste para los
+servidores de arXiv), y no está ligada a una versión de retex. Con todas
+las fuentes descargadas y las referencias hechas, ocupa unos 700\,MB.
+Contiene \file{src/<source>/}, los árboles desempaquetados (sin enlaces
+simbólicos y con el hash del archivo registrado), y
+\file{reference/<entry>/}, el PDF, el registro y la salida de terminal
+de lualatex con \file{reference.json} (código de salida, ejecuciones,
+tiempo, páginas, primer error), que se reutilizan mientras el archivo
+comprimido, el archivo principal y \verb|lualatex --version| no cambien
+(\texttt{--fresh-reference} lo recompila). Las descargas usan
+\prog{curl}; las peticiones a arXiv están separadas al menos tres
+segundos, también entre procesos, como piden las condiciones de arXiv.
+
+\subsubsection{Una ejecución}
+
+Para cada entrada seleccionada:
+\begin{enumerate}
+  \item \textbf{La referencia.} \verb|lualatex -interaction=nonstopmode|
+    se repite hasta que no cambia ningún archivo salvo el registro y el
+    PDF (como máximo cinco ejecuciones), con biber, BibTeX y makeindex
+    entre ejecuciones cuando han cambiado sus entradas. Un archivo
+    \file{.bbl} incluido con la fuente, como exige arXiv, solo se
+    regenera cuando están presentes todas las bases de datos de las que
+    procede. El resultado se guarda en caché.
+  \item \textbf{El candidato} compila una vez una copia nueva del árbol,
+    con \opt{--compat=lualatex} para que su registro sea el de
+    Lua\TeX{} (\texttt{--no-compat} lo omite, para una orden que no lo
+    acepta). Un candidato cuyo nombre de programa empieza por
+    \texttt{lua} se dirige como la referencia.
+  \item \textbf{La comparación}: código de salida, registro normalizado,
+    número de páginas, y las páginas como imágenes (\prog{pdftoppm},
+    \texttt{--dpi}, 150 por omisión).
+\end{enumerate}
+Cada entrada recibe un estado: \texttt{identical} (el mismo código de
+salida y las mismas páginas), \texttt{exit} (las mismas páginas y otro
+código de salida), \texttt{differs}, \texttt{pages} (otro número de
+páginas), \texttt{no-pdf}, \texttt{crash} (una señal, o un código de
+salida de 100 o más, como el 101 de un pánico), \texttt{timeout}, o
+\texttt{ref-fail} si la referencia (lualatex o pdflatex) no escribió
+ningún PDF. La tabla muestra el código de salida y el tiempo de ambos
+motores, las páginas, la aceleración y si los registros coinciden; el
+resumen cuenta los estados y enumera el primer error de cada fallo.
+
+El archivo \file{target/corpus/results.json} (o \texttt{--results})
+contiene los resultados de cada entrada, y el directorio
+\file{target/corpus/out/<entry>/} conserva, para las entradas que no son
+idénticas, el registro y la salida del candidato, la diferencia de los
+registros y hasta tres imágenes de las diferencias (rojo: tinta solo en
+las páginas de lualatex; azul: solo en las del candidato).
+\file{bench/corpus-baseline.json} (escrito por \texttt{--save-baseline})
+registra el estado de cada entrada y su número de páginas distintas;
+cada ejecución se compara con él (o con \texttt{--compare}), y una
+entrada que empeora hace fallar la orden. Otras opciones:
+\texttt{-j}~\meta{N} ejecuta \meta{N} entradas a la vez (los tiempos son
+más ruidosos; para las aceleraciones conviene \texttt{-j 1}),
+\texttt{--timeout}, \texttt{--keep}.
+
+\verb|--reference pdflatex| compara cada entrada seleccionada con
+pdflatex, con retex ejecutándose con \opt{--compat=pdflatex}, diga lo
+que diga el manifiesto (\verb|--reference lualatex| hace lo contrario).
+Los documentos escritos para lualatex que pdflatex también compila
+prueban así además el modo pdf\TeX. Los documentos que pdflatex no
+puede compilar (con \pkg{fontspec}, por ejemplo) se notifican como
+\texttt{ref-fail}; \texttt{--all} añade los excluidos para el motor del
+manifiesto. Una ejecución de este tipo no se compara con la línea de
+base.
+
+Ambos motores compilan en una copia situada en el directorio temporal
+(\var{TMPDIR}). \pkg{epstopdf} convierte las figuras EPS con
+Ghostscript, y el perfil AppArmor de Ubuntu para \prog{gs} solo le
+permite escribir en el directorio personal, \file{/tmp}, \file{/mnt} y
+\file{/media}; con \var{TMPDIR} en otro lugar, las figuras se omiten y
+el número de páginas difiere. \texttt{run} avisa cuando \prog{gs} no
+puede escribir allí.
+
+\subsubsection{Adición de entradas}
+
+\begin{shell}
+$ cargo xtask corpus search \
+    'cat:math.AG AND submittedDate:[201801010000 TO 201812312359]'
+$ cargo xtask corpus add 1706.03762 2104.01234v2 -j 4
+$ cargo xtask corpus add texlive:siunitx.doc --main doc/latex/siunitx/siunitx.tex
+$ cargo xtask corpus add texlive:biblatex.doc --name biblatex-ex-01 \
+    --main doc/latex/biblatex/examples/01-introduction.tex
+\end{shell}
+\texttt{search} consulta la API de arXiv (\texttt{cat:}, \texttt{ti:},
+\texttt{co:}, \texttt{submittedDate:[… TO …]}). \texttt{add} acepta
+identificadores de arXiv (la última versión si no se da ninguna), y
+fuentes \texttt{texlive:} o \texttt{url:}. Para cada una descarga el
+archivo comprimido, calcula su hash, busca el archivo principal (el
+\file{00README.json} o \file{00README.XXX} de arXiv o, si no, un archivo
+\file{.tex} o \file{.dtx} con \cs{documentclass} y
+\verb|\begin{document}|: el menos profundo, después los nombres
+habituales, después el más grande), deduce las etiquetas, toma el título
+y el campo de la API de arXiv, y lo compila con lualatex
+(\texttt{--no-check} omite este paso). Las entradas que lualatex compila
+se añaden al manifiesto, al igual que aquellas cuyo primer error es una
+primitiva de pdf\TeX{} no definida (\cs{pdfoutput}, que encabeza muchos
+artículos de arXiv), con la etiqueta \texttt{pdftex-primitives}; las
+demás se añaden con \texttt{exclude} fijado al motivo.
+\verb|cargo xtask corpus recheck| vuelve a compilar las entradas
+excluidas (por ejemplo, tras instalar paquetes de \TeX{} Live que
+faltaban) y recupera las que ahora funcionan. La mayoría de los
+artículos de arXiv están escritos para pdflatex; los que lualatex no
+puede compilar se excluyen en lugar de parchearse, ya que una fuente
+parcheada dejaría de ser un documento real.
+
+\subsection{BibTeX y biber}
+\label{sec:bib-harness}
+
+\begin{shell}
+$ cargo xtask bib sets                         # the sets of cases
+$ cargo xtask bib list --set bibtex-unit       # the cases of a set
+$ cargo xtask bib prepare -j 3                 # materialize the cases
+$ cargo xtask bib ref -j 3                     # outputs of bibtex and biber
+$ cargo xtask bib run -j 3                     # the candidate, compared
+$ cargo xtask bib run --self -j 3              # the programs against themselves
+$ cargo xtask bib run 'bibtex-unit/names-*'    # cases by id (wildcards)
+$ cargo xtask bib run --tool biber --biber "path/to/biber --some-option"
+\end{shell}
+Cada caso es una ejecución de un programa sobre un trabajo.
+\texttt{prepare} escribe en un directorio de la caché todas las
+entradas que lee la ejecución: el archivo \file{.aux}, el estilo y las
+bases de datos para BibTeX; para biber, el documento se compila primero
+con \verb|lualatex -draftmode|, y el caso conserva el archivo
+\file{.bcf} y las bases de datos que nombra. Cada ejecución tiene lugar
+en una copia con enlaces duros del directorio del caso, con un entorno
+fijo (\var{SOURCE_DATE_EPOCH}, la configuración regional
+\texttt{C.UTF-8}, \texttt{TZ=UTC} y, para biber, un directorio personal
+vacío), y se interrumpe al superar el límite de tiempo o cuando escribe
+más de 64\,MB. \texttt{ref} ejecuta los programas instalados; sus
+salidas se guardan en caché, indexadas por la versión del programa y
+las entradas. \texttt{run} ejecuta además el candidato, por omisión el
+ejemplo \texttt{bibtool} del crate \texttt{retex-bib}
+(\verb|bibtool bibtex JOB|, \verb|bibtool biber JOB|).
+
+Un caso \textbf{se supera} cuando los archivos \file{.bbl} son idénticos
+byte a byte, los códigos de salida son iguales, y los registros
+coinciden una vez normalizados: para BibTeX, todo el archivo \file{.blg}
+salvo su cabecera, sus capacidades y sus estadísticas; para biber, los
+mensajes \texttt{WARN} y \texttt{ERROR} sin sus marcas de tiempo, con
+las rutas de archivo reducidas a sus nombres, y ordenados, ya que biber
+escribe sus advertencias en un orden que varía de una ejecución a otra.
+La comprobación falla cuando falla un caso que se supera en la línea de
+base (\file{bench/bib-baseline.json}). La caché es \var{RETEX_BIB_DIR}
+o, si no, \file{bib/} en la caché del corpus.
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lrrL@{}}
+\toprule
+conjunto & casos & superados & cubre\\
+\midrule
+\texttt{bibtex-unit} & 101 & 101 & nombres, funciones de cadena, el
+  analizador de bases de datos, la máquina de pila, referencias
+  cruzadas, ordenación, entrada de 8 bits, ajuste de líneas, errores y
+  advertencias\\
+\texttt{bibtex-styles} & 1083 & 1083 & cada \file{.bst} instalado (361)
+  sobre tres bases de datos, citándolo todo\\
+\texttt{bibtex-corpus} & 65 & 65 & las bases de datos y los estilos de
+  33 documentos del corpus\\
+\texttt{biber-unit} & 33 & 32 & fechas, nombres, unicidad, relaciones,
+  decodificación de \LaTeX, codificaciones, ordenación y
+  configuraciones regionales, plantillas de etiquetas, mapas de
+  fuentes, refsections, errores\\
+\texttt{biber-examples} & 50 & 50 & los documentos de ejemplo de
+  biblatex\\
+\texttt{biber-sweep} & 66 & 66 & las opciones de biblatex sobre
+  \file{biblatex-examples.bib}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+(\TeX{} Live 2025: BibTeX 0.99d, biber 2.21, biblatex 3.21; se omiten
+dos ejemplos de biblatex, uno porque necesita \file{xeCJK.sty} y el otro
+porque inventa claves aleatorias.) El único fallo,
+\texttt{biber-unit/sorting-template}, es un valor \texttt{uniquename}
+que biber da a un nombre escrito en minúsculas. Fuera de los conjuntos,
+en las bases de datos del corpus con todas las entradas citadas, 55 de
+71 archivos \file{.bbl} son idénticos a los de biber; las diferencias
+son valores de unicidad en configuraciones poco frecuentes y algunos
+hashes de nombres con un \LaTeX{} inusual.
+
+biber ordena con el \texttt{Unicode::Collate} de Perl: el algoritmo de
+ordenación de Unicode con la DUCET de Unicode~13.0, y las adaptaciones
+de CLDR para cada configuración regional. retex tiene su propia
+implementación del UCA, con esa DUCET y las adaptaciones de las
+configuraciones regionales que usa el corpus, en forma de archivos de
+datos compactos generados a partir de los datos de Unicode y de CLDR
+(\verb|cargo xtask bib collation-data|). Un archivo \file{.bbl}
+idéntico byte a byte necesita el orden exacto de biber, que una tabla de
+ordenación más reciente no daría.
+
+\subsection{makeindex}
+\label{sec:index-harness}
+
+\begin{shell}
+$ cargo xtask index sets                       # the sets of cases
+$ cargo xtask index prepare --set index-corpus # compile the corpus documents
+$ cargo xtask index ref -j 3                   # outputs of makeindex
+$ cargo xtask index run -j 3                   # the candidate, compared
+$ cargo xtask index run --self                 # makeindex against itself
+$ cargo xtask index run --candidate "path/to/prog --opt"
+\end{shell}
+Cada caso es una línea de órdenes de makeindex y sus archivos de
+entrada, ejecutada en un directorio nuevo con \texttt{LC\_ALL=C.UTF-8}
+y sin \var{INDEXSTYLE}. Un caso \textbf{se supera} cuando los archivos
+escritos son idénticos byte a byte (la transcripción sin su cabecera),
+y también la salida de terminal y el código de salida. La caché es
+\var{RETEX_INDEX_DIR} o, si no, \file{index/} en la caché del corpus; la
+línea de base, \file{bench/index-baseline.json}.
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lrrL@{}}
+\toprule
+conjunto & casos & superados & cubre\\
+\midrule
+\texttt{index-unit} & 68 & 66 & lectura de entradas, el orden de las
+  claves, números de página, intervalos y encapsuladores, estilos de
+  salida, la línea de órdenes\\
+\texttt{index-fuzz} & 400 & 400 & entradas generadas, la mitad de ellas
+  mal formadas\\
+\texttt{index-styles} & 46 & 45 & cada archivo \file{.ist} instalado
+  (44), y los estilos de doc\\
+\texttt{index-corpus} & 35 & 35 & los archivos de índice de 29
+  documentos del corpus\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Algunas cosas que hace makeindex, descubiertas ejecutándolo:
+\begin{itemize}
+  \item Sin archivo de estilo, los tipos de página se ordenan como
+    romanos en minúscula, romanos en mayúscula, arábigos, alfabéticos
+    en minúscula, alfabéticos en mayúscula, pero con los tamaños del
+    orden documentado \texttt{rnaRA}, posición a posición: un número de
+    página arábigo de 26 o más se ordena con las letras.
+  \item Una \texttt{c}, \texttt{d}, \texttt{l} o \texttt{m} sola es un
+    número de página alfabético, y una \texttt{i}, \texttt{v} o
+    \texttt{x} sola uno romano, salvo que el número de página anterior
+    fuera del otro tipo y de la misma caja.
+  \item Un intervalo explícito se interrumpe con una página de otro
+    tipo, continúa a partir de ella, y absorbe las páginas de otros
+    encapsuladores mientras está abierto.
+  \item Las líneas que cuenta makeindex en sus mensajes no son todos los
+    finales de línea: no se cuentan los de los delimitadores, los
+    encapsuladores, los sufijos de página y los títulos de grupo.
+\end{itemize}
+Las diferencias conocidas son las claves cuyos números son iguales pero
+están escritos de otro modo (\texttt{1}, \texttt{01}) o valen $2^{31}$ o
+más, donde la comparación de makeindex se desborda; los números de
+página que coinciden en la escala de makeindex; y \texttt{-l} con
+claves que terminan en un espacio, donde makeindex lee más allá de la
+clave.
+
+\subsection{TeX Live 2026}
+\label{sec:tl2026-testing}
+
+retex se prueba con el lualatex de \TeX{} Live 2026 (Lua\-HB\TeX{} 1.24)
+además del de 2025. Los motores de 2026 solo se observan (se ejecutan,
+nunca se leen): \texttt{luatex} y \texttt{luahbtex} de los archivos de
+\TeX{} Live 2026, ejecutados sobre un árbol de 2026 (los archivos de
+ejecución de latex, latex-lab, l3kernel, l3packages, pgf, xcolor,
+hyperref, beamer, amsmath, babel y sus dependencias; el resto, del
+sistema 2025 instalado), con formatos construidos por cada motor.
+\file{tools/tl-wrappers.sh} escribe envoltorios que los ponen en primer
+lugar en el \var{PATH}, y los conjuntos se ejecutan con
+\texttt{--tl 2026}, con las revisiones de
+\file{xtask/<suite>-tl2026.lock}:
+\begin{shell}
+$ tools/tl-wrappers.sh /tmp/tl26 <tl2026>/bin/x86_64-linux/luahbtex \
+    <tree> <luahbtex-formats> <retex-formats>
+$ PATH=/tmp/tl26/bin:$PATH cargo xtask latex2e --tl 2026 --baseline
+$ PATH=/tmp/tl26/bin:$PATH cargo xtask latex2e --tl 2026 --engine /tmp/tl26/retex
+\end{shell}
+\var{RETEX_TEST_TL} ejecuta las pruebas diferenciales nativas con el
+árbol y el formato de un año.
+\begin{center}
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+conjunto (\texttt{--tl 2026}) & superadas por Lua\-HB\TeX{} 1.24 &
+  de ellas, fallos de retex\\
+\midrule
+latex2e 2026-06-01 & 497 de 1194 & 2\\
+expl3 2026-09-09 & 255 de 260 & 0 (y supera 2 más)\\
+pgf 3.1.12 & 113 de 116 & 1\\
+babel 26.14 & 15 de 145 & 0\\
+\bottomrule
+\end{tabular}
+\end{center}
+(Muchas pruebas de latex2e fallan también con Lua\-HB\TeX{} 1.24, ya que
+el árbol mezcla paquetes de 2026 en un sistema de 2025.) Lo que necesitó
+el núcleo de 2026: cualquier token cuya orden sea un carácter de
+parámetro actúa como \verb|#| en una definición (el código de ganchos
+del núcleo depende de ello); las fuentes Type~1 reciben mapas
+ToUnicode; los nodos de dirección toman los atributos actuales, que lee
+tagpdf; y funciones nativas para pgf 3.1.12 y para el expl3 de
+septiembre de 2026.
+
+retex elige el comportamiento de Lua\TeX{} 1.24 cuando carga un formato
+de \LaTeX{} 2026-06-01 o posterior (un formato no registra ninguna
+versión del motor; ese \LaTeX{} llegó con \TeX{} Live 2026). Los cambios
+están en el modo matemático, en la corrección itálica de un núcleo de
+carácter, todos observados con sondas de anchura y volcados de cajas.
+Las fuentes de texto tradicionales la añaden también para un carácter
+seguido de otro de la misma familia (\verb|$\mathrm{fo}$| mide
+8.83337\,pt en 1.24 y 8.05559\,pt en 1.22); las fuentes matemáticas
+OpenType la añaden también al final de una lista y antes de los noads
+que no son caracteres, y un carácter acentuado siempre la incluye; la
+caja de un carácter OpenType la incluye (variantes de delimitadores,
+operadores grandes con límites); un operador OpenType con un núcleo de
+carácter la incluye en su caja, y la pierde con un \cs{nolimits}
+explícito y antes de un subíndice que no es un límite.

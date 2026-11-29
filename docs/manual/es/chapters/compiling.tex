@@ -1,0 +1,201 @@
+\section{Compilación de documentos}
+\label{sec:compiling}
+
+Para compilar un documento, basta con indicar su archivo principal:
+\begin{shell}
+$ retex paper.tex
+✓ paper.pdf · 12 pages · 284 KB · 1.9 s (3 passes)
+\end{shell}
+No hay que hacer una segunda ejecución, ni llamar a \prog{bibtex}, ni
+ejecutar \prog{latexmk}.
+
+\subsection{Pasadas}
+\label{sec:passes}
+\index{pasadas}
+
+\LaTeX{} averigua dónde está cada cosa a medida que compone: el número
+de una sección se conoce cuando se compone la sección, y su página
+cuando se envía la página a la salida. Las referencias a elementos aún
+no compuestos (un \cs{ref} hacia delante, un índice general, una cita)
+se escriben en los archivos auxiliares y las lee la ejecución
+siguiente. Por eso, con lualatex, se compila dos o tres veces, o se usa
+latexmk.
+
+retex ejecuta las pasadas por sí mismo. Después de cada pasada compara
+los archivos auxiliares con los que la pasada leyó; mientras cambien,
+ejecuta otra pasada, hasta un máximo de cinco. Entre pasadas ejecuta las
+herramientas que el documento necesita (\cref{sec:bibliographies}):
+BibTeX cuando han cambiado las citas del archivo \file{.aux}, biber
+cuando ha cambiado el archivo de control de biblatex (\file{.bcf}), y
+makeindex cuando han cambiado las entradas del índice alfabético o de un
+glosario. La línea de resumen cuenta las pasadas, y \opt{--verbose}
+indica por qué se ejecutó cada una:
+\begin{shell}
+$ retex --verbose paper.tex
+retex: running biber paper
+retex: pass 2: paper.aux, paper.toc, paper.bbl changed (cross-references,
+  table of contents, bibliography)
+retex: pass 3: paper.aux changed (cross-references)
+retex: wrote paper.pdf (12 pages, 284 KB) in 1.9 s, 3 passes; log in
+  .retex/paper-c14cb8c2/paper.log
+\end{shell}
+Las pasadas posteriores a la primera no empiezan desde cero. retex toma
+una instantánea de sí mismo en \verb|\begin{document}|, donde termina el
+preámbulo, y se reanuda a partir de ella mientras no cambien los
+archivos que leyó el preámbulo. Un preámbulo que carga muchos paquetes
+se lee una vez por compilación, y no una vez por pasada. La excepción es
+un preámbulo que deja abierta una conexión de red (pyluatex se conecta
+al proceso de Python que inicia): varias pasadas no pueden compartir la
+conexión, de modo que cada pasada vuelve a ejecutar el preámbulo y abre
+la suya.
+
+\opt{--passes=1} reproduce la ejecución única clásica de lualatex, y
+\opt{--compat=lualatex} va más allá, para las herramientas que dirigen
+ellas mismas las pasadas (\cref{sec:compat}).
+
+\subsection{Dónde van los archivos}
+\label{sec:aux-dir}
+\index{archivos auxiliares}
+
+El PDF se escribe en el directorio actual, como hace lualatex. Los demás
+archivos que produce una ejecución de \LaTeX{} (el registro,
+\file{.aux}, \file{.toc}, \file{.bbl}, \file{.idx}, \file{.out}\dots)
+van a un directorio oculto junto al documento,
+\file{.retex/<job>-<hash>/}, donde \meta{job} es el nombre del trabajo y
+\meta{hash} distingue documentos del mismo nombre situados en
+directorios distintos. Los archivos auxiliares quedan fuera del
+directorio de las fuentes, y la línea de resumen indica dónde está el
+registro:
+\begin{shell}
+✗ paper.pdf · 1 page · 7 KB · 0.21 s (2 passes) · 1 error ·
+  log .retex/paper-1a2b3c4d/paper.log
+\end{shell}
+\opt{--no-aux-dir} mantiene los archivos auxiliares junto al documento,
+como lualatex; lo mismo hacen \opt{-output-directory} (todo va a ese
+directorio), \opt{-shell-escape} (los programas que ejecuta el documento
+esperan encontrarlos allí) y el modo de compatibilidad.
+
+\subsection{Los errores no detienen la compilación}
+
+lualatex se detiene ante un error y pregunta qué hacer o, en
+\texttt{nonstopmode}, continúa y deja un registro para leer. retex
+informa de cada error y sigue hasta el final. También se ejecutan las
+pasadas que resuelven las referencias, de modo que el PDF es tan
+completo como permiten los errores, y la compilación siguiente puede
+mostrar que el error era el único problema. \opt{--interactive}
+restablece el diálogo de \TeX{} en cada error, y \opt{-halt-on-error} se
+detiene en el primero. El código de salida indica si hubo errores
+(\cref{sec:exit-status}).
+
+\subsection{Ejecución de órdenes externas y seguridad de los documentos}
+\label{sec:shell-escape}
+
+Como con lualatex, un documento solo puede ejecutar los programas que
+permite \file{texmf.cnf} (\var{shell_escape_commands}: \prog{bibtex},
+\prog{makeindex}, \prog{kpsewhich} y algunos otros), y solo a través de
+\cs{write18} y de \texttt{os.execute} e \texttt{io.popen} de Lua.
+\opt{-shell-escape} permite todos los programas, y
+\opt{-no-shell-escape} ninguno. Un documento que ejecuta él mismo
+\prog{makeindex}, como hace \pkg{imakeidx}, obtiene el makeindex propio
+de retex (\cref{sec:makeindex}).
+
+\subsection{Listados de código: minted}
+\label{sec:minted}
+\index{minted}
+
+\pkg{minted} colorea el código con Pygments, un programa de Python que
+ejecuta mediante la ejecución de órdenes externas (\prog{latexminted}).
+retex hace ese trabajo por sí mismo, dentro del proceso. Los documentos
+que usan minted se compilan más deprisa, sin Python y sin
+\opt{-shell-escape}, también en el navegador, y su código se colorea
+como con lualatex, macro a macro, en estos lenguajes: Python, C, C++,
+CUDA, Rust, Java, Go, JavaScript, TypeScript, JSON, Bash (y \texttt{sh},
+\texttt{zsh}), \TeX{} y \LaTeX, XML, YAML, Markdown, R, Julia y MATLAB.
+El código en otro lenguaje que Pygments conoce se compone tal cual, sin
+colores, con una advertencia en la línea del listado que indica dónde
+solicitar su analizador léxico (una incidencia en el GitLab de retex);
+un nombre que Pygments no conoce es un error, que nombra el lenguaje
+del que parece una errata. Las opciones de minted funcionan
+(\texttt{escapeinside}, \texttt{mathescape}, \texttt{texcomments},
+\texttt{autogobble}, las opciones de rango\dots), con los estilos de
+Pygments, salvo \texttt{rangeregex}.
+
+minted~2 (\file{minted.sty} hasta \TeX{} Live 2024,
+\verb|\usepackage{minted2}| desde \TeX{} Live 2025) ejecuta
+\prog{pygmentize} mediante la ejecución de órdenes externas, junto con
+algunas órdenes que gestionan su caché (\prog{mkdir}, \prog{rm},
+\prog{mv}, una línea de Python para \texttt{autogobble}). En el modo por
+omisión, retex responde él mismo a esas líneas de órdenes, sea cual sea
+el modo de ejecución de órdenes externas, y colorea el código como
+\prog{pygmentize}. minted~2 se detiene al final de su carga si la
+ejecución de órdenes externas no está activada; retex hace que esa
+comprobación se supere, solo para minted~2. Las demás órdenes siguen
+las reglas de la ejecución de órdenes externas (\cref{sec:shell-escape}).
+Las opciones de paquete \texttt{cache}, \texttt{outputdir},
+\texttt{kpsewhich}, \texttt{finalizecache}, \texttt{frozencache} y
+\texttt{draft} funcionan como con lualatex. En el modo de
+compatibilidad (\opt{--compat=lualatex}) se ejecutan los programas
+instalados, como con lualatex.
+
+\begin{variable}{RETEX_MINTED}
+  \texttt{external} ejecuta el \prog{latexminted} (minted~3) o el
+  \prog{pygmentize} (minted~2) instalados en lugar del coloreado de
+  retex (necesita Python, y minted~2 necesita \opt{-shell-escape}).
+\end{variable}
+
+\subsection{Imágenes}
+\label{sec:images}
+\index{imagenes@imágenes}
+
+retex incluye las imágenes que incluye lualatex (PNG, JPEG, PDF, JBIG2 y
+JPEG~2000), con los mismos tamaños y las mismas páginas. Incluye además
+estos formatos:
+\begin{itemize}
+  \item SVG, sin Inkscape y sin \opt{-shell-escape}. Un archivo
+    \file{figure.svg} se incluye como las demás imágenes, con
+    \cs{includegraphics} (también sin su extensión) o con el
+    \cs{includesvg} del paquete \pkg{svg}. El texto del dibujo sigue
+    siendo texto en el PDF, que se puede buscar y seleccionar. Una forma
+    de colores planos que el dibujo repite (mediante elementos
+    \texttt{<use>}, normalmente glifos o símbolos) se escribe una sola
+    vez, como un XObject de formulario que cada copia dibuja con su
+    propia transformación.
+  \item GIF (el primer fotograma), WebP y TIFF, que lualatex rechaza. Se
+    decodifican una vez y se guardan en la caché de imágenes de retex,
+    transparencia incluida. Una imagen WebP con pérdida se escribe como
+    un JPEG de calidad 90, y su transparencia como una máscara sin
+    pérdida (sus píxeles decodificados, comprimidos sin pérdida, ocupan
+    unas ocho veces más). El JPEG difiere de la imagen WebP decodificada
+    en unos 40~dB de PSNR. Una imagen WebP sin pérdida sigue siendo sin
+    pérdida. Con \cs{pdfvariable compresslevel} a 0 no se comprime
+    ningún flujo, y las imágenes WebP se escriben como sus píxeles
+    decodificados.
+  \item JPEG~XL (\file{.jxl}), que PDF todavía no puede incrustar. Un
+    archivo transcodificado sin pérdida a partir de un JPEG devuelve ese
+    JPEG, que se incrusta tal cual. Los demás se decodifican (el primer
+    fotograma de una animación, con la orientación que registra el
+    archivo, en sRGB o CMYK). Uno con pérdida se escribe como un JPEG,
+    igual que las imágenes WebP con pérdida, y uno sin pérdida como sus
+    píxeles, comprimidos sin pérdida, con 16 bits por muestra cuando
+    tiene más de 8; la transparencia se convierte en una máscara. Los
+    archivos JPEG~XL no indican resolución, de modo que su tamaño se
+    calcula a 72~ppp. Una imagen CMYK se escribe en DeviceCMYK, con las
+    cantidades de tinta tal como las guarda el archivo, comprimida sin
+    pérdida. La versión para navegador (\cref{sec:browser}) no lee
+    imágenes JPEG~XL.
+\end{itemize}
+Las imágenes son a menudo lo que hace lenta una ejecución de \TeX. retex
+lee solo sus cabeceras para conocer su tamaño, copia en el PDF los datos
+JPEG y la mayoría de los datos PNG sin decodificarlos, y guarda en su
+caché, para las pasadas y compilaciones siguientes, lo que tuvo que
+convertir (una figura PDF cuya página consta de muchos flujos, como los
+escriben los programas de gráficos). Una imagen que no se puede
+decodificar al escribir el PDF es un error, y deja un espacio vacío.
+
+\begin{tryit}
+  La portada incluye dos imágenes JPEG, \file{images/cc0-litho1.jpg} y
+  \file{images/cc0-litho2.jpg}, cortadas, giradas, recortadas y fundidas
+  por TikZ en \file{hero.tex}; su logotipo es un archivo SVG,
+  \file{images/retex-logo.svg}. Se puede soltar una imagen propia en la
+  lista de archivos e incluirla en la \cref{sec:sandbox}.
+\end{tryit}

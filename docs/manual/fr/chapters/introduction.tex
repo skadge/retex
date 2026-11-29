@@ -1,0 +1,145 @@
+\section{Introduction}
+\label{sec:introduction}
+
+retex est un moteur \TeX{}. À partir d'un document \LaTeX{}, il produit
+le fichier PDF que produirait \prog{lualatex}. Il lit les mêmes
+extensions, les mêmes polices et les mêmes motifs de césure dans une
+installation de \TeX{} Live, et sur les documents que nous testons ses
+pages sont identiques à celles de lualatex, au pixel près, à
+300\,dpi. Il peut remplacer lualatex sans autre changement. Il accepte
+les mêmes options de ligne de commande, écrit le même fichier journal et
+reproduit le comportement de Lua\TeX{} dont dépendent les extensions,
+de \cs{directlua} à la bibliothèque \texttt{node}~\cite{luatex}.
+
+Il se distingue de lualatex par ce qui entoure la composition.
+\begin{itemize}
+  \item Il enchaîne lui-même les passes. Renvois, tables des matières,
+    bibliographies et index se stabilisent en une seule commande. retex
+    relance la compilation jusqu'à ce que les fichiers auxiliaires ne
+    changent plus, et exécute entre deux passes BibTeX, biber ou
+    makeindex lorsque leurs entrées ont changé. Il possède ses propres
+    implémentations de ces trois programmes, qui produisent la même
+    sortie.
+  \item Il explique les erreurs. Chaque erreur et chaque avertissement
+    est accompagné de son fichier, de sa ligne et du texte source, d'une
+    explication rédigée et, quand c'est possible, de la correction
+    (\enquote{did you mean \cs{textbf}?}). Il les signale toutes au lieu
+    de s'arrêter à la première.
+  \item Il est plus rapide. Sur la plupart des documents, une passe
+    prend entre le tiers et la moitié du temps de lualatex, et les passes
+    suivantes reprennent après le préambule, si bien qu'une compilation
+    complète est deux à trois fois plus rapide (\cref{sec:performance}).
+  \item Il lit les images SVG et WebP (\cref{fig:magazine}), et écrit du
+    SVG, de l'OpenDocument, du HTML et du Markdown en plus du PDF. Il
+    produit des PDF balisés et accessibles. Il sert aussi de serveur de
+    langage pour les éditeurs, et il fonctionne entièrement dans un
+    navigateur web.
+\end{itemize}
+
+\begin{figure}[tbp]
+  \centering
+  % Les quatre pages du PDF/X-4 du magazine (samples/magazine ; images/
+  % contient un lien vers lui), 230,7 sur 317,7 mm avec le fond perdu et
+  % les traits de coupe, dessinées sur 52 mm de large en grille ; un trait
+  % relie une étiquette en (x, y) au point (u, v) de la page k, en
+  % millimètres de la page telle que conçue, depuis son coin supérieur
+  % gauche (le format rogné, 10,35 mm à l'intérieur).
+  \newcommand\magx[1]{\ifcase#1\or21\or77\or21\or77\fi}
+  \newcommand\magy[1]{\ifcase#1\or0\or0\or-75\or-75\fi}
+  \newcommand\callout[6]{% page, u, v, x et y de l'étiquette, texte
+    \coordinate (t) at ({(\magx{#1}+(10.35+#2)*52/230.7)*1mm},
+      {(\magy{#1}-(10.35+#3)*52/230.7)*1mm});
+    \node[font=\sffamily\scriptsize, align=center,
+      inner sep=0pt, color=ink] (l) at (#4mm, #5mm) {#6};
+    \draw[white, line width=1.6pt] (l) -- (t);
+    \draw[coral, line width=0.5pt] (l) -- (t);
+    \fill[coral] (t) circle (0.6mm);}
+  \begin{tikzpicture}
+    \foreach \k in {1,...,4}
+      \node[anchor=north west, inner sep=0] at (\magx{\k}mm, \magy{\k}mm)
+        {\includegraphics[width=52mm, page=\k]{magazine.pdf-x4.pdf}};
+    % au-dessus
+    \callout{1}{150}{165}{47}{7}{dessin SVG\\de 12\,000 glyphes}
+    \callout{2}{37}{100}{80}{7}{détourage TikZ}
+    \callout{2}{98}{68}{113}{7}{emoji en couleur}
+    % à gauche
+    \callout{1}{-6}{0}{11.5}{-3}{PDF/X-4: fond\\perdu et traits\\de coupe}
+    \callout{1}{38}{40}{11.5}{-25}{photographie\\WebP à fond\\perdu}
+    \callout{1}{29}{278}{11.5}{-62}{code-barres\\MetaPost}
+    \callout{3}{50}{45}{11.5}{-95}{polices OpenType,\\mise en forme\\HarfBuzz}
+    % à droite
+    \callout{2}{60}{250}{138.5}{-40}{colonnes\\multiples,\\lettrines}
+    \callout{4}{112}{60}{138.5}{-95}{Lua: deux\\colonnes autour\\d'un cercle}
+    % en dessous
+    \callout{3}{100}{195}{40}{-154}{Lua: lignes le long\\du contour du dessin}
+    \callout{4}{46}{238}{100}{-154}{carte MetaPost}
+  \end{tikzpicture}
+  \caption{L'exemple du magazine (\file{samples/magazine/magazine.tex}),
+    quatre pages que retex compose à partir d'un seul fichier source en
+    une seule commande, et les fonctionnalités de retex qu'elles
+    utilisent. Ce sont les pages de son PDF/X-4 destiné à l'imprimeur,
+    que la même commande écrit à côté du PDF, avec 3\,mm de fond perdu et
+    des traits de coupe.}
+  \label{fig:magazine}
+\end{figure}
+
+retex est écrit en Rust, à partir de zéro. Il s'agit d'une
+réimplémentation en salle blanche. Aucun code d'une autre implémentation
+de \TeX{} n'a été lu, quelle que soit sa licence, et son comportement
+est déduit de la sortie de lualatex, de l'interface Lua documentée de
+Lua\TeX, des spécifications publiées et des programmes que Knuth a
+publiés sous forme de livres~\cite{texprogram} (\cref{sec:provenance}).
+
+\subsection{Les auteurs de retex}
+
+retex a été entièrement généré par un grand modèle de langage (Claude,
+d'Anthropic). Il n'a donc pas d'auteur au sens habituel. C'est une
+traduction automatique du travail de Donald Knuth et des centaines de
+bénévoles qui ont fait de \TeX, \LaTeX{} et Lua\TeX{} ce qu'ils sont, et
+c'est à eux que revient tout le mérite. Séverin Lemaignan maintient le
+projet. retex est placé dans le domaine public (CC0~1.0), de même que ce
+manuel.
+
+\subsection{Organisation de ce manuel}
+
+Les \crefrange{sec:installing}{sec:looking-inside}
+(\emph{Utiliser retex}) expliquent comment installer retex et s'en
+servir au quotidien. Elles traitent de la compilation des documents, de
+la lecture de ses messages, des bibliographies et des index, de la
+recompilation pendant la rédaction, des autres formats de sortie, des
+éditeurs et de retex dans le navigateur. Les
+\crefrange{sec:command-line}{sec:tectonic} (\emph{Référence})
+décrivent chaque option et chaque variable d'environnement, et comparent
+retex à lualatex point par point, puis à Tectonic. Les
+\crefrange{sec:performance}{sec:testing} (\emph{retex de l'intérieur})
+s'adressent aux curieux et aux contributeurs. On y trouve les mesures de
+temps, les règles de la salle blanche et la manière dont retex est
+testé. Les annexes contiennent une page de bac à sable pour
+expérimenter, ainsi que l'historique du projet.
+
+\subsection{Conventions}
+
+Les commandes tapées dans un terminal, et ce qu'affiche retex,
+apparaissent dans des encadrés gris, où \texttt{\$} est l'invite du
+shell.
+\begin{shell}
+$ retex paper.tex
+\end{shell}
+Dans le texte, \opt{--watch} désigne une option, \var{RETEX_HINTS} une
+variable d'environnement, \file{paper.tex} un fichier, \cs{section} une
+commande \TeX{} et \meta{fichier} un élément à remplacer. Chaque option
+et chaque variable a une entrée dans les \cref{sec:command-line,sec:environment},
+sous la forme suivante.
+\begin{option}{--example}[une valeur par défaut, le cas échéant]
+  L'effet de l'option.
+\end{option}
+Elles figurent toutes dans l'index à la fin du manuel.
+
+\begin{tryit}
+  La phrase que vous lisez se trouve dans
+  \file{fr/chapters/introduction.tex}. Dans un éditeur qui utilise le
+  serveur de langage de retex (\cref{sec:lsp}), survoler \cs{cref} dans
+  la source affiche sa description, et survoler l'étiquette dans
+  \verb|\cref{sec:performance}| affiche la section à laquelle elle
+  renvoie. La touche \key{F12} sur cette étiquette mène à sa définition.
+\end{tryit}

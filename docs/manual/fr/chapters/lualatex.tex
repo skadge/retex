@@ -1,0 +1,513 @@
+\section{retex et lualatex}
+\label{sec:lualatex}
+
+\subsection{Point par point}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{29mm}LL@{}}
+\toprule
+ & lualatex & retex\\
+\midrule
+sortie PDF & la référence & pages identiques au pixel près; les
+  sous-ensembles de polices reçoivent d'autres étiquettes\\
+fichier \file{.log} & celui de Lua\TeX & le même\\
+nouvelles passes pour les références, la table des matières, les
+  bibliographies, les index & à la main, ou avec latexmk & automatiques,
+  avec BibTeX, biber ou makeindex si nécessaire, dans le même processus\\
+passes suivantes & tout le document est relu & reprise après le
+  préambule\\
+sortie sur le terminal & les messages de \TeX & erreurs et
+  avertissements avec la ligne source, la cause et une correction;
+  indications sur les erreurs courantes\\
+fichiers auxiliaires & à côté du document & dans
+  \file{.retex/<job>-<hash>/}; seul le PDF est à côté du document\\
+recompilation après modification & outils externes & \opt{--watch}, à
+  partir de la page modifiée\\
+images SVG & converties par Inkscape, avec \opt{-shell-escape}
+  (extension \pkg{svg}) & \cs{includegraphics} directement, texte
+  consultable par recherche\\
+autres images & PNG, JPEG, JBIG2, PDF; JPEG~2000 par
+  \cs{saveimageresource} seulement & les mêmes, et \cs{includegraphics}
+  de JPEG~2000, GIF (première image), WebP, TIFF et JPEG~XL\\
+listings de code (\pkg{minted}) & Pygments, par Python et le \emph{shell
+  escape} & colorés dans le même processus, à l'identique dans
+  18 langages, minted~2 compris, sans \opt{-shell-escape}\\
+polices en couleur (\texttt{Renderer=HarfBuzz}) & images matricielles
+  (\texttt{CBDT}, \texttt{sbix}) et calques \texttt{COLR} en couleur;
+  glyphes \texttt{COLR} version~1 et SVG remplacés par leurs glyphes de
+  base & tous en couleur (\cref{sec:colour-glyphs})\\
+sortie SVG & aucune (dvisvgm, à partir du DVI) & un fichier SVG de
+  plusieurs pages\\
+présentations & aucune & OpenDocument, à partir de beamer
+  (expérimental)\\
+documents de traitement de texte & aucun & texte OpenDocument, HTML,
+  Markdown (expérimental)\\
+PDF accessible & \cs{DocumentMetadata} & le même, ou \opt{--accessible},
+  avec des vérifications de ce qui échappe aux lecteurs d'écran\\
+SyncTeX & \opt{-synctex=1} & le même, avec les mêmes
+  enregistrements\\
+options de ligne de commande & celles de luatex & le même ensemble, et
+  celles propres à retex\\
+éditeurs & serveurs de langage externes & \texttt{retex lsp}\\
+dans un navigateur & non & oui\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Glyphes en couleur}
+\label{sec:colour-glyphs}
+\index{polices en couleur}
+
+Avec \texttt{Renderer=HarfBuzz}, lualatex dessine les glyphes des polices
+en couleur matricielles (tables \texttt{CBDT} et \texttt{sbix}) comme des
+images, et ceux de \texttt{COLR} version~0 comme des calques de couleurs;
+retex les dessine de la même manière. Les glyphes décrits par un graphe
+de peinture \texttt{COLR} version~1 (dégradés, transformations,
+compositions) ou par un document SVG (la table \texttt{SVG}) sont
+remplacés par lualatex par leurs glyphes de base, souvent un contour vide
+ou monochrome. retex les dessine en couleur, ce qui constitue un écart
+par rapport à lualatex; \opt{--compat=lualatex} dessine les glyphes de
+base. Un glyphe qui possède à la fois un document SVG et des calques
+\texttt{COLR} version~0 est dessiné avec ses calques, comme par lualatex.
+Les largeurs, hauteurs et profondeurs des glyphes sont celles de
+lualatex dans les deux modes, si bien que les lignes et les pages sont
+coupées aux mêmes endroits. Les glyphes en couleur passent par la
+conversion des images SVG (\cref{sec:images}). Les dégradés coniques
+deviennent des secteurs d'un degré, la couleur du texte d'un graphe de
+peinture est le noir, et une police variable est dessinée dans son
+instance par défaut.
+
+\subsection{Polices variables}
+\label{sec:variable-fonts}
+\index{polices variables}
+
+Une police variable contient une gamme de dessins le long d'axes tels
+que la graisse et la chasse. luaotfload en choisit un avec
+\texttt{axis=\{wght=650\}} ou \texttt{instance=SemiBold}, transmis par
+l'option \texttt{RawFeature} de fontspec:
+\begin{source}
+\setmainfont{JunicodeVF-Roman.ttf}[
+  BoldFont=JunicodeVF-Roman.ttf,
+  BoldFeatures={RawFeature={axis={wght=700}}}]
+\end{source}
+retex lit ces demandes pour les polices à contours TrueType
+(\texttt{glyf}) et à contours PostScript (\texttt{CFF2}). Les largeurs,
+hauteurs et profondeurs des glyphes sont celles de lualatex dans les deux
+modes, et les lignes et les pages sont coupées aux mêmes endroits. Ces
+métriques ne sont pas toujours celles que donne la spécification
+OpenType. lualatex calcule les largeurs sans la correspondance d'axes de
+la police (\texttt{avar}) et ignore un axe dont l'étiquette est en
+capitales (\texttt{ENLA} de Junicode), ce que retex signale par un
+avertissement.
+
+Les crénages et les positions des accents varient avec la position dans
+l'espace de variation comme l'indique la table \texttt{GPOS} de la
+police (ses tables de périphérique), en mode \emph{node}, de la même
+manière que lualatex les fait varier. La position est là aussi prise sans
+\texttt{avar}, et chaque variation est arrondie séparément en unités de
+police, les demis s'éloignant de zéro. Une table de périphérique
+enregistrée 32\,768 octets ou plus après la table qui y renvoie n'est pas
+lue, et son crénage garde alors la valeur du dessin par défaut. Ce cas se
+présente dans les grandes tables de crénage par classes. Dans Junicode,
+de nombreux crénages de classes (par exemple A suivi de V) gardent leur
+valeur par défaut à toutes les graisses et chasses, tandis que les
+crénages de paires de glyphes individuels varient. Avec
+\texttt{Renderer=HarfBuzz}, toutes les tables de périphérique sont lues
+et chaque variation est arrondie avec les demis vers le haut, comme le
+fait HarfBuzz.
+
+lualatex arrondit chaque point d'un contour TrueType à partir du
+précédent, de sorte que les erreurs d'arrondi s'accumulent le long du
+contour. Dans Junicode à la graisse 650, la plupart des glyphes ont un
+point décalé de 2 à 4 unités (sur 1000 par cadratin), quelques-uns
+jusqu'à 10. retex incorpore les contours tels que lualatex les arrondit,
+afin que les traits aient la graisse de lualatex à toutes les tailles
+(arrondis chacun séparément, ils étaient légèrement plus maigres). Les
+contours sont pris à la position de lualatex, sans \texttt{avar}, là où
+sont prises les largeurs, hauteurs et profondeurs, et les accents des
+glyphes composites gardent les décalages du dessin par défaut, comme dans
+lualatex. Avec \texttt{Renderer=HarfBuzz}, les uns et les autres sont les
+contours de HarfBuzz. Une police \texttt{CFF2} est incorporée dans les
+deux modes comme lualatex l'incorpore, sous la forme d'une police CFF à
+la position demandée.
+
+\subsection{Fonctionnalités ajoutées depuis Lua}
+\label{sec:added-features}
+\index{fonctionnalités de police!ajoutées depuis Lua}
+
+La fonction \texttt{fonts.handlers.otf.addfeature} de luaotfload définit
+une fonctionnalité depuis Lua, qu'une demande de police active ensuite
+par son nom, comme le fait \texttt{RawFeature=\{+ligas\}} de fontspec:
+\begin{source}
+\directlua{fonts.handlers.otf.addfeature{
+  name = "ligas", type = "ligature",
+  data = { ["f_b"] = { "f", "b" }, [0xFB06] = { "s", "t" } }}}
+\setmainfont{EBGaramond-Regular.otf}[RawFeature={+ligas}]
+\end{source}
+retex applique les types de règles \texttt{kern}, \texttt{substitution},
+\texttt{alternate}, \texttt{multiple}, \texttt{ligature} et
+\texttt{chainsubstitution} (règles avec des ensembles de glyphes
+\texttt{before}, \texttt{current} et \texttt{after} et des
+\emph{lookups} imbriqués) comme lualatex les applique en mode
+\emph{node}. Les substitutions s'exécutent après les fonctionnalités
+propres de la police, dans l'ordre de définition des fonctionnalités,
+quel que soit l'ordre de la demande; \texttt{-liga} les laisse actives.
+Les glyphes sont désignés par leur nom de glyphe, par leur caractère ou
+par leur point de code. Un nom absent de la police supprime l'entrée, et
+une chaîne telle que \texttt{"0x0020"} ne désigne aucun glyphe. Une
+espace intermot compte comme le glyphe \texttt{space} dans les règles
+chaînées. Chaque police résout les noms d'après ses propres glyphes, de
+sorte qu'une même fonctionnalité peut servir au romain et à l'italique
+d'une famille.
+
+lualatex applique aussi les ligatures et les substitutions simples
+ajoutées en mode \emph{base} (\texttt{Renderer=Basic}); retex ne les
+applique qu'en mode \emph{node}.
+
+\subsection{Le mode de compatibilité}
+\label{sec:compat}
+\index{mode de compatibilité}
+
+Certains outils pilotent \TeX{} eux-mêmes: ils exécutent les passes
+(latexmk, arara) ou lisent la sortie sur le terminal et le journal
+(l3build, les suites de tests des extensions). Pour eux, retex se
+comporte comme lualatex avec \opt{--compat=lualatex}. Les fichiers
+auxiliaires sont alors à côté du document, \TeX{} ouvre son dialogue en
+cas d'erreur, et la sortie sur le terminal est exactement celle de
+Lua\TeX. retex exécute toujours les passes dont le document a besoin;
+\opt{--passes=1} le limite à une seule, comme lualatex. Chaque passe
+affiche sa sortie au fil de son exécution, comme le fait lualatex lancé
+plusieurs fois; \opt{--verbose} nomme en outre les passes et les outils
+exécutés entre elles. Comme dans Lua\TeX, les lignes sont coupées après
+79 caractères (\texttt{max\_print\_line} de \file{texmf.cnf});
+\texttt{max\_print\_line=1000} dans l'environnement les allonge. Lancé
+sous le nom \prog{lualatex} ou \prog{luatex} (par un lien), retex est
+dans ce mode et exécute une seule passe:
+\begin{shell}
+$ ln -s "$(command -v retex)" ~/bin/lualatex
+$ latexmk -lualatex paper.tex
+\end{shell}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{27mm}LL@{}}
+\toprule
+ & \texttt{retex} & \texttt{retex --compat=lualatex}\\
+\midrule
+passes & jusqu'à stabilisation des fichiers auxiliaires (5 au plus,
+  \opt{--passes}) & de même; une seule sous le nom \prog{lualatex}\\
+passes suivantes & reprise après le préambule & tout le document est
+  relu\\
+BibTeX, biber, makeindex & exécutés entre les passes, dans le même
+  processus & de même; avec une seule passe, le document ou l'outil qui
+  pilote les passes les exécute\\
+fichiers auxiliaires & dans \file{.retex/<job>-<hash>/} & à côté du
+  document\\
+sortie sur le terminal & erreurs et avertissements avec la ligne source,
+  la cause et une correction & celle de Lua\TeX\\
+en cas d'erreur & signalée, et l'exécution continue
+  (\texttt{nonstopmode}) & dialogue de \TeX{} (\texttt{errorstopmode})\\
+code de sortie 1 & erreurs de \TeX{} et celles de BibTeX, biber et
+  makeindex & erreurs de \TeX\\
+\pkg{minted} & coloration dans le même processus, minted~2 compris &
+  \prog{latexminted} ou \prog{pygmentize} installé (Python)\\
+cache des figures TikZ & activé (\cref{sec:figure-cache}) & désactivé,
+  le journal reste celui de Lua\TeX\\
+vérifications d'accessibilité & pour les documents balisés
+  (\cref{sec:accessible}) & aucune\\
+glyphes \texttt{COLR} version~1 et SVG & en couleur & leurs glyphes de
+  base\\
+\opt{--watch}, \texttt{retex explain}, \texttt{retex profile} & oui &
+  non\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Avec \opt{--accessible}, un PDF sans titre ou sans langue donne aussi le
+code de sortie 1 (le PDF est tout de même écrit).
+
+\subsection{Conformité}
+\label{sec:conformance}
+
+Le noyau \LaTeX, expl3, pgf et babel sont accompagnés de suites de tests,
+exécutées par l3build, qui comparent le journal d'une exécution avec le
+journal attendu. retex réussit presque tous les tests que Lua\TeX{}
+lui-même réussit (\TeX{} Live 2025, Lua\TeX{} 1.22):
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+suite & réussis avec retex & réussis avec Lua\TeX\\
+\midrule
+noyau \LaTeX{} (latex2e) & 1105 sur 1114 & 1108\\
+expl3 (latex3) & 255 sur 257 & 255\\
+pgf/TikZ & 110 sur 122 & 111\\
+babel & 16 sur 147 & 16\\
+\bottomrule
+\end{tabular}
+\end{center}
+Les tests du noyau \LaTeX{} restants diffèrent d'un caractère dans le
+contexte d'erreur que Lua\TeX{} affiche pour une entrée UTF-8 invalide.
+La plupart des tests de babel ont été écrits pour pdf\TeX, et Lua\TeX{}
+lui-même en réussit peu.
+
+Au-delà des suites de tests, retex est comparé à lualatex sur un corpus
+de documents réels (\cref{sec:corpus}) qui comprend 638 articles d'arXiv,
+115 manuels d'extensions du CTAN et cinq documents de GitHub. Sur 640 des
+647 documents écrits pour lualatex, chaque page est identique à celle de
+lualatex à 150\,dpi. Les autres diffèrent sur quelques pages, le plus
+souvent d'une fraction de point (un pixel d'anticrénelage, un glyphe
+décalé dans une figure). retex produit un PDF pour chacun d'eux, avec le
+même nombre de pages.
+
+\subsection{\TeX{} Live 2026}
+\label{sec:tl2026}
+
+Avec les arborescences et les formats de \TeX{} Live 2026, retex compose
+comme le lualatex de \TeX{} Live 2026 (Lua\-HB\TeX{} 1.24). Les exemples
+publics en sont aussi proches que de celui de \TeX{} Live 2025, les
+documents réels sont identiques au pixel près à des compilations
+récentes avec \TeX{} Live 2026, et les quatre suites de tests réussissent
+tous les tests que Lua\-HB\TeX{} 1.24 réussit, à trois exceptions près
+acceptées pour la version~1.0 (deux tests latex2e d'une page de code
+Windows, un test pgf des images du manuel). retex adopte le comportement
+de Lua\TeX{} 1.24 (principalement la correction italique des caractères
+en mode mathématique) seulement pour les formats de \LaTeX{} 2026-06-01
+ou postérieurs, si bien que \TeX{} Live 2025 se comporte exactement comme
+auparavant. La \cref{sec:tl2026-testing} donne les détails.
+
+\subsection{Le japonais avec Lua\TeX-ja}
+\label{sec:luatexja}
+\index{luatexja}
+
+retex exécute \pkg{luatexja} (Lua\TeX-ja, dans \TeX{} Live 2025 et 2026,
+avec les polices Harano Aji) comme lualatex: ses ressorts JFM, kanjiskip
+et xkanjiskip, ses règles de coupure de ligne, le ruby
+(\pkg{luatexja-ruby}, y compris sous les soulignements de \pkg{lua-ul}),
+\pkg{luatexja-fontspec}, l'écriture verticale (boîtes \cs{tate}, avec
+aussi \verb|luatexja_cmapidv|, c'est-à-dire des polices
+\texttt{Identity-V} dans des boîtes RTT), les séquences de variation
+idéographique et les métriques proportionnelles (\texttt{palt}).
+luatexja s'appuie sur les mécanismes internes de luaotfload; le
+luaotfload natif de retex lui fournit les tables de police qu'il lit,
+avec leurs fonctionnalités, leurs tables de couverture et leurs
+métriques non arrondies. Les manuels de Lua\TeX-ja (\file{luatexja-ja},
+\file{luatexja-en}, \file{luatexja-ruby}, \file{lltjp-geometry} et les
+fichiers \file{.dtx} des classes; les deux premiers avec Harano Aji et
+Latin Modern Mono à la place de polices absentes de \TeX{} Live) sont
+identiques au pixel près à ceux de lualatex, sauf là où une page affiche
+le contenu d'une table Lua dans l'ordre de \texttt{pairs}, que Lua\TeX{}
+lui-même modifie d'une exécution à l'autre.
+
+
+\section{retex et pdflatex}
+\label{sec:pdflatex}
+\index{pdflatex}
+
+De nombreux documents sont écrits pour pdflatex: la plupart des
+articles d'arXiv, et les documents qui utilisent un \pkg{inputenc} 8 bits
+(\texttt{latin1}), le pilote PDF de xy-pic ou les primitives de
+pdf\TeX. lualatex les lit autrement ou s'arrête sur eux. Avec
+\opt{--compat=pdflatex}, retex compose un tel document comme pdflatex:
+\begin{shell}
+$ retex --compat=pdflatex paper.tex
+\end{shell}
+Ce mode, introduit dans retex~2.0, se comporte comme
+\opt{--compat=lualatex} (\cref{sec:compat}). Les fichiers auxiliaires
+sont à côté du document, \TeX{} ouvre son dialogue en cas d'erreur, et
+retex exécute les passes dont le document a besoin. C'est le moteur qui
+change:
+\begin{itemize}
+  \item l'identité et les primitives de pdf\TeX{} (\verb|\pdftexversion|,
+    \verb|\pdfstrcmp|, \verb|\pdfsavepos|, \ldots), et pas de Lua;
+    \verb|\directlua| et les autres primitives de Lua\TeX{} ne sont pas
+    définies;
+  \item l'entrée lue comme une suite d'octets, de sorte que les codages
+    8 bits fonctionnent comme dans pdflatex, et les messages affichés
+    comme pdf\TeX{} les affiche;
+  \item le format de pdflatex, construit à partir du fichier
+    \file{pdflatex.ini} de \TeX{} Live à la première utilisation et
+    conservé dans le cache de retex, avec toutes les langues de \TeX{}
+    Live (chacune lue lorsqu'un paragraphe l'utilise pour la première
+    fois);
+  \item la césure, les ligatures et les crénages de \TeX82: les mots
+    qu'il coupe (un au plus après chaque espace), les traits d'union
+    explicites, les crénages à l'intérieur d'une suite de caractères
+    seulement, les délimiteurs pris dans les tailles supérieures;
+  \item le PDF tel que pdf\TeX{} l'écrit: polices Type~1 avec les
+    chasses de pdf\TeX, texte placé avec les arrondis de pdf\TeX{} (ses
+    ajustements \texttt{TJ} et ses déplacements \texttt{Td}), expansion
+    de police de \pkg{microtype}, marges des liens, résolutions des JPEG,
+    dates de \var{SOURCE_DATE_EPOCH} et dictionnaire Info;
+  \item \verb|\write18| exécuté comme le fait pdf\TeX, avec la même liste
+    restreinte de programmes;
+  \item le journal de pdflatex, sauf les tailles mémoire que pdf\TeX{}
+    énumère après le document et qui n'ont pas d'équivalent dans retex.
+\end{itemize}
+Lancé sous le nom \prog{pdflatex} ou \prog{pdftex} (par un lien), retex
+est dans ce mode, exécute une seule passe et charge le format de ce nom
+(\prog{pdftex} est le plain \TeX{} avec les extensions de pdf\TeX,
+construit à partir du fichier \file{pdfetex.ini} de \TeX{} Live):
+\begin{shell}
+$ ln -s "$(command -v retex)" ~/bin/pdflatex
+$ latexmk -pdf paper.tex
+\end{shell}
+Dans le mode par défaut, retex exécute de lui-même dans ce mode un
+document écrit pour pdflatex, avec sa propre sortie sur le terminal et
+son propre répertoire auxiliaire. Avant la première passe, il lit le
+fichier principal, les fichiers qu'il inclut, ainsi que les fichiers
+\file{latexmkrc} et \file{00README.json} situés à côté, et y cherche deux
+sortes de signaux. Une demande explicite de moteur est décisive. Il peut
+s'agir d'une ligne d'éditeur \verb|% !TEX program = pdflatex| (ou
+\verb|TS-program|), de \verb|$pdf_mode = 1| dans un \file{latexmkrc}, ou
+du compilateur indiqué dans le \file{00README.json} d'arXiv. En
+l'absence d'une telle demande, les traces d'un moteur le désignent
+lorsqu'elles concordent toutes. Pour pdf\TeX, ce sont un \pkg{inputenc}
+8 bits, \verb|\UseRawInputEncoding|, des octets qui ne sont pas de
+l'UTF-8, \verb|\DeclareUnicodeCharacter|, le \verb|\xyoption{pdf}| de
+xy-pic, \verb|\pdfoutput=1| avant la classe du document (la convention
+d'arXiv) ou une primitive de pdf\TeX{} que lualatex ne définit pas
+(\verb|\pdfinfo|, \verb|\pdfstrcmp|). Pour Lua\TeX, ce sont
+\verb|\directlua|, \pkg{luacode}, \pkg{fontspec} ou \pkg{unicode-math}.
+Une ligne qui teste le moteur ou l'existence d'une commande
+(\verb|\ifx\pdfoutput\undefined|, \verb|\ifpdf|) est écrite pour les deux
+moteurs et ne constitue pas un signal. Un document qui porte des traces
+des deux moteurs est exécuté dans le mode de Lua\TeX. La ligne de
+résumé indique la raison du choix:
+\begin{shell}
+retex: wrote paper.pdf (12 pages, 310 KB) in 1.20 s, 2 passes, as pdflatex
+(\usepackage[latin1]{inputenc}, paper.tex:3)
+\end{shell}
+L'enregistrement JSON \texttt{finished} la contient dans
+\texttt{engine} et \texttt{engine\_reason}, et \opt{--verbose} énumère
+tous les signaux trouvés.
+
+Certains documents ne montrent aucun signal dans leurs sources et
+utilisent pdf\TeX{} par une extension qui leur est propre (un fichier de
+style à côté du document qui appelle \verb|\pdfstrcmp|). Lorsque la
+première passe en mode Lua\TeX{} s'arrête sur une telle erreur (une
+primitive de pdf\TeX{} que lualatex ne définit pas, ou la demande de
+pdf\TeX{} faite par xypdf) et que rien dans les sources ne désigne
+Lua\TeX, retex arrête cette passe à l'erreur, relance la compilation
+depuis le début en tant que pdflatex et ne rend compte que de cette
+compilation. Ses erreurs, leur nombre et les fichiers manquants sont
+ceux de la compilation en tant que pdflatex. Les erreurs de la première
+passe affichées avant le changement sont suivies d'une ligne précisant
+qu'elles proviennent du mode Lua\TeX{} et ne sont pas comptées. La ligne
+de résumé nomme l'erreur
+(\verb|as pdflatex (\pdfstrcmp undefined in LuaTeX, paper.tex:4)|). Le
+choix est conservé dans le répertoire auxiliaire du document (le
+fichier \file{identity} de \file{.retex/}), et les compilations suivantes
+commencent en tant que pdflatex. Une ligne
+\verb|% !TEX program = lualatex| maintient un document dans le mode de
+Lua\TeX{} dans les deux cas.
+
+Ce mode est comparé à pdflatex 1.40.28 (\TeX{} Live 2025) sur les
+documents de \file{tests/pdftex/} et sur le corpus (\cref{sec:corpus}),
+avec \texttt{--reference pdflatex}. Dix des onze documents de test ont
+des pages identiques à celles de pdflatex à 150\,dpi; le onzième, qui
+utilise l'expansion de police de \pkg{microtype}, en diffère de
+quelques dizaines de pixels. pdflatex compile 863 documents du corpus, y
+compris ceux écrits pour lualatex (\texttt{--all}). Le 2026-11-21, 350
+d'entre eux étaient identiques sur toutes les pages (44 des 111 écrits
+pour pdf\TeX), et 83\,\% de l'ensemble des pages étaient identiques.
+Après d'autres corrections le même jour, 52 des 111 documents écrits pour
+pdf\TeX{} étaient identiques, ainsi que 86\,\% de leurs pages. La plupart
+des autres pages diffèrent d'un millième de point dans une position, ce
+qui modifie l'anticrénelage d'un glyphe. Une compilation complète était
+en médiane 1,4 fois plus rapide que celle de pdflatex. Les fichiers PDF
+ne sont pas identiques octet par octet, car les objets y sont disposés
+comme retex les dispose.
+
+\section{retex et Tectonic}
+\label{sec:tectonic}
+\index{Tectonic}
+
+Tectonic~\cite{tectonic} est un moteur \TeX{} développé en Rust, dont
+plusieurs objectifs sont aussi ceux de retex. Une seule commande
+(\texttt{tectonic paper.tex}) exécute \TeX{} et BibTeX autant de fois que
+le document l'exige, ce qui rend latexmk inutile. Les fichiers de
+support sont téléchargés à la première exécution et mis en cache, si
+bien qu'aucune distribution \TeX{} n'a besoin d'être installée, et les
+fichiers intermédiaires (\file{.aux}, \file{.log}) ne sont pas laissés à
+côté du document. Tectonic vise aussi des compilations reproductibles
+octet par octet~\cite{tectonicbook}.
+
+Les deux diffèrent par leur moteur. Tectonic est dérivé du code source
+de Xe\TeX{}~\cite{tectonicbook}. Sa construction requiert des
+compilateurs Rust, C et C++~\cite{tectonicbook}, et son PDF est écrit
+par le xdvipdfmx qu'il intègre~\cite{tectonicchangelog}. Il compile des
+documents écrits pour xelatex. retex est une réimplémentation de
+Lua\TeX{} en Rust, écrite à partir de la documentation de Lua\TeX{} et
+des sorties de lualatex (\cref{sec:provenance}), avec l'interpréteur de
+référence Lua~5.3 intégré pour \cs{directlua}. Il compile des documents
+écrits pour lualatex, avec les différences énumérées dans la
+\cref{sec:lualatex}.
+
+Ils obtiennent aussi les fichiers de support de manières différentes.
+Tectonic les lit dans un lot (\emph{bundle}), une collection versionnée des
+fichiers d'une version de \TeX{} Live, récupérée par défaut à une
+adresse web (\opt{--bundle} en désigne un autre, par adresse ou par
+chemin); le journal des modifications~\cite{tectonicchangelog} cite
+des lots pour \TeX{} Live 2021, 2022 et 2024. retex lit les
+fichiers du \TeX{} Live installé. Lorsqu'un fichier manque, ou en
+l'absence de \TeX{} Live, il télécharge le paquet \TeX{} Live qui
+contient le fichier depuis le dépôt même de \TeX{} Live, et vérifie la
+base de données des paquets d'après la signature de \TeX{} Live et
+chaque paquet d'après sa somme de contrôle
+(\cref{sec:packages,sec:own-tree}).
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{24mm}LL@{}}
+\toprule
+ & Tectonic & retex\\
+\midrule
+moteur & dérivé du code C et C++ de Xe\TeX, avec du Rust; PDF par
+  xdvipdfmx & Lua\TeX{} réimplémenté en Rust, avec Lua~5.3\\
+documents & écrits pour xelatex & écrits pour lualatex\\
+passes & \TeX{} et BibTeX jusqu'à stabilité de la sortie;
+  \opt{--reruns} fixe le nombre de réexécutions & jusqu'à stabilisation
+  des fichiers auxiliaires, cinq au plus; \opt{--passes}
+  (\cref{sec:passes})\\
+fichiers de support & un lot d'une version de \TeX{} Live,
+  téléchargé et mis en cache; \opt{--only-cached} & le \TeX{} Live
+  installé, et des paquets téléchargés depuis le dépôt de \TeX{} Live;
+  \opt{--offline}\\
+BibTeX & le sien & le sien, dans le même processus (\cref{sec:bib})\\
+biber & le \prog{biber} installé, exécuté comme programme séparé & le
+  sien, dans le même processus\\
+fichiers intermédiaires & non écrits; \opt{--keep-intermediates} les
+  conserve & dans \file{.retex/<job>-<hash>/} (\cref{sec:aux-dir})\\
+\emph{shell escape} & désactivé; \opt{-Z shell-escape}, exécuté dans
+  un répertoire temporaire; \opt{--untrusted} & comme lualatex, les
+  programmes de \file{texmf.cnf}; \opt{-shell-escape}
+  (\cref{sec:shell-escape})\\
+formats de sortie & PDF, XDV; HTML (expérimental) & PDF, PDF/X, PDF
+  balisé, DVI, SVG; OpenDocument, HTML, Markdown (expérimental)
+  (\cref{sec:outputs})\\
+SyncTeX & \opt{--synctex} & \opt{-synctex=1} (\cref{sec:synctex})\\
+recompilation après modification & \texttt{tectonic -X watch} &
+  \opt{--watch} (\cref{sec:watching})\\
+comme bibliothèque & Rust & Rust et Python (\cref{sec:embedding})\\
+licence & MIT & CC0\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Tectonic possède des fonctionnalités que retex n'a pas. Un document peut
+être un espace de travail décrit par un fichier \file{Tectonic.toml}, qui
+nomme son lot, ses entrées et ses sorties, et
+\texttt{tectonic -X new} en crée un. \opt{--makefile-rules} écrit les
+dépendances d'une exécution sous forme de règles Makefile (l'option
+\opt{-recorder} de retex énumère les fichiers lus et écrits, comme celle
+de Lua\TeX). \opt{--untrusted} désactive toutes les fonctionnalités
+connues pour être dangereuses, et une GitHub Action
+(\texttt{setup-tectonic}) installe Tectonic pour l'intégration continue.
+retex dispose, en plus des sorties du tableau, de son propre makeindex,
+également exécuté pour les glossaires (\cref{sec:bibliographies}), de
+messages indiquant la ligne source et une correction
+(\cref{sec:messages}), de vérifications du PDF/X et du PDF balisé
+(\cref{sec:pdfx,sec:accessible}), d'un serveur de langage
+(\cref{sec:lsp}), d'une version WebAssembly pour les pages web
+(\cref{sec:browser}) et du mode de compatibilité pour les outils qui
+pilotent lualatex (\cref{sec:compat}).

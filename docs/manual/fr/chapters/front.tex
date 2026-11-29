@@ -1,0 +1,153 @@
+% La page de titre : un motif de triangles aux couleurs d'une lithographie
+% de Haeckel (Kunstformen der Natur, planche 37, l'une des images de
+% hero.tex), au-dessus d'une ligne à 45 degrés ; le titre en dessous.
+% Ensuite ce que retex compose (hero.tex), la note pour les lecteurs
+% dans un éditeur web, et la table des matières.
+
+% Les couleurs de la lithographie, relevées sur ses pixels.
+\definecolor{litho-cream}{HTML}{FAF2E4}
+\definecolor{litho-paper}{HTML}{F3ECDB}
+\definecolor{litho-teal}{HTML}{598A92}
+\definecolor{litho-deepteal}{HTML}{346067}
+\definecolor{litho-sage}{HTML}{8CA199}
+\definecolor{litho-mist}{HTML}{BCBFAD}
+\definecolor{litho-coral}{HTML}{D45B2A}
+\definecolor{litho-red}{HTML}{B52D11}
+\definecolor{litho-orange}{HTML}{DA8F4A}
+\definecolor{litho-ochre}{HTML}{DBA973}
+\definecolor{litho-sand}{HTML}{EBC493}
+\definecolor{litho-brown}{HTML}{672912}
+
+% Une couleur de la lithographie, choisie par \lithopick (1 à 14 ;
+% certaines reviennent plus souvent que d'autres).
+\newcommand\lithocolour{%
+  \ifcase\lithopick\or litho-teal\or litho-teal\or litho-deepteal\or
+    litho-sage\or litho-mist\or litho-mist\or litho-coral\or
+    litho-coral\or litho-red\or litho-orange\or litho-ochre\or
+    litho-sand\or litho-sand\or litho-brown\fi}
+
+% Un triangle du motif, (#1)--(#2)--(#3) : d'une couleur tirée au hasard
+% avec la probabilité #4 (plus élevée loin de la diagonale), sinon laissé
+% dans la couleur crème de la page.
+\newcommand\lithotriangle[4]{%
+  \pgfmathsetmacro\lithodraw{rnd < #4 ? 1 : 0}%
+  \pgfmathrandominteger\lithopick{1}{14}%
+  \ifdim\lithodraw pt>0.5pt
+    \fill[\lithocolour] (#1) -- (#2) -- (#3) -- cycle;
+  \fi}
+
+\begin{titlepage}
+\pagecolor{litho-cream}
+\begin{tikzpicture}[remember picture, overlay, x=1mm, y=1mm]
+  \begin{scope}[shift={(current page.south west)}]
+    \pgfmathsetmacro\W{\paperwidth/1mm}
+    \pgfmathsetmacro\H{\paperheight/1mm}
+    \def\s{30}
+    % La partie au-dessus d'une ligne à 45 degrés partant du coin inférieur
+    % gauche, qui suit des côtés de triangles : seuls des triangles entiers
+    % sont au-dessus.
+    \begin{scope}
+      \clip (0,0) -- (\W,\W) -- (\W,\H) -- (0,\H) -- cycle;
+      \pgfmathsetseed{1904}
+      \foreach \i in {0,...,6} {
+        \foreach \j in {0,...,9} {
+          \pgfmathsetmacro\x{\i*\s}
+          \pgfmathsetmacro\y{\j*\s}
+          % Les carrés entièrement sous la ligne sont omis.
+          \ifdim\y pt>\x pt
+            \def\inside{1}
+          \else\ifdim\y pt=\x pt
+            \def\inside{1}
+          \else
+            \def\inside{0}
+          \fi\fi
+          \ifnum\inside=1
+            % La distance au-dessus de la ligne, de 0 à 1 : plus elle est
+            % grande, plus il y a de couleur.
+            \pgfmathsetmacro\dist{max(0, min(1, (\y - \x)/150))}
+            \pgfmathsetmacro\p{0.3 + 0.7*\dist}
+            \pgfmathsetmacro\X{\x+\s}
+            \pgfmathsetmacro\Y{\y+\s}
+            \pgfmathsetmacro\cx{\x+\s/2}
+            \pgfmathsetmacro\cy{\y+\s/2}
+            \lithotriangle{\x,\y}{\X,\y}{\cx,\cy}{\p}
+            \lithotriangle{\X,\y}{\X,\Y}{\cx,\cy}{\p}
+            \lithotriangle{\X,\Y}{\x,\Y}{\cx,\cy}{\p}
+            \lithotriangle{\x,\Y}{\x,\y}{\cx,\cy}{\p}
+          \fi
+        }
+      }
+      % Les côtés et les diagonales des carrés, dans la couleur de la page.
+      \draw[litho-cream, line width=1.2pt]
+        \foreach \i in {0,...,7} { (\i*\s,0) -- (\i*\s,\H) }
+        \foreach \j in {0,...,10} { (0,\j*\s) -- (\W,\j*\s) }
+        \foreach \k in {-10,...,7} { (\k*\s,0) -- ++(11*\s,11*\s) }
+        \foreach \m in {0,...,18} { (\m*\s,0) -- ++(-11*\s,11*\s) };
+    \end{scope}
+    % Sous la ligne, une texture discrète de vagues légères.
+    \begin{scope}
+      \clip (0,0) -- (\W,0) -- (\W,\W) -- cycle;
+      \foreach \k in {0,...,34} {
+        \draw[litho-ochre, opacity=0.28, line width=0.5pt]
+          plot[domain=0:\W, samples=90, smooth]
+          (\x, {6*\k + 1.6*sin(\x*7 + 25*\k)});
+      }
+    \end{scope}
+    \draw[litho-brown, line width=0.7pt] (0,0) -- (\W,\W);
+    % Le logo sur la ligne ; le titre en dessous.
+    \node[inner sep=0pt] at (150,150)
+      {\includegraphics[width=46mm]{retex-logo.svg}};
+    \node[anchor=south east, align=left, inner sep=0pt]
+      at (\W-16, 28) {%
+      {\sffamily\fontsize{84pt}{88pt}\selectfont\bfseries\color{litho-brown}retex}\\[6mm]
+      {\sffamily\fontsize{32pt}{36pt}\selectfont\color{litho-deepteal}manuel d'utilisation}};
+    % La version et l'adresse, dans un bandeau brun foncé en bas de page.
+    \fill[litho-brown] (0,0) rectangle (\W,13);
+    \node[anchor=west, inner sep=0pt] at (16, 6.5)
+      {\sffamily\small\color{litho-cream}version \retexversion};
+    \node[anchor=east, inner sep=0pt] at (\W-16, 6.5)
+      {\hypersetup{urlcolor=litho-cream}\sffamily\small
+       \url{https://gitlab.com/severin-lemaignan/retex}};
+  \end{scope}
+\end{tikzpicture}
+\end{titlepage}
+\nopagecolor
+
+% Ce que retex compose, premier exemple.
+\newgeometry{top=12mm, bottom=16mm, left=7mm, right=7mm}
+\thispagestyle{empty}
+\selectlanguage{english}
+\input{hero}
+\selectlanguage{french}
+\vspace*{\fill}
+\noindent\resizebox{\textwidth}{!}{\usebox\herobox}
+\vspace{10mm}
+\begin{center}
+\begin{minipage}{150mm}\small\color{ink!80}
+La page ci-dessus a été composée par retex, avec le reste de ce manuel,
+à partir de \file{hero.tex}. Elle contient un article sur deux colonnes,
+une surface pgfplots, des images matricielles détourées, estompées,
+fondues et inclinées avec TikZ, des mathématiques en OpenType, ainsi que
+du texte arabe et hindi mis en forme par HarfBuzz. lualatex produit la
+même page, au pixel près. Les couleurs de la page de titre sont celles
+de l'une de ses lithographies, les siphonophores d'Ernst Haeckel
+(\emph{Kunstformen der Natur}, 1904).
+\end{minipage}
+\end{center}
+\vspace*{\fill}
+\clearpage
+\restoregeometry
+
+\begin{remark}
+Lu dans un éditeur web qui exécute retex, ce manuel sert aussi de bac à
+sable. Chaque page affichée a été composée dans cet onglet du navigateur,
+et elle est composée de nouveau à chaque modification de ses fichiers.
+Aucune donnée ne quitte l'ordinateur. Une phrase modifiée change le PDF
+avec elle; une commande mal orthographiée fait apparaître l'erreur
+signalée par retex. Les encadrés intitulés \emph{À essayer} proposent
+des manipulations.
+\end{remark}
+
+\retexmanuallanguages
+
+\tableofcontents

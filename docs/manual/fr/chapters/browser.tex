@@ -1,0 +1,45 @@
+\section{retex dans le navigateur}
+\label{sec:browser}
+\index{navigateur}\index{WebAssembly}\index{TeXCraft}
+
+retex fonctionne aussi dans un navigateur web, compilé en WebAssembly.
+Le moteur compose le document dans la page, à partir d'une arborescence
+\TeX{} qu'il conserve dans le navigateur, et les fichiers restent sur
+l'ordinateur du lecteur.
+
+L'éditeur prévu à cet effet est TeXCraft, un éditeur \LaTeX{} pour le
+bureau et le web qui utilise retex comme moteur \LaTeX{}:
+\begin{center}
+  \url{https://severin-lemaignan.gitlab.io/texcraft}
+\end{center}
+Il affiche les problèmes d'une compilation à leurs lignes, avec les
+corrections proposées par retex, et utilise le serveur de langage de
+retex (\cref{sec:lsp}) pour le survol, la complétion et les définitions.
+Les éditeurs relèvent du projet TeXCraft. retex fournit le moteur, son
+module WebAssembly et les interfaces qu'ils utilisent
+(\cref{sec:embedding}).
+
+La page de retex, \url{https://severin-lemaignan.gitlab.io/retex},
+propose un petit éditeur conservé comme démonstration et comme test de
+la version WebAssembly. Il ne reçoit plus de nouvelles fonctionnalités.
+Le site ne contient pas d'arborescence \TeX{}. retex construit la sienne
+dans le navigateur, comme il le fait en l'absence de \TeX{} Live
+(\cref{sec:own-tree}), à partir des paquets \TeX{} Live dont le document
+a besoin, téléchargés depuis un miroir de \TeX{} Live que les pages web
+sont autorisées à lire (\url{https://texlive.skadge.org}). La première
+compilation télécharge la base de données des paquets et les paquets du
+format \LaTeX{}, puis construit le format (une minute ou davantage).
+L'arborescence et le format restent dans le navigateur pour les visites
+suivantes.
+
+\subsection{Limites de la version WebAssembly}
+
+Une page web ne peut pas lancer de programmes. L'exécution de commandes
+externes (\emph{shell escape}) n'a aucun effet, et les programmes
+\prog{bibtex}, \prog{biber} et \prog{makeindex} installés sur le système
+ne sont pas disponibles (ceux de retex le sont, et ce sont eux dont les
+documents ont besoin). L'arborescence \TeX{} est celle de l'hôte: une
+page sert les fichiers que lit un document, ou le répertoire d'un dépôt
+\TeX{} Live depuis lequel retex télécharge les paquets manquants
+(\var{RETEX_REPOSITORY}, \cref{sec:environment}). Les images JPEG~XL ne
+sont pas lues.

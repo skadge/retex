@@ -1,0 +1,174 @@
+\section{Historique}
+\label{sec:history}
+
+Le travail sur retex a commencé le 2026-10-16. Les premières versions ont
+été construites par jalons (M0 à M7), chacun avec ses exemples
+(\file{samples/m}\meta{N}\file{/}) et un critère de validation:
+\verb|cargo xtask ci| sans échec, et les pages de chaque exemple
+identiques à celles de lualatex. La liste ci-dessous donne les versions,
+ou les jalons qu'elles ont achevés, avec leur date et ce qu'elles ont
+apporté; les préversions sont indiquées avec la version correspondante.
+\file{CHANGELOG.md} recense toutes les modifications, et
+\file{ROADMAP.md} les projets.
+
+\begin{description}[font=\sffamily\bfseries\color{ink}, style=nextline]
+  \item[M0: Hello World (0.1.0, 2026-10-16)] Un article d'une ligne,
+    identique au pixel près à celui de lualatex. Il a fallu l'arithmétique
+    à virgule fixe de \TeX{}, la recherche de fichiers à la manière de
+    \prog{kpsewhich}, \TeX82, e-\TeX{} et assez de Lua\TeX{} pour
+    construire le format \LaTeX{}, avec \cs{directlua} au moyen d'un Lua~5.3
+    intégré, la césure, les polices OpenType et un remplacement natif de
+    luaotfload, un générateur de PDF compatible avec celui de Lua\TeX{}, et
+    les passes automatiques.
+  \item[M1 à M5 (0.9.0, 2026-10-17)] La première version publique. Les
+    documents texte (M1), l'interface Lua de Lua\TeX{} (M2), les
+    mathématiques avec les polices OpenType MATH, \pkg{amsmath} et
+    \pkg{unicode-math} (M3), les graphiques, \pkg{hyperref} et la
+    génération du PDF (M4), pgf et TikZ (M5). BibTeX et biber s'exécutent
+    entre les passes; les passes suivantes reprennent à partir d'un
+    instantané pris à \verb|\begin{document}|; \opt{--watch}; des
+    erreurs lisibles par défaut, et la sortie exacte de Lua\TeX{} avec
+    \opt{--compat=lualatex}.
+  \item[M6 et 1.0.0 (2026-10-20; versions candidates 0.9.9 et 1.0.0-rc.2 le 2026-10-19)]
+    La première version stable. Les langues et les écritures (M6):
+    \pkg{babel} et \pkg{polyglossia}, le texte de droite à gauche, les
+    écritures complexes mises en forme avec HarfRust. Des erreurs et des
+    avertissements qui indiquent comment les corriger, et des indications
+    sur la source; toutes les options de \prog{luatex}; SyncTeX;
+    l'incorporation des polices TrueType. Tous les tests que Lua\TeX{}
+    réussit dans les suites latex2e, l3 et pgf sont réussis, à cinq
+    exceptions près.
+  \item[1.1.0 (2026-10-20)] Les macros natives (les macros les plus
+    sollicitées de \LaTeX, expl3, pgfmath, \pkg{xcolor} et
+    \pkg{etoolbox} s'exécutent comme des opérations du moteur); les
+    images SVG sans Inkscape et la sortie SVG; \TeX{} Live 2026.
+  \item[1.2.0 (2026-10-21)] Des recompilations \opt{--watch} qui
+    reprennent à partir de la dernière page précédant une modification;
+    une prise en charge expérimentale de Windows et de macOS, avec des
+    exécutables pour chaque version; une page de manuel.
+  \item[1.3.0 (2026-10-24; versions alpha et rc.1 le 2026-10-23)] retex
+    dans le navigateur (expérimental); une ligne de commande remaniée,
+    avec \opt{--message-format=short|json}; des expressions régulières
+    expl3, des intarrays et pgfkeys natifs; \texttt{retex profile} et
+    \texttt{retex explain}; les sorties ODP et ODT (expérimentales).
+  \item[1.4.0 (2026-10-26; versions bêta à partir du 2026-10-25)]
+    BibTeX, biber et makeindex exécutés dans le processus, si bien
+    qu'aucun programme externe n'est nécessaire; les sorties HTML et
+    Markdown (expérimentales); le corpus d'articles arXiv et de manuels
+    CTAN comparé à lualatex; dans l'éditeur du navigateur, les problèmes
+    signalés dans la source avec leurs corrections, SyncTeX et les liens.
+  \item[1.5.0 (2026-10-27)] \opt{--accessible}, une sortie PDF/UA-2
+    balisée avec des vérifications de ce dont les lecteurs d'écran ont
+    besoin; le cache des figures pour les figures TikZ inchangées; des
+    recompilations dans le navigateur qui reprennent à partir de
+    \verb|\begin{document}|.
+  \item[1.6.0 (2026-10-31; versions bêta à partir du 2026-10-28)]
+    \texttt{retex lsp}, un serveur de langage, disponible aussi dans
+    l'éditeur du navigateur; ce manuel; les projets GitLab dans
+    l'éditeur du navigateur; davantage de formats d'image; la
+    vérification avec \TeX{} Live 2026; MetaPost, porté depuis
+    MetaPost~2.11, pour les figures de \pkg{luamplib}; du code natif à
+    chaque passe; le crénage mathématique OpenType.
+  \item[1.7.0 (2026-11-03; versions alpha et bêta à partir du 2026-10-30)]
+    retex comme bibliothèque, depuis Rust et Python, et les pages sous
+    forme d'images (tableaux numpy) (\cref{sec:embedding});
+    \pkg{luatexja}; \pkg{minted} sans Python, avec une coloration
+    syntaxique dans le processus; la documentation de toutes les
+    extensions de \TeX{} Live 2026 compilée, et les problèmes qu'elle a
+    révélés corrigés; les fonctions de lualibs qu'appellent les
+    extensions; cette page de garde.
+  \item[1.8.0 (2026-11-06; versions alpha et bêta à partir du 2026-11-03)]
+    PDF/X-4 et PDF/X-1a pour l'imprimeur (\cref{sec:pdfx}); le
+    téléchargement des extensions de \TeX{} Live manquantes lorsqu'un
+    document en a besoin (\cref{sec:packages}) et, en l'absence
+    d'installation de \TeX{} Live, une arborescence \TeX{} Live propre à
+    retex; l'année de \TeX{} Live (\opt{--tl}); le fichier de réglages
+    (\cref{sec:settings}); le test à données aléatoires (\emph{fuzzing})
+    du moteur, des bibliothèques Lua, de MetaPost, de BibTeX et des
+    lecteurs d'images et de SVG, avec la correction des blocages et des
+    plantages qu'il a révélés.
+  \item[1.9.0 (2026-11-09)] Les glossaires tels que les produit
+    \prog{makeglossaries}, une exécution de BibTeX pour chaque
+    bibliographie de \pkg{multibib}, \pkg{bibunits}, \pkg{bibtopic} et
+    \pkg{chapterbib}, la liste de symboles de \pkg{nomencl} et les index
+    supplémentaires de l'extension \pkg{index}
+    (\cref{sec:bibliographies}); les images \texttt{sbix}, et les
+    glyphes \texttt{COLR} version~1 et SVG dessinés en couleur.
+  \item[1.9.2 (2026-11-13)] Les tableaux des sorties OpenDocument et HTML
+    avec les filets et les fusions de cellules de leur tabular; le
+    choix des commandes d'index, de BibTeX et de biber par le fichier
+    \file{latexmkrc} d'un projet (\cref{sec:latexmkrc}); les index de
+    \pkg{xindex} et de \prog{xindy}; les vidéos de \pkg{media9} dans
+    les présentations ODP; un paquet Debian pour Ubuntu 26.04; les
+    primitives de pdf\TeX{} et le format de pdf\LaTeX{} avec
+    \opt{--compat=pdflatex}, première étape d'un mode pdf\LaTeX{} (la
+    version 1.9.1 a été étiquetée mais pas publiée).
+  \item[2.0.0 (2026-11-22)] Un mode pdf\LaTeX{} (\cref{sec:pdflatex}):
+    les documents écrits pour pdf\LaTeX{} sont composés comme pdf\LaTeX{}
+    les compose, ce mode étant choisi d'après le document lorsque
+    \opt{--compat} n'est pas donné; les polices variables, les images
+    JPEG~XL et \pkg{lua-typo}; 640 des 647 documents du corpus écrits
+    pour lualatex identiques à leur version lualatex (préversions
+    2.0.0-beta.1 à beta.4).
+  \item[2.1.0 (2026-11-22)] retex pour les éditeurs (\cref{sec:worker}):
+    un processus \emph{worker} (processus de service) qui recompile à
+    partir de l'instantané du préambule, compose les tampons non
+    enregistrés et annule des compilations, et peut être confiné avec
+    Landlock; les fragments sur des pages ajustées à leur contenu;
+    SyncTeX, la progression et d'autres sorties dans la bibliothèque, et
+    un lecteur SyncTeX.
+  \item[2.2.0 (2026-11-22)] Des indications pour les fichiers
+    \file{.bib}; les titres courants et les pieds de page comme en-têtes
+    et pieds de page des documents ODT, les petites capitales, et des
+    corrections de la sortie ODT; dans la bibliothèque, les compilations
+    dans le processus avec un descripteur, les titres des corrections, et
+    les pixels et les pages PDF pour les aperçus.
+  \item[2.3.0 (2026-11-23)] Pour les programmes qui intègrent retex: un
+    PDF provisoire pendant les passes, PDF/X et ses vérifications pour
+    l'impression sous forme de données, et l'annulation d'une compilation
+    depuis un autre fil d'exécution.
+  \item[2.4.0 (2026-11-24)] Les documents Word et PowerPoint
+    (expérimentaux); les titres courants et les styles de page dans les
+    documents ODT; des requêtes typées sur le serveur de langage, les
+    fragments pour le navigateur, et le confinement du processus
+    \emph{worker} sous macOS et Windows. La version 2.4.1, le même jour:
+    les ligatures et les substitutions définies depuis Lua avec
+    \verb|addfeature|.
+  \item[2.5.0 (2026-11-24)] Du HTML pour les sites web, une page par
+    chapitre avec ses fichiers à côté, et ce manuel en HTML; dans les
+    présentations PowerPoint, le thème dans le masque des diapositives,
+    les polices incorporées et l'extension multimédia; une diapositive
+    par page d'un cadre (\opt{--overlays=slides}); des corrections de la
+    sortie texte OpenDocument mises en évidence par une suite de
+    documents de test; des indications sur les ISBN et sur la casse des
+    titres dans les fichiers \file{.bib}; une correction rapide qui
+    ajoute une extension manquante; le téléchargement d'extensions dans
+    le module WebAssembly. La version 2.5.1, le lendemain: des
+    corrections des sorties bureautiques et HTML signalées par des
+    utilisateurs (listes dans du texte centré, cadres, exposants,
+    épigraphes, sauts de page, table des matières, filets), et des
+    polices pour le texte SVG dont la famille est introuvable. La
+    version 2.5.2, le 2026-11-26: la documentation de la bibliothèque
+    sur docs.rs, avec un guide sur le rendu de fragments pour d'autres
+    programmes, et les pages sous forme de documents SVG autonomes.
+  \item[2.6.0 (2026-11-27)] Les lots d'extensions de TeX Live
+    (\verb|retex bundle|, la crate retex-data), avec lesquels retex
+    compose des documents sans TeX Live et sans réseau; des styles
+    nommés dans les sorties bureautiques; des erreurs et des limites qui
+    arrêtent les exécutions qui ne se termineraient pas; les métriques et
+    les contours de lualatex pour les polices variables; les citations
+    liées à la bibliographie dans les documents HTML et bureautiques;
+    des indications sur les extensions obsolètes. La version 2.6.1, le
+    lendemain: le format de pdflatex, dans un lot ou dans l'arborescence
+    propre à retex, contient les motifs de césure des extensions
+    installées, et les motifs d'une autre langue sont téléchargés
+    lorsqu'un document la demande. La version 2.6.2, le même jour: la
+    sortie PDF/X dans le navigateur, et le format construit avant la
+    première compilation; la version 2.6.3: \texttt{retex prepare}.
+  \item[2.7.0 (2026-11-29)] Le manuel en français, en allemand, en
+    italien et en espagnol; les polices demandées par leur nom de famille
+    téléchargées avec leur paquet; les contours de lualatex pour les
+    polices variables aussi dans le mode par défaut; la démonstration
+    dans le navigateur sans arborescence \TeX{} propre, ses paquets
+    téléchargés depuis un miroir de \TeX{} Live.
+\end{description}

@@ -1,0 +1,176 @@
+% Die Grenzen der Office-Formate (ODT, ODP, DOCX, PPTX) an einer Stelle.
+% Die Bilder sind Seiten von samples/paper und samples/slides: das PDF von
+% retex und das PDF, das LibreOffice aus der von retex geschriebenen
+% Office-Datei erzeugt (images/office-*).
+\section{Grenzen der Office-Formate}
+\label{sec:office-limits}
+\index{OpenDocument}\index{DOCX}\index{PPTX}
+
+Die OpenDocument-Textdokumente und -Präsentationen
+(\opt{--output-format=odt}, \opt{odp}), Word-Dokumente (\opt{docx}) und
+PowerPoint-Präsentationen (\opt{pptx}) aus \cref{sec:outputs} sind
+experimentell. retex schreibt sie aus seinen eigenen Seiten, den
+Positionen ihres Textes und ihrer Bilder, und aus der Struktur, die
+\LaTeX{} ihnen gibt (Überschriften, Listen, Fußnoten, Tabellen). Das
+Office-Programm bricht den Text dann nach seinen eigenen Regeln um; das
+Ergebnis liegt nahe am PDF, ist aber nicht dasselbe, und das PDF bleibt
+die Referenz.
+
+Die Dateien werden gegen die Schemata der Formate geprüft und mit
+LibreOffice und anderen unabhängigen Programmen gelesen; Word und
+PowerPoint selbst wurden nicht ausprobiert. Für Textdokumente vergleicht
+eine Testsammlung kleiner Dokumente das Layout von LibreOffice mit dem
+PDF: den Text, den Inhalt von Kopfzeilen, Textkörper und Fußnoten und
+die Lage kurzer Zeilen, Bilder und Abstände auf der Seite.
+
+\subsection{Alle vier Formate}
+
+\begin{itemize}
+  \item Formeln, TikZ-Bilder und PDF-Abbildungen sind Bilder (SVG, in
+    Word- und PowerPoint-Dateien mit einem PNG-Bild daneben). Formeln
+    lassen sich nicht als Gleichungen des Office-Programms bearbeiten.
+  \item Text in Schriftsystemen, die von rechts nach links laufen
+    (Arabisch, Hebräisch), in vertikaler Schreibung und in einigen
+    indischen Schriften (Devanagari) wird noch nicht korrekt
+    übertragen.
+  \item Was eine Seite oder Folie außer ihrem Text und ihren Bildern
+    zeichnet (Linien im Kopf, die Rahmen von \pkg{showframe}, die
+    Linien eines Themes), geht entweder verloren (Textdokumente) oder
+    wird zu einem Bild (Präsentationen). In Textdokumenten sind die
+    Linien im Text (\cs{rule}, \cs{hrule}) Bilder in ihrer Größe, und
+    \cs{hrulefill} vor Text ist ein Tabulator mit einer Linie als
+    Füllzeichen; die Linien, die \pkg{ulem} unter oder durch Wörter
+    zieht, gehen verloren.
+\end{itemize}
+
+\subsection{Textdokumente}
+
+\begin{itemize}
+  \item Seiten werden dort umbrochen, wo die Textverarbeitung sie
+    umbricht, in den Schriften des Dokuments; die letzten Zeilen einer
+    Seite und die Gleitobjekte um sie herum können sich daher
+    verschieben. Ein Gleitobjekt steht nach dem Absatz, in dem \TeX{} es
+    platziert hat (\cref{fig:office-paper}).
+  \item Die vertikalen Abstände entsprechen nur auf Seiten vollständig
+    denen von \TeX, die dort beginnen und enden, wo auch die Seiten der
+    Textverarbeitung beginnen und enden (die erste Seite, eine Titelseite,
+    die \cs{newpage} beendet, die letzte Seite); wo sie eine solche Seite
+    bis zur letzten Zeile füllen, werden sie etwas verkürzt, da die
+    Zeilen der Textverarbeitung höher sein können. An anderen Stellen
+    beträgt ein Abstand zwischen Absätzen höchstens vier Zeilen.
+  \item Ein lebender Kolumnentitel zeigt den Titel eines Kapitels oder
+    Abschnitts über Felder der Textverarbeitung. Andere Kopfzeilen,
+    deren Text sich von Seite zu Seite ändert, behalten nur die
+    Seitenzahl.
+  \item Nebeneinander gesetzte Boxen (Minipages, Teilabbildungen) sind
+    die Zellen einer Tabelle ohne Rahmen. Zwei nebeneinander stehende
+    tabular-Umgebungen stehen untereinander, und die Bilder von
+    \pkg{wrapfig} werden nicht vom Text umflossen: Das Bild folgt dem
+    Absatz, und seine Beschriftung steht darin.
+  \item In zweiseitigen Dokumenten sind die Ränder gespiegelt. Wo die
+    geraden Ränder von \LaTeX{} nicht genau die gespiegelten ungeraden
+    sind (die Standardklassen auf A4-Papier, die \cs{evensidemargin} für
+    Letter-Papier berechnen), weicht der Satzspiegel der geraden Seiten
+    um bis zu 16\,pt ab.
+  \item Die Fußnote einer Minipage steht am Fuß der Seite, nicht unter
+    der Minipage.
+  \item Die Formatvorlagen der Rollen haben die Formatierung, die die
+    meisten ihrer Absätze haben. Was davon abweicht, bleibt direkte
+    Formatierung des Absatzes oder des Textabschnitts: der Abstand über
+    einer Überschrift oder einem Absatz nach einer Liste, einer Tabelle
+    oder einer Abbildung, die spaltenweise Ausrichtung von
+    Tabellenzellen, die Tabstopps von Zeilen mit mehreren Tabulatoren,
+    Größen und Farben innerhalb eines Absatzes. Die Absätze der Kopf-
+    und Fußzeilen behalten ihre eigene Formatierung.
+    Abschnittsnummern sind Text; ein in der Textverarbeitung
+    hinzugefügter Abschnitt wird daher nicht nummeriert, und die
+    Nummern der folgenden Abschnitte ändern sich nicht.
+  \item Eine \pkg{tcolorbox}-Box mit Text besteht aus Absätzen mit den
+    Linien, dem Innenabstand und dem Hintergrund der Box; ihre
+    abgerundeten Ecken, Schatten und Overlays gehen verloren. In einem
+    Word-Dokument ist der Abstand zwischen der Linie einer Box und ihrem
+    Text oben und unten derselbe wie links.
+  \item Der Rahmen einer \cs{fbox} oder \cs{framebox} ist ein Rahmen um
+    ihren Text oder Teil des Bildes, das sie umrahmt. Eine
+    \cs{framebox} mit vorgegebener Breite ist so breit wie ihr Text, und
+    der Rahmen einer Box aus Absätzen
+    (\cs{fbox}\verb|{\parbox{...}}|) geht verloren.
+\end{itemize}
+
+\noindent Nur in Word-Dokumenten:
+\begin{itemize}
+  \item Eine Kopfzeile mit Nummer und Titel eines Kapitels lautet
+    \texttt{CHAPTER 1 A CHAPTER}, wo \LaTeX{}
+    \texttt{CHAPTER 1. A CHAPTER} ausgibt; die Nummer eines Abschnitts
+    hat keinen Punkt.
+  \item Die eingebetteten Schriften sind die OpenType-Schriften von
+    \TeX, deren Konturen im CFF-Format vorliegen. Word selbst bettet nur
+    TrueType-Schriften ein, und ob es diese verwendet, ist nicht
+    bekannt. Jeder Schnitt fügt etwa 110\,kB hinzu.
+  \item LibreOffice setzt Formeln innerhalb einer Zeile auf die
+    Grundlinie, etwas zu hoch (Word senkt sie um ihre Tiefe ab), und
+    stellt die Nummern von Fußnoten unabhängig von ihrer Formatierung
+    hoch, was die französischen Fußnoten von \pkg{babel} betrifft.
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \fbox{\includegraphics[width=0.36\linewidth]{office-paper-pdf.pdf}}\hspace{6mm}
+  \fbox{\includegraphics[width=0.36\linewidth]{office-paper-odt.pdf}}
+  \caption{Die zweite Seite von \file{samples/paper}: das PDF von retex
+    (links) und das ODT, wie LibreOffice es umbricht (rechts). Der Text
+    wird etwas anders in Zeilen und Seiten umbrochen, und das Listing,
+    die Tabelle und das Diagramm folgen den Absätzen, die sie
+    enthalten.}
+  \label{fig:office-paper}
+\end{figure}
+
+\begin{figure}[tbp]
+  \centering
+  \fbox{\includegraphics[width=0.47\linewidth]{office-slide-pdf.pdf}}\hfill
+  \fbox{\includegraphics[width=0.47\linewidth]{office-slide-pptx.pdf}}
+  \caption{Eine Folie von \file{samples/slides} in ihrem letzten
+    Zustand: das PDF von retex (links) und der PDF-Export des PPTX
+    durch LibreOffice (rechts), der alle Overlays der Folie auf einmal
+    zeigt. In der Bildschirmpräsentation erscheinen sie wie im PDF
+    nacheinander.}
+  \label{fig:office-slide}
+\end{figure}
+
+\subsection{Präsentationen}
+
+\begin{itemize}
+  \item Der Text steht in Textfeldern an den Positionen von \TeX, mit
+    den Zeilenumbrüchen von \TeX. Wird der Text eines Feldes bearbeitet,
+    verschieben sich die anderen nicht. Der Titel einer Folie ist der
+    Titelplatzhalter; auf einer Folie mit Titel ist das Textfeld mit dem
+    meisten Text der Inhaltsplatzhalter, dessen Standard-Textformat (im
+    Master) die Schrift und Größe des meisten Fließtextes hat. Der Text
+    behält in den Feldern seine eigene Formatierung, daher ändert er
+    sich nicht, wenn die Textformate des Masters geändert werden.
+  \item Overlays sind Animationen. Alternativen, die mit
+    \verb|\only<1>{…}\only<2>{…}| oder \verb|\alert<2>| entstehen, sind
+    Absätze an derselben Stelle, die während der Bildschirmpräsentation
+    nacheinander gezeigt werden; eine Ansicht, die alle Zustände
+    gleichzeitig zeigt, etwa wenn das Office-Programm die Folien als PDF
+    exportiert, zeichnet sie übereinander (\cref{fig:office-slide}). Mit
+    \opt{--overlays=slides} ist jede Seite eines Frames eine eigene
+    Folie, ohne Animationen, wie im PDF.
+  \item In OpenDocument-Präsentationen werden die Schriften benannt,
+    nicht eingebettet: Auf einem Rechner ohne diese Schriften erscheint
+    der Text in einer anderen Schrift. PowerPoint-Präsentationen betten
+    sie vollständig ein (etwa 100 bis 400\,kB pro Schnitt); die meisten
+    Schriften von \TeX{} haben PostScript-Konturen, die PowerPoint selbst
+    nicht einbettet, und ob es sie verwendet, ist nicht bekannt.
+  \item Was das \pkg{beamer}-Theme auf jede Folie zeichnet (Hintergrund,
+    Kopf- und Fußleisten), ist ein Bild, das sich nicht bearbeiten
+    lässt. In einer PowerPoint-Präsentation bilden die Teile, die die
+    meisten Folien gemeinsam haben, ein Bild im Folienmaster; Folien,
+    die das Theme anders zeichnet, etwa die Titelseite, behalten ein
+    eigenes Bild.
+  \item Anfang und Ende eines Videos (\texttt{start} und
+    \texttt{duration} von \cs{movie}, \texttt{start=} und \texttt{stop=}
+    eines \texttt{run:}-Links) bleiben nur in PowerPoint-Präsentationen
+    erhalten, und LibreOffice spielt die ganze Datei ab. Das Ende bleibt
+    nur bei MP4-, QuickTime- und WAV-Dateien erhalten.
+\end{itemize}

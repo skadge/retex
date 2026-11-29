@@ -1,0 +1,80 @@
+\section{Examiner un document}
+\label{sec:looking-inside}
+
+Deux commandes répondent aux questions que le journal laisse ouvertes,
+à savoir où passe le temps d'une compilation et ce qu'est une commande.
+
+\subsection{Où passe le temps}
+
+\begin{command}{retex profile}{[\meta{options}] \meta{file.tex}}
+  Compose une passe du document, avec les fichiers auxiliaires de la
+  dernière compilation, et indique où le temps a été dépensé.
+\end{command}
+Le rapport est écrit sur la sortie standard, après les messages
+habituels, et le temps est échantillonné toutes les millisecondes.
+L'exemple suivant mesure la page de titre de ce manuel, compilée seule
+(\file{samples/hero/hero.tex} dans le dépôt):
+\begin{shell}
+$ retex profile hero.tex
+profile of hero.tex: one pass in 2.38 s (sampled every 1 ms)
+
+Phases
+    14.9 ms   1%  start (format, Lua)
+     1.19 s  50%  preamble
+     1.17 s  49%  document (1 page)
+     8.5 ms   0%  end (finishing the PDF)
+
+Reading package files (with the packages they load)
+     0.14 s   6%  fontspec
+     0.13 s   6%  tcolorbox
+     0.11 s   5%  pgfplots
+...
+Time by package (where the running code was defined)
+     0.66 s  28%  expl3
+     0.47 s  20%  tikz
+     0.43 s  18%  pgfplots
+     0.28 s  12%  LaTeX kernel
+     0.21 s   9%  your document
+...
+Engine work
+     1.74 s  73%  TeX (macros and typesetting)
+     0.41 s  17%  Lua
+     0.22 s   9%  font loading
+...
+Macros (own time, with the macros they call, calls)
+        own      with     calls
+     0.14 s    0.14 s         3  \pgfplots@addplotimpl@expression@@
+     0.12 s    0.12 s       106  \extract@font
+...
+\end{shell}
+Les sections du rapport donnent les phases de la passe (et les pages les
+plus lentes), le temps de lecture des fichiers de chaque extension, le
+temps passé dans les macros de chaque extension (selon l'origine de la
+macro en cours d'exécution, qui peut être le document, une extension, la
+classe ou le noyau \LaTeX{}), le travail du moteur par catégorie, et
+enfin les macros dont le temps propre est le plus élevé.
+\opt{--stacks=}\meta{file} écrit en outre les échantillons sous forme de
+piles repliées (\emph{collapsed stacks}), pour les outils de
+\emph{flame graphs}.
+
+\subsection{Ce qu'est une commande}
+
+\begin{command}{retex explain}{\meta{\textbackslash name}\dots{} [\meta{file.tex}]}
+  Exécute le préambule du document et, à \verb|\begin{document}|,
+  indique ce qu'est chaque commande. Rien n'est composé.
+\end{command}
+Pour chaque nom, retex indique s'il s'agit d'une macro (avec ses
+paramètres et son développement), d'une primitive ou d'autre chose. Il
+précise où elle a été définie (fichier et ligne) et où se trouvaient les
+définitions antérieures, ainsi que les autres noms de même
+signification. Pour une commande robuste, une commande à argument
+optionnel ou une commande de document (\cs{NewDocumentCommand}, avec sa
+spécification d'arguments), il donne la commande sous-jacente. Il
+indique aussi si retex l'exécute nativement et, pour un nom non défini,
+les noms définis qui lui ressemblent.
+\begin{shell}
+$ retex explain '\section' paper.tex
+\end{shell}
+Sans document, les noms sont expliqués dans un article minimal. Ils
+peuvent être donnés sans leur barre oblique inverse. Le code de sortie
+vaut~1 si un nom n'est pas défini.

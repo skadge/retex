@@ -1,0 +1,42 @@
+\section{retex im Browser}
+\label{sec:browser}
+\index{Browser}\index{WebAssembly}\index{TeXCraft}
+
+retex läuft auch, nach WebAssembly kompiliert, in einem Webbrowser. Die
+Engine setzt das Dokument in der Seite, aus einem \TeX-Baum, den sie im
+Browser hält, und die Dateien bleiben auf dem Rechner des Lesers.
+
+Der Editor dafür ist TeXCraft, ein \LaTeX-Editor für Desktop und Web,
+der retex als \LaTeX-Engine verwendet:
+\begin{center}
+  \url{https://severin-lemaignan.gitlab.io/texcraft}
+\end{center}
+Er zeigt die Probleme eines Durchlaufs an ihren Zeilen zusammen mit den
+Korrekturvorschlägen von retex und nutzt den Language Server von retex
+(\cref{sec:lsp}) für Tooltips, Vervollständigung und Definitionen.
+Editoren sind die Sache von TeXCraft; retex stellt die Engine, ihr
+WebAssembly-Modul und die Schnittstellen bereit, die beide verwenden
+(\cref{sec:embedding}).
+
+Die eigene Seite von retex, \url{https://severin-lemaignan.gitlab.io/retex},
+ist ein kleiner Editor, der als Demonstration und als Test des
+WebAssembly-Builds erhalten bleibt. Er bekommt keine neuen Funktionen.
+Die Website hat keinen \TeX-Baum. retex legt im Browser einen eigenen
+an, wie ohne \TeX{} Live (\cref{sec:own-tree}), aus den \TeX-Live-Paketen,
+die ein Dokument braucht. Diese kommen von einem Spiegelserver von
+\TeX{} Live, der Webseiten das Lesen erlaubt
+(\url{https://texlive.skadge.org}). Der erste Durchlauf lädt die
+Paketdatenbank und die Pakete des \LaTeX-Formats herunter und erzeugt
+das Format (eine Minute oder länger); Baum und Format bleiben für
+spätere Besuche im Browser gespeichert.
+
+\subsection{Grenzen des WebAssembly-Builds}
+
+Eine Webseite kann keine Programme starten. Der Shell-Escape bewirkt
+nichts, und die installierten Programme \prog{bibtex}, \prog{biber} und
+\prog{makeindex} fehlen (die eingebauten von retex sind vorhanden, und
+diese brauchen Dokumente). Der \TeX-Baum ist Sache des Hosts: Eine
+Seite stellt die Dateien bereit, die ein Dokument liest, oder das
+Verzeichnis eines \TeX-Live-Repositorys, aus dem retex fehlende Pakete
+herunterlädt (\var{RETEX_REPOSITORY}, \cref{sec:environment}).
+JPEG~XL-Bilder werden nicht gelesen.

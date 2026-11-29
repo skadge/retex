@@ -1,0 +1,69 @@
+\section{Neu setzen beim Schreiben}
+\label{sec:watching}
+
+\subsection{\texorpdfstring{\opt{--watch}}{--watch}}
+\index{Ueberwachungsmodus@Überwachungsmodus}
+
+\begin{shell}
+$ retex --watch --open paper.tex
+\end{shell}
+lässt retex weiterlaufen. Das Dokument wird neu gesetzt, sobald sich
+eine Datei ändert, die es verwendet (die Hauptdatei, die eingebundenen
+Dateien, seine Bilder, sein Literaturverzeichnis), und \opt{--open}
+öffnet das PDF nach dem ersten Durchlauf im PDF-Betrachter.
+Betrachter, die eine geänderte Datei neu laden (die meisten tun das),
+folgen den Änderungen.
+
+Ein Neuaufbau beginnt nicht von vorn. retex hält an den ausgegebenen
+Seiten Prüfpunkte des Durchlaufs fest; nach einer Änderung setzt der
+Neuaufbau an der letzten Seite vor der Änderung wieder ein. Sobald er
+denselben Zustand erreicht, den der vorige Durchlauf an derselben Seite
+hatte, schreibt retex das PDF sofort, mit den Seiten des vorigen
+Durchlaufs ab dieser Stelle, und prüft sie mit dem Rest des Neuaufbaus.
+In einem langen Dokument steht eine Änderung auf Seite~30 nach der Zeit
+im PDF, die das Setzen von ein oder zwei Seiten dauert. Eine Änderung
+der Präambel beginnt wieder von vorn.
+
+Im Terminal ersetzt jeder Neuaufbau die Meldungen des vorigen (der
+Scrollback-Puffer behält sie, und mit \opt{--no-clear} bleibt alles auf
+dem Bildschirm) und endet mit einer Statuszeile: wann er lief, was sich
+geändert hat, wo der Neuaufbau wieder eingesetzt hat und ob die Fehler
+behoben sind. Der Fenstertitel zeigt, ob das Dokument fehlerfrei ist
+(\texttt{✓} oder \texttt{✗}). Mit \opt{--notify} erscheint eine
+Benachrichtigung, wenn Fehler auftreten oder behoben werden (eine
+Desktop-Benachrichtigung in iTerm2, WezTerm, Ghostty, kitty und foot,
+sonst die Terminalglocke). Fehler beenden die Überwachung nie.
+\key{Enter} erzwingt einen vollständigen Neuaufbau, \key{Strg}\,+\,\key{C}
+beendet ihn.
+
+\subsection{Der Abbildungscache}
+\label{sec:figure-cache}
+\index{Abbildungscache}
+
+TikZ-Bilder gehören zu dem, was \TeX{} am langsamsten setzt, und die
+meisten ändern sich von einem Durchlauf zum nächsten nicht. retex legt
+die gesetzten Bilder in einem Cache ab (\file{figures} in seinem
+Cache-Verzeichnis, höchstens 128\,MB). Ein Bild, dessen Quelltext und
+Anfangszustand unverändert sind, wird aus dem Cache wiedergegeben statt
+neu gesetzt, mit byteweise gleicher Ausgabe. Neuaufbauten von Dokumenten
+mit vielen Bildern werden dadurch um ein Viertel bis ein Drittel
+schneller. Vorerst gilt das für Bilder in einem Absatz oder einer
+Formel; ein Bild, das einen eigenen Absatz beginnt (etwa allein in einer
+\env{figure}), Lua-Code ausführt, PDF-Objekte erzeugt (Schattierungen,
+Muster) oder Meldungen schreibt, wird jedes Mal gesetzt. Der
+Kompatibilitätsmodus verwendet den Cache nicht.
+
+\begin{variable}{RETEX_FIGURES}[on]
+  \texttt{off} schaltet den Abbildungscache ab; \texttt{stats} zeigt am
+  Ende jedes Durchlaufs, was er getan hat; \texttt{verify} setzt jedes
+  Bild und vergleicht es mit seinem Eintrag.
+\end{variable}
+
+\subsection{Weitere Cache-Inhalte}
+
+Neben dem Format und den Abbildungen enthält das Cache-Verzeichnis von
+retex den Index der Schriftnamen (der langsamste Teil eines ersten
+\cs{setmainfont}), die Dateilisten des \TeX-Baums sowie die Bilder, die
+retex für das PDF dekodiert oder komprimiert hat. Es wird von allen
+Dokumenten geteilt und je Version von retex geführt: Eine neue Version
+beginnt mit einem leeren Cache.

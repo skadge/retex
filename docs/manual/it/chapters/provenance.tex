@@ -1,0 +1,135 @@
+\section{Provenienza in clean room}
+\label{sec:provenance}
+\index{clean room}
+
+retex è scritto da zero e rilasciato sotto CC0. Non è stato letto il
+codice di nessun'altra implementazione di \TeX{} (Lua\TeX, pdf\TeX,
+Xe\TeX, luaotfload, HarfBuzz\dots), qualunque ne fosse la licenza. Il suo
+comportamento è stabilito a partire dall'output di lualatex su documenti
+di prova scritti da noi, dai valori restituiti dall'interfaccia Lua
+documentata di Lua\TeX, e da documentazione e specifiche pubblicate. Due
+tipi di programmi fanno eccezione, usati come riferimento: quelli di
+Knuth, i cui termini lo consentono, e MetaPost, che è nel pubblico
+dominio (entrambi descritti più avanti). La politica completa si trova in
+\file{CONTRIBUTING.md}, nel repository.
+
+\subsection{I programmi di Knuth}
+
+Tre programmi pubblicati da Knuth, uno con un change file, sono usati
+come riferimento per gli algoritmi che retex ha in comune con essi:
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lLL@{}}
+\toprule
+file & che cos'è & usato per\\
+\midrule
+\file{tex.web} & \emph{\TeX: The Program}~\cite{texprogram} & la
+  semantica di \TeX82\\
+\file{etex.ch} & il change file di e-\TeX{} per \file{tex.web}, di
+  P.~Breitenlohner e del gruppo NTS & le estensioni di e-\TeX\\
+\file{mf.web} & \emph{METAFONT: The Program}~\cite{mfprogram} & il
+  generatore di numeri casuali che Lua\TeX{} ha in comune con METAFONT,
+  e gli algoritmi che MetaPost eredita da METAFONT\\
+\bottomrule
+\end{tabularx}
+\end{center}
+La loro lettura è ammessa per tre motivi:
+\begin{itemize}
+  \item Sono opere pubblicate i cui termini consentono la copia senza
+    restrizioni. \file{tex.web} e \file{mf.web} cominciano con:
+    \enquote{Unlimited copying and redistribution of this file are
+    permitted as long as this file is not modified. Modifications are
+    permitted, but only if the resulting file is not named tex.web}
+    (risp.\ \file{mf.web}). \file{etex.ch} consente la copia purché la
+    copia non venga modificata. I due programmi sono inoltre stampati
+    come volumi B e D di \emph{Computers \& Typesetting}. Non sono sotto
+    le licenze GPL, MIT o Apache: i loro termini regolano le copie dei
+    file stessi.
+  \item retex non li copia né li modifica. Vengono letti come
+    documentazione, come si legge un manuale; il codice di retex è
+    un'implementazione indipendente in Rust, e nessuno di questi file fa
+    parte del repository.
+  \item Descrivono il comportamento di riferimento. Per \TeX82, e-\TeX{}
+    e il generatore di numeri casuali di METAFONT, questi programmi
+    \emph{sono} la specifica: Lua\TeX{} documenta il proprio
+    comportamento come quello di \TeX{} ed e-\TeX, e i suoi numeri
+    casuali seguono il generatore di METAFONT.
+\end{itemize}
+I file, con la licenza all'inizio di ciascuno, si trovano su CTAN:
+\begin{itemize}
+  \item \url{https://ctan.org/tex-archive/systems/knuth/dist/tex/tex.web}
+  \item \url{https://ctan.org/tex-archive/systems/knuth/dist/mf/mf.web}
+\end{itemize}
+e \file{etex.ch} si trova nell'albero dei sorgenti di \TeX{} Live, come
+\file{texk/web2c/etexdir/etex.ch}.
+
+\subsection{MetaPost}
+
+Il MetaPost di retex (il crate \file{retex-mp}, dietro la libreria
+\verb|mplib| di Lua\TeX{} usata da luamplib) è un port in Rust di
+MetaPost~2.11, il cui sorgente è nel pubblico dominio:
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+file & che cos'è\\
+\midrule
+\file{mp.w} & l'interprete MetaPost, di John Hobby e Taco Hoekwater\\
+\file{mpmath.w}, \file{mpmathdouble.w}, \file{mpmathdecimal.w} & i
+  sistemi numerici scaled, double e decimal\\
+\file{psout.w}, \file{tfmin.w} & le figure esportate e le metriche dei
+  font \TeX{} che legge\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Questi file CWEB dichiarano di essere nel pubblico dominio, perciò retex
+può farne il port; lo fa come per tutto il resto, sotto CC0. MetaPost è
+costruito su METAFONT, e \file{mf.web} (citato sopra) spiega molto di ciò
+che \file{mp.w} dà per scontato.
+\begin{itemize}
+  \item Le librerie a cui MetaPost si collega, che non sono nel pubblico
+    dominio (MPFR, GMP, decNumber di IBM), e il binding Lua della
+    libreria in Lua\TeX{} (\file{lmplib.c}) non sono stati letti. Il
+    sistema numerico binary (MPFR) non è implementato.
+  \item L'aritmetica decimale è invece scritta a partire dalla specifica
+    \emph{General Decimal Arithmetic} di Mike Cowlishaw, quella
+    implementata da decNumber, e dalla guida utente di decNumber; i suoi
+    numeri hanno al massimo 38 cifre (MetaPost ne consente~1000).
+    L'interfaccia Lua \verb|mplib| segue il manuale di Lua\TeX{} e ciò
+    che lualatex restituisce su documenti di prova.
+  \item Il port viene verificato rispetto a \verb|mpost| (le trascrizioni
+    delle esecuzioni di \verb|mpost -ini|, in ciascun sistema numerico) e
+    a lualatex con luamplib; il comportamento rilevato in questo modo è
+    contrassegnato come \enquote{Observed} nel codice.
+\end{itemize}
+
+\subsection{Bibliografie e indici analitici}
+
+Per BibTeX, biber e makeindex vale la stessa regola.
+\begin{description}[font=\sffamily\bfseries\color{ink}]
+  \item[Non letti] il codice sorgente di BibTeX (\file{bibtex.web} e i
+    suoi change file), bibtex8 e bibtexu, biber (i suoi moduli Perl, la
+    sua tabella da \LaTeX{} a Unicode: quella di retex è costruita dai
+    dati Unicode e dalla documentazione di \LaTeX), makeindex (in
+    qualsiasi copia), xindy, mendex, upmendex e qualsiasi altra
+    implementazione (citeproc, hayagriva, pybtex, il port di BibTeX di
+    tectonic\dots).
+  \item[Ammessi] la loro documentazione (\emph{BibTeXing}
+    \cite{btxdoc}, \emph{Designing BibTeX Styles}~\cite{btxhak}, i
+    manuali di biblatex~\cite{biblatex} e di biber~\cite{biber}, la
+    pagina di manuale e gli articoli di
+    makeindex~\cite{makeindex,chenharrison}), lo schema \file{bcf.rng}
+    del file di controllo di biber (parte della sua specifica), i file
+    \file{.bst}, \file{.ist} e di biblatex (sono input, come i pacchetti
+    lo sono per il motore), le specifiche e i dati Unicode (UCA, DUCET,
+    CLDR), e l'esecuzione dei programmi installati su input di prova per
+    confrontarne gli output.
+\end{description}
+Gran parte di ciò che questi programmi fanno non è nella loro
+documentazione ed è stato scoperto eseguendoli; queste regole sono
+contrassegnate come \enquote{Observed} nel codice. L'algoritmo di
+ordinamento di makeindex, per esempio, è stato identificato confrontando
+il numero di confronti che riporta con quello di diversi quicksort
+candidati (una mediana di tre su sei voci, con le partizioni di meno di
+quattro elementi lasciate a un insertion sort): un progetto da manuale,
+scritto a partire da quella descrizione.

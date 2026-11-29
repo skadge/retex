@@ -1,0 +1,341 @@
+\section{La ligne de commande}
+\label{sec:command-line}
+
+\begin{shell}
+retex [options] file[.tex] [commands]
+retex [options] \first-line
+retex [options] &format [args]
+retex profile [options] file[.tex]
+retex explain [options] \name... [file[.tex]]
+retex packages list|which|install|update|prune [args]
+retex bundle list [--locked] [options]
+retex prepare [--lualatex|--pdflatex] [--tl=year] [--offline]
+retex config [--global] key [value]
+retex lsp
+retex --luaonly file [args]
+\end{shell}
+retex compose le document \LaTeX{} (ou \TeX{} plain) \meta{file} dans
+\file{file.pdf}. Si le premier argument commence par une barre oblique
+inverse, l'ensemble des arguments forme une ligne d'entrée. S'il
+commence par \texttt{\&}, le mot suivant désigne le format à utiliser,
+comme avec \prog{luatex}. Lorsque retex est lancé sous son propre nom et
+que le premier argument est \texttt{profile}, \texttt{explain},
+\texttt{lsp}, \texttt{packages}, \texttt{bundle}, \texttt{prepare} ou
+\texttt{config}, cet argument désigne une commande
+(\cref{sec:looking-inside,sec:lsp,sec:packages,sec:bundles}).
+
+Les options peuvent commencer par un ou deux tirets et être abrégées en
+un préfixe non ambigu. Leur valeur suit un \texttt{=} ou constitue
+l'argument suivant. Toutes les options de \prog{luatex} sont acceptées.
+Celles qui n'ont pas de sens pour retex (\opt{-kpathsea-debug},
+\opt{-mktex}, \opt{-socket}\dots) sont ignorées, et les options inconnues
+sont signalées puis écartées.
+
+\subsection{Compilation}
+
+\begin{option}{--watch}
+  Reste actif et recompile chaque fois qu'un fichier utilisé par le
+  document change, à partir de la dernière page précédant la
+  modification (\cref{sec:watching}). Une modification du préambule
+  relance la compilation. \key{Enter} lance une recompilation complète.
+\end{option}
+\begin{option}{--no-clear}
+  Avec \opt{--watch}, n'efface pas l'écran avant une recompilation.
+\end{option}
+\begin{option}{--notify}
+  Avec \opt{--watch}, émet une notification lorsque des erreurs
+  apparaissent ou sont corrigées (une notification de bureau dans
+  iTerm2, WezTerm, Ghostty, kitty et foot, la sonnerie du terminal
+  ailleurs).
+\end{option}
+\begin{option}{--open}
+  Ouvre le PDF dans le visualiseur du système après la première
+  compilation sans erreur.
+\end{option}
+\begin{option}{--accessible}
+  Produit un PDF balisé et accessible (PDF/UA-2, PDF~2.0) avec le
+  balisage propre à \LaTeX{}, et vérifie ce dont les lecteurs d'écran
+  ont besoin (\cref{sec:accessible}).
+\end{option}
+\begin{option}{--passes=N}[5]
+  Exécute au plus \meta{N} passes. \opt{--passes=1} donne l'exécution
+  unique classique.
+\end{option}
+\begin{option}{--max-expansions=N}[100000000]
+  Arrête une passe après \meta{N} développements de macros consécutifs
+  sans qu'aucune commande ne soit exécutée ni aucune ligne d'entrée lue,
+  ce qui caractérise un développement sans fin (\cref{sec:endless}).
+  \texttt{0} supprime la limite. \var{RETEX_MAX_EXPANSIONS} fournit la
+  valeur par défaut.
+\end{option}
+\begin{option}{--interactive}
+  S'arrête à chaque erreur et demande la marche à suivre, comme \TeX{}
+  sur un terminal (\opt{-interaction=errorstopmode}). Par défaut, retex
+  signale chaque erreur et continue.
+\end{option}
+\begin{option}{-halt-on-error}
+  S'arrête à la première erreur.
+\end{option}
+\begin{option}{-shell-escape}
+  Autorise l'exécution de commandes externes (\emph{shell escape}),
+  c'est-à-dire \cs{write18} et les fonctions Lua qui lancent des
+  programmes. \opt{-no-shell-escape} les interdit. Par défaut, seuls les
+  programmes énumérés par \var{shell_escape_commands} dans
+  \file{texmf.cnf} peuvent être lancés.
+\end{option}
+\begin{option}{-synctex=N}
+  Écrit \file{<job>.synctex.gz} pour la recherche directe et inverse
+  (\cref{sec:synctex}). $-1$ l'écrit sans compression.
+\end{option}
+\begin{option}{-output-format=FORMAT}[pdf]
+  \texttt{pdf}, \texttt{pdf-x4} ou \texttt{pdf-x1a} (un PDF/X destiné à
+  l'imprimeur), \texttt{pdf-ua} (comme \opt{--accessible}),
+  \texttt{dvi}, \texttt{svg} (un seul fichier SVG contenant toutes les
+  pages), \texttt{odp} (une présentation OpenDocument, à partir de
+  beamer), \texttt{odt} (un document texte OpenDocument), \texttt{docx}
+  (un document Word), \texttt{pptx} (une présentation PowerPoint, à
+  partir de beamer), \texttt{html} (une page web, ou plusieurs avec
+  \opt{--html-split}) ou \texttt{md} (du Markdown et un répertoire
+  d'images). Les formats bureautiques, HTML et Markdown sont
+  expérimentaux (\cref{sec:outputs} et annexe~\ref{sec:office-limits}).
+\end{option}
+\begin{option}{--html-assets=WHERE}[inline]
+  Avec \opt{-output-format=html}, \texttt{files} écrit les polices, les
+  images, les dessins volumineux et la feuille de style sous forme de
+  fichiers dans \file{<job>_files/} (\cref{sec:outputs}).
+\end{option}
+\begin{option}{--html-split=WHERE}[none]
+  Avec \opt{-output-format=html}, \texttt{chapter} écrit une page par
+  chapitre (par section en l'absence de chapitres) et \texttt{section}
+  une page par section des deux premiers niveaux, avec des liens entre
+  les pages.
+\end{option}
+\begin{option}{--html-raster-above=SIZE}[500k]
+  Avec \opt{-output-format=html}, les dessins SVG de plus de
+  \meta{SIZE} octets sont écrits sous forme d'images PNG ou JPEG.
+  \texttt{none} les conserve tous en SVG.
+\end{option}
+\begin{option}{--overlays=slides}[animations]
+  Avec \opt{-output-format=odp} ou \texttt{pptx}, produit une diapositive
+  par page d'un cadre \pkg{beamer}, comme dans le PDF. Par défaut, un
+  cadre forme une seule diapositive, et ce que ses étapes
+  (\emph{overlays}) montrent ou cachent apparaît ou disparaît sur un
+  clic.
+\end{option}
+\begin{option}{--list-formats}
+  Affiche les valeurs de \opt{-output-format}, une par ligne avec ce que
+  chacune produit, puis quitte.
+\end{option}
+\begin{option}{-draftmode}
+  Compose sans écrire le PDF.
+\end{option}
+\begin{option}{--draft-images}
+  Dessine les images sous forme de boîtes encadrées portant leur nom de
+  fichier, ce qui revient à l'option \texttt{draft} de graphicx donnée
+  avant le document. Le PDF est écrit, mais les images ne sont pas lues,
+  ce qui accélère la compilation et réduit la taille du PDF. Les
+  préfixes \opt{-dra} à \opt{-draft} désignent toujours
+  \opt{-draftmode}.
+\end{option}
+\begin{option}{--offline}
+  Ne télécharge jamais les extensions \TeX{} Live manquantes
+  (\cref{sec:packages}), de même que \var{RETEX_OFFLINE}. Sans cette
+  option, une compilation lancée sur un terminal demande confirmation
+  avant son premier téléchargement, sauf si le réglage
+  \texttt{packages.download} vaut \texttt{always} ou \texttt{never}.
+\end{option}
+\begin{option}{--tl=YEAR}
+  L'année de \TeX{} Live à utiliser. La variable \var{RETEX_TL} joue le
+  même rôle pour les programmes qui lancent retex sans lui passer
+  d'options, et le réglage \texttt{texlive.year} (\cref{sec:settings})
+  pour toutes les exécutions. L'option l'emporte sur la variable, et la
+  variable sur le réglage. En l'absence des trois, retex utilise l'année
+  du \TeX{} Live installé, celle qu'indique \file{release-texlive.txt} à
+  la racine de l'arborescence trouvée (\texttt{TEXMFROOT}) ou, dans une
+  arborescence dépourvue de ce fichier, l'année de la version de son
+  noyau \LaTeX{}, avec un avertissement. Sans \TeX{} Live, l'année est
+  celle que retex retient par défaut, 2026. Un \TeX{} Live antérieur à
+  2025 est utilisé avec un avertissement. Une année différente de celle
+  du \TeX{} Live installé, ou toute année en l'absence d'installation,
+  est prise dans l'arborescence propre à retex pour cette année
+  (\cref{sec:own-tree}). Le \TeX{} Live installé n'est alors pas
+  utilisé, ce que signale un avertissement. \opt{--version} et
+  \opt{--verbose} indiquent l'année, l'arborescence et la raison de ce
+  choix, de même que le journal (dans le mode par défaut) et
+  l'enregistrement JSON \texttt{finished}.
+\begin{shell}
+TeX Live 2025: /usr/share/texlive (from /usr/share/texlive/release-texlive.txt)
+TeX Live 2026: ~/.cache/retex/texlive/2026 (from --tl: retex's own tree)
+\end{shell}
+\end{option}
+
+\subsection{Fichiers}
+
+\begin{option}{-output-directory=DIR}
+  Écrit tous les fichiers de sortie dans \meta{DIR}, y compris les
+  fichiers auxiliaires.
+\end{option}
+\begin{option}{-jobname=NAME}
+  Nomme les fichiers de sortie \meta{NAME} au lieu de reprendre le nom du
+  fichier d'entrée.
+\end{option}
+\begin{option}{--no-aux-dir}
+  Écrit les fichiers auxiliaires à côté du document au lieu de
+  \file{.retex/<job>-<hash>/} (\cref{sec:aux-dir}).
+\end{option}
+\begin{option}{--no-latexmkrc}
+  Ignore le fichier \file{latexmkrc} situé à côté du document, dont les
+  variables \texttt{\$makeindex}, \texttt{\$bibtex} et \texttt{\$biber}
+  donnent sinon les commandes qui produisent l'index et la
+  bibliographie (\cref{sec:latexmkrc}). Le réglage
+  \texttt{latexmkrc.read} (\texttt{no}) a le même effet pour toutes les
+  compilations.
+\end{option}
+\begin{option}{-recorder}
+  Énumère les fichiers lus et écrits dans \file{<job>.fls}.
+\end{option}
+
+\subsection{Messages}
+
+\begin{option}{-q, --quiet}
+  N'affiche que les erreurs, et la ligne de bilan uniquement en cas
+  d'échec de la compilation. Pas de ligne de progression.
+\end{option}
+\begin{option}{--verbose}
+  Affiche chaque avertissement en entier (par défaut, au-delà de trois
+  avertissements de mise en page, chacun tient sur une ligne, et les
+  longues listes sont tronquées), les passes exécutées et leur raison,
+  les outils lancés et, au début d'une compilation, le \TeX{} Live
+  utilisé (\opt{--tl}).
+\end{option}
+\begin{option}{--message-format=FORMAT}[human]
+  \texttt{human} donne chaque message avec la ligne de la source, un repère
+  sous le problème, des notes et une aide. \texttt{short} donne une
+  ligne par message, \texttt{FILE:LINE:COLUMN: error: MESSAGE (HELP)}, et
+  \opt{-file-line-error} le sélectionne aussi. \texttt{json} écrit des
+  JSON Lines sur la sortie standard, un enregistrement par événement
+  (\cref{sec:messages}), et les messages destinés à la lecture humaine
+  ne sont pas écrits.
+\end{option}
+\begin{option}{--symbols}
+  Avec \opt{--message-format=json}, écrit un enregistrement
+  \texttt{symbols} avant \texttt{finished}. Il s'agit de l'index du
+  document destiné aux éditeurs, tiré de la dernière passe. Il contient
+  les commandes définies (avec leurs arguments, leur signification et
+  leur emplacement), les environnements, les étiquettes et les
+  citations, les entrées des fichiers de bibliographie, et les
+  emplacements des étiquettes, des références, des citations, des
+  sections et des inclusions dans les fichiers du document.
+\end{option}
+\begin{option}{--color=WHEN}[auto]
+  Colore les messages, avec \texttt{auto} lorsqu'ils vont vers un
+  terminal (voir \var{NO_COLOR} et \var{CLICOLOR_FORCE}),
+  \texttt{always} même vers un tube ou un fichier
+  (\verb+retex --color=always doc.tex 2>&1 | less -R+), ou
+  \texttt{never}.
+\end{option}
+\begin{option}{--hyperlinks=WHEN}[auto]
+  Rend cliquables les emplacements cités dans les messages, le PDF et le
+  journal (hyperliens OSC~8, sans modification du texte).
+  \texttt{auto} les active sur les terminaux connus pour les prendre en
+  charge (iTerm2, WezTerm, kitty, foot, Ghostty, Alacritty, Konsole, les
+  terminaux VTE comme GNOME Terminal, Windows Terminal, VS Code), mais
+  pas dans \prog{screen} ni \prog{tmux}. Les autres valeurs sont
+  \texttt{always} et \texttt{never}.
+\end{option}
+\begin{option}{--hyperlink-format=FORMAT}[file]
+  Ce qu'ouvre un emplacement: \texttt{file} (le fichier, avec le
+  gestionnaire du système), \texttt{vscode}, \texttt{vscodium},
+  \texttt{cursor}, \texttt{textmate}, \texttt{macvim} (l'éditeur, à la
+  ligne), \texttt{kitty} (les actions d'ouverture de kitty, à la ligne),
+  ou un modèle contenant \texttt{\{path\}}, \texttt{\{line\}},
+  \texttt{\{column\}} et \texttt{\{host\}}. Voir aussi
+  \var{RETEX_HYPERLINK_FORMAT}.
+\end{option}
+\begin{option}{--stacks=FILE}
+  Avec \texttt{retex profile}, écrit en outre les échantillons dans
+  \meta{FILE} sous forme de piles repliées, pour les outils de
+  \emph{flame graphs}.
+\end{option}
+
+\subsection{Compatibilité avec Lua\TeX}
+
+\begin{option}{--compat=lualatex}
+  Se comporte comme lualatex, avec la sortie terminal exacte de
+  Lua\TeX{}, les fichiers auxiliaires à côté du document et le dialogue
+  de \TeX{} en cas d'erreur. Les passes continuent néanmoins jusqu'à la
+  stabilisation des fichiers auxiliaires, sauf avec \opt{--passes=1}
+  (\cref{sec:compat}). Ce mode s'applique aussi lorsque retex est lancé
+  sous le nom \prog{lualatex} ou \prog{luatex}, et alors avec une seule
+  passe.
+\end{option}
+\begin{option}{--compat=pdflatex}
+  Compose un document écrit pour pdflatex comme le fait pdflatex
+  (\cref{sec:pdflatex}), avec le comportement de
+  \opt{--compat=lualatex}, les primitives de pdf\TeX{}, une entrée lue
+  comme une suite d'octets, le format de pdflatex, ainsi que la sortie
+  terminal et le PDF de pdf\TeX{}. \opt{--compat=pdftex} est
+  équivalent, et ce mode s'applique aussi lorsque retex est lancé sous
+  le nom \prog{pdflatex} ou \prog{pdftex}, avec alors une seule passe et
+  le format de ce nom.
+\end{option}
+\begin{option}{-interaction=MODE}[nonstopmode]
+  \texttt{batchmode}, \texttt{nonstopmode}, \texttt{scrollmode} ou
+  \texttt{errorstopmode} (la valeur par défaut avec \opt{--interactive}
+  ou dans le mode de compatibilité).
+\end{option}
+\begin{option}{-ini, -fmt=NAME}
+  Construit un format (Ini\TeX), ou utilise le format \meta{NAME} au lieu
+  de celui de lualatex.
+\end{option}
+\begin{option}{-lua=FILE}
+  Exécute le script d'initialisation Lua \meta{FILE} avant la tâche.
+\end{option}
+\begin{option}{-safer}
+  Désactive les fonctions Lua qui lancent des programmes ou ouvrent des
+  fichiers.
+\end{option}
+\begin{option}{--socket}
+  Met le module \texttt{socket} de luasocket (connexions réseau, URL et
+  requêtes HTTP) à la disposition du code Lua du document, comme le fait
+  LuaTeX. Sans cette option, il n'est disponible qu'avec
+  \opt{-shell-escape}, et \opt{--nosocket} le désactive dans tous les
+  cas. Les scripts Lua lancés avec \opt{--luaonly} en disposent
+  toujours.
+\end{option}
+\begin{option}{--luaonly FILE ARGS}
+  Exécute le script Lua \meta{FILE} puis quitte, comme \prog{texlua}.
+\end{option}
+\begin{option}{-v, --version}
+  Affiche la version, avec la version de \TeX{} Live et celle de
+  \LaTeX{} que retex trouve, puis sur une deuxième ligne l'année de
+  \TeX{} Live utilisée, son arborescence et la raison de ce choix
+  (\opt{--tl}), et quitte.
+\end{option}
+\begin{option}{-h, --help}
+  Affiche un résumé des options et quitte.
+\end{option}
+
+\subsection{Code de sortie}
+\label{sec:exit-status}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+0 & le document a été composé sans erreur\\
+1 & des erreurs se sont produites, y compris celles de BibTeX, biber et
+      makeindex, ainsi que, avec \opt{--accessible}, un PDF sans titre ou
+      sans langue\\
+2 & la ligne de commande était incorrecte\\
+101 & une erreur interne, c'est-à-dire un bogue de retex, signalé comme
+      tel\\
+130 & une interruption par \key{Ctrl}\,+\,\key{C} (qui met aussi fin à
+      \opt{--watch}), après laquelle le terminal est laissé propre, ou une
+      compilation annulée par le programme qui lance retex
+      (\cref{sec:worker})\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Dans le mode par défaut, les avertissements et \cs{show} ne modifient
+jamais le code de sortie.

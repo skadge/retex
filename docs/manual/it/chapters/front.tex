@@ -1,0 +1,150 @@
+% La pagina iniziale: un motivo di triangoli nei colori di una litografia
+% di Haeckel (Kunstformen der Natur, tavola 37, una delle immagini di
+% hero.tex), sopra una linea a 45 gradi; sotto, il titolo. Poi ciò che
+% retex compone (hero.tex), la nota per chi legge in un editor web e
+% l'indice.
+
+% I colori della litografia, presi dai suoi pixel.
+\definecolor{litho-cream}{HTML}{FAF2E4}
+\definecolor{litho-paper}{HTML}{F3ECDB}
+\definecolor{litho-teal}{HTML}{598A92}
+\definecolor{litho-deepteal}{HTML}{346067}
+\definecolor{litho-sage}{HTML}{8CA199}
+\definecolor{litho-mist}{HTML}{BCBFAD}
+\definecolor{litho-coral}{HTML}{D45B2A}
+\definecolor{litho-red}{HTML}{B52D11}
+\definecolor{litho-orange}{HTML}{DA8F4A}
+\definecolor{litho-ochre}{HTML}{DBA973}
+\definecolor{litho-sand}{HTML}{EBC493}
+\definecolor{litho-brown}{HTML}{672912}
+
+% Un colore della litografia, scelto da \lithopick (da 1 a 14: alcuni
+% ricorrono più spesso di altri).
+\newcommand\lithocolour{%
+  \ifcase\lithopick\or litho-teal\or litho-teal\or litho-deepteal\or
+    litho-sage\or litho-mist\or litho-mist\or litho-coral\or
+    litho-coral\or litho-red\or litho-orange\or litho-ochre\or
+    litho-sand\or litho-sand\or litho-brown\fi}
+
+% Un triangolo del motivo, (#1)--(#2)--(#3): in un colore casuale con
+% probabilità #4 (più alta lontano dalla diagonale), altrimenti lasciato
+% nel color crema della pagina.
+\newcommand\lithotriangle[4]{%
+  \pgfmathsetmacro\lithodraw{rnd < #4 ? 1 : 0}%
+  \pgfmathrandominteger\lithopick{1}{14}%
+  \ifdim\lithodraw pt>0.5pt
+    \fill[\lithocolour] (#1) -- (#2) -- (#3) -- cycle;
+  \fi}
+
+\begin{titlepage}
+\pagecolor{litho-cream}
+\begin{tikzpicture}[remember picture, overlay, x=1mm, y=1mm]
+  \begin{scope}[shift={(current page.south west)}]
+    \pgfmathsetmacro\W{\paperwidth/1mm}
+    \pgfmathsetmacro\H{\paperheight/1mm}
+    \def\s{30}
+    % La parte sopra una linea a 45 gradi dall'angolo in basso a
+    % sinistra, che è uno dei lati dei triangoli: sopra di essa solo
+    % triangoli interi.
+    \begin{scope}
+      \clip (0,0) -- (\W,\W) -- (\W,\H) -- (0,\H) -- cycle;
+      \pgfmathsetseed{1904}
+      \foreach \i in {0,...,6} {
+        \foreach \j in {0,...,9} {
+          \pgfmathsetmacro\x{\i*\s}
+          \pgfmathsetmacro\y{\j*\s}
+          % I quadrati interamente sotto la linea si saltano.
+          \ifdim\y pt>\x pt
+            \def\inside{1}
+          \else\ifdim\y pt=\x pt
+            \def\inside{1}
+          \else
+            \def\inside{0}
+          \fi\fi
+          \ifnum\inside=1
+            % La distanza sopra la linea, da 0 a 1: più è grande, più
+            % colore.
+            \pgfmathsetmacro\dist{max(0, min(1, (\y - \x)/150))}
+            \pgfmathsetmacro\p{0.3 + 0.7*\dist}
+            \pgfmathsetmacro\X{\x+\s}
+            \pgfmathsetmacro\Y{\y+\s}
+            \pgfmathsetmacro\cx{\x+\s/2}
+            \pgfmathsetmacro\cy{\y+\s/2}
+            \lithotriangle{\x,\y}{\X,\y}{\cx,\cy}{\p}
+            \lithotriangle{\X,\y}{\X,\Y}{\cx,\cy}{\p}
+            \lithotriangle{\X,\Y}{\x,\Y}{\cx,\cy}{\p}
+            \lithotriangle{\x,\Y}{\x,\y}{\cx,\cy}{\p}
+          \fi
+        }
+      }
+      % I lati e le diagonali dei quadrati, nel colore della pagina.
+      \draw[litho-cream, line width=1.2pt]
+        \foreach \i in {0,...,7} { (\i*\s,0) -- (\i*\s,\H) }
+        \foreach \j in {0,...,10} { (0,\j*\s) -- (\W,\j*\s) }
+        \foreach \k in {-10,...,7} { (\k*\s,0) -- ++(11*\s,11*\s) }
+        \foreach \m in {0,...,18} { (\m*\s,0) -- ++(-11*\s,11*\s) };
+    \end{scope}
+    % Sotto la linea, una trama tenue: onde leggere.
+    \begin{scope}
+      \clip (0,0) -- (\W,0) -- (\W,\W) -- cycle;
+      \foreach \k in {0,...,34} {
+        \draw[litho-ochre, opacity=0.28, line width=0.5pt]
+          plot[domain=0:\W, samples=90, smooth]
+          (\x, {6*\k + 1.6*sin(\x*7 + 25*\k)});
+      }
+    \end{scope}
+    \draw[litho-brown, line width=0.7pt] (0,0) -- (\W,\W);
+    % Il logo sulla linea; sotto, il titolo.
+    \node[inner sep=0pt] at (150,150)
+      {\includegraphics[width=46mm]{retex-logo.svg}};
+    \node[anchor=south east, align=left, inner sep=0pt]
+      at (\W-16, 28) {%
+      {\sffamily\fontsize{84pt}{88pt}\selectfont\bfseries\color{litho-brown}retex}\\[6mm]
+      {\sffamily\fontsize{32pt}{36pt}\selectfont\color{litho-deepteal}manuale d'uso}};
+    % La versione e l'indirizzo, in una fascia marrone scuro in basso.
+    \fill[litho-brown] (0,0) rectangle (\W,13);
+    \node[anchor=west, inner sep=0pt] at (16, 6.5)
+      {\sffamily\small\color{litho-cream}versione \retexversion};
+    \node[anchor=east, inner sep=0pt] at (\W-16, 6.5)
+      {\hypersetup{urlcolor=litho-cream}\sffamily\small
+       \url{https://gitlab.com/severin-lemaignan/retex}};
+  \end{scope}
+\end{tikzpicture}
+\end{titlepage}
+\nopagecolor
+
+% Ciò che retex compone: il primo esempio.
+\newgeometry{top=12mm, bottom=16mm, left=7mm, right=7mm}
+\thispagestyle{empty}
+\input{hero}
+\vspace*{\fill}
+\noindent\resizebox{\textwidth}{!}{\usebox\herobox}
+\vspace{10mm}
+\begin{center}
+\begin{minipage}{150mm}\small\color{ink!80}
+La pagina qui sopra è stata composta da retex, come parte di questo
+manuale, a partire da \file{hero.tex}: un articolo su due colonne, una
+superficie pgfplots, immagini raster ritagliate, sfumate, fuse e
+inclinate con TikZ, formule matematiche in OpenType e testo arabo e hindi
+composto da HarfBuzz. lualatex produce la stessa pagina, identica pixel
+per pixel. I colori della pagina iniziale sono quelli di una delle sue
+litografie, i sifonofori di Ernst Haeckel (\emph{Kunstformen der Natur},
+1904).
+\end{minipage}
+\end{center}
+\vspace*{\fill}
+\clearpage
+\restoregeometry
+
+\begin{remark}
+In un editor web che esegue retex, questo manuale è anche una sandbox.
+Ogni pagina visibile è stata composta in questa scheda del browser, e
+viene composta di nuovo a ogni modifica dei suoi file. Nessun dato lascia
+il computer. Se si cambia una frase, il PDF cambia con essa; se si
+scrive male un comando, retex segnala l'errore. I riquadri marcati
+\emph{Prova} propongono qualcosa da fare.
+\end{remark}
+
+\retexmanuallanguages
+
+\tableofcontents

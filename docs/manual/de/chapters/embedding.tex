@@ -1,0 +1,539 @@
+\section{retex in Programmen}
+\label{sec:embedding}
+\index{Einbettung}\index{Python}\index{Bibliothek}
+
+retex ist auch eine Bibliothek. Ein Programm kann damit Dokumente aus
+Python oder aus Rust kompilieren, ohne ein \TeX-Programm zu starten. Der
+Build ist derselbe, den \verb|retex doc.tex| ausführt, mit allen
+Durchläufen, und das Ergebnis bleibt im Speicher, in allen
+Ausgabeformaten von retex.
+
+\subsection{Aus Python}
+\label{sec:python}
+
+\begin{source}
+import retex
+
+tex = retex.Retex()
+doc = tex(r"""
+\documentclass{article}
+\begin{document}
+Hello from Python! $e^{i\pi} + 1 = 0$
+\end{document}
+""")
+
+pdf = doc.to_pdf()        # bytes
+svg = doc.to_svg()        # str: every page, stacked
+odt = doc.to_odt()        # bytes; also to_odp()
+html = doc.to_html()      # str: one file, fonts and pictures in it
+md = doc.to_markdown()    # str
+doc.save("hello.pdf")     # or .svg, .odt, .odp, .html, .md
+\end{source}
+Das Paket wird mit maturin~\cite{maturin} in
+\file{crates/retex-python} gebaut:
+\begin{shell}
+$ maturin build --release
+$ pip install ../../target/wheels/retex-*.whl
+\end{shell}
+Sein Wheel läuft mit jedem CPython ab Version 3.9. Wie das Programm
+benötigt es eine \TeX{}-Live-Installation (\cref{sec:installing}).
+
+\verb|Retex()| nimmt Schlüsselwortargumente entgegen:
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+Argument & Bedeutung\\
+\midrule
+\texttt{passes} & höchstens so viele Durchläufe (Vorgabe 5; bei 1 läuft
+  \TeX{} einmal, wie \prog{lualatex})\\
+\texttt{shell\_escape} & erlaubt \cs{write18}, Programme auszuführen
+  (Vorgabe \texttt{False})\\
+\texttt{accessible} & versieht das PDF mit Tags und prüft es, wie
+  \opt{--accessible} (\cref{sec:accessible})\\
+\texttt{working\_dir} & das Verzeichnis der Dateien des Dokuments
+  (Bilder, \file{.bib}-Dateien); relative Namen beziehen sich darauf\\
+\texttt{job\_name} & der Jobname, \cs{jobname} (Vorgabe
+  \texttt{document})\\
+\texttt{files} & ein Dictionary von Namen auf Inhalte (\texttt{str} oder
+  \texttt{bytes}): Dateien, die das Dokument liest und die neben ihm
+  abgelegt werden\\
+\texttt{keep\_files} & ein Verzeichnis, in dem die Dateien des Builds
+  (das Protokoll, die \file{.aux}-Datei) bleiben, statt eines temporären\\
+\bottomrule
+\end{tabularx}
+\end{center}
+\verb|tex(source)| (oder \verb|tex.compile(source)|) kompiliert ein als
+Text übergebenes Dokument, und
+\begin{source}
+doc = tex.compile_file("paper.tex")
+\end{source}
+kompiliert eine Datei, deren Verzeichnis dann das Arbeitsverzeichnis
+ist. Ein einziger Aufruf erledigt beide Schritte:
+\begin{source}
+doc = retex.compile(source, passes=1)    # Retex(passes=1)(source)
+\end{source}
+
+Ein \verb|Document| hat die obigen Ausgaben sowie die Meldungen des
+Builds: \verb|pages|, \verb|passes|, \verb|seconds|, \verb|log| (das
+Protokoll des letzten Durchlaufs) und \verb|diagnostics|, die Fehler,
+Warnungen, Anmerkungen und Hinweise von retex (\cref{sec:messages}),
+dazu \verb|errors| und \verb|warnings| für zwei dieser Arten. Jede
+Diagnose hat \verb|severity|, \verb|message|, \verb|origin|,
+\verb|file|, \verb|line|, \verb|column|, \verb|source|, \verb|notes| und
+\verb|help|. Ein Dokument mit Fehlern hat wie beim Programm trotzdem
+sein PDF. Ein Build, der keine Ausgabe schreibt, löst
+\verb|retex.RetexError| aus, dessen \verb|diagnostics| und \verb|log|
+den Grund angeben:
+\begin{source}
+try:
+    doc = tex(source)
+except retex.RetexError as e:
+    for d in e.diagnostics:
+        print(d)          # document.tex:3: error: undefined command \oops
+\end{source}
+In Jupyter erscheint ein Dokument als seine Seiten.
+\verb|doc.markdown(media)| liefert den Markdown-Text mit seinen Bildern
+als Dictionary von Namen auf Bytes; der Text verweist auf sie als
+\meta{media}\verb|/|\meta{name}.
+
+\index{Bilder, von Seiten}%
+Seiten sind auch Bilder. \verb|doc.to_png(page=0, dpi=150)| liefert eine
+Seite als PNG-Datei,
+\verb|doc.to_numpy(...)| als numpy-Array von Bytes der Form
+(\meta{height}, \meta{width}, 3) und \verb|doc.to_pil(...)| als
+Pillow-Bild; \verb|page=None| liefert eine Liste mit einem Bild je
+Seite. Die Seiten sind ab 0 nummeriert. \verb|alpha=True| lässt
+transparent, was die Seite nicht bemalt (4 Kanäle), und
+\verb|crop=True| beschneidet das Bild auf den bemalten Bereich der
+Seite, mit einem Rand von 2~Punkt:
+\begin{source}
+doc = retex.compile(r"""\documentclass{standalone}
+\begin{document}$\displaystyle\int_0^1 x^2\,dx = \frac13$\end{document}""")
+formula = doc.to_numpy(dpi=300, alpha=True, crop=True)
+\end{source}
+Die Seiten werden im Prozess aus ihren SVG-Dokumenten (Glyphen als
+Umrisse) von resvg gezeichnet, in einigen zehn Millisekunden je Seite
+bei 150~dpi. numpy und Pillow werden nur von den Methoden benötigt, die
+deren Objekte zurückgeben. Was die SVG-Ausgabe auslässt, wird auch hier
+nicht gezeichnet (\cref{sec:outputs}).
+
+\subsection{Beispiele in Python}
+\label{sec:python-examples}
+\index{Python!Beispiele}
+
+Die Skripte dieses Abschnitts liegen vollständig in
+\file{crates/retex-python/examples}.
+
+\paragraph{Eine Formel in einer matplotlib-Abbildung.} Die Formel setzt
+\LaTeX{}, mit beliebigen Paketen, statt der eigenen Mathematik von
+matplotlib. Das Bild wird auf die Formel beschnitten, sein Hintergrund
+ist transparent:
+\begin{source}
+DPI = 300
+formula = retex.compile(r"""\documentclass{standalone}
+\begin{document}$\displaystyle \varphi(x) = \frac{1}{\sqrt{2\pi}}\, e^{-x^2/2}$
+\end{document}""").to_numpy(dpi=DPI, alpha=True, crop=True)
+
+fig, ax = plt.subplots(figsize=(6, 3.5), dpi=150)
+ax.plot(x, np.exp(-x**2 / 2) / np.sqrt(2 * np.pi))
+ax.add_artist(AnnotationBbox(OffsetImage(formula, zoom=fig.dpi / DPI),
+                             (-2.6, 0.3), frameon=False))
+\end{source}
+
+\paragraph{Ein PDF je Person.} Für Urkunden, Briefe oder Namensschilder
+wird eine Vorlage in einer Schleife ausgefüllt und kompiliert. Ein
+\verb|Retex| behält seine Optionen von einem Build zum nächsten. Text,
+der auf diese Weise in eine Vorlage eingesetzt wird, ist \TeX-Quelltext;
+ein Name mit \verb|&| oder \verb|%| braucht davor einen Backslash.
+\begin{source}
+tex = retex.Retex(passes=2)  # remember picture needs a second pass
+for name in ["Ada Lovelace", "Alan Turing", "Grace Hopper"]:
+    source = TEMPLATE.replace("@NAME@", name)
+    tex(source).save(f"certificate-{name.split()[-1].lower()}.pdf")
+\end{source}
+
+\paragraph{Ein Kontaktabzug.} Dieses Skript legt jede Seite eines
+Dokuments als Miniatur in ein einziges Bild, sodass ein langes Dokument
+auf einen Bildschirm passt:
+\begin{source}
+doc = retex.Retex().compile_file("thesis.tex")
+pages = doc.to_pil(page=None, dpi=24)
+w, h = pages[0].size
+sheet = Image.new("RGB", (8 * w, -(-len(pages) // 8) * h), "white")
+for i, page in enumerate(pages):
+    sheet.paste(page, ((i % 8) * w, (i // 8) * h))
+sheet.save("contact_sheet.png")
+\end{source}
+
+\paragraph{Eine Prüfung für die kontinuierliche Integration.} Dieses
+Skript baut jedes Dokument eines Verzeichnisses und gibt seine Fehler
+mit Datei und Zeile so aus, wie das Programm sie ausgibt. Es schlägt
+fehl, wenn eines davon einen Fehler hat:
+\begin{source}
+for path in sorted(pathlib.Path(sys.argv[1]).rglob("*.tex")):
+    if r"\documentclass" not in path.read_text(errors="replace"):
+        continue  # a chapter, \input by another file
+    try:
+        problems = tex.compile_file(path).errors
+    except retex.RetexError as e:
+        problems = e.diagnostics
+    for d in problems:
+        print(d)
+    failed += bool(problems)
+\end{source}
+
+\paragraph{Ein animiertes Bild.} Die Kurven berechnet numpy, und TikZ
+zeichnet sie, mit einer \env{tikzpicture} für jedes Einzelbild. Mit der
+Option \verb|tikz| der Klasse \pkg{standalone} ist jedes Bild eine
+Seite, und \verb|page=None| liefert jede Seite als Bild, also als
+Einzelbild einer GIF-Datei (\cref{fig:python-art}, links):
+\begin{source}
+a = np.linspace(0, 2 * np.pi, 300)
+pictures = []
+for degrees in range(0, 360, 5):
+    t = np.radians(degrees)
+    curves = []
+    for k in range(6):   # a ribbon of 6 curves
+        x, y = 2 * np.sin(3 * a + t - k * 0.08), 2 * np.sin(2 * a)
+        path = " -- ".join(f"({u:.3f},{v:.3f})" for u, v in zip(x, y))
+        hue = (degrees + 15 * k) % 360
+        curves.append(rf"\definecolor{{c}}{{Hsb}}{{{hue},0.65,1}}"
+                      rf"\draw[c, opacity={1 - k / 8:.2f}] {path};")
+    pictures.append(r"\begin{tikzpicture}"
+                    r"\fill[black!90] (-2.4,-2.4) rectangle (2.4,2.4);"
+                    + "\n".join(curves) + r"\end{tikzpicture}")
+
+doc = retex.compile(r"\documentclass[tikz]{standalone}\begin{document}"
+                    + "\n".join(pictures) + r"\end{document}")
+frames = doc.to_pil(page=None, dpi=72)
+frames[0].save("lissajous.gif", save_all=True,
+               append_images=frames[1:], duration=60, loop=0)
+\end{source}
+Die 72 Einzelbilder brauchen etwa 20~Sekunden.
+
+\paragraph{Von \TeX{} zu Pixeln und zurück.} Eine Glyphe wird als Array
+gezeichnet und dann erneut als TikZ-Bild aus Punkten, einem je Zelle,
+jeder so groß, wie die Zelle dunkel ist. Das Ergebnis ist ein Raster,
+das zugleich eine Vektorzeichnung ist (\cref{fig:python-art}, rechts):
+\begin{source}
+glyph = retex.compile(r"""\documentclass[border=4pt]{standalone}
+\begin{document}\fontsize{60}{60}\selectfont\itshape\&\end{document}""")
+ink = 1 - glyph.to_numpy(dpi=40).mean(axis=2) / 255  # 1 is black
+
+dots = []
+for r, c in cells:   # the cells of a grid over the image
+    v = ink[r*cell:(r+1)*cell, c*cell:(c+1)*cell].mean()
+    dots.append(rf"\fill ({c},{-r}) circle ({0.55 * v**0.5:.3f});")
+retex.compile(r"""\documentclass[tikz]{standalone}
+\begin{document}\begin{tikzpicture}[x=3mm, y=3mm]
+""" + "\n".join(dots) + r"""
+\end{tikzpicture}\end{document}""").save("halftone.pdf")
+\end{source}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[height=45mm]{python-lissajous.png}\hspace{15mm}
+  \includegraphics[height=45mm]{python-halftone.pdf}
+  \caption{Zwei Bilder aus Python: Einzelbilder der animierten
+    Lissajous-Kurven und das gerasterte Et-Zeichen, beide von TikZ
+    gezeichnet.}
+  \label{fig:python-art}
+\end{figure}
+
+\subsection{Aus Rust}
+\label{sec:rust}
+
+Das Crate \verb|retex| ist zugleich das Programm und die
+Bibliothek~\cite{retexdocs}:
+\begin{source}
+let doc = retex::Retex::new()
+    .passes(3)
+    .file("logo.png", std::fs::read("logo.png")?)
+    .compile(source)?;          // or .compile_file("paper.tex")
+std::fs::write("paper.pdf", doc.pdf())?;
+std::fs::write("paper.svg", doc.to_svg()?)?;
+for e in doc.errors() {
+    eprintln!("{e}");
+}
+\end{source}
+Die Optionen sind die des Python-Pakets, als Builder-Methoden. Ein
+\verb|Document| hat die Ausgaben \verb|pdf|, \verb|to_svg|,
+\verb|to_odt|, \verb|to_odp|, \verb|to_html| und \verb|to_markdown|,
+die Bilder der Seiten, \verb|render(page, dpi)| (ein \verb|Image| aus
+RGBA-Pixeln), \verb|render_with(page, &RenderOptions)|,
+\verb|render_all| und \verb|to_png(page, dpi)|, sowie die Meldungen des
+Builds (\verb|diagnostics|, \verb|errors|, \verb|log|) und seine
+Kennzahlen (\verb|pages|, \verb|passes|, \verb|seconds|). Ein fehlgeschlagener Build ist
+\verb|retex::Error::Failed|, mit seinen Diagnosen und seinem Protokoll.
+Die API-Dokumentation auf docs.rs (\url{https://docs.rs/retex}) enthält
+eine Anleitung zur Bibliothek, Kapitel für Kapitel, mit Beispielen, die
+als Tests kompiliert und ausgeführt werden. Sie behandelt die Optionen
+eines Builds, die Ausgabeformate, für andere Programme gesetzte Formeln
+mit ihren Maßen, Fortschritt und Abbruch, den Worker und die Frage,
+was auf welchem Thread laufen darf.
+
+\subsection{Optionen für Editoren}
+\label{sec:rust-editors}
+
+Weitere Builder-Methoden sind für Editoren und andere Host-Programme
+gedacht.
+\verb|synctex(true)| behält die SyncTeX-Daten (\verb|Document::synctex|),
+\verb|symbols(true)| die Tabelle des Language Servers mit Labels,
+Zitaten und Abschnitten (\verb|Document::symbols|), \verb|identity|
+wählt die Engine (\verb|Identity::LuaLatex|, \verb|PdfLatex| oder
+\verb|Auto| wie beim Programm), \verb|halt_on_error(true)| hält beim
+ersten Fehler an, und \verb|draft_images(true)| zeichnet Bilder als
+gerahmte Boxen, was für eine Vorschau schneller ist.
+\verb|on_progress| nimmt eine Funktion entgegen, die der Build während
+seines Ablaufs aufruft: wenn ein Durchlauf beginnt (mit seinem Grund),
+Seiten ausgegeben werden, eine Datei gelesen wird oder ein Schritt
+zwischen Durchläufen läuft (BibTeX, biber, makeindex).
+\verb|Document::written| enthält die übrigen Dateien, die der Build
+geschrieben hat (\file{.aux}, \file{.toc}, \file{.bbl}).
+
+\verb|compile_outcome| und \verb|compile_file_outcome| geben ein
+\verb|Outcome| zurück, das diese Ausgaben auch dann enthält, wenn der
+Build fehlgeschlagen ist. Mit \verb|cancel_token| lässt sich ein Build
+von einem anderen Thread aus anhalten (\verb|CancelToken::cancel|).
+\TeX{} hält am Ende des Makros an, das es gerade expandiert, Lua-Code
+innerhalb weniger Millionen Instruktionen, und es laufen keine weiteren
+Durchläufe oder Programme; das \verb|Outcome| ist dann
+\verb|cancelled|. \verb|retex::clean| entfernt die Build-Dateien eines
+Dokuments. \verb|on_progress| liefert außerdem einen Entwurf, das PDF
+jedes Durchlaufs außer dem letzten, das angezeigt werden kann, während
+die folgenden Durchläufe laufen. \verb|pdfx| (mit \verb|bleed_mm|,
+\verb|crop_marks| und \verb|output_intent|) schreibt neben dem PDF ein
+PDF/X, wie \opt{-output-format=pdf,pdf-x4} (\cref{sec:pdfx});
+\verb|Document::print_checks| liefert dessen Druckprüfungen als Daten,
+jede mit ihrer Seite, ihrem Bereich auf der Seite, ihrem Wert und
+Grenzwert und ihrer Stelle im Quelltext. \verb|spawn| und
+\verb|spawn_file| starten einen Build auf einem eigenen Thread und
+kehren sofort zurück, mit dem Handle der Builds des Workers
+(\cref{sec:worker}): \verb|cancel|, \verb|wait| und
+\verb|wait_with_progress|. Eine Korrektur zu einer Diagnose hat einen
+\verb|title| aus wenigen Wörtern für ein Menü (\enquote{Use
+\cs{textbf}}). \verb|retex::render_pdf| zeichnet eine Seite einer
+beliebigen PDF-Datei so, wie \verb|Document::render_with| die eines
+Dokuments zeichnet, und \verb|retex_image::decode_rgba8| dekodiert eine
+PNG-, JPEG-, GIF-, WebP-, TIFF- oder JPEG-XL-Datei in RGBA-Pixel, für
+eine Vorschau der Bilder eines Projekts.
+
+Das Crate \verb|retex-synctex| (auch \verb|retex::synctex|) liest
+SyncTeX-Daten, von einer Zeile einer Quelldatei zu den Rechtecken ihres
+Textes auf den Seiten (\verb|forward|) und von einem Punkt einer Seite
+zu einer Datei und einer Zeile (\verb|inverse|). Es lässt sich auch nach
+WebAssembly kompilieren, für einen Editor im Browser.
+
+\subsection{Der Worker-Prozess}
+\label{sec:worker}
+
+Ein Editor, der ein Dokument nach jeder Änderung baut, braucht einen
+schnellen zweiten Build, muss den Text nicht gespeicherter Puffer setzen
+lassen und einen überflüssig gewordenen Build anhalten können.
+\verb|retex::Worker| startet einen Prozess, \verb|retex worker|, der
+Dokumente auf Anfrage baut:
+\begin{source}
+let worker = retex::Worker::spawn(retex::WorkerConfig::new())?;
+let mut request = retex::BuildRequest::new("/home/u/thesis", "thesis.tex");
+request.options = retex::Retex::new().synctex(true);
+request.overlay = vec![("chapter1.tex".into(), unsaved_text)];
+let handle = worker.build(request)?;     // returns at once
+let outcome = handle.wait_with_progress(|p| eprintln!("{p:?}"));
+\end{source}
+\begin{itemize}
+  \item Der Worker behält den Snapshot der Präambel zwischen den Builds
+    (\cref{sec:performance}). Sind die Präambel und die vor
+    \verb|\begin{document}| gelesenen Dateien unverändert, beginnt ein
+    Build bei diesem Snapshot. Nach einer Änderung im Rumpf eines
+    Artikels dauert ein Build einige zehn Millisekunden. Der Worker
+    hält einen Prozess für jede der letzten drei Kombinationen aus
+    Projekt, Hauptdatei und Optionen. Windows kennt keine Snapshots;
+    dort beginnt jeder Build von vorn.
+  \item Die Dateien von \verb|overlay| ersetzen die gleichnamigen
+    Dateien des Projekts, die selbst unverändert bleiben. Diagnosen und
+    SyncTeX nennen die Namen des Projekts.
+  \item Builds laufen nacheinander. Ein neuer Build bricht den
+    laufenden ab, und \verb|BuildHandle::cancel| bricht einen Build ab.
+    Er hält innerhalb eines Bruchteils einer Sekunde an.
+  \item Die Build-Dateien liegen in \file{.retex/worker-}\meta{job} im
+    Verzeichnis des Projekts und bleiben dort für den nächsten Build.
+  \item \verb|WorkerConfig| legt das Programm fest (standardmäßig
+    \verb|retex| im \verb|PATH|; ein Programm kann sich selbst
+    ausführen, wenn es in \verb|main| zuerst
+    \verb|retex::worker_entry| aufruft), den Cache von retex, den
+    Jahrgang von \TeX{} Live und ob fehlende Pakete heruntergeladen
+    werden.
+  \item Mit \verb|WorkerConfig::sandbox| sind die Builds des Workers
+    auf die genannten Projekte beschränkt, wie \cref{sec:confinement}
+    beschreibt.
+\end{itemize}
+Programme in anderen Sprachen starten \verb|retex worker| selbst. Er
+liest Anfragen von seiner Standardeingabe und schreibt die Datensätze
+des Builds (die von \opt{--message-format=json},
+\cref{sec:command-line}) auf seine Standardausgabe, ein JSON-Objekt je
+Zeile. Die Datei \file{docs/design/embedding.md} des Repositorys
+beschreibt dieses Protokoll.
+
+\subsection{Abschottung}
+\label{sec:confinement}
+\index{Abschottung}\index{Worker!Abschottung}
+
+Ein Editor oder ein Agent, der Dokumente baut, die er nicht selbst
+geschrieben hat, kann verlangen, dass seine Builds abgeschottet werden
+(\verb|WorkerConfig::sandbox| oder \var{RETEX_SANDBOX} für
+\verb|retex worker|). Ein abgeschotteter Build und jedes Programm, das
+er startet (BibTeX, biber, makeindex, Ghostscript für EPS-Abbildungen),
+darf
+\begin{itemize}
+  \item in den vom Programm genannten Projekten und in den Caches von
+    retex lesen und schreiben;
+  \item in den anderen vom Programm genannten Verzeichnissen, in den
+    Systemverzeichnissen, in den \TeX-Bäumen und in den
+    Schriftverzeichnissen des Benutzers lesen;
+  \item sich nur zum Herunterladen fehlender Pakete mit dem Netz
+    verbinden, und nur, wenn Downloads erlaubt sind.
+\end{itemize}
+Shell-Escape ist abgeschaltet, unabhängig davon, was das Dokument
+verlangt. Alles andere ist unerreichbar. Ein Dokument kann weder die
+Dateien des Benutzers außerhalb des Projekts lesen, etwa
+\file{~/.ssh}, noch irgendwo anders schreiben.
+
+\paragraph{Eine verweigerte Datei.} Das Betriebssystem verweigert den
+Zugriff, und für den Build ist die Datei nicht vorhanden:
+\begin{itemize}
+  \item \cs{input}, \cs{include} oder \cs{includegraphics} einer Datei
+    außerhalb des Projekts: \enquote{file `\dots' not found}, obwohl die
+    Datei existiert;
+  \item eine Schrift in einem nicht lesbaren Verzeichnis: fontspecs
+    \enquote{font not found};
+  \item Schreiben außerhalb des Projekts (\cs{openout} mit einem
+    absoluten Pfad): \enquote{I can't write on file `\dots'};
+  \item \verb|io.open| in Lua gibt \verb|nil| zurück, und biber oder
+    Ghostscript melden, dass sie die Datei nicht öffnen können.
+\end{itemize}
+
+\paragraph{Abhilfe.}
+\begin{itemize}
+  \item Die Datei wird in das Projekt verschoben oder kopiert. Für
+    Bilder, Literaturverzeichnisse und eingebundene Kapitel, die
+    anderswo liegen, ist das die übliche Lösung.
+  \item Gehört die Datei an ihren Ort (ein gemeinsam genutztes
+    Literaturverzeichnis, eine Bildsammlung, Schriften in einem
+    ungewöhnlichen Verzeichnis), wird ihr Verzeichnis zu den nur
+    lesbaren Verzeichnissen der Abschottung hinzugefügt: in den
+    Einstellungen des Editors, in \verb|Sandbox::read| für ein Programm
+    oder in der Liste \verb|read| von \var{RETEX_SANDBOX}. Ein
+    Verzeichnis, in das ein Build schreiben muss, wird stattdessen als
+    Projekt hinzugefügt.
+  \item Ein fehlendes Paket, das sich nicht herunterladen lässt
+    (Downloads abgeschaltet), wird außerhalb des Builds installiert
+    (\verb|retex packages install|, \cref{sec:packages}) oder durch
+    Erlauben von Downloads beschafft.
+\end{itemize}
+
+\paragraph{Linux.} Landlock im Kernel setzt die Regeln ab Linux~5.13
+durch; die Regeln für das Netz erfordern Linux~6.7, und auf einem
+älteren Kernel meldet \verb|Worker::confinement|, dass nur die Dateien
+abgeschottet sind. Landlock ist in den Kerneln der verbreiteten
+Distributionen aktiv. Ist es das nicht (\file{/sys/kernel/security/lsm}
+führt \texttt{landlock} nicht auf), startet der abgeschottete Worker
+nicht und nennt den Grund.
+
+\paragraph{macOS.} Die Sandbox des Systems (Seatbelt) setzt die Regeln
+durch. \file{/usr/local/texlive} und \file{/Library/TeX} von MacTeX
+sowie die Schriften des Systems und des Benutzers
+(\file{/Library/Fonts}, \file{~/Library/Fonts}) sind lesbar; Programme
+starten nur aus den Systemverzeichnissen und den \TeX-Bäumen. Wird eine
+Datei verweigert, vermerkt das Systemprotokoll dies;
+\begin{shell}
+log show --last 5m --predicate 'sender == "Sandbox"'
+\end{shell}
+nennt den Pfad und die Art des Zugriffs (\texttt{file-read-data},
+\texttt{file-write-create}).
+
+\paragraph{Windows.} Die Builds laufen in einem AppContainer, der
+Abschottung von Windows für Apps aus seinem Store. Ein Container liest
+und schreibt nur, was ihm die Zugriffsliste eines Verzeichnisses
+gewährt. Deshalb fügt der Worker beim ersten Start mit einer Menge von
+Projekten den benötigten Verzeichnissen Berechtigungen hinzu:
+\begin{itemize}
+  \item den Projekten und den Caches von retex das Recht zum Lesen und
+    Schreiben, für diese Menge von Projekten (aus ihnen wird die
+    Identität des Containers gebildet, eine SID, die mit
+    \texttt{S-1-15-2} beginnt);
+  \item den \TeX-Bäumen, den Schriften des Benutzers und dem Programm
+    retex das Recht zum Lesen, für alle Container. Die Verzeichnisse von
+    Windows und der Programme (\file{C:\textbackslash Program Files})
+    sind für Container bereits lesbar.
+\end{itemize}
+Diese Berechtigungen bleiben bestehen; ein zweiter Start mit denselben
+Projekten fügt keine hinzu. Jede Berechtigung ist mit ihrer SID und
+ihrem Pfad in der Datei \file{sandbox-grants.txt} im Cache von retex
+aufgeführt, also in
+\texttt{\%LOCALAPPDATA\%\textbackslash\allowbreak retex\textbackslash\allowbreak}\meta{version}.
+Die Registerkarte \enquote{Sicherheit} des Verzeichnisses im Explorer
+zeigt sie an, und
+\begin{shell}
+icacls "C:\Users\me\thesis" /remove "*S-1-15-2-…" /T
+\end{shell}
+entfernt eine davon (mit der SID aus der Liste).
+
+Wurde der \TeX-Baum von einem Administrator für alle Benutzer installiert (TeX
+Live in \file{C:\textbackslash texlive} oder MiKTeX in \file{Program
+Files}), kann der Benutzer keinen Zugriff darauf gewähren. Der
+abgeschottete Worker startet dann nicht, und seine Meldung nennt den
+\verb|icacls|-Befehl, den ein Administrator einmal ausführt. Sind
+Downloads erlaubt, kann Windows einem Container das Netz nur als Ganzes
+öffnen, nicht allein für die Ports von HTTP und HTTPS;
+\verb|Worker::confinement| meldet dann, dass nur die Dateien
+abgeschottet sind.
+
+Die Abschottung unter macOS und Windows wurde unter Linux kompiliert und
+geprüft, aber auf diesen Systemen noch nicht ausgeführt.
+
+\verb|Worker::fragments| setzt Formeln oder kurze Texte nach einer
+Präambel, jede auf einer eigenen Seite, die so knapp ist wie ihre Box,
+mit ihrer Breite, Höhe und Tiefe und ihren eigenen Diagnosen. Ein Fehler
+in einem Fragment ändert die anderen nicht. Nach dem ersten Aufruf mit
+einer Präambel brauchen 50 abgesetzte Formeln etwa 130 Millisekunden.
+
+\subsection{Der Ablauf eines Builds}
+
+\begin{itemize}
+  \item Ein Build läuft in einem temporären Verzeichnis. Die
+    Hilfsdateien, das Protokoll und das PDF landen dort, und das
+    Verzeichnis wird nach dem Build entfernt (außer mit
+    \verb|keep_files|); ein als Text übergebenes Dokument wird dort als
+    \meta{job}\file{.tex} geschrieben.
+  \item Builds laufen nacheinander. \TeX{} liest und schreibt Dateien
+    relativ zum aktuellen Verzeichnis; deshalb setzt ein Build das
+    aktuelle Verzeichnis des Prozesses für seine Dauer auf das
+    Arbeitsverzeichnis und stellt es danach wieder her. Builds aus
+    mehreren Threads warten aufeinander. Die anderen Threads von Python
+    laufen während eines Builds weiter (er gibt die GIL frei), sollten
+    sich in dieser Zeit aber nicht auf das aktuelle Verzeichnis
+    verlassen.
+  \item Ein Build läuft auf einem eigenen Thread mit dem großen Stack,
+    den die Rekursion von \TeX{} benötigt. Ein interner Fehler in retex
+    wird als Fehler gemeldet (\verb|RetexError|,
+    \verb|Error::Internal|), nicht als Absturz des Programms.
+  \item Ein Build verwendet keine Snapshots. Spätere Durchläufe beginnen
+    von vorn statt bei dem Snapshot der Präambel, den das Programm
+    anlegt (\cref{sec:performance}) und für den es einen Prozess
+    forkt. Ein Build mit mehreren Durchläufen dauert daher länger als
+    mit dem Programm.
+  \item Der erste Build eines Prozesses, der im Cache von retex kein
+    Format findet, erzeugt es (etwa 5 Sekunden für das von lualatex, 30
+    für das von pdflatex) und entpackt oder lädt mit einem Bündel oder
+    ohne \TeX\ Live zuvor den Baum herunter. \verb|prepare()|
+    (\verb|Retex::prepare| in Rust) erledigt dies im Voraus für beide
+    Formate (oder für das Format der Identität, die die Konfiguration
+    festlegt). Ein Programm ruft es beim Start auf einem eigenen Thread
+    auf; sein erster Build dauert dann so lange wie ein späterer.
+    \texttt{retex prepare} leistet dasselbe auf der Kommandozeile.
+  \item Die Ausgaben OpenDocument, HTML und Markdown benötigen die
+    Strukturmarken des Dokuments (\cref{sec:outputs}). Deshalb baut die
+    erste dieser Konvertierungen das Dokument mit ihnen erneut; SVG
+    konvertiert das PDF selbst.
+\end{itemize}

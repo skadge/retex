@@ -1,0 +1,97 @@
+% Le bac à sable : une page à modifier, dans un éditeur ou ailleurs.
+% Tout ici est fait pour être modifié, cassé et réparé.
+\section{Le bac à sable}
+\label{sec:sandbox}
+\index{bac à sable}
+
+Cette page est faite pour être modifiée. Sa source est
+\file{fr/chapters/sandbox.tex}. Dans un éditeur web qui exécute retex, ou
+avec \opt{--watch} (\cref{sec:watching}), le PDF suit les modifications
+au fil de la saisie.
+
+\begin{tryit}
+  Le manuel complet se compose en quelques secondes, davantage dans un
+  navigateur. Pour faire des essais rapides, on peut compiler le bac à
+  sable seul en retirant le \texttt{\%} devant
+  \verb|\includeonly{fr/chapters/sandbox}| dans le fichier principal,
+  \file{retex-manual-fr.tex}. Les renvois aux autres sections
+  fonctionnent toujours, grâce à la dernière compilation complète. Il
+  suffit de remettre le \texttt{\%} pour retrouver le manuel entier.
+\end{tryit}
+
+\subsection{Texte}
+
+\TeX{} découpe chaque paragraphe en lignes d'un seul tenant, en
+choisissant les coupures qui donnent le meilleur aspect à l'ensemble du
+paragraphe~\cite{knuthplass}. Si l'on allonge ce paragraphe, les
+coupures se déplacent.
+On peut changer \cs{emph}\{\emph{un mot}\} en \cs{textbf}\{\textbf{un
+mot}\}, ajouter une note de bas de page\footnote{Comme celle-ci.} ou un
+renvoi à l'introduction, \cref{sec:introduction}.
+
+\subsection{Mathématiques}
+
+L'intégrale de Gauss de la page de garde, une fois encore:
+\begin{equation}
+  \label{eq:gauss}
+  \int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi},
+  \qquad
+  \sum_{k=1}^{\infty} \frac{1}{k^2} = \frac{\pi^2}{6}.
+\end{equation}
+L'\cref{eq:gauss} est composée en TeX Gyre Pagella Math, une police
+mathématique OpenType.
+
+\subsection{Une figure}
+
+\begin{center}
+\begin{tikzpicture}[scale=0.9]
+  \draw[ink!30] (-0.2,0) -- (6.4,0) (0,-1.2) -- (0,1.2);
+  \draw[very thick, coral, domain=0:6.28, samples=80, smooth]
+    plot (\x, {sin(\x r)});
+  \draw[very thick, teal, domain=0:6.28, samples=80, smooth]
+    plot (\x, {cos(\x r)});
+  \node[coral, right] at (6.3,0.1) {$\sin x$};
+  \node[teal, right] at (6.3,1) {$\cos x$};
+\end{tikzpicture}
+\end{center}
+
+\subsection{Un tableau}
+
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+document & lualatex & retex\\
+\midrule
+article d'une page & 0,62\,s & 0,16\,s\\
+le manuel de pgf/TikZ & 260\,s & 122\,s\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Erreurs à corriger}
+
+Le paragraphe ci-dessous, entre les commentaires, contient des erreurs
+courantes. \TeX{} les accepte et le PDF les montre. Les indications de
+retex signalent chacune d'elles dans la source; on peut les corriger une
+à une, ou toutes ensemble avec \emph{Fix all hints}.
+
+% Erreurs volontaires (les indications de retex les signalent).
+% (Décommenter les lignes suivantes.)
+% Il a dit "bonjour" et il est parti... Voir la Figure \ref{fig:none} pour les pages 10-20,
+% et {\bf ceci} est $$x^10$$ en gras.
+
+\begin{tryit}
+  Retirer le \texttt{\%} au début des deux lignes ci-dessus, dans
+  \file{fr/chapters/sandbox.tex}. Les indications apparaissent dans la
+  source pendant la saisie, et la compilation signale le renvoi à une
+  figure qui n'existe pas, avec les étiquettes qui étaient peut-être
+  visées.
+\end{tryit}
+
+\subsection{Autres écritures}
+
+La page de garde contient de l'arabe et du hindi, mis en forme par
+HarfBuzz. \foreignlanguage{arabic}{مرحبا بالعالم} signifie
+\enquote{bonjour le monde} en arabe, écrit de droite à gauche, et
+\foreignlanguage{hindi}{नमस्ते दुनिया} a le même sens en hindi. Les
+langues sont configurées dans \file{retex-manual.sty}, avec babel.

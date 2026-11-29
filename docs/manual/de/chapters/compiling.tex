@@ -1,0 +1,201 @@
+\section{Dokumente kompilieren}
+\label{sec:compiling}
+
+Um ein Dokument zu kompilieren, genügt die Angabe seiner Hauptdatei:
+\begin{shell}
+$ retex paper.tex
+✓ paper.pdf · 12 pages · 284 KB · 1.9 s (3 passes)
+\end{shell}
+Ein zweiter Lauf, ein Aufruf von \prog{bibtex} oder von \prog{latexmk}
+ist nicht nötig.
+
+\subsection{Durchläufe}
+\label{sec:passes}
+\index{Durchläufe}
+
+\LaTeX{} erfährt erst beim Setzen, wo sich etwas befindet: Die Nummer
+eines Abschnitts ist bekannt, wenn der Abschnitt gesetzt wird, seine
+Seite, wenn die Seite ausgegeben wird. Verweise auf noch nicht Gesetztes
+(ein vorwärts gerichtetes \cs{ref}, ein Inhaltsverzeichnis, ein Zitat)
+werden in die Hilfsdateien geschrieben und vom nächsten Lauf gelesen.
+Deshalb kompiliert man mit lualatex zwei- oder dreimal oder verwendet
+latexmk.
+
+retex führt die Durchläufe selbst aus. Nach jedem Durchlauf vergleicht
+es die Hilfsdateien mit denen, die der Durchlauf gelesen hat; solange
+sie sich ändern, folgt ein weiterer Durchlauf, höchstens fünf. Zwischen
+den Durchläufen ruft es die Werkzeuge auf, die ein Dokument braucht
+(\cref{sec:bibliographies}): BibTeX, wenn sich die Zitate in der
+\file{.aux}-Datei geändert haben, biber, wenn sich die Steuerdatei von
+biblatex (\file{.bcf}) geändert hat, makeindex, wenn sich die Einträge
+des Registers oder eines Glossars geändert haben. Die Zusammenfassung
+zählt die Durchläufe, und \opt{--verbose} gibt an, warum jeder einzelne
+stattfand:
+\begin{shell}
+$ retex --verbose paper.tex
+retex: running biber paper
+retex: pass 2: paper.aux, paper.toc, paper.bbl changed (cross-references,
+  table of contents, bibliography)
+retex: pass 3: paper.aux changed (cross-references)
+retex: wrote paper.pdf (12 pages, 284 KB) in 1.9 s, 3 passes; log in
+  .retex/paper-c14cb8c2/paper.log
+\end{shell}
+Die Durchläufe nach dem ersten beginnen nicht von vorn: retex speichert
+dort, wo die Präambel endet (bei \verb|\begin{document}|), einen Snapshot
+seines Zustands und setzt dort fort, solange die von der Präambel gelesenen
+Dateien unverändert sind. Eine Präambel, die viele Pakete lädt, wird
+einmal pro Build gelesen statt einmal pro Durchlauf. Eine Ausnahme ist
+eine Präambel, die eine Netzwerkverbindung offen lässt (pyluatex
+verbindet sich mit dem Python-Prozess, den es startet): Mehrere
+Durchläufe können diese Verbindung nicht teilen, daher führt jeder
+Durchlauf die Präambel erneut aus und öffnet seine eigene.
+
+\opt{--passes=1} ergibt den klassischen einzelnen Lauf von lualatex, und
+\opt{--compat=lualatex} geht für Werkzeuge, die die Durchläufe selbst
+steuern, noch weiter (\cref{sec:compat}).
+
+\subsection{Wohin die Dateien geschrieben werden}
+\label{sec:aux-dir}
+\index{Hilfsdateien}
+
+Das PDF wird wie bei lualatex in das aktuelle Verzeichnis geschrieben.
+Die übrigen Dateien eines \LaTeX-Laufs (das Protokoll, \file{.aux},
+\file{.toc}, \file{.bbl}, \file{.idx}, \file{.out}\dots) landen in einem
+versteckten Verzeichnis neben dem Dokument, \file{.retex/<job>-<hash>/};
+dabei ist \meta{job} der Name des Jobs, und \meta{hash} unterscheidet
+gleichnamige Dokumente in verschiedenen Verzeichnissen. Die Hilfsdateien
+bleiben so aus dem Quellverzeichnis heraus, und die Zusammenfassung
+gibt an, wo das Protokoll liegt:
+\begin{shell}
+✗ paper.pdf · 1 page · 7 KB · 0.21 s (2 passes) · 1 error ·
+  log .retex/paper-1a2b3c4d/paper.log
+\end{shell}
+Mit \opt{--no-aux-dir} bleiben die Hilfsdateien wie bei lualatex neben
+dem Dokument, ebenso mit \opt{-output-directory} (alles geht in dieses
+Verzeichnis), \opt{-shell-escape} (Programme, die das Dokument aufruft,
+erwarten die Dateien dort) und im Kompatibilitätsmodus.
+
+\subsection{Fehler halten den Build nicht an}
+
+lualatex hält bei einem Fehler an und fragt, wie es weitergehen soll,
+oder setzt im \texttt{nonstopmode} fort und hinterlässt ein Protokoll
+zum Lesen. retex meldet jeden Fehler und arbeitet bis zum Ende weiter.
+Auch die Durchläufe, die die Verweise auflösen, finden statt, sodass das
+PDF so vollständig ist, wie die Fehler es zulassen, und der nächste
+Build zeigen kann, dass der Fehler das einzige Problem war.
+\opt{--interactive} stellt den Dialog von \TeX{} bei jedem Fehler wieder
+her, und \opt{-halt-on-error} hält beim ersten an. Der Exit-Status gibt
+an, ob Fehler auftraten (\cref{sec:exit-status}).
+
+\subsection{Shell-Escape und die Sicherheit von Dokumenten}
+\label{sec:shell-escape}
+
+Wie bei lualatex darf ein Dokument nur die Programme aufrufen, die
+\file{texmf.cnf} erlaubt (\var{shell_escape_commands}: \prog{bibtex},
+\prog{makeindex}, \prog{kpsewhich} und einige weitere), und nur über
+\cs{write18} sowie \texttt{os.execute} und \texttt{io.popen} von Lua.
+\opt{-shell-escape} erlaubt jedes Programm, \opt{-no-shell-escape}
+keines. Ein Dokument, das \prog{makeindex} selbst aufruft, wie es
+\pkg{imakeidx} tut, erhält das makeindex von retex
+(\cref{sec:makeindex}).
+
+\subsection{Quelltextlistings: minted}
+\label{sec:minted}
+\index{minted}
+
+\pkg{minted} färbt Code mit Pygments ein, einem Python-Programm, das es
+über den Shell-Escape aufruft (\prog{latexminted}). retex erledigt diese
+Arbeit selbst, im eigenen Prozess. Dokumente mit minted werden dadurch
+schneller kompiliert, ohne Python und ohne \opt{-shell-escape}, auch im
+Browser, und ihr Code wird in den folgenden Sprachen Makro für Makro wie
+bei lualatex eingefärbt: Python, C, C++, CUDA, Rust, Java, Go,
+JavaScript, TypeScript, JSON, Bash (sowie \texttt{sh}, \texttt{zsh}),
+\TeX{} und \LaTeX, XML, YAML, Markdown, R, Julia und MATLAB. Code in
+einer anderen Sprache, die Pygments kennt, wird unverändert und ohne
+Farben gesetzt, mit einer Warnung an der Zeile des Listings, die angibt,
+wo sich dessen Lexer anfordern lässt (ein Issue im GitLab von retex);
+ein Name, den Pygments nicht kennt, ist ein Fehler, der die Sprache
+nennt, von der er ein Tippfehler sein könnte. Die Optionen von minted
+funktionieren (\texttt{escapeinside}, \texttt{mathescape},
+\texttt{texcomments}, \texttt{autogobble}, die Bereichsoptionen\dots),
+mit den Stilen von Pygments, außer \texttt{rangeregex}.
+
+minted~2 (\file{minted.sty} bis \TeX{} Live 2024,
+\verb|\usepackage{minted2}| ab \TeX{} Live 2025) ruft \prog{pygmentize}
+über den Shell-Escape auf, außerdem einige Befehle zur Verwaltung seines
+Caches (\prog{mkdir}, \prog{rm}, \prog{mv}, einen Python-Einzeiler für
+\texttt{autogobble}). Im Standardmodus beantwortet retex diese
+Befehlszeilen selbst, unabhängig vom Shell-Escape-Modus, und färbt den
+Code so ein wie \prog{pygmentize}. minted~2 bricht am Ende seines Ladens
+ab, wenn der Shell-Escape nicht aktiviert ist; retex lässt diese Prüfung
+bestehen, nur für minted~2. Für andere Befehle gelten weiter die Regeln
+des Shell-Escape (\cref{sec:shell-escape}). Die Paketoptionen
+\texttt{cache}, \texttt{outputdir}, \texttt{kpsewhich},
+\texttt{finalizecache}, \texttt{frozencache} und \texttt{draft}
+funktionieren wie bei lualatex. Im Kompatibilitätsmodus
+(\opt{--compat=lualatex}) laufen wie bei lualatex die installierten
+Programme.
+
+\begin{variable}{RETEX_MINTED}
+  \texttt{external} ruft statt der Hervorhebung von retex das
+  installierte \prog{latexminted} (minted~3) oder \prog{pygmentize}
+  (minted~2) auf (das erfordert Python, und minted~2 erfordert
+  \opt{-shell-escape}).
+\end{variable}
+
+\subsection{Bilder}
+\label{sec:images}
+\index{Bilder}
+
+retex bindet die Bilder ein, die lualatex einbindet (PNG, JPEG, PDF,
+JBIG2 und JPEG~2000), mit denselben Größen und denselben Seiten.
+Außerdem bindet es diese Formate ein:
+\begin{itemize}
+  \item SVG, ohne Inkscape und ohne \opt{-shell-escape}: Eine Datei
+    \file{figure.svg} wird wie andere Bilder mit \cs{includegraphics}
+    eingebunden (auch ohne Endung) oder mit \cs{includesvg} aus dem
+    Paket \pkg{svg}. Der Text der Zeichnung bleibt im PDF Text, also
+    durchsuchbar und auswählbar. Eine einfarbige Form, die die Zeichnung
+    wiederholt (über \texttt{<use>}-Elemente, typischerweise Glyphen oder
+    Symbole), wird einmal geschrieben, als Form-XObject, das jede Kopie
+    mit ihrer eigenen Transformation zeichnet.
+  \item GIF (das erste Einzelbild), WebP und TIFF, die lualatex
+    ablehnt. Sie werden einmal dekodiert und im Bildcache von retex
+    aufbewahrt, einschließlich Transparenz. Ein verlustbehaftetes
+    WebP-Bild wird als JPEG mit Qualität 90 geschrieben, seine
+    Transparenz als verlustfreie Maske (die dekodierten Pixel, verlustfrei
+    komprimiert, belegen etwa achtmal so viel Platz). Das JPEG weicht vom
+    dekodierten WebP-Bild um etwa 40~dB PSNR ab. Ein verlustfreies
+    WebP-Bild bleibt verlustfrei. Ist \cs{pdfvariable compresslevel} auf
+    0 gesetzt, wird kein Stream komprimiert, und WebP-Bilder werden als
+    ihre dekodierten Pixel geschrieben.
+  \item JPEG~XL (\file{.jxl}), das PDF noch nicht einbetten kann. Eine
+    verlustfrei aus einem JPEG umkodierte Datei ergibt wieder dieses
+    JPEG, das unverändert eingebettet wird. Die übrigen werden dekodiert
+    (bei einer Animation das erste Einzelbild, mit der in der Datei
+    vermerkten Ausrichtung, in sRGB oder CMYK): Ein verlustbehaftetes
+    wird wie verlustbehaftete WebP-Bilder als JPEG geschrieben, ein
+    verlustfreies als seine Pixel, verlustfrei komprimiert, mit 16 Bit
+    pro Abtastwert, wenn es mehr als 8 hat; Transparenz wird zu einer
+    Maske. JPEG-XL-Dateien enthalten keine Auflösung, daher wird ihre
+    Größe mit 72~dpi bestimmt. Ein CMYK-Bild wird in DeviceCMYK
+    geschrieben, mit den Farbmengen, wie die Datei sie speichert,
+    verlustfrei komprimiert. Die Browser-Version (\cref{sec:browser})
+    liest keine JPEG-XL-Bilder.
+\end{itemize}
+Bilder sind oft der Grund für einen langsamen \TeX-Lauf. retex liest nur
+ihre Header, um ihre Größe zu ermitteln, kopiert JPEG-Daten und die
+meisten PNG-Daten ohne Dekodierung in das PDF und hält, was es
+umwandeln musste (eine PDF-Abbildung, deren Seite aus vielen Streams
+besteht, wie Plotprogramme sie schreiben), für die nächsten Durchläufe
+und Builds im Cache. Ein Bild, das sich beim Schreiben des PDF nicht
+dekodieren lässt, ist ein Fehler und hinterlässt eine leere Fläche.
+
+\begin{tryit}
+  Die Titelseite bindet zwei JPEG-Bilder ein,
+  \file{images/cc0-litho1.jpg} und \file{images/cc0-litho2.jpg}, die
+  TikZ in \file{hero.tex} zuschneidet, dreht, beschneidet und
+  überblendet; ihr Logo ist eine SVG-Datei,
+  \file{images/retex-logo.svg}. Ein eigenes Bild lässt sich auf die
+  Dateiliste ziehen und in \cref{sec:sandbox} einbinden.
+\end{tryit}

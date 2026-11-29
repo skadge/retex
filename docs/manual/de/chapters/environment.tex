@@ -1,0 +1,211 @@
+\section{Umgebungsvariablen und Dateien}
+\label{sec:environment}
+
+\subsection{Variablen}
+
+retex liest die Variablen von kpathsea (\var{TEXINPUTS},
+\var{TEXMFHOME}, \var{TEXMFCNF}, \var{TEXFONTS}\dots) wie Lua\TeX{} und
+außerdem diese:
+
+\begin{variable}{RETEX_CACHE}
+  Das Verzeichnis der Formate und Caches von retex: die Schriftnamen,
+  die Dateilisten des TeX-Baums, die für das PDF komprimierten Bilder und
+  Abbildungsseiten, der Abbildungscache. Standard:
+  \texttt{\$XDG\_CACHE\_HOME/\allowbreak retex/\allowbreak<version>}
+  oder \file{~/.cache/retex/<version>}; unter macOS
+  \file{~/Library/Caches/retex/<version>}, unter Windows
+  \texttt{\%LOCALAPPDATA\%\textbackslash retex\textbackslash <version>}.
+\end{variable}
+\begin{variable}{RETEX_TL}
+  Das \TeX-Live-Jahr, wie \opt{--tl} es angibt (das Vorrang hat), für
+  Programme, die retex ohne Optionen aufrufen: Editoren, latexmk, den
+  Language Server, CI-Skripte. Es hat Vorrang vor der Einstellung
+  \texttt{texlive.year}.
+\end{variable}
+\begin{variable}{RETEX_OFFLINE}
+  Lädt wie \opt{--offline} nie \TeX-Live-Pakete herunter
+  (\cref{sec:packages}). Jeder Wert außer leer, \texttt{0},
+  \texttt{false}, \texttt{no} und \texttt{off} wirkt, sowohl
+  \texttt{RETEX\_OFFLINE=1} als auch \texttt{RETEX\_OFFLINE=true}.
+\end{variable}
+\begin{variable}{RETEX_REPOSITORY}
+  Das \TeX-Live-Repository, aus dem Pakete stammen: eine
+  \texttt{https://}- oder \texttt{file://}-URL oder ein Verzeichnis mit
+  \file{tlpkg/} und \file{archive/}. Es hat Vorrang vor der Einstellung
+  \texttt{packages.repository}. Das WebAssembly-Modul, das kein Netzwerk
+  hat, liest nur ein Verzeichnis, das sein Host bereitstellt, indem er
+  jede Datei von einem Spiegelserver holt; ohne ein solches lädt es
+  nichts herunter.
+\end{variable}
+\begin{variable}{PWD}
+  Nur im WebAssembly-Modul: das Verzeichnis, in dem der Build läuft und
+  von dem aus relative Namen aufgelöst werden. Ein WASI-Programm startet
+  in \file{/}, und sein Host kann das nicht ändern.
+\end{variable}
+\begin{variable}{RETEX_CONFIG}
+  Die Einstellungsdatei, die statt \file{~/.config/retex/retex.toml}
+  gelesen wird (\cref{sec:settings}).
+\end{variable}
+\begin{variable}{RETEX_TEXLIVE_KEYRING}
+  Ein binärer OpenPGP-Schlüsselbund mit den Schlüsseln, die die
+  Paketdatenbank des Repositorys signieren, anstelle des in retex
+  eingebauten Schlüssels von \TeX{} Live: für ein privates Repository,
+  das mit einem eigenen Schlüssel signiert ist.
+\end{variable}
+\begin{variable}{RETEX_BIB}
+  \texttt{external} ruft statt der eigenen Implementierungen von retex
+  die installierten Programme \prog{bibtex} und \prog{biber} auf
+  (\cref{sec:bib}).
+\end{variable}
+\begin{variable}{RETEX_MAKEINDEX}
+  \texttt{external} ruft statt der eigenen Implementierung von retex
+  das installierte \prog{makeindex} auf (\cref{sec:makeindex}).
+\end{variable}
+\begin{variable}{RETEX_MINTED}
+  \texttt{external} ruft statt der eigenen Hervorhebung von retex das
+  installierte \prog{latexminted} oder \prog{pygmentize} (Python und
+  Pygments) auf (\cref{sec:minted}).
+\end{variable}
+\begin{variable}{RETEX_HINTS}
+  \texttt{all} zeigt jede Art von Hinweis zum Quelltext, \texttt{0}
+  keinen (\cref{sec:hints}).
+\end{variable}
+\begin{variable}{RETEX_FIGURES}[on]
+  \texttt{off}, \texttt{stats} oder \texttt{verify}: der
+  Abbildungscache (\cref{sec:figure-cache}).
+\end{variable}
+\begin{variable}{RETEX_MAX_EXPANSIONS}[100000000]
+  Der Standardwert von \opt{--max-expansions}: die Zahl der
+  Makroexpansionen ohne Fortschritt, nach der ein Durchlauf abbricht
+  (\cref{sec:endless}); \texttt{0} für keine Grenze.
+\end{variable}
+\begin{variable}{RETEX_HYPERLINK_FORMAT}
+  Der Standardwert von \opt{--hyperlink-format}.
+\end{variable}
+\begin{variable}{SOURCE_DATE_EPOCH}
+  Das Datum des Dokuments und der PDF-Datei, für reproduzierbare
+  Ausgabe.
+\end{variable}
+\begin{variable}{NO_COLOR}
+  Keine Farben in den Meldungen (wenn nicht leer). Farben entfallen
+  auch, wenn die Meldungen nicht an ein Terminal gehen oder wenn
+  \var{TERM} den Wert \texttt{dumb} hat, was auch die Fortschrittszeile
+  abschaltet.
+\end{variable}
+\begin{variable}{CLICOLOR_FORCE}
+  Farben auch dann, wenn die Meldungen nicht an ein Terminal gehen (wenn
+  auf einen anderen Wert als \texttt{0} oder leer gesetzt).
+\end{variable}
+\begin{variable}{LC_ALL, LC_CTYPE, LANG}
+  Ist der Zeichensatz der Locale nicht UTF-8, verwenden die Meldungen
+  ASCII für ihre Symbole (\texttt{|} für \texttt{│}, \texttt{.{}.{}.}
+  für \texttt{…}).
+\end{variable}
+\begin{variable}{TEXEDIT}
+  Der Editor, der gestartet wird, wenn an einer Fehlereingabe
+  \texttt{E} geantwortet wird (\opt{--interactive}).
+\end{variable}
+
+Zur Fehlersuche in retex selbst: \var{RETEX_DEBUG_PASSES} berichtet,
+was die Steuerung der Durchläufe tut, \var{RETEX_TIMING} gibt Laufzeiten
+aus, \var{RETEX_DEBUG_EXPANSIONS} berichtet die Makroexpansionen jedes
+Laufs und seine längste Folge davon ohne Fortschritt (auf etwa eine
+Million genau), \var{RETEX_NO_SNAPSHOT} schaltet den Snapshot der Präambel
+ab, und \var{RETEX_CHECKPOINT_MS} legt die Mindestzeit in Millisekunden
+zwischen den Seiten-Prüfpunkten von \opt{--watch} fest (standardmäßig
+150).
+
+\subsection{Die Einstellungsdatei}
+\label{sec:settings}
+
+Die Einstellungen des Benutzers stehen in der Datei \file{retex.toml}
+im Konfigurationsverzeichnis der Plattform:
+\begin{itemize}\raggedright
+  \item unter Linux \file{~/.config/retex/retex.toml} oder
+    \texttt{\$XDG\_CONFIG\_HOME}\file{/retex/retex.toml}, wenn
+    \var{XDG_CONFIG_HOME} gesetzt ist;
+  \item unter macOS \file{~/Library/Application Support/retex/retex.toml};
+  \item unter Windows
+    \texttt{\%APPDATA\%\textbackslash retex\textbackslash retex.toml}.
+\end{itemize}
+\var{RETEX_CONFIG} nennt eine andere Datei. Die Datei existiert
+erst, wenn eine Einstellung vorgenommen wird, und jede Einstellung hat
+einen Standardwert. Die Datei ist im TOML-Format; retex liest ihre
+Tabellen und ihre Zeilen der Form \texttt{key = \string"value\string"} und
+ignoriert Kommentare (\texttt{\#}):
+\begin{shell}
+[texlive]
+year = "2025"           # the TeX Live year, as --tl=2025
+
+[packages]
+download = "never"      # or "always", or "ask" (the default)
+repository = "https://mirror.example.org/texlive/tlnet"
+\end{shell}
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+Einstellung & Wert \\
+\midrule
+\texttt{texlive.year} & das \TeX-Live-Jahr jedes Laufs (\opt{--tl});
+  \opt{--tl} und \var{RETEX_TL} haben Vorrang. Standard: das Jahr des
+  installierten \TeX{} Live\\
+\texttt{packages.download} & \texttt{ask} (der Standard) fragt in einem
+  Terminal, ob fehlende \TeX-Live-Pakete heruntergeladen werden sollen,
+  und lädt sie ohne Terminal herunter; \texttt{always} lädt sie
+  herunter, \texttt{never} nicht (\cref{sec:packages}); \opt{--offline}
+  und \var{RETEX_OFFLINE} haben Vorrang\\
+\texttt{latexmkrc.read} & \texttt{yes} (der Standard) liest die
+  \file{latexmkrc} neben einem Dokument, um deren \texttt{\$makeindex},
+  \texttt{\$bibtex} und \texttt{\$biber} zu übernehmen
+  (\cref{sec:latexmkrc}); \texttt{no} lässt sie weg, wie
+  \opt{--no-latexmkrc} für einen einzelnen Build\\
+\texttt{packages.repository} & das \TeX-Live-Repository, aus dem Pakete
+  stammen: eine URL oder ein Verzeichnis; \var{RETEX_REPOSITORY} hat
+  Vorrang. Standard: das von \TeX{} Live selbst\\
+\bottomrule
+\end{tabularx}
+\end{center}
+\texttt{retex config} liest und ändert die Datei, wobei es ihre
+Kommentare und die ihm unbekannten Zeilen erhält, und prüft die
+übergebenen Werte:
+\begin{shell}
+$ retex config texlive.year 2025       # set
+$ retex config texlive.year            # show
+2025
+$ retex config --unset texlive.year    # back to the default
+$ retex config --list                  # every setting in the file
+$ retex config --help                  # the settings, and the file's path
+\end{shell}
+\texttt{--global} wird akzeptiert und ändert nichts, denn die
+Einstellungen gehören immer dem Benutzer. Ein Projekt hat keine eigene
+Einstellungsdatei; dafür gibt es die Optionen und Variablen.
+
+\subsection{Dateien}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\file{<job>.pdf} & die Ausgabe, im aktuellen Verzeichnis oder im
+  Ausgabeverzeichnis\\
+\file{.retex/<job>-<hash>/} & die Protokolldatei und die Hilfsdateien
+  des Dokuments, standardmäßig (\cref{sec:aux-dir})\\
+\file{<cache>/lualatex.fmt} & das \LaTeX-Format, beim ersten Lauf
+  erzeugt und erneut, wenn sich \TeX{} Live oder dessen \LaTeX-Kernel
+  ändert\\
+\file{<cache>/texlive-<year>/lualatex.fmt} & das \LaTeX-Format des
+  eigenen TeX-Baums von retex für ein Jahr (\cref{sec:own-tree})\\
+\file{<cache>/figures/} & der Abbildungscache (\cref{sec:figure-cache})\\
+\file{<cache>/../texlive/<year>/} & die für ein Jahr heruntergeladenen
+  \TeX-Live-Pakete und deren Paketdatenbank (\cref{sec:packages});
+  innerhalb von \var{RETEX_CACHE}, wenn diese Variable gesetzt ist. Ohne
+  installiertes \TeX{} Live der ganze TeX-Baum des Jahres, mit seiner
+  \file{texmf.cnf} und den erzeugten Dateien in \file{texmf-var/}
+  (\cref{sec:own-tree})\\
+\file{<cache>/../texlive/network-down} & der Zeitpunkt, zu dem das
+  Netzwerk zuletzt auf einen Download nicht geantwortet hat; in den
+  nächsten 10~Minuten wird keiner versucht (\cref{sec:packages})\\
+\file{~/.config/retex/retex.toml} & die Einstellungen
+  (\cref{sec:settings})\\
+\bottomrule
+\end{tabularx}
+\end{center}

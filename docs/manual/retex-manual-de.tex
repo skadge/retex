@@ -1,0 +1,76 @@
+% Das retex-Handbuch, deutsche Übersetzung.
+%
+% Mit retex selbst gesetzt:   retex retex-manual-de.tex
+% (retex ruft biber und makeindex zwischen seinen Durchläufen auf, im
+% selben Prozess).
+%
+% Im Browser-Editor (https://severin-lemaignan.gitlab.io/retex) ist
+% dieses Handbuch das Projekt des ersten Besuchs: Es lässt sich lesen,
+% ändern und beschädigen, und das PDF folgt jeder Änderung. Layout und
+% Auszeichnung stehen in retex-manual.sty, die Titelseite in hero.tex,
+% jeder Teil des Handbuchs in einer Datei von de/chapters/.
+\documentclass[11pt, twoside]{article}
+\usepackage[german]{retex-manual}
+\renewcommand\retexmanualheader{Das retex-Handbuch}
+\renewcommand\retexmanualtryit{Ausprobieren}
+\renewcommand\retexmanualoptionname{Option}
+\renewcommand\retexmanualvariablename{Umgebungsvariable}
+\renewcommand\retexmanualcommandname{Befehl}
+\renewcommand\retexmanuallanguagesname{Sprachen}
+\addbibresource{retex-manual.bib}
+\graphicspath{{images/}}
+\makeindex
+
+% Beim Experimentieren genügt es, nur die geänderten Teile zu setzen:
+% Ist die nächste Zeile aktiv, setzt retex nur die Sandbox (die anderen
+% Teile behalten ihre Nummern und Verweise aus dem letzten vollständigen
+% Durchlauf).
+% \includeonly{de/chapters/sandbox}
+
+\hypersetup{
+  pdftitle={Das retex-Handbuch},
+  pdfsubject={retex, eine LuaLaTeX-kompatible TeX-Engine},
+  pdfkeywords={TeX, LaTeX, LuaTeX, retex},
+}
+
+\title{Das retex-Handbuch}
+
+\begin{document}
+
+\include{de/chapters/front}
+
+\include{de/chapters/introduction}
+
+\part{Arbeiten mit retex}
+\include{de/chapters/installing}
+\include{de/chapters/compiling}
+\include{de/chapters/messages}
+\include{de/chapters/bibliographies}
+\include{de/chapters/watching}
+\include{de/chapters/outputs}
+\include{de/chapters/editors}
+\include{de/chapters/browser}
+\include{de/chapters/embedding}
+\include{de/chapters/looking-inside}
+
+\part{Referenz}
+\include{de/chapters/command-line}
+\include{de/chapters/environment}
+\include{de/chapters/lualatex}
+
+\part{Interna}
+\include{de/chapters/performance}
+\include{de/chapters/provenance}
+\include{de/chapters/testing}
+
+\appendix
+\include{de/chapters/office-limits}
+\include{de/chapters/sandbox}
+\include{de/chapters/history}
+
+\printbibliography[heading=bibintoc]
+\clearpage\phantomsection
+\addcontentsline{toc}{section}{Index}
+\printindex
+
+\end{document}

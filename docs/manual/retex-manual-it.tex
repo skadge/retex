@@ -1,0 +1,76 @@
+% Il manuale di retex, traduzione italiana.
+%
+% Si compila con retex stesso:   retex retex-manual-it.tex
+% (retex esegue biber e makeindex tra una passata e l'altra, nel proprio
+% processo).
+%
+% Nell'editor del browser (https://severin-lemaignan.gitlab.io/retex)
+% questo manuale è il progetto della prima visita: si può leggere,
+% modificare, guastare, e il PDF segue le modifiche. L'impaginazione e il
+% markup sono in retex-manual.sty, la pagina iniziale in hero.tex, ogni
+% parte del manuale in un file di it/chapters/.
+\documentclass[11pt, twoside]{article}
+\usepackage[italian]{retex-manual}
+\renewcommand\retexmanualheader{Il manuale di retex}
+\renewcommand\retexmanualtryit{Prova}
+\renewcommand\retexmanualoptionname{opzione}
+\renewcommand\retexmanualvariablename{variabile d’ambiente}
+\renewcommand\retexmanualcommandname{comando}
+\renewcommand\retexmanuallanguagesname{Lingue}
+\addbibresource{retex-manual.bib}
+\graphicspath{{images/}}
+\makeindex
+
+% Durante le prove conviene compilare solo le parti modificate: togliendo
+% il commento alla riga seguente, retex compone soltanto la sandbox (le
+% altre parti conservano numeri e riferimenti dell'ultima compilazione
+% completa).
+% \includeonly{it/chapters/sandbox}
+
+\hypersetup{
+  pdftitle={Il manuale di retex},
+  pdfsubject={retex, un motore TeX compatibile con LuaLaTeX},
+  pdfkeywords={TeX, LaTeX, LuaTeX, retex},
+}
+
+\title{Il manuale di retex}
+
+\begin{document}
+
+\include{it/chapters/front}
+
+\include{it/chapters/introduction}
+
+\part{Usare retex}
+\include{it/chapters/installing}
+\include{it/chapters/compiling}
+\include{it/chapters/messages}
+\include{it/chapters/bibliographies}
+\include{it/chapters/watching}
+\include{it/chapters/outputs}
+\include{it/chapters/editors}
+\include{it/chapters/browser}
+\include{it/chapters/embedding}
+\include{it/chapters/looking-inside}
+
+\part{Riferimento}
+\include{it/chapters/command-line}
+\include{it/chapters/environment}
+\include{it/chapters/lualatex}
+
+\part{L'interno di retex}
+\include{it/chapters/performance}
+\include{it/chapters/provenance}
+\include{it/chapters/testing}
+
+\appendix
+\include{it/chapters/office-limits}
+\include{it/chapters/sandbox}
+\include{it/chapters/history}
+
+\printbibliography[heading=bibintoc]
+\clearpage\phantomsection
+\addcontentsline{toc}{section}{Indice analitico}
+\printindex
+
+\end{document}

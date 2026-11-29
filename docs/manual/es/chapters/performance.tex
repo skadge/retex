@@ -1,0 +1,115 @@
+\section{Rendimiento}
+\label{sec:performance}
+
+\subsection{Artículos y propuestas}
+
+Medido en una sola máquina (8 núcleos, \TeX{} Live 2025, cachés de
+fuentes ya calientes). Una pasada: la mediana de cinco ejecuciones, con
+los archivos auxiliares presentes. Compilación completa: desde un
+directorio limpio, lualatex con BibTeX o biber y dos ejecuciones más de
+lualatex, frente a un único \verb|retex doc.tex|.
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}Lrr@{}}
+\toprule
+documento & lualatex & retex\\
+\midrule
+artículo de una página (\enquote{Hello world}), una pasada & 0,62\,s & 0,16\,s\\
+artículo ACM de 3 páginas (acmart, BibTeX), una pasada & 6,3\,s & 2,0\,s\\
+\quad el mismo, compilación completa & 19,2\,s & 2,9\,s\\
+artículo ACM de 9 páginas (acmart, biblatex), una pasada & 8,7\,s & 4,1\,s\\
+\quad el mismo, compilación completa & 27,3\,s & 7,6\,s\\
+propuesta de proyecto de 30 páginas (biblatex, TikZ, muchos paquetes),
+  una pasada & 7,7\,s & 4,1\,s\\
+\quad la misma, compilación completa & 25,8\,s & 8,3\,s\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Medido el 21 de noviembre de 2026 con retex 2.0.0-beta.4 (compilaciones
+completas: la mediana de tres ejecuciones). retex ejecuta BibTeX y biber
+dentro del proceso; los documentos con biblatex son los que más ganan,
+ya que biber ocupa entre 1,7 y 3,9\,s de cada compilación con lualatex.
+Las bibliografías y las páginas son idénticas a las de lualatex.
+
+\subsection{Manuales y presentaciones de gran tamaño}
+
+Manuales de paquetes y presentaciones de CTAN, en la misma máquina, un
+documento cada vez. Una pasada: la tercera ejecución de lualatex frente
+a una segunda ejecución de \verb|retex --compat=lualatex|, ambas con los
+archivos auxiliares de una compilación terminada. Compilación completa:
+tres ejecuciones de lualatex frente a un único \verb|retex doc.tex|
+desde un directorio limpio, que repite la compilación hasta que los
+archivos auxiliares se estabilizan. Todos dan páginas idénticas píxel a
+píxel a las de lualatex.
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+ & & \multicolumn{2}{c}{una pasada} & \multicolumn{2}{c@{}}{compilación completa}\\
+\cmidrule(lr){3-4}\cmidrule(l){5-6}
+documento & páginas & lualatex & retex & lualatex ×3 & retex\\
+\midrule
+manual de pgf/TikZ & 1323 & 260\,s & 122\,s & 784\,s & 369\,s\\
+manual de chemfig & 93 & 71\,s & 57\,s & 214\,s & 172\,s\\
+manual de tabularray & 222 & 74\,s & 21\,s & 223\,s & 65\,s\\
+forest (\file{forest.dtx}) & 170 & 5,3\,s & 2,5\,s & 15,8\,s & 6,6\,s\\
+manual de tikz-cd & 18 & 4,5\,s & 2,7\,s & 12,8\,s & 7,1\,s\\
+demo de beamer metropolis & 33 & 3,6\,s & 1,9\,s & 11,2\,s & 4,0\,s\\
+\bottomrule
+\end{tabular}
+\end{center}
+(Medido el 21 de noviembre de 2026 con retex 2.0.0-beta.4, en una
+máquina sin otra carga.)
+
+El corpus de la \cref{sec:corpus} da cifras más recientes para los más
+grandes de ellos, y para el manual de ProfCollege (619 páginas de
+MetaPost y TikZ, mediante luamplib): compilaciones completas medidas el
+21 de noviembre de 2026 con retex 2.0.0-beta.4, tres documentos a la vez
+en la misma máquina, y por tanto más lentas que en la tabla anterior
+para ambos programas.
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+documento & páginas & lualatex & retex & aceleración\\
+\midrule
+manual de ProfCollege & 619 & 1295\,s & 756\,s & 1,71×\\
+manual de pgf/TikZ & 1323 & 918\,s & 442\,s & 2,08×\\
+manual de tabularray & 222 & 259\,s & 74\,s & 3,50×\\
+manual de chemfig & 93 & 240\,s & 192\,s & 1,25×\\
+\bottomrule
+\end{tabular}
+\end{center}
+En los 647 documentos del corpus escritos para lualatex, una compilación
+completa es, en mediana, 2,5 veces más rápida que con lualatex, y el
+conjunto se compila 1,95 veces más deprisa (4294\,s frente a 8356\,s).
+Más de la mitad de una pasada de ProfCollege se va en Lua (sobre todo
+en el trabajo de luamplib en torno al intérprete de MetaPost, que por sí
+mismo tarda poco), pgf y xint; los siguientes pasos son código nativo
+para xint y para la capa de enlace de luamplib.
+
+\subsection{De dónde procede la velocidad}
+
+\begin{itemize}
+  \item Las pasadas posteriores se reanudan después del preámbulo, a
+    partir de una instantánea del motor tomada en
+    \verb|\begin{document}|, y \opt{--watch} a partir de un punto de
+    control en la última página anterior a la modificación.
+  \item Algunas de las macros en las que los documentos pasan su tiempo
+    (partes de expl3, entre ellas sus expresiones regulares y sus
+    matrices de enteros; pgfkeys y pgfmath) tienen implementaciones en
+    Rust que retex usa cuando están definidas tal como las definen los
+    paquetes, y que comprueba con los resultados de las propias macros.
+  \item Las herramientas se ejecutan dentro del proceso. No se inicia
+    ningún programa BibTeX, biber o makeindex, lo que ahorra en
+    particular el arranque de Perl de biber.
+  \item Las imágenes y las figuras se guardan en caché. retex lee solo
+    las cabeceras de las imágenes, copia sus datos sin decodificarlos,
+    comprime una sola vez las páginas de las figuras y reproduce las
+    figuras de TikZ (\cref{sec:figure-cache}).
+  \item Las fuentes se cargan una vez. Sus nombres se indexan en la
+    caché, y las fuentes y los flujos del PDF se comprimen en otros
+    hilos.
+\end{itemize}
+\texttt{retex profile} (\cref{sec:looking-inside}) muestra en qué pasa
+su tiempo un documento.

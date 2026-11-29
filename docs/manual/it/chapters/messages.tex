@@ -1,0 +1,378 @@
+\section{Lettura dei messaggi}
+\label{sec:messages}
+\index{diagnostica}
+
+Un log di \TeX{} è scritto per gli autori del programma. L'errore si
+trova da qualche parte in quattromila righe, il suo numero di riga è
+quello del file che \TeX{} stava leggendo in quel momento, e l'aiuto si
+rivolge a una persona davanti a un terminale del 1982. retex conserva
+quel log, byte per byte come lo scrive Lua\TeX, e indica sul terminale
+che cosa è andato storto, dove, e come rimediare. Ecco un documento con
+due errori:
+\begin{source}
+\documentclass{article}
+\begin{document}
+\section{Results}\label{sec:results}
+Some \textbff{bold} text.
+See Section~\ref{sec:result}.
+\typeout{Hello from the document}
+\end{document}
+\end{source}
+e ciò che retex ne dice:
+\begin{shell}
+error: undefined command \textbff
+  --> paper.tex:4:6
+  |
+4 | Some \textbff{bold} text.
+  |      ^^^^^^^^
+  │ help: did you mean \textbf or \textbar or \textsf?
+
+note: Hello from the document  paper.tex:6
+warning: undefined reference `sec:result`
+  --> paper.tex:5:27
+  |
+5 | See Section~\ref{sec:result}.
+  |                           ^
+  │ help: did you mean `sec:results`? (\label{sec:results} in ./paper.tex, line 3)
+
+✗ paper.pdf · 1 page · 8 KB · 0.20 s (2 passes) · 1 error, 1 warning ·
+  log .retex/paper-9988aa08/paper.log
+\end{shell}
+
+\subsection{Errori, avvertimenti, note e suggerimenti}
+
+Ogni messaggio ha un tipo, una posizione nei file del documento (il file,
+la riga, la colonna e la riga sorgente con il problema evidenziato), una
+spiegazione e un aiuto. I tipi sono i seguenti.
+\begin{description}[font=\sffamily\bfseries\color{ink}]
+  \item[error] ciò che \TeX{} o un pacchetto segnala come errore: un
+    comando non definito, una graffa mancante, un comando matematico
+    fuori dall'ambiente matematico, un file non trovato, un errore nel
+    database della bibliografia. Il documento probabilmente non è quello
+    voluto. Gli errori sono elencati per primi.
+  \item[warning] ciò su cui \LaTeX{} o un pacchetto avverte: un
+    riferimento o una citazione non definiti, una riga troppo larga, un
+    font sostituito, un'etichetta definita due volte. Molti avvertimenti
+    di impaginazione (righe troppo larghe, spaziature dilatate) occupano
+    una riga ciascuno; \opt{--verbose} li mostra tutti per intero.
+  \item[note] ciò che il documento stesso scrive sul terminale
+    (\cs{typeout}, \cs{message}) o mostra (\cs{show}, \cs{showthe},
+    \cs{showbox}), con la riga che lo ha prodotto. I messaggi dei
+    pacchetti vanno soltanto nel log.
+  \item[hint] qualcosa nel sorgente che è lecito ma probabilmente non
+    voluto (\cref{sec:hints}). I suggerimenti arrivano dopo la
+    compilazione.
+\end{description}
+retex colloca ogni messaggio sulla riga del file \emph{del documento}
+che lo ha causato, anche quando \TeX{} ha trovato il problema in
+profondità dentro una macro di un pacchetto; dove \LaTeX{} dà un
+messaggio senza posizione (un riferimento non definito alla fine
+dell'esecuzione), retex trova la posizione nel sorgente. Un elenco lungo
+viene accorciato; il log contiene tutto.
+
+Quando sa come, retex indica che cosa risolve il problema: un comando o
+un'etichetta scritti male ricevono i nomi che probabilmente si
+intendevano, un comando matematico nel testo la formula a cui appartiene,
+una graffa mancante il punto in cui manca, un comando o un ambiente di un
+pacchetto non caricato la riga \cs{usepackage} nel preambolo (dopo
+l'ultimo \cs{usepackage}, prima di \pkg{hyperref}, oppure dopo
+\cs{documentclass}). Gli editor le applicano come correzioni rapide
+(\cref{sec:editors}).
+
+Per un pacchetto o un file non installato, retex indica il pacchetto di
+\TeX{} Live che lo contiene e il comando che lo installa sul sistema,
+quando dispone del database dei pacchetti di \TeX{} Live,
+\file{texlive.tlpdb}, dell'anno in uso (\opt{--tl}):
+\begin{shell}
+error: package `xepersian` not found
+  --> paper.tex:2:21
+  |
+2 | \usepackage{xepersian}
+  |                     ^
+  │ \usepackage{xepersian} loads the file xepersian.sty, which retex cannot
+  │ find
+  │ xepersian.sty is in the TeX Live package `xepersian`
+  │ help: install it: `sudo apt install texlive-lang-arabic` (probably the
+  │       Debian package with `xepersian`; `apt-file search xepersian.sty`
+  │       tells for sure)
+\end{shell}
+Il comando è \prog{apt} su Debian e Ubuntu,
+\verb|dnf install 'tex(file)'| su Fedora, \prog{pacman} su Arch e
+\prog{tlmgr} per un \TeX{} Live installato con l'installer di TUG
+(MacTeX compreso). retex scarica il database insieme al primo pacchetto
+mancante (\cref{sec:packages}); questo messaggio compare quando i
+download sono disattivati o il download non è riuscito. Un \TeX{} Live
+installato con l'installer di TUG ha un proprio database, limitato ai
+pacchetti installati, che indica il pacchetto di un file installato poi
+scomparso. Senza database, il messaggio indica
+\verb|tlmgr search --global --file|.
+
+Un file proprio del documento non viene cercato in \TeX{} Live. Ciò vale
+per le immagini e per i nomi con una directory
+(\verb|\includegraphics{intro/robots.pdf}|,
+\verb|\input{chapters/intro}|). Per questi file, il messaggio indica i
+luoghi in cui retex ha cercato: la directory del documento, la directory
+di output quando \opt{-output-directory} ne indica una, e le directory
+di \cs{graphicspath} per un'immagine. Viene indicato anche un file
+omonimo con un'altra estensione presente in quei luoghi, come il disegno
+SVG da cui è ricavato un PDF.
+
+\subsection{La riga di riepilogo}
+
+L'ultima riga dice che cosa è stato prodotto. In un terminale:
+\begin{shell}
+✓ paper.pdf · 12 pages · 284 KB · 1.9 s (3 passes)
+✗ paper.pdf · 1 page · 8 KB · 0.20 s (2 passes) · 1 error, 1 warning ·
+  log .retex/…/paper.log
+\end{shell}
+Attraverso una pipe o in un file, una frase:
+\begin{shell}
+retex: wrote paper.pdf with 1 error and 1 warning (1 page, 8 KB) in 0.20 s,
+  2 passes; log in .retex/paper-9988aa08/paper.log
+\end{shell}
+Durante l'esecuzione, un terminale mostra la passata e le pagine
+completate fino a quel momento. Nei terminali che li supportano, i nomi
+dei file e le posizioni sono collegamenti (\opt{--hyperlinks}): un clic
+apre il file, oppure l'editor alla riga indicata
+(\opt{--hyperlink-format}).
+
+\subsection{Suggerimenti sul sorgente}
+\label{sec:hints}
+\index{suggerimenti}
+
+Dopo una compilazione retex esamina il sorgente del documento alla
+ricerca di errori comuni, che \TeX{} accetta senza dire nulla e che si
+vedono nel risultato:
+\begin{itemize}
+  \item formule in display scritte come \verb|$$ … $$|, che è \TeX{}
+    di base e dà a \LaTeX{} una spaziatura sbagliata; \env{eqnarray},
+    che mette troppo spazio attorno alle relazioni;
+  \item comandi di font obsoleti (\verb|{\bf …}|, \cs{it}, \cs{rm},
+    \cs{tt}\dots) e comandi di \TeX{} di base con un equivalente \LaTeX{}
+    (\cs{over}, \cs{choose} e \cs{atop} in matematica per \cs{frac},
+    \cs{binom} e \cs{genfrac}; \cs{centerline} per \cs{centering});
+  \item pacchetti obsoleti (nella tabella seguente), con il loro
+    sostituto; \pkg{inputenc} con l'opzione \texttt{utf8}, non più
+    necessaria da quando nel 2018 UTF-8 è diventata la codifica di input
+    predefinita di \LaTeX; \pkg{fontenc} con \texttt{T1} in un documento
+    che carica \pkg{fontspec}, dove seleziona font a 8 bit privi dei
+    caratteri oltre U+00FF. Questi ultimi due sono elencati dopo gli
+    altri suggerimenti;
+  \item uno spazio inghiottito dopo un comando (\verb|\LaTeX is|);
+  \item un'interruzione di riga ammessa tra una parola e il suo
+    riferimento (\verb|Figure \ref{…}|) dove andrebbe una legatura
+    (\verb|Figure~\ref{…}|);
+  \item un numero scritto a mano dove andrebbe un riferimento
+    (\verb|Section 2|);
+  \item un \cs{label} prima della relativa \cs{caption}, che rimanda alla
+    sezione invece che alla figura;
+  \item virgolette doppie diritte nel testo, tre punti invece dei puntini
+    di sospensione, un trattino in un intervallo di numeri
+    (\verb|10-20|), uno spazio di fine frase dopo \enquote{e.g.} o
+    \enquote{i.e.};
+  \item \verb|x^10|, che mette all'esponente soltanto l'1; il nome di
+    una funzione in lettere corsive (\verb|sin x| per \verb|\sin x|);
+  \item \pkg{hyperref} caricato prima di pacchetti che dovrebbero
+    precederlo, \pkg{cleveref} prima di \pkg{hyperref}.
+\end{itemize}
+I pacchetti obsoleti sono tra quelli che l2tabu (l'elenco dei comandi e
+dei pacchetti obsoleti nella documentazione di \TeX{} Live) o CTAN
+indicano come obsoleti, con il sostituto che propongono; \pkg{fullpage}
+non è obsoleto, ma \pkg{geometry} imposta gli stessi margini per
+qualsiasi formato di carta. Una correzione sostituisce il pacchetto solo
+dove il sostituto accetta gli stessi comandi e le stesse opzioni;
+altrimenti l'aiuto indica che cosa cambia. Per i pacchetti di font,
+l'aiuto indica il sostituto per pdf\LaTeX{} e quello per Lua\LaTeX{} con
+\pkg{fontspec}, oppure solo il secondo quando il documento carica
+\pkg{fontspec}.
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{30mm}LL@{}}
+\toprule
+pacchetto & sostituto & correzione\\
+\midrule
+\pkg{subfigure}, \pkg{subfig} & \pkg{subcaption} (un ambiente
+  \env{subfigure} o un \cs{subcaptionbox} per parte) & no\\
+\pkg{epsfig}, \pkg{psfig} & \pkg{graphicx} e \cs{includegraphics} & no\\
+\pkg{a4}, \pkg{a4wide} & l'opzione di classe \texttt{a4paper}, e
+  \pkg{geometry} per i margini & no\\
+\pkg{fullpage} & \pkg{geometry} con \texttt{margin=1in} & no\\
+\pkg{times}, \pkg{pslatex} & \pkg{newtxtext} e \pkg{newtxmath}; TeX
+  Gyre Termes con \pkg{fontspec} & no\\
+\pkg{palatino} & \pkg{newpxtext} e \pkg{newpxmath}; TeX Gyre Pagella
+  con \pkg{fontspec} & no\\
+\pkg{mathptm}, \pkg{mathpple} & \pkg{mathptmx}, \pkg{mathpazo} & no\\
+\pkg{utopia} & \pkg{fourier}; Erewhon con \pkg{fontspec} & no\\
+\pkg{ae}, \pkg{aecompl} & \pkg{lmodern} con \pkg{fontenc} e \texttt{T1};
+  nulla con Lua\LaTeX & no\\
+\pkg{doublespace} & \pkg{setspace} & no\\
+\pkg{fancyheadings} & \pkg{fancyhdr} & sì\\
+\pkg{scrpage2} & \pkg{scrlayer-scrpage} & no\\
+\pkg{caption2} & \pkg{caption} & no\\
+\pkg{glossary} & \pkg{glossaries} & no\\
+\pkg{t1enc} & \pkg{fontenc} con \texttt{T1} & sì\\
+\pkg{isolatin1}, \pkg{isolatin}, \pkg{umlaut} & un file in UTF-8,
+  oppure \pkg{inputenc} con la codifica del file & no\\
+\pkg{floatfig} & \pkg{floatflt} o \pkg{wrapfig} & no\\
+\bottomrule
+\end{tabularx}
+\end{center}
+La maggior parte dei suggerimenti è accompagnata dalla correzione. Si
+mostrano al massimo cinque tipi; la variabile d'ambiente
+\var{RETEX_HINTS} li mostra tutti (\texttt{all}) o nessuno
+(\texttt{0}).
+
+I file \file{.bib} del progetto (quelli indicati da \cs{bibliography} e
+\cs{addbibresource}) hanno suggerimenti propri:
+\begin{itemize}
+  \item un mese in lettere o come numero (\verb|month = {March}|), dove
+    gli stili vogliono la macro (\verb|month = mar|), e un mese che non
+    esiste;
+  \item un anno che non è un numero di quattro cifre, e un \verb|date|
+    che non segue l'ISO~8601 (\verb|2020-03-14|);
+  \item un DOI dato come collegamento (\verb|https://doi.org/10.1000/x|),
+    che gli stili trasformano da sé in collegamento; \verb|pp.| in
+    \verb|pages|;
+  \item nomi separati da virgole invece che da \verb|and|, e
+    \verb|et al.| dove andrebbe \verb|and others|;
+  \item un \verb|isbn| che contiene più di un ISBN
+    (\verb|978-3-319-11972-4 978-3-319-11973-1|), l'ISBN-10 e l'ISBN-13
+    dello stesso libro, un'etichetta dopo il numero (\verb|(Hardcover)|,
+    \verb|(pbk.)|), o una cifra di controllo che non corrisponde; biber
+    prende un solo ISBN e avverte per gli altri, e il suggerimento indica
+    quello da tenere (l'ISBN-13 per una coppia relativa allo stesso
+    libro);
+  \item maiuscole in un titolo che uno stile, componendo i titoli con la
+    sola iniziale maiuscola, converte in minuscole (\verb|DNA| per
+    \verb|{DNA}|).
+\end{itemize}
+Il suggerimento sulle maiuscole dipende dallo stile bibliografico. Gli
+stili standard di BibTeX (\verb|plain|, \verb|unsrt|, \verb|alpha|,
+\verb|abbrv|) e la maggior parte di quelli degli editori applicano
+\verb|change.case$| ai titoli; gli stili standard di \pkg{biblatex}
+stampano i titoli come sono scritti e ne cambiano le maiuscole solo con
+\cs{MakeSentenceCase}, che il file \file{.bbx} o \file{.cbx} di uno stile
+o il preambolo applicano ai titoli con una riga come
+\verb|\DeclareFieldFormat{titlecase}{\MakeSentenceCase*{#1}}|. Dopo una
+compilazione, retex conosce lo stile dai file letti durante la
+compilazione: il file \file{.bst} eseguito da BibTeX, oppure gli stili di
+\pkg{biblatex} e i file del documento, in cui cerca
+\cs{MakeSentenceCase}. Un editor conosce soltanto i file aperti: il
+preambolo e una tabella degli stili \pkg{biblatex} di \TeX{} Live che
+chiamano \cs{MakeSentenceCase}; con un solo file \file{.bib} non dà
+suggerimenti sulle maiuscole. Questi suggerimenti vengono dopo gli altri
+e sono raggruppati in uno solo nel riepilogo, così che gli errori nei
+dati vengano per primi.
+
+In un editor (\cref{sec:lsp}) si vedono anche chiavi e campi duplicati,
+voci non chiuse, tipi di voce sconosciuti, campi obbligatori mancanti e
+macro non definite, che BibTeX e biber segnalano alla fine di una
+compilazione. L'avvertimento di biber su un ISBN non valido viene omesso
+quando il suggerimento sul campo dice la stessa cosa, ed è mostrato una
+volta sola (biber lo scrive due volte); i suoi avvertimenti che nominano
+una voce rimandano a quella voce nel file \file{.bib}.
+
+\begin{tryit}
+  L'appendice~\ref{sec:sandbox} contiene, di proposito, un paragrafo
+  con alcuni di questi errori. Aprendo \file{it/chapters/sandbox.tex}, i
+  suggerimenti vengono evidenziati nel sorgente durante la scrittura, e
+  \key{Ctrl}\,+\,\key{.} su uno di essi ne mostra la correzione.
+\end{tryit}
+
+\subsection{Meno messaggi, più messaggi, messaggi per i programmi}
+
+\begin{itemize}
+  \item \opt{-q} mostra soltanto gli errori, e la riga di riepilogo solo
+    quando la compilazione non è riuscita.
+  \item \opt{--verbose} mostra ogni avvertimento per intero, le passate
+    eseguite e il loro motivo, e gli strumenti eseguiti.
+  \item \opt{--message-format=short} scrive una riga per messaggio,
+    nella forma usata dai compilatori, che editor e terminali
+    riconoscono:
+\begin{shell}
+paper.tex:4:6: error: undefined command \textbff (did you mean \textbf or
+  \textbar or \textsf?)
+paper.tex:6: note: Hello from the document
+\end{shell}
+  Anche \opt{-file-line-error} seleziona questa forma.
+  \item \opt{--message-format=json} scrive JSON Lines sullo standard
+    output, un record per evento, per gli editor e gli altri strumenti:
+\begin{shell}
+{"type":"diagnostic","severity":"error","message":"undefined command \\textbff",
+ "origin":null,"file":"paper.tex","line":4,"column":6,"end_column":14,
+ "source":"Some \\textbff{bold} text.","notes":[],
+ "help":["did you mean \\textbf or \\textbar or \\textsf?"],
+ "fixes":[{"column":6,"end_column":14,"replacement":"\\textbf"}, …]}
+\end{shell}
+    Oltre a \texttt{diagnostic}, i record sono \texttt{pass},
+    \texttt{progress}, \texttt{build-started} (con \opt{--watch}),
+    \texttt{finished} e quelli di \texttt{profile} ed \texttt{explain};
+    \opt{--symbols} aggiunge l'indice del documento per gli editor. Il
+    loro schema è la versione~2, ed è stabile: i campi vengono soltanto
+    aggiunti.
+\end{itemize}
+
+\subsection{Espansioni infinite}
+\label{sec:endless}
+
+\TeX{} espande all'infinito, senza alcun messaggio, una macro il cui
+testo di sostituzione è la macro stessa, e lo stesso fa Lua\TeX. retex
+segnala due tipi di cicli di questo genere.
+
+Una macro senza parametri il cui testo di sostituzione è un'unica
+sequenza di controllo che riporta a essa (\verb|\def\a{\a}|, oppure
+\verb|\a| verso \verb|\b| verso \verb|\a|) è un errore nel punto in cui
+la sua espansione verrebbe espansa di nuovo; la macro viene allora
+ignorata, come un comando non definito, e la compilazione prosegue. Sotto
+\cs{expandafter}, che espande una volta sola, e nei confronti (\cs{ifx},
+\cs{meaning}) una macro di questo tipo non viene segnalata. I quark di
+expl3 sono macro di questo tipo: \cs{q_no_value} è ciò che
+\cs{file_get:nnN} e \cs{prop_get:NnN} memorizzano quando una ricerca
+fallisce, e l'aiuto indica la variabile che lo contiene:
+\begin{shell}
+! Macro \q_no_value expands to itself.
+\@@data@glyphtounicode ->\q_no_value
+...
+The variable \@@data@glyphtounicode holds \q_no_value and was used as
+text.
+\end{shell}
+
+Qualsiasi altro ciclo viene fermato da un limite: quando 100 milioni di
+espansioni di macro (diversi secondi) si susseguono senza che venga
+eseguito un comando, fatta un'assegnazione o letta una riga di input, la
+passata si ferma con un errore fatale che indica le macro espanse più
+spesso:
+\begin{shell}
+! Expansion loop (no command in 100000000 macro expansions).
+...
+Expanded most often in the last 100000 expansions:
+  \b (50%), \a (50%)
+\end{shell}
+Il tratto più lungo di questo tipo nei 640 documenti di arXiv e CTAN su
+cui retex viene provato (tra cui il manuale di TikZ e quello di
+pgfplots) è inferiore a 1,2 milioni di espansioni.
+\opt{--max-expansions} o \var{RETEX_MAX_EXPANSIONS} innalza il limite, e
+\texttt{0} lo disattiva.
+
+Un formato il cui \cs{everyjob} (o un'altra lista di token con cui
+inizia un job) contiene una macro di questo tipo viene segnalato al
+momento della sua costruzione, insieme ai file che la costruzione ha
+cercato senza trovarli: \LaTeX{} legge \file{glyphtounicode.tex} con
+\cs{file_get:nnN} quando si costruisce il suo formato, e un albero \TeX{}
+che ne è privo dà un formato in cui ogni job comincia con l'errore
+mostrato sopra.
+
+Il log viene scritto durante l'esecuzione, almeno ogni 32 righe e mentre
+si espandono macro, perciò un'esecuzione interrotta lascia il log fino a
+quel punto. Ctrl-C o \texttt{SIGTERM} ferma la passata al controllo
+successivo (un errore fatale, \enquote{the build was cancelled}), con il
+log scritto, e termina retex con il segnale; un secondo segnale, oppure
+tre secondi senza che la passata si fermi, lo termina immediatamente.
+
+\subsection{Il dialogo di \TeX}
+
+\opt{--interactive} si ferma a ogni errore e chiede che cosa fare, come
+fa \TeX{} in un terminale; per il resto il log e i messaggi sono quelli
+della modalità predefinita. La modalità di compatibilità
+(\cref{sec:compat}) fornisce l'output di terminale di Lua\TeX, invariato,
+per i programmi che lo leggono.

@@ -1,0 +1,94 @@
+% Le manuel de retex, en français.
+%
+% Il se compile avec retex lui-même :   retex retex-manual-fr.tex
+% (retex lance biber et makeindex entre ses passes, dans son propre
+% processus).
+%
+% Dans l'éditeur du navigateur (https://severin-lemaignan.gitlab.io/retex),
+% ce manuel est le projet d'une première visite : on peut le lire, le
+% modifier, y introduire des erreurs et voir le PDF suivre. La mise en
+% page et le balisage sont dans retex-manual.sty, la page de titre dans
+% hero.tex, chaque partie du manuel dans un fichier de fr/chapters/.
+\documentclass[11pt, twoside]{article}
+% L'anglais pour la page composée par hero.tex, dont le texte est en
+% anglais ; le français reste la langue principale.
+\PassOptionsToPackage{english}{babel}
+\usepackage[french]{retex-manual}
+\renewcommand\retexmanualheader{Le manuel de retex}
+\renewcommand\retexmanualtryit{À essayer}
+\renewcommand\retexmanualoptionname{option}
+\renewcommand\retexmanualvariablename{variable d’environnement}
+\renewcommand\retexmanualcommandname{commande}
+\renewcommand\retexmanuallanguagesname{Langues}
+% Les renvois s'écrivent en minuscules dans le texte (« la section 3 »,
+% « l'annexe A ») ; \Cref garde la majuscule en début de phrase.
+\crefname{section}{section}{sections}
+\crefname{subsection}{section}{sections}
+\crefname{subsubsection}{section}{sections}
+\crefname{appendix}{annexe}{annexes}
+\crefname{subappendix}{annexe}{annexes}
+\crefname{figure}{figure}{figures}
+\crefname{table}{tableau}{tableaux}
+\crefname{equation}{équation}{équations}
+\crefname{part}{partie}{parties}
+% Les titres courants en capitales accentuées (« TABLE DES MATIÈRES »,
+% « RÉFÉRENCES ») dépassent la hauteur de l'en-tête de 12pt.
+\setlength\headheight{12.8pt}
+\addtolength\topmargin{-0.8pt}
+\addbibresource{retex-manual.bib}
+\graphicspath{{images/}}
+\makeindex
+
+% Pendant les essais, il suffit de compiler les parties modifiées : en
+% décommentant la ligne suivante, retex compose le bac à sable seul (les
+% autres parties gardent leurs numéros et leurs références, issus de la
+% dernière compilation complète).
+% \includeonly{fr/chapters/sandbox}
+
+\hypersetup{
+  pdftitle={Le manuel de retex},
+  pdfsubject={retex, un moteur TeX compatible avec LuaLaTeX},
+  pdfkeywords={TeX, LaTeX, LuaTeX, retex},
+}
+
+\title{Le manuel de retex}
+
+\begin{document}
+
+\include{fr/chapters/front}
+
+\include{fr/chapters/introduction}
+
+\part{Utiliser retex}
+\include{fr/chapters/installing}
+\include{fr/chapters/compiling}
+\include{fr/chapters/messages}
+\include{fr/chapters/bibliographies}
+\include{fr/chapters/watching}
+\include{fr/chapters/outputs}
+\include{fr/chapters/editors}
+\include{fr/chapters/browser}
+\include{fr/chapters/embedding}
+\include{fr/chapters/looking-inside}
+
+\part{Référence}
+\include{fr/chapters/command-line}
+\include{fr/chapters/environment}
+\include{fr/chapters/lualatex}
+
+\part{retex de l'intérieur}
+\include{fr/chapters/performance}
+\include{fr/chapters/provenance}
+\include{fr/chapters/testing}
+
+\appendix
+\include{fr/chapters/office-limits}
+\include{fr/chapters/sandbox}
+\include{fr/chapters/history}
+
+\printbibliography[heading=bibintoc]
+\clearpage\phantomsection
+\addcontentsline{toc}{section}{Index}
+\printindex
+
+\end{document}

@@ -1,0 +1,95 @@
+% Die Sandbox: eine Seite zum Ändern, in einem Editor oder anderswo.
+% Alles hier ist dazu da, bearbeitet, beschädigt und repariert zu werden.
+\section{Die Sandbox}
+\label{sec:sandbox}
+\index{Sandbox}
+
+Diese Seite ist zum Ändern da. Ihr Quelltext ist
+\file{de/chapters/sandbox.tex}; in einem Web-Editor, der retex ausführt,
+oder mit \opt{--watch} (\cref{sec:watching}) folgt das PDF jeder
+Bearbeitung.
+
+\begin{tryit}
+  Das ganze Handbuch zu setzen dauert einige Sekunden, im Browser
+  länger. Für schnelle Versuche lässt sich die Sandbox allein setzen:
+  Dazu wird in der Hauptdatei \file{retex-manual-de.tex} das \texttt{\%}
+  vor \verb|\includeonly{de/chapters/sandbox}| entfernt. Die Verweise
+  auf andere Abschnitte funktionieren weiterhin, aus dem letzten
+  vollständigen Build. Mit dem wieder eingefügten \texttt{\%} erscheint
+  wieder das ganze Handbuch.
+\end{tryit}
+
+\subsection{Text}
+
+\TeX{} bricht Absätze als Ganzes in Zeilen um und wählt die Umbrüche,
+mit denen der ganze Absatz am besten aussieht~\cite{knuthplass}. Wird
+dieser Absatz verlängert, verschieben sich die Umbrüche. Aus
+\cs{emph}\{\emph{ein Wort}\} lässt sich \cs{textbf}\{\textbf{ein
+Wort}\} machen, eine Fußnote\footnote{Wie diese hier.} oder ein Verweis
+auf die Einleitung hinzufügen, \cref{sec:introduction}.
+
+\subsection{Mathematik}
+
+Das Gaußsche Integral der Titelseite, noch einmal:
+\begin{equation}
+  \label{eq:gauss}
+  \int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi},
+  \qquad
+  \sum_{k=1}^{\infty} \frac{1}{k^2} = \frac{\pi^2}{6}.
+\end{equation}
+\Cref{eq:gauss} ist in TeX Gyre Pagella Math gesetzt, einer
+OpenType-Mathematikschrift.
+
+\subsection{Ein Bild}
+
+\begin{center}
+\begin{tikzpicture}[scale=0.9]
+  \draw[ink!30] (-0.2,0) -- (6.4,0) (0,-1.2) -- (0,1.2);
+  \draw[very thick, coral, domain=0:6.28, samples=80, smooth]
+    plot (\x, {sin(\x r)});
+  \draw[very thick, teal, domain=0:6.28, samples=80, smooth]
+    plot (\x, {cos(\x r)});
+  \node[coral, right] at (6.3,0.1) {$\sin x$};
+  \node[teal, right] at (6.3,1) {$\cos x$};
+\end{tikzpicture}
+\end{center}
+
+\subsection{Eine Tabelle}
+
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Dokument & lualatex & retex\\
+\midrule
+einseitiger Artikel & 0,62\,s & 0,16\,s\\
+das pgf/TikZ-Handbuch & 260\,s & 122\,s\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Fehler zum Korrigieren}
+
+Der Absatz unten, zwischen den Kommentaren, enthält häufige Fehler;
+\TeX{} akzeptiert sie, und das PDF zeigt sie. Die Hinweise von retex
+markieren jeden davon im Quelltext. Sie lassen sich einzeln korrigieren
+oder alle auf einmal mit \emph{Fix all hints}.
+
+% Absichtliche Fehler (die Hinweise von retex zeigen auf sie).
+% (Die nächsten Zeilen auskommentieren.)
+% Er sagte "hallo" und ging... Siehe Abbildung \ref{fig:none} für die Seiten 10-20,
+% und {\bf das} ist $$x^10$$ in fett.
+
+\begin{tryit}
+  Werden in \file{de/chapters/sandbox.tex} die \texttt{\%} am Anfang der
+  beiden Zeilen oben entfernt, erscheinen die Hinweise schon beim Tippen
+  im Quelltext, und der Build meldet den Verweis auf eine nicht
+  vorhandene Abbildung, zusammen mit dem, was gemeint sein könnte.
+\end{tryit}
+
+\subsection{Andere Schriftsysteme}
+
+Die Titelseite enthält Arabisch und Hindi, von HarfBuzz geformt:
+\foreignlanguage{arabic}{مرحبا بالعالم} ist \enquote{Hallo, Welt} auf
+Arabisch, von rechts nach links geschrieben, und
+\foreignlanguage{hindi}{नमस्ते दुनिया} dasselbe auf Hindi. Die Sprachen
+sind in \file{retex-manual.sty} mit babel eingerichtet.

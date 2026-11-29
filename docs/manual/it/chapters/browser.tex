@@ -1,0 +1,40 @@
+\section{retex nel browser}
+\label{sec:browser}
+\index{browser}\index{WebAssembly}\index{TeXCraft}
+
+retex funziona anche in un browser web, compilato in WebAssembly: il
+motore compone il documento nella pagina, a partire da un albero \TeX{}
+che conserva nel browser, e i file restano sul computer di chi legge.
+
+L'editor previsto a questo scopo è TeXCraft, un editor \LaTeX{} per il
+desktop e per il web che usa retex come motore \LaTeX:
+\begin{center}
+  \url{https://severin-lemaignan.gitlab.io/texcraft}
+\end{center}
+Mostra i problemi di una compilazione alle rispettive righe con le
+correzioni di retex, e usa il language server di retex (\cref{sec:lsp})
+per le informazioni al passaggio del puntatore, il completamento e le
+definizioni. Gli editor sono il progetto di TeXCraft; retex fornisce il
+motore, il suo modulo WebAssembly e le interfacce che essi usano
+(\cref{sec:embedding}).
+
+La pagina di retex, \url{https://severin-lemaignan.gitlab.io/retex}, è
+un piccolo editor mantenuto come dimostrazione e come verifica della
+compilazione WebAssembly, e non riceve nuove funzionalità. Il sito non ha
+un albero \TeX: retex costruisce il proprio nel browser, come fa senza
+\TeX{} Live (\cref{sec:own-tree}), dai pacchetti di \TeX{} Live di cui un
+documento ha bisogno, scaricati da un mirror di \TeX{} Live che consente
+alle pagine web di leggerlo (\url{https://texlive.skadge.org}). La prima
+compilazione scarica il database dei pacchetti e i pacchetti del formato
+\LaTeX, e costruisce il formato (un minuto o più); l'albero e il formato
+restano nel browser per le visite successive.
+
+\subsection{Ciò che la versione WebAssembly non può fare}
+
+Una pagina web non può avviare programmi: lo shell escape non ha effetto,
+e \prog{bibtex}, \prog{biber} e \prog{makeindex} installati non ci sono
+(ci sono quelli di retex, che sono ciò di cui i documenti hanno bisogno).
+L'albero \TeX{} è quello dell'host: una pagina fornisce i file che un
+documento legge, oppure la directory di un repository di \TeX{} Live da
+cui retex scarica i pacchetti mancanti (\var{RETEX_REPOSITORY},
+\cref{sec:environment}). Le immagini JPEG~XL non vengono lette.

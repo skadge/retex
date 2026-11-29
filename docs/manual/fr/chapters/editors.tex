@@ -1,0 +1,219 @@
+\section{retex dans les éditeurs}
+\label{sec:editors}
+
+\subsection{Le serveur de langage}
+\label{sec:lsp}
+\index{serveur de langage}
+
+\begin{command}{retex lsp}{}
+  Fonctionne comme serveur de langage, selon LSP~\cite{lsp}, en JSON-RPC
+  sur l'entrée et la sortie standard.
+\end{command}
+Les éditeurs qui parlent le protocole LSP (Neovim, Helix, Emacs, Kate,
+Zed\dots) le lancent pour les fichiers \TeX{}. Il leur fournit les
+éléments suivants.
+\begin{itemize}
+  \item Les erreurs et les avertissements de la compilation. Lorsqu'un
+    fichier \file{.tex} est ouvert ou enregistré, retex compile le
+    document comme le ferait \verb|retex main.tex| (le PDF est écrit), et
+    l'éditeur signale ses erreurs et avertissements dans la source, avec
+    les explications de retex, et propose ses corrections comme
+    corrections rapides.
+  \item Les indications sur la source pendant la saisie
+    (\cref{sec:hints}), avec \enquote{Fix all hints} comme action sur la
+    source. Dans un fichier \file{.bib}, les corrections rapides donnent
+    un DOI sans son résolveur, le mois sous forme de macro, le seul ISBN
+    à conserver, et des accolades autour des capitales là où le style les
+    met en minuscules.
+  \item Pour une commande ou un environnement d'une extension non
+    chargée, une correction rapide qui ajoute la ligne \cs{usepackage} au
+    préambule du fichier principal, y compris depuis un autre fichier du
+    document.
+  \item Le survol, qui affiche les arguments, l'extension et la
+    définition d'une commande, le numéro, la page et le titre d'une
+    étiquette, et l'entrée d'une citation.
+  \item L'accès à la définition d'une commande (y compris dans
+    l'arborescence \TeX{}), d'une étiquette, d'une entrée \file{.bib} ou
+    d'un fichier inclus.
+  \item Les références, c'est-à-dire les endroits où une étiquette est
+    appelée et où une clé est citée.
+  \item La complétion des commandes (avec leurs arguments, sous forme de
+    \emph{snippets}), des environnements, des étiquettes (avec leurs
+    titres) et des clés de citation.
+  \item Le plan des sections et des liens vers les fichiers inclus.
+\end{itemize}
+Les compilations lisent les fichiers tels qu'ils sont enregistrés. Ce
+que le serveur connaît du document (ses commandes, ses étiquettes, ses
+citations) provient de la dernière compilation.
+\opt{--message-format=json --symbols} écrit cet index à l'intention
+d'autres outils.
+
+Le fichier principal est celui que désigne un commentaire
+\verb|%!TEX root = main.tex| dans les premières lignes du fichier.
+À défaut, c'est le fichier lui-même s'il contient un
+\cs{documentclass}, et sinon un fichier \file{.tex} contenant un
+\cs{documentclass} dans son répertoire ou dans un répertoire parent.
+
+\subsection{Configuration d'un éditeur}
+
+\begin{description}[font=\sffamily\bfseries\color{ink}, style=nextline]
+  \item[Neovim (0.11 et versions ultérieures)] le greffon retex
+    (\cref{sec:neovim}) ou, pour le serveur seul, dans \file{init.lua}:
+\begin{shell}
+vim.lsp.config('retex', { cmd = { 'retex', 'lsp' },
+                         filetypes = { 'tex', 'bib' } })
+vim.lsp.enable('retex')
+\end{shell}
+  \item[Helix] dans \file{languages.toml}:
+\begin{shell}
+[language-server.retex]
+command = "retex"
+args = ["lsp"]
+
+[[language]]
+name = "latex"
+language-servers = ["retex"]
+
+[[language]]
+name = "bibtex"
+language-servers = ["retex"]
+\end{shell}
+    La seconde entrée fournit les indications sur les fichiers
+    \file{.bib}.
+  \item[Emacs (eglot)] dans le fichier d'initialisation:
+\begin{shell}
+(with-eval-after-load 'eglot
+  (add-to-list 'eglot-server-programs
+               '((latex-mode LaTeX-mode bibtex-mode) "retex" "lsp")))
+(add-hook 'latex-mode-hook #'eglot-ensure)
+(add-hook 'LaTeX-mode-hook #'eglot-ensure)
+(add-hook 'bibtex-mode-hook #'eglot-ensure)
+\end{shell}
+    La variable \verb|eglot-server-programs| n'existe qu'une fois eglot
+    chargé, d'où \verb|with-eval-after-load|. \verb|latex-mode| est le
+    mode propre à Emacs, \verb|LaTeX-mode| celui d'AUCTeX, et
+    \verb|bibtex-mode| le mode des fichiers \file{.bib}. Les crochets
+    (\emph{hooks}) lancent le serveur à l'ouverture d'un fichier
+    \file{.tex} ou \file{.bib}. Sans eux, \verb|M-x eglot| le lance.
+    Eglot fait partie d'Emacs depuis la version~29. \verb|retex| doit se
+    trouver dans le \verb|exec-path| d'Emacs, et
+    \verb|M-: (executable-find "retex")| indique où Emacs le trouve.
+
+    Lorsque le serveur fonctionne, la ligne de mode affiche
+    \texttt{[retex]} et la zone d'écho \enquote{Connected! Server `retex'
+    now managing \dots}. Avec les réglages par défaut d'eglot (testés
+    avec Emacs~30.2), on dispose alors des fonctions suivantes.
+    \begin{itemize}
+      \item Les indications sur la source (\cref{sec:hints}) sont
+        signalées pendant la saisie, par Flymake. Les erreurs et les
+        avertissements de la compilation apparaissent à l'enregistrement
+        du fichier. L'enregistrement compile le document, comme le ferait
+        \verb|retex main.tex|, et écrit le PDF à côté de lui.
+        \verb|M-x flymake-show-buffer-diagnostics| en donne la liste.
+      \item \verb|M-x eglot-code-actions| sur une ligne signalée propose
+        ses corrections (\enquote{Use \cs{textbf}}, \enquote{Fix all
+        hints}).
+      \item \verb|M-.| sur un \cs{ref} ou un \cs{cite} mène à son
+        \cs{label} ou à son entrée \file{.bib}, et \verb|M-?| liste les
+        références à une étiquette.
+      \item \verb|C-M-i| (\verb|completion-at-point|) complète les
+        commandes, les environnements, les étiquettes dans \cs{ref} et
+        les clés dans \cs{cite}. Une extension de complétion (Corfu,
+        Company) affiche la liste pendant la saisie.
+      \item La description de la commande sous le curseur s'affiche dans
+        la zone d'écho (ElDoc).
+    \end{itemize}
+    Rien ne se passe si Emacs n'a pas lancé le serveur. Le tampon
+    \texttt{*EGLOT (\dots) events*} (\verb|M-x eglot-events-buffer|)
+    affiche ses messages, et lorsque retex fonctionne, \verb|retex lsp|
+    lancé dans un terminal attend un client sans signaler d'erreur.
+  \item[VS Code] nécessite une extension qui lance le serveur. Aucune
+    n'a encore été écrite.
+\end{description}
+
+\subsection{Le greffon Neovim}
+\label{sec:neovim}
+\index{Neovim}
+
+Le dépôt de retex est aussi un greffon pour Neovim 0.11 et versions
+ultérieures. Il lance \verb|retex lsp| pour les fichiers \TeX{} et
+\file{.bib} et ajoute, dans les fichiers \TeX{}, une complétion qui
+s'ouvre pendant la saisie. Dans un fichier \file{.bib}, le serveur
+signale les indications sur ses entrées (\cref{sec:hints}), avec leurs
+corrections comme actions de code, et l'enregistrement du fichier
+recompile le document. Avec le gestionnaire de paquets de Neovim
+(Neovim 0.12), dans \file{init.lua}:
+\begin{shell}
+vim.pack.add({ 'https://gitlab.com/severin-lemaignan/retex' })
+require('retex').setup()
+\end{shell}
+Avec lazy.nvim, l'entrée du greffon est la suivante, et lazy.nvim
+appelle \verb|setup()|:
+\begin{shell}
+{ url = 'https://gitlab.com/severin-lemaignan/retex', opts = {} }
+\end{shell}
+Les deux méthodes clonent le dépôt entier (environ 50\,Mo), dont le
+greffon occupe le répertoire \file{lua/retex/}.
+
+La liste de complétion s'ouvre après \verb|\|, \verb|{| et \verb|,|, et
+elle est filtrée de nouveau à chaque caractère saisi ou effacé.
+\begin{itemize}
+  \item À l'intérieur d'un argument (\cs{cite}, \cs{ref},
+    \cs{begin}\dots), la correspondance est approximative, si bien que
+    \verb|\cite{pinsoro| propose toutes les clés qui contiennent
+    \enquote{pinsoro}, les meilleures correspondances en premier.
+  \item Une citation est affichée avec sa clé, son premier auteur
+    (suivi de \enquote{et al.} lorsqu'il y en a plusieurs), le début de
+    son titre et son année. L'entrée sélectionnée affiche sa référence
+    complète, en couleur, dans une fenêtre sous la liste.
+  \item Les noms de commandes sont comparés sur leur début, et une
+    commande à arguments est insérée sous forme de \emph{snippet}
+    (\verb|\textbf{}|, avec le curseur entre les accolades).
+\end{itemize}
+\key{Ctrl}\,+\,\key{N} et \key{Ctrl}\,+\,\key{P} déplacent la sélection
+dans la liste, \key{Ctrl}\,+\,\key{Y} valide l'entrée, et
+\key{Ctrl}\,+\,\key{Espace} ouvre la liste à n'importe quel endroit.
+
+Les options de \verb|setup()|, présentées ici avec leurs valeurs par
+défaut, sont les suivantes:
+\begin{shell}
+require('retex').setup({
+  cmd = { 'retex', 'lsp' }, -- the server's command
+  lsp = true,               -- start it for tex, plaintex and bib files
+  completion = true,        -- the completion above (not in bib files)
+  title_length = 30,        -- characters of a title in the list
+  trigger = '<C-Space>',    -- the key that opens the list (false: none)
+})
+\end{shell}
+Avec \verb|completion = false|, les complétions du serveur passent par
+la complétion propre à Neovim ou par une extension de complétion
+(nvim-cmp, blink.cmp). Les couleurs sont celles des groupes de mise en
+évidence \texttt{RetexCiteAuthors}, \texttt{RetexCiteYear} et
+\texttt{RetexCiteTitle} (pour la référence complète, liés par défaut à
+\texttt{Identifier}, \texttt{Number} et \texttt{String}) et
+\texttt{RetexCiteAuthorsDim} (pour les auteurs dans la liste, la
+première couleur atténuée vers le fond de la liste).
+
+\subsection{Sans le serveur de langage}
+
+retex s'intègre aussi aux manières habituelles dont les éditeurs
+exécutent \TeX{}.
+\begin{itemize}
+  \item Avec \opt{--message-format=short} ou \opt{-file-line-error},
+    chaque message tient sur une ligne,
+    \texttt{file:line:column: error: message}, que lisent le
+    \texttt{:make} de Vim, le mode compilation d'Emacs et les analyseurs
+    de problèmes (\emph{problem matchers}) d'autres éditeurs.
+  \item \opt{-synctex=1} permet la recherche directe et inverse
+    (\cref{sec:synctex}).
+  \item Dans un terminal, \opt{--hyperlink-format} fait en sorte que les
+    emplacements cités dans les messages ouvrent l'éditeur à la ligne
+    voulue, avec \texttt{vscode}, \texttt{vscodium}, \texttt{cursor},
+    \texttt{textmate}, \texttt{macvim}, \texttt{kitty}, ou un modèle
+    personnalisé.
+  \item Les outils qui exécutent eux-mêmes les passes (latexmk, arara,
+    les systèmes de compilation des éditeurs) obtiennent le comportement
+    de Lua\TeX{} avec \opt{--compat=lualatex} (\cref{sec:compat}). La
+    plupart fonctionnent aussi avec le mode par défaut de retex, qui
+    termine en une seule exécution.
+\end{itemize}

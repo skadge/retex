@@ -1,0 +1,46 @@
+\section{retex en el navegador}
+\label{sec:browser}
+\index{navegador}\index{WebAssembly}\index{TeXCraft}
+
+retex funciona también en un navegador web, compilado a WebAssembly. El
+motor compone el documento en la página, a partir de un árbol \TeX{}
+que guarda en el navegador, y los archivos permanecen en el ordenador
+del lector.
+
+El editor para ello es TeXCraft, un editor de \LaTeX{} para el
+escritorio y la web que usa retex como motor \LaTeX:
+\begin{center}
+  \url{https://severin-lemaignan.gitlab.io/texcraft}
+\end{center}
+Muestra los problemas de una compilación en sus líneas, con las
+correcciones de retex, y usa el servidor de lenguaje de retex
+(\cref{sec:lsp}) para la información al pasar el puntero, el
+autocompletado y las definiciones. Los editores son el proyecto de
+TeXCraft; retex aporta el motor, su módulo WebAssembly y las interfaces
+que estos usan (\cref{sec:embedding}).
+
+La página propia de retex es un pequeño editor que se mantiene como
+demostración y como prueba de la compilación para WebAssembly:
+\begin{center}
+  \url{https://severin-lemaignan.gitlab.io/retex}
+\end{center}
+No recibe funciones nuevas. El sitio no
+tiene árbol \TeX: retex crea el suyo en el navegador, como hace sin
+\TeX{} Live (\cref{sec:own-tree}), a partir de los paquetes de \TeX{}
+Live que necesita un documento, descargados de una réplica de \TeX{}
+Live que permite su lectura desde páginas web
+(\url{https://texlive.skadge.org}). La primera compilación descarga la
+base de datos de paquetes y los paquetes del formato \LaTeX, y
+construye el formato (un minuto o más); el árbol y el formato se quedan
+en el navegador para visitas posteriores.
+
+\subsection{Limitaciones de la versión WebAssembly}
+
+Una página web no puede iniciar programas: la ejecución de órdenes
+externas no hace nada, y los \prog{bibtex}, \prog{biber} y
+\prog{makeindex} instalados no están disponibles (sí lo están los
+propios de retex, que son los que necesitan los documentos). El árbol
+\TeX{} es el del anfitrión: una página sirve los archivos que lee un
+documento, o el directorio de un repositorio de \TeX{} Live desde el que
+retex descarga los paquetes que faltan (\var{RETEX_REPOSITORY},
+\cref{sec:environment}). No se leen imágenes JPEG~XL.
