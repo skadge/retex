@@ -23,6 +23,26 @@
 \ProcessOptions\relax
 \newcommand\retexmanualheader{The retex manual}
 \newcommand\retexmanualtryit{Try it}
+% The manual's languages, each a link to its PDF on retex's site, the
+% current one in bold (\retexmanuallanguages, before the contents).
+\newcommand\retexmanuallanguagesname{Languages}
+\newcommand\retexmanual@site{https://severin-lemaignan.gitlab.io/retex/}
+\newcommand\retexmanual@lang[3]{% language, file suffix, name
+  \edef\retexmanual@a{#1}\edef\retexmanual@b{\retexmanual@language}%
+  \ifx\retexmanual@a\retexmanual@b\textbf{#3}%
+  \else\href{\retexmanual@site retex-manual#2.pdf}{#3}\fi}
+\newcommand\retexmanuallanguages{%
+  \begin{center}\small\color{ink!80}\retexmanuallanguagesname:
+  \retexmanual@lang{english}{}{English}\enspace·\enspace
+  \retexmanual@lang{french}{-fr}{Français}\enspace·\enspace
+  \retexmanual@lang{ngerman}{-de}{Deutsch}\enspace·\enspace
+  \retexmanual@lang{italian}{-it}{Italiano}\enspace·\enspace
+  \retexmanual@lang{spanish}{-es}{Español}%
+  \end{center}}
+% What the index says an entry is.
+\newcommand\retexmanualoptionname{option}
+\newcommand\retexmanualvariablename{environment variable}
+\newcommand\retexmanualcommandname{command}
 
 \RequirePackage[a4paper, top=25mm, bottom=28mm, inner=28mm, outer=32mm,
   headsep=8mm, footskip=12mm]{geometry}
@@ -99,12 +119,16 @@
 \DeclareRobustCommand\file[1]{\texttt{\breakable{/}{#1}}}
 \DeclareRobustCommand\prog[1]{\textsf{#1}}
 % \breakable{c}{text}: text, verbatim, with a line break allowed after
-% each character c (the slashes of a path, the = of an option).
+% each character c (the slashes of a path, the = of an option). A
+% \meta{...} in it stays the placeholder (`\file{\meta{list}.lock}`),
+% with a line break allowed after it.
 \ExplSyntaxOn
 \NewDocumentCommand\breakable{m m}
   {
     \tl_set:Ne \l_tmpa_tl { \tl_to_str:n {#2} }
     \tl_replace_all:Nnn \l_tmpa_tl {#1} {#1\allowbreak}
+    \regex_replace_all:nnN { \\meta\s*\{ ([^\}]*) \} }
+      { \c{meta} \cB\{ \1 \cE\} \c{allowbreak} } \l_tmpa_tl
     \tl_use:N \l_tmpa_tl
   }
 \ExplSyntaxOff
@@ -115,7 +139,7 @@
 \DeclareRobustCommand\key[1]{{\setlength\fboxsep{1.5pt}\setlength\fboxrule{0.4pt}%
   \fcolorbox{ink!40}{ink!4}{\sffamily\footnotesize\strut #1}}}
 \newcommand\retex{retex}
-\newcommand\retexversion{2.6.3}
+\newcommand\retexversion{2.7.0}
 
 % ---------------------------------------------------------------------
 % Displays.
@@ -149,17 +173,17 @@
 \NewDocumentEnvironment{option}{m o}
   {\begin{tcolorbox}[entry, title={\textbf{\opt{#1}}\IfValueT{#2}{\hfill
      {\small\color{ink!70}#2}}}]%
-   \index{#1@\opt{#1} (option)}}
+   \index{#1@\opt{#1} (\retexmanualoptionname)}}
   {\end{tcolorbox}}
 \NewDocumentEnvironment{variable}{m o}
   {\begin{tcolorbox}[entry, title={\textbf{\var{#1}}\IfValueT{#2}{\hfill
      {\small\color{ink!70}#2}}}]%
-   \index{#1@\var{#1} (environment variable)}}
+   \index{#1@\var{#1} (\retexmanualvariablename)}}
   {\end{tcolorbox}}
 % \begin{command}{retex profile}{[options] doc.tex}
 \NewDocumentEnvironment{command}{m m}
   {\begin{tcolorbox}[entry, title={\textbf{\texttt{#1}}\enspace\texttt{#2}}]%
-   \index{#1@\texttt{#1} (command)}}
+   \index{#1@\texttt{#1} (\retexmanualcommandname)}}
   {\end{tcolorbox}}
 
 % "Try it": what to do in the browser editor, where the manual is a
@@ -193,5 +217,8 @@
   urlcolor=coral!80!black, bookmarksnumbered]{hyperref}
 \expandafter\PassOptionsToPackage\expandafter{\retexmanual@language}{cleveref}
 \RequirePackage[nameinlink, capitalise, noabbrev]{cleveref}
+% The sections after \appendix are appendices for \cref (cleveref does
+% not see LaTeX's current \appendix).
+\AddToHook{cmd/appendix/after}{\crefalias{section}{appendix}}
 
 \endinput

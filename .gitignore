@@ -13,6 +13,7 @@
 
 # The manual's PDF and auxiliary files, when built in place
 /docs/manual/retex-manual.pdf
+/docs/manual/retex-manual-*.pdf
 /docs/manual/.retex/
 
 # Written by the gate documents (filecontents) when built in place.
