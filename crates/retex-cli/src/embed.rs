@@ -1328,16 +1328,22 @@ impl Retex {
                 }
             }));
         }
-        let worker = std::thread::Builder::new()
-            .name("retex".to_owned())
-            .stack_size(crate::ENGINE_STACK)
-            .spawn(move || {
-                let mut driver = crate::Driver::new(args, true, false, false);
-                driver.run(false)
-            });
-        let joined = worker
-            .map_err(|e| Error::Internal(e.to_string()))
-            .map(std::thread::JoinHandle::join);
+        let run = move || {
+            let mut driver = crate::Driver::new(args, true, false, false);
+            driver.run(false)
+        };
+        // WASI has no threads: the build runs on the calling thread, whose
+        // stack the module makes large (`cargo xtask wasm`).
+        let joined: Result<std::thread::Result<_>, Error> = if cfg!(target_os = "wasi") {
+            Ok(Ok(run()))
+        } else {
+            std::thread::Builder::new()
+                .name("retex".to_owned())
+                .stack_size(crate::ENGINE_STACK)
+                .spawn(run)
+                .map_err(|e| Error::Internal(e.to_string()))
+                .map(std::thread::JoinHandle::join)
+        };
         let records = crate::json::end_capture();
         let code = match joined? {
             Ok(code) => code,
@@ -1590,7 +1596,16 @@ fn io(p: &Path, e: &std::io::Error) -> Error {
 fn temp_dir() -> Result<PathBuf, Error> {
     static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let d = std::env::temp_dir().join(format!("retex-{}-{n}", std::process::id()));
+    // WASI has no temporary directory of the system (std's `temp_dir`
+    // panics there): `TMPDIR`, else a directory of retex's cache.
+    let base = if cfg!(target_os = "wasi") {
+        std::env::var_os("TMPDIR")
+            .filter(|v| !v.is_empty())
+            .map_or_else(|| crate::cache_dir().join("tmp"), PathBuf::from)
+    } else {
+        std::env::temp_dir()
+    };
+    let d = base.join(format!("retex-{}-{n}", retex_kpath::process_id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).map_err(|e| io(&d, &e))?;
     std::path::absolute(&d).map_err(|e| io(&d, &e))

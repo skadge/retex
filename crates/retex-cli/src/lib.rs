@@ -77,7 +77,7 @@ use retex_engine::error::Interaction;
 use retex_engine::init::{Options, Outcome as RunOutcome};
 
 /// The directory where retex keeps its own format files.
-fn cache_dir() -> std::path::PathBuf {
+pub(crate) fn cache_dir() -> std::path::PathBuf {
     if let Ok(d) = std::env::var("RETEX_CACHE") {
         return d.into();
     }

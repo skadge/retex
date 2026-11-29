@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* `retex prepare` and `Retex::prepare` work in the WebAssembly module
+  (`wasm32-wasip1`): the embedding interface's builds take their
+  temporary directory from `TMPDIR`, else from retex's cache (WASI has
+  no system one), and run on the calling thread (WASI has no threads);
+  `retex prepare` stopped with "not supported by WASI yet" (#69).
 * Variable TrueType fonts: retex's default mode embeds the instances'
   outlines as lualatex rounds them (each point from the one before),
   as `--compat=lualatex` did. Rounded each on its own, the strokes and
