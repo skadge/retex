@@ -14,6 +14,10 @@
 % anglais ; le français reste la langue principale.
 \PassOptionsToPackage{english}{babel}
 \usepackage[french]{retex-manual}
+% babel-french (TeX Live 2026) écrit en toutes lettres, dans la table des
+% matières, tout numéro qui n'est pas en minuscules, comme celui d'une
+% partie (« Première partie ») ; les annexes A, A.1, B devenaient « partie ».
+\frenchsetup{TocPartNameFull=false}
 \renewcommand\retexmanualheader{Le manuel de retex}
 \renewcommand\retexmanualtryit{À essayer}
 \renewcommand\retexmanualoptionname{option}
