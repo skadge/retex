@@ -1,7 +1,32 @@
 # Changelog
 
-## Unreleased
+## 2.7.0 (2026-11-29)
 
+The manual in four more languages, fonts by family name downloaded,
+and lualatex's outlines for variable fonts.
+
+Highlights since 2.6.3:
+
+* The manual in French, German, Italian and Spanish
+  (`docs/manual/retex-manual-{fr,de,it,es}.tex`); the style file takes
+  the language as an option (#66).
+* A font asked for by its family name (`\setmainfont{TeX Gyre
+  Pagella}`) is downloaded with its TeX Live package when downloads are
+  on, as files are.
+* Variable fonts look as in lualatex in the default mode too (#60,
+  #62).
+* The browser demo has no TeX tree of its own: its packages are
+  downloaded from texlive.skadge.org as documents need them.
+
+Changes in detail:
+
+* The manual in French, German, Italian and Spanish, each a main file
+  beside the English one with its chapters in `docs/manual/<lang>/`,
+  sharing the style file, the images and the bibliography;
+  `retex-manual.sty` takes `french`, `german`, `italian` or `spanish`
+  (babel's main language and cleveref's names), and
+  `\retexmanualheader` and `\retexmanualtryit` hold the layout's
+  strings (#66).
 * PDF/X: the colour profiles (TeX Live's package `colorprofiles`) are
   downloaded when the tree lacks them, as TeX files are: a PDF/X build
   from the bundle `core` or from retex's own tree failed with
