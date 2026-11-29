@@ -1,3 +1,10 @@
+retex (2.7.3-1) resolute; urgency=medium
+
+  * New upstream release: T1 text in pdfLaTeX mode without cm-super drawn
+    with Latin Modern; a font that cannot be drawn is an error.
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Sun, 29 Nov 2026 23:00:00 +0100
+
 retex (2.7.2-1) resolute; urgency=medium
 
   * New upstream release: the bundle core with common packages of books.

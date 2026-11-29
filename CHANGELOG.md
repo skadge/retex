@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.7.3 (2026-11-29)
+
+T1 text in pdfLaTeX mode without cm-super (#70).
+
+Highlights since 2.7.2:
+
+* In pdfLaTeX mode, a document in the T1 encoding without `lmodern`
+  had its text left out of the PDF, without a message, when cm-super
+  was not installed (retex's own tree, a bundle, the browser): it is
+  drawn with Latin Modern, with a warning.
+
+Changes in detail:
+
+* A TFM font without a Type 1 font in the font map and without a bitmap
+  font: an EC or TC font (Computer Modern in T1 or TS1, whose outlines
+  are in cm-super) is drawn with Latin Modern's Type 1 font of its
+  family and nearest design size (`ecrm1000` with `ec-lmr10`), keeping
+  its metrics, with a warning that names `\usepackage{lmodern}` and
+  cm-super; any other font that cannot be drawn is an error that fails
+  the build. Its glyphs were left out of the PDF, with exit status 0
+  (#70).
+
 ## 2.7.2 (2026-11-29)
 
 The bundle `core` with common packages of books (retex-data 2026.1.0).
