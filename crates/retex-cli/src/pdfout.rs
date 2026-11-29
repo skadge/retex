@@ -65,6 +65,9 @@ pub struct PdfBackend {
     /// Images that could not be written (a file damaged past its header,
     /// say), reported when the PDF is finished.
     image_errors: Vec<String>,
+    /// Fonts without a Type 1 font of their own: drawn with a substitute,
+    /// or not at all (reported when the PDF is written).
+    font_problems: Vec<FontProblem>,
     /// Colour bitmap fonts' images (see [`draws_bitmaps`]), by font file,
     /// read when first drawn.
     bitmaps: HashMap<usize, Option<Bitmaps>>,
@@ -117,6 +120,7 @@ impl PdfBackend {
             pending_images: Vec::new(),
             written_images: Vec::new(),
             image_errors: Vec::new(),
+            font_problems: Vec::new(),
             bitmaps: HashMap::new(),
             glyph_images: HashMap::new(),
             glyph_pngs: HashMap::new(),
@@ -685,6 +689,131 @@ fn round_div(n: i64, d: i64) -> i64 {
     if n < 0 { -q } else { q }
 }
 
+/// A TFM font that has no Type 1 font of its own (issue #70).
+enum FontProblem {
+    /// Drawn with Latin Modern's Type 1 font `by`.
+    Substituted { tfm: String, by: String },
+    /// Drawn with nothing: its glyphs are not in the PDF.
+    Missing(String),
+}
+
+impl FontProblem {
+    fn diagnostic(&self) -> retex_engine::diag::Diagnostic {
+        use retex_engine::diag::{Diagnostic, Severity};
+        let ec = |tfm: &str| tfm.starts_with("ec") || tfm.starts_with("tc");
+        let mut d = match self {
+            FontProblem::Substituted { tfm, by } => {
+                let mut d = Diagnostic::new(
+                    Severity::Warning,
+                    format!(
+                        "font `{tfm}` has no Type 1 font: its glyphs are drawn with Latin \
+                         Modern's (`{by}`)"
+                    ),
+                );
+                d.notes.push(
+                    "the outlines of Computer Modern in the T1 encoding (the EC fonts) are in \
+                     the TeX Live package `cm-super` (65 MB), which is not installed; the \
+                     text keeps the EC fonts' metrics"
+                        .to_owned(),
+                );
+                d.help.push(
+                    "`\\usepackage{lmodern}` sets the text in Latin Modern, whose T1 fonts \
+                     have outlines"
+                        .to_owned(),
+                );
+                d.help
+                    .push("or install cm-super: `retex packages install cm-super`".to_owned());
+                d
+            }
+            FontProblem::Missing(tfm) => {
+                let mut d = Diagnostic::new(
+                    Severity::Error,
+                    format!(
+                        "font `{tfm}` cannot be drawn: it has no Type 1 font in the font map \
+                         and no bitmap font, so its glyphs are left out of the PDF"
+                    ),
+                );
+                if ec(tfm) {
+                    d.notes.push(
+                        "the outlines of Computer Modern in the T1 encoding (the EC fonts) are \
+                         in the TeX Live package `cm-super`, which is not installed, and \
+                         Latin Modern's font for it, which retex draws it with otherwise, \
+                         was not found (or Latin Modern has none for this font)"
+                            .to_owned(),
+                    );
+                    d.help.push(
+                        "`\\usepackage{lmodern}` sets the text in Latin Modern, whose T1 \
+                         fonts have outlines"
+                            .to_owned(),
+                    );
+                } else {
+                    d.help.push(
+                        "install the TeX Live package that has its Type 1 font (and its map \
+                         file), or use another font"
+                            .to_owned(),
+                    );
+                }
+                d
+            }
+        };
+        // Not TeX's own message: its help is kept (`explain::tex_help`).
+        d.origin = Some("PDF".to_owned());
+        d
+    }
+}
+
+/// The TeX name of font `f`.
+fn fi_name(engine: &Engine, f: u32) -> String {
+    String::from_utf8_lossy(&engine.font(f).name).into_owned()
+}
+
+/// Latin Modern's font for the EC (T1) or TC (TS1) Computer Modern font
+/// `tfm` (`ecrm1000`, `ecbx1200`, `tcrm1000`): its family, at the design
+/// size nearest the EC font's that `exists` (in the font map) says Latin
+/// Modern has (`ec-lmr10`, `ec-lmbx12`, `ts1-lmr10`).
+fn ec_substitute(tfm: &str, exists: impl Fn(&str) -> bool) -> Option<String> {
+    let (prefix, rest) = if let Some(r) = tfm.strip_prefix("ec") {
+        ("ec-lm", r)
+    } else if let Some(r) = tfm.strip_prefix("tc") {
+        ("ts1-lm", r)
+    } else {
+        return None;
+    };
+    if rest.len() != 6 || !rest[2..].bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let family = match &rest[..2] {
+        "rm" => "r",
+        "bx" => "bx",
+        "ti" => "ri",
+        "sl" => "ro",
+        "bi" => "bxi",
+        "bl" => "bxo",
+        "rb" => "b",
+        "cc" => "csc",
+        "sc" => "csco",
+        "tt" => "tt",
+        "it" => "tti",
+        "st" => "tto",
+        "tc" => "tcsc",
+        "ss" => "ss",
+        "si" => "sso",
+        "sx" => "ssbx",
+        "dh" => "dunh",
+        "ui" => "u",
+        "vt" => "vtt",
+        _ => return None,
+    };
+    // The design size in points (`1095` is 10.95 pt).
+    let size = f64::from(rest[2..].parse::<u32>().ok()?) / 100.0;
+    let mut sizes = [5.0f64, 6.0, 7.0, 8.0, 9.0, 10.0, 12.0, 17.0];
+    sizes.sort_by(|a, b| (a - size).abs().total_cmp(&(b - size).abs()));
+    sizes
+        .iter()
+        .map(|s| format!("{prefix}{family}{s}"))
+        .find(|name| exists(name))
+}
+
 impl PdfBackend {
     /// Sets up TFM font `f` to be drawn with the Type 1 font its map line
     /// names. Returns whether that worked.
@@ -694,6 +823,10 @@ impl PdfBackend {
         }
         let ok = self.setup_type1(engine, f).is_some();
         self.type1_fonts.insert(f, ok);
+        if !ok {
+            let tfm = String::from_utf8_lossy(&engine.font(f).name).into_owned();
+            self.font_problems.push(FontProblem::Missing(tfm));
+        }
         ok
     }
 
@@ -731,8 +864,24 @@ impl PdfBackend {
                 m.get(&tfm)
             });
         }
-        let Some(entry) = entry else {
-            return self.setup_pk(engine, f, &tfm);
+        // Without a map line: the bitmap font (pdfTeX's way, with
+        // mktexpk), else, for a Computer Modern font of the T1 or TS1
+        // encoding (EC, whose outlines are in cm-super), Latin Modern's
+        // Type 1 font of that encoding and the nearest design size. The
+        // text keeps the EC font's metrics.
+        let mut substitute = None;
+        let entry = match entry {
+            Some(e) => e,
+            None => {
+                if self.setup_pk(engine, f, &tfm).is_some() {
+                    return Some(());
+                }
+                let (name, e) =
+                    ec_substitute(&tfm, |n| engine.with_font_map(|m| m.get(n)).is_some())
+                        .and_then(|n| engine.with_font_map(|m| m.get(&n)).map(|e| (n, e)))?;
+                substitute = Some(name);
+                e
+            }
         };
         let pdftex = engine.pdftex;
         let encoding = entry.encoding.as_ref().and_then(|e| {
@@ -844,6 +993,12 @@ impl PdfBackend {
             bitmap: None,
         };
         doc.define_type1(f, fi.size, spec);
+        if let Some(name) = substitute {
+            self.font_problems.push(FontProblem::Substituted {
+                tfm: fi_name(engine, f),
+                by: name,
+            });
+        }
         Some(())
     }
 
@@ -1520,6 +1675,20 @@ impl Backend for PdfBackend {
 
     fn finish(&mut self, engine: &mut Engine) -> Option<Finished> {
         let mut doc = self.doc.take()?;
+        for p in std::mem::take(&mut self.font_problems) {
+            let d = p.diagnostic();
+            engine.luatex_warning("pdf backend", &d.message);
+            // A font whose glyphs are not in the PDF fails the build, as
+            // an error message would (pdfTeX stops at such a font).
+            if d.severity == retex_engine::diag::Severity::Error
+                && engine.err.history < retex_engine::error::History::ErrorMessageIssued
+            {
+                engine.err.history = retex_engine::error::History::ErrorMessageIssued;
+            }
+            if let Some(list) = engine.diagnostics.as_mut() {
+                list.push(d);
+            }
+        }
         for e in std::mem::take(&mut self.image_errors) {
             engine.luatex_warning("pdf backend", &e);
             if let Some(list) = engine.diagnostics.as_mut() {
@@ -2045,6 +2214,42 @@ type Bitmaps = Arc<(Vec<u8>, retex_font::sbix::GlyphImages)>;
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn ec_fonts_drawn_with_latin_modern() {
+        // Latin Modern's T1 and TS1 fonts, as the font map lists them.
+        let lm = [
+            "ec-lmr10",
+            "ec-lmr12",
+            "ec-lmr17",
+            "ec-lmr5",
+            "ec-lmr7",
+            "ec-lmbx12",
+            "ec-lmri10",
+            "ec-lmro10",
+            "ec-lmcsc10",
+            "ec-lmtt10",
+            "ts1-lmr10",
+        ];
+        let exists = |n: &str| lm.contains(&n);
+        let sub = |t: &str| ec_substitute(t, exists);
+        assert_eq!(sub("ecrm1000").as_deref(), Some("ec-lmr10"));
+        // The nearest design size Latin Modern has.
+        assert_eq!(sub("ecrm1095").as_deref(), Some("ec-lmr10"));
+        assert_eq!(sub("ecrm1440").as_deref(), Some("ec-lmr12"));
+        assert_eq!(sub("ecrm2074").as_deref(), Some("ec-lmr17"));
+        assert_eq!(sub("ecrm0600").as_deref(), Some("ec-lmr5"));
+        assert_eq!(sub("ecbx1200").as_deref(), Some("ec-lmbx12"));
+        assert_eq!(sub("ecti1000").as_deref(), Some("ec-lmri10"));
+        assert_eq!(sub("ecsl1000").as_deref(), Some("ec-lmro10"));
+        assert_eq!(sub("eccc1000").as_deref(), Some("ec-lmcsc10"));
+        assert_eq!(sub("ectt1000").as_deref(), Some("ec-lmtt10"));
+        assert_eq!(sub("tcrm1000").as_deref(), Some("ts1-lmr10"));
+        // A family Latin Modern lacks, and fonts that are not EC.
+        assert_eq!(sub("ecxc1000"), None);
+        assert_eq!(sub("cmr10"), None);
+        assert_eq!(sub("ecrm10"), None);
+    }
     use super::*;
 
     #[test]
