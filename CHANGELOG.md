@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+* The bundle `core` (crate `retex-data`) has 82 packages: microtype,
+  titlesec, fancyhdr, enumitem, booktabs, fancyvrb, listings, tcolorbox,
+  cleveref, csquotes and biblatex (with the packages they load) join
+  it. Files retex never reads are left out (METAFONT sources, ConTeXt
+  modules, luaotfload's generic font loader, bitmap fonts,
+  latexrelease.sty, amsfonts' Cyrillic Type 1 fonts), so the archive
+  stays at 9.75 MB, under crates.io's 10 MB. Not pgfplots, whose GPL
+  source archive adds 0.5 MB: it is downloaded.
+* `retex bundle` removes the formats in retex's cache at any depth
+  before typesetting the list's documents: a format left in the cache's
+  subdirectories spared the format's build, whose files were then not
+  recorded, and the bundle lacked `unicode-data` (its format failed to
+  build).
+* Bundles: packages under the MIT licence get its text
+  (`licenses/MIT.txt`).
+
 ## 2.7.1 (2026-11-29)
 
 The French manual's appendices in its contents.

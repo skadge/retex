@@ -241,6 +241,19 @@ runfile containers total 19 446 816 bytes in TL2025's `tlnet-final`
 and 19 489 996 in TL2026's tlnet (+0.2 %), though 53 of the 64 changed
 revision.
 
+Update (2026-11-29, `core.txt`): 82 packages, with the common packages of
+books that the manual uses (microtype, titlesec, fancyhdr, enumitem,
+booktabs, fancyvrb, listings, tcolorbox, cleveref, csquotes, biblatex and
+what they load). Added as they are they made 11.05 MB; leaving out what
+retex never reads (METAFONT sources 1.4 MB uncompressed, pgf's ConTeXt
+modules, luaotfload's generic loader and character table 5.2 MB,
+latexrelease.sty 0.9 MB, the dvips bitmap fonts, amsfonts' Cyrillic Type 1
+fonts) and pgfplots (0.5 MB of runfiles and 0.54 MB of GPL source archive)
+brings the archive to 9 752 784 bytes. xz's extreme mode and an archive
+ordered by file type each gained under 0.3 %. The rest of the space is
+mostly fonts: Latin Modern's OpenType fonts 2.8 MB compressed and amsfonts'
+Type 1 fonts 3.2 MB.
+
 ### The format
 
 The archive holds no format. retex's `lualatex.fmt` (10 318 617 bytes,

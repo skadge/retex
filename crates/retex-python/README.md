@@ -85,10 +85,12 @@ threading.Thread(target=tex.prepare).start()
 
 retex takes the LaTeX packages and fonts from a TeX Live installation
 (2025 or 2026), or downloads them from TeX Live's repository.
-`pip install retex[bundled]` also installs the package `retex-data`, 64
+`pip install retex[bundled]` also installs the package `retex-data`, 82
 packages of TeX Live 2026 (the article class, the AMS packages,
-graphics, hyperref, TikZ, fontspec, unicode-math and Latin Modern's
-OpenType fonts), with which documents that need only these typeset
+graphics, hyperref, TikZ, fontspec, unicode-math, Latin Modern's
+OpenType fonts, and common packages of books such as microtype,
+titlesec, enumitem, booktabs, listings, tcolorbox, cleveref and
+biblatex), with which documents that need only these typeset
 without TeX Live and without a network. Builds release the GIL. They run one at a time in a
 process, and change the current directory while they run.
 

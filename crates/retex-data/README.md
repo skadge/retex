@@ -4,8 +4,10 @@ TeX Live packages for [retex](https://gitlab.com/severin-lemaignan/retex)
 without a TeX Live installation: the archive `retex-core-YEAR.tar.xz` of
 retex's bundle `core`, which typesets common LaTeX documents (the
 article class with the AMS packages, graphics, hyperref and babel's
-English, TikZ, fontspec and unicode-math with Latin Modern) without a
-TeX Live and without a network.
+English, TikZ, fontspec and unicode-math with Latin Modern, and common
+packages of books: microtype, titlesec, fancyhdr, enumitem, booktabs,
+fancyvrb, listings, tcolorbox, cleveref, csquotes and biblatex) without
+a TeX Live and without a network.
 
 retex uses this crate behind its cargo feature `bundled`
 (`cargo install retex --features bundled`). The archive is extracted

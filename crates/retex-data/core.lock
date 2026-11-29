@@ -4,11 +4,11 @@ format = 1
 name = "core"
 year = 2026
 tlpdb-url = "https://mirrors.ctan.org/systems/texlive/tlnet"
-tlpdb-sha512 = "ee906f54521d536146a3eb384d8be165a75cc06a35f1f3c25a9644a5a9d26c5bf20cbbbe20085a2501578b511d9a82909e254f4be59ead21ce632515c4db1b6d"
-exclude = ["fonts/afm/", "*.pfm", "scripts/", "doc/", "source/", "fonts/type1/public/lm/", "fonts/tfm/public/lm/"]
-tar-sha256 = "a4357cb5f0308151520a2e885488d5cb020408014c1e7bcb1dc35b1c1564fa7e"
-archive-sha256 = "66edb1bed6ae8ee77756ed278789b31f8e2b7df4284eed363314dbe564321f53"
-archive-bytes = 9667932
+tlpdb-sha512 = "3afadb97dea42b6d234240badc5eae7d10e4519ebe24c33e3064c54aed85707dd4aefbb6aa7aeb8be8af836d9df8544bdebdd21bf50f0b6bf8c4bae1f397e0cb"
+exclude = ["fonts/afm/", "*.pfm", "scripts/", "doc/", "source/", "fonts/source/", "tex/context/", "*latexrelease.sty", "*fontloader-reference.lua", "*fontloader-2023-12-28.lua", "*luaotfload-characters.lua", "fonts/pk/", "fonts/type1/public/amsfonts/cyrillic/", "fonts/type1/public/lm/", "fonts/tfm/public/lm/"]
+tar-sha256 = "1f7505b9053d0c953c06822f65fddda1a544a9eab8996f41ddccd7685ee612d1"
+archive-sha256 = "a758d5723cde0084193a482100ef4adf7f41b6239739bcff20421ac7ca9fa5a7"
+archive-bytes = 9752784
 
 [[package]]
 name = "amscls"
@@ -46,6 +46,11 @@ revision = 77682
 container-sha512 = "7fd348777fef761e1a3b89b729ee0b89a20331d1cd7637a9a809043f2397b0cc3e889925967bf221824e245ea1f2ecdb4598e6568fa76b34fdaa6976b6e31f31"
 
 [[package]]
+name = "biblatex"
+revision = 80368
+container-sha512 = "44c405851a52ad122b05e01c8999bdab5389c6fc77493247c2b202d64ad4a89e70bb140012d3cfa2fe95f739c587d07eaf2f7878113b4d2f07adce8c0f941ffb"
+
+[[package]]
 name = "bibtex"
 revision = 77830
 container-sha512 = "caf442c0fd7cf927741171f53a765d94b2c9547a866061cf496f5051bac4decabfc35bb9c81eeb9d9c0ac60f8c8e0adbe044e5d02bba8b96cdecb2119d48dd38"
@@ -61,9 +66,39 @@ revision = 79461
 container-sha512 = "fec1098a0affe5ac333cf813ed2183b7c2975ffd9f1dc281bcc7f9c608592ce5139b40b5b65363378d079b9bb77ae4a837916d6641476f312f681815ad4141fa"
 
 [[package]]
+name = "booktabs"
+revision = 77682
+container-sha512 = "9e0175d459c29cb5c13cbcdb966c45ef253c775f45d156ac5874bdf0b866e89652851411d9425e09c19287fb35bc255d588a3c59237b9d03179c0b91ba36ace7"
+
+[[package]]
+name = "cleveref"
+revision = 79618
+container-sha512 = "bd41ee9c370a3b2b7211397067970b0826571ef8c662526173f60b5f40c78ab10e771304e50d4e0d4c32413bbb229ba34cad49a04f601faf59af9d44edd8e17e"
+
+[[package]]
 name = "cm"
 revision = 57963
 container-sha512 = "e65b2096ca183ca21d8ff987489223bc98750fcbaf4f9f9a9996f5153a76c5587d1ad77693234d02f80753b8b8cb86fd957514f82065bd7aab9eb64bad9003a3"
+
+[[package]]
+name = "csquotes"
+revision = 79060
+container-sha512 = "32cf529ec20fa94d1f2789881ce10106850e0aab2ebf055a2ffe060dabc9621cd138d2f293ab89955fe2a5fe138d7117a50144a975764bd78836b6b76a9e2db1"
+
+[[package]]
+name = "ctablestack"
+revision = 78101
+container-sha512 = "0822dee6bf8268f06a67e411ab0718181f132747a6bb700cdc1141e1f620bd733ee545687007881f7ef6294fc297a81272bfbd2561fa271a445fbe414321ea6c"
+
+[[package]]
+name = "enumitem"
+revision = 79618
+container-sha512 = "6bbdd89a92a18e8b59c9a9f1a2da203da7c34a73fefd4974a5b4dcd8c9ab457c20e8555a2f6c01eb55ef722ae8ee4a943dbca41b905d83c8eceba2b87917baa0"
+
+[[package]]
+name = "environ"
+revision = 79618
+container-sha512 = "3205affa1fa7c1295488fbd81ced85dfda5f8d0e06566111a7c1001493b8e3ecf68c8ae7a98fcdb4b634af4444a220505751e21c6c595efa972e322158d8ffdd"
 
 [[package]]
 name = "epstopdf-pkg"
@@ -74,6 +109,16 @@ container-sha512 = "4a5121f3bc7e268b4e3201c2d441052cbc595b372bb49401844d313d2401
 name = "etoolbox"
 revision = 77682
 container-sha512 = "0de30a7f0329add368a764d28d5be57b23a5c552e80472d48b5e0c78be6c13c6e032bd09620ad2690198f88dbfcaa723dd22bdbf3054da1b63a8e115f7a45ecb"
+
+[[package]]
+name = "fancyhdr"
+revision = 78348
+container-sha512 = "2c27b7438d234a18f0128c52d43dce97dbba730db21f03ac61a33340cb2d2bdddd0447407920b51bfa3b3fc935048024ee0b7094fd184b079bb6ea38d76a0c70"
+
+[[package]]
+name = "fancyvrb"
+revision = 80718
+container-sha512 = "c3997dbf60dfdffd654ddbdd6a3b015669bc15efef7c629dc4cdcf219d9feab3874cdd158342c3d8d76a69d4ad6ee76057324ac23f0521d7afc4726f95303199"
 
 [[package]]
 name = "firstaid"
@@ -201,6 +246,11 @@ revision = 68923
 container-sha512 = "22e233cad5742691da573249b3f9cd4ea0c6ccf4e31a757837d710ca863e0cccd089106e523e40fb541255f3795d963273ccdf70211f19ff3caecb30d7fefcbe"
 
 [[package]]
+name = "listings"
+revision = 77682
+container-sha512 = "8426c11e86671f3f7c9e7bea477b56ba36111b562606737785eb96abb8fc26b872da6e78a4ec0c77a79de57fa7686bf664f5e672415b121a7e8296ac702c962e"
+
+[[package]]
 name = "lm"
 revision = 77682
 container-sha512 = "c4fae36dbf06177583c2dd3431176deca7f6fc1919a2aa9d7dbef89b77f26501e7d323dbda3a72fb3c9644074f8c4aec90d0389d72d87ab4dd38efd99b757d5b"
@@ -209,6 +259,11 @@ container-sha512 = "c4fae36dbf06177583c2dd3431176deca7f6fc1919a2aa9d7dbef89b77f2
 name = "lm-math"
 revision = 67718
 container-sha512 = "2fad475b347824d564525de51ed5bd1cc7ab2fc27fd826a00e86ebabd7d85afce2f7a4c85d9620c9b66d14ea0c813a269a13843a0b27eb7d0ca3e294114aad26"
+
+[[package]]
+name = "logreq"
+revision = 53003
+container-sha512 = "df61c0c6c0b8520f5ec38780d8eb69cfd5fccd21f5120e48eee71e02b004d3da4cc9cb9371a36766852e3ca09a3db86655f1a2639a49741f00134cff1246acd2"
 
 [[package]]
 name = "ltxcmds"
@@ -236,6 +291,16 @@ revision = 77682
 container-sha512 = "6b522aaa83baec1a6a9a7afbe13b8d34d52bf60dcc2210ebdd21e0ebde1ae070ed441b94affa1114688d73974be364839d0dc5d4f177dd2628f061167d3664d8"
 
 [[package]]
+name = "luatexbase"
+revision = 77682
+container-sha512 = "bec9026e8e32b3204df841f3d7ab25135f1c5e112cfc8b24ebea48def74e0ce49e446a4d45332b5e266002b83a096d901dfa78af4b4d86d7f4123986a9ef1edb"
+
+[[package]]
+name = "microtype"
+revision = 78228
+container-sha512 = "ef69aab2e7cca9492a4e245f28428689140a627a44241b6ce0eaa9ba961856c32a81165c10cd6b8c3f7b00a8a173a1b15dc7b04a3f0996ba6c875b0707577c4a"
+
+[[package]]
 name = "mptopdf"
 revision = 80243
 container-sha512 = "3ae7dd927813ee0255641b8f7e5beefb33dde5893dbeaa39987476451c419f06d0386d29f3a892f11c92684de1063380927d2dd8a4084773579a398bda858ded"
@@ -244,6 +309,11 @@ container-sha512 = "3ae7dd927813ee0255641b8f7e5beefb33dde5893dbeaa39987476451c41
 name = "nameref"
 revision = 80948
 container-sha512 = "97d7174b09c07b207704063107fc2282b7b2533f14cf3ffc24db02e1d173084f238eb3b840fff81c952f3ba212913074aebae42dc1bf98c707930dc42a47f91a"
+
+[[package]]
+name = "pdfcol"
+revision = 79618
+container-sha512 = "dd39b6c4a353726e10741c3adbc5483a32b7d3ab87bf29186893935e977b706d248783f9750a39bb0c547d8c796a1ac37cc77d333beb4bd7694c3a91a05dea89"
 
 [[package]]
 name = "pdfescape"
@@ -291,14 +361,34 @@ revision = 79461
 container-sha512 = "581007b261584771dcaedefa982511c8e9869a085ae6da15b13fad86ec5b832ea17c96067eaa66c302f1af7624de0b4f3edf402abf54d8993b2d8e32ef73d1b2"
 
 [[package]]
+name = "tcolorbox"
+revision = 79191
+container-sha512 = "ba3fc6a6ccd7dfae91199f4bdc429d201178c2ce71f076fee4af2583896a0c86a7d8cc3368fc3f788fc08cd8c0a46638db023fe396c9cd08ec1d65f461395a9b"
+
+[[package]]
 name = "tex-ini-files"
 revision = 78524
 container-sha512 = "bb60c588186061ea9489ca7c2778d0cb2ddc9d6628d39433938596b3a5ba6d688cce7fed1840a7fb281ea3379df897303d6e1bd33cc5d2bc46e7395416739627"
 
 [[package]]
+name = "tikzfill"
+revision = 78793
+container-sha512 = "d789e63670c5e13148af52d1fd7d151f9d07a350ba9b5b9f74c7067a8860d2826f0ccb8ac9080567fdb1c2b5ae5859f3dc9f7883ddf3859891cdc69a74bbf238"
+
+[[package]]
+name = "titlesec"
+revision = 77682
+container-sha512 = "28a8326efdce33ae5f957c19488db30c45d332be0c7f8912a3f98cf7025d5ec04eb52024ae18e825d98af7ddaffe985248f4974a0499e81be505945b262065b0"
+
+[[package]]
 name = "tools"
 revision = 80868
 container-sha512 = "3a9a104e254e20bb34413ed2e64d515d10ca01dc9e628a09ca792470eca687b60203da51ace2e7be11fe6a234cb866652f64b959b79bbddc7871558b71e27263"
+
+[[package]]
+name = "trimspaces"
+revision = 77682
+container-sha512 = "999b334584d7a6114a9fba35fc8151b8874582bbb4cfb806c9027128ad7d7236187fc6da30cf9576e07f5bb33bacac12aebead1dc39482f1a9142fa71d4a7aa8"
 
 [[package]]
 name = "unicode-data"

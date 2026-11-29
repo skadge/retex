@@ -74,10 +74,12 @@ documentation, and MetaPost's public-domain source, which retex ports. See the m
   once on a terminal) and goes on. Without TeX Live, retex makes a tree
   of its own and downloads what documents need, so `cargo install retex`
   is enough to start. Built with the cargo feature `bundled`, retex
-  carries 64 packages of TeX Live 2026 (the crate `retex-data`: the
+  carries 82 packages of TeX Live 2026 (the crate `retex-data`: the
   article class, the AMS packages, graphics, hyperref, TikZ, fontspec,
-  unicode-math and Latin Modern's OpenType fonts) and typesets documents
-  that need only these with neither TeX Live nor a network.
+  unicode-math and Latin Modern's OpenType fonts, and common packages of
+  books such as microtype, titlesec, fancyhdr, enumitem, booktabs,
+  listings, tcolorbox, cleveref, csquotes and biblatex) and typesets
+  documents that need only these with neither TeX Live nor a network.
 * `-output-format=pdf-x4` (or `pdf-x1a`) writes a PDF/X for the press,
   with `--bleed` and `--crop-marks`, and checks the result after GWG
   2022 (image resolution, ink coverage, small text, the bleed);
