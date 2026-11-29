@@ -32,6 +32,16 @@ use std::process::Command;
 
 use crate::util::{self, Args, Result};
 
+/// The manual in its languages (`docs/manual`): the English one and its
+/// translations, each a PDF and HTML pages on the site.
+const MANUALS: [&str; 5] = [
+    "retex-manual",
+    "retex-manual-fr",
+    "retex-manual-de",
+    "retex-manual-it",
+    "retex-manual-es",
+];
+
 /// The fonts of the site, which TeX Live lacks: the Arabic and Devanagari
 /// of the manual's front page (as `samples/hero/hero.tex`), from Debian's
 /// `fonts-noto-core`.
@@ -258,67 +268,72 @@ fn site_files(root: &Path, from: &str, to: &Path) -> Result<()> {
 
 /// The manual (`docs/manual`, the files git has) in `dir/manual/`, for
 /// the editor, which opens it on a first visit (`web/examples.js`), with
-/// the list of its files, `files.txt`; as a PDF, typeset by `retex`,
-/// `dir/retex-manual.pdf`; and as HTML pages beside it,
+/// the list of its files, `files.txt`; and each of [`MANUALS`] (the
+/// English manual and its translations) as a PDF, typeset by `retex`,
+/// `dir/retex-manual.pdf`, and as HTML pages beside it,
 /// `dir/retex-manual.html` (the contents), `retex-manual-N.html` (a page
-/// per chapter) and their files, `dir/retex-manual_files/`.
+/// per chapter) and their files, `dir/retex-manual_files/`
+/// (`retex-manual-fr.pdf`, `retex-manual-fr.html`, ... for French).
 fn manual(dir: &Path, root: &Path, retex: &Path) -> Result<()> {
     let to = dir.join("manual");
     site_files(root, "docs/manual", &to)?;
-    eprintln!("$ retex retex-manual.tex (the manual)");
     let tmp = util::TempDir::new("manual", false)?;
     util::copy_tree(&to, tmp.path())?;
-    let ok = Command::new(retex)
-        .args(["-q", "retex-manual.tex"])
-        .current_dir(tmp.path())
-        .status()
-        .map_err(|e| format!("cannot run {}: {e}", retex.display()))?
-        .success();
-    if !ok {
-        return Err("the manual has errors".into());
-    }
-    std::fs::copy(
-        tmp.path().join("retex-manual.pdf"),
-        dir.join("retex-manual.pdf"),
-    )
-    .map_err(|e| format!("retex-manual.pdf: {e}"))?;
-    // The HTML version beside it, a page per chapter (after the PDF, in
-    // the same directory: its auxiliary files are settled).
-    eprintln!("$ retex --output-format=html --html-split=chapter retex-manual.tex");
-    let ok = Command::new(retex)
-        .args([
-            "-q",
-            "--output-format=html",
-            "--html-split=chapter",
-            "retex-manual.tex",
-        ])
-        .current_dir(tmp.path())
-        .status()
-        .map_err(|e| format!("cannot run {}: {e}", retex.display()))?
-        .success();
-    if !ok {
-        return Err("the manual's HTML has errors".into());
-    }
     // An earlier site's pages go.
-    let files = dir.join("retex-manual_files");
-    if files.exists() {
-        std::fs::remove_dir_all(&files).map_err(|e| format!("{}: {e}", files.display()))?;
-    }
     for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())? {
         let path = entry.map_err(|e| e.to_string())?.path();
         let name = path.file_name().expect("a file").to_string_lossy();
-        if name.starts_with("retex-manual") && name.ends_with(".html") {
+        if name.starts_with("retex-manual") && name.ends_with("_files") && path.is_dir() {
+            std::fs::remove_dir_all(&path).map_err(|e| format!("{name}: {e}"))?;
+        } else if name.starts_with("retex-manual") && name.ends_with(".html") {
             std::fs::remove_file(&path).map_err(|e| format!("{name}: {e}"))?;
         }
     }
-    for entry in std::fs::read_dir(tmp.path()).map_err(|e| e.to_string())? {
-        let path = entry.map_err(|e| e.to_string())?.path();
-        let name = path.file_name().expect("a file").to_string_lossy();
-        if name.starts_with("retex-manual") && name.ends_with(".html") {
-            std::fs::copy(&path, dir.join(&*name)).map_err(|e| format!("{name}: {e}"))?;
+    for job in MANUALS {
+        let run = |args: &[&str], what: &str| -> Result<()> {
+            eprintln!("$ retex {} {job}.tex ({what})", args.join(" "));
+            let ok = Command::new(retex)
+                .arg("-q")
+                .args(args)
+                .arg(format!("{job}.tex"))
+                .current_dir(tmp.path())
+                .status()
+                .map_err(|e| format!("cannot run {}: {e}", retex.display()))?
+                .success();
+            if ok {
+                Ok(())
+            } else {
+                Err(format!("{job}.tex: the manual's {what} has errors"))
+            }
+        };
+        run(&[], "PDF")?;
+        std::fs::copy(
+            tmp.path().join(format!("{job}.pdf")),
+            dir.join(format!("{job}.pdf")),
+        )
+        .map_err(|e| format!("{job}.pdf: {e}"))?;
+        // The HTML version beside it, a page per chapter (after the PDF,
+        // in the same directory: its auxiliary files are settled).
+        run(&["--output-format=html", "--html-split=chapter"], "HTML")?;
+        for entry in std::fs::read_dir(tmp.path()).map_err(|e| e.to_string())? {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            let name = path.file_name().expect("a file").to_string_lossy();
+            // Its pages: `retex-manual-fr.html`, `retex-manual-fr-3.html`
+            // (not another language's: `retex-manual-fr` is not a page of
+            // `retex-manual`).
+            let page = name
+                .strip_prefix(job)
+                .and_then(|r| r.strip_suffix(".html"))
+                .is_some_and(|r| r.is_empty() || r[1..].parse::<u32>().is_ok() && r.starts_with('-'));
+            if page {
+                std::fs::copy(&path, dir.join(&*name)).map_err(|e| format!("{name}: {e}"))?;
+            }
         }
+        util::copy_tree(
+            &tmp.path().join(format!("{job}_files")),
+            &dir.join(format!("{job}_files")),
+        )?;
     }
-    util::copy_tree(&tmp.path().join("retex-manual_files"), &files)?;
     Ok(())
 }
 

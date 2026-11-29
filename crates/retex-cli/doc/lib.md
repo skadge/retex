@@ -10,7 +10,11 @@ manual describes the program, the documents it accepts and the output
 formats in more detail:
 [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual.html),
 [PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf)
-(its chapter "retex in programs" covers Python and Rust).
+(its chapter "retex in programs" covers Python and Rust). It is also in
+French ([PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual-fr.pdf)),
+German ([PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual-de.pdf)),
+Italian ([PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual-it.pdf))
+and Spanish ([PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual-es.pdf)).
 
 # Requirements
 

@@ -8,7 +8,8 @@ retex runs in the Python process and starts no TeX program.
 * Source code, issues and releases:
   <https://gitlab.com/severin-lemaignan/retex>
 * The manual (PDF): <https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf>
-  ("retex in programs")
+  ("retex in programs"); in French, German, Italian and Spanish:
+  `retex-manual-fr.pdf`, `-de`, `-it` and `-es` at the same address
 * Try retex in your browser: <https://severin-lemaignan.gitlab.io/retex>
 
 ```python

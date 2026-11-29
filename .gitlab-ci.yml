@@ -116,10 +116,11 @@ binaries:
       - dist/
     expire_in: 1 week
 
-# The manual, typeset by the Linux program of "binaries" with the TeX Live
-# of the image (and the Arabic and Devanagari fonts of its front page's
-# example, which TeX Live does not have). On a tag, it is attached to the
-# release as retex-manual.pdf.
+# The manual and its translations (French, German, Italian, Spanish),
+# typeset by the Linux program of "binaries" with the TeX Live of the
+# image (and the Arabic and Devanagari fonts of its front page's example,
+# which TeX Live does not have). On a tag, they are attached to the
+# release as retex-manual.pdf and retex-manual-fr.pdf, ...
 manual:
   stage: build
   image: texlive/texlive:latest
@@ -145,14 +146,16 @@ manual:
       tar xzf "dist/retex-$VERSION-x86_64-linux.tar.gz" -C /tmp
       RETEX=/tmp/retex-$VERSION-x86_64-linux/retex
       "$RETEX" --version
-      (cd docs/manual && "$RETEX" --color=never retex-manual.tex)
       mkdir -p manual
-      FILE=retex-manual-$VERSION.pdf
-      cp docs/manual/retex-manual.pdf "manual/$FILE"
-      if [ -n "${CI_COMMIT_TAG:-}" ]; then
-        curl --fail --silent --show-error --header "JOB-TOKEN: $CI_JOB_TOKEN" \
-          --upload-file "manual/$FILE" "$PACKAGE_URL/$VERSION/$FILE"
-      fi
+      for JOB in retex-manual retex-manual-fr retex-manual-de retex-manual-it retex-manual-es; do
+        (cd docs/manual && "$RETEX" --color=never "$JOB.tex")
+        FILE=$JOB-$VERSION.pdf
+        cp "docs/manual/$JOB.pdf" "manual/$FILE"
+        if [ -n "${CI_COMMIT_TAG:-}" ]; then
+          curl --fail --silent --show-error --header "JOB-TOKEN: $CI_JOB_TOKEN" \
+            --upload-file "manual/$FILE" "$PACKAGE_URL/$VERSION/$FILE"
+        fi
+      done
   artifacts:
     paths:
       - manual/
@@ -297,6 +300,22 @@ release:
           url: ${PACKAGE_URL}/${CI_COMMIT_TAG}/retex-manual-${CI_COMMIT_TAG}.pdf
           filepath: /retex-manual.pdf
           link_type: other
+        - name: User manual in French (PDF)
+          url: ${PACKAGE_URL}/${CI_COMMIT_TAG}/retex-manual-fr-${CI_COMMIT_TAG}.pdf
+          filepath: /retex-manual-fr.pdf
+          link_type: other
+        - name: User manual in German (PDF)
+          url: ${PACKAGE_URL}/${CI_COMMIT_TAG}/retex-manual-de-${CI_COMMIT_TAG}.pdf
+          filepath: /retex-manual-de.pdf
+          link_type: other
+        - name: User manual in Italian (PDF)
+          url: ${PACKAGE_URL}/${CI_COMMIT_TAG}/retex-manual-it-${CI_COMMIT_TAG}.pdf
+          filepath: /retex-manual-it.pdf
+          link_type: other
+        - name: User manual in Spanish (PDF)
+          url: ${PACKAGE_URL}/${CI_COMMIT_TAG}/retex-manual-es-${CI_COMMIT_TAG}.pdf
+          filepath: /retex-manual-es.pdf
+          link_type: other
 
 # The bundle `core` of TeX Live packages (docs/design/bundles.md, section
 # 9), on a tag retex-data-VERSION: the archive made again from
@@ -362,8 +381,9 @@ bundle:
 # The browser version on GitLab Pages: the WebAssembly module, the editor
 # page, the fonts TeX Live lacks (`cargo xtask wasm --site`; the page's
 # retex downloads TeX Live packages from texlive.skadge.org), and the
-# manual, typeset with the TeX Live of the image, as a PDF and as HTML
-# pages (retex-manual.html). The files are also written compressed:
+# manual and its translations, typeset with the TeX Live of the image, as
+# PDFs and HTML pages (retex-manual.pdf, retex-manual.html,
+# retex-manual-fr.pdf, ...). The files are also written compressed:
 # GitLab Pages sends those to browsers that take them.
 pages:
   stage: deploy

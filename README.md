@@ -18,7 +18,7 @@ the pages are pixel-identical to lualatex's at 300 dpi. It is faster, runs on
 its own as many passes as a document needs, and reports each error with what is
 wrong and how to fix it.
 
-**The user manual:** [PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf) or [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual.html) (installing, the command line, compatibility with lualatex, the other output formats, retex in editors and in programs).
+**The user manual:** [PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf) or [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual.html) (installing, the command line, compatibility with lualatex, the other output formats, retex in editors and in programs). Also in French ([PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual-fr.pdf), [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual-fr.html)), German ([PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual-de.pdf), [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual-de.html)), Italian ([PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual-it.pdf), [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual-it.html)) and Spanish ([PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual-es.pdf), [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual-es.html)).
 
 **[Try retex in your browser with TeXCraft](https://severin-lemaignan.gitlab.io/texcraft)**, a LaTeX editor for the desktop and the web that uses retex as its LaTeX engine (in the browser, retex runs entirely on your computer, and your files do not leave it)
 
@@ -224,7 +224,7 @@ in the manual, "retex in editors".
 
 ## Status
 
-**Status:** 2.6.3. Large documents compile
+**Status:** 2.7.0. Large documents compile
 correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 MetaPost figures (luamplib),
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,
@@ -260,7 +260,12 @@ point by point.
   [in HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual.html),
   converted by retex): installing and using retex, every option, the
   comparison with lualatex, timings, provenance, and how retex is tested.
-  Its source is in [docs/manual/](docs/manual/).
+  Also in French ([PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual-fr.pdf), [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual-fr.html)),
+  German ([PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual-de.pdf), [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual-de.html)),
+  Italian ([PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual-it.pdf), [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual-it.html)) and
+  Spanish ([PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual-es.pdf), [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual-es.html)).
+  Its source is in [docs/manual/](docs/manual/), the translations'
+  in `docs/manual/fr/`, `de/`, `it/` and `es/`.
 * [TeXCraft](https://severin-lemaignan.gitlab.io/texcraft): the editor,
   on the desktop and in the browser, built on retex. retex's own
   [browser demo](https://severin-lemaignan.gitlab.io/retex) is kept to
