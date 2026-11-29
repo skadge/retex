@@ -10,7 +10,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "retex-data"
-version = "2026.0.0"
+version = "2026.1.0"
 description = "TeX Live packages for retex without a TeX Live installation: the archive of its bundle core"
 readme = "README.md"
 requires-python = ">=3.9"
