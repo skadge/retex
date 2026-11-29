@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+* PDF/X: the colour profiles (TeX Live's package `colorprofiles`) are
+  downloaded when the tree lacks them, as TeX files are: a PDF/X build
+  from the bundle `core` or from retex's own tree failed with
+  "FOGRA39L_coated.icc (package colorprofiles) not found" (#67).
 * `retex prepare` and `Retex::prepare` work in the WebAssembly module
   (`wasm32-wasip1`): the embedding interface's builds take their
   temporary directory from `TMPDIR`, else from retex's cache (WASI has
