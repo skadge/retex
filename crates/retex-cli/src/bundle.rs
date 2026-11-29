@@ -629,13 +629,7 @@ fn select(
     // without the format, which the first document builds again so that
     // its files are recorded.
     let cache = work.parent().unwrap_or(work).join(".retex-bundle-cache");
-    if let Ok(rd) = std::fs::read_dir(&cache) {
-        for e in rd.filter_map(Result::ok) {
-            if e.file_name().to_string_lossy().contains(".fmt") {
-                let _ = std::fs::remove_file(e.path());
-            }
-        }
-    }
+    remove_formats(&cache);
     let exe = std::env::current_exe().map_err(|e| format!("this program's path: {e}"))?;
     let mut unowned = BTreeSet::new();
     let total = docs.len();
@@ -788,6 +782,25 @@ fn record(
     out.sort();
     out.dedup();
     Ok(out)
+}
+
+/// Removes the formats under `dir`, at any depth: they are in
+/// subdirectories of retex's cache (`fmt/<key>/`, `texlive-<year>/`), and
+/// one left there would spare the first document the format's build, whose
+/// files would then not be recorded (`unicode-data`, read only by the
+/// build, went missing from the bundle).
+fn remove_formats(dir: &Path) {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for e in rd.filter_map(Result::ok) {
+        let p = e.path();
+        if e.file_type().is_ok_and(|t| t.is_dir()) {
+            remove_formats(&p);
+        } else if p.extension().is_some_and(|x| x == "fmt") {
+            let _ = std::fs::remove_file(&p);
+        }
+    }
 }
 
 /// Whether a file recorded in a run in `dir` with the cache `cache` is

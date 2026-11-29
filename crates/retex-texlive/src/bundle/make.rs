@@ -171,6 +171,9 @@ fn generic_licence(id: &str) -> &'static [&'static str] {
         "gpl3" | "gpl3+" => &["GPL-3.0.txt"],
         "lgpl" | "lgpl2.1" => &["LGPL-2.1.txt"],
         "ofl" => &["OFL-1.1.txt"],
+        // The permission notice; each package's copyright line is in its
+        // own files.
+        "mit" => &["MIT.txt"],
         "gfl" => &["GUST-Font-License.txt"],
         "knuth" => &["Knuth.txt"],
         "pd" => &["Public-Domain.txt"],
