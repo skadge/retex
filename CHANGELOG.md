@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+## 2.7.2 (2026-11-29)
+
+The bundle `core` with common packages of books (retex-data 2026.1.0).
+
+Highlights since 2.7.1:
+
+* With the feature `bundled` (retex-data 2026.1.0), microtype,
+  titlesec, fancyhdr, enumitem, booktabs, fancyvrb, listings,
+  tcolorbox, cleveref, csquotes and biblatex typeset without TeX Live
+  and without a network.
+
+Changes in detail:
 
 * The bundle `core` (crate `retex-data`) has 82 packages: microtype,
   titlesec, fancyhdr, enumitem, booktabs, fancyvrb, listings, tcolorbox,
