@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.7.1 (2026-11-29)
+
+The French manual's appendices in its contents.
+
+Highlights since 2.7.0:
+
+* The French manual's contents number the appendices A and B again
+  with TeX Live 2026.
+
+Changes in detail:
+
+* Manual in French: babel-french of TeX Live 2026 (its option
+  `TocPartNameFull`) writes out every contents number that is not in
+  lower case as a part's, so the appendices A, A.1, B read "partie";
+  the option is off.
+
 ## 2.7.0 (2026-11-29)
 
 The manual in four more languages, fonts by family name downloaded,
