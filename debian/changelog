@@ -1,3 +1,10 @@
+retex (2.9.0-1) resolute; urgency=medium
+
+  * New upstream release: every check of a PDF/X and of a tagged PDF with
+    its result, in the library, the JSON records and the verbose list.
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Mon, 30 Nov 2026 12:00:00 +0100
+
 retex (2.8.0-1) resolute; urgency=medium
 
   * New upstream release: the shell escape of the library and the worker

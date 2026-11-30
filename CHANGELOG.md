@@ -1,5 +1,46 @@
 # Changelog
 
+## 2.9.0 (2026-11-30)
+
+Every pre-flight check with its result, for programs as for the
+terminal.
+
+Highlights since 2.8.0:
+
+* `Outputs::checks()` (also on `Document`): every check of a PDF/X and
+  of a tagged PDF, passed ones included, each with its section
+  (`Standard`, `Print`, `Accessibility`), a stable name (`fonts`,
+  `low-resolution`, `image-alt-text`), its title, its status
+  (`Passed`, `Note`, `Warning`, `Error`, `NotRun` with the reason) and
+  its findings; the same as `check` records in `--message-format=json`
+  (#72).
+* A tagged PDF (`--accessible`, or a document that turns tagging on)
+  ends its build with the list of its seven accessibility checks, as a
+  PDF/X does.
+
+Changes in detail:
+
+* The accessibility checks: `tagged`, `language`, `title`,
+  `image-alt-text`, `tikz-alt-text`, `mathml`, and `tagging` (the other
+  messages of tagpdf). For an untagged PDF the six checks of its
+  structure are not run, and say so; before, a host could not tell them
+  from passed ones.
+* A PDF/X whose print checks could not read the file lists them as not
+  run (`NotRun`), and the list is shown even without `--verbose`;
+  before, the library had no trace of it and a host showed them as
+  passed.
+* The rules of the PDF/X standard have stable names (`file`,
+  `identification`, `output-intent`, `page-boxes`, `fonts`, `colour`,
+  `transparency`, `images`, `layers`, `interactive`,
+  `device-dependent`).
+* A finding belongs to its check by name, set where it is made: hosts
+  no longer need to sort findings by their message text. The tagging
+  messages retex rewrites (images without alternative text, formulas
+  without MathML, the language taken by default) now have the origin
+  `accessibility`, so `Document::accessibility_checks()` includes them.
+* `PrintCheck`s of a print check are also on its `Check`
+  (`Check::print_checks`), with their pages and areas.
+
 ## 2.8.0 (2026-11-29)
 
 minted in retex in programs: the shell escape of the library, the
