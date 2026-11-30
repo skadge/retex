@@ -628,6 +628,18 @@ pub struct PrintCheck {                             // #[non_exhaustive]
     pub image: Option<String>,                         // the image file
 }
 pub struct PdfxRule { pub rule: String, pub problems: Vec<String> }   // #[non_exhaustive]
+
+// Every check of the list `--verbose` prints, passes included (#72, 2.9.0).
+Document::checks(&self) -> &[Check]                // also on Outputs
+pub struct Check {                                  // #[non_exhaustive]
+    pub section: CheckSection, // Standard, Print, Accessibility
+    pub id: String,            // stable: fonts, low-resolution, image-alt-text, ...
+    pub title: String,         // as the list prints it
+    pub status: CheckStatus,   // Passed, Note, Warning, Error, NotRun
+    pub reason: Option<String>,        // why it did not run
+    pub findings: Vec<Diagnostic>,     // the build's diagnostics of the check
+    pub print_checks: Vec<PrintCheck>, // a print check's findings on the pages
+}
 ```
 
 The records behind them, for programs in other languages: `draft`
@@ -635,7 +647,10 @@ The records behind them, for programs in other languages: `draft`
 with a PDF/X, `pdfx` (`file`, `variant`, `rules`) and one `print_check`
 per finding, with the fields of `PrintCheck` (`page` from 1). The
 accessibility checks are diagnostics of origin `accessibility`, as
-before.
+before. Since 2.9.0 a `check` record follows for each check of the
+list (`section`, `check`, `title`, `status`, `reason`, `findings`);
+the diagnostics carry their check's name as the fact `check`, set where
+they are made, so that no finding is matched by its message.
 
 1. **Cancelling a build another thread waits on.** `canceller` gives a
    handle that cancels the build from any thread while

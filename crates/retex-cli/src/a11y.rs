@@ -82,38 +82,87 @@ pub fn wanted(args: &Args) -> bool {
     args.accessible || main_text(args).is_some_and(|(_, t)| tags_itself(&t))
 }
 
-/// The accessibility problems of the PDF at `pdf` and of the document's
-/// source, its main file `main`; `accessible`: built with `--accessible`.
-pub fn check(pdf: &Path, main: &str, accessible: bool) -> Vec<Diagnostic> {
-    let (mut out, tagged) = check_pdf(pdf, main, accessible);
-    if tagged {
-        out.extend(pictures(Path::new("."), main));
-    }
-    out
+/// How far the checks of a PDF could go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Read {
+    /// The PDF could not be read.
+    Unreadable,
+    /// The PDF is not tagged: the checks of its structure did not run.
+    Untagged,
+    /// Every check ran.
+    Tagged,
 }
 
-/// The PDF's problems, and whether it is tagged.
-fn check_pdf(pdf: &Path, main: &str, accessible: bool) -> (Vec<Diagnostic>, bool) {
+/// The checks of an accessible PDF: id and title, in the order of the
+/// list. `tagging` collects what LaTeX's tagging reports besides the
+/// others.
+const CHECKS: [(&str, &str); 7] = [
+    ("tagged", "the PDF is tagged"),
+    ("language", "the PDF has a language"),
+    ("title", "the PDF has a title"),
+    ("image-alt-text", "images have alternative text"),
+    ("tikz-alt-text", "TikZ pictures have alternative text"),
+    ("mathml", "formulas are tagged with MathML"),
+    ("tagging", "LaTeX's tagging reports no other problem"),
+];
+
+/// Every accessibility check and its result, with `all` the build's
+/// diagnostics as reported (each finding marked with its check), and
+/// `read` how far the checks of the PDF went.
+pub fn checks(read: Read, all: &[Diagnostic]) -> Vec<crate::checks::Check> {
+    CHECKS
+        .iter()
+        .map(|&(id, title)| {
+            let not_run = match read {
+                Read::Unreadable => Some("the PDF could not be read"),
+                Read::Untagged if id != "tagged" => Some("the PDF is not tagged"),
+                _ => None,
+            };
+            crate::checks::collect(
+                crate::checks::Section::Accessibility,
+                id,
+                title,
+                all,
+                not_run,
+            )
+        })
+        .collect()
+}
+
+/// The accessibility problems of the PDF at `pdf` and of the document's
+/// source, its main file `main`; `accessible`: built with `--accessible`.
+pub fn check(pdf: &Path, main: &str, accessible: bool) -> (Vec<Diagnostic>, Read) {
+    let (mut out, read) = check_pdf(pdf, main, accessible);
+    if read == Read::Tagged {
+        out.extend(pictures(Path::new("."), main));
+    }
+    (out, read)
+}
+
+/// The PDF's problems, and how far the checks went.
+fn check_pdf(pdf: &Path, main: &str, accessible: bool) -> (Vec<Diagnostic>, Read) {
     let Ok(file) = PdfFile::open(pdf) else {
-        return (Vec::new(), false);
+        return (Vec::new(), Read::Unreadable);
     };
-    let problem = |severity, message: &str, help: &str| -> Diagnostic {
+    let problem = |severity, check: &str, message: &str, help: &str| -> Diagnostic {
         let mut d = Diagnostic::new(severity, message.to_owned());
         d.origin = Some("accessibility".to_owned());
         d.file = Some(main.to_owned());
         d.help.push(help.to_owned());
+        crate::checks::mark(&mut d, check);
         d
     };
     let Some(root) = file.trailer().get(b"Root").and_then(|r| file.resolve(r)) else {
-        return (Vec::new(), false);
+        return (Vec::new(), Read::Unreadable);
     };
     let Some(catalog) = root.as_dict() else {
-        return (Vec::new(), false);
+        return (Vec::new(), Read::Unreadable);
     };
     let mut out = Vec::new();
     if catalog.get(b"StructTreeRoot").is_none() {
         out.push(problem(
             Severity::Warning,
+            "tagged",
             "the PDF is not tagged: screen readers cannot follow its structure",
             &match main_class(main) {
                 Some(c) if accessible && UNSUPPORTED_CLASSES.contains(&c.as_str()) => {
@@ -123,7 +172,7 @@ fn check_pdf(pdf: &Path, main: &str, accessible: bool) -> (Vec<Diagnostic>, bool
                 _ => "put \\DocumentMetadata{tagging=on} before \\documentclass".to_owned(),
             },
         ));
-        return (out, false);
+        return (out, Read::Untagged);
     }
     let lang = catalog
         .get(b"Lang")
@@ -133,6 +182,7 @@ fn check_pdf(pdf: &Path, main: &str, accessible: bool) -> (Vec<Diagnostic>, bool
     if lang.is_none() {
         out.push(problem(
             Severity::Error,
+            "language",
             "the PDF has no language: screen readers cannot choose a voice",
             "set it with \\DocumentMetadata{lang=en,…}, or load babel or polyglossia",
         ));
@@ -140,11 +190,12 @@ fn check_pdf(pdf: &Path, main: &str, accessible: bool) -> (Vec<Diagnostic>, bool
     if !has_title(&file, catalog) {
         out.push(problem(
             Severity::Error,
+            "title",
             "the PDF has no title (PDF/UA requires one): readers show the file name",
             "give the document a \\title{…}, or set \\hypersetup{pdftitle={…}}",
         ));
     }
-    (out, true)
+    (out, Read::Tagged)
 }
 
 /// TikZ pictures without alternative text in the document's files: LaTeX
@@ -220,6 +271,7 @@ fn pictures_in(file: &str, text: &str) -> Vec<Diagnostic> {
                 "this TikZ picture has no alternative text".to_owned(),
             );
             d.origin = Some("accessibility".to_owned());
+            crate::checks::mark(&mut d, "tikz-alt-text");
             d.file = Some(file.to_owned());
             d.line = Some(line as u32);
             d.column = Some(column);

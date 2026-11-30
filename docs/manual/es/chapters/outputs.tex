@@ -38,7 +38,11 @@ Con \opt{--accessible}, un PDF sin título o sin idioma hace fallar la
 compilación: retex lo escribe, pero termina con un error. Las
 comprobaciones se ejecutan también en los documentos que activan ellos
 mismos el etiquetado, donde solo informan (y no en el modo de
-compatibilidad, \cref{sec:compat}). En nuestras pruebas, los PDF
+compatibilidad, \cref{sec:compat}). La compilación termina con la lista
+de estas siete comprobaciones, en la forma de la de un PDF/X
+(\cref{sec:pdfx}); la última reúne los demás mensajes del etiquetado de
+\LaTeX. Cuando el PDF no está etiquetado, las seis comprobaciones de su
+estructura figuran como no ejecutadas. En nuestras pruebas, los PDF
 etiquetados de retex tienen la misma estructura que los de lualatex y
 superan el perfil PDF/UA-2 de veraPDF. El etiquetado modifica un poco la
 composición y tarda más, como con lualatex, y por eso no está activado
@@ -315,7 +319,10 @@ PDF/X-4 checks of magazine.pdf-x4.pdf: 27 checks, 25 passed, 1 warning
 Con \opt{--verbose}, la lista incluye todas las comprobaciones, también
 las superadas (\texttt{✓}) y las notas (\texttt{ℹ}); sin advertencias ni
 errores, la lista se omite. En un terminal sin Unicode, las marcas son
-las palabras \texttt{ok}, \texttt{note}, \texttt{warn} y \texttt{fail}.
+las palabras \texttt{ok}, \texttt{note}, \texttt{warn}, \texttt{fail} y
+\texttt{skip}. Una comprobación que no pudo ejecutarse se marca con
+\texttt{–} y su motivo (las comprobaciones de impresión de un archivo
+que no pueden leer) y figura siempre en la lista.
 
 \subsection{SyncTeX}
 \label{sec:synctex}

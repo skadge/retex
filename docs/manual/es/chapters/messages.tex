@@ -313,7 +313,10 @@ paper.tex:6: note: Hello from the document
 \end{shell}
     Además de \texttt{diagnostic}, los registros son \texttt{pass},
     \texttt{progress}, \texttt{build-started} (con \opt{--watch}),
-    \texttt{finished}, y los de \texttt{profile} y \texttt{explain};
+    \texttt{finished}, los de \texttt{profile} y \texttt{explain} y, para
+    un PDF/X o un PDF etiquetado, un \texttt{check} por comprobación de
+    su lista (\cref{sec:pdfx}), con su sección, su nombre, su estado y
+    sus hallazgos;
     \opt{--symbols} añade el índice del documento para los editores. Su
     esquema es la versión~2, y es estable: solo se añaden campos.
 \end{itemize}

@@ -319,8 +319,10 @@ paper.tex:6: note: Hello from the document
 \end{shell}
     Outre \texttt{diagnostic}, les enregistrements sont \texttt{pass},
     \texttt{progress}, \texttt{build-started} (avec \opt{--watch}),
-    \texttt{finished}, ainsi que ceux de \texttt{profile} et de
-    \texttt{explain}; \opt{--symbols} ajoute l'index du document destiné
+    \texttt{finished}, ceux de \texttt{profile} et de \texttt{explain},
+    et, pour un PDF/X ou un PDF balisé, un \texttt{check} par
+    vérification de sa liste (\cref{sec:pdfx}), avec sa section, son
+    nom, son statut et ses constats; \opt{--symbols} ajoute l'index du document destiné
     aux éditeurs. Leur schéma est la version~2, qui est stable, les
     évolutions se limitant à l'ajout de champs.
 \end{itemize}

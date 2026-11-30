@@ -327,7 +327,13 @@ the last, to show while the next passes run. \verb|pdfx| (with
 PDF/X beside the PDF, as \opt{-output-format=pdf,pdf-x4} does
 (\cref{sec:pdfx}); \verb|Document::print_checks| gives its print
 checks as data, each with its page, its area on the page, its value and
-limit, and its place in the source.
+limit, and its place in the source. \verb|Document::checks| gives the
+list of checks that \opt{--verbose} prints, passed checks included, for
+a PDF/X and for a tagged PDF (\opt{--accessible}): each \verb|Check| has
+its section (the standard, print, accessibility), a stable name
+(\verb|fonts|, \verb|low-resolution|, \verb|image-alt-text|), its title,
+its status (passed, note, warning, error, or not run, with the reason)
+and its findings, the diagnostics of the build that belong to it.
 \verb|spawn| and \verb|spawn_file| start a build on a thread of their
 own and return at once, with the handle of the worker's builds
 (\cref{sec:worker}): \verb|cancel|, \verb|wait| and

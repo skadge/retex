@@ -37,7 +37,11 @@ Avec \opt{--accessible}, un PDF sans titre ou sans langue fait échouer
 la compilation. retex l'écrit, mais se termine avec une erreur. Les
 vérifications s'appliquent aussi aux documents qui activent eux-mêmes
 le balisage, où elles se limitent à un signalement (et n'ont pas lieu en
-mode de compatibilité, \cref{sec:compat}). Dans nos tests, les PDF
+mode de compatibilité, \cref{sec:compat}). La compilation se termine
+par la liste de ces sept vérifications, sous la forme de celle d'un
+PDF/X (\cref{sec:pdfx}); la dernière regroupe les autres messages du
+balisage de \LaTeX. Lorsque le PDF n'est pas balisé, les six
+vérifications de sa structure figurent comme non effectuées. Dans nos tests, les PDF
 balisés de retex ont la même structure que ceux de lualatex et sont
 conformes au profil PDF/UA-2 de veraPDF. Le balisage modifie légèrement
 la mise en page et allonge la compilation, comme avec lualatex, et c'est
@@ -331,7 +335,10 @@ Avec \opt{--verbose}, la liste comprend tous les contrôles, y compris
 ceux qui ont réussi (\texttt{✓}) et les notes (\texttt{ℹ}). Sans
 avertissement ni erreur, la liste est omise. Dans un terminal sans
 Unicode, les symboles sont remplacés par les mots \texttt{ok},
-\texttt{note}, \texttt{warn} et \texttt{fail}.
+\texttt{note}, \texttt{warn}, \texttt{fail} et \texttt{skip}. Une
+vérification qui n'a pas pu avoir lieu est marquée \texttt{–} avec sa
+raison (les vérifications pour l'impression d'un fichier qu'elles ne
+peuvent pas lire) et figure toujours dans la liste.
 
 \subsection{SyncTeX}
 \label{sec:synctex}

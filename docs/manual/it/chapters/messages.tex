@@ -306,7 +306,10 @@ paper.tex:6: note: Hello from the document
 \end{shell}
     Oltre a \texttt{diagnostic}, i record sono \texttt{pass},
     \texttt{progress}, \texttt{build-started} (con \opt{--watch}),
-    \texttt{finished} e quelli di \texttt{profile} ed \texttt{explain};
+    \texttt{finished}, quelli di \texttt{profile} ed \texttt{explain} e,
+    per un PDF/X o un PDF con tag, un \texttt{check} per ogni controllo
+    del suo elenco (\cref{sec:pdfx}), con la sezione, il nome, lo stato
+    e i rilievi;
     \opt{--symbols} aggiunge l'indice del documento per gli editor. Il
     loro schema è la versione~2, ed è stabile: i campi vengono soltanto
     aggiunti.

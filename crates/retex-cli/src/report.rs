@@ -535,6 +535,10 @@ pub struct Outcome<'a> {
     pub watch: Option<WatchBuild>,
     /// For a PDF/X: its checks, listed before the last line.
     pub checks: Option<crate::preflight::Summary>,
+    /// For a tagged PDF (`--accessible`, or a document that turns
+    /// tagging on): its file, and how far the checks of its accessibility
+    /// went.
+    pub accessibility: Option<(String, crate::a11y::Read)>,
     /// Why the document ran as a pdflatex document, when it did in the
     /// default mode (`\\pdfoutput=1, d.tex:1`).
     pub identity: Option<&'a str>,
@@ -867,6 +871,21 @@ pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) 
     {
         c.write(&mut out, cfg.verbose, crate::console::unicode(), s.color);
     }
+    if let Some((file, read)) = &end.accessibility
+        && !cfg.quiet
+        && cfg.format == Format::Human
+    {
+        crate::checks::write(
+            &mut out,
+            "accessibility checks",
+            file,
+            "",
+            &crate::a11y::checks(*read, &all),
+            cfg.verbose,
+            crate::console::unicode(),
+            s.color,
+        );
+    }
     if !cfg.quiet || failed || end.watch.is_some() {
         let fancy = crate::console::interactive()
             && crate::console::unicode()
@@ -944,6 +963,16 @@ fn present_json(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome)
         (Some(_), 0) => "ok",
         _ => "errors",
     };
+    if let Some(summary) = &end.checks {
+        for c in summary.checks() {
+            crate::checks::emit(&c);
+        }
+    }
+    if let Some((_, read)) = &end.accessibility {
+        for c in crate::a11y::checks(*read, &all) {
+            crate::checks::emit(&c);
+        }
+    }
     if let Some(summary) = crate::texlive::summary() {
         summary.json.emit();
     }
@@ -1177,6 +1206,7 @@ mod tests {
             passes: 2,
             watch: None,
             checks: None,
+            accessibility: None,
             identity: None,
             cancelled: false,
         }

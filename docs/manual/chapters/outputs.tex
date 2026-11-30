@@ -35,7 +35,11 @@ Then retex reports what screen readers would miss:
 With \opt{--accessible}, a PDF without a title or a language fails the
 build: retex writes it, but exits with an error. The checks also run
 for documents that turn tagging on themselves, where they only report
-(and not in the compatibility mode, \cref{sec:compat}). In
+(and not in the compatibility mode, \cref{sec:compat}). The build ends
+with a list of these seven checks, in the form of the list of a PDF/X
+(\cref{sec:pdfx}); the last one collects the other messages of
+\LaTeX's tagging. When the PDF is not tagged, the six checks of its
+structure are listed as not run. In
 our tests retex's tagged PDFs have the same structure as lualatex's and
 pass veraPDF's PDF/UA-2 profile. Tagging changes the layout a little
 and takes longer, as with lualatex, which is why it is not the default.
@@ -289,8 +293,11 @@ PDF/X-4 checks of magazine.pdf-x4.pdf: 27 checks, 25 passed, 1 warning
 \end{shell}
 With \opt{--verbose}, the list has every check, the ones passed (\texttt{✓})
 and the notes (\texttt{ℹ}) included; without warnings or errors, the list
-is left out. On a terminal without Unicode, the marks are the words
-\texttt{ok}, \texttt{note}, \texttt{warn} and \texttt{fail}.
+is left out. A check that could not run is marked \texttt{–} with the
+reason (the print checks of a file they cannot read), and is always
+listed. On a terminal without Unicode, the marks are the words
+\texttt{ok}, \texttt{note}, \texttt{warn}, \texttt{fail} and
+\texttt{skip}.
 
 \subsection{SyncTeX}
 \label{sec:synctex}

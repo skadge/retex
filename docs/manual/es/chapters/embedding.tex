@@ -346,7 +346,14 @@ mostrarlo mientras se ejecutan las siguientes. \verb|pdfx| (con
 PDF/X junto al PDF, como hace \opt{-output-format=pdf,pdf-x4}
 (\cref{sec:pdfx}); \verb|Document::print_checks| da sus comprobaciones
 de impresión como datos, cada una con su página, su zona en la página,
-su valor y su límite, y su lugar en la fuente. \verb|spawn| y
+su valor y su límite, y su lugar en la fuente. \verb|Document::checks|
+da la lista de comprobaciones que imprime \opt{--verbose}, incluidas las
+superadas, para un PDF/X y para un PDF etiquetado (\opt{--accessible}).
+Cada \verb|Check| tiene su sección (la norma, la impresión, la
+accesibilidad), un nombre estable (\verb|fonts|, \verb|low-resolution|,
+\verb|image-alt-text|), su título, su estado (superada, nota, aviso,
+error, o no ejecutada, con su motivo) y sus hallazgos, los diagnósticos
+de la compilación que le corresponden. \verb|spawn| y
 \verb|spawn_file| inician una compilación en un hilo propio y vuelven de
 inmediato, con el manejador de las compilaciones del proceso de trabajo
 (\cref{sec:worker}): \verb|cancel|, \verb|wait| y

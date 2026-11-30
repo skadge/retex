@@ -612,5 +612,75 @@ fn pdfx_and_print_checks() {
     );
     assert_eq!(low.line, Some(5), "{low:?}");
     assert!(low.area.width > 200.0, "{low:?}");
+    // Every check, passed ones included.
+    let checks = doc.checks();
+    let count = |s: retex::CheckSection| checks.iter().filter(|c| c.section == s).count();
+    assert_eq!(count(retex::CheckSection::Standard), 11, "{checks:?}");
+    assert_eq!(count(retex::CheckSection::Print), 16, "{checks:?}");
+    let low = checks
+        .iter()
+        .find(|c| c.id == "low-resolution")
+        .expect("the check");
+    assert_eq!(low.status, retex::CheckStatus::Warning, "{low:?}");
+    assert_eq!(low.print_checks.len(), 1, "{low:?}");
+    assert_eq!(
+        low.findings.first().and_then(|d| d.line),
+        Some(5),
+        "{low:?}"
+    );
+    let fonts = checks.iter().find(|c| c.id == "fonts").expect("the check");
+    assert_eq!(fonts.status, retex::CheckStatus::Passed, "{fonts:?}");
+    assert!(fonts.findings.is_empty() && fonts.reason.is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The accessibility checks of a tagged PDF as data: every check, with
+/// its findings in the source.
+#[test]
+fn accessibility_checks() {
+    let _serial = serial();
+    let dir = std::env::temp_dir().join(format!("retex-a11y-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("d.tex"),
+        "\\documentclass{article}\n\\usepackage{tikz}\n\\title{T}\n\\begin{document}\n\
+         \\maketitle\n\\begin{tikzpicture}\\draw (0,0)--(1,1);\\end{tikzpicture}\n\
+         \\end{document}\n",
+    )
+    .unwrap();
+    let doc = Retex::new()
+        .accessible(true)
+        .compile_file(dir.join("d.tex"))
+        .expect("build");
+    let checks = doc.checks();
+    let ids: Vec<&str> = checks.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "tagged",
+            "language",
+            "title",
+            "image-alt-text",
+            "tikz-alt-text",
+            "mathml",
+            "tagging"
+        ],
+        "{checks:?}"
+    );
+    assert!(
+        checks
+            .iter()
+            .all(|c| c.section == retex::CheckSection::Accessibility)
+    );
+    let status = |id: &str| checks.iter().find(|c| c.id == id).unwrap().status;
+    assert_eq!(status("tagged"), retex::CheckStatus::Passed);
+    assert_eq!(status("title"), retex::CheckStatus::Passed);
+    assert_eq!(status("image-alt-text"), retex::CheckStatus::Passed);
+    assert_eq!(status("tikz-alt-text"), retex::CheckStatus::Warning);
+    let tikz = checks.iter().find(|c| c.id == "tikz-alt-text").unwrap();
+    assert_eq!(tikz.findings.len(), 1, "{tikz:?}");
+    assert_eq!(tikz.findings[0].line, Some(6), "{tikz:?}");
+    assert_eq!(tikz.findings[0].file.as_deref(), Some("d.tex"), "{tikz:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }

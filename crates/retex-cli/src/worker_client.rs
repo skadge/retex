@@ -619,6 +619,12 @@ impl WorkerBuild {
         }
         let path = |k: &str| outputs_rec[k].as_str().map(PathBuf::from);
         let dir = path("dir").unwrap_or_default();
+        let print_checks: Vec<crate::embed::PrintCheck> = self
+            .records
+            .iter()
+            .filter(|v| v["type"] == "print_check")
+            .filter_map(crate::embed::PrintCheck::from_record)
+            .collect();
         let outputs = Arc::new(Outputs {
             synctex: path("synctex").and_then(|p| std::fs::read(p).ok()),
             symbols,
@@ -636,18 +642,18 @@ impl WorkerBuild {
             pdfx: finished["also_output"]
                 .as_str()
                 .and_then(|n| std::fs::read(dir.join(n)).ok()),
-            print_checks: self
-                .records
-                .iter()
-                .filter(|v| v["type"] == "print_check")
-                .filter_map(crate::embed::PrintCheck::from_record)
-                .collect(),
             pdfx_rules: self
                 .records
                 .iter()
                 .find(|v| v["type"] == "pdfx")
                 .map(crate::embed::PdfxRule::from_record)
                 .unwrap_or_default(),
+            checks: crate::embed::Check::from_records(
+                self.records.iter(),
+                &print_checks,
+                &self.request.dir,
+            ),
+            print_checks,
         });
         let log = path("log")
             .and_then(|p| std::fs::read(p).ok())

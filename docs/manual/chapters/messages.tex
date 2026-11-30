@@ -287,7 +287,10 @@ paper.tex:6: note: Hello from the document
 \end{shell}
     Besides \texttt{diagnostic}, the records are \texttt{pass},
     \texttt{progress}, \texttt{build-started} (with \opt{--watch}),
-    \texttt{finished}, and those of \texttt{profile} and \texttt{explain};
+    \texttt{finished}, those of \texttt{profile} and \texttt{explain},
+    and for a PDF/X or a tagged PDF one \texttt{check} per check of its
+    list (\cref{sec:pdfx}), with its section, its name, its status and
+    its findings;
     \opt{--symbols} adds the document's index for editors. Their schema
     is version~2, and stable: fields are only added.
 \end{itemize}

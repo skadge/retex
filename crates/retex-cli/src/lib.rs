@@ -9,6 +9,7 @@ mod bib;
 #[cfg(feature = "download")]
 mod bundle;
 mod bundles;
+mod checks;
 mod cmdline;
 mod config;
 mod console;
@@ -62,9 +63,9 @@ pub use retex_synctex as synctex;
 pub use retex_fragments as fragments;
 
 pub use embed::{
-    CancelToken, Diagnostic, Document, Error, Fix, Identity, Image, Markdown, Outcome, Outputs,
-    PdfX, PdfxRule, PrintCheck, Progress, RenderOptions, Retex, Severity, ShellEscape, SvgOptions,
-    clean, render_pdf,
+    CancelToken, Check, CheckSection, CheckStatus, Diagnostic, Document, Error, Fix, Identity,
+    Image, Markdown, Outcome, Outputs, PdfX, PdfxRule, PrintCheck, Progress, RenderOptions, Retex,
+    Severity, ShellEscape, SvgOptions, clean, render_pdf,
 };
 pub use worker_client::{
     BuildCanceller, BuildHandle, BuildRequest, Confinement, DEFAULT_FRAGMENTS_TIMEOUT, Downloads,
@@ -2031,6 +2032,7 @@ impl Driver {
                 // The accessibility of a tagged PDF (`--accessible`, or a
                 // document that turns tagging on).
                 let mut tools = r.tools.clone();
+                let mut accessibility = None;
                 d.output_errors = false;
                 if let Some((name, _, _)) = &r.output
                     && name.ends_with(".pdf")
@@ -2038,7 +2040,8 @@ impl Driver {
                 {
                     let dir = std::path::Path::new(d.args.output_dir.as_deref().unwrap_or("."));
                     let main = d.args.rest.first().cloned().unwrap_or_default();
-                    let found = a11y::check(&dir.join(name), &main, d.args.accessible);
+                    let (found, read) = a11y::check(&dir.join(name), &main, d.args.accessible);
+                    accessibility = Some((name.clone(), read));
                     // Asked for with `--accessible`, a PDF screen readers
                     // cannot use fails the build; for a document that
                     // turns tagging on itself, the errors are reported.
@@ -2114,6 +2117,7 @@ impl Driver {
                         passes: pass,
                         watch: d.watch_build(),
                         checks,
+                        accessibility,
                         identity: d.args.chosen_identity.as_deref(),
                         cancelled: r.code == CANCELLED,
                     },

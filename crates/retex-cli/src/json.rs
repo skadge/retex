@@ -30,6 +30,14 @@
 //!   this year; `null` when not known), and `version`, the version of
 //!   this schema (2, stable: fields are only added; the language server
 //!   reads it);
+//! * `pdfx` and `print_check` (a PDF/X): its rules and the findings of
+//!   its print checks (see [`print_checks`]);
+//! * `check` (a PDF/X, or a tagged PDF), before `finished`: one per
+//!   check of the list that `--verbose` prints, in its order: `section`
+//!   (`standard`, `print`, `accessibility`), `check` (its stable name:
+//!   `fonts`, `low-resolution`, `image-alt-text`), `title`, `status`
+//!   (`passed`, `note`, `warning`, `error`, `not-run`), `reason` (why it
+//!   did not run, or `null`), `findings` (diagnostic objects);
 //! * `symbols` (`--symbols`), before `finished`: the document's index
 //!   for the language server, from the last pass (see `symbols.rs`);
 //! * `profile` (`retex profile`): `total_us`, and lists of objects with

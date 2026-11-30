@@ -344,7 +344,15 @@ die folgenden Durchläufe laufen. \verb|pdfx| (mit \verb|bleed_mm|,
 PDF/X, wie \opt{-output-format=pdf,pdf-x4} (\cref{sec:pdfx});
 \verb|Document::print_checks| liefert dessen Druckprüfungen als Daten,
 jede mit ihrer Seite, ihrem Bereich auf der Seite, ihrem Wert und
-Grenzwert und ihrer Stelle im Quelltext. \verb|spawn| und
+Grenzwert und ihrer Stelle im Quelltext. \verb|Document::checks|
+liefert die Liste der Prüfungen, die \opt{--verbose} ausgibt, die
+bestandenen eingeschlossen, für ein PDF/X und für ein getaggtes PDF
+(\opt{--accessible}). Jeder \verb|Check| hat seinen Abschnitt (die Norm,
+Druck, Barrierefreiheit), einen stabilen Namen (\verb|fonts|,
+\verb|low-resolution|, \verb|image-alt-text|), seinen Titel, seinen
+Status (bestanden, Hinweis, Warnung, Fehler oder nicht ausgeführt, mit
+dem Grund) und seine Befunde, die Diagnosen des Builds, die zu ihm
+gehören. \verb|spawn| und
 \verb|spawn_file| starten einen Build auf einem eigenen Thread und
 kehren sofort zurück, mit dem Handle der Builds des Workers
 (\cref{sec:worker}): \verb|cancel|, \verb|wait| und

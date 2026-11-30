@@ -37,7 +37,11 @@ Mit \opt{--accessible} lässt ein PDF ohne Titel oder Sprache den Build
 scheitern; retex schreibt es, beendet sich aber mit einem Fehler. Die
 Prüfungen laufen auch für Dokumente, die das Tagging selbst
 einschalten, und melden dann nur (im Kompatibilitätsmodus nicht,
-\cref{sec:compat}). In unseren Tests haben die getaggten PDFs von retex
+\cref{sec:compat}). Der Build endet mit der Liste dieser sieben
+Prüfungen, in der Form der Liste eines PDF/X (\cref{sec:pdfx}); die
+letzte sammelt die übrigen Meldungen des Taggings von \LaTeX. Ist das
+PDF nicht getaggt, stehen die sechs Prüfungen seiner Struktur als nicht
+ausgeführt in der Liste. In unseren Tests haben die getaggten PDFs von retex
 dieselbe Struktur wie die von lualatex und bestehen das
 PDF/UA-2-Profil von veraPDF. Das Tagging verändert das Layout ein wenig
 und dauert länger, wie bei lualatex; deshalb ist es nicht die Vorgabe.
@@ -316,7 +320,10 @@ Mit \opt{--verbose} enthält die Liste jede Prüfung, einschließlich der
 bestandenen (\texttt{✓}) und der Anmerkungen (\texttt{ℹ}); ohne
 Warnungen oder Fehler entfällt die Liste. Auf einem Terminal ohne
 Unicode sind die Zeichen die Wörter \texttt{ok}, \texttt{note},
-\texttt{warn} und \texttt{fail}.
+\texttt{warn}, \texttt{fail} und \texttt{skip}. Eine Prüfung, die nicht
+laufen konnte, ist mit \texttt{–} und dem Grund markiert (die
+Druckprüfungen einer Datei, die sie nicht lesen können) und steht
+immer in der Liste.
 
 \subsection{SyncTeX}
 \label{sec:synctex}

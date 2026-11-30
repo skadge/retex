@@ -61,6 +61,24 @@ impl Rule {
         Rule::DeviceDependent,
     ];
 
+    /// The rule's name in records and the library (`output-intent`),
+    /// the same for every variant.
+    pub fn id(self) -> &'static str {
+        match self {
+            Rule::File => "file",
+            Rule::Identification => "identification",
+            Rule::OutputIntent => "output-intent",
+            Rule::PageBoxes => "page-boxes",
+            Rule::Fonts => "fonts",
+            Rule::Colour => "colour",
+            Rule::Transparency => "transparency",
+            Rule::Images => "images",
+            Rule::Layers => "layers",
+            Rule::Interactive => "interactive",
+            Rule::DeviceDependent => "device-dependent",
+        }
+    }
+
     /// The rule in words, for `variant`.
     pub fn title(self, variant: Variant) -> &'static str {
         let x1a = variant == Variant::X1a;

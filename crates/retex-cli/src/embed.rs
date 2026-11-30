@@ -241,6 +241,7 @@ pub struct Outputs {
     pub(crate) pdfx: Option<Vec<u8>>,
     pub(crate) print_checks: Vec<PrintCheck>,
     pub(crate) pdfx_rules: Vec<PdfxRule>,
+    pub(crate) checks: Vec<Check>,
 }
 
 /// A PDF/X variant for [`Retex::pdfx`].
@@ -296,6 +297,132 @@ pub struct PdfxRule {
     pub rule: String,
     /// What breaks it in the file; empty when the PDF/X meets it.
     pub problems: Vec<String>,
+}
+
+/// The part of the list of checks a [`Check`] belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CheckSection {
+    /// The rules of the PDF/X standard (ISO 15930).
+    Standard,
+    /// The print checks of a PDF/X (GWG 2022).
+    Print,
+    /// The accessibility of a tagged PDF (PDF/UA).
+    Accessibility,
+}
+
+/// The result of a [`Check`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CheckStatus {
+    /// The check found nothing.
+    Passed,
+    /// Its findings are notes.
+    Note,
+    /// Its worst finding is a warning.
+    Warning,
+    /// Its worst finding is an error.
+    Error,
+    /// The check could not run ([`Check::reason`] says why): the PDF
+    /// could not be read, or it is not tagged.
+    NotRun,
+}
+
+/// A check of a PDF/X or of a tagged PDF and its result: the list that
+/// `retex check --verbose` and a build with `--verbose` print, passed
+/// checks included ([`Outputs::checks`]).
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct Check {
+    /// Its part of the list.
+    pub section: CheckSection,
+    /// Its stable name: a rule of the standard (`fonts`,
+    /// `output-intent`), a print check (`low-resolution`, as
+    /// [`PrintCheck::kind`]), an accessibility check (`tagged`,
+    /// `language`, `title`, `image-alt-text`, `tikz-alt-text`, `mathml`,
+    /// `tagging`).
+    pub id: String,
+    /// The check in words, as the list shows it.
+    pub title: String,
+    /// What it found.
+    pub status: CheckStatus,
+    /// Why it did not run, for [`CheckStatus::NotRun`].
+    pub reason: Option<String>,
+    /// Its findings, as the build reports them among its diagnostics.
+    pub findings: Vec<Diagnostic>,
+    /// For a print check: its findings on the pages, with their areas.
+    pub print_checks: Vec<PrintCheck>,
+}
+
+impl Check {
+    /// The check of a `check` record; `dir`: the build's directory, of
+    /// which the findings' files are named relative to it.
+    pub(crate) fn from_record(
+        v: &serde_json::Value,
+        print_checks: &[PrintCheck],
+        dir: &Path,
+    ) -> Option<Check> {
+        let id = v["check"].as_str()?.to_owned();
+        let section = match v["section"].as_str()? {
+            "standard" => CheckSection::Standard,
+            "print" => CheckSection::Print,
+            "accessibility" => CheckSection::Accessibility,
+            _ => return None,
+        };
+        let status = match v["status"].as_str()? {
+            "passed" => CheckStatus::Passed,
+            "note" => CheckStatus::Note,
+            "warning" => CheckStatus::Warning,
+            "error" => CheckStatus::Error,
+            _ => CheckStatus::NotRun,
+        };
+        let findings = v["findings"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .map(|f| {
+                        let mut d = diagnostic(f);
+                        if let Some(f) = &d.file
+                            && let Ok(rel) = Path::new(f).strip_prefix(dir)
+                        {
+                            d.file = Some(rel.to_string_lossy().into_owned());
+                        }
+                        d
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let print_checks = if section == CheckSection::Print {
+            print_checks
+                .iter()
+                .filter(|p| p.kind == id)
+                .cloned()
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Some(Check {
+            section,
+            title: v["title"].as_str().unwrap_or("").to_owned(),
+            status,
+            reason: v["reason"].as_str().map(str::to_owned),
+            findings,
+            print_checks,
+            id,
+        })
+    }
+
+    /// The checks of a build's records, in their order.
+    pub(crate) fn from_records<'a>(
+        records: impl Iterator<Item = &'a serde_json::Value>,
+        print_checks: &[PrintCheck],
+        dir: &Path,
+    ) -> Vec<Check> {
+        records
+            .filter(|v| v["type"] == "check")
+            .filter_map(|v| Check::from_record(v, print_checks, dir))
+            .collect()
+    }
 }
 
 impl PrintCheck {
@@ -369,6 +496,14 @@ impl Outputs {
     /// The rules of the PDF/X standard and their problems.
     pub fn pdfx_rules(&self) -> &[PdfxRule] {
         &self.pdfx_rules
+    }
+
+    /// Every check of the PDF/X (the rules of the standard, the print
+    /// checks) and of a tagged PDF (its accessibility), with its result,
+    /// passed checks and checks that could not run included; empty when
+    /// the build made neither.
+    pub fn checks(&self) -> &[Check] {
+        &self.checks
     }
 
     /// The SyncTeX data (uncompressed), when asked for
@@ -1423,6 +1558,7 @@ impl Retex {
         let _ = code;
         let mut diagnostics = Vec::new();
         let mut finished = None;
+        let mut values = Vec::new();
         for r in &records {
             let Ok(v) = serde_json::from_str::<serde_json::Value>(r) else {
                 continue;
@@ -1442,9 +1578,11 @@ impl Retex {
                 Some("symbols") => outputs.symbols = Some(v),
                 Some("print_check") => outputs.print_checks.extend(PrintCheck::from_record(&v)),
                 Some("pdfx") => outputs.pdfx_rules = PdfxRule::from_record(&v),
+                Some("check") => values.push(v),
                 _ => {}
             }
         }
+        outputs.checks = Check::from_records(values.iter(), &outputs.print_checks, dir);
         if self.synctex && !marked {
             outputs.synctex = std::fs::read(dir.join(format!("{job}.synctex"))).ok();
         }
@@ -1911,6 +2049,12 @@ impl Document {
     /// The rules of the PDF/X standard and their problems.
     pub fn pdfx_rules(&self) -> &[PdfxRule] {
         self.outputs.pdfx_rules()
+    }
+
+    /// Every check of the PDF/X and of a tagged PDF, with its result
+    /// ([`Outputs::checks`]).
+    pub fn checks(&self) -> &[Check] {
+        self.outputs.checks()
     }
 
     /// The accessibility checks (of `--accessible`, or of a document

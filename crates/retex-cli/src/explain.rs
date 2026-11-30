@@ -807,6 +807,7 @@ fn tagging(d: &mut Diagnostic, _: &Context, _: &mut State) -> bool {
         .map(|(n, _)| n.to_owned())
     {
         rewrite(d, format!("image `{name}` has no alternative text"));
+        accessibility(d, "image-alt-text");
         d.notes
             .push("screen readers read its file name instead of a description".to_owned());
         let stem = name.rsplit_once('.').map_or(name.as_str(), |(s, _)| s);
@@ -817,6 +818,7 @@ fn tagging(d: &mut Diagnostic, _: &Context, _: &mut State) -> bool {
     }
     if m.starts_with("The package unicode-math is missing luamml will not create") {
         rewrite(d, "formulas are tagged without MathML");
+        accessibility(d, "mathml");
         d.notes.push(
             "screen readers read MathML best; luamml makes it from unicode-math's formulas"
                 .to_owned(),
@@ -833,6 +835,7 @@ fn tagging(d: &mut Diagnostic, _: &Context, _: &mut State) -> bool {
         .map(|(l, _)| l.to_owned())
     {
         rewrite(d, format!("the PDF's language is taken to be `{lang}`"));
+        accessibility(d, "language");
         d.severity = Severity::Note;
         d.help.push(
             "if that is wrong, set \\DocumentMetadata{lang=…} or babel's main language".to_owned(),
@@ -848,12 +851,24 @@ fn tagging(d: &mut Diagnostic, _: &Context, _: &mut State) -> bool {
             d,
             format!("the {class} class does not support LaTeX's tagging yet"),
         );
+        accessibility(d, "tagged");
         d.help.push(format!(
             "remove \\DocumentMetadata to build the {class} document untagged"
         ));
         return true;
     }
+    // tagpdf's other messages: as they are, under the check of what the
+    // tagging reports.
+    if d.origin.as_deref() == Some("Package tagpdf") && d.severity != Severity::Note {
+        crate::checks::mark(d, "tagging");
+    }
     false
+}
+
+/// Marks `d` as a finding of the accessibility check `check`.
+fn accessibility(d: &mut Diagnostic, check: &str) {
+    d.origin = Some("accessibility".to_owned());
+    crate::checks::mark(d, check);
 }
 
 /// For errors no rule explains: the help of a package's error, but not

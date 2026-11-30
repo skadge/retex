@@ -59,6 +59,19 @@ fn tagged_pdf_and_what_screen_readers_miss() {
         !messages.contains("not tagged") && !messages.contains("no title"),
         "{messages}"
     );
+    // The list of checks, by source place.
+    assert!(
+        messages.contains("accessibility checks of paper.pdf: 7 checks, 3 passed, 3 warnings"),
+        "{messages}"
+    );
+    assert!(
+        messages.contains("images have alternative text: paper.tex:8\n"),
+        "{messages}"
+    );
+    assert!(
+        messages.contains("TikZ pictures have alternative text: paper.tex:10\n"),
+        "{messages}"
+    );
 
     // A PDF without a title fails the build (it is still written).
     let (ok, messages) = build_status(
@@ -79,6 +92,10 @@ fn tagged_pdf_and_what_screen_readers_miss() {
     assert!(messages.contains("the PDF is not tagged"), "{messages}");
     assert!(
         messages.contains("the beamer class does not support LaTeX's tagging yet"),
+        "{messages}"
+    );
+    assert!(
+        messages.contains("6 checks not run: the PDF is not tagged"),
         "{messages}"
     );
     assert!(ok, "{messages}");

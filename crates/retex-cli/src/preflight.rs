@@ -15,6 +15,8 @@ use std::process::ExitCode;
 use retex_engine::diag::{Diagnostic, Severity};
 use retex_pdfx::check::{self, Finding, Kind};
 
+use crate::checks::{self, Check, Section};
+
 /// An image the build placed: its object number in the PDF, the file
 /// and the source line that read it.
 #[derive(Clone, Debug, Default)]
@@ -683,6 +685,7 @@ pub fn checked(pdf: &[u8], sources: &Sources, main: &str) -> Checked {
         message = format!("{}: {message}", pages_text(&pages));
         let mut d = Diagnostic::new(severity_of(kind), message);
         d.origin = Some("print".to_owned());
+        crate::checks::mark(&mut d, kind_id(kind));
         if matches!(
             kind,
             Kind::SmallWhiteText
@@ -735,6 +738,8 @@ pub struct Summary {
     pub kinds: BTreeMap<Kind, (Severity, BTreeSet<u32>)>,
     /// The print checks could not run.
     pub print_failed: bool,
+    /// The diagnostics of the print checks.
+    pub print_diagnostics: Vec<Diagnostic>,
 }
 
 impl Summary {
@@ -747,123 +752,87 @@ impl Summary {
             rules: retex_pdfx::report(pdf, variant).unwrap_or_default(),
             kinds: checked.kinds.clone(),
             print_failed: checked.failed,
+            print_diagnostics: checked.diagnostics.clone(),
         }
     }
 
-    /// The lines of the list: section (0: the standard, 1: print),
-    /// severity (None: passed), check, details.
-    fn lines(&self) -> Vec<(usize, Option<Severity>, String, String)> {
+    /// Every check: the rules of the standard, then the print checks.
+    pub fn checks(&self) -> Vec<Check> {
         let mut out = Vec::new();
-        for (rule, problems) in &self.rules {
-            let sev = (!problems.is_empty()).then_some(Severity::Error);
-            out.push((
-                0,
-                sev,
-                rule.title(self.variant).to_owned(),
-                problems.join("; "),
-            ));
+        for rule in retex_pdfx::Rule::ALL {
+            let title = rule.title(self.variant);
+            let Some((_, problems)) = self.rules.iter().find(|(r, _)| *r == rule) else {
+                out.push(checks::collect(
+                    Section::Standard,
+                    rule.id(),
+                    title,
+                    &[],
+                    Some("the file could not be read as a PDF"),
+                ));
+                continue;
+            };
+            let findings: Vec<Diagnostic> = problems
+                .iter()
+                .map(|p| {
+                    let mut d = Diagnostic::new(
+                        Severity::Error,
+                        format!("not a {}: {p}", self.variant.name()),
+                    );
+                    d.origin = Some("PDF/X".to_owned());
+                    d.file = Some(self.file.clone());
+                    checks::mark(&mut d, rule.id());
+                    d
+                })
+                .collect();
+            let mut c = checks::collect(Section::Standard, rule.id(), title, &findings, None);
+            c.detail = problems.join("; ");
+            out.push(c);
         }
-        if !self.print_failed {
-            for kind in Kind::ALL {
-                let (sev, detail) = match self.kinds.get(&kind) {
+        for kind in Kind::ALL {
+            let failed = self
+                .print_failed
+                .then_some("the print checks could not read the file");
+            let mut c = checks::collect(
+                Section::Print,
+                kind_id(kind),
+                &kind.title(),
+                &self.print_diagnostics,
+                failed,
+            );
+            if failed.is_none() {
+                // The severity of the kind, and its pages.
+                match self.kinds.get(&kind) {
                     Some((sev, pages)) => {
                         let pages: Vec<u32> = pages.iter().copied().collect();
-                        (Some(*sev), pages_text(&pages))
+                        c.status = checks::Status::of(Some(*sev));
+                        c.detail = pages_text(&pages);
                     }
-                    None => (None, String::new()),
-                };
-                out.push((1, sev, kind.title(), detail));
+                    None => {
+                        c.status = checks::Status::Passed;
+                        c.detail = String::new();
+                    }
+                }
             }
+            out.push(c);
         }
         out
     }
 
     /// Writes the list: with `all`, every check; otherwise the warnings
-    /// and errors only, and nothing when there are none. `fancy`: marks
-    /// in Unicode; `color`: in colour.
+    /// and errors only (and the checks that did not run), and nothing
+    /// when there are none. `fancy`: marks in Unicode; `color`: in
+    /// colour.
     pub fn write(&self, out: &mut impl std::io::Write, all: bool, fancy: bool, color: bool) {
-        let paint = |code: &str, s: &str| {
-            if color {
-                format!("\x1b[{code}m{s}\x1b[0m")
-            } else {
-                s.to_owned()
-            }
-        };
-        let lines = self.lines();
-        let count = |want: Option<Severity>| lines.iter().filter(|l| l.1 == want).count();
-        let (errors, warnings, notes, passed) = (
-            count(Some(Severity::Error)),
-            count(Some(Severity::Warning)),
-            count(Some(Severity::Note)),
-            count(None),
-        );
-        if !all && errors + warnings == 0 {
-            return;
-        }
-        let mut totals = vec![format!("{passed} passed")];
-        if errors > 0 {
-            totals.push(paint("1;31", &plural(errors, "error")));
-        }
-        if warnings > 0 {
-            totals.push(paint("1;33", &plural(warnings, "warning")));
-        }
-        if notes > 0 && all {
-            totals.push(paint("1;36", &plural(notes, "note")));
-        }
-        let _ = writeln!(
+        checks::write(
             out,
-            "{} of {}: {} checks, {}",
-            paint("1", &format!("{} checks", self.variant.name())),
-            self.file,
-            lines.len(),
-            totals.join(", ")
+            &format!("{} checks", self.variant.name()),
+            &self.file,
+            self.variant.standard(),
+            &self.checks(),
+            all,
+            fancy,
+            color,
         );
-        let mut section = None;
-        for (sec, sev, title, detail) in &lines {
-            let shown = match sev {
-                None | Some(Severity::Note) => all,
-                _ => true,
-            };
-            if !shown {
-                continue;
-            }
-            if section != Some(*sec) {
-                section = Some(*sec);
-                let heading = if *sec == 0 {
-                    format!("the standard ({})", self.variant.standard())
-                } else {
-                    "print".to_owned()
-                };
-                let _ = writeln!(out, " {}", paint("1", &heading));
-            }
-            let mark = match (sev, fancy) {
-                (None, true) => paint("32", "✓"),
-                (Some(Severity::Note), true) => paint("36", "ℹ"),
-                (Some(Severity::Warning), true) => paint("33", "⚠"),
-                (Some(_), true) => paint("31", "✗"),
-                (None, false) => paint("32", "ok  "),
-                (Some(Severity::Note), false) => paint("36", "note"),
-                (Some(Severity::Warning), false) => paint("33", "warn"),
-                (Some(_), false) => paint("31", "fail"),
-            };
-            let title = if sev.is_none() {
-                paint("2", title)
-            } else {
-                title.clone()
-            };
-            if detail.is_empty() {
-                let _ = writeln!(out, "  {mark} {title}");
-            } else {
-                let _ = writeln!(out, "  {mark} {title}: {}", paint("2", detail));
-            }
-        }
-        if self.print_failed {
-            let _ = writeln!(
-                out,
-                "  {} the print checks could not read the file",
-                paint("31", if fancy { "✗" } else { "fail" })
-            );
-        }
     }
 }
 
@@ -1010,6 +979,7 @@ mod tests {
             rules,
             kinds: map,
             print_failed: false,
+            print_diagnostics: Vec::new(),
         }
     }
 
@@ -1044,6 +1014,30 @@ mod tests {
             "PDF/X-4 checks of d.pdf: 27 checks, 24 passed, 1 error, 1 warning\n \
              the standard (ISO 15930-7)\n  ✗ fonts embedded: a font is not embedded\n \
              print\n  ⚠ images of 150 ppi or more: pages 1 and 3\n"
+        );
+        // The ids of the checks, in the order of the list.
+        let ids: Vec<&str> = bad.checks().iter().map(|c| c.id).collect();
+        assert_eq!(ids.len(), 27);
+        assert_eq!(&ids[..2], ["file", "identification"]);
+        assert_eq!(ids[11], "low-resolution");
+        assert_eq!(bad.checks()[4].status, checks::Status::Error);
+    }
+
+    #[test]
+    fn print_checks_that_could_not_run() {
+        let mut s = summary(&[], &[]);
+        s.print_failed = true;
+        let checks = s.checks();
+        assert!(
+            checks[11..]
+                .iter()
+                .all(|c| c.status == checks::Status::NotRun && c.reason.is_some())
+        );
+        // Shown even when every other check passed, on one line.
+        assert_eq!(
+            written(&s, false),
+            "PDF/X-4 checks of d.pdf: 27 checks, 11 passed, 16 not run\n \
+             print\n  – 16 checks not run: the print checks could not read the file\n"
         );
     }
 }

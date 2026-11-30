@@ -353,6 +353,14 @@ suivantes. \verb|pdfx| (avec \verb|bleed_mm|, \verb|crop_marks| et
 \verb|Document::print_checks| donne sous forme de données ses
 vérifications pour l'impression, chacune avec sa page, sa zone sur la
 page, sa valeur et sa limite, et son emplacement dans la source.
+\verb|Document::checks| donne la liste des vérifications qu'affiche
+\opt{--verbose}, y compris celles qui sont réussies, pour un PDF/X et
+pour un PDF balisé (\opt{--accessible}). Chaque \verb|Check| a sa
+section (la norme, l'impression, l'accessibilité), un nom stable
+(\verb|fonts|, \verb|low-resolution|, \verb|image-alt-text|), son
+titre, son statut (réussie, note, avertissement, erreur, ou non
+effectuée avec sa raison) et ses constats, les diagnostics de la
+compilation qui la concernent.
 \verb|spawn| et \verb|spawn_file| lancent une compilation sur un fil
 d'exécution dédié et rendent la main immédiatement, avec le descripteur
 des compilations du processus \emph{worker} (\cref{sec:worker}), qui

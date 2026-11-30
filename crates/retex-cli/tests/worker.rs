@@ -532,6 +532,8 @@ fn a_worker_pdfx() {
         .expect("a PDF");
     assert!(doc.pdfx().expect("a PDF/X").starts_with(b"%PDF"));
     assert!(!doc.pdfx_rules().is_empty());
+    // Every check of the PDF/X, as for a build in the process.
+    assert_eq!(doc.checks().len(), 27, "{:?}", doc.checks());
     drop(w);
     let _ = std::fs::remove_dir_all(&dir);
 }

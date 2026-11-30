@@ -342,6 +342,14 @@ PDF/X accanto al PDF, come fa \opt{-output-format=pdf,pdf-x4}
 (\cref{sec:pdfx}); \verb|Document::print_checks| fornisce i suoi
 controlli di stampa come dati, ciascuno con la pagina, l'area sulla
 pagina, il valore e il limite, e la posizione nel sorgente.
+\verb|Document::checks| fornisce l'elenco dei controlli che
+\opt{--verbose} stampa, compresi quelli superati, per un PDF/X e per un
+PDF con tag (\opt{--accessible}). Ogni \verb|Check| ha la sua sezione
+(lo standard, la stampa, l'accessibilità), un nome stabile
+(\verb|fonts|, \verb|low-resolution|, \verb|image-alt-text|), il
+titolo, lo stato (superato, nota, avviso, errore, oppure non eseguito,
+con il motivo) e i rilievi, le diagnostiche della compilazione che lo
+riguardano.
 \verb|spawn| e \verb|spawn_file| avviano una compilazione su un thread
 proprio e ritornano subito, con l'handle delle compilazioni del worker
 (\cref{sec:worker}): \verb|cancel|, \verb|wait| e

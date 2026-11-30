@@ -36,7 +36,11 @@ Con \opt{--accessible}, un PDF senza titolo o senza lingua fa fallire la
 compilazione: retex lo scrive, ma termina con un errore. Le verifiche
 vengono eseguite anche per i documenti che attivano da sé il tagging, nel
 qual caso si limitano a segnalare (e non nella modalità di
-compatibilità, \cref{sec:compat}). Nelle nostre prove i PDF con tag di
+compatibilità, \cref{sec:compat}). La compilazione termina con
+l'elenco di queste sette verifiche, nella forma di quello di un PDF/X
+(\cref{sec:pdfx}); l'ultima raccoglie gli altri messaggi del tagging di
+\LaTeX. Quando il PDF non ha tag, le sei verifiche della sua struttura
+figurano come non eseguite. Nelle nostre prove i PDF con tag di
 retex hanno la stessa struttura di quelli di lualatex e superano il
 profilo PDF/UA-2 di veraPDF. Il tagging modifica leggermente
 l'impaginazione e richiede più tempo, come con lualatex, ed è per questo
@@ -318,8 +322,11 @@ PDF/X-4 checks of magazine.pdf-x4.pdf: 27 checks, 25 passed, 1 warning
 Con \opt{--verbose}, l'elenco comprende tutti i controlli, compresi
 quelli superati (\texttt{✓}) e le note (\texttt{ℹ}); senza avvertimenti
 né errori, l'elenco viene omesso. In un terminale senza Unicode, i
-contrassegni sono le parole \texttt{ok}, \texttt{note}, \texttt{warn} e
-\texttt{fail}.
+contrassegni sono le parole \texttt{ok}, \texttt{note}, \texttt{warn},
+\texttt{fail} e \texttt{skip}. Un controllo che non è stato possibile
+eseguire è contrassegnato da \texttt{–} con il motivo (i controlli di
+stampa di un file che non riescono a leggere) e figura sempre
+nell'elenco.
 
 \subsection{SyncTeX}
 \label{sec:synctex}
