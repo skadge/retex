@@ -1626,7 +1626,7 @@ impl Driver {
                 }
                 None => None,
             },
-            first_line: wrapped.map_or_else(|| args.rest.join(" "), |o| o.0),
+            first_line: wrapped.map_or_else(|| first_line(&args.rest), |o| o.0),
             file_line_error: args.file_line_error,
             // One date for all passes.
             epoch: Some(
@@ -2431,6 +2431,44 @@ fn odf_prelude(args: &Args) -> Option<String> {
     Some(format!("\\directlua{{{set}dofile(\"{p}\")}}"))
 }
 
+/// TeX's first line from the command line's words, joined with spaces as
+/// web2c does, a word with a space in it (a file name such as
+/// `Robots with personality.tex`) in double quotes, so that TeX reads it
+/// as one file name and not as `Robots` followed by text.
+fn first_line(words: &[String]) -> String {
+    words
+        .iter()
+        .map(|w| {
+            if w.contains(char::is_whitespace) && !w.starts_with(['\\', '&', '"']) {
+                format!("\"{w}\"")
+            } else {
+                w.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[cfg(test)]
+mod first_line_tests {
+    use super::first_line;
+
+    #[test]
+    fn a_file_name_with_spaces_is_one_name_on_tex_s_first_line() {
+        let words = |w: &[&str]| w.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            first_line(&words(&["Robots with personality.tex"])),
+            "\"Robots with personality.tex\""
+        );
+        // Commands, a format and names already quoted are left as they are.
+        assert_eq!(
+            first_line(&words(&["&lualatex", "\\input", "a.tex"])),
+            "&lualatex \\input a.tex"
+        );
+        assert_eq!(first_line(&words(&["\"a b.tex\""])), "\"a b.tex\"");
+    }
+}
+
 /// The first line and job name that run `preludes` (retex-odf's support
 /// code, `--accessible`'s `\DocumentMetadata`) before the document, whose
 /// name stays the job's; `None` without preludes.
@@ -2444,7 +2482,7 @@ fn prelude_first_line(args: &Args, preludes: &[String]) -> Option<(String, Optio
     } else {
         None
     };
-    let doc = parts.join(" ");
+    let doc = first_line(&parts);
     let job = args.job_name.clone().or_else(|| {
         let first = parts.first().filter(|f| !f.starts_with('\\'))?;
         let stem = std::path::Path::new(first).file_stem()?;
@@ -3298,7 +3336,7 @@ fn run_explain(mut args: Args) -> ExitCode {
             None if !args.no_aux_dir => aux_dir(&args),
             None => None,
         },
-        first_line: args.rest.join(" "),
+        first_line: first_line(&args.rest),
         file_line_error: args.file_line_error,
         epoch: Some(
             retex_engine::clock::source_date_epoch().unwrap_or_else(retex_engine::clock::now),

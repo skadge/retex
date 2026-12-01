@@ -506,7 +506,14 @@ impl Engine {
                     self.open_log_file();
                 }
                 let name = self.job_name.clone().unwrap_or_default();
-                str_toks(&name)
+                // As TeX Live's engines (2018 and later): a job name with a space
+                // is given in double quotes, so that `\jobname.aux` stays one
+                // file name when LaTeX reads it back.
+                if name.contains(&b' ') {
+                    str_toks(&[&b"\""[..], &name, b"\""].concat())
+                } else {
+                    str_toks(&name)
+                }
             }
             conv::FORMAT_NAME => str_toks(self.format_name.clone().as_bytes()),
             conv::LUATEX_BANNER => str_toks(LUATEX_BANNER.as_bytes()),
