@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.9.1 (2026-12-02)
+
+A main file with spaces in its name.
+
+Highlights since 2.9.0:
+
+* A main file with spaces in its name (`Robots with personality.tex`)
+  builds: retex passed it to TeX as `Robots` followed by text, which
+  failed with "file `Robots' not found" (found by TeXCraft).
+
+Changes in detail:
+
+* TeX's first line quotes a command-line word that contains a space,
+  as TeX Live's engines do, on the command line, with a prelude
+  (`--accessible`, office output), in `retex explain` and through the
+  library and the worker.
+* `\jobname` of a job whose name has a space expands in double quotes,
+  as in TeX Live's engines since 2018, so that LaTeX reads
+  `\jobname.aux` back as one file name; it typeset
+  "with personality.aux" in the text.
+
 ## 2.9.0 (2026-11-30)
 
 Every pre-flight check with its result, for programs as for the

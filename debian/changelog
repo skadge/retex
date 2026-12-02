@@ -1,3 +1,9 @@
+retex (2.9.1-1) resolute; urgency=medium
+
+  * New upstream release: a main file with spaces in its name builds.
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Wed, 02 Dec 2026 20:30:00 +0100
+
 retex (2.9.0-1) resolute; urgency=medium
 
   * New upstream release: every check of a PDF/X and of a tagged PDF with
