@@ -152,7 +152,10 @@ fn run_xindex(dir: &Path, args: &[String]) -> Result<(i32, String), String> {
     kopts.cache_dir = Some(crate::cache_dir().join("kpse"));
     let script = Kpathsea::new(kopts)
         .ok()
-        .and_then(|mut k| k.find_file("xindex.lua", FileFormat::Lua))
+        .and_then(|mut k| {
+            crate::texlive::install_hook(&mut k);
+            k.find_file("xindex.lua", FileFormat::Lua)
+        })
         .ok_or("cannot run xindex: xindex.lua not found")?;
     let exe = std::env::current_exe().map_err(|e| format!("cannot run xindex: {e}"))?;
     let o = Command::new(exe)
@@ -744,7 +747,10 @@ impl retex_index::FileAccess for Files<'_> {
         if kpse.is_none() {
             let mut kopts = retex_kpath::Options::lualatex();
             kopts.cache_dir = Some(crate::cache_dir().join("kpse"));
-            *kpse = Kpathsea::new(kopts).ok();
+            *kpse = Kpathsea::new(kopts).ok().map(|mut k| {
+                crate::texlive::install_hook(&mut k);
+                k
+            });
         }
         let path = kpse.as_mut()?.find_file(name, FileFormat::Ist)?;
         let data = std::fs::read(&path).ok()?;

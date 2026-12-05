@@ -6,7 +6,7 @@
 # Run from this directory: sh make-repo.sh
 #
 # Packages: `demo` (demo.sty, demo.cfg, a font map), `broken` (its
-# checksum does not match), and for retex's own tree `kpathsea` (a
+# checksum does not match), `demo-bib` (a BibTeX style), and for retex's own tree `kpathsea` (a
 # small texmf.cnf with TeX Live's layout), `hyphen-base` (the static
 # starts of the language files) and `hyphen-demo` (an AddHyphen line).
 set -eu
@@ -35,6 +35,21 @@ printf 'documentation\n' > "$W/doc/latex/demo/README"
 printf 'name demo\n' > "$W/tlpkg/tlpobj/demo.tlpobj"
 pack demo tex fonts doc tlpkg
 cp repo/archive/demo.tar.xz repo/archive/broken.tar.xz
+
+W=$(mktemp -d)
+mkdir -p "$W/bibtex/bst/demo-bib" "$W/tlpkg/tlpobj"
+cat > "$W/bibtex/bst/demo-bib/demobib.bst" <<'BST'
+ENTRY { title } {} {}
+FUNCTION {begin.bib} { "\begin{thebibliography}{9}" write$ newline$ }
+FUNCTION {book} { "\bibitem{" cite$ * "} " * title * write$ newline$ }
+FUNCTION {end.bib} { "\end{thebibliography}" write$ newline$ }
+READ
+EXECUTE {begin.bib}
+ITERATE {call.type$}
+EXECUTE {end.bib}
+BST
+printf 'name demo-bib\n' > "$W/tlpkg/tlpobj/demo-bib.tlpobj"
+pack demo-bib bibtex tlpkg
 
 W=$(mktemp -d)
 mkdir -p "$W/texmf-dist/web2c"
@@ -73,6 +88,7 @@ depend release/2025
 name collection-latexextra
 category Collection
 depend demo
+depend demo-bib
 depend broken
 
 name demo
@@ -83,6 +99,12 @@ runfiles size=3
  RELOC/tex/latex/demo/demo.sty
  RELOC/tex/latex/demo/demo.cfg
  RELOC/fonts/map/dvips/demo/demo.map
+
+name demo-bib
+category Package
+$(entry demo-bib 5)
+runfiles size=1
+ RELOC/bibtex/bst/demo-bib/demobib.bst
 
 name broken
 category Package

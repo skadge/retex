@@ -3474,6 +3474,9 @@ fn run_bibtex(args: &Args, opts: &Options, friendly: bool, result: &mut PassResu
     let Ok(mut kpse) = retex_kpath::Kpathsea::new(kopts) else {
         return;
     };
+    // Styles and databases of TeX Live (`plain.bst`) are downloaded as
+    // the files TeX opens are.
+    texlive::install_hook(&mut kpse);
     // Bibliographies of their own: multibib, bibunits, bibtopic, and
     // chapterbib's included files.
     let base = normalize(&dir);

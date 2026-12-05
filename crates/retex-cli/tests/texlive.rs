@@ -23,7 +23,8 @@ fn tree(name: &str, release: Option<&str>, kernel: Option<&str>) -> PathBuf {
         root.join("texmf-dist/web2c/texmf.cnf"),
         format!(
             "TEXMFROOT = {r}\nTEXMFDIST = {r}/texmf-dist\nTEXMF = {r}/texmf-dist\n\
-             TEXINPUTS = .{sep}{r}/texmf-dist/tex/{{latex,generic}}//\nTEXFORMATS = .\nTEXMFDBS =\n"
+             TEXINPUTS = .{sep}{r}/texmf-dist/tex/{{latex,generic}}//\nTEXFORMATS = .\nTEXMFDBS =\n\
+             BSTINPUTS = .{sep}{r}/texmf-dist/bibtex/bst//\nBIBINPUTS = .\n"
         ),
     )
     .unwrap();
@@ -415,8 +416,9 @@ fn a_file_missing_from_an_installed_package() {
 }
 
 /// The test repository of retex-texlive (`testdata/make-repo.sh`): TeX
-/// Live 2025's layout with the package `demo` (`demo.sty`, `demo.cfg`)
-/// and `broken` (whose checksum does not match), signed with a test key.
+/// Live 2025's layout with the packages `demo` (`demo.sty`, `demo.cfg`),
+/// `demo-bib` (the BibTeX style `demobib.bst`) and `broken` (whose
+/// checksum does not match), signed with a test key.
 fn online(d: &Path) -> Vec<(&'static str, String)> {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../retex-texlive/testdata");
     vec![
@@ -525,6 +527,48 @@ fn a_missing_package_is_downloaded() {
         "{err}"
     );
     std::fs::remove_file(d.join("cache/texlive/network-down")).unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// BibTeX's style is downloaded as the files TeX opens are (issue #73):
+/// BibTeX's lookups go through the same hook.
+#[cfg(feature = "download")]
+#[test]
+fn a_missing_bibtex_style_is_downloaded() {
+    let d = tree("bst", Some(RELEASE), None);
+    let env = online(&d);
+    let env = env_refs(&env);
+    std::fs::write(
+        d.join("work/refs.bib"),
+        "@book{knuth, title = {The TeXbook}}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        d.join("work/bib.tex"),
+        "\\immediate\\openout2=bib.aux\n\
+         \\immediate\\write2{\\string\\citation{knuth}}\n\
+         \\immediate\\write2{\\string\\bibstyle{demobib}}\n\
+         \\immediate\\write2{\\string\\bibdata{refs}}\n\
+         \\immediate\\closeout2\n\\end\n",
+    )
+    .unwrap();
+    let out = retex(
+        &d,
+        &["--no-aux-dir", "--color=never", "-fmt=mini", "bib.tex"],
+        &env,
+    );
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("downloading TeX Live package `demo-bib`")
+            && !err.contains("demobib.bst` not found"),
+        "{err}"
+    );
+    assert!(
+        d.join("cache/texlive/2025/texmf-dist/bibtex/bst/demo-bib/demobib.bst")
+            .is_file()
+    );
+    let bbl = std::fs::read_to_string(d.join("work/bib.bbl")).unwrap_or_default();
+    assert!(bbl.contains("\\bibitem{knuth} The TeXbook"), "{bbl}\n{err}");
     let _ = std::fs::remove_dir_all(&d);
 }
 
