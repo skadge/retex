@@ -1,3 +1,10 @@
+retex (2.9.2-1) resolute; urgency=medium
+
+  * New upstream release: BibTeX styles of TeX Live packages that are not
+    installed are downloaded (#73).
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Sat, 05 Dec 2026 12:00:00 +0100
+
 retex (2.9.1-1) resolute; urgency=medium
 
   * New upstream release: a main file with spaces in its name builds.

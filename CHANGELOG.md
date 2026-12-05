@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.9.2 (2026-12-05)
+
+BibTeX styles of TeX Live that are not installed are downloaded.
+
+Highlights since 2.9.1:
+
+* A BibTeX style of a TeX Live package that is not installed
+  (`plain.bst` in the browser build, or with retex's own tree) is
+  downloaded with its package, as the files TeX opens are; the build
+  stopped with "bibliography style `plain.bst` not found" (#73).
+
+Changes in detail:
+
+* BibTeX's lookups of styles and databases, makeindex's of styles
+  (`.ist`), the lookup of `xindex.lua` and minted's of the files a
+  document names in the TeX tree install missing packages in the same
+  way as TeX's own lookups.
+
 ## 2.9.1 (2026-12-02)
 
 A main file with spaces in its name.
