@@ -1324,8 +1324,9 @@ fn prepare_pass(
     engine.synctex.in_memory = sources && args.synctex.is_none();
     engine.synctex.keep_copy = sources;
     // An embedded build's output directory is its temporary one, retex's
-    // own too (`\include{chapters/one}` then works there).
-    engine.files.private_output_dir = pdf_dir.is_some() || args.embedded;
+    // own too (`\include{chapters/one}` then works there), and so is the
+    // worker's folder for the job, `.retex/worker-<job>` (#74).
+    engine.files.private_output_dir = pdf_dir.is_some() || args.embedded || args.serve;
     // The job may write anywhere in it, although `.retex` starts with a
     // dot (markdown makes its cache there).
     if engine.files.private_output_dir

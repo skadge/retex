@@ -537,3 +537,35 @@ fn a_worker_pdfx() {
     drop(w);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `\include` of a file in a subfolder (#74): the worker's output folder
+/// for the job is retex's own, so `sub/x.aux` is written there, its
+/// folder made as needed.
+#[test]
+fn an_include_from_a_subfolder() {
+    let dir = std::env::temp_dir().join(format!("retex-worker-include-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("3_Paratexte")).unwrap();
+    std::fs::write(
+        dir.join("main.tex"),
+        "\\documentclass{article}\n\\begin{document}\nMain.\n\\include{3_Paratexte/titre}\n\
+         \\end{document}\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("3_Paratexte/titre.tex"), "The title page.\n").unwrap();
+    let w = worker();
+    let done = w.build(BuildRequest::new(&dir, "main.tex")).unwrap().wait();
+    let doc = done.result.expect("a PDF");
+    assert_eq!(doc.errors().count(), 0, "{:?}", doc.diagnostics());
+    assert!(
+        doc.written()
+            .iter()
+            .any(|(n, _)| n == "3_Paratexte/titre.aux"),
+        "{:?}",
+        doc.written().iter().map(|(n, _)| n).collect::<Vec<_>>()
+    );
+    // Nothing is written next to the document's own file.
+    assert!(!dir.join("3_Paratexte/titre.aux").exists());
+    drop(w);
+    let _ = std::fs::remove_dir_all(&dir);
+}
