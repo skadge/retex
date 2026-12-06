@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.9.3 (2026-12-06)
+
+`\include` of a file in a subfolder in builds through the worker.
+
+Highlights since 2.9.2:
+
+* A document that `\include`s a file from a subfolder
+  (`\include{chapters/one}`) builds through the worker (`retex worker`,
+  `Worker`, editors such as TeXCraft); the build stopped with
+  "I can't write on file `chapters/one.aux'" (#74).
+
+Changes in detail:
+
+* The worker's folder for a job's files (`.retex/worker-<job>`) is
+  retex's own, as `.retex/` is in a plain build: the subfolders of the
+  files the job writes are made in it, and BibTeX and makeindex run in
+  it, where the job's `.aux` and `.idx` files are.
+
 ## 2.9.2 (2026-12-05)
 
 BibTeX styles of TeX Live that are not installed are downloaded.
