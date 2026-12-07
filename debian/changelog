@@ -1,3 +1,11 @@
+retex (2.10.0-1) resolute; urgency=medium
+
+  * New upstream release: a reader of .bib files for editors, with the
+    byte range of every entry, field and value, in the retex-bib crate
+    (#75).
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Mon, 07 Dec 2026 12:00:00 +0100
+
 retex (2.9.3-1) resolute; urgency=medium
 
   * New upstream release: \include of a file in a subfolder builds

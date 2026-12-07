@@ -150,4 +150,9 @@ given with their release. \file{CHANGELOG.md} has every change, and
     2026-12-05: BibTeX styles of packages that are not installed are
     downloaded; 2.9.3 on 2026-12-06: \cs{include} of a file in a
     subfolder in builds through the worker.
+  \item[2.10.0 (2026-12-07)] For editors of \file{.bib} files, the
+    \texttt{retex-bib} crate reads a file into items that cover its
+    text, with the byte range of every entry, field and value, and
+    gives biber's name parser, its decoding of LaTeX and the fields
+    that each BibTeX and biblatex entry type requires.
 \end{description}

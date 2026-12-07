@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.10.0 (2026-12-07)
+
+A reader of `.bib` files for editors in the `retex-bib` crate.
+
+Highlights since 2.9.3:
+
+* For editors of `.bib` files (TeXCraft's table of references), the
+  `retex-bib` crate reads a file into items that cover its text byte for
+  byte, with the byte range of every entry, key, field and value, so that
+  a change to a reference can be made as a small edit of the text
+  (`syntax`). It also gives biber's name parser (`names`), the decoding
+  of LaTeX in values for display and search and a folding to ASCII for
+  citation keys (`latex`), and the required and optional fields of each
+  BibTeX and biblatex entry type (`types`) (#75).
+
+Changes in detail:
+
+* `retex_bib::syntax::parse` gives each value as written (its pieces
+  joined by `#`, each with its range) and as read (macros expanded,
+  white space collapsed). An entry that cannot be read keeps its range,
+  up to the next `@`, and the place of the error; the entries after it
+  are read, where biber stops.
+* biber's reader of `.bib` files reads through the same parser. Its
+  entries, messages and macros are unchanged on the `.bib` files of the
+  repository and of TeX Live.
+* The modules `syntax`, `names`, `latex` and `types` of `retex-bib`
+  change only in a minor release.
+* retex-fuzz has a target `bibsyntax` for the reader.
+
 ## 2.9.3 (2026-12-06)
 
 `\include` of a file in a subfolder in builds through the worker.
