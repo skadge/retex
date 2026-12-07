@@ -451,7 +451,7 @@ Or manually:
 ```sh
 cd crates/retex-python
 maturin build --release --zig --compatibility manylinux_2_28   # needs zig on PATH
-maturin upload ../../target/wheels/retex-*.whl                 # or: uv publish <wheels>
+uv publish ../../target/wheels/retex-*.whl                     # maturin upload is deprecated
 ```
 
 ### Windows and macOS

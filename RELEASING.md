@@ -96,7 +96,7 @@ has said so for this release.
   ```sh
   cd crates/retex-python
   maturin build --release --zig --compatibility manylinux_2_28   # needs zig on PATH
-  maturin upload ../../target/wheels/retex-*.whl                 # or: uv publish <wheels>
+  uv publish ../../target/wheels/retex-*.whl                     # maturin upload is deprecated
   ```
   Empty `target/wheels` first, or older wheels are uploaded too. A
   pre-release's wheel has the Python spelling of its version
