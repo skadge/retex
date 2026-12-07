@@ -1,5 +1,40 @@
 # Changelog
 
+## 2.10.1 (2026-12-07)
+
+A pass less after an edit of a `.bib` file alone, and the text of CJK
+documents extracted from the PDF as lualatex's.
+
+Highlights since 2.10.0:
+
+* After an edit of a `.bib` file alone, BibTeX or biber runs before the
+  first pass, from the files the last build kept, and the first pass
+  reads the new bibliography: one pass less than before (#76).
+* Text copied or extracted from a PDF typeset with luatexja and its
+  default Harano Aji fonts has the characters of the source: some
+  ideographs came out as CJK Compatibility Ideographs (度 as U+FA01) and
+  WAVE DASH (U+301C) as FULLWIDTH TILDE (U+FF5E) (#77).
+
+Changes in detail:
+
+* The early run of BibTeX or biber happens in builds of the program,
+  of the library and of the worker, also when the pass resumes from the
+  preamble's snapshot; not in a first build, without the files of a
+  last build, nor with `--passes=1`. When the pass changes the tool's
+  inputs too (a new citation), the tool runs again after it, as before.
+* `retex_bib::latex::plain` spells `\TeX`, `\LaTeX`, `\LaTeXe`,
+  `\BibTeX`, `\ldots`, `\dots` and `\textellipsis` instead of removing
+  them ("The {\TeX}book" was "The book"), and `fold_key` with it (#78).
+* A glyph that several characters of a font share gets, in the PDF's
+  `ToUnicode` CMap, the text of the lowest of those characters that the
+  document shows with it, as with lualatex; it had the text of the
+  highest character the font maps to it.
+* crates.io shows a page of its own for the `retex` crate, about the
+  library and its crates; the repository's README is unchanged.
+* `retex-bib`: an example of editing a field through `syntax` in its
+  documentation, and no links to private modules in the documentation
+  of `biber`, `bibtex` and `collate`.
+
 ## 2.10.0 (2026-12-07)
 
 A reader of `.bib` files for editors in the `retex-bib` crate.

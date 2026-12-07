@@ -1,3 +1,11 @@
+retex (2.10.1-1) resolute; urgency=medium
+
+  * New upstream release: one pass less after an edit of a .bib file
+    alone (#76); text extracted from CJK documents (luatexja, Harano Aji)
+    has the characters of the source (#77).
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Mon, 07 Dec 2026 18:00:00 +0100
+
 retex (2.10.0-1) resolute; urgency=medium
 
   * New upstream release: a reader of .bib files for editors, with the
