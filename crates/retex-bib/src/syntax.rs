@@ -15,6 +15,32 @@
 //! with the next `@`, so the items after a broken entry are read as if
 //! the file started there (with the `@string` macros defined before).
 //!
+//! Changing a field's value replaces the bytes of its value's span and
+//! leaves the rest of the file as it was:
+//!
+//! ```
+//! use retex_bib::syntax;
+//!
+//! let text = "@string{acm = {ACM}}\n\n@Article{lamport78,\n  Author = {Leslie Lamport},\n  Title  = {Time, Clocks},\n  Journal = acm # { Communications},\n  Year   = 1978,\n}\n";
+//! let file = syntax::parse(text);
+//! let entry = file.entries().find(|e| e.error.is_none()).unwrap();
+//! assert_eq!(entry.ty_lower, "article");
+//! assert_eq!(entry.key.as_ref().unwrap().text, "lamport78");
+//! // The value as read, and as written.
+//! let journal = entry.field("journal").unwrap();
+//! assert_eq!(journal.value.text, "ACM Communications");
+//! assert_eq!(journal.value.span.text(text), "acm # { Communications}");
+//! // Where the title starts, for messages.
+//! let title = entry.field("title").unwrap();
+//! let at = file.position(text, title.span.start);
+//! assert_eq!((at.line, at.column), (5, 2));
+//! // A new title, as an edit of the value's bytes.
+//! let span = title.value.span;
+//! let edited = format!("{}{{Time, Clocks, and the Ordering of Events}}{}",
+//!     &text[..span.start], &text[span.end..]);
+//! assert!(edited.contains("  Title  = {Time, Clocks, and the Ordering of Events},\n  Journal"));
+//! ```
+//!
 //! The types of this module are part of the API kept for editors: they
 //! change only in a minor release of retex, noted in its change log.
 

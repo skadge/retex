@@ -7,11 +7,11 @@
 //! stable sort on the bytes of `sort.key$`. The log keeps BibTeX's
 //! warnings and error messages; its statistics are not reproduced.
 //!
-//! A run reads the `.aux` file ([`aux`]), then the style, whose commands
-//! are executed as they are parsed ([`bst`]): `READ` reads the databases
-//! ([`bib`]), `ITERATE` and friends run the style's functions on the
-//! stack machine ([`exec`]), whose string built-ins are in [`text`] and
-//! [`names`]; `write$` goes to the `.bbl` writer ([`output`]).
+//! A run reads the `.aux` file (`aux`), then the style, whose commands
+//! are executed as they are parsed (`bst`): `READ` reads the databases
+//! (`bib`), `ITERATE` and friends run the style's functions on the
+//! stack machine (`exec`), whose string built-ins are in `text` and
+//! `names`; `write$` goes to the `.bbl` writer (`output`).
 
 mod aux;
 mod bib;

@@ -1,6 +1,6 @@
 //! The Unicode Collation Algorithm (UTS #10), as biber uses it through
 //! Perl's `Unicode::Collate::Locale`: the DUCET of Unicode 13.0.0 and the
-//! CLDR tailorings of a few locales (see [`data`] and `data/README.md`).
+//! CLDR tailorings of a few locales (see `data` and `data/README.md`).
 //!
 //! The input is decomposed canonically (NFD), mapped to collation
 //! elements (tailored entries first, then the DUCET's contractions, by

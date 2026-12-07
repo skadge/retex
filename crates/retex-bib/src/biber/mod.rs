@@ -2,13 +2,13 @@
 //! into biblatex's `.bbl` file (format 3.3, as biber 2.21 writes it for
 //! biblatex 3.21).
 //!
-//! The control file ([`bcf`]) gives the options, the data model, the
+//! The control file (`bcf`) gives the options, the data model, the
 //! templates and the citations of each section. The data sources are
-//! BibTeX files ([`bib`]); their fields are mapped by the source maps
-//! ([`sourcemap`]), decoded from LaTeX ([`latex`]) and parsed by data
-//! type: names ([`names`]), dates ([`dates`]), lists, ranges. Each data
-//! list of a section is then sorted ([`sort`]), labelled ([`labels`]) and
-//! written ([`output`]).
+//! BibTeX files (`bib`); their fields are mapped by the source maps
+//! (`sourcemap`), decoded from LaTeX (`latex`) and parsed by data
+//! type: names (`names`), dates (`dates`), lists, ranges. Each data
+//! list of a section is then sorted (`sort`), labelled (`labels`) and
+//! written (`output`).
 
 mod bcf;
 pub(crate) mod bib;
