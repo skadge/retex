@@ -1,6 +1,8 @@
-//! A part of [retex](https://docs.rs/retex) without a stable API: its
-//! items may change in any release. Programs use the
-//! [`retex`](https://docs.rs/retex) crate.
+//! A part of [retex](https://docs.rs/retex). Programs use the
+//! [`retex`](https://docs.rs/retex) crate; the items of this one may
+//! change in any release, but for the modules that editors of `.bib`
+//! files use ([`syntax`], [`names`], [`latex`] and [`types`]), which
+//! change only in a minor release, noted in retex's change log.
 //!
 //! Bibliography processing for retex: BibTeX ([`bibtex`]) and biber
 //! ([`biber`]).
@@ -19,14 +21,25 @@
 //!
 //! The differential test harness (`cargo xtask bib`, see `docs/manual/chapters/testing.tex`)
 //! compares them with the installed `bibtex` and `biber` programs through
-//! the `bibtool` example. [`entries`] lists a `.bib` file's entries for
-//! editors.
+//! the `bibtool` example.
+//!
+//! For editors of `.bib` files: [`entries`] lists a file's entries;
+//! [`syntax`] reads a file into items that cover its text, with the byte
+//! range of every part, so that an editor can change a field as a small
+//! edit of the text; [`names`] parses name lists; [`latex`] decodes
+//! values for display and search and folds them to ASCII for citation
+//! keys; [`types`] gives the fields that each entry type requires. This
+//! crate writes no `.bib` file.
 
 pub mod biber;
 pub mod bibtex;
 pub mod collate;
 mod files;
+pub mod latex;
 mod md5;
+pub mod names;
+pub mod syntax;
+pub mod types;
 
 pub use files::{DirFiles, FileAccess, FileKind, MemFiles};
 

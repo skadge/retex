@@ -313,6 +313,12 @@ fn seeds(target: Target) -> Vec<Vec<u8>> {
             v.extend(files_with_ext(&root.join("samples/m1"), "pdf", 40_000, 3));
             v
         }
+        Target::BibSyntax => files_with_ext(
+            &root.join("crates/retex-bib/tests/data/biber/bib"),
+            "bib",
+            200_000,
+            10,
+        ),
         Target::Bibtex | Target::Makeindex => Vec::new(),
         Target::Mp => files_with_ext(
             &root.join("crates/retex-mp/src/testdata"),
@@ -379,6 +385,11 @@ fn seeds(target: Target) -> Vec<Vec<u8>> {
     match target {
         Target::Images => out.push(jbig2_seed()),
         Target::Bibtex => out.extend(bibtex_seeds()),
+        Target::BibSyntax => out.extend(
+            ["xampl.bib", "biblatex-examples.bib"]
+                .iter()
+                .filter_map(|n| kpsewhich(n).and_then(|p| std::fs::read(p).ok())),
+        ),
         Target::Makeindex => out.extend(makeindex_seeds()),
         _ => {}
     }

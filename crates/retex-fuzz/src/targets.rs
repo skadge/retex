@@ -42,6 +42,10 @@ pub enum Target {
     /// BibTeX runs (`.aux`, `.bst` and `.bib` files) and biber's `.bib`
     /// parser.
     Bibtex,
+    /// `.bib` files through the lossless reader of editors: the items
+    /// cover the text on character boundaries; names and LaTeX of the
+    /// values decoded.
+    BibSyntax,
     /// makeindex runs (`.idx` and `.ist` files).
     Makeindex,
     /// MetaPost programs, in the three number systems.
@@ -69,6 +73,7 @@ pub const ALL: &[Target] = &[
     Target::Images,
     Target::PdfOut,
     Target::Bibtex,
+    Target::BibSyntax,
     Target::Makeindex,
     Target::Mp,
     Target::Highlight,
@@ -93,6 +98,7 @@ impl Target {
             Target::Images => "images",
             Target::PdfOut => "pdfout",
             Target::Bibtex => "bibtex",
+            Target::BibSyntax => "bibsyntax",
             Target::Makeindex => "makeindex",
             Target::Mp => "mp",
             Target::Highlight => "highlight",
@@ -133,6 +139,7 @@ impl Target {
             Target::Images => images(data),
             Target::PdfOut => pdf_out(data),
             Target::Bibtex => bibtex(data),
+            Target::BibSyntax => bib_syntax(data),
             Target::Makeindex => makeindex(data),
             Target::Mp => mp(data),
             Target::Highlight => highlight(data),
@@ -433,6 +440,59 @@ fn bibtex(data: &[u8]) {
     files.insert("fuzz.bib", p[2]);
     let _ = retex_bib::bibtex::run("fuzz", &files, &retex_bib::bibtex::Options::default());
     let _ = retex_bib::entries(&String::from_utf8_lossy(p[2]));
+}
+
+/// The lossless reader: a panic when its items do not cover the text,
+/// or a span is not on character boundaries.
+fn bib_syntax(data: &[u8]) {
+    use retex_bib::syntax::{self, Item};
+    let text = String::from_utf8_lossy(data);
+    let file = syntax::parse(&text);
+    let mut at = 0;
+    let spans = |item: &Item| -> Vec<syntax::Span> {
+        let mut v = vec![item.span()];
+        if let Item::Entry(e) = item {
+            v.push(e.ty.span);
+            v.extend(e.key.iter().map(|k| k.span));
+            for f in &e.fields {
+                v.extend([f.span, f.name.span, f.value.span]);
+                v.extend(f.value.pieces.iter().flat_map(|p| [p.span, p.content]));
+            }
+            if let Some(err) = &e.error {
+                v.push(syntax::Span {
+                    start: err.offset,
+                    end: err.offset,
+                });
+            }
+        }
+        v
+    };
+    for item in &file.items {
+        let s = item.span();
+        assert_eq!(s.start, at, "gap or overlap before {item:?}");
+        assert!(s.end > s.start, "empty item {item:?}");
+        at = s.end;
+        for sp in spans(item) {
+            assert!(
+                sp.start <= sp.end && item.span().start <= sp.start && sp.end <= item.span().end
+            );
+            assert!(
+                text.is_char_boundary(sp.start) && text.is_char_boundary(sp.end),
+                "{sp:?}"
+            );
+            let _ = file.position(&text, sp.start);
+        }
+        if let Item::Entry(e) = item {
+            let _ = retex_bib::types::entry_type(&e.ty_lower, retex_bib::types::Dialect::Biblatex)
+                .map(|t| t.missing(|f| e.field(f).is_some()));
+            for f in &e.fields {
+                let d = retex_bib::latex::decode(&f.value.text);
+                let _ = retex_bib::names::parse_list(&d);
+                let _ = retex_bib::latex::fold_key(&f.value.text);
+            }
+        }
+    }
+    assert_eq!(at, text.len(), "items end before the text");
 }
 
 fn makeindex(data: &[u8]) {
