@@ -62,7 +62,20 @@ pub fn decode(s: &str) -> String {
     out
 }
 
-/// The text of a value for display and search: [`decode`]d, then other
+/// Commands without arguments that stand for text, spelt by [`plain`].
+const TEXT_COMMANDS: &[(&str, &str)] = &[
+    ("TeX", "TeX"),
+    ("LaTeX", "LaTeX"),
+    ("LaTeXe", "LaTeX2e"),
+    ("BibTeX", "BibTeX"),
+    ("ldots", "…"),
+    ("dots", "…"),
+    ("textellipsis", "…"),
+];
+
+/// The text of a value for display and search: [`decode`]d, the logos
+/// (`\TeX`, `\LaTeX`, `\LaTeXe`, `\BibTeX`) and ellipses (`\ldots`,
+/// `\dots`, `\textellipsis`) spelt, a control space a space, then other
 /// commands removed (their arguments stay: `\emph{Rust}` is `Rust`),
 /// braces removed (`\{` and `\}` are braces), a tie (`~`) a space, white
 /// space collapsed. Math (`$...$`) is copied as written.
@@ -96,11 +109,15 @@ pub fn plain(s: &str) -> String {
                     out.push(b);
                 }
                 Some(n) if n.is_ascii_alphabetic() => {
-                    while chars.peek().is_some_and(char::is_ascii_alphabetic) {
-                        chars.next();
+                    let mut name = String::new();
+                    while let Some(c) = chars.next_if(char::is_ascii_alphabetic) {
+                        name.push(c);
                     }
                     while chars.peek() == Some(&' ') {
                         chars.next();
+                    }
+                    if let Some(&(_, text)) = TEXT_COMMANDS.iter().find(|(n, _)| *n == name) {
+                        out.push_str(text);
                     }
                 }
                 // `\ `, `\,`, `\/` and the like: a space or nothing.
@@ -180,13 +197,20 @@ mod tests {
 
     #[test]
     fn plain_text() {
-        assert_eq!(plain("The {\\TeX}book"), "The book");
         assert_eq!(
             plain("\\emph{Rust}  in\n {NASA}~et al."),
             "Rust in NASA et al."
         );
         assert_eq!(plain("{\\\"O}zg{\\\"u}r \\{x\\}"), "Özgür {x}");
         assert_eq!(plain("$\\alpha$-{B}"), "$\\alpha$-B");
+        // Text commands without arguments (#78).
+        assert_eq!(plain("The {\\TeX}book"), "The TeXbook");
+        assert_eq!(plain("\\LaTeX\\ Companion"), "LaTeX Companion");
+        assert_eq!(plain("Bach\\ldots"), "Bach…");
+        assert_eq!(
+            plain("\\LaTeXe{} and \\BibTeX\\dots"),
+            "LaTeX2e and BibTeX…"
+        );
     }
 
     #[test]
@@ -194,6 +218,7 @@ mod tests {
         assert_eq!(fold_key("{\\\"O}zg{\\\"u}r"), "Ozgur");
         assert_eq!(fold_key("Stra{\\ss}e"), "Strasse");
         assert_eq!(fold_key("Baeza-Yates"), "Baeza-Yates");
+        assert_eq!(fold_key("The {\\TeX}book"), "TheTeXbook");
         assert_eq!(
             fold_key("Time, Clocks, and the {Ordering}"),
             "TimeClocksandtheOrdering"
