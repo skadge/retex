@@ -1259,3 +1259,48 @@ fn colour_glyphs_drawn_in_colour() {
         assert!(pdf.contains(s), "{what}: {s}");
     }
 }
+
+/// A glyph that several characters share (Harano Aji maps U+6599 and the
+/// compatibility ideograph U+F9BE to one glyph, and U+301C and U+FF5E to
+/// another) is extracted as the lowest of the characters the document
+/// shows with it, as with lualatex: U+6599 when U+F9BE comes first, and
+/// U+FF5E when it is the only one shown (#77).
+#[test]
+fn shared_glyphs_extract_as_the_lowest_character_shown() {
+    if !have_font("HaranoAjiMincho-Regular.otf") {
+        eprintln!("HaranoAjiMincho-Regular.otf not installed; skipped");
+        return;
+    }
+    let name = "otf-shared-glyphs";
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join(format!("{name}.tex")),
+        "\\pdfvariable compresslevel=0\n\\documentclass{article}\n\
+         \\usepackage{fontspec}\n\\setmainfont{HaranoAjiMincho-Regular.otf}\n\
+         \\begin{document}\n\u{F9BE}\u{6599}\u{FF5E}\n\\end{document}\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "--compat=lualatex",
+            "--passes=1",
+            "-interaction=nonstopmode",
+            &format!("{name}.tex"),
+        ])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let pdf = std::fs::read(dir.join(format!("{name}.pdf"))).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    // The texts of the `ToUnicode` entries (`<0A2F> <6599>`).
+    let texts: Vec<String> = String::from_utf8_lossy(&pdf)
+        .lines()
+        .filter(|l| l.len() == 13 && l.starts_with('<') && &l[5..8] == "> <")
+        .map(|l| l[8..12].to_owned())
+        .collect();
+    let has = |t: &str| texts.iter().any(|x| x == t);
+    assert!(has("6599") && has("FF5E"), "{texts:?}");
+    assert!(!has("F9BE") && !has("301C"), "{texts:?}");
+}

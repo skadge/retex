@@ -34,6 +34,12 @@ pub struct PdfBackend {
     by_pdf_font: HashMap<FontId, Arc<LoadedFont>>,
     /// The PDF fonts for vertical writing (`Identity-V`).
     vertical_pdf_fonts: std::collections::HashSet<FontId>,
+    /// The glyphs of each PDF font that several characters share (Harano
+    /// Aji's U+6599 and U+F9BE), and of those shown, the lowest character
+    /// that showed each one: its text is the glyph's in the `ToUnicode`
+    /// CMap (see `glyph`).
+    shared_glyphs: HashMap<FontId, std::collections::HashSet<u16>>,
+    lowest_shown: HashMap<(FontId, u16), u32>,
     /// TFM fonts already set up for Type 1 drawing (true if usable).
     type1_fonts: HashMap<u32, bool>,
     /// Type 1 font programs by file, and the files embedded (for the log).
@@ -109,6 +115,8 @@ impl PdfBackend {
             fonts: HashMap::default(),
             by_pdf_font: HashMap::new(),
             vertical_pdf_fonts: std::collections::HashSet::new(),
+            shared_glyphs: HashMap::new(),
+            lowest_shown: HashMap::new(),
             type1_fonts: HashMap::new(),
             type1_programs: HashMap::new(),
             type1_files: Vec::new(),
@@ -447,6 +455,10 @@ impl PdfBackend {
                 spec.vertical = vertical;
                 let id = doc.add_font(spec);
                 self.by_pdf_font.insert(id, lf.clone());
+                let shared = shared_glyphs(&lf.tex);
+                if !shared.is_empty() && lf.request.mode != retex_font::Mode::Harf {
+                    self.shared_glyphs.insert(id, shared);
+                }
                 if vertical {
                     self.vertical_pdf_fonts.insert(id);
                 }
@@ -602,6 +614,18 @@ fn is_collection(path: &std::path::Path) -> bool {
         .and_then(|mut f| f.read_exact(&mut magic))
         .is_ok()
         && &magic == b"ttcf"
+}
+
+/// The glyphs that more than one character of a font maps to.
+fn shared_glyphs(tex: &retex_font::texfont::TexFont) -> std::collections::HashSet<u16> {
+    let mut seen = std::collections::HashSet::new();
+    let mut shared = std::collections::HashSet::new();
+    for (_, m) in tex.chars() {
+        if !seen.insert(m.glyph) {
+            shared.insert(m.glyph);
+        }
+    }
+    shared
 }
 
 /// Builds the PDF font description of a font with TrueType outlines.
@@ -1570,15 +1594,15 @@ impl Backend for PdfBackend {
 
     fn glyph(&mut self, engine: &Engine, font: u32, chr: u32, x: i32, y: i32) {
         // The common case first, without cloning the font data.
-        let (gid, bitmaps, image) = match self.fonts.get(&font) {
-            Some((_, lf)) => {
+        let (id, gid, bitmaps, image) = match self.fonts.get(&font) {
+            Some((id, lf)) => {
                 let gid = lf.tex.glyph(chr);
-                (gid, draws_bitmaps(lf), draws_image(lf, gid))
+                (*id, gid, draws_bitmaps(lf), draws_image(lf, gid))
             }
             None => match self.pdf_font(engine, font) {
-                Some((_, lf)) => {
+                Some((id, lf)) => {
                     let gid = lf.tex.glyph(chr);
-                    (gid, draws_bitmaps(&lf), draws_image(&lf, gid))
+                    (id, gid, draws_bitmaps(&lf), draws_image(&lf, gid))
                 }
                 None => {
                     // A TFM font: draw it with its Type 1 font.
@@ -1611,6 +1635,18 @@ impl Backend for PdfBackend {
         }
         if let Some(layers) = self.color_layers_of(font, gid) {
             return self.color_glyph(font, chr, &layers, x, y);
+        }
+        // A glyph that several characters share is extracted as the
+        // lowest of those the document shows with it (observed with
+        // lualatex: U+6599 when both U+6599 and U+F9BE are shown, in
+        // either order; U+F9BE when it is shown alone).
+        if let Some(shared) = self.shared_glyphs.get(&id)
+            && shared.contains(&gid)
+        {
+            self.lowest_shown
+                .entry((id, gid))
+                .and_modify(|c| *c = (*c).min(chr))
+                .or_insert(chr);
         }
         if let Some(doc) = self.doc.as_mut()
             && let Err(e) = doc.glyph(font, gid, x, y)
@@ -1749,6 +1785,17 @@ impl Backend for PdfBackend {
                     None => continue,
                 };
                 doc.set_glyph_unicode(id, m.glyph, text);
+            }
+        }
+        for (&(id, gid), &code) in &self.lowest_shown {
+            if let Some(lf) = fonts.get(&id) {
+                let text = lf
+                    .tex
+                    .tounicode(code)
+                    .into_iter()
+                    .filter_map(char::from_u32)
+                    .collect();
+                doc.set_glyph_unicode(id, gid, text);
             }
         }
         let stats = doc.objstm_stats();
