@@ -28,7 +28,11 @@ strumenti di cui il documento ha bisogno (\cref{sec:bibliographies}):
 BibTeX quando le citazioni del file \file{.aux} sono cambiate, biber
 quando è cambiato il file di controllo di biblatex (\file{.bcf}),
 makeindex quando sono cambiate le voci dell'indice analitico o di un
-glossario. La riga di riepilogo conta le passate, e \opt{--verbose}
+glossario. Quando dall'ultima compilazione sono cambiati solo gli input
+della bibliografia (è stato modificato un file \file{.bib}), BibTeX o
+biber viene eseguito prima della prima passata, dal file \file{.aux} o
+\file{.bcf} conservato dall'ultima compilazione, e la prima passata
+legge la nuova bibliografia. La riga di riepilogo conta le passate, e \opt{--verbose}
 indica il motivo di ciascuna:
 \begin{shell}
 $ retex --verbose paper.tex

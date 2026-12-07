@@ -1699,6 +1699,9 @@ impl Driver {
     /// pass resumed from the browser's snapshot); returns the exit code.
     fn run_from(&mut self, mut snapshots: bool, mut first: Option<PassResult>) -> u8 {
         use std::sync::atomic::Ordering::Relaxed;
+        if self.pass == 1 && first.is_none() {
+            self.bibliography_first();
+        }
         loop {
             let last_allowed = self.pass == self.max_passes;
             let buffer = Buffer::default();
@@ -1738,6 +1741,49 @@ impl Driver {
                 Next::Rerun => {}
                 Next::Restart => snapshots = false,
             }
+        }
+    }
+
+    /// Before the first pass of a build: runs BibTeX or biber if their
+    /// inputs changed since the last build, from the `.bcf` or `.aux`
+    /// files it kept (a `.bib` file was edited), so that the first pass
+    /// reads the new `.bbl` file instead of a pass being spent on the old
+    /// one. Not for a single pass, nor without the files of a last build.
+    /// The check after each pass stays: when the pass changes the tool's
+    /// inputs (a new citation), the tool runs again. The diagnostics are
+    /// reported after the pass, which reads the tool's transcript again.
+    pub(crate) fn bibliography_first(&self) {
+        if self.max_passes < 2 || self.opts.ini || self.cancel_requested() {
+            return;
+        }
+        let job = self.opts.job_name.clone().or_else(|| {
+            let main = self
+                .args
+                .rest
+                .iter()
+                .find(|a| !a.starts_with(['\\', '&']))?;
+            let stem = std::path::Path::new(main).file_stem()?;
+            Some(stem.to_string_lossy().into_owned())
+        });
+        let Some(job) = job else {
+            return;
+        };
+        let dir = self
+            .opts
+            .output_dir
+            .clone()
+            .unwrap_or_else(|| std::path::PathBuf::from("."));
+        if !dir.join(format!("{job}.bcf")).is_file() && !dir.join(format!("{job}.aux")).is_file() {
+            return;
+        }
+        let Some(mut kpse) = bib_kpathsea() else {
+            return;
+        };
+        let commands = bib_commands(&self.args, &dir, &job, None);
+        let units = bib::kept_units(&dir, &job);
+        let _ = bib::update(&dir, &job, &mut kpse, &units, &commands);
+        for unit in &units {
+            let _ = bib::update(&dir, unit, &mut kpse, &[], &commands);
         }
     }
 
@@ -3464,20 +3510,70 @@ fn latexmkrc_dir(args: &Args) -> Option<std::path::PathBuf> {
     )
 }
 
+/// The file lookup of BibTeX and biber: styles and databases of TeX Live
+/// (`plain.bst`) are downloaded as the files TeX opens are.
+fn bib_kpathsea() -> Option<retex_kpath::Kpathsea> {
+    let mut kopts = retex_kpath::Options::lualatex();
+    kopts.cache_dir = Some(cache_dir().join("kpse"));
+    let mut kpse = retex_kpath::Kpathsea::new(kopts).ok()?;
+    texlive::install_hook(&mut kpse);
+    Some(kpse)
+}
+
+/// The commands of a project set up for latexmk (its `$bibtex` and
+/// `$biber`) for job `job` in `dir`. With `log`, the log of a pass in the
+/// default output mode, a command other than retex's own is announced.
+fn bib_commands(
+    args: &Args,
+    dir: &std::path::Path,
+    job: &str,
+    log: Option<&std::path::Path>,
+) -> bib::Commands {
+    let mut commands = bib::Commands::default();
+    let Some(rc_dir) = latexmkrc_dir(args) else {
+        return commands;
+    };
+    let biblatex = dir.join(format!("{job}.bcf")).is_file();
+    for (tool, used) in [("bibtex", !biblatex), ("biber", biblatex)] {
+        let Some(s) = latexmkrc::setting(&rc_dir, tool) else {
+            continue;
+        };
+        // Said once the document uses that tool (outside the
+        // compatibility mode, whose log is lualatex's).
+        // A plain `bibtex %O %S` changes nothing: retex's own runs.
+        if let Some(log) = log
+            && used
+            && let Some(words) = latexmkrc::bib_command(&s.template, job)
+            && words != [tool, job]
+        {
+            latexmkrc::announce(
+                &format!(
+                    "the bibliography is made by `{}`, as {}:{} asks",
+                    words.join(" "),
+                    s.file.display(),
+                    s.line
+                ),
+                log,
+            );
+        }
+        if tool == "bibtex" {
+            commands.bibtex = Some(s.template);
+        } else {
+            commands.biber = Some(s.template);
+        }
+    }
+    commands
+}
+
 /// Runs BibTeX if needed after a pass and records a changed `.bbl` file.
 fn run_bibtex(args: &Args, opts: &Options, friendly: bool, result: &mut PassResult) {
     let dir = opts
         .output_dir
         .clone()
         .unwrap_or_else(|| std::path::PathBuf::from("."));
-    let mut kopts = retex_kpath::Options::lualatex();
-    kopts.cache_dir = Some(cache_dir().join("kpse"));
-    let Ok(mut kpse) = retex_kpath::Kpathsea::new(kopts) else {
+    let Some(mut kpse) = bib_kpathsea() else {
         return;
     };
-    // Styles and databases of TeX Live (`plain.bst`) are downloaded as
-    // the files TeX opens are.
-    texlive::install_hook(&mut kpse);
     // Bibliographies of their own: multibib, bibunits, bibtopic, and
     // chapterbib's included files.
     let base = normalize(&dir);
@@ -3493,38 +3589,8 @@ fn run_bibtex(args: &Args, opts: &Options, friendly: bool, result: &mut PassResu
         .any(|(p, _)| p.file_name().is_some_and(|n| n == "chapterbib.sty"));
     let units = bib::units(&dir, &result.job, &written, chapterbib);
     // A project set up for latexmk: its `$bibtex` and `$biber`.
-    let mut commands = bib::Commands::default();
-    if let Some(rc_dir) = latexmkrc_dir(args) {
-        let biblatex = dir.join(format!("{}.bcf", result.job)).is_file();
-        for (tool, used) in [("bibtex", !biblatex), ("biber", biblatex)] {
-            let Some(s) = latexmkrc::setting(&rc_dir, tool) else {
-                continue;
-            };
-            // Said once the document uses that tool (outside the
-            // compatibility mode, whose log is lualatex's).
-            // A plain `bibtex %O %S` changes nothing: retex's own runs.
-            if friendly
-                && used
-                && let Some(words) = latexmkrc::bib_command(&s.template, &result.job)
-                && words != [tool, result.job.as_str()]
-            {
-                latexmkrc::announce(
-                    &format!(
-                        "the bibliography is made by `{}`, as {}:{} asks",
-                        words.join(" "),
-                        s.file.display(),
-                        s.line
-                    ),
-                    std::path::Path::new(&result.log),
-                );
-            }
-            if tool == "bibtex" {
-                commands.bibtex = Some(s.template);
-            } else {
-                commands.biber = Some(s.template);
-            }
-        }
-    }
+    let log = std::path::PathBuf::from(&result.log);
+    let commands = bib_commands(args, &dir, &result.job, friendly.then_some(log.as_path()));
     let mut outs = vec![bib::update(&dir, &result.job, &mut kpse, &units, &commands)];
     for unit in &units {
         outs.push(bib::update(&dir, unit, &mut kpse, &[], &commands));

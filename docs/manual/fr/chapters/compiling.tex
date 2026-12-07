@@ -27,7 +27,11 @@ lance une nouvelle passe, cinq au plus. Entre deux passes, il exécute
 les outils dont le document a besoin (\cref{sec:bibliographies}),
 BibTeX quand les citations du fichier \file{.aux} ont changé, biber
 quand le fichier de contrôle de biblatex (\file{.bcf}) a changé,
-makeindex quand les entrées de l'index ou d'un glossaire ont changé. La
+makeindex quand les entrées de l'index ou d'un glossaire ont changé. Quand seules les entrées de la bibliographie ont
+changé depuis la compilation précédente (un fichier \file{.bib} a été
+modifié), BibTeX ou biber est exécuté avant la première passe, à partir
+du fichier \file{.aux} ou \file{.bcf} que cette compilation a gardé, et
+la première passe lit la nouvelle bibliographie. La
 ligne de résumé compte les passes, et \opt{--verbose} indique la raison
 de chacune.
 \begin{shell}

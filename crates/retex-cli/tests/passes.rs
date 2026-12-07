@@ -197,6 +197,94 @@ fn runs_bibtex_when_citations_change() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A database edited alone: BibTeX runs before the first pass, from the
+/// `.aux` file of the last build, and the pass reads the new `.bbl` file:
+/// no pass is spent on the old one (#76). An edit of the database with a
+/// new citation runs BibTeX before the pass and again after it.
+#[test]
+fn bibtex_runs_before_the_first_pass_when_only_the_database_changed() {
+    if Command::new("bibtex").arg("--version").output().is_err() {
+        return; // BibTeX is not installed.
+    }
+    let dir = std::env::temp_dir().join(format!("retex-bibfirst-{}", std::process::id()));
+    setup(&dir);
+    let db = |title: &str| {
+        format!(
+            "@book{{knuth, author = {{Donald E. Knuth}}, title = {{{title}}}, \
+             publisher = {{Addison-Wesley}}, year = 1984}}\n\
+             @book{{other, author = {{A. Other}}, title = {{Other}}, \
+             publisher = {{P}}, year = 2000}}\n"
+        )
+    };
+    let doc = |cite: &str| {
+        format!(
+            "\\immediate\\openin1=bib.bbl\n\
+             \\ifeof1 \\else \\closein1 \\fi\n\
+             \\immediate\\openout2=bib.aux\n\
+             \\immediate\\write2{{\\string\\citation{{{cite}}}}}\n\
+             \\immediate\\write2{{\\string\\bibstyle{{plain}}}}\n\
+             \\immediate\\write2{{\\string\\bibdata{{db}}}}\n\
+             \\immediate\\closeout2\n\
+             \\csname end\\endcsname\n"
+        )
+    };
+    let run = || {
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args([
+                "--compat=lualatex",
+                "--verbose",
+                "-fmt=mini",
+                "-interaction=nonstopmode",
+                "bib.tex",
+            ])
+            .env("RETEX_CACHE", &dir)
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+    let bbl = || std::fs::read_to_string(dir.join("bib.bbl")).unwrap_or_default();
+    std::fs::write(dir.join("db.bib"), db("First")).unwrap();
+    std::fs::write(dir.join("bib.tex"), doc("knuth")).unwrap();
+    // The first build: no files of a last build, BibTeX after pass 1.
+    let err = run();
+    assert!(err.contains("rerunning (pass 2)"), "stderr:\n{err}");
+    // The database alone: BibTeX first, one pass.
+    std::fs::write(dir.join("db.bib"), db("Second")).unwrap();
+    let err = run();
+    assert_eq!(err.matches("running bibtex").count(), 1, "stderr:\n{err}");
+    assert!(!err.contains("rerunning"), "stderr:\n{err}");
+    assert!(bbl().contains("Second"), "{}", bbl());
+    // The database and a citation: BibTeX before and after pass 1.
+    std::fs::write(dir.join("db.bib"), db("Third")).unwrap();
+    std::fs::write(dir.join("bib.tex"), doc("knuth,other")).unwrap();
+    let err = run();
+    assert_eq!(err.matches("running bibtex").count(), 2, "stderr:\n{err}");
+    assert!(
+        bbl().contains("Third") && bbl().contains("Other"),
+        "{}",
+        bbl()
+    );
+    // A single pass asked for: nothing runs before it.
+    std::fs::write(dir.join("db.bib"), db("Fourth")).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "--compat=lualatex",
+            "--verbose",
+            "--passes=1",
+            "-fmt=mini",
+            "-interaction=nonstopmode",
+            "bib.tex",
+        ])
+        .env("RETEX_CACHE", &dir)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!err.contains("running bibtex"), "stderr:\n{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn runs_makeindex_when_index_entries_change() {
     let dir = std::env::temp_dir().join(format!("retex-makeindex-{}", std::process::id()));

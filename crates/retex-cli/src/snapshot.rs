@@ -320,6 +320,11 @@ fn take_snapshot(engine: &mut Engine, mut driver: Driver) {
                     crate::watch::Event::Enter => crate::watch::restart(None),
                 }
                 driver.new_build();
+                // A `.bib` file edited alone: the tool runs before the
+                // pass, which then reads the new `.bbl` file (and resumes
+                // from the snapshot only if what it read before is the
+                // same).
+                driver.bibliography_first();
                 from_page = true;
             }
         }

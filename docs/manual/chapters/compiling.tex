@@ -26,7 +26,10 @@ pass, at most five. Between passes it runs the tools a document needs
 (\cref{sec:bibliographies}): BibTeX when the citations of the
 \file{.aux} file changed, biber when biblatex's control file
 (\file{.bcf}) changed, makeindex when the entries of the index or of a
-glossary changed. The
+glossary changed. When only the bibliography's inputs changed since
+the last build (a \file{.bib} file was edited), BibTeX or biber runs
+before the first pass, from the \file{.aux} or \file{.bcf} file the
+last build kept, and the first pass reads the new bibliography. The
 summary line counts the passes, and \opt{--verbose} says why each one
 ran:
 \begin{shell}

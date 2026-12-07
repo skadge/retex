@@ -1,6 +1,7 @@
 //! Running BibTeX or biber from the pass driver.
 //!
-//! After a pass:
+//! After a pass (and before the first pass of a build, from the files the
+//! last build kept; see `Driver::bibliography_first`):
 //!
 //! * if biblatex wrote a control file (`<job>.bcf`), biber is run when the
 //!   control file or a `.bib` file it names changed;
@@ -165,6 +166,35 @@ pub fn units(dir: &Path, job: &str, written: &[PathBuf], chapterbib: bool) -> Ve
             out.push(stem.to_owned());
         }
     }
+    out.sort();
+    out
+}
+
+/// The bibliographies of their own that the last build ran BibTeX on
+/// besides job `job` (see [`units`]), from the state files it left in
+/// `dir` (`<unit>.retex-bib`, `chapters/one.retex-bib`) whose `.aux`
+/// file is still there.
+pub fn kept_units(dir: &Path, job: &str) -> Vec<String> {
+    fn walk(dir: &Path, rel: &Path, depth: u32, out: &mut Vec<String>) {
+        let Ok(entries) = std::fs::read_dir(dir.join(rel)) else {
+            return;
+        };
+        for e in entries.flatten() {
+            let name = rel.join(e.file_name());
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                if depth < 3 {
+                    walk(dir, &name, depth + 1, out);
+                }
+            } else if let Some(stem) = name.to_str().and_then(|n| n.strip_suffix(".retex-bib"))
+                && dir.join(format!("{stem}.aux")).is_file()
+            {
+                out.push(stem.replace('\\', "/"));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(dir, Path::new(""), 0, &mut out);
+    out.retain(|u| u != job);
     out.sort();
     out
 }

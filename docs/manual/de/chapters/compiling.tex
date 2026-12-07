@@ -28,7 +28,11 @@ den Durchläufen ruft es die Werkzeuge auf, die ein Dokument braucht
 (\cref{sec:bibliographies}): BibTeX, wenn sich die Zitate in der
 \file{.aux}-Datei geändert haben, biber, wenn sich die Steuerdatei von
 biblatex (\file{.bcf}) geändert hat, makeindex, wenn sich die Einträge
-des Registers oder eines Glossars geändert haben. Die Zusammenfassung
+des Registers oder eines Glossars geändert haben. Haben sich seit dem letzten Build nur die
+Eingaben der Bibliografie geändert (eine \file{.bib}-Datei wurde
+bearbeitet), läuft BibTeX oder biber vor dem ersten Durchlauf, aus der
+\file{.aux}- oder \file{.bcf}-Datei, die der letzte Build behalten hat,
+und der erste Durchlauf liest die neue Bibliografie. Die Zusammenfassung
 zählt die Durchläufe, und \opt{--verbose} gibt an, warum jeder einzelne
 stattfand:
 \begin{shell}
