@@ -811,7 +811,11 @@ impl TexFont {
     /// tables: the size variants of a glyph other than the glyph itself
     /// are chained through `next`, the assembly is attached to the last
     /// variant (or to the character when there are none), and values are
-    /// scaled but not rounded.
+    /// scaled but not rounded. A character whose glyph a base mode
+    /// substitution replaced (`+ssty=0`) keeps the variants and assembly of
+    /// its original glyph when the substitute has none (observed: `(` of
+    /// LeteSansMath and `/` of STIX Two Math), while its accent and kerns
+    /// are those of the substitute.
     pub fn math_chars(&self, font: &OpenTypeFont) -> HashMap<u32, MathChar> {
         let mut out: HashMap<u32, MathChar> = HashMap::new();
         let Some(m) = &font.math else {
@@ -827,6 +831,19 @@ impl TexFont {
                 .copied()
                 .filter(|&c| c != u32::MAX)
         };
+        // The glyphs of the private codes before substitution.
+        let private: HashMap<u32, u16> = self
+            .glyph_codes
+            .iter()
+            .enumerate()
+            .filter(|&(_, &c)| c != u32::MAX && c >= PRIVATE_BASE)
+            .map(|(g, &c)| (c, g as u16))
+            .collect();
+        let original = |code: u32| {
+            font.cmap
+                .glyph(code)
+                .or_else(|| private.get(&code).copied())
+        };
         for &(code, g) in &self.chars {
             if let Some(v) = m.top_accent(g) {
                 out.entry(code).or_default().top_accent = Some(f64::from(v) * f);
@@ -841,12 +858,17 @@ impl TexFont {
                 out.entry(code).or_default().kerns = Some(Box::new(scaled));
             }
             for vertical in [true, false] {
-                let con = if vertical {
-                    m.vertical(g)
-                } else {
-                    m.horizontal(g)
+                let construction = |g: u16| {
+                    if vertical {
+                        m.vertical(g)
+                    } else {
+                        m.horizontal(g)
+                    }
                 };
-                let Some(con) = con else {
+                let Some((con, g)) = construction(g).map(|c| (c, g)).or_else(|| {
+                    let o = original(code).filter(|&o| o != g)?;
+                    construction(o).map(|c| (c, o))
+                }) else {
                     continue;
                 };
                 let mut cur = code;

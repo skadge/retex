@@ -143,3 +143,38 @@ fn mathfontdimen_layouts() {
         Some(MathValue::Scaled(v)) if (v - 204472.32).abs() < 1e-6
     ));
 }
+
+/// A character whose glyph `+ssty=0` replaces keeps the size variants of
+/// its original glyph when the substitute has none, and takes the accent
+/// and kerns of the substitute. Values from `font.getfont(id).characters`
+/// in lualatex at 10pt (issue 81: `\left(` at a size also used for
+/// scripts did not grow).
+#[test]
+fn ssty_substitutes_keep_original_variants() {
+    let load_with_file = |file: &str, features: &str| {
+        let mut k = common::kpse()?;
+        let path = common::find_font(&mut k, file)?;
+        let data = std::fs::read(&path).expect("read font");
+        let font = OpenTypeFont::parse(&data, 0).expect("parse font");
+        let req = FontRequest::parse(&format!("[{file}]:{features}")).expect("request");
+        let tex = TexFont::new(&font, &req, path, 655360).expect("tex font");
+        let chars = tex.math_chars(&font);
+        Some((tex, chars))
+    };
+    let base = "mode=base;script=math;language=dflt;";
+    let ssty = "mode=base;script=math;language=dflt;+ssty=0;";
+    if let Some((_, plain)) = load_with_file("LeteSansMath.otf", base) {
+        let (_, script) = load_with_file("LeteSansMath.otf", ssty).unwrap();
+        for c in [0x28, 0xE1C1, 0xE1C2] {
+            assert_eq!(script[&c].next, plain[&c].next, "U+{c:X}");
+        }
+        assert_eq!(script[&0x28].next, Some(0xE1C1));
+    }
+    if let Some((tex, script)) = load_with_file("STIXTwoMath-Regular.otf", ssty) {
+        assert_eq!(script[&0x2F].next, Some(0xF008C));
+        // The accent of A.ssty (400 units), not that of A (360).
+        assert_eq!(script[&0x41].top_accent, Some(262144.0));
+        assert!(script[&0x41].kerns.is_none());
+        assert_eq!(tex.glyph(0x41), Some(4290));
+    }
+}
