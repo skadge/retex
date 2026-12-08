@@ -732,7 +732,7 @@ fn file_hints_into(file: &str, text: &str, is_main: bool, defined: &[String], ou
     let mut in_float = false;
     let mut float_caption = false;
     let mut float_label: Option<Hint> = None;
-    let mut packages: Vec<(String, u32)> = Vec::new();
+    let mut packages: Vec<Loaded> = Vec::new();
     // TeX reads nothing after \end{document} in the main file.
     let mut ended = false;
     for (n, raw) in text.lines().enumerate() {
@@ -851,11 +851,22 @@ fn file_hints_into(file: &str, text: &str, is_main: bool, defined: &[String], ou
                 && !float_caption
                 && caption.is_none_or(|c| c > end)
             {
-                float_label = Some(line.hint(
-                    end,
-                    "\\label before \\caption: \\ref gives the section number, not the figure's",
-                    "put \\label after (or inside) \\caption",
-                ));
+                // The label is masked: its brace from the source.
+                let close = line
+                    .text
+                    .chars()
+                    .take(line.code)
+                    .skip(end)
+                    .position(|c| c == '}')
+                    .map_or(end, |k| end + k + 1);
+                float_label = Some(
+                    line.hint(
+                        close,
+                        "\\label before \\caption: \\ref gives the section number, not the figure's",
+                        "put \\label after (or inside) \\caption",
+                    )
+                    .span(end - "\\label{".len(), close),
+                );
             }
             if caption.is_some() {
                 out.extend(float_label.take());
@@ -980,24 +991,50 @@ fn find(line: &Line, s: &str) -> Option<usize> {
         .map(|i| i + s.chars().count())
 }
 
+/// A package that a `\usepackage` of the preamble loads: its name, line
+/// (1-based) and the character offsets of the name in the line.
+struct Loaded {
+    name: String,
+    line: u32,
+    start: usize,
+    end: usize,
+}
+
 /// Hints about the preamble: package order.
-fn preamble_hints(line: &Line, packages: &mut Vec<(String, u32)>, _: &mut [Hint]) {
+fn preamble_hints(line: &Line, packages: &mut Vec<Loaded>, _: &mut [Hint]) {
     // The unmasked text: package names are arguments.
     let code: String = line.text.chars().take(line.code).collect();
-    let mut rest = code.as_str();
-    while let Some(i) = rest.find("\\usepackage") {
-        rest = &rest[i + "\\usepackage".len()..];
-        let r = rest.trim_start();
-        let r = if r.starts_with('[') {
-            r.split_once(']').map_or("", |(_, x)| x)
-        } else {
-            r
-        };
-        if let Some((names, _)) = r.strip_prefix('{').and_then(|a| a.split_once('}')) {
-            for name in names.split(',') {
-                packages.push((name.trim().to_owned(), line.number));
-            }
+    let chars = |bytes: usize| code[..bytes].chars().count();
+    let mut at = 0;
+    while let Some(i) = code[at..].find("\\usepackage") {
+        at += i + "\\usepackage".len();
+        let mut j = at + (code[at..].len() - code[at..].trim_start().len());
+        if code[j..].starts_with('[') {
+            let Some(k) = code[j..].find(']') else {
+                break;
+            };
+            j += k + 1;
         }
+        if !code[j..].starts_with('{') {
+            continue;
+        }
+        let Some(close) = code[j..].find('}') else {
+            break;
+        };
+        let mut from = j + 1;
+        for name in code[j + 1..j + close].split(',') {
+            let lead = name.len() - name.trim_start().len();
+            let trimmed = name.trim();
+            let start = from + lead;
+            packages.push(Loaded {
+                name: trimmed.to_owned(),
+                line: line.number,
+                start: chars(start),
+                end: chars(start + trimmed.len()),
+            });
+            from += name.len() + 1;
+        }
+        at = j + close + 1;
     }
 }
 
@@ -1020,52 +1057,43 @@ const AFTER_HYPERREF: &[&str] = &[
 ];
 
 /// hyperref should be loaded last, cleveref after it.
-fn hyperref_order(file: &str, text: &str, packages: &[(String, u32)], out: &mut Vec<Hint>) {
-    let Some(h) = packages.iter().position(|(p, _)| p == "hyperref") else {
+fn hyperref_order(file: &str, text: &str, packages: &[Loaded], out: &mut Vec<Hint>) {
+    let Some(h) = packages.iter().position(|p| p.name == "hyperref") else {
         return;
     };
-    let line_text = |n: u32| text.lines().nth(n as usize - 1).unwrap_or("").to_owned();
-    if let Some((_, l)) = packages[..h].iter().find(|(p, _)| p == "cleveref") {
-        let src = line_text(*l);
-        let col = src
-            .find("cleveref")
-            .map_or(0, |i| src[..i].chars().count() + 8);
-        out.push(Hint {
-            file: file.to_owned(),
-            line: *l,
-            source: src,
-            column: col,
-            message: "cleveref is loaded before hyperref".to_owned(),
-            help: "load cleveref after hyperref, or its references are not links".to_owned(),
-            span: None,
-            fix: None,
-            minor: false,
-        });
+    let hint = |p: &Loaded, message: String, help: &str| Hint {
+        file: file.to_owned(),
+        line: p.line,
+        source: text
+            .lines()
+            .nth(p.line as usize - 1)
+            .unwrap_or("")
+            .to_owned(),
+        column: p.end,
+        message,
+        help: help.to_owned(),
+        span: Some((p.start, p.end)),
+        fix: None,
+        minor: false,
+    };
+    if let Some(c) = packages[..h].iter().find(|p| p.name == "cleveref") {
+        out.push(hint(
+            c,
+            "cleveref is loaded before hyperref".to_owned(),
+            "load cleveref after hyperref, or its references are not links",
+        ));
     }
-    let later: Vec<&str> = packages[h + 1..]
+    let later = packages[h + 1..]
         .iter()
-        .map(|(p, _)| p.as_str())
-        .filter(|p| !AFTER_HYPERREF.contains(p))
-        .collect();
-    if later.len() >= 2 {
-        let (_, l) = &packages[h];
-        let src = line_text(*l);
-        let col = src
-            .find("hyperref")
-            .map_or(0, |i| src[..i].chars().count() + 8);
-        out.push(Hint {
-            file: file.to_owned(),
-            line: *l,
-            source: src,
-            column: col,
-            message: format!("hyperref is loaded before {} other packages", later.len()),
-            help: "hyperref should be loaded last (except cleveref and a few others), as it \
-                   changes commands of the packages loaded before it"
-                .to_owned(),
-            span: None,
-            fix: None,
-            minor: false,
-        });
+        .filter(|p| !AFTER_HYPERREF.contains(&p.name.as_str()))
+        .count();
+    if later >= 2 {
+        out.push(hint(
+            &packages[h],
+            format!("hyperref is loaded before {later} other packages"),
+            "hyperref should be loaded last (except cleveref and a few others), as it \
+             changes commands of the packages loaded before it",
+        ));
     }
 }
 
@@ -1971,6 +1999,38 @@ mod tests {
             main(&before)
                 .iter()
                 .any(|m| m.contains("hyperref is loaded before 2"))
+        );
+    }
+
+    #[test]
+    fn package_order_hints_mark_the_name() {
+        let doc = "\\usepackage{cleveref}\n\\PassOptionsToPackage{x}{hyperref}\
+                   \\usepackage[colorlinks]{ amsmath, hyperref }\n\\usepackage{a}\n\
+                   \\usepackage{b}\n\\begin{document}\n\\end{document}\n";
+        let mut out = Vec::new();
+        file_hints_into("./t.tex", doc, true, &[], &mut out);
+        let marked: Vec<(u32, String)> = out
+            .iter()
+            .map(|h| {
+                let (s, e) = h.span.expect("a span");
+                assert_eq!(h.column, e);
+                let line = doc.lines().nth(h.line as usize - 1).unwrap();
+                (h.line, line.chars().skip(s).take(e - s).collect())
+            })
+            .collect();
+        assert_eq!(
+            marked,
+            [(1, "cleveref".to_owned()), (2, "hyperref".to_owned())]
+        );
+        assert!(out[1].message.contains("before 2"));
+        // In a float, the whole \label.
+        let float = "\\begin{figure}\n\\label{fig:é}\\caption{C}\n\\end{figure}\n";
+        let h = &file_hints("./t.tex", float, false, &[])[0];
+        let line = float.lines().nth(1).unwrap();
+        let (s, e) = h.span.unwrap();
+        assert_eq!(
+            line.chars().skip(s).take(e - s).collect::<String>(),
+            "\\label{fig:é}"
         );
     }
 
