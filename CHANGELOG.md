@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.10.2 (2026-12-08)
+
+Two changes to the language server's hints about the order of
+hyperref and cleveref.
+
+Highlights since 2.10.1:
+
+* In editors, the hints "hyperref is loaded before N other packages"
+  and "cleveref is loaded before hyperref" mark the package's name;
+  they marked its last character (#79).
+* These hints have quick fixes: one loads hyperref after the packages
+  that go before it, with cleveref and the other packages that follow
+  hyperref; the other loads cleveref after hyperref. Each package keeps
+  its options (#80).
+
+Changes in detail:
+
+* A package alone in its `\usepackage` moves with the command as
+  written, with its options, its date and the line's comment when
+  nothing else is left on the line; a package taken from a list
+  (`\usepackage{amsmath,hyperref,graphicx}`) gets its own `\usepackage`
+  with the list's options. Two packages next to each other in one list
+  that both move get no fix.
+* The fix is one edit of the lines from the first moved package to the
+  line it goes after. "Fix all hints" leaves it out, and so does the
+  terminal's report of the hint.
+* The hint "\label before \caption" marks the whole `\label{…}`; it
+  marked one character.
+* The column of the hyperref hint no longer comes from the first
+  "hyperref" of its line, which could be another command's argument
+  (`\PassOptionsToPackage{…}{hyperref}`).
+
 ## 2.10.1 (2026-12-07)
 
 A pass less after an edit of a `.bib` file alone, and the text of CJK

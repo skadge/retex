@@ -1,3 +1,11 @@
+retex (2.10.2-1) resolute; urgency=medium
+
+  * New upstream release: the language server's hints about the order
+    of hyperref and cleveref mark the package's name (#79) and have
+    quick fixes that move the package (#80).
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Tue, 08 Dec 2026 18:00:00 +0100
+
 retex (2.10.1-1) resolute; urgency=medium
 
   * New upstream release: one pass less after an edit of a .bib file
