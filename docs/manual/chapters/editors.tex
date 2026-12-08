@@ -25,6 +25,11 @@ Kate, Zed\dots) start it for \TeX{} files. It gives them:
   \item for a command or environment of a package that is not loaded,
     a quick fix that adds the \cs{usepackage} line to the preamble of
     the main file, also from another file of the document;
+  \item for \pkg{hyperref} loaded before other packages, a quick fix
+    that loads it after them, with the packages that follow it
+    (\pkg{cleveref}, \pkg{bookmark}\dots); for \pkg{cleveref} loaded
+    before \pkg{hyperref}, one that loads it after \pkg{hyperref}. Each
+    package keeps its options;
   \item hover: a command's arguments, package and definition; a
     label's number, page and title; a citation's entry;
   \item go to definition: a command's, also in the \TeX{}

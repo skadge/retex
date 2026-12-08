@@ -35,6 +35,10 @@ pub struct Hint {
     pub span: Option<(usize, usize)>,
     /// A change of the source line that does what `help` says.
     pub fix: Option<Fix>,
+    /// When the fix changes several lines: the (1-based) line where the
+    /// text it replaces ends, `fix.end` being an offset in that line (it
+    /// starts at `fix.start` in the hint's line). Moving a package.
+    pub fix_end_line: Option<u32>,
     /// Whether it may not apply to the document (capitals in a title, for
     /// a style that may lowercase them): listed after the others, and
     /// grouped by kind.
@@ -50,7 +54,10 @@ impl Hint {
         d.source = Some(self.source.clone());
         d.column = Some(self.column);
         d.help = vec![self.help.clone()];
-        d.fixes = self.fix.iter().cloned().collect();
+        // A fix of one line only.
+        if self.fix_end_line.is_none() {
+            d.fixes = self.fix.iter().cloned().collect();
+        }
         d
     }
 
@@ -200,6 +207,7 @@ impl Line<'_> {
             help: help.into(),
             span: None,
             fix: None,
+            fix_end_line: None,
             minor: false,
         }
     }
@@ -991,13 +999,25 @@ fn find(line: &Line, s: &str) -> Option<usize> {
         .map(|i| i + s.chars().count())
 }
 
-/// A package that a `\usepackage` of the preamble loads: its name, line
-/// (1-based) and the character offsets of the name in the line.
+/// A package that a `\usepackage` of the preamble loads. Offsets count
+/// characters of its line.
 struct Loaded {
     name: String,
+    /// 1-based.
     line: u32,
+    /// The name.
     start: usize,
     end: usize,
+    /// The command, `\usepackage` to its closing brace (or the bracket
+    /// of a date after it).
+    command: (usize, usize),
+    /// The options with their brackets (`[colorlinks]`), or nothing.
+    options: String,
+    /// What goes when the package alone leaves the command's list: the
+    /// name with the comma before it (after it, for the first name).
+    in_list: (usize, usize),
+    /// The length of the line without its comment.
+    code: usize,
 }
 
 /// Hints about the preamble: package order.
@@ -1007,12 +1027,15 @@ fn preamble_hints(line: &Line, packages: &mut Vec<Loaded>, _: &mut [Hint]) {
     let chars = |bytes: usize| code[..bytes].chars().count();
     let mut at = 0;
     while let Some(i) = code[at..].find("\\usepackage") {
-        at += i + "\\usepackage".len();
+        let begin = at + i;
+        at = begin + "\\usepackage".len();
         let mut j = at + (code[at..].len() - code[at..].trim_start().len());
+        let mut options = "";
         if code[j..].starts_with('[') {
             let Some(k) = code[j..].find(']') else {
                 break;
             };
+            options = &code[j..=j + k];
             j += k + 1;
         }
         if !code[j..].starts_with('{') {
@@ -1021,20 +1044,39 @@ fn preamble_hints(line: &Line, packages: &mut Vec<Loaded>, _: &mut [Hint]) {
         let Some(close) = code[j..].find('}') else {
             break;
         };
+        let mut end = j + close + 1;
+        // A date: `\usepackage{a}[2020/01/01]`.
+        if code[end..].starts_with('[')
+            && let Some(k) = code[end..].find(']')
+        {
+            end += k + 1;
+        }
+        // The names, as byte ranges.
+        let mut names = Vec::new();
         let mut from = j + 1;
         for name in code[j + 1..j + close].split(',') {
-            let lead = name.len() - name.trim_start().len();
-            let trimmed = name.trim();
-            let start = from + lead;
-            packages.push(Loaded {
-                name: trimmed.to_owned(),
-                line: line.number,
-                start: chars(start),
-                end: chars(start + trimmed.len()),
-            });
+            let start = from + (name.len() - name.trim_start().len());
+            names.push((name.trim(), start, start + name.trim().len()));
             from += name.len() + 1;
         }
-        at = j + close + 1;
+        for (k, &(name, start, stop)) in names.iter().enumerate() {
+            let in_list = match (k.checked_sub(1).map(|p| names[p]), names.get(k + 1)) {
+                (Some((_, _, prev)), _) => (prev, stop),
+                (None, Some(&(_, next, _))) => (start, next),
+                (None, None) => (begin, end),
+            };
+            packages.push(Loaded {
+                name: name.to_owned(),
+                line: line.number,
+                start: chars(start),
+                end: chars(stop),
+                command: (chars(begin), chars(end)),
+                options: options.to_owned(),
+                in_list: (chars(in_list.0), chars(in_list.1)),
+                code: line.code,
+            });
+        }
+        at = end;
     }
 }
 
@@ -1061,39 +1103,169 @@ fn hyperref_order(file: &str, text: &str, packages: &[Loaded], out: &mut Vec<Hin
     let Some(h) = packages.iter().position(|p| p.name == "hyperref") else {
         return;
     };
+    let lines: Vec<&str> = text.lines().collect();
     let hint = |p: &Loaded, message: String, help: &str| Hint {
         file: file.to_owned(),
         line: p.line,
-        source: text
-            .lines()
-            .nth(p.line as usize - 1)
-            .unwrap_or("")
-            .to_owned(),
+        source: lines.get(p.line as usize - 1).unwrap_or(&"").to_string(),
         column: p.end,
         message,
         help: help.to_owned(),
         span: Some((p.start, p.end)),
         fix: None,
+        fix_end_line: None,
         minor: false,
     };
-    if let Some(c) = packages[..h].iter().find(|p| p.name == "cleveref") {
-        out.push(hint(
-            c,
+    let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    if let Some(c) = packages[..h].iter().position(|p| p.name == "cleveref") {
+        let mut hint = hint(
+            &packages[c],
             "cleveref is loaded before hyperref".to_owned(),
             "load cleveref after hyperref, or its references are not links",
-        ));
+        );
+        // After hyperref's line.
+        let last = packages.iter().rposition(|p| p.line == packages[h].line);
+        if let Some(last) = last {
+            hint.move_fix(
+                &lines,
+                newline,
+                packages,
+                &[c],
+                last,
+                "Load cleveref after hyperref",
+            );
+        }
+        out.push(hint);
     }
-    let later = packages[h + 1..]
-        .iter()
-        .filter(|p| !AFTER_HYPERREF.contains(&p.name.as_str()))
-        .count();
+    let follows = |p: &Loaded| AFTER_HYPERREF.contains(&p.name.as_str());
+    let later = packages[h + 1..].iter().filter(|p| !follows(p)).count();
     if later >= 2 {
-        out.push(hint(
+        let mut hint = hint(
             &packages[h],
             format!("hyperref is loaded before {later} other packages"),
             "hyperref should be loaded last (except cleveref and a few others), as it \
              changes commands of the packages loaded before it",
-        ));
+        );
+        // After the line of the last package that goes before it; the
+        // packages that follow hyperref and are loaded before that line
+        // move with it.
+        let t = packages.iter().rposition(|p| !follows(p)).unwrap_or(h);
+        let last = packages
+            .iter()
+            .rposition(|p| p.line == packages[t].line)
+            .unwrap_or(t);
+        let moved: Vec<usize> = std::iter::once(h)
+            .chain((h + 1..=last).filter(|&i| follows(&packages[i])))
+            .collect();
+        hint.move_fix(
+            &lines,
+            newline,
+            packages,
+            &moved,
+            last,
+            "Load hyperref last",
+        );
+        out.push(hint);
+    }
+}
+
+impl Hint {
+    /// The hint with a fix that moves the packages `moved` (in their
+    /// order, each with its options) to new lines after the line of
+    /// package `after`. The fix replaces the lines from the first moved
+    /// package's (the hint's) to that line.
+    fn move_fix(
+        &mut self,
+        lines: &[&str],
+        newline: &str,
+        packages: &[Loaded],
+        moved: &[usize],
+        after: usize,
+        title: &str,
+    ) {
+        let first = packages[moved[0]].line;
+        let last = packages[after].line;
+        if first != self.line || last < first || lines.len() < last as usize {
+            return;
+        }
+        // What leaves each line, and the commands that go.
+        let mut removed: Vec<Vec<(usize, usize)>> = vec![Vec::new(); (last - first + 1) as usize];
+        let mut commands: Vec<(u32, String)> = Vec::new();
+        for &i in moved {
+            let p = &packages[i];
+            let chars: Vec<char> = lines[p.line as usize - 1].chars().collect();
+            let whole = packages
+                .iter()
+                .enumerate()
+                .filter(|(_, q)| q.line == p.line && q.command == p.command)
+                .all(|(j, _)| moved.contains(&j));
+            let cut = if whole { p.command } else { p.in_list };
+            let r = &mut removed[(p.line - first) as usize];
+            if r.contains(&cut) {
+                continue;
+            }
+            r.push(cut);
+            let command = if whole {
+                chars[p.command.0..p.command.1].iter().collect()
+            } else {
+                format!("\\usepackage{}{{{}}}", p.options, p.name)
+            };
+            commands.push((p.line, command));
+        }
+        // Two names next to each other in a list: their cuts overlap
+        // (rare; no fix).
+        for r in &mut removed {
+            r.sort();
+            if r.windows(2).any(|w| w[0].1 > w[1].0) {
+                return;
+            }
+        }
+        let indent: String = lines[last as usize - 1]
+            .chars()
+            .take_while(|c| c.is_whitespace())
+            .collect();
+        let mut block: Vec<String> = Vec::new();
+        let mut moved_lines: Vec<String> = Vec::new();
+        for n in first..=last {
+            let line = lines[n as usize - 1];
+            let mut chars: Vec<char> = line.chars().collect();
+            let cuts = &removed[(n - first) as usize];
+            let code = packages
+                .iter()
+                .find(|p| p.line == n)
+                .map_or(chars.len(), |p| p.code);
+            let mut here: Vec<String> = commands
+                .iter()
+                .filter(|(l, _)| *l == n)
+                .map(|(_, c)| format!("{indent}{c}"))
+                .collect();
+            if cuts.is_empty() {
+                block.push(line.to_owned());
+                continue;
+            }
+            let comment: String = chars[code..].iter().collect();
+            for &(a, b) in cuts.iter().rev() {
+                chars.drain(a..b);
+            }
+            let left = code - cuts.iter().map(|(a, b)| b - a).sum::<usize>();
+            if chars[..left].iter().all(|c| c.is_whitespace()) {
+                // Nothing left but a comment: it goes with the package.
+                if !comment.trim().is_empty()
+                    && let Some(l) = here.last_mut()
+                {
+                    l.push(' ');
+                    l.push_str(comment.trim());
+                }
+            } else {
+                let rest: String = chars.into_iter().collect();
+                block.push(rest.trim_end().to_owned());
+            }
+            moved_lines.append(&mut here);
+        }
+        block.append(&mut moved_lines);
+        let end = lines[last as usize - 1].chars().count();
+        self.fix = Some(Fix::new(0, end, block.join(newline)).titled(title));
+        self.fix_end_line = Some(last);
     }
 }
 
@@ -2032,6 +2204,106 @@ mod tests {
             line.chars().skip(s).take(e - s).collect::<String>(),
             "\\label{fig:é}"
         );
+    }
+
+    /// The hints of `text` as a main file (with a preamble).
+    fn main_messages(text: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        file_hints_into("./t.tex", text, true, &[], &mut out);
+        out.into_iter().map(|h| h.message).collect()
+    }
+
+    /// `text` with the fix of its hint `message` applied, if it has one.
+    fn moved(text: &str, message: &str) -> Option<String> {
+        let mut out = Vec::new();
+        file_hints_into("./t.tex", text, true, &[], &mut out);
+        let h = out.iter().find(|h| h.message.contains(message))?;
+        let f = h.fix.as_ref()?;
+        let last = h.fix_end_line.unwrap_or(h.line) as usize;
+        let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
+        let lines: Vec<&str> = text.split(nl).collect();
+        let first = h.line as usize;
+        let head: String = lines[first - 1].chars().take(f.start).collect();
+        let tail: String = lines[last - 1].chars().skip(f.end).collect();
+        let mut new = lines[..first - 1].to_vec();
+        let middle = format!("{head}{}{tail}", f.replacement);
+        new.push(&middle);
+        new.extend(&lines[last..]);
+        Some(new.join(nl))
+    }
+
+    #[test]
+    fn moving_hyperref_last() {
+        let end = "\\begin{document}\n\\end{document}\n";
+        // Options, a comment, cleveref that follows it, and a package
+        // that should come after cleveref too.
+        let doc = format!(
+            "\\documentclass{{article}}\n\\usepackage[colorlinks]{{hyperref}} % links\n\
+             \\usepackage{{cleveref}}\n\\usepackage{{a}}\n  \\usepackage{{b}}\\newcommand\\x{{}}\n\
+             \\usepackage{{bookmark}}\n{end}"
+        );
+        let fixed = moved(&doc, "hyperref is loaded before").unwrap();
+        assert_eq!(
+            fixed,
+            format!(
+                "\\documentclass{{article}}\n\\usepackage{{a}}\n  \\usepackage{{b}}\\newcommand\\x{{}}\n  \
+                 \\usepackage[colorlinks]{{hyperref}} % links\n  \\usepackage{{cleveref}}\n\
+                 \\usepackage{{bookmark}}\n{end}"
+            )
+        );
+        assert!(main_messages(&doc).len() == 1);
+        assert!(
+            main_messages(&fixed).is_empty(),
+            "{:?}",
+            main_messages(&fixed)
+        );
+        // In a list, with the list's options and a date.
+        let doc = format!(
+            "\\usepackage[x]{{amsmath, hyperref,graphicx}}[2020/01/01]% c\n\\usepackage{{c}}\n{end}"
+        );
+        assert_eq!(
+            moved(&doc, "hyperref is loaded before").unwrap(),
+            format!(
+                "\\usepackage[x]{{amsmath,graphicx}}[2020/01/01]% c\n\\usepackage{{c}}\n\
+                 \\usepackage[x]{{hyperref}}\n{end}"
+            )
+        );
+        let doc = format!("\\usepackage{{hyperref , a}}\n\\usepackage{{b}}\n{end}");
+        assert_eq!(
+            moved(&doc, "hyperref is loaded before").unwrap(),
+            format!("\\usepackage{{a}}\n\\usepackage{{b}}\n\\usepackage{{hyperref}}\n{end}")
+        );
+        // Windows line ends.
+        let doc =
+            "\\usepackage{hyperref}\r\n\\usepackage{a}\r\n\\usepackage{b}\r\n\\begin{document}\r\n";
+        assert_eq!(
+            moved(doc, "hyperref is loaded before").unwrap(),
+            "\\usepackage{a}\r\n\\usepackage{b}\r\n\\usepackage{hyperref}\r\n\\begin{document}\r\n"
+        );
+        // Two neighbours in a list: no fix.
+        let doc = format!("\\usepackage{{hyperref, cleveref, a}}\n\\usepackage{{b}}\n{end}");
+        assert!(moved(&doc, "hyperref is loaded before").is_none());
+        let mut out = Vec::new();
+        file_hints_into("./t.tex", &doc, true, &[], &mut out);
+        assert!(out[0].message.contains("hyperref is loaded") && out[0].fix.is_none());
+    }
+
+    #[test]
+    fn moving_cleveref_after_hyperref() {
+        let doc = "\\usepackage{cleveref}\n\\usepackage{a}\n\\usepackage[hidelinks]{hyperref}\n\
+                   \\begin{document}\n";
+        let fixed = moved(doc, "cleveref is loaded before").unwrap();
+        assert_eq!(
+            fixed,
+            "\\usepackage{a}\n\\usepackage[hidelinks]{hyperref}\n\\usepackage{cleveref}\n\
+             \\begin{document}\n"
+        );
+        assert_eq!(main_messages(doc), ["cleveref is loaded before hyperref"]);
+        assert!(main_messages(&fixed).is_empty());
+        // Not in the terminal's diagnostic: it has fixes of one line only.
+        let mut out = Vec::new();
+        file_hints_into("./t.tex", doc, true, &[], &mut out);
+        assert!(out[0].diagnostic().fixes.is_empty());
     }
 
     #[test]

@@ -612,6 +612,7 @@ fn hints_of(file: &str, text: &str, case: TitleCase, all: bool) -> Vec<Hint> {
                 help,
                 span: Some(span),
                 fix,
+                fix_end_line: None,
             });
         };
     let (entries, strings) = parse(text);

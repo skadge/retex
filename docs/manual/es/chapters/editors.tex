@@ -27,6 +27,11 @@ les proporciona:
   \item para una orden o un entorno de un paquete no cargado, una
     corrección rápida que añade la línea \cs{usepackage} al preámbulo
     del archivo principal, también desde otro archivo del documento;
+  \item para \pkg{hyperref} cargado antes de otros paquetes, una
+    corrección rápida que lo carga después de ellos, con los paquetes que
+    lo siguen (\pkg{cleveref}, \pkg{bookmark}\dots); para
+    \pkg{cleveref} cargado antes de \pkg{hyperref}, una que lo carga
+    después de \pkg{hyperref}. Cada paquete conserva sus opciones;
   \item información al pasar el puntero: los argumentos, el paquete y
     la definición de una orden; el número, la página y el título de una
     etiqueta; la entrada de una cita;

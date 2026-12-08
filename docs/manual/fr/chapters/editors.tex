@@ -29,6 +29,11 @@ Zed\dots) le lancent pour les fichiers \TeX{}. Il leur fournit les
     chargée, une correction rapide qui ajoute la ligne \cs{usepackage} au
     préambule du fichier principal, y compris depuis un autre fichier du
     document.
+  \item Pour \pkg{hyperref} chargée avant d'autres extensions, une
+    correction rapide qui la charge après elles, avec les extensions qui
+    la suivent (\pkg{cleveref}, \pkg{bookmark}\dots); pour
+    \pkg{cleveref} chargée avant \pkg{hyperref}, une correction qui la
+    charge après \pkg{hyperref}. Chaque extension garde ses options.
   \item Le survol, qui affiche les arguments, l'extension et la
     définition d'une commande, le numéro, la page et le titre d'une
     étiquette, et l'entrée d'une citation.

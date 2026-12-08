@@ -93,6 +93,9 @@ struct DiagFix {
     /// record names it, then its URI), the line (0-based) and its text
     /// when the fix was made.
     place: Option<(String, u32, String)>,
+    /// The line (0-based) where the text replaced ends, when it is not
+    /// the one where it starts (`end` is then an offset in it).
+    end_line: Option<u32>,
 }
 
 /// An edit of a document's lines: lines `first` to `last` replaced by
@@ -189,6 +192,7 @@ impl Diag {
                             replacement: text,
                             title,
                             place,
+                            end_line: None,
                         })
                     })
                     .collect()
@@ -230,6 +234,7 @@ impl Diag {
                     replacement: f.replacement.clone(),
                     title: f.title.clone(),
                     place: None,
+                    end_line: h.fix_end_line.map(|l| l.saturating_sub(1)),
                 })
                 .collect(),
             hint: true,
@@ -810,7 +815,17 @@ impl Server {
                     None if f.replacement.is_empty() => "Remove it".to_owned(),
                     None => format!("Change to “{}”", f.replacement),
                 };
-                let range = Range::on_line(line, f.start.min(n), f.end.min(n));
+                let range = match f.end_line {
+                    // Several lines, from the start in this one.
+                    Some(last) if f.place.is_none() => {
+                        let m = self.line_text(uri, last)?.chars().count();
+                        Range::new(
+                            Position::new(line, f.start.min(n) as u32),
+                            Position::new(last, f.end.min(m) as u32),
+                        )
+                    }
+                    _ => Range::on_line(line, f.start.min(n), f.end.min(n)),
+                };
                 Some(Fix {
                     title,
                     edit: TextEdit::new(range, f.replacement.clone()),
@@ -951,8 +966,11 @@ impl Server {
         let mut lines = BTreeSet::new();
         let mut edits = Vec::new();
         for d in diags.iter().filter(|d| d.severity == Severity::Hint) {
+            // Not a fix of several lines (moving a package), which
+            // could overlap others.
             if let Some(f) = d.fixes.first()
                 && f.uri.is_none()
+                && f.edit.range.start.line == f.edit.range.end.line
                 && lines.insert(d.range.start.line)
             {
                 edits.push(f.edit.clone());
@@ -1277,6 +1295,32 @@ mod tests {
         let actions = messages(&out)[0]["result"].as_array().unwrap().clone();
         assert_eq!(actions.len(), 1);
         assert_eq!(actions[0]["title"], "Fix all hints");
+    }
+
+    #[test]
+    fn moving_hyperref_is_one_edit_of_several_lines() {
+        let (mut s, _) = built(Vec::new());
+        s.handle(msg(
+            None,
+            "textDocument/didChange",
+            json!({ "textDocument": { "uri": MAIN, "version": 2 },
+                    "contentChanges": [{ "text": "\\documentclass{article}\n\\usepackage{hyperref}\n\
+                        \\usepackage{é}\n\\usepackage{b}\n\\begin{document}\n$$x$$\n\\end{document}\n" }] }),
+        ));
+        let a = s.code_actions(MAIN, Range::on_line(1, 0, 0));
+        assert_eq!(a.len(), 2, "{a:?}");
+        assert_eq!(a[0].title, "Load hyperref last");
+        assert_eq!(
+            a[0].edits,
+            [TextEdit::new(
+                Range::new(Position::new(1, 0), Position::new(3, 14)),
+                "\\usepackage{é}\n\\usepackage{b}\n\\usepackage{hyperref}"
+            )]
+        );
+        // Fixing all hints leaves it out (it may overlap the others).
+        assert_eq!(a[1].title, "Fix all hints");
+        assert_eq!(a[1].edits.len(), 1);
+        assert_eq!(a[1].edits[0].range.start.line, 5);
     }
 
     #[test]

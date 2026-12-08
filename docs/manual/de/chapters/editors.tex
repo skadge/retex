@@ -27,6 +27,11 @@ Emacs, Kate, Zed\dots), starten ihn für \TeX-Dateien. Er liefert ihnen:
     Pakets einen Quick-Fix, der die \cs{usepackage}-Zeile in die Präambel
     der Hauptdatei einfügt, auch aus einer anderen Datei des Dokuments
     heraus;
+  \item für \pkg{hyperref}, das vor anderen Paketen geladen wird,
+    einen Quick-Fix, der es nach ihnen lädt, zusammen mit den Paketen,
+    die ihm folgen (\pkg{cleveref}, \pkg{bookmark}\dots); für
+    \pkg{cleveref} vor \pkg{hyperref} einen, der es nach \pkg{hyperref}
+    lädt. Jedes Paket behält seine Optionen;
   \item Hover-Informationen: die Argumente, das Paket und die
     Definition eines Befehls; Nummer, Seite und Titel eines Labels; den
     Eintrag eines Zitats;

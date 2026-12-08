@@ -26,6 +26,11 @@ Emacs, Kate, Zed\dots) lo avviano per i file \TeX. Fornisce loro:
   \item per un comando o un ambiente di un pacchetto non caricato, una
     correzione rapida che aggiunge la riga \cs{usepackage} al preambolo
     del file principale, anche da un altro file del documento;
+  \item per \pkg{hyperref} caricato prima di altri pacchetti, una
+    correzione rapida che lo carica dopo di essi, con i pacchetti che lo
+    seguono (\pkg{cleveref}, \pkg{bookmark}\dots); per \pkg{cleveref}
+    caricato prima di \pkg{hyperref}, una che lo carica dopo
+    \pkg{hyperref}. Ogni pacchetto conserva le sue opzioni;
   \item informazioni al passaggio del puntatore: gli argomenti, il
     pacchetto e la definizione di un comando; il numero, la pagina e il
     titolo di un'etichetta; la voce di una citazione;

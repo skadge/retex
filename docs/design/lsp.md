@@ -246,6 +246,23 @@ build saw. A fix of the diagnostic's document is also in `data.fixes`
 the code action, as a workspace edit of that document. The embedding
 API's `Fix` stays a change of the diagnostic's line and leaves these out.
 
+### Fixes of several lines
+
+The quick fixes of the package order hints move packages: hyperref (with
+the packages of `AFTER_HYPERREF` loaded before the new place) after the
+line of the last package that goes before it, cleveref after hyperref's
+line. Each is one edit, from the start of the first moved package's line
+to the end of the line it goes after, which rewrites the lines between
+(`Hint::fix_end_line`, `DiagFix::end_line`); a removal and an insertion
+as two edits would need fixes of several edits. A package alone in its
+command moves with the command as written (options, date, and the
+line's comment when nothing else is left on the line); a package taken
+from a list gets its own `\usepackage` with the list's options. Two
+neighbours of one list moved together would overlap: no fix. Such a
+fix is left out of "Fix all hints", where it could overlap the other
+hints' fixes, and of the terminal's diagnostic (`Hint::diagnostic`),
+whose fixes change one line.
+
 ### The case of titles in `.bib` files
 
 The hint about capitals in a title (`{DNA}`) depends on whether the
