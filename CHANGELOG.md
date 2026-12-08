@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.10.3 (2026-12-09)
+
+A fix to the size of delimiters with some OpenType math fonts.
+
+Highlights since 2.10.2:
+
+* `\left(` and `\right)` grow with their content at text sizes whose
+  math font is also the script font of another size (`\footnotesize`
+  in an 11pt document, and 6 to 8 pt in general) with LeteSansMath,
+  STIX Two Math, New Computer Modern Math, Euler Math and other fonts
+  whose script alternates have no size variants of their own (#81).
+
+Changes in detail:
+
+* NFSS loads the font of such a size with `+ssty=0`, which replaces the
+  glyph of `(` by its script alternate. A character so replaced keeps
+  the size variants and the extensible assembly of its original glyph
+  when the alternate has none, as in luaotfload's font tables; its top
+  accent and math kerns are still those of the alternate.
+
 ## 2.10.2 (2026-12-08)
 
 Two changes to the language server's hints about the order of

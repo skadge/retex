@@ -1,3 +1,11 @@
+retex (2.10.3-1) resolute; urgency=medium
+
+  * New upstream release: \left and \right delimiters grow at text sizes
+    whose math font is also a script font, with LeteSansMath, STIX Two
+    Math and other fonts (#81).
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Wed, 09 Dec 2026 01:00:00 +0100
+
 retex (2.10.2-1) resolute; urgency=medium
 
   * New upstream release: the language server's hints about the order
