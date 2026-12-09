@@ -1,3 +1,13 @@
+retex (2.10.4-1) resolute; urgency=medium
+
+  * New upstream release: a search path per build, also from the
+    project's latexmkrc (#84); worker builds with an engine named (#85),
+    which is kept (#86); the options of LuaTeX's math primitives as in
+    lualatex (#83); fonts.definers.read gives a font table (#82); font
+    maps of downloaded packages read.
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Wed, 09 Dec 2026 22:00:00 +0100
+
 retex (2.10.3-1) resolute; urgency=medium
 
   * New upstream release: \left and \right delimiters grow at text sizes

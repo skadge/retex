@@ -1,5 +1,68 @@
 # Changelog
 
+## 2.10.4 (2026-12-09)
+
+A search path per build, builds with an engine named through the
+worker, and fixes to LuaTeX's math primitives, to the fontloader's
+definer and to the font maps of downloaded packages.
+
+Highlights since 2.10.3:
+
+* TeX's search path for one build: `--texinputs=PATH`,
+  `Retex::texinputs` (also through the worker and in Python), and the
+  project's `latexmkrc`, whose `ensure_path('TEXINPUTS', './style//');`
+  retex now reads as latexmk and Overleaf do (#84).
+* A worker build with an engine named (`Identity::PdfLatex` or
+  `LuaLatex`) gives its result, and an error no longer stops it at
+  TeX's prompt (#85).
+* A build with an engine named is no longer re-run as pdfTeX: the
+  errors under that engine are reported (#86).
+* The options of LuaTeX's math primitives are laid out as in lualatex
+  (#83): skewed fractions (`\Uskewed`, `\Uskewedwithdelims`), the
+  `width` of `\Uoverdelimiter` and its relatives, the `class`, `height`
+  and `depth` of `\Uleft`, `\Umiddle` and `\Uright`, and the `overlay`
+  and `fraction` options of `\Umathaccent`.
+* `fonts.definers.read` returns a font table that `font.define` takes,
+  so that packages can load a font at another size (#82).
+* With an installed TeX Live, the Type 1 fonts of packages that retex
+  downloads are embedded: their map files were not read.
+
+Changes in detail:
+
+* The search path of a build takes the place of the environment's
+  `TEXINPUTS` for that build only (the formats in retex's cache are
+  built without it); `ensure_path` puts its folders before it, and a
+  worker's overlaid files come first. A change of the `latexmkrc`'s
+  search path starts a new worker child. The hint for a file found in a
+  subfolder of the project names the `latexmkrc` line.
+* The worker's child runs in the default mode whatever the engine, and
+  never waits on its standard input, which carries the worker's
+  requests.
+* `\Uskewed`: the numerator and the denominator stand side by side
+  around the middle delimiter, shifted by `\Umathskewedfractionvgap`
+  (plus half the axis height without `noaxis`), with
+  `\Umathskewedfractionhgap` around the delimiter (with `exact`, minus
+  half the gap on each side). `\Uskewedwithdelims` reads its middle
+  delimiter before the left and right ones.
+* `\Uoverdelimiter`, `\Uunderdelimiter`, `\Udelimiterover` and
+  `\Udelimiterunder` with a `width` make the delimiter that wide and
+  center the narrower box.
+* A fence with a `class` is spaced as an atom of that class; a fence
+  with a `height` or `depth` is made as `\Uvextensible` makes its
+  delimiter (with `axis`, `noaxis` and `exact`).
+* `\Umathaccent overlay` centers the accent vertically on the nucleus;
+  `fraction N` scales the width the accent's variant is chosen for by
+  N/1000.
+* `\mathstyle` in the argument of `\Unosuperscript` and `\Unosubscript`
+  is the script style; the script is still typeset in the current one.
+* Font tables of OpenType fonts have the fontloader's `specification`
+  (the request analysed and resolved to its file), and
+  `fonts.definers.register` returns nothing, as in lualatex.
+* The download tree of TeX Live packages gets its own `pdftex.map`
+  from the map lines of the packages downloaded into it, written again
+  when packages are added; it is read for fonts the system's map does
+  not list.
+
 ## 2.10.3 (2026-12-09)
 
 A fix to the size of delimiters with some OpenType math fonts.
