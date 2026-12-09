@@ -1,0 +1,10 @@
+% retex -ini driver for otf-umath.tex (see tests/otf.rs).
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3
+\directlua{
+  tex.enableprimitives("", tex.extraprimitives())
+  require('luaotfload-main')
+  callback.register('define_font', luaotfload.define_font)
+}
+\catcode`\^=7 \catcode`\_=8
+\input otf-umath
+\end

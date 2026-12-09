@@ -176,6 +176,21 @@ fn accent_assemblies_after_variants() {
     compare(&run("otf-accents-ini", "acc"), &expected);
 }
 
+/// LuaTeX's math primitives with their options (#83): skewed fractions,
+/// horizontal delimiters given a width, fences given a class or a size,
+/// overlay accents, accent fractions and the style of `\Unosuperscript`,
+/// compared with lualatex (`otf-umath-latex.tex` produced
+/// `otf-umath.expected`).
+#[test]
+fn math_primitive_options() {
+    if !have_font("latinmodern-math.otf") {
+        eprintln!("latinmodern-math.otf not installed; skipped");
+        return;
+    }
+    let expected = std::fs::read_to_string(data("otf-umath.expected")).unwrap();
+    compare(&run("otf-umath-ini", "acc"), &expected);
+}
+
 /// luaotfload says that it loaded its lookup cache at the first lookup by
 /// name, if there is a lookup cache (observed with lualatex).
 #[test]

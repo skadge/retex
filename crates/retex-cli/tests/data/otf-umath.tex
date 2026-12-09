@@ -1,0 +1,49 @@
+% LuaTeX's math primitives with OpenType options (#83), in Latin Modern
+% Math: skewed fractions, horizontal delimiters given a width, fences
+% given a class or a size, overlay accents and accent fractions, and the
+% style \Unosuperscript and \Unosubscript are read in (see tests/otf.rs).
+\font\m={file:latinmodern-math.otf:mode=base;script=math} at 10pt
+\font\s={file:latinmodern-math.otf:mode=base;script=math} at 7pt
+\textfont0=\m \scriptfont0=\s \scriptscriptfont0=\s
+\textfont1=\m \scriptfont1=\s \scriptscriptfont1=\s
+\textfont2=\m \scriptfont2=\s \scriptscriptfont2=\s
+\textfont3=\m \scriptfont3=\s \scriptscriptfont3=\s
+\nulldelimiterspace=1.2pt \scriptspace=0.5pt
+\delimiterfactor=901 \delimitershortfall=5pt
+\thinmuskip=3mu \medmuskip=4mu plus 2mu minus 4mu \thickmuskip=5mu plus 5mu
+\Udelcode`(=0 "28 \Udelcode`)=0 "29 \Udelcode`|=0 "7C
+\directlua{dofile(kpse.find_file("otf-accents.lua", "lua") or "otf-accents.lua")}
+\def\t#1{\setbox0\hbox{#1}\directlua{accdump()}}
+\t{$a \Uskewed \Udelimiter 0 0 "2044 b$}
+\t{$\displaystyle a \Uskewed \Udelimiter 0 0 "2044 b$}
+\t{$a \Uskewed \Udelimiter 0 0 "2044 noaxis b$}
+\t{$a \Uskewed \Udelimiter 0 0 "2044 exact b$}
+\t{$a \Uskewed \Udelimiter 0 0 "2044 noaxis exact b$}
+\t{$a \Uskewedwithdelims \Udelimiter 0 0 "2044 () b$}
+\t{$x^{a \Uskewed \Udelimiter 0 0 "2044 b}$}
+\t{$\Umathskewedfractionhgap\textstyle=3pt \Umathskewedfractionvgap\textstyle=2pt
+  a \Uskewed \Udelimiter 0 0 "2044 b$}
+\t{$\Uoverdelimiter width 20pt 0 "2192 {\Umathchar"0"1"1D6FC}$}
+\t{$\Uunderdelimiter width 20pt 0 "2192 {x}$}
+\t{$\Udelimiterover width 20pt 0 "23DE {x}$}
+\t{$\Udelimiterunder width 1pt 0 "23DF {x}$}
+\t{$\Udelimiterover width 20pt 0 "23DE {xxxxxxxxx}$}
+\t{$\Udelimiterover 0 "23DE {x}$}
+\t{$\Uleft( x \Umiddle class 3 | y \Uright)$}
+\t{$a\Uleft class 0 ( x \Uright class 1 )b$}
+\t{$a\Uleft class 2 ( x \Uright class 6 )b$}
+\t{$\Uleft height 15pt depth 5pt ( x \Uright height 15pt depth 5pt )$}
+\t{$\Uleft height 15pt depth 5pt exact ( x \Uright height 15pt depth 5pt exact )$}
+\t{$\Uleft height 15pt depth 5pt noaxis ( x \Uright height 15pt depth 5pt axis )$}
+\t{$\Uleft height 3pt depth 1pt ( x \Umiddle height 3pt depth 1pt | y \Uright)$}
+\t{$\Umathaccent overlay 0 0 "0338 {=}$}
+\t{$\Umathaccent overlay 0 0 "0338 {x}^2$}
+\t{$\scriptstyle\Umathaccent overlay 0 0 "0338 {=}$}
+\t{$\Umathaccent 0 0 "0302 fraction 500 {xyz}$}
+\t{$\Umathaccent 0 0 "0302 fraction 1500 {xyz}$}
+\t{$\Umathaccent bottom 0 0 "0330 fraction 500 {xyzxyz}$}
+\t{$\Umathaccent both 0 0 "0302 0 0 "0330 fraction 500 {xyzxyz}$}
+\t{$x \Unosuperscript {\number\mathstyle} \Unosubscript {\number\mathstyle}$}
+\t{$\displaystyle x \Unosuperscript {\number\mathstyle} \Unosubscript {\number\mathstyle}$}
+\t{$\scriptstyle x \Unosuperscript {\number\mathstyle} \Unosubscript {\number\mathstyle}$}
+\directlua{accclose()}

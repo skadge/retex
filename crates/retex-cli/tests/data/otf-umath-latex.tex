@@ -1,0 +1,8 @@
+% lualatex driver for otf-umath.tex. Regenerate the expected output with
+%   lualatex otf-umath-latex && mv otf-umath-latex.acc otf-umath.expected
+\documentclass{article}
+% LaTeX would set its own math fonts in math mode.
+\makeatletter \let\check@mathfonts\relax \makeatother
+\input otf-umath
+\begin{document}
+\end{document}

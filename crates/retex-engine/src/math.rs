@@ -906,7 +906,7 @@ impl Engine {
         self.tail_append(p);
         let mut sub = accent_sub::BOTH_FLEXIBLE;
         let (mut top, mut bot) = (NodeRef::NULL, NodeRef::NULL);
-        let fraction = 0;
+        let mut fraction = 0;
         let mut overlay = false;
         if umath {
             let (want_top, want_bot) = if self.scan_keyword("bottom") {
@@ -933,6 +933,10 @@ impl Engine {
                 if fixed {
                     sub |= accent_sub::FIXED_BOTTOM;
                 }
+            }
+            if self.scan_keyword("fraction") {
+                self.scan_int();
+                fraction = self.cur_val;
             }
         } else {
             top = self.scan_accent_char(false).0;
@@ -980,20 +984,17 @@ impl Engine {
             }
         }
         let st = self.cur_list().math_style;
-        let style = if no_style {
-            if let Some(n) = self.nodes.noad_mut(target) {
-                n.options |= if sup {
-                    noad_opt::NO_SUPER_SCRIPT
-                } else {
-                    noad_opt::NO_SUB_SCRIPT
-                };
-            }
-            st
-        } else if sup {
-            sup_style(st)
-        } else {
-            sub_style(st)
-        };
+        // `\Unosuperscript` and `\Unosubscript` are typeset in the
+        // current style but read in the script's (observed with
+        // \mathstyle).
+        if no_style && let Some(n) = self.nodes.noad_mut(target) {
+            n.options |= if sup {
+                noad_opt::NO_SUPER_SCRIPT
+            } else {
+                noad_opt::NO_SUB_SCRIPT
+            };
+        }
+        let style = if sup { sup_style(st) } else { sub_style(st) };
         self.scan_math(target, field, style);
     }
 
@@ -1042,6 +1043,11 @@ impl Engine {
         };
         self.nodes.set_next(head, NodeRef::NULL);
         self.cur_list_mut().tail = head;
+        // A skewed fraction reads its middle delimiter first (observed:
+        // `\Uskewedwithdelims\Udelimiter 0 0 "2044 ()` is `(a/b)`).
+        if kind == 3 {
+            fr.middle = self.scan_delimiter(false, false);
+        }
         if delimited {
             fr.left = self.scan_delimiter(false, false);
             fr.right = self.scan_delimiter(false, false);
@@ -1057,7 +1063,6 @@ impl Engine {
             1 => fr.thickness = DEFAULT_CODE,
             2 => fr.thickness = 0,
             _ => {
-                fr.middle = self.scan_delimiter(false, false);
                 fr.options |= self.scan_fraction_options();
                 fr.thickness = 0;
             }

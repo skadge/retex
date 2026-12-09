@@ -1276,8 +1276,11 @@ impl Engine {
             radical_sub::UDELIMITEROVER | radical_sub::UDELIMITERUNDER => (size + 1).min(2),
             _ => size,
         };
+        // Observed: given a `width`, the delimiter is made that wide (not
+        // as wide as the nucleus), and the narrower box is centered.
+        let given = self.nodes.noad(q).map_or(0, |n| n.width);
         let xw0 = self.nodes.box_data(x).map_or(0, |b| b.width);
-        let y = self.h_delimiter(left, dsize, xw0);
+        let y = self.h_delimiter(left, dsize, if given != 0 { given } else { xw0 });
         let dim = |e: &Self, b: NodeRef| {
             e.nodes
                 .box_data(b)
@@ -1316,6 +1319,14 @@ impl Engine {
         self.nodes.link(top, kk);
         self.nodes.link(kk, bottom);
         let v = self.vpack(top, PackSpec::NATURAL);
+        // The centering shifts do not count in the width (observed).
+        if given != 0 {
+            for (b, bw) in [(x, xw), (y, yw)] {
+                if let Some(bd) = self.nodes.box_data_mut(b) {
+                    bd.shift = half(w - bw);
+                }
+            }
+        }
         self.nodes.set_subtype(
             v,
             if over {
@@ -1476,6 +1487,16 @@ impl Engine {
     }
 
     /// Places a math accent (`make_math_accent`).
+    /// The width an accent of noad `q` on a nucleus `w` wide is chosen
+    /// for: `w` scaled by its `fraction` (in thousandths), if given
+    /// (observed).
+    fn accent_target_width(&self, q: NodeRef, w: i32) -> i32 {
+        match self.nodes.noad(q).map_or(0, |n| n.fraction) {
+            f if f > 0 => (i64::from(w) * i64::from(f) / 1000) as i32,
+            _ => w,
+        }
+    }
+
     fn make_math_accent(&mut self, q: NodeRef) {
         let acc = self.nodes.noad(q).map_or(NodeRef::NULL, |n| n.accent);
         if acc.is_null() {
@@ -1514,15 +1535,21 @@ impl Engine {
             char_nucleus = true;
         }
         let mut x = self.clean_box(nuc, st, list_sub::NUCLEUS);
-        let (w, mut h) = self
+        let (w, mut h, d0) = self
             .nodes
             .box_data(x)
-            .map_or((0, 0), |b| (b.width, b.height));
+            .map_or((0, 0, 0), |b| (b.width, b.height, b.depth));
+        let h0 = h;
+        let overlay = self
+            .nodes
+            .noad(q)
+            .is_some_and(|n| n.options & noad_opt::OVERLAY != 0);
         // Switch to a larger accent if available and appropriate.
         let fixed = matches!(
             self.nodes.subtype(q),
             crate::nodes::accent_sub::FIXED_TOP | crate::nodes::accent_sub::FIXED_BOTH
         );
+        let tw = self.accent_target_width(q, w);
         if !fixed {
             loop {
                 let (tag, rem) = self.char_tag(f, c);
@@ -1532,7 +1559,7 @@ impl Engine {
                 let Some(m) = self.fonts.char_metrics(f, rem).copied() else {
                     break;
                 };
-                if m.width > w {
+                if m.width > tw {
                     break;
                 }
                 c = rem;
@@ -1576,9 +1603,18 @@ impl Engine {
         }
         // The accent's box takes the accent's attributes (observed).
         let saved = self.attr_from(acc);
-        let (y, assembled) = self.accent_char_box(f, c, w, fixed);
+        let (y, assembled) = self.accent_char_box(f, c, tw, fixed);
         self.attr_restore(saved);
         let yw = self.nodes.box_data(y).map_or(0, |b| b.width);
+        // An overlay accent is centered vertically on the nucleus as it
+        // was before its scripts were moved in (observed).
+        if overlay {
+            let (yh, yd) = self
+                .nodes
+                .box_data(y)
+                .map_or((0, 0), |b| (b.height, b.depth));
+            delta = half(yh + yd + h0 + d0) + (h - h0);
+        }
         let shift = if opentype {
             // Top accent attachments: that of a character nucleus (else
             // half its width) minus that of the accent (else half its
@@ -1702,6 +1738,7 @@ impl Engine {
             None => bw,
         };
         // Switch to a wider accent if available, as for top accents.
+        let tw = self.accent_target_width(q, w);
         if !fixed {
             loop {
                 let (tag, rem) = self.char_tag(f, c);
@@ -1709,13 +1746,13 @@ impl Engine {
                     break;
                 }
                 match self.fonts.char_metrics(f, rem) {
-                    Some(m) if m.width <= w => c = rem,
+                    Some(m) if m.width <= tw => c = rem,
                     _ => break,
                 }
             }
         }
         let saved = self.attr_set(bot_attr);
-        let (y, assembled) = self.accent_char_box(f, c, w, fixed);
+        let (y, assembled) = self.accent_char_box(f, c, tw, fixed);
         self.attr_restore(saved);
         let yw = self.nodes.box_data(y).map_or(0, |b| b.width);
         let shift = if self.is_opentype_math_font(f) {
@@ -1752,10 +1789,23 @@ impl Engine {
 
     /// Builds a generalized fraction (`make_fraction`).
     fn make_fraction(&mut self, q: NodeRef) {
-        let (mut thickness, num, denom, left, right, options) = match self.nodes.data(q) {
-            NodeData::Fraction(f) => (f.thickness, f.num, f.denom, f.left, f.right, f.options),
+        let (mut thickness, num, denom, left, right, middle, options) = match self.nodes.data(q) {
+            NodeData::Fraction(f) => (
+                f.thickness,
+                f.num,
+                f.denom,
+                f.left,
+                f.right,
+                f.middle,
+                f.options,
+            ),
             _ => return,
         };
+        if !middle.is_null() {
+            let v = self.skewed_fraction(num, denom, middle, options);
+            self.fraction_delimiters(q, v, left, right);
+            return;
+        }
         if thickness == DEFAULT_CODE {
             thickness = self.math_par(mp::FRACTION_RULE);
         }
@@ -1846,7 +1896,90 @@ impl Engine {
         }
         self.nodes.link(x, p);
         self.nodes.set_list_ptr(v, x);
-        // Put the fraction into a box with its delimiters.
+        self.fraction_delimiters(q, v, left, right);
+    }
+
+    /// A skewed fraction (`\Uskewed`), as observed in LuaTeX 1.22: the
+    /// numerator raised and the denominator lowered by the vertical gap,
+    /// plus half the axis height without `noaxis`, each in a box that
+    /// covers its shift, and between them the middle delimiter centered
+    /// on the axis. The two kerns around the delimiter add up to the
+    /// horizontal gap, the delimiter made of zero width and centered in
+    /// it; with `exact` each kern is minus half the gap, the delimiter
+    /// keeping its width.
+    fn skewed_fraction(
+        &mut self,
+        num: NodeRef,
+        denom: NodeRef,
+        middle: NodeRef,
+        options: u32,
+    ) -> NodeRef {
+        let cs = self.ts.math.style;
+        let x = self.clean_box(num, num_style(cs), list_sub::NUMERATOR);
+        let z = self.clean_box(denom, denom_style(cs), list_sub::DENOMINATOR);
+        let size = self.ts.math.size;
+        let y = self.var_delimiter(middle, size, 0, true);
+        let hgap = self.math_par(mp::SKEWED_FRACTION_HGAP);
+        let vgap = self.math_par(mp::SKEWED_FRACTION_VGAP);
+        let shift = if options & noad_opt::NO_AXIS == noad_opt::NO_AXIS {
+            vgap
+        } else {
+            vgap + half(self.math_par(mp::AXIS))
+        };
+        let xb = self.hpack_quiet(x);
+        if let Some(b) = self.nodes.box_data_mut(xb) {
+            b.height += shift;
+        }
+        let zb = self.hpack_quiet(z);
+        if let Some(b) = self.nodes.box_data_mut(zb) {
+            b.depth += shift;
+        }
+        let (yw, yshift) = self
+            .nodes
+            .box_data(y)
+            .map_or((0, 0), |b| (b.width, b.shift));
+        if let Some(b) = self.nodes.box_data_mut(y) {
+            b.shift = 0;
+        }
+        let exact = options & noad_opt::EXACT == noad_opt::EXACT;
+        // Observed: the box is as wide as the numerator, the denominator
+        // and the gap (less the gap plus the delimiter with `exact`), not
+        // the sum of the rounded halves.
+        let width = self.nodes.box_data(x).map_or(0, |b| b.width)
+            + self.nodes.box_data(z).map_or(0, |b| b.width)
+            + if exact { yw - hgap } else { hgap };
+        let (k1, k2) = if exact {
+            (-half(hgap), -half(hgap))
+        } else {
+            if let Some(b) = self.nodes.box_data_mut(y) {
+                b.width = 0;
+            }
+            let k = half(hgap) - half(yw);
+            (k, k + yw)
+        };
+        let k1 = self.new_kern_node(k1, kern_sub::FONT);
+        let k2 = self.new_kern_node(k2, kern_sub::FONT);
+        self.nodes.link(xb, k1);
+        self.nodes.link(k1, y);
+        self.nodes.link(y, k2);
+        self.nodes.link(k2, zb);
+        // The shifts (the delimiter's too) are set once the box is
+        // packed: they do not count in its height and depth (observed).
+        let v = self.hpack_quiet(xb);
+        if let Some(b) = self.nodes.box_data_mut(v) {
+            b.width = width;
+        }
+        for (b, s) in [(xb, -shift), (y, yshift), (zb, shift)] {
+            if let Some(b) = self.nodes.box_data_mut(b) {
+                b.shift = s;
+            }
+        }
+        v
+    }
+
+    /// Puts fraction `v` into a box with its delimiters, the new hlist of
+    /// fraction noad `q`.
+    fn fraction_delimiters(&mut self, q: NodeRef, v: NodeRef, left: NodeRef, right: NodeRef) {
         let dsize = self.math_par(mp::FRACTION_DEL_SIZE);
         let size = self.ts.math.size;
         // A null delimiter given explicitly (`\atopwithdelims..`) stays
@@ -2522,9 +2655,9 @@ impl Engine {
     /// Builds the delimiter of a fence (`make_left_right`).
     fn make_left_right(&mut self, q: NodeRef, style: i32, max_d: i32, max_h: i32) -> NoadType {
         self.set_cur_style(style);
-        let (delim, height, depth, options) = match self.nodes.data(q) {
-            NodeData::Fence(f) => (f.delim, f.height, f.depth, f.options),
-            _ => (NodeRef::NULL, 0, 0, 0),
+        let (delim, height, depth, options, class) = match self.nodes.data(q) {
+            NodeData::Fence(f) => (f.delim, f.height, f.depth, f.options, f.class),
+            _ => (NodeRef::NULL, 0, 0, 0, -1),
         };
         let axis = self.math_par(mp::AXIS);
         if self.nodes.subtype(q) == fence_sub::NO {
@@ -2532,15 +2665,10 @@ impl Engine {
             self.set_new_hlist(q, b);
             return NoadType::Close;
         }
+        // Observed: a fence given a size is made as `\Uvextensible` makes
+        // its delimiter.
         let b = if height != 0 || depth != 0 {
-            let total = height + depth;
-            let b = self.var_delimiter(delim, self.ts.math.size, total, true);
-            if options & noad_opt::NO_AXIS == noad_opt::NO_AXIS
-                && let Some(bd) = self.nodes.box_data_mut(b)
-            {
-                bd.shift = 0;
-            }
-            b
+            self.extensible_fence(delim, height, depth, options, axis)
         } else {
             let mut delta2 = max_d + axis;
             let mut delta1 = max_h + max_d - delta2;
@@ -2555,10 +2683,18 @@ impl Engine {
             self.var_delimiter(delim, self.ts.math.size, delta, false)
         };
         self.set_new_hlist(q, b);
-        if self.nodes.subtype(q) == fence_sub::LEFT {
-            NoadType::Open
-        } else {
-            NoadType::Close
+        // A `class` spaces the fence as an atom of that class (observed).
+        match class {
+            0 => NoadType::Ord,
+            1 => NoadType::Op,
+            2 => NoadType::Bin,
+            3 => NoadType::Rel,
+            4 => NoadType::Open,
+            5 => NoadType::Close,
+            6 => NoadType::Punct,
+            7 => NoadType::Inner,
+            _ if self.nodes.subtype(q) == fence_sub::LEFT => NoadType::Open,
+            _ => NoadType::Close,
         }
     }
 
