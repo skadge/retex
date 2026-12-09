@@ -1947,7 +1947,10 @@ impl Driver {
     /// for pdfTeX makes the build run again as pdflatex
     /// ([`Driver::pdftex_rerun`]).
     fn may_rerun_as_pdftex(&self) -> bool {
+        // An engine named (`--compat`, a host's identity) is kept: its
+        // errors are the document's under that engine (#86).
         if !self.friendly
+            || self.args.compat
             || self.args.pdftex
             || self.args.ini
             || self.args.fmt.is_some()
@@ -3051,8 +3054,10 @@ fn run_main() -> ExitCode {
     // --passes=1: classic single-pass behaviour.
     let classic = cmdline::tex_program(&invoked_as) || args.ini;
     // Default mode: a quiet terminal and readable diagnostics. Classic
-    // invocations and --compat=lualatex show LuaTeX's exact output.
-    let friendly = !(classic || args.compat);
+    // invocations and --compat=lualatex show LuaTeX's exact output; a
+    // worker's child keeps the default mode with an engine named, as
+    // builds in process do (#85).
+    let friendly = !(classic || (args.compat && !args.serve));
     report::configure(report::Config {
         // `-file-line-error`, which editors' build recipes pass, asks
         // for `file:line:` messages.
@@ -3478,6 +3483,10 @@ fn print_profile(args: &Args, summary: &retex_engine::profile::Summary) {
 /// follow until someone answers in the terminal, usually hidden behind
 /// the editor. Compatibility mode stops at errors, as LuaTeX.
 fn interaction(args: &Args, friendly: bool) -> Interaction {
+    // A worker's child reads its requests on stdin: TeX never waits there.
+    if args.serve {
+        return Interaction::NonStop;
+    }
     if let Some(i) = args.interaction {
         return i;
     }
@@ -3998,6 +4007,11 @@ mod tests {
         assert_eq!(
             interaction(&args(&["-interaction=batchmode"]), false),
             Interaction::Batch
+        );
+        // A worker's child, whose stdin is the worker's requests (#85).
+        assert_eq!(
+            interaction(&args(&["--serve", "-interaction=errorstopmode"]), false),
+            Interaction::NonStop
         );
     }
 }

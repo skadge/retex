@@ -717,3 +717,26 @@ fn a_search_path_for_one_build() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A document for pdfTeX (`\pdfpagewidth`) built with LuaLaTeX named is
+/// not re-run as pdfTeX: the error under LuaLaTeX is reported (#86).
+#[test]
+fn an_engine_named_is_kept() {
+    let _s = serial();
+    let source = "\\documentclass{article}\n\\pdfpagewidth=210mm\n\\begin{document}\nHello.\n\\end{document}\n";
+    let outcome = Retex::new()
+        .identity(retex::Identity::LuaLatex)
+        .compile_outcome(source);
+    let errors = match &outcome.result {
+        Ok(doc) => doc.errors().count(),
+        Err(Error::Failed { diagnostics, .. }) => diagnostics
+            .iter()
+            .filter(|d| d.severity == Severity::Error)
+            .count(),
+        Err(e) => panic!("{e}"),
+    };
+    assert!(errors > 0, "re-run as pdfTeX");
+    // Without an engine named, it is (the identity's choice).
+    let doc = Retex::new().compile(source).expect("a PDF");
+    assert_eq!(doc.errors().count(), 0, "{:?}", doc.diagnostics());
+}

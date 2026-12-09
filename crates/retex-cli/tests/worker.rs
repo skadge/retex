@@ -610,3 +610,48 @@ fn a_search_path_per_build() {
     drop(w);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A build with an engine named reports its result in the default mode,
+/// and an error does not stop it at TeX's prompt, which would read the
+/// worker's requests (#85).
+#[test]
+fn a_worker_build_with_an_engine_named() {
+    let dir = std::env::temp_dir().join(format!("retex-worker-identity-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("main.tex"),
+        "\\documentclass{article}\n\\begin{document}\nHello.\n\\end{document}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("bad.tex"),
+        "\\documentclass{article}\n\\begin{document}\nHello \\undefinedcommand.\n\\end{document}\n",
+    )
+    .unwrap();
+    let w = worker();
+    for identity in [retex::Identity::PdfLatex, retex::Identity::LuaLatex] {
+        let request = |main: &str| BuildRequest {
+            options: Retex::new().identity(identity),
+            ..BuildRequest::new(&dir, main)
+        };
+        let done = w.build(request("main.tex")).unwrap().wait();
+        let doc = done.result.expect("a PDF");
+        assert_eq!(doc.errors().count(), 0, "{:?}", doc.diagnostics());
+        assert!(doc.pdf().starts_with(b"%PDF"));
+        let started = Instant::now();
+        let done = w.build(request("bad.tex")).unwrap().wait();
+        assert!(started.elapsed() < Duration::from_secs(120));
+        let errors = match &done.result {
+            Ok(doc) => doc.errors().count(),
+            Err(retex::Error::Failed { diagnostics, .. }) => diagnostics
+                .iter()
+                .filter(|d| d.severity == retex::Severity::Error)
+                .count(),
+            Err(e) => panic!("{e}"),
+        };
+        assert_eq!(errors, 1, "{identity:?}");
+    }
+    drop(w);
+    let _ = std::fs::remove_dir_all(&dir);
+}
