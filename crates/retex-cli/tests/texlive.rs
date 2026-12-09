@@ -474,6 +474,17 @@ fn a_missing_package_is_downloaded() {
     assert!(err.contains("--offline never downloads packages"), "{err}");
     let sty = d.join("cache/texlive/2025/texmf-dist/tex/latex/demo/demo.sty");
     assert!(sty.is_file());
+    // Beside the installed TeX Live, whose pdftex.map does not list the
+    // package's map file, the download tree has a font map of its own
+    // with the package's map lines (`execute addMap demo.map`).
+    let map = std::fs::read_to_string(
+        d.join("cache/texlive/2025/texmf-var/fonts/map/pdftex/updmap/pdftex.map"),
+    )
+    .unwrap_or_default();
+    assert!(
+        map.contains("% demo.map (from demo)\ndemo10 Demo-Regular <demo10.pfb\n"),
+        "{map}"
+    );
     // Found without a download now, also offline, and another file of the
     // package without another download.
     let (ok, err) = build(&d, "demo.cfg", &[], &env);

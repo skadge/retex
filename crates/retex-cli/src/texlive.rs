@@ -91,6 +91,13 @@ pub fn bundle_is_root() -> bool {
     get().is_some_and(|s| s.tree.is_none() && s.bundle.is_some())
 }
 
+/// Whether packages downloaded go to retex's tree of the year beside the
+/// run's root tree (an installed TeX Live, in top-up mode, or a bundle),
+/// whose font map does not list their map files.
+pub fn downloads_beside_root() -> bool {
+    get().is_some_and(|s| s.own.is_none())
+}
+
 /// Whether the run uses no installed TeX Live: its tree is a bundle or
 /// retex's own tree, whose generated `language.dat` lists every language
 /// of the package database, installed or not.
@@ -1487,27 +1494,36 @@ pub fn install(
     // there, from other mirrors.
     let installed = note_network(tree.install(index, package, &repo));
     crate::progress::downloaded(installed.is_ok().then_some(size));
-    // Beside a bundle, the download tree's font map has the map lines of
-    // the packages installed there (see `downloaded_font_map`).
-    if installed.is_ok() && bundle_is_root() {
+    // Beside an installed TeX Live or a bundle, the download tree's font
+    // map has the map lines of the packages installed there (see
+    // `downloaded_font_map`).
+    if installed.is_ok() && downloads_beside_root() {
         let _ = tree.write_font_map(index);
     }
     installed
 }
 
-/// The font map of the packages downloaded beside the run's bundle, when
-/// it uses one: the bundle's `pdftex.map` has only its own packages'
-/// map lines.
+/// The font map of the packages downloaded beside the run's root tree
+/// (an installed TeX Live or a bundle), whose `pdftex.map` has only its
+/// own packages' map lines. The map is written again when packages were
+/// installed after it (or by a version of retex that wrote none in
+/// top-up mode).
 pub fn downloaded_font_map() -> Option<String> {
-    if !bundle_is_root() {
+    if !downloads_beside_root() {
         return None;
     }
     let t = tree()?;
-    std::fs::read_to_string(
-        t.root()
-            .join("texmf-var/fonts/map/pdftex/updmap/pdftex.map"),
-    )
-    .ok()
+    let path = t
+        .root()
+        .join("texmf-var/fonts/map/pdftex/updmap/pdftex.map");
+    let modified = |p: &std::path::Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    let installed = modified(&t.root().join("installed.tsv"))?;
+    if modified(&path).is_none_or(|m| m < installed)
+        && let Some(index) = t.index()
+    {
+        let _ = t.write_font_map(&index);
+    }
+    std::fs::read_to_string(path).ok()
 }
 
 static TOP_UP: OnceLock<()> = OnceLock::new();

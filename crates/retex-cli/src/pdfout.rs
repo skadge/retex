@@ -876,10 +876,10 @@ impl PdfBackend {
                 m.get(&tfm)
             });
         }
-        // Beside a bundle, packages downloaded have their map lines in
-        // the download tree's map.
+        // Beside an installed TeX Live or a bundle, packages downloaded
+        // have their map lines in the download tree's map.
         if entry.is_none()
-            && crate::texlive::bundle_is_root()
+            && crate::texlive::downloads_beside_root()
             && find(&format!("{tfm}.pfb"), FileFormat::Type1).is_some()
             && let Some(text) = crate::texlive::downloaded_font_map()
         {

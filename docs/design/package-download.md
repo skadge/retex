@@ -305,6 +305,11 @@ file associations) are ignored.
   shadow a system file, a TEXMFHOME file or a document file. Once the
   user installs the package through tlmgr or apt, the system copy wins
   automatically, and `retex packages prune` can drop the retex copy.
+  The system's `pdftex.map` does not list the map files of downloaded
+  packages, so the retex tree has a `pdftex.map` of its own, written
+  from their `addMap` and `addMixedMap` lines after each install (and
+  again when `installed.tsv` is newer than it); a Type 1 font without a
+  line in the system map takes its line from there, as beside a bundle.
 - *Own tree* (no system TeX Live, or `--tl`/`RETEX_TL` selecting a year
   other than the installed one): the retex tree is the only
   TeX Live tree. `texmf.cnf` comes from the year's `kpathsea` package,
