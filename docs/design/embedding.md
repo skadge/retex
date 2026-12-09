@@ -25,6 +25,7 @@ Retex::symbols(self, on: bool) -> Retex          // the language server's `symbo
 Retex::identity(self, i: Identity) -> Retex      // Identity::{Auto, LuaLatex, PdfLatex}, #[non_exhaustive]
 Retex::halt_on_error(self, on: bool) -> Retex    // -halt-on-error
 Retex::draft_images(self, on: bool) -> Retex     // graphicx's `draft`: images as framed boxes; a PDF is written
+Retex::texinputs(self, path: impl Into<String>) -> Retex  // TEXINPUTS for this build (--texinputs), kpathsea syntax
 Retex::on_progress(self, f: impl FnMut(Progress) + Send + 'static) -> Retex
 
 Retex::cancel_token(self, t: CancelToken) -> Retex
@@ -105,7 +106,9 @@ BuildRequest::new(dir, main) -> BuildRequest    // public fields:
     dir: PathBuf                       //   the project (made absolute)
     main: String                       //   relative to dir
     options: Retex                     //   synctex, symbols, identity, halt_on_error,
-                                       //   draft_images, passes, shell_escape
+                                       //   draft_images, passes, shell_escape, texinputs
+                                       //   (after the overlay; the latexmkrc's ensure_path
+                                       //   is part of the session key)
     overlay: Vec<(String, String)>     //   unsaved buffers: name relative to dir, text
 
 BuildHandle::cancel(&self)

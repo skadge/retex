@@ -9,7 +9,8 @@
 //!   "options":{...},"files":{"ch1.tex":"text"}}` builds `main` in `dir`.
 //!   `options` are those of [`crate::Retex`]: `identity` (`auto`,
 //!   `lualatex`, `pdflatex`), `synctex`, `symbols`, `halt_on_error`,
-//!   `draft_images`, `passes`, `shell_escape`. `files` overlays files of
+//!   `draft_images`, `passes`, `shell_escape`, `texinputs` (TeX's search
+//!   path, as `TEXINPUTS` in kpathsea's syntax). `files` overlays files of
 //!   the project with text held by the host (unsaved buffers), by name
 //!   relative to `dir`. The records of the build are those of
 //!   `--message-format=json` (`progress`, `diagnostic`, `symbols`,
@@ -301,7 +302,23 @@ impl Worker {
             done(&b.id, "failed");
             return;
         }
-        let key = (b.dir.clone(), b.main.clone(), b.options.to_string());
+        // A change of the latexmkrc's search path starts a new child: the
+        // snapshot was made with the files found through the old one.
+        let rc_dir = b
+            .dir
+            .join(&b.main)
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default();
+        let key = (
+            b.dir.clone(),
+            b.main.clone(),
+            format!(
+                "{}{:?}",
+                b.options,
+                crate::latexmkrc::ensure_paths(&rc_dir, "TEXINPUTS")
+            ),
+        );
         let started = SystemTime::now();
         let mut generation = None;
         let main_overlaid = b
@@ -376,9 +393,9 @@ impl Worker {
             .arg(format!("--output-directory=.retex/worker-{job}"))
             .args(child_options(&b.options))
             .arg(&b.main)
-            // Overlaid files first, then the usual search path.
+            // Overlaid files first, then the usual search path (the
+            // child puts them before TeX's, see `job_texinputs`).
             .env(OVERLAY_VAR, &overlay)
-            .env("TEXINPUTS", search_path(&overlay, "TEXINPUTS"))
             .env("BIBINPUTS", search_path(&overlay, "BIBINPUTS"));
         if self.sandbox.is_some() {
             let tmp = crate::sandbox::temp_dir();
@@ -686,6 +703,9 @@ fn child_options(options: &serde_json::Value) -> Vec<String> {
         out.push(format!("--passes={}", n.max(1)));
     }
     out.push(shell_of(options).option().to_owned());
+    if let Some(p) = options["texinputs"].as_str() {
+        out.push(format!("--texinputs={p}"));
+    }
     out
 }
 

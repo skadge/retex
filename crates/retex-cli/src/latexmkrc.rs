@@ -2,7 +2,8 @@
 //! make the index (`$makeindex`) and the bibliography (`$bibtex`,
 //! `$biber`), so that a project set up for latexmk
 //! (`$makeindex = 'texindy -L french -C utf8 %O -o %D %S';`) gets the
-//! same index and bibliography with retex.
+//! same index and bibliography with retex, and the folders
+//! `ensure_path('TEXINPUTS', './style//');` adds to TeX's search path.
 //!
 //! The files read are `latexmkrc` and `.latexmkrc` in the document's
 //! directory, the project's own configuration; the user's
@@ -71,6 +72,75 @@ pub fn setting(doc_dir: &Path, name: &str) -> Option<Setting> {
         }
     }
     found.filter(|s| !s.template.trim_start().starts_with("internal "))
+}
+
+/// The folders that the `ensure_path('VAR', 'dir', ...)` calls of the
+/// configuration files next to the document whose main file is in
+/// `doc_dir` add to the search path `var`, in the order of the calls.
+pub fn ensure_paths(doc_dir: &Path, var: &str) -> Vec<Vec<String>> {
+    let mut out = Vec::new();
+    for rc in ["latexmkrc", ".latexmkrc"] {
+        if let Ok(text) = std::fs::read_to_string(doc_dir.join(rc)) {
+            out.extend(ensure_path_calls(&text, var));
+        }
+    }
+    out
+}
+
+/// The arguments after the variable's name of the `ensure_path` calls
+/// for `var` in `text` (quoted strings only, one call per line).
+fn ensure_path_calls(text: &str, var: &str) -> Vec<Vec<String>> {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let code = line.trim_start();
+        let Some(rest) = code
+            .strip_prefix("ensure_path")
+            .map(str::trim_start)
+            .and_then(|r| r.strip_prefix('('))
+        else {
+            continue;
+        };
+        let mut args = Vec::new();
+        let mut rest = rest.trim_start();
+        while let Some(quote) = rest.chars().next().filter(|c| *c == '\'' || *c == '"') {
+            let Some((value, after)) = rest[1..].split_once(quote) else {
+                break;
+            };
+            args.push(value.to_owned());
+            rest = after.trim_start();
+            rest = rest.strip_prefix(',').unwrap_or(rest).trim_start();
+        }
+        if !rest.starts_with(')') || args.len() < 2 || args[0] != var {
+            continue;
+        }
+        out.push(args.split_off(1));
+    }
+    out
+}
+
+/// `value`, the search path `var` had, after latexmk's `ensure_path`
+/// with `dirs`: the folders not in it put before it, and a path that was
+/// not set made of them and an empty entry (the default path).
+pub fn ensure_path(value: Option<String>, dirs: &[String]) -> String {
+    let sep = if cfg!(windows) { ';' } else { ':' };
+    let old = value.clone().unwrap_or_default();
+    let have: Vec<&str> = old.split(sep).collect();
+    let mut new: Vec<&str> = Vec::new();
+    for d in dirs {
+        if !have.contains(&d.as_str()) && !new.contains(&d.as_str()) {
+            new.push(d);
+        }
+    }
+    let mut out = new.join(&sep.to_string());
+    match value {
+        Some(v) if new.is_empty() => return v,
+        Some(v) => {
+            out.push(sep);
+            out.push_str(&v);
+        }
+        None => out.push(sep),
+    }
+    out
 }
 
 /// The value of the last assignment `$name = '...';` in `text`, and its
@@ -190,6 +260,30 @@ mod tests {
             Some(("texindy -L french -C utf8 %O -o %D %S".to_owned(), 5))
         );
         assert_eq!(variable("$makeindexx = 'a';", "makeindex"), None);
+    }
+
+    #[test]
+    fn ensure_path_calls_and_values() {
+        let rc = "ensure_path('TEXINPUTS', './style//');\n# ensure_path('TEXINPUTS', 'no//');\n\
+                  ensure_path( \"BIBINPUTS\", './bib//' );\nensure_path(\"TEXINPUTS\", 'a', \"b\")\n";
+        assert_eq!(
+            ensure_path_calls(rc, "TEXINPUTS"),
+            [
+                vec!["./style//".to_owned()],
+                vec!["a".to_owned(), "b".to_owned()]
+            ]
+        );
+        assert_eq!(
+            ensure_path_calls(rc, "BIBINPUTS"),
+            [vec!["./bib//".to_owned()]]
+        );
+        if cfg!(windows) {
+            return;
+        }
+        let d = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        assert_eq!(ensure_path(None, &d(&["./style//"])), "./style//:");
+        assert_eq!(ensure_path(Some("x:".into()), &d(&["a", "x"])), "a:x:");
+        assert_eq!(ensure_path(Some("x:".into()), &d(&["x"])), "x:");
     }
 
     #[test]

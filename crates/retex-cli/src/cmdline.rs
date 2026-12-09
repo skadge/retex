@@ -279,6 +279,10 @@ pub struct Args {
     /// `--no-latexmkrc`: leave out the `latexmkrc` next to the document
     /// (its `$makeindex`).
     pub no_latexmkrc: bool,
+    /// `--texinputs=PATH`: the search path of TeX's input files for this
+    /// build, in kpathsea's syntax, in place of the `TEXINPUTS` of the
+    /// environment.
+    pub texinputs: Option<String>,
     /// `--stacks=FILE` (`retex profile`): write the samples as collapsed
     /// stacks.
     pub stacks: Option<String>,
@@ -376,6 +380,7 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("verbose", Arg::No),
     ("no-aux-dir", Arg::No),
     ("no-latexmkrc", Arg::No),
+    ("texinputs", Arg::Required),
     ("stacks", Arg::Required),
     ("tl", Arg::Required),
     ("offline", Arg::No),
@@ -646,6 +651,7 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
         }
         "no-aux-dir" => a.no_aux_dir = true,
         "no-latexmkrc" => a.no_latexmkrc = true,
+        "texinputs" => a.texinputs = value,
         "stacks" => a.stacks = value,
         "tl" => a.tl = value,
         "offline" => a.offline = true,

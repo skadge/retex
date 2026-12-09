@@ -112,6 +112,13 @@ summary and at the end of the log:
 retex: the index is made by `texindy -L french -C utf8 -o paper.ind paper.idx',
   as latexmkrc:1 asks
 \end{shell}
+A line \texttt{ensure\_path('TEXINPUTS', './style//');} adds its folders
+to \TeX's search path, before those of \var{TEXINPUTS} or
+\opt{--texinputs}; when neither is set, the default path comes after
+them. A project that keeps a Beamer theme or a class in a folder of its
+own is built so by latexmk, Overleaf and retex alike. Folders added to
+other variables are left out.
+
 \opt{--no-latexmkrc} leaves the file out for one build, and the setting
 \texttt{latexmkrc.read} (\texttt{no}) for every build. In the
 compatibility mode the file is read, but nothing is added to the log,

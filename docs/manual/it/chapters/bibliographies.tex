@@ -118,6 +118,14 @@ La compilazione segnala quando un comando proviene da un
 retex: the index is made by `texindy -L french -C utf8 -o paper.ind paper.idx',
   as latexmkrc:1 asks
 \end{shell}
+Una riga \texttt{ensure\_path('TEXINPUTS', './style//');} aggiunge le
+sue cartelle al percorso di ricerca di \TeX{}, prima di quelle di
+\var{TEXINPUTS} o di \opt{--texinputs}; quando nessuno dei due è dato,
+il percorso predefinito viene dopo. Un progetto che tiene un tema Beamer
+o una classe in una cartella propria è così compilato allo stesso modo da
+latexmk, Overleaf e retex. Le cartelle aggiunte ad altre variabili sono
+ignorate.
+
 \opt{--no-latexmkrc} ignora il file per una compilazione, e
 l'impostazione \texttt{latexmkrc.read} (\texttt{no}) per tutte. Nella
 modalità di compatibilità il file viene letto, ma al log non si aggiunge

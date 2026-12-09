@@ -1280,8 +1280,8 @@ fn missing_file(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
     }
     // A search path without an empty entry replaces the default one: the
     // document's directory and the TeX installation are not searched.
-    if let Some(path) = std::env::var_os("TEXINPUTS")
-        .map(|v| v.to_string_lossy().into_owned())
+    if let Some(path) = retex_kpath::job_var("TEXINPUTS")
+        .or_else(|| std::env::var("TEXINPUTS").ok())
         .filter(|v| {
             !v.split(if cfg!(windows) { ';' } else { ':' })
                 .any(str::is_empty)
@@ -1304,9 +1304,11 @@ fn missing_file(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
             "it exists in {shown}, but retex only looks next to the document and in the TeX \
              installation, not in subdirectories"
         ));
+        let sep = if cfg!(windows) { ';' } else { ':' };
         d.help.push(format!(
-            "add the directory to the search path: TEXINPUTS={shown}//: retex … (`//` also \
-             searches its subdirectories; the final `:` keeps the default path)"
+            "add the directory to the search path with a line `ensure_path('TEXINPUTS', \
+             '{shown}//');` in the project's latexmkrc, which latexmk reads too (`//` also \
+             searches its subdirectories), or for one build: retex --texinputs={shown}//{sep} …"
         ));
         d.help.push(format!("or move {name} next to the document"));
     } else {
@@ -4365,7 +4367,7 @@ mod tests {
             out[0].notes
         );
         assert!(
-            out[0].help[0].contains("TEXINPUTS=./style//:"),
+            out[0].help[0].contains("ensure_path('TEXINPUTS', './style//');"),
             "{:?}",
             out[0].help
         );

@@ -134,7 +134,8 @@ pub struct BuildRequest {
     /// [`shell_escape`](Retex::shell_escape), and the PDF/X options
     /// [`pdfx`](Retex::pdfx), [`bleed_mm`](Retex::bleed_mm),
     /// [`crop_marks`](Retex::crop_marks) and
-    /// [`output_intent`](Retex::output_intent)), and its time limit
+    /// [`output_intent`](Retex::output_intent), and the search path
+    /// [`texinputs`](Retex::texinputs), after the overlaid files), and its time limit
     /// [`timeout`](Retex::timeout), after which the worker cancels the
     /// build (and ends its process if it has not stopped 4 seconds
     /// later). The others
@@ -408,6 +409,9 @@ fn options_json(r: &Retex) -> serde_json::Value {
     let mut v = options_core(synctex, symbols, identity, halt, draft, passes, shell);
     if let (Some(o), serde_json::Value::Object(p)) = (v.as_object_mut(), r.pdfx_options()) {
         o.extend(p);
+    }
+    if let (Some(o), Some(p)) = (v.as_object_mut(), r.texinputs_option()) {
+        o.insert("texinputs".to_owned(), p.into());
     }
     v
 }

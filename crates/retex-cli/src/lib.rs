@@ -835,7 +835,9 @@ Files:
   --no-aux-dir           auxiliary files next to the document
                          (default: .retex/<job>-<hash>/)
   --no-latexmkrc         leave out the latexmkrc next to the document
-                         (its $makeindex, $bibtex and $biber)
+                         (its $makeindex, $bibtex, $biber and ensure_path)
+  --texinputs=PATH       TeX's search path for this build, as TEXINPUTS
+                         (./style//: searches style/, then the default)
   -recorder              list the files read and written in <job>.fls
 Messages:
   -q, --quiet            only errors (and the summary of a failed build)
@@ -1606,6 +1608,9 @@ impl Driver {
     /// A driver for the job of `args`, in the default output mode if
     /// `friendly`, a single pass if `classic` and not asked otherwise.
     fn new(args: Args, friendly: bool, classic: bool, profiling: bool) -> Driver {
+        // The build's own search path, for the lookups of this job only
+        // (an embedding program runs one build at a time).
+        retex_kpath::set_job_var("TEXINPUTS", job_texinputs(&args));
         let mut preludes: Vec<String> = odf_prelude(&args).into_iter().collect();
         preludes.extend(a11y::prelude(&args).map(str::to_owned));
         preludes.extend(args.preludes.iter().cloned());
@@ -3508,6 +3513,34 @@ fn latexmkrc_dir(args: &Args) -> Option<std::path::PathBuf> {
             })
             .unwrap_or_default(),
     )
+}
+
+/// TeX's search path for the build of `args`, if it is not the
+/// environment's `TEXINPUTS`: `--texinputs` in its place, after the
+/// folders of the `latexmkrc`'s `ensure_path('TEXINPUTS', ...)`, after
+/// the overlaid files of a worker's build.
+fn job_texinputs(args: &Args) -> Option<String> {
+    let mut value = args
+        .texinputs
+        .clone()
+        .or_else(|| std::env::var("TEXINPUTS").ok());
+    let mut changed = args.texinputs.is_some();
+    if let Some(dir) = latexmkrc_dir(args) {
+        for dirs in latexmkrc::ensure_paths(&dir, "TEXINPUTS") {
+            value = Some(latexmkrc::ensure_path(value, &dirs));
+            changed = true;
+        }
+    }
+    if let Some(overlay) = std::env::var_os(crate::worker::OVERLAY_VAR) {
+        let sep = if cfg!(windows) { ';' } else { ':' };
+        value = Some(format!(
+            "{}{sep}{}",
+            overlay.to_string_lossy(),
+            value.unwrap_or_default()
+        ));
+        changed = true;
+    }
+    value.filter(|_| changed)
 }
 
 /// The file lookup of BibTeX and biber: styles and databases of TeX Live

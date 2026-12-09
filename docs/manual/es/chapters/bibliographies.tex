@@ -118,6 +118,13 @@ con su resumen y al final del registro:
 retex: the index is made by `texindy -L french -C utf8 -o paper.ind paper.idx',
   as latexmkrc:1 asks
 \end{shell}
+Una línea \texttt{ensure\_path('TEXINPUTS', './style//');} añade sus
+carpetas a la ruta de búsqueda de \TeX{}, antes que las de
+\var{TEXINPUTS} o \opt{--texinputs}; si no se da ninguna de las dos, la
+ruta por defecto va después. Un proyecto que guarda un tema de Beamer o
+una clase en una carpeta propia se compila así igual con latexmk,
+Overleaf y retex. Las carpetas añadidas a otras variables se omiten.
+
 \opt{--no-latexmkrc} omite el archivo en una compilación, y el ajuste
 \texttt{latexmkrc.read} (\texttt{no}) en todas. En el modo de
 compatibilidad se lee el archivo, pero no se añade nada al registro, que

@@ -684,3 +684,36 @@ fn accessibility_checks() {
     assert_eq!(tikz.findings[0].file.as_deref(), Some("d.tex"), "{tikz:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// TeX's search path for one build (`Retex::texinputs`, #84): a package
+/// in a folder of the project is found, and the next build without it
+/// searches the usual path again.
+#[test]
+fn a_search_path_for_one_build() {
+    let _s = serial();
+    let dir = std::env::temp_dir().join(format!("retex-embed-texinputs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("style/theme")).unwrap();
+    std::fs::write(
+        dir.join("style/theme/mypkg.sty"),
+        "\\ProvidesPackage{mypkg}\\newcommand\\hello{Hello}\n",
+    )
+    .unwrap();
+    let main = dir.join("main.tex");
+    std::fs::write(
+        &main,
+        "\\documentclass{article}\\usepackage{mypkg}\\begin{document}\\hello\\end{document}\n",
+    )
+    .unwrap();
+    let doc = Retex::new()
+        .texinputs("./style//:")
+        .compile_file(&main)
+        .expect("a PDF");
+    assert_eq!(doc.errors().count(), 0, "{:?}", doc.diagnostics());
+    let again = Retex::new().compile_file(&main);
+    assert!(
+        !matches!(&again, Ok(d) if d.errors().count() == 0),
+        "the search path of the build before was kept"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

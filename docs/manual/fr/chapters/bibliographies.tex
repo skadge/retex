@@ -121,6 +121,14 @@ dans son résumé et à la fin du fichier journal:
 retex: the index is made by `texindy -L french -C utf8 -o paper.ind paper.idx',
   as latexmkrc:1 asks
 \end{shell}
+Une ligne \texttt{ensure\_path('TEXINPUTS', './style//');} ajoute ses
+dossiers au chemin de recherche de \TeX{}, avant ceux de \var{TEXINPUTS}
+ou de \opt{--texinputs} ; quand aucun des deux n'est donné, le chemin par
+défaut vient après eux. Un projet qui garde un thème Beamer ou une classe
+dans un dossier à lui est ainsi compilé de la même façon par latexmk,
+Overleaf et retex. Les dossiers ajoutés à d'autres variables sont
+ignorés.
+
 \opt{--no-latexmkrc} ignore le fichier pour une compilation, et le
 réglage \texttt{latexmkrc.read} (\texttt{no}) pour toutes. En mode de
 compatibilité, le fichier est lu, mais rien n'est ajouté au fichier

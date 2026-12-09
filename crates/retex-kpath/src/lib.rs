@@ -162,8 +162,40 @@ pub struct ProcessEnv;
 
 impl Env for ProcessEnv {
     fn var(&self, name: &str) -> Option<String> {
+        if let Some(v) = job_var(name) {
+            return Some(v);
+        }
         std::env::var(name).ok()
     }
+}
+
+/// Variables set for the job that runs ([`set_job_var`]), which
+/// [`ProcessEnv`] gives before the process environment.
+static JOB_VARS: std::sync::RwLock<Vec<(String, String)>> = std::sync::RwLock::new(Vec::new());
+
+/// Sets environment variable `name` to `value` for the instances made
+/// with the process environment ([`Kpathsea::new`]) from now on, in place
+/// of the process's value; `None` removes the setting. A program that
+/// runs one job at a time gives each its search path (`TEXINPUTS`) so,
+/// without changing the environment that its other threads share.
+pub fn set_job_var(name: &str, value: Option<String>) {
+    let mut vars = JOB_VARS
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    vars.retain(|(n, _)| n != name);
+    if let Some(v) = value {
+        vars.push((name.to_owned(), v));
+    }
+}
+
+/// The value [`set_job_var`] gave `name`, if any.
+pub fn job_var(name: &str) -> Option<String> {
+    JOB_VARS
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .find(|(n, _)| n == name)
+        .map(|(_, v)| v.clone())
 }
 
 /// Configuration for constructing a [`Kpathsea`] instance.

@@ -6,8 +6,9 @@ error: Beamer theme `socialminds` not found
   │ \usetheme{socialminds} loads the file beamerthemesocialminds.sty, which retex cannot find
   │ it exists in ./style, but retex only looks next to the document and in the TeX installation,
   │ not in subdirectories
-  │ help: add the directory to the search path: TEXINPUTS=./style//: retex … (`//` also searches
-  │       its subdirectories; the final `:` keeps the default path)
+  │ help: add the directory to the search path with a line `ensure_path('TEXINPUTS',
+  │       './style//');` in the project's latexmkrc, which latexmk reads too (`//` also searches
+  │       its subdirectories), or for one build: retex --texinputs=./style//: …
   │       or move beamerthemesocialminds.sty next to the document
 
 retex: the run stopped at the last error, where TeX asks for input on the terminal

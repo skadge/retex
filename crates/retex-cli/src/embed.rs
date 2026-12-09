@@ -71,6 +71,7 @@ pub struct Retex {
     texlive: Option<u16>,
     downloads: crate::Downloads,
     bundle: Option<PathBuf>,
+    texinputs: Option<String>,
 }
 
 /// Cancels a build ([`Retex::cancel_token`]) from another thread: the
@@ -984,6 +985,35 @@ impl Retex {
         self
     }
 
+    /// TeX's search path for this build, in kpathsea's syntax, as
+    /// `TEXINPUTS` gives it on the command line (`--texinputs`): `//`
+    /// after a folder searches its subfolders, and an empty entry (a
+    /// leading, trailing or doubled `:`, `;` on Windows) stands for the
+    /// default path. It takes the place of the process's `TEXINPUTS` for
+    /// this build only; the formats in retex's cache are built without
+    /// it. Relative folders are relative to the working directory (the
+    /// document's).
+    ///
+    /// ```no_run
+    /// // A Beamer theme kept in the project's style/ folder.
+    /// let doc = retex::Retex::new().texinputs("./style//:").compile_file("talk.tex")?;
+    /// # let _ = doc;
+    /// # Ok::<(), retex::Error>(())
+    /// ```
+    ///
+    /// The project's `latexmkrc` can give the same folders with
+    /// `ensure_path('TEXINPUTS', './style//');`, which retex reads too
+    /// (also through a [`crate::Worker`]).
+    pub fn texinputs(mut self, path: impl Into<String>) -> Retex {
+        self.texinputs = Some(path.into());
+        self
+    }
+
+    /// The search path given by [`texinputs`](Self::texinputs).
+    pub(crate) fn texinputs_option(&self) -> Option<&str> {
+        self.texinputs.as_deref()
+    }
+
     /// The job name (default: `document`, or the file's name): the name of
     /// the auxiliary files, as `\jobname` sees it.
     pub fn job_name(mut self, name: impl Into<String>) -> Retex {
@@ -1491,6 +1521,9 @@ impl Retex {
         }
         if self.halt_on_error {
             argv.push("-halt-on-error".to_owned());
+        }
+        if let Some(p) = &self.texinputs {
+            argv.push(format!("--texinputs={p}"));
         }
         if marked {
             argv.push("--output-format=odt".to_owned());

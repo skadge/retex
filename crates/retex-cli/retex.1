@@ -656,7 +656,20 @@ next to the document, whose
 .B $bibtex
 and
 .B $biber
-otherwise give the commands that make the index and the bibliography.
+otherwise give the commands that make the index and the bibliography, and whose
+.B ensure_path(\(aqTEXINPUTS\(aq, ...)
+adds folders to the search path.
+.TP
+.BI \-\-texinputs= PATH
+Search
+.I PATH
+for the files of this build, in kpathsea's syntax, in place of the
+.B TEXINPUTS
+of the environment:
+.B ./style//:
+searches
+.B style/
+and its subfolders, then the default path.
 .TP
 .BR \-output\-format= { pdf , pdf\-x4 , pdf\-x1a , pdf,pdf\-x4 , pdf\-ua , dvi , svg , odp , odt , html , md , docx , pptx }
 Write a PDF file (the default), a DVI file, one SVG file holding all

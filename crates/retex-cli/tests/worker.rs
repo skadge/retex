@@ -569,3 +569,44 @@ fn an_include_from_a_subfolder() {
     drop(w);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A package kept in a folder of the project, found through the build's
+/// search path (`texinputs`) or the project's `latexmkrc` (#84), after
+/// the overlaid files.
+#[test]
+fn a_search_path_per_build() {
+    let dir = std::env::temp_dir().join(format!("retex-worker-texinputs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("style/theme")).unwrap();
+    std::fs::write(
+        dir.join("style/theme/mypkg.sty"),
+        "\\ProvidesPackage{mypkg}\\newcommand\\hello{Hello}\n",
+    )
+    .unwrap();
+    let main =
+        "\\documentclass{article}\\usepackage{mypkg}\\begin{document}\\hello\\end{document}\n";
+    std::fs::write(dir.join("main.tex"), main).unwrap();
+    let w = worker();
+    let errors = |r: BuildRequest| match w.build(r).unwrap().wait().result {
+        Ok(doc) => doc.errors().count(),
+        Err(_) => usize::MAX,
+    };
+    // Not found without the folder.
+    assert_ne!(errors(BuildRequest::new(&dir, "main.tex")), 0);
+    // Given for the build, with the main file overlaid (searched first).
+    let request = BuildRequest {
+        options: Retex::new().texinputs("./style//:"),
+        overlay: vec![("main.tex".to_owned(), main.replace("\\hello", "\\hello!"))],
+        ..BuildRequest::new(&dir, "main.tex")
+    };
+    assert_eq!(errors(request), 0);
+    // From the latexmkrc, which starts a new child.
+    std::fs::write(
+        dir.join("latexmkrc"),
+        "ensure_path('TEXINPUTS', './style//');\n",
+    )
+    .unwrap();
+    assert_eq!(errors(BuildRequest::new(&dir, "main.tex")), 0);
+    drop(w);
+    let _ = std::fs::remove_dir_all(&dir);
+}

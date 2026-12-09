@@ -195,6 +195,15 @@ TeX Live 2026: ~/.cache/retex/texlive/2026 (from --tl: retex's own tree)
   \texttt{latexmkrc.read} (\texttt{no}) a le même effet pour toutes les
   compilations.
 \end{option}
+\begin{option}{--texinputs=PATH}
+  Cherche les fichiers de cette compilation dans \meta{PATH}, dans la
+  syntaxe de kpathsea, à la place de la variable \var{TEXINPUTS} de
+  l'environnement : \texttt{./style//:} cherche dans \file{style/} et ses
+  sous-dossiers, puis dans le chemin par défaut (l'entrée vide). Les
+  formats du cache de retex sont produits sans lui. Le \file{latexmkrc}
+  d'un projet donne de tels dossiers avec \texttt{ensure\_path}
+  (\cref{sec:latexmkrc}).
+\end{option}
 \begin{option}{-recorder}
   Énumère les fichiers lus et écrits dans \file{<job>.fls}.
 \end{option}

@@ -145,7 +145,8 @@ fn error(py: Python<'_>, e: retex::Error) -> PyErr {
 impl PyRetex {
     /// `Retex(passes=None, shell_escape=None, accessible=False,
     /// working_dir=None, job_name=None, files=None, keep_files=None,
-    /// texlive=None, downloads=None, bundle=None, shell=None)`.
+    /// texlive=None, downloads=None, bundle=None, shell=None,
+    /// texinputs=None)`.
     ///
     /// `shell` is what the shell escape may run: `"in-process"` (the
     /// default: only the commands retex answers itself, such as minted's
@@ -158,11 +159,13 @@ impl PyRetex {
     /// Live year, `downloads` one of `"settings"`, `"always"` and
     /// `"never"`, and `bundle` the path of a bundle of TeX Live packages
     /// (by default the one of the package `retex-data`, when it is
-    /// installed: `pip install retex[bundled]`).
+    /// installed: `pip install retex[bundled]`). `texinputs` is TeX's
+    /// search path for the builds, as `TEXINPUTS` gives it (`"./style//:"`
+    /// searches `style/` and its subfolders, then the default path).
     #[new]
     #[pyo3(signature = (*, passes=None, shell_escape=None, accessible=false,
         working_dir=None, job_name=None, files=None, keep_files=None,
-        texlive=None, downloads=None, bundle=None, shell=None))]
+        texlive=None, downloads=None, bundle=None, shell=None, texinputs=None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -177,6 +180,7 @@ impl PyRetex {
         downloads: Option<String>,
         bundle: Option<PathBuf>,
         shell: Option<String>,
+        texinputs: Option<String>,
     ) -> PyResult<PyRetex> {
         let mut r = retex::Retex::new().accessible(accessible);
         let mut options = Vec::new();
@@ -272,6 +276,10 @@ impl PyRetex {
         }
         if let Some(m) = &shell {
             options.push(format!("shell={}", repr(py, m.as_str())?));
+        }
+        if let Some(p) = texinputs {
+            options.push(format!("texinputs={}", repr(py, p.as_str())?));
+            r = r.texinputs(p);
         }
         Ok(PyRetex {
             inner: r,

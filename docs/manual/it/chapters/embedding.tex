@@ -327,6 +327,12 @@ un passaggio tra due passate (BibTeX, biber, makeindex).
 \verb|Document::written| contiene gli altri file scritti dalla
 compilazione (\file{.aux}, \file{.toc}, \file{.bbl}).
 
+\verb|texinputs("./style//:")| dà il percorso di ricerca di \TeX{} per
+la compilazione, come \var{TEXINPUTS} sulla riga di comando
+(\opt{--texinputs}), senza cambiare l'ambiente che condividono le altre
+compilazioni del programma; il worker lo trasmette, dopo i file
+sovrapposti.
+
 \verb|compile_outcome| e \verb|compile_file_outcome| restituiscono un
 \verb|Outcome|, che contiene questi output anche quando la compilazione
 è fallita. Con \verb|cancel_token|, una compilazione può essere fermata

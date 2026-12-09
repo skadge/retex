@@ -314,6 +314,11 @@ it), pages are shipped out, a file is read, or a step between passes
 runs (BibTeX, biber, makeindex). \verb|Document::written| has the other
 files the build wrote (\file{.aux}, \file{.toc}, \file{.bbl}).
 
+\verb|texinputs("./style//:")| gives \TeX's search path for the build,
+as \var{TEXINPUTS} does on the command line (\opt{--texinputs}), without
+changing the environment that the program's other builds share; the
+worker passes it on, after the overlaid files.
+
 \verb|compile_outcome| and \verb|compile_file_outcome| return an
 \verb|Outcome|, which also has these outputs when the build failed.
 With \verb|cancel_token|, a build can be stopped from another thread

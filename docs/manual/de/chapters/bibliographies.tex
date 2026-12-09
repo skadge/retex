@@ -120,6 +120,13 @@ stammt, in seiner Zusammenfassung und am Ende der Protokolldatei:
 retex: the index is made by `texindy -L french -C utf8 -o paper.ind paper.idx',
   as latexmkrc:1 asks
 \end{shell}
+Eine Zeile \texttt{ensure\_path('TEXINPUTS', './style//');} fügt ihre
+Ordner dem Suchpfad von \TeX{} hinzu, vor denen von \var{TEXINPUTS} oder
+\opt{--texinputs}; ist keines von beiden gesetzt, folgt ihnen der
+Standardpfad. Ein Projekt, das ein Beamer-Thema oder eine Klasse in einem
+eigenen Ordner hält, wird so von latexmk, Overleaf und retex gleich
+übersetzt. Ordner für andere Variablen bleiben unberücksichtigt.
+
 \opt{--no-latexmkrc} lässt die Datei für einen Durchlauf weg, die
 Einstellung \texttt{latexmkrc.read} (\texttt{no}) für alle Durchläufe.
 Im Kompatibilitätsmodus wird die Datei gelesen, aber der

@@ -329,6 +329,12 @@ zwischen Durchläufen läuft (BibTeX, biber, makeindex).
 \verb|Document::written| enthält die übrigen Dateien, die der Build
 geschrieben hat (\file{.aux}, \file{.toc}, \file{.bbl}).
 
+\verb|texinputs("./style//:")| gibt den Suchpfad von \TeX{} für den
+Durchlauf an, wie \var{TEXINPUTS} auf der Kommandozeile
+(\opt{--texinputs}), ohne die Umgebung zu ändern, die die anderen
+Durchläufe des Programms teilen; der Worker gibt ihn weiter, nach den
+überlagerten Dateien.
+
 \verb|compile_outcome| und \verb|compile_file_outcome| geben ein
 \verb|Outcome| zurück, das diese Ausgaben auch dann enthält, wenn der
 Build fehlgeschlagen ist. Mit \verb|cancel_token| lässt sich ein Build
