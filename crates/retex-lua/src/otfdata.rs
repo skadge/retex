@@ -951,3 +951,52 @@ fn sequence(
     s.set("skiphash", false)?;
     Ok(s)
 }
+
+/// `specification`: the request as the fontloader's `analyze` reads it,
+/// resolved (observed in lualatex, luaotfload 3.29): `name`, `filename`,
+/// `resolved` and `forcedname` are the file's path, `forced` its
+/// extension, and `hash` the path and the normal features. None without
+/// the fontloader's `analyze`.
+pub(crate) fn specification(lua: &Lua, lf: &LoadedFont, size: i64) -> mlua::Result<Option<Table>> {
+    let analyze = lua
+        .globals()
+        .get::<Option<Table>>("fonts")?
+        .and_then(|f| f.get::<Option<Table>>("definers").ok().flatten())
+        .and_then(|d| d.get::<Option<mlua::Function>>("analyze").ok().flatten());
+    let Some(analyze) = analyze else {
+        return Ok(None);
+    };
+    let Some(spec) = analyze.call::<Option<Table>>((lf.request.raw.as_str(), size))? else {
+        return Ok(None);
+    };
+    let path = retex_kpath::kpse_path(&lf.tex.path);
+    for k in ["name", "filename", "resolved", "forcedname"] {
+        spec.set(k, path.as_str())?;
+    }
+    let ext = std::path::Path::new(&path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("otf")
+        .to_ascii_lowercase();
+    spec.set("forced", ext)?;
+    let mut normal = Vec::new();
+    if let Some(n) = spec
+        .get::<Option<Table>>("features")?
+        .and_then(|f| f.get::<Option<Table>>("normal").ok().flatten())
+    {
+        for pair in n.pairs::<String, Value>() {
+            let (k, v) = pair?;
+            let v = match v {
+                Value::Boolean(b) => b.to_string(),
+                Value::Integer(i) => i.to_string(),
+                Value::Number(x) => x.to_string(),
+                Value::String(s) => s.to_string_lossy(),
+                _ => continue,
+            };
+            normal.push(format!("{k}={v}"));
+        }
+    }
+    normal.sort();
+    spec.set("hash", format!("{path} @ normal:{}", normal.join("+")))?;
+    Ok(Some(spec))
+}

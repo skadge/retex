@@ -195,13 +195,17 @@ luaotfload.main = function()
   end
   -- The rest of lualibs that packages call (lualibs.lua).
   native.lualibs()
-  -- The fontloader's definer, which luapstricks loads its fonts with: a
-  -- font defined here is registered already, so `read` gives its id.
+  -- The fontloader's definer, which luapstricks loads its fonts with
+  -- (then `font.define` and `register`). Observed: `read` gives a font
+  -- table, nil for a request it cannot resolve, and `register` nothing.
+  -- A font defined here is registered already: its table stands for it
+  -- in `font.define`.
   fonts.definers = fonts.definers or {}
   fonts.definers.read = fonts.definers.read or function(name, size)
-    return native.define_font(name, size)
+    local id = native.define_font(name, size)
+    if type(id) == "number" and id > 0 then return font.getfont(id) end
   end
-  fonts.definers.register = fonts.definers.register or function(_, id) return id end
+  fonts.definers.register = fonts.definers.register or function() end
   -- The fontloader's `analyze(name, size)`: the request as a
   -- specification (luatexja reads `name` of its `psft:` fonts). Its
   -- shape, observed in lualatex (luaotfload 3.29): `lookup`, `name`,

@@ -211,6 +211,17 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
                 t.raw_set(k, built.clone())?;
                 return Ok(Value::Table(built));
             }
+            if key == b"specification" {
+                let Some(lf) = with_engine(lua, |e| crate::luaotfload::loaded_font(e, f))? else {
+                    return Ok(Value::Nil);
+                };
+                let size: i64 = t.raw_get("size")?;
+                let Some(spec) = crate::otfdata::specification(lua, &lf, size)? else {
+                    return Ok(Value::Nil);
+                };
+                t.raw_set(k, spec.clone())?;
+                return Ok(Value::Table(spec));
+            }
             if !matches!(key.as_slice(), b"resources" | b"shared" | b"descriptions") {
                 return Ok(Value::Nil);
             }
@@ -532,6 +543,18 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 match with_engine(lua, |e| e.luatex_fatal("font", &msg)) {
                     Err(e) => return Err(e),
                 }
+            }
+            // The table built for a font (`fonts.definers.read` gives
+            // one) defines a new font like it (observed: a new id each
+            // time), with its outlines and math data.
+            if let Some(src) = built_table_font(lua, &tbl)? {
+                let f = with_engine(lua, |e| {
+                    e.nodes.lua_refs.font_defined(false);
+                    let info = e.font(src).clone();
+                    e.register_font(info)
+                })?;
+                mark_callback_font(lua, f)?;
+                return Ok(i64::from(f));
             }
             let info = crate::fonttable::font_from_table(&tbl)?;
             // Observed: a font defined from Lua holds a Lua reference.

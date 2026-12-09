@@ -351,6 +351,52 @@ fn lualibs_table_swapped() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The fontloader's definer as packages scaling a font use it (#82):
+/// `read` of the font's `specification.specification` gives a table
+/// that `font.define` takes, with a new id each time, and `register`
+/// gives nothing (observed in lualatex, luaotfload 3.29).
+#[test]
+fn definers_read_gives_a_font_table() {
+    if !have_font("lmroman10-regular.otf") {
+        eprintln!("lmroman10-regular.otf not installed; skipped");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-definers", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("d.tex"),
+        r"\documentclass{article}
+\begin{document}
+\directlua{
+  local orig = font.getfont(font.current())
+  local s = orig.specification
+  local tbl = fonts.definers.read(s.specification, 478413)
+  local a, b = font.define(tbl), font.define(tbl)
+  texio.write_nl('log', 'definers: ' .. type(tbl) .. ' ' .. tostring(b == a + 1)
+    .. ' ' .. tostring((fonts.definers.register(tbl, a))) .. ' ' .. s.lookup .. ' ' .. s.forced
+    .. ' ' .. tostring(s.name == s.filename) .. ' ' .. font.getfont(a).size)
+  tex.definefont(true, 'scaledfont', a)
+}
+{\scaledfont x—x}
+\end{document}
+",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=lualatex", "-interaction=nonstopmode", "d.tex"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("d.log")).unwrap_or_default();
+    assert!(
+        log.contains("definers: table true nil path otf true 478413"),
+        "{log}"
+    );
+    assert!(!log.contains("\n! "), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// lualibs' `table.getn`: the length, nil for nil (piton builds an LPeg
 /// pattern with `/ table.getn`, which LPeg refuses if it is nil).
 #[test]
