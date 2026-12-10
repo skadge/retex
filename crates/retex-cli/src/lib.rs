@@ -2506,19 +2506,40 @@ fn odf_prelude(args: &Args) -> Option<String> {
 /// TeX's first line from the command line's words, joined with spaces as
 /// web2c does, a word with a space in it (a file name such as
 /// `Robots with personality.tex`) in double quotes, so that TeX reads it
-/// as one file name and not as `Robots` followed by text.
+/// as one file name and not as `Robots` followed by text. On Windows, a
+/// file's path written with backslashes (`C:\docs\paper.tex`) is given
+/// to TeX with forward slashes, which TeX does not read as commands (#94).
 fn first_line(words: &[String]) -> String {
+    first_line_with(words, cfg!(windows))
+}
+
+/// [`first_line`], with the backslashes of file paths turned into slashes
+/// if `windows`.
+fn first_line_with(words: &[String], windows: bool) -> String {
     words
         .iter()
         .map(|w| {
+            let w = if windows && w.contains('\\') && !w.starts_with(['\\', '&']) && names_a_file(w)
+            {
+                w.replace('\\', "/")
+            } else {
+                w.clone()
+            };
             if w.contains(char::is_whitespace) && !w.starts_with(['\\', '&', '"']) {
                 format!("\"{w}\"")
             } else {
-                w.clone()
+                w
             }
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Whether the command-line word `w` names a file, as is or with `.tex`
+/// added.
+fn names_a_file(w: &str) -> bool {
+    let w = w.trim_matches('"');
+    std::path::Path::new(w).is_file() || std::path::Path::new(&format!("{w}.tex")).is_file()
 }
 
 #[cfg(test)]
@@ -2538,6 +2559,35 @@ mod first_line_tests {
             "&lualatex \\input a.tex"
         );
         assert_eq!(first_line(&words(&["\"a b.tex\""])), "\"a b.tex\"");
+    }
+
+    #[test]
+    fn a_windows_path_with_backslashes_is_given_with_slashes() {
+        let dir = std::env::temp_dir().join(format!("retex-first-line-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // On Windows `sub\hello.tex` is a file in a folder; elsewhere a
+        // file name with a backslash in it, which the conversion finds
+        // as well.
+        let file = if cfg!(windows) {
+            dir.join("sub").join("hello.tex")
+        } else {
+            dir.join("sub\\hello.tex")
+        };
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, "").unwrap();
+        let word = format!("{}{}sub\\hello", dir.display(), std::path::MAIN_SEPARATOR);
+        let words = |w: &[&str]| w.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            super::first_line_with(&words(&[&word]), true),
+            word.replace('\\', "/")
+        );
+        assert_eq!(super::first_line_with(&words(&[&word]), false), word);
+        // Commands keep their backslashes; a word that names no file too.
+        assert_eq!(
+            super::first_line_with(&words(&["\\input", "a\\b"]), true),
+            "\\input a\\b"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
