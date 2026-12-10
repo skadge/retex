@@ -915,6 +915,24 @@ fn ligatures_of_text_fonts_in_math() {
     );
 }
 
+/// The `GPOS` kerns of an OpenType math font between its characters,
+/// after a character without italic correction (#90), as lualatex's
+/// (`otf-mathgpos.expected`).
+#[test]
+fn kerns_of_math_fonts_between_characters() {
+    if !have_font("NewCMMath-Book.otf") {
+        eprintln!("NewCMMath-Book.otf not installed; skipped");
+        return;
+    }
+    let got = showboxes("otf-mathgpos", |l| {
+        l.starts_with('.') || l.starts_with("> \\box")
+    });
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-mathgpos.expected")).unwrap(),
+    );
+}
+
 /// Runs `retex --compat=lualatex` on `tests/data/<name>.tex` and returns
 /// the lines of its log that `keep` selects (from `\showbox`).
 fn showboxes(name: &str, keep: impl Fn(&str) -> bool) -> String {

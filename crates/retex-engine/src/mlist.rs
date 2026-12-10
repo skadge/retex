@@ -2214,13 +2214,18 @@ impl Engine {
                 return;
             }
             self.nodes.get_mut(nuc).id = id::MATH_TEXT_CHAR;
-            let Some((f, c, _)) = self.fetch(nuc) else {
+            let Some((f, c, m)) = self.fetch(nuc) else {
                 return;
             };
+            // Observed: the GPOS kerns of an OpenType math font apply
+            // between its characters (`G,`), but in LuaTeX 1.22 not after
+            // a character with an italic correction (`I,` gets only that),
+            // while 1.24 adds both (#90).
+            let kerns = !self.is_opentype_math_font(f) || self.math_124 || m.italic == 0;
             let Some(op) = self
                 .lig_kern_step(f, c, pchr)
                 .or_else(|| self.base_mode_lig(f, c, pchr))
-                .or_else(|| self.base_mode_kern(f, c, pchr))
+                .or_else(|| kerns.then(|| self.base_mode_kern(f, c, pchr)).flatten())
             else {
                 return;
             };

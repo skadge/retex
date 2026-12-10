@@ -1105,8 +1105,7 @@ impl Engine {
     #[cold]
     pub fn base_mode_kern(&self, f: u32, left: u32, right: u32) -> Option<LigOp> {
         let fi = self.font(f);
-        // Observed: not between the characters of OpenType math fonts.
-        if fi.kind != FontKind::OpenType || fi.math_constants.is_some() {
+        if fi.kind != FontKind::OpenType {
             return None;
         }
         let lf = fi

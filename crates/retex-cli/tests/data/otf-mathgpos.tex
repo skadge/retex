@@ -1,0 +1,13 @@
+% GPOS kerns of an OpenType math font between its characters (tests/otf.rs):
+% LuaTeX 1.22 applies them after a character without italic correction
+% (G, Q) and not after one with it (#90). otf-mathgpos.expected is
+% lualatex's \showbox output.
+\documentclass{article}
+\usepackage{unicode-math}
+\setmathfont{NewCMMath-Book.otf}
+\begin{document}
+\showboxdepth=20 \showboxbreadth=500
+\setbox1\hbox{$A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z,$}\showbox1
+\setbox1\hbox{\mathitalicsmode=1 $F,G,I,T,U,G.I.$}\showbox1
+\setbox1\hbox{$\mathup{F},\mathup{G},\mathup{T}.\mathup{A}\mathup{V}$}\showbox1
+\end{document}
