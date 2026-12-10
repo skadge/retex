@@ -1,0 +1,20 @@
+ restricted system commands enabled.
+**rangedimensions-glue-set.tex
+(./rangedimensions-glue-set.tex
+Overfull \hbox (8.0pt too wide) detected at line 8
+ | |
+
+\hbox(0.0+0.0)x20.0, glue set - 1.0, direction TLT []
+
+
+Tight \hbox (badness 2) detected at line 10
+ | |
+
+\hbox(0.0+0.0)x34.0, glue set - 0.25, direction TLT []
+
+RD 0 1 2 -> 2293760 / 13107200 / 2293760 / 2293760
+RD 1 2 0 -> 1769472 / 1835008 / 1769472 / 1769472
+RD 2 2 0 -> 2162688 / 2228224 / 2162688 / 2162688
+RD 3 0 0 -> 2293760 / 2359296 / 2293760 / 2293760)
+No pages of output.
+

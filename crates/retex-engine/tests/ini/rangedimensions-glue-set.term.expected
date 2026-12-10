@@ -1,0 +1,14 @@
+ restricted system commands enabled.
+(./rangedimensions-glue-set.tex
+Overfull \hbox (8.0pt too wide) detected at line 8
+ | |
+
+Tight \hbox (badness 2) detected at line 10
+ | |
+RD 0 1 2 -> 2293760 / 13107200 / 2293760 / 2293760
+RD 1 2 0 -> 1769472 / 1835008 / 1769472 / 1769472
+RD 2 2 0 -> 2162688 / 2228224 / 2162688 / 2162688
+RD 3 0 0 -> 2293760 / 2359296 / 2293760 / 2293760)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on rangedimensions-glue-set.log.

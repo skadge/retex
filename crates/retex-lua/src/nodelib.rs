@@ -1866,17 +1866,30 @@ fn install_common(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             wrap(lua, r, direct)
         })?,
     )?;
-    // rangedimensions(parent, first [, last]): the natural size of the
-    // list from first up to last (exclusive).
+    // rangedimensions(parent, first [, last]): the size of the list from
+    // first up to last (exclusive), its glue set as in the box `parent`
+    // (#92); the natural size if `parent` is not a box.
     t.set(
         "rangedimensions",
         lua.create_function(|lua, args: MultiValue| {
+            let parent = args.front().and_then(to_ref).unwrap_or(NodeRef::NULL);
             let first = args.get(1).and_then(to_ref).unwrap_or(NodeRef::NULL);
             let stop = args.get(2).and_then(to_ref).unwrap_or(NodeRef::NULL);
             if first.is_null() {
                 return Ok((0, 0, 0));
             }
-            with_engine(lua, |e| e.natural_dimensions(first, stop))
+            with_engine(lua, |e| {
+                let set = match (!parent.is_null()).then(|| &e.nodes.get(parent).data) {
+                    Some(NodeData::Box(b)) => {
+                        Some((b.glue_set, i32::from(b.glue_sign), i32::from(b.glue_order)))
+                    }
+                    _ => None,
+                };
+                match set {
+                    Some((gs, sign, order)) => e.set_dimensions(first, stop, gs, sign, order),
+                    None => e.natural_dimensions(first, stop),
+                }
+            })
         })?,
     )?;
     // ligaturing(head) and kerning(head): the built-in passes; they give
