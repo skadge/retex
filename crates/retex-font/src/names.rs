@@ -589,10 +589,14 @@ impl NameDatabase {
                 .collect();
         }
         if style == Style::Regular {
-            // Of several regular members, the one named so (FiraSans-Regular,
-            // not FiraSans-Book).
-            cands.sort_by_key(|e| {
-                !(e.fullname.ends_with("regular") || e.psname.ends_with("regular"))
+            // Of several regular members, the one whose weight class is
+            // nearest to 400, the first of equal ones (observed with
+            // luaotfload: FiraSans-Regular, 400, before FiraSans-Book,
+            // 350; NewCM10-Book before NewCM10-Regular, both 400, #88).
+            // A font without an `OS/2` table counts as 400.
+            cands.sort_by_key(|e| match e.weight {
+                0 => 0,
+                w => (i32::from(w) - 400).abs(),
             });
         }
         if cands.is_empty() {
@@ -789,9 +793,11 @@ mod tests {
     }
 
     #[test]
-    fn regular_member_named_so() {
-        let book = entry("FiraSans-Book", "Fira Sans", Some(Style::Regular), None);
-        let regular = entry("FiraSans-Regular", "Fira Sans", Some(Style::Regular), None);
+    fn regular_member_nearest_to_the_regular_weight() {
+        let mut book = entry("FiraSans-Book", "Fira Sans", Some(Style::Regular), None);
+        book.weight = 350;
+        let mut regular = entry("FiraSans-Regular", "Fira Sans", Some(Style::Regular), None);
+        regular.weight = 400;
         let db = NameDatabase {
             entries: vec![book, regular],
         };
@@ -802,6 +808,29 @@ mod tests {
         assert_eq!(
             path(db.lookup("Fira Sans Book", Style::Regular, 0)),
             Some(Path::new("FiraSans-Book"))
+        );
+        // Of equal weights, the first: New Computer Modern's Book and
+        // Regular are both 400, and luaotfload takes Book (#88).
+        let mut book = entry(
+            "NewCM10-Book",
+            "NewComputerModern",
+            Some(Style::Regular),
+            None,
+        );
+        book.weight = 400;
+        let mut regular = entry(
+            "NewCM10-Regular",
+            "NewComputerModern",
+            Some(Style::Regular),
+            None,
+        );
+        regular.weight = 400;
+        let db = NameDatabase {
+            entries: vec![book, regular],
+        };
+        assert_eq!(
+            path(db.lookup("NewComputerModern", Style::Regular, 0)),
+            Some(Path::new("NewCM10-Book"))
         );
     }
 
