@@ -897,6 +897,24 @@ fn no_math_kerns_without_a_script_character() {
     );
 }
 
+/// The `GSUB` ligatures of a text font in base mode are formed in math
+/// (`\DeclareMathOperator`, `\mathrm`), as in lualatex (#89,
+/// `otf-mathlig.expected`).
+#[test]
+fn ligatures_of_text_fonts_in_math() {
+    if !have_font("NewCMMath-Book.otf") || !have_font("NewCM10-Book.otf") {
+        eprintln!("New Computer Modern not installed; skipped");
+        return;
+    }
+    let got = showboxes("otf-mathlig", |l| {
+        l.starts_with('.') || l.starts_with("> \\box")
+    });
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-mathlig.expected")).unwrap(),
+    );
+}
+
 /// Runs `retex --compat=lualatex` on `tests/data/<name>.tex` and returns
 /// the lines of its log that `keep` selects (from `\showbox`).
 fn showboxes(name: &str, keep: impl Fn(&str) -> bool) -> String {

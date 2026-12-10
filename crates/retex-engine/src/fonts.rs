@@ -1131,6 +1131,41 @@ impl Engine {
         (k != 0).then_some(LigOp::Kern(k))
     }
 
+    /// The ligature of characters `left` and `right` of an OpenType font
+    /// loaded in base mode, as the TeX lig/kern program luaotfload makes
+    /// of its `GSUB` ligatures: `=:` (both replaced by the ligature) when
+    /// the characters of `left` (`f f` for `ﬀ`) followed by `right` shape
+    /// into a single glyph. A ligature of three letters (`ﬃ`) is so made
+    /// from that of the first two (`ﬀ`) and the third (#89).
+    #[cold]
+    pub fn base_mode_lig(&self, f: u32, left: u32, right: u32) -> Option<LigOp> {
+        let fi = self.font(f);
+        if fi.kind != FontKind::OpenType || fi.math_constants.is_some() {
+            return None;
+        }
+        let lf = fi
+            .data
+            .as_ref()?
+            .0
+            .downcast_ref::<std::sync::Arc<retex_font::loader::LoadedFont>>()?;
+        if lf.request.mode != retex_font::request::Mode::Base {
+            return None;
+        }
+        let mut text = lf.tex.tounicode(left);
+        if text.is_empty() {
+            text.push(left);
+        }
+        text.push(right);
+        match lf.shaper.shape(&lf.file, &lf.tex, &text).as_slice() {
+            [retex_font::ShapedItem::Glyph(g)]
+                if g.glyph.is_some() && g.code != left && fi.chars.contains_key(&g.code) =>
+            {
+                Some(LigOp::Lig { op: 0, chr: g.code })
+            }
+            _ => None,
+        }
+    }
+
     /// The OpenType math data of character `c` in font `f`, if any.
     pub fn math_char(&self, f: u32, c: u32) -> Option<&MathCharInfo> {
         self.font(f).math_chars.as_ref()?.get(&c)

@@ -1,0 +1,16 @@
+% Ligatures of a base-mode text font in math (tests/otf.rs): \DeclareMathOperator
+% and \mathrm form ff, fi, fl, ffi and ffl as in text (#89).
+% otf-mathlig.expected is lualatex's \showbox output.
+\documentclass{article}
+\usepackage{amsmath}
+\usepackage{unicode-math}
+\setmainfont{NewCM10-Book.otf}
+\setmathfont{NewCMMath-Book.otf}
+\DeclareMathOperator{\Aff}{Aff}
+\DeclareMathOperator{\baffleop}{baffle}
+\begin{document}
+\showboxdepth=20 \showboxbreadth=500
+\setbox1\hbox{$\Aff(A) + \baffleop$}\showbox1
+\setbox1\hbox{$\mathrm{Aff\ diff\ eff\ first\ flag\ office\ baffle\ fjord} + \text{Aff\ diff}$}\showbox1
+\setbox1\hbox{$\mathit{office} \mathbf{ffl}\mathsf{fi}\mathrm{--}\mathrm{``AV''}$}\showbox1
+\end{document}

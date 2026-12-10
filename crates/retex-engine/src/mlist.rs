@@ -2219,6 +2219,7 @@ impl Engine {
             };
             let Some(op) = self
                 .lig_kern_step(f, c, pchr)
+                .or_else(|| self.base_mode_lig(f, c, pchr))
                 .or_else(|| self.base_mode_kern(f, c, pchr))
             else {
                 return;
