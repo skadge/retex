@@ -1,5 +1,38 @@
 # Changelog
 
+## 2.10.5 (2026-12-10)
+
+Fixes to math kerns and ligatures, to `node.rangedimensions`, to the
+choice of fonts by name, and to the command line on Windows.
+
+Highlights since 2.10.4:
+
+* `\mathrm` and `\DeclareMathOperator` form the ligatures of the text
+  font (ff, fi, fl, ffi, ffl), as in lualatex (#89).
+* The kerns of an OpenType math font apply between its characters
+  (`G,` in New Computer Modern Math), after a character without italic
+  correction in LuaTeX 1.22 and in all cases in 1.24 (#90).
+* A base character's OpenType math kern applies only to a script that
+  starts with a character, not to an accent, a box, a fraction or a
+  radical (#91).
+* `node.rangedimensions` sets the glue as in its parent box, so that
+  the links that `\DocumentMetadata` and hyperref split across lines
+  have the right width (#92).
+* A family asked for by name gives its member of weight nearest to 400
+  (New Computer Modern's Book, as luaotfload), and on Windows the
+  system's fonts come before the user's (#88, #87).
+* On Windows, `retex C:\docs\paper.tex` works: a path with backslashes
+  is given to TeX with slashes (#94).
+* `--no-aux-dir` and `-output-directory` no longer create `.retex/`
+  (#95).
+
+Changes in detail:
+
+* The manual describes the locales retex's biber sorts with the root
+  collation (Japanese, Chinese) and its `.blg` file, which holds only
+  warnings and errors; `RETEX_BIB=external` runs the installed biber
+  (#93).
+
 ## 2.10.4 (2026-12-09)
 
 A search path per build, builds with an engine named through the

@@ -1,3 +1,13 @@
+retex (2.10.5-1) resolute; urgency=medium
+
+  * New upstream release: ligatures of text fonts in math (#89); kerns
+    of OpenType math fonts (#90) and of their scripts (#91) as in
+    lualatex; node.rangedimensions with the parent's glue (#92); font
+    selection by weight (#88) and Windows font order (#87); Windows
+    paths with backslashes (#94); no .retex/ with --no-aux-dir (#95).
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Thu, 10 Dec 2026 21:00:00 +0100
+
 retex (2.10.4-1) resolute; urgency=medium
 
   * New upstream release: a search path per build, also from the
