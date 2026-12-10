@@ -83,3 +83,31 @@ fn the_library_builds_a_file_with_spaces_in_its_name() {
     assert!(undefined.is_empty(), "{undefined:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `--no-aux-dir` and `-output-directory` leave the current directory
+/// without `.retex/` (#95): the identity an earlier build chose is not
+/// looked up there either.
+#[test]
+fn no_hidden_directory_with_no_aux_dir_or_an_output_directory() {
+    let dir = std::env::temp_dir().join(format!("retex-no-aux-dir-{}", std::process::id()));
+    for args in [
+        &["--no-aux-dir"][..],
+        &["-output-directory=out"],
+        &["--no-aux-dir", "-output-directory=out"],
+    ] {
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("out")).unwrap();
+        std::fs::write(dir.join("hello.tex"), DOC).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args(args)
+            .args(["--color=never", "hello.tex"])
+            .env("RETEX_CACHE", dir.join("cache"))
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let messages = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{args:?}: {messages}");
+        assert!(!dir.join(".retex").exists(), "{args:?}: {messages}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

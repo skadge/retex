@@ -712,9 +712,14 @@ fn format_findings(name: &str, engine: &mut Engine) -> Vec<retex_engine::diag::D
 const IDENTITY_FILE: &str = "identity";
 
 /// The reason an earlier build of the document ran in the pdfTeX identity
-/// ([`IDENTITY_FILE`]).
+/// ([`IDENTITY_FILE`]). Only a build that keeps its auxiliary files in
+/// `.retex/` remembers it: with `--no-aux-dir` or `-output-directory`
+/// the directory is neither read nor created (#95).
 fn remembered_identity(args: &Args) -> Option<String> {
-    let text = std::fs::read_to_string(aux_dir(args)?.join(IDENTITY_FILE)).ok()?;
+    if !remembers_identity(args) {
+        return None;
+    }
+    let text = std::fs::read_to_string(aux_dir_path(args)?.join(IDENTITY_FILE)).ok()?;
     let mut lines = text.lines();
     (lines.next()? == "pdflatex").then(|| lines.next().unwrap_or("").to_owned())
 }
@@ -723,7 +728,26 @@ fn remembered_identity(args: &Args) -> Option<String> {
 /// `.retex/<job>-<hash>`, where the hash identifies the main file by its
 /// absolute path (one directory per document, kept from build to build).
 /// `None` if the main file cannot be determined from the command line.
+/// The directory is created, with a `.gitignore` in `.retex/`.
 fn aux_dir(args: &Args) -> Option<std::path::PathBuf> {
+    let dir = aux_dir_path(args)?;
+    std::fs::create_dir_all(&dir).ok()?;
+    // Keep the directory out of version control.
+    let ignore = std::path::Path::new(".retex").join(".gitignore");
+    if !ignore.exists() {
+        let _ = std::fs::write(&ignore, "*\n");
+    }
+    Some(dir)
+}
+
+/// Whether a build reads and writes [`IDENTITY_FILE`]: only one whose
+/// auxiliary files go to `.retex/`.
+fn remembers_identity(args: &Args) -> bool {
+    !args.no_aux_dir && args.output_dir.is_none()
+}
+
+/// The path of [`aux_dir`], which is not created.
+fn aux_dir_path(args: &Args) -> Option<std::path::PathBuf> {
     use std::path::{Path, PathBuf};
     let first = args.rest.first()?;
     if first.starts_with(['\\', '&']) {
@@ -737,15 +761,7 @@ fn aux_dir(args: &Args) -> Option<std::path::PathBuf> {
         Some(j) => j.clone(),
         None => file.file_stem()?.to_string_lossy().into_owned(),
     };
-    let root = Path::new(".retex");
-    let dir = root.join(aux_dir_name(&abs, &job));
-    std::fs::create_dir_all(&dir).ok()?;
-    // Keep the directory out of version control.
-    let ignore = root.join(".gitignore");
-    if !ignore.exists() {
-        let _ = std::fs::write(&ignore, "*\n");
-    }
-    Some(dir)
+    Some(Path::new(".retex").join(aux_dir_name(&abs, &job)))
 }
 
 /// The name of the directory under `.retex/` of job `job` of the main
@@ -2023,8 +2039,9 @@ impl Driver {
         serve::pass_ended();
         if let Some(why) = self.pdftex_rerun(&result) {
             // Later builds start in the pdfTeX identity.
-            if let Some(dir) = aux_dir(&self.args) {
-                let _ = std::fs::create_dir_all(&dir);
+            if remembers_identity(&self.args)
+                && let Some(dir) = aux_dir(&self.args)
+            {
                 let _ = std::fs::write(dir.join(IDENTITY_FILE), format!("pdflatex\n{why}\n"));
             }
             // Only the build as pdflatex is reported: what this pass
