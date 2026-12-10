@@ -675,7 +675,17 @@ pub fn name_dirs(k: &mut retex_kpath::Kpathsea) -> Vec<PathBuf> {
     // A search path element in a system font directory (`$OSFONTDIR//`)
     // is one of them.
     dirs.retain(|e| !system.iter().chain(&user).any(|d| e.starts_with(d)));
-    user.append(&mut system);
-    user.append(&mut dirs);
-    user
+    let mut out = Vec::new();
+    // Observed with luaotfload: the user's font directories come first on
+    // Unix, but `C:\Windows\Fonts` comes before the user's
+    // `%LOCALAPPDATA%\Microsoft\Windows\Fonts` on Windows (#87).
+    if cfg!(windows) {
+        out.append(&mut system);
+        out.append(&mut user);
+    } else {
+        out.append(&mut user);
+        out.append(&mut system);
+    }
+    out.append(&mut dirs);
+    out
 }
