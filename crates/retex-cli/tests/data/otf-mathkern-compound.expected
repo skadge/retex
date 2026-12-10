@@ -1,0 +1,142 @@
+> \box1=
+.\mathon
+.\TU/NewCMMath-Book.otf(1)/m/n/10 𝑋
+.\kern-0.2 (font)
+.\hbox(3.087+0.07)x4.9, shifted 2.47, direction TLT
+..\TU/NewCMMath-Book.otf(1)/m/n/7 𝑎
+.\mathoff
+> \box1=
+.\mathon
+.\TU/NewCMMath-Book.otf(1)/m/n/10 𝑋
+.\vbox(6.20201+0.0)x6.272, shifted 2.76201, direction TLT
+..\hbox(4.571+0.0)x0.0, shifted 0.903, direction TLT
+...\TU/NewCMMath-Book.otf(1)/m/n/7 ̃
+..\kern-3.15 (font)
+..\hbox(4.781+0.0)x5.712, direction TLT
+...\TU/NewCMMath-Book.otf(1)/m/n/7 Σ
+.\mathoff
+> \box1=
+.\mathon
+.\TU/NewCMMath-Book.otf(1)/m/n/10 𝑋
+.\kern0.51 (italic)
+.\vbox(6.20201+0.0)x6.272, shifted -3.63, direction TLT
+..\hbox(4.571+0.0)x0.0, shifted 0.903, direction TLT
+...\TU/NewCMMath-Book.otf(1)/m/n/7 ̃
+..\kern-3.15 (font)
+..\hbox(4.781+0.0)x5.712, direction TLT
+...\TU/NewCMMath-Book.otf(1)/m/n/7 Σ
+.\mathoff
+> \box1=
+.\mathon
+.\TU/NewCMMath-Book.otf(1)/m/n/10 𝐼
+.\vbox(5.222+0.07)x5.194, shifted 2.47, direction TLT
+..\hbox(5.222+0.0)x0.0, shifted 0.063, direction TLT
+...\TU/NewCMMath-Book.otf(1)/m/n/7 󰘇
+..\kern-3.017 (font)
+..\hbox(3.017+0.07)x4.634, direction TLT
+...\TU/NewCMMath-Book.otf(1)/m/n/7 𝜎
+.\mathoff
+> \box1=
+.\mathon
+.\TU/NewCMMath-Book.otf(1)/m/n/10 𝑋
+.\hbox(3.157+1.435)x11.221, shifted 2.47, direction TLT
+..\TU/lmr/m/n/7 r
+..\TU/lmr/m/n/7 e
+..\TU/lmr/m/n/7 g
+.\mathoff
+> \box1=
+.\mathon
+.\TU/NewCMMath-Book.otf(1)/m/n/10 𝑋
+.\hbox(6.088+2.415)x6.36499, shifted 2.648, direction TLT
+..\hbox(0.0+0.0)x1.2, shifted -1.75, direction TLT
+..\vbox(6.088+2.415)x3.405, direction TLT
+...\hbox(3.33+0.0)x3.405, direction TLT
+....\TU/NewCMMath-Book.otf(1)/m/n/5 1
+...\kern0.84 (font)
+...\rule(0.336+0.0)x*
+...\kern0.66699 (font)
+...\hbox(3.33+0.0)x3.405, direction TLT
+....\TU/NewCMMath-Book.otf(1)/m/n/5 2
+..\hbox(0.0+0.0)x1.2, shifted -1.75, direction TLT
+.\mathoff
+> \box1=
+.\mathon
+.\TU/NewCMMath-Book.otf(1)/m/n/10 𝑋
+.\hbox(5.6875+1.6485)x10.73099, shifted 2.47, direction TLT
+..\hbox(0.28+6.72)x5.831, shifted -5.0715, direction TLT
+...\TU/NewCMMath-Book.otf(1)/m/n/7 √
+..\vbox(5.6875+0.07)x4.34, direction TLT
+...\kern0.336 (font)
+...\rule(0.336+0.0)x*
+...\kern1.9285 (font)
+...\hbox(3.087+0.07)x4.34, direction TLT
+....\TU/NewCMMath-Book.otf(1)/m/n/7 𝑎
+.\mathoff
+> \box1=
+.\mathon
+.\TU/NewCMMath-Book.otf(1)/m/n/10 𝑋
+.\hbox(0.0+0.0)x0.56, shifted 2.47, direction TLT
+.\mathoff
+> \box1=
+.\mathon
+.\TU/NewCMMath-Book.otf(1)/m/n/10 𝑋
+.\hbox(3.087+0.07)x4.9, shifted 2.47, direction TLT
+..\hbox(0.0+0.0)x0.0, direction TLT
+..\TU/NewCMMath-Book.otf(1)/m/n/7 𝑎
+.\mathoff
+> \box1=
+.\mathon
+.\TU/NewCMMath-Book.otf(1)/m/n/10 𝐷
+.\vbox(6.70499+0.07)x8.059, shifted 3.26498, direction TLT
+..\kern0.336 (font)
+..\rule(0.336+0.0)x*
+..\kern0.84 (font)
+..\hbox(5.193+0.07)x7.49901, direction TLT
+...\TU/NewCMMath-Book.otf(1)/m/n/7 𝜎
+...\kern0.028 (italic)
+...\hbox(3.17+0.0)x2.837, shifted -2.023, direction TLT
+....\TU/NewCMMath-Book.otf(1)/m/n/5 ′
+.\mathoff
+> \box1=
+.\mathon
+.\TU/NewCMMath-Book.otf(1)/m/n/10 𝐷
+.\hbox(5.236+1.736)x10.34601, shifted 2.47, direction TLT
+..\hbox(5.236+1.736)x2.723, direction TLT
+...\TU/NewCMMath-Book.otf(1)/m/n/7 (
+..\TU/NewCMMath-Book.otf(1)/m/n/7 𝑎
+..\hbox(5.236+1.736)x2.723, direction TLT
+...\TU/NewCMMath-Book.otf(1)/m/n/7 )
+.\mathoff
+> \box1=
+.\mathon
+.\TU/NewCMMath-Book.otf(1)/m/n/10 𝐷
+.\vbox(5.481+0.07)x4.9, shifted 2.47, direction TLT
+..\vbox(5.481+0.07)x4.34, direction TLT
+...\hbox(5.481+0.0)x0.0, shifted 0.448, direction TLT
+....\TU/NewCMMath-Book.otf(1)/m/n/7 ⏞
+...\kern-3.087 (font)
+...\hbox(3.087+0.07)x4.34, direction TLT
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\TU/NewCMMath-Book.otf(1)/m/n/7 𝑎
+.\mathoff
+> \box1=
+.\mathon
+.\TU/NewCMMath-Book.otf(1)/m/n/10 𝑋
+.\vbox(6.70499+0.07)x7.737, shifted 3.26498, direction TLT
+..\kern0.336 (font)
+..\rule(0.336+0.0)x*
+..\kern0.84 (font)
+..\hbox(5.193+0.07)x7.177, direction TLT
+...\TU/NewCMMath-Book.otf(1)/m/n/7 𝑎
+...\hbox(3.17+0.0)x2.837, shifted -2.023, direction TLT
+....\TU/NewCMMath-Book.otf(1)/m/n/5 ′
+.\mathoff
+> \box1=
+.\mathon
+.\TU/NewCMMath-Book.otf(1)/m/n/10 𝑋
+.\hbox(4.858+0.07)x11.991, shifted 2.47, direction TLT
+..\hbox(4.858+0.07)x7.854, direction TLT
+...\TU/NewCMMath-Book.otf(1)/m/n/7 𝑎
+...\TU/NewCMMath-Book.otf(1)/m/n/7 𝑏
+..\TU/NewCMMath-Book.otf(1)/m/n/7 𝑐
+.\mathoff

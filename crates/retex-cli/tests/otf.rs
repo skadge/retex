@@ -879,6 +879,24 @@ fn math_kerns_of_scripts() {
     );
 }
 
+/// A script that is not a character (an accent, a box, a fraction, an
+/// empty nucleus first) gets no OpenType math kern from its base (#91),
+/// as in lualatex (`otf-mathkern-compound.expected`).
+#[test]
+fn no_math_kerns_without_a_script_character() {
+    if !have_font("NewCMMath-Book.otf") {
+        eprintln!("NewCMMath-Book.otf not installed; skipped");
+        return;
+    }
+    let got = showboxes("otf-mathkern-compound", |l| {
+        l.starts_with('.') || l.starts_with("> \\box")
+    });
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-mathkern-compound.expected")).unwrap(),
+    );
+}
+
 /// Runs `retex --compat=lualatex` on `tests/data/<name>.tex` and returns
 /// the lines of its log that `keep` selects (from `\showbox`).
 fn showboxes(name: &str, keep: impl Fn(&str) -> bool) -> String {

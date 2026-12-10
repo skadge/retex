@@ -2390,7 +2390,7 @@ impl Engine {
         // Observed: LuaTeX takes a character script's kerns from the
         // font of the current size, not the script's (and so without its
         // script variant); looking it up reports undefined families.
-        let (mut sup_char, mut sub_char) = (Some(None), Some(None));
+        let (mut sup_char, mut sub_char) = (None, None);
         if !p.is_null() && self.nodes.is_glyph(p) {
             for (k, slot) in [(supk, &mut sup_char), (subk, &mut sub_char)] {
                 if !k.is_null() {
@@ -2516,36 +2516,33 @@ impl Engine {
 
     /// The character whose kerns a script kernel `k` gets, in the font of
     /// the current size (observed): a character's own; for a sub-list,
-    /// that of its first noad's character, kerns and glue skipped (none if
-    /// that noad's nucleus is not a character). `None` if the character's
-    /// font is not an OpenType math font, which leaves out the base's kern
-    /// too (`\mathrm{1}` as a subscript).
-    fn kerning_char(&mut self, k: NodeRef) -> Option<Option<(u32, u32)>> {
-        let mut k = k;
-        loop {
-            match self.nodes.id(k) {
-                id::MATH_CHAR => {
-                    let Some((f, c, _)) = self.fetch(k) else {
-                        return Some(None);
-                    };
-                    return self.is_opentype_math_font(f).then_some(Some((f, c)));
+    /// that of its first noad if that noad's nucleus is a character, kerns
+    /// and glue skipped (not deeper: `\overline{a'}` has none). `None` if
+    /// there is no such character (a box, an accent, a fraction or a
+    /// radical first, an empty nucleus) or if its font is not an OpenType
+    /// math font (`\mathrm{1}` as a subscript): observed, the base's kern
+    /// is then left out too (#91).
+    fn kerning_char(&mut self, k: NodeRef) -> Option<(u32, u32)> {
+        let k = match self.nodes.id(k) {
+            id::MATH_CHAR => k,
+            id::SUB_MLIST => {
+                let mut q = self.nodes.list_ptr_kernel(k);
+                while !q.is_null() && matches!(self.nodes.id(q), id::KERN | id::GLUE) {
+                    q = self.nodes.next(q);
                 }
-                id::SUB_MLIST => {
-                    let mut q = self.nodes.list_ptr_kernel(k);
-                    while !q.is_null() && matches!(self.nodes.id(q), id::KERN | id::GLUE) {
-                        q = self.nodes.next(q);
-                    }
-                    if q.is_null() || self.nodes.id(q) != id::NOAD {
-                        return Some(None);
-                    }
-                    k = self.noad_field(q, Field::Nucleus);
-                    if k.is_null() {
-                        return Some(None);
-                    }
+                if q.is_null() || self.nodes.id(q) != id::NOAD {
+                    return None;
                 }
-                _ => return Some(None),
+                let n = self.noad_field(q, Field::Nucleus);
+                if n.is_null() || self.nodes.id(n) != id::MATH_CHAR {
+                    return None;
+                }
+                n
             }
-        }
+            _ => return None,
+        };
+        let (f, c, _) = self.fetch(k)?;
+        self.is_opentype_math_font(f).then_some((f, c))
     }
 
     /// The OpenType math kern of corner `corner` of character `c` in font
@@ -2565,23 +2562,15 @@ impl Engine {
     /// base's baseline, and the script's bottom is that of the character
     /// in the current size (the OpenType specification measures the
     /// script's kern from its own baseline).
-    fn sup_kern(
-        &self,
-        base: Option<(u32, u32)>,
-        script: Option<Option<(u32, u32)>>,
-        shift_up: i32,
-    ) -> i32 {
+    fn sup_kern(&self, base: Option<(u32, u32)>, script: Option<(u32, u32)>, shift_up: i32) -> i32 {
         use crate::fonts::MathKern as K;
-        let (Some((bf, bc)), Some(script)) = (base, script) else {
+        let (Some((bf, bc)), Some((sf, sc))) = (base, script) else {
             return 0;
         };
         let bh = self.fonts.char_metrics(bf, bc).map_or(0, |m| m.height);
-        let sd = script.map_or(0, |(f, c)| {
-            self.fonts.char_metrics(f, c).map_or(0, |m| m.depth)
-        });
+        let sd = self.fonts.char_metrics(sf, sc).map_or(0, |m| m.depth);
         let at = |h: i32| {
-            self.math_kern(bf, bc, K::TOP_RIGHT, h)
-                + script.map_or(0, |(f, c)| self.math_kern(f, c, K::BOTTOM_LEFT, h))
+            self.math_kern(bf, bc, K::TOP_RIGHT, h) + self.math_kern(sf, sc, K::BOTTOM_LEFT, h)
         };
         at(shift_up - sd).min(at(bh))
     }
@@ -2594,20 +2583,17 @@ impl Engine {
     fn sub_kern(
         &self,
         base: Option<(u32, u32)>,
-        script: Option<Option<(u32, u32)>>,
+        script: Option<(u32, u32)>,
         shift_down: i32,
     ) -> i32 {
         use crate::fonts::MathKern as K;
-        let (Some((bf, bc)), Some(script)) = (base, script) else {
+        let (Some((bf, bc)), Some((sf, sc))) = (base, script) else {
             return 0;
         };
         let bd = self.fonts.char_metrics(bf, bc).map_or(0, |m| m.depth);
-        let sh = script.map_or(0, |(f, c)| {
-            self.fonts.char_metrics(f, c).map_or(0, |m| m.height)
-        });
+        let sh = self.fonts.char_metrics(sf, sc).map_or(0, |m| m.height);
         let at = |h: i32| {
-            self.math_kern(bf, bc, K::BOTTOM_RIGHT, h)
-                + script.map_or(0, |(f, c)| self.math_kern(f, c, K::TOP_LEFT, h))
+            self.math_kern(bf, bc, K::BOTTOM_RIGHT, h) + self.math_kern(sf, sc, K::TOP_LEFT, h)
         };
         at(sh - shift_down).min(at(-bd))
     }

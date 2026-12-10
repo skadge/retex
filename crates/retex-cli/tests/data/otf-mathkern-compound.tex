@@ -1,0 +1,26 @@
+% OpenType math kerns of a base character with a script that is not a
+% character (tests/otf.rs): an accent, a box, a fraction, a radical, an
+% empty nucleus, a fence or a nested list first in the script leaves out
+% the base's kern
+% too (#91). otf-mathkern-compound.expected is lualatex's \showbox output.
+\documentclass{article}
+\usepackage{amsmath}
+\usepackage{unicode-math}
+\setmathfont{NewCMMath-Book.otf}
+\begin{document}
+\showboxdepth=20 \showboxbreadth=500
+\setbox1\hbox{$X_a$}\showbox1
+\setbox1\hbox{$X_{\tilde\Sigma}$}\showbox1
+\setbox1\hbox{$X^{\tilde\Sigma}$}\showbox1
+\setbox1\hbox{$I_{\widehat\sigma}$}\showbox1
+\setbox1\hbox{$X_{\text{reg}}$}\showbox1
+\setbox1\hbox{$X_{\frac12}$}\showbox1
+\setbox1\hbox{$X_{\sqrt a}$}\showbox1
+\setbox1\hbox{$X_{}$}\showbox1
+\setbox1\hbox{$X_{{}a}$}\showbox1
+\setbox1\hbox{$D_{\overline{\sigma'}}$}\showbox1
+\setbox1\hbox{$D_{\left(a\right)}$}\showbox1
+\setbox1\hbox{$D_{\overbrace{a}}$}\showbox1
+\setbox1\hbox{$X_{\overline{a'}}$}\showbox1
+\setbox1\hbox{$X_{{ab}c}$}\showbox1
+\end{document}
