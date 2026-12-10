@@ -183,6 +183,17 @@ implementa la modalità tool di biber, altri formati di database
 validazione del modello di dati. Un documento che ne ha bisogno riceve
 il \prog{biber} installato.
 
+La collazione comprende gli adattamenti (\emph{tailoring}) del danese,
+dello svedese e dell'ordine dell'elenco telefonico tedesco. Le altre
+lingue, tra cui il giapponese e il cinese, sono ordinate con la
+collazione radice dell'Unicode Collation Algorithm, per cui l'ordine
+delle loro voci e il \texttt{sortinithash} con cui biblatex le raggruppa
+per iniziale possono differire da quelli di biber. Il biber di retex
+scrive nel file \file{.blg} solo avvisi ed errori, e il file resta vuoto
+dopo una compilazione che non ne ha. Un documento che dipende dal
+comportamento di biber su questi punti si compila con il \prog{biber}
+installato, scelto con \var{RETEX_BIB}.
+
 Sui casi di prova della \cref{sec:bib-harness}, i file \file{.bbl} sono
 identici a quelli di BibTeX in tutti i 1249 casi, e a quelli di biber in
 148 casi su 149.

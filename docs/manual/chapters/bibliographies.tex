@@ -172,6 +172,16 @@ biber's tool mode, other database formats (biblatexml, RIS, Zotero RDF,
 EndNote XML), remote databases, or validation of the data model. A document that
 needs one of those gets the installed \prog{biber}.
 
+The collation has the tailorings of Danish, Swedish and German phonebook
+order. Other locales, Japanese and Chinese among them, are sorted with
+the root collation of the Unicode Collation Algorithm, so that the order
+of their entries and the \texttt{sortinithash} by which biblatex groups
+them under their initials can differ from biber's. retex's biber writes
+only warnings and errors to the \file{.blg} file, which stays empty after
+a build without either. A document that depends on biber's own behaviour
+in these respects is built with the installed \prog{biber}, chosen with
+\var{RETEX_BIB}.
+
 On the test cases of \cref{sec:bib-harness}, the
 \file{.bbl} files are identical to those of BibTeX on all 1249 cases,
 and to those of biber on 148 of 149.

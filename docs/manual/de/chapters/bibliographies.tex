@@ -186,6 +186,17 @@ Datenbankformate (biblatexml, RIS, Zotero RDF, EndNote XML), entfernte
 Datenbanken und die Validierung des Datenmodells. Ein Dokument, das
 eines davon braucht, erhält das installierte \prog{biber}.
 
+Die Kollation enthält die Anpassungen (\emph{Tailorings}) für Dänisch,
+Schwedisch und die deutsche Telefonbuchsortierung. Andere Locales,
+darunter Japanisch und Chinesisch, werden nach der Wurzelkollation des
+Unicode Collation Algorithm sortiert; die Reihenfolge ihrer Einträge und
+der \texttt{sortinithash}, nach dem biblatex sie unter ihren Initialen
+gruppiert, können dann von denen von biber abweichen. Das biber von
+retex schreibt nur Warnungen und Fehler in die \file{.blg}-Datei, die
+nach einem Durchlauf ohne beides leer bleibt. Ein Dokument, das in
+diesen Punkten vom Verhalten von biber abhängt, wird mit dem
+installierten \prog{biber} übersetzt, ausgewählt mit \var{RETEX_BIB}.
+
 In den Testfällen von \cref{sec:bib-harness} sind die
 \file{.bbl}-Dateien in allen 1249 Fällen identisch mit denen von BibTeX
 und in 148 von 149 Fällen mit denen von biber.

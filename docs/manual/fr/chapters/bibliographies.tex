@@ -191,6 +191,17 @@ données distantes et la validation du modèle de données ne sont pas
 implémentés. Un document qui en a besoin utilise le \prog{biber}
 installé.
 
+La collation comprend les adaptations (\emph{tailorings}) du danois, du
+suédois et de l'ordre de l'annuaire allemand. Les autres locales, dont le
+japonais et le chinois, sont triées selon la collation racine de
+l'algorithme de collation Unicode; l'ordre de leurs entrées et le
+\texttt{sortinithash} par lequel biblatex les regroupe sous leurs
+initiales peuvent alors différer de ceux de biber. Le biber de retex
+n'écrit dans le fichier \file{.blg} que les avertissements et les
+erreurs, et ce fichier reste vide après une compilation qui n'en a
+aucun. Un document qui dépend du comportement de biber sur ces points
+est compilé avec le \prog{biber} installé, choisi par \var{RETEX_BIB}.
+
 Sur les cas de test de la \cref{sec:bib-harness}, les fichiers
 \file{.bbl} sont identiques à ceux de BibTeX dans les 1249 cas, et à
 ceux de biber dans 148 cas sur 149.

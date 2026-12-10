@@ -185,6 +185,17 @@ datos (biblatexml, RIS, Zotero RDF, EndNote XML), las bases de datos
 remotas ni la validación del modelo de datos. Un documento que necesita
 alguna de esas funciones obtiene el \prog{biber} instalado.
 
+La colación incluye las adaptaciones (\emph{tailorings}) del danés, del
+sueco y del orden de guía telefónica alemán. Las demás configuraciones
+regionales, entre ellas el japonés y el chino, se ordenan con la
+colación raíz del Unicode Collation Algorithm, de modo que el orden de
+sus entradas y el \texttt{sortinithash} con el que biblatex las agrupa
+por iniciales pueden diferir de los de biber. El biber de retex escribe
+en el archivo \file{.blg} solo avisos y errores, y el archivo queda
+vacío tras una compilación sin ninguno de ellos. Un documento que
+depende del comportamiento de biber en estos aspectos se compila con el
+\prog{biber} instalado, elegido con \var{RETEX_BIB}.
+
 En los casos de prueba de la \cref{sec:bib-harness}, los archivos
 \file{.bbl} son idénticos a los de BibTeX en los 1249 casos, y a los de
 biber en 148 de 149.
