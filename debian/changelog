@@ -1,3 +1,10 @@
+retex (2.10.6-1) resolute; urgency=medium
+
+  * New upstream release: tcolorbox listings highlighted by minted in
+    batch mode keep their own code (#96).
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Fri, 11 Dec 2026 21:00:00 +0100
+
 retex (2.10.5-1) resolute; urgency=medium
 
   * New upstream release: ligatures of text fonts in math (#89); kerns

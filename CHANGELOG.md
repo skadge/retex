@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.10.6 (2026-12-11)
+
+A fix to minted's listings in tcolorbox, and the new address of the
+TeX Live mirror of the browser demo.
+
+Highlights since 2.10.5:
+
+* The listings of tcolorbox highlighted by minted each show their own
+  code. In batch mode (minted's default `highlightmode=fastfirst`) all
+  showed the code of the last one, because tcolorbox writes every
+  listing to the same file. A highlight request's `code` now comes
+  before its `inputfilepath`. A cache written by an earlier version
+  keeps the wrong listings; removing the document's `_minted` directory
+  under `.retex/` rebuilds it (#96).
+
+Changes in detail:
+
+* The browser demo downloads TeX Live packages from
+  texlive.texcraft.online, the new address of the mirror that was at
+  texlive.skadge.org.
+* The README, the manual and the ROADMAP link to TeXCraft at
+  www.texcraft.online, and to its editor at app.texcraft.online.
+
 ## 2.10.5 (2026-12-10)
 
 Fixes to math kerns and ligatures, to `node.rangedimensions`, to the
