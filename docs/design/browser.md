@@ -109,7 +109,7 @@ under `/cache/texlive/<year>/`, from the packages a document needs.
 Its repository is a directory, `RETEX_REPOSITORY=/tlnet/<snapshot>`,
 that the build worker serves: when the module opens a file there that
 the file system lacks (`FileSystem.missing` in `web/wasi.js`), the
-worker fetches it from `https://texlive.skadge.org/tlnet/<year>/<snapshot>/`,
+worker fetches it from `https://texlive.texcraft.online/tlnet/<year>/<snapshot>/`,
 a mirror of tlnet by dated snapshot that sends CORS headers for this
 site (and `http://localhost:8768`), and the module goes on: the fetch
 is synchronous, as the tree's files were, so no build stops and starts

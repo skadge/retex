@@ -380,7 +380,7 @@ bundle:
 
 # The browser version on GitLab Pages: the WebAssembly module, the editor
 # page, the fonts TeX Live lacks (`cargo xtask wasm --site`; the page's
-# retex downloads TeX Live packages from texlive.skadge.org), and the
+# retex downloads TeX Live packages from texlive.texcraft.online), and the
 # manual and its translations, typeset with the TeX Live of the image, as
 # PDFs and HTML pages (retex-manual.pdf, retex-manual.html,
 # retex-manual-fr.pdf, ...). The files are also written compressed:

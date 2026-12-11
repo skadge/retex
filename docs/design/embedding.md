@@ -345,7 +345,7 @@ dist_path)`, as TeXCraft proposed):
   packages itself, and the module would ask it about every probe.
 * Any WASI host whose file system can fetch on open can serve it.
   retex's site does since 2026-11-28, from the CORS-enabled mirror
-  `texlive.skadge.org` (`web/worker.js`, `browser.md`).
+  `texlive.texcraft.online` (`web/worker.js`, `browser.md`).
 
 Tested in Node with a stub host over `web/wasi.js` that serves the
 directory from a local copy: with the test repository of

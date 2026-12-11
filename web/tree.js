@@ -17,7 +17,7 @@
 /// The TeX Live year of retex's tree, and the mirror its packages come
 /// from.
 export const YEAR = 2026;
-export const SERVER = 'https://texlive.skadge.org/tlnet';
+export const SERVER = 'https://texlive.texcraft.online/tlnet';
 
 /// Where the site's fonts are, in the file system of the module.
 export const FONTS = '/home/texmf/fonts/truetype/site';
