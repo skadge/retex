@@ -119,7 +119,7 @@ docs.rs describes the library by task, with examples.
   module, and the crates a browser host links build for
   `wasm32-unknown-unknown`
   ([guide: wasm](https://docs.rs/retex/latest/retex/guide/wasm/index.html)).
-  The editor [TeXCraft](https://severin-lemaignan.gitlab.io/texcraft)
+  The editor [TeXCraft](https://www.texcraft.online)
   uses retex this way.
 
 ## The crates

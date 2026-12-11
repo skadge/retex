@@ -9,7 +9,7 @@
 [![Ubuntu 26.04 package](https://img.shields.io/badge/Ubuntu_26.04-.deb-blue?logo=ubuntu&logoColor=white)](https://gitlab.com/severin-lemaignan/retex/-/releases/permalink/latest/downloads/retex_amd64.deb)
 [![User manual (PDF)](https://img.shields.io/badge/User_manual-PDF-2E7D32?logo=readthedocs&logoColor=white)](https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf)
 [![User manual (HTML)](https://img.shields.io/badge/User_manual-HTML-2E7D32?logo=readthedocs&logoColor=white)](https://severin-lemaignan.gitlab.io/retex/retex-manual.html)
-[![Try it in your browser](https://img.shields.io/badge/Try_it-in_your_browser-6A4CE0?logo=webassembly&logoColor=white)](https://severin-lemaignan.gitlab.io/texcraft)
+[![Try it in your browser](https://img.shields.io/badge/Try_it-in_your_browser-6A4CE0?logo=webassembly&logoColor=white)](https://app.texcraft.online)
 
 retex is a TeX engine written in Rust 'from scratch'. It is a clean-room
 reimplementation of `lualatex`. It reads the same LaTeX packages and fonts from
@@ -20,7 +20,7 @@ wrong and how to fix it.
 
 **The user manual:** [PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf) or [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual.html) (installing, the command line, compatibility with lualatex, the other output formats, retex in editors and in programs). Also in French ([PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual-fr.pdf), [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual-fr.html)), German ([PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual-de.pdf), [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual-de.html)), Italian ([PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual-it.pdf), [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual-it.html)) and Spanish ([PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual-es.pdf), [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual-es.html)).
 
-**[Try retex in your browser with TeXCraft](https://severin-lemaignan.gitlab.io/texcraft)**, a LaTeX editor for the desktop and the web that uses retex as its LaTeX engine (in the browser, retex runs entirely on your computer, and your files do not leave it)
+**[Try retex in your browser with TeXCraft](https://app.texcraft.online)**, a LaTeX editor for the desktop and the web that uses retex as its LaTeX engine (in the browser, retex runs entirely on your computer, and your files do not leave it)
 
 ![A page typeset by retex: article layout, TikZ figure, transformed images, rotated mathematics, and Arabic and Hindi text](samples/hero/hero.png)
 
@@ -268,7 +268,7 @@ point by point.
   Spanish ([PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual-es.pdf), [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual-es.html)).
   Its source is in [docs/manual/](docs/manual/), the translations'
   in `docs/manual/fr/`, `de/`, `it/` and `es/`.
-* [TeXCraft](https://severin-lemaignan.gitlab.io/texcraft): the editor,
+* [TeXCraft](https://www.texcraft.online): the editor,
   on the desktop and in the browser, built on retex. retex's own
   [browser demo](https://severin-lemaignan.gitlab.io/retex) is kept to
   test the WebAssembly build, without new features.
