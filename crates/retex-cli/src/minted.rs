@@ -18,7 +18,7 @@
 //!   it.
 //! - `batch` does the requests of a list: `styledef` writes the style's
 //!   macros to `CACHE/STYLE.style.minted` and `highlight` the code
-//!   (`code`, or the file `inputfilepath`) to `CACHE/HASH.highlight.minted`,
+//!   (`code`, else the file `inputfilepath`) to `CACHE/HASH.highlight.minted`,
 //!   with the options `pyopt.*`; the files of the job are listed in
 //!   `CACHE/_MD5.index.minted`. `highlight` and `styledef` alone do one.
 //! - `clean` removes the files of the job's last index that its new list
@@ -228,8 +228,12 @@ fn request(dir: &Path, req: &Value) -> Result<Option<String>, String> {
                     }
                 }
             }
-            let code = match req.get("inputfilepath") {
-                Some(path) => {
+            // In batch mode minted keeps the code of a temporary file in
+            // `code`: the file itself (tcolorbox's `\jobname.listing`)
+            // holds the last listing by the time the batch runs (#96).
+            let code = match (req.get("code"), req.get("inputfilepath")) {
+                (Some(code), _) => code.to_owned(),
+                (None, Some(path)) => {
                     let p = Path::new(path);
                     // Relative to the document's directory, else to the
                     // output's, else in the TeX tree, as latexminted
@@ -252,7 +256,7 @@ fn request(dir: &Path, req: &Value) -> Result<Option<String>, String> {
                         .map(|d| String::from_utf8_lossy(&d).into_owned())
                         .map_err(|_| format!("Cannot read file {}", detok_q(path)))?
                 }
-                None => req.get_or("code", "").to_owned(),
+                (None, None) => String::new(),
             };
             let mut out = retex_highlight::highlight(&code, &opts).map_err(|e| match e {
                 retex_highlight::Error::UnknownLexer(l) => unknown_lexer(&l),
@@ -569,9 +573,11 @@ mod tests {
         assert!(!dir.join("_ABC.data.minted").exists());
         std::fs::write(
             dir.join("_ABC.data.minted"),
-            "[\n{\n\"command\": \"styledef\",\n\"cachepath\": \"_minted/\",\n\"styledeffilename\": \"default.style.minted\",\n\"style\": \"default\",\n\"commandprefix\": \"PYG\",\n},\n{\n\"command\": \"highlight\",\n\"code\":\n\"\"\"\\\nx\n\"\"\",\n\"pyopt.lexer\": \"text\",\n\"jobname\": \"t\",\n\"cachepath\": \"_minted/\",\n\"highlightfilename\": \"H.highlight.minted\",\n},\n{\n\"command\": \"highlight\",\n\"code\": \"y\",\n\"pyopt.lexer\": \"nosuch\",\n\"jobname\": \"t\",\n\"inputlineno\": \"10\",\n\"highlightfilename\": \"I.highlight.minted\",\n},\n]\n",
+            "[\n{\n\"command\": \"styledef\",\n\"cachepath\": \"_minted/\",\n\"styledeffilename\": \"default.style.minted\",\n\"style\": \"default\",\n\"commandprefix\": \"PYG\",\n},\n{\n\"command\": \"highlight\",\n\"code\":\n\"\"\"\\\nx\n\"\"\",\n\"pyopt.lexer\": \"text\",\n\"jobname\": \"t\",\n\"cachepath\": \"_minted/\",\n\"highlightfilename\": \"H.highlight.minted\",\n},\n{\n\"command\": \"highlight\",\n\"inputfilepath\": \"t.listing\",\n\"code\":\n\"\"\"\\\nfirst\n\"\"\",\n\"pyopt.lexer\": \"text\",\n\"jobname\": \"t\",\n\"cachepath\": \"_minted/\",\n\"highlightfilename\": \"J.highlight.minted\",\n},\n{\n\"command\": \"highlight\",\n\"code\": \"y\",\n\"pyopt.lexer\": \"nosuch\",\n\"jobname\": \"t\",\n\"inputlineno\": \"10\",\n\"highlightfilename\": \"I.highlight.minted\",\n},\n]\n",
         )
         .unwrap();
+        // tcolorbox's listing file holds the last listing by now (#96).
+        std::fs::write(dir.join("t.listing"), "last\n").unwrap();
         assert_eq!(run(&dir, &args("batch")).0, 1);
         assert_eq!(
             std::fs::read_to_string(dir.join("_minted/H.highlight.minted")).unwrap(),
@@ -579,12 +585,16 @@ mod tests {
         );
         assert!(dir.join("_minted/default.style.minted").exists());
         assert_eq!(
+            std::fs::read_to_string(dir.join("_minted/J.highlight.minted")).unwrap(),
+            "\\begin{MintedVerbatim}[commandchars=\\\\\\{\\}]\nfirst\n\\end{MintedVerbatim}\n"
+        );
+        assert_eq!(
             std::fs::read_to_string(dir.join("_ABC.message.minted")).unwrap(),
             "\\def\\minted@exec@error{%\n  \\minted@error{^^J => \\detokenize{./t:10:} Pygments lexer \\detokenize{\"nosuch\"} is unknown}%\n}%\n"
         );
         let index = std::fs::read_to_string(dir.join("_minted/_ABC.index.minted")).unwrap();
         assert!(index.contains(
-            "\"H.highlight.minted\",\n    \"_ABC.index.minted\",\n    \"default.style.minted\""
+            "\"H.highlight.minted\",\n    \"J.highlight.minted\",\n    \"_ABC.index.minted\",\n    \"default.style.minted\""
         ));
         std::fs::write(
             dir.join("_ABC.data.minted"),
