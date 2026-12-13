@@ -23,7 +23,11 @@
 //! * from the source, the line itself, else the nearest line below with
 //!   output (up to 40 lines), else above; on the first page that has it,
 //!   the stretch of line boxes holding it, not the same line's text
-//!   elsewhere on the page (a footnote).
+//!   elsewhere on the page (a footnote). A page shipped out while that
+//!   line was read (the page before a `\chapter`, whose `\clearpage`
+//!   ships it) carries the line in the boxes of the output routine (the
+//!   page, its header and footer); such a page counts only when no other
+//!   page has the line.
 
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -106,6 +110,9 @@ pub struct Synctex {
     inputs: BTreeMap<u32, String>,
     /// The line boxes of each page, by page from 0.
     pages: Vec<Vec<LineBox>>,
+    /// The tag and line of each page's outermost box: the place read when
+    /// the page was shipped out.
+    shipped: Vec<Option<(u32, u32)>>,
 }
 
 impl Synctex {
@@ -150,8 +157,10 @@ impl Synctex {
                     let index = n.saturating_sub(1);
                     if sync.pages.len() <= index {
                         sync.pages.resize_with(index + 1, Vec::new);
+                        sync.shipped.resize(index + 1, None);
                     }
                     sync.pages[index].clear();
+                    sync.shipped[index] = None;
                     page = Some(index);
                     stack.clear();
                 }
@@ -166,6 +175,9 @@ impl Synctex {
                     let Some(r) = record(&l[1..]) else {
                         continue;
                     };
+                    if matches!(c, '[' | '(') && stack.is_empty() && sync.shipped[p].is_none() {
+                        sync.shipped[p] = Some((r.tag, r.line));
+                    }
                     match c {
                         '[' => stack.push(None),
                         '(' => {
@@ -212,7 +224,8 @@ impl Synctex {
 
     /// Where line `line` (from 1) of `file` is in the PDF: the page (from
     /// 0) and the rectangles of the line boxes holding its text, on the
-    /// first page that has it. A line without output gives the nearest
+    /// first page that has it, a page shipped out while the line was read
+    /// coming after the others. A line without output gives the nearest
     /// line below it that has some (up to 40 lines), else above. `file`
     /// is matched as the document named it, or by its end (`ch1.tex`
     /// finds `chapters/ch1.tex`). `column` is used when the data has
@@ -237,11 +250,26 @@ impl Synctex {
             if want == 0 {
                 continue;
             }
+            // The first page with the line, unless the line shipped it out
+            // (its records there are the output routine's boxes) and a
+            // later page has the line too.
+            let mut fallback: Option<(usize, Vec<Rect>)> = None;
             for (index, boxes) in self.pages.iter().enumerate() {
                 let rects = stretch(boxes, want, &tags);
-                if !rects.is_empty() {
+                if rects.is_empty() {
+                    continue;
+                }
+                let shipping = self.shipped[index]
+                    .is_some_and(|(tag, line)| line == want && tags.contains(&tag));
+                if !shipping {
                     return rects.into_iter().map(|r| (index as u32, r)).collect();
                 }
+                if fallback.is_none() {
+                    fallback = Some((index, rects));
+                }
+            }
+            if let Some((index, rects)) = fallback {
+                return rects.into_iter().map(|r| (index as u32, r)).collect();
             }
         }
         Vec::new()
@@ -574,6 +602,77 @@ Postamble:
         assert_eq!(s.forward("doc.tex", 5, None)[0].0, 0);
         assert!(s.forward("doc.tex", 1, None).is_empty());
         assert!(s.forward("other.tex", 1, None).is_empty());
+    }
+
+    /// Two chapters of a `book` (`\chapter{One}` on line 3,
+    /// `\chapter{Two}` on line 6, `\end{document}` on line 8), as
+    /// `lualatex -synctex=-1` writes them: the `\cleardoublepage` of line 6
+    /// ships page 1 and the blank page 2, whose boxes (the page, its
+    /// header and footer) carry line 6; page 3 has the heading.
+    const CHAPTERS: &str = "SyncTeX Version:1
+Input:1:/home/u/book/./main.tex
+Content:
+{1
+[1,6:4736286,4736286:24903680,41114824,0
+(1,6:7030046,6964510:22609920,0,0
+h1,6:7030046,6964510:22609920,0,0
+)
+[1,6:7030046,8148581:22609920,36044800,0
+(1,3:7030046,13719141:22609920,948733,263688
+x1,3:10577603,13719141
+)
+(1,4:7030046,16995941:22609920,1103873,9783
+x1,4:8305125,16995941
+)
+]
+(1,6:7030046,45851110:22609920,436470,0
+g1,6:18171166,45851110
+x1,6:18498846,45851110
+)
+]
+}1
+{2
+[1,6:4736286,4736286:28442624,41114824,0
+(1,6:10568990,6964510:22609920,469238,14418
+x1,6:10896670,6964510
+)
+]
+}2
+{3
+[1,8:4736286,4736286:24903680,41114824,14418
+[1,8:7030046,8148581:22609920,36044800,0
+(1,6:7030046,13719141:22609920,948733,263688
+x1,6:10577603,13719141
+)
+(1,7:7030046,16995941:22609920,1103873,9783
+x1,7:8305125,16995941
+)
+]
+]
+}3
+";
+
+    #[test]
+    fn forward_skips_the_pages_a_line_ships_out() {
+        let s = Synctex::parse(CHAPTERS.as_bytes()).expect("parsed");
+        // `\chapter{Two}`: the heading on page 3, not the footer of page 1.
+        let r = s.forward("main.tex", 6, None);
+        assert_eq!(r.len(), 1, "{r:?}");
+        assert_eq!(r[0].0, 2);
+        let bp = |sp: f64| (sp / SP_PER_BP) as f32;
+        assert!(
+            (r[0].1.y - bp(13_719_141.0 - 948_733.0)).abs() < 0.01,
+            "{r:?}"
+        );
+        // The other lines as before.
+        assert_eq!(s.forward("main.tex", 3, None)[0].0, 0);
+        assert_eq!(s.forward("main.tex", 7, None)[0].0, 2);
+        // A line found only on a page it shipped keeps that page.
+        let only = CHAPTERS
+            .replace("(1,6:7030046,13719141", "(1,5:7030046,13719141")
+            .replace("x1,6:10577603", "x1,5:10577603");
+        let s = Synctex::parse(only.as_bytes()).expect("parsed");
+        assert_eq!(s.forward("main.tex", 6, None)[0].0, 0);
     }
 
     #[test]
