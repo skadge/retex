@@ -1,3 +1,10 @@
+retex (2.10.7-1) resolute; urgency=medium
+
+  * New upstream release: SyncTeX forward search for a \chapter line
+    finds the chapter's heading (#97).
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Sun, 13 Dec 2026 14:00:00 +0100
+
 retex (2.10.6-1) resolute; urgency=medium
 
   * New upstream release: tcolorbox listings highlighted by minted in

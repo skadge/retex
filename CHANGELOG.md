@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.10.7 (2026-12-13)
+
+A fix to SyncTeX forward search.
+
+Highlights since 2.10.6:
+
+* Forward search from a `\chapter` line (in an editor, or from an
+  outline entry) shows the chapter's heading. It showed the previous
+  chapter's last page, whose page box, header and footer carry the
+  line of the `\chapter` that ships it out with `\clearpage`. A page
+  shipped out while the line was read now counts only when no other
+  page has records of that line (#97).
+
 ## 2.10.6 (2026-12-11)
 
 A fix to minted's listings in tcolorbox, and the new address of the
