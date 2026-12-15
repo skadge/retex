@@ -1,0 +1,19 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\directlua{
+function show(tag)
+  local h = node.hpack(node.new('glyph'), 0, 'exactly')
+  local v = node.vpack(node.new('rule'), 0, 'exactly')
+  local g = node.hpack(node.new('glyph'))
+  local d = node.hpack(node.new('glyph'), 0, 'additional', 'TLT')
+  texio.write_nl(tag..' h='..h.dir..' v='..v.dir..' g='..g.dir..' d='..d.dir)
+end}
+\directlua{show('A')}
+{\bodydir TRT \directlua{show('B')}}
+{\textdir TRT \directlua{show('C')}}
+{\pardir TRT \directlua{show('D')}}
+\hbox{\textdir TRT \directlua{show('E')}}
+\vbox{\bodydir TRT \directlua{show('F')}}
+\hbox{$\mathdir TRT \directlua{show('G')}$}
+\hbox{\bodydir TRT \textdir TLT \directlua{show('H')}}
+\end

@@ -3221,7 +3221,16 @@ fn install_list_ops(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
                 _ => -1,
             };
             let (b, badness) = with_engine(lua, |e| {
-                e.pack_dir = dir;
+                // Without a direction, as LuaTeX: `hpack` takes the current
+                // `\textdir` and `vpack` the current `\bodydir`, in every mode.
+                use retex_engine::primitives_gen::assign_dir as ad;
+                e.pack_dir = if dir >= 0 {
+                    dir
+                } else if horizontal {
+                    e.dir_param(ad::TEXTDIR) as i8
+                } else {
+                    e.dir_param(ad::BODYDIR) as i8
+                };
                 let b = if horizontal {
                     e.hpack(head, spec)
                 } else {

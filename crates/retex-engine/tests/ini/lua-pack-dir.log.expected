@@ -1,0 +1,44 @@
+ restricted system commands enabled.
+**lua-pack-dir.tex
+(./lua-pack-dir.tex
+Underfull \vbox (badness 10000) detected at line 11
+
+\vbox(0.0+-16384.0)x0.0, direction TLT []
+
+A h=TLT v=TLT g=TLT d=TLT
+Underfull \vbox (badness 10000) detected at line 12
+
+\vbox(0.0+-16384.0)x0.0, direction TRT []
+
+B h=TLT v=TRT g=TLT d=TLT
+Underfull \vbox (badness 10000) detected at line 13
+
+\vbox(0.0+-16384.0)x0.0, direction TLT []
+
+C h=TRT v=TLT g=TRT d=TLT
+Underfull \vbox (badness 10000) detected at line 14
+
+\vbox(0.0+-16384.0)x0.0, direction TLT []
+
+D h=TLT v=TLT g=TLT d=TLT
+Underfull \vbox (badness 10000) detected at line 15
+
+\vbox(0.0+-16384.0)x0.0, direction TLT []
+
+E h=TRT v=TLT g=TRT d=TLT
+Underfull \vbox (badness 10000) detected at line 16
+
+\vbox(0.0+-16384.0)x0.0, direction TRT []
+
+F h=TLT v=TRT g=TLT d=TLT
+Underfull \vbox (badness 10000) detected at line 17
+
+\vbox(0.0+-16384.0)x0.0, direction TLT []
+
+G h=TLT v=TLT g=TLT d=TLT
+Underfull \vbox (badness 10000) detected at line 18
+
+\vbox(0.0+-16384.0)x0.0, direction TRT []
+
+H h=TLT v=TRT g=TLT d=TLT [0])
+Output written on lua-pack-dir.dvi (1 page, 132 bytes).
