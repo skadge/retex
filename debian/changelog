@@ -1,3 +1,10 @@
+retex (2.10.8-1) resolute; urgency=medium
+
+  * New upstream release: Arabic lines justified by Babel with kashidas
+    keep their right-to-left order (#98).
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Tue, 15 Dec 2026 10:00:00 +0100
+
 retex (2.10.7-1) resolute; urgency=medium
 
   * New upstream release: SyncTeX forward search for a \chapter line

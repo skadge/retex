@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.10.8 (2026-12-15)
+
+A fix to right-to-left lines repacked from Lua.
+
+Highlights since 2.10.7:
+
+* Arabic lines justified by Babel with kashidas
+  (`justification=kashida`) keep their right-to-left order and the
+  joining of their letters. Babel repacks each line with `node.hpack`
+  after inserting tatweels; without a direction argument, retex gave
+  the box the direction TLT. As in LuaTeX, `node.hpack` now gives the
+  box the current `\textdir` and `node.vpack` the current `\bodydir`
+  (#98).
+
 ## 2.10.7 (2026-12-13)
 
 A fix to SyncTeX forward search.
