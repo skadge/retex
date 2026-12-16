@@ -818,10 +818,26 @@ fn slashed(p: &str) -> String {
     }
 }
 
+/// The directories of a search path such as `PATH`, as
+/// [`std::env::split_paths`] gives them. Rust's standard library has no
+/// such split for WebAssembly (WASI) and panics there: the WASI build
+/// splits at `:`, as on Unix.
+pub fn split_paths(path: &std::ffi::OsStr) -> Vec<PathBuf> {
+    if cfg!(target_family = "wasm") {
+        path.to_string_lossy()
+            .split(':')
+            .filter(|d| !d.is_empty())
+            .map(PathBuf::from)
+            .collect()
+    } else {
+        std::env::split_paths(path).collect()
+    }
+}
+
 /// Locates the directory of `kpsewhich` on `PATH`, resolving symlinks.
 fn locate_kpsewhich_dir() -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
-    for dir in std::env::split_paths(&path) {
+    for dir in split_paths(&path) {
         let candidate = dir.join(format!("kpsewhich{}", std::env::consts::EXE_SUFFIX));
         if candidate.is_file() {
             let real = std::fs::canonicalize(&candidate).unwrap_or(candidate);

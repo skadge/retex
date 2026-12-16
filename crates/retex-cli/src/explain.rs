@@ -1172,7 +1172,7 @@ fn on_path(programs: &[&str]) -> bool {
     let Some(path) = std::env::var_os("PATH") else {
         return false;
     };
-    std::env::split_paths(&path).any(|dir| {
+    retex_kpath::split_paths(&path).into_iter().any(|dir| {
         programs.iter().any(|p| {
             dir.join(p).is_file() || (cfg!(windows) && dir.join(format!("{p}.exe")).is_file())
         })

@@ -195,6 +195,22 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             "clock",
             lua.create_function(move |_, ()| Ok(start.elapsed().as_secs_f64()))?,
         )?;
+        // A WASI host may start the module without `PATH` (the browser's
+        // does), which a native program always has. Lua code that splits
+        // `os.getenv('PATH')` fails on `nil`, as lualibs does when
+        // luatexja loads it (#99): the POSIX default stands in for it.
+        let getenv: mlua::Function = os.get("getenv")?;
+        os.set(
+            "getenv",
+            lua.create_function(move |lua, name: mlua::Value| {
+                let v: mlua::Value = getenv.call(name.clone())?;
+                let path = matches!(&name, mlua::Value::String(s) if *s.as_bytes() == *b"PATH");
+                if v.is_nil() && path {
+                    return Ok(mlua::Value::String(lua.create_string("/usr/bin:/bin")?));
+                }
+                Ok(v)
+            })?,
+        )?;
     }
     os.set(
         "uname",
