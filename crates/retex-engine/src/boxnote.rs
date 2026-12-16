@@ -160,11 +160,20 @@ impl Engine {
     fn glyph_text(&self, p: NodeRef, out: &mut String) {
         let n = self.nodes.get(p);
         if let NodeData::Glyph(g) = &n.data {
+            let private = |c: u32| matches!(c, 0xE000..=0xF8FF | 0xF0000..);
             if n.subtype & glyph_sub::LIGATURE != 0 && !g.components.is_null() {
                 self.list_text(g.components, out);
-            } else if let Some(c) =
-                char::from_u32(g.chr).filter(|c| !matches!(*c as u32, 0xE000..=0xF8FF | 0xF0000..))
-            {
+            } else if private(g.chr) {
+                // A glyph without a character of its own (a ligature that
+                // the font has only at a private code): its text, as in the
+                // PDF (#100).
+                out.extend(
+                    self.char_unicode(g.font, g.chr)
+                        .into_iter()
+                        .filter(|c| !private(*c))
+                        .filter_map(char::from_u32),
+                );
+            } else if let Some(c) = char::from_u32(g.chr) {
                 // Ligature characters of OpenType fonts, as their letters.
                 match c {
                     '\u{FB00}' => out.push_str("ff"),

@@ -1419,3 +1419,37 @@ fn shared_glyphs_extract_as_the_lowest_character_shown() {
     assert!(has("6599") && has("FF5E"), "{texts:?}");
     assert!(!has("F9BE") && !has("301C"), "{texts:?}");
 }
+
+/// The text of a line in the note of a box warning keeps the ligatures a
+/// font has only at private codes (EB Garamond's `f_i`), as the PDF's
+/// text has them (#100).
+#[test]
+fn box_notes_keep_private_ligatures() {
+    if !have_font("EBGaramond-Regular.otf") || !have_font("fontspec.sty") {
+        eprintln!("EBGaramond-Regular.otf or fontspec not installed; skipped");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-boxnote", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("t.tex"),
+        r"\documentclass{article}
+\usepackage{fontspec}
+\setmainfont{EBGaramond-Regular.otf}
+\begin{document}
+\hsize=7.8cm
+et enfin, efghijklmnopqrabcdefghijklmnopqrabcdefghijklmnopqr
+\end{document}
+",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--color=never", "--no-aux-dir", "t.tex"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr).into_owned();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(err.contains("the line: “et enfin, efghij"), "{err}");
+}

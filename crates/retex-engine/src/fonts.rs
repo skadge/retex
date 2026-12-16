@@ -1130,6 +1130,21 @@ impl Engine {
         (k != 0).then_some(LigOp::Kern(k))
     }
 
+    /// The text of character `c` of OpenType font `f`, as the PDF's
+    /// ToUnicode gives it: the letters of a ligature that the font has at
+    /// a private code (`f_i` in EB Garamond). Empty for other fonts and
+    /// for a glyph without text.
+    pub fn char_unicode(&self, f: u32, c: u32) -> Vec<u32> {
+        self.font(f)
+            .data
+            .as_ref()
+            .and_then(|d| {
+                d.0.downcast_ref::<std::sync::Arc<retex_font::loader::LoadedFont>>()
+            })
+            .map(|lf| lf.tex.tounicode(c))
+            .unwrap_or_default()
+    }
+
     /// The ligature of characters `left` and `right` of an OpenType font
     /// loaded in base mode, as the TeX lig/kern program luaotfload makes
     /// of its `GSUB` ligatures: `=:` (both replaced by the ligature) when
