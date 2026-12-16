@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.10.9 (2026-12-16)
+
+A fix to Japanese documents in the browser editor.
+
+Highlights since 2.10.8:
+
+* Documents that load luatexja (the `jlreq` class, for instance)
+  build in the browser editor. The browser starts retex without
+  `PATH`; lualibs, which luatexja loads, splits `os.getenv('PATH')`
+  and failed on `nil`, and every luatexja command after it failed.
+  In the WebAssembly build, `os.getenv('PATH')` now gives
+  `/usr/bin:/bin` when the host sets none. The native build is
+  unchanged (#99).
+* The WebAssembly build no longer stops with an internal error when
+  its host sets `PATH`: Rust's standard library cannot split a search
+  path there, and retex splits it at `:` itself.
+
 ## 2.10.8 (2026-12-15)
 
 A fix to right-to-left lines repacked from Lua.
