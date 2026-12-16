@@ -155,7 +155,7 @@ editors of `.bib` files use
 The other crates can be used on their own (BibTeX and makeindex on
 files, MetaPost, PDF/X conversion, SVG output of a PDF), but their API
 may change in any release; a program that uses one directly should pin
-its exact version (`retex-mp = "=2.10.9"`).
+its exact version (`retex-mp = "=2.10.10"`).
 
 The code is Rust, but for two C libraries: the Lua 5.3 interpreter that
 LuaTeX documents need (vendored, through `mlua`) and, in the `retex`

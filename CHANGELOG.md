@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.10.10 (2026-12-16)
+
+Fixes to the PostScript base fonts in retex's own tree, to the
+`--shell-in-process` option and to the notes of box warnings.
+
+Highlights since 2.10.9:
+
+* The PostScript base fonts (Helvetica, Times, Courier and the others
+  of the 35, through helvet, times, courier or mathptmx) are drawn
+  with retex's own tree. Their map lines under TeX's names (`phvr8r`)
+  come from `ps2pk35.map` of the TeX Live package texlive-scripts,
+  which updmap puts first in TeX Live's `pdftex.map`; retex's tree had
+  none, and where no bitmap font could be made (in the browser, on a
+  computer without TeX Live) their text was left out of the PDF. The
+  PDF backend now looks the file up for such a font, which downloads
+  texlive-scripts, also in a tree installed before; the tree's
+  `pdftex.map` then has it first (#101).
+* `--shell-in-process` is accepted. It was missing from the table of
+  options, so retex said "unrecognized option" and used the default
+  restricted shell escape; the browser editor and the library's
+  `ShellEscape::InProcess` pass it (#102).
+* The text of a line in the note of an overfull or underfull box keeps
+  the ligatures a font has only at private codes, such as EB
+  Garamond's `fi` ("et enfin", not "et enn"), as the PDF's text does
+  (#100).
+
 ## 2.10.9 (2026-12-16)
 
 A fix to Japanese documents in the browser editor.

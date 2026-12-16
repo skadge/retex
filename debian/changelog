@@ -1,3 +1,11 @@
+retex (2.10.10-1) resolute; urgency=medium
+
+  * New upstream release: the PostScript base fonts are drawn with
+    retex's own tree (#101); --shell-in-process is accepted (#102);
+    ligatures in the notes of box warnings (#100).
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Wed, 16 Dec 2026 23:50:00 +0100
+
 retex (2.10.9-1) resolute; urgency=medium
 
   * New upstream release: luatexja loads in the browser editor (#99);
