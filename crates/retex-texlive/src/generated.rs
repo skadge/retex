@@ -31,6 +31,11 @@ const CONFIG: &str = "texmf-var/tex/generic/config";
 /// `fonts/map/pdftex//`).
 const FONT_MAP: &str = "texmf-var/fonts/map/pdftex/updmap/pdftex.map";
 
+/// The map lines of the 35 PostScript base fonts under their TeX names,
+/// and the package that has them.
+const BASE35_MAP: &str = "texmf-dist/fonts/map/dvips/tetex/ps2pk35.map";
+const BASE35_PACKAGE: &str = "texlive-scripts";
+
 /// The packages an own tree needs before anything else: `kpathsea` for
 /// `texmf.cnf`, `hyphen-base` for the start of the language files.
 pub const BOOTSTRAP: &[&str] = &["kpathsea", "hyphen-base"];
@@ -97,6 +102,16 @@ impl Tree {
              Live {} installed in this tree\n",
             self.year()
         );
+        // The PostScript base fonts under their TeX names (`phvr8r`):
+        // updmap writes `ps2pk35.map` first, not from an `addMap` line.
+        if installed.contains(BASE35_PACKAGE)
+            && let Ok(text) = std::fs::read_to_string(self.file(BASE35_MAP))
+        {
+            map.push_str(&format!("% ps2pk35.map (from {BASE35_PACKAGE})\n{text}"));
+            if !map.ends_with('\n') {
+                map.push('\n');
+            }
+        }
         for (pkg, line) in index.executes() {
             let mut words = line.split_whitespace();
             if !matches!(words.next(), Some("addMap" | "addMixedMap")) || !installed.contains(pkg) {
@@ -139,9 +154,11 @@ impl Tree {
         if !self.texmf_cnf().is_file() {
             return Ok(());
         }
-        if index.executes().any(|(p, l)| {
-            p == package && (l.starts_with("addMap ") || l.starts_with("addMixedMap "))
-        }) {
+        if package == BASE35_PACKAGE
+            || index.executes().any(|(p, l)| {
+                p == package && (l.starts_with("addMap ") || l.starts_with("addMixedMap "))
+            })
+        {
             self.write_font_map(index)?;
         }
         self.write_ls_r()
@@ -516,6 +533,52 @@ mod tests {
         assert!(f.lua.contains("\t\tspecial = 'disabled:8-bit only',\n"));
         assert!(f.lua.contains("synonyms = { 'norwegian', 'norsk' },"));
         assert!(f.lua.ends_with("\t},\n}\n"));
+    }
+
+    #[test]
+    fn font_map_has_the_base35_lines_first() {
+        // The base-35 lines (`phvr8r`) come from texlive-scripts'
+        // ps2pk35.map, before the packages' own maps (#101).
+        let d = std::env::temp_dir().join(format!("retex-texlive-map-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let tree = Tree::at(&d, 2026);
+        let index = Index::parse(
+            "name helvetic\nrevision 1\nexecute addMap uhv.map\nrunfiles size=1\n \
+             texmf-dist/fonts/map/dvips/helvetic/uhv.map\n\n\
+             name texlive-scripts\nrevision 1\nrunfiles size=1\n \
+             texmf-dist/fonts/map/dvips/tetex/ps2pk35.map\n\n",
+        );
+        let put = |rel: &str, text: &str| {
+            let f = tree.file(rel);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, text).unwrap();
+        };
+        put(
+            "texmf-dist/fonts/map/dvips/helvetic/uhv.map",
+            "uhvr8r NimbusSanL-Regu <uhvr8a.pfb\n",
+        );
+        put(BASE35_MAP, "phvr8r NimbusSanL-Regu <uhvr8a.pfb\n");
+        let map = |installed: &str| {
+            put("installed.tsv", installed);
+            tree.write_font_map(&index).unwrap();
+            std::fs::read_to_string(d.join(FONT_MAP)).unwrap()
+        };
+        // Without texlive-scripts: the packages' maps only.
+        let without = map("helvetic\t1\tx\t0\t1\n");
+        assert!(
+            !without.contains("phvr8r") && without.contains("uhvr8r"),
+            "{without}"
+        );
+        let with = map("helvetic\t1\tx\t0\t1\ntexlive-scripts\t1\tx\t0\t1\n");
+        let (base, rest) = with.split_once("% uhv.map").unwrap();
+        assert!(
+            base.ends_with(
+                "% ps2pk35.map (from texlive-scripts)\nphvr8r NimbusSanL-Regu <uhvr8a.pfb\n"
+            ),
+            "{with}"
+        );
+        assert!(rest.contains("uhvr8r"), "{with}");
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

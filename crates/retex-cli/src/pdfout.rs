@@ -42,6 +42,8 @@ pub struct PdfBackend {
     lowest_shown: HashMap<(FontId, u16), u32>,
     /// TFM fonts already set up for Type 1 drawing (true if usable).
     type1_fonts: HashMap<u32, bool>,
+    /// Whether `ps2pk35.map` was looked up for a PostScript base font.
+    base35_map: bool,
     /// Type 1 font programs by file, and the files embedded (for the log).
     type1_programs: HashMap<PathBuf, Arc<retex_pdf::type1::Type1>>,
     type1_files: Vec<String>,
@@ -118,6 +120,7 @@ impl PdfBackend {
             shared_glyphs: HashMap::new(),
             lowest_shown: HashMap::new(),
             type1_fonts: HashMap::new(),
+            base35_map: false,
             type1_programs: HashMap::new(),
             type1_files: Vec::new(),
             type1_encs: Vec::new(),
@@ -786,6 +789,16 @@ impl FontProblem {
     }
 }
 
+/// Whether `tfm` names one of the 35 PostScript base fonts in the
+/// Karl Berry scheme (`phvr8r`, `ptmri8t`, `psyr`, `pzdr`): the names
+/// `ps2pk35.map` gives map lines.
+fn base35_name(tfm: &str) -> bool {
+    const FAMILIES: [&str; 10] = [
+        "pag", "pbk", "pcr", "phv", "pnc", "ppl", "psy", "ptm", "pzc", "pzd",
+    ];
+    FAMILIES.iter().any(|f| tfm.starts_with(f))
+}
+
 /// The TeX name of font `f`.
 fn fi_name(engine: &Engine, f: u32) -> String {
     String::from_utf8_lossy(&engine.font(f).name).into_owned()
@@ -882,6 +895,22 @@ impl PdfBackend {
             && crate::texlive::downloads_beside_root()
             && find(&format!("{tfm}.pfb"), FileFormat::Type1).is_some()
             && let Some(text) = crate::texlive::downloaded_font_map()
+        {
+            entry = engine.with_font_map(|m| {
+                m.merge(&text);
+                m.get(&tfm)
+            });
+        }
+        // The PostScript base fonts under their TeX names (`phvr8r`,
+        // `ptmr8r`) have their lines in `ps2pk35.map` (texlive-scripts),
+        // which updmap puts first in TeX Live's pdftex.map, not in their
+        // packages' maps. In retex's tree, looking it up downloads it
+        // (#101).
+        if entry.is_none()
+            && base35_name(&tfm)
+            && (crate::texlive::own_tree().is_some() || crate::texlive::downloads_beside_root())
+            && !std::mem::replace(&mut self.base35_map, true)
+            && let Some((_, text)) = engine.read_map_file("ps2pk35.map")
         {
             entry = engine.with_font_map(|m| {
                 m.merge(&text);
