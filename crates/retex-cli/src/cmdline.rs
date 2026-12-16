@@ -342,6 +342,7 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("shell-escape", Arg::No),
     ("no-shell-escape", Arg::No),
     ("shell-restricted", Arg::No),
+    ("shell-in-process", Arg::No),
     ("synctex", Arg::Required),
     ("utc", Arg::No),
     ("version", Arg::No),
@@ -844,6 +845,19 @@ mod tests {
         let a = parse(&["t.tex", "--jobname=late"]);
         assert_eq!(a.job_name, None);
         assert_eq!(a.rest, vec!["t.tex", "--jobname=late"]);
+    }
+
+    #[test]
+    fn shell_escape_modes() {
+        // `--shell-in-process` (the library's and the browser's) is an
+        // option, not an unrecognized one (#102).
+        let a = parse(&["--shell-in-process", "t.tex"]);
+        assert!(a.warnings.is_empty());
+        assert_eq!(a.shell_escape, Some(2));
+        assert!(a.shell_in_process);
+        let a = parse(&["--shell-in-process", "-shell-restricted", "t.tex"]);
+        assert_eq!(a.shell_escape, Some(2));
+        assert!(!a.shell_in_process);
     }
 
     #[test]
