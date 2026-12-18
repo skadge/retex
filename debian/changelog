@@ -1,3 +1,13 @@
+retex (2.11.0-1) resolute; urgency=medium
+
+  * New upstream release: an archive of the browser module for
+    embedders (#104); vertical writing with LuaTeX-ja (#108); the PDF's
+    producer names retex in the default mode, and LuaTeX 1.24 is
+    reported with TeX Live 2026 (#109); a worker build whose format
+    cannot be built ends as failed (#107).
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Fri, 18 Dec 2026 22:00:00 +0100
+
 retex (2.10.11-1) resolute; urgency=medium
 
   * New upstream release: right-to-left boxes and pages are placed as

@@ -1,5 +1,68 @@
 # Changelog
 
+## 2.11.0 (2026-12-18)
+
+An archive of the browser module for embedders, vertical Japanese
+documents, and the reported LuaTeX version following the TeX Live.
+
+Highlights since 2.10.11:
+
+* Vertical writing with LuaTeX-ja works: `\documentclass[tate]{jlreq}`
+  and `ltjtbook` stopped with "Incompatible direction list can't be
+  unboxed". luatexja marks the direction of a list with a node it adds
+  in the callbacks `pre_output_filter` and `vpack_filter`; retex called
+  the first never, and the second not for the two parts of a `\vsplit`
+  (which `\clearpage` does). `\box255` takes `\bodydir` as its
+  direction, the parts of a split keep the box's, and the rest of a
+  split is packed to `\maxdepth`, as in LuaTeX. The documents of the
+  report are pixel-identical to lualatex's (#108).
+* The PDF's producer names retex in the default mode:
+  `/Producer (retex-2.11.0)`, and the log's first line in
+  `/PTEX.FullBanner`. The compatibility mode (`--compat`, or run as
+  lualatex, luatex, or with `-ini`) keeps those of LuaTeX or pdfTeX
+  (#109).
+* retex reports LuaTeX 1.24 with TeX Live 2026 (or a format of LaTeX
+  2026-06-01 and later) and 1.22 with TeX Live 2025, everywhere:
+  `\luatexversion` (124), `status.luatex_version`, `development_id`,
+  `\luatexbanner`, `status.banner`, `kpse.version()`, the banners, the
+  version line, and the PDF's producer in the compatibility mode; in
+  the pdfTeX identity, pdfTeX 1.40.29 and 1.40.28. It reported 1.22 in
+  every case, while its math was already 1.24's with TeX Live 2026
+  (#109).
+* An archive of the browser module for programs that embed it,
+  `retex-wasm-2.11.0.tar.gz`, is attached to the release: the module,
+  the description of what it expects of its host (`ABI.md`), a WASI
+  layer for browsers and Node (`wasi.js`), and a conformance test a
+  host can run (#104).
+* A worker build whose format cannot be built ends as failed, with the
+  format build's diagnostic; the host, the worker and its child waited
+  on each other forever (#107).
+
+### Browser host
+
+The module's host ABI is described for the first time, as version 1
+(`web/package/ABI.md`): its imports and exports, the arguments and
+environment variables it accepts, the file system, the snapshot
+protocol (exit statuses 75 and 76) and the JSON records. The archive's
+`retex-wasm.json` names the version (`abi`), with the module's size,
+SHA-256 and the toolchain. `RETEX_DEBUG_PASSES` prints why a snapshot
+is not usable.
+
+### Other fixes
+
+* The log of a run named with `-jobname` is written when a fatal error
+  comes before its first file is read; the message of a failed format
+  build named a log that did not exist (#107).
+* The kpathsea that builds the formats takes the variables an embedder
+  sets for the job (`retex_kpath::set_job_var`), `TEXMFCNF` among them;
+  the format build reported that no texmf.cnf was found (#107).
+* In batch mode, the log indents the second line of an error's context
+  as LuaTeX's does (it was two or three columns wider), and the
+  terminal has no "Transcript written on" line (#107).
+* `\luatexbanner`, `status.banner` and `\pdftexbanner` give the TeX Live
+  in parentheses, and pdfTeX's kpathsea version, as LuaTeX and pdfTeX
+  do.
+
 ## 2.10.11 (2026-12-18)
 
 Fixes to right-to-left output and a limit on the memory of `--watch`.
