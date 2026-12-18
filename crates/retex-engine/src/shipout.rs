@@ -381,6 +381,15 @@ impl Engine {
         if height <= 0 {
             height = b.height + b.depth + 2 * (ONE_INCH + v_off);
         }
+        // Observed (LuaTeX's PDF output): on a page of direction `TRT`
+        // (`\pagedir`), the page box's reference point is 2in left of the
+        // page's right edge, moved by the origin but not by `\hoffset`.
+        let page_rtl = pdf && self.dir_param(crate::primitives_gen::assign_dir::PAGEDIR) == 1;
+        let h_ref = if page_rtl {
+            width - 2 * ONE_INCH + h_origin
+        } else {
+            h_origin + h_off
+        };
         let mut backend = if pdf { self.backend.take() } else { None };
         let forms_depth = self.pending_forms.len();
         self.pending_forms.push(Vec::new());
@@ -393,7 +402,7 @@ impl Engine {
                 self.pdf.kinds.insert(n, crate::pdfext::ObjKind::Page);
             }
             // Observed: written at the page box's reference point.
-            let (x, y) = (h_origin + h_off, height - (v_origin + v_off + b.height));
+            let (x, y) = (h_ref, height - (v_origin + v_off + b.height));
             for (mode, lit) in self.page_colorstack_literals() {
                 be.literal(mode, &lit, x, y);
             }
@@ -407,12 +416,12 @@ impl Engine {
         };
         let sync = self.synctex_recording();
         if sync {
-            self.synctex_begin_page((h_origin + h_off, v_origin + v_off));
+            self.synctex_begin_page((h_ref, v_origin + v_off));
         }
         let mut walker = Walker {
             backend,
             dvi,
-            h_origin: h_origin + h_off,
+            h_origin: h_ref,
             v_origin: v_origin + v_off,
             page_height: height,
             dvi_h: h_off,
@@ -424,13 +433,10 @@ impl Engine {
             matrix: None,
             matrix_stack: Vec::new(),
         };
-        // Observed: a right-to-left hbox shipped out as the page has its
-        // right edge at the origin.
-        let cur_h = if self.nodes.id(p) == id::HLIST && b.dir == 1 {
-            -b.width
-        } else {
-            0
-        };
+        // Observed: a right-to-left box shipped out as the page has its
+        // right edge at the reference point, a left-to-right one its left
+        // edge.
+        let cur_h = if b.dir == 1 { -b.width } else { 0 };
         let cur_v = b.height;
         if self.nodes.id(p) == id::VLIST {
             self.vlist_out(&mut walker, p, cur_h, cur_v);
@@ -1474,7 +1480,8 @@ impl Engine {
                         }
                     } else {
                         cur_v += ih;
-                        self.out_box(w, p, left_edge + shift, cur_v);
+                        let x = vlist_x(&b, left_edge, inner.width, shift);
+                        self.out_box(w, p, x, cur_v);
                         cur_v += idp;
                     }
                 }
@@ -1489,12 +1496,13 @@ impl Engine {
                     let total = height + depth;
                     let idx = *index;
                     cur_v += total;
+                    let x = vlist_x(&b, left_edge, wd, 0);
                     if n.subtype == crate::image::IMAGE_RULE {
-                        self.out_image(w, idx, left_edge, cur_v, wd, total);
+                        self.out_image(w, idx, x, cur_v, wd, total);
                     } else if n.subtype == crate::image::BOX_RESOURCE_RULE {
-                        self.out_box_resource(w, idx, left_edge, cur_v, wd, total);
+                        self.out_box_resource(w, idx, x, cur_v, wd, total);
                     } else if total > 0 && wd > 0 {
-                        Self::out_rule(w, left_edge, cur_v, wd, total);
+                        Self::out_rule(w, x, cur_v, wd, total);
                     }
                 }
                 NodeData::Glue { spec, leader } => {
@@ -1609,7 +1617,8 @@ impl Engine {
                     *width
                 };
                 if ht > 0 && wd > 0 {
-                    Self::out_rule(w, left_edge, cur_v + ht, wd, ht);
+                    let x = vlist_x(this_box, left_edge, wd, 0);
+                    Self::out_rule(w, x, cur_v + ht, wd, ht);
                 }
                 return cur_v + ht;
             }
@@ -1626,7 +1635,8 @@ impl Engine {
         while v + leader_ht <= edge {
             let outer = w.doing_leaders;
             w.doing_leaders = true;
-            self.out_box(w, leader, left_edge + lb.shift, v + lb.height);
+            let x = vlist_x(this_box, left_edge, lb.width, lb.shift);
+            self.out_box(w, leader, x, v + lb.height);
             w.doing_leaders = outer;
             v += leader_ht + lx;
         }
@@ -2073,4 +2083,16 @@ pub(crate) struct PacketState {
 pub(crate) struct VfFrame {
     walker: Walker,
     state: PacketState,
+}
+
+/// The left edge of a node of width `width` shifted by `shift` in vlist
+/// box `b` whose left edge is `left_edge`. As LuaTeX (observed in its PDF
+/// output): in a `TRT` box the nodes have their right edge at the box's
+/// (also those wider than it), and a shift moves them left.
+fn vlist_x(b: &crate::nodes::BoxData, left_edge: i32, width: i32, shift: i32) -> i32 {
+    if b.dir == 1 {
+        left_edge + b.width - width - shift
+    } else {
+        left_edge + shift
+    }
 }
