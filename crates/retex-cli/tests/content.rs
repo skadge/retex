@@ -119,6 +119,27 @@ fn right_to_left_output() {
     assert_eq!(streams(&pdf, true), expected);
 }
 
+/// Writes `rtlout.content.expected` from LuaTeX's PDF file (run with
+/// `cargo test -- --ignored`; needs `luatex`).
+#[test]
+#[ignore]
+fn regenerate_expected_rtl_output() {
+    let dir = std::env::temp_dir().join(format!("retex-rtlout-gen-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::copy(data("rtlout.tex"), dir.join("rtlout.tex")).unwrap();
+    Command::new("luatex")
+        .args(["-ini", "-interaction=nonstopmode", "rtlout.tex"])
+        .current_dir(&dir)
+        .env("TZ", "UTC")
+        .env("SOURCE_DATE_EPOCH", "0")
+        .output()
+        .unwrap();
+    let pdf = std::fs::read(dir.join("rtlout.pdf")).unwrap();
+    write_expected("rtlout.content.expected", streams(&pdf, true));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Runs `engine` with `args` on fixture `name` (`tests/data/<name>.tex`)
 /// and returns the page content streams, text included, followed by the
 /// lines of the log the fixture reports (`@…`) and box displays.

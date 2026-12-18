@@ -916,7 +916,7 @@ impl Engine {
         }
         // Right-to-left boxes and direction nodes: where each node goes
         // (the nodes are still output in list order).
-        let places = self.rtl_places(b.head, b.dir == 1, &gs);
+        let places = self.rtl_places(b.head, b.dir == 1, b.width, &gs);
         let mut i = 0;
         let mut p = b.head;
         while !p.is_null() {
@@ -1289,8 +1289,17 @@ impl Engine {
     /// segment places its nodes from its left end rightwards, a
     /// right-to-left one (a `TRT` box, or text after `\begindir TRT`) from
     /// its right end leftwards, both in list order, a nested segment
-    /// taking the room of its width.
-    fn rtl_places(&self, head: NodeRef, box_rtl: bool, gs: &GlueState) -> Option<Vec<(i32, bool)>> {
+    /// taking the room of its width. The right end of a `TRT` box is its
+    /// width (`box_width`), also when its nodes take more or less room:
+    /// an underfull box has its nodes at the right, an overfull one past
+    /// its left edge (#105).
+    fn rtl_places(
+        &self,
+        head: NodeRef,
+        box_rtl: bool,
+        box_width: i32,
+        gs: &GlueState,
+    ) -> Option<Vec<(i32, bool)>> {
         let mut has_dirs = false;
         let mut p = head;
         while !p.is_null() {
@@ -1349,12 +1358,16 @@ impl Engine {
                 })
                 .sum()
         }
-        fn place(rtl: bool, items: &[Item], left: i32, widths: &[i32], out: &mut [(i32, bool)]) {
-            let mut x = if rtl {
-                left + width(items, widths)
-            } else {
-                left
-            };
+        /// Places a segment of width `span` whose left end is `left`.
+        fn place(
+            rtl: bool,
+            items: &[Item],
+            left: i32,
+            span: i32,
+            widths: &[i32],
+            out: &mut [(i32, bool)],
+        ) {
+            let mut x = if rtl { left + span } else { left };
             for it in items {
                 match it {
                     Item::Node(i) => {
@@ -1370,9 +1383,9 @@ impl Engine {
                         let w = width(sub, widths);
                         if rtl {
                             x -= w;
-                            place(*r, sub, x, widths, out);
+                            place(*r, sub, x, w, widths, out);
                         } else {
-                            place(*r, sub, x, widths, out);
+                            place(*r, sub, x, w, widths, out);
                             x += w;
                         }
                     }
@@ -1381,7 +1394,7 @@ impl Engine {
         }
         let (rtl, items) = stack.pop().expect("box segment");
         let mut out = vec![(0, false); widths.len()];
-        place(rtl, &items, 0, &widths, &mut out);
+        place(rtl, &items, 0, box_width, &widths, &mut out);
         Some(out)
     }
 

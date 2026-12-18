@@ -3,7 +3,9 @@
 % Right-to-left output: TRT boxes and lines, and TRT and TLT segments
 % inside boxes of the other direction, placed from their right end in
 % list order; glue and kerns, nested boxes and rules, an unbroken
-% discretionary.
+% discretionary. A TRT box whose nodes take less or more room than its
+% width has them from its right end (#105), as has one with a negative
+% kern; a segment inside a TLT box takes the room of its nodes.
 \outputmode=1 \pdfvariable compresslevel=0 \pdfvariable objcompresslevel=0
 \pagewidth=300pt \pageheight=200pt
 \font\x=cmr10 \x
@@ -12,4 +14,11 @@
 \shipout\hbox to 120pt{a\textdir TRT b\hfil c\hbox{de}\vrule width 2pt f\discretionary{x}{y}{AV}g}
 \shipout\vbox{\hsize=150pt \pardir TRT \textdir TRT \parindent=10pt
   one two three four five six seven \textdir TLT eight nine\par}
+\def\r#1{\vrule width #1pt height 8pt depth 0pt}
+\shipout\hbox to 300pt{\hbox dir TRT to 100pt{\r{30}\kern10pt\r{20}}
+  \hbox dir TRT to 100pt{\r{60}\kern10pt\r{70}}
+  \hbox dir TRT to 100pt{\r{30}\kern-50pt\r{20}}}
+\shipout\hbox dir TRT to 200pt{\r{30}\hbox dir TRT to 100pt{\r{30}}
+  \hbox dir TLT to 50pt{\r{10}}}
+\shipout\hbox to 200pt{\textdir TRT\r{30}\kern10pt\r{20}}
 \end
