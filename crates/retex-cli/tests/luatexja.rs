@@ -40,6 +40,26 @@ fn have_luatexja() -> bool {
         })
 }
 
+/// Whether luatexja, its vertical-writing classes and the Harano Aji
+/// fonts are installed, from any TeX Live: for tests that check that a
+/// document builds without errors, and do not compare its typesetting
+/// with lualatex's.
+fn have_luatexja_any() -> bool {
+    [
+        "luatexja.sty",
+        "ltjtarticle.cls",
+        "HaranoAjiMincho-Regular.otf",
+    ]
+    .iter()
+    .all(|f| {
+        Command::new("kpsewhich")
+            .arg(f)
+            .output()
+            .map(|o| o.status.success() && !o.stdout.is_empty())
+            .unwrap_or(false)
+    })
+}
+
 /// Runs retex on `tests/data/<name>.tex` (with `files` next to it) and
 /// returns the file `<name>.<ext>` it writes.
 fn run(name: &str, files: &[&str], ext: &str) -> String {
@@ -205,4 +225,23 @@ fn replacement_by_width() {
 #[test]
 fn vertical_writing() {
     compare_boxes("luatexja-tate");
+}
+
+/// A vertical-writing class builds (#108): luatexja refused to unbox
+/// \box255 and the parts of a \vsplit ("Incompatible direction list
+/// can't be unboxed") when pre_output_filter was not called and \vsplit
+/// did not call vpack_filter.
+#[test]
+fn vertical_writing_class() {
+    if !have_luatexja_any() {
+        eprintln!("luatexja or Harano Aji not installed; skipped");
+        return;
+    }
+    let log = run("luatexja-tate-class", &[], "log");
+    let errors: Vec<&str> = log.lines().filter(|l| l.starts_with('!')).collect();
+    assert!(errors.is_empty(), "errors: {errors:?}");
+    assert!(
+        log.contains("Output written on luatexja-tate-class.pdf (2 pages"),
+        "{log}"
+    );
 }

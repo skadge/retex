@@ -1,0 +1,30 @@
+ restricted system commands enabled.
+**lua-vsplit-filter.tex
+(./lua-vsplit-filter.tex
+vpack split_keep 0 additional 131072 TLT nil 0 [glue hlist] nil
+vpack split_off 786432 exactly 458752 TLT nil 0 [hlist penalty glue hlist] nil
+Underfull \vbox (badness 10000) detected at line 32
+
+\vbox(12.0+0.0)x5.55557, direction TLT []
+
+box1 TLT 786432 131072
+box2 TLT 786432 0
+vpack split_off 6553600 exactly 458752 TLT nil 0 [glue hlist] nil
+Underfull \vbox (badness 10000) detected at line 33
+
+\vbox(100.0+7.0)x0.4, direction TLT []
+
+box1 void
+box2 TLT 6553600 458752
+vpack split_keep 0 additional 131072 TRT nil 0 [glue hlist] nil
+vpack split_off 327680 exactly 458752 TRT nil 0 [hlist] nil
+Underfull \vbox (badness 10000) detected at line 35
+
+\vbox(5.0+0.0)x5.00002, direction TRT []
+
+box1 TRT 786432 131072
+box2 TRT 327680 0
+box1 void
+box2 TLT 327680 0)
+No pages of output.
+

@@ -1,0 +1,10 @@
+% A vertical-writing class (#108): ltjtarticle sets the page direction to
+% tate in the preamble and its \onecolumn runs the output routine there;
+% luatexja checks the direction of \box255 and of the parts of \vsplit,
+% which it marks in pre_output_filter and vpack_filter.
+\documentclass{ltjtarticle}
+\begin{document}
+吾輩は猫である。名前はまだ無い。
+\clearpage
+どこで生れたかとんと見当がつかぬ。
+\end{document}

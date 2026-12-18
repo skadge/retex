@@ -263,14 +263,51 @@ impl Engine {
         let save = self.eqtb.int(ip::SAVINGVDISCARDS) > 0;
         let q = self.prune_page_top(q, save);
         let p = self.nodes.list_ptr(v);
+        let dir = self.nodes.box_data(v).map_or(0, |b| b.dir.max(0));
         self.nodes.set_list_ptr(v, NodeRef::NULL);
         self.nodes.free(v);
+        // Observed: LuaTeX gives both parts to `vpack_filter`, first the
+        // rest ("split_keep", packed to its natural height with \maxdepth
+        // as the maximum depth) and then the part split off ("split_off",
+        // with \splitmaxdepth), without an attribute list. Both boxes keep
+        // the direction of the box that was split. luatexja marks their
+        // direction there.
         self.eqtb.boxes[n as usize].val = if q.is_null() {
             NodeRef::NULL
         } else {
-            self.vpack(q, PackSpec::NATURAL)
+            let md = self.eqtb.dimen(dp::MAXDEPTH);
+            let q = self.filter_split(q, "split_keep", PackSpec::NATURAL, md, dir);
+            self.pack_dir = dir;
+            self.vpackage(q, PackSpec::NATURAL, md)
         };
+        let p = self.filter_split(p, "split_off", PackSpec::Exactly(h), smd, dir);
+        self.pack_dir = dir;
         self.vpackage(p, PackSpec::Exactly(h), smd)
+    }
+
+    /// Runs `vpack_filter` on a part of a box being split by `\vsplit`.
+    fn filter_split(
+        &mut self,
+        p: NodeRef,
+        group: &str,
+        spec: PackSpec,
+        maxdepth: i32,
+        dir: i8,
+    ) -> NodeRef {
+        let (size, exactly) = match spec {
+            PackSpec::Exactly(s) => (s, true),
+            PackSpec::Additional(s) => (s, false),
+        };
+        self.pack_args = Some(crate::PackArgs {
+            size,
+            exactly,
+            maxdepth: Some(maxdepth),
+            dir,
+            attr: None,
+        });
+        let p = self.filter_list("vpack_filter", p, group);
+        self.pack_args = None;
+        p
     }
 
     // ----- the page builder ----------------------------------------------

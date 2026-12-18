@@ -1,0 +1,38 @@
+% \vsplit gives the rest of the box to vpack_filter ("split_keep", natural
+% size, \maxdepth) and then the part split off ("split_off", the split
+% height, \splitmaxdepth), with the direction of the split box and no
+% attribute list. The rest is packed with \maxdepth as its maximum depth;
+% both parts keep the direction of the box. Nothing is called for an
+% empty part.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", {"attribute"})}
+\font\f=cmr10 \f
+\directlua{
+  local function summ(h)
+    local t = {}
+    for n in node.traverse(h) do t[\string#t+1] = node.type(n.id) end
+    return table.concat(t, " ")
+  end
+  callback.register("vpack_filter", function(h, g, s, p, d, dir, a, ...)
+    if g == "vbox" then return true end
+    texio.write_nl("vpack " .. tostring(g) .. " " .. tostring(s) .. " " .. tostring(p)
+      .. " " .. tostring(d) .. " " .. tostring(dir) .. " " .. tostring(a) .. " "
+      .. select("\string#", ...) .. " [" .. summ(h) .. "] " .. tostring(h.prev))
+    return true
+  end)
+}
+\def\showsplit{\directlua{
+  for _, n in ipairs({1, 2}) do
+    local b = tex.box[n]
+    texio.write_nl("box" .. n .. " " .. (b and (b.dir .. " " .. b.height .. " " .. b.depth) or "void"))
+  end}}
+\maxdepth=2pt \splitmaxdepth=7pt \boxmaxdepth=9pt \splittopskip=4pt
+\attribute1=5
+\setbox1\vbox{\hbox{a}\penalty0\hbox{b}\penalty0\hbox{\vrule depth 10pt}}
+\setbox2\vsplit1 to 12pt \showsplit
+\setbox2\vsplit1 to 100pt \showsplit
+\setbox1\vbox dir TRT{\hbox{a}\penalty0\hbox{\vrule depth 10pt}}
+\setbox2\vsplit1 to 5pt \showsplit
+\setbox1\vbox{}
+\setbox2\vsplit1 to 5pt \showsplit
+\end
