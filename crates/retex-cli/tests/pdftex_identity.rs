@@ -222,10 +222,17 @@ fn default_mode_chooses_pdflatex_from_the_document() {
     assert!(!l.contains("as pdflatex"), "{l}");
     let text = |name: &str| {
         let pdf = std::fs::read(dir.join(name)).unwrap();
-        String::from_utf8_lossy(&pdf).contains("/Producer (pdfTeX-1.40.28)")
+        // The default mode's banner names the engine retex stands in for.
+        String::from_utf8_lossy(&pdf).contains("(pdfTeX 1.40.28 compatible))")
     };
     assert!(text("p.pdf"));
     assert!(!text("l.pdf"));
+    // The default mode's producer is retex (#109).
+    let producer = format!("/Producer (retex-{})", env!("CARGO_PKG_VERSION"));
+    for name in ["p.pdf", "l.pdf"] {
+        let pdf = std::fs::read(dir.join(name)).unwrap();
+        assert!(String::from_utf8_lossy(&pdf).contains(&producer), "{name}");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 

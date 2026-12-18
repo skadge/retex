@@ -374,27 +374,11 @@ impl PdfBackend {
             major_version: major,
             minor_version: minor,
         };
+        let (producer, banner) = identity(engine, self.tidy);
         let info = InfoOptions {
-            producer: if engine.pdftex {
-                "pdfTeX-1.40.28".into()
-            } else {
-                "LuaTeX-1.22.0".into()
-            },
+            producer,
             creator: "TeX".into(),
-            banner: if engine.pdftex {
-                "This is pdfTeX, Version 3.141592653-2.6-1.40.28 (TeX Live 2025/Debian) \
-                 kpathsea version 6.4.1"
-                    .into()
-            } else {
-                format!(
-                    "This is {}, Version 1.22.0 (TeX Live 2025/Debian)",
-                    if harfbuzz_banner(engine) {
-                        "LuaHBTeX"
-                    } else {
-                        "LuaTeX"
-                    }
-                )
-            },
+            banner,
             date: engine.pdf_creation_date(),
             suppress: int(156).max(0) as u32,
             extra: Vec::new(),
@@ -2047,6 +2031,56 @@ fn set_extras(doc: &mut Document<BufWriter<File>>, engine: &Engine) {
 /// Whether the PDF banner names LuaHBTeX: `lualatex` runs LuaHBTeX, while
 /// `luatex` (also with `--fmt=lualatex`, as l3build calls it) and ini runs
 /// are LuaTeX.
+/// The `/Producer` and `/PTEX.FullBanner` of the Info dictionary.
+///
+/// In the default mode (`retex`) they name retex, the banner as on the
+/// log's first line. In the compatibility mode they are those of the
+/// engine retex stands in for, in the version of the TeX Live the format
+/// belongs to (the release of its LaTeX tells it, see
+/// [`Engine::latex_release`]); observed with TeX Live 2025 (Debian's
+/// build, the reference) and TeX Live 2026 (#109).
+fn identity(engine: &Engine, retex: bool) -> (String, String) {
+    let version = env!("CARGO_PKG_VERSION");
+    if retex {
+        return (
+            format!("retex-{version}"),
+            format!(
+                "This is retex, Version {version} ({} compatible)",
+                engine.compatible_with()
+            ),
+        );
+    }
+    let tl2026 = engine.math_124;
+    if engine.pdftex {
+        let (pdftex, texlive, kpathsea) = if tl2026 {
+            ("1.40.29", "TeX Live 2026", "6.4.2")
+        } else {
+            ("1.40.28", "TeX Live 2025/Debian", "6.4.1")
+        };
+        return (
+            format!("pdfTeX-{pdftex}"),
+            format!(
+                "This is pdfTeX, Version 3.141592653-2.6-{pdftex} ({texlive}) \
+                 kpathsea version {kpathsea}"
+            ),
+        );
+    }
+    let (luatex, texlive) = if tl2026 {
+        ("1.24.0", "TeX Live 2026")
+    } else {
+        ("1.22.0", "TeX Live 2025/Debian")
+    };
+    let program = if harfbuzz_banner(engine) {
+        "LuaHBTeX"
+    } else {
+        "LuaTeX"
+    };
+    (
+        format!("LuaTeX-{luatex}"),
+        format!("This is {program}, Version {luatex} ({texlive})"),
+    )
+}
+
 fn harfbuzz_banner(engine: &Engine) -> bool {
     let prog = std::env::args()
         .next()
