@@ -806,14 +806,16 @@ fn a_format_that_cannot_be_built() {
         let done = records.last().unwrap();
         assert_eq!(done["id"], id);
         assert_eq!(done["status"], "failed", "{records:?}");
-        assert!(
-            records.iter().any(|r| r["type"] == "diagnostic"
-                && r["severity"] == "error"
-                && r["message"]
-                    .as_str()
-                    .is_some_and(|m| m.contains("the lualatex format failed"))),
-            "{records:?}"
-        );
+        let message = records
+            .iter()
+            .filter(|r| r["type"] == "diagnostic" && r["severity"] == "error")
+            .filter_map(|r| r["message"].as_str())
+            .find(|m| m.contains("the lualatex format failed"))
+            .unwrap_or_else(|| panic!("{records:?}"));
+        // The log it names exists.
+        let log = message.split_once("; see ").unwrap().1;
+        let log = std::fs::read_to_string(log).unwrap_or_else(|e| panic!("{log}: {e}"));
+        assert!(log.contains("lualatex.ini"), "{log}");
     }
     drop(stdin);
     let _ = child.wait();

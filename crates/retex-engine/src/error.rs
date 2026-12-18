@@ -853,7 +853,11 @@ impl Engine {
         } else {
             Selector::TermOnly
         };
-        if self.job_name.is_none() {
+        // With a job name given before any file (`-jobname`), the log is
+        // not open until the first file is: a fatal error before it (the
+        // first file not found) still writes the log, as LuaTeX does
+        // (observed with `luatex -ini -jobname=foo nonexist.ini`).
+        if self.job_name.is_none() || self.files.log_name.is_none() {
             self.open_log_file();
         }
         if self.err.interaction == Interaction::Batch {

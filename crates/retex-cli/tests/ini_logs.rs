@@ -146,3 +146,33 @@ fn ini_fixtures_match_luatex() {
     }
     assert!(failures.is_empty(), "fixtures regressed: {failures:?}");
 }
+
+/// With `-jobname`, a fatal error before the first file is read (the
+/// file not found, in batch mode) still writes the log under the job's
+/// name, as LuaTeX does (observed with `luatex -ini
+/// -interaction=batchmode -jobname=foo nonexist.ini`). The format build
+/// names its log so (#107).
+#[test]
+fn a_job_name_and_no_first_file() {
+    let dir = std::env::temp_dir().join(format!("retex-ini-jobname-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "-ini",
+            "-interaction=batchmode",
+            "-jobname=foo",
+            "nonexist.ini",
+        ])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let log = std::fs::read_to_string(dir.join("foo.log")).unwrap();
+    assert!(
+        log.contains("**nonexist.ini\n! Emergency stop.")
+            && log.contains("*** (job aborted, file error in nonstop mode)"),
+        "{log}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

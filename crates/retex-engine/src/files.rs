@@ -457,6 +457,10 @@ impl Engine {
         if let Some(dir) = &self.files.output_dir {
             path = dir.join(path);
         }
+        // Named before it is created: a log that cannot be created ends
+        // the job (batch mode), whose `normalize_selector` must not try
+        // to open it again.
+        self.files.log_name = Some(path.clone());
         let mut file = std::fs::File::create(&path);
         // Without an output directory, a log that cannot be written in the
         // current directory goes to TEXMFOUTPUT, and so do the files
