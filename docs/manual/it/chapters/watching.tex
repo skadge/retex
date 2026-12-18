@@ -24,6 +24,13 @@ e le verifica con il resto della ricompilazione. In un documento lungo,
 una modifica a pagina 30 arriva nel PDF nel tempo necessario a comporre
 una o due pagine. Una modifica del preambolo fa ripartire dall'inizio.
 
+Ogni checkpoint è un processo che conserva la memoria che la sua
+compilazione ha modificato dopo il checkpoint: alcuni megabyte, di più
+con immagini grandi. Una compilazione ne conserva al massimo 32, più
+distanziati in un documento più lungo. \var{RETEX_CHECKPOINTS} imposta
+questo numero; 0 disattiva i checkpoint di pagina, e le ricompilazioni
+ripartono allora dallo snapshot del preambolo.
+
 In un terminale, ogni ricompilazione sostituisce i messaggi della
 precedente (lo scrollback li conserva, e \opt{--no-clear} lascia tutto
 sullo schermo), e termina con una riga di stato: quando è stata eseguita,

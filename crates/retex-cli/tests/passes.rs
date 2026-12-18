@@ -1352,6 +1352,108 @@ fn watch_rebuilds_from_page_checkpoints() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A pass keeps at most `RETEX_CHECKPOINTS` page checkpoints, and so do
+/// the builds after an edit (#106); the build still resumes from one.
+#[test]
+#[cfg(target_os = "linux")] // page checkpoints
+fn watch_keeps_a_bounded_number_of_checkpoints() {
+    let dir = std::env::temp_dir().join(format!("retex-watch-cap-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("snap.ini"),
+        "\\catcode`\\{=1 \\catcode`\\}=2 \\catcode`\\#=6\n\
+         \\def\\document{}\n\\dump\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-ini", "-interaction=nonstopmode", "snap.ini"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    // Each page writes its name to out.txt when it is shipped out.
+    let doc = |last: &str| {
+        let mut d = "\\document\n\\immediate\\openout2=out.txt\n\
+                     \\def\\page#1{\\shipout\\hbox{\\write2{#1}}}\n"
+            .to_owned();
+        for p in 1..40 {
+            d.push_str(&format!("\\page{{{p}}}\n"));
+        }
+        d + &format!("\\page{{{last}}}\n\\csname end\\endcsname\n")
+    };
+    let pages = |last: &str| (1..40).map(|p| format!("{p}\n")).collect::<String>() + last + "\n";
+    std::fs::write(dir.join("doc.tex"), doc("40")).unwrap();
+    let err_file = dir.join("stderr.txt");
+    let child = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args([
+            "--watch",
+            "--verbose",
+            "--no-aux-dir",
+            "-fmt=snap",
+            "doc.tex",
+        ])
+        .env("RETEX_CACHE", &dir)
+        .env("RETEX_DEBUG_PASSES", "1")
+        .env("RETEX_CHECKPOINT_MS", "0")
+        .env("RETEX_CHECKPOINTS", "8")
+        .current_dir(&dir)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::fs::File::create(&err_file).unwrap())
+        .spawn()
+        .unwrap();
+    /// Stops retex (and so its checkpoints) however the test ends.
+    struct Stop(std::process::Child);
+    impl Drop for Stop {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let child = Stop(child);
+    let wait_for = |n: usize| {
+        for _ in 0..300 {
+            let err = std::fs::read_to_string(&err_file).unwrap_or_default();
+            if err.matches("watching").count() >= n {
+                return err;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        panic!(
+            "timeout; stderr:\n{}",
+            std::fs::read_to_string(&err_file).unwrap()
+        );
+    };
+    // The checkpoint processes working in `dir` (named in process lists).
+    let checkpoints = || {
+        // Those dropped exit as their connection closes.
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        std::fs::read_dir("/proc")
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| {
+                let p = e.path();
+                std::fs::read_to_string(p.join("comm")).is_ok_and(|c| c.trim() == "retex-checkpt")
+                    && std::fs::read_link(p.join("cwd")).is_ok_and(|c| c == dir)
+            })
+            .count()
+    };
+    let out = || std::fs::read_to_string(dir.join("out.txt")).unwrap_or_default();
+    wait_for(1);
+    assert_eq!(out(), pages("40"));
+    // The pass's 8 and its final checkpoint.
+    let n = checkpoints();
+    assert!((2..=9).contains(&n), "{n} checkpoints");
+    // An edit of the last page: the rebuild resumes from a checkpoint.
+    std::fs::write(dir.join("doc.tex"), doc("X")).unwrap();
+    let err = wait_for(2);
+    assert!(err.contains("resumes after page"), "stderr:\n{err}");
+    assert_eq!(out(), pages("X"));
+    let n = checkpoints();
+    assert!((2..=9).contains(&n), "{n} checkpoints");
+    drop(child);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// After an edit, from the first page where the state is again the last
 /// build's, `--watch` writes the PDF from the two builds at once, then
 /// checks it against the rebuild's own: the same as a fresh build's.

@@ -397,6 +397,19 @@ impl Worker {
             // child puts them before TeX's, see `job_texinputs`).
             .env(OVERLAY_VAR, &overlay)
             .env("BIBINPUTS", search_path(&overlay, "BIBINPUTS"));
+        // The page checkpoints of the build's process: `false` (none), or
+        // their most (#106).
+        match &b.options["checkpoints"] {
+            serde_json::Value::Bool(false) => {
+                cmd.env("RETEX_CHECKPOINTS", "0");
+            }
+            serde_json::Value::Number(n) => {
+                if let Some(n) = n.as_u64() {
+                    cmd.env("RETEX_CHECKPOINTS", n.to_string());
+                }
+            }
+            _ => {}
+        }
         if self.sandbox.is_some() {
             let tmp = crate::sandbox::temp_dir();
             cmd.env("TMPDIR", &tmp);

@@ -1017,6 +1017,13 @@ one JSON object per line (`crates/retex-cli/src/worker.rs`). Requests:
 {"type":"shutdown"}
 ```
 
+The option `checkpoints` (not set by the Rust client) limits the page
+checkpoints of the build's process: `false` takes none, a number at
+most that many (32 by default, as `RETEX_CHECKPOINTS`). Each is a
+process holding some megabytes, so a host may turn them off for a long
+document or when memory is short. They are named `retex-checkpt` in
+process lists.
+
 `id` is any JSON value, returned as it is. `dir` is an existing
 absolute directory; the names in `files` are relative to it, without
 `..`. The end of stdin is a `shutdown`.

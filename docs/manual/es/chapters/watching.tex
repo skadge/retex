@@ -25,6 +25,13 @@ llega al PDF en el tiempo que se tarda en componer una o dos páginas.
 Una modificación del preámbulo hace empezar de nuevo desde el
 principio.
 
+Cada punto de control es un proceso que conserva la memoria que su
+compilación modificó después de crearlo: algunos megabytes, más con
+imágenes grandes. Una compilación conserva como máximo 32, más
+espaciados en un documento más largo. \var{RETEX_CHECKPOINTS} fija este
+número; 0 desactiva los puntos de control de página, y las
+recompilaciones empiezan entonces desde la instantánea del preámbulo.
+
 En un terminal, cada recompilación sustituye los mensajes de la
 anterior (el historial de desplazamiento los conserva, y
 \opt{--no-clear} lo mantiene todo en pantalla), y termina con una línea

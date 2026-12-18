@@ -1054,6 +1054,11 @@ or nothing), e.g.
 .B TEXEDIT
 The editor to run when \fBE\fR is answered at an error prompt.
 .TP
+.B RETEX_CHECKPOINTS
+The most page checkpoints a build of
+.B \-\-watch
+keeps (32 by default); 0 turns them off.
+.TP
 .BR RETEX_DEBUG_PASSES ", " RETEX_TIMING ", " RETEX_DEBUG_EXPANSIONS ", " RETEX_NO_SNAPSHOT ", " RETEX_CHECKPOINT_MS
 For debugging: report what the pass driver does, report timings, report
 each run's macro expansions and its longest stretch of them without

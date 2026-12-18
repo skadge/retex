@@ -471,6 +471,68 @@ fn protocol_overlays_and_end_of_input() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The build option `checkpoints`: `false` takes no page checkpoints, a
+/// number at most that many (#106).
+#[test]
+#[cfg(target_os = "linux")] // page checkpoints
+fn the_checkpoints_of_a_worker_build() {
+    use std::io::{BufRead, Write};
+    let dir = project("checkpoints");
+    let pages: String = (1..=30).map(|p| format!("Page {p}.\\newpage\n")).collect();
+    std::fs::write(
+        dir.join("long.tex"),
+        format!("\\documentclass{{article}}\n\\begin{{document}}\n{pages}\\end{{document}}\n"),
+    )
+    .unwrap();
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_retex"))
+        .arg("worker")
+        .env("RETEX_CHECKPOINT_MS", "0")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut stdout = std::io::BufReader::new(child.stdout.take().unwrap()).lines();
+    // The checkpoint processes of the project (named in process lists).
+    let checkpoints = || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        std::fs::read_dir("/proc")
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| {
+                let p = e.path();
+                std::fs::read_to_string(p.join("comm")).is_ok_and(|c| c.trim() == "retex-checkpt")
+                    && std::fs::read_link(p.join("cwd")).is_ok_and(|c| c == dir)
+            })
+            .count()
+    };
+    let mut build = |id: u32, checkpoints: serde_json::Value| {
+        let request = serde_json::json!({
+            "type": "build", "id": id, "dir": dir.to_string_lossy(), "main": "long.tex",
+            "options": {"checkpoints": checkpoints},
+        });
+        writeln!(stdin, "{request}").unwrap();
+        stdin.flush().unwrap();
+        for line in stdout.by_ref() {
+            let r: serde_json::Value = serde_json::from_str(&line.unwrap()).unwrap();
+            if r["type"] == "done" {
+                assert_eq!(r["status"], "ok", "{r}");
+                return;
+            }
+        }
+        panic!("no done record");
+    };
+    build(1, serde_json::json!(false));
+    assert_eq!(checkpoints(), 0);
+    build(2, serde_json::json!(4));
+    let n = checkpoints();
+    // At most 4, and the final one.
+    assert!((1..=5).contains(&n), "{n} checkpoints");
+    let _ = child.kill();
+    let _ = child.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A file overlaid for the first time shadows the project's file of that
 /// name, also when the snapshot or a page checkpoint read the project's:
 /// they are not reused then.

@@ -18,6 +18,13 @@
 //! page where they agree on, the previous build's output is what the
 //! resumed pass would write.
 //!
+//! A pass keeps at most [`cap`] checkpoints: past it, it drops every
+//! other one and takes them twice as far apart, so that they cover the
+//! whole document more coarsely instead of growing in number with its
+//! length (#106). The holder thins those it keeps between builds the
+//! same way, and lets the previous build's go once the resumed pass is
+//! past their pages.
+//!
 //! The socket is in Linux's abstract namespace, so that nothing is left in
 //! the file system; elsewhere there are no page checkpoints. See
 //! `docs/design/incremental-rebuilds.md`.
@@ -27,7 +34,7 @@
 use std::io::{Read, Write};
 use std::os::unix::net::{SocketAddr, UnixListener, UnixStream};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -44,6 +51,12 @@ static PASS: AtomicU64 = AtomicU64::new(0);
 
 /// When this pass took its last checkpoint.
 static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// This pass's checkpoints (its child processes), by page.
+static KIDS: Mutex<Vec<libc::pid_t>> = Mutex::new(Vec::new());
+
+/// How many times this pass doubled the spacing of its checkpoints.
+static DOUBLED: AtomicU32 = AtomicU32::new(0);
 
 /// A checkpoint connecting (followed by the pass and the page).
 const CHECKPOINT: u8 = b'c';
@@ -109,6 +122,73 @@ fn spacing() -> Duration {
             .unwrap_or(150);
         Duration::from_millis(ms)
     })
+}
+
+/// The most checkpoints a pass keeps, and the holder between builds
+/// (`RETEX_CHECKPOINTS`, 32 by default; 0 turns page checkpoints off).
+/// Each holds the memory its pass changed after it forked: some
+/// megabytes, more with large pictures.
+fn cap() -> usize {
+    static CAP: OnceLock<usize> = OnceLock::new();
+    *CAP.get_or_init(|| {
+        std::env::var("RETEX_CHECKPOINTS")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(32)
+    })
+}
+
+/// Drops every other item of `v` (the first and the last stay) until it
+/// has at most `cap` (at least 2); returns those dropped.
+fn thin<T>(v: &mut Vec<T>, cap: usize) -> Vec<T> {
+    let cap = cap.max(2);
+    let mut dropped = Vec::new();
+    while v.len() > cap {
+        let last = v.len() - 1;
+        let mut kept = Vec::with_capacity(v.len() / 2 + 1);
+        for (i, x) in v.drain(..).enumerate() {
+            if i % 2 == 0 || i == last {
+                kept.push(x);
+            } else {
+                dropped.push(x);
+            }
+        }
+        *v = kept;
+    }
+    dropped
+}
+
+/// Whether the process at the other end of `s` is still there.
+fn alive(s: &UnixStream) -> bool {
+    use std::os::fd::AsRawFd;
+    let mut b = [0u8];
+    // SAFETY: a plain system call reading at most one byte into `b`,
+    // without taking it from the socket or waiting.
+    let n = unsafe {
+        libc::recv(
+            s.as_raw_fd(),
+            b.as_mut_ptr().cast(),
+            1,
+            libc::MSG_PEEK | libc::MSG_DONTWAIT,
+        )
+    };
+    match n {
+        0 => false,
+        n if n > 0 => true,
+        _ => std::io::Error::last_os_error().kind() == std::io::ErrorKind::WouldBlock,
+    }
+}
+
+/// Names this process `name` in process lists (Linux's `comm`, at most
+/// 15 bytes).
+fn set_name(name: &std::ffi::CStr) {
+    #[cfg(target_os = "linux")]
+    // SAFETY: a plain system call with a NUL-terminated string.
+    unsafe {
+        libc::prctl(libc::PR_SET_NAME, name.as_ptr());
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = name;
 }
 
 #[cfg(target_os = "linux")]
@@ -215,6 +295,9 @@ impl Holder {
     /// Starts listening, and makes `engine` take checkpoints. `None` if
     /// page checkpoints are not available.
     pub fn new(engine: &mut Engine) -> Option<Holder> {
+        if cap() == 0 {
+            return None;
+        }
         let (listener, addr) = bind()?;
         ADDR.set(addr).ok()?;
         engine.page_hook = Some(checkpoint);
@@ -256,6 +339,11 @@ impl Holder {
         }
         // Checkpoint processes connect in any order on a busy machine.
         self.checkpoints.sort_by_key(|c| c.page);
+        // Those their pass dropped (killed) after they connected; then
+        // at most the cap, the checkpoints of earlier builds included
+        // (dropped, they exit).
+        self.checkpoints.retain(|c| alive(&c.stream));
+        thin(&mut self.checkpoints, cap());
     }
 
     /// Takes in a new connection if it is a checkpoint of the current
@@ -414,6 +502,8 @@ impl Holder {
                     t.stream.read_exact(&mut pos).ok()?;
                     Some((fp, u64::from_le_bytes(pos)))
                 });
+            // The resumed pass compares no earlier page again.
+            self.targets.retain(|t| t.page > page);
             let same = ours.as_ref().is_some_and(|o| o.0.1 == theirs.1);
             if debug() {
                 match &ours {
@@ -576,7 +666,8 @@ fn checkpoint(engine: &mut Engine) {
     }
     {
         let last = LAST.lock().unwrap_or_else(|e| e.into_inner());
-        if last.is_some_and(|t| t.elapsed() < spacing()) {
+        let spacing = spacing() * (1 << DOUBLED.load(Ordering::Relaxed).min(16));
+        if last.is_some_and(|t| t.elapsed() < spacing) {
             return;
         }
     }
@@ -596,6 +687,19 @@ fn checkpoint(engine: &mut Engine) {
         }
         if pid > 0 {
             *LAST.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+            let mut kids = KIDS.lock().unwrap_or_else(|e| e.into_inner());
+            kids.push(pid);
+            if kids.len() > cap() {
+                for pid in thin(&mut kids, cap()) {
+                    // SAFETY: plain system calls on a child of this
+                    // process, which waits for its holder's commands.
+                    unsafe {
+                        libc::kill(pid, libc::SIGKILL);
+                        libc::waitpid(pid, std::ptr::null_mut(), 0);
+                    }
+                }
+                DOUBLED.fetch_add(1, Ordering::Relaxed);
+            }
         }
     }
     crate::progress::resume();
@@ -663,6 +767,7 @@ fn final_checkpoint(engine: &mut Engine) {
 /// returns.
 fn wait_final(engine: &mut Engine) -> ! {
     snapshot::close_result_pipe();
+    set_name(c"retex-checkpt");
     let page = engine.total_pages;
     let Some(mut s) = connect(FINAL, page) else {
         std::process::exit(0)
@@ -746,6 +851,9 @@ fn splice(engine: &mut Engine, msg: &[u8], saved: &[u8]) -> bool {
 fn wait(engine: &mut Engine, outputs: &[retex_engine::snapshot::OpenOutput]) {
     // The pass goes on and sends its result; this process does not.
     snapshot::close_result_pipe();
+    set_name(c"retex-checkpt");
+    // The pass's other checkpoints are not this process's children.
+    KIDS.lock().unwrap_or_else(|e| e.into_inner()).clear();
     let page = engine.total_pages;
     let Some(mut s) = connect(CHECKPOINT, page) else {
         std::process::exit(0)
@@ -823,6 +931,8 @@ fn wait(engine: &mut Engine, outputs: &[retex_engine::snapshot::OpenOutput]) {
         let pid = unsafe { libc::fork() };
         if pid == 0 {
             drop(s);
+            set_name(c"retex");
+            DOUBLED.store(0, Ordering::Relaxed);
             PASS.store(
                 u64::from_le_bytes(cmd[1..].try_into().unwrap_or_default()),
                 Ordering::Relaxed,

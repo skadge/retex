@@ -25,6 +25,13 @@ une modification à la page 30 apparaît dans le PDF en un temps égal à
 celui de la composition d'une ou deux pages. Une modification du
 préambule fait repartir la compilation du début.
 
+Chaque point de reprise est un processus qui garde la mémoire que sa
+compilation a modifiée après sa création, soit quelques mégaoctets,
+davantage avec de grandes images. Une compilation en garde au plus 32,
+plus espacés dans un document plus long. \var{RETEX_CHECKPOINTS} fixe
+ce nombre ; 0 désactive les points de reprise de pages, et les
+recompilations repartent alors de l'instantané du préambule.
+
 Dans un terminal, les messages de chaque recompilation remplacent ceux
 de la précédente (l'historique du terminal les conserve, et
 \opt{--no-clear} laisse tout à l'écran). Chaque recompilation se termine

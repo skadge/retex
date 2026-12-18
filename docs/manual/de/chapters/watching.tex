@@ -24,6 +24,13 @@ In einem langen Dokument steht eine Änderung auf Seite~30 nach der Zeit
 im PDF, die das Setzen von ein oder zwei Seiten dauert. Eine Änderung
 der Präambel beginnt wieder von vorn.
 
+Jeder Prüfpunkt ist ein Prozess, der den Speicher hält, den sein
+Durchlauf nach dem Prüfpunkt verändert hat: einige Megabyte, mehr mit
+großen Bildern. Ein Durchlauf behält höchstens 32 davon, in einem
+längeren Dokument in größeren Abständen. \var{RETEX_CHECKPOINTS} legt
+diese Zahl fest; 0 schaltet die Seiten-Prüfpunkte ab, und ein Neuaufbau
+beginnt dann beim Snapshot der Präambel.
+
 Im Terminal ersetzt jeder Neuaufbau die Meldungen des vorigen (der
 Scrollback-Puffer behält sie, und mit \opt{--no-clear} bleibt alles auf
 dem Bildschirm) und endet mit einer Statuszeile: wann er lief, was sich

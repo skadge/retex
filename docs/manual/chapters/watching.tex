@@ -22,6 +22,12 @@ them with the rest of the rebuild. On a long document, an edit on page
 30 is in the PDF in the time it takes to typeset a page or two. An edit
 of the preamble restarts from the beginning.
 
+Each checkpoint is a process that holds the memory its build changed
+after the checkpoint was taken: some megabytes, more with large
+pictures. A build keeps at most 32 of them, further apart on a longer
+document. \var{RETEX_CHECKPOINTS} sets this number; 0 turns the page
+checkpoints off, and rebuilds then start from the preamble snapshot.
+
 On a terminal, each rebuild replaces the previous one's messages (the
 scrollback keeps them, and \opt{--no-clear} keeps everything on the
 screen), and ends with a status line: when it ran, what changed, where
