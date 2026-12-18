@@ -200,14 +200,25 @@ fn resume() {
     // SAFETY: the engine of the snapshot's pass, boxed and alive when the
     // memory was copied; no other owner runs in this instance.
     let mut engine = unsafe { Box::from_raw(t.engine) };
-    if t.inputs.changed().is_some() {
-        std::process::exit(STALE);
-    }
-    let Ok(reload) = engine.reloaded_inputs() else {
+    let debug = std::env::var_os("RETEX_DEBUG_PASSES").is_some();
+    let stale = |why: String| -> ! {
+        if debug {
+            eprintln!("[passes] snapshot not usable: {why}");
+        }
         std::process::exit(STALE);
     };
-    if engine.resume_outputs(&t.outputs).is_err() {
-        std::process::exit(STALE);
+    if let Some(p) = t.inputs.changed() {
+        stale(format!("{} changed", p.display()));
+    }
+    let reload = match engine.reloaded_inputs() {
+        Ok(r) => r,
+        Err(p) => stale(format!(
+            "{} changed before the snapshot's point",
+            p.display()
+        )),
+    };
+    if let Err(e) = engine.resume_outputs(&t.outputs) {
+        stale(format!("an output file: {e}"));
     }
     engine.reload_inputs(reload);
     let mut driver = t.driver;
