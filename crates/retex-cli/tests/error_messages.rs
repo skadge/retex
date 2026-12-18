@@ -108,6 +108,12 @@ fn common_mistakes_have_useful_messages() {
             std::fs::write(&expected_path, &got).unwrap();
         } else {
             let expected = std::fs::read_to_string(&expected_path).unwrap_or_default();
+            // The search-path separator in the hints is `;` on Windows.
+            let expected = if cfg!(windows) {
+                expected.replace("//: ", "//; ")
+            } else {
+                expected
+            };
             if got != expected {
                 let _ = std::fs::remove_dir_all(&work);
                 return Some(format!("--- {name}: expected\n{expected}--- got\n{got}"));

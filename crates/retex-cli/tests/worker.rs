@@ -657,7 +657,12 @@ fn a_search_path_per_build() {
     assert_ne!(errors(BuildRequest::new(&dir, "main.tex")), 0);
     // Given for the build, with the main file overlaid (searched first).
     let request = BuildRequest {
-        options: Retex::new().texinputs("./style//:"),
+        // The list separator is `;` on Windows.
+        options: Retex::new().texinputs(if cfg!(windows) {
+            "./style//;"
+        } else {
+            "./style//:"
+        }),
         overlay: vec![("main.tex".to_owned(), main.replace("\\hello", "\\hello!"))],
         ..BuildRequest::new(&dir, "main.tex")
     };

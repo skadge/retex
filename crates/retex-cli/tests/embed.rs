@@ -706,7 +706,12 @@ fn a_search_path_for_one_build() {
     )
     .unwrap();
     let doc = Retex::new()
-        .texinputs("./style//:")
+        // The list separator is `;` on Windows.
+        .texinputs(if cfg!(windows) {
+            "./style//;"
+        } else {
+            "./style//:"
+        })
         .compile_file(&main)
         .expect("a PDF");
     assert_eq!(doc.errors().count(), 0, "{:?}", doc.diagnostics());
