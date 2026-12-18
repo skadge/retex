@@ -1002,13 +1002,13 @@ impl Engine {
                 match &t.source {
                     LineSource::Terminal => {
                         if base_ptr == 0 {
-                            self.printer.print_nl("<*>");
+                            self.context_prefix("<*>");
                         } else {
-                            self.printer.print_nl("<insert> ");
+                            self.context_prefix("<insert> ");
                         }
                     }
                     LineSource::Read(n) => {
-                        self.printer.print_nl("<read ");
+                        self.context_prefix("<read ");
                         if *n == 16 {
                             self.printer.print_char('*' as u32);
                         } else {
@@ -1017,7 +1017,7 @@ impl Engine {
                         self.printer.print_char('>' as u32);
                     }
                     _ => {
-                        self.printer.print_nl("l.");
+                        self.context_prefix("l.");
                         self.printer.print_int(t.line.into());
                     }
                 }
@@ -1062,32 +1062,32 @@ impl Engine {
             }
             Level::Tokens(t) => {
                 match t.kind {
-                    TokKind::Parameter => self.printer.print_nl("<argument> "),
-                    TokKind::UTemplate | TokKind::VTemplate => self.printer.print_nl("<template> "),
+                    TokKind::Parameter => self.context_prefix("<argument> "),
+                    TokKind::UTemplate | TokKind::VTemplate => self.context_prefix("<template> "),
                     TokKind::BackedUp | TokKind::BackedUpChar => {
                         if t.loc >= t.list.len() {
-                            self.printer.print_nl("<recently read> ")
+                            self.context_prefix("<recently read> ")
                         } else {
-                            self.printer.print_nl("<to be read again> ")
+                            self.context_prefix("<to be read again> ")
                         }
                     }
-                    TokKind::Inserted => self.printer.print_nl("<inserted text> "),
+                    TokKind::Inserted => self.context_prefix("<inserted text> "),
                     TokKind::Macro => {
                         self.printer.print_ln();
                         self.print_cs(t.name);
                     }
-                    TokKind::OutputText => self.printer.print_nl("<output> "),
-                    TokKind::EveryParText => self.printer.print_nl("<everypar> "),
-                    TokKind::EveryMathText => self.printer.print_nl("<everymath> "),
-                    TokKind::EveryDisplayText => self.printer.print_nl("<everydisplay> "),
-                    TokKind::EveryHboxText => self.printer.print_nl("<everyhbox> "),
-                    TokKind::EveryVboxText => self.printer.print_nl("<everyvbox> "),
-                    TokKind::EveryJobText => self.printer.print_nl("<everyjob> "),
-                    TokKind::EveryCrText => self.printer.print_nl("<everycr> "),
-                    TokKind::MarkText => self.printer.print_nl("<mark> "),
-                    TokKind::EveryEofText => self.printer.print_nl("<everyeof> "),
-                    TokKind::WriteText => self.printer.print_nl("<write> "),
-                    TokKind::LocalText => self.printer.print_nl("<local> "),
+                    TokKind::OutputText => self.context_prefix("<output> "),
+                    TokKind::EveryParText => self.context_prefix("<everypar> "),
+                    TokKind::EveryMathText => self.context_prefix("<everymath> "),
+                    TokKind::EveryDisplayText => self.context_prefix("<everydisplay> "),
+                    TokKind::EveryHboxText => self.context_prefix("<everyhbox> "),
+                    TokKind::EveryVboxText => self.context_prefix("<everyvbox> "),
+                    TokKind::EveryJobText => self.context_prefix("<everyjob> "),
+                    TokKind::EveryCrText => self.context_prefix("<everycr> "),
+                    TokKind::MarkText => self.context_prefix("<mark> "),
+                    TokKind::EveryEofText => self.context_prefix("<everyeof> "),
+                    TokKind::WriteText => self.context_prefix("<write> "),
+                    TokKind::LocalText => self.context_prefix("<local> "),
                 }
                 l = self.begin_pseudoprint();
                 // For macros the list starts with the parameter text; TeX
@@ -1097,6 +1097,17 @@ impl Engine {
         }
         self.printer.selector = old_setting;
         self.print_two_lines(l);
+    }
+
+    /// Prints `s`, the literal start of a context line, on a new line.
+    /// Observed: in a log written alone (batch mode), LuaTeX does not
+    /// count it in the width that the second line is indented by, while
+    /// what follows it (a line number, a space) counts.
+    fn context_prefix(&mut self, s: &str) {
+        self.printer.print_nl(s);
+        if self.printer.selector == Selector::LogOnly {
+            self.printer.tally = self.printer.tally.saturating_sub(s.chars().count());
+        }
     }
 
     fn begin_pseudoprint(&mut self) -> usize {

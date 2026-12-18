@@ -1,0 +1,66 @@
+ restricted system commands enabled.
+**batch-context.tex
+(./batch-context.tex
+! Undefined control sequence.
+\a #1->x \undefinedone 
+                       #1 y
+l.7 \a{arg \undefinedtwo z}
+                         
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Undefined control sequence.
+<argument> arg \undefinedtwo 
+                  z
+...
+l.7 \a{arg \undefinedtwo z}
+                         
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Undefined control sequence.
+<recently read> \undefinedthree 
+                
+...
+l.9 \b
+    
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Undefined control sequence.
+l.10 \hbox{\vrule width 1pt \undefinedfour
+                                        }
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+
+! Undefined control sequence.
+l.11 \nonstopmode \undefinedfive
+                                 \batchmode
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 7--12
+[]
+
+\hbox(0.0+0.0)x0.0, direction TLT []
+
+[0])
+Output written on batch-context.dvi (1 page, 132 bytes).

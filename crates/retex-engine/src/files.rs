@@ -954,8 +954,15 @@ impl Engine {
     pub(crate) fn finish_log(&mut self) {
         if self.printer.log_opened() {
             self.printer.close_log();
-            self.printer.selector = Selector::TermOnly;
-            if let Some(name) = self.files.log_name.clone() {
+            // TeX's `selector:=selector-2`: in batch mode (the log only)
+            // nothing is left, and the terminal gets no line (observed).
+            self.printer.selector = match self.printer.selector {
+                Selector::LogOnly | Selector::NoPrint => Selector::NoPrint,
+                _ => Selector::TermOnly,
+            };
+            if let Some(name) = self.files.log_name.clone()
+                && self.printer.selector == Selector::TermOnly
+            {
                 // The name as opened: in an -output-directory, LuaTeX shows
                 // it without the directory (observed).
                 let shown = match &self.files.output_dir {

@@ -1,0 +1,12 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% In batch mode (the log alone), LuaTeX indents the second line of a
+% context without the literal start of its first ("l.", "<argument> ",
+% "<recently read> "), and the terminal gets no "Transcript written".
+\batchmode
+\def\a#1{x \undefinedone #1 y}
+\a{arg \undefinedtwo z}
+\def\b{\expandafter\undefinedthree\relax}
+\b
+\hbox{\vrule width 1pt \undefinedfour}
+\nonstopmode \undefinedfive \batchmode
+\end
