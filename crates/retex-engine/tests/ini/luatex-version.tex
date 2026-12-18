@@ -1,0 +1,11 @@
+\catcode`\{=1 \catcode`\}=2
+% The version reports of LuaTeX 1.22 (TeX Live 2025).
+\directlua{tex.enableprimitives("", {"luatexversion", "luatexrevision", "luatexbanner"})}
+\immediate\write16{\the\luatexversion\ \luatexrevision\ \luatexbanner}
+\directlua{
+  texio.write_nl(status.luatex_version .. " " .. status.luatex_revision
+    .. " " .. status.development_id .. " " .. tex.luatexversion)
+  texio.write_nl(status.banner)
+  texio.write_nl(kpse.version())
+}
+\end

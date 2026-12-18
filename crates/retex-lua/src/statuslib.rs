@@ -58,12 +58,23 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
 
 fn get(lua: &Lua, k: &str) -> mlua::Result<Value> {
     Ok(match k {
-        "luatex_version" => Value::Integer(122),
+        "luatex_version" => {
+            Value::Integer(with_engine(lua, |e| e.luatex_version).unwrap_or(122).into())
+        }
         "luatex_revision" => Value::String(lua.create_string("0")?),
         "luatex_engine" => Value::String(lua.create_string("luahbtex")?),
         "luatex_verbose" => Value::Integer(0),
-        "development_id" => Value::Integer(7673),
-        "banner" => Value::String(lua.create_string("This is LuaTeX, Version 1.22.0")?),
+        "development_id" => Value::Integer(
+            with_engine(lua, |e| e.luatex_development_id())
+                .unwrap_or(7673)
+                .into(),
+        ),
+        "banner" => Value::String(
+            lua.create_string(
+                with_engine(lua, |e| e.luatex_banner())
+                    .unwrap_or_else(|_| "This is LuaTeX, Version 1.22.0".to_owned()),
+            )?,
+        ),
         "shell_escape" => Value::Integer(with_engine(lua, |e| e.shell_escape).unwrap_or(2).into()),
         // retex's in-process mode (see shell.lua); not LuaTeX's.
         "retex_shell_in_process" => {

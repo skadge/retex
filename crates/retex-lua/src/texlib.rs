@@ -1231,7 +1231,9 @@ fn code_table(lua: &Lua, kind: CodeT, name: &'static str) -> mlua::Result<Table>
 fn get_param(lua: &Lua, name: &str, all: Option<bool>) -> mlua::Result<MultiValue> {
     // Read-only engine information.
     let fixed: Option<Value> = match name {
-        "luatexversion" => Some(Value::Integer(122)),
+        "luatexversion" => Some(Value::Integer(
+            with_engine(lua, |e| e.luatex_version).unwrap_or(122).into(),
+        )),
         "luatexrevision" => Some(Value::String(lua.create_string("0")?)),
         "eTeXversion" => Some(Value::Integer(2)),
         "eTeXminorversion" => Some(Value::Integer(6)),

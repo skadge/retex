@@ -268,10 +268,12 @@ Dokumente sind pixelgleich mit frischen Builds von \TeX{} Live 2026,
 und die vier Testsuiten bestehen jeden Test, den Lua\-HB\TeX{} 1.24
 besteht, bis auf drei, die für Version~1.0 akzeptiert wurden (zwei
 latex2e-Tests einer Windows-Codepage, ein pgf-Test der Bilder des
-pgf-Handbuchs). retex wählt das Verhalten von Lua\TeX{} 1.24 (vor allem
-die Italic-Korrektur von Zeichen im Mathematiksatz) nur für Formate von
-\LaTeX{} 2026-06-01 oder später, sodass sich \TeX{} Live 2025 genau wie
-zuvor verhält. Einzelheiten stehen in \cref{sec:tl2026-testing}.
+pgf-Handbuchs). Mit \TeX{} Live 2026 oder einem Format von \LaTeX{}
+2026-06-01 oder später meldet retex Lua\TeX{} 1.24 (\cs{luatexversion}
+ist 124, ebenso \texttt{status}, die Banner und der Erzeuger des PDF)
+und folgt dessen Verhalten, vor allem bei der Italic-Korrektur von
+Zeichen im Mathematiksatz. Mit \TeX{} Live 2025 meldet es Lua\TeX{} 1.22
+und verhält sich wie dieses. Einzelheiten stehen in \cref{sec:tl2026-testing}.
 
 \subsection{Japanisch mit Lua\TeX-ja}
 \label{sec:luatexja}

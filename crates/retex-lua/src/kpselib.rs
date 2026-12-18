@@ -194,7 +194,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     t.set(
         "version",
-        lua.create_function(|_, ()| Ok("kpathsea version 6.4.1"))?,
+        lua.create_function(|lua, ()| {
+            Ok(with_engine(lua, |e| e.kpathsea_version()).unwrap_or("kpathsea version 6.4.1"))
+        })?,
     )?;
     lua.globals().set("kpse", t)?;
     // `kpse.new(prog, progname)`: an instance whose methods are the

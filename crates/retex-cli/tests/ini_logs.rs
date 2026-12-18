@@ -176,3 +176,56 @@ fn a_job_name_and_no_first_file() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A format of LaTeX 2026-06-01 or later belongs to TeX Live 2026: retex
+/// then reports LuaTeX 1.24 everywhere, with the values that TeX Live
+/// 2026's lualatex reports (observed: `\luatexversion`, `status`,
+/// `kpse.version()`). The fixture `luatex-version` has LuaTeX 1.22's.
+#[test]
+fn luatex_124_with_a_format_of_latex_2026() {
+    let dir = std::env::temp_dir().join(format!("retex-ini-124-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("fake.ini"),
+        "\\catcode`\\{=1 \\catcode`\\}=2\n\
+         \\def\\fmtname{LaTeX2e}\\def\\fmtversion{2026-06-01}\n\
+         \\directlua{tex.enableprimitives('', {'luatexversion', 'luatexbanner'})}\n\
+         \\dump\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("use.tex"),
+        "\\immediate\\write16{V=\\the\\luatexversion\\ \\luatexbanner}\n\
+         \\directlua{texio.write_nl('S=' .. status.luatex_version .. ' '\n\
+         .. status.development_id .. ' ' .. tex.luatexversion .. ' '\n\
+         .. kpse.version())}\n\
+         \\end\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args(args)
+            .env("TZ", "UTC")
+            .env("SOURCE_DATE_EPOCH", "0")
+            .env("FORCE_SOURCE_DATE", "1")
+            .current_dir(&dir)
+            .output()
+            .unwrap()
+    };
+    let out = run(&["-ini", "-interaction=nonstopmode", "fake.ini"]);
+    assert!(out.status.success(), "{out:?}");
+    let out = run(&[
+        "--compat=lualatex",
+        "-fmt=fake",
+        "-interaction=nonstopmode",
+        "use.tex",
+    ]);
+    let term = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        term.contains("V=124\\ This is LuaHBTeX, Version 1.24.0 (TeX Live 2026)")
+            && term.contains("S=124 7724 124 kpathsea version 6.4.2"),
+        "{term}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

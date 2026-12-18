@@ -245,9 +245,11 @@ it as they are to \TeX{} Live 2025's, real documents are pixel-identical
 to fresh \TeX{} Live 2026 builds, and the four test suites pass every
 test that Lua\-HB\TeX{} 1.24 passes but three accepted for version~1.0
 (two latex2e tests of a Windows code page, one pgf test of the manual's
-images). retex chooses Lua\TeX{} 1.24's behaviour (the italic correction
-of characters in math, mostly) only for formats of \LaTeX{} 2026-06-01
-or later, so \TeX{} Live 2025 behaves exactly as before.
+images). With \TeX{} Live 2026, or a format of \LaTeX{} 2026-06-01 or
+later, retex reports Lua\TeX{} 1.24 (\cs{luatexversion} is 124, and so
+are \texttt{status}, the banners and the PDF's producer) and follows its
+behaviour, mostly the italic correction of characters in math. With
+\TeX{} Live 2025 it reports and behaves as Lua\TeX{} 1.22.
 \Cref{sec:tl2026-testing} has the details.
 
 \subsection{Japanese with Lua\TeX-ja}

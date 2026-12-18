@@ -80,9 +80,6 @@ pub mod xray {
     pub const SHOW_IFS: u32 = 6;
 }
 
-/// LuaTeX's banner, as `\luatexbanner` reports it.
-pub const LUATEX_BANNER: &str = "This is LuaTeX, Version 1.22.0";
-
 /// A PDF string's escapes, as `\pdfescapestring` writes them: `(`, `)`
 /// and `\` after a backslash, other bytes outside 32 to 126 in octal.
 fn pdf_escape_string(s: &[u8]) -> Vec<u8> {
@@ -516,10 +513,10 @@ impl Engine {
                 }
             }
             conv::FORMAT_NAME => str_toks(self.format_name.clone().as_bytes()),
-            conv::LUATEX_BANNER => str_toks(LUATEX_BANNER.as_bytes()),
+            conv::LUATEX_BANNER => str_toks(self.luatex_banner().as_bytes()),
             conv::LUATEX_REVISION => str_toks(crate::scan::LUATEX_REVISION.as_bytes()),
-            conv::PDFTEX_REVISION => str_toks(crate::scan::PDFTEX_REVISION.as_bytes()),
-            conv::PDFTEX_BANNER => str_toks(crate::scan::PDFTEX_BANNER.as_bytes()),
+            conv::PDFTEX_REVISION => str_toks(self.pdftex_revision().as_bytes()),
+            conv::PDFTEX_BANNER => str_toks(self.pdftex_banner().as_bytes()),
             conv::PDF_STRCMP => {
                 let a = self.scan_expanded_string();
                 let b = self.scan_expanded_string();

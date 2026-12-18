@@ -587,9 +587,13 @@ pub struct Engine {
     pub shown_mode: maincontrol::Mode,
     /// The format name (`\formatname`).
     pub format_name: String,
-    /// Math as LuaTeX 1.24 (TeX Live 2026) typesets it, chosen for formats
-    /// of LaTeX 2026-06 and later (see [`Engine::load_format`]); else
-    /// LuaTeX 1.22 (TeX Live 2025), the version retex reports.
+    /// The version of LuaTeX retex stands in for, as `\luatexversion`
+    /// gives it: 122 (LuaTeX 1.22, TeX Live 2025) or 124 (LuaTeX 1.24,
+    /// TeX Live 2026). Set with [`Engine::set_luatex_version`].
+    pub luatex_version: u32,
+    /// Math as LuaTeX 1.24 (TeX Live 2026) typesets it, when retex stands
+    /// in for that version ([`Engine::luatex_version`]); else LuaTeX
+    /// 1.22's.
     pub math_124: bool,
     /// Building an operator's character nucleus, which gets no italic
     /// correction in OpenType math (LuaTeX 1.24 as 1.22).

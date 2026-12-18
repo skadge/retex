@@ -104,16 +104,11 @@ pub mod last_item {
     pub const PDF_LAST_XIMAGE_COLORDEPTH: u32 = 111;
 }
 
-/// The LuaTeX version reported by `\luatexversion`.
-pub const LUATEX_VERSION: i32 = 122;
 /// `\luatexrevision`.
 pub const LUATEX_REVISION: &str = "0";
-/// `\pdftexversion` in the pdfTeX identity, as pdfTeX 1.40.28 reports it.
+/// `\pdftexversion` in the pdfTeX identity, as pdfTeX 1.40.28 and 1.40.29
+/// report it.
 pub const PDFTEX_VERSION: i32 = 140;
-/// `\pdftexrevision`.
-pub const PDFTEX_REVISION: &str = "28";
-/// `\pdftexbanner`.
-pub const PDFTEX_BANNER: &str = "This is pdfTeX, Version 3.141592653-2.6-1.40.28";
 /// `\eTeXversion`.
 pub const ETEX_VERSION: i32 = 2;
 /// `\eTeXminorversion`.
@@ -1232,7 +1227,7 @@ impl Engine {
             }
             li::INPUT_LINE_NO => self.scanned(self.input.line(), ValLevel::Int),
             li::BADNESS => self.scanned(self.last_badness, ValLevel::Int),
-            li::LUATEX_VERSION => self.scanned(LUATEX_VERSION, ValLevel::Int),
+            li::LUATEX_VERSION => self.scanned(self.luatex_version as i32, ValLevel::Int),
             li::PDFTEX_VERSION => self.scanned(PDFTEX_VERSION, ValLevel::Int),
             li::PDF_SHELL_ESCAPE => self.scanned(i32::from(self.shell_escape), ValLevel::Int),
             li::PDF_ELAPSED_TIME => {

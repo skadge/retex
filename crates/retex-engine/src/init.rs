@@ -183,6 +183,7 @@ impl Engine {
             format_ident: String::new(),
             log_header: None,
             format_name: String::new(),
+            luatex_version: 122,
             math_124: false,
             math_op_nucleus: false,
             job_name: options.job_name.clone().map(String::into_bytes),
@@ -767,15 +768,112 @@ impl Engine {
             .next()
             .unwrap_or("")
             .to_owned();
-        self.math_124 = self
+        // A format of LaTeX 2026-06 or later belongs to TeX Live 2026,
+        // hence LuaTeX 1.24, whichever tree the run was given.
+        if self
             .latex_release()
-            .is_some_and(|d| d.as_slice() >= b"2026-06-01".as_slice());
+            .is_some_and(|d| d.as_slice() >= b"2026-06-01".as_slice())
+            && self.luatex_version < 124
+        {
+            self.set_luatex_version(124);
+        }
         for (name, bytes) in &sections {
             if *name == "origins" {
                 self.undump_origins(bytes)?;
             }
         }
         Ok(())
+    }
+
+    /// Makes retex stand in for LuaTeX `version` (122 for 1.22, 124 for
+    /// 1.24): the version reports (`\luatexversion`, `status`, the
+    /// banners) and, from 1.24, its math ([`Engine::math_124`]).
+    pub fn set_luatex_version(&mut self, version: u32) {
+        self.luatex_version = version;
+        self.math_124 = version >= 124;
+    }
+
+    /// The LuaTeX version as its banner gives it (`1.24.0`).
+    pub fn luatex_version_text(&self) -> String {
+        format!(
+            "{}.{}.0",
+            self.luatex_version / 100,
+            self.luatex_version % 100
+        )
+    }
+
+    /// `status.development_id` of that version (observed).
+    pub fn luatex_development_id(&self) -> u32 {
+        if self.luatex_version >= 124 {
+            7724
+        } else {
+            7673
+        }
+    }
+
+    /// `\pdftexrevision` in the pdfTeX identity: pdfTeX 1.40.29 came with
+    /// TeX Live 2026 and LuaTeX 1.24, 1.40.28 with TeX Live 2025.
+    pub fn pdftex_revision(&self) -> &'static str {
+        if self.luatex_version >= 124 {
+            "29"
+        } else {
+            "28"
+        }
+    }
+
+    /// `\pdftexbanner` in the pdfTeX identity, also the PDF's
+    /// `/PTEX.Fullbanner` in the compatibility mode (observed).
+    pub fn pdftex_banner(&self) -> String {
+        let texlive = if self.luatex_version >= 124 {
+            "TeX Live 2026"
+        } else {
+            "TeX Live 2025/Debian"
+        };
+        format!(
+            "This is pdfTeX, Version 3.141592653-2.6-1.40.{} ({texlive}) {}",
+            self.pdftex_revision(),
+            self.kpathsea_version()
+        )
+    }
+
+    /// `kpse.version()` (kpathsea 6.4.2 came with TeX Live 2026).
+    pub fn kpathsea_version(&self) -> &'static str {
+        if self.luatex_version >= 124 {
+            "kpathsea version 6.4.2"
+        } else {
+            "kpathsea version 6.4.1"
+        }
+    }
+
+    /// `\luatexbanner` and `status.banner`, also the PDF's
+    /// `/PTEX.FullBanner` in the compatibility mode: LuaHBTeX's, as
+    /// lualatex runs it, or LuaTeX's for `-ini` runs and under the name
+    /// `luatex` (observed with TeX Live 2025, Debian's build, the
+    /// reference, and TeX Live 2026).
+    pub fn luatex_banner(&self) -> String {
+        let program = std::env::args()
+            .next()
+            .map(|a| {
+                std::path::Path::new(&a)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            })
+            .unwrap_or_default();
+        let name = if self.ini_version || program.starts_with("luatex") {
+            "LuaTeX"
+        } else {
+            "LuaHBTeX"
+        };
+        let texlive = if self.luatex_version >= 124 {
+            "TeX Live 2026"
+        } else {
+            "TeX Live 2025/Debian"
+        };
+        format!(
+            "This is {name}, Version {} ({texlive})",
+            self.luatex_version_text()
+        )
     }
 
     /// The release of a LaTeX format (`\fmtversion` when `\fmtname` is

@@ -271,11 +271,13 @@ documents réels sont identiques au pixel près à des compilations
 récentes avec \TeX{} Live 2026, et les quatre suites de tests réussissent
 tous les tests que Lua\-HB\TeX{} 1.24 réussit, à trois exceptions près
 acceptées pour la version~1.0 (deux tests latex2e d'une page de code
-Windows, un test pgf des images du manuel). retex adopte le comportement
-de Lua\TeX{} 1.24 (principalement la correction italique des caractères
-en mode mathématique) seulement pour les formats de \LaTeX{} 2026-06-01
-ou postérieurs, si bien que \TeX{} Live 2025 se comporte exactement comme
-auparavant. La \cref{sec:tl2026-testing} donne les détails.
+Windows, un test pgf des images du manuel). Avec \TeX{} Live
+2026, ou un format de \LaTeX{} 2026-06-01 ou postérieur, retex se
+déclare Lua\TeX{} 1.24 (\cs{luatexversion} vaut 124, de même que
+\texttt{status}, les bannières et le producteur du PDF) et en adopte le
+comportement, principalement la correction italique des caractères en
+mode mathématique. Avec \TeX{} Live 2025, il se déclare et se comporte
+comme Lua\TeX{} 1.22. La \cref{sec:tl2026-testing} donne les détails.
 
 \subsection{Le japonais avec Lua\TeX-ja}
 \label{sec:luatexja}

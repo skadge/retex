@@ -396,9 +396,10 @@ definition (the kernel's hook code relies on it); Type~1 fonts get
 ToUnicode maps; direction nodes take the current attributes, which
 tagpdf reads; and natives for pgf 3.1.12 and for the expl3 of September 2026.
 
-retex chooses Lua\TeX{} 1.24's behaviour when it loads a format of
-\LaTeX{} 2026-06-01 or later (a format records no engine version; that
-\LaTeX{} came with \TeX{} Live 2026). The changes are in math, in the
+retex chooses Lua\TeX{} 1.24's behaviour, and reports that version,
+with \TeX{} Live 2026 or when it loads a format of \LaTeX{} 2026-06-01
+or later (a format records no engine version; that \LaTeX{} came with
+\TeX{} Live 2026). The changes are in math, in the
 italic correction of a character nucleus, all observed with width probes
 and box displays: traditional text fonts also add it for a character
 followed by another of the same family (\verb|$\mathrm{fo}$| is

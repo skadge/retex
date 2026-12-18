@@ -394,6 +394,20 @@ pub fn get() -> Option<&'static Selection> {
     SELECTION.get()
 }
 
+/// The version of LuaTeX retex stands in for (as `\luatexversion`): 124
+/// (LuaTeX 1.24) with TeX Live 2026 and later, 122 (LuaTeX 1.22) with
+/// TeX Live 2025. Before the run's TeX Live is chosen (`--luaonly`), the
+/// year is the installed TeX Live's, else retex's default.
+pub fn luatex_version() -> u32 {
+    let year = match get() {
+        Some(s) => s.year,
+        None => kpathsea()
+            .and_then(|mut k| year::installed(&mut k))
+            .map_or(year::DEFAULT_YEAR, |i| i.year),
+    };
+    if year >= 2026 { 124 } else { 122 }
+}
+
 /// The line of the log's header in the default output mode.
 pub fn log_line() -> Option<String> {
     get().map(ToString::to_string)

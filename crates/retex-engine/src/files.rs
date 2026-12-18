@@ -544,11 +544,11 @@ impl Engine {
 
     /// The engine retex is compatible with, for the banners: LuaTeX, or
     /// pdfTeX in the pdfTeX identity.
-    pub fn compatible_with(&self) -> &'static str {
+    pub fn compatible_with(&self) -> String {
         if self.pdftex {
-            "pdfTeX 1.40.28"
+            format!("pdfTeX 1.40.{}", self.pdftex_revision())
         } else {
-            "LuaTeX 1.22.0"
+            format!("LuaTeX {}", self.luatex_version_text())
         }
     }
 

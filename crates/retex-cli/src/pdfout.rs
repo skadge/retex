@@ -2035,10 +2035,9 @@ fn set_extras(doc: &mut Document<BufWriter<File>>, engine: &Engine) {
 ///
 /// In the default mode (`retex`) they name retex, the banner as on the
 /// log's first line. In the compatibility mode they are those of the
-/// engine retex stands in for, in the version of the TeX Live the format
-/// belongs to (the release of its LaTeX tells it, see
-/// [`Engine::latex_release`]); observed with TeX Live 2025 (Debian's
-/// build, the reference) and TeX Live 2026 (#109).
+/// engine retex stands in for, in its version ([`Engine::luatex_version`]);
+/// observed with TeX Live 2025 (Debian's build, the reference) and TeX
+/// Live 2026 (#109).
 fn identity(engine: &Engine, retex: bool) -> (String, String) {
     let version = env!("CARGO_PKG_VERSION");
     if retex {
@@ -2050,48 +2049,16 @@ fn identity(engine: &Engine, retex: bool) -> (String, String) {
             ),
         );
     }
-    let tl2026 = engine.math_124;
     if engine.pdftex {
-        let (pdftex, texlive, kpathsea) = if tl2026 {
-            ("1.40.29", "TeX Live 2026", "6.4.2")
-        } else {
-            ("1.40.28", "TeX Live 2025/Debian", "6.4.1")
-        };
         return (
-            format!("pdfTeX-{pdftex}"),
-            format!(
-                "This is pdfTeX, Version 3.141592653-2.6-{pdftex} ({texlive}) \
-                 kpathsea version {kpathsea}"
-            ),
+            format!("pdfTeX-1.40.{}", engine.pdftex_revision()),
+            engine.pdftex_banner(),
         );
     }
-    let (luatex, texlive) = if tl2026 {
-        ("1.24.0", "TeX Live 2026")
-    } else {
-        ("1.22.0", "TeX Live 2025/Debian")
-    };
-    let program = if harfbuzz_banner(engine) {
-        "LuaHBTeX"
-    } else {
-        "LuaTeX"
-    };
     (
-        format!("LuaTeX-{luatex}"),
-        format!("This is {program}, Version {luatex} ({texlive})"),
+        format!("LuaTeX-{}", engine.luatex_version_text()),
+        engine.luatex_banner(),
     )
-}
-
-fn harfbuzz_banner(engine: &Engine) -> bool {
-    let prog = std::env::args()
-        .next()
-        .map(|a| {
-            std::path::Path::new(&a)
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        })
-        .unwrap_or_default();
-    !engine.ini_version && !prog.starts_with("luatex")
 }
 
 /// An image that has to be decoded (a PNG with transparency or

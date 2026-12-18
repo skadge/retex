@@ -237,6 +237,7 @@ impl retex_kpath::Env for InstalledTreeEnv {
 /// (see [`InstalledTreeEnv`]).
 fn make_engine(opts: &Options, term: Box<dyn std::io::Write>, installed_tree: bool) -> Engine {
     let mut engine = Engine::new(opts, term);
+    engine.set_luatex_version(texlive::luatex_version());
     retex_engine::timing::mark("create: engine");
     let mut kopts = kpath_options(opts.pdftex);
     kopts.cache_dir = Some(cache_dir().join("kpse"));
@@ -389,6 +390,7 @@ fn run_lua_only(args: &Args) -> ExitCode {
     };
     let opts = Options::default();
     let mut engine = Engine::new(&opts, Box::new(std::io::stdout()));
+    engine.set_luatex_version(texlive::luatex_version());
     let mut kopts = retex_kpath::Options::lualatex();
     kopts.cache_dir = Some(cache_dir().join("kpse"));
     if let Ok(k) = retex_kpath::Kpathsea::new(kopts) {
@@ -432,7 +434,7 @@ fn run_lua_only(args: &Args) -> ExitCode {
 }
 
 const CREDITS: &str = "\
-retex: a TeX engine in Rust, compatible with LuaTeX 1.22 (lualatex),
+retex: a TeX engine in Rust, compatible with LuaTeX 1.22 and 1.24 (lualatex),
 written from tex.web, etex.ch, mf.web, LuaTeX's documentation and the
 observed behaviour of LuaTeX. Released under CC0.
 
@@ -3078,9 +3080,12 @@ fn run_main() -> ExitCode {
         }
         Mode::LuaHashChars => {
             // Lua 5.3's LUAI_HASHLIMIT.
+            let luatex = texlive::luatex_version();
             println!(
-                "This is retex, Version {} (LuaTeX 1.22.0 compatible)",
-                env!("CARGO_PKG_VERSION")
+                "This is retex, Version {} (LuaTeX {}.{}.0 compatible)",
+                env!("CARGO_PKG_VERSION"),
+                luatex / 100,
+                luatex % 100
             );
             println!(" Number of bits used by the hash function (retex): 5");
             return ExitCode::SUCCESS;
@@ -3420,7 +3425,12 @@ fn version_text(
         texlive.push('\n');
         texlive.push_str(&line);
     }
-    format!("retex {VERSION} ({tex}LuaTeX 1.22 compatible)\n{texlive}")
+    let luatex = texlive::luatex_version();
+    format!(
+        "retex {VERSION} ({tex}LuaTeX {}.{} compatible)\n{texlive}",
+        luatex / 100,
+        luatex % 100
+    )
 }
 
 /// The owner of the format's macros, for reports.
