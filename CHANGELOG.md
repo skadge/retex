@@ -1,5 +1,32 @@
 # Changelog
 
+## 2.10.11 (2026-12-18)
+
+Fixes to right-to-left output and a limit on the memory of `--watch`.
+
+Highlights since 2.10.10:
+
+* Right-to-left boxes, vertical boxes and pages are placed as LuaTeX
+  places them. An `\hbox dir TRT` wider than its content has the
+  content at its right edge (it was at the left edge, which moved a
+  rule set with `bidi=basic`, or a wrapstuff figure, to the left of
+  the line). A `TRT` vbox puts its narrower boxes, rules and leaders
+  at its right edge, and a shift moves them left. On a `\pagedir TRT`
+  page, the page box is placed from a point 2in left of the page's
+  right edge, moved by the PDF origin but not by `\hoffset`; in a
+  LaTeX document with Babel's `bidi=basic` the text block was about
+  15pt off lualatex's on A4. Arabic documents are pixel-identical to
+  lualatex's in the cases measured (#105).
+* `--watch` and the worker keep at most 32 page checkpoints per build.
+  Each is a process holding some megabytes; their number grew with the
+  document's length (146 processes and 631 MB on a 367-page book with
+  dense checkpoints, now 33 and 296 MB). Past the limit a build drops
+  every other one and takes them twice as far apart, and a rebuild
+  lets the previous build's go once it is past their pages.
+  `RETEX_CHECKPOINTS` sets the limit (0 turns them off), as does the
+  worker's build option `checkpoints` (`false`, or a number). The
+  processes are named `retex-checkpt` in process lists (#106).
+
 ## 2.10.10 (2026-12-16)
 
 Fixes to the PostScript base fonts in retex's own tree, to the

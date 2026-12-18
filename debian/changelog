@@ -1,3 +1,11 @@
+retex (2.10.11-1) resolute; urgency=medium
+
+  * New upstream release: right-to-left boxes and pages are placed as
+    in LuaTeX (#105); at most 32 page checkpoints per build of --watch
+    (#106).
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Fri, 18 Dec 2026 10:30:00 +0100
+
 retex (2.10.10-1) resolute; urgency=medium
 
   * New upstream release: the PostScript base fonts are drawn with
