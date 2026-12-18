@@ -213,7 +213,9 @@ fn kpath_options(pdftex: bool) -> retex_kpath::Options {
 /// The process environment without the search paths a job may set
 /// (`TEXINPUTS`, `LUAINPUTS`, ...): the formats in retex's cache are built
 /// from the installed TeX tree, whatever the job that needed them. l3build,
-/// for example, restricts `TEXINPUTS` to its sandbox.
+/// for example, restricts `TEXINPUTS` to its sandbox. Other variables set
+/// for the job ([`retex_kpath::set_job_var`]: `TEXMFCNF` from a program
+/// embedding retex) come first, as with [`retex_kpath::ProcessEnv`].
 struct InstalledTreeEnv;
 
 impl retex_kpath::Env for InstalledTreeEnv {
@@ -226,7 +228,7 @@ impl retex_kpath::Env for InstalledTreeEnv {
         ) {
             return None;
         }
-        std::env::var(name).ok()
+        retex_kpath::job_var(name).or_else(|| std::env::var(name).ok())
     }
 }
 
@@ -4057,6 +4059,20 @@ impl retex_engine::shipout::Backend for LazyPdf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The environment of the format build gives a variable set for the
+    /// job (`TEXMFCNF` from an embedding program, #107). The name is the
+    /// test's own: the job's variables are shared by the tests.
+    #[test]
+    fn job_variables_for_the_format_build() {
+        use retex_kpath::Env;
+        let name = "RETEX_TEST_INSTALLED_TREE_JOB_VAR";
+        assert_eq!(InstalledTreeEnv.var(name), None);
+        retex_kpath::set_job_var(name, Some("/job/cnf".to_owned()));
+        assert_eq!(InstalledTreeEnv.var(name).as_deref(), Some("/job/cnf"));
+        retex_kpath::set_job_var(name, None);
+        assert_eq!(InstalledTreeEnv.var(name), None);
+    }
 
     #[test]
     fn interaction_defaults() {
