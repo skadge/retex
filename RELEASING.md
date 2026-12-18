@@ -104,6 +104,15 @@ has said so for this release.
   Then, in a fresh virtual environment, `pip install retex==X.Y.Z` and
   run an example of `crates/retex-python/examples`.
 
+- [ ] **The browser build** (main's releases): the tag pipeline's `wasm`
+  job uploaded `retex-wasm-X.Y.Z.tar.gz` (the release's link "Browser
+  build"); download it, `sha256sum -c SHA256SUMS` in it, and check that
+  `retex-wasm.json` has the release's version. A change of the host ABI
+  (`web/package/ABI.md`: imports, exports, exit codes, variables, the
+  accepted arguments) raises its version in the file's title, only in a
+  minor or major release, with a CHANGELOG heading "Browser host".
+  There is no npm package yet (`docs/design/web-embedding.md`, phase 6).
+
 ## The bundle of TeX Live packages (retex-data)
 
 retex-data has its own versions, by TeX Live year (2026.0.0, 2026.1.0

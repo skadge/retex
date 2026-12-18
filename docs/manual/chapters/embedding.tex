@@ -401,6 +401,14 @@ reads requests on its standard input and writes the build's records
 file \file{docs/design/embedding.md} of the repository describes this
 protocol.
 
+Web pages run retex's WebAssembly module in a Web Worker. Each release
+has an archive of it, \file{retex-wasm-}\meta{version}\file{.tar.gz},
+with its manifest and checksums, a WASI layer in JavaScript, and
+\file{ABI.md}, which describes what the module expects of its host
+(arguments, environment, file system, the package repository and the
+snapshots of the preamble) under a version number of its own; its
+\file{README.md} gives an example.
+
 \subsection{Confinement}
 \label{sec:confinement}
 \index{confinement}\index{worker!confinement}

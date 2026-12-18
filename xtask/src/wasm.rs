@@ -20,6 +20,11 @@
 //!   the module's own stack is made large instead.
 //!
 //! The module is written stripped to `<target>/wasm/retex.wasm`. With
+//! `--dist DIR`, the archive for embedders is written in `DIR`
+//! ([`package`]: `retex-wasm-<version>.tar.gz`, and the directory it is
+//! made from). `--module FILE` takes a module built before instead of
+//! building one (for `--site`), and `--toolchain` names the nightly
+//! toolchain (`nightly` by default). With
 //! `--site DIR`, the site of the browser version is assembled in `DIR`:
 //! the module, the language server's module (`retex-lsp-wasm`, for
 //! `wasm32-unknown-unknown`: plain Rust, on stable), the pages of `web/`,
@@ -50,7 +55,8 @@ const FONTS: [&str; 2] = [
     "/usr/share/fonts/truetype/noto/NotoSerifDevanagari-",
 ];
 
-const USAGE: &str = "usage: cargo xtask wasm [--wasi-sdk DIR] [--site DIR]";
+const USAGE: &str = "usage: cargo xtask wasm [--wasi-sdk DIR] [--toolchain NAME] [--dist DIR] [--module FILE] \
+     [--site DIR]";
 
 /// The stack of the module (the engine's recursion).
 const STACK: usize = 128 << 20;
@@ -65,8 +71,18 @@ pub fn run(mut args: Args) -> Result<bool> {
         .or_else(|| std::env::var("WASI_SDK_PATH").ok())
         .ok_or("wasi-sdk is needed: set WASI_SDK_PATH or pass --wasi-sdk DIR")?;
     let site = args.value(&["--site"])?.map(PathBuf::from);
+    let dist = args.value(&["--dist"])?.map(PathBuf::from);
+    // The nightly toolchain (CI names a dated one: `nightly-2026-10-22`).
+    let toolchain = args
+        .value(&["--toolchain"])?
+        .unwrap_or_else(|| "nightly".to_owned());
+    // A module built before (CI's `wasm` job), for the site.
+    let module = args.value(&["--module"])?.map(PathBuf::from);
     if !args.positional()?.is_empty() {
         return Err(USAGE.into());
+    }
+    if module.is_some() && dist.is_some() {
+        return Err("--dist builds its module: it does not take --module".into());
     }
     let sdk = PathBuf::from(sdk);
     let sysroot = sdk.join("share/wasi-sysroot");
@@ -77,23 +93,43 @@ pub fn run(mut args: Args) -> Result<bool> {
     let target_dir = std::env::var_os("CARGO_TARGET_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| root.join("target"));
+    let out = match module {
+        Some(m) => m,
+        None => match build(&sdk, &sysroot, &toolchain, &target_dir, &root)? {
+            Some(out) => out,
+            None => return Ok(false),
+        },
+    };
+    if let Some(dir) = dist {
+        package(&dir, &out, &sdk, &toolchain)?;
+    }
+    match site {
+        Some(dir) => assemble(&dir, &out, &target_dir, &sdk),
+        None => Ok(true),
+    }
+}
+
+/// Builds the module with `toolchain`; returns its path
+/// (`<target>/wasm/retex.wasm`), or `None` if cargo failed.
+fn build(
+    sdk: &Path,
+    sysroot: &Path,
+    toolchain: &str,
+    target_dir: &Path,
+    root: &Path,
+) -> Result<Option<PathBuf>> {
     let rustflags = format!(
         "-L {} -C link-arg=-zstack-size={STACK} -C link-arg=--export=retex_resume -C panic=unwind \
          -C target-feature=+exception-handling -C llvm-args=-wasm-use-legacy-eh=true",
         sysroot.join("lib/wasm32-wasip1").display()
     );
     eprintln!(
-        "$ cargo +nightly build --release --target wasm32-wasip1 -p retex --no-default-features \
-         --features download"
+        "$ cargo +{toolchain} build --release --target wasm32-wasip1 -p retex \
+         --no-default-features --features download"
     );
     let ok = Command::new("cargo")
-        .args([
-            "+nightly",
-            "build",
-            "--release",
-            "--target",
-            "wasm32-wasip1",
-        ])
+        .arg(format!("+{toolchain}"))
+        .args(["build", "--release", "--target", "wasm32-wasip1"])
         // Package downloads from a directory the host serves
         // (`RETEX_REPOSITORY`, docs/design/embedding.md); no JPEG XL.
         .args([
@@ -111,24 +147,142 @@ pub fn run(mut args: Args) -> Result<bool> {
             format!("--sysroot={} {EXCEPTIONS_C}", sysroot.display()),
         )
         .env("CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS", rustflags)
-        .current_dir(&root)
+        .current_dir(root)
         .status()
-        .map_err(|e| format!("cannot run cargo +nightly: {e}"))?
+        .map_err(|e| format!("cannot run cargo +{toolchain}: {e}"))?
         .success();
     if !ok {
-        return Ok(false);
+        return Ok(None);
     }
     let built = target_dir.join("wasm32-wasip1/release/retex.wasm");
     let out = target_dir.join("wasm/retex.wasm");
-    strip(&sdk, &built, &out)?;
+    strip(sdk, &built, &out)?;
     let size = std::fs::metadata(&out)
         .map_err(|e| format!("{}: {e}", out.display()))?
         .len();
     eprintln!("{}: {:.1} MB", out.display(), size as f64 / 1e6);
-    match site {
-        Some(dir) => assemble(&dir, &out, &target_dir, &sdk),
-        None => Ok(true),
+    Ok(Some(out))
+}
+
+/// The files of the archive for embedders besides the module and its
+/// manifest: (path in the repository, path in the archive).
+const PACKAGE_FILES: [(&str, &str); 6] = [
+    ("web/package/README.md", "README.md"),
+    ("web/package/ABI.md", "ABI.md"),
+    ("web/wasi.js", "wasi.js"),
+    ("web/test/conformance.mjs", "test/conformance.mjs"),
+    ("CHANGELOG.md", "CHANGELOG.md"),
+    ("LICENSE", "LICENSE"),
+];
+
+/// Writes the archive for embedders of `module` in `dir`:
+/// `retex-wasm-<version>/` with the module, [`PACKAGE_FILES`], the
+/// manifest `retex-wasm.json` and `SHA256SUMS`, and the same as
+/// `retex-wasm-<version>.tar.gz` (its files in a fixed order, with the
+/// time of the commit).
+fn package(dir: &Path, module: &Path, sdk: &Path, toolchain: &str) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let root = util::workspace_root();
+    let version = env!("CARGO_PKG_VERSION");
+    let name = format!("retex-wasm-{version}");
+    let out = dir.join(&name);
+    if out.exists() {
+        std::fs::remove_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
     }
+    std::fs::create_dir_all(out.join("test")).map_err(|e| format!("{}: {e}", out.display()))?;
+    let read = |p: &Path| std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
+    let hex = |b: &[u8]| -> String {
+        Sha256::digest(b)
+            .iter()
+            .map(|x| format!("{x:02x}"))
+            .collect()
+    };
+    // The versions the manifest gives, from their sources.
+    let number = |file: &str, pattern: &str| -> Result<u64> {
+        let text = String::from_utf8_lossy(&read(&root.join(file))?).into_owned();
+        regex::Regex::new(pattern)
+            .expect("a pattern")
+            .captures(&text)
+            .and_then(|c| c[1].parse().ok())
+            .ok_or_else(|| format!("{file}: no match for `{pattern}`"))
+    };
+    let abi = number(
+        "web/package/ABI.md",
+        r"(?m)^# The host ABI of retex\.wasm, version (\d+)$",
+    )?;
+    let records = number(
+        "crates/retex-cli/src/json.rs",
+        r"pub const VERSION: u32 = (\d+);",
+    )?;
+    let year = number(
+        "crates/retex-texlive/src/year.rs",
+        r"pub const DEFAULT_YEAR: u16 = (\d+);",
+    )?;
+    let output = |cmd: &mut Command| {
+        cmd.output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+    };
+    let rustc = output(Command::new("rustc").arg(format!("+{toolchain}")).arg("-V"))
+        .ok_or_else(|| format!("cannot run rustc +{toolchain} -V"))?;
+    let wasi_sdk = std::fs::read_to_string(sdk.join("VERSION"))
+        .ok()
+        .and_then(|v| v.lines().next().map(str::to_owned))
+        .unwrap_or_else(|| "unknown".to_owned());
+    let git = |args: &[&str]| output(Command::new("git").args(args).current_dir(&root));
+    let commit = git(&["rev-parse", "HEAD"]).unwrap_or_default();
+    let mtime: u64 = git(&["log", "-1", "--format=%ct"])
+        .and_then(|t| t.parse().ok())
+        .unwrap_or(0);
+
+    let wasm = read(module)?;
+    let manifest = serde_json::json!({
+        "name": "retex-wasm",
+        "version": version,
+        "abi": abi,
+        "records": records,
+        "texlive_year": year,
+        "module": {"file": "retex.wasm", "bytes": wasm.len(), "sha256": hex(&wasm)},
+        "toolchain": {"rustc": rustc, "wasi_sdk": wasi_sdk},
+        "commit": commit,
+    });
+    let mut files: Vec<(String, Vec<u8>)> = vec![("retex.wasm".to_owned(), wasm)];
+    for (from, to) in PACKAGE_FILES {
+        files.push((to.to_owned(), read(&root.join(from))?));
+    }
+    let mut json = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?;
+    json.push('\n');
+    files.push(("retex-wasm.json".to_owned(), json.into_bytes()));
+    let sums: String = files
+        .iter()
+        .map(|(n, b)| format!("{}  {n}\n", hex(b)))
+        .collect();
+    files.push(("SHA256SUMS".to_owned(), sums.into_bytes()));
+
+    let archive = dir.join(format!("{name}.tar.gz"));
+    let file =
+        std::fs::File::create(&archive).map_err(|e| format!("{}: {e}", archive.display()))?;
+    let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
+        file,
+        flate2::Compression::best(),
+    ));
+    for (path, bytes) in &files {
+        let to = out.join(path);
+        std::fs::write(&to, bytes).map_err(|e| format!("{}: {e}", to.display()))?;
+        let mut header = tar::Header::new_gnu();
+        header.set_size(bytes.len() as u64);
+        header.set_mode(0o644);
+        header.set_mtime(mtime);
+        header.set_entry_type(tar::EntryType::Regular);
+        tar.append_data(&mut header, format!("{name}/{path}"), bytes.as_slice())
+            .map_err(|e| format!("{}: {e}", archive.display()))?;
+    }
+    tar.into_inner()
+        .and_then(|gz| gz.finish())
+        .map_err(|e| format!("{}: {e}", archive.display()))?;
+    eprintln!("{}: the archive for embedders", archive.display());
+    Ok(())
 }
 
 /// Assembles the site in `dir`: the module, the pages, the manual and the

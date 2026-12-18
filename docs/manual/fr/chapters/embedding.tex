@@ -437,6 +437,15 @@ et écrit les enregistrements de la compilation (ceux de
 standard, un objet JSON par ligne. Le fichier
 \file{docs/design/embedding.md} du dépôt décrit ce protocole.
 
+Les pages web exécutent le module WebAssembly de retex dans un Web
+Worker. Chaque version en fournit une archive,
+\file{retex-wasm-}\meta{version}\file{.tar.gz}, avec son manifeste et
+ses sommes de contrôle, une couche WASI en JavaScript et \file{ABI.md},
+qui décrit ce que le module attend de son hôte (arguments,
+environnement, système de fichiers, dépôt de paquets et instantanés du
+préambule) sous un numéro de version propre ; son \file{README.md}
+donne un exemple.
+
 \subsection{Confinement}
 \label{sec:confinement}
 \index{confinement}\index{worker!confinement}

@@ -33,6 +33,10 @@ stages:
 
 variables:
   PACKAGE_URL: ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/retex
+  # The toolchain of the WebAssembly module (xtask/src/wasm.rs), a dated
+  # nightly so that a release's module can be built again, and wasi-sdk.
+  RETEX_NIGHTLY: nightly-2026-10-22
+  WASI_SDK: "34"
 
 # Starts the build of a pipeline that is not a tag's.
 build:
@@ -260,6 +264,7 @@ release:
     - binaries
     - manual
     - deb
+    - wasm
   script:
     # The notes are the version's section of the changelog.
     - |
@@ -296,6 +301,10 @@ release:
           url: ${PACKAGE_URL}/${CI_COMMIT_TAG}/retex_${CI_COMMIT_TAG}-1_amd64.deb
           filepath: /retex_amd64.deb
           link_type: package
+        - name: Browser build (WebAssembly, for embedders)
+          url: ${PACKAGE_URL}/${CI_COMMIT_TAG}/retex-wasm-${CI_COMMIT_TAG}.tar.gz
+          filepath: /retex-wasm.tar.gz
+          link_type: package
         - name: User manual (PDF)
           url: ${PACKAGE_URL}/${CI_COMMIT_TAG}/retex-manual-${CI_COMMIT_TAG}.pdf
           filepath: /retex-manual.pdf
@@ -316,6 +325,59 @@ release:
           url: ${PACKAGE_URL}/${CI_COMMIT_TAG}/retex-manual-es-${CI_COMMIT_TAG}.pdf
           filepath: /retex-manual-es.pdf
           link_type: other
+
+# The browser build for embedders (docs/design/web-embedding.md): the
+# WebAssembly module, built with the dated nightly of RETEX_NIGHTLY and
+# packed with its manifest, checksums, host ABI and reference WASI layer
+# (`cargo xtask wasm --dist`); its conformance test (web/package/ABI.md)
+# runs in Node 22 with each known host's arguments. On a tag, the archive
+# is uploaded and the release links it as retex-wasm.tar.gz; the pages
+# job puts the same module on the demo site.
+wasm:
+  stage: build
+  image: node:22-bookworm
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^retex-data-/
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG == null
+      when: never
+    - when: on_success
+  needs:
+    - job: build
+      optional: true
+  variables:
+    CARGO_HOME: ${CI_PROJECT_DIR}/.cargo-home
+    RUSTUP_HOME: ${CI_PROJECT_DIR}/.rustup-home
+  cache:
+    key: wasm
+    paths:
+      - .cargo-home/registry
+  script:
+    - |
+      set -eu
+      VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+      if [ -n "${CI_COMMIT_TAG:-}" ] && [ "$CI_COMMIT_TAG" != "$VERSION" ]; then
+        echo "tag $CI_COMMIT_TAG is not the version of Cargo.toml"; exit 1
+      fi
+      curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+        sh -s -- -y --profile minimal --default-toolchain stable
+      export PATH=$CARGO_HOME/bin:$PATH
+      rustup toolchain install "$RETEX_NIGHTLY" --profile minimal --component rust-src --target wasm32-wasip1
+      curl -sSfL "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-$WASI_SDK/wasi-sdk-$WASI_SDK.0-x86_64-linux.tar.gz" |
+        tar xz -C /opt
+      export WASI_SDK_PATH=/opt/wasi-sdk-$WASI_SDK.0-x86_64-linux
+      cargo xtask wasm --toolchain "$RETEX_NIGHTLY" --dist wasm-dist
+      DIR=wasm-dist/retex-wasm-$VERSION
+      (cd "$DIR" && sha256sum -c SHA256SUMS)
+      node "$DIR/test/conformance.mjs" "$DIR/retex.wasm"
+      if [ -n "${CI_COMMIT_TAG:-}" ]; then
+        curl --fail --silent --show-error --header "JOB-TOKEN: $CI_JOB_TOKEN" \
+          --upload-file "$DIR.tar.gz" "$PACKAGE_URL/$VERSION/retex-wasm-$VERSION.tar.gz"
+      fi
+  artifacts:
+    paths:
+      - wasm-dist/
+    expire_in: 1 week
 
 # The bundle `core` of TeX Live packages (docs/design/bundles.md, section
 # 9), on a tag retex-data-VERSION: the archive made again from
@@ -378,8 +440,9 @@ bundle:
       - .containers/
     expire_in: 1 year
 
-# The browser version on GitLab Pages: the WebAssembly module, the editor
-# page, the fonts TeX Live lacks (`cargo xtask wasm --site`; the page's
+# The browser version on GitLab Pages: the WebAssembly module of the
+# wasm job, the editor page, the fonts TeX Live lacks (`cargo xtask wasm
+# --module ... --site`; the page's
 # retex downloads TeX Live packages from texlive.texcraft.online), and the
 # manual and its translations, typeset with the TeX Live of the image, as
 # PDFs and HTML pages (retex-manual.pdf, retex-manual.html,
@@ -392,11 +455,11 @@ pages:
     - if: $CI_COMMIT_TAG =~ /^retex-data-/
       when: never
     - if: $CI_COMMIT_TAG
-  needs: []
+  needs:
+    - wasm
   variables:
     CARGO_HOME: ${CI_PROJECT_DIR}/.cargo-home
     RUSTUP_HOME: ${CI_PROJECT_DIR}/.rustup-home
-    WASI_SDK: "34"
   cache:
     key: pages
     paths:
@@ -411,13 +474,13 @@ pages:
       curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
         sh -s -- -y --profile minimal --default-toolchain stable
       export PATH=$CARGO_HOME/bin:$PATH
-      rustup toolchain install nightly --profile minimal --component rust-src --target wasm32-wasip1
       # The language server's module (lsp.wasm), on stable.
       rustup target add wasm32-unknown-unknown
+      # wasi-sdk for llvm-strip.
       curl -sSfL "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-$WASI_SDK/wasi-sdk-$WASI_SDK.0-x86_64-linux.tar.gz" |
         tar xz -C /opt
       export WASI_SDK_PATH=/opt/wasi-sdk-$WASI_SDK.0-x86_64-linux
-      cargo xtask wasm --site public
+      cargo xtask wasm --module "$(ls wasm-dist/retex-wasm-*/retex.wasm)" --site public
       find public -type f -size +1k ! -name '*.gz' -exec gzip -k -9 {} +
       du -sh public
   artifacts:

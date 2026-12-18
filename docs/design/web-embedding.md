@@ -1,9 +1,11 @@
 # Embedding retex in web pages
 
-Status: proposal, 2026-12-18, in answer to issue #104 (a versioned
-artifact of the browser build for third-party embedders). Nothing here
-is implemented. It complements `embedding.md` (the native and Rust
-embedding API) and `browser.md` (the demo site).
+Status: proposal of 2026-12-18, in answer to issue #104 (a versioned
+artifact of the browser build for third-party embedders); phases 1 and 2
+(section 7) implemented on 2026-12-18. Decided with the reporter: a
+release archive (option A of section 3), no npm package for now (phase
+6). It complements `embedding.md` (the native and Rust embedding API)
+and `browser.md` (the demo site).
 
 ## 1. The current state
 
@@ -295,17 +297,36 @@ The documentation should give a reference server configuration
 
 ## 7. Phases
 
-1. Write `ABI.md` from section 2 and the Node conformance test with
-   both hosts' argument lists. No change to the module.
-2. Split the `wasm` CI job, pin the nightly, publish the tarball with
-   manifest and checksums on tags; release asset link; `RELEASING.md`
-   step. Tell the reporter of #104 they can test it.
+1. Done (2026-12-18): `web/package/ABI.md` (version 1) and
+   `web/test/conformance.mjs`. The test runs the module under `web/wasi.js`
+   in Node 22 with the minimal environment, the demo's arguments at `/`
+   and TeXCraft's in a project directory with `PWD`, a stub TeX Live and a
+   format made by `-ini` (no network, no packages). It checks the
+   records, the PDF's content, SyncTeX, an empty stderr (an option the
+   module does not take is said there, which is how #102 went unseen),
+   the snapshot, a resume (0), a stale snapshot (75) and another pass
+   (76, then 0). The repository path (downloads) is not covered yet.
+   The module now says why a snapshot is stale under
+   `RETEX_DEBUG_PASSES`.
+2. Done (2026-12-18): `cargo xtask wasm --dist DIR` writes
+   `retex-wasm-<version>.tar.gz` (module, `retex-wasm.json`, `SHA256SUMS`,
+   `ABI.md`, `README.md`, `wasi.js`, `test/conformance.mjs`, CHANGELOG,
+   licence); the CI job `wasm` builds it with the nightly of
+   `RETEX_NIGHTLY` (2026-10-22, TeXCraft's), checks the checksums, runs
+   the conformance test, and on a tag uploads the archive, which the
+   release links as `retex-wasm.tar.gz`. The pages job puts the same
+   module on the demo site (`--module`) instead of building another.
+   `RELEASING.md` has the step. Next: tell the reporter of #104 once a
+   tag has the archive.
 3. Export the ABI version; `--version --message-format=json`; the JSON
    Schema; the cleanups of section 2.
 4. Extract the host library from `web/worker.js`, with TypeScript
    declarations and the documentation of section 5; the demo uses it.
 5. TeXCraft takes the module from the tarball.
-6. npm, when the API has been stable for a few releases.
+6. npm, when the API has been stable for a few releases. Recorded as a
+   future step on 2026-12-18: the reporter of #104 is served by the
+   archive, and a package needs an npm account, a publish step in
+   `RELEASING.md` and the JavaScript API of phase 4 as a stable surface.
 
 Each phase is a few small commits.
 
@@ -318,8 +339,9 @@ Each phase is a few small commits.
   example page checkpoints, `browser.md` step 5).
 - A JS API is a second public API with its own maintenance and support
   load, while the demo editor may be retired.
-- Open: npm or tarball only? Package name? Should `lsp.wasm` be in the
-  tarball? Which licence text covers the distributed module (Lua,
-  wasi-libc)? Signed artifacts? Does the maintainer want the conformance
-  suite to run on every pipeline or only on tags?
+- Settled: the archive first, npm later (phase 6). The conformance test
+  runs in the `wasm` job, on tags and on pipelines started by hand.
+- Open: Should `lsp.wasm` be in the archive? Which licence texts cover
+  the distributed module (Lua, wasi-libc; the archive has retex's CC0
+  `LICENSE`, as the native archives)? Signed artifacts?
 

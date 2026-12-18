@@ -2151,10 +2151,13 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 name = "xtask"
 version = "2.10.11"
 dependencies = [
+ "flate2",
  "png",
  "regex",
  "roxmltree",
  "serde_json",
+ "sha2",
+ "tar",
 ]
 
 [[package]]

@@ -426,6 +426,14 @@ des Builds (die von \opt{--message-format=json},
 Zeile. Die Datei \file{docs/design/embedding.md} des Repositorys
 beschreibt dieses Protokoll.
 
+Webseiten führen das WebAssembly-Modul von retex in einem Web Worker
+aus. Jede Version hat ein Archiv davon,
+\file{retex-wasm-}\meta{Version}\file{.tar.gz}, mit seinem Manifest und
+Prüfsummen, einer WASI-Schicht in JavaScript und \file{ABI.md}, das
+beschreibt, was das Modul von seinem Host erwartet (Argumente, Umgebung,
+Dateisystem, das Paket-Repository und die Snapshots der Präambel), unter
+einer eigenen Versionsnummer; seine \file{README.md} gibt ein Beispiel.
+
 \subsection{Abschottung}
 \label{sec:confinement}
 \index{Abschottung}\index{Worker!Abschottung}

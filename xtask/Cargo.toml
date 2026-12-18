@@ -11,7 +11,10 @@ publish = false
 workspace = true
 
 [dependencies]
+flate2.workspace = true
 png.workspace = true
 regex = "1.11"
 roxmltree.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
+tar.workspace = true
