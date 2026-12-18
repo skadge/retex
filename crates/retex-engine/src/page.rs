@@ -921,6 +921,23 @@ impl Engine {
         self.eqtb.int_par[ip::VBADNESS as usize].val = INF_BAD;
         self.eqtb.dimen_par[dp::VFUZZ as usize].val = retex_arith::MAX_DIMEN;
         let first = self.nodes.next(self.page.page_head);
+        self.nodes.set_next(self.page.page_head, NodeRef::NULL);
+        // Observed: LuaTeX gives the page's list to `pre_output_filter`
+        // before packing it (also when \output is empty), with the group
+        // "output", the page's height, "exactly", the page's maximum depth,
+        // \bodydir and no attribute list; \box255 gets \bodydir as its
+        // direction. luatexja marks the direction of the page there.
+        let body_dir = self.dir_param(crate::primitives_gen::assign_dir::BODYDIR) as i8;
+        self.pack_args = Some(crate::PackArgs {
+            size: self.page.best_size,
+            exactly: true,
+            maxdepth: Some(self.page.max_depth),
+            dir: body_dir.max(0),
+            attr: None,
+        });
+        let first = self.filter_list("pre_output_filter", first, "output");
+        self.pack_args = None;
+        self.pack_dir = body_dir;
         let b = self.vpackage(
             first,
             PackSpec::Exactly(self.page.best_size),

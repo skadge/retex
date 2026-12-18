@@ -1,0 +1,17 @@
+ restricted system commands enabled.
+(./lua-pre-output-filter.tex
+pre_output output 13107200 exactly 196608 TLT 1 nil [glue hlist] nil
+box255 TLT 13107200 0 [glue hlist]
+pre_output output 13107200 exactly 196608 TLT 1 nil [glue hlist] nil
+box255 TLT 13107200 0 []
+pre_output output 13107200 exactly 196608 TLT 1 nil [glue hlist] nil
+box255 TLT 13107200 0 []
+pre_output output 13107200 exactly 196608 TLT 1 nil [glue hlist] nil
+box255 TLT 13107200 0 [rule glue hlist]
+pre_output output 13107200 exactly 196608 TLT 1 nil [glue hlist] nil
+box255 TLT 13107200 0 [glue hlist]
+pre_output output 13107200 exactly 196608 TRT 1 nil [glue hlist] nil
+box255 TRT 13107200 0 [glue hlist]
+pre_output output 13107200 exactly 196608 TLT 1 nil [glue hlist] nil [0])
+Output written on lua-pre-output-filter.dvi (1 page, 180 bytes).
+Transcript written on lua-pre-output-filter.log.

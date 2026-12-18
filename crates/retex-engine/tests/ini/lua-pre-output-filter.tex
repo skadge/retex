@@ -1,0 +1,47 @@
+% pre_output_filter: called with the page's list before it is packed into
+% \box255, with the group "output", the page's height, "exactly", the
+% page's maximum depth, \bodydir and a nil attribute list; also when
+% \output is empty. Its result is the list of \box255 (false or nil leave
+% the box empty).
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", {"bodydir", "pagedir"})}
+\font\f=cmr10 \f
+\directlua{
+  local function summ(h)
+    local t = {}
+    for n in node.traverse(h) do t[\string#t+1] = node.type(n.id) end
+    return table.concat(t, " ")
+  end
+  callback.register("pre_output_filter", function(h, g, s, p, d, dir, ...)
+    texio.write_nl("pre_output " .. tostring(g) .. " " .. tostring(s) .. " " .. tostring(p)
+      .. " " .. tostring(d) .. " " .. tostring(dir) .. " " .. select("\string#", ...)
+      .. " " .. tostring((...)) .. " [" .. summ(h) .. "] " .. tostring(h.prev))
+    local c = tex.count[1]
+    if c == 1 then return false end
+    if c == 2 then return nil end
+    if c == 3 then
+      local r = node.new("rule")
+      r.width, r.height, r.depth = 65536, 65536, 0
+      return (node.insert_before(h, h, r))
+    end
+    return true
+  end)
+}
+\def\showout{\directlua{
+  local b = tex.box[255]
+  local t = {}
+  for n in node.traverse(b.head) do t[\string##t+1] = node.type(n.id) end
+  texio.write_nl("box255 " .. b.dir .. " " .. b.height .. " " .. b.depth .. " [" .. table.concat(t, " ") .. "]")}}
+\hsize=100pt \vsize=200pt \maxdepth=3pt \topskip=10pt
+\output={\showout \setbox0\box255 \deadcycles=0 }
+\hbox{a}\penalty-10000
+\count1=1 \hbox{b}\penalty-10000
+\count1=2 \hbox{c}\penalty-10000
+\count1=3 \hbox{d}\penalty-10000
+\count1=0
+\pagedir TRT \hbox{e}\penalty-10000
+\pagedir TLT \bodydir TRT \hbox{f}\penalty-10000
+\bodydir TLT
+\output={}
+\hbox{g}\penalty-10000
+\end
