@@ -1274,14 +1274,14 @@ fn prepare_pass(
                             );
                             return Err(CANCELLED);
                         }
-                        eprintln!("retex: {e}");
+                        report::fatal(&e);
                         return Err(1);
                     }
                 }
             }
         };
         if let Err(e) = engine.load_format(&data) {
-            eprintln!("retex: cannot load format {}: {e}", path.display());
+            report::fatal(&format!("cannot load format {}: {e}", path.display()));
             return Err(1);
         }
         // The interaction mode is the option's, or the default: retex's
@@ -1317,14 +1317,16 @@ fn prepare_pass(
         let code = match read {
             Ok(c) => c,
             Err(e) => {
-                eprintln!("retex: cannot open the Lua initialization script {file}: {e}");
+                report::fatal(&format!(
+                    "cannot open the Lua initialization script {file}: {e}"
+                ));
                 return Err(1);
             }
         };
         if let Some(lua) = engine.lua.clone()
             && let Err(e) = lua.run(&mut engine, file, &code)
         {
-            eprintln!("retex: {file}: {e}");
+            report::fatal(&format!("{file}: {e}"));
             return Err(1);
         }
     }
@@ -1748,7 +1750,12 @@ impl Driver {
                 PDFTEX_PROBE.store(false, Relaxed);
                 let result = match result {
                     Ok(r) => r,
-                    Err(code) => return code,
+                    Err(code) => {
+                        // No pass ran: the end of the build is still
+                        // reported (#107).
+                        report::ended_before_pass(code == CANCELLED);
+                        return code;
+                    }
                 };
                 if snapshot::is_resumed() {
                     // A pass resumed from a snapshot: the process holding

@@ -717,3 +717,105 @@ fn a_worker_build_with_an_engine_named() {
     drop(w);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A build whose format cannot be built ends with `done` and the status
+/// `failed`, with the format build's error, and the child process serves
+/// the next build (#107: the worker and its child waited on each other).
+/// The TeX Live is a tree with a release file and `latex.ltx` but no
+/// `lualatex.ini`.
+#[test]
+#[cfg(target_os = "linux")]
+fn a_format_that_cannot_be_built() {
+    use std::io::{BufRead, Write};
+    let root = std::env::temp_dir().join(format!("retex-worker-noformat-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let tl = root.join("texlive");
+    let base = tl.join("texmf-dist/tex/latex/base");
+    std::fs::create_dir_all(&base).unwrap();
+    std::fs::write(
+        tl.join("release-texlive.txt"),
+        "TeX Live (https://tug.org/texlive) version 2025\n",
+    )
+    .unwrap();
+    std::fs::write(
+        base.join("latex.ltx"),
+        "\\edef\\fmtversion\n   {2025-11-01}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        tl.join("texmf.cnf"),
+        format!(
+            "TEXMFROOT = {}\nTEXMFDIST = $TEXMFROOT/texmf-dist\nTEXMF = {{$TEXMFDIST}}\n\
+             TEXINPUTS = .;$TEXMF/tex//\n",
+            tl.display()
+        ),
+    )
+    .unwrap();
+    let dir = root.join("doc");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("main.tex"),
+        "\\documentclass{article}\n\\begin{document}\nHello.\n\\end{document}\n",
+    )
+    .unwrap();
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_retex"))
+        .arg("worker")
+        .env("TEXMFCNF", &tl)
+        .env("RETEX_CACHE", root.join("cache"))
+        .env("RETEX_BUNDLE", "none")
+        .env("RETEX_OFFLINE", "1")
+        .env_remove("RETEX_TL")
+        .env_remove("TEXMFHOME")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let stdout = child.stdout.take().unwrap();
+    // The records, read by a thread so that a hang fails the test.
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in std::io::BufReader::new(stdout).lines() {
+            let Ok(line) = line else { break };
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&line)
+                && tx.send(v).is_err()
+            {
+                break;
+            }
+        }
+    });
+    for id in 1..=2 {
+        let request = serde_json::json!({
+            "type": "build", "id": id, "dir": dir.to_string_lossy(), "main": "main.tex",
+        });
+        writeln!(stdin, "{request}").unwrap();
+        stdin.flush().unwrap();
+        let mut records = Vec::new();
+        loop {
+            let Ok(r) = rx.recv_timeout(Duration::from_secs(120)) else {
+                let _ = child.kill();
+                panic!("build {id}: no done record: {records:?}");
+            };
+            let done = r["type"] == "done";
+            records.push(r);
+            if done {
+                break;
+            }
+        }
+        let done = records.last().unwrap();
+        assert_eq!(done["id"], id);
+        assert_eq!(done["status"], "failed", "{records:?}");
+        assert!(
+            records.iter().any(|r| r["type"] == "diagnostic"
+                && r["severity"] == "error"
+                && r["message"]
+                    .as_str()
+                    .is_some_and(|m| m.contains("the lualatex format failed"))),
+            "{records:?}"
+        );
+    }
+    drop(stdin);
+    let _ = child.wait();
+    let _ = std::fs::remove_dir_all(&root);
+}

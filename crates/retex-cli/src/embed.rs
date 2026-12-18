@@ -1633,8 +1633,10 @@ impl Retex {
             .map(|b| String::from_utf8_lossy(&b).into_owned())
             .unwrap_or_default();
         // A build cancelled before its pass (while it built the format)
-        // reports no end: the token says it.
-        if finished.is_none() && self.cancel.as_ref().is_some_and(CancelToken::is_cancelled) {
+        // ends without a pass: the token says why.
+        if finished.as_ref().is_none_or(|f| f["passes"] == 0)
+            && self.cancel.as_ref().is_some_and(CancelToken::is_cancelled)
+        {
             *cancelled = true;
             diagnostics.push(Diagnostic::error(
                 "the build was cancelled before its first pass (while it built the format)",

@@ -433,6 +433,45 @@ pub fn early(d: &Diagnostic) {
     let _ = out.flush();
 }
 
+/// Reports an error that ends a build before its pass runs (the format
+/// cannot be built or loaded): `retex: message` on stderr, and with
+/// `--message-format=json` also an error record, since a reader of the
+/// records (the worker, whose child's stderr goes nowhere) sees nothing
+/// else.
+pub fn fatal(message: &str) {
+    eprintln!("retex: {message}");
+    if config().format == Format::Json {
+        let d = Diagnostic::new(Severity::Error, message);
+        crate::json::diagnostic(&d, false, None).emit();
+    }
+}
+
+/// With `--message-format=json`, the `finished` record of a build that
+/// ended before its first pass ran (after [`fatal`], or cancelled while
+/// it built the format). A process of `--serve` waits for its next
+/// request after a build, so without the record the worker would wait
+/// for it forever (#107).
+pub fn ended_before_pass(cancelled: bool) {
+    if config().format != Format::Json {
+        return;
+    }
+    crate::json::Object::new("finished")
+        .str("status", if cancelled { "cancelled" } else { "failed" })
+        .opt_str("output", None)
+        .num("pages", None)
+        .num("bytes", None)
+        .num("passes", Some(0.0))
+        .num("errors", Some(if cancelled { 0.0 } else { 1.0 }))
+        .num("warnings", Some(0.0))
+        .opt_str("log", None)
+        .raw(
+            "texlive",
+            &crate::texlive::json().unwrap_or_else(|| "null".to_owned()),
+        )
+        .num("version", Some(f64::from(crate::json::VERSION)))
+        .emit();
+}
+
 /// The prompt hook of an interactive run: shows the diagnostics recorded
 /// since the last prompt, then what the terminal is waiting for.
 pub fn before_prompt(diagnostics: &[Diagnostic], prompt: &str) -> bool {
