@@ -444,6 +444,9 @@ impl Engine {
             self.hlist_out(&mut walker, p, cur_h, cur_v);
         }
         if let Some(mut be) = walker.backend.take() {
+            // Observed: called before the page's attributes and resources
+            // are written, with true for a page, false for a form.
+            self.value_callback("finish_pdfpage", &[crate::CallbackArg::Bool(true)]);
             self.flush_pending_objects(be.as_mut());
             self.collect_page_texts();
             let items = std::mem::take(&mut self.pdf.page);
@@ -537,6 +540,9 @@ impl Engine {
         ef: i32,
         depth: u32,
     ) {
+        if let Some(fi) = self.fonts.fonts.get_mut(font as usize) {
+            fi.frozen = true;
+        }
         if let Some(vf) = &self.font(font).vf
             && vf.packets.contains_key(&chr)
         {
@@ -727,6 +733,55 @@ impl Engine {
         }
     }
 
+    /// Outputs rule node `p` of subtype `sub` with its lower-left corner at
+    /// (`h`, `v`). Observed: in PDF output the `process_rule` callback
+    /// draws the rules of subtypes 4 (user) to 8 (radical); without it a
+    /// user rule draws nothing, as an empty one (subtype 3).
+    fn out_rule_node(
+        &mut self,
+        w: &mut Walker,
+        (p, sub): (NodeRef, u16),
+        h: i32,
+        v: i32,
+        width: i32,
+        height: i32,
+    ) {
+        use crate::CallbackArg as A;
+        const EMPTY: u16 = 3;
+        const USER: u16 = 4;
+        const RADICAL: u16 = 8;
+        if (USER..=RADICAL).contains(&sub)
+            && w.backend.is_some()
+            && self.has_callback("process_rule")
+        {
+            let (x, y) = w.pos(h, v);
+            let args = [A::Node(p), A::Int(width.into()), A::Int(height.into())];
+            self.with_page_stream(w, (x, y), |e| {
+                e.value_callback("process_rule", &args);
+            });
+        } else if !matches!(sub, EMPTY | USER) {
+            Self::out_rule(w, h, v, width, height);
+        }
+    }
+
+    /// Runs `f`, which runs Lua code at point `at` of the page:
+    /// `pdf.getpos`, `pdf.print` and `pdf.registerannot` work there.
+    fn with_page_stream(&mut self, w: &mut Walker, at: (i32, i32), f: impl FnOnce(&mut Engine)) {
+        self.pdf.pos = at;
+        let outer = self.pdf.late.replace(Default::default());
+        f(self);
+        let ctx = std::mem::replace(&mut self.pdf.late, outer).unwrap_or_default();
+        if let Some(be) = w.backend.as_deref_mut() {
+            for (mode, text) in &ctx.prints {
+                be.print(*mode, text, at.0, at.1);
+            }
+        }
+        self.pdf
+            .page
+            .annots
+            .extend(ctx.annots.into_iter().map(|a| (a, None)));
+    }
+
     /// Draws box resource `index` with its lower-left corner at (`h`, `v`).
     /// A form not written yet is written after the page or form being
     /// written (observed object numbering of LuaTeX).
@@ -810,6 +865,7 @@ impl Engine {
             self.hlist_out(&mut walker, r.list, 0, bh);
         }
         let mut be = walker.backend.take().expect("the walker keeps the backend");
+        self.value_callback("finish_pdfpage", &[crate::CallbackArg::Bool(false)]);
         be.end_box_form(self);
         self.box_resources[slot].written = true;
         for obj in self.form_objects.pop().unwrap_or_default() {
@@ -979,7 +1035,8 @@ impl Engine {
                     } else if n.subtype == crate::image::BOX_RESOURCE_RULE {
                         self.out_box_resource(w, idx, cur_h, base_line + dpt, wd, ht + dpt);
                     } else {
-                        Self::hlist_rule(w, cur_h, base_line, wd, ht, dpt, &b);
+                        let sub = n.subtype;
+                        self.hlist_rule(w, (p, sub), cur_h, base_line, wd, ht, dpt, &b);
                     }
                     cur_h += wd;
                     if w.sync {
@@ -1098,7 +1155,8 @@ impl Engine {
                                 ..
                             } => {
                                 let (wd, ht, dpt) = (*width, *height, *depth);
-                                Self::hlist_rule(w, cur_h, base_line, wd, ht, dpt, &b);
+                                let sub = self.nodes.subtype(q);
+                                self.hlist_rule(w, (q, sub), cur_h, base_line, wd, ht, dpt, &b);
                                 cur_h += wd;
                             }
                             // luaotfload's ActualText spans in mode=harf
@@ -1417,8 +1475,13 @@ impl Engine {
 
     /// A rule in an hlist whose left end is at `cur_h` (TeX's `fin_rule`
     /// in §624); running dimensions come from the enclosing box.
+    /// Outputs a rule of a horizontal list: `rule` is the node and its
+    /// subtype.
+    #[allow(clippy::too_many_arguments)]
     fn hlist_rule(
+        &mut self,
         w: &mut Walker,
+        rule: (NodeRef, u16),
         cur_h: i32,
         base_line: i32,
         wd: i32,
@@ -1430,7 +1493,7 @@ impl Engine {
         let dpt = if dpt == RUNNING { this_box.depth } else { dpt };
         let total = ht + dpt;
         if total > 0 && wd > 0 {
-            Self::out_rule(w, cur_h, base_line + dpt, wd, total);
+            self.out_rule_node(w, rule, cur_h, base_line + dpt, wd, total);
         }
     }
 
@@ -1502,7 +1565,8 @@ impl Engine {
                     } else if n.subtype == crate::image::BOX_RESOURCE_RULE {
                         self.out_box_resource(w, idx, x, cur_v, wd, total);
                     } else if total > 0 && wd > 0 {
-                        Self::out_rule(w, x, cur_v, wd, total);
+                        let sub = n.subtype;
+                        self.out_rule_node(w, (p, sub), x, cur_v, wd, total);
                     }
                 }
                 NodeData::Glue { spec, leader } => {
@@ -1571,7 +1635,8 @@ impl Engine {
         let lb = match &self.nodes.get(leader).data {
             NodeData::Rule { height, depth, .. } => {
                 let (ht, dpt) = (*height, *depth);
-                Self::hlist_rule(w, cur_h, base_line, wd, ht, dpt, this_box);
+                let sub = self.nodes.subtype(leader);
+                self.hlist_rule(w, (leader, sub), cur_h, base_line, wd, ht, dpt, this_box);
                 return;
             }
             NodeData::Box(lb) => lb.clone(),
@@ -1688,33 +1753,19 @@ impl Engine {
                     }
                     crate::nodes::LateData::Function { reference } => Err(reference),
                 };
-                // `pdf.getpos`, `pdf.print` and `pdf.registerannot` work on
-                // this context while the code runs.
-                self.pdf.pos = (x, y);
-                let outer = self.pdf.late.replace(Default::default());
-                match code {
-                    Ok(code) => self.run_lua(&code),
+                self.with_page_stream(w, (x, y), |e| match code {
+                    Ok(code) => e.run_lua(&code),
                     // Observed: a function is called with the whatsit;
                     // the nodes it inserts after it are output next.
                     Err(r) => {
-                        if let Some(host) = self.lua.clone()
-                            && let Err(e) =
-                                host.call_reference(self, r, crate::ReferenceArgs::Node(p))
+                        if let Some(host) = e.lua.clone()
+                            && let Err(err) =
+                                host.call_reference(e, r, crate::ReferenceArgs::Node(p))
                         {
-                            self.lua_error(&e);
+                            e.lua_error(&err);
                         }
                     }
-                }
-                let ctx = std::mem::replace(&mut self.pdf.late, outer).unwrap_or_default();
-                if let Some(be) = w.backend.as_deref_mut() {
-                    for (mode, text) in &ctx.prints {
-                        be.print(*mode, text, x, y);
-                    }
-                }
-                self.pdf
-                    .page
-                    .annots
-                    .extend(ctx.annots.into_iter().map(|a| (a, None)));
+                });
             }
             Whatsit::PdfRefobj { objnum } if !w.doing_leaders => self.ship_refobj(w, objnum),
             Whatsit::PdfAnnot { dims, objnum, data } if !w.doing_leaders => {

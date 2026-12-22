@@ -491,7 +491,81 @@ impl Shaper {
         k
     }
 
+    /// The pairs of glyphs that the `GPOS` lookups or the added kerns can
+    /// kern: a pair may still have no kern.
+    pub(crate) fn kern_candidates(
+        &self,
+        font: &OpenTypeFont,
+    ) -> std::collections::BTreeSet<(u16, u16)> {
+        let mut out = std::collections::BTreeSet::new();
+        if let Some(k) = &self.added_kerns {
+            out.extend(k.keys().copied());
+        }
+        let lookups = font.gpos.iter().flat_map(|gpos| {
+            self.gpos_lookups
+                .iter()
+                .filter_map(|&li| gpos.lookups.get(li as usize))
+        });
+        for st in lookups.flat_map(|l| &l.subtables) {
+            match st {
+                GposSubtable::PairGlyphs {
+                    coverage,
+                    sets,
+                    pairs,
+                } => {
+                    for (left, &(start, len)) in coverage.glyphs().into_iter().zip(sets) {
+                        let set = pairs
+                            .iter()
+                            .skip(start as usize)
+                            .take(len as usize)
+                            .filter(|(_, v1, v2)| !(v1.is_zero() && v2.is_zero()));
+                        out.extend(set.map(|&(right, ..)| (left, right)));
+                    }
+                }
+                GposSubtable::PairClasses {
+                    coverage,
+                    class1,
+                    class2,
+                    class2_count,
+                    values,
+                } => {
+                    let count = usize::from(*class2_count);
+                    let mut rights = vec![Vec::new(); count];
+                    for g in 0..font.num_glyphs {
+                        if let Some(r) = rights.get_mut(usize::from(class2.get(g))) {
+                            r.push(g);
+                        }
+                    }
+                    for left in coverage.glyphs() {
+                        let row = values
+                            .iter()
+                            .skip(usize::from(class1.get(left)) * count)
+                            .zip(&rights);
+                        for ((v1, v2), rights) in row {
+                            if !(v1.is_zero() && v2.is_zero()) {
+                                out.extend(rights.iter().map(|&right| (left, right)));
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
     fn pair_kern_uncached(&self, font: &OpenTypeFont, tex: &TexFont, left: u16, right: u16) -> i32 {
+        tex.scale(f64::from(self.pair_kern_units(font, tex, left, right)))
+    }
+
+    /// [`Shaper::pair_kern`] in font units.
+    pub(crate) fn pair_kern_units(
+        &self,
+        font: &OpenTypeFont,
+        tex: &TexFont,
+        left: u16,
+        right: u16,
+    ) -> i32 {
         let added = self
             .added_kerns
             .as_ref()
@@ -499,7 +573,7 @@ impl Shaper {
             .copied()
             .unwrap_or(0);
         let Some(gpos) = &font.gpos else {
-            return tex.scale(f64::from(added));
+            return added;
         };
         let slot = |g: u16, cluster: usize| Slot {
             glyph: Some(g),
@@ -528,11 +602,11 @@ impl Shaper {
             run.apply_gpos_lookup(gpos, li, 0);
         }
         let own = run.slots[0].kern + run.slots[1].pre_kern;
-        tex.scale(f64::from(if self.base && own != 0 {
+        if self.base && own != 0 {
             own
         } else {
             own + added
-        }))
+        }
     }
 
     /// Shapes `text` as part of the longer text `before`, `text`, `after`:

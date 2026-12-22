@@ -22,6 +22,9 @@ pub enum ReadFile {
     JustOpen(LineReader),
     /// Open, at least one line read.
     Normal(LineReader),
+    /// Open and read by Lua code: the number of the reader the
+    /// `open_read_file` callback gave.
+    Reader(u32),
 }
 
 /// The lines of a file opened by `\openin`, split when they are read:
@@ -323,9 +326,13 @@ impl Engine {
     pub fn start_input(&mut self) {
         let name = self.scan_file_name();
         let name_str = String::from_utf8_lossy(&name).into_owned();
-        let (found, data) = if let Some(out) = self.read_pipe(&name) {
+        let (found, source) = if let Some(out) = self.read_pipe(&name) {
             // `\input|"command"` reads the command's output.
-            (PathBuf::from(&name_str), out)
+            let source = LineSource::File {
+                data: Rc::from(out),
+                pos: 0,
+            };
+            (PathBuf::from(&name_str), source)
         } else {
             let allowed = self.name_ok(&name_str, retex_kpath::Access::Read);
             let found = match allowed
@@ -335,9 +342,20 @@ impl Engine {
                 Some(p) => p,
                 None => self.prompt_file_name(&name, "input file name", ".tex"),
             };
-            let data = self.read_file_recorded(&found).unwrap_or_default();
-            let data = self.extend_package(&found, data);
-            (found, data)
+            let source = match self.open_reader(&found) {
+                Some(Some(n)) => LineSource::Reader(n),
+                // Observed: the file counts as not found.
+                Some(None) => self.prompt_file_name(&name, "input file name", ".tex"),
+                None => {
+                    let data = self.read_file_recorded(&found).unwrap_or_default();
+                    let data = self.extend_package(&found, data);
+                    LineSource::File {
+                        data: Rc::from(data),
+                        pos: 0,
+                    }
+                }
+            };
+            (found, source)
         };
         if let Some(f) = self.progress_hook {
             f(self);
@@ -371,30 +389,61 @@ impl Engine {
         self.input.open_parens += 1;
         self.printer.print_bytes(&shown);
         self.printer.update_terminal();
-        let source = LineSource::File {
-            data: Rc::from(data),
-            pos: 0,
-        };
         self.begin_file_reading(source, display, true);
         self.synctex_input_opened(&found);
         // Read the first line of the new file.
         self.read_first_line();
     }
 
+    /// Opens file `path` with the `open_read_file` callback: `None` if it
+    /// is not set, `Some(None)` if it gave no reader.
+    fn open_reader(&mut self, path: &Path) -> Option<Option<u32>> {
+        let h = self.lua.clone()?;
+        if !h.has_callback("open_read_file") {
+            return None;
+        }
+        self.figure_callback("open_read_file");
+        h.open_reader(self, path.to_string_lossy().as_bytes())
+    }
+
+    /// The next line of Lua reader `n`.
+    pub(crate) fn reader_line(&mut self, n: u32) -> Option<Vec<u8>> {
+        let h = self.lua.clone()?;
+        h.read_line(self, n)
+    }
+
+    /// Closes Lua reader `n`.
+    pub(crate) fn close_reader(&mut self, n: u32) {
+        if let Some(h) = self.lua.clone() {
+            h.close_reader(self, n);
+        }
+    }
+
     fn read_first_line(&mut self) {
         let end_line_char = self.eqtb.int(pg::assign_int::ENDLINECHAR);
-        let raw = match self.input.stack.last_mut() {
-            Some(Level::Text(t)) => match &mut t.source {
-                LineSource::File { data, pos } => match crate::input::next_line(data, *pos) {
-                    Some((bytes, next)) => {
-                        *pos = next;
-                        Some(bytes.to_vec())
-                    }
-                    None => None,
-                },
+        let reader = match self.input.stack.last() {
+            Some(Level::Text(t)) => match t.source {
+                LineSource::Reader(n) => Some(n),
                 _ => None,
             },
             _ => None,
+        };
+        let raw = if let Some(n) = reader {
+            self.reader_line(n)
+        } else {
+            match self.input.stack.last_mut() {
+                Some(Level::Text(t)) => match &mut t.source {
+                    LineSource::File { data, pos } => match crate::input::next_line(data, *pos) {
+                        Some((bytes, next)) => {
+                            *pos = next;
+                            Some(bytes.to_vec())
+                        }
+                        None => None,
+                    },
+                    _ => None,
+                },
+                _ => None,
+            }
         };
         let line = raw.map(|bytes| self.input_line(&bytes));
         let char_limit = self.char_code_limit();
@@ -612,7 +661,11 @@ impl Engine {
         let c = self.cur_chr;
         self.scan_four_bit_int();
         let n = self.cur_val as usize;
-        self.files.read_files[n] = ReadFile::Closed;
+        if let ReadFile::Reader(r) =
+            std::mem::replace(&mut self.files.read_files[n], ReadFile::Closed)
+        {
+            self.close_reader(r);
+        }
         if c != 0 {
             self.scan_optional_equals();
             let name = self.scan_file_name();
@@ -626,7 +679,16 @@ impl Engine {
             if !self.name_ok(&name, retex_kpath::Access::Read) {
                 return;
             }
-            if let Some(p) = self.find_input_file(&name, retex_kpath::FileFormat::Tex)
+            let found = self.find_input_file(&name, retex_kpath::FileFormat::Tex);
+            if let Some(p) = &found
+                && let Some(reader) = self.open_reader(p)
+            {
+                if let Some(r) = reader {
+                    self.files.read_files[n] = ReadFile::Reader(r);
+                }
+                return;
+            }
+            if let Some(p) = found
                 && let Some(data) = self.read_file_recorded(&p)
             {
                 self.files.read_files[n] = ReadFile::JustOpen(LineReader::new(data));
@@ -652,7 +714,21 @@ impl Engine {
         self.input.align_state = 1_000_000;
         loop {
             // Input and store tokens from the next line of the file.
+            let reader = match self.files.read_files.get(m) {
+                Some(ReadFile::Reader(r)) => Some(*r),
+                _ => None,
+            };
+            // Its lines are read when they are asked for; its end is that
+            // of a file.
+            let from_lua = reader.and_then(|r| self.reader_line(r));
+            if let Some(r) = reader
+                && from_lua.is_none()
+            {
+                self.close_reader(r);
+                self.files.read_files[m] = ReadFile::Normal(LineReader::default());
+            }
             let line: Vec<u8> = match self.files.read_files.get_mut(m) {
+                Some(ReadFile::Reader(_)) => from_lua.unwrap_or_default(),
                 None | Some(ReadFile::Closed) => {
                     // The (empty) line being read shows in the error
                     // context as `<read *>` (§483).

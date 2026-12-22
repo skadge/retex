@@ -52,6 +52,45 @@ pub struct Instance {
 }
 
 impl LoadedFont {
+    /// Whether character `c` of glyph `g` is not the first of its glyph:
+    /// it then has no kerns (see [`crate::shape`]).
+    pub fn is_duplicate(&self, c: u32, g: u16) -> bool {
+        self.file.cmap.glyph(c) == Some(g) && self.tex.code_of_glyph(g).is_some_and(|p| p != c)
+    }
+
+    /// The kerns of a font loaded in base mode, as luaotfload's font table
+    /// gives them: for each character, the characters it is kerned with
+    /// and the kerns, scaled but not rounded. Empty in the other modes.
+    /// Observed: the left character is the one that has the glyph of the
+    /// pair, after substitutions (`+ssty`); the right one is the character
+    /// of that glyph in the font, before them.
+    pub fn base_kerns(&self) -> HashMap<u32, Vec<(u32, f64)>> {
+        let mut out: HashMap<u32, Vec<(u32, f64)>> = HashMap::new();
+        if self.request.mode != crate::request::Mode::Base {
+            return out;
+        }
+        let mut lefts: HashMap<u16, Vec<u32>> = HashMap::new();
+        for (c, m) in self.tex.chars() {
+            if !self.is_duplicate(c, m.glyph) {
+                lefts.entry(m.glyph).or_default().push(c);
+            }
+        }
+        let f = self.tex.size_f64 / f64::from(self.tex.units_per_em);
+        for (l, r) in self.shaper.kern_candidates(&self.file) {
+            let (Some(left), Some(right)) = (lefts.get(&l), self.tex.code_of_glyph(r)) else {
+                continue;
+            };
+            let k = self.shaper.pair_kern_units(&self.file, &self.tex, l, r);
+            if k != 0 {
+                for &c in left {
+                    let list = out.entry(c).or_default();
+                    list.push((right, f64::from(k) * f));
+                }
+            }
+        }
+        out
+    }
+
     /// The font's number in its file (0 unless it is a collection).
     pub fn index(&self) -> u32 {
         self.index

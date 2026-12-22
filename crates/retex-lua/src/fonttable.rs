@@ -6,8 +6,24 @@ use std::rc::Rc;
 
 use mlua::{Lua, Table, Value};
 use retex_engine::fonts::{
-    CharMetrics, FontInfo, FontKind, LigKernStep, LigOp, PacketCommand, VirtualFont,
+    CharMetrics, ExtPart, FontInfo, FontKind, LEFT_BOUNDARY, LigKernStep, LigOp, MathCharInfo,
+    MathKern, PacketCommand, RIGHT_BOUNDARY, VirtualFont,
 };
+
+/// Field `key` of `t` as a number of scaled points: a float is rounded
+/// (observed), anything but a number is nothing.
+fn dimen(t: &Table, key: &str) -> mlua::Result<Option<i32>> {
+    Ok(match t.get::<Value>(key)? {
+        Value::Integer(n) => Some(n as i32),
+        Value::Number(x) => Some(x.round() as i32),
+        Value::String(s) => s
+            .to_str()
+            .ok()
+            .and_then(|s| s.trim().parse::<f64>().ok())
+            .map(|x| x.round() as i32),
+        _ => None,
+    })
+}
 
 /// Builds a [`FontInfo`] from a Lua font table.
 pub fn font_from_table(t: &Table) -> mlua::Result<FontInfo> {
@@ -16,9 +32,9 @@ pub fn font_from_table(t: &Table) -> mlua::Result<FontInfo> {
         .get::<Option<mlua::String>>("name")?
         .map(|s| s.as_bytes().to_vec())
         .unwrap_or_default();
-    info.size = t.get::<Option<i32>>("size")?.unwrap_or(655360);
+    info.size = dimen(t, "size")?.unwrap_or(655360);
     // LuaTeX's default design size is 10pt, whatever the size.
-    info.design_size = t.get::<Option<i32>>("designsize")?.unwrap_or(655360);
+    info.design_size = dimen(t, "designsize")?.unwrap_or(655360);
     info.checksum = t.get::<Option<i64>>("checksum")?.unwrap_or(0) as u32;
     let mut params = vec![0; 8];
     // stretch, shrink and step replace a later \expandglyphsinfont.
@@ -46,70 +62,207 @@ pub fn font_from_table(t: &Table) -> mlua::Result<FontInfo> {
             "extra_space",
         ];
         for (i, n) in names.iter().enumerate() {
-            if let Some(v) = p.get::<Option<i32>>(*n)? {
+            if let Some(v) = dimen(&p, n)? {
                 params[i + 1] = v;
-            } else if let Some(v) = p.get::<Option<i32>>(i as i64 + 1)? {
-                params[i + 1] = v;
+            } else if let Some(v) = p.get::<Option<f64>>(i as i64 + 1)? {
+                params[i + 1] = v.round() as i32;
             }
+        }
+        // The dimensions after the seventh have numbers (cmex10's).
+        let mut k = names.len() + 1;
+        while let Some(v) = p.get::<Option<f64>>(k)? {
+            params.push(v.round() as i32);
+            k += 1;
         }
     }
     info.params = params;
-    let mut chars: HashMap<_, _, retex_engine::hash::FastHash> = HashMap::default();
-    if let Some(cs) = t.get::<Option<Table>>("characters")? {
-        for pair in cs.pairs::<i64, Table>() {
-            let (c, ct) = pair?;
-            chars.insert(
-                c as u32,
-                CharMetrics {
-                    width: ct.get::<Option<i32>>("width")?.unwrap_or(0),
-                    height: ct.get::<Option<i32>>("height")?.unwrap_or(0),
-                    depth: ct.get::<Option<i32>>("depth")?.unwrap_or(0),
-                    italic: ct.get::<Option<i32>>("italic")?.unwrap_or(0),
-                    index: ct.get::<Option<u32>>("index")?.unwrap_or(c as u32),
-                },
-            );
-            // `ligatures[next] = { char, type }` and `kerns[next]`.
-            let mut steps = Vec::new();
-            if let Some(l) = ct.get::<Option<Table>>("ligatures")? {
-                for pair in l.pairs::<i64, Table>() {
-                    let (next, lt) = pair?;
-                    let chr = lt.get::<Option<u32>>("char")?.unwrap_or(0);
-                    let op = lt.get::<Option<u8>>("type")?.unwrap_or(0);
-                    steps.push(LigKernStep {
-                        next: next as u32,
-                        op: LigOp::Lig { op, chr },
-                    });
-                }
-            }
-            if let Some(k) = ct.get::<Option<Table>>("kerns")? {
-                for pair in k.pairs::<i64, i32>() {
-                    let (next, amount) = pair?;
-                    steps.push(LigKernStep {
-                        next: next as u32,
-                        op: LigOp::Kern(amount),
-                    });
-                }
-            }
-            if !steps.is_empty() {
-                steps.sort_by_key(|st| st.next);
-                info.lig_kern.insert(c as u32, steps.into_boxed_slice());
-            }
-        }
-    }
-    info.chars = chars;
+    read_characters(t, &mut info)?;
     if let Some(mc) = t.get::<Option<Table>>("MathConstants")? {
         let mut m = retex_engine::fonts::MathConstants::new();
         for pair in mc.pairs::<String, f64>() {
             let (k, v) = pair?;
             m.insert(k, v.round() as i32);
         }
-        info.math_constants = Some(std::rc::Rc::new(m));
+        // `font.read_tfm` gives an empty table, which does not make a
+        // font an OpenType math font.
+        if !m.is_empty() {
+            info.math_constants = Some(std::rc::Rc::new(m));
+        }
     }
     info.hyphen_char = t.get::<Option<i32>>("hyphenchar")?.unwrap_or(i32::MIN);
     info.vertical = is_vertical(t);
     info.skew_char = t.get::<Option<i32>>("skewchar")?.unwrap_or(i32::MIN);
     info.kind = FontKind::OpenType;
     Ok(info)
+}
+
+/// The code of a key of a `characters`, `kerns` or `ligatures` table: a
+/// character, or one of the boundaries, which have names.
+fn char_code(k: &Value) -> Option<u32> {
+    match k {
+        Value::Integer(c) => u32::try_from(*c).ok(),
+        Value::String(s) if s.as_bytes() == b"left_boundary" => Some(LEFT_BOUNDARY),
+        Value::String(s) if s.as_bytes() == b"right_boundary" => Some(RIGHT_BOUNDARY),
+        _ => None,
+    }
+}
+
+/// Reads the `characters` of font table `t` into `info`, each replacing
+/// the character `info` has there, if any.
+fn read_characters(t: &Table, info: &mut FontInfo) -> mlua::Result<()> {
+    let Some(cs) = t.get::<Option<Table>>("characters")? else {
+        return Ok(());
+    };
+    let mut math = info
+        .math_chars
+        .take()
+        .map_or_else(HashMap::new, |m| (*m).clone());
+    for pair in cs.pairs::<Value, Value>() {
+        let (Some(c), Value::Table(ct)) =
+            (pair.as_ref().ok().and_then(|p| char_code(&p.0)), pair?.1)
+        else {
+            continue;
+        };
+        if c == RIGHT_BOUNDARY {
+            info.right_boundary = Some(c);
+        }
+        if c != LEFT_BOUNDARY && c != RIGHT_BOUNDARY {
+            info.chars.insert(
+                c,
+                CharMetrics {
+                    width: dimen(&ct, "width")?.unwrap_or(0),
+                    height: dimen(&ct, "height")?.unwrap_or(0),
+                    depth: dimen(&ct, "depth")?.unwrap_or(0),
+                    italic: dimen(&ct, "italic")?.unwrap_or(0),
+                    index: ct.get::<Option<u32>>("index")?.unwrap_or(c),
+                },
+            );
+        }
+        // `ligatures[next] = { char, type }` and `kerns[next]`.
+        let mut steps = Vec::new();
+        if let Some(l) = ct.get::<Option<Table>>("ligatures")? {
+            for pair in l.pairs::<Value, Table>() {
+                let (next, lt) = pair?;
+                let Some(next) = char_code(&next) else {
+                    continue;
+                };
+                let chr = lt.get::<Option<u32>>("char")?.unwrap_or(0);
+                let op = lt.get::<Option<u8>>("type")?.unwrap_or(0);
+                steps.push(LigKernStep {
+                    next,
+                    op: LigOp::Lig { op, chr },
+                });
+            }
+        }
+        if let Some(k) = ct.get::<Option<Table>>("kerns")? {
+            for pair in k.pairs::<Value, f64>() {
+                let (next, amount) = pair?;
+                let Some(next) = char_code(&next) else {
+                    continue;
+                };
+                steps.push(LigKernStep {
+                    next,
+                    op: LigOp::Kern(amount.round() as i32),
+                });
+            }
+        }
+        if steps.iter().any(|s| s.next == RIGHT_BOUNDARY) {
+            info.right_boundary = Some(RIGHT_BOUNDARY);
+        }
+        info.lig_kern.remove(&c);
+        if !steps.is_empty() {
+            steps.sort_by_key(|st| st.next);
+            info.lig_kern.insert(c, steps.into_boxed_slice());
+        }
+        math.remove(&c);
+        let mc = math_fields(&ct)?;
+        if mc != MathCharInfo::default() {
+            math.insert(c, mc);
+        }
+    }
+    info.math_chars = (!math.is_empty()).then(|| Rc::new(math));
+    Ok(())
+}
+
+/// The math fields of character table `ct`: `next`, `top_accent`,
+/// `vert_italic`, `mathkern`, `vert_variants` and `horiz_variants`, or
+/// the `extensible` recipe of a traditional font, which stands for
+/// vertical parts without connectors (observed in what `font.getcopy`
+/// gives back).
+fn math_fields(ct: &Table) -> mlua::Result<MathCharInfo> {
+    let table = |t: &Table, key: &str| match t.get::<Value>(key) {
+        Ok(Value::Table(t)) => Some(t),
+        _ => None,
+    };
+    let parts = |key: &str| -> mlua::Result<Option<Rc<[ExtPart]>>> {
+        let Some(list) = table(ct, key) else {
+            return Ok(None);
+        };
+        let mut out = Vec::new();
+        for p in list.sequence_values::<Table>() {
+            let p = p?;
+            out.push(ExtPart {
+                code: p.get::<Option<u32>>("glyph")?.unwrap_or(0),
+                start: dimen(&p, "start")?.unwrap_or(0),
+                end: dimen(&p, "end")?.unwrap_or(0),
+                advance: dimen(&p, "advance")?.unwrap_or(0),
+                extender: dimen(&p, "extender")?.unwrap_or(0) != 0,
+            });
+        }
+        Ok((!out.is_empty()).then(|| out.into()))
+    };
+    let mut vert = parts("vert_variants")?;
+    if vert.is_none()
+        && let Some(e) = table(ct, "extensible")
+    {
+        let piece = |key: &str| e.get::<Option<u32>>(key).map(|c| c.unwrap_or(0));
+        let recipe = [piece("top")?, piece("mid")?, piece("bot")?, piece("rep")?];
+        vert = Some(ExtPart::from_recipe(recipe));
+    }
+    let mut kerns: retex_engine::fonts::MathKerns = Default::default();
+    if let Some(mk) = table(ct, "mathkern") {
+        for (slot, name) in kerns.iter_mut().zip(retex_font::math::KERN_CORNERS) {
+            let Some(list) = table(&mk, name) else {
+                continue;
+            };
+            let mut k = MathKern::default();
+            for e in list.sequence_values::<Table>() {
+                let e = e?;
+                k.heights.push(dimen(&e, "height")?.unwrap_or(0));
+                k.values.push(dimen(&e, "kern")?.unwrap_or(0));
+            }
+            // The last kern applies from the height before it up; its own
+            // height changes nothing and is kept for `font.getcopy`.
+            if !k.values.is_empty() {
+                *slot = Some(k);
+            }
+        }
+    }
+    Ok(MathCharInfo {
+        next: ct.get::<Option<u32>>("next")?,
+        top_accent: dimen(ct, "top_accent")?,
+        vert,
+        horiz: parts("horiz_variants")?,
+        kerns: kerns.iter().any(Option::is_some).then(|| Rc::new(kerns)),
+        vert_italic: dimen(ct, "vert_italic")?,
+    })
+}
+
+/// `font.addcharacters(f, t)`: adds the characters of table `t` to font
+/// `f`, replacing those it has. A `fonts` table replaces the local fonts
+/// of its virtual characters (observed).
+pub fn add_characters(lua: &Lua, t: &Table, f: u32) -> mlua::Result<()> {
+    // The engine is lent to Lua: the font is changed in a copy, as
+    // reading the table can run Lua code.
+    let mut info = crate::with_engine(lua, |e| e.font(f).clone())?;
+    read_characters(t, &mut info)?;
+    info.amended = true;
+    crate::with_engine(lua, |e| {
+        let frozen = e.font(f).frozen;
+        e.fonts.fonts[f as usize] = FontInfo { frozen, ..info };
+        e.fonts.invalidate_dense(f);
+    })?;
+    attach_commands(lua, t, f)
 }
 
 /// Makes font `f`, defined from Lua table `t`, a virtual font if some of
@@ -120,15 +273,25 @@ pub fn attach_commands(lua: &Lua, t: &Table, f: u32) -> mlua::Result<()> {
     let Some(cs) = t.get::<Option<Table>>("characters")? else {
         return Ok(());
     };
-    let mut packets: HashMap<u32, Box<[PacketCommand]>, retex_engine::hash::FastHash> =
-        HashMap::default();
-    for pair in cs.pairs::<i64, Table>() {
-        let (c, ct) = pair?;
+    // A font that is virtual already (`font.addcharacters`) keeps its
+    // other characters and, without a `fonts` table, its local fonts.
+    let old = crate::with_engine(lua, |e| e.font(f).vf.clone())?;
+    let mut packets: HashMap<u32, Box<[PacketCommand]>, retex_engine::hash::FastHash> = old
+        .as_ref()
+        .map_or_else(HashMap::default, |v| v.packets.clone());
+    let mut changed = false;
+    for pair in cs.pairs::<Value, Value>() {
+        let (Value::Integer(c), Value::Table(ct)) = pair? else {
+            continue;
+        };
         if let Some(cmds) = ct.get::<Option<Table>>("commands")? {
             packets.insert(c as u32, packet(lua, &cmds)?.into_boxed_slice());
+            changed = true;
+        } else {
+            changed |= packets.remove(&(c as u32)).is_some();
         }
     }
-    if packets.is_empty() {
+    if !changed {
         return Ok(());
     }
     let mut fonts = Vec::new();
@@ -142,7 +305,10 @@ pub fn attach_commands(lua: &Lua, t: &Table, f: u32) -> mlua::Result<()> {
                 fonts.push(local_font(lua, &entry, f)?);
             }
         }
-        None => fonts.push(f),
+        None => match &old {
+            Some(v) => fonts.clone_from(&v.fonts),
+            None => fonts.push(f),
+        },
     }
     crate::with_engine(lua, |e| {
         e.fonts.fonts[f as usize].vf = Some(Rc::new(VirtualFont { fonts, packets }));

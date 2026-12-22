@@ -89,6 +89,10 @@ pub type LigKernMap = HashMap<u32, Box<[LigKernStep]>, std::hash::BuildHasherDef
 /// Key of the left boundary program in [`FontInfo::lig_kern`].
 pub const LEFT_BOUNDARY: u32 = 0x11_0000;
 
+/// Stands for the right boundary in a font from a Lua table, which names
+/// it instead of giving it a character (see [`FontInfo::right_boundary`]).
+pub const RIGHT_BOUNDARY: u32 = 0x11_0001;
+
 /// How a font was loaded.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FontKind {
@@ -188,6 +192,13 @@ pub struct FontInfo {
     /// backend draws it with an `Identity-V` font (luatexja's vertical
     /// fonts with `luatexja_cmapidv`).
     pub vertical: bool,
+    /// Whether Lua may no longer replace the font (`font.frozen`): it
+    /// comes from the format or has a character on a shipped page.
+    pub frozen: bool,
+    /// Whether `font.addcharacters` changed the characters, so that a
+    /// character's glyph is [`CharMetrics::index`] whatever the font file
+    /// says.
+    pub amended: bool,
 }
 
 /// The drawing instructions of a virtual font at the size it was loaded
@@ -279,6 +290,50 @@ pub struct ExtPart {
     pub extender: bool,
 }
 
+impl ExtPart {
+    /// The parts of a TFM extensible recipe (top, middle, bottom and
+    /// repeated piece, 0 for none), bottom first, without connectors or
+    /// advances (observed in LuaTeX's font tables).
+    pub fn from_recipe([top, mid, bot, rep]: [u32; 4]) -> std::rc::Rc<[ExtPart]> {
+        let part = |code: u32, extender: bool| ExtPart {
+            code,
+            start: 0,
+            end: 0,
+            advance: 0,
+            extender,
+        };
+        let mut out = Vec::new();
+        if bot != 0 {
+            out.push(part(bot, false));
+        }
+        out.push(part(rep, true));
+        if mid != 0 {
+            out.push(part(mid, false));
+            out.push(part(rep, true));
+        }
+        if top != 0 {
+            out.push(part(top, false));
+        }
+        out.into()
+    }
+
+    /// The recipe [`from_recipe`](Self::from_recipe) makes `parts` of.
+    pub fn to_recipe(parts: &[ExtPart]) -> [u32; 4] {
+        let rep = parts.iter().find(|p| p.extender).map_or(0, |p| p.code);
+        let first_rep = parts.iter().position(|p| p.extender);
+        let last_rep = parts.iter().rposition(|p| p.extender);
+        let (mut top, mut mid, mut bot) = (0, 0, 0);
+        for (i, p) in parts.iter().enumerate().filter(|(_, p)| !p.extender) {
+            match (first_rep, last_rep) {
+                (Some(a), _) if i < a => bot = p.code,
+                (_, Some(b)) if i < b => mid = p.code,
+                _ => top = p.code,
+            }
+        }
+        [top, mid, bot, rep]
+    }
+}
+
 /// The OpenType math data of a character.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MathCharInfo {
@@ -292,6 +347,8 @@ pub struct MathCharInfo {
     pub horiz: Option<std::rc::Rc<[ExtPart]>>,
     /// The OpenType math kerns of the four corners, if any.
     pub kerns: Option<std::rc::Rc<MathKerns>>,
+    /// The italic correction of the vertical assembly, if any.
+    pub vert_italic: Option<i32>,
 }
 
 /// The math kerns of a character's corners, in the order of
@@ -363,6 +420,8 @@ impl FontInfo {
             expansion: None,
             vf: None,
             vertical: false,
+            frozen: false,
+            amended: false,
         }
     }
 }
@@ -871,6 +930,7 @@ impl Engine {
         if info.skew_char == i32::MIN {
             info.skew_char = self.eqtb.int(pg::assign_int::DEFAULTSKEWCHAR);
         }
+        info.frozen = false;
         self.fonts.fonts.push(info);
         self.fonts.id_cs.push(self.cs.frozen_null_font);
         self.fonts.fonts.len() as u32 - 1
@@ -895,6 +955,7 @@ impl Engine {
             info.skew_char = self.eqtb.int(pg::assign_int::DEFAULTSKEWCHAR);
         }
         self.fonts.fonts[f as usize] = info;
+        self.fonts.invalidate_dense(f);
         true
     }
 
@@ -961,6 +1022,8 @@ impl Engine {
             expansion: None,
             vf: None,
             vertical: false,
+            frozen: false,
+            amended: false,
         })
     }
 
@@ -1117,15 +1180,10 @@ impl Engine {
             return None;
         }
         let l = u16::try_from(fi.chars.get(&left)?.index).ok()?;
-        let r = u16::try_from(fi.chars.get(&right)?.index).ok()?;
-        // A character that is not its glyph's first has no kerns (see
-        // `retex_font::shape`).
-        let duplicate = |c: u32, g: u16| {
-            lf.file.cmap.glyph(c) == Some(g) && lf.tex.code_of_glyph(g).is_some_and(|p| p != c)
-        };
-        if duplicate(left, l) || duplicate(right, r) {
+        if lf.is_duplicate(left, l) {
             return None;
         }
+        let r = lf.tex.original_glyph(right)?;
         let k = lf.shaper.pair_kern(&lf.file, &lf.tex, l, r);
         (k != 0).then_some(LigOp::Kern(k))
     }
@@ -1183,6 +1241,36 @@ impl Engine {
     /// The OpenType math data of character `c` in font `f`, if any.
     pub fn math_char(&self, f: u32, c: u32) -> Option<&MathCharInfo> {
         self.font(f).math_chars.as_ref()?.get(&c)
+    }
+
+    /// The math data of the characters of TFM font `f`, as LuaTeX's font
+    /// tables show it: the next larger character and the parts of the
+    /// extensible recipe.
+    pub fn tfm_math_chars(info: &FontInfo) -> HashMap<u32, MathCharInfo> {
+        let mut out = HashMap::new();
+        let Some(tfm) = info
+            .data
+            .as_ref()
+            .and_then(|d| d.0.downcast_ref::<TfmData>())
+            .map(|t| &t.tfm)
+        else {
+            return out;
+        };
+        for &c in info.chars.keys() {
+            let Some(ci) = tfm.char_info(c) else { continue };
+            let mut m = MathCharInfo::default();
+            match ci.tag {
+                2 => m.next = Some(ci.remainder.into()),
+                3 => {
+                    if let Some(r) = tfm.exten.get(usize::from(ci.remainder)) {
+                        m.vert = Some(ExtPart::from_recipe(r.map(u32::from)));
+                    }
+                }
+                _ => continue,
+            }
+            out.insert(c, m);
+        }
+        out
     }
 
     /// The TFM data of font `f`, for TeX's ligature/kerning of TFM fonts.

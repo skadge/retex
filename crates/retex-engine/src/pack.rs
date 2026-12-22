@@ -49,7 +49,9 @@ impl Engine {
             return;
         };
         let (f, c) = (g.font, g.chr);
-        if self.fonts.char_metrics(f, c).is_some() {
+        // Observed: with a `glyph_not_found` callback the character is
+        // reported once, to the callback, when it is shipped out.
+        if self.fonts.char_metrics(f, c).is_some() || self.has_callback("glyph_not_found") {
             return;
         }
         self.printer.print_nl("Missing character: There is no ");
@@ -66,7 +68,17 @@ impl Engine {
     /// shipped out (observed): with `\tracinglostchars` 1 in the log only
     /// (unless `\tracingonline`), from 2 on the terminal too, and with 3
     /// as an error (context, no help).
+    ///
+    /// A `glyph_not_found` callback gets the font and the character
+    /// instead, whatever `\tracinglostchars` (observed).
     pub fn shipout_lost_char(&mut self, f: u32, c: u32) {
+        let args = [
+            crate::CallbackArg::Int(f.into()),
+            crate::CallbackArg::Int(c.into()),
+        ];
+        if self.value_callback("glyph_not_found", &args).is_some() {
+            return;
+        }
         let level = self.eqtb.int(ip::TRACINGLOSTCHARS);
         if level <= 0 {
             return;

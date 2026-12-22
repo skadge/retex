@@ -441,6 +441,35 @@ impl Engine {
         // only, any other stream (or a closed one) to the terminal and log.
         let j = stream;
         let to_file = (0..=127).contains(&j) && self.printer.write_open(j as u32);
+        // The `process_output_buffer` callback gets the text of a \write
+        // to a file and gives what is written (observed: the text itself
+        // if it returns nil, and an empty line for an empty string).
+        if to_file && self.has_callback("process_output_buffer") {
+            let text = self
+                .print_to_string(|e| e.token_show_list(&expanded, 0, expanded.len(), 10_000_000));
+            let arg = [crate::CallbackArg::Str(text)];
+            match self.value_callback("process_output_buffer", &arg) {
+                Some(crate::CallbackResult::Str(line)) => {
+                    // Observed: \newlinechar starts a line in what the
+                    // callback gives, as in any text TeX prints.
+                    let nl = self
+                        .eqtb
+                        .int(crate::primitives_gen::assign_int::NEWLINECHAR);
+                    let mut line = match u8::try_from(nl) {
+                        Ok(nl) if nl < 128 => line
+                            .into_iter()
+                            .map(|b| if b == nl { b'\n' } else { b })
+                            .collect(),
+                        _ => line,
+                    };
+                    line.push(b'\n');
+                    self.printer.write_raw(j as u32, &line);
+                    return;
+                }
+                Some(other) => self.callback_type_note("string", other.type_name()),
+                None => {}
+            }
+        }
         if to_file {
             self.printer.selector = crate::print::Selector::File(j as u32);
         } else {

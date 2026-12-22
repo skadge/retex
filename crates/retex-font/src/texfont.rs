@@ -692,6 +692,17 @@ impl TexFont {
         [adv * self.vertical.factor * self.vertical.extend, h, d, i]
     }
 
+    /// The glyph that character `code` stands for in the font, before the
+    /// substitutions of base mode: the inverse of
+    /// [`TexFont::code_of_glyph`].
+    pub fn original_glyph(&self, code: u32) -> Option<u16> {
+        let own = |g: u16| self.code_of_glyph(g) == Some(code);
+        self.glyph(code).filter(|&g| own(g)).or_else(|| {
+            let g = self.glyph_codes.iter().position(|&c| c == code)?;
+            u16::try_from(g).ok()
+        })
+    }
+
     /// The character code of glyph `gid` (its first Unicode code point,
     /// or its private-use code).
     pub fn code_of_glyph(&self, gid: u16) -> Option<u32> {
@@ -793,6 +804,10 @@ pub struct MathChar {
     /// The math kerns of the four corners (top right, top left, bottom
     /// right, bottom left), if the glyph has any.
     pub kerns: Option<Box<[Option<MathKern>; 4]>>,
+    /// The italic correction of the glyph's vertical assembly (scaled
+    /// points, unrounded), if not 0. Observed: it stays with the glyph
+    /// the construction belongs to, not with its last variant.
+    pub vert_italic: Option<f64>,
 }
 
 /// A math kern table, scaled (unrounded): `values[i]` applies from
@@ -844,13 +859,21 @@ impl TexFont {
                 .glyph(code)
                 .or_else(|| private.get(&code).copied())
         };
+        let mut shared: Vec<(u32, u32, bool)> = Vec::new();
         for &(code, g) in &self.chars {
-            if let Some(v) = m.top_accent(g) {
+            // Observed: an attachment point of 0 is left out, and so is a
+            // corner whose only kern is 0.
+            if let Some(v) = m.top_accent(g).filter(|&v| v != 0) {
                 out.entry(code).or_default().top_accent = Some(f64::from(v) * f);
             }
-            if let Some(k) = m.kerns(g) {
+            let has_kern = |k: &crate::math::MathKern| {
+                !k.heights.is_empty() || k.values.iter().any(|&v| v != 0)
+            };
+            if let Some(k) = m.kerns(g)
+                && k.iter().flatten().any(has_kern)
+            {
                 let scaled = k.clone().map(|c| {
-                    c.map(|c| MathKern {
+                    c.filter(has_kern).map(|c| MathKern {
                         heights: c.heights.iter().map(|&h| f64::from(h) * f).collect(),
                         values: c.values.iter().map(|&v| f64::from(v) * f).collect(),
                     })
@@ -871,6 +894,14 @@ impl TexFont {
                 }) else {
                     continue;
                 };
+                // Observed (`/` and `\u{2212}` of New Computer Modern Math):
+                // the substitute's own character gets them too.
+                if self.glyph(code) != Some(g)
+                    && let Some(own) = self.glyph(code).and_then(code_of)
+                    && own != code
+                {
+                    shared.push((code, own, vertical));
+                }
                 let mut cur = code;
                 for &(vg, _) in &con.variants {
                     if vg == g {
@@ -879,12 +910,18 @@ impl TexFont {
                     let Some(vc) = code_of(vg) else {
                         continue;
                     };
-                    let e = out.entry(cur).or_default();
-                    if e.next.is_some() {
-                        break;
+                    // (Libertinus Math has a variant twice.)
+                    if vc == cur {
+                        continue;
                     }
-                    e.next = Some(vc);
+                    // Characters can share their variants (`|` and `∣`):
+                    // the assembly still goes to the last one.
+                    out.entry(cur).or_default().next.get_or_insert(vc);
                     cur = vc;
+                }
+                if vertical && con.assembly_italic != 0 {
+                    out.entry(code).or_default().vert_italic =
+                        Some(f64::from(con.assembly_italic) * f);
                 }
                 if let Some(asm) = &con.assembly {
                     let parts: Vec<MathPart> = asm
@@ -905,6 +942,19 @@ impl TexFont {
                         *slot = Some(parts);
                     }
                 }
+            }
+        }
+        for (code, own, vertical) in shared {
+            let Some(from) = out.get(&code).cloned() else {
+                continue;
+            };
+            let to = out.entry(own).or_default();
+            to.next = to.next.or(from.next);
+            if vertical {
+                to.vert = to.vert.take().or(from.vert);
+                to.vert_italic = to.vert_italic.or(from.vert_italic);
+            } else {
+                to.horiz = to.horiz.take().or(from.horiz);
             }
         }
         out

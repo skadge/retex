@@ -1,0 +1,69 @@
+ restricted system commands enabled.
+(./lua-font-math-fields.tex
+65 {depth=3,height=2000,italic=4,mathkern={bottom_left={1={height=0,kern=-5}},t
+op_right={1={height=10,kern=20},2={height=30,kern=40}}},next=66,top_accent=56,w
+idth=1001}
+66 {depth=0,height=0,horiz_variants={1={advance=3,end=2,extender=1,glyph=65,sta
+rt=1}},vert_italic=12,vert_variants={1={advance=100,end=10,extender=0,glyph=65,
+start=0},2={advance=50,end=5,extender=1,glyph=66,start=5}},width=1100}
+67 {depth=0,height=0,vert_variants={1={advance=0,end=0,extender=0,glyph=67,star
+t=0},2={advance=0,end=0,extender=1,glyph=68,start=0},3={advance=0,end=0,extende
+r=0,glyph=66,start=0},4={advance=0,end=0,extender=1,glyph=68,start=0},5={advanc
+e=0,end=0,extender=0,glyph=65,start=0}},width=1}
+68 {depth=0,height=0,kerns={65=100},ligatures={66={char=67,type=0}},width=9}
+{MathConstants={},checksum=1274110073,designsize=655360,direction=0,embedding=u
+nknown,encodingbytes=0,extend=1000,format=unknown,identity=unknown,mode=0,name=
+cmr10,oldmath=false,parameters={extra_space=72818,quad=655361,slant=0,space=218
+453,space_shrink=72818,space_stretch=109226,x_height=282168},size=655360,slant=
+0,squeeze=1000,streamprovider=0,subfont=0,tounicode=0,type=unknown,units_per_em
+=0,used=false,width=0,writingmode=unknown}
+0 {depth=0,height=447828,width=409601}
+11 {depth=0,height=455111,italic=50973,kerns={33=50973,39=50973,41=50973,63=509
+73,93=50973},ligatures={105={char=14,type=0},108={char=15,type=0}},width=382295
+}
+48 {depth=0,height=422343,width=327681}
+65 {depth=0,height=447828,kerns={67=-18205,71=-18205,79=-18205,81=-18205,84=-54
+614,85=-18205,86=-72819,87=-72819,89=-54614,116=-18205},width=491521}
+90 {depth=0,height=447828,width=400498}
+102 {depth=0,height=455111,italic=50973,kerns={33=50973,39=50973,41=50973,63=50
+973,93=50973},ligatures={102={char=11,type=0},105={char=12,type=0},108={char=13
+,type=0}},width=200250}
+112 {depth=127431,height=282168,kerns={99=18205,100=18205,101=18205,106=36408,1
+11=18205,113=18205,118=-18205,119=-18205,120=-18205,121=-18205},width=364090}
+{MathConstants={},checksum=4205933842,designsize=655360,direction=0,embedding=u
+nknown,encodingbytes=0,extend=1000,format=unknown,identity=unknown,mode=0,name=
+cmex10,oldmath=false,parameters={8=26213,9=72818,10=109226,11=131071,12=393216,
+13=65536,extra_space=0,quad=655361,slant=0,space=0,space_shrink=0,space_stretch
+=0,x_height=282168},size=655360,slant=0,squeeze=1000,streamprovider=0,subfont=0
+,tounicode=0,type=unknown,units_per_em=0,used=false,width=0,writingmode=unknown
+}
+0 {depth=760226,height=26213,next=16,width=300375}
+11 {depth=760226,height=26213,next=69,width=309476}
+48 {depth=1153446,height=26213,vert_variants={1={advance=0,end=0,extender=0,gly
+ph=64,start=0},2={advance=0,end=0,extender=1,glyph=66,start=0},3={advance=0,end
+=0,extender=0,glyph=48,start=0}},width=573441}
+65 {depth=1153446,height=26213,vert_variants={1={advance=0,end=0,extender=0,gly
+ph=58,start=0},2={advance=0,end=0,extender=1,glyph=62,start=0},3={advance=0,end
+=0,extender=0,glyph=57,start=0}},width=573441}
+90 {depth=1456371,height=0,italic=291271,width=364090}
+102 {depth=0,height=491520,next=103,width=655361}
+112 {depth=760226,height=26213,next=113,width=655361}
+655360 1310720
+false font loading failed
+false expected an integer size as second argument
+false expected tfm name as first argument
+true
+{depth=3,height=2000,italic=4,mathkern={bottom_left={1={height=0,kern=-5}},top_
+right={1={height=10,kern=20},2={height=30,kern=40}}},next=66,top_accent=56,widt
+h=1001}{depth=0,height=0,width=5}{depth=0,height=8,next=65,width=7}
+true
+false that integer id is not a valid font
+false bad argument #2 to 'font.addcharacters' (table expected, got number)
+true false
+true 27.33337pt [0]
+true true
+false that font has been accessed already, changing it is forbidden
+true nil
+false expected an integer argument)
+Output written on lua-font-math-fields.dvi (1 page, 188 bytes).
+Transcript written on lua-font-math-fields.log.

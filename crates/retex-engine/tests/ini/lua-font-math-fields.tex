@@ -1,0 +1,78 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\^=7
+% Per-character math fields given to font.define come back from
+% font.getcopy, dimensions rounded; an extensible recipe comes back as
+% vertical parts. font.read_tfm, font.addcharacters and font.frozen.
+\directlua{
+function out(s) texio.write_nl(s) end
+function ser(v)
+  if type(v) == "userdata" then return "<" .. node.type(v.id) .. ">" end
+  if type(v) ~= "table" then return tostring(v) end
+  local ks = {}
+  for k in pairs(v) do table.insert(ks, k) end
+  table.sort(ks, function(a, b)
+    if type(a) == type(b) then return a < b end
+    return type(a) == "number"
+  end)
+  local r = {}
+  for _, k in ipairs(ks) do table.insert(r, k .. "=" .. ser(v[k])) end
+  return "{" .. table.concat(r, ",") .. "}"
+end
+function call(f, ...)
+  local r = table.pack(pcall(f, ...))
+  for i = 1, r.n do r[i] = ser(r[i]) end
+  out(table.concat(r, " "))
+end
+}
+\directlua{
+f = font.define({name="probe", size=655360, parameters={quad=7.6},
+  MathConstants={AxisHeight=100}, characters={
+  [65]={width=1000.6, height=2000, depth=3, italic=4, next=66, top_accent=55.5,
+    mathkern={top_right={{height=10, kern=20}, {height=30, kern=40}},
+      bottom_left={{height=0, kern=-5}}}},
+  [66]={width=1100, vert_italic=12,
+    vert_variants={{glyph=65, start=0, ["end"]=10, advance=100},
+      {glyph=66, extender=1, start=5, ["end"]=5, advance=50}},
+    horiz_variants={{glyph=65, extender=1, start=1, ["end"]=2, advance=3}}},
+  [67]={width=1, extensible={top=65, mid=66, bot=67, rep=68}},
+  [68]={width=9, kerns={[65]=100}, ligatures={[66]={char=67, type=0}}}}})
+local c = font.getcopy(f).characters
+for i = 65, 68 do out(i .. " " .. ser(c[i])) end
+}
+\directlua{
+for _, n in ipairs({"cmr10", "cmex10"}) do
+  local t = font.read_tfm(n, 655360)
+  local c = t.characters
+  t.characters = nil
+  out(ser(t))
+  for _, i in ipairs({0, 11, 48, 65, 90, 102, 112}) do out(i .. " " .. ser(c[i])) end
+end
+out(font.read_tfm("cmmi10", -1000).size .. " " .. font.read_tfm("cmmi10", -2000).size)
+call(font.read_tfm, "nosuchtfm", 655360)
+call(font.read_tfm, "cmr10")
+call(font.read_tfm)
+}
+\directlua{
+call(font.addcharacters, f, {characters={[68]={width=5}, [70]={width=7, height=8, next=65}}})
+local c = font.getcopy(f).characters
+out(ser(c[65]) .. ser(c[68]) .. ser(c[70]))
+call(font.addcharacters, f, {})
+call(font.addcharacters, 9999, {characters={}})
+call(font.addcharacters, f, 3)
+}
+% A font can be replaced until a page with one of its characters is
+% shipped out.
+\directlua{
+g = font.define(font.read_tfm("cmr10", 655360))
+call(font.frozen, g)
+call(font.setfont, g, font.read_tfm("cmr10", 786432))
+font.current(g)
+}
+\setbox0\hbox{AV fi}\message{\the\wd0}
+\shipout\box0
+\directlua{
+call(font.frozen, g)
+call(font.setfont, g, font.read_tfm("cmr10", 655360))
+call(font.frozen, 9999)
+call(font.frozen, 0)
+}
+\end

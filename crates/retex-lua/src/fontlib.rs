@@ -1,8 +1,12 @@
 //! The `font` library (LuaTeX manual §6.3).
 
-use mlua::{Lua, Table, Value};
+use std::collections::HashMap;
 
-use crate::with_engine;
+use mlua::{Lua, Table, Value};
+use retex_engine::Engine;
+use retex_engine::fonts::{FontInfo, FontKind, LEFT_BOUNDARY};
+
+use crate::{create_function_plain_errors, with_engine};
 
 /// The registry table of the font tables kept by id.
 const KEPT: &str = "retex.font_tables";
@@ -81,7 +85,7 @@ fn getfont(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
     {
         return Ok(Some(t));
     }
-    let t = font_table(lua, f)?;
+    let t = font_table(lua, f, false)?;
     if let Some(t) = &t
         && let Ok(cb) = lua.named_registry_value::<Table>(CALLBACK_FONTS)
         && cb.raw_get::<bool>(f)?
@@ -95,8 +99,9 @@ fn getfont(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
 /// Builds the Lua font table of engine font `f` (a subset of LuaTeX's
 /// fields: name, size, designsize, parameters, characters, hyphenchar,
 /// skewchar, psname, filename, and for OpenType fonts luaotfload's
-/// fields, see [`crate::otfdata`]).
-fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
+/// fields, see [`crate::otfdata`]). With `copy`, the characters are as
+/// `font.getcopy` gives them.
+fn font_table(lua: &Lua, f: u32, copy: bool) -> mlua::Result<Option<Table>> {
     struct Snap {
         name: Vec<u8>,
         size: i32,
@@ -203,10 +208,17 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
             };
             let key = key.as_bytes().to_vec();
             if key == b"characters" {
-                let lf = with_engine(lua, |e| crate::luaotfload::loaded_font(e, f))?;
+                // (A copy shows what `font.addcharacters` changed.)
+                let lf = with_engine(lua, |e| {
+                    let amended = copy && e.font(f).amended;
+                    crate::luaotfload::loaded_font(e, f).filter(|_| !amended)
+                })?;
                 let built = match lf {
-                    Some(lf) => crate::otfdata::characters(lua, &lf)?,
-                    None => characters_table(lua, f)?,
+                    Some(lf) => crate::otfdata::characters(lua, &lf, copy)?,
+                    None => {
+                        let snap = with_engine(lua, |e| CharsSnap::of(e.font(f)))?;
+                        characters_table(lua, snap, copy)?
+                    }
                 };
                 t.raw_set(k, built.clone())?;
                 return Ok(Value::Table(built));
@@ -262,82 +274,210 @@ fn font_table(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
     Ok(Some(t))
 }
 
-/// The `characters` table of font `f`.
-fn characters_table(lua: &Lua, f: u32) -> mlua::Result<Table> {
-    let s = with_engine(lua, |e| {
-        let fi = e.font(f);
-        CharsSnap {
-            chars: fi.chars.iter().map(|(c, m)| (*c, *m)).collect(),
-            lig_kern: fi.lig_kern.clone(),
-            math_chars: fi.math_chars.clone(),
-        }
-    })?;
+/// The `characters` table of the font `s` was taken from. With `copy`, as
+/// `font.getcopy` and `font.read_tfm` give it (observed): no `italic` of
+/// 0, `index` only if it is not the character itself, and `extender` in
+/// every part.
+fn characters_table(lua: &Lua, s: CharsSnap, copy: bool) -> mlua::Result<Table> {
     let chars = lua.create_table()?;
     for (c, m) in s.chars {
         let ct = lua.create_table()?;
         ct.set("width", m.width)?;
         ct.set("height", m.height)?;
         ct.set("depth", m.depth)?;
-        ct.set("italic", m.italic)?;
-        ct.set("index", m.index)?;
-        // The TFM lig/kern program as `kerns[next]` and
-        // `ligatures[next] = { char = …, type = … }`.
+        if m.italic != 0 || !copy {
+            ct.set("italic", m.italic)?;
+        }
+        if !copy || m.index != c {
+            ct.set("index", m.index)?;
+        }
         if let Some(prog) = s.lig_kern.get(&c) {
-            let kerns = lua.create_table()?;
-            let ligs = lua.create_table()?;
-            for st in prog.iter() {
-                match st.op {
-                    retex_engine::fonts::LigOp::Kern(k) => kerns.set(st.next, k)?,
-                    retex_engine::fonts::LigOp::Lig { op, chr } => {
-                        let l = lua.create_table()?;
-                        l.set("char", chr)?;
-                        l.set("type", op)?;
-                        ligs.set(st.next, l)?;
-                    }
-                }
-            }
-            if kerns.pairs::<Value, Value>().next().is_some() {
-                ct.set("kerns", kerns)?;
-            }
-            if ligs.pairs::<Value, Value>().next().is_some() {
-                ct.set("ligatures", ligs)?;
-            }
+            set_lig_kern(lua, &ct, prog, s.right_boundary)?;
         }
         if let Some(mi) = s.math_chars.as_ref().and_then(|m| m.get(&c)) {
-            if let Some(n) = mi.next {
-                ct.set("next", n)?;
-            }
-            if let Some(t) = mi.top_accent {
-                ct.set("top_accent", t)?;
-            }
-            for (key, parts) in [("vert_variants", &mi.vert), ("horiz_variants", &mi.horiz)] {
-                if let Some(ps) = parts {
-                    let pt = lua.create_table()?;
-                    for (i, p) in ps.iter().enumerate() {
-                        let e = lua.create_table()?;
-                        e.set("glyph", p.code)?;
-                        e.set("start", p.start)?;
-                        e.set("end", p.end)?;
-                        e.set("advance", p.advance)?;
-                        if p.extender {
-                            e.set("extender", 1)?;
-                        }
-                        pt.set(i + 1, e)?;
-                    }
-                    ct.set(key, pt)?;
-                }
-            }
+            set_math_info(lua, &ct, mi, copy)?;
         }
-        chars.set(c, ct)?;
+        chars.set(c, ct.clone())?;
+        // Observed: the boundary character is there under its name too.
+        if s.right_boundary == Some(c) {
+            chars.set("right_boundary", ct)?;
+        }
+    }
+    if let Some(prog) = s.lig_kern.get(&LEFT_BOUNDARY) {
+        let ct = lua.create_table()?;
+        for k in ["width", "height", "depth"] {
+            ct.set(k, 0)?;
+        }
+        set_lig_kern(lua, &ct, prog, s.right_boundary)?;
+        chars.set("left_boundary", ct)?;
     }
     Ok(chars)
 }
 
+/// Sets the lig/kern program `prog` of character table `ct` as
+/// `kerns[next]` and `ligatures[next] = { char = …, type = … }`.
+fn set_lig_kern(
+    lua: &Lua,
+    ct: &Table,
+    prog: &[retex_engine::fonts::LigKernStep],
+    right_boundary: Option<u32>,
+) -> mlua::Result<()> {
+    use retex_engine::fonts::LigOp;
+    let kerns = lua.create_table()?;
+    let ligs = lua.create_table()?;
+    for st in prog {
+        let value = match st.op {
+            LigOp::Kern(k) => Value::Integer(k.into()),
+            LigOp::Lig { op, chr } => {
+                let l = lua.create_table()?;
+                l.set("char", chr)?;
+                l.set("type", op)?;
+                Value::Table(l)
+            }
+        };
+        let list = if matches!(st.op, LigOp::Kern(_)) {
+            &kerns
+        } else {
+            &ligs
+        };
+        if right_boundary == Some(st.next) {
+            list.set("right_boundary", value)?;
+        } else {
+            list.set(st.next, value)?;
+        }
+    }
+    let has = |kern: bool| prog.iter().any(|s| matches!(s.op, LigOp::Kern(_)) == kern);
+    if has(true) {
+        ct.set("kerns", kerns)?;
+    }
+    if has(false) {
+        ct.set("ligatures", ligs)?;
+    }
+    Ok(())
+}
+
+/// Sets the math fields of character table `ct`.
+fn set_math_info(
+    lua: &Lua,
+    ct: &Table,
+    mi: &retex_engine::fonts::MathCharInfo,
+    copy: bool,
+) -> mlua::Result<()> {
+    if let Some(n) = mi.next {
+        ct.set("next", n)?;
+    }
+    if let Some(t) = mi.top_accent {
+        ct.set("top_accent", t)?;
+    }
+    if let Some(i) = mi.vert_italic {
+        ct.set("vert_italic", i)?;
+    }
+    for (key, parts) in [("vert_variants", &mi.vert), ("horiz_variants", &mi.horiz)] {
+        let Some(ps) = parts else { continue };
+        let pt = lua.create_table()?;
+        for p in ps.iter() {
+            let e = lua.create_table()?;
+            e.set("glyph", p.code)?;
+            e.set("start", p.start)?;
+            e.set("end", p.end)?;
+            e.set("advance", p.advance)?;
+            crate::otfdata::set_extender(&e, p.extender, copy)?;
+            pt.push(e)?;
+        }
+        ct.set(key, pt)?;
+    }
+    if let Some(kerns) = &mi.kerns {
+        let ints = |v: &[i32]| v.iter().map(|&x| Value::Integer(x.into())).collect();
+        let corners = kerns
+            .iter()
+            .map(|k| k.as_ref().map(|k| (ints(&k.heights), ints(&k.values))));
+        crate::otfdata::set_math_kerns(lua, ct, corners)?;
+    }
+    Ok(())
+}
+
+/// What the `characters` table of a font is built from.
 struct CharsSnap {
     chars: Vec<(u32, retex_engine::fonts::CharMetrics)>,
     lig_kern: retex_engine::fonts::LigKernMap,
-    math_chars:
-        Option<std::rc::Rc<std::collections::HashMap<u32, retex_engine::fonts::MathCharInfo>>>,
+    right_boundary: Option<u32>,
+    math_chars: Option<std::rc::Rc<HashMap<u32, retex_engine::fonts::MathCharInfo>>>,
+}
+
+impl CharsSnap {
+    fn of(fi: &FontInfo) -> Self {
+        let tfm = fi.kind == FontKind::Tfm;
+        CharsSnap {
+            chars: fi.chars.iter().map(|(c, m)| (*c, *m)).collect(),
+            lig_kern: fi.lig_kern.clone(),
+            right_boundary: fi.right_boundary,
+            math_chars: fi
+                .math_chars
+                .clone()
+                .or_else(|| tfm.then(|| std::rc::Rc::new(Engine::tfm_math_chars(fi)))),
+        }
+    }
+}
+
+/// The arguments of `font.read_tfm`: a name and a size (observed errors).
+fn read_tfm_args(args: &mlua::MultiValue) -> mlua::Result<(Vec<u8>, i32)> {
+    let Some(Value::String(name)) = args.front() else {
+        return Err(mlua::Error::runtime("expected tfm name as first argument"));
+    };
+    let size = match args.get(1) {
+        Some(Value::Integer(n)) => *n as i32,
+        Some(Value::Number(x)) => x.round() as i32,
+        _ => {
+            return Err(mlua::Error::runtime(
+                "expected an integer size as second argument",
+            ));
+        }
+    };
+    Ok((name.as_bytes().to_vec(), size))
+}
+
+/// `font.read_tfm(name, size)`: the metrics of TFM font `name` at `size`
+/// (minus a scale factor in thousandths if negative) as a table that
+/// `font.define` takes, with LuaTeX's defaults for the fields a TFM file
+/// does not have (observed).
+fn read_tfm(lua: &Lua, args: mlua::MultiValue) -> mlua::Result<Table> {
+    let (name, size) = read_tfm_args(&args)?;
+    let info = with_engine(lua, |e| e.load_tfm(&name, size))?
+        .ok_or_else(|| mlua::Error::runtime("font loading failed"))?;
+    let t = lua.create_table()?;
+    t.set("name", lua.create_string(&info.name)?)?;
+    t.set("size", info.size)?;
+    t.set("designsize", info.design_size)?;
+    t.set("checksum", info.checksum)?;
+    t.set("parameters", parameters_table(lua, &info.params)?)?;
+    t.set("MathConstants", lua.create_table()?)?;
+    for k in ["embedding", "format", "identity", "type", "writingmode"] {
+        t.set(k, "unknown")?;
+    }
+    for k in [
+        "direction",
+        "encodingbytes",
+        "mode",
+        "slant",
+        "streamprovider",
+        "subfont",
+        "tounicode",
+        "units_per_em",
+        "width",
+    ] {
+        t.set(k, 0)?;
+    }
+    for k in ["extend", "squeeze"] {
+        t.set(k, 1000)?;
+    }
+    for k in ["oldmath", "used"] {
+        t.set(k, false)?;
+    }
+    t.set(
+        "characters",
+        characters_table(lua, CharsSnap::of(&info), true)?,
+    )?;
+    Ok(t)
 }
 
 /// `font.read_vf(name, size)`: the virtual font `name` loaded at `size`,
@@ -446,7 +586,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     t.set(
         "getcopy",
-        lua.create_function(|lua, f: i64| font_table(lua, f as u32))?,
+        lua.create_function(|lua, f: i64| font_table(lua, f as u32, true))?,
     )?;
     t.set(
         "current",
@@ -479,7 +619,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     // typewriter package's virtual fonts), or replaces font `id`.
     t.set(
         "setfont",
-        lua.create_function(|lua, (id, tbl): (i64, Table)| {
+        create_function_plain_errors(lua, |lua, (id, tbl): (i64, Table)| {
             if !crate::fonttable::has_name(&tbl) {
                 let msg = format!("lua-loaded font '{id}' has no name!");
                 match with_engine(lua, |e| e.luatex_fatal("font", &msg)) {
@@ -488,6 +628,12 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             }
             let f = u32::try_from(id)
                 .map_err(|_| mlua::Error::runtime("font.setfont: invalid font id"))?;
+            // Observed.
+            if with_engine(lua, |e| e.font_exists(f as i32) && e.font(f).frozen)? {
+                return Err(mlua::Error::runtime(
+                    "that font has been accessed already, changing it is forbidden",
+                ));
+            }
             let info = crate::fonttable::font_from_table(&tbl)?;
             let ok = with_engine(lua, |e| {
                 e.nodes.lua_refs.font_defined(false);
@@ -573,7 +719,51 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             read_vf(lua, &name.to_str()?, size as i32)
         })?,
     )?;
-    t.set("frozen", lua.create_function(|_, _f: i64| Ok(false))?)?;
+    t.set("read_tfm", create_function_plain_errors(lua, read_tfm)?)?;
+    t.set(
+        "addcharacters",
+        create_function_plain_errors(lua, |lua, args: mlua::MultiValue| {
+            let f = match args.front() {
+                Some(Value::Integer(f)) => i32::try_from(*f).ok(),
+                _ => None,
+            };
+            let f = f.filter(|&f| f > 0);
+            let f = match f {
+                Some(f) if with_engine(lua, |e| e.font_exists(f))? => f as u32,
+                _ => {
+                    return Err(mlua::Error::runtime("that integer id is not a valid font"));
+                }
+            };
+            let Some(Value::Table(t)) = args.get(1) else {
+                // Observed: the last argument is the one that is not a table.
+                let got = match args.back() {
+                    Some(Value::Integer(_)) => "number",
+                    Some(v) => v.type_name(),
+                    None => "no value",
+                };
+                return Err(mlua::Error::runtime(format!(
+                    "bad argument #{} to 'font.addcharacters' (table expected, got {got})",
+                    args.len()
+                )));
+            };
+            crate::fonttable::add_characters(lua, t, f)
+        })?,
+    )?;
+    // Whether font.setfont may no longer replace a font: nothing for an
+    // id of no font (observed).
+    t.set(
+        "frozen",
+        create_function_plain_errors(lua, |lua, f: Value| {
+            let f = match f {
+                Value::Integer(f) if f > 0 => f,
+                _ => return Err(mlua::Error::runtime("expected an integer argument")),
+            };
+            with_engine(lua, |e| {
+                let f = i32::try_from(f).ok().filter(|&f| e.font_exists(f))?;
+                Some(e.font(f as u32).frozen)
+            })
+        })?,
+    )?;
     t.set(
         "each",
         lua.create_function(|lua, ()| {

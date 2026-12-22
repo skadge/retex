@@ -1,0 +1,33 @@
+ restricted system commands enabled.
+(./lua-file-callbacks.tex
+open ./callbacks-aux.tex (./callbacks-aux.tex
+read 1 first
+read 2 second
+read 3)
+close
+open ./callbacks-aux.tex open
+read 1 [macro:->\message {first} ]
+read 2 [macro:->\message {second} ] open
+read 3
+close [macro:->\par ] closed
+open ./callbacks-aux.tex
+close
+[\input callbacks-aux]
+open ./callbacks-aux.tex (./callbacks-aux.tex
+read 1
+[\message{first}] first
+read 2
+[\message{second}] second
+read 3)
+close
+[\directlua{callback.register("process_input_buffer", nil)]
+[  callback.register("open_read_file", function(s) return {} end)}]
+(./callbacks-aux.tex) closed
+to the terminal
+<\message{unchanged}>
+<\message{changed}>
+<\message{a}/\message{b}>
+<\message{c}|\message{d}> (./callbacks-aux.tex unchanged changed added a b
+added c d added))
+No pages of output.
+Transcript written on lua-file-callbacks.log.

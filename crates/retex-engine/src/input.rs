@@ -118,6 +118,9 @@ pub enum LineSource {
         /// Offset of the next unread line.
         pos: usize,
     },
+    /// A file read by Lua code: the number of the reader the
+    /// `open_read_file` callback gave.
+    Reader(u32),
     /// The terminal (or the command line for the first line).
     Terminal,
     /// A `\read` stream: the level holds one line only.
@@ -224,7 +227,10 @@ pub const MAX_IN_OPEN: usize = 15;
 /// the terminal.
 fn counts_as_open(source: &LineSource) -> bool {
     match source {
-        LineSource::File { .. } | LineSource::Read(_) | LineSource::Lua(_) => true,
+        LineSource::File { .. }
+        | LineSource::Reader(_)
+        | LineSource::Read(_)
+        | LineSource::Lua(_) => true,
         LineSource::Lines { pseudo, .. } => *pseudo,
         _ => false,
     }
@@ -601,6 +607,9 @@ impl Engine {
             && counts_as_open(&t.source)
         {
             self.input.in_open = self.input.in_open.saturating_sub(1);
+            if let LineSource::Reader(n) = t.source {
+                self.close_reader(n);
+            }
         }
         self.sync_input_changed();
     }
@@ -679,6 +688,14 @@ impl Engine {
                     }
                     None => return false,
                 }
+            }
+            LineSource::Reader(n) => {
+                let n = *n;
+                raw = self.reader_line(n);
+                if raw.is_none() {
+                    return false;
+                }
+                Vec::new()
             }
             LineSource::Terminal | LineSource::Read(_) => return false,
         };

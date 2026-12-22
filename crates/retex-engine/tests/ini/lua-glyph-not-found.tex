@@ -1,0 +1,10 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\^=7
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% The glyph_not_found callback is called for a missing character when it
+% is shipped out, whatever \tracinglostchars, instead of the message.
+\font\x=cmr10 \x
+\def\test#1{\tracinglostchars=#1 \setbox1\hbox{x\char300 y}\message{(boxed)}\shipout\box1 }
+\test1
+\directlua{callback.register("glyph_not_found", function(...) texio.write_nl(table.concat({...}, " ")) end)}
+\test0 \test1 \test2 \test3
+\end

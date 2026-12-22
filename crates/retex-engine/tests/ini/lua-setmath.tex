@@ -1,0 +1,51 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\^=7
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% tex.setmath sets the parameters that tex.getmath reads.
+\directlua{
+function out(s) texio.write_nl(s) end
+function ser(v)
+  if type(v) == "userdata" then return "<" .. node.type(v.id) .. ">" end
+  if type(v) ~= "table" then return tostring(v) end
+  local ks = {}
+  for k in pairs(v) do table.insert(ks, k) end
+  table.sort(ks, function(a, b)
+    if type(a) == type(b) then return a < b end
+    return type(a) == "number"
+  end)
+  local r = {}
+  for _, k in ipairs(ks) do table.insert(r, k .. "=" .. ser(v[k])) end
+  return "{" .. table.concat(r, ",") .. "}"
+end
+function call(f, ...)
+  local r = table.pack(pcall(f, ...))
+  for i = 1, r.n do r[i] = ser(r[i]) end
+  out(table.concat(r, " "))
+end
+}
+\directlua{
+call(tex.setmath, "quad", "text", 12345)
+call(tex.getmath, "quad", "text")
+call(tex.getmath, "quad", "crampedtext")
+call(tex.setmath, "quad", "text", 1.5)
+call(tex.getmath, "quad", "text")
+call(tex.setmath, "quad", "text", "17")
+call(tex.setmath, "quad", "text")
+call(tex.setmath)
+call(tex.setmath, "quad", 2, 777)
+call(tex.setmath, "foo", "text", 1)
+call(tex.setmath, "quad", "foo", 1)
+tex.setmath("quad", "text", 1000)
+}
+\begingroup\directlua{tex.setmath("quad", "text", 2000)}\message{\the\Umathquad\textstyle}\endgroup
+\message{\the\Umathquad\textstyle}
+\begingroup\directlua{tex.setmath("global", "quad", "text", 3000)}\endgroup
+\message{\the\Umathquad\textstyle}
+\begingroup\globaldefs=1 \directlua{tex.setmath("quad", "text", 4000)}\endgroup
+\message{\the\Umathquad\textstyle}
+\directlua{
+local g = node.new("glue_spec")
+g.width = 65536 g.stretch = 131072 g.stretch_order = 2
+tex.setmath("ordopspacing", "display", g)
+}
+\message{\the\Umathordopspacing\displaystyle}
+\end

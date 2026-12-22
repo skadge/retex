@@ -888,6 +888,7 @@ impl Engine {
                 }
                 fi.math_constants = Some(std::rc::Rc::new(m));
             }
+            fi.frozen = true;
             self.fonts.fonts.push(fi);
             self.fonts.id_cs.push(cs);
         }

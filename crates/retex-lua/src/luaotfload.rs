@@ -1425,6 +1425,8 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
             size_spec: i32::MIN,
             vf: None,
             vertical: false,
+            frozen: false,
+            amended: false,
             math_chars: {
                 let mc = tex.math_chars(&font.file);
                 (!mc.is_empty()).then(|| Rc::new(convert_math_chars(mc)))
@@ -1472,6 +1474,7 @@ fn convert_math_chars(
                     top_accent: m.top_accent.map(retex_font::texfont::round_sp),
                     vert: parts(&m.vert),
                     horiz: parts(&m.horiz),
+                    vert_italic: m.vert_italic.map(round_sp),
                     kerns: m.kerns.map(|k| {
                         Rc::new(k.map(|c| {
                             c.map(|c| retex_engine::fonts::MathKern {

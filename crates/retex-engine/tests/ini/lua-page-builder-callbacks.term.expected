@@ -1,0 +1,13 @@
+ restricted system commands enabled.
+(./lua-page-builder-callbacks.tex
+20 1
+10 1 196.0pt, 0.0pt
+20 1
+10 1 96.0pt, 4.0pt 186.0pt, 1.0pt
+nil 0
+true
+nil 655360
+filter end
+filter after_output)
+No pages of output.
+Transcript written on lua-page-builder-callbacks.log.

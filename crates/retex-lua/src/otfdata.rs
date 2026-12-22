@@ -377,12 +377,18 @@ pub(crate) fn descriptions(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
 /// `characters`, as luaotfload makes them: per character code, the
 /// unrounded `width`, `height` and `depth` (when positive) of its glyph
 /// at the font's size, its `index`, `unicode` and `tounicode` (observed:
-/// あ in Harano Aji at 606020 sp is 606020.0 wide, 476937.74 high).
-pub(crate) fn characters(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
+/// あ in Harano Aji at 606020 sp is 606020.0 wide, 476937.74 high), and
+/// for a math font its MATH data (see [`set_math_fields`]). With `copy`,
+/// as LuaTeX's `font.getcopy` gives them: rounded, with every height and
+/// depth, without `unicode`.
+pub(crate) fn characters(lua: &Lua, lf: &LoadedFont, copy: bool) -> mlua::Result<Table> {
     let file = &lf.file;
     let tex = &lf.tex;
     let n = file.num_glyphs as usize;
     let bboxes = file.glyph_bboxes();
+    let math = tex.math_chars(file);
+    let mut kerns = lf.base_kerns();
+    let num = |x: f64| scaled(x, copy);
     let t = lua.create_table_with_capacity(0, tex.num_chars())?;
     for (code, m) in tex.chars() {
         let g = m.glyph as usize;
@@ -390,22 +396,34 @@ pub(crate) fn characters(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
         c.set("index", g)?;
         if g < n {
             let [w, h, d, i] = tex.unrounded_metrics(g as u16, bboxes[g]);
-            c.set("width", w)?;
-            c.set("height", h)?;
-            if d > 0.0 {
-                c.set("depth", d)?;
+            c.set("width", num(w))?;
+            c.set("height", num(h))?;
+            if d > 0.0 || copy {
+                c.set("depth", num(d))?;
             }
             if i > 0.0 {
-                c.set("italic", i)?;
+                c.set("italic", num(i))?;
             }
         } else {
-            c.set("width", f64::from(m.width))?;
+            c.set("width", num(f64::from(m.width)))?;
+        }
+        if let Some(mc) = math.get(&code) {
+            set_math_fields(lua, &c, mc, copy)?;
+        }
+        if let Some(list) = kerns.remove(&code) {
+            let k = lua.create_table_with_capacity(0, list.len())?;
+            for (right, x) in list {
+                k.raw_set(right, num(x))?;
+            }
+            c.set("kerns", k)?;
         }
         let u = tex.tounicode(code);
-        match u.as_slice() {
-            [x] => c.set("unicode", *x)?,
-            [] => c.set("unicode", code)?,
-            xs => c.set("unicode", xs.to_vec())?,
+        if !copy {
+            match u.as_slice() {
+                [x] => c.set("unicode", *x)?,
+                [] => c.set("unicode", code)?,
+                xs => c.set("unicode", xs.to_vec())?,
+            }
         }
         let mut hex = String::new();
         for &x in &u {
@@ -429,6 +447,100 @@ pub(crate) fn characters(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
         t.raw_set(code, c)?;
     }
     Ok(t)
+}
+
+/// A dimension of a font table: unrounded as luaotfload keeps it, or
+/// rounded to scaled points as `font.getcopy` gives it.
+fn scaled(x: f64, copy: bool) -> Value {
+    if copy {
+        Value::Integer(retex_font::texfont::round_sp(x).into())
+    } else {
+        Value::Number(x)
+    }
+}
+
+/// Sets the MATH fields of character table `c` (observed): `next`,
+/// `top_accent`, `vert_italic`, the assemblies `vert_variants` and
+/// `horiz_variants`, and `mathkern`.
+fn set_math_fields(
+    lua: &Lua,
+    c: &Table,
+    mc: &retex_font::texfont::MathChar,
+    copy: bool,
+) -> mlua::Result<()> {
+    if let Some(n) = mc.next {
+        c.set("next", n)?;
+    }
+    if let Some(x) = mc.top_accent {
+        c.set("top_accent", scaled(x, copy))?;
+    }
+    if let Some(x) = mc.vert_italic {
+        c.set("vert_italic", scaled(x, copy))?;
+    }
+    for (key, parts) in [("vert_variants", &mc.vert), ("horiz_variants", &mc.horiz)] {
+        let Some(parts) = parts else { continue };
+        let list = lua.create_table()?;
+        for p in parts {
+            let e = lua.create_table()?;
+            e.set("glyph", p.code)?;
+            // Observed: a connector of 0 is an integer.
+            e.set("start", scaled(p.start, copy || p.start == 0.0))?;
+            e.set("end", scaled(p.end, copy || p.end == 0.0))?;
+            e.set("advance", scaled(p.advance, copy))?;
+            set_extender(&e, p.extender, copy)?;
+            list.push(e)?;
+        }
+        c.set(key, list)?;
+    }
+    if let Some(kerns) = &mc.kerns {
+        let corners = kerns.iter().map(|k| {
+            k.as_ref().map(|k| {
+                let heights = k.heights.iter().map(|&h| scaled(h, copy)).collect();
+                let values = k.values.iter().map(|&v| scaled(v, copy)).collect();
+                (heights, values)
+            })
+        });
+        set_math_kerns(lua, c, corners)?;
+    }
+    Ok(())
+}
+
+/// The `extender` field of an assembly part. Observed: luaotfload's
+/// tables have it (1) for extenders only, LuaTeX's copies always.
+pub(crate) fn set_extender(e: &Table, extender: bool, copy: bool) -> mlua::Result<()> {
+    if extender || copy {
+        e.set("extender", i32::from(extender))?;
+    }
+    Ok(())
+}
+
+/// Sets the `mathkern` field of character table `c` from the heights and
+/// kerns of its corners, in the order of [`retex_font::math::KERN_CORNERS`].
+/// The last kern of a corner, which has no upper height, gets height 0
+/// (observed).
+pub(crate) fn set_math_kerns(
+    lua: &Lua,
+    c: &Table,
+    corners: impl Iterator<Item = Option<(Vec<Value>, Vec<Value>)>>,
+) -> mlua::Result<()> {
+    let t = lua.create_table()?;
+    for (name, corner) in retex_font::math::KERN_CORNERS.iter().zip(corners) {
+        let Some((heights, values)) = corner else {
+            continue;
+        };
+        let list = lua.create_table()?;
+        let heights = heights
+            .into_iter()
+            .chain(std::iter::repeat(Value::Integer(0)));
+        for (height, kern) in heights.zip(values) {
+            let e = lua.create_table()?;
+            e.set("height", height)?;
+            e.set("kern", kern)?;
+            list.push(e)?;
+        }
+        t.set(*name, list)?;
+    }
+    c.set("mathkern", t)
 }
 
 /// A layout table's script and language tags as luaotfload writes them:

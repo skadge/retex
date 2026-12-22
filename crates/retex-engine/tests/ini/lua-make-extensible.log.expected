@@ -1,0 +1,50 @@
+ restricted system commands enabled.
+**lua-make-extensible.tex
+(./lua-make-extensible.tex
+1 48 4587520 0 false nil
+hlist 2 704513 2621440 2195479 0
+.math 0
+.hlist 0 704513 2621440 2195479 0
+..vlist 11 573441 4718638 0 2195479
+...hlist 9 573441 26213 1153446 0
+....glyph 1 48
+...hlist 9 573441 0 393220 0
+....glyph 1 66
+...hlist 9 573441 0 393220 0
+....glyph 1 66
+...hlist 9 573441 0 393220 0
+....glyph 1 66
+...hlist 9 573441 0 393220 0
+....glyph 1 66
+...hlist 9 573441 0 393220 0
+....glyph 1 66
+...hlist 9 573441 0 393220 0
+....glyph 1 66
+...hlist 9 573441 26213 1153446 0
+....glyph 1 64
+..rule 0 65536 2621440 -1073741824
+..hlist 13 65536 0 0 0
+.math 1
+1 48 4587520 0 false nil
+hlist 2 196608 2621440 163840 0
+.math 0
+.hlist 0 196608 2621440 163840 0
+..hlist 0 65536 655360 0 163840
+...rule 0 65536 655360 0
+..rule 0 65536 2621440 -1073741824
+..hlist 13 65536 0 0 0
+.math 1
+1 48 4587520 0 false <attribute_list>
+hlist 2 196608 2621440 163840 0
+.math 0
+.hlist 0 196608 2621440 163840 0
+..hlist 0 65536 655360 0 163840
+...rule 0 65536 655360 0
+..rule 0 65536 2621440 -1073741824
+..hlist 13 65536 0 0 0
+.math 1
+1 48 4587520 0 false <attribute_list>
+! error:  (fonts): invalid extensible character 48 created for font 1, [h|v]list
+ expected
+!  ==> Fatal error occurred, bad output DVI file produced!
+No pages of output.

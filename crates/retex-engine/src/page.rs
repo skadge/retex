@@ -624,6 +624,30 @@ impl Engine {
     }
 
     /// Appends an insertion to the current page (§1008).
+    /// The glue before the first insertion of class `n` on a page:
+    /// `\skip n`, or the skip register whose number the
+    /// `build_page_insert` callback gives (observed: 0 for anything but a
+    /// number). The callback gets `n` and the `place` of the class among
+    /// those on the page, in the order of their numbers.
+    fn insert_skip(&mut self, n: u32, place: usize) -> crate::glue::Glue {
+        let args = [
+            crate::CallbackArg::Int(n.into()),
+            crate::CallbackArg::Int(place as i64),
+        ];
+        let register = match self.value_callback("build_page_insert", &args) {
+            None => i64::from(n),
+            Some(crate::CallbackResult::Int(k)) => k,
+            Some(other) => {
+                self.callback_type_note("number", other.type_name());
+                0
+            }
+        };
+        usize::try_from(register)
+            .ok()
+            .and_then(|k| self.eqtb.skip.get(k))
+            .map_or(crate::glue::Glue::ZERO, |s| s.val)
+    }
+
     fn append_insertion(&mut self, p: NodeRef) {
         if self.page.contents == PageContents::Empty {
             self.freeze_page_specs(PageContents::InsertsOnly);
@@ -663,7 +687,7 @@ impl Engine {
                         best_ins_ptr: NodeRef::NULL,
                     },
                 );
-                let q = self.eqtb.skip[n as usize].val;
+                let q = self.insert_skip(n, i + 1);
                 let c = self.eqtb.count[n as usize].val;
                 let h = if c == 1000 {
                     height

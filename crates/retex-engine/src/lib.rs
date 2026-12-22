@@ -202,6 +202,31 @@ pub trait LuaHost {
         Ok(())
     }
 
+    /// Calls callback `name` with `args`; `None` if it is not set.
+    fn call_values(
+        &self,
+        _engine: &mut Engine,
+        _name: &str,
+        _args: &[CallbackArg],
+    ) -> Option<CallbackResult> {
+        None
+    }
+
+    /// Calls the `open_read_file` callback for file `name`: `None` if it
+    /// is not set, `Some(None)` if it did not open the file, else the
+    /// number of the reader it gave.
+    fn open_reader(&self, _engine: &mut Engine, _name: &[u8]) -> Option<Option<u32>> {
+        None
+    }
+
+    /// The next line of reader `n`, `None` at its end.
+    fn read_line(&self, _engine: &mut Engine, _n: u32) -> Option<Vec<u8>> {
+        None
+    }
+
+    /// Closes reader `n`.
+    fn close_reader(&self, _engine: &mut Engine, _n: u32) {}
+
     /// Whether a Lua function is registered for callback `name`.
     fn has_callback(&self, _name: &str) -> bool {
         false
@@ -337,6 +362,50 @@ pub trait LuaHost {
     }
 }
 
+/// An argument of a callback called with [`LuaHost::call_values`].
+#[derive(Clone, Debug)]
+pub enum CallbackArg {
+    /// A number.
+    Int(i64),
+    /// A boolean.
+    Bool(bool),
+    /// A string.
+    Str(Vec<u8>),
+    /// A node.
+    Node(nodes::NodeRef),
+    /// An attribute list, `nil` if there is none.
+    Attributes(Option<nodes::AttrList>),
+}
+
+/// The first result of a callback called with [`LuaHost::call_values`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CallbackResult {
+    /// Nothing or `nil`; also what a failing callback gives, after its
+    /// error is reported.
+    Nil,
+    /// A number, rounded.
+    Int(i64),
+    /// A string.
+    Str(Vec<u8>),
+    /// A node (null if the callback freed it).
+    Node(nodes::NodeRef),
+    /// Another value: the name of its Lua type.
+    Other(&'static str),
+}
+
+impl CallbackResult {
+    /// The name of the value's Lua type.
+    pub fn type_name(&self) -> &'static str {
+        match self {
+            CallbackResult::Nil => "nil",
+            CallbackResult::Int(_) => "number",
+            CallbackResult::Str(_) => "string",
+            CallbackResult::Node(_) => "userdata",
+            CallbackResult::Other(ty) => ty,
+        }
+    }
+}
+
 /// The arguments of a Lua function called at shipout (see
 /// [`LuaHost::call_reference`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -392,6 +461,24 @@ impl Engine {
         {
             self.lua_error(&e);
         }
+    }
+
+    /// Calls callback `name` with `args`, `None` if it is not set (see
+    /// [`LuaHost::call_values`]).
+    pub fn value_callback(&mut self, name: &str, args: &[CallbackArg]) -> Option<CallbackResult> {
+        let h = self.lua.clone()?;
+        if !h.has_callback(name) {
+            return None;
+        }
+        self.figure_callback(name);
+        h.call_values(self, name, args)
+    }
+
+    /// Tells on the terminal that a callback should return a value of
+    /// type `wanted` (`string`, `number`), as LuaTeX does.
+    pub fn callback_type_note(&mut self, wanted: &str, got: &str) {
+        self.printer
+            .term_raw(format!("callback should return a {wanted}, not: {got}\n").as_bytes());
     }
 
     /// Calls `buildpage_filter` with `info` (where the page builder was

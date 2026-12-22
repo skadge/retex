@@ -178,3 +178,96 @@ fn ssty_substitutes_keep_original_variants() {
         assert_eq!(tex.glyph(0x41), Some(4290));
     }
 }
+
+/// Characters that share their size variants (`|` and `∣` of New Computer
+/// Modern Math) have the assembly on the last variant only, and a glyph
+/// listed twice (Libertinus Math's wide tilde below) does not follow
+/// itself. As in `font.getfont(id).characters` in lualatex (#111).
+#[test]
+fn shared_variants_end_with_the_assembly() {
+    let base = "mode=base;script=math;language=dflt;";
+    for (file, code) in [
+        ("NewCMMath-Book.otf", 0x7C),
+        ("NewCMMath-Book.otf", 0x2223),
+        ("LibertinusMath-Regular.otf", 0x330),
+    ] {
+        let Some(mut k) = common::kpse() else { return };
+        let Some(path) = common::find_font(&mut k, file) else {
+            continue;
+        };
+        let data = std::fs::read(&path).expect("read font");
+        let font = OpenTypeFont::parse(&data, 0).expect("parse font");
+        let req = FontRequest::parse(&format!("[{file}]:{base}")).expect("request");
+        let tex = TexFont::new(&font, &req, path, 655360).expect("tex font");
+        let chars = tex.math_chars(&font);
+        let (mut c, mut steps) = (code, 0);
+        while let Some(n) = chars.get(&c).and_then(|m| m.next) {
+            assert!(chars[&c].vert.is_none(), "{file} U+{c:X}");
+            c = n;
+            steps += 1;
+            assert!(steps < 20, "{file} U+{code:X}: the variants do not end");
+        }
+        assert!(steps > 2, "{file} U+{code:X}");
+        if code != 0x330 {
+            assert!(chars[&c].vert.is_some(), "{file} U+{code:X}");
+        }
+    }
+}
+
+/// With `+ssty=0`, the character of the script glyph itself has the size
+/// variants that `/` keeps from its original glyph, as in the font tables
+/// of LuaTeX 1.24 (#111).
+#[test]
+fn ssty_glyphs_share_the_original_variants() {
+    let Some(mut k) = common::kpse() else { return };
+    let Some(path) = common::find_font(&mut k, "NewCMMath-Book.otf") else {
+        return;
+    };
+    let data = std::fs::read(&path).expect("read font");
+    let font = OpenTypeFont::parse(&data, 0).expect("parse font");
+    let req =
+        FontRequest::parse("[NewCMMath-Book.otf]:mode=base;script=math;+ssty=0;").expect("request");
+    let tex = TexFont::new(&font, &req, path, 458752).expect("tex font");
+    let chars = tex.math_chars(&font);
+    let own = tex.glyph(0x2F).and_then(|g| tex.code_of_glyph(g)).unwrap();
+    assert_ne!(own, 0x2F);
+    assert!(chars[&0x2F].next.is_some());
+    assert_eq!(chars[&own].next, chars[&0x2F].next);
+}
+
+/// The kerns of a font in base mode, with values from
+/// `font.getfont(id).characters[c].kerns` in LuaTeX 1.24 (#111): the left
+/// character is taken after substitutions, the right one before them, so
+/// that small capitals are kerned with their own characters.
+#[test]
+fn base_mode_kerns() {
+    let load = |features: &str| {
+        let mut k = common::kpse()?;
+        let path = common::find_font(&mut k, "texgyrepagella-regular.otf")?;
+        let mut loader = retex_font::FontLoader::new(retex_kpath::shared(k));
+        let f = loader.load(
+            &format!(
+                "[{}]:mode={features}script=latn;language=dflt;",
+                path.display()
+            ),
+            655360,
+        );
+        Some(f.expect("font").base_kerns())
+    };
+    let Some(plain) = load("base;") else { return };
+    let kern = |kerns: &std::collections::HashMap<u32, Vec<(u32, f64)>>, l: char, r: u32| {
+        let list = kerns.get(&u32::from(l))?;
+        list.iter()
+            .find(|k| k.0 == r)
+            .map(|k| (k.1 * 10.0).round() / 10.0)
+    };
+    assert_eq!(kern(&plain, 'a', 0x76), Some(-22937.6));
+    assert_eq!(kern(&plain, 'v', 0x61), Some(-19660.8));
+    let caps = load("base;+smcp;").unwrap();
+    assert_eq!(kern(&caps, 'a', 0x2C), Some(-22937.6));
+    assert_eq!(kern(&caps, 'a', 0x76), None);
+    assert_eq!(kern(&caps, 'v', 0x61), None);
+    assert_eq!(kern(&caps, 'v', 0xF0010), Some(-62259.2));
+    assert_eq!(kern(&caps, 'A', 0x76), Some(-55705.6));
+    assert!(load("node;").unwrap().is_empty());
+}

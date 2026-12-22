@@ -241,6 +241,13 @@ impl Printer {
         }
     }
 
+    /// Writes raw bytes to `\write` stream `n`, if it is open.
+    pub fn write_raw(&mut self, n: u32, bytes: &[u8]) {
+        if let Some(Some(w)) = self.write_files.get_mut(n as usize) {
+            let _ = w.write_all(bytes);
+        }
+    }
+
     /// Whether `\write` stream `n` is open.
     pub fn write_open(&self, n: u32) -> bool {
         matches!(self.write_files.get(n as usize), Some(Some(_)))

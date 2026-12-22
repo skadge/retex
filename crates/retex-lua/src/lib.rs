@@ -664,6 +664,10 @@ fn live(engine: &Engine, p: retex_engine::nodes::NodeRef) -> retex_engine::nodes
     }
 }
 
+/// The registry key of the tables `open_read_file` returned for the files
+/// being read, by number.
+const READERS: &str = "retex.readers";
+
 impl LuaHost for LuaTexHost {
     fn run(&self, engine: &mut Engine, name: &str, code: &[u8]) -> Result<(), String> {
         let chunk_name = format!("=[{name}]");
@@ -750,6 +754,123 @@ impl LuaHost for LuaTexHost {
         };
         self.lend(engine, |_lua| f.call::<()>(arg))
             .map_err(|e| lua_error_message(&e))
+    }
+
+    fn call_values(
+        &self,
+        engine: &mut Engine,
+        name: &str,
+        args: &[retex_engine::CallbackArg],
+    ) -> Option<retex_engine::CallbackResult> {
+        use retex_engine::{CallbackArg, CallbackResult};
+        let f = callback::get(&self.lua, name)?;
+        let r = self.lend(engine, |lua| {
+            let args = args
+                .iter()
+                .map(|a| {
+                    Ok(match a {
+                        CallbackArg::Int(n) => Value::Integer(*n),
+                        CallbackArg::Bool(b) => Value::Boolean(*b),
+                        CallbackArg::Str(s) => Value::String(lua.create_string(s)?),
+                        CallbackArg::Node(p) => {
+                            Value::UserData(lua.create_userdata(nodelib::LNode(p.0))?)
+                        }
+                        CallbackArg::Attributes(None) => Value::Nil,
+                        CallbackArg::Attributes(Some(a)) => {
+                            Value::UserData(lua.create_userdata(nodelib::LAttr(a.clone()))?)
+                        }
+                    })
+                })
+                .collect::<mlua::Result<mlua::MultiValue>>()?;
+            f.call::<Value>(args)
+        });
+        Some(match r {
+            Ok(Value::Nil) => CallbackResult::Nil,
+            Ok(Value::Integer(n)) => CallbackResult::Int(n),
+            Ok(Value::Number(x)) => CallbackResult::Int(x.round() as i64),
+            Ok(Value::String(s)) => CallbackResult::Str(s.as_bytes().to_vec()),
+            Ok(v) => match nodelib::to_ref(&v) {
+                Some(p) => CallbackResult::Node(live(engine, p)),
+                None => CallbackResult::Other(v.type_name()),
+            },
+            Err(e) => {
+                engine.lua_error(&lua_error_message(&e));
+                CallbackResult::Nil
+            }
+        })
+    }
+
+    fn open_reader(&self, engine: &mut Engine, name: &[u8]) -> Option<Option<u32>> {
+        let f = callback::get(&self.lua, "open_read_file")?;
+        let r = self.lend(engine, |lua| {
+            let Value::Table(env) = f.call::<Value>(lua.create_string(name)?)? else {
+                return Ok(None);
+            };
+            // The readers of this run, by number.
+            let readers = match lua.named_registry_value::<mlua::Table>(READERS) {
+                Ok(t) => t,
+                Err(_) => {
+                    let t = lua.create_table()?;
+                    lua.set_named_registry_value(READERS, t.clone())?;
+                    t
+                }
+            };
+            let n = readers.raw_get::<Option<u32>>("last")?.unwrap_or(0) + 1;
+            readers.raw_set("last", n)?;
+            readers.raw_set(n, env)?;
+            Ok(Some(n))
+        });
+        Some(r.unwrap_or_else(|e| {
+            engine.lua_error(&lua_error_message(&e));
+            None
+        }))
+    }
+
+    fn read_line(&self, engine: &mut Engine, n: u32) -> Option<Vec<u8>> {
+        let r = self.lend(engine, |lua| {
+            let env: mlua::Table = lua
+                .named_registry_value::<mlua::Table>(READERS)?
+                .raw_get(n)?;
+            // Observed: a table without a reader is an empty file.
+            match env.get::<Value>("reader")? {
+                Value::Function(f) => f.call::<Value>(env),
+                _ => Ok(Value::Nil),
+            }
+        });
+        match r {
+            Ok(Value::String(s)) => Some(s.as_bytes().to_vec()),
+            Ok(Value::Nil) => None,
+            Ok(v) => {
+                // Observed.
+                let ty = match v {
+                    Value::Integer(_) => "number",
+                    _ => v.type_name(),
+                };
+                engine.callback_type_note("string", ty);
+                None
+            }
+            Err(e) => {
+                engine.lua_error(&lua_error_message(&e));
+                None
+            }
+        }
+    }
+
+    fn close_reader(&self, engine: &mut Engine, n: u32) {
+        let r = self.lend(engine, |lua| {
+            let readers: mlua::Table = lua.named_registry_value(READERS)?;
+            let env: Option<mlua::Table> = readers.raw_get(n)?;
+            readers.raw_set(n, Value::Nil)?;
+            if let Some(env) = env
+                && let Value::Function(f) = env.get::<Value>("close")?
+            {
+                f.call::<()>(env)?;
+            }
+            Ok(())
+        });
+        if let Err(e) = r {
+            engine.lua_error(&lua_error_message(&e));
+        }
     }
 
     fn has_callback(&self, name: &str) -> bool {

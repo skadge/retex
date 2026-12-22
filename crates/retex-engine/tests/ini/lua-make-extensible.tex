@@ -1,0 +1,65 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\^=7
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% The make_extensible callback: its arguments, and what it returns.
+\directlua{
+function out(s) texio.write_nl(s) end
+function ser(v)
+  if type(v) == "userdata" then return "<" .. node.type(v.id) .. ">" end
+  if type(v) ~= "table" then return tostring(v) end
+  local ks = {}
+  for k in pairs(v) do table.insert(ks, k) end
+  table.sort(ks, function(a, b)
+    if type(a) == type(b) then return a < b end
+    return type(a) == "number"
+  end)
+  local r = {}
+  for _, k in ipairs(ks) do table.insert(r, k .. "=" .. ser(v[k])) end
+  return "{" .. table.concat(r, ",") .. "}"
+end
+function call(f, ...)
+  local r = table.pack(pcall(f, ...))
+  for i = 1, r.n do r[i] = ser(r[i]) end
+  out(table.concat(r, " "))
+end
+}
+\directlua{
+function dump(n, d)
+  while n do
+    local t = node.type(n.id)
+    local s = d .. t
+    % (The subtype of a protected glyph depends on the version of LuaTeX.)
+    if t ~= "glyph" then s = s .. " " .. n.subtype end
+    if t == "hlist" or t == "vlist" or t == "rule" then
+      s = s .. " " .. n.width .. " " .. n.height .. " " .. n.depth
+    elseif t == "glyph" then s = s .. " " .. n.font .. " " .. n.char end
+    if t == "hlist" or t == "vlist" then s = s .. " " .. n.shift end
+    out(s)
+    if t == "hlist" or t == "vlist" then dump(n.head, d .. ".") end
+    n = n.next
+  end
+end
+}
+\directlua{
+callback.register("make_extensible", function(...)
+  local r = table.pack(...)
+  for i = 1, r.n do r[i] = ser(r[i]) end
+  out(table.concat(r, " "))
+  return made and made()
+end)
+}
+\font\x=cmex10 \font\y=cmsy10
+\textfont3=\x \textfont2=\y \scriptfont2=\y \scriptscriptfont2=\y
+\delcode`\(="000300 \delimiterfactor=901 \delimitershortfall=5pt \nulldelimiterspace=1pt
+\def\test{\setbox0\hbox{$\left(\vrule height40pt width1pt\right.$}\directlua{dump(tex.box[0], "")}}
+\test
+\directlua{made = function()
+  local r = node.new("rule")
+  r.width = 65536 r.height = 655360 r.depth = 0
+  return node.hpack(r)
+end}
+\test
+\attribute3=7 \test
+\setbox0\hbox{$\left(\vrule height4pt width1pt\right.$}
+\directlua{made = function() return node.new("rule") end}
+\test
+\end

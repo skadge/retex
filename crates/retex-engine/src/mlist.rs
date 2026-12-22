@@ -797,14 +797,19 @@ impl Engine {
             }
         }
         let b = match best {
-            Some((f, c, true)) if self.is_opentype_math_font(f) => {
+            Some((f, c, true)) => {
                 let saved = self.ts.math;
                 self.set_cur_style(if s == 0 { 2 } else { 2 * s as i32 + 2 });
                 let overlap = self.math_par(mp::CONNECTOR_OVERLAP_MIN);
                 self.ts.math = saved;
-                self.ot_extensible_box(f, c, v, overlap)
+                if let Some(b) = self.lua_extensible(f, c, v, overlap, false) {
+                    b
+                } else if self.is_opentype_math_font(f) {
+                    self.ot_extensible_box(f, c, v, overlap)
+                } else {
+                    self.extensible_box(f, c, v)
+                }
             }
-            Some((f, c, true)) => self.extensible_box(f, c, v),
             Some((f, c, false)) => self.char_box(f, c),
             None => {
                 let b = self.new_null_box_node(true);
@@ -868,7 +873,7 @@ impl Engine {
     fn ot_extensible_box(&mut self, f: u32, c: u32, v: i32, overlap: i32) -> NodeRef {
         let parts = self
             .vert_parts(f, c)
-            .unwrap_or_else(|| std::rc::Rc::from(Vec::new()));
+            .map_or_else(Vec::new, |p| self.with_advances(f, &p, false));
         let expand = |n: usize| -> Vec<crate::fonts::ExtPart> {
             let mut out = Vec::new();
             for p in parts.iter() {
@@ -957,6 +962,82 @@ impl Engine {
         b
     }
 
+    /// The box the `make_extensible` callback makes for extensible
+    /// character `c` (the last variant, which has the assembly) of font
+    /// `f`, `size` high or wide with connectors overlapping by at least
+    /// `overlap`; `None` if there is none, for the built-in construction.
+    /// Observed: any value but a node or nil stops LuaTeX, and so does a
+    /// node that is not a list.
+    fn lua_extensible(
+        &mut self,
+        f: u32,
+        c: u32,
+        size: i32,
+        overlap: i32,
+        horizontal: bool,
+    ) -> Option<NodeRef> {
+        use crate::{CallbackArg as A, CallbackResult as R};
+        if !self.has_callback("make_extensible") {
+            return None;
+        }
+        let attr = match &self.ts.attr_override {
+            Some(a) => a.clone(),
+            None => self.cur_attr(),
+        };
+        let args = [
+            A::Int(f.into()),
+            A::Int(c.into()),
+            A::Int(size.into()),
+            A::Int(overlap.into()),
+            A::Bool(horizontal),
+            A::Attributes(attr),
+        ];
+        let ty = match self.value_callback("make_extensible", &args)? {
+            R::Nil => return None,
+            R::Node(p) if p.is_null() => return None,
+            R::Node(p) if matches!(self.nodes.id(p), id::HLIST | id::VLIST) => return Some(p),
+            R::Node(_) => self.luatex_fatal(
+                "fonts",
+                &format!(
+                    "invalid extensible character {c} created for font {f}, [h|v]list expected"
+                ),
+            ),
+            other => other.type_name(),
+        };
+        self.luatex_fatal(
+            "node lib",
+            &format!("lua <node> expected, not an object with type {ty}"),
+        )
+    }
+
+    /// The parts of an assembly of font `f`: a part without an advance (in
+    /// a font table from Lua) has that of its glyph.
+    fn with_advances(
+        &self,
+        f: u32,
+        parts: &[crate::fonts::ExtPart],
+        horizontal: bool,
+    ) -> Vec<crate::fonts::ExtPart> {
+        let advance = |p: &crate::fonts::ExtPart| {
+            let m = self.fonts.char_metrics(f, p.code)?;
+            Some(if horizontal {
+                m.width
+            } else {
+                m.height + m.depth
+            })
+        };
+        parts
+            .iter()
+            .map(|p| match p.advance {
+                0 => crate::fonts::ExtPart {
+                    advance: advance(p).unwrap_or(0),
+                    ..*p
+                },
+                _ => *p,
+            })
+            .collect()
+    }
+
     /// Builds an extensible character from the recipe of `c` in font `f`
     /// (§713–§714).
     fn extensible_box(&mut self, f: u32, c: u32, v: i32) -> NodeRef {
@@ -964,10 +1045,14 @@ impl Engine {
             .tfm_of(f)
             .and_then(|t| {
                 let (_, rem) = self.char_tag(f, c);
-                t.exten.get(rem as usize).copied()
+                t.exten.get(rem as usize).map(|r| r.map(u32::from))
             })
-            .unwrap_or([0, 0, 0, 0]);
-        let [top, mid, bot, rep] = recipe.map(u32::from);
+            .or_else(|| {
+                // A font from a Lua table.
+                self.vert_parts(f, c)
+                    .map(|p| crate::fonts::ExtPart::to_recipe(&p))
+            });
+        let [top, mid, bot, rep] = recipe.unwrap_or_default();
         let hd = |e: &Engine, ch: u32| {
             e.fonts
                 .char_metrics(f, ch)
@@ -1385,10 +1470,7 @@ impl Engine {
                 }
             }
             match assembly {
-                Some(parts) => {
-                    let overlap = self.math_par(mp::CONNECTOR_OVERLAP_MIN);
-                    self.ot_h_extensible_box(f, &parts, w, overlap)
-                }
+                Some(parts) => self.h_extensible_box(f, c, &parts, w),
                 None => self.char_box(f, c),
             }
         };
@@ -1408,10 +1490,26 @@ impl Engine {
             && self.fonts.char_metrics(f, c).is_some_and(|m| m.width < w)
             && let Some(parts) = self.math_char(f, c).and_then(|mc| mc.horiz.clone())
         {
-            let overlap = self.math_par(mp::CONNECTOR_OVERLAP_MIN);
-            return (self.ot_h_extensible_box(f, &parts, w, overlap), true);
+            return (self.h_extensible_box(f, c, &parts, w), true);
         }
         (self.char_box(f, c), false)
+    }
+
+    /// Character `c` of font `f` extended to width `w` in the current
+    /// style: by the `make_extensible` callback, else from its `parts`.
+    fn h_extensible_box(
+        &mut self,
+        f: u32,
+        c: u32,
+        parts: &[crate::fonts::ExtPart],
+        w: i32,
+    ) -> NodeRef {
+        let overlap = self.math_par(mp::CONNECTOR_OVERLAP_MIN);
+        if let Some(b) = self.lua_extensible(f, c, w, overlap, true) {
+            return b;
+        }
+        let parts = self.with_advances(f, parts, true);
+        self.ot_h_extensible_box(f, &parts, w, overlap)
     }
 
     /// The horizontal assembly of `parts` (left first) in font `f`, `w`

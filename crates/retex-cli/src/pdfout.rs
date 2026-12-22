@@ -1612,12 +1612,12 @@ impl Backend for PdfBackend {
         // The common case first, without cloning the font data.
         let (id, gid, bitmaps, image) = match self.fonts.get(&font) {
             Some((id, lf)) => {
-                let gid = lf.tex.glyph(chr);
+                let gid = glyph_of(engine, font, lf, chr);
                 (*id, gid, draws_bitmaps(lf), draws_image(lf, gid))
             }
             None => match self.pdf_font(engine, font) {
                 Some((id, lf)) => {
-                    let gid = lf.tex.glyph(chr);
+                    let gid = glyph_of(engine, font, &lf, chr);
                     (id, gid, draws_bitmaps(&lf), draws_image(&lf, gid))
                 }
                 None => {
@@ -2181,6 +2181,19 @@ fn write_png(
         }
     };
     r.map_err(|e| e.to_string())
+}
+
+/// The glyph of character `chr` of OpenType font `font`: the font file's,
+/// or the `index` that `font.addcharacters` gave it.
+fn glyph_of(engine: &Engine, font: u32, lf: &LoadedFont, chr: u32) -> Option<u16> {
+    let fi = engine.font(font);
+    if fi.amended
+        && let Some(m) = fi.chars.get(&chr)
+        && m.index < u32::from(lf.file.num_glyphs)
+    {
+        return Some(m.index as u16);
+    }
+    lf.tex.glyph(chr)
 }
 
 /// Whether `lf` draws its glyphs as colour bitmaps: a font without

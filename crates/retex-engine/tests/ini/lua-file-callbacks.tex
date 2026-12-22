@@ -1,0 +1,72 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\^=7
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% The open_read_file callback reads \input and \openin files, the
+% process_output_buffer callback gets the text \write puts in a file.
+\directlua{
+function out(s) texio.write_nl(s) end
+function ser(v)
+  if type(v) == "userdata" then return "<" .. node.type(v.id) .. ">" end
+  if type(v) ~= "table" then return tostring(v) end
+  local ks = {}
+  for k in pairs(v) do table.insert(ks, k) end
+  table.sort(ks, function(a, b)
+    if type(a) == type(b) then return a < b end
+    return type(a) == "number"
+  end)
+  local r = {}
+  for _, k in ipairs(ks) do table.insert(r, k .. "=" .. ser(v[k])) end
+  return "{" .. table.concat(r, ",") .. "}"
+end
+function call(f, ...)
+  local r = table.pack(pcall(f, ...))
+  for i = 1, r.n do r[i] = ser(r[i]) end
+  out(table.concat(r, " "))
+end
+}
+\immediate\openout3=callbacks-aux.tex \immediate\write3{unused}\immediate\closeout3
+\directlua{
+callback.register("open_read_file", function(name)
+  out("open " .. name)
+  local n = 0
+  return {
+    reader = function(t) n = n + 1 out("read " .. n) return lines[n] end,
+    close = function(t) out("close") end}
+end)
+lines = {"\string\\message{first}", "\string\\message{second}   "}
+}
+\input callbacks-aux
+\openin4=callbacks-aux
+\message{\ifeof4 closed\else open\fi}
+\read4 to\zz \message{[\meaning\zz]}
+\read4 to\zz \message{[\meaning\zz]}
+\message{\ifeof4 closed\else open\fi}
+\read4 to\zz \message{[\meaning\zz]}
+\message{\ifeof4 closed\else open\fi}
+\openin4=callbacks-aux
+\closein4
+\directlua{callback.register("process_input_buffer", function(s) out("[" .. s .. "]") end)}
+\input callbacks-aux
+\directlua{callback.register("process_input_buffer", nil)
+  callback.register("open_read_file", function(s) return {} end)}
+\input callbacks-aux
+\directlua{callback.register("open_read_file", function(s) end)}
+\openin4=callbacks-aux
+\message{\ifeof4 closed\else open\fi}
+\directlua{
+callback.register("open_read_file", nil)
+got = {}
+callback.register("process_output_buffer", function(s) table.insert(got, "<" .. s .. ">") return change and change(s) or s end)
+}
+\immediate\openout3=callbacks-aux.tex
+\immediate\write3{\string\message{unchanged}}
+\directlua{change = function(s) return s .. "\string\\message{added}" end}
+\immediate\write3{\string\message{changed}}
+\immediate\write3{\string\message{a}^^J\string\message{b}}
+\newlinechar=`\| \immediate\write3{\string\message{c}|\string\message{d}}
+\immediate\write-1{to the log}
+\immediate\write16{to the terminal}
+\immediate\closeout3
+\newlinechar=-1
+\directlua{for _, s in ipairs(got) do out((s:gsub(string.char(10), "/"))) end}
+\input callbacks-aux
+\end

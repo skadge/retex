@@ -1,0 +1,48 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\^=7
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+% The build_page_insert callback gives the skip register for the glue
+% before the first insertion of a class; tex.triggerbuildpage runs the
+% page builder without the buildpage_filter callback.
+\directlua{
+function out(s) texio.write_nl(s) end
+function ser(v)
+  if type(v) == "userdata" then return "<" .. node.type(v.id) .. ">" end
+  if type(v) ~= "table" then return tostring(v) end
+  local ks = {}
+  for k in pairs(v) do table.insert(ks, k) end
+  table.sort(ks, function(a, b)
+    if type(a) == type(b) then return a < b end
+    return type(a) == "number"
+  end)
+  local r = {}
+  for _, k in ipairs(ks) do table.insert(r, k .. "=" .. ser(v[k])) end
+  return "{" .. table.concat(r, ",") .. "}"
+end
+function call(f, ...)
+  local r = table.pack(pcall(f, ...))
+  for i = 1, r.n do r[i] = ser(r[i]) end
+  out(table.concat(r, " "))
+end
+}
+\vsize=200pt \maxdepth=2pt \output={\setbox0\box255 \setbox0\box10 \setbox0\box20 \deadcycles=0 }
+\skip10=7pt \skip20=3pt plus 1pt \count10=1000 \count20=1000 \dimen10=100pt \dimen20=100pt
+\skip0=0pt \skip5=50pt plus 2pt
+\directlua{
+callback.register("build_page_insert", function(...) out(table.concat({...}, " ")) return ret end)
+}
+\def\test#1{\directlua{ret = #1}\hbox{}\insert20{\hrule height 1pt}\insert10{\hrule height 1pt}\insert20{\hrule height 2pt}\hbox{}%
+  \message{\the\pagegoal, \the\pagestretch}\penalty-10000 }
+\test{0}
+\test{5}
+\directlua{callback.register("build_page_insert", nil)}
+\test{5}
+\directlua{
+callback.register("buildpage_filter", function(s) out("filter " .. s) end)
+local r = node.new("rule")
+r.width = 65536 r.height = 655360 r.depth = 0
+tex.lists.contrib_head = r
+out(tostring(tex.lists.page_head) .. " " .. tex.pagetotal)
+call(tex.triggerbuildpage)
+out(tostring(tex.lists.contrib_head) .. " " .. tex.pagetotal)
+}
+\end
