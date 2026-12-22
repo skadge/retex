@@ -388,6 +388,8 @@ pub(crate) fn characters(lua: &Lua, lf: &LoadedFont, copy: bool) -> mlua::Result
     let bboxes = file.glyph_bboxes();
     let math = tex.math_chars(file);
     let mut kerns = lf.base_kerns();
+    let mut ligatures = lf.base_ligatures();
+    let tlig = lf.shaper.tlig && lf.request.mode == retex_font::request::Mode::Base;
     let num = |x: f64| scaled(x, copy);
     let t = lua.create_table_with_capacity(0, tex.num_chars())?;
     for (code, m) in tex.chars() {
@@ -417,11 +419,32 @@ pub(crate) fn characters(lua: &Lua, lf: &LoadedFont, copy: bool) -> mlua::Result
             }
             c.set("kerns", k)?;
         }
-        let u = tex.tounicode(code);
+        if let Some(list) = ligatures.remove(&code) {
+            let l = lua.create_table_with_capacity(0, list.len())?;
+            for (right, lig) in list {
+                let e = lua.create_table()?;
+                e.raw_set("char", lig)?;
+                if copy {
+                    e.raw_set("type", 0)?;
+                }
+                l.raw_set(right, e)?;
+            }
+            c.set("ligatures", l)?;
+        }
+        // Observed: the characters that `tlig` replaces in base mode have
+        // the text of their glyphs.
+        let shown = match code {
+            0x22 | 0x27 | 0x60 if tlig => tex.code_of_glyph(m.glyph).unwrap_or(code),
+            _ => code,
+        };
+        let u = tex.tounicode(shown);
         if !copy {
             match u.as_slice() {
                 [x] => c.set("unicode", *x)?,
-                [] => c.set("unicode", code)?,
+                // Observed: a private character whose glyph name says
+                // nothing has no `unicode`, except .notdef.
+                [] if g == 0 => c.set("unicode", code)?,
+                [] => {}
                 xs => c.set("unicode", xs.to_vec())?,
             }
         }

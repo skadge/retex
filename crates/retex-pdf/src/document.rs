@@ -388,6 +388,11 @@ pub struct Document<W: Write> {
     font_order: Vec<AnyFont>,
     /// Leaf `Pages` nodes and their kids.
     leaves: Vec<(ObjRef, Vec<ObjRef>)>,
+    /// The order index of the first page of each leaf, that of the last
+    /// page, and the one set for the current page.
+    leaf_order: Vec<i64>,
+    last_order: i64,
+    page_order: Option<i64>,
     page: Option<OpenPage>,
     /// Image XObjects written, by image number: the object and the
     /// `/ProcSet` entries its use adds ([`PROCSET_B`] …).
@@ -489,7 +494,7 @@ impl<W: Write> Document<W> {
                 e
             },
             self.font_order,
-            self.leaves
+            (&self.leaves, &self.leaf_order, self.last_order)
         );
         let _ = write!(
             s,
@@ -530,6 +535,9 @@ impl<W: Write> Document<W> {
             tex_font_effects: HashMap::new(),
             font_order: Vec::new(),
             leaves: Vec::new(),
+            leaf_order: Vec::new(),
+            last_order: 0,
+            page_order: None,
             page: None,
             images: HashMap::new(),
             last_page: None,
@@ -1567,13 +1575,21 @@ impl<W: Write> Document<W> {
         // Observed: the page's new fonts are numbered before its `Pages`
         // node.
         self.alloc_font_objects(&fonts);
-        if self
-            .leaves
-            .last()
-            .is_none_or(|l| l.1.len() >= PAGES_PER_NODE)
+        // Observed with LuaTeX's `page_order_index` callback: a page that
+        // does not follow the previous one starts a leaf, and the leaves
+        // are sorted at the end.
+        let next = self.last_order.saturating_add(1);
+        let order = self.page_order.take().unwrap_or(next);
+        self.last_order = order;
+        if order != next
+            || self
+                .leaves
+                .last()
+                .is_none_or(|l| l.1.len() >= PAGES_PER_NODE)
         {
             let leaf = self.w.alloc();
             self.leaves.push((leaf, Vec::new()));
+            self.leaf_order.push(order);
         }
         let Some(leaf) = self.leaves.last_mut() else {
             unreachable!("a leaf was just pushed")
@@ -1605,6 +1621,12 @@ impl<W: Write> Document<W> {
             p.closed = Some(annots);
         }
         Ok(())
+    }
+
+    /// Gives the current page the order index `index` (without one, a page
+    /// has that of the previous page and one).
+    pub fn set_page_order_index(&mut self, index: i64) {
+        self.page_order = Some(index);
     }
 
     /// Ends the current page and writes its objects. Returns the page
@@ -1767,9 +1789,12 @@ impl<W: Write> Document<W> {
         )?;
 
         // Page tree: (object, kids, page count) per node, level by level.
+        let mut leaves: Vec<_> = self.leaf_order.iter().zip(&self.leaves).collect();
+        leaves.sort_by_key(|(order, _)| **order);
         let mut levels: Vec<Vec<(ObjRef, Vec<ObjRef>, usize)>> = vec![
-            self.leaves
+            leaves
                 .iter()
+                .map(|(_, leaf)| leaf)
                 .map(|(r, kids)| (*r, kids.clone(), kids.len()))
                 .collect(),
         ];

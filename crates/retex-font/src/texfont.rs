@@ -1103,13 +1103,100 @@ fn build_tounicode(font: &OpenTypeFont, glyph_codes: &[u32]) -> HashMap<u32, Vec
             }
         }
     }
+    // Other such characters: what their glyph names say (`f_f_i`,
+    // `uni219F_slash`, `uni2032.st`), as for LuaTeX (observed).
+    let mut wanted: Vec<(&str, u32)> = Vec::new();
+    for (g, &c) in glyph_codes.iter().enumerate() {
+        if ((PRIVATE_BASE..u32::MAX).contains(&c) || pua(c))
+            && !out.contains_key(&c)
+            && let Some(n) = font.glyph_name(g as u16)
+            && let Some(base) = n.split('.').next().filter(|b| !b.is_empty())
+        {
+            wanted.push((base, c));
+        }
+    }
+    let parts: std::collections::HashSet<&str> =
+        wanted.iter().flat_map(|(b, _)| b.split('_')).collect();
+    let mut found: HashMap<&str, u32> = HashMap::new();
+    if !parts.is_empty() {
+        for (g, &c) in glyph_codes.iter().enumerate() {
+            if c < PRIVATE_BASE
+                && !pua(c)
+                && let Some(n) = font.glyph_name(g as u16)
+                && parts.contains(n)
+            {
+                found.entry(n).or_insert(c);
+            }
+        }
+    }
+    for (base, c) in wanted {
+        let mut text = Vec::new();
+        for part in base.split('_') {
+            if let Some(&u) = found.get(part) {
+                text.push(u);
+            } else if let Some(us) = uni_name(part) {
+                text.extend(us);
+            } else {
+                // Observed: `uni0415_acutecomb`, whose second name no
+                // glyph has, is U+0415.
+                break;
+            }
+        }
+        if !matches!(text.as_slice(), [] | [0x20])
+            && !text.iter().any(|&u| pua(u) || u >= PRIVATE_BASE)
+        {
+            out.insert(c, text);
+        }
+    }
+    // Observed: these are their letters in every font.
+    for (c, text) in COMPATIBILITY_LIGATURES {
+        if glyph_codes.contains(&c) {
+            out.insert(c, text.chars().map(u32::from).collect());
+        }
+    }
     out
+}
+
+/// Ligatures of the compatibility blocks that extract as their letters.
+const COMPATIBILITY_LIGATURES: [(u32, &str); 7] = [
+    (0x132, "IJ"),
+    (0x133, "ij"),
+    (0xFB00, "ff"),
+    (0xFB01, "fi"),
+    (0xFB02, "fl"),
+    (0xFB03, "ffi"),
+    (0xFB04, "ffl"),
+];
+
+/// The characters of a glyph name `uniXXXX…` (groups of four digits; the
+/// digits left over do not count) or `uXXXXX` (Adobe Glyph List
+/// specification).
+fn uni_name(name: &str) -> Option<Vec<u32>> {
+    let hex = |s: &str| {
+        s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(&b))
+            .then(|| u32::from_str_radix(s, 16).ok())
+            .flatten()
+            .filter(|&u| char::from_u32(u).is_some())
+    };
+    if let Some(digits) = name.strip_prefix("uni") {
+        let groups = digits.as_bytes().chunks_exact(4);
+        let text: Option<Vec<u32>> = groups
+            .map(|g| std::str::from_utf8(g).ok().and_then(hex))
+            .collect();
+        return text.filter(|t| !t.is_empty());
+    }
+    let digits = name.strip_prefix('u')?;
+    (4..=6)
+        .contains(&digits.len())
+        .then(|| hex(digits).map(|u| vec![u]))
+        .flatten()
 }
 
 // ---------------------------------------------------------------------
 // Serialization
 
-const MAGIC: &[u8; 8] = b"RTXFONT7";
+const MAGIC: &[u8; 8] = b"RTXFONT8";
 
 fn put_str(out: &mut Vec<u8>, s: &str) {
     out.extend_from_slice(&(s.len() as u32).to_le_bytes());

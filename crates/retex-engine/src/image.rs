@@ -94,10 +94,13 @@ pub fn color_depth(path: &std::path::Path) -> i32 {
 
 /// Explicit dimensions of `\saveimageresource`/`\useimageresource`.
 #[derive(Clone, Copy, Debug, Default)]
-struct Dims {
-    width: Option<i32>,
-    height: Option<i32>,
-    depth: Option<i32>,
+pub struct Dims {
+    /// The given width, if any.
+    pub width: Option<i32>,
+    /// The given height, if any.
+    pub height: Option<i32>,
+    /// The given depth, if any.
+    pub depth: Option<i32>,
 }
 
 /// `a × b / c` rounded, without overflow.
@@ -187,7 +190,13 @@ impl Engine {
         let name_bytes =
             self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX));
         let name = String::from_utf8_lossy(&name_bytes).into_owned();
-        let found = self.find_input_file(&name, retex_kpath::FileFormat::Tex);
+        let arg = [crate::CallbackArg::Str(name_bytes.clone())];
+        let found = match self.file_callback("find_image_file", &arg) {
+            None => self.find_input_file(&name, retex_kpath::FileFormat::Tex),
+            Some(given) => given
+                .filter(|n| self.name_ok(n, retex_kpath::Access::Read))
+                .and_then(|n| self.find_input_file(&n, retex_kpath::FileFormat::Tex)),
+        };
         if found.is_some() {
             self.set_svg_font_finder();
         }
@@ -384,6 +393,11 @@ impl Engine {
             b"<".to_vec()
         };
         text.extend_from_slice(path.as_bytes());
+        if self.has_file_callbacks() {
+            self.file_started(3, &text);
+            self.file_stopped(3, b">");
+            return;
+        }
         text.push(b'>');
         if self.pdftex {
             self.printer.print_bytes(&text);
@@ -493,6 +507,18 @@ impl Engine {
             return;
         }
         self.eqtb.boxes[n].val = NodeRef::NULL;
+        self.store_box_resource(list, attr, resources, immediate);
+    }
+
+    /// Saves box `list` as a box resource (`immediate`: writes the form at
+    /// once) and gives its index.
+    pub fn store_box_resource(
+        &mut self,
+        list: NodeRef,
+        attr: Vec<u8>,
+        resources: Vec<u8>,
+        immediate: bool,
+    ) -> i32 {
         let obj = self.pdf_alloc_obj(crate::pdfext::ObjKind::Xform);
         let size = self
             .nodes
@@ -512,6 +538,7 @@ impl Engine {
             self.pdf.stream_written = true;
             self.backend = Some(be);
         }
+        obj
     }
 
     /// `\useboxresource [width…] [height…] [depth…] n`.
@@ -520,18 +547,22 @@ impl Engine {
         while self.scan_image_dims(&mut dims) {}
         self.scan_int();
         let n = self.cur_val;
-        let Some(res) = u32::try_from(n)
-            .ok()
-            .and_then(|n| self.box_resource_slot(n))
-            .map(|i| &self.box_resources[i])
-        else {
+        let Some((p, _)) = self.box_resource_node(n, dims) else {
             self.print_err("Invalid box resource index ");
             self.printer.print_int(i64::from(n));
             self.help(&["\\useboxresource needs a number from \\lastsavedboxresourceindex."]);
             self.error();
             return;
         };
-        let (w0, h0, d0) = res.size;
+        self.tail_append(p);
+    }
+
+    /// The rule node that places box resource `n` with dimensions `dims`,
+    /// and its width, height and depth; `None` if there is no such
+    /// resource.
+    pub fn box_resource_node(&mut self, n: i32, dims: Dims) -> Option<(NodeRef, (i32, i32, i32))> {
+        let slot = self.box_resource_slot(u32::try_from(n).ok()?)?;
+        let (w0, h0, d0) = self.box_resources[slot].size;
         // A given dimension scales the others in proportion.
         let (w, h, d) = match (dims.width, dims.height, dims.depth) {
             (None, None, None) => (w0, h0, d0),
@@ -553,7 +584,7 @@ impl Engine {
         if let crate::nodes::NodeData::Rule { index, .. } = &mut self.nodes.get_mut(p).data {
             *index = n;
         }
-        self.tail_append(p);
+        Some((p, (w, h, d)))
     }
 }
 

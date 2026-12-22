@@ -391,6 +391,10 @@ impl Engine {
             self.page.last_kern = 0;
             let t = self.nodes.id(p);
             self.page.last_node_type = crate::typeset::etex_node_type(t, self.nodes.subtype(p));
+            // Observed: 15 for a penalty on the page, 13 in other lists.
+            if t == id::PENALTY {
+                self.page.last_node_type = 15;
+            }
             if t == id::GLUE {
                 self.page.last_glue = Some(self.nodes.glue_spec(p));
             } else {

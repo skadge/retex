@@ -1147,10 +1147,13 @@ impl Engine {
             }
         }
         if is_file {
-            self.printer.print_char(')' as u32);
             if is_pseudo {
                 // Observed: a traced \scantokens pseudo-file closes with
                 // two parentheses.
+                self.printer.print_str("))");
+            } else if self.has_callback("stop_file") {
+                self.file_stopped(1, b")");
+            } else {
                 self.printer.print_char(')' as u32);
             }
             self.input.open_parens -= 1;

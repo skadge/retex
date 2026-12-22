@@ -1717,6 +1717,12 @@ impl Backend for PdfBackend {
         }
     }
 
+    fn page_order_index(&mut self, index: i64) {
+        if let Some(doc) = self.doc.as_mut() {
+            doc.set_page_order_index(index);
+        }
+    }
+
     fn end_page(&mut self, _engine: &Engine) {
         if let Some(doc) = self.doc.as_mut()
             && let Err(e) = doc.end_page()

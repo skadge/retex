@@ -69,6 +69,23 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
 
     tex.set("getmath", create_function_caller_errors(lua, get_math)?)?;
+    tex.set("saveboxresource", lua.create_function(save_box_resource)?)?;
+    tex.set("useboxresource", lua.create_function(use_box_resource)?)?;
+    // Width, height, depth and margin.
+    tex.set(
+        "getboxresourcedimensions",
+        lua.create_function(|lua, n: i64| {
+            let (_, (w, h, d)) = box_resource(lua, n)?;
+            Ok((w, h, d, 0))
+        })?,
+    )?;
+    tex.set(
+        "getboxresourcebox",
+        lua.create_function(|lua, n: i64| {
+            let (list, _) = box_resource(lua, n)?;
+            val_to_lua(lua, Val::Node(list))
+        })?,
+    )?;
     tex.set("setmath", create_function_plain_errors(lua, set_math)?)?;
     // Observed: runs the page builder, without `buildpage_filter`.
     tex.set(
@@ -830,7 +847,7 @@ fn get_register(lua: &Lua, kind: Reg, k: Value) -> mlua::Result<Value> {
 fn val_to_lua(lua: &Lua, v: Val) -> mlua::Result<Value> {
     Ok(match v {
         Val::Int(i) => Value::Integer(i),
-        Val::Glue(g) => Value::Table(glue_table(lua, &g)?),
+        Val::Glue(g) => glue_node(lua, g)?,
         Val::Toks(t) => {
             let s = with_engine(lua, |e| {
                 e.print_to_string(|e| e.show_token_list(&t, 0, t.len(), i64::MAX))
@@ -849,14 +866,19 @@ fn val_to_lua(lua: &Lua, v: Val) -> mlua::Result<Value> {
     })
 }
 
-fn glue_table(lua: &Lua, g: &Glue) -> mlua::Result<Table> {
-    let t = lua.create_table()?;
-    t.set("width", g.width)?;
-    t.set("stretch", g.stretch)?;
-    t.set("shrink", g.shrink)?;
-    t.set("stretch_order", g.stretch_order)?;
-    t.set("shrink_order", g.shrink_order)?;
-    Ok(t)
+/// A new `glue_spec` node, as LuaTeX gives glue values (observed).
+fn glue_node(lua: &Lua, spec: Glue) -> mlua::Result<Value> {
+    let n = with_engine(lua, |e| {
+        e.nodes.alloc(
+            retex_engine::nodes::id::GLUE_SPEC,
+            0,
+            retex_engine::nodes::NodeData::Glue {
+                spec,
+                leader: retex_engine::nodes::NodeRef::NULL,
+            },
+        )
+    })?;
+    val_to_lua(lua, Val::Node(n))
 }
 
 /// A glue value: a number (a fixed width), a table of glue fields or a
@@ -878,6 +900,88 @@ fn lua_to_glue(lua: &Lua, v: &Value) -> mlua::Result<Glue> {
             with_engine(lua, |e| e.nodes.glue_spec(p))?
         }
         other => return Err(not_a_node(lua, other)),
+    })
+}
+
+/// `tex.saveboxresource(n | box, attributes, resources, immediate, type,
+/// margin)`: the index of the resource made of a box register or of a
+/// list. Type and margin are read but have no use here.
+fn save_box_resource(lua: &Lua, args: MultiValue) -> mlua::Result<i32> {
+    use retex_engine::nodes::{NodeRef, id};
+    let mut args = args.into_iter();
+    let list = match args.next() {
+        Some(Value::UserData(u)) if u.is::<crate::nodelib::LNode>() => {
+            NodeRef(u.borrow::<crate::nodelib::LNode>()?.0)
+        }
+        Some(v @ (Value::Integer(_) | Value::Number(_))) => with_engine(lua, |e| {
+            usize::try_from(lua_int(&v))
+                .ok()
+                .and_then(|n| e.eqtb.boxes.get_mut(n))
+                .map_or(NodeRef::NULL, |b| {
+                    std::mem::replace(&mut b.val, NodeRef::NULL)
+                })
+        })?,
+        other => return Err(not_a_node(lua, &other.unwrap_or(Value::Nil))),
+    };
+    let mut text = || match args.next() {
+        Some(Value::String(s)) => s.as_bytes().to_vec(),
+        _ => Vec::new(),
+    };
+    let (attr, resources) = (text(), text());
+    let immediate = matches!(args.next(), Some(Value::Boolean(true)));
+    with_engine(lua, |e| {
+        if list.is_null() || !matches!(e.nodes.id(list), id::HLIST | id::VLIST) {
+            e.luatex_fatal(
+                "pdf backend",
+                "xforms cannot be used with a void box or empty [h|v]list",
+            );
+        }
+        e.store_box_resource(list, attr, resources, immediate)
+    })
+}
+
+/// `tex.useboxresource(n, width, height, depth)`: a rule node that places
+/// box resource `n`, and its three dimensions; the dimensions that are not
+/// numbers follow from the others.
+fn use_box_resource(lua: &Lua, args: MultiValue) -> mlua::Result<MultiValue> {
+    let args: Vec<Value> = args.into_iter().collect();
+    let num = |i: usize| match args.get(i) {
+        Some(v @ (Value::Integer(_) | Value::Number(_))) => Some(lua_int(v) as i32),
+        _ => None,
+    };
+    let Some(n) = num(0) else {
+        // Observed: four values.
+        return Ok(MultiValue::from_iter(vec![Value::Nil; 4]));
+    };
+    let dims = retex_engine::image::Dims {
+        width: num(1),
+        height: num(2),
+        depth: num(3),
+    };
+    let (p, (w, h, d)) = with_engine(lua, |e| match e.box_resource_node(n, dims) {
+        Some(r) => r,
+        None => e.luatex_fatal("pdf backend", "cannot find referenced object"),
+    })?;
+    let int = |x: i32| Value::Integer(x.into());
+    Ok(MultiValue::from_iter([
+        val_to_lua(lua, Val::Node(p))?,
+        int(w),
+        int(h),
+        int(d),
+    ]))
+}
+
+/// The list and the dimensions of box resource `n`.
+fn box_resource(
+    lua: &Lua,
+    n: i64,
+) -> mlua::Result<(retex_engine::nodes::NodeRef, (i32, i32, i32))> {
+    with_engine(lua, |e| {
+        let found = u32::try_from(n).ok().and_then(|n| e.box_resource(n));
+        match found.map(|(r, _)| (r.list, r.size)) {
+            Some(r) => r,
+            None => e.luatex_fatal("pdf backend", "cannot find referenced object"),
+        }
     })
 }
 
@@ -1249,8 +1353,32 @@ fn get_param(lua: &Lua, name: &str, all: Option<bool>, unknown: Value) -> mlua::
         )),
         "luatexrevision" => Some(Value::String(lua.create_string("0")?)),
         "eTeXversion" => Some(Value::Integer(2)),
-        "eTeXminorversion" => Some(Value::Integer(6)),
-        "eTeXrevision" => Some(Value::String(lua.create_string(".6")?)),
+        "eTeXminorversion" => Some(Value::Integer(
+            with_engine(lua, |e| e.etex_minor_version())?.into(),
+        )),
+        "eTeXrevision" | "eTeXVersion" => {
+            let minor = with_engine(lua, |e| e.etex_minor_version())?;
+            let major = if name == "eTeXVersion" { "2" } else { "" };
+            Some(Value::String(
+                lua.create_string(format!("{major}.{minor}"))?,
+            ))
+        }
+        "luatexbanner" => {
+            let b = with_engine(lua, |e| e.luatex_banner())?;
+            Some(Value::String(lua.create_string(&b)?))
+        }
+        "mathstyle" => {
+            let s = with_engine(lua, |e| e.cur_math_style())?;
+            Some(Value::String(lua.create_string(s.to_string())?))
+        }
+        "nolocaldirs" | "nolocalwhatsits" => Some(Value::Integer(0)),
+        // The primitives that read an argument give these whatever the
+        // current font is (observed); all but \fontid are functions in
+        // `tex`, so that only `tex.get` comes here for them.
+        "fontid" => Some(Value::String(lua.create_string("-1")?)),
+        "fontname" => Some(Value::String(lua.create_string("nullfont")?)),
+        "number" | "uniformdeviate" => Some(Value::String(lua.create_string("0")?)),
+        "romannumeral" => Some(Value::String(lua.create_string("")?)),
         "inputlineno" => Some(Value::Integer(with_engine(lua, |e| e.input.line())?.into())),
         "currentgrouplevel" => Some(Value::Integer(with_engine(lua, |e| {
             i64::from(e.save.cur_level) - 1
@@ -1259,7 +1387,7 @@ fn get_param(lua: &Lua, name: &str, all: Option<bool>, unknown: Value) -> mlua::
             e.save.cur_group as i64
         })?)),
         "jobname" => {
-            let j = with_engine(lua, |e| e.job_name.clone().unwrap_or_default())?;
+            let j = with_engine(lua, |e| e.shown_job_name())?;
             Some(Value::String(lua.create_string(&j)?))
         }
         "randomseed" => Some(Value::Integer(with_engine(lua, |e| e.random_seed)?.into())),
@@ -1306,6 +1434,19 @@ fn get_param(lua: &Lua, name: &str, all: Option<bool>, unknown: Value) -> mlua::
         Cmd::AssignToks => Some(Val::Toks(e.eqtb.toks_param(p.chr).clone())),
         Cmd::AssignDirection => Some(Val::Int(e.dir_param(p.chr).into())),
         Cmd::SetPageDimen => Some(Val::Int(e.page_so_far_value(p.chr).into())),
+        Cmd::LastItem => e.last_item_value(p.chr),
+        // Observed: readable in any mode, without an error.
+        Cmd::SetAux => {
+            let l = e.cur_list();
+            Some(Val::Int(
+                if p.chr == retex_engine::scan::SET_AUX_PREV_DEPTH {
+                    l.prev_depth
+                } else {
+                    l.space_factor
+                }
+                .into(),
+            ))
+        }
         Cmd::SetPrevGraf => Some(Val::Int(e.fetch_prev_graf().into())),
         Cmd::SetPageInt => Some(Val::Int(
             match p.chr {
@@ -1326,7 +1467,7 @@ fn get_param(lua: &Lua, name: &str, all: Option<bool>, unknown: Value) -> mlua::
         )]));
     }
     let Some(v) = v else {
-        return Ok(MultiValue::new());
+        return Ok(MultiValue::from_iter([Value::Nil]));
     };
     if let (Val::Glue(g), Some(false)) = (&v, all) {
         return Ok(MultiValue::from_iter([Value::Integer(g.width.into())]));

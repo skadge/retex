@@ -27,6 +27,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 "banner",
                 "output_active",
                 "callbacks",
+                "lasterrorstring",
+                "lastluaerrorstring",
+                "lasterrorcontext",
+                "lastwarningtag",
+                "lastwarningstring",
                 "development_id",
                 "total_pages",
                 "log_name",
@@ -50,6 +55,17 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 out.set(k, get(lua, k)?)?;
             }
             Ok(out)
+        })?,
+    )?;
+    t.raw_set(
+        "resetmessages",
+        lua.create_function(|lua, ()| {
+            with_engine(lua, |e| {
+                e.err.last_error = None;
+                e.err.last_lua_error = None;
+                e.err.last_context = None;
+                e.err.last_warning = None;
+            })
         })?,
     )?;
     lua.globals().set("status", t)?;
@@ -128,6 +144,22 @@ fn get(lua: &Lua, k: &str) -> mlua::Result<Value> {
         "param_size" => Value::Integer(20_000),
         "stack_size" | "pdf_mem_size" => Value::Integer(10_000),
         "callbacks" => Value::Integer(0),
+        "lasterrorstring" | "lastluaerrorstring" | "lasterrorcontext" | "lastwarningtag"
+        | "lastwarningstring" => {
+            let text = with_engine(lua, |e| match k {
+                "lasterrorstring" => e.err.last_error.clone(),
+                "lastluaerrorstring" => e.err.last_lua_error.clone(),
+                "lasterrorcontext" => e.err.last_context.clone(),
+                "lastwarningtag" => e.err.last_warning.as_ref().map(|w| w.0.clone()),
+                _ => e.err.last_warning.as_ref().map(|w| w.1.clone()),
+            })
+            .ok()
+            .flatten();
+            match text {
+                Some(t) => Value::String(lua.create_string(&t)?),
+                None => Value::Nil,
+            }
+        }
         _ => Value::Nil,
     })
 }

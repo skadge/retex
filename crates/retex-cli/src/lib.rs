@@ -3901,6 +3901,10 @@ impl LazyPdf {
                 (Some(d), _) | (None, Some(d)) => d.join(&name),
                 (None, None) => std::path::PathBuf::from(&name),
             };
+            // The one that the `find_output_file` callback gave.
+            if let Some(p) = &engine.files.output_file {
+                path.clone_from(p);
+            }
             // `-draftmode`: write to a scratch file, removed at the end, so
             // that an existing PDF stays as it is.
             if engine
@@ -3987,6 +3991,11 @@ impl retex_engine::shipout::Backend for LazyPdf {
     fn print(&mut self, mode: u8, data: &[u8], x: i32, y: i32) {
         if let Some(b) = self.inner.as_mut() {
             b.print(mode, data, x, y);
+        }
+    }
+    fn page_order_index(&mut self, index: i64) {
+        if let Some(b) = self.inner.as_mut() {
+            b.page_order_index(index);
         }
     }
     fn end_page(&mut self, engine: &Engine) {

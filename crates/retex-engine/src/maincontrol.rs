@@ -754,7 +754,11 @@ impl Engine {
             if self.pdftex {
                 self.printer.print_char(' ' as u32);
             }
-            self.printer.print_char(')' as u32);
+            if self.has_callback("stop_file") {
+                self.file_stopped(1, b")");
+            } else {
+                self.printer.print_char(')' as u32);
+            }
             self.input.open_parens -= 1;
         }
         if self.save.cur_level > crate::eqtb::LEVEL_ONE {
@@ -782,6 +786,7 @@ impl Engine {
             && (self.err.history == crate::error::History::WarningIssued
                 || self.err.interaction < crate::error::Interaction::ErrorStop)
             && self.printer.selector == crate::print::Selector::TermAndLog
+            && !self.has_callback("stop_run")
         {
             self.printer.selector = crate::print::Selector::TermOnly;
             self.printer

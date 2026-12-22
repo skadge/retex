@@ -111,10 +111,6 @@ pub const LUATEX_REVISION: &str = "0";
 pub const PDFTEX_VERSION: i32 = 140;
 /// `\eTeXversion`.
 pub const ETEX_VERSION: i32 = 2;
-/// `\eTeXminorversion`.
-pub const ETEX_MINOR_VERSION: i32 = 6;
-/// `\eTeXrevision`.
-pub const ETEX_REVISION: &str = ".6";
 
 impl Engine {
     // ----- small helpers ---------------------------------------------------
@@ -1214,6 +1210,46 @@ impl Engine {
     }
 
     /// Fetches a `last_item` quantity.
+    /// `\eTeXminorversion`: e-TeX 2.2 in LuaTeX (observed in 1.17 and
+    /// 1.24), 2.6 in pdfTeX.
+    pub fn etex_minor_version(&self) -> i32 {
+        if self.pdftex { 6 } else { 2 }
+    }
+
+    /// The value of read-only item `m` (see [`last_item`]), for the items
+    /// that read nothing after them: `None` for the others.
+    pub fn last_item_value(&mut self, m: u32) -> Option<crate::eqtb::Val> {
+        use last_item as li;
+        if !matches!(
+            m,
+            li::LAST_PENALTY
+                | li::LAST_KERN
+                | li::LAST_SKIP
+                | li::LAST_NODE_TYPE
+                | li::BADNESS
+                | li::CURRENT_IF_LEVEL
+                | li::CURRENT_IF_TYPE
+                | li::CURRENT_IF_BRANCH
+                | li::LAST_X_POS
+                | li::LAST_Y_POS
+                | li::LAST_SAVED_BOX_RESOURCE_INDEX
+                | li::LAST_SAVED_IMAGE_RESOURCE_INDEX
+                | li::LAST_SAVED_IMAGE_RESOURCE_PAGES
+        ) {
+            return None;
+        }
+        // Lua code can run while a value is being scanned.
+        let saved = (self.cur_val, self.cur_val_level, self.cur_glue);
+        self.fetch_last_item(m, ValLevel::Glue);
+        let v = if self.cur_val_level >= ValLevel::Glue {
+            crate::eqtb::Val::Glue(self.cur_glue)
+        } else {
+            crate::eqtb::Val::Int(self.cur_val.into())
+        };
+        (self.cur_val, self.cur_val_level, self.cur_glue) = saved;
+        Some(v)
+    }
+
     fn fetch_last_item(&mut self, m: u32, level: ValLevel) {
         use last_item as li;
         match m {
@@ -1245,7 +1281,7 @@ impl Engine {
             li::PDF_LAST_LINK => self.scanned(self.pdf.last_link, ValLevel::Int),
             li::PDF_RETVAL => self.scanned(self.pdf.retval, ValLevel::Int),
             li::ETEX_VERSION => self.scanned(ETEX_VERSION, ValLevel::Int),
-            li::ETEX_MINOR_VERSION => self.scanned(ETEX_MINOR_VERSION, ValLevel::Int),
+            li::ETEX_MINOR_VERSION => self.scanned(self.etex_minor_version(), ValLevel::Int),
             li::CURRENT_GROUP_LEVEL => {
                 self.scanned(i32::from(self.save.cur_level) - 1, ValLevel::Int)
             }

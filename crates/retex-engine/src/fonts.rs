@@ -976,11 +976,7 @@ impl Engine {
     /// is set, e.g. while building the LaTeX format).
     pub fn load_tfm(&mut self, name: &[u8], size: i32) -> Option<FontInfo> {
         let name_s = String::from_utf8_lossy(name).into_owned();
-        let path = self
-            .kpse
-            .as_ref()?
-            .borrow_mut()
-            .find_file(&name_s, retex_kpath::FileFormat::Tfm)?;
+        let path = self.find_file_by("find_font_file", &name_s, retex_kpath::FileFormat::Tfm)?;
         let data = self.read_file_recorded(&path)?;
         let tfm = retex_font::tfm::Tfm::parse(&data).ok()?;
         let scaled = tfm.scaled(size);
@@ -1083,10 +1079,8 @@ impl Engine {
     /// is one, and loads its local fonts.
     fn attach_virtual_font(&mut self, f: u32, name: &[u8], size: i32, depth: u32) {
         let name_s = String::from_utf8_lossy(name).into_owned();
-        let Some(path) = self.kpse.as_ref().and_then(|k| {
-            k.borrow_mut()
-                .find_file(&name_s, retex_kpath::FileFormat::Vf)
-        }) else {
+        let Some(path) = self.find_file_by("find_vf_file", &name_s, retex_kpath::FileFormat::Vf)
+        else {
             return;
         };
         let Some(data) = self.read_file_recorded(&path) else {

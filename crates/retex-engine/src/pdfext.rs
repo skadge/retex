@@ -563,13 +563,18 @@ impl Engine {
             }
             return;
         }
-        let Some((path, map_text)) = self.read_map_file(rest.trim()) else {
+        let Some(path) =
+            self.find_file_by("find_map_file", rest.trim(), retex_kpath::FileFormat::Map)
+        else {
             return;
         };
+        let Ok(map_text) = std::fs::read(&path) else {
+            return;
+        };
+        let map_text = String::from_utf8_lossy(&map_text).into_owned();
         let shown = path.to_string_lossy().into_owned();
         // Printed like a C string (log lines up to 80 characters).
-        self.printer
-            .print_lua_bytes(format!("{{{shown}").as_bytes());
+        self.file_started(2, format!("{{{shown}").as_bytes());
         let warnings = self.with_font_map(|m| {
             m.files.push(path);
             m.apply_file(&map_text, mode)
@@ -578,7 +583,7 @@ impl Engine {
         for w in warnings {
             self.luatex_warning(&category, &w);
         }
-        self.printer.print_lua_bytes(b"}");
+        self.file_stopped(2, b"}");
     }
 
     /// Allocates a PDF object number of kind `kind`.
@@ -801,6 +806,9 @@ impl Engine {
     /// Prints a backend warning on a line of its own
     /// (`warning  (pdf backend): …`).
     pub fn pdf_warning(&mut self, msg: &str) {
+        if self.warning_callback("pdf backend", msg) {
+            return;
+        }
         self.printer.print_nl("warning  (pdf backend): ");
         self.printer.print_str(msg);
         self.printer.print_ln();

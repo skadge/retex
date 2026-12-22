@@ -1,0 +1,20 @@
+% Glue parameters and registers, and read-only values, in the tex library.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())
+function W(...) local r=table.pack(...) for i=1,r.n do r[i]=tostring(r[i]):gsub(string.char(10),"^") end texio.write_nl("log","<"..table.concat(r," ")..">") end
+R=callback.register}
+\parskip=1pt plus 2fil minus 3pt \skip3=4pt plus 5pt \muskip2=6mu
+\directlua{
+for _,g in ipairs{tex.parskip,tex.skip[3],tex.muskip[2]} do
+  W(node.type(g.id),g.width,g.stretch,g.shrink,g.stretch_order,g.shrink_order) end
+W(node.getglue(tex.parskip))
+}
+\penalty7 \directlua{W(tex.lastpenalty,tex.lastkern,tex.lastnodetype)}
+\setbox1\vbox{\penalty7 \directlua{W(tex.lastpenalty,tex.lastkern,tex.lastnodetype)}\kern3pt \directlua{W(tex.lastpenalty,tex.lastkern,tex.lastnodetype)}}
+\setbox1\hbox{\hskip2pt\relax \directlua{W(tex.lastskip.width,tex.spacefactor)}\localleftbox{}\localinterlinepenalty3 }
+\directlua{for n in node.traverse(tex.box[1].list) do W(node.type(n.id)) end}
+\ifnum1=1 \directlua{W(tex.currentiflevel,tex.currentiftype,tex.currentifbranch)}\fi
+\directlua{W(tex.eTeXversion,tex.eTeXrevision,tex.eTeXVersion,tex.prevdepth)}
+\setbox2\hbox to 5pt{\vrule height 3pt depth 1pt width 2pt}
+\directlua{local n=tex.saveboxresource(2) W(tex.getboxresourcedimensions(n)) local r,w,h,d=tex.useboxresource(n) W(node.type(r.id),r.subtype,w,h,d) W(tex.box[2])}
+\end

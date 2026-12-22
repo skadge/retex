@@ -491,6 +491,29 @@ impl Shaper {
         k
     }
 
+    /// The ligatures of the `GSUB` lookups that this shaper applies: the
+    /// components and the ligature glyph.
+    pub(crate) fn ligatures(&self, font: &OpenTypeFont) -> Vec<(Vec<u16>, u16)> {
+        let mut out = Vec::new();
+        let lookups = font.gsub.iter().flat_map(|gsub| {
+            self.gsub_lookups
+                .iter()
+                .filter_map(|&(li, _)| gsub.lookups.get(li as usize))
+        });
+        for st in lookups.flat_map(|l| &l.subtables) {
+            let GsubSubtable::Ligature { coverage, sets } = st else {
+                continue;
+            };
+            for (first, set) in coverage.glyphs().into_iter().zip(sets) {
+                out.extend(set.iter().map(|l| {
+                    let components = std::iter::once(first).chain(l.components.iter().copied());
+                    (components.collect(), l.glyph)
+                }));
+            }
+        }
+        out
+    }
+
     /// The pairs of glyphs that the `GPOS` lookups or the added kerns can
     /// kern: a pair may still have no kern.
     pub(crate) fn kern_candidates(

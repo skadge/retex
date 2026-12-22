@@ -502,11 +502,13 @@ impl Engine {
                 if self.job_name.is_none() {
                     self.open_log_file();
                 }
-                let name = self.job_name.clone().unwrap_or_default();
+                let quoted = self.has_callback("process_jobname");
+                let name = self.shown_job_name();
                 // As TeX Live's engines (2018 and later): a job name with a space
                 // is given in double quotes, so that `\jobname.aux` stays one
-                // file name when LaTeX reads it back.
-                if name.contains(&b' ') {
+                // file name when LaTeX reads it back. In LuaTeX, the callback
+                // that LaTeX's format registers adds them.
+                if name.contains(&b' ') && !quoted {
                     str_toks(&[&b"\""[..], &name, b"\""].concat())
                 } else {
                     str_toks(&name)
@@ -589,8 +591,11 @@ impl Engine {
                 let s = self.pdf_last_match();
                 str_toks(&s)
             }
-            conv::ETEX_VERSION => str_toks(crate::scan::ETEX_VERSION.to_string().as_bytes()),
-            conv::ETEX_REVISION => str_toks(crate::scan::ETEX_REVISION.as_bytes()),
+            conv::ETEX_VERSION => {
+                let (v, minor) = (crate::scan::ETEX_VERSION, self.etex_minor_version());
+                str_toks(format!("{v}.{minor}").as_bytes())
+            }
+            conv::ETEX_REVISION => str_toks(format!(".{}", self.etex_minor_version()).as_bytes()),
             conv::EXPANDED => self.scan_toks_expanded(),
             conv::UCHAR => {
                 self.scan_char_num();

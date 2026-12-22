@@ -1,0 +1,15 @@
+% The error callbacks and the messages that status gives.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())
+function W(...) local r=table.pack(...) for i=1,r.n do r[i]=tostring(r[i]):gsub(string.char(10),"^") end texio.write_nl("log","<"..table.concat(r," ")..">") end
+R=callback.register}
+\directlua{function T(s) W(s,status.lasterrorstring) W(status.lastluaerrorstring) end
+R("show_error_hook",function() T("hook") end)
+R("show_lua_error_hook",function() T("lua") end)
+R("show_error_message",function() T("message") end)}
+\directlua{error("boo")}
+\undefined
+\directlua{R("show_error_message",nil)}
+\undefined
+\directlua{T("end") status.resetmessages() T("reset")}
+\end

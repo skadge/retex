@@ -1064,6 +1064,22 @@ impl Engine {
         )
     }
 
+    /// Appends a local paragraph node to the current list and shows it to
+    /// the `insert_local_par` callback; `place` says why it is there
+    /// (observed: `new_graf`, `local_box` or `penalty`).
+    pub fn append_local_par(&mut self, place: &str) {
+        let p = self.new_local_par();
+        self.tail_append(p);
+        if !self.has_callback("insert_local_par") {
+            return;
+        }
+        let args = [
+            crate::CallbackArg::Node(p),
+            crate::CallbackArg::Str(place.as_bytes().to_vec()),
+        ];
+        self.value_callback("insert_local_par", &args);
+    }
+
     /// Starts a paragraph (`new_graf`).
     pub fn new_graf(&mut self, indented: bool) {
         self.cur_list_mut().prev_graf = 0;
@@ -1076,8 +1092,7 @@ impl Engine {
         self.cur_list_mut().space_factor = 1000;
         let l = self.cur_lang() as i32;
         self.cur_list_mut().clang = l;
-        let lp = self.new_local_par();
-        self.tail_append(lp);
+        self.append_local_par("new_graf");
         self.par_text_dir();
         if indented {
             let b = self.new_null_box_node(true);
@@ -1688,10 +1703,9 @@ impl Engine {
             b
         };
         self.eq_define(Loc::LocalBox(k as u32), Val::Node(b));
-        if self.mode == Mode::Horizontal {
+        if self.mode.abs_kind() == ModeKind::Horizontal {
             // A change of the local boxes inserts a new local par node.
-            let lp = self.new_local_par();
-            self.tail_append(lp);
+            self.append_local_par("local_box");
         }
     }
 

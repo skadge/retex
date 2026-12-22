@@ -81,6 +81,21 @@ pub struct ErrorState {
     pub halt_on_error: bool,
     /// Whether a `\par` should not be inserted (`OK_to_interrupt`).
     pub interrupt: bool,
+    /// The last error message, Lua error, error context and warning
+    /// (category and text), as `status` gives them; the context and the
+    /// warning are only kept for the callbacks that show them.
+    pub last_error: Option<String>,
+    /// Whether the error being reported is a Lua error.
+    pub lua_error: bool,
+    /// See `last_error`.
+    pub last_lua_error: Option<String>,
+    /// See `last_error`.
+    pub last_context: Option<String>,
+    /// See `last_error`.
+    pub last_warning: Option<(String, String)>,
+    /// Whether an error callback is running: its own errors are shown
+    /// without callbacks.
+    pub in_hook: bool,
 }
 
 impl Default for ErrorState {
@@ -99,6 +114,12 @@ impl Default for ErrorState {
             file_line_error: false,
             halt_on_error: false,
             interrupt: false,
+            last_error: None,
+            lua_error: false,
+            last_lua_error: None,
+            last_context: None,
+            last_warning: None,
+            in_hook: false,
         }
     }
 }
@@ -106,13 +127,24 @@ impl Default for ErrorState {
 impl Engine {
     /// Starts an error message (`print_err`).
     pub fn print_err(&mut self, msg: &str) {
+        if self.printer.composing || (!self.err.in_hook && self.has_callback("show_error_message"))
+        {
+            // The message goes to the callback only (observed: with the
+            // text of an error before it that was not completed).
+            if self.printer.composing {
+                self.printer.print_str("! ");
+            } else {
+                self.printer.composing = true;
+                self.printer.capture = Some(Vec::new());
+            }
+            self.printer.print_str(msg);
+            return;
+        }
         self.printer.begin_line();
         if !(self.err.file_line_error && self.print_file_line()) {
             self.printer.print_str("! ");
         }
-        if self.diagnostics.is_some() {
-            self.printer.capture = Some(Vec::new());
-        }
+        self.printer.capture = Some(Vec::new());
         self.printer.print_str(msg);
     }
 
@@ -218,6 +250,12 @@ impl Engine {
         let Some(text) = self.printer.capture.take() else {
             return;
         };
+        if !std::mem::take(&mut self.err.lua_error) {
+            self.err.last_error = Some(String::from_utf8_lossy(&text).into_owned());
+        }
+        if self.diagnostics.is_none() {
+            return;
+        }
         let mut message = String::from_utf8_lossy(&text).trim().replace('\n', " ");
         if message == "Undefined control sequence" && self.cur_cs != crate::hash::NO_CS {
             let name = self.print_to_string(|e| e.print_cs(e.cur_cs));
@@ -388,15 +426,42 @@ impl Engine {
         self.err.help_owned = lines;
     }
 
+    /// Runs error callback `name`.
+    pub(crate) fn error_hook(&mut self, name: &str) {
+        let outer = std::mem::replace(&mut self.err.in_hook, true);
+        self.simple_callback(name);
+        self.err.in_hook = outer;
+    }
+
     /// Completes an error message: prints the context and help, and
     /// interacts with the user if appropriate (`error`, §82).
     pub fn error(&mut self) {
         self.record_error();
+        self.err.lua_error = false;
         if self.err.history < History::ErrorMessageIssued {
             self.err.history = History::ErrorMessageIssued;
         }
-        self.printer.print_char('.' as u32);
-        self.show_context();
+        if std::mem::take(&mut self.printer.composing) {
+            // Observed: here, the message has its `! ` and no line ends.
+            if let Some(m) = &mut self.err.last_error {
+                *m = format!("! {}", m.replace('\n', ""));
+            }
+            self.error_hook("show_error_message");
+        }
+        if !self.err.in_hook && self.has_callback("show_error_hook") {
+            // Observed: the callback has the place of the full stop and
+            // the context.
+            self.printer.composing = true;
+            self.printer.capture = Some(Vec::new());
+            self.show_context();
+            self.printer.composing = false;
+            let context = self.printer.capture.take().unwrap_or_default();
+            self.err.last_context = Some(String::from_utf8_lossy(&context).into_owned());
+            self.error_hook("show_error_hook");
+        } else {
+            self.printer.print_char('.' as u32);
+            self.show_context();
+        }
         if self.err.halt_on_error {
             self.halt_on_error_stop();
         }
@@ -899,11 +964,24 @@ impl Engine {
         self.error();
     }
 
+    /// Shows a warning with the `show_warning_message` callback; whether
+    /// there is one. Observed: it replaces the whole message.
+    pub(crate) fn warning_callback(&mut self, category: &str, msg: &str) -> bool {
+        if self.err.in_hook || !self.has_callback("show_warning_message") {
+            return false;
+        }
+        self.err.last_warning = Some((category.to_owned(), msg.to_owned()));
+        self.error_hook("show_warning_message");
+        true
+    }
+
     /// A LuaTeX warning (`warning  (category): message` on a line of its
     /// own); it counts as a warning for the final "see the transcript"
     /// note.
     pub fn luatex_warning(&mut self, category: &str, msg: &str) {
-        self.printer.luatex_warning(category, msg);
+        if !self.warning_callback(category, msg) {
+            self.printer.luatex_warning(category, msg);
+        }
         if self.err.history == History::Spotless {
             self.err.history = History::WarningIssued;
         }

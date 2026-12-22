@@ -474,6 +474,65 @@ impl Engine {
         h.call_values(self, name, args)
     }
 
+    /// Calls callback `name` without arguments if one is registered;
+    /// whether it was.
+    pub fn simple_callback(&mut self, name: &str) -> bool {
+        let Some(h) = self.lua.clone().filter(|h| h.has_callback(name)) else {
+            return false;
+        };
+        if let Err(e) = h.call_simple(self, name) {
+            self.lua_error(&e);
+        }
+        true
+    }
+
+    /// The file name that callback `name` gives for `args`: `None` if it
+    /// is not registered, `Some(None)` if it gives no name (observed: the
+    /// file then counts as not found).
+    pub fn file_callback(&mut self, name: &str, args: &[CallbackArg]) -> Option<Option<String>> {
+        match self.value_callback(name, args)? {
+            CallbackResult::Str(s) if !s.is_empty() => {
+                Some(Some(String::from_utf8_lossy(&s).into_owned()))
+            }
+            _ => Some(None),
+        }
+    }
+
+    /// Prints that a file of `category` (1: TeX input, 2: font map or
+    /// encoding, 3: image, 4: font) is read: `note` without its closing
+    /// character. The `start_file` callback replaces it.
+    pub fn file_started(&mut self, category: i64, note: &[u8]) {
+        let path = note.get(1..).unwrap_or_default().to_vec();
+        let args = [CallbackArg::Int(category), CallbackArg::Str(path)];
+        if self.value_callback("start_file", &args).is_none() {
+            self.printer.print_lua_bytes(note);
+        }
+    }
+
+    /// Prints `close`, the end of a file of `category`, which the
+    /// `stop_file` callback replaces.
+    pub fn file_stopped(&mut self, category: i64, close: &[u8]) {
+        let args = [CallbackArg::Int(category)];
+        if self.value_callback("stop_file", &args).is_none() {
+            self.printer.print_lua_bytes(close);
+        }
+    }
+
+    /// Whether a callback replaces a part of the notes about files.
+    pub fn has_file_callbacks(&self) -> bool {
+        self.has_callback("start_file") || self.has_callback("stop_file")
+    }
+
+    /// The job name as `\\jobname` and `tex.jobname` give it: through the
+    /// `process_jobname` callback.
+    pub fn shown_job_name(&mut self) -> Vec<u8> {
+        let name = self.job_name.clone().unwrap_or_default();
+        match self.value_callback("process_jobname", &[CallbackArg::Str(name.clone())]) {
+            Some(CallbackResult::Str(s)) => s,
+            _ => name,
+        }
+    }
+
     /// Tells on the terminal that a callback should return a value of
     /// type `wanted` (`string`, `number`), as LuaTeX does.
     pub fn callback_type_note(&mut self, wanted: &str, got: &str) {

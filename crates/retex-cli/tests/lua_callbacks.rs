@@ -136,3 +136,113 @@ out:close()}
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `page_order_index` orders the pages and `find_output_file` names the PDF
+/// (#114). Expected: LuaHBTeX 1.24.
+#[test]
+fn output_callbacks() {
+    let doc = r#"\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("", tex.extraprimitives())
+out = io.open("out.txt", "w")
+local function say(...) out:write(table.concat({...}, " "), string.char(10)) end
+callback.register("page_order_index", function(n) say("order", n) return 4 - n end)
+callback.register("find_output_file", function(n) say("output", n) return "other.pdf" end)}
+\outputmode=1 \pdfvariable compresslevel=0 \pdfvariable objcompresslevel=0
+\pagewidth=100pt \pageheight=100pt
+\shipout\hbox{\pdfextension literal{1 0 0 1 1 1 cm}}
+\shipout\hbox{\pdfextension literal{1 0 0 1 2 2 cm}}
+\shipout\hbox{\pdfextension literal{1 0 0 1 3 3 cm}}
+\directlua{out:flush()}
+\end
+"#;
+    let (lines, dir) = run("order", &["-ini"], doc);
+    assert_eq!(lines, ["output t.pdf", "order 1", "order 2", "order 3"]);
+    assert!(!dir.join("t.pdf").exists());
+    let pdf = std::fs::read(dir.join("other.pdf")).unwrap();
+    let pdf = String::from_utf8_lossy(&pdf);
+    // The page tree's nodes in reverse order: three of one page each.
+    let kids = |s: &str| -> Vec<u32> {
+        let list = s
+            .split("/Kids [")
+            .nth(1)
+            .unwrap()
+            .split(']')
+            .next()
+            .unwrap();
+        list.split_whitespace()
+            .filter_map(|w| w.parse().ok())
+            .filter(|&n| n > 0)
+            .collect()
+    };
+    let root = pdf.split("/Count 3").nth(1).unwrap();
+    let nodes = kids(root);
+    assert_eq!(nodes.len(), 3);
+    assert!(nodes[0] > nodes[1] && nodes[1] > nodes[2], "{nodes:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The text that error callbacks get and what they replace, as LuaHBTeX
+/// 1.24 shows them (#114).
+#[test]
+fn error_and_warning_callbacks() {
+    let doc = r#"\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("", tex.extraprimitives())
+out = io.open("out.txt", "w")
+local function say(...) out:write(table.concat({...}, " "), string.char(10)) end
+callback.register("show_error_hook", function()
+  say((status.lasterrorcontext:gsub(string.char(10) .. " *", "|"))) end)
+callback.register("show_warning_message", function()
+  say(status.lastwarningtag, status.lastwarningstring) end)}
+\undefined \relax
+\outputmode=1
+\shipout\hbox{\pdfextension dest name{x}fit \pdfextension dest name{x}fit }
+\directlua{out:flush()}
+\end
+"#;
+    let (lines, dir) = run("errors", &["-ini"], doc);
+    assert_eq!(
+        lines,
+        [
+            r"|l.9 \undefined|\relax",
+            "pdf backend ignoring duplicate destination with the name 'x'",
+        ]
+    );
+    let log = std::fs::read_to_string(dir.join("t.log")).unwrap();
+    assert!(log.contains("! Undefined control sequence\n"), "{log}");
+    assert!(!log.contains("duplicate destination"), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `ligatures`, `unicode` and `tounicode` in the tables of a font in base
+/// mode, as LuaHBTeX 1.24 gives them (#115).
+#[test]
+fn ligatures_of_base_mode_fonts() {
+    let doc = r#"\documentclass{article}
+\begin{document}
+\font\x="[lmroman10-regular.otf]:mode=base;script=latn;language=dflt;+tlig;" at 10pt \x
+\directlua{
+local out = io.open("out.txt", "w")
+for _, get in ipairs{font.getfont, font.getcopy} do
+  local t = get(font.current()).characters
+  for _, p in ipairs{{102, 102}, {102, 105}, {64256, 105}, {45, 45}, {8211, 45}} do
+    local l = t[p[1]].ligatures[p[2]]
+    out:write(l.char, " ", tostring(l.type), ";")
+  end
+  out:write(t[64259].tounicode, " ", t[39].tounicode, string.char(10))
+end
+local u = font.getfont(font.current()).characters
+out:write(table.concat(u[64259].unicode, " "), " ", u[39].unicode, string.char(10))
+out:close()}
+\end{document}
+"#;
+    let (lines, dir) = run("ligatures", &[], doc);
+    assert_eq!(
+        lines,
+        [
+            "64256 nil;64257 nil;64259 nil;8211 nil;8212 nil;006600660069 2019",
+            "64256 0;64257 0;64259 0;8211 0;8212 0;006600660069 2019",
+            "102 102 105 8217",
+        ]
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

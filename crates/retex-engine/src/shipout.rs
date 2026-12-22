@@ -41,6 +41,11 @@ pub trait Backend {
     fn print(&mut self, mode: u8, data: &[u8], x: i32, y: i32) {
         self.literal(mode, data, x, y);
     }
+    /// Gives the current page the place `index` among the pages (the
+    /// `page_order_index` callback); without it, page n has index n.
+    fn page_order_index(&mut self, index: i64) {
+        let _ = index;
+    }
     /// Finishes the page.
     fn end_page(&mut self, engine: &Engine);
     /// Finishes the document.
@@ -279,21 +284,6 @@ impl GlueState {
 }
 
 impl Engine {
-    /// Calls the page-number callback `name` if one is registered; whether
-    /// it was.
-    fn page_number_callback(&mut self, name: &str) -> bool {
-        let Some(lua) = self.lua.clone() else {
-            return false;
-        };
-        if !lua.has_callback(name) {
-            return false;
-        }
-        if let Err(e) = lua.call_simple(self, name) {
-            self.lua_error(&e);
-        }
-        true
-    }
-
     /// Ships box `p` out (`ship_out`).
     pub fn ship_out(&mut self, p: NodeRef) {
         self.work_begin(crate::profile::Work::Shipout);
@@ -303,6 +293,9 @@ impl Engine {
 
     fn ship_out_inner(&mut self, p: NodeRef) {
         self.pdf.page_annots.clear();
+        if self.total_pages == 0 {
+            self.find_output_file();
+        }
         let tracing = self.eqtb.int(ip::TRACINGOUTPUT) > 0;
         if tracing {
             self.printer.print_nl("");
@@ -311,7 +304,7 @@ impl Engine {
         }
         // The `start_page_number` callback replaces ` [` and the page
         // numbers, `stop_page_number` the closing `]` (observed).
-        if !self.page_number_callback("start_page_number") {
+        if !self.simple_callback("start_page_number") {
             if self.printer.term_offset > self.printer.max_print_line.saturating_sub(9) {
                 self.printer.print_ln();
             } else if self.printer.term_offset > 0 || self.printer.file_offset > 0 {
@@ -343,7 +336,7 @@ impl Engine {
             self.luatex_fatal("pdf backend", msg);
         }
         if tracing {
-            if !self.page_number_callback("stop_page_number") {
+            if !self.simple_callback("stop_page_number") {
                 self.printer.print_char(']' as u32);
             }
             self.begin_diagnostic();
@@ -351,7 +344,7 @@ impl Engine {
             self.end_diagnostic(true);
         }
         self.ship_box(p);
-        if !tracing && !self.page_number_callback("stop_page_number") {
+        if !tracing && !self.simple_callback("stop_page_number") {
             self.printer.print_char(']' as u32);
         }
         self.dead_cycles = 0;
@@ -447,6 +440,13 @@ impl Engine {
             // Observed: called before the page's attributes and resources
             // are written, with true for a page, false for a form.
             self.value_callback("finish_pdfpage", &[crate::CallbackArg::Bool(true)]);
+            // Observed: the pages are put in the order of these numbers.
+            let page = [crate::CallbackArg::Int(i64::from(self.total_pages) + 1)];
+            if let Some(crate::CallbackResult::Int(i)) =
+                self.value_callback("page_order_index", &page)
+            {
+                be.page_order_index(i);
+            }
             self.flush_pending_objects(be.as_mut());
             self.collect_page_texts();
             let items = std::mem::take(&mut self.pdf.page);
@@ -509,14 +509,27 @@ impl Engine {
     /// Prints LuaTeX's note about reading font map file `name`
     /// (`{/path/pdftex.map}`), when it exists.
     pub(crate) fn print_map_file_note(&mut self, name: &str) {
-        let path = self
-            .kpse
-            .as_ref()
-            .and_then(|k| k.borrow_mut().find_file(name, retex_kpath::FileFormat::Map));
+        let given = self.has_callback("find_map_file");
+        let path = self.find_file_by("find_map_file", name, retex_kpath::FileFormat::Map);
+        if given {
+            let mut map = retex_pdf::type1::FontMap::default();
+            if let Some(path) = &path
+                && let Ok(text) = std::fs::read(path)
+            {
+                map.merge(&String::from_utf8_lossy(&text));
+                map.files.push(path.clone());
+            }
+            *self.pdf.font_map.borrow_mut() = Some(map);
+        }
         if let Some(path) = path {
             // Printed like a C string (log lines up to 80 characters).
             let mut text = b"{".to_vec();
             text.extend_from_slice(path.to_string_lossy().as_bytes());
+            if self.has_file_callbacks() {
+                self.file_started(2, &text);
+                self.file_stopped(2, b"}");
+                return;
+            }
             text.push(b'}');
             self.printer.print_lua_bytes(&text);
         }
@@ -1941,7 +1954,7 @@ impl Engine {
             // document is about to be finished (gregoriotex writes its
             // `.gaux` file there).
             if self.eqtb.int(ip::OUTPUTMODE) > 0 {
-                self.page_number_callback("finish_pdffile");
+                self.simple_callback("finish_pdffile");
             }
             self.pdf_finish_document();
             self.flush_pending_objects(be.as_mut());
@@ -1966,6 +1979,12 @@ impl Engine {
             }
             for note in &fin.embedded {
                 match note {
+                    FinishNote::File(f) if self.has_file_callbacks() => {
+                        let category = if f.starts_with('{') { 2 } else { 4 };
+                        let (note, close) = f.split_at(f.len().saturating_sub(1));
+                        self.file_started(category, note.as_bytes());
+                        self.file_stopped(category, close.as_bytes());
+                    }
                     FinishNote::File(f) if self.pdftex => self.printer.print_bytes(f.as_bytes()),
                     FinishNote::File(f) => self.printer.print_lua_bytes(f.as_bytes()),
                     FinishNote::MapWarning(w) => self.luatex_warning("map file", w),
@@ -1977,8 +1996,40 @@ impl Engine {
         self.backend = Some(be);
     }
 
-    /// The path of output file `<jobname>.<ext>` (in `-output-directory`).
-    pub(crate) fn output_path(&self, ext: &str) -> std::path::PathBuf {
+    /// Asks the `find_output_file` callback for the output file to write
+    /// instead of `<jobname>.pdf` or `.dvi`. Observed: called before the
+    /// first page; the last lines of the log still name the usual file.
+    fn find_output_file(&mut self) {
+        if self.files.output_file.is_some() || !self.has_callback("find_output_file") {
+            return;
+        }
+        let pdf = self.eqtb.int(ip::OUTPUTMODE) > 0;
+        let path = self.output_path(if pdf { "pdf" } else { "dvi" });
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let name = name.into_owned().into_bytes();
+        let args = [crate::CallbackArg::Str(name.clone())];
+        match self.file_callback("find_output_file", &args).flatten() {
+            Some(n) if self.name_ok(&n, retex_kpath::Access::Write) => {
+                self.files.output_file = Some(match &self.files.output_dir {
+                    Some(d) if !self.files.private_output_dir => d.join(n),
+                    _ => n.into(),
+                });
+            }
+            _ => self.prompt_file_name(&name, "file name for output", ""),
+        }
+    }
+
+    /// The path of output file `<jobname>.<ext>` (in `-output-directory`),
+    /// or the one given by the `find_output_file` callback.
+    pub fn output_path(&self, ext: &str) -> std::path::PathBuf {
+        if let Some(p) = &self.files.output_file {
+            return p.clone();
+        }
+        self.job_path(ext)
+    }
+
+    /// The path `<jobname>.<ext>` (in `-output-directory`).
+    fn job_path(&self, ext: &str) -> std::path::PathBuf {
         let job =
             String::from_utf8_lossy(self.job_name.as_deref().unwrap_or(b"texput")).into_owned();
         let name = format!("{job}.{ext}");
@@ -1994,7 +2045,8 @@ impl Engine {
         let pages = dvi.pages();
         let data = dvi.finish(self);
         let path = self.output_path("dvi");
-        let name = path
+        let name = self
+            .job_path("dvi")
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
@@ -2010,6 +2062,9 @@ impl Engine {
     /// Prints `Output written on NAME (N pages, B bytes).`.
     fn print_output_written(&mut self, name: &str, pages: u32, size: u64) {
         self.output_written = Some((name.to_owned(), pages, size));
+        if self.has_callback("stop_run") {
+            return;
+        }
         self.printer.print_nl("Output written on ");
         self.printer.print_bytes(name.as_bytes());
         self.printer.print_str(" (");

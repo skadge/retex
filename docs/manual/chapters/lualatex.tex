@@ -147,6 +147,22 @@ serve the roman and the italic of a family.
 lualatex also applies added ligatures and single substitutions in base
 mode (\texttt{Renderer=Basic}); retex applies them in node mode only.
 
+\subsection{Lua callbacks}
+\label{sec:lua-callbacks}
+\index{callbacks}
+
+The callbacks of Lua\TeX{} are called at the same points, with the same
+arguments, except those for steps that retex does not have. They are
+\texttt{read\_*\_file}, \texttt{find\_*\_file} for encodings, Type~1,
+OpenType, TrueType, bitmap and CID-map fonts, formats and data files,
+the font and image providers of the PDF output
+(\texttt{provide\_charproc\_data}, \texttt{process\_pdf\_image\_content},
+\texttt{font\_descriptor\_objnum\_provider}), \texttt{call\_edit},
+\texttt{finish\_synctex}, \texttt{start\_run} and
+\texttt{show\_ignored\_error\_message}. A warning is printed when a
+function is registered for one of these, except in the compatibility
+mode.
+
 \subsection{The compatibility mode}
 \label{sec:compat}
 \index{compatibility mode}

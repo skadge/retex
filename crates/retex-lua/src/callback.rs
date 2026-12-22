@@ -83,6 +83,37 @@ pub const KNOWN: &[&str] = &[
     "wrapup_run",
 ];
 
+/// The callbacks of [`KNOWN`] that retex never calls: they concern steps
+/// it does not have (reading fonts through Lua, bitmap font lookup) or
+/// messages it does not print.
+const NOT_CALLED: &[&str] = &[
+    "call_edit",
+    "find_cidmap_file",
+    "find_data_file",
+    "find_enc_file",
+    "find_format_file",
+    "find_opentype_file",
+    "find_pk_file",
+    "find_truetype_file",
+    "find_type1_file",
+    "finish_synctex",
+    "font_descriptor_objnum_provider",
+    "process_pdf_image_content",
+    "provide_charproc_data",
+    "read_cidmap_file",
+    "read_data_file",
+    "read_enc_file",
+    "read_font_file",
+    "read_map_file",
+    "read_opentype_file",
+    "read_pk_file",
+    "read_truetype_file",
+    "read_type1_file",
+    "read_vf_file",
+    "show_ignored_error_message",
+    "start_run",
+];
+
 /// Installs `callback`.
 pub fn install(lua: &Lua) -> mlua::Result<()> {
     let registry = lua.create_table()?;
@@ -97,6 +128,17 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     Value::Nil,
                     Value::String(lua.create_string("No such callback exists.")?),
                 ));
+            }
+            // Not in the compatibility mode, whose log is LuaTeX's.
+            if matches!(f, Value::Function(_)) && NOT_CALLED.contains(&name.as_str()) {
+                crate::with_engine(lua, |e| {
+                    if e.diagnostics.is_some() {
+                        e.luatex_warning(
+                            "callback",
+                            &format!("retex does not call the callback '{name}'"),
+                        );
+                    }
+                })?;
             }
             let reg: Table = lua.named_registry_value("retex.callbacks")?;
             if let Some(i) = KNOWN.iter().position(|n| *n == name)

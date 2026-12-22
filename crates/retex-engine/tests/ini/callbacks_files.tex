@@ -1,0 +1,20 @@
+% The callbacks for files, the job name and the local paragraph nodes.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("",tex.extraprimitives())
+function W(...) local r=table.pack(...) for i=1,r.n do r[i]=tostring(r[i]):gsub(string.char(10),"^") end texio.write_nl("log","<"..table.concat(r," ")..">") end
+R=callback.register}
+\directlua{R("find_write_file",function(i,n) W("write",i,n) return "retex-"..n end)
+R("find_read_file",function(i,n) W("read",i,n) if n=="gone" then return nil end return "retex-cbf.tex" end)}
+\immediate\openout3=cbf \immediate\write3{\string\message{READ}}\immediate\closeout3
+\input nofile
+\openin4=nofile \message{\ifeof4 eof\else open\fi}\closein4
+\openin4=gone \message{\ifeof4 eof\else open\fi}
+\directlua{R("start_file",function(c,n) W("start",c,n) end) R("stop_file",function(c) W("stop",c) end)}
+\input nofile
+\directlua{R("start_file",nil) R("stop_file",nil) R("find_read_file",nil) R("find_write_file",nil)
+R("process_jobname",function(j) return j.."-x" end) W(tex.jobname)}
+\message{\jobname}\directlua{R("process_jobname",nil)}
+\directlua{R("insert_local_par",function(n,s) W(node.type(n.id),s,tex.nest.ptr) end)}
+\setbox1\vbox{\noindent\vrule\localinterlinepenalty=3 \localleftbox{}\par}
+\directlua{R("insert_local_par",nil) R("stop_run",function() texio.write_nl("term and log","bye") end)}
+\end

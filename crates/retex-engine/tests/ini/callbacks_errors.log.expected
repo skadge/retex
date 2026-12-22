@@ -1,0 +1,39 @@
+ restricted system commands enabled.
+**callbacks_errors.tex
+(./callbacks_errors.tex
+<lua nil>
+<[\directlua]:1: boo^stack traceback:^	[C]: in function 'error'^	[\directlua]:1:
+ in main chunk>
+<hook nil>
+<[\directlua]:1: boo^stack traceback:^	[C]: in function 'error'^	[\directlua]:1:
+ in main chunk>
+
+<message ! Undefined control sequence>
+<[\directlua]:1: boo^stack traceback:^	[C]: in function 'error'^	[\directlua]:1:
+ in main chunk>
+<hook ! Undefined control sequence>
+<[\directlua]:1: boo^stack traceback:^	[C]: in function 'error'^	[\directlua]:1:
+ in main chunk>
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+! Undefined control sequence
+<hook Undefined control sequence>
+<[\directlua]:1: boo^stack traceback:^	[C]: in function 'error'^	[\directlua]:1:
+ in main chunk>
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+
+<end Undefined control sequence>
+<[\directlua]:1: boo^stack traceback:^	[C]: in function 'error'^	[\directlua]:1:
+ in main chunk>
+<reset nil>
+<nil>)
+No pages of output.
+

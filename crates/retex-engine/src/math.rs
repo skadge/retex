@@ -1726,8 +1726,7 @@ impl Engine {
         self.cur_list_mut().space_factor = 1000;
         let l = self.cur_lang() as i32;
         self.cur_list_mut().clang = l;
-        let lp = self.new_local_par();
-        self.tail_append(lp);
+        self.append_local_par("penalty");
         // Scan an optional space.
         self.get_x_token();
         if self.cur_cmd != Cmd::Spacer {

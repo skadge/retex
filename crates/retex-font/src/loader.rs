@@ -7,7 +7,7 @@
 //! do with luaotfload (which then reports the first request's name in
 //! `\fontname`).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -51,6 +51,18 @@ pub struct Instance {
     pub number: u32,
 }
 
+/// The ligatures of the synthetic `tlig` feature in base mode (observed;
+/// its quotes are single substitutions there).
+const TLIG: [(u32, u32, u32); 7] = [
+    (0x21, 0x60, 0xA1),
+    (0x2C, 0x2C, 0x201E),
+    (0x2D, 0x2D, 0x2013),
+    (0x3C, 0x3C, 0xAB),
+    (0x3E, 0x3E, 0xBB),
+    (0x3F, 0x60, 0xBF),
+    (0x2013, 0x2D, 0x2014),
+];
+
 impl LoadedFont {
     /// Whether character `c` of glyph `g` is not the first of its glyph:
     /// it then has no kerns (see [`crate::shape`]).
@@ -86,6 +98,45 @@ impl LoadedFont {
                     let list = out.entry(c).or_default();
                     list.push((right, f64::from(k) * f));
                 }
+            }
+        }
+        out
+    }
+
+    /// The ligatures of a font in base mode, by first character, as
+    /// LuaTeX's font tables have them: the second character and the
+    /// ligature. Observed: a ligature of three characters is one of the
+    /// ligature of the first two and the third.
+    pub fn base_ligatures(&self) -> HashMap<u32, BTreeMap<u32, u32>> {
+        let mut out: HashMap<u32, BTreeMap<u32, u32>> = HashMap::new();
+        if self.request.mode != crate::request::Mode::Base {
+            return out;
+        }
+        if self.shaper.tlig {
+            for (left, right, lig) in TLIG {
+                if [left, right, lig].iter().all(|&c| self.tex.has_char(c)) {
+                    out.entry(left).or_default().insert(right, lig);
+                }
+            }
+        }
+        let mut list = self.shaper.ligatures(&self.file);
+        list.sort_by_key(|(components, _)| components.len());
+        let mut made: HashMap<Vec<u16>, u16> = HashMap::new();
+        for (components, lig) in list {
+            let Some((&last, before)) = components.split_last() else {
+                continue;
+            };
+            let left = match before {
+                [] => continue,
+                [g] => Some(*g),
+                _ => made.get(before).copied(),
+            };
+            let code = |g: u16| self.tex.code_of_glyph(g);
+            if let Some(l) = left.and_then(code)
+                && let (Some(r), Some(c)) = (code(last), code(lig))
+            {
+                out.entry(l).or_default().entry(r).or_insert(c);
+                made.entry(components).or_insert(lig);
             }
         }
         out

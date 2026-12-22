@@ -165,6 +165,23 @@ lualatex applique aussi les ligatures et les substitutions simples
 ajoutées en mode \emph{base} (\texttt{Renderer=Basic}); retex ne les
 applique qu'en mode \emph{node}.
 
+\subsection{Fonctions de rappel Lua}
+\label{sec:lua-callbacks}
+\index{fonctions de rappel}
+
+Les fonctions de rappel (\emph{callbacks}) de Lua\TeX{} sont appelées
+aux mêmes points et avec les mêmes arguments, sauf celles des étapes que
+retex n'a pas. Ce sont \texttt{read\_*\_file}, \texttt{find\_*\_file}
+pour les codages, les polices Type~1, OpenType, TrueType et bitmap, les
+tables CID, les formats et les fichiers de données, celles qui
+fournissent des polices et des images à la sortie PDF
+(\texttt{provide\_charproc\_data}, \texttt{process\_pdf\_image\_content},
+\texttt{font\_descriptor\_objnum\_provider}), \texttt{call\_edit},
+\texttt{finish\_synctex}, \texttt{start\_run} et
+\texttt{show\_ignored\_error\_message}. Un avertissement s'affiche quand
+une fonction est enregistrée pour l'une d'elles, sauf en mode de
+compatibilité.
+
 \subsection{Le mode de compatibilité}
 \label{sec:compat}
 \index{mode de compatibilité}

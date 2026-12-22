@@ -158,6 +158,22 @@ lualatex applica le legature aggiunte e le sostituzioni singole anche in
 modalità base (\texttt{Renderer=Basic}); retex le applica solo in
 modalità node.
 
+\subsection{Callback Lua}
+\label{sec:lua-callbacks}
+\index{callback}
+
+Le callback di Lua\TeX{} sono chiamate negli stessi punti e con gli
+stessi argomenti, tranne quelle dei passaggi che retex non ha. Sono
+\texttt{read\_*\_file}, \texttt{find\_*\_file} per codifiche, font
+Type~1, OpenType, TrueType e bitmap, tabelle CID, formati e file di
+dati, quelle che forniscono font e immagini all'uscita PDF
+(\texttt{provide\_charproc\_data}, \texttt{process\_pdf\_image\_content},
+\texttt{font\_descriptor\_objnum\_provider}), \texttt{call\_edit},
+\texttt{finish\_synctex}, \texttt{start\_run} e
+\texttt{show\_ignored\_error\_message}. Quando si registra una funzione
+per una di queste compare un avviso, tranne nella modalità di
+compatibilità.
+
 \subsection{La modalità di compatibilità}
 \label{sec:compat}
 \index{modalità di compatibilità}

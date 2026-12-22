@@ -80,6 +80,8 @@ pub struct Printer {
     /// While `Some`, the text printed to the terminal or log is also
     /// collected here (used to turn error messages into diagnostics).
     pub capture: Option<Vec<u8>>,
+    /// Whether text for the terminal and the log goes to `capture` only.
+    pub composing: bool,
     /// Width of error context lines.
     pub error_line: usize,
     /// Width of the first half of an error context line.
@@ -143,6 +145,7 @@ impl Printer {
             term_quiet: false,
             quiet_line: Vec::new(),
             capture: None,
+            composing: false,
             error_line: 79,
             half_error_line: 50,
             tally: 0,
@@ -280,6 +283,9 @@ impl Printer {
         {
             c.push(b'\n');
         }
+        if self.composing {
+            return;
+        }
         match self.selector {
             Selector::TermAndLog => {
                 self.wterm(b"\n");
@@ -310,6 +316,9 @@ impl Printer {
     /// multi-byte character) to terminal and/or log, with line breaking.
     fn put_unit(&mut self, bytes: &[u8], term: bool, log: bool) {
         let n = bytes.len();
+        if self.composing {
+            return;
+        }
         if term {
             if n > 1 && self.term_offset + n > self.max_print_line {
                 self.wterm(b"\n");

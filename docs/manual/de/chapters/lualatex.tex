@@ -160,6 +160,23 @@ lualatex wendet hinzugefügte Ligaturen und einfache Ersetzungen auch im
 Base-Modus an (\texttt{Renderer=Basic}); retex wendet sie nur im
 Node-Modus an.
 
+\subsection{Lua-Callbacks}
+\label{sec:lua-callbacks}
+\index{Callbacks}
+
+Die Callbacks von Lua\TeX{} werden an denselben Stellen und mit
+denselben Argumenten aufgerufen, außer denen für Schritte, die retex
+nicht hat. Das sind \texttt{read\_*\_file}, \texttt{find\_*\_file} für
+Kodierungen, Type-1-, OpenType-, TrueType- und Bitmap-Schriften,
+CID-Tabellen, Formate und Datendateien, die Callbacks, die der
+PDF-Ausgabe Schriften und Bilder liefern
+(\texttt{provide\_charproc\_data}, \texttt{process\_pdf\_image\_content},
+\texttt{font\_descriptor\_objnum\_provider}), \texttt{call\_edit},
+\texttt{finish\_synctex}, \texttt{start\_run} und
+\texttt{show\_ignored\_error\_message}. Wird für einen davon eine
+Funktion registriert, erscheint eine Warnung, außer im
+Kompatibilitätsmodus.
+
 \subsection{Der Kompatibilitätsmodus}
 \label{sec:compat}
 \index{Kompatibilitätsmodus}

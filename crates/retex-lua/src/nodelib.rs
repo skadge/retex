@@ -2469,7 +2469,7 @@ fn install_accessors(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             }
         })
     })?;
-    set_fn(lua, t, "getglue", |lua, v: Value| {
+    set_fn(lua, t, "getglue", |lua, (v, all): (Value, Value)| {
         let Some(p) = to_ref(&v) else {
             return Ok(MultiValue::new());
         };
@@ -2489,7 +2489,13 @@ fn install_accessors(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
             ],
             _ => Vec::new(),
         })?;
-        Ok(MultiValue::from_iter(vals))
+        // Observed: the width alone if the second argument is false.
+        let count = if matches!(all, Value::Boolean(false)) {
+            1
+        } else {
+            5
+        };
+        Ok(MultiValue::from_iter(vals.into_iter().take(count)))
     })?;
     set_fn(lua, t, "setglue", |lua, args: MultiValue| {
         let v: Vec<Value> = args.into_iter().collect();

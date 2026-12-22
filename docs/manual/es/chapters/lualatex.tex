@@ -163,6 +163,23 @@ lualatex aplica también las ligaduras y las sustituciones simples
 añadidas en modo base (\texttt{Renderer=Basic}); retex solo las aplica
 en modo nodo.
 
+\subsection{Funciones de retrollamada de Lua}
+\label{sec:lua-callbacks}
+\index{funciones de retrollamada}
+
+Las funciones de retrollamada (\emph{callbacks}) de Lua\TeX{} se llaman
+en los mismos puntos y con los mismos argumentos, salvo las de los pasos
+que retex no tiene. Son \texttt{read\_*\_file}, \texttt{find\_*\_file}
+para codificaciones, fuentes Type~1, OpenType, TrueType y de mapa de
+bits, tablas CID, formatos y archivos de datos, las que proporcionan
+fuentes e imágenes a la salida PDF
+(\texttt{provide\_charproc\_data}, \texttt{process\_pdf\_image\_content},
+\texttt{font\_descriptor\_objnum\_provider}), \texttt{call\_edit},
+\texttt{finish\_synctex}, \texttt{start\_run} y
+\texttt{show\_ignored\_error\_message}. Cuando se registra una función
+para una de ellas aparece una advertencia, salvo en el modo de
+compatibilidad.
+
 \subsection{El modo de compatibilidad}
 \label{sec:compat}
 \index{modo de compatibilidad}

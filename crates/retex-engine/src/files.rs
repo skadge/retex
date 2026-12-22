@@ -75,6 +75,8 @@ pub struct FileState {
     pub read_log: Vec<FileRecord>,
     /// Content of files written during this pass, by path.
     pub written: HashMap<PathBuf, Vec<u8>>,
+    /// The output file given by the `find_output_file` callback.
+    pub output_file: Option<PathBuf>,
     /// The first line given on the command line.
     pub command_line: Vec<u8>,
     /// The log file name, once opened.
@@ -97,6 +99,7 @@ impl Default for FileState {
             private_output_dir: false,
             read_log: Vec::new(),
             written: HashMap::new(),
+            output_file: None,
             command_line: Vec::new(),
             log_name: None,
             log_in_texmfoutput: false,
@@ -335,10 +338,7 @@ impl Engine {
             (PathBuf::from(&name_str), source)
         } else {
             let allowed = self.name_ok(&name_str, retex_kpath::Access::Read);
-            let found = match allowed
-                .then(|| self.find_input_file(&name_str, retex_kpath::FileFormat::Tex))
-                .flatten()
-            {
+            let found = match allowed.then(|| self.find_read_file(0, &name_str)).flatten() {
                 Some(p) => p,
                 None => self.prompt_file_name(&name, "input file name", ".tex"),
             };
@@ -379,20 +379,65 @@ impl Engine {
             display.clone()
         };
         self.check_in_open();
+        let started = self.has_callback("start_file");
         let len = self.printer.shown_len(&shown);
-        if self.printer.term_offset + len > self.printer.max_print_line.saturating_sub(2) {
+        if started {
+            // The callback replaces the note (observed).
+        } else if self.printer.term_offset + len > self.printer.max_print_line.saturating_sub(2) {
             self.printer.print_ln();
         } else if self.printer.term_offset > 0 || self.printer.file_offset > 0 {
             self.printer.print_char(' ' as u32);
         }
-        self.printer.print_char('(' as u32);
         self.input.open_parens += 1;
-        self.printer.print_bytes(&shown);
+        if started {
+            self.file_started(1, &[&b"("[..], &display].concat());
+        } else {
+            self.printer.print_char('(' as u32);
+            self.printer.print_bytes(&shown);
+        }
         self.printer.update_terminal();
         self.begin_file_reading(source, display, true);
         self.synctex_input_opened(&found);
         // Read the first line of the new file.
         self.read_first_line();
+    }
+
+    /// Finds the file `name` for `\input` (`id` 0) or `\openin` (`id` the
+    /// stream and one), under the name that the `find_read_file` callback
+    /// gives if it is set.
+    fn find_read_file(&mut self, id: i64, name: &str) -> Option<PathBuf> {
+        let args = [
+            crate::CallbackArg::Int(id),
+            crate::CallbackArg::Str(name.as_bytes().to_vec()),
+        ];
+        let given = match self.file_callback("find_read_file", &args) {
+            None => return self.find_input_file(name, retex_kpath::FileFormat::Tex),
+            Some(given) => given?,
+        };
+        if !self.name_ok(&given, retex_kpath::Access::Read) {
+            return None;
+        }
+        self.find_input_file(&given, retex_kpath::FileFormat::Tex)
+    }
+
+    /// The file that callback `callback` gives for `name`, or, if it is
+    /// not set, the one found as a file of format `fmt`.
+    pub(crate) fn find_file_by(
+        &mut self,
+        callback: &str,
+        name: &str,
+        fmt: retex_kpath::FileFormat,
+    ) -> Option<PathBuf> {
+        let args = [crate::CallbackArg::Str(name.as_bytes().to_vec())];
+        let name = match self.file_callback(callback, &args) {
+            None => name.to_owned(),
+            Some(given) => given.filter(|n| self.name_ok(n, retex_kpath::Access::Read))?,
+        };
+        let path = Path::new(&name);
+        if path.is_absolute() && path.is_file() {
+            return Some(path.to_owned());
+        }
+        self.kpse.as_ref()?.borrow_mut().find_file(&name, fmt)
     }
 
     /// Opens file `path` with the `open_read_file` callback: `None` if it
@@ -474,7 +519,15 @@ impl Engine {
             // The fatal error that follows is not the one to report.
             self.err.help.clear();
             self.err.help_owned.clear();
+            let composed = self
+                .printer
+                .composing
+                .then(|| self.printer.capture.clone())
+                .flatten();
             self.record_error();
+            if composed.is_some() {
+                self.printer.capture = composed;
+            }
         }
         if e == ".tex" {
             self.show_context();
@@ -679,7 +732,7 @@ impl Engine {
             if !self.name_ok(&name, retex_kpath::Access::Read) {
                 return;
             }
-            let found = self.find_input_file(&name, retex_kpath::FileFormat::Tex);
+            let found = self.find_read_file(n as i64 + 1, &name);
             if let Some(p) = &found
                 && let Some(reader) = self.open_reader(p)
             {
@@ -906,7 +959,9 @@ impl Engine {
             self.printer.print_ln();
         }
         self.finish_output();
-        if self.total_pages == 0 {
+        // Observed: `stop_run` replaces the last lines.
+        let stop_run = self.has_callback("stop_run");
+        if self.total_pages == 0 && !stop_run {
             self.printer.print_nl(
                 if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) > 0 {
                     "warning  (pdf backend): no pages of output."
@@ -926,6 +981,7 @@ impl Engine {
         if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) > 0
             && self.pdf.max_obj() > 0
             && !self.pdf.fatal
+            && !stop_run
             && self.printer.log_opened()
         {
             if self.printer.file_offset > 0 {
@@ -968,6 +1024,14 @@ impl Engine {
                 .as_bytes(),
             );
             pdf_stats = true;
+        }
+        if stop_run {
+            self.simple_callback("stop_run");
+            self.finish_synctex();
+            self.printer.log_raw(b"\n");
+            self.printer.close_log();
+            self.printer.flush();
+            return;
         }
         // LuaTeX ends its log with an empty line, pdfTeX only after the
         // PDF statistics (observed).

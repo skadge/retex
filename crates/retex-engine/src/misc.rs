@@ -285,7 +285,17 @@ impl Engine {
         if !self.name_ok(&s, retex_kpath::Access::Write) {
             self.prompt_file_name(s.as_bytes(), "output file name", ".tex");
         }
-        let mut path = std::path::PathBuf::from(&s);
+        let args = [
+            crate::CallbackArg::Int(i64::from(n) + 1),
+            crate::CallbackArg::Str(s.clone().into_bytes()),
+        ];
+        let given = self.file_callback("find_write_file", &args);
+        let by_callback = given.is_some();
+        let mut path = match given {
+            None => std::path::PathBuf::from(&s),
+            Some(Some(g)) if self.name_ok(&g, retex_kpath::Access::Write) => g.into(),
+            Some(_) => self.prompt_file_name(s.as_bytes(), "output file name", ".tex"),
+        };
         if let Some(dir) = &self.files.output_dir {
             path = dir.join(path);
             // In retex's own directory for auxiliary files, the
@@ -333,7 +343,7 @@ impl Engine {
                     self.printer.print_nl("");
                     self.printer.print_ln();
                     self.printer.selector = old;
-                } else if self.printer.log_opened() {
+                } else if self.printer.log_opened() && !by_callback {
                     let mut line = format!("\n\\openout{n} = ").into_bytes();
                     line.extend_from_slice(s.as_bytes());
                     line.push(b'\n');
@@ -707,8 +717,23 @@ impl Engine {
 
     /// Reports a Lua error the way LuaTeX does.
     pub fn lua_error(&mut self, msg: &str) {
+        self.err.last_lua_error = Some(msg.to_owned());
+        // Observed: `show_lua_error_hook` prints the message in LuaTeX's
+        // place, and there is no help text.
+        if !self.err.in_hook && self.has_callback("show_lua_error_hook") {
+            self.error_hook("show_lua_error_hook");
+            if self.diagnostics.is_some() {
+                self.printer.capture = Some(format!("LuaTeX error {msg}").into_bytes());
+            }
+            self.help(&[]);
+            self.complete_lua_error();
+            return;
+        }
         if self.diagnostics.is_some() {
+            // Observed: `show_error_message` is for TeX's errors only.
+            let outer = std::mem::replace(&mut self.err.in_hook, true);
             self.print_err("LuaTeX error ");
+            self.err.in_hook = outer;
             self.printer.print_str(msg);
         } else {
             // LuaTeX prints the message and its traceback as they are,
@@ -724,6 +749,13 @@ impl Engine {
             "The lua interpreter ran into a problem, so the",
             "remainder of this lua chunk will be ignored.",
         ]);
+        self.complete_lua_error();
+    }
+
+    /// Completes the message of a Lua error, which is not one that
+    /// `status.lasterrorstring` gives (observed).
+    fn complete_lua_error(&mut self) {
+        self.err.lua_error = true;
         self.error();
     }
 
