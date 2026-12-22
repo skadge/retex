@@ -50,6 +50,16 @@ connects to the Python process it starts) is the exception: the
 connection cannot be shared by several passes, so each pass runs the
 preamble again and opens its own.
 
+Code that acts outside the \TeX{} run shows how often each part runs. A
+\cs{directlua} in the preamble that appends a line to a file appends it
+once per build, and one after \verb|\begin{document}| appends it in
+every pass. Where there is no snapshot (on Windows, or with
+\var{RETEX_NO_SNAPSHOT} set), the preamble also runs in every pass. A
+rebuild of \opt{--watch} runs only the code after the point it resumes
+from (\cref{sec:watching}). A file written from Lua has the same content
+in all these cases if the same code opens it for writing (mode
+\texttt{w}), writes all of it and closes it.
+
 \opt{--passes=1} gives the classic single run of lualatex, and
 \opt{--compat=lualatex} goes further, for the tools that drive the
 passes themselves (\cref{sec:compat}).

@@ -476,8 +476,9 @@ impl<W: Write> PdfWriter<W> {
     /// `prefix` ([`xref_state`](Self::xref_state)), followed by what this
     /// writer wrote from `cut` on, the two runs being in the same state at
     /// that point: objects written from `cut` on move by the difference,
-    /// the others are where the other run wrote them. `out` has `len`
-    /// bytes.
+    /// the others are where the other run wrote them. The object stream
+    /// being filled is still to be written, so its objects are this
+    /// writer's. `out` has `len` bytes.
     pub fn splice(
         &mut self,
         out: W,
@@ -494,9 +495,11 @@ impl<W: Write> PdfWriter<W> {
             .map(|(i, e)| {
                 let tail = match e {
                     XrefEntry::InFile(_) => in_tail(e),
-                    XrefEntry::InStream { stream, .. } => {
-                        old.get(*stream as usize).is_some_and(in_tail)
-                    }
+                    // A stream not written yet has no place in the file.
+                    XrefEntry::InStream { stream, .. } => match old.get(*stream as usize) {
+                        Some(s @ XrefEntry::InFile(_)) => in_tail(s),
+                        _ => true,
+                    },
                     XrefEntry::Free => false,
                 };
                 match (tail, e) {
@@ -810,6 +813,31 @@ mod tests {
         w.splice(Vec::new(), 100, &prefix, cut, 100 + 30);
         assert_eq!(w.xref_state(), vec![(0, 0, 0), (1, 40, 0), (1, 100, 0)]);
         assert_eq!(w.pos(), 130);
+    }
+
+    /// Splicing while an object stream is being filled: the objects put
+    /// in it after the cut are kept (they were lost, and a spliced PDF
+    /// had pages without an object).
+    #[test]
+    fn splice_keeps_the_objects_of_the_open_object_stream() {
+        let mut w = PdfWriter::new(Vec::new(), WriterOptions::default()).unwrap();
+        let a = w.alloc();
+        let b = w.alloc();
+        w.write_object(a, b"[ 1 ]").unwrap();
+        let cut = w.pos();
+        // The other run is in the same state at the cut, 7 bytes further.
+        let prefix = w.xref_state();
+        w.write_object(b, b"[ 2 ]").unwrap();
+        let c = w.alloc();
+        w.write_stream(c, b"", b"x", false).unwrap();
+        let before = w.xref_state();
+        let len = w.pos() + 7;
+        w.splice(Vec::new(), cut + 7, &prefix, cut, len);
+        let after = w.xref_state();
+        assert_eq!(after[a.0 as usize], before[a.0 as usize]);
+        assert_eq!(after[b.0 as usize], before[b.0 as usize]);
+        assert_eq!(after[b.0 as usize].0, 2);
+        assert_eq!(after[c.0 as usize], (1, cut + 7, 0));
     }
 
     /// Waiting for deferred compression changes nothing in the file.

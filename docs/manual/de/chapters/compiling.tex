@@ -54,6 +54,17 @@ verbindet sich mit dem Python-Prozess, den es startet): Mehrere
 Durchläufe können diese Verbindung nicht teilen, daher führt jeder
 Durchlauf die Präambel erneut aus und öffnet seine eigene.
 
+Bei Code, der außerhalb des \TeX{}-Laufs wirkt, ist sichtbar, wie oft
+jeder Teil ausgeführt wird. Ein \cs{directlua} in der Präambel, das eine
+Zeile an eine Datei anhängt, hängt sie einmal pro Build an, eines nach
+\verb|\begin{document}| in jedem Durchlauf. Ohne Snapshot (unter Windows
+oder wenn \var{RETEX_NO_SNAPSHOT} gesetzt ist) wird auch die Präambel in
+jedem Durchlauf ausgeführt. Ein erneuter Build mit \opt{--watch} führt
+nur den Code nach der Stelle aus, an der er fortsetzt
+(\cref{sec:watching}). Eine von Lua geschriebene Datei hat in all diesen
+Fällen denselben Inhalt, wenn derselbe Code sie zum Schreiben öffnet
+(Modus \texttt{w}), vollständig schreibt und schließt.
+
 \opt{--passes=1} ergibt den klassischen einzelnen Lauf von lualatex, und
 \opt{--compat=lualatex} geht für Werkzeuge, die die Durchläufe selbst
 steuern, noch weiter (\cref{sec:compat}).

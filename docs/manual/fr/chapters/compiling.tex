@@ -54,6 +54,17 @@ La connexion ne peut pas être partagée entre plusieurs passes, si bien
 que chaque passe exécute de nouveau le préambule et ouvre sa propre
 connexion.
 
+Le code qui agit en dehors de l'exécution de \TeX{} laisse voir combien
+de fois chaque partie est exécutée. Un \cs{directlua} du préambule qui
+ajoute une ligne à un fichier l'ajoute une fois par compilation, et un
+\cs{directlua} placé après \verb|\begin{document}| l'ajoute à chaque
+passe. En l'absence d'instantané (sous Windows, ou si
+\var{RETEX_NO_SNAPSHOT} est définie), le préambule est lui aussi exécuté
+à chaque passe. Une recompilation de \opt{--watch} n'exécute que le code
+qui suit le point où elle reprend (\cref{sec:watching}). Un fichier écrit
+depuis Lua a le même contenu dans tous ces cas si le même code l'ouvre en
+écriture (mode \texttt{w}), l'écrit en entier et le ferme.
+
 \opt{--passes=1} donne l'exécution unique classique de lualatex, et
 \opt{--compat=lualatex} va plus loin, pour les outils qui pilotent
 eux-mêmes les passes (\cref{sec:compat}).

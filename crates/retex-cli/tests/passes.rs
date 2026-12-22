@@ -1460,7 +1460,24 @@ fn watch_keeps_a_bounded_number_of_checkpoints() {
 #[test]
 #[cfg(target_os = "linux")] // page checkpoints
 fn watch_splices_the_pages_after_the_edit() {
-    let dir = std::env::temp_dir().join(format!("retex-watch-splice-{}", std::process::id()));
+    splices_the_pages_after_the_edit(0);
+}
+
+/// The same with the pages' objects in an object stream, which is still
+/// being filled when the last build's final checkpoint is taken: the PDF
+/// written from the two builds had no object for the pages after the edit.
+#[test]
+#[cfg(target_os = "linux")] // page checkpoints
+fn watch_splices_the_pages_in_an_object_stream() {
+    splices_the_pages_after_the_edit(2);
+}
+
+/// Edits a document under `--watch`, with `\pdfvariable objcompresslevel`
+/// set to `level`.
+#[cfg(target_os = "linux")]
+fn splices_the_pages_after_the_edit(level: u32) {
+    let dir =
+        std::env::temp_dir().join(format!("retex-watch-splice-{level}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
@@ -1475,11 +1492,15 @@ fn watch_splices_the_pages_after_the_edit() {
         .current_dir(&dir)
         .output()
         .unwrap();
-    // Each page is a rule as wide as its number says.
+    // Each page is a rule as wide as its number says. The pages have one
+    // size: their objects wait in the object stream, and the state would
+    // not be the last build's again if an edit changed them.
     let doc = |pages: [u32; 5]| {
-        let mut d = "\\outputmode=1\n\\document\n\
-                     \\def\\page#1{\\shipout\\hbox{\\vrule width #1pt height 1pt}}\n"
-            .to_owned();
+        let mut d = format!(
+            "\\outputmode=1\n\\pdfvariable minorversion=7\n\
+             \\pdfvariable objcompresslevel={level}\n\\document\n\
+             \\def\\page#1{{\\shipout\\hbox to 9pt{{\\vrule width #1pt height 1pt\\hss}}}}\n"
+        );
         for p in pages {
             d.push_str(&format!("\\page{{{p}}}\n"));
         }
@@ -1538,6 +1559,8 @@ fn watch_splices_the_pages_after_the_edit() {
     assert!(!err.contains("differ from this build's"), "stderr:\n{err}");
     drop(child);
     let watched = std::fs::read(dir.join("doc.pdf")).unwrap();
+    let streams = watched.windows(7).any(|w| w == b"/ObjStm");
+    assert_eq!(streams, level > 0);
     let leftovers: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
         .filter_map(|e| e.ok())

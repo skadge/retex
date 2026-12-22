@@ -53,6 +53,17 @@ processo Python che avvia): la connessione non può essere condivisa da
 più passate, perciò ogni passata esegue di nuovo il preambolo e apre la
 propria.
 
+Il codice che agisce al di fuori dell'esecuzione di \TeX{} mostra quante
+volte viene eseguita ogni parte. Un \cs{directlua} nel preambolo che
+aggiunge una riga a un file la aggiunge una volta per compilazione, e uno
+posto dopo \verb|\begin{document}| la aggiunge a ogni passata. Quando non
+c'è un'istantanea (su Windows, o se \var{RETEX_NO_SNAPSHOT} è definita),
+anche il preambolo viene eseguito a ogni passata. Una ricompilazione di
+\opt{--watch} esegue solo il codice che segue il punto da cui riprende
+(\cref{sec:watching}). Un file scritto da Lua ha lo stesso contenuto in
+tutti questi casi se lo stesso codice lo apre in scrittura (modo
+\texttt{w}), lo scrive per intero e lo chiude.
+
 \opt{--passes=1} dà la classica esecuzione singola di lualatex, e
 \opt{--compat=lualatex} va oltre, per gli strumenti che gestiscono da sé
 le passate (\cref{sec:compat}).
