@@ -299,6 +299,9 @@ Seite den Inhalt einer Lua-Tabelle in der Reihenfolge von
 ändert.
 
 
+% \clearpage, as \include does before the other sections: without it, the
+% bookmark led to the page before in the manual of 2.11.0 (#112).
+\clearpage
 \section{retex und pdflatex}
 \label{sec:pdflatex}
 \index{pdflatex}
@@ -417,6 +420,7 @@ vollständiger Build war im Median 1,4-mal so schnell wie der von
 pdflatex. Die PDF-Dateien sind nicht Byte für Byte identisch, da retex
 die Objekte nach seiner eigenen Anordnung schreibt.
 
+\clearpage
 \section{retex und Tectonic}
 \label{sec:tectonic}
 \index{Tectonic}

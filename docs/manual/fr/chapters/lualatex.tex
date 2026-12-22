@@ -303,6 +303,9 @@ le contenu d'une table Lua dans l'ordre de \texttt{pairs}, que Lua\TeX{}
 lui-même modifie d'une exécution à l'autre.
 
 
+% \clearpage, as \include does before the other sections: without it, the
+% bookmark led to the page before in the manual of 2.11.0 (#112).
+\clearpage
 \section{retex et pdflatex}
 \label{sec:pdflatex}
 \index{pdflatex}
@@ -422,6 +425,7 @@ en médiane 1,4 fois plus rapide que celle de pdflatex. Les fichiers PDF
 ne sont pas identiques octet par octet, car les objets y sont disposés
 comme retex les dispose.
 
+\clearpage
 \section{retex et Tectonic}
 \label{sec:tectonic}
 \index{Tectonic}
