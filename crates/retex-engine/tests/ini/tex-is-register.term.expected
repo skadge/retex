@@ -1,0 +1,22 @@
+ restricted system commands enabled.
+(./tex-is-register.tex
+isattribute 300 false false false false false false false false 0 65535 false f
+alse
+iscount false 301 false false false false false false false 0 65535 false false
+
+isdimen false false 302 false false false false false false 0 65535 false false
+
+isskip false false false 303 false false false false false 0 65535 false false
+isglue false false false 303 false false false false false 0 65535 false false
+ismuskip false false false false 304 false false false false 0 65535 false fals
+e
+ismuglue false false false false 304 false false false false 0 65535 false fals
+e
+istoks false false false false false 305 false false false 0 65535 false false
+isbox false false false false false false false false false true true false fal
+se
+table false true
+index nil nil 5 0
+get nonexistent 0)
+No pages of output.
+Transcript written on tex-is-register.log.

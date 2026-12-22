@@ -213,7 +213,6 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             format!("get{name}"),
             lua.create_function(move |lua, k: Value| get_register(lua, kind, k))?,
         )?;
-        tex.set("isattribute", lua.create_function(|_, _k: Value| Ok(true))?)?;
     }
 
     // Character code tables.
@@ -260,7 +259,9 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             let Value::String(name) = name else {
                 return Ok(MultiValue::from_iter([name]));
             };
-            get_param(lua, &name.to_str()?, all)
+            // Observed: a name that is not a parameter comes back too.
+            let unknown = Value::String(name.clone());
+            get_param(lua, &name.to_str()?, all, unknown)
         })?,
     )?;
     tex.set(
@@ -433,7 +434,13 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     let mt = lua.create_table()?;
     mt.set(
         "__index",
-        lua.create_function(|lua, (_t, k): (Table, String)| get_param(lua, &k, None))?,
+        lua.create_function(|lua, (_t, k): (Table, Value)| match &k {
+            // Observed: nil for a name that is not a parameter, so that
+            // `if tex.name then` tells whether it exists; any other key
+            // comes back.
+            Value::String(name) => get_param(lua, &name.to_str()?, None, Value::Nil),
+            _ => Ok(MultiValue::from_iter([k])),
+        })?,
     )?;
     mt.set(
         "__newindex",
@@ -1228,7 +1235,7 @@ fn code_table(lua: &Lua, kind: CodeT, name: &'static str) -> mlua::Result<Table>
 /// Reads a parameter by primitive name.
 /// `all`: for glue, `Some(true)` gives the five fields, `Some(false)` the
 /// width (observed), `None` the glue.
-fn get_param(lua: &Lua, name: &str, all: Option<bool>) -> mlua::Result<MultiValue> {
+fn get_param(lua: &Lua, name: &str, all: Option<bool>, unknown: Value) -> mlua::Result<MultiValue> {
     // Read-only engine information.
     let fixed: Option<Value> = match name {
         "luatexversion" => Some(Value::Integer(
@@ -1282,12 +1289,8 @@ fn get_param(lua: &Lua, name: &str, all: Option<bool>) -> mlua::Result<MultiValu
     if let Some(v) = fixed {
         return Ok(MultiValue::from_iter([v]));
     }
-    // Observed: for a name that is not a parameter LuaTeX gives the name
-    // back.
     let Some(p) = retex_engine::primitives::lookup(name.as_bytes()) else {
-        return Ok(MultiValue::from_iter([Value::String(
-            lua.create_string(name)?,
-        )]));
+        return Ok(MultiValue::from_iter([unknown]));
     };
     let v = with_engine(lua, |e| match p.cmd {
         Cmd::AssignInt => Some(Val::Int(e.eqtb.int(p.chr).into())),
@@ -1672,7 +1675,8 @@ fn install_more(lua: &Lua, tex: &Table) -> mlua::Result<()> {
         )?;
     }
     // tex.iscount("name") and friends: the register number of a
-    // \countdef'd name, or false.
+    // \countdef'd name, or false. Observed: a register number comes back,
+    // `true` for a box.
     for (name, cmd) in [
         ("iscount", Cmd::AssignInt),
         ("isdimen", Cmd::AssignDimen),
@@ -1681,11 +1685,35 @@ fn install_more(lua: &Lua, tex: &Table) -> mlua::Result<()> {
         ("ismuskip", Cmd::AssignMuGlue),
         ("ismuglue", Cmd::AssignMuGlue),
         ("istoks", Cmd::AssignToks),
+        ("isattribute", Cmd::AssignAttr),
         ("isbox", Cmd::CharGiven),
     ] {
         tex.set(
             name,
-            lua.create_function(move |lua, s: mlua::String| {
+            lua.create_function(move |lua, v: Option<Value>| {
+                let is_box = cmd == Cmd::CharGiven;
+                let number = match &v {
+                    Some(Value::Integer(n)) => Some(*n),
+                    Some(Value::Number(n)) if is_box || n.fract() == 0.0 => Some(*n as i64),
+                    _ => None,
+                };
+                if let Some(n) = number {
+                    return Ok(match n {
+                        0..=0xFFFF if is_box => Value::Boolean(true),
+                        0..=0xFFFF => Value::Integer(n),
+                        _ => Value::Boolean(false),
+                    });
+                }
+                let s = match v {
+                    Some(Value::String(s)) => s,
+                    None | Some(Value::Nil) => return Ok(Value::Boolean(false)),
+                    _ if is_box => return Ok(Value::Boolean(false)),
+                    _ => {
+                        return Err(mlua::Error::runtime(
+                            "argument must be a string or a number",
+                        ));
+                    }
+                };
                 let name = s.as_bytes().to_vec();
                 let r = with_engine(lua, |e| {
                     let cs = e.hash.lookup(&name)?;

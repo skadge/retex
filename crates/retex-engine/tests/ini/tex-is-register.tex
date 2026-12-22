@@ -1,0 +1,24 @@
+% tex.isattribute, tex.iscount, ... give the register number of a name or
+% the number they are given, else false (true for a box number);
+% tex.<name> is nil for a name that is not a parameter, which tex.get
+% gives back (observed, #111).
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives('', {'attributedef', 'attribute'})}
+\attributedef\myattr=300 \countdef\mycount=301 \dimendef\mydimen=302
+\skipdef\myskip=303 \muskipdef\mymuskip=304 \toksdef\mytoks=305
+\directlua{
+  local names = {'myattr', 'mycount', 'mydimen', 'myskip', 'mymuskip',
+    'mytoks', 'nonexistent', 'relax', '5', 0, 65535, 65536, -1}
+  for _, f in ipairs{'isattribute', 'iscount', 'isdimen', 'isskip',
+      'isglue', 'ismuskip', 'ismuglue', 'istoks', 'isbox'} do
+    local r = {}
+    for i, n in ipairs(names) do r[i] = tostring(tex[f](n)) end
+    texio.write_nl(f .. ' ' .. table.concat(r, ' '))
+  end
+  texio.write_nl('table ' .. tostring((pcall(tex.isattribute, {}))) .. ' '
+    .. tostring((pcall(tex.isbox, {}))))
+  texio.write_nl('index ' .. tostring(tex.nonexistent) .. ' '
+    .. tostring(tex.mycount) .. ' ' .. tostring(tex[5]) .. ' ' .. tex.hsize)
+  texio.write_nl('get ' .. tex.get('nonexistent') .. ' ' .. tex.get('hsize'))
+}
+\end
