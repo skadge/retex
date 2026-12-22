@@ -236,6 +236,57 @@ fn default_mode_chooses_pdflatex_from_the_document() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// With `\DocumentMetadata`, LaTeX writes a producer of its own from the
+/// engine's name and version, in the Info dictionary and in the XMP
+/// packet: retex's name in the default mode, LaTeX's in the compatibility
+/// mode; the author's stays in both (#109).
+#[test]
+fn producer_with_document_metadata() {
+    let dir = std::env::temp_dir().join(format!("retex-producer-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let doc = |setup: &str| {
+        format!(
+            "\\DocumentMetadata{{}}\n\\documentclass{{article}}\n\\usepackage{{hyperref}}\n\
+             {setup}\n\\begin{{document}}\nx\n\\end{{document}}\n"
+        )
+    };
+    std::fs::write(dir.join("auto.tex"), doc("")).unwrap();
+    std::fs::write(dir.join("own.tex"), doc("\\hypersetup{pdfproducer={Me}}")).unwrap();
+    let run = |args: &[&str], name: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args(args)
+            .arg(format!("{name}.tex"))
+            .env("RETEX_CACHE", dir.join("cache"))
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let pdf = std::fs::read(dir.join(format!("{name}.pdf"))).unwrap();
+        String::from_utf8_lossy(&pdf).into_owned()
+    };
+    let names = |pdf: &str, producer: &str| {
+        (
+            pdf.contains(&format!("/Producer ({producer}")),
+            pdf.contains(&format!("<pdf:Producer>{producer}")),
+        )
+    };
+    let retex = format!("retex-{}", env!("CARGO_PKG_VERSION"));
+    let pdf = run(&[], "auto");
+    assert_eq!(names(&pdf, &retex), (true, true));
+    assert_eq!(names(&pdf, "luahbtex-"), (false, false));
+    let pdf = run(&[], "own");
+    assert_eq!(names(&pdf, &retex), (false, false));
+    assert!(names(&pdf, "Me").1);
+    let pdf = run(&["--compat=lualatex"], "auto");
+    assert_eq!(names(&pdf, "luahbtex-"), (true, true));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A document whose own package uses a pdfTeX primitive that lualatex
 /// lacks, with no signal in its sources, runs again as pdflatex after
 /// its first pass fails; the next build starts as pdflatex.

@@ -173,9 +173,89 @@ pub fn info_entries(extra: &[u8]) -> Vec<u8> {
     out
 }
 
+/// Whether `text` is the producer LaTeX's PDF management writes for the
+/// engine: `\c_sys_engine_exec_str`, a hyphen and
+/// `\c_sys_engine_version_str` (`luahbtex-1.24.0`).
+fn is_engine_producer(text: &[u8]) -> bool {
+    [&b"luahbtex-"[..], b"luatex-", b"pdftex-"]
+        .iter()
+        .find_map(|e| text.strip_prefix(*e))
+        .is_some_and(|v| {
+            v.split(|&c| c == b'.')
+                .all(|n| !n.is_empty() && n.iter().all(u8::is_ascii_digit))
+        })
+}
+
+/// `data` with `producer` for the text between `open` and `close`, if
+/// that text is LaTeX's name for the engine; other texts stay.
+fn replace_engine_producer(data: &[u8], open: &[u8], close: &[u8], producer: &str) -> Vec<u8> {
+    let find = |b: &[u8], p: &[u8]| b.windows(p.len()).position(|w| w == p);
+    let mut out = Vec::with_capacity(data.len());
+    let mut rest = data;
+    while let Some(i) = find(rest, open) {
+        let (head, tail) = rest.split_at(i + open.len());
+        out.extend_from_slice(head);
+        rest = tail;
+        if let Some(n) = find(rest, close)
+            && is_engine_producer(&rest[..n])
+        {
+            out.extend_from_slice(producer.as_bytes());
+            rest = &rest[n..];
+        }
+    }
+    out.extend_from_slice(rest);
+    out
+}
+
+/// Info entries `extra` with `producer` in place of the one that LaTeX
+/// gives with `\DocumentMetadata`, which names the engine. A producer
+/// the author gives stays.
+pub fn info_producer(extra: &[u8], producer: &str) -> Vec<u8> {
+    let out = replace_engine_producer(extra, b"/Producer (", b")", producer);
+    replace_engine_producer(&out, b"/Producer(", b")", producer)
+}
+
+/// The same in an XMP packet, whose producer is that of the Info
+/// dictionary.
+pub fn xmp_producer(packet: &[u8], producer: &str) -> Vec<u8> {
+    replace_engine_producer(packet, b"<pdf:Producer>", b"</pdf:Producer>", producer)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn producer_of_the_pdf_management() {
+        assert_eq!(
+            info_producer(
+                b"/Title (a) /Producer (luahbtex-1.24.0) /Creator (LaTeX)",
+                "retex-9"
+            ),
+            b"/Title (a) /Producer (retex-9) /Creator (LaTeX)".to_vec()
+        );
+        assert_eq!(
+            info_producer(b"/Producer(pdftex-1.40.29)", "retex-9"),
+            b"/Producer(retex-9)".to_vec()
+        );
+        assert_eq!(
+            xmp_producer(
+                b"<a/><pdf:Producer>luahbtex-1.22.0</pdf:Producer>\n<b/>",
+                "retex-9"
+            ),
+            b"<a/><pdf:Producer>retex-9</pdf:Producer>\n<b/>".to_vec()
+        );
+        // The author's, and texts that only look like it.
+        for p in [
+            "Me",
+            "luahbtex-",
+            "luahbtex-1.24.0 and me",
+            "luahbtex-NN.NN.NN",
+        ] {
+            let info = format!("/Producer ({p})").into_bytes();
+            assert_eq!(info_producer(&info, "retex-9"), info);
+        }
+    }
 
     #[test]
     fn boxes_inside_the_paper_and_trim_inside_bleed() {

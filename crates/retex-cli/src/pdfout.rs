@@ -1536,7 +1536,10 @@ impl Backend for PdfBackend {
         let Some(doc) = self.doc.as_mut() else {
             return;
         };
-        if let Err(e) = doc.write_raw(ObjRef(obj.num.max(0) as u32), &raw_object(engine, obj)) {
+        if let Err(e) = doc.write_raw(
+            ObjRef(obj.num.max(0) as u32),
+            &raw_object(engine, obj, self.tidy),
+        ) {
             self.error = Some(e.to_string());
         }
     }
@@ -1588,7 +1591,7 @@ impl Backend for PdfBackend {
             r = r.and_then(|_| doc.add_link(obj(l.objnum), l.rect, &l.attr, action));
         }
         for o in &items.objects {
-            r = r.and_then(|_| doc.add_page_object(obj(o.num), raw_object(engine, o)));
+            r = r.and_then(|_| doc.add_page_object(obj(o.num), raw_object(engine, o, self.tidy)));
         }
         for (n, named, pos, structure) in &items.dests {
             r = r.and_then(|_| match structure {
@@ -1897,12 +1900,19 @@ impl Backend for PdfBackend {
     }
 }
 
-/// The writer's view of an engine object.
-fn raw_object(engine: &Engine, obj: &PdfObject) -> RawObject {
+/// The writer's view of an engine object. In the default mode (`retex`),
+/// the XMP packet that LaTeX writes with `\DocumentMetadata` names retex as
+/// the Info dictionary does.
+fn raw_object(engine: &Engine, obj: &PdfObject, retex: bool) -> RawObject {
     if obj.stream {
+        let xmp = obj.attr.windows(9).any(|w| w == b"/Metadata");
         RawObject::Stream {
             attr: obj.attr.clone(),
-            data: obj.data.clone(),
+            data: if retex && xmp {
+                retex_pdf::tidy::xmp_producer(&obj.data, &identity(engine, true).0)
+            } else {
+                obj.data.clone()
+            },
             // `uncompressed` also leaves a stream's data as it is
             // (observed: the XMP packet of `\DocumentMetadata`).
             compress: !obj.uncompressed && engine.eqtb.int(bk::COMPRESS_LEVEL) > 0,
@@ -1963,6 +1973,7 @@ fn set_extras(doc: &mut Document<BufWriter<File>>, engine: &Engine) {
     }
     if doc.options().tidy {
         info = retex_pdf::tidy::info_entries(&info);
+        info = retex_pdf::tidy::info_producer(&info, &doc.info_mut().producer);
     }
     doc.info_mut().extra = info;
     doc.info_mut().suppress = suppress_mask(engine);
