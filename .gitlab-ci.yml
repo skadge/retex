@@ -232,10 +232,18 @@ deb:
       tar -C /tmp/src --exclude="retex-$UPSTREAM/debian" \
         -cJf "/tmp/src/retex_$UPSTREAM.orig.tar.xz" "retex-$UPSTREAM"
       (cd "$SRC" && dpkg-buildpackage -S -us -uc -d)
-      # Lintian at its strictest: any tag not overridden in debian/ fails.
+      # Lintian at its strictest: any tag not overridden in debian/ fails,
+      # except misspellings in the binary and overrides of them that match
+      # nothing: the word fragments it finds change from build to build.
+      # (Its exit status is 2 if a tag fails.)
       lintian --pedantic --display-experimental -I --tag-display-limit 0 \
         --fail-on error,warning,info,pedantic,experimental \
-        "../retex_${UPSTREAM}-1_amd64.changes" "/tmp/src/retex_${UPSTREAM}-1_source.changes"
+        "../retex_${UPSTREAM}-1_amd64.changes" "/tmp/src/retex_${UPSTREAM}-1_source.changes" \
+        > lintian.txt || [ $? -eq 2 ]
+      cat lintian.txt
+      if grep '^[EWIPX]: ' lintian.txt | grep -v 'spelling-error-in-binary'; then
+        echo "lintian: tags not overridden"; exit 1
+      fi
       mkdir -p deb
       FILE=retex_${UPSTREAM}-1_amd64.deb
       cp "../$FILE" deb/

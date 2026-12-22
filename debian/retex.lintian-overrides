@@ -5,6 +5,7 @@ retex: spelling-error-in-binary retrive retrieve [usr/bin/retex]
 retex: spelling-error-in-binary preceeding preceding [usr/bin/retex]
 # Fragments of longer strings (identifiers such as "fontheader").
 retex: spelling-error-in-binary afe safe [usr/bin/retex]
+retex: spelling-error-in-binary ment meant [usr/bin/retex]
 retex: spelling-error-in-binary mor more [usr/bin/retex]
 retex: spelling-error-in-binary onthe on the [usr/bin/retex]
 # Word fragments of the static dictionary of Brotli (RFC 7932), which the

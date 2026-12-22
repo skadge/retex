@@ -1,5 +1,55 @@
 # Changelog
 
+## 2.11.1 (2026-12-23)
+
+The Lua side of LuaTeX compared with LuaHBTeX 1.24: font tables, the
+`tex` and `font` libraries, and the callbacks.
+
+Highlights since 2.11.0:
+
+* Lua callbacks that retex accepted but never called are called. They
+  include `find_read_file`, `find_write_file`, `find_output_file`,
+  `find_image_file`, `start_file`, `stop_file`, `stop_run`,
+  `process_jobname`, `insert_local_par`, `page_order_index`,
+  `process_rule`, `make_extensible`, `finish_pdfpage` and those for
+  errors and warnings. The manual lists the ones that concern steps
+  retex does not have; registering one of these prints a warning
+  (#111, #114).
+* `font.getfont` and `font.getcopy` give the math data of a font
+  (`next`, `vert_variants`, `mathkern`, ...), and the `kerns` and
+  `ligatures` of a font in base mode (#111, #115).
+* The PDF of a document with `\DocumentMetadata` names retex as its
+  producer in the default mode, as other documents do (#109).
+* `--watch`: the PDF written while a rebuild goes on could lack the
+  last pages of the previous build. The final PDF was correct.
+
+### Lua libraries
+
+* New: `font.read_tfm`, `font.addcharacters`, `tex.setmath`,
+  `tex.triggerbuildpage`, `tex.saveboxresource`, `tex.useboxresource`,
+  `tex.getboxresourcedimensions`, `tex.getboxresourcebox` and
+  `status.resetmessages` (#111, #113).
+* `tex.<parameter>` gives a glue parameter as a glue node; it was a
+  table. `tex.lastpenalty`, `tex.lastskip`, `tex.currentiflevel`,
+  `tex.prevdepth`, `tex.spacefactor`, `tex.eTeXVersion` and others,
+  which were nil, have their values (#113).
+* `tex.<name>` is nil for an unknown name, and `tex.isattribute` looks
+  the name up (#111).
+* `status.lasterrorstring`, `lastluaerrorstring`, `lasterrorcontext`,
+  `lastwarningtag` and `lastwarningstring` (#114).
+* `unicode` and `tounicode` of characters without a code of their own
+  follow the glyph's name (`uni219F_slash`, `f_f_i`). The text
+  extracted from the PDF does too: the negated relations of New
+  Computer Modern Math had none (#115).
+
+### Other fixes
+
+* `\localleftbox`, `\localrightbox` and the local penalties add a local
+  paragraph node in restricted horizontal mode too, as in LuaTeX.
+* `\lastnodetype` after a penalty on the page is 15, as in LuaTeX.
+* The manual's bookmarks of sections 15 and 16 lead to their pages
+  (#112).
+
 ## 2.11.0 (2026-12-18)
 
 An archive of the browser module for embedders, vertical Japanese
