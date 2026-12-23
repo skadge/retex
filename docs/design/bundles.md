@@ -382,6 +382,22 @@ archive); the texts add an estimated 30 KB compressed (not measured).
 The manifest gives each package's licence identifiers and its licence
 files.
 
+A package's `catalogue-license` is read from the entry in its container,
+which the lock's checksum fixes, and from the package database when the
+container has none. The database of TeX Live 2026 had no `catalogue-`
+lines when 2026.2.0 was made (revision 81692, December 2026).
+
+**Files without a catalogue licence.** For a package without
+`catalogue-license`, `licenses/files.toml` gives the licence of each
+file, its text and its basis (the file's header). `retex bundle` copies
+these entries to `[[files]]` tables of the manifest, and the
+identifiers to the package's `licence`. A shipped file that no entry
+names gets the licence `unknown` and a warning; `cargo xtask
+bundle-check` fails on it. The identifier `tex-live`, which is not the
+TeX Catalogue's, marks the files that state no terms (six of
+hyphen-base): they are recorded under TeX Live's general statement,
+`LICENSE.TL`. Older versions of retex ignore the `[[files]]` tables.
+
 ## 5. The archive
 
 ### Layout
@@ -587,7 +603,8 @@ retex bundle LIST [--year YEAR] [--from REPOSITORY|installed]
    revision and container checksum, the exclusions, the tar's and the
    archive's SHA-256. With `--locked`, steps 2 and 3 are skipped: the
    packages and revisions are the lock's, and the result must match
-   its checksums.
+   its checksums. With `--relock` the packages and revisions are the
+   lock's too, and the lock is written again.
 
 Outputs: `retex-<name>-<year>.tar.xz` (`name` from `--name` or the
 list's file name), its `.sha256`, the lock, and a report of the
@@ -856,7 +873,7 @@ links the current `retex-data` version.
   feature `download`). `Selection::choose_with_bundles` in `year.rs`
   implements the table of section 7, with unit tests.
 - `retex bundle LIST [--year] [--from URL|installed] [--containers DIR]
-  [--lock FILE] [--locked] [--out DIR] [--name] [--licences DIR]
+  [--lock FILE] [--locked|--relock] [--out DIR] [--name] [--licences DIR]
   [--sizes] [--message-format=json]` (`crates/retex-cli/src/bundle.rs`).
 - The search order, extraction and use in `crates/retex-cli/src/bundles.rs`
   and `texlive.rs`; `Retex::texlive`, `Retex::downloads` and

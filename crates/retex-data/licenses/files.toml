@@ -1,0 +1,74 @@
+# The licences of the files of packages that TeX Live gives no licence
+# for (no `catalogue-license`), from the headers of the files.
+# `retex bundle` copies the entries of a bundle's packages to its
+# MANIFEST.toml, and marks a file that no entry names as `unknown`.
+#
+# licence: an identifier of the TeX Catalogue, or `tex-live` for a file
+#   that states no terms and falls under TeX Live's general statement.
+# licence-files: the texts, in this directory.
+# basis: where the licence comes from.
+# paths: the files, as in the bundle.
+format = 1
+
+[[files]]
+package = "hyphen-base"
+licence = "pd"
+licence-files = ["Public-Domain.txt"]
+basis = "stated in the file's header"
+paths = ["texmf-dist/tex/generic/config/language.dat", "texmf-dist/tex/generic/config/language.us", "texmf-var/tex/generic/config/language.dat"]
+
+[[files]]
+package = "hyphen-base"
+licence = "knuth"
+licence-files = ["Knuth.txt"]
+basis = "stated in the file's header"
+paths = ["texmf-dist/tex/generic/hyphen/hyphen.tex"]
+
+[[files]]
+package = "hyphen-base"
+licence = "lppl"
+licence-files = ["LPPL-1.3c.txt"]
+basis = "stated in the file's header (version 1 or any later version)"
+paths = ["texmf-dist/tex/generic/hyphen/hypht1.tex"]
+
+[[files]]
+package = "hyphen-base"
+licence = "tex-live"
+licence-files = ["LICENSE.TL"]
+basis = "the file states no terms; TeX Live's general statement"
+paths = ["texmf-dist/tex/generic/config/language.dat.lua", "texmf-dist/tex/generic/config/language.def", "texmf-dist/tex/generic/config/language.us.def", "texmf-dist/tex/generic/config/language.us.lua", "texmf-dist/tex/generic/hyphen/dumyhyph.tex", "texmf-dist/tex/generic/hyphen/zerohyph.tex", "texmf-var/tex/generic/config/language.dat.lua", "texmf-var/tex/generic/config/language.def"]
+
+[[files]]
+package = "hyphen-english"
+licence = "other-free"
+licence-files = ["Hyphenation.txt"]
+basis = "stated in the file's header"
+paths = ["texmf-dist/tex/generic/hyph-utf8/loadhyph/loadhyph-en-gb.tex", "texmf-dist/tex/generic/hyph-utf8/loadhyph/loadhyph-en-us.tex", "texmf-dist/tex/generic/hyph-utf8/patterns/tex/hyph-en-us.tex"]
+
+[[files]]
+package = "hyphen-english"
+licence = "other-free"
+licence-files = ["Hyphenation.txt"]
+basis = "stated in the header of hyph-en-us.tex, whose patterns and exceptions these files hold"
+paths = ["texmf-dist/tex/generic/hyph-utf8/patterns/txt/hyph-en-us.hyp.txt", "texmf-dist/tex/generic/hyph-utf8/patterns/txt/hyph-en-us.pat.txt"]
+
+[[files]]
+package = "hyphen-english"
+licence = "mit"
+licence-files = ["MIT.txt"]
+basis = "stated in the file's header"
+paths = ["texmf-dist/tex/generic/hyph-utf8/patterns/tex/hyph-en-gb.tex"]
+
+[[files]]
+package = "hyphen-english"
+licence = "mit"
+licence-files = ["MIT.txt"]
+basis = "stated in the header of hyph-en-gb.tex, whose patterns and exceptions these files hold"
+paths = ["texmf-dist/tex/generic/hyph-utf8/patterns/txt/hyph-en-gb.hyp.txt", "texmf-dist/tex/generic/hyph-utf8/patterns/txt/hyph-en-gb.pat.txt"]
+
+[[files]]
+package = "latexconfig"
+licence = "pd"
+licence-files = ["Public-Domain.txt"]
+basis = "stated in the file's header"
+paths = ["texmf-dist/tex/latex/latexconfig/epstopdf-sys.cfg", "texmf-dist/tex/latex/latexconfig/lualatexiniconfig.tex"]

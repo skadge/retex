@@ -32,7 +32,11 @@ makes `retex-core-YEAR.tar.xz` again and checks it against the lock
 (the TeX Live repository must still have the locked revisions, or
 `--containers DIR` must hold them). Without `--locked`, `retex bundle`
 typesets the documents of `core/`, takes the current revisions and
-writes a new lock.
+writes a new lock. After a change of `licenses/` only, `--relock` keeps
+the locked revisions and writes the lock again.
+
+`licenses/files.toml` gives the licence of each file of the packages for
+which TeX Live gives none.
 
 ## Licences
 

@@ -4,11 +4,11 @@ format = 1
 name = "core"
 year = 2026
 tlpdb-url = "https://mirrors.ctan.org/systems/texlive/tlnet"
-tlpdb-sha512 = "3afadb97dea42b6d234240badc5eae7d10e4519ebe24c33e3064c54aed85707dd4aefbb6aa7aeb8be8af836d9df8544bdebdd21bf50f0b6bf8c4bae1f397e0cb"
+tlpdb-sha512 = "0ae4b5929f22350b63ba82c0d9c00e823b239426bef1d8589cca62f216bc4c2b3483307121e77594e25971957817cce63f35f634b64c9dab1a91b63af4a75880"
 exclude = ["fonts/afm/", "*.pfm", "scripts/", "doc/", "source/", "fonts/source/", "tex/context/", "*latexrelease.sty", "*fontloader-reference.lua", "*fontloader-2023-12-28.lua", "*luaotfload-characters.lua", "fonts/pk/", "fonts/type1/public/amsfonts/cyrillic/", "fonts/type1/public/lm/", "fonts/tfm/public/lm/"]
-tar-sha256 = "1f7505b9053d0c953c06822f65fddda1a544a9eab8996f41ddccd7685ee612d1"
-archive-sha256 = "a758d5723cde0084193a482100ef4adf7f41b6239739bcff20421ac7ca9fa5a7"
-archive-bytes = 9752784
+tar-sha256 = "2a08c793b694dbd1b0fb797009eeca765785ee2488384d2c0d617e87495217a2"
+archive-sha256 = "56f96d16b870ca276d4eb4f4144c0b241194b347170fd0e6cc1b58ae56cff626"
+archive-bytes = 9756728
 
 [[package]]
 name = "amscls"

@@ -195,3 +195,89 @@ fn a_lock_of_other_revisions_fails_before_fetching() {
     );
     std::fs::remove_dir_all(&d).unwrap();
 }
+
+/// A package without a `catalogue-license`: the licences of its files
+/// come from `files.toml`, and a file that it does not name is `unknown`.
+#[test]
+fn licences_by_file() {
+    let d = temp("licences");
+    std::fs::write(d.join("PD.txt"), "public domain\n").unwrap();
+    std::fs::write(
+        d.join("files.toml"),
+        "[[files]]\npackage = \"hyphen-base\"\nlicence = \"pd\"\n\
+         licence-files = [\"PD.txt\"]\nbasis = \"header\"\n\
+         paths = [\"texmf-dist/tex/generic/config/language.us\", \"texmf-dist/gone.tex\", \
+         \"texmf-var/tex/generic/config/language.dat\"]\n",
+    )
+    .unwrap();
+    let repo = Repository::new(concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/repo"));
+    let tlpdb =
+        String::from_utf8(repo::unxz(&repo.get("tlpkg/texlive.tlpdb.xz").unwrap()).unwrap())
+            .unwrap();
+    let report = make(&Input {
+        name: "test",
+        year: 2025,
+        tlpdb: &tlpdb,
+        tlpdb_url: repo.base(),
+        repository_tlpdb: None,
+        packages: &["hyphen-base", "kpathsea"].map(str::to_owned).into(),
+        exclude: &[],
+        licences: &d,
+        source: Source::Repository,
+        fetcher: &Fetcher {
+            repository: repo.clone(),
+            containers: None,
+        },
+        out: &d.join("out"),
+        locked: None,
+        sizes: false,
+    })
+    .unwrap();
+    let p = report
+        .packages
+        .iter()
+        .find(|p| p.name == "hyphen-base")
+        .unwrap();
+    assert_eq!(p.licence, ["pd"]);
+    assert_eq!(p.licence_files, ["LICENSES/PD.txt"]);
+    let [known, unknown] = &p.file_licences[..] else {
+        panic!("{:?}", p.file_licences);
+    };
+    assert_eq!(
+        known.paths,
+        [
+            "texmf-dist/tex/generic/config/language.us",
+            "texmf-var/tex/generic/config/language.dat"
+        ]
+    );
+    assert_eq!(unknown.licence, UNKNOWN);
+    assert_eq!(known.paths.len() - 1 + unknown.paths.len(), p.files);
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|w| w.contains("`hyphen-base`: no licence is known for")
+                && w.contains("language.us.def")),
+        "{:?}",
+        report.warnings
+    );
+    // The manifest has both tables, and still opens as a bundle.
+    let archive = std::fs::read(&report.archive).unwrap();
+    let bundle = crate::bundle::read::extract(&archive, None, &d.join("cache")).unwrap();
+    let text = std::fs::read_to_string(bundle.root.join("MANIFEST.toml")).unwrap();
+    let doc = crate::bundle::toml::parse(&text).unwrap();
+    let files: Vec<_> = doc
+        .tables("files")
+        .filter(|t| t.str("package") == Some("hyphen-base"))
+        .map(|t| (t.str("licence").unwrap(), t.list("licence-files")))
+        .collect();
+    assert_eq!(
+        files,
+        [
+            ("pd", vec!["LICENSES/PD.txt".to_owned()]),
+            (UNKNOWN, vec![])
+        ]
+    );
+    assert!(bundle.root.join("LICENSES/PD.txt").is_file());
+    std::fs::remove_dir_all(&d).unwrap();
+}

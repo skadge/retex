@@ -1,0 +1,22 @@
+Terms stated in the headers of hyphenation files (licence identifier
+`other-free`)
+
+The TeX Live package hyphen-english has no entry in the TeX Catalogue.
+Its files that are not under the MIT licence state these terms.
+
+The loaders loadhyph-en-gb.tex and loadhyph-en-us.tex:
+
+  Copyright 2008-2026 TeX Users Group.
+  You may freely use, modify and/or distribute this file.
+  (But consider adapting the scripts if you need modifications.)
+
+The American English patterns, hyph-en-us.tex:
+
+  Copyright (C) 1990, 2004, 2005 Gerard D.C. Kuiken
+
+  Copying and distribution of this file, with or without modification,
+  are permitted in any medium without royalty provided the copyright
+  notice and this notice are preserved.
+
+hyph-en-us.pat.txt and hyph-en-us.hyp.txt hold the patterns and the
+exceptions of hyph-en-us.tex without its header.

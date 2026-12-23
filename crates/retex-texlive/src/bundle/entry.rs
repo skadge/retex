@@ -112,6 +112,64 @@ pub fn parse(text: &str) -> BTreeMap<String, Entry> {
     out
 }
 
+impl Entry {
+    /// Gives the text the size and checksum of the run-time container,
+    /// which the entry in the container itself does not have: a bundle's
+    /// database is then the same whether an entry comes from the
+    /// repository's database or, for a revision it no longer has, from
+    /// the container.
+    pub fn describe_container(&mut self) {
+        let lines: Vec<&str> = self
+            .text
+            .lines()
+            .filter(|l| !l.starts_with("containersize ") && !l.starts_with("containerchecksum "))
+            .collect();
+        let files = ["docfiles", "srcfiles", "binfiles", "runfiles"];
+        let at = lines
+            .iter()
+            .position(|l| {
+                l.split(' ').next().is_some_and(|k| {
+                    files.contains(&k)
+                        || k.starts_with("doccontainer")
+                        || k.starts_with("srccontainer")
+                        || k.starts_with("catalogue-")
+                })
+            })
+            .unwrap_or(lines.len());
+        let mut text = String::new();
+        for l in &lines[..at] {
+            text.push_str(&format!("{l}\n"));
+        }
+        text.push_str(&format!(
+            "containersize {}\ncontainerchecksum {}\n",
+            self.run.size, self.run.checksum
+        ));
+        for l in &lines[at..] {
+            text.push_str(&format!("{l}\n"));
+        }
+        self.text = text;
+    }
+
+    /// Takes the licence of `other`, the entry in the package's container,
+    /// when it has one. The database of TeX Live 2026 lost its
+    /// `catalogue-` lines in December 2026; the containers have them, and
+    /// a lock fixes the containers, not the database.
+    pub fn take_licence(&mut self, other: &Entry) {
+        if other.licence.is_empty() {
+            return;
+        }
+        self.licence.clone_from(&other.licence);
+        let mut text: String = self
+            .text
+            .lines()
+            .filter(|l| !l.starts_with("catalogue-license "))
+            .flat_map(|l| [l, "\n"])
+            .collect();
+        text.push_str(&format!("catalogue-license {}\n", other.licence.join(" ")));
+        self.text = text;
+    }
+}
+
 /// Whether the documentation file `path` is a licence: its name starts
 /// with `LICENSE`, `LICENCE`, `COPYING`, `00LICENSE`, `OFL`, `GUST-FONT-LICENSE`
 /// or `lppl` (in any case).
@@ -154,5 +212,48 @@ mod tests {
         assert!(p.text.starts_with("name preview\n") && p.text.ends_with("gpl3\n"));
         let licences: Vec<_> = p.docfiles.iter().filter(|f| is_licence_file(f)).collect();
         assert_eq!(licences, ["texmf-dist/doc/latex/preview/COPYING"]);
+    }
+
+    #[test]
+    fn the_licence_of_the_container_is_taken() {
+        let mut db = parse("name a\nrevision 3\nrunfiles size=1\n texmf-dist/a.sty\n")
+            .remove("a")
+            .unwrap();
+        let own = parse("name a\nrevision 3\ncatalogue-license lppl1.3c gpl2\n")
+            .remove("a")
+            .unwrap();
+        db.take_licence(&parse("name a\nrevision 3\n").remove("a").unwrap());
+        assert!(db.licence.is_empty());
+        db.take_licence(&own);
+        db.take_licence(&own);
+        assert_eq!(db.licence, ["lppl1.3c", "gpl2"]);
+        assert_eq!(
+            db.text.matches("catalogue-license lppl1.3c gpl2\n").count(),
+            1
+        );
+        assert!(db.text.contains(" texmf-dist/a.sty\n"));
+    }
+
+    #[test]
+    fn the_container_is_described_alike() {
+        // The entry of the database, and the one in the container.
+        let mut db = parse(
+            "name a\nrevision 3\nexecute addMap a.map\ncontainersize 7\n\
+             containerchecksum ab\nrunfiles size=1\n texmf-dist/a.sty\n",
+        )
+        .remove("a")
+        .unwrap();
+        let mut own =
+            parse("name a\nrevision 3\nexecute addMap a.map\nrunfiles size=1\n texmf-dist/a.sty\n")
+                .remove("a")
+                .unwrap();
+        let before = db.text.trim_end().to_owned();
+        for e in [&mut db, &mut own] {
+            e.run.size = 7;
+            e.run.checksum = "ab".to_owned();
+            e.describe_container();
+        }
+        assert_eq!(db.text.trim_end(), before);
+        assert_eq!(own.text, db.text);
     }
 }

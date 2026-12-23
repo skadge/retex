@@ -1,7 +1,8 @@
 Files of Donald E. Knuth in TeX Live (licence identifier `knuth`)
 
-The packages cm, knuth-lib and bibtex hold files written by Donald E.
-Knuth (and, for bibtex, Oren Patashnik). Each file states its terms in
+The packages cm, knuth-lib and bibtex, and hyphen.tex of the package
+hyphen-base, hold files written by Donald E. Knuth (and, for bibtex,
+Oren Patashnik). Each file states its terms in
 its header. The header of plain.tex, for example:
 
   Unlimited copying and redistribution of this file are permitted as long

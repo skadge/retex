@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+* The manifest of the bundle `core` (retex-data 2026.2.0) gives the
+  licence of every file. Three packages for which TeX Live gives none,
+  `hyphen-base`, `hyphen-english` and `latexconfig`, are recorded file
+  by file, from the file headers; six files of `hyphen-base` that state
+  no terms are recorded under TeX Live's general statement
+  (`LICENSE.TL`). The packages and their revisions are those of 2026.1.0
+  (#110).
+* `retex bundle` reads the licences of such files from `files.toml`
+  beside the licence texts, and warns about files without one. It takes
+  a package's licence from its container: TeX Live's current package
+  database no longer gives licences. With `--locked`, the archive is
+  also the lock's when TeX Live's repository has newer revisions of some
+  packages and `--containers` has the locked ones.
+  `retex bundle --relock` makes a bundle again with the lock's packages
+  and revisions and writes the lock.
+
 ## 2.11.1 (2026-12-23)
 
 The Lua side of LuaTeX compared with LuaHBTeX 1.24: font tables, the

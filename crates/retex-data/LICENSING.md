@@ -9,20 +9,44 @@ packages. Each keeps the licence its package has in TeX Live:
 
 - the LaTeX Project Public License (1.3c, 1.3 and 1.2) for most macro
   packages;
-- the GNU General Public License (version 2 for luaotfload and lualibs,
-  version 3 for preview, either for pdftex, mptopdf and fontname), whose
-  packages' source containers are in the archive's `sources/`;
+- the GNU General Public License (version 2 for luaotfload, version 3
+  for preview, either for pdftex and mptopdf; pgf is under version 2
+  and the LPPL). The source containers of luaotfload and preview are in
+  the archive's `sources/`; the files of the others are their own
+  source;
 - the GNU Lesser General Public License 2.1 (kpathsea's `texmf.cnf`);
 - the SIL Open Font License 1.1 (the AMS fonts);
 - the GUST Font License (Latin Modern);
 - Knuth's terms (Computer Modern, plain TeX's files, BibTeX's styles);
-- public domain (graphics-cfg, tex-ini-files), and the terms in the
-  file headers of hyphen-base, hyphen-english and latexconfig, which
-  have no catalogue entry;
+- the MIT licence (enumitem, titlesec);
+- public domain (graphics-cfg, tex-ini-files);
 - Unicode's licence for the data of unicode-data.
+
+TeX Live gives no licence for three packages, hyphen-base,
+hyphen-english and latexconfig. Their files are recorded one by one,
+from the terms in their headers:
+
+- latexconfig, and `language.us` and `language.dat` of hyphen-base:
+  public domain;
+- `hyphen.tex`: Knuth's terms; `hypht1.tex`: the LaTeX Project Public
+  License;
+- the British English patterns: the MIT licence; the American English
+  patterns and the loaders of both: the permissions quoted in
+  `LICENSES/Hyphenation.txt`.
+
+Six files of hyphen-base state no terms: `language.def`,
+`language.us.def`, `language.dat.lua`, `language.us.lua`,
+`dumyhyph.tex` and `zerohyph.tex`. They are recorded under TeX Live's
+general statement, `LICENSES/LICENSE.TL` (identifier `tex-live`), which
+says that, to the best of its editors' knowledge, all software in TeX
+Live is freely redistributable. The copies of `language.dat`,
+`language.def` and `language.dat.lua` in `texmf-var/`, to which
+`retex bundle` adds TeX Live's list of languages, are recorded as the
+files they start with.
 
 The archive's `MANIFEST.toml` gives each package's licence identifiers
 and the licence files that apply to it, which are in its `LICENSES/`
-directory. Of `lm` (Latin Modern), the archive leaves out the Type 1
+directory, and in its `[[files]]` tables the licence of each file of the
+three packages above. Of `lm` (Latin Modern), the archive leaves out the Type 1
 fonts and the TFM and AFM metrics; the complete package is in TeX Live's
 repository, which the manifest names.

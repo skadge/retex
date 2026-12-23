@@ -24,7 +24,8 @@
 //! the pdfTeX identity, must typeset offline (its format is built with
 //! the bundle's languages only); with `--online`,
 //! `checks/pdflatex-german.tex` must download German's patterns and
-//! build the format again with them.
+//! build the format again with them. The archive's `MANIFEST.toml` must
+//! give a licence for every package and file.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -183,6 +184,44 @@ fn locked_archive(
     Ok(out.join(format!("retex-{name}-{year}.tar.xz")))
 }
 
+/// The lines of the archive's `MANIFEST.toml` that leave a licence out:
+/// a package without one, and files marked `unknown`.
+fn missing_licences(manifest: &str) -> Vec<String> {
+    let mut name = "";
+    let mut out = Vec::new();
+    for l in manifest.lines() {
+        if let Some(n) = l
+            .strip_prefix("name = ")
+            .or_else(|| l.strip_prefix("package = "))
+        {
+            name = n.trim_matches('"');
+        } else if l == "licence = []" {
+            out.push(format!("`{name}`: no licence"));
+        } else if l == "licence = \"unknown\"" {
+            out.push(format!("`{name}`: files of unknown licence"));
+        }
+    }
+    out
+}
+
+/// The `MANIFEST.toml` of `archive`.
+fn manifest(archive: &Path) -> Result<String> {
+    let out = Command::new("tar")
+        .arg("-xJOf")
+        .arg(archive)
+        .args([
+            "--wildcards",
+            "--no-wildcards-match-slash",
+            "*/MANIFEST.toml",
+        ])
+        .output()
+        .map_err(|e| format!("tar: {e}"))?;
+    if !out.status.success() || out.stdout.is_empty() {
+        return Err(format!("{}: no MANIFEST.toml", archive.display()));
+    }
+    String::from_utf8(out.stdout).map_err(|e| e.to_string())
+}
+
 /// Runs the command; returns whether every check passed.
 pub fn run(mut args: Args) -> Result<bool> {
     let root = util::workspace_root();
@@ -227,6 +266,11 @@ pub fn run(mut args: Args) -> Result<bool> {
         &wrapper(&retex, &archive, &cache, false, timeout),
     )?;
     let mut ok = true;
+
+    for m in missing_licences(&manifest(&archive)?) {
+        eprintln!("bundle-check: MANIFEST.toml: {m} (crates/retex-data/licenses/files.toml)");
+        ok = false;
+    }
 
     // Nothing else is visible: `--version` names the bundle as the tree.
     let v = Command::new(&offline)
@@ -299,4 +343,22 @@ pub fn run(mut args: Args) -> Result<bool> {
         }
     }
     Ok(ok)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::missing_licences;
+
+    #[test]
+    fn licences_left_out_are_found() {
+        let ok = "name = \"core\"\n[[package]]\nname = \"a\"\nlicence = [\"pd\"]\n\
+                  [[files]]\npackage = \"a\"\nlicence = \"pd\"\n";
+        assert!(missing_licences(ok).is_empty());
+        let bad = "[[package]]\nname = \"a\"\nlicence = []\n\
+                   [[files]]\npackage = \"b\"\nlicence = \"unknown\"\n";
+        assert_eq!(
+            missing_licences(bad),
+            ["`a`: no licence", "`b`: files of unknown licence"]
+        );
+    }
 }

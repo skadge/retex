@@ -127,7 +127,11 @@ for a refresh, 2027.0.0 for the next year), independent of retex's
   (`retex bundle --locked`) and checks that one. An archive made
   `--from installed` is not the lock's and may hold files the lock's
   lacks (the `pdftex` package was missed this way); bundle-check
-  refuses it unless `--any-archive` is given. Then the version in
+  refuses it unless `--any-archive` is given. When only the licence
+  texts or the manifest change, `retex bundle --relock --containers DIR`
+  keeps the locked revisions; DIR has the containers of the last release
+  (`.containers/` in the artefacts of its `bundle` job, kept for a
+  year). Then the version in
   `crates/retex-data/Cargo.toml`, `crates/retex-data/python/pyproject.toml`
   and retex's dependency (`crates/retex-cli/Cargo.toml`); a new year
   also in `crates/retex-data/python/retex_data/__init__.py` and in the

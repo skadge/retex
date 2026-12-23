@@ -133,6 +133,9 @@ pub struct PackageReport {
     pub licence: Vec<String>,
     /// The licence files of the archive that apply to it.
     pub licence_files: Vec<String>,
+    /// The licences of its files, when TeX Live gives none for the
+    /// package.
+    pub file_licences: Vec<FileLicence>,
     /// The run-time files shipped, and their bytes.
     pub files: usize,
     /// Their size.
@@ -141,6 +144,54 @@ pub struct PackageReport {
     pub excluded: usize,
     /// Its size alone, compressed with xz (0 unless [`Input::sizes`]).
     pub xz_bytes: u64,
+}
+
+/// The licence of files of a package that has no `catalogue-license`: a
+/// `[[files]]` table of `files.toml` in the directory of the licence
+/// texts, and of `MANIFEST.toml`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileLicence {
+    /// The package.
+    pub package: String,
+    /// The licence identifier; [`UNKNOWN`] for files no table names.
+    pub licence: String,
+    /// The licence texts that apply.
+    pub licence_files: Vec<String>,
+    /// Where the licence comes from (the file's header).
+    pub basis: String,
+    /// The files, by their paths in the bundle.
+    pub paths: Vec<String>,
+}
+
+/// The licence of a file that nothing gives a licence for.
+pub const UNKNOWN: &str = "unknown";
+
+/// The tables of `files.toml` in `dir` (none without the file).
+fn file_licences(dir: &Path) -> Result<Vec<FileLicence>, String> {
+    let path = dir.join("files.toml");
+    let text = match std::fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(io_err(&path)(e)),
+    };
+    let bad = |e: String| format!("{}: {e}", path.display());
+    let doc = super::toml::parse(&text).map_err(bad)?;
+    doc.tables("files")
+        .map(|t| {
+            let need = |k: &str| {
+                t.str(k)
+                    .map(str::to_owned)
+                    .ok_or_else(|| bad(format!("a [[files]] table without `{k}`")))
+            };
+            Ok(FileLicence {
+                package: need("package")?,
+                licence: need("licence")?,
+                licence_files: t.list("licence-files"),
+                basis: need("basis")?,
+                paths: t.list("paths"),
+            })
+        })
+        .collect()
 }
 
 /// What [`make`] made.
@@ -189,6 +240,45 @@ fn other_free(package: &str) -> &'static [&'static str] {
         "unicode-data" => &["Unicode-DFS.txt"],
         _ => &[],
     }
+}
+
+/// The licences of the files `shipped` of `package`, which has no
+/// `catalogue-license`, from `tables`: the package's tables, without the
+/// `texmf-dist` files that are not shipped, and the files that no table
+/// names as [`UNKNOWN`], with a warning.
+fn licences_of(
+    package: &str,
+    shipped: &BTreeSet<&str>,
+    tables: &[FileLicence],
+    warnings: &mut Vec<String>,
+) -> Vec<FileLicence> {
+    let mut left = shipped.clone();
+    let mut out = Vec::new();
+    for t in tables.iter().filter(|t| t.package == package) {
+        let mut t = t.clone();
+        t.paths.retain(|p| {
+            // The generated files (texmf-var) come from no container.
+            left.remove(p.as_str()) || p.starts_with("texmf-var/")
+        });
+        if !t.paths.is_empty() {
+            out.push(t);
+        }
+    }
+    if !left.is_empty() {
+        let paths: Vec<String> = left.into_iter().map(str::to_owned).collect();
+        warnings.push(format!(
+            "`{package}`: no licence is known for {}",
+            paths.join(", ")
+        ));
+        out.push(FileLicence {
+            package: package.to_owned(),
+            licence: UNKNOWN.to_owned(),
+            basis: "neither TeX Live's database nor files.toml gives one".to_owned(),
+            paths,
+            ..FileLicence::default()
+        });
+    }
+    out
 }
 
 /// Whether a licence identifier asks for the source with the program.
@@ -359,6 +449,7 @@ fn make_in(
         locked_check(input, lock, entries)?;
     }
     let mut warnings = Vec::new();
+    let by_file = file_licences(input.licences)?;
     let mut reports = Vec::new();
     let mut tlpdb = format!(
         "name 00texlive.config\ncategory TLCore\ndepend release/{}\n\n",
@@ -390,18 +481,22 @@ fn make_in(
                 let (files, tlpobj) = unpack(&data).map_err(|e| format!("`{name}`: {e}"))?;
                 // A locked revision that the database no longer has: the
                 // container's own entry (`tlpkg/tlpobj/`) describes it.
+                let own = tlpobj.and_then(|t| entry::parse(&t).remove(name));
                 let mut e = if revision == entry.revision {
-                    entry.clone()
+                    let mut e = entry.clone();
+                    if let Some(o) = &own {
+                        e.take_licence(o);
+                    }
+                    e
                 } else {
-                    tlpobj
-                        .and_then(|t| entry::parse(&t).remove(name))
-                        .filter(|e| e.revision == revision && !e.runfiles.is_empty())
+                    own.filter(|e| e.revision == revision && !e.runfiles.is_empty())
                         .ok_or_else(|| {
                             format!("`{name}`: its container of revision {revision} has no entry")
                         })?
                 };
                 e.run.checksum = checksum;
                 e.run.size = data.len() as u64;
+                e.describe_container();
                 (e, files)
             }
             Source::Installed(root) => {
@@ -440,12 +535,14 @@ fn make_in(
             ..PackageReport::default()
         };
         let mut alone = Vec::new();
+        let mut shipped = BTreeSet::new();
         for (path, data) in &files {
             // Only the run-time files the entry lists, never binaries.
             if !wanted.contains(path.as_str()) || excluded(path, input.exclude) {
                 continue;
             }
             put(&stage.join(path), data)?;
+            shipped.insert(path.as_str());
             report.files += 1;
             report.bytes += data.len() as u64;
             alone.extend_from_slice(data);
@@ -455,7 +552,19 @@ fn make_in(
             report.xz_bytes = xz(&alone).map_or(0, |x| x.len() as u64);
         }
         // Licences: the generic texts, then the package's own files.
-        let mut generic: Vec<&str> = Vec::new();
+        if entry.licence.is_empty() {
+            report.file_licences = licences_of(name, &shipped, &by_file, &mut warnings);
+            for f in &report.file_licences {
+                if f.licence != UNKNOWN && !report.licence.contains(&f.licence) {
+                    report.licence.push(f.licence.clone());
+                }
+            }
+        }
+        let mut generic: Vec<&str> = report
+            .file_licences
+            .iter()
+            .flat_map(|f| f.licence_files.iter().map(String::as_str))
+            .collect();
         for id in &entry.licence {
             generic.extend(generic_licence(id));
             if id == "other-free" {
@@ -734,6 +843,19 @@ fn manifest(input: &Input, packages: &[PackageReport], sources: &[String]) -> St
             .int("files", p.files as i64)
             .int("bytes", p.bytes as i64)
             .int("excluded", p.excluded as i64);
+    }
+    for f in packages.iter().flat_map(|p| &p.file_licences) {
+        let texts: Vec<String> = f
+            .licence_files
+            .iter()
+            .map(|t| format!("LICENSES/{t}"))
+            .collect();
+        w.table("files")
+            .str("package", &f.package)
+            .str("licence", &f.licence)
+            .list("licence-files", &texts)
+            .str("basis", &f.basis)
+            .list("paths", &f.paths);
     }
     w.finish()
 }

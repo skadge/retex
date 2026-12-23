@@ -2,4 +2,6 @@ Files in the public domain (licence identifier `pd`)
 
 The TeX Live catalogue gives the licence `pd` for these packages: their
 authors placed the files in the public domain, as each file's header
-states. The files are unmodified.
+states. It gives no licence for hyphen-base and latexconfig; the headers
+of their files listed under `pd` in MANIFEST.toml place them in the
+public domain. The files are unmodified.

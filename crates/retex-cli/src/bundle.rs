@@ -12,7 +12,8 @@
 //! files read are those of the kernel and packages that go into the
 //! bundle, the format's build included. With `--locked`, the packages
 //! and revisions are the lock's, and the archive must have the lock's
-//! checksums.
+//! checksums; with `--relock` the packages and revisions are the lock's
+//! too, and the lock is written again.
 //!
 //! The archive is then checked: the documents are typeset with it alone
 //! (no other TeX tree, no downloads, a cache of their own, so that the
@@ -44,6 +45,9 @@ Options:
   --lock FILE             the lock (default: LIST with the extension .lock)
   --locked                the lock's packages and revisions; fails unless
                           the archive has the lock's checksums
+  --relock                the lock's packages and revisions, and the lock
+                          written again (after a change of the exclusions,
+                          of the licence texts or of retex bundle)
   --out DIR               where the archive goes (default: .)
   --name NAME             the bundle's name (default: LIST's file name)
   --licences DIR          the generic licence texts (default: licenses/
@@ -64,6 +68,7 @@ struct Options {
     containers: Option<PathBuf>,
     lock: Option<PathBuf>,
     locked: bool,
+    relock: bool,
     out: Option<PathBuf>,
     name: Option<String>,
     licences: Option<PathBuf>,
@@ -99,6 +104,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--containers" => o.containers = Some(value(key)?.into()),
             "--lock" => o.lock = Some(value(key)?.into()),
             "--locked" => o.locked = true,
+            "--relock" => o.relock = true,
             "--out" => o.out = Some(value(key)?.into()),
             "--name" => o.name = Some(value(key)?),
             "--licences" | "--licenses" => o.licences = Some(value(key)?.into()),
@@ -119,6 +125,9 @@ fn parse(args: &[String]) -> Result<Options, String> {
             _ if o.list.is_none() => o.list = Some(a.into()),
             _ => return Err(format!("one list only, not also {a}")),
         }
+    }
+    if o.locked && o.relock {
+        return Err("--locked and --relock exclude each other".to_owned());
     }
     Ok(o)
 }
@@ -179,7 +188,7 @@ fn bundle(o: &Options) -> Result<(), String> {
         .lock
         .clone()
         .unwrap_or_else(|| list_path.with_extension("lock"));
-    let locked = if o.locked {
+    let locked = if o.locked || o.relock {
         let text = std::fs::read_to_string(&lock_path)
             .map_err(|e| format!("{}: {e}", lock_path.display()))?;
         Some(Lock::parse(&text).map_err(|e| format!("{}: {e}", lock_path.display()))?)
@@ -194,10 +203,10 @@ fn bundle(o: &Options) -> Result<(), String> {
                 l.name
             ));
         }
-        if l.exclude != list.exclude {
+        if !o.relock && l.exclude != list.exclude {
             return Err(format!(
                 "{}: the lock's exclusions differ from the list's; make the lock again \
-                 (retex bundle without --locked)",
+                 (retex bundle --relock, or without --locked)",
                 lock_path.display()
             ));
         }
@@ -351,18 +360,10 @@ fn bundle_in(
     for w in &report.warnings {
         say(o, &format!("warning: {w}"));
     }
-    verify(
-        o,
-        &docs,
-        list_dir,
-        &report.archive,
-        year,
-        work,
-        locked.is_some(),
-    )?;
+    verify(o, &docs, list_dir, &report.archive, year, work, o.locked)?;
     let lock_note;
     match locked {
-        Some(l) => {
+        Some(l) if !o.relock => {
             if report.lock.tar_sha256 != l.tar_sha256 {
                 return Err(format!(
                     "the archive's contents differ from the lock's (tar SHA-256 {}, the lock \
@@ -383,8 +384,13 @@ fn bundle_in(
                 lock_note = "the archive matches the lock".to_owned();
             }
         }
-        None => {
-            std::fs::write(lock_path, report.lock.to_text())
+        _ => {
+            let mut lock = report.lock.clone();
+            // The manifest has the lock's address of the database.
+            if let Some(l) = locked {
+                lock.tlpdb_url.clone_from(&l.tlpdb_url);
+            }
+            std::fs::write(lock_path, lock.to_text())
                 .map_err(|e| format!("{}: {e}", lock_path.display()))?;
             lock_note = format!("lock written: {}", lock_path.display());
         }
