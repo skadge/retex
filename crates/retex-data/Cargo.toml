@@ -3,7 +3,7 @@ name = "retex-data"
 description = "TeX Live packages for retex without a TeX Live installation: the archive of its bundle `core`"
 # The TeX Live year: 2026.0.0, 2026.1.0 for a refresh within the year,
 # 2027.0.0 for the next year (docs/design/bundles.md).
-version = "2026.1.0"
+version = "2026.2.0"
 edition.workspace = true
 rust-version.workspace = true
 # The crate's code is CC0-1.0; the TeX Live files in the archive keep
