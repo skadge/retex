@@ -50,6 +50,9 @@
   had the attribute, but not the nodes in them.
 * The figure cache takes characters changed by `font.addcharacters` into
   account.
+* HTML output: the title of a document without `\maketitle` is read from
+  the PDF file also when it is written there as a hexadecimal string. It
+  was shown as `<FEFF...>`.
 
 ## 2.11.1 (2026-12-23)
 

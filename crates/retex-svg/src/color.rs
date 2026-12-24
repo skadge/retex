@@ -1,7 +1,7 @@
 //! Colour spaces: PDF colour components to sRGB.
 
-use retex_pdf_reader::PdfFile;
 use retex_pdf_reader::object::Object;
+use retex_pdf_reader::{PdfFile, string};
 
 use crate::fonts::decode_name;
 use crate::function::Function;
@@ -92,7 +92,7 @@ impl ColorSpace {
                     b"Indexed" | b"I" => {
                         let base = ColorSpace::parse(pdf, a.get(1)?, named)?;
                         let lookup = match resolve(pdf, a.get(3)?)? {
-                            Object::String(s) => crate::content::string_bytes(&s),
+                            Object::String(s) => string::bytes(&s),
                             Object::Stream(s) => pdf.decode_stream(&s).ok()?,
                             _ => return None,
                         };

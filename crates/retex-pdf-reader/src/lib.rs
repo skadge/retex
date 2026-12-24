@@ -46,6 +46,7 @@ use std::rc::Rc;
 
 pub mod filter;
 pub mod object;
+pub mod string;
 
 use object::Lexer;
 pub use object::{Dict, Object, Stream};

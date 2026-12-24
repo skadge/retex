@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use moxcms::{ColorProfile, Layout, RenderingIntent, TransformExecutor, TransformOptions};
-use retex_pdf_reader::{Dict, Object};
+use retex_pdf_reader::{Dict, Object, string};
 
 use crate::content::{self, Token};
 use crate::table::{Entry, Table, name, remove, set};
@@ -798,10 +798,10 @@ fn convert_space(t: &Table, v: &Object, to: To<'_>, problems: &mut BTreeSet<Stri
 /// The bytes of an indexed space's table: a string or a stream.
 fn lookup_bytes(t: &Table, l: &Object) -> Option<Vec<u8>> {
     match l {
-        Object::String(s) => Some(crate::meta::string_bytes(s)),
+        Object::String(s) => Some(string::bytes(s)),
         Object::Ref(n, _) => match t.get(*n)? {
             Entry::Stream { dict, data } => retex_pdf_reader::filter::decode(dict, data).ok(),
-            Entry::Plain(Object::String(s)) => Some(crate::meta::string_bytes(s)),
+            Entry::Plain(Object::String(s)) => Some(string::bytes(s)),
             _ => None,
         },
         _ => None,

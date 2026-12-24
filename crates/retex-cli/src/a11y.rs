@@ -10,7 +10,7 @@
 use std::path::Path;
 
 use retex_engine::diag::{Diagnostic, Severity};
-use retex_pdf_reader::{Object, PdfFile};
+use retex_pdf_reader::{Object, PdfFile, string};
 
 use crate::cmdline::Args;
 
@@ -177,8 +177,7 @@ fn check_pdf(pdf: &Path, main: &str, accessible: bool) -> (Vec<Diagnostic>, Read
     let lang = catalog
         .get(b"Lang")
         .and_then(|l| file.resolve(l))
-        .and_then(|l| string(&l))
-        .filter(|l| !l.is_empty());
+        .filter(|l| matches!(&**l, Object::String(s) if !string::text(s).is_empty()));
     if lang.is_none() {
         out.push(problem(
             Severity::Error,
@@ -281,80 +280,6 @@ fn pictures_in(file: &str, text: &str) -> Vec<Diagnostic> {
     out
 }
 
-/// A PDF string's text (UTF-16 with its byte order mark, or bytes).
-fn string(o: &Object) -> Option<String> {
-    let Object::String(raw) = o else {
-        return None;
-    };
-    let s = string_bytes(raw);
-    Some(match s.strip_prefix(&[0xfe, 0xff][..]) {
-        Some(u) => String::from_utf16_lossy(
-            &u.chunks_exact(2)
-                .map(|c| u16::from_be_bytes([c[0], c[1]]))
-                .collect::<Vec<_>>(),
-        ),
-        None => String::from_utf8_lossy(&s).into_owned(),
-    })
-}
-
-/// The bytes of a string object as written: `(…)` with its escapes, or
-/// `<…>` in hexadecimal.
-fn string_bytes(raw: &[u8]) -> Vec<u8> {
-    if let Some(hex) = raw.strip_prefix(b"<") {
-        let digits: Vec<u8> = hex
-            .iter()
-            .filter_map(|&b| (b as char).to_digit(16).map(|d| d as u8))
-            .collect();
-        return digits
-            .chunks(2)
-            .map(|p| p[0] << 4 | p.get(1).copied().unwrap_or(0))
-            .collect();
-    }
-    let body = raw.strip_prefix(b"(").unwrap_or(raw);
-    let body = body.strip_suffix(b")").unwrap_or(body);
-    let mut out = Vec::with_capacity(body.len());
-    let mut i = 0;
-    while i < body.len() {
-        let b = body[i];
-        i += 1;
-        if b != b'\\' || i == body.len() {
-            out.push(b);
-            continue;
-        }
-        let e = body[i];
-        i += 1;
-        match e {
-            b'n' => out.push(b'\n'),
-            b'r' => out.push(b'\r'),
-            b't' => out.push(b'\t'),
-            b'b' => out.push(8),
-            b'f' => out.push(12),
-            b'0'..=b'7' => {
-                let mut v = u32::from(e - b'0');
-                for _ in 0..2 {
-                    match body.get(i) {
-                        Some(&d @ b'0'..=b'7') => {
-                            v = v * 8 + u32::from(d - b'0');
-                            i += 1;
-                        }
-                        _ => break,
-                    }
-                }
-                out.push(v as u8);
-            }
-            // A line break after the backslash continues the string.
-            b'\n' => {}
-            b'\r' => {
-                if body.get(i) == Some(&b'\n') {
-                    i += 1;
-                }
-            }
-            e => out.push(e),
-        }
-    }
-    out
-}
-
 /// Whether the document's XMP metadata has a `dc:title` with text, as
 /// PDF/UA asks.
 fn has_title(file: &PdfFile, catalog: &retex_pdf_reader::Dict) -> bool {
@@ -390,13 +315,6 @@ fn has_title(file: &PdfFile, catalog: &retex_pdf_reader::Dict) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn strings() {
-        assert_eq!(string_bytes(b"(en)"), b"en");
-        assert_eq!(string_bytes(b"(a\\(b\\)\\101)"), b"a(b)A");
-        assert_eq!(string_bytes(b"<FEFF0066>"), [0xfe, 0xff, 0, 0x66]);
-    }
 
     #[test]
     fn tikz_pictures() {

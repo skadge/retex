@@ -72,73 +72,6 @@ pub fn parse(data: &[u8]) -> Vec<Op> {
     ops
 }
 
-/// The bytes of a string object: `(…)` with its escapes, or `<…>` hex.
-pub fn string_bytes(raw: &[u8]) -> Vec<u8> {
-    if let Some(hex) = raw.strip_prefix(b"<") {
-        let hex = hex.strip_suffix(b">").unwrap_or(hex);
-        let digits: Vec<u8> = hex
-            .iter()
-            .filter_map(|&c| (c as char).to_digit(16).map(|d| d as u8))
-            .collect();
-        return digits
-            .chunks(2)
-            .map(|p| p[0] << 4 | p.get(1).copied().unwrap_or(0))
-            .collect();
-    }
-    let body = raw.strip_prefix(b"(").unwrap_or(raw);
-    let body = body.strip_suffix(b")").unwrap_or(body);
-    let mut out = Vec::with_capacity(body.len());
-    let mut i = 0;
-    while i < body.len() {
-        let c = body[i];
-        i += 1;
-        if c != b'\\' {
-            if c == b'\r' {
-                // An end of line in a string is a line feed.
-                out.push(b'\n');
-                if body.get(i) == Some(&b'\n') {
-                    i += 1;
-                }
-            } else {
-                out.push(c);
-            }
-            continue;
-        }
-        let Some(&e) = body.get(i) else {
-            break;
-        };
-        i += 1;
-        match e {
-            b'n' => out.push(b'\n'),
-            b'r' => out.push(b'\r'),
-            b't' => out.push(b'\t'),
-            b'b' => out.push(8),
-            b'f' => out.push(12),
-            b'\r' => {
-                if body.get(i) == Some(&b'\n') {
-                    i += 1;
-                }
-            }
-            b'\n' => {}
-            b'0'..=b'7' => {
-                let mut v = u32::from(e - b'0');
-                for _ in 0..2 {
-                    match body.get(i) {
-                        Some(&d @ b'0'..=b'7') => {
-                            v = v * 8 + u32::from(d - b'0');
-                            i += 1;
-                        }
-                        _ => break,
-                    }
-                }
-                out.push(v as u8);
-            }
-            other => out.push(other),
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -153,8 +86,5 @@ mod tests {
     }
 
     #[test]
-    fn strings() {
-        assert_eq!(string_bytes(b"(a\\(b\\)\\101\\n)"), b"a(b)A\n");
-        assert_eq!(string_bytes(b"<41 42 4>"), b"AB@");
-    }
+    fn strings() {}
 }

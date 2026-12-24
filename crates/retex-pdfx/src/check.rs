@@ -18,7 +18,7 @@
 
 use std::collections::BTreeMap;
 
-use retex_pdf_reader::{Dict, Object, PdfFile};
+use retex_pdf_reader::{Dict, Object, PdfFile, string};
 
 use crate::boxes::{MM, Rect};
 use crate::content::{self, Token};
@@ -736,64 +736,6 @@ fn cff_matrix_scale(c: &[u8]) -> Option<(f64, Option<[f64; 4]>)> {
     (scale > 0.05 && scale < 50.0).then_some((scale, bbox))
 }
 
-/// The bytes of a string operand (literal or hexadecimal).
-fn string_bytes(o: &Object) -> Vec<u8> {
-    let Object::String(s) = o else {
-        return Vec::new();
-    };
-    if s.first() == Some(&b'<') {
-        let hex: Vec<u8> = s.iter().copied().filter(u8::is_ascii_hexdigit).collect();
-        return hex
-            .chunks(2)
-            .map(|c| {
-                let v = |b: u8| (b as char).to_digit(16).unwrap_or(0) as u8;
-                (v(c[0]) << 4) | c.get(1).map_or(0, |&b| v(b))
-            })
-            .collect();
-    }
-    let inner = s.get(1..s.len().saturating_sub(1)).unwrap_or(&[]);
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < inner.len() {
-        let c = inner[i];
-        i += 1;
-        if c != b'\\' {
-            out.push(c);
-            continue;
-        }
-        let Some(&e) = inner.get(i) else { break };
-        i += 1;
-        match e {
-            b'n' => out.push(b'\n'),
-            b'r' => out.push(b'\r'),
-            b't' => out.push(b'\t'),
-            b'b' => out.push(8),
-            b'f' => out.push(12),
-            b'0'..=b'7' => {
-                let mut v = u32::from(e - b'0');
-                for _ in 0..2 {
-                    match inner.get(i) {
-                        Some(&d @ b'0'..=b'7') => {
-                            v = v * 8 + u32::from(d - b'0');
-                            i += 1;
-                        }
-                        _ => break,
-                    }
-                }
-                out.push(v as u8);
-            }
-            b'\r' => {
-                if inner.get(i) == Some(&b'\n') {
-                    i += 1;
-                }
-            }
-            b'\n' => {}
-            other => out.push(other),
-        }
-    }
-    out
-}
-
 /// What an image is, as the checks need it.
 #[derive(Clone)]
 struct ImageInfo {
@@ -1366,8 +1308,8 @@ impl Page<'_> {
     fn advance(&mut self, gs: &Gs, f: u32, tm: &mut Matrix, p: &Object) {
         let (size, tc, tw, th) = (gs.size, gs.char_spacing, gs.word_spacing, gs.scale);
         let tx = match p {
-            Object::String(_) => {
-                let bytes = string_bytes(p);
+            Object::String(s) => {
+                let bytes = string::bytes(s);
                 let font = self.font(f);
                 font.glyphs(&bytes)
                     .into_iter()

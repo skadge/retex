@@ -52,8 +52,8 @@ use std::fmt::Write as _;
 use std::rc::Rc;
 
 use retex_pdf_reader::PageBox;
-use retex_pdf_reader::PdfFile;
 use retex_pdf_reader::object::{Dict, Object, Stream};
+use retex_pdf_reader::{PdfFile, string};
 
 use color::{ColorSpace, hex};
 use fonts::{Font, GlyphId, Program, decode_name};
@@ -1039,7 +1039,7 @@ impl Writer<'_> {
                         String::from_utf8_lossy(&decode_name(&nm)).into_owned()
                     }
                     Some(Object::String(s)) => {
-                        String::from_utf8_lossy(&content::string_bytes(&s)).into_owned()
+                        String::from_utf8_lossy(&string::bytes(&s)).into_owned()
                     }
                     Some(o) => match o.as_f64() {
                         Some(x) => n(x),
@@ -2201,7 +2201,7 @@ impl Writer<'_> {
                     if self.ops > MAX_OPS {
                         break;
                     }
-                    let bytes = content::string_bytes(raw);
+                    let bytes = string::bytes(raw);
                     for (code, len) in font.codes(&bytes) {
                         let trm = mul(mul(base, *tm), gs.ctm);
                         let w0 = if type3 {
@@ -2484,9 +2484,9 @@ impl Writer<'_> {
                 Some(Object::Dict(act)) => match act.get(b"S") {
                     Some(Object::Name(s)) if s == b"URI" => {
                         match act.get(b"URI").and_then(|u| resolve(pdf, u)) {
-                            Some(Object::String(u)) => Some(
-                                String::from_utf8_lossy(&content::string_bytes(&u)).into_owned(),
-                            ),
+                            Some(Object::String(u)) => {
+                                Some(String::from_utf8_lossy(&string::bytes(&u)).into_owned())
+                            }
                             _ => None,
                         }
                     }
@@ -2527,7 +2527,7 @@ impl Writer<'_> {
         };
         let text = |o: Option<Object>| match o {
             Some(Object::String(u)) => {
-                Some(String::from_utf8_lossy(&content::string_bytes(&u)).into_owned())
+                Some(String::from_utf8_lossy(&string::bytes(&u)).into_owned())
             }
             _ => None,
         };
@@ -2626,7 +2626,7 @@ impl Writer<'_> {
         };
         let text = |o: Option<&Object>| match o.and_then(|x| resolve(pdf, x)) {
             Some(Object::String(u)) => {
-                Some(String::from_utf8_lossy(&content::string_bytes(&u)).into_owned())
+                Some(String::from_utf8_lossy(&string::bytes(&u)).into_owned())
             }
             Some(Object::Stream(st)) => pdf
                 .decode_stream(&st)
@@ -2749,7 +2749,7 @@ impl Writer<'_> {
             Object::Name(_) | Object::String(_) => {
                 let key = match &d {
                     Object::Name(nm) => decode_name(nm),
-                    Object::String(s) => content::string_bytes(s),
+                    Object::String(s) => string::bytes(s),
                     _ => unreachable!(),
                 };
                 let found = self.named_dest(&key)?;
@@ -2801,7 +2801,7 @@ impl Writer<'_> {
         if let Some(Object::Array(pairs)) = d.get(b"Names").and_then(|x| resolve(pdf, x)) {
             for p in pairs.chunks(2) {
                 if let Object::String(s) = &p[0]
-                    && content::string_bytes(s) == key
+                    && string::bytes(s) == key
                 {
                     return p.get(1).cloned();
                 }

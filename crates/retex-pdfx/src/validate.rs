@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use retex_pdf_reader::{Dict, Object, PdfFile};
+use retex_pdf_reader::{Dict, Object, PdfFile, string};
 
 use crate::Variant;
 use crate::table::{Entry, Table};
@@ -185,7 +185,7 @@ fn identification(t: &Table, variant: Variant, out: &mut Problems) {
     let info = t.info.and_then(|n| t.get(n)).and_then(Entry::dict);
     let info_str = |k: &[u8]| {
         info.and_then(|d| d.get(k)).and_then(|v| match v {
-            Object::String(s) => Some(crate::meta::decode_string(s)),
+            Object::String(s) => Some(string::text(s)),
             _ => None,
         })
     };
