@@ -13,7 +13,8 @@
 | `retex-lpeg` | LPeg 1.0.1 (the `lpeg` library LuaTeX bundles) and an optional `re` module |
 | `retex-lua` | Embedded Lua 5.3 (`mlua`), the LuaTeX Lua API, native luaotfload |
 | `retex-pdf` | PDF backend |
-| `retex-image` | Image inclusion: PNG/JPEG/JPEG 2000/JBIG2 headers and resolutions, PDF page boxes, data for embedding (JPEG, JPEG 2000, JBIG2 and most PNGs are copied, not decoded); SVG images converted into one-page PDF files; GIF, WebP and TIFF decoded |
+| `retex-pdf-reader` | Reads PDF files: cross-reference data, objects, stream filters, pages and their boxes |
+| `retex-image` | Image inclusion: PNG/JPEG/JPEG 2000/JBIG2 headers and resolutions, the sizes of PDF pages, data for embedding (JPEG, JPEG 2000, JBIG2 and most PNGs are copied, not decoded); SVG images converted into one-page PDF files; GIF, WebP and TIFF decoded |
 | `retex-svg` | SVG output (`--output-format=svg`): the pages of the PDF file as one Inkscape-style multi-page SVG document |
 | `retex-odf` | Document output: ODP and PPTX presentations, ODT, DOCX, HTML and Markdown text documents, from the pages of the PDF file |
 | `retex-pdfx` | A finished PDF made into a PDF/X-4 or PDF/X-1a, and the checks of such a file |
@@ -33,7 +34,8 @@
 | `xtask` | Developer automation: ci, oracle, bench, pgf |
 
 Dependency direction: `cli → {lua, pdf, lsp} → engine → {font, hyph, kpath, arith, diag}`;
-`cli → {odf, pdfx} → svg → {pdf, image, font}`;
+`cli → {odf, pdfx} → svg → {pdf, font}`;
+`{pdf, svg, odf, pdfx, image} → pdf-reader` and `{engine, pdf, pdfx} → image`;
 `cli → {bib, index, highlight, synctex, fragments}`;
 `cli → texlive → kpath`;
 `lsp → diag` (the language server does not depend on the engine);

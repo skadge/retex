@@ -51,9 +51,9 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::rc::Rc;
 
-use retex_image::PageBox;
-use retex_image::pdf::PdfFile;
-use retex_image::pdf::object::{Dict, Object, Stream};
+use retex_pdf_reader::PageBox;
+use retex_pdf_reader::PdfFile;
+use retex_pdf_reader::object::{Dict, Object, Stream};
 
 use color::{ColorSpace, hex};
 use fonts::{Font, GlyphId, Program, decode_name};
@@ -826,7 +826,7 @@ pub fn convert_page_with_ids(
 
 impl Writer<'_> {
     /// Page `i` (`p`) as a standalone SVG document.
-    fn page_document(&mut self, i: u32, p: &retex_image::pdf::Page) -> Page {
+    fn page_document(&mut self, i: u32, p: &retex_pdf_reader::Page) -> Page {
         let w = self;
         let pdf = w.pdf;
         w.page_numbers.insert(p.obj, i as usize);
@@ -896,7 +896,7 @@ impl Writer<'_> {
 }
 
 /// The size of a page as shown (its crop box, rotated).
-fn page_size(p: &retex_image::pdf::Page) -> (f64, f64) {
+fn page_size(p: &retex_pdf_reader::Page) -> (f64, f64) {
     let b = p.bbox(PageBox::Crop);
     let (w, h) = (b[2] - b[0], b[3] - b[1]);
     if p.rotate % 180 == 90 { (h, w) } else { (w, h) }
@@ -931,7 +931,7 @@ impl<'a> Writer<'a> {
 
 impl Writer<'_> {
     /// Draws page `p` at `x` on the canvas.
-    fn page(&mut self, p: &retex_image::pdf::Page, x: f64, body: &mut String) {
+    fn page(&mut self, p: &retex_pdf_reader::Page, x: f64, body: &mut String) {
         let pdf = self.pdf;
         let b = p.bbox(PageBox::Crop);
         // PDF page space to the canvas: y flipped, the page box at (x, 0),

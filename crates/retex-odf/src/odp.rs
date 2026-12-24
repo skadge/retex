@@ -16,7 +16,7 @@
 
 use std::fmt::Write as _;
 
-use retex_image::pdf::PdfFile;
+use retex_pdf_reader::PdfFile;
 
 use crate::package::{NS, XML_HEAD, package};
 use crate::para::{

@@ -12,7 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use retex_image::pdf::{Dict, Object};
+use retex_pdf_reader::{Dict, Object};
 
 use crate::Variant;
 use crate::content::{self, Token};
@@ -544,7 +544,7 @@ fn remove_layers(t: &mut Table, hidden: &BTreeSet<u32>, gone: &mut Counts) {
         let Some(Entry::Stream { dict, data }) = t.get(n) else {
             continue;
         };
-        let Ok(decoded) = retex_image::pdf::filter::decode(dict, data) else {
+        let Ok(decoded) = retex_pdf_reader::filter::decode(dict, data) else {
             continue;
         };
         let tokens = content::parse(&decoded);

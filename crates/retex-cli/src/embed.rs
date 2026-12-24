@@ -2347,8 +2347,8 @@ impl Document {
     }
 }
 
-fn parse_pdf(data: &[u8]) -> Result<retex_image::pdf::PdfFile, Error> {
-    retex_image::pdf::PdfFile::parse(data).map_err(|e| Error::Internal(format!("PDF: {e}")))
+fn parse_pdf(data: &[u8]) -> Result<retex_pdf_reader::PdfFile, Error> {
+    retex_pdf_reader::PdfFile::parse(data).map_err(|e| Error::Internal(format!("PDF: {e}")))
 }
 
 /// The largest image [`Document::render`] makes, in pixels (1 GiB of

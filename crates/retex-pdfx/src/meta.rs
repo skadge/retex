@@ -1,7 +1,7 @@
 //! What identifies a PDF/X: the XMP metadata and the Info dictionary
 //! (which must agree), `Trapped`, the output intent, the page boxes.
 
-use retex_image::pdf::{Dict, Object};
+use retex_pdf_reader::{Dict, Object};
 
 use crate::table::{Entry, Table, name, set, text};
 use crate::{Options, Variant};

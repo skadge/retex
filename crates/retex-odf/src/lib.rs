@@ -40,7 +40,7 @@ mod webfont;
 mod wordstyles;
 mod zip;
 
-use retex_image::pdf::PdfFile;
+use retex_pdf_reader::PdfFile;
 
 pub use html::{HtmlOptions, Split as HtmlSplit};
 pub use zip::unzip;
@@ -121,7 +121,7 @@ pub fn html_files(pdf: &PdfFile, opts: &Options, html: &HtmlOptions, stem: &str)
 /// The title in the information dictionary of `pdf` (hyperref's
 /// `pdftitle`), for a document without `\maketitle`.
 fn info_title(pdf: &PdfFile) -> Option<String> {
-    use retex_image::pdf::Object;
+    use retex_pdf_reader::Object;
     let info = pdf.resolve(pdf.trailer().get(b"Info")?)?;
     let title = pdf.resolve(info.as_dict()?.get(b"Title")?)?;
     let Object::String(b) = &*title else {

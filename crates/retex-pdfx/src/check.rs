@@ -18,7 +18,7 @@
 
 use std::collections::BTreeMap;
 
-use retex_image::pdf::{Dict, Object, PdfFile};
+use retex_pdf_reader::{Dict, Object, PdfFile};
 
 use crate::boxes::{MM, Rect};
 use crate::content::{self, Token};
@@ -591,7 +591,7 @@ fn cff_scale(t: &Table, d: &Dict) -> f64 {
     let Some(Entry::Stream { dict, data }) = t.get(*n) else {
         return 1.0;
     };
-    let Ok(cff) = retex_image::pdf::filter::decode(dict, data) else {
+    let Ok(cff) = retex_pdf_reader::filter::decode(dict, data) else {
         return 1.0;
     };
     let Some((scale, bbox)) = cff_matrix_scale(&cff) else {
@@ -926,7 +926,7 @@ pub fn check_table(t: &Table) -> Vec<Finding> {
         let mut data = Vec::new();
         for n in t.content_refs(&page) {
             if let Some(Entry::Stream { dict, data: d }) = t.get(n)
-                && let Ok(d) = retex_image::pdf::filter::decode(dict, d)
+                && let Ok(d) = retex_pdf_reader::filter::decode(dict, d)
             {
                 data.extend_from_slice(&d);
                 data.push(b'\n');
@@ -1398,7 +1398,7 @@ impl Page<'_> {
                 c.0.iter().take(4).any(|(_, v)| match v {
                     Object::Ref(m, _) => match t.get(*m) {
                         Some(Entry::Stream { dict, data }) => {
-                            retex_image::pdf::filter::decode(dict, data)
+                            retex_pdf_reader::filter::decode(dict, data)
                                 .is_ok_and(|s| s.windows(3).any(|w| w == b"BI " || w == b"BI\n"))
                         }
                         _ => false,
@@ -1650,7 +1650,7 @@ impl Page<'_> {
                     }
                 }
                 let own = dict.get(b"Resources").and_then(|r| t.dict(r)).cloned();
-                let Ok(content) = retex_image::pdf::filter::decode(dict, data) else {
+                let Ok(content) = retex_pdf_reader::filter::decode(dict, data) else {
                     return;
                 };
                 // An included graphic (a PDF or SVG file, a TikZ
@@ -1821,10 +1821,10 @@ fn image_ink(dict: &Dict, data: &[u8], w: u32, h: u32) -> Option<(f64, f64)> {
             .map(|f| Object::Name(f.to_vec()))
             .collect();
         crate::table::set(&mut d, b"Filter", Object::Array(rest));
-        let jpeg = retex_image::pdf::filter::decode(&d, data).ok()?;
+        let jpeg = retex_pdf_reader::filter::decode(&d, data).ok()?;
         crate::cmyk::decode_jpeg_cmyk(&jpeg)?
     } else {
-        retex_image::pdf::filter::decode(dict, data).ok()?
+        retex_pdf_reader::filter::decode(dict, data).ok()?
     };
     let n = (w as usize) * (h as usize);
     if pixels.len() < n * 4 || n == 0 {

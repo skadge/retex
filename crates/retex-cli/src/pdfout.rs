@@ -57,7 +57,7 @@ pub struct PdfBackend {
     pdf_files: HashMap<
         PathBuf,
         (
-            std::rc::Rc<retex_image::pdf::PdfFile>,
+            std::rc::Rc<retex_pdf_reader::PdfFile>,
             retex_pdf::import::PdfImport,
         ),
     >,
@@ -259,7 +259,7 @@ impl PdfBackend {
             let converted = retex_image::svg::glyph_to_pdf(&data, id.as_deref(), scale)
                 .ok()
                 .flatten()?;
-            let pdf = retex_image::pdf::PdfFile::from_vec(converted.pdf).ok()?;
+            let pdf = retex_pdf_reader::PdfFile::from_vec(converted.pdf).ok()?;
             let doc = self.doc.as_mut()?;
             let form = doc.alloc();
             let opts = retex_pdf::import::ImportOptions {
@@ -1260,8 +1260,9 @@ impl PdfBackend {
             return Ok(());
         };
         if !self.pdf_files.contains_key(&img.path) {
-            let file =
-                retex_image::pdf::PdfFile::open_cached(&img.path).map_err(|e| e.to_string())?;
+            let file = retex_image::pdf::open_cached(&img.path)
+                .map_err(|e| e.to_string())?
+                .file;
             self.pdf_files.insert(
                 img.path.clone(),
                 (

@@ -8,7 +8,7 @@
 
 use std::io::Read;
 
-use super::object::{Dict, Object};
+use crate::object::{Dict, Object};
 
 /// Why a stream could not be decoded.
 #[derive(Debug, Clone, PartialEq, Eq)]

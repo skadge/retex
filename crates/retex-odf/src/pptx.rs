@@ -30,7 +30,7 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use resvg::tiny_skia;
-use retex_image::pdf::PdfFile;
+use retex_pdf_reader::PdfFile;
 
 use crate::collect::Run;
 use crate::master::Master;

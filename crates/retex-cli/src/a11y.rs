@@ -10,7 +10,7 @@
 use std::path::Path;
 
 use retex_engine::diag::{Diagnostic, Severity};
-use retex_image::pdf::{Object, PdfFile};
+use retex_pdf_reader::{Object, PdfFile};
 
 use crate::cmdline::Args;
 
@@ -357,7 +357,7 @@ fn string_bytes(raw: &[u8]) -> Vec<u8> {
 
 /// Whether the document's XMP metadata has a `dc:title` with text, as
 /// PDF/UA asks.
-fn has_title(file: &PdfFile, catalog: &retex_image::pdf::Dict) -> bool {
+fn has_title(file: &PdfFile, catalog: &retex_pdf_reader::Dict) -> bool {
     let Some(meta) = catalog.get(b"Metadata").and_then(|m| file.resolve(m)) else {
         return false;
     };

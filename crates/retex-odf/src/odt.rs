@@ -18,7 +18,7 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
-use retex_image::pdf::PdfFile;
+use retex_pdf_reader::PdfFile;
 
 use crate::collect::{CAPTURED, Collector, Item, Node, PageData, Probe, Run, glyph_forms};
 use crate::package::{NS, XML_HEAD, package};

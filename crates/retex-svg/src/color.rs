@@ -1,7 +1,7 @@
 //! Colour spaces: PDF colour components to sRGB.
 
-use retex_image::pdf::PdfFile;
-use retex_image::pdf::object::Object;
+use retex_pdf_reader::PdfFile;
+use retex_pdf_reader::object::Object;
 
 use crate::fonts::decode_name;
 use crate::function::Function;

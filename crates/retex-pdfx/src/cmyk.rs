@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use moxcms::{ColorProfile, Layout, RenderingIntent, TransformExecutor, TransformOptions};
-use retex_image::pdf::{Dict, Object};
+use retex_pdf_reader::{Dict, Object};
 
 use crate::content::{self, Token};
 use crate::table::{Entry, Table, name, remove, set};
@@ -233,7 +233,7 @@ pub fn convert(t: &mut Table, cmm: &Cmm, conv: Conversion) -> Vec<String> {
         let Some(Entry::Stream { dict, data }) = t.get(n) else {
             continue;
         };
-        let Ok(decoded) = retex_image::pdf::filter::decode(dict, data) else {
+        let Ok(decoded) = retex_pdf_reader::filter::decode(dict, data) else {
             problems.insert("a content stream could not be decoded".to_owned());
             continue;
         };
@@ -800,7 +800,7 @@ fn lookup_bytes(t: &Table, l: &Object) -> Option<Vec<u8>> {
     match l {
         Object::String(s) => Some(crate::meta::string_bytes(s)),
         Object::Ref(n, _) => match t.get(*n)? {
-            Entry::Stream { dict, data } => retex_image::pdf::filter::decode(dict, data).ok(),
+            Entry::Stream { dict, data } => retex_pdf_reader::filter::decode(dict, data).ok(),
             Entry::Plain(Object::String(s)) => Some(crate::meta::string_bytes(s)),
             _ => None,
         },
@@ -913,7 +913,7 @@ fn convert_image(
         }
         // 16 bits per component: PDF 1.3 has 8 at most.
         if bpc == 16 && !jpeg {
-            let raw = retex_image::pdf::filter::decode(dict, data)
+            let raw = retex_pdf_reader::filter::decode(dict, data)
                 .map_err(|_| "a 16-bit image could not be decoded".to_owned())?;
             let high: Vec<u8> = raw.chunks_exact(2).map(|c| c[0]).collect();
             set(dict, b"BitsPerComponent", Object::Int(8));
@@ -943,7 +943,7 @@ fn convert_image(
         set(dict, b"Filter", name(b"FlateDecode"));
         return Ok(Some(deflate(&px)));
     }
-    let raw = retex_image::pdf::filter::decode(dict, data)
+    let raw = retex_pdf_reader::filter::decode(dict, data)
         .map_err(|_| "an RGB image could not be decoded".to_owned())?;
     let rgb: Vec<u8> = match bpc {
         8 if raw.len() >= w * h * 3 => raw[..w * h * 3].to_vec(),

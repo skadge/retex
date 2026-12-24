@@ -219,7 +219,7 @@ fn type1(data: &[u8]) {
 fn pdf(data: &[u8]) {
     use retex_pdf::import::{ImportOptions, PdfImport};
     use retex_pdf::writer::{PdfWriter, WriterOptions};
-    let Ok(file) = retex_image::pdf::PdfFile::parse(data) else {
+    let Ok(file) = retex_pdf_reader::PdfFile::parse(data) else {
         return;
     };
     let pages = file.page_count().min(3);
@@ -308,7 +308,7 @@ fn svg(data: &[u8]) {
         return;
     };
     // The PDF written must read back as one page.
-    let file = match retex_image::pdf::PdfFile::parse(&conv.pdf) {
+    let file = match retex_pdf_reader::PdfFile::parse(&conv.pdf) {
         Ok(f) => f,
         Err(e) => panic!("the PDF made from the SVG file does not parse: {e}"),
     };
@@ -365,7 +365,7 @@ fn profiles() -> Option<&'static (Vec<u8>, Vec<u8>)> {
 }
 
 fn pdf_out(data: &[u8]) {
-    let Ok(file) = retex_image::pdf::PdfFile::parse(data) else {
+    let Ok(file) = retex_pdf_reader::PdfFile::parse(data) else {
         return;
     };
     let _ = retex_svg::convert(&file);
@@ -425,7 +425,7 @@ fn pdf_out(data: &[u8]) {
             black_overprint: true,
         };
         if let Ok(out) = retex_pdfx::conform(data, &opts)
-            && let Err(e) = retex_image::pdf::PdfFile::parse(&out.pdf)
+            && let Err(e) = retex_pdf_reader::PdfFile::parse(&out.pdf)
         {
             panic!("the PDF/X file does not parse: {e}");
         }

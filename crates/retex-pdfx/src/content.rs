@@ -1,8 +1,8 @@
 //! Content streams as operands and operators, to change and write again
 //! (ISO 32000-1, §7.8.2).
 
-use retex_image::pdf::Object;
-use retex_image::pdf::object::{Lexer, is_delim, is_white};
+use retex_pdf_reader::Object;
+use retex_pdf_reader::object::{Lexer, is_delim, is_white};
 
 use crate::table::serialize;
 

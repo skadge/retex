@@ -25,7 +25,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use retex_image::pdf::{Dict, Object};
+use retex_pdf_reader::{Dict, Object};
 
 use crate::cmyk::replace_stream;
 use crate::content::{self, Token};
@@ -268,7 +268,7 @@ impl Pass<'_> {
         let Some(Entry::Stream { dict, data }) = t.get(n) else {
             return;
         };
-        let Ok(decoded) = retex_image::pdf::filter::decode(dict, data) else {
+        let Ok(decoded) = retex_pdf_reader::filter::decode(dict, data) else {
             return;
         };
         let tokens = content::parse(&decoded);
@@ -610,7 +610,7 @@ mod tests {
         let Some(Entry::Stream { dict, data }) = t.get(4) else {
             panic!("no content");
         };
-        let d = retex_image::pdf::filter::decode(dict, data).unwrap();
+        let d = retex_pdf_reader::filter::decode(dict, data).unwrap();
         String::from_utf8_lossy(&d)
             .split_whitespace()
             .collect::<Vec<_>>()

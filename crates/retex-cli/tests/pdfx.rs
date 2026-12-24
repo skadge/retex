@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use retex_image::pdf::{Object, PdfFile};
+use retex_pdf_reader::{Object, PdfFile};
 
 /// Builds `text` as `name.tex` with `args` in `dir`; returns the messages.
 fn build(dir: &Path, name: &str, text: &str, args: &[&str]) -> String {

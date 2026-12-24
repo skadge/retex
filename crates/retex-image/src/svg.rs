@@ -2229,7 +2229,7 @@ mod tests {
     fn glyphs_by_id() {
         let doc = br#"<svg xmlns="http://www.w3.org/2000/svg"><g id="glyph3"><rect x="100" y="-700" width="600" height="700"/></g><rect id="glyph4" x="0" y="0" width="10" height="10"/></svg>"#;
         let page = |c: Converted| {
-            let pdf = crate::pdf::PdfFile::parse(&c.pdf).unwrap();
+            let pdf = retex_pdf_reader::PdfFile::parse(&c.pdf).unwrap();
             pdf.page(1).unwrap().raw_box(crate::PageBox::Media)
         };
         let g = glyph_to_pdf(doc, Some("glyph3"), 1.0).unwrap().unwrap();
@@ -2265,7 +2265,7 @@ mod tests {
         </svg>"##;
         let c = to_pdf(svg, None).unwrap();
         assert!(c.warnings.is_empty());
-        let f = crate::pdf::PdfFile::from_vec(c.pdf).unwrap();
+        let f = retex_pdf_reader::PdfFile::from_vec(c.pdf).unwrap();
         assert_eq!(f.page_count(), 1);
         let b = f.page(1).unwrap().bbox(crate::PageBox::Media);
         assert_eq!(b, [0.0, 0.0, 150.0, 75.0]);

@@ -1,6 +1,6 @@
 //! Content streams as operations: operands and an operator.
 
-use retex_image::pdf::object::{Lexer, Object, is_delim, is_white};
+use retex_pdf_reader::object::{Lexer, Object, is_delim, is_white};
 
 /// One operation of a content stream.
 #[derive(Debug)]

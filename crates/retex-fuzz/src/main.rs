@@ -237,6 +237,7 @@ fn files_with_ext(dir: &Path, ext: &str, max_size: u64, n: usize) -> Vec<PathBuf
 fn seeds(target: Target) -> Vec<Vec<u8>> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let images = root.join("crates/retex-image/tests/data");
+    let pdfs = root.join("crates/retex-pdf-reader/tests/data");
     let tex =
         |names: &[&str]| -> Vec<PathBuf> { names.iter().filter_map(|n| kpsewhich(n)).collect() };
     let paths: Vec<PathBuf> = match target {
@@ -268,7 +269,7 @@ fn seeds(target: Target) -> Vec<Vec<u8>> {
         Target::Png => files_with_ext(&images, "png", 1 << 20, 16),
         Target::Jpeg => files_with_ext(&images, "jpg", 1 << 20, 16),
         Target::Pdf => {
-            let mut v = files_with_ext(&images, "pdf", 1 << 20, 16);
+            let mut v = files_with_ext(&pdfs, "pdf", 1 << 20, 16);
             for m in ["m1", "m4", "m5"] {
                 v.extend(files_with_ext(
                     &root.join("samples").join(m),
@@ -309,7 +310,7 @@ fn seeds(target: Target) -> Vec<Vec<u8>> {
             v
         }
         Target::PdfOut => {
-            let mut v = files_with_ext(&images, "pdf", 1 << 20, 16);
+            let mut v = files_with_ext(&pdfs, "pdf", 1 << 20, 16);
             v.extend(files_with_ext(&root.join("samples/m1"), "pdf", 40_000, 3));
             v
         }

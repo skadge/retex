@@ -17,6 +17,7 @@ workspace = true
 [dependencies]
 retex-font.workspace = true
 retex-image.workspace = true
+retex-pdf-reader.workspace = true
 retex-svg.workspace = true
 resvg.workspace = true
 flate2.workspace = true

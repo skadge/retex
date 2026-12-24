@@ -11,7 +11,7 @@
 
 use std::collections::BTreeMap;
 
-use retex_image::pdf::{Dict, Object, PdfFile};
+use retex_pdf_reader::{Dict, Object, PdfFile};
 
 use crate::boxes::Rect;
 use crate::cmyk::Cmm;
@@ -182,7 +182,7 @@ pub fn flatten_page(
     let mut data = Vec::new();
     for n in t.content_refs(page) {
         if let Some(Entry::Stream { dict, data: d }) = t.get(n) {
-            let d = retex_image::pdf::filter::decode(dict, d)
+            let d = retex_pdf_reader::filter::decode(dict, d)
                 .map_err(|_| "a page's content could not be decoded".to_owned())?;
             data.extend_from_slice(&d);
             data.push(b'\n');
@@ -554,7 +554,7 @@ fn xobject_regions(t: &Table, n: u32) -> Vec<Rect> {
         .get(b"BitsPerComponent")
         .and_then(Object::as_i64)
         .unwrap_or(8);
-    let Ok(alpha) = retex_image::pdf::filter::decode(dict, data) else {
+    let Ok(alpha) = retex_pdf_reader::filter::decode(dict, data) else {
         return vec![xobject_box(t, n)];
     };
     if bpc != 8 || w == 0 || h == 0 || alpha.len() < w * h {

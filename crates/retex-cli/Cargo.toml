@@ -66,6 +66,7 @@ retex-lua.workspace = true
 retex-pdf.workspace = true
 retex-font.workspace = true
 retex-image.workspace = true
+retex-pdf-reader.workspace = true
 retex-svg.workspace = true
 retex-pdfx.workspace = true
 retex-odf.workspace = true

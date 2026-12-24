@@ -26,7 +26,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use retex_font::cff::{Cff, op};
-use retex_image::pdf::{Dict, Object};
+use retex_pdf_reader::{Dict, Object};
 
 use crate::cmyk::{content_streams, replace_stream};
 use crate::content::{self, Token};
@@ -184,7 +184,7 @@ fn program(t: &Table, ff: u32, desc: &Dict) -> Option<(u32, Vec<u8>)> {
     if dict.get(b"Subtype").and_then(Object::as_name) != Some(b"CIDFontType0C") {
         return None;
     }
-    let data = retex_image::pdf::filter::decode(dict, data).ok()?;
+    let data = retex_pdf_reader::filter::decode(dict, data).ok()?;
     let cff = Cff::parse(&data).ok()?;
     let thousandth = |m: &[f64]| {
         m.len() == 6
@@ -405,7 +405,7 @@ fn tokens(t: &Table, n: u32) -> Option<Vec<Token>> {
     let Some(Entry::Stream { dict, data }) = t.get(n) else {
         return None;
     };
-    let decoded = retex_image::pdf::filter::decode(dict, data).ok()?;
+    let decoded = retex_pdf_reader::filter::decode(dict, data).ok()?;
     Some(content::parse(&decoded))
 }
 

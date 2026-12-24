@@ -18,7 +18,7 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use retex_image::pdf::PdfFile;
+use retex_pdf_reader::PdfFile;
 
 use crate::boxes::{MM, Rect};
 use crate::check::{BLEED, Finding, Kind};

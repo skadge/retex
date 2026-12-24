@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use retex_image::pdf::{Dict, Object};
+use retex_pdf_reader::{Dict, Object};
 
 use crate::table::{Entry, Table, set};
 
