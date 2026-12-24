@@ -13,37 +13,40 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::Mutex;
 
 use retex_engine::diag::{Diagnostic, Fix, Severity};
 use retex_lsp::lint::TitleCase;
+use retex_lsp::scan::code_of;
 
 /// The document named on the command line, if any.
-static MAIN_FILE: OnceLock<String> = OnceLock::new();
+static MAIN_FILE: Mutex<Option<String>> = Mutex::new(None);
 
 /// The document named on the command line, if any.
 pub fn main_file_name() -> Option<String> {
-    MAIN_FILE.get().cloned()
+    MAIN_FILE.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// Sets the document the rules look at when a message has no location.
+/// The library sets it for each build.
 pub fn set_main_file(name: &str) {
-    let _ = MAIN_FILE.set(name.to_owned());
+    *MAIN_FILE.lock().unwrap_or_else(|e| e.into_inner()) = Some(name.to_owned());
 }
 
 /// The output directory given on the command line, where TeX also looks
 /// for the files it reads.
-static OUTPUT_DIR: OnceLock<String> = OnceLock::new();
+static OUTPUT_DIR: Mutex<Option<String>> = Mutex::new(None);
 
-/// Sets the output directory named on the command line.
-pub fn set_output_dir(dir: &str) {
-    let _ = OUTPUT_DIR.set(dir.to_owned());
+/// Sets the output directory of the build, `None` for the current
+/// directory.
+pub fn set_output_dir(dir: Option<&str>) {
+    *OUTPUT_DIR.lock().unwrap_or_else(|e| e.into_inner()) = dir.map(str::to_owned);
 }
 
 /// The packages and classes the last build read (`microtype` for
 /// `microtype.sty`), so that a hint does not suggest loading one that
 /// is loaded.
-static LOADED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+static LOADED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// Sets the packages and classes of the build from the files it read.
 pub fn set_loaded<'a>(files: impl IntoIterator<Item = &'a Path>) {
@@ -61,11 +64,11 @@ pub fn set_loaded<'a>(files: impl IntoIterator<Item = &'a Path>) {
 
 /// Whether the biblatex styles a build read change the case of titles,
 /// when it loaded biblatex.
-static BIBLATEX_CASE: std::sync::Mutex<Option<TitleCase>> = std::sync::Mutex::new(None);
+static BIBLATEX_CASE: Mutex<Option<TitleCase>> = Mutex::new(None);
 
 /// Whether the BibTeX style of the last BibTeX run changes the case of
 /// titles.
-static BST_CASE: std::sync::Mutex<Option<TitleCase>> = std::sync::Mutex::new(None);
+static BST_CASE: Mutex<Option<TitleCase>> = Mutex::new(None);
 
 /// Whether biblatex sets the titles in sentence case, for a build that
 /// read `files`: some of its styles (`.bbx`, `.cbx`), its configuration
@@ -137,7 +140,7 @@ impl Context {
     pub fn current() -> Context {
         Context::new(
             std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
-            MAIN_FILE.get().cloned(),
+            main_file_name(),
         )
     }
 
@@ -1378,7 +1381,7 @@ fn missing_file(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
 /// directories of `\graphicspath` (`dirs`, for an image).
 fn search_places(dirs: &[String]) -> Vec<String> {
     let mut places = vec!["next to the document".to_owned()];
-    if let Some(out) = OUTPUT_DIR.get() {
+    if let Some(out) = &*OUTPUT_DIR.lock().unwrap_or_else(|e| e.into_inner()) {
         places.push(format!("in the output directory {out}"));
     }
     match dirs {
@@ -1412,7 +1415,7 @@ fn graphicspath(ctx: &Context, file: Option<&str>) -> Vec<String> {
         };
         let mut dirs = None;
         for line in text.lines() {
-            let code = line.split('%').next().unwrap_or("");
+            let code = code_of(line);
             let Some(i) = code.find("\\graphicspath") else {
                 continue;
             };
@@ -1640,9 +1643,7 @@ fn similar_installed(name: &str) -> Vec<String> {
     let Some((stem, ext)) = name.rsplit_once('.') else {
         return Vec::new();
     };
-    let mut kopts = retex_kpath::Options::lualatex();
-    kopts.cache_dir = Some(crate::cache_dir().join("kpse"));
-    let Ok(k) = retex_kpath::Kpathsea::new(kopts) else {
+    let Some(k) = crate::texlive::kpathsea() else {
         return Vec::new();
     };
     let max = if stem.chars().count() >= 6 { 2 } else { 1 };
@@ -2707,7 +2708,7 @@ fn option_clash(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
         && let Some(text) = ctx.source(f)
     {
         for (i, l) in text.lines().enumerate() {
-            let code = l.split('%').next().unwrap_or("");
+            let code = code_of(l);
             if (code.contains("\\usepackage") || code.contains("\\RequirePackage"))
                 && let Some(end) = find_after(code, &format!("{{{pkg}}}"), 0)
                     .or_else(|| find_after(code, &format!(",{pkg}}}"), 0))
@@ -2816,7 +2817,7 @@ fn unknown_option(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
     if let Some(file) = ctx.main_file()
         && let Some(text) = ctx.source(&file)
         && let Some((i, end)) = text.lines().enumerate().find_map(|(i, l)| {
-            let code = l.split('%').next().unwrap_or("");
+            let code = code_of(l);
             (code.contains(command) && code.contains(&format!("{{{name}}}")))
                 .then(|| find_after(code, &opt, 0))
                 .flatten()
@@ -2844,10 +2845,7 @@ fn unknown_option(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
 
 /// The options a class file declares with `\DeclareOption`.
 fn declared_class_options(class: &str) -> Vec<String> {
-    let mut kopts = retex_kpath::Options::lualatex();
-    kopts.cache_dir = Some(crate::cache_dir().join("kpse"));
-    let Some(text) = retex_kpath::Kpathsea::new(kopts)
-        .ok()
+    let Some(text) = crate::texlive::kpathsea()
         .and_then(|mut k| k.find_file(&format!("{class}.cls"), retex_kpath::FileFormat::Tex))
         .and_then(|p| std::fs::read(p).ok())
     else {
@@ -2897,12 +2895,11 @@ fn unused_global_options(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bo
     let Some(text) = ctx.source(&file) else {
         return true;
     };
-    let Some((i, line)) = text.lines().enumerate().find(|(_, l)| {
-        l.split('%')
-            .next()
-            .unwrap_or("")
-            .contains("\\documentclass")
-    }) else {
+    let Some((i, line)) = text
+        .lines()
+        .enumerate()
+        .find(|(_, l)| code_of(l).contains("\\documentclass"))
+    else {
         return true;
     };
     if let Some(end) = opts.first().and_then(|o| find_after(line, o, 0)) {
@@ -3226,7 +3223,7 @@ fn project_packages(ctx: &Context) -> Vec<(String, String)> {
 fn arguments_of(text: &str, cmd: &str) -> Vec<(String, u32)> {
     let mut out = Vec::new();
     for (i, l) in text.lines().enumerate() {
-        let code = l.split('%').next().unwrap_or("");
+        let code = code_of(l);
         let mut rest = code;
         while let Some(k) = rest.find(cmd) {
             rest = &rest[k + cmd.len()..];
@@ -3784,11 +3781,7 @@ fn empty_line_break(text: &str, from: u32, to: u32) -> Option<(u32, usize)> {
     let lines: Vec<&str> = text.lines().collect();
     let mut prev_break = false;
     for n in from..=to.max(from) {
-        let l = lines
-            .get((n as usize).checked_sub(1)?)?
-            .split('%')
-            .next()
-            .unwrap_or("");
+        let l = code_of(lines.get((n as usize).checked_sub(1)?)?);
         let trimmed = l.trim();
         if trimmed.is_empty() {
             if prev_break {
@@ -3939,7 +3932,7 @@ fn shell_escape(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
             .chain(project_packages(ctx).iter())
             .find_map(|(f, t)| {
                 t.lines().enumerate().find_map(|(i, line)| {
-                    let code = line.split('%').next().unwrap_or("");
+                    let code = code_of(line);
                     ((code.contains("\\usepackage") || code.contains("\\RequirePackage"))
                         && code.contains(&who))
                     .then(|| find_after(code, &who, 0).map(|e| (f.clone(), i as u32 + 1, e)))
@@ -4477,5 +4470,13 @@ mod tests {
         assert_eq!(all[1], error);
         // Without the error, they stay.
         assert_eq!(with_tools(&diags, &[], &ctx).len(), 5);
+    }
+
+    /// `\%` does not start a comment.
+    #[test]
+    fn arguments_after_a_percent_sign() {
+        let text = "\\caption{50\\%}\\label{fig:a}\n\\\\% \\label{no}\n\\label{b} % \\label{no}\n";
+        let found = arguments_of(text, "\\label");
+        assert_eq!(found, [("fig:a".to_owned(), 1), ("b".to_owned(), 3)]);
     }
 }

@@ -39,6 +39,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::Native;
+use super::deps::absent;
 use super::pgfdim::{self, Decline, R, Unit};
 use super::pgffunc::{self, Fx};
 use crate::Engine;
@@ -539,12 +540,6 @@ struct State {
 
 thread_local! {
     static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
-}
-
-/// Whether a meaning counts as absent for pgfmath's `\ifx\csname…\endcsname
-/// \relax` tests.
-fn absent(m: &Meaning, relax: &Meaning) -> bool {
-    m.cmd == Cmd::UndefinedCs || (m.cmd == relax.cmd && m.chr == relax.chr && m.mac.is_none())
 }
 
 fn is_register(m: &Meaning) -> bool {

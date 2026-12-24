@@ -51,7 +51,7 @@ pub struct State {
 
 impl State {
     /// The globals, initialized in the number system of `math`.
-    pub fn new(math: &Math) -> State {
+    pub(crate) fn new(math: &Math) -> State {
         let z = math.zero();
         State {
             tol_step: 0,
@@ -101,7 +101,12 @@ fn odd(a: i32) -> bool {
 impl Mp {
     /// `mp_find_direction_time`: the first time path `h` travels in
     /// direction `(x_orig,y_orig)`, or -1.
-    pub fn find_direction_time(&mut self, x_orig: Number, y_orig: Number, h: KnotId) -> Number {
+    pub(crate) fn find_direction_time(
+        &mut self,
+        x_orig: Number,
+        y_orig: Number,
+        h: KnotId,
+    ) -> Number {
         let fraction_one = self.math.c.fraction_one_t;
         let zero = self.math.zero();
         let mut max;
@@ -404,7 +409,7 @@ impl Mp {
 
     /// `mp_cubic_intersection`: an intersection of the cubics from `p` and
     /// from `pp`, in `cur_t` and `cur_tt` (zero if there is none).
-    pub fn cubic_intersection(&mut self, p: KnotId, pp: KnotId) {
+    pub(crate) fn cubic_intersection(&mut self, p: KnotId, pp: KnotId) {
         if self.isect.bisect_stack.is_empty() {
             self.isect.bisect_stack = vec![self.math.zero(); BISTACK_SIZE as usize + 1];
         }
@@ -566,7 +571,7 @@ impl Mp {
     /// `mp_path_intersection`: the first intersection of paths `h` and
     /// `hh` in lexicographic order of cubics, in `cur_t` and `cur_tt`
     /// (both -1 if there is none).
-    pub fn path_intersection(&mut self, h: KnotId, hh: KnotId) {
+    pub(crate) fn path_intersection(&mut self, h: KnotId, hh: KnotId) {
         // Change one-point paths into dead cycles.
         for g in [h, hh] {
             if self.k(g).right_type == ENDPOINT {

@@ -1,7 +1,7 @@
 //! Shared helpers: argument parsing, engine commands, temporary directories,
 //! file copying, input expansion and process execution with timeouts.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -659,6 +659,117 @@ pub fn files_with_extension(dir: &Path, ext: &str) -> Vec<PathBuf> {
     out
 }
 
+/// FNV-1a (64 bits) over length-prefixed items: cache keys, not security.
+pub struct Hasher(u64);
+
+impl Hasher {
+    pub fn new() -> Self {
+        Hasher(0xcbf2_9ce4_8422_2325)
+    }
+
+    fn raw(&mut self, b: &[u8]) {
+        for &x in b {
+            self.0 = (self.0 ^ u64::from(x)).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+
+    pub fn bytes(&mut self, b: &[u8]) {
+        self.raw(&(b.len() as u64).to_le_bytes());
+        self.raw(b);
+    }
+
+    pub fn str(&mut self, s: &str) {
+        self.bytes(s.as_bytes());
+    }
+
+    pub fn hex(&self) -> String {
+        format!("{:016x}", self.0)
+    }
+}
+
+/// SHA-256 of a file, with `sha256sum`.
+pub fn sha256(path: &Path) -> Result<String> {
+    let out = Command::new("sha256sum")
+        .arg(path)
+        .output()
+        .map_err(|e| format!("cannot run sha256sum: {e}"))?;
+    let digest = String::from_utf8_lossy(&out.stdout)
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .to_string();
+    if !out.status.success() || digest.len() != 64 {
+        return Err(format!("sha256sum failed on {}", path.display()));
+    }
+    Ok(digest)
+}
+
+/// Builds the example `name` of `package` in release mode; returns its
+/// path.
+pub fn build_example(package: &str, name: &str) -> Result<String> {
+    let status = Command::new(env!("CARGO"))
+        .args(["build", "--release", "-p", package, "--example", name])
+        .status()
+        .map_err(|e| format!("cannot run cargo: {e}"))?;
+    if !status.success() {
+        return Err(format!("building {name} failed"));
+    }
+    let root = workspace_root();
+    let target = std::env::var_os("CARGO_TARGET_DIR")
+        .filter(|v| !v.is_empty())
+        .map(|t| root.join(t))
+        .unwrap_or_else(|| root.join("target"));
+    Ok(target
+        .join("release/examples")
+        .join(format!("{name}{}", std::env::consts::EXE_SUFFIX))
+        .to_string_lossy()
+        .into_owned())
+}
+
+/// The gate: nothing that passed in the baseline fails now.
+/// `records` are the id, the status and the note of each case.
+pub fn gate<'a>(
+    records: impl Iterator<Item = (&'a str, &'a str, &'a str)>,
+    baseline: Option<&Path>,
+) -> bool {
+    let Some(path) = baseline else {
+        println!("no baseline to compare with");
+        return true;
+    };
+    let Some(doc) = read_json(path) else {
+        println!("cannot read the baseline {}", path.display());
+        return false;
+    };
+    let passed: HashSet<String> = doc
+        .get("cases")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|c| c.get("status").and_then(serde_json::Value::as_str) == Some("pass"))
+        .filter_map(|c| {
+            c.get("id")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        })
+        .collect();
+    let (mut regressed, mut newly) = (0, 0);
+    for (id, status, note) in records {
+        match (status == "pass", passed.contains(id)) {
+            (false, true) => {
+                println!("regressed: {id} ({status}) {note}");
+                regressed += 1;
+            }
+            (true, false) => newly += 1,
+            _ => {}
+        }
+    }
+    println!(
+        "against {}: {regressed} regressed, {newly} newly passing",
+        display_path(path)
+    );
+    regressed == 0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -702,5 +813,34 @@ mod tests {
     fn quoting() {
         assert_eq!(shell_quote("/usr/bin/x"), "/usr/bin/x");
         assert_eq!(shell_quote("a b"), "'a b'");
+    }
+
+    /// The keys of the caches on disk depend on it.
+    #[test]
+    fn hashes() {
+        let mut h = Hasher::new();
+        assert_eq!(h.hex(), "cbf29ce484222325");
+        h.str("a");
+        h.bytes(&[]);
+        assert_eq!(h.hex(), "ffd80a178d19199f");
+    }
+
+    #[test]
+    fn regressions() {
+        let path = std::env::temp_dir().join(format!("xtask-gate-{}.json", std::process::id()));
+        let cases = serde_json::json!({"cases": [
+            {"id": "a", "status": "pass"}, {"id": "b", "status": "fail"}
+        ]});
+        write_json(&path, &cases).unwrap();
+        let ok =
+            |r: &[(&'static str, &'static str, &'static str)]| gate(r.iter().copied(), Some(&path));
+        assert!(ok(&[
+            ("a", "pass", ""),
+            ("b", "error", ""),
+            ("c", "fail", "")
+        ]));
+        assert!(!ok(&[("a", "fail", "why"), ("b", "pass", "")]));
+        let _ = std::fs::remove_file(&path);
+        assert!(gate(std::iter::empty(), None));
     }
 }

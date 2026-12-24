@@ -57,16 +57,6 @@ pub struct CffSubset {
     pub cids: Vec<u16>,
 }
 
-impl CffSubset {
-    /// The CID of an original glyph id, if the glyph is in the subset.
-    pub fn cid_of_glyph(&self, gid: u16) -> Option<u16> {
-        self.glyphs
-            .binary_search(&gid)
-            .ok()
-            .and_then(|i| self.cids.get(i).copied())
-    }
-}
-
 /// The CID that LuaTeX uses for glyph `gid` of `cff`: the glyph id for
 /// name-keyed fonts, the charset's CID for CID-keyed fonts.
 pub fn cid_for_glyph(cff: &Cff, gid: u16) -> u16 {

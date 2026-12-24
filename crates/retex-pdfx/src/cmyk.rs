@@ -361,27 +361,8 @@ pub fn content_streams(t: &Table) -> BTreeMap<u32, Option<Object>> {
     let mut out = BTreeMap::new();
     for (_, page) in t.pages() {
         let res = page.get(b"Resources").cloned();
-        match page.get(b"Contents") {
-            Some(Object::Ref(n, _)) => match t.get(*n) {
-                Some(Entry::Plain(Object::Array(a))) => {
-                    for c in a {
-                        if let Object::Ref(m, _) = c {
-                            out.insert(*m, res.clone());
-                        }
-                    }
-                }
-                _ => {
-                    out.insert(*n, res.clone());
-                }
-            },
-            Some(Object::Array(a)) => {
-                for c in a {
-                    if let Object::Ref(m, _) = c {
-                        out.insert(*m, res.clone());
-                    }
-                }
-            }
-            _ => {}
+        for n in t.content_refs(&page) {
+            out.insert(n, res.clone());
         }
     }
     for (n, e) in t.objects.iter().enumerate() {
@@ -817,20 +798,10 @@ fn convert_space(t: &Table, v: &Object, to: To<'_>, problems: &mut BTreeSet<Stri
 /// The bytes of an indexed space's table: a string or a stream.
 fn lookup_bytes(t: &Table, l: &Object) -> Option<Vec<u8>> {
     match l {
-        Object::String(s) => Some(
-            crate::meta::decode_string(s)
-                .chars()
-                .map(|c| c as u32 as u8)
-                .collect(),
-        ),
+        Object::String(s) => Some(crate::meta::string_bytes(s)),
         Object::Ref(n, _) => match t.get(*n)? {
             Entry::Stream { dict, data } => retex_image::pdf::filter::decode(dict, data).ok(),
-            Entry::Plain(Object::String(s)) => Some(
-                crate::meta::decode_string(s)
-                    .chars()
-                    .map(|c| c as u32 as u8)
-                    .collect(),
-            ),
+            Entry::Plain(Object::String(s)) => Some(crate::meta::string_bytes(s)),
             _ => None,
         },
         _ => None,
@@ -1035,4 +1006,26 @@ pub fn cmyk_jpeg(cmyk: &[u8], w: u32, h: u32) -> Option<Vec<u8>> {
         )
         .ok()?;
     Some(jpeg)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A palette is bytes, not text: one that starts with the bytes of a
+    /// byte order mark was read as UTF-16.
+    #[test]
+    fn a_palette_is_not_text() {
+        let t = Table::default();
+        let table = |s: &[u8]| lookup_bytes(&t, &Object::String(s.to_vec()));
+        assert_eq!(
+            table(b"<FEFF00102030>"),
+            Some(vec![0xfe, 0xff, 0, 16, 32, 48])
+        );
+        assert_eq!(
+            table(b"(\\376\\377\\000a)"),
+            Some(vec![0xfe, 0xff, 0, b'a'])
+        );
+        assert_eq!(table(b"<010203>"), Some(vec![1, 2, 3]));
+    }
 }

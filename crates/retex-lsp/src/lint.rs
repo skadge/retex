@@ -356,7 +356,7 @@ fn code_chars(text: &str) -> Vec<(char, u32)> {
     let mut out = Vec::new();
     for (n, l) in text.lines().enumerate() {
         let chars: Vec<char> = l.chars().collect();
-        let code = comment_start(&chars);
+        let code = crate::scan::code_end(&chars);
         let line = n as u32 + 1;
         out.extend(chars[..code].iter().map(|&c| (c, line)));
         out.push(('\n', line));
@@ -493,7 +493,7 @@ pub fn verbatim_environments(text: &str) -> Vec<String> {
 pub fn included_files(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     for l in text.lines() {
-        let code = l.split('%').next().unwrap_or("");
+        let code = crate::scan::code_of(l);
         for cmd in ["\\input{", "\\include{", "\\subfile{"] {
             let mut rest = code;
             while let Some(i) = rest.find(cmd) {
@@ -695,7 +695,7 @@ pub fn title_case(texts: &[&str]) -> TitleCase {
 pub fn bib_files(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     for l in text.lines() {
-        let code = l.split('%').next().unwrap_or("");
+        let code = crate::scan::code_of(l);
         for cmd in ["\\bibliography{", "\\addbibresource{", "\\addglobalbib{"] {
             let mut rest = code;
             while let Some(i) = rest.find(cmd) {
@@ -755,7 +755,7 @@ fn file_hints_into(file: &str, text: &str, is_main: bool, defined: &[String], ou
             continue;
         }
         let chars: Vec<char> = raw.chars().collect();
-        let code = comment_start(&chars);
+        let code = crate::scan::code_end(&chars);
         // Math mode of each character (roughly).
         let mut math = vec![false; chars.len()];
         let mut i = 0;
@@ -977,19 +977,6 @@ fn mask_raw_arguments(mut chars: Vec<char>, code: usize) -> Vec<char> {
         i += 1;
     }
     chars
-}
-
-/// The index of the first `%` that starts a comment.
-fn comment_start(chars: &[char]) -> usize {
-    let mut i = 0;
-    while i < chars.len() {
-        match chars[i] {
-            '\\' => i += 2,
-            '%' => return i,
-            _ => i += 1,
-        }
-    }
-    chars.len()
 }
 
 /// The character offset after the first `s` in the code of `line`.
@@ -2575,5 +2562,14 @@ mod tests {
             ["the DOI is given as `https://doi.org/`"]
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn files_named_after_a_percent_sign() {
+        assert_eq!(included_files("50\\% \\input{a} % \\input{b}"), ["a"]);
+        assert_eq!(
+            bib_files("50\\% \\bibliography{a} % \\bibliography{b}"),
+            ["a.bib"]
+        );
     }
 }

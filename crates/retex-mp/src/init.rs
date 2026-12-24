@@ -823,7 +823,7 @@ impl Mp {
     }
 
     /// `mp_final_cleanup`.
-    pub fn final_cleanup(&mut self) {
+    pub(crate) fn final_cleanup(&mut self) {
         if self.job_name.is_none() {
             self.open_log_file();
         }
@@ -865,7 +865,7 @@ impl Mp {
     }
 
     /// `mp_close_files_and_terminate`.
-    pub fn close_files_and_terminate(&mut self) {
+    pub(crate) fn close_files_and_terminate(&mut self) {
         if self.finished {
             return;
         }
@@ -879,7 +879,7 @@ impl Mp {
     }
 
     /// `mp_print_cmd_mod`: a command and its modifier, symbolically.
-    pub fn print_cmd_mod(&mut self, c: i32, m: i32) {
+    pub(crate) fn print_cmd_mod(&mut self, c: i32, m: i32) {
         let c = c as u16;
         let s: &str = match c {
             ADD_TO_COMMAND => "addto",

@@ -861,11 +861,6 @@ impl<W: Write> Document<W> {
         }
     }
 
-    /// Whether TeX font `tex_font` is drawn with a Type 1 font.
-    pub fn has_type1(&self, tex_font: u32) -> bool {
-        self.tex_type1.contains_key(&tex_font)
-    }
-
     /// Draws TeX font `tex_font` (at `size`) with the Type 1 font `spec`.
     /// TeX fonts loaded from the same TFM file share one PDF font; PDF
     /// fonts with the same font file share the embedded program and
@@ -1177,11 +1172,6 @@ impl<W: Write> Document<W> {
             self.w.write_object(obj, &body)?;
         }
         Ok(())
-    }
-
-    /// Whether box resource `n` has been written.
-    pub fn has_box_form(&self, n: u32) -> bool {
-        self.box_forms.contains(&n)
     }
 
     /// Starts writing box resource `n` (natural size `w`×`h`+`d`) as object

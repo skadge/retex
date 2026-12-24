@@ -142,8 +142,22 @@ fn kind_of(command: &str) -> Option<(Kind, u8)> {
     None
 }
 
+/// The code of a line: what precedes its comment (`\\%` starts one, `\%`
+/// does not).
+pub fn code_of(line: &str) -> &str {
+    let mut chars = line.char_indices();
+    while let Some((i, c)) = chars.next() {
+        match c {
+            '\\' => _ = chars.next(),
+            '%' => return &line[..i],
+            _ => {}
+        }
+    }
+    line
+}
+
 /// Where the code of a line ends (an unescaped `%`).
-fn code_end(chars: &[char]) -> usize {
+pub(crate) fn code_end(chars: &[char]) -> usize {
     let mut i = 0;
     while i < chars.len() {
         match chars[i] {

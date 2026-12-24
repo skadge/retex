@@ -304,14 +304,6 @@ impl FontRequest {
         Some(e * f64::from(size) / 65536.0 * 10.0 * 72.0 / 72.27)
     }
 
-    /// The OpenType feature settings (excluding options such as `color`).
-    pub fn feature_settings(&self) -> impl Iterator<Item = (&str, &FeatureValue)> {
-        self.features
-            .iter()
-            .filter(|(k, _)| !OPTION_KEYS.contains(&k.as_str()))
-            .map(|(k, v)| (k.as_str(), v))
-    }
-
     /// The non-feature options (`color=…`, `embolden=…`).
     pub fn options(&self) -> impl Iterator<Item = (&str, &FeatureValue)> {
         self.features

@@ -347,6 +347,12 @@ impl PdfFile {
     /// The decoded data of stream `s`. `/Filter` and `/DecodeParms` may be
     /// indirect.
     pub fn decode_stream(&self, s: &Stream) -> Result<Vec<u8>, filter::DecodeError> {
+        filter::decode(&self.stream_filters(s), self.stream_data(s))
+    }
+
+    /// The `/Filter` and `/DecodeParms` of stream `s`, references
+    /// replaced by what they refer to.
+    pub fn stream_filters(&self, s: &Stream) -> Dict {
         let mut dict = Dict::default();
         for key in [&b"Filter"[..], b"DecodeParms", b"DP"] {
             if let Some(v) = s.dict.get(key) {
@@ -362,7 +368,7 @@ impl PdfFile {
                 dict.0.push((key.to_vec(), v));
             }
         }
-        filter::decode(&dict, self.stream_data(s))
+        dict
     }
 
     /// The box `which` of page `page` (1-based), with LuaTeX's fallbacks,

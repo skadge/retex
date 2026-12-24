@@ -38,7 +38,7 @@ pub struct State {
 
 impl Mp {
     /// `mp_make_choices`: chooses the control points of the path `knots`.
-    pub fn make_choices(&mut self, knots: KnotId) {
+    pub(crate) fn make_choices(&mut self, knots: KnotId) {
         if self.choices.path_size == 0 {
             // "Initialize table entries": `mp_reallocate_paths(mp, 1000)`.
             self.reallocate_paths(1000);
@@ -230,7 +230,7 @@ impl Mp {
 
     /// `mp_reallocate_paths`: makes room for `l` knots between
     /// breakpoints.
-    pub fn reallocate_paths(&mut self, l: usize) {
+    pub(crate) fn reallocate_paths(&mut self, l: usize) {
         let z = self.math.zero();
         let c = &mut self.choices;
         for v in [
@@ -250,7 +250,7 @@ impl Mp {
 
     /// `mp_solve_choices`: chooses the angles between breakpoints `p` and
     /// `q`, `n` knots apart, and sets the control points.
-    pub fn solve_choices(&mut self, p: KnotId, q: KnotId, n: usize) {
+    pub(crate) fn solve_choices(&mut self, p: KnotId, q: KnotId, n: usize) {
         let unity_t = self.math.c.unity_t;
         let two_t = self.math.c.two_t;
         let fraction_one_t = self.math.c.fraction_one_t;
@@ -548,7 +548,7 @@ impl Mp {
     }
 
     /// `mp_reduce_angle`: brings `a` into the range `[-180,180]` degrees.
-    pub fn reduce_angle(&mut self, a: &mut Number) {
+    pub(crate) fn reduce_angle(&mut self, a: &mut Number) {
         let abs_a = a.abs();
         if abs_a.greater(self.math.c.one_eighty_deg_t) {
             if a.positive() {
@@ -561,7 +561,7 @@ impl Mp {
 
     /// `mp_curl_ratio`: `((3-alpha)alpha^2 gamma+beta^3) /
     /// (alpha^3 gamma+(3-beta)beta^2)`, at most 4.
-    pub fn curl_ratio(
+    pub(crate) fn curl_ratio(
         &mut self,
         gamma_orig: Number,
         a_tension: Number,
@@ -610,7 +610,7 @@ impl Mp {
 
     /// `mp_set_controls`: puts the control points into the consecutive
     /// knots `p` and `q`, from `st`, `ct`, `sf` and `cf`.
-    pub fn set_controls(&mut self, p: KnotId, q: KnotId, k: usize) {
+    pub(crate) fn set_controls(&mut self, p: KnotId, q: KnotId, k: usize) {
         let fraction_one_t = self.math.c.fraction_one_t;
         let unity_t = self.math.c.unity_t;
         let lt = self.k(q).left_y.abs();

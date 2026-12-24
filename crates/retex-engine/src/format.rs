@@ -13,16 +13,16 @@ use std::rc::Rc;
 use crate::Engine;
 use crate::cmd::Cmd;
 use crate::eqtb::{CodeTable, Meaning, Slot};
-use crate::fonts::{CharMetrics, FontInfo, FontKind};
+use crate::figfile::Holder;
+use crate::fonts::{CharMetrics, FontInfo, FontKind, PacketCommand, VirtualFont};
 use crate::glue::Glue;
 use crate::hash::{CsId, CsKind, CsTable};
-use crate::nodes::{NodeData, NodeRef, id};
 use crate::token::{Macro, Token, TokenList};
 
 /// The magic bytes at the start of every format file.
 pub const MAGIC: &[u8; 8] = b"RETEXFMT";
 /// The format layout version; bump on any incompatible change.
-pub const FORMAT_VERSION: u32 = 12;
+pub const FORMAT_VERSION: u32 = 14;
 
 /// Errors while loading a format.
 #[derive(Debug, thiserror::Error)]
@@ -302,14 +302,55 @@ impl Engine {
                 params.u(pool.id(&s.val).into());
             }
         }
+        // Every field is named, so that a new one is not forgotten: it does not
+        // compile until it is written here or left out for a reason.
+        let crate::eqtb::Eqtb {
+            cs: _,
+            int_par: _,
+            count: _,
+            attr: _,
+            dimen_par: _,
+            dimen: _,
+            glue_par: _,
+            skip: _,
+            muskip: _,
+            toks_par: _,
+            toks: _,
+            boxes: _,
+            cur_font: _,
+            math_font: _,
+            par_shape: _,
+            etex_shape: _,
+            catcode_tables: _,
+            lc: _,
+            uc: _,
+            sf: _,
+            math: _,
+            del: _,
+            math_param: _,
+            local_box: _,
+            dir_par: _,
+            local_count: _,
+            // About the attributes set in this run, not in the format.
+            attr_generation: _,
+            attrs_in_use: _,
+            attr_max: _,
+        } = &self.eqtb;
         // Boxes.
         let n = self.eqtb.boxes.iter().filter(|s| !s.val.is_null()).count();
         params.u(n as u64);
         for (i, s) in self.eqtb.boxes.iter().enumerate() {
             if !s.val.is_null() {
                 params.u(i as u64);
-                self.dump_node_list(&mut params, s.val, &mut pool);
+                // A format has no node it refuses.
+                let _ = self.write_list(&mut params, s.val, Holder::Format);
             }
+        }
+        for s in &self.eqtb.local_box {
+            let _ = self.write_list(&mut params, s.val, Holder::Format);
+        }
+        for s in &self.eqtb.local_count {
+            params.i(s.val.into());
         }
         params.u(self.eqtb.cur_font.val.into());
         let n = self.eqtb.math_font.iter().filter(|s| s.val != 0).count();
@@ -402,6 +443,37 @@ impl Engine {
         let mut fonts = Writer::default();
         fonts.u(self.fonts.fonts.len() as u64);
         for (f, fi) in self.fonts.fonts.iter().enumerate() {
+            // Every field is named, so that a new one is not forgotten: it does not
+            // compile until it is written here or left out for a reason.
+            let FontInfo {
+                name: _,
+                size: _,
+                design_size: _,
+                checksum: _,
+                params: _,
+                chars: _,
+                hyphen_char: _,
+                skew_char: _,
+                kind: _,
+                handle: _,
+                char_codes: _,
+                ignore_ligatures: _,
+                data: _,
+                expansion: _,
+                math_constants: _,
+                vf: _,
+                // Made again from the TFM data.
+                lig_kern: _,
+                right_boundary: _,
+                // A font of a format is not reused by `\font` (observed).
+                size_spec: _,
+                // Always set in a format.
+                frozen: _,
+                // Fonts from Lua, whose host data a format does not have either.
+                math_chars: _,
+                vertical: _,
+                amended: _,
+            } = fi;
             fonts.bytes(&fi.name);
             fonts.i(fi.size.into());
             fonts.i(fi.design_size.into());
@@ -449,6 +521,26 @@ impl Engine {
                     }
                 }
             }
+            for codes in &fi.char_codes {
+                let mut codes: Vec<(&u32, &i32)> = codes.iter().collect();
+                codes.sort();
+                fonts.u(codes.len() as u64);
+                for (c, v) in codes {
+                    fonts.u((*c).into());
+                    fonts.i((*v).into());
+                }
+            }
+            fonts.i(fi.ignore_ligatures.into());
+            match &fi.expansion {
+                None => fonts.u(0),
+                Some(e) => {
+                    fonts.u(1);
+                    for v in [e.stretch, e.shrink, e.step] {
+                        fonts.i(v.into());
+                    }
+                }
+            }
+            self.dump_virtual_font(&mut fonts, fi.vf.as_deref());
         }
         // Miscellaneous state.
         let mut misc = Writer::default();
@@ -545,52 +637,111 @@ impl Engine {
         out.buf
     }
 
-    fn dump_node_list(&self, w: &mut Writer, mut p: NodeRef, pool: &mut ListPool) {
-        let mut items: Vec<NodeRef> = Vec::new();
-        while !p.is_null() {
-            items.push(p);
-            p = self.nodes.next(p);
+    /// Writes the drawing commands of a virtual font. A font whose
+    /// commands call Lua, by references into the host of this run, is
+    /// written without them.
+    fn dump_virtual_font(&self, w: &mut Writer, vf: Option<&VirtualFont>) {
+        let calls_lua = |vf: &VirtualFont| {
+            let mut commands = vf.packets.values().flat_map(|p| p.iter());
+            commands.any(|c| matches!(c, PacketCommand::Lua(_)))
+        };
+        let Some(vf) = vf.filter(|vf| !calls_lua(vf)) else {
+            w.u(0);
+            return;
+        };
+        w.u(1);
+        w.u(vf.fonts.len() as u64);
+        for f in &vf.fonts {
+            w.u((*f).into());
         }
-        w.u(items.len() as u64);
-        for p in items {
-            let n = self.nodes.get(p);
-            w.buf.push(n.id);
-            w.u(n.subtype.into());
-            match &n.data {
-                NodeData::Box(b) => {
-                    for v in [b.width, b.depth, b.height, b.shift] {
-                        w.i(v.into());
+        let mut packets: Vec<_> = vf.packets.iter().collect();
+        packets.sort_by_key(|(c, _)| **c);
+        w.u(packets.len() as u64);
+        for (c, packet) in packets {
+            w.u((*c).into());
+            w.u(packet.len() as u64);
+            for command in packet {
+                match command {
+                    PacketCommand::Font(n) => {
+                        w.u(0);
+                        w.u(*n as u64);
                     }
-                    w.buf.push(b.dir as u8);
-                    w.buf.push(b.glue_order);
-                    w.buf.push(b.glue_sign);
-                    w.u(b.glue_set.to_bits());
-                    self.dump_node_list(w, b.head, pool);
-                }
-                NodeData::Glue { spec, .. } => w.glue(spec),
-                NodeData::Kern { kern, .. } => w.i((*kern).into()),
-                NodeData::Penalty { penalty } => w.i((*penalty).into()),
-                NodeData::Rule {
-                    width,
-                    depth,
-                    height,
-                    ..
-                } => {
-                    for v in [*width, *depth, *height] {
-                        w.i(v.into());
+                    PacketCommand::FontId(f) => {
+                        w.u(1);
+                        w.u((*f).into());
                     }
+                    PacketCommand::Char(c) => {
+                        w.u(2);
+                        w.u((*c).into());
+                    }
+                    PacketCommand::Rule { height, width } => {
+                        w.u(3);
+                        w.i((*height).into());
+                        w.i((*width).into());
+                    }
+                    PacketCommand::Right(x) => {
+                        w.u(4);
+                        w.i((*x).into());
+                    }
+                    PacketCommand::Down(y) => {
+                        w.u(5);
+                        w.i((*y).into());
+                    }
+                    PacketCommand::Push => w.u(6),
+                    PacketCommand::Pop => w.u(7),
+                    PacketCommand::Special(s) => {
+                        w.u(8);
+                        w.bytes(s);
+                    }
+                    PacketCommand::Pdf(mode, s) => {
+                        w.u(9);
+                        w.u((*mode).into());
+                        w.bytes(s);
+                    }
+                    PacketCommand::Node(p) => {
+                        w.u(10);
+                        let _ = self.write_list(w, *p, Holder::Format);
+                    }
+                    PacketCommand::Lua(_) => unreachable!("such a font has no commands here"),
                 }
-                NodeData::Glyph(g) => {
-                    w.u(g.chr.into());
-                    w.u(g.font.into());
-                }
-                NodeData::Mark { class, mark } => {
-                    w.u((*class).into());
-                    w.u(pool.id(mark).into());
-                }
-                _ => {}
             }
         }
+    }
+
+    /// The commands written by [`dump_virtual_font`](Self::dump_virtual_font).
+    fn undump_virtual_font(&mut self, r: &mut Reader) -> Result<Option<VirtualFont>, FormatError> {
+        if r.u()? == 0 {
+            return Ok(None);
+        }
+        let mut vf = VirtualFont::default();
+        for _ in 0..r.u()? {
+            vf.fonts.push(r.u32()?);
+        }
+        for _ in 0..r.u()? {
+            let c = r.u32()?;
+            let mut packet = Vec::new();
+            for _ in 0..r.u()? {
+                packet.push(match r.u()? {
+                    0 => PacketCommand::Font(r.u()? as usize),
+                    1 => PacketCommand::FontId(r.u32()?),
+                    2 => PacketCommand::Char(r.u32()?),
+                    3 => PacketCommand::Rule {
+                        height: r.i32()?,
+                        width: r.i32()?,
+                    },
+                    4 => PacketCommand::Right(r.i32()?),
+                    5 => PacketCommand::Down(r.i32()?),
+                    6 => PacketCommand::Push,
+                    7 => PacketCommand::Pop,
+                    8 => PacketCommand::Special(r.bytes()?.to_vec()),
+                    9 => PacketCommand::Pdf(r.u()? as u8, r.bytes()?.to_vec()),
+                    10 => PacketCommand::Node(self.read_list(r, None)?),
+                    _ => return Err(FormatError::Corrupt("virtual font command")),
+                });
+            }
+            vf.packets.insert(c, packet.into());
+        }
+        Ok(Some(vf))
     }
 
     /// Restores the engine state from an engine section produced by
@@ -703,9 +854,9 @@ impl Engine {
                     .get_mut(i)
                     .ok_or(FormatError::Corrupt("register index"))?
                     .val = v;
-                if which == 1 {
-                    self.eqtb.attr_max = self.eqtb.attr_max.max(i + 1);
-                }
+                // `attr_max` and `attrs_in_use` stay unset: nodes take the
+                // attributes of the registers up to the highest one set in
+                // the run itself (observed).
             }
         }
         for which in 0..2 {
@@ -737,12 +888,18 @@ impl Engine {
         let n = r.u()? as usize;
         for _ in 0..n {
             let i = r.u()? as usize;
-            let b = self.undump_node_list(r, &lists)?;
+            let b = self.read_list(r, None)?;
             self.eqtb
                 .boxes
                 .get_mut(i)
                 .ok_or(FormatError::Corrupt("box index"))?
                 .val = b;
+        }
+        for i in 0..self.eqtb.local_box.len() {
+            self.eqtb.local_box[i].val = self.read_list(r, None)?;
+        }
+        for s in &mut self.eqtb.local_count {
+            s.val = r.i32()?;
         }
         self.eqtb.cur_font.val = r.u32()?;
         let n = r.u()? as usize;
@@ -888,6 +1045,20 @@ impl Engine {
                 }
                 fi.math_constants = Some(std::rc::Rc::new(m));
             }
+            for codes in &mut fi.char_codes {
+                for _ in 0..r.u()? {
+                    codes.insert(r.u32()?, r.i32()?);
+                }
+            }
+            fi.ignore_ligatures = r.i32()?;
+            if r.u()? != 0 {
+                fi.expansion = Some(crate::expansion::FontExpansion {
+                    stretch: r.i32()?,
+                    shrink: r.i32()?,
+                    step: r.i32()?,
+                });
+            }
+            fi.vf = self.undump_virtual_font(r)?.map(Rc::new);
             fi.frozen = true;
             self.fonts.fonts.push(fi);
             self.fonts.id_cs.push(cs);
@@ -967,91 +1138,6 @@ impl Engine {
             self.languages[i] = Some(l);
         }
         Ok(())
-    }
-
-    fn undump_node_list(
-        &mut self,
-        r: &mut Reader,
-        lists: &[TokenList],
-    ) -> Result<NodeRef, FormatError> {
-        let n = r.u()? as usize;
-        let mut head = NodeRef::NULL;
-        let mut tail = NodeRef::NULL;
-        for _ in 0..n {
-            let t = r.byte()?;
-            let sub = r.u()? as u16;
-            let data = match t {
-                id::HLIST | id::VLIST => {
-                    let width = r.i32()?;
-                    let depth = r.i32()?;
-                    let height = r.i32()?;
-                    let shift = r.i32()?;
-                    let dir = r.byte()? as i8;
-                    let glue_order = r.byte()?;
-                    let glue_sign = r.byte()?;
-                    let glue_set = f64::from_bits(r.u()?);
-                    let head = self.undump_node_list(r, lists)?;
-                    NodeData::Box(Box::new(crate::nodes::BoxData {
-                        width,
-                        depth,
-                        height,
-                        dir,
-                        shift,
-                        glue_order,
-                        glue_sign,
-                        glue_set,
-                        head,
-                    }))
-                }
-                id::GLUE => NodeData::Glue {
-                    spec: r.glue()?,
-                    leader: NodeRef::NULL,
-                },
-                id::KERN => NodeData::Kern {
-                    kern: r.i32()?,
-                    expansion_factor: 0,
-                },
-                id::PENALTY => NodeData::Penalty { penalty: r.i32()? },
-                id::RULE => NodeData::Rule {
-                    width: r.i32()?,
-                    depth: r.i32()?,
-                    height: r.i32()?,
-                    dir: 0,
-                    index: 0,
-                    left: 0,
-                    right: 0,
-                },
-                id::GLYPH => {
-                    let chr = r.u32()?;
-                    let font = r.u32()?;
-                    NodeData::Glyph(crate::nodes::GlyphData {
-                        chr,
-                        font,
-                        ..Default::default()
-                    })
-                }
-                id::MARK => {
-                    let class = r.u32()?;
-                    let i = r.u32()? as usize;
-                    NodeData::Mark {
-                        class,
-                        mark: lists
-                            .get(i)
-                            .cloned()
-                            .ok_or(FormatError::Corrupt("bad mark list"))?,
-                    }
-                }
-                _ => NodeData::Temp,
-            };
-            let p = self.nodes.alloc(t, sub, data);
-            if head.is_null() {
-                head = p;
-            } else {
-                self.nodes.link(tail, p);
-            }
-            tail = p;
-        }
-        Ok(head)
     }
 }
 

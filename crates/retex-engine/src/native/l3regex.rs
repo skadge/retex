@@ -79,7 +79,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::Native;
-use super::deps::Deps;
+use super::deps::{Deps, plain_body};
 use crate::Engine;
 use crate::cmd::Cmd;
 use crate::eqtb::{CodeKind, Loc, Meaning, Val};
@@ -666,6 +666,8 @@ impl Cache {
 struct Ids {
     ids: Rc<[Option<CsId>]>,
     hash_len: usize,
+    /// The engine the ids are of ([`Engine::instance`]).
+    instance: u64,
 }
 
 /// The names of [`Ids`]: first the compiled-regex vocabulary
@@ -797,12 +799,14 @@ mod id {
 
 impl Ids {
     fn refresh(&mut self, e: &Engine) {
-        if self.ids.len() == id::COUNT
+        if self.instance == e.instance
+            && self.ids.len() == id::COUNT
             && (self.hash_len == e.hash.len() || self.ids.iter().all(Option::is_some))
         {
             return;
         }
         self.hash_len = e.hash.len();
+        self.instance = e.instance;
         self.ids = syntax::CS_NAMES
             .iter()
             .chain(syntax::PROPS)
@@ -885,19 +889,6 @@ fn count(e: &Engine, cs: Option<CsId>) -> Option<i32> {
         return None;
     }
     Some(e.eqtb.count[(m.chr - REG_OFFSET) as usize].val)
-}
-
-/// The body of a parameterless macro.
-fn body(e: &Engine, cs: CsId) -> Option<&[Token]> {
-    let m = e.eqtb.meaning(cs);
-    if !matches!(m.cmd, Cmd::Call | Cmd::LongCall) {
-        return None;
-    }
-    let mac = m.mac.as_ref()?;
-    if mac.tokens.first() != Some(&Token::END_MATCH) {
-        return None;
-    }
-    Some(&mac.tokens[1..])
 }
 
 /// `\tl_to_str:n` with `\escapechar` 92 (`\__regex_standard_escapechar:`),
@@ -1220,7 +1211,7 @@ fn regex(e: &mut Engine, ids: &[Option<CsId>], arg: &[Token]) -> Option<RegexArg
         if let Some(b) = hit {
             return Some((b, None, None));
         }
-        let Some(body) = body(e, arg[1].cs_id()) else {
+        let Some(body) = plain_body(e, arg[1].cs_id()) else {
             return why("regex variable");
         };
         let Some(c) = from_tokens(ids, body) else {
@@ -1344,7 +1335,7 @@ fn plan(e: &mut Engine, args: &[TokenList], op: Op) -> Option<Plan> {
         if args[2].len() != 1 || !args[2][0].is_cs() {
             return why("token list variable");
         }
-        let Some(b) = body(e, args[2][0].cs_id()) else {
+        let Some(b) = plain_body(e, args[2][0].cs_id()) else {
             return why("token list variable");
         };
         b.to_vec()
@@ -1546,7 +1537,7 @@ fn plan(e: &mut Engine, args: &[TokenList], op: Op) -> Option<Plan> {
                         if m.mac.as_ref().is_some_and(|m| m.protected) {
                             return why("\\u variable");
                         }
-                        let Some(b) = body(e, v) else {
+                        let Some(b) = plain_body(e, v) else {
                             return why("\\u variable");
                         };
                         res.extend_from_slice(b);
@@ -1846,7 +1837,7 @@ fn build_tl(e: &mut Engine, ids: &[Option<CsId>], r: &syntax::Replacement) -> Op
 
 /// The number of intarray `cs` (`\__intarray:w <n>`).
 fn intarray_number(e: &Engine, ids: &[Option<CsId>], cs: Option<CsId>) -> Option<i64> {
-    let b = body(e, cs?)?;
+    let b = plain_body(e, cs?)?;
     let marker = Token::cs(ids[id::INTARRAY_MARKER]?);
     let (&first, rest) = b.split_first()?;
     if first != marker {
@@ -2038,4 +2029,37 @@ fn commit(e: &mut Engine, p: Plan) -> bool {
     };
     e.native_insert(p.tail);
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// As for [`Deps`]: the next pass's engine can give the same names
+    /// other ids.
+    #[test]
+    fn ids_follow_the_engine() {
+        let names: Vec<&str> = syntax::CS_NAMES
+            .iter()
+            .chain(syntax::PROPS)
+            .chain(MORE)
+            .copied()
+            .collect();
+        let engine = |reverse: bool| {
+            let mut e = Engine::new(&crate::init::Options::default(), Box::new(std::io::sink()));
+            let mut order = names.clone();
+            if reverse {
+                order.reverse();
+            }
+            for n in order {
+                e.hash.lookup_or_insert(n.as_bytes());
+            }
+            e
+        };
+        for e in [engine(false), engine(true)] {
+            for (n, id) in names.iter().zip(ids(&e).iter()) {
+                assert_eq!(*id, e.hash.lookup(n.as_bytes()), "{n}");
+            }
+        }
+    }
 }

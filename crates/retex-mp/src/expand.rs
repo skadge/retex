@@ -82,7 +82,7 @@ impl Mp {
     }
 
     /// `mp_show_cmd_mod`: a command in braces, in the transcript.
-    pub fn show_cmd_mod(&mut self, c: i32, m: i32) {
+    pub(crate) fn show_cmd_mod(&mut self, c: i32, m: i32) {
         self.begin_diagnostic();
         self.print_nl("{");
         self.print_cmd_mod(c, m);
@@ -91,13 +91,13 @@ impl Mp {
     }
 
     /// `show_cur_cmd_mod`.
-    pub fn show_cur_cmd_mod(&mut self) {
+    pub(crate) fn show_cur_cmd_mod(&mut self) {
         let (c, m) = (self.cur_cmd as i32, self.cur_mod());
         self.show_cmd_mod(c, m);
     }
 
     /// `mp_expand`: the exotic expansion commands.
-    pub fn expand(&mut self) {
+    pub(crate) fn expand(&mut self) {
         self.check_expansion_depth();
         if self
             .internal_value(TRACING_COMMANDS)
@@ -306,7 +306,7 @@ impl Mp {
     }
 
     /// `mp_get_x_next`: the next token, expanded.
-    pub fn get_x_next(&mut self) {
+    pub(crate) fn get_x_next(&mut self) {
         self.get_t_next();
         if self.cur_cmd < MIN_COMMAND {
             let save_exp = self.stash_cur_exp();
@@ -334,7 +334,7 @@ impl Mp {
 
     /// `mp_macro_call`: invokes a macro, given its reference count node,
     /// the arguments already scanned and its name (`NULL` for `vardef`).
-    pub fn macro_call(&mut self, def_ref: NodeId, mut arg_list: NodeId, macro_name: SymId) {
+    pub(crate) fn macro_call(&mut self, def_ref: NodeId, mut arg_list: NodeId, macro_name: SymId) {
         let mut r = self.link(def_ref);
         self.add_mac_ref(def_ref);
         let mut n: i32;
@@ -607,7 +607,7 @@ impl Mp {
     }
 
     /// `mp_print_macro_name`.
-    pub fn print_macro_name(&mut self, a: NodeId, n: SymId) {
+    pub(crate) fn print_macro_name(&mut self, a: NodeId, n: SymId) {
         if !n.is_null() {
             let t = self.text(n);
             self.print_str(&t);
@@ -632,7 +632,7 @@ impl Mp {
     }
 
     /// `mp_print_arg`.
-    pub fn print_arg(&mut self, q: NodeId, n: i32, b: i32, bb: u16) {
+    pub(crate) fn print_arg(&mut self, q: NodeId, n: i32, b: i32, bb: u16) {
         if !q.is_null() && self.link(q) == NodeId::VOID {
             self.print_nl("(EXPR");
         } else if bb < TEXT_SYM && b != TEXT_MACRO {
@@ -651,7 +651,7 @@ impl Mp {
 
     /// `mp_scan_text_arg`: a text argument, delimited or (with null
     /// delimiters) up to the end of the statement.
-    pub fn scan_text_arg(&mut self, l_delim: SymId, r_delim: SymId) {
+    pub(crate) fn scan_text_arg(&mut self, l_delim: SymId, r_delim: SymId) {
         self.warning_info = l_delim;
         self.scanner_status = ABSORBING;
         let mut p = self.hold_head;
@@ -690,7 +690,7 @@ impl Mp {
     }
 
     /// `mp_stack_argument`.
-    pub fn stack_argument(&mut self, p: NodeId) {
+    pub(crate) fn stack_argument(&mut self, p: NodeId) {
         self.param_stack.push(p);
     }
 
@@ -698,7 +698,7 @@ impl Mp {
     // Conditionals.
 
     /// `mp_pass_text`: skips to `elseif`, `else` or `fi` at level zero.
-    pub fn pass_text(&mut self) {
+    pub(crate) fn pass_text(&mut self) {
         let mut l = 0;
         self.scanner_status = SKIPPING;
         self.warning_line = self.true_line();
@@ -774,7 +774,7 @@ impl Mp {
     }
 
     /// `mp_conditional`: `if`.
-    pub fn conditional(&mut self) {
+    pub(crate) fn conditional(&mut self) {
         self.push_condition_stack();
         let save_cond_ptr = self.cond_ptr;
         'reswitch: loop {
@@ -875,7 +875,7 @@ impl Mp {
     }
 
     /// `mp_begin_iteration`: `for`, `forsuffixes`, `forever`.
-    pub fn begin_iteration(&mut self) {
+    pub(crate) fn begin_iteration(&mut self) {
         let m = self.cur_mod();
         let n = self.cur_sym;
         let z = self.math.zero();
@@ -1038,7 +1038,7 @@ impl Mp {
     }
 
     /// `mp_resume_iteration`: inserts the loop text again.
-    pub fn resume_iteration(&mut self) {
+    pub(crate) fn resume_iteration(&mut self) {
         let lp = self.loop_stack.len() - 1;
         let q;
         match self.loop_stack[lp].ty.clone() {
@@ -1142,7 +1142,7 @@ impl Mp {
     }
 
     /// `mp_stop_iteration`.
-    pub fn stop_iteration(&mut self) {
+    pub(crate) fn stop_iteration(&mut self) {
         let l = self.loop_stack.pop().expect("no loop");
         match l.ty {
             LoopType::Progression => self.free_symbolic_node(l.list),

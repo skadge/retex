@@ -1387,6 +1387,7 @@ dependencies = [
  "retex-lpeg",
  "retex-mp",
  "retex-pdf",
+ "sha2",
 ]
 
 [[package]]

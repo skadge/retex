@@ -154,7 +154,7 @@ pub fn run(mut args: Args) -> Result<bool> {
     };
     for s in SOURCES {
         let path = dir.join(s.name);
-        let digest = sha256(&path)?;
+        let digest = util::sha256(&path)?;
         if digest != s.sha256 {
             return Err(format!(
                 "{}: SHA-256 {digest}, expected {}",
@@ -202,29 +202,12 @@ pub fn run(mut args: Args) -> Result<bool> {
     Ok(true)
 }
 
-/// The SHA-256 of a file, by `sha256sum`.
-fn sha256(path: &Path) -> Result<String> {
-    let out = Command::new("sha256sum")
-        .arg(path)
-        .output()
-        .map_err(|e| format!("cannot run sha256sum: {e}"))?;
-    let digest = String::from_utf8_lossy(&out.stdout)
-        .split_whitespace()
-        .next()
-        .unwrap_or("")
-        .to_string();
-    if !out.status.success() || digest.len() != 64 {
-        return Err(format!("sha256sum failed on {}", path.display()));
-    }
-    Ok(digest)
-}
-
 /// Downloads the missing sources into `dir`.
 fn fetch(dir: &Path) -> Result<()> {
     fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     for s in SOURCES {
         let dest = dir.join(s.name);
-        if dest.is_file() && sha256(&dest)? == s.sha256 {
+        if dest.is_file() && util::sha256(&dest)? == s.sha256 {
             continue;
         }
         let url = if s.url.starts_with("https://") {

@@ -15,7 +15,7 @@ mod collation;
 mod prepare;
 mod run;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
@@ -24,7 +24,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::corpus;
-use crate::util::{self, Args, Result};
+use crate::util::{self, Args, Hasher, Result};
 use cases::{Def, Kpse, Tool};
 use prepare::Case;
 
@@ -93,34 +93,6 @@ impl Layout {
     /// The empty home directory of biber runs.
     pub fn home(&self) -> PathBuf {
         self.root.join("home")
-    }
-}
-
-/// FNV-1a (64 bits) over length-prefixed items: cache keys, not security.
-pub struct Hasher(u64);
-
-impl Hasher {
-    pub fn new() -> Self {
-        Hasher(0xcbf2_9ce4_8422_2325)
-    }
-
-    fn raw(&mut self, b: &[u8]) {
-        for &x in b {
-            self.0 = (self.0 ^ u64::from(x)).wrapping_mul(0x100_0000_01b3);
-        }
-    }
-
-    pub fn bytes(&mut self, b: &[u8]) {
-        self.raw(&(b.len() as u64).to_le_bytes());
-        self.raw(b);
-    }
-
-    pub fn str(&mut self, s: &str) {
-        self.bytes(s.as_bytes());
-    }
-
-    pub fn hex(&self) -> String {
-        format!("{:016x}", self.0)
     }
 }
 
@@ -271,7 +243,10 @@ pub fn run(mut args: Args) -> Result<bool> {
         return Ok(true);
     }
     let baseline = compare.or(Some(baseline_path).filter(|p| p.is_file()));
-    Ok(gate(&records, baseline.as_deref()))
+    Ok(util::gate(
+        records.iter().map(|r| (&*r.id, r.status, &*r.note)),
+        baseline.as_deref(),
+    ))
 }
 
 /// The versions of the programs, part of the cache keys.
@@ -355,7 +330,7 @@ impl Candidate {
                 return Ok(vec![tool.to_owned()]);
             }
             if bibtool.is_none() {
-                bibtool = Some(build_bibtool()?);
+                bibtool = Some(util::build_example("retex-bib", "bibtool")?);
             }
             Ok(vec![bibtool.clone().expect("bibtool"), tool.to_owned()])
         };
@@ -387,39 +362,6 @@ impl Candidate {
             .collect::<Vec<_>>()
             .join("; ")
     }
-}
-
-/// Builds the bibtool example in release mode; returns its path.
-fn build_bibtool() -> Result<String> {
-    let status = Command::new(env!("CARGO"))
-        .args([
-            "build",
-            "--release",
-            "-p",
-            "retex-bib",
-            "--example",
-            "bibtool",
-        ])
-        .status()
-        .map_err(|e| format!("cannot run cargo: {e}"))?;
-    if !status.success() {
-        return Err("building bibtool failed".into());
-    }
-    let root = util::workspace_root();
-    let target = std::env::var_os("CARGO_TARGET_DIR")
-        .filter(|v| !v.is_empty())
-        .map(|t| root.join(t))
-        .unwrap_or_else(|| root.join("target"));
-    let exe = if cfg!(windows) {
-        "bibtool.exe"
-    } else {
-        "bibtool"
-    };
-    Ok(target
-        .join("release/examples")
-        .join(exe)
-        .to_string_lossy()
-        .into_owned())
 }
 
 struct Options {
@@ -672,41 +614,4 @@ fn report(records: &[Record], stage: Stage) {
              status, or a time-out; error cases are expected among them)"
         );
     }
-}
-
-/// The gate: nothing that passed in the baseline fails now.
-fn gate(records: &[Record], baseline: Option<&Path>) -> bool {
-    let Some(path) = baseline else {
-        println!("no baseline to compare with");
-        return true;
-    };
-    let Some(doc) = util::read_json(path) else {
-        println!("cannot read the baseline {}", path.display());
-        return false;
-    };
-    let passed: HashSet<String> = doc
-        .get("cases")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter(|c| c.get("status").and_then(Value::as_str) == Some("pass"))
-        .filter_map(|c| c.get("id").and_then(Value::as_str).map(str::to_owned))
-        .collect();
-    let regressed: Vec<&Record> = records
-        .iter()
-        .filter(|r| r.status != "pass" && passed.contains(&r.id))
-        .collect();
-    let newly = records
-        .iter()
-        .filter(|r| r.status == "pass" && !passed.contains(&r.id))
-        .count();
-    for r in &regressed {
-        println!("regressed: {} ({}) {}", r.id, r.status, r.note);
-    }
-    println!(
-        "against {}: {} regressed, {newly} newly passing",
-        util::display_path(path),
-        regressed.len()
-    );
-    regressed.is_empty()
 }

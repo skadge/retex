@@ -257,7 +257,7 @@ impl Engine {
         let _ = writeln!(
             out,
             "misc2 {:?}",
-            (&e.dir_par, &e.local_count, e.attrs_in_use)
+            (&e.dir_par, &e.local_count, e.attrs_in_use, e.attr_max)
         );
         for ((name, _), slot) in self.hash.entries().zip(&e.cs) {
             let m = &slot.val;
@@ -479,6 +479,41 @@ impl Engine {
     /// Parameters, registers and code tables.
     pub(crate) fn fp_registers(&self) -> u64 {
         let mut h = Fp::default();
+        // Every field is named, so that a new one is not forgotten: it does not
+        // compile until it is hashed here or left out for a reason.
+        let crate::eqtb::Eqtb {
+            int_par: _,
+            count: _,
+            attr: _,
+            dimen_par: _,
+            dimen: _,
+            glue_par: _,
+            skip: _,
+            muskip: _,
+            toks_par: _,
+            toks: _,
+            boxes: _,
+            cur_font: _,
+            math_font: _,
+            par_shape: _,
+            etex_shape: _,
+            catcode_tables: _,
+            lc: _,
+            uc: _,
+            sf: _,
+            math: _,
+            del: _,
+            math_param: _,
+            local_box: _,
+            dir_par: _,
+            local_count: _,
+            attrs_in_use: _,
+            attr_max: _,
+            // `fp_meanings`.
+            cs: _,
+            // For the cache of attribute lists.
+            attr_generation: _,
+        } = &self.eqtb;
         let e = &self.eqtb;
         let ints = |h: &mut Fp, v: &[crate::eqtb::Slot<i32>]| {
             h.u(v.len() as u64);
@@ -514,7 +549,7 @@ impl Engine {
             h.u(s.level.into());
         }
         h.debug(&(&e.cur_font, &e.math_font, &e.par_shape, &e.etex_shape));
-        h.debug(&(&e.dir_par, &e.local_count, e.attrs_in_use));
+        h.debug(&(&e.dir_par, &e.local_count, e.attrs_in_use, e.attr_max));
         h.map(e.math_param.iter());
         let mut tables: Vec<(&u32, &crate::eqtb::CodeTable)> = e.catcode_tables.iter().collect();
         tables.sort_by_key(|(k, _)| **k);
@@ -625,6 +660,54 @@ impl Engine {
     /// The engine's PDF state.
     fn fp_pdf(&self) -> u64 {
         let mut h = Fp::default();
+        // Every field is named, so that a new one is not forgotten: it does not
+        // compile until it is hashed here or left out for a reason.
+        let crate::pdfext::PdfState {
+            page_images: _,
+            objects: _,
+            catalog: _,
+            open_action: _,
+            info: _,
+            names: _,
+            trailer: _,
+            outlines: _,
+            glyph_to_unicode: _,
+            colorstacks: _,
+            last_obj: _,
+            last_annot: _,
+            last_link: _,
+            counter: _,
+            kinds: _,
+            page_refs: _,
+            fonts: _,
+            font_attrs: _,
+            map_entries: _,
+            lua: _,
+            retval: _,
+            pos: _,
+            page_annots: _,
+            output_opened: _,
+            dests: _,
+            dest_order: _,
+            struct_dests: _,
+            threads: _,
+            pending: _,
+            fatal: _,
+            stream_written: _,
+            active_links: _,
+            harf_tounicode: _,
+            // Only set while a page is shipped out.
+            late: _,
+            page: _,
+            // Computed at the end of the run.
+            doc: _,
+            // Read from the files of `map_entries`.
+            font_map: _,
+            // For the messages at the end of the run and the notes on the terminal.
+            objstm_stats: _,
+            obj_words: _,
+            map_note_done: _,
+        } = &self.pdf;
         let p = &self.pdf;
         h.debug(&(&p.page_images, &p.objects, &p.catalog, &p.open_action));
         h.debug(&(&p.info, &p.names, &p.trailer, &p.outlines));
@@ -655,14 +738,88 @@ impl Engine {
         h.get()
     }
 
+    /// Adds the fonts: their names, sizes and what a document can change
+    /// of them.
+    pub(crate) fn fp_fonts(&self, h: &mut Fp) {
+        h.u(self.fonts.fonts.len() as u64);
+        for f in &self.fonts.fonts {
+            // Every field is named, so that a new one is not forgotten: it does not
+            // compile until it is hashed here or left out for a reason.
+            let crate::fonts::FontInfo {
+                name: _,
+                size: _,
+                params: _,
+                chars: _,
+                hyphen_char: _,
+                skew_char: _,
+                char_codes: _,
+                ignore_ligatures: _,
+                expansion: _,
+                vf: _,
+                amended: _,
+                // Follow from the font file: the name and the size.
+                design_size: _,
+                checksum: _,
+                kind: _,
+                handle: _,
+                data: _,
+                lig_kern: _,
+                right_boundary: _,
+                math_constants: _,
+                math_chars: _,
+                size_spec: _,
+                vertical: _,
+                // Set by shipping a page out.
+                frozen: _,
+            } = f;
+            h.bytes(&f.name);
+            h.i(f.size.into());
+            h.u(f.params.len() as u64);
+            for &p in &f.params {
+                h.i(p.into());
+            }
+            for v in [f.hyphen_char, f.skew_char, f.ignore_ligatures] {
+                h.i(v.into());
+            }
+            let e = f.expansion.unwrap_or_default();
+            for v in [e.stretch, e.shrink, e.step] {
+                h.i(v.into());
+            }
+            // A sum, which does not depend on the order of the entries:
+            // microtype sets hundreds of codes for each font.
+            for codes in &f.char_codes {
+                let sum = codes.iter().fold(0u64, |sum, (&c, &v)| {
+                    let mut e = Fp::default();
+                    e.u(c.into());
+                    e.i(v.into());
+                    sum.wrapping_add(e.get())
+                });
+                h.u(codes.len() as u64);
+                h.u(sum);
+            }
+            // The characters follow from the font's name, unless
+            // `font.addcharacters` changed them.
+            if f.amended {
+                let sum = f.chars.iter().fold(0u64, |sum, (c, m)| {
+                    let mut e = Fp::default();
+                    e.debug(&(c, m));
+                    sum.wrapping_add(e.get())
+                });
+                h.u(sum);
+                let packets = f.vf.iter().flat_map(|vf| vf.packets.iter());
+                h.u(packets.fold(0u64, |sum, p| {
+                    let mut e = Fp::default();
+                    e.debug(&p);
+                    sum.wrapping_add(e.get())
+                }));
+            }
+        }
+    }
+
     /// Fonts, files and counters.
     fn fp_misc(&self) -> u64 {
         let mut h = Fp::default();
-        h.u(self.fonts.fonts.len() as u64);
-        for f in &self.fonts.fonts {
-            h.bytes(&f.name);
-            h.i(f.size.into());
-        }
+        self.fp_fonts(&mut h);
         h.debug(&(self.dead_cycles, self.insert_penalties, self.last_badness));
         h.debug(&(
             self.random_seed,

@@ -17,6 +17,39 @@
   packages and `--containers` has the locked ones.
   `retex bundle --relock` makes a bundle again with the lock's packages
   and revisions and writes the lock.
+* The figure cache takes the parameters of fonts into account
+  (`\fontdimen`, `\hyphenchar`, `\lpcode` and others). A TikZ picture
+  whose source had not changed was replayed with its old dimensions when
+  one of them had, and the PDF was wrong.
+* The native implementation of l3regex looks its control sequences up
+  again in each pass, as the other native implementations do.
+* PDF/X-1a: a transparent rectangle drawn under a rotation is flattened
+  whole. Most of it was missing from the page.
+* PDF/X: the palette of an indexed image that starts with the bytes
+  `FE FF` is converted; it was read as UTF-16 text.
+* Error messages and hints read the rest of a line after `\%`, which was
+  taken for a comment: a label after `50\%` in a caption is suggested for
+  an undefined reference again.
+* The boxes stored in a format keep all their nodes. Leaders,
+  discretionaries, whatsits and attributes were lost when the format was
+  loaded.
+* PDF/X: an included PDF whose streams give their `/Filter` as a
+  reference is converted; it was an error.
+* Hints about `.bib` files: a backslash before a brace or a quote does
+  not escape it, as in BibTeX and biber.
+* The library: the diagnostics of a build include the hints about the
+  source, as documented, and messages take the main document and the
+  output directory into account as the command does.
+* The fonts of a format keep what is set for them: `\lpcode`, `\rpcode`,
+  `\efcode` and the like, `\ignoreligaturesinfont` and
+  `\expandglyphsinfont`. Text in a virtual font (`ptmr7t` for example)
+  that a format had loaded was missing from the PDF. `\localleftbox` and
+  `\localrightbox` are kept too.
+* An attribute register set in a format has no effect on nodes until the
+  run sets that register or one with a higher number, as in LuaTeX. Boxes
+  had the attribute, but not the nodes in them.
+* The figure cache takes characters changed by `font.addcharacters` into
+  account.
 
 ## 2.11.1 (2026-12-23)
 

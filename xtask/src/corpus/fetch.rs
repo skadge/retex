@@ -118,23 +118,6 @@ fn download(url: &str, dest: &Path, max_size: u64) -> Result<()> {
     Ok(())
 }
 
-/// SHA-256 of a file, with `sha256sum`.
-pub fn sha256(path: &Path) -> Result<String> {
-    let out = Command::new("sha256sum")
-        .arg(path)
-        .output()
-        .map_err(|e| format!("cannot run sha256sum: {e}"))?;
-    let digest = String::from_utf8_lossy(&out.stdout)
-        .split_whitespace()
-        .next()
-        .unwrap_or("")
-        .to_string();
-    if !out.status.success() || digest.len() != 64 {
-        return Err(format!("sha256sum failed on {}", path.display()));
-    }
-    Ok(digest)
-}
-
 fn run_tool(cmd: &mut Command, what: &str) -> Result<()> {
     let out = cmd
         .output()
@@ -314,7 +297,7 @@ pub fn ensure(
     }
     println!("  fetching {url}");
     download(&url, &archive, max_size)?;
-    let digest = sha256(&archive)?;
+    let digest = crate::util::sha256(&archive)?;
     if let Some(h) = expected
         && h != digest
     {

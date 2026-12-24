@@ -29,7 +29,7 @@
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use resvg::{tiny_skia, usvg};
+use resvg::tiny_skia;
 use retex_image::pdf::PdfFile;
 
 use crate::collect::Run;
@@ -42,6 +42,7 @@ use crate::slides::{
     TextFrame, TextLine, Transition, TransitionStyle,
 };
 use crate::styles::{escape, hex};
+use crate::svgpng::{SVG_EXT, svg_png};
 use crate::{Converted, Options};
 
 /// Converts every page of `pdf`: a slide per beamer frame.
@@ -77,10 +78,6 @@ const LAYOUTS: [(&str, &str, &str); 4] = [
     ),
 ];
 
-/// The URI of DrawingML's extension that holds an SVG picture beside its
-/// PNG image ([MS-ODRAWXML], `asvg:svgBlip`).
-const SVG_EXT: &str = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}";
-
 /// The URI of Office 2010's media extension in a shape's `p:nvPr`
 /// ([MS-PPTX] 2.2.4), and the namespace of its `p14:media`.
 const MEDIA_EXT: &str = "{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}";
@@ -89,12 +86,6 @@ const P14: &str = "http://schemas.microsoft.com/office/powerpoint/2010/main";
 /// PowerPoint's built-in table style without lines or fills ("No Style,
 /// No Grid"): the cells' rules and fills are their own.
 const NO_TABLE_STYLE: &str = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}";
-
-/// SVG pictures are drawn as PNG images of this many pixels per inch.
-const DPI: f64 = 192.0;
-
-/// The longest side of such an image, in pixels.
-const MAX_SIDE: f64 = 4096.0;
 
 /// The size of the notes pages (portrait letter, as PowerPoint's).
 const NOTES_SIZE: (i64, i64) = (6_858_000, 9_144_000);
@@ -1959,30 +1950,6 @@ fn poster() -> Vec<u8> {
             p.encode_png().ok()
         })
         .unwrap_or_default()
-}
-
-/// An SVG picture as a PNG image (on a transparent background) of `DPI`
-/// pixels per inch when shown `width` points wide.
-fn svg_png(svg: &[u8], width: f64) -> Option<Vec<u8>> {
-    let tree = usvg::Tree::from_data(svg, &usvg::Options::default()).ok()?;
-    let size = tree.size();
-    let (w, h) = (f64::from(size.width()), f64::from(size.height()));
-    if w <= 0.0 || h <= 0.0 {
-        return None;
-    }
-    let mut scale = DPI / 72.0 * width.max(1.0) / w;
-    scale = scale.min(MAX_SIDE / w.max(h)).max(0.01);
-    let (pw, ph) = (
-        (w * scale).ceil().max(1.0) as u32,
-        (h * scale).ceil().max(1.0) as u32,
-    );
-    let mut pixmap = tiny_skia::Pixmap::new(pw, ph)?;
-    resvg::render(
-        &tree,
-        tiny_skia::Transform::from_scale(scale as f32, scale as f32),
-        &mut pixmap.as_mut(),
-    );
-    pixmap.encode_png().ok()
 }
 
 #[cfg(test)]

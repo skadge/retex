@@ -554,11 +554,6 @@ impl Index {
             .iter()
             .map(|&(p, l)| (self.str(self.packages[p as usize].name), self.str(l)))
     }
-
-    /// The names of the packages, in the database's order.
-    pub fn package_names(&self) -> impl Iterator<Item = &str> {
-        self.packages.iter().map(|p| self.str(p.name))
-    }
 }
 
 /// The start of the binary form.

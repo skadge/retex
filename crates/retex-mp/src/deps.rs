@@ -56,7 +56,7 @@ impl Default for State {
 impl Mp {
     /// Creates `dep_head`, the head of the master list of dependencies
     /// (the part of "Initialize table entries" in this part of `mp.w`).
-    pub fn init_deps(&mut self) {
+    pub(crate) fn init_deps(&mut self) {
         self.deps.serial_no = 0;
         let h = self.get_dep_node();
         self.dep_head = h;
@@ -66,15 +66,8 @@ impl Mp {
         self.set_dep_list(h, NodeId::NULL);
     }
 
-    /// Frees `dep_head` ("Free table entries").
-    pub fn free_deps(&mut self) {
-        let h = self.dep_head;
-        self.free_dep_node(h);
-        self.dep_head = NodeId::NULL;
-    }
-
     /// `mp_new_indep`: makes `p` a new independent variable.
-    pub fn new_indep(&mut self, p: NodeId) {
+    pub(crate) fn new_indep(&mut self, p: NodeId) {
         if self.deps.serial_no == MAX_INTEGER {
             self.fatal_error("variable instance identifiers exhausted");
         }
@@ -87,32 +80,32 @@ impl Mp {
 
     /// `set_dep_value` (`do_set_dep_value`): also clears `dep_list` and
     /// `prev_dep`.
-    pub fn set_dep_value(&mut self, p: NodeId, v: Number) {
+    pub(crate) fn set_dep_value(&mut self, p: NodeId, v: Number) {
         self.set_value_number(p, v);
         self.set_attr_head(p, NodeId::NULL);
         self.set_subscr_head(p, NodeId::NULL);
     }
 
     /// `dep_value`.
-    pub fn dep_value(&self, p: NodeId) -> Number {
+    pub(crate) fn dep_value(&self, p: NodeId) -> Number {
         self.value_number(p)
     }
 
     /// `mp_get_dep_node`.
-    pub fn get_dep_node(&mut self) -> NodeId {
+    pub(crate) fn get_dep_node(&mut self) -> NodeId {
         let p = self.get_value_node();
         self.set_ty(p, DEP_NODE_TYPE);
         p
     }
 
     /// `mp_free_dep_node`.
-    pub fn free_dep_node(&mut self, p: NodeId) {
+    pub(crate) fn free_dep_node(&mut self, p: NodeId) {
         self.free_value_node(p);
     }
 
     /// `mp_print_dependency`: prints a dependency list (`t` is
     /// [`DEPENDENT`] or [`PROTO_DEPENDENT`]).
-    pub fn print_dependency(&mut self, mut p: NodeId, t: u16) {
+    pub(crate) fn print_dependency(&mut self, mut p: NodeId, t: u16) {
         let pp = p;
         loop {
             let mut v = self.dep_value(p).abs();
@@ -151,7 +144,7 @@ impl Mp {
     }
 
     /// `mp_max_coef`: the largest absolute value of a coefficient.
-    pub fn max_coef(&self, mut p: NodeId) -> Number {
+    pub(crate) fn max_coef(&self, mut p: NodeId) -> Number {
         let mut x = self.math.zero();
         while !self.dep_info(p).is_null() {
             let absv = self.dep_value(p).abs();
@@ -178,7 +171,7 @@ impl Mp {
     }
 
     /// `mp_p_plus_fq`: list `p` plus `f` times list `q`; `p` is destroyed.
-    pub fn p_plus_fq(
+    pub(crate) fn p_plus_fq(
         &mut self,
         mut p: NodeId,
         f: Number,
@@ -277,7 +270,7 @@ impl Mp {
 
     /// `mp_p_plus_q`: list `p` plus list `q`, both of type `t`; `p` is
     /// destroyed.
-    pub fn p_plus_q(&mut self, mut p: NodeId, mut q: NodeId, t: u16) -> NodeId {
+    pub(crate) fn p_plus_q(&mut self, mut p: NodeId, mut q: NodeId, t: u16) -> NodeId {
         let threshold = if t == DEPENDENT {
             self.math.c.fraction_threshold_t
         } else {
@@ -341,7 +334,7 @@ impl Mp {
 
     /// `mp_p_times_v`: list `p` times `v` (a fraction, or scaled if
     /// `v_is_scaled`); `t0` and `t1` are the list types before and after.
-    pub fn p_times_v(
+    pub(crate) fn p_times_v(
         &mut self,
         mut p: NodeId,
         v: Number,
@@ -390,7 +383,7 @@ impl Mp {
     }
 
     /// `mp_p_over_v`: list `p` divided by the scaled `v`.
-    pub fn p_over_v(&mut self, mut p: NodeId, v: Number, t0: u16, t1: u16) -> NodeId {
+    pub(crate) fn p_over_v(&mut self, mut p: NodeId, v: Number, t0: u16, t1: u16) -> NodeId {
         let scaling_down = t0 != t1;
         let threshold = if t1 == DEPENDENT {
             self.math.c.half_fraction_threshold_t
@@ -435,7 +428,13 @@ impl Mp {
 
     /// `mp_p_with_x_becoming_q`: list `p` after the variable `x` has been
     /// replaced by list `q`.
-    pub fn p_with_x_becoming_q(&mut self, p: NodeId, x: NodeId, q: NodeId, t: u16) -> NodeId {
+    pub(crate) fn p_with_x_becoming_q(
+        &mut self,
+        p: NodeId,
+        x: NodeId,
+        q: NodeId,
+        t: u16,
+    ) -> NodeId {
         let mut s = p;
         let mut r = self.temp_head;
         let sx = self.indep_value(x);
@@ -458,7 +457,7 @@ impl Mp {
     }
 
     /// `mp_val_too_big`: a variable got a value out of the safe range.
-    pub fn val_too_big(&mut self, x: Number) {
+    pub(crate) fn val_too_big(&mut self, x: Number) {
         if self.internal_value(WARNING_CHECK).positive() {
             let msg = format!("Value is too large ({})", x.to_string_mp());
             self.error(
@@ -476,7 +475,7 @@ impl Mp {
 
     /// `mp_make_known`: the dependent variable `p` became known; `q` is
     /// its one-node dependency list.
-    pub fn make_known(&mut self, p: NodeId, q: NodeId) {
+    pub(crate) fn make_known(&mut self, p: NodeId, q: NodeId) {
         let lq = self.link(q);
         let pd = self.prev_dep(p);
         self.set_prev_dep(lq, pd);
@@ -508,7 +507,7 @@ impl Mp {
 
     /// `mp_fix_dependencies`: divides by 4 the coefficients of the
     /// variables that need fixing.
-    pub fn fix_dependencies(&mut self) {
+    pub(crate) fn fix_dependencies(&mut self) {
         let mut r = self.link(self.dep_head);
         let mut s = NodeId::NULL;
         while r != self.dep_head {
@@ -564,7 +563,7 @@ impl Mp {
 
     /// `mp_new_dep`: makes `q` a variable of type `newtype` with the
     /// dependency list `p` (ending at `dep_final`).
-    pub fn new_dep(&mut self, q: NodeId, newtype: u16, p: NodeId) {
+    pub(crate) fn new_dep(&mut self, q: NodeId, newtype: u16, p: NodeId) {
         self.set_ty(q, newtype);
         self.set_dep_list(q, p);
         let h = self.dep_head;
@@ -577,7 +576,7 @@ impl Mp {
     }
 
     /// `mp_const_dependency`: the list with only the constant `v`.
-    pub fn const_dependency(&mut self, v: Number) -> NodeId {
+    pub(crate) fn const_dependency(&mut self, v: Number) -> NodeId {
         let f = self.get_dep_node();
         self.deps.dep_final = f;
         self.set_dep_value(f, v);
@@ -587,7 +586,7 @@ impl Mp {
 
     /// `mp_single_dependency`: the list `x+0` for the independent `p` (or
     /// `0` if `p` has been doubled too often).
-    pub fn single_dependency(&mut self, p: NodeId) -> NodeId {
+    pub(crate) fn single_dependency(&mut self, p: NodeId) -> NodeId {
         let m = self.indep_scale(p);
         if m > 28 {
             let z = self.math.zero();
@@ -605,7 +604,7 @@ impl Mp {
     }
 
     /// `mp_copy_dep_list`: a copy of a dependency list.
-    pub fn copy_dep_list(&mut self, mut p: NodeId) -> NodeId {
+    pub(crate) fn copy_dep_list(&mut self, mut p: NodeId) -> NodeId {
         let q = self.get_dep_node();
         self.deps.dep_final = q;
         loop {
@@ -626,7 +625,7 @@ impl Mp {
     }
 
     /// `mp_linear_eq`: equates the list `p` (of type `t`) to zero.
-    pub fn linear_eq(&mut self, p: NodeId, t: u16) {
+    pub(crate) fn linear_eq(&mut self, p: NodeId, t: u16) {
         let (qq, v) = self.find_node_with_largest_coefficient(p);
         let x = self.dep_info(qq);
         let n = self.indep_scale(x);
@@ -807,7 +806,7 @@ impl Mp {
     // Dynamic nonlinear equations.
 
     /// `mp_new_ring_entry`: a capsule added to the ring of `p`.
-    pub fn new_ring_entry(&mut self, p: NodeId) -> NodeId {
+    pub(crate) fn new_ring_entry(&mut self, p: NodeId) -> NodeId {
         let q = self.get_value_node();
         self.set_name_type(q, CAPSULE);
         let t = self.ty(p);
@@ -823,7 +822,7 @@ impl Mp {
     }
 
     /// `mp_ring_delete`: detaches `p` from its ring.
-    pub fn ring_delete(&mut self, p: NodeId) {
+    pub(crate) fn ring_delete(&mut self, p: NodeId) {
         let mut q = self.value_node(p);
         if !q.is_null() && q != p {
             while self.value_node(q) != p {
@@ -836,7 +835,7 @@ impl Mp {
 
     /// `mp_nonlinear_eq`: gives the value `v` to the ring of `p` (but not
     /// to `p` itself if `flush_p`).
-    pub fn nonlinear_eq(&mut self, v: &Value, mut p: NodeId, flush_p: bool) {
+    pub(crate) fn nonlinear_eq(&mut self, v: &Value, mut p: NodeId, flush_p: bool) {
         let t = self.ty(p) - UNKNOWN_TAG;
         let mut q = self.value_node(p);
         if flush_p {
@@ -873,7 +872,7 @@ impl Mp {
     }
 
     /// `mp_ring_merge`: makes the rings of `p` and `q` one.
-    pub fn ring_merge(&mut self, p: NodeId, q: NodeId) {
+    pub(crate) fn ring_merge(&mut self, p: NodeId, q: NodeId) {
         let mut r = self.value_node(p);
         while r != p {
             if r == q {
@@ -889,7 +888,7 @@ impl Mp {
     }
 
     /// `exclaim_redundant_equation`.
-    pub fn exclaim_redundant_equation(&mut self) {
+    pub(crate) fn exclaim_redundant_equation(&mut self) {
         self.back_error(
             "Redundant equation",
             &[

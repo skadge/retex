@@ -5,7 +5,6 @@ use crate::Mp;
 use crate::codes::*;
 use crate::input::*;
 use crate::node::NodeId;
-use crate::sym::SymId;
 use crate::values::{is_unknown_type, type_string};
 use crate::vars::COLLECTIVE_SUBSCRIPT;
 
@@ -15,7 +14,7 @@ const UNKNOWN_TAG: u16 = 1;
 impl Mp {
     /// `mp_do_statement`: one statement, ending with `cur_cmd` a
     /// semicolon, `endgroup` or `end`.
-    pub fn do_statement(&mut self) {
+    pub(crate) fn do_statement(&mut self) {
         self.cur_exp.ty = VACUOUS;
         self.get_x_next();
         if self.cur_cmd > PLUS_OR_MINUS {
@@ -174,7 +173,7 @@ impl Mp {
     }
 
     /// `mp_do_equation`.
-    pub fn do_equation(&mut self) {
+    pub(crate) fn do_equation(&mut self) {
         let mut lhs = self.stash_cur_exp();
         self.get_x_next();
         self.var_flag = ASSIGNMENT as i32;
@@ -210,7 +209,7 @@ impl Mp {
     }
 
     /// `mp_do_assignment`.
-    pub fn do_assignment(&mut self) {
+    pub(crate) fn do_assignment(&mut self) {
         if self.cur_exp.ty != TOKEN_LIST {
             self.disp_err(NodeId::NULL);
             self.error(
@@ -425,7 +424,7 @@ impl Mp {
     }
 
     /// `mp_make_eq`: equates capsule `lhs` to the current expression.
-    pub fn make_eq(&mut self, lhs: NodeId) {
+    pub(crate) fn make_eq(&mut self, lhs: NodeId) {
         let mut v = self.math.zero();
         loop {
             let t = self.ty(lhs);
@@ -527,7 +526,7 @@ impl Mp {
     /// `mp_try_eq`: equates value node `l` (in a capsule about to be
     /// recycled) with `r`, a part of the current expression, or with the
     /// current expression itself if `r` is null.
-    pub fn try_eq(&mut self, l: NodeId, r: NodeId) {
+    pub(crate) fn try_eq(&mut self, l: NodeId, r: NodeId) {
         let mut t = self.ty(l);
         let mut p;
         let mut q;
@@ -648,7 +647,7 @@ impl Mp {
     }
 
     /// `mp_scan_declared_variable`: a declared variable as a token list.
-    pub fn scan_declared_variable(&mut self) -> NodeId {
+    pub(crate) fn scan_declared_variable(&mut self) -> NodeId {
         self.get_symbol();
         let x = self.cur_sym;
         if self.cur_cmd != TAG_TOKEN {
@@ -754,32 +753,5 @@ impl Mp {
                 break;
             }
         }
-    }
-
-    /// `mp_main_control`: statements until `end`.
-    pub fn main_control(&mut self) {
-        loop {
-            self.do_statement();
-            if self.cur_cmd == END_GROUP {
-                self.error(
-                    "Extra `endgroup'",
-                    &[
-                        "I'm not currently working on a `begingroup',",
-                        "so I had better not try to end anything.",
-                    ],
-                    true,
-                );
-                let v = self.new_value();
-                self.flush_cur_exp(v);
-            }
-            if self.cur_cmd == STOP {
-                break;
-            }
-        }
-    }
-
-    /// The symbol of `cur_sym` (for commands that take one).
-    pub fn cur_symbol(&self) -> SymId {
-        self.cur_sym
     }
 }

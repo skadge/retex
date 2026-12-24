@@ -89,7 +89,7 @@ pub fn type_string(t: u16) -> String {
 
 impl Mp {
     /// A fresh value (`memset` and `new_number`).
-    pub fn new_value(&self) -> Value {
+    pub(crate) fn new_value(&self) -> Value {
         Value {
             ty: 0,
             data: Data {
@@ -100,7 +100,7 @@ impl Mp {
     }
 
     /// `mp_print_type`.
-    pub fn print_type(&mut self, t: u16) {
+    pub(crate) fn print_type(&mut self, t: u16) {
         if t <= EDGE_HEADER_NODE_TYPE {
             let s = type_string(t);
             self.print(&s);
@@ -110,7 +110,7 @@ impl Mp {
     }
 
     /// `mp_make_string`: the string printed since `NEW_STRING` began.
-    pub fn make_string(&mut self) -> Str {
+    pub(crate) fn make_string(&mut self) -> Str {
         std::mem::take(&mut self.cur_string).into()
     }
 
@@ -118,22 +118,22 @@ impl Mp {
     // The current expression.
 
     /// `cur_exp_value_boolean`.
-    pub fn cur_exp_value_boolean(&self) -> i32 {
+    pub(crate) fn cur_exp_value_boolean(&self) -> i32 {
         self.cur_exp.data.n.to_int()
     }
 
     /// `cur_exp_value_number`.
-    pub fn cur_exp_value_number(&self) -> Number {
+    pub(crate) fn cur_exp_value_number(&self) -> Number {
         self.cur_exp.data.n
     }
 
     /// `cur_exp_node`.
-    pub fn cur_exp_node(&self) -> NodeId {
+    pub(crate) fn cur_exp_node(&self) -> NodeId {
         self.cur_exp.data.node
     }
 
     /// `cur_exp_str`.
-    pub fn cur_exp_str(&self) -> Str {
+    pub(crate) fn cur_exp_str(&self) -> Str {
         self.cur_exp
             .data
             .str
@@ -142,17 +142,17 @@ impl Mp {
     }
 
     /// `cur_exp_knot`.
-    pub fn cur_exp_knot(&self) -> KnotId {
+    pub(crate) fn cur_exp_knot(&self) -> KnotId {
         self.cur_exp.data.p
     }
 
     /// `mp->cur_exp.type`.
-    pub fn cur_exp_type(&self) -> u16 {
+    pub(crate) fn cur_exp_type(&self) -> u16 {
         self.cur_exp.ty
     }
 
     /// Sets `mp->cur_exp.type`.
-    pub fn set_cur_exp_type(&mut self, t: u16) {
+    pub(crate) fn set_cur_exp_type(&mut self, t: u16) {
         self.cur_exp.ty = t;
     }
 
@@ -163,39 +163,39 @@ impl Mp {
     }
 
     /// `set_cur_exp_value_scaled`.
-    pub fn set_cur_exp_value_scaled(&mut self, v: i32) {
+    pub(crate) fn set_cur_exp_value_scaled(&mut self, v: i32) {
         self.clear_cur_exp_data();
         self.cur_exp.data.n = self.math.from_scaled(v);
     }
 
     /// `set_cur_exp_value_boolean`.
-    pub fn set_cur_exp_value_boolean(&mut self, v: i32) {
+    pub(crate) fn set_cur_exp_value_boolean(&mut self, v: i32) {
         self.clear_cur_exp_data();
         self.cur_exp.data.n = self.math.from_int(v);
     }
 
     /// `set_cur_exp_value_number`.
-    pub fn set_cur_exp_value_number(&mut self, v: Number) {
+    pub(crate) fn set_cur_exp_value_number(&mut self, v: Number) {
         self.clear_cur_exp_data();
         self.cur_exp.data.n = v;
     }
 
     /// `set_cur_exp_node`.
-    pub fn set_cur_exp_node(&mut self, p: NodeId) {
+    pub(crate) fn set_cur_exp_node(&mut self, p: NodeId) {
         self.clear_cur_exp_data();
         self.cur_exp.data.node = p;
         self.cur_exp.data.n = self.math.zero();
     }
 
     /// `set_cur_exp_str`.
-    pub fn set_cur_exp_str(&mut self, s: Str) {
+    pub(crate) fn set_cur_exp_str(&mut self, s: Str) {
         self.clear_cur_exp_data();
         self.cur_exp.data.str = Some(s);
         self.cur_exp.data.n = self.math.zero();
     }
 
     /// `set_cur_exp_knot`.
-    pub fn set_cur_exp_knot(&mut self, p: KnotId) {
+    pub(crate) fn set_cur_exp_knot(&mut self, p: KnotId) {
         self.clear_cur_exp_data();
         self.cur_exp.data.p = p;
         self.cur_exp.data.n = self.math.zero();
@@ -203,7 +203,7 @@ impl Mp {
 
     /// `mp_stash_cur_exp`: the current expression as a capsule (with link
     /// `MP_VOID`); the current type becomes vacuous.
-    pub fn stash_cur_exp(&mut self) -> NodeId {
+    pub(crate) fn stash_cur_exp(&mut self) -> NodeId {
         let exp_type = self.cur_exp.ty;
         let p = if in_capsule(exp_type) {
             self.cur_exp_node()
@@ -230,7 +230,7 @@ impl Mp {
     }
 
     /// `mp_unstash_cur_exp`: makes capsule `p` the current expression.
-    pub fn unstash_cur_exp(&mut self, p: NodeId) {
+    pub(crate) fn unstash_cur_exp(&mut self, p: NodeId) {
         let t = self.ty(p);
         self.cur_exp.ty = t;
         if in_capsule(t) {
@@ -274,7 +274,7 @@ impl Mp {
     /// `mp_print_exp`: an expression in abbreviated form (`p` null: the
     /// current one); `verbosity` 0 abbreviates dependency lists, more than
     /// 1 shows paths, pens and pictures in full.
-    pub fn print_exp(&mut self, p: NodeId, verbosity: u16) {
+    pub(crate) fn print_exp(&mut self, p: NodeId, verbosity: u16) {
         let (p, restore) = if p.is_null() {
             (self.stash_cur_exp(), true)
         } else {
@@ -390,7 +390,7 @@ impl Mp {
     }
 
     /// `mp_print_dp`.
-    pub fn print_dp(&mut self, t: u16, p: NodeId, verbosity: u16) {
+    pub(crate) fn print_dp(&mut self, t: u16, p: NodeId, verbosity: u16) {
         let q = self.link(p);
         if self.dep_info(q).is_null() || verbosity > 0 {
             self.print_dependency(p, t);
@@ -400,14 +400,14 @@ impl Mp {
     }
 
     /// `mp_disp_err`: shows an expression above an error message.
-    pub fn disp_err(&mut self, p: NodeId) {
+    pub(crate) fn disp_err(&mut self, p: NodeId) {
         self.print_nl(">> ");
         self.print_exp(p, 1);
     }
 
     /// `mp_flush_cur_exp`: recycles the current expression and makes `v`
     /// the current (known) one.
-    pub fn flush_cur_exp(&mut self, v: Value) {
+    pub(crate) fn flush_cur_exp(&mut self, v: Value) {
         let t = self.cur_exp.ty;
         if in_capsule(t) {
             let n = self.cur_exp_node();
@@ -432,7 +432,7 @@ impl Mp {
 
     /// `mp_recycle_value`: releases what value node `p` holds; it becomes
     /// undefined.
-    pub fn recycle_value(&mut self, p: NodeId) {
+    pub(crate) fn recycle_value(&mut self, p: NodeId) {
         if p.is_null() || p == NodeId::VOID {
             return;
         }

@@ -426,22 +426,6 @@ impl FontInfo {
     }
 }
 
-/// A font request from `\font`.
-#[derive(Clone, Debug)]
-pub struct FontRequest {
-    /// The name as written after `\font\cs=`.
-    pub name: Vec<u8>,
-    /// Size: positive is `at` (sp), negative is `scaled` (−1000 × factor),
-    /// −1000 when unspecified.
-    pub size: i32,
-}
-
-/// Loads fonts for the engine (LuaTeX's `define_font` callback).
-pub trait FontLoader {
-    /// Loads the font, or returns `None` if it cannot be found.
-    fn load(&mut self, req: &FontRequest) -> Option<FontInfo>;
-}
-
 /// The table of loaded fonts.
 #[derive(Default)]
 pub struct FontTable {
@@ -449,8 +433,6 @@ pub struct FontTable {
     pub fonts: Vec<FontInfo>,
     /// Identifier control sequence of each font (TeX's `font_id_text`).
     pub id_cs: Vec<CsId>,
-    /// The loader, if any.
-    pub loader: Option<Box<dyn FontLoader>>,
     /// Dense metric tables for fast lookup of small character codes, by
     /// font id (see [`FontTable::sync_dense`]).
     pub dense: Vec<DenseMetrics>,
@@ -898,28 +880,15 @@ impl Engine {
         );
     }
 
-    /// Loads a font through the `define_font` callback, or the built-in
-    /// loader when no callback is set, and registers it.
+    /// Loads a font through the `define_font` callback, or as a
+    /// TFM font when no callback is set, and registers it.
     pub fn load_font(&mut self, name: &[u8], size: i32) -> Option<u32> {
         if let Some(h) = self.lua.clone()
             && h.has_callback("define_font")
         {
             return h.define_font(self, name, size);
         }
-        let req = FontRequest {
-            name: name.to_vec(),
-            size,
-        };
-        if self.fonts.loader.is_none() {
-            return self.load_tfm_font(name, size, name);
-        }
-        let mut loader = self.fonts.loader.take()?;
-        let info = loader.load(&req);
-        self.fonts.loader = Some(loader);
-        let mut info = info?;
-        info.hyphen_char = self.eqtb.int(pg::assign_int::DEFAULTHYPHENCHAR);
-        info.skew_char = self.eqtb.int(pg::assign_int::DEFAULTSKEWCHAR);
-        Some(self.register_font(info))
+        self.load_tfm_font(name, size, name)
     }
 
     /// Adds a loaded font to the font table and returns its id.

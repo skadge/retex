@@ -16,9 +16,9 @@ use std::time::Duration;
 use regex::Regex;
 use serde_json::{Value, json};
 
+use super::Layout;
 use super::cases::{Def, Kpse};
-use super::{Hasher, Layout};
-use crate::util::{self, Result};
+use crate::util::{self, Hasher, Result};
 
 /// A prepared case.
 #[derive(Clone, Debug)]

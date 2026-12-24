@@ -315,12 +315,7 @@ pub(crate) fn kpse_find(name: &str) -> Option<PathBuf> {
     KPSE.with(|k| {
         let mut k = k.borrow_mut();
         if k.is_none() {
-            let mut kopts = retex_kpath::Options::lualatex();
-            kopts.cache_dir = Some(crate::cache_dir().join("kpse"));
-            *k = Kpathsea::new(kopts).ok().map(|mut k| {
-                crate::texlive::install_hook(&mut k);
-                k
-            });
+            *k = crate::texlive::kpathsea_with_downloads();
         }
         let format = if name.ends_with(".lua") {
             FileFormat::Lua

@@ -1528,7 +1528,7 @@ impl Retex {
         if marked {
             argv.push("--output-format=odt".to_owned());
         }
-        argv.push(main_name);
+        argv.push(main_name.clone());
         let mut args = cmdline::parse_args(argv.into_iter()).map_err(Error::Internal)?;
         args.embedded = true;
         args.cancel = limit.flag.clone();
@@ -1541,6 +1541,8 @@ impl Retex {
         let saved = std::env::current_dir().ok();
         std::env::set_current_dir(&cwd).map_err(|e| io(&cwd, &e))?;
         let _back = CwdGuard(saved);
+        crate::explain::set_main_file(&main_name);
+        crate::explain::set_output_dir(Some(out_dir.as_str()).filter(|d| *d != "."));
         crate::report::configure(crate::report::Config {
             format: crate::report::Format::Json,
             quiet: true,

@@ -1071,13 +1071,6 @@ fn table<'a>(dir: &TableDirectory, data: &'a [u8], tag: &str) -> Result<Option<&
     dir.table(data, Tag::new(tag))
 }
 
-/// Whether font `index` of `data` is a variable font with TrueType
-/// outlines that [`instance`] can make instances of.
-pub fn is_variable(data: &[u8], index: u32) -> bool {
-    TableDirectory::parse(data, index)
-        .is_ok_and(|d| d.tables.iter().any(|t| t.tag == Tag::new("fvar")))
-}
-
 /// The `fvar` of font `index` of `data`, if it is a variable font.
 pub fn fvar(data: &[u8], index: u32) -> Option<Fvar> {
     let dir = TableDirectory::parse(data, index).ok()?;

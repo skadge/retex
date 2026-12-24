@@ -257,3 +257,139 @@ fn latex_release_selects_the_math_of_luatex_1_24() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The boxes of a format keep all their nodes: leaders, discretionaries
+/// and whatsits were lost.
+#[test]
+fn boxes_survive_the_format() {
+    let dir = std::env::temp_dir().join(format!("retex-fmt-boxes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let show = "\\showboxbreadth=100 \\showboxdepth=100 \\showbox1\n";
+    std::fs::write(
+        dir.join("boxes.ini"),
+        format!(
+            "\\catcode`\\{{=1 \\catcode`\\}}=2 \\catcode`\\#=6\n\
+             \\setbox1\\hbox{{\\vrule width 1pt\\leaders\\hrule\\hskip 10pt\
+             \\discretionary{{\\kern1pt}}{{}}{{\\kern2pt}}\\kern 2pt\\special{{x}}\
+             \\write-1{{y}}\\hbox dir TRT{{}}}}\n{show}\\dump\n"
+        ),
+    )
+    .unwrap();
+    std::fs::write(dir.join("use.tex"), format!("{show}\\end\n")).unwrap();
+    let shown = |args: &[&str], log: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args(["--compat=lualatex", "-interaction=nonstopmode"])
+            .args(args)
+            .env("RETEX_CACHE", dir.join("cache"))
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let log = std::fs::read_to_string(dir.join(log))
+            .unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&out.stdout)));
+        let start = log.find("> \\box1=").expect("the box");
+        let end = log[start..].find("! OK").expect("its end");
+        log[start..start + end].to_owned()
+    };
+    let before = shown(&["-ini", "boxes.ini"], "boxes.log");
+    assert!(before.contains("\\special{x}"), "{before}");
+    // SyncTeX adds fields to nodes, which a format does not have.
+    for sync in ["-synctex=0", "-synctex=1"] {
+        let after = shown(&["-fmt=boxes", sync, "use.tex"], "use.log");
+        assert_eq!(before, after, "{sync}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The fonts of a format keep their per-character codes, their expansion
+/// and the drawing commands of virtual fonts, whose text was missing
+/// from the PDF.
+#[test]
+fn fonts_survive_the_format() {
+    let dir = std::env::temp_dir().join(format!("retex-fmt-fonts-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("fonts.ini"),
+        "\\catcode`\\{=1 \\catcode`\\}=2 \\catcode`\\#=6\n\
+         \\directlua{tex.enableprimitives('',tex.extraprimitives())}\n\
+         \\font\\x=cmr10 \\lpcode\\x`A=100 \\rpcode\\x`B=200 \\efcode\\x`C=300\n\
+         \\expandglyphsinfont\\x 20 10 5\n\
+         \\font\\y=cmr9 \\ignoreligaturesinfont\\y\n\
+         \\font\\v=ptmr7t\n\
+         \\def\\show{%\n\
+           \\setbox1\\hbox{\\y ffi}\\setbox2\\hbox{\\x A}%\n\
+           \\hsize=61pt\\parindent=0pt\\hbadness=10000\n\
+           \\setbox3\\vbox{\\x\\adjustspacing=2 A A A A A\\par\\global\\count1=\\badness}%\n\
+           \\immediate\\write16{fonts: [\\the\\lpcode\\x`A,\\the\\rpcode\\x`B,\\the\\efcode\\x`C,%\n\
+             \\the\\wd1,\\the\\wd2,\\the\\count1]}}\n\
+         \\localleftbox{\\kern3pt}\\show\\dump\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("use.tex"),
+        "\\show\\outputmode=1\n\\shipout\\hbox{\\v A}\\end\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args(["--compat=lualatex", "-interaction=nonstopmode"])
+            .args(args)
+            .env("RETEX_CACHE", dir.join("cache"))
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let shown = |out: &str| {
+        let start = out.find("fonts: [").unwrap_or_else(|| panic!("{out}"));
+        out[start..].split(']').next().unwrap().to_owned()
+    };
+    let before = shown(&run(&["-ini", "fonts.ini"]));
+    let out = run(&["-fmt=fonts", "use.tex"]);
+    assert!(before.starts_with("fonts: [100,200,300,"), "{before}");
+    assert_eq!(before, shown(&out));
+    assert!(!out.contains("cannot be drawn"), "{out}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Nodes take the attributes of the registers up to the highest one set
+/// in the run: a value from the format alone has no effect (observed in
+/// LuaTeX).
+#[test]
+fn attributes_set_in_the_format() {
+    let dir = std::env::temp_dir().join(format!("retex-fmt-attr-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("attr.ini"),
+        "\\catcode`\\{=1 \\catcode`\\}=2 \\catcode`\\#=6\n\
+         \\directlua{tex.enableprimitives('',tex.extraprimitives())}\n\
+         \\attribute5=3\n\
+         \\def\\show{\\setbox1\\hbox{\\kern1pt}\\immediate\\write16{\\directlua{\n\
+           local b = tex.box[1]\n\
+           tex.sprint('[', tostring(node.has_attribute(b, 5)), ',',\n\
+             tostring(node.has_attribute(b.head, 5)), ']')}}}\n\\dump\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("use.tex"),
+        "\\show\\attribute2=1 \\show\\attribute7=1 \\show\\end\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args(["--compat=lualatex", "-interaction=nonstopmode"])
+            .args(args)
+            .env("RETEX_CACHE", dir.join("cache"))
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    run(&["-ini", "attr.ini"]);
+    let out = run(&["-fmt=attr", "use.tex"]);
+    let shown: Vec<&str> = out.lines().filter(|l| l.starts_with('[')).collect();
+    assert_eq!(shown, ["[nil,nil]", "[nil,nil]", "[3,3]"], "{out}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

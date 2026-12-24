@@ -45,10 +45,18 @@ pub enum Rounding {
     /// Round half to even (square root, `exp`, `ln`).
     HalfEven,
     /// Truncate (`DEC_ROUND_DOWN`).
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "for the arithmetic's conformance tests")
+    )]
     Down,
     /// Toward minus infinity (`DEC_ROUND_FLOOR`, MetaPost's `floor`).
     Floor,
     /// Toward plus infinity (`DEC_ROUND_CEILING`).
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "for the arithmetic's conformance tests")
+    )]
     Ceiling,
 }
 
@@ -89,7 +97,7 @@ pub mod status {
         | UNDERFLOW;
 
     /// `decContextStatusToString`: the name of the one flag set.
-    pub fn to_string(status: u32) -> &'static str {
+    pub(crate) fn to_string(status: u32) -> &'static str {
         if status == 0 {
             return "No status";
         }
@@ -134,7 +142,7 @@ pub struct Context {
 impl Context {
     /// `decContextDefault(DEC_INIT_BASE)`: 9 digits, exponents up to
     /// ±999999999, round half up.
-    pub fn base() -> Context {
+    pub(crate) fn base() -> Context {
         Context {
             digits: 9,
             emax: 999_999_999,
@@ -600,13 +608,8 @@ impl Dec {
     }
 
     /// The coefficient of a finite number.
-    pub fn coef(self) -> u128 {
+    pub(crate) fn coef(self) -> u128 {
         (self.hi as u128) << 64 | self.lo as u128
-    }
-
-    /// The exponent of a finite number.
-    pub fn exponent(self) -> i32 {
-        self.exp
     }
 
     fn big(self) -> Big {
@@ -622,37 +625,37 @@ impl Dec {
     }
 
     /// `decNumberIsNegative`: the sign is set (also for -0, -Infinity).
-    pub fn is_negative(self) -> bool {
+    pub(crate) fn is_negative(self) -> bool {
         self.neg
     }
 
     /// `decNumberIsZero`.
-    pub fn is_zero(self) -> bool {
+    pub(crate) fn is_zero(self) -> bool {
         self.kind == Kind::Finite && self.coef() == 0
     }
 
     /// `decNumberIsSpecial`: an infinity or a NaN.
-    pub fn is_special(self) -> bool {
+    pub(crate) fn is_special(self) -> bool {
         self.kind != Kind::Finite
     }
 
     /// `decNumberIsInfinite`.
-    pub fn is_infinite(self) -> bool {
+    pub(crate) fn is_infinite(self) -> bool {
         self.kind == Kind::Inf
     }
 
     /// `decNumberIsNaN`.
-    pub fn is_nan(self) -> bool {
+    pub(crate) fn is_nan(self) -> bool {
         self.kind == Kind::NaN
     }
 
     /// `decNumberFromInt32`.
-    pub fn from_i32(v: i32) -> Dec {
+    pub(crate) fn from_i32(v: i32) -> Dec {
         Dec::finite(v < 0, v.unsigned_abs() as u128, 0)
     }
 
     /// `decNumberCopyNegate`.
-    pub fn copy_negate(self) -> Dec {
+    pub(crate) fn copy_negate(self) -> Dec {
         Dec {
             neg: !self.neg,
             ..self
@@ -660,12 +663,12 @@ impl Dec {
     }
 
     /// `decNumberCopyAbs`.
-    pub fn copy_abs(self) -> Dec {
+    pub(crate) fn copy_abs(self) -> Dec {
         Dec { neg: false, ..self }
     }
 
     /// `checkZero`: a negative zero becomes `decNumberZero` (0E0).
-    pub fn check_zero(self) -> Dec {
+    pub(crate) fn check_zero(self) -> Dec {
         if self.is_zero() && self.neg {
             Dec::ZERO
         } else {
@@ -674,7 +677,7 @@ impl Dec {
     }
 
     /// `decNumberFromString` (to-number).
-    pub fn from_str(s: &str, ctx: &mut Context) -> Dec {
+    pub(crate) fn from_str(s: &str, ctx: &mut Context) -> Dec {
         const KEEP: usize = 60;
         let b = s.as_bytes();
         let mut i = 0;
@@ -758,7 +761,7 @@ impl Dec {
     }
 
     /// `decNumberToString` (to-scientific-string).
-    pub fn to_sci_string(self) -> String {
+    pub(crate) fn to_sci_string(self) -> String {
         let sign = if self.neg { "-" } else { "" };
         match self.kind {
             Kind::Inf => return format!("{sign}Infinity"),
@@ -790,7 +793,7 @@ impl Dec {
     /// are fractional, and all of them when the exponent is positive (as
     /// mpost shows: `10e5` prints as `1E+6`, `100000` as `100000`); a zero
     /// gets exponent 0.
-    pub fn trim(self) -> Dec {
+    pub(crate) fn trim(self) -> Dec {
         if self.kind != Kind::Finite || self.exp == 0 {
             return self;
         }
@@ -808,7 +811,7 @@ impl Dec {
 
     /// `decNumberToInt32`: the integer, when the exponent is zero and it
     /// fits; otherwise 0 with `Invalid_operation`.
-    pub fn to_i32(self, ctx: &mut Context) -> i32 {
+    pub(crate) fn to_i32(self, ctx: &mut Context) -> i32 {
         if self.kind == Kind::Finite && self.exp == 0 {
             let c = self.coef();
             if self.neg && c <= 1 << 31 {
@@ -823,7 +826,7 @@ impl Dec {
     }
 
     /// `decNumberToUInt32`.
-    pub fn to_u32(self, ctx: &mut Context) -> u32 {
+    pub(crate) fn to_u32(self, ctx: &mut Context) -> u32 {
         if self.kind == Kind::Finite && self.exp == 0 {
             let c = self.coef();
             if c <= u32::MAX as u128 && !(self.neg && c != 0) {
@@ -835,7 +838,7 @@ impl Dec {
     }
 
     /// The double nearest to the number (`sscanf` of its string).
-    pub fn to_f64(self) -> f64 {
+    pub(crate) fn to_f64(self) -> f64 {
         match self.kind {
             Kind::NaN => f64::NAN,
             Kind::Inf => {
@@ -851,7 +854,7 @@ impl Dec {
 
     /// mpmathdecimal.w's `decNumberFromDouble`: the double's decimal
     /// expansion to 325 places (`%.325lf`), converted in the context.
-    pub fn from_f64(v: f64, ctx: &mut Context) -> Dec {
+    pub(crate) fn from_f64(v: f64, ctx: &mut Context) -> Dec {
         let s = if v.is_nan() {
             "nan".to_string()
         } else if v.is_infinite() {

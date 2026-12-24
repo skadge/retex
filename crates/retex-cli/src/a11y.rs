@@ -234,15 +234,7 @@ fn pictures_in(file: &str, text: &str) -> Vec<Diagnostic> {
     let mut starts = Vec::new();
     for line in text.lines() {
         starts.push(code.len());
-        let mut cut = line.len();
-        let b = line.as_bytes();
-        for (i, &c) in b.iter().enumerate() {
-            if c == b'%' && (i == 0 || b[i - 1] != b'\\') {
-                cut = i;
-                break;
-            }
-        }
-        code.push_str(&line[..cut]);
+        code.push_str(retex_lsp::scan::code_of(line));
         code.push('\n');
     }
     for start in ["\\begin{tikzpicture}", "\\tikz["] {

@@ -6,7 +6,6 @@ use crate::Mp;
 use crate::codes::*;
 use crate::mp::*;
 use crate::node::{NodeId, Str};
-use crate::number::Number;
 use crate::sym::SymId;
 use crate::vars::*;
 
@@ -26,7 +25,7 @@ pub enum Name {
 
 impl Name {
     /// `name > max_spec_src`: a real file (or macro) name.
-    pub fn is_file(&self) -> bool {
+    pub(crate) fn is_file(&self) -> bool {
         matches!(self, Name::Str(_))
     }
 }
@@ -126,7 +125,7 @@ pub struct InFile {
 impl InFile {
     /// `read_ascii_file`: the next line, without its end (`\n`, `\r` or
     /// `\r\n`), or `None` at the end of the file.
-    pub fn read_line(&mut self) -> Option<Vec<u8>> {
+    pub(crate) fn read_line(&mut self) -> Option<Vec<u8>> {
         if self.pos >= self.data.len() {
             return None;
         }
@@ -169,18 +168,13 @@ impl Mp {
     // ------------------------------------------------------------------
     // The current command.
 
-    /// `cur_cmd`.
-    pub fn cur_cmd(&self) -> u16 {
-        self.cur_cmd
-    }
-
     /// `cur_mod`: the operand as a scaled integer.
-    pub fn cur_mod(&self) -> i32 {
+    pub(crate) fn cur_mod(&self) -> i32 {
         self.cur_mod_n.to_scaled()
     }
 
     /// `set_cur_mod`.
-    pub fn set_cur_mod(&mut self, v: i32) {
+    pub(crate) fn set_cur_mod(&mut self, v: i32) {
         self.cur_mod_n = self.math.from_scaled(v);
     }
 
@@ -188,22 +182,17 @@ impl Mp {
     // Input levels.
 
     /// `file_state`: reading a file line.
-    pub fn file_state(&self) -> bool {
+    pub(crate) fn file_state(&self) -> bool {
         self.cur_input.index > MACRO
     }
 
     /// `token_state`: reading a token list.
-    pub fn token_state(&self) -> bool {
+    pub(crate) fn token_state(&self) -> bool {
         self.cur_input.index <= MACRO
     }
 
-    /// `terminal_input`.
-    pub fn terminal_input(&self) -> bool {
-        self.cur_input.name == Name::Term
-    }
-
     /// `line`: the line number of the current file.
-    pub fn line(&self) -> i32 {
+    pub(crate) fn line(&self) -> i32 {
         self.line_stack[self.cur_input.index as usize]
     }
 
@@ -213,7 +202,7 @@ impl Mp {
     }
 
     /// `mp_true_line`: the line number of the innermost file.
-    pub fn true_line(&self) -> i32 {
+    pub(crate) fn true_line(&self) -> i32 {
         if self.file_state() && self.cur_input.name.is_file() {
             return self.line();
         }
@@ -240,7 +229,7 @@ impl Mp {
     }
 
     /// `push_input`.
-    pub fn push_input(&mut self) {
+    pub(crate) fn push_input(&mut self) {
         if self.input_stack.len() > 1000 {
             self.overflow("input stack size", 1000);
         }
@@ -248,12 +237,12 @@ impl Mp {
     }
 
     /// `pop_input`.
-    pub fn pop_input(&mut self) {
+    pub(crate) fn pop_input(&mut self) {
         self.cur_input = self.input_stack.pop().expect("input stack underflow");
     }
 
     /// `mp_show_context`: prints where the scanner is.
-    pub fn show_context(&mut self) {
+    pub(crate) fn show_context(&mut self) {
         let input_ptr = self.input_stack.len();
         self.file_ptr = input_ptr;
         let saved = self.cur_input.clone();
@@ -439,7 +428,7 @@ impl Mp {
     }
 
     /// `mp_begin_token_list`: starts reading token list `p` of type `t`.
-    pub fn begin_token_list(&mut self, p: NodeId, t: u16) {
+    pub(crate) fn begin_token_list(&mut self, p: NodeId, t: u16) {
         self.push_input();
         self.cur_input.nstart = p;
         self.cur_input.index = t;
@@ -448,12 +437,12 @@ impl Mp {
     }
 
     /// `back_list`: backs up a simple token list.
-    pub fn back_list(&mut self, p: NodeId) {
+    pub(crate) fn back_list(&mut self, p: NodeId) {
         self.begin_token_list(p, BACKED_UP);
     }
 
     /// `mp_end_token_list`: leaves a token-list input level.
-    pub fn end_token_list(&mut self) {
+    pub(crate) fn end_token_list(&mut self) {
         let tt = self.cur_input.index;
         let mut done = false;
         if tt >= BACKED_UP {
@@ -483,7 +472,7 @@ impl Mp {
     }
 
     /// `mp_cur_tok`: the current token as a token node.
-    pub fn cur_tok(&mut self) -> NodeId {
+    pub(crate) fn cur_tok(&mut self) -> NodeId {
         if self.cur_sym.is_null() && (self.cur_sym_mod == 0 || self.cur_sym_mod == NORMAL_SYM) {
             if self.cur_cmd == CAPSULE_TOKEN {
                 let save_exp = self.cur_exp.clone();
@@ -518,7 +507,7 @@ impl Mp {
     }
 
     /// `mp_back_input`: puts the current token back.
-    pub fn back_input(&mut self) {
+    pub(crate) fn back_input(&mut self) {
         let p = self.cur_tok();
         while self.token_state() && self.cur_input.nloc.is_null() {
             self.end_token_list();
@@ -527,7 +516,7 @@ impl Mp {
     }
 
     /// `mp_back_error`: backs up the current token, then reports an error.
-    pub fn back_error(&mut self, msg: &str, help: &[&str], deletions_allowed: bool) {
+    pub(crate) fn back_error(&mut self, msg: &str, help: &[&str], deletions_allowed: bool) {
         self.ok_to_interrupt = false;
         self.back_input();
         self.ok_to_interrupt = true;
@@ -536,7 +525,7 @@ impl Mp {
 
     /// `mp_ins_error`: backs up the current token as inserted, then
     /// reports an error.
-    pub fn ins_error(&mut self, msg: &str, help: &[&str], deletions_allowed: bool) {
+    pub(crate) fn ins_error(&mut self, msg: &str, help: &[&str], deletions_allowed: bool) {
         self.ok_to_interrupt = false;
         self.back_input();
         self.cur_input.index = INSERTED;
@@ -545,7 +534,7 @@ impl Mp {
     }
 
     /// `mp_begin_file_reading`: a new level for lines of a file.
-    pub fn begin_file_reading(&mut self) {
+    pub(crate) fn begin_file_reading(&mut self) {
         self.in_open += 1;
         self.push_input();
         self.cur_input.index = self.in_open as u16;
@@ -559,7 +548,7 @@ impl Mp {
     }
 
     /// `mp_end_file_reading`.
-    pub fn end_file_reading(&mut self) {
+    pub(crate) fn end_file_reading(&mut self) {
         if self.reading_preload && self.input_stack.is_empty() {
             self.cur_sym = self.frozen_dump;
             self.back_input();
@@ -580,21 +569,9 @@ impl Mp {
         self.in_open -= 1;
     }
 
-    /// `mp_clear_for_error_prompt`.
-    pub fn clear_for_error_prompt(&mut self) {
-        while self.file_state()
-            && self.terminal_input()
-            && !self.input_stack.is_empty()
-            && self.cur_input.loc == self.cur_input.limit
-        {
-            self.end_file_reading();
-        }
-        self.print_ln();
-    }
-
     /// `mp_input_ln`: the next line of file `f` into the buffer at
     /// `first`; `false` at the end of the file.
-    pub fn input_ln(&mut self, f: &mut InFile) -> bool {
+    pub(crate) fn input_ln(&mut self, f: &mut InFile) -> bool {
         self.last = self.first;
         let Some(s) = f.read_line() else {
             return false;
@@ -613,7 +590,7 @@ impl Mp {
     }
 
     /// Makes room in the buffer up to index `k` inclusive.
-    pub fn buffer_room(&mut self, k: usize) {
+    pub(crate) fn buffer_room(&mut self, k: usize) {
         if self.buffer.len() < k + 2 {
             self.buffer.resize(k + 2, 0);
         }
@@ -621,7 +598,7 @@ impl Mp {
 
     /// `mp_check_outer_validity`: whether an `outer` token or the end of a
     /// file is acceptable here.
-    pub fn check_outer_validity(&mut self) -> bool {
+    pub(crate) fn check_outer_validity(&mut self) -> bool {
         if self.scanner_status == NORMAL {
             return true;
         }
@@ -735,7 +712,7 @@ impl Mp {
     }
 
     /// `mp_runaway`: the first part of a runaway text.
-    pub fn runaway(&mut self) {
+    pub(crate) fn runaway(&mut self) {
         if self.scanner_status > FLUSHING {
             self.print_nl("Runaway ");
             match self.scanner_status {
@@ -752,7 +729,7 @@ impl Mp {
     }
 
     /// `mp_get_next`: the next token, in `cur_cmd`, `cur_mod`, `cur_sym`.
-    pub fn get_next(&mut self) {
+    pub(crate) fn get_next(&mut self) {
         'restart: loop {
             self.cur_sym = SymId::NULL;
             self.cur_sym_mod = 0;
@@ -998,7 +975,7 @@ impl Mp {
 
     /// `prompt_input`: in the library, the next line of the chunk being
     /// executed; the end of the chunk ends the execution.
-    pub fn prompt_input(&mut self, s: &str) {
+    pub(crate) fn prompt_input(&mut self, s: &str) {
         if !self.noninteractive {
             self.print(s);
         }
@@ -1006,7 +983,7 @@ impl Mp {
     }
 
     /// `mp_term_input`: a line from the terminal (the chunk).
-    pub fn term_input(&mut self) {
+    pub(crate) fn term_input(&mut self) {
         let mut f = std::mem::take(&mut self.term_in);
         let ok = self.input_ln(&mut f);
         self.term_in = f;
@@ -1020,12 +997,12 @@ impl Mp {
     }
 
     /// `mp_firm_up_the_line`.
-    pub fn firm_up_the_line(&mut self) {
+    pub(crate) fn firm_up_the_line(&mut self) {
         self.cur_input.limit = self.last;
     }
 
     /// `get_t_next`: the next token, after TeX material.
-    pub fn get_t_next(&mut self) {
+    pub(crate) fn get_t_next(&mut self) {
         self.get_next();
         if self.cur_cmd <= MPX_BREAK {
             self.t_next();
@@ -1204,7 +1181,7 @@ impl Mp {
 
     /// `@<Run a script@>`: reads the result of a script as a line of
     /// `scantokens` input.
-    pub fn run_script_result(&mut self, s: Option<Vec<u8>>) {
+    pub(crate) fn run_script_result(&mut self, s: Option<Vec<u8>>) {
         let Some(s) = s else {
             return;
         };
@@ -1231,7 +1208,7 @@ impl Mp {
 
     /// `mp_scan_toks`: absorbs a token list up to the `terminator` command
     /// at balance zero, substituting parameters.
-    pub fn scan_toks(
+    pub(crate) fn scan_toks(
         &mut self,
         terminator: u16,
         subst_list: Vec<SubstItem>,
@@ -1289,7 +1266,7 @@ impl Mp {
 
     /// `mp_is_frozen`: whether `sym` is one of the error recovery tokens
     /// (`frozen_inaccessible` excepted).
-    pub fn is_frozen(&mut self, sym: SymId) -> bool {
+    pub(crate) fn is_frozen(&mut self, sym: SymId) -> bool {
         let t = self.text(sym);
         let temp = self.syms.frozen_lookup(&t, false);
         if temp == self.frozen_inaccessible {
@@ -1299,7 +1276,7 @@ impl Mp {
     }
 
     /// `mp_get_symbol`: sets `cur_sym` to a safe symbol.
-    pub fn get_symbol(&mut self) {
+    pub(crate) fn get_symbol(&mut self) {
         loop {
             self.get_t_next();
             if self.cur_sym.is_null() || self.is_frozen(self.cur_sym) {
@@ -1320,14 +1297,14 @@ impl Mp {
     }
 
     /// `mp_get_clear_symbol`.
-    pub fn get_clear_symbol(&mut self) {
+    pub(crate) fn get_clear_symbol(&mut self) {
         self.get_symbol();
         let s = self.cur_sym;
         self.clear_symbol(s, false);
     }
 
     /// `mp_check_equals`.
-    pub fn check_equals(&mut self) {
+    pub(crate) fn check_equals(&mut self) {
         if self.cur_cmd != EQUALS && self.cur_cmd != ASSIGNMENT {
             self.back_error(
                 "Missing `=' has been inserted",
@@ -1344,7 +1321,7 @@ impl Mp {
     }
 
     /// `mp_make_op_def`: `primarydef`, `secondarydef`, `tertiarydef`.
-    pub fn make_op_def(&mut self) {
+    pub(crate) fn make_op_def(&mut self) {
         let m = self.cur_mod() as u16;
         self.get_symbol();
         let qm = SubstItem {
@@ -1381,7 +1358,7 @@ impl Mp {
     }
 
     /// `mp_scan_def`: `def` and `vardef`.
-    pub fn scan_def(&mut self) {
+    pub(crate) fn scan_def(&mut self) {
         let m = self.cur_mod();
         let mut c = GENERAL_MACRO;
         self.set_link(self.hold_head, NodeId::NULL);
@@ -1553,11 +1530,6 @@ impl Mp {
         self.scanner_status = NORMAL;
         self.get_x_next();
     }
-
-    /// The current number as a [`Number`] (`cur_mod_number`).
-    pub fn cur_mod_number(&self) -> Number {
-        self.cur_mod_n
-    }
 }
 
 /// The panic payload that ends the execution of a chunk when its input is
@@ -1617,7 +1589,7 @@ impl Mp {
     }
 
     /// `scan_fractional_token`: `loc` is just after the `.`.
-    pub fn scan_fractional_token(&mut self, n: i32) {
+    pub(crate) fn scan_fractional_token(&mut self, n: i32) {
         match self.math.mode {
             crate::number::Mode::Scaled => {
                 let mut n = n;
@@ -1650,7 +1622,7 @@ impl Mp {
 
     /// `scan_numeric_token`: `n` is the first digit, `loc` the next
     /// character.
-    pub fn scan_numeric_token(&mut self, n: i32) {
+    pub(crate) fn scan_numeric_token(&mut self, n: i32) {
         match self.math.mode {
             crate::number::Mode::Scaled => {
                 let mut n = n;

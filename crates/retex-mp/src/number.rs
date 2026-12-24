@@ -1082,11 +1082,6 @@ impl Math {
         }
     }
 
-    /// `set_number_from_int_mul`.
-    pub fn from_int_mul(&self, b: Number, c: i32) -> Number {
-        b.multiply_int(c)
-    }
-
     /// `make_fraction` (decimal: `mp_decimal_make_fraction`).
     pub fn make_fraction(&mut self, p: Number, q: Number) -> Number {
         match (p, q) {

@@ -484,3 +484,42 @@ fn fonts_of_2048_units_per_em_at_their_size() {
     assert!(text.contains("white text of 2.9 pt (2 texts)"), "{text}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A transparent rectangle under a rotation: the region drawn as an image
+/// was the box of two of its corners, a sliver of the rectangle.
+#[test]
+fn a_rotated_transparent_rectangle_is_flattened_whole() {
+    let dir = std::env::temp_dir().join(format!("retex-pdfx-rotated-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let doc = "\\documentclass{article}\n\
+        \\usepackage{tikz}\n\
+        \\begin{document}\n\
+        \\vspace*{5cm}\\hspace*{5cm}\\begin{tikzpicture}\n\
+        \\begin{scope}[opacity=0.5,transform canvas={rotate=45}]\n\
+        \\color{red}\\pgfpathrectangle{\\pgfpointorigin}{\\pgfpoint{3cm}{3cm}}\\pgfusepath{fill}\n\
+        \\end{scope}\n\
+        \\end{tikzpicture}\n\
+        \\end{document}\n";
+    let messages = build(&dir, "rotated", doc, &["--output-format=pdf-x1a"]);
+    assert!(
+        messages.contains("transparency flattened: 1 region"),
+        "{messages}"
+    );
+    let pdf = PdfFile::parse(&std::fs::read(dir.join("rotated.pdf")).unwrap()).unwrap();
+    let size = pdf.trailer().get(b"Size").and_then(Object::as_i64).unwrap();
+    let image = (1..size as u32)
+        .filter_map(|n| pdf.get(n))
+        .find_map(|o| match &*o {
+            Object::Stream(s) => {
+                let side = |k: &[u8]| s.dict.get(k).and_then(Object::as_i64);
+                side(b"Width").zip(side(b"Height"))
+            }
+            _ => None,
+        });
+    // The diagonal of the square, 3 cm × √2, at 400 dpi: 668 pixels.
+    let (w, h) = image.expect("an image");
+    assert!((660..690).contains(&w), "{w} × {h}");
+    assert!((660..690).contains(&h), "{w} × {h}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
