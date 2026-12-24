@@ -2,8 +2,8 @@
 //! images decoded and written as PNG (with their soft mask or colour key
 //! mask as alpha).
 
-use retex_image::pdf::PdfFile;
-use retex_image::pdf::object::{Object, Stream};
+use retex_pdf_reader::PdfFile;
+use retex_pdf_reader::object::{Object, Stream};
 
 use crate::color::ColorSpace;
 use crate::fonts::decode_name;
@@ -63,7 +63,7 @@ fn data_of(pdf: &PdfFile, s: &Stream) -> Option<(Vec<u8>, Option<Vec<u8>>)> {
     {
         let mut data = pdf.stream_data(s).to_vec();
         for f in &fs[..fs.len() - 1] {
-            data = retex_image::pdf::filter::decode_one(f, None, &data).ok()?;
+            data = retex_pdf_reader::filter::decode_one(f, None, &data).ok()?;
         }
         return Some((data, last));
     }

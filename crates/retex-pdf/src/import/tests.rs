@@ -4,7 +4,8 @@ use super::*;
 use crate::writer::{Trailer, WriterOptions};
 
 fn file(name: &str) -> PdfFile {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../retex-image/tests/data");
+    let dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../retex-pdf-reader/tests/data");
     PdfFile::open(&dir.join(name)).unwrap()
 }
 

@@ -44,7 +44,7 @@ pub(crate) fn svg_output(args: &Args, r: &mut PassResult) {
     };
     let dir = std::path::PathBuf::from(args.output_dir.as_deref().unwrap_or("."));
     let pdf_path = intermediate_pdf(&dir.join(&name));
-    let pdf = match retex_image::pdf::PdfFile::open(&pdf_path) {
+    let pdf = match retex_pdf_reader::PdfFile::open(&pdf_path) {
         Ok(p) => p,
         Err(e) => {
             eprintln!("retex: {}: {e}", pdf_path.display());
@@ -79,7 +79,7 @@ fn odf_output(args: &Args, r: &mut PassResult) {
     };
     let dir = std::path::PathBuf::from(args.output_dir.as_deref().unwrap_or("."));
     let pdf_path = intermediate_pdf(&dir.join(&name));
-    let pdf = match retex_image::pdf::PdfFile::open(&pdf_path) {
+    let pdf = match retex_pdf_reader::PdfFile::open(&pdf_path) {
         Ok(p) => p,
         Err(e) => {
             eprintln!("retex: {}: {e}", pdf_path.display());
@@ -208,7 +208,7 @@ type Converted = (Vec<u8>, Vec<(String, Vec<u8>)>, Vec<String>);
 /// `doc_dir`; presentations with a slide per page with
 /// `slide_per_page` (`--overlays=slides`).
 pub(crate) fn convert_odf(
-    pdf: &retex_image::pdf::PdfFile,
+    pdf: &retex_pdf_reader::PdfFile,
     format: cmdline::OutputFormat,
     doc_dir: &std::path::Path,
     media: &str,

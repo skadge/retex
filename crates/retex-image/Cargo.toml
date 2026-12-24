@@ -20,6 +20,7 @@ workspace = true
 jxl = ["dep:jxl-oxide"]
 
 [dependencies]
+retex-pdf-reader.workspace = true
 png.workspace = true
 gif.workspace = true
 image-webp.workspace = true

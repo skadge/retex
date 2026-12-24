@@ -1,7 +1,7 @@
 //! What identifies a PDF/X: the XMP metadata and the Info dictionary
 //! (which must agree), `Trapped`, the output intent, the page boxes.
 
-use retex_image::pdf::{Dict, Object};
+use retex_pdf_reader::{Dict, Object, string};
 
 use crate::table::{Entry, Table, name, set, text};
 use crate::{Options, Variant};
@@ -52,7 +52,7 @@ fn info(t: &mut Table, opts: &Options) -> Info {
     // XMP too, and an empty title is an error: the title is the job
     // name, the others go.
     let empty = |d: &Dict, k: &[u8]| match d.get(k) {
-        Some(Object::String(s)) => decode_string(s).trim().is_empty(),
+        Some(Object::String(s)) => string::text(s).trim().is_empty(),
         Some(_) => false,
         None => true,
     };
@@ -75,7 +75,7 @@ fn info(t: &mut Table, opts: &Options) -> Info {
         }
     }
     let s = |k: &[u8]| match d.get(k) {
-        Some(Object::String(s)) => Some(decode_string(s)),
+        Some(Object::String(s)) => Some(string::text(s)),
         _ => None,
     };
     Info {
@@ -442,76 +442,6 @@ fn page_boxes(t: &mut Table) -> Option<String> {
     })
 }
 
-/// The bytes of a PDF string as written: `(…)` with its escapes, or
-/// `<…>`.
-pub fn string_bytes(s: &[u8]) -> Vec<u8> {
-    if s.first() == Some(&b'<') {
-        let hex: Vec<u8> = s.iter().copied().filter(u8::is_ascii_hexdigit).collect();
-        hex.chunks(2)
-            .map(|c| {
-                let v = |b: u8| (b as char).to_digit(16).unwrap_or(0) as u8;
-                v(c[0]) << 4 | c.get(1).map_or(0, |&b| v(b))
-            })
-            .collect()
-    } else {
-        let inner = s.get(1..s.len().saturating_sub(1)).unwrap_or(&[]);
-        let mut out = Vec::new();
-        let mut i = 0;
-        while i < inner.len() {
-            let c = inner[i];
-            i += 1;
-            if c != b'\\' {
-                out.push(c);
-                continue;
-            }
-            let Some(&e) = inner.get(i) else { break };
-            i += 1;
-            match e {
-                b'n' => out.push(b'\n'),
-                b'r' => out.push(b'\r'),
-                b't' => out.push(b'\t'),
-                b'b' => out.push(8),
-                b'f' => out.push(12),
-                b'0'..=b'7' => {
-                    let mut v = u32::from(e - b'0');
-                    for _ in 0..2 {
-                        match inner.get(i) {
-                            Some(&d @ b'0'..=b'7') => {
-                                v = v * 8 + u32::from(d - b'0');
-                                i += 1;
-                            }
-                            _ => break,
-                        }
-                    }
-                    out.push(v as u8);
-                }
-                b'\r' | b'\n' => {
-                    if e == b'\r' && inner.get(i) == Some(&b'\n') {
-                        i += 1;
-                    }
-                }
-                e => out.push(e),
-            }
-        }
-        out
-    }
-}
-
-/// The text of a PDF string as written: UTF-16BE with a byte order mark,
-/// PDFDocEncoding (taken as Latin-1) otherwise.
-pub fn decode_string(s: &[u8]) -> String {
-    let bytes = string_bytes(s);
-    if bytes.starts_with(&[0xfe, 0xff]) {
-        let units: Vec<u16> = bytes[2..]
-            .chunks(2)
-            .map(|c| u16::from(c[0]) << 8 | u16::from(*c.get(1).unwrap_or(&0)))
-            .collect();
-        String::from_utf16_lossy(&units)
-    } else {
-        bytes.iter().map(|&b| b as char).collect()
-    }
-}
-
 /// A PDF date (`D:20261101194812+01'00'`) in XMP's form
 /// (`2026-11-01T19:48:12+01:00`).
 pub fn xmp_date(d: &str) -> Option<String> {
@@ -548,7 +478,7 @@ fn uuid(id: Option<&Object>) -> String {
         _ => None,
     };
     let bytes: Vec<u8> = match first {
-        Some(Object::String(s)) => string_bytes(s),
+        Some(Object::String(s)) => string::bytes(s),
         _ => Vec::new(),
     };
     let mut b = [0u8; 16];
@@ -571,9 +501,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn strings_and_dates() {
-        assert_eq!(decode_string(b"(a\\(b\\) \\303\\251)"), "a(b) \u{c3}\u{a9}");
-        assert_eq!(decode_string(b"<FEFF00E9>"), "é");
+    fn dates() {
         assert_eq!(
             xmp_date("D:20261101194812+01'00'").as_deref(),
             Some("2026-11-01T19:48:12+01:00")

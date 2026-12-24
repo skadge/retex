@@ -18,7 +18,6 @@ mod cmyk;
 mod content;
 mod edges;
 mod flatten;
-mod matrix;
 mod meta;
 mod overprint;
 mod press;
@@ -31,7 +30,7 @@ mod validate;
 pub use boxes::{MM, Placed};
 pub use validate::{Rule, problems, report};
 
-use retex_image::pdf::PdfFile;
+use retex_pdf_reader::PdfFile;
 
 /// The PDF/X variants.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

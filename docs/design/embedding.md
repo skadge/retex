@@ -247,8 +247,8 @@ temporary directory's path.
 ### The browser crates
 
 `retex-lsp`, `retex-diag`, `retex-highlight`, `retex-svg`,
-`retex-image`, and `retex-pdf`, `retex-kpath` and `retex-font` under
-them, work on `wasm32-unknown-unknown`: no threads, process ids or
+`retex-image`, and `retex-pdf`, `retex-pdf-reader`, `retex-kpath` and
+`retex-font` under them, work on `wasm32-unknown-unknown`: no threads, process ids or
 clock readings in their non-test code. CI checks it.
 
 ## For hosts: API changes in 2.5.0

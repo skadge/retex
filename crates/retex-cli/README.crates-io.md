@@ -135,6 +135,7 @@ docs.rs describes the library by task, with examples.
 | [`retex-font`](https://docs.rs/retex-font) | OpenType, TrueType, Type 1, TFM and virtual fonts; shaping, subsetting |
 | [`retex-hyph`](https://docs.rs/retex-hyph) | Liang's hyphenation patterns |
 | [`retex-pdf`](https://docs.rs/retex-pdf) | The PDF backend |
+| [`retex-pdf-reader`](https://docs.rs/retex-pdf-reader) | Reads PDF files: objects, stream filters, pages and their boxes |
 | [`retex-image`](https://docs.rs/retex-image) | Images for `\includegraphics`: PNG, JPEG, JPEG 2000, JBIG2, PDF, SVG, GIF, WebP, TIFF, JPEG XL |
 | [`retex-mp`](https://docs.rs/retex-mp) | MetaPost and its mplib library, in process |
 | [`retex-bib`](https://docs.rs/retex-bib) | BibTeX (`.bst` styles) and biber (biblatex), in process; a lossless `.bib` reader for editors |

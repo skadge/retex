@@ -21,7 +21,7 @@
 
 use std::collections::HashMap;
 
-use retex_image::pdf::PdfFile;
+use retex_pdf_reader::PdfFile;
 use retex_svg::{Annotation, Page};
 
 use crate::Options;

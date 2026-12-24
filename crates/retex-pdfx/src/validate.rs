@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use retex_image::pdf::{Dict, Object, PdfFile};
+use retex_pdf_reader::{Dict, Object, PdfFile, string};
 
 use crate::Variant;
 use crate::table::{Entry, Table};
@@ -185,7 +185,7 @@ fn identification(t: &Table, variant: Variant, out: &mut Problems) {
     let info = t.info.and_then(|n| t.get(n)).and_then(Entry::dict);
     let info_str = |k: &[u8]| {
         info.and_then(|d| d.get(k)).and_then(|v| match v {
-            Object::String(s) => Some(crate::meta::decode_string(s)),
+            Object::String(s) => Some(string::text(s)),
             _ => None,
         })
     };
@@ -335,7 +335,7 @@ fn xmp_text(t: &Table, n: u32) -> Option<String> {
     let Some(Entry::Stream { dict, data }) = t.get(n) else {
         return None;
     };
-    let d = retex_image::pdf::filter::decode(dict, data).ok()?;
+    let d = retex_pdf_reader::filter::decode(dict, data).ok()?;
     Some(String::from_utf8_lossy(&d).into_owned())
 }
 
@@ -546,7 +546,7 @@ fn resources(t: &Table, variant: Variant, out: &mut Problems) {
                 spaces.walk(&Object::Dict(dict.clone()), 0);
                 // Content: pages', forms', patterns'.
                 if contents.contains_key(&(n as u32))
-                    && let Ok(c) = retex_image::pdf::filter::decode(dict, data)
+                    && let Ok(c) = retex_pdf_reader::filter::decode(dict, data)
                 {
                     spaces.content(&c);
                 }

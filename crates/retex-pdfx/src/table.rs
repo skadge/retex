@@ -7,7 +7,7 @@
 
 use std::io::Write as _;
 
-use retex_image::pdf::{Dict, Object, PdfFile};
+use retex_pdf_reader::{Dict, Object, PdfFile};
 
 use crate::Error;
 
@@ -450,7 +450,7 @@ mod tests {
             panic!("no stream");
         };
         assert_eq!(dict.get(b"Filter"), Some(&name(b"FlateDecode")));
-        let decoded = retex_image::pdf::filter::decode(dict, data).unwrap();
+        let decoded = retex_pdf_reader::filter::decode(dict, data).unwrap();
         assert_eq!(decoded, b"0 g");
     }
 }

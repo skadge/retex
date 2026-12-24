@@ -49,8 +49,8 @@ use std::collections::{HashMap, VecDeque};
 use std::io::Write;
 use std::path::PathBuf;
 
-use retex_image::PageBox;
-use retex_image::pdf::{Dict, Object, PdfFile, Stream};
+use retex_pdf_reader::PageBox;
+use retex_pdf_reader::{Dict, Object, PdfFile, Stream};
 
 use crate::Error;
 use crate::object::ObjRef;

@@ -4,7 +4,7 @@
 //! ([`crate::edges`]).
 
 use resvg::tiny_skia::{Color, Pixmap, Transform};
-use retex_image::pdf::PdfFile;
+use retex_pdf_reader::PdfFile;
 
 /// A page made ready to render.
 pub(crate) struct Drawn {

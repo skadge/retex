@@ -195,6 +195,7 @@ const BROWSER_CRATES: &[&str] = &[
     "retex-highlight",
     "retex-svg",
     "retex-image",
+    "retex-pdf-reader",
     "retex-pdf",
     "retex-kpath",
     "retex-font",

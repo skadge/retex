@@ -25,12 +25,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use retex_image::pdf::{Dict, Object};
+use retex_pdf_reader::{Dict, Object};
 
 use crate::cmyk::replace_stream;
 use crate::content::{self, Token};
-use crate::matrix::{IDENTITY, Matrix, concat};
 use crate::table::{Entry, Table, name, set};
+use retex_pdf_reader::matrix::{IDENTITY, Matrix, concat};
 
 /// Text below this size (in PostScript points, as printed) overprints
 /// when it is black (GWG 2022: 12 pt).
@@ -268,7 +268,7 @@ impl Pass<'_> {
         let Some(Entry::Stream { dict, data }) = t.get(n) else {
             return;
         };
-        let Ok(decoded) = retex_image::pdf::filter::decode(dict, data) else {
+        let Ok(decoded) = retex_pdf_reader::filter::decode(dict, data) else {
             return;
         };
         let tokens = content::parse(&decoded);
@@ -307,7 +307,7 @@ impl Pass<'_> {
                 }
                 b"cm" if nums.len() == 6 => {
                     let m = [nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]];
-                    gs.ctm = concat(&m, &gs.ctm);
+                    gs.ctm = concat(m, gs.ctm);
                 }
                 b"w" if nums.len() == 1 => gs.line_width = nums[0],
                 b"gs" => {
@@ -452,7 +452,7 @@ impl Pass<'_> {
                     // (as LuaTeX embeds them) is set at half its size,
                     // which is what printers' preflight reads.
                     let scale = gs.font.map_or(1.0, |f| self.size_scale(f));
-                    let trm = concat(&tm_linear, &gs.ctm);
+                    let trm = concat(tm_linear, gs.ctm);
                     let size = gs.size.abs() * scale * (trm[2] * trm[2] + trm[3] * trm[3]).sqrt();
                     let mut o = gs.doc;
                     let fills = matches!(gs.render, 0 | 2 | 4 | 6);
@@ -520,7 +520,7 @@ impl Pass<'_> {
             && let Some(m) = m.iter().map(Object::as_f64).collect::<Option<Vec<_>>>()
             && m.len() == 6
         {
-            g.ctm = concat(&[m[0], m[1], m[2], m[3], m[4], m[5]], &g.ctm);
+            g.ctm = concat([m[0], m[1], m[2], m[3], m[4], m[5]], g.ctm);
         }
         let own = dict.get(b"Resources").and_then(|r| t.dict(r)).cloned();
         if own.is_none() {
@@ -610,7 +610,7 @@ mod tests {
         let Some(Entry::Stream { dict, data }) = t.get(4) else {
             panic!("no content");
         };
-        let d = retex_image::pdf::filter::decode(dict, data).unwrap();
+        let d = retex_pdf_reader::filter::decode(dict, data).unwrap();
         String::from_utf8_lossy(&d)
             .split_whitespace()
             .collect::<Vec<_>>()

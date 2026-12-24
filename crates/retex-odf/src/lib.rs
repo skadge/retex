@@ -40,7 +40,7 @@ mod webfont;
 mod wordstyles;
 mod zip;
 
-use retex_image::pdf::PdfFile;
+use retex_pdf_reader::PdfFile;
 
 pub use html::{HtmlOptions, Split as HtmlSplit};
 pub use zip::unzip;
@@ -121,72 +121,15 @@ pub fn html_files(pdf: &PdfFile, opts: &Options, html: &HtmlOptions, stem: &str)
 /// The title in the information dictionary of `pdf` (hyperref's
 /// `pdftitle`), for a document without `\maketitle`.
 fn info_title(pdf: &PdfFile) -> Option<String> {
-    use retex_image::pdf::Object;
+    use retex_pdf_reader::Object;
     let info = pdf.resolve(pdf.trailer().get(b"Info")?)?;
     let title = pdf.resolve(info.as_dict()?.get(b"Title")?)?;
-    let Object::String(b) = &*title else {
+    let Object::String(s) = &*title else {
         return None;
     };
-    // A literal string as written (with its escapes).
-    let unescaped;
-    let b = match b.strip_prefix(b"(").and_then(|r| r.strip_suffix(b")")) {
-        Some(inner) => {
-            unescaped = unescape(inner);
-            &unescaped
-        }
-        None => b,
-    };
-    let s = if let Some(u) = b.strip_prefix(&[0xfe, 0xff]) {
-        let units: Vec<u16> = u
-            .chunks_exact(2)
-            .map(|c| u16::from_be_bytes([c[0], c[1]]))
-            .collect();
-        String::from_utf16_lossy(&units)
-    } else if let Some(u) = b.strip_prefix(&[0xef, 0xbb, 0xbf]) {
-        String::from_utf8_lossy(u).into_owned()
-    } else {
-        b.iter().map(|&c| char::from(c)).collect()
-    };
+    let s = retex_pdf_reader::string::text(s);
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
     (!s.is_empty()).then_some(s)
-}
-
-/// The bytes of a PDF literal string's text (`\376`, `\(`, `\n`...).
-fn unescape(s: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(s.len());
-    let mut i = 0;
-    while i < s.len() {
-        if s[i] != b'\\' || i + 1 == s.len() {
-            out.push(s[i]);
-            i += 1;
-            continue;
-        }
-        let c = s[i + 1];
-        i += 2;
-        match c {
-            b'0'..=b'7' => {
-                let mut n = u32::from(c - b'0');
-                for _ in 0..2 {
-                    match s.get(i) {
-                        Some(&d @ b'0'..=b'7') => {
-                            n = n * 8 + u32::from(d - b'0');
-                            i += 1;
-                        }
-                        _ => break,
-                    }
-                }
-                out.push(n as u8);
-            }
-            b'n' => out.push(b'\n'),
-            b'r' => out.push(b'\r'),
-            b't' => out.push(b'\t'),
-            b'b' => out.push(8),
-            b'f' => out.push(12),
-            b'\n' | b'\r' => {}
-            c => out.push(c),
-        }
-    }
-    out
 }
 
 /// Converts the pages of `pdf` to the flowing text of a DOCX document
@@ -218,5 +161,38 @@ pub fn markdown(pdf: &PdfFile, opts: &Options, media: &str) -> Markdown {
         text: m.text,
         files: m.files,
         warnings: f.warnings,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A PDF file of one empty page, whose title is written `title`.
+    fn pdf(title: &str) -> PdfFile {
+        let objects = [
+            "<</Type/Catalog/Pages 2 0 R>>".to_owned(),
+            "<</Type/Pages/Count 1/Kids[3 0 R]>>".to_owned(),
+            "<</Type/Page/Parent 2 0 R/MediaBox[0 0 100 100]>>".to_owned(),
+            format!("<</Title{title}>>"),
+        ];
+        let mut d = "%PDF-1.7\n".to_owned();
+        let mut xref = "xref\n0 5\n0000000000 65535 f \n".to_owned();
+        for (i, o) in objects.iter().enumerate() {
+            xref += &format!("{:010} 00000 n \n", d.len());
+            d += &format!("{} 0 obj\n{o}\nendobj\n", i + 1);
+        }
+        let at = d.len();
+        d += &format!("{xref}trailer\n<</Size 5/Root 1 0 R/Info 4 0 R>>\nstartxref\n{at}\n%%EOF\n");
+        PdfFile::from_vec(d.into_bytes()).unwrap()
+    }
+
+    #[test]
+    fn titles_as_literal_and_hexadecimal_strings() {
+        let title = |t| info_title(&pdf(t));
+        assert_eq!(title("(A \\(b\\))").as_deref(), Some("A (b)"));
+        assert_eq!(title("(\\376\\377\\000\\351)").as_deref(), Some("é"));
+        assert_eq!(title("<FEFF00E9>").as_deref(), Some("é"));
+        assert_eq!(title("( )"), None);
     }
 }

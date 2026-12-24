@@ -6,7 +6,7 @@ fn main() {
         eprintln!("usage: pdf2svg IN.pdf OUT.svg");
         std::process::exit(2);
     };
-    let pdf = match retex_image::pdf::PdfFile::open(std::path::Path::new(input)) {
+    let pdf = match retex_pdf_reader::PdfFile::open(std::path::Path::new(input)) {
         Ok(p) => p,
         Err(e) => {
             eprintln!("{input}: {e}");

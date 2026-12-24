@@ -9,8 +9,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use retex_font::cff::Cff;
-use retex_image::pdf::PdfFile;
-use retex_image::pdf::object::{Dict, Object, Stream};
+use retex_pdf_reader::PdfFile;
+use retex_pdf_reader::object::{Dict, Object, Stream};
 
 use crate::cmap::ToUnicode;
 use crate::outline::{PathData, TrueType, type1_outline};

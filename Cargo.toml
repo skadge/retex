@@ -26,6 +26,7 @@ retex-lua = { path = "crates/retex-lua", version = "2.11.1" }
 retex-pdf = { path = "crates/retex-pdf", version = "2.11.1" }
 retex-lpeg = { path = "crates/retex-lpeg", version = "2.11.1" }
 retex-image = { path = "crates/retex-image", version = "2.11.1" }
+retex-pdf-reader = { path = "crates/retex-pdf-reader", version = "2.11.1" }
 retex-svg = { path = "crates/retex-svg", version = "2.11.1" }
 retex-odf = { path = "crates/retex-odf", version = "2.11.1" }
 retex-bib = { path = "crates/retex-bib", version = "2.11.1" }

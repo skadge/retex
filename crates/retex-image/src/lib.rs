@@ -26,6 +26,9 @@ pub mod raster;
 mod rgba;
 pub mod svg;
 
+use retex_pdf_reader::PdfFile;
+
+pub use retex_pdf_reader::PageBox;
 pub use rgba::{Rgba8, decode_rgba8};
 
 /// The most pixels a decoded image may have (2^27, a square of 11585
@@ -65,6 +68,12 @@ pub enum Error {
     Malformed(String),
 }
 
+impl From<retex_pdf_reader::Error> for Error {
+    fn from(e: retex_pdf_reader::Error) -> Error {
+        Error::Malformed(e.0)
+    }
+}
+
 /// The kind of an image file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -86,22 +95,6 @@ pub enum Kind {
     Tiff,
     /// JPEG XL (its first frame).
     Jxl,
-}
-
-/// Which box of a PDF page to use (`\saveimageresource mediabox …`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum PageBox {
-    /// `/MediaBox`.
-    Media,
-    /// `/CropBox` (the default; falls back to the media box).
-    #[default]
-    Crop,
-    /// `/BleedBox`.
-    Bleed,
-    /// `/TrimBox`.
-    Trim,
-    /// `/ArtBox`.
-    Art,
 }
 
 /// What `\saveimageresource` learns from an image file.
@@ -188,45 +181,17 @@ pub fn kind_of(data: &[u8]) -> Option<Kind> {
 pub fn probe(data: &[u8], page: u32, page_box: PageBox) -> Result<Info, Error> {
     if svg::is_svg(data) {
         let c = svg::to_pdf(data, None)?;
-        let mut f = pdf::PdfFile::from_vec(c.pdf)?;
-        f.notes = c.warnings;
-        return pdf_info(&f, page, page_box);
+        return pdf::info(&PdfFile::from_vec(c.pdf)?, &c.warnings, page, page_box);
     }
     match kind_of(data).ok_or(Error::UnknownFormat)? {
         Kind::Png => png::probe(data),
         Kind::Jpeg => jpeg::probe(data),
         Kind::Jpx => jpx::probe(data),
         Kind::Jbig2 => jbig2::probe(data, page),
-        Kind::Pdf => pdf_info(&pdf::PdfFile::parse(data)?, page, page_box),
+        Kind::Pdf => pdf::info(&PdfFile::parse(data)?, &[], page, page_box),
         k @ (Kind::Gif | Kind::Webp | Kind::Tiff) => raster::probe(k, data),
         Kind::Jxl => jxl::probe(data),
     }
-}
-
-/// What `\saveimageresource` learns from page `page` of a parsed PDF file.
-/// The errors carry LuaTeX's messages ("required page '5' does not
-/// exist").
-pub fn pdf_info(doc: &pdf::PdfFile, page: u32, page_box: PageBox) -> Result<Info, Error> {
-    let p = doc.page(page)?;
-    let mut warnings = Vec::new();
-    if p.bad_rotate {
-        warnings.push(("pdf inclusion".to_owned(), pdf::BAD_ROTATE.to_owned()));
-    }
-    for n in &doc.notes {
-        warnings.push(("svg inclusion".to_owned(), n.clone()));
-    }
-    Ok(Info {
-        kind: Kind::Pdf,
-        width_px: 0,
-        height_px: 0,
-        x_dpi: 0,
-        y_dpi: 0,
-        pages: doc.page_count(),
-        bbox: Some(p.bbox(page_box)),
-        warnings,
-        rotate: p.rotate,
-        pdf_version: Some(doc.version()),
-    })
 }
 
 /// Like [`probe`] for a file, reading only the start of PNG and JPEG
@@ -241,8 +206,9 @@ pub fn probe_file(path: &std::path::Path, page: u32, page_box: PageBox) -> Resul
         .read_to_end(&mut head)
         .map_err(io)?;
     if kind_of(&head) == Some(Kind::Pdf) || svg::is_svg(&head) {
-        // Parsed once per file (see `PdfFile::open_cached`).
-        return pdf_info(&*pdf::PdfFile::open_cached(path)?, page, page_box);
+        // Parsed once per file.
+        let f = pdf::open_cached(path)?;
+        return pdf::info(&f.file, &f.notes, page, page_box);
     }
     if head.len() == HEAD
         && matches!(kind_of(&head), Some(Kind::Png | Kind::Jpeg))

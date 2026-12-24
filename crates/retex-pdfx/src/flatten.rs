@@ -11,13 +11,13 @@
 
 use std::collections::BTreeMap;
 
-use retex_image::pdf::{Dict, Object, PdfFile};
+use retex_pdf_reader::{Dict, Object, PdfFile};
 
 use crate::boxes::Rect;
 use crate::cmyk::Cmm;
 use crate::content::{self, Token};
-use crate::matrix::{IDENTITY, Matrix, apply, concat, invert, transform};
 use crate::table::{Entry, Table, name, remove, set};
+use retex_pdf_reader::matrix::{IDENTITY, Matrix, apply, concat, invert, transform};
 
 fn overlaps(a: &Rect, b: &Rect) -> bool {
     a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]
@@ -182,7 +182,7 @@ pub fn flatten_page(
     let mut data = Vec::new();
     for n in t.content_refs(page) {
         if let Some(Entry::Stream { dict, data: d }) = t.get(n) {
-            let d = retex_image::pdf::filter::decode(dict, d)
+            let d = retex_pdf_reader::filter::decode(dict, d)
                 .map_err(|_| "a page's content could not be decoded".to_owned())?;
             data.extend_from_slice(&d);
             data.push(b'\n');
@@ -216,7 +216,7 @@ pub fn flatten_page(
             Token::Operand(_) => continue,
             Token::InlineImage { .. } => {
                 if state.transparent {
-                    regions.push(transform(&state.ctm, &[0.0, 0.0, 1.0, 1.0]));
+                    regions.push(transform(state.ctm, [0.0, 0.0, 1.0, 1.0]));
                     edits.insert(i, None);
                     last_transparent = Some(i);
                 }
@@ -229,7 +229,7 @@ pub fn flatten_page(
         let nums = content::numbers(operands).unwrap_or_default();
         let found = regions.len();
         let mut add_point = |x: f64, y: f64, ctm: &Matrix| {
-            let (x, y) = apply(ctm, x, y);
+            let (x, y) = apply(*ctm, x, y);
             let r = path.get_or_insert([x, y, x, y]);
             r[0] = r[0].min(x);
             r[1] = r[1].min(y);
@@ -245,7 +245,7 @@ pub fn flatten_page(
             }
             b"cm" if nums.len() == 6 => {
                 let m = [nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]];
-                state.ctm = concat(&m, &state.ctm);
+                state.ctm = concat(m, state.ctm);
             }
             b"gs" => {
                 if let Some(Token::Operand(Object::Name(n))) = operands.last()
@@ -299,7 +299,7 @@ pub fn flatten_page(
                     && (state.transparent || xobject_transparent(t, x, 0))
                 {
                     for r in xobject_regions(t, x) {
-                        regions.push(transform(&state.ctm, &r));
+                        regions.push(transform(state.ctm, r));
                     }
                     edits.insert(i, None);
                     for k in operand_start..i {
@@ -330,11 +330,11 @@ pub fn flatten_page(
                 if op == b"TD" {
                     leading = -nums[1];
                 }
-                line_m = concat(&[1.0, 0.0, 0.0, 1.0, nums[0], nums[1]], &line_m);
+                line_m = concat([1.0, 0.0, 0.0, 1.0, nums[0], nums[1]], line_m);
                 text_m = line_m;
             }
             b"T*" => {
-                line_m = concat(&[1.0, 0.0, 0.0, 1.0, 0.0, -leading], &line_m);
+                line_m = concat([1.0, 0.0, 0.0, 1.0, 0.0, -leading], line_m);
                 text_m = line_m;
             }
             b"Tj" | b"TJ" | b"'" | b"\"" => {
@@ -357,8 +357,8 @@ pub fn flatten_page(
                         .sum::<usize>()
                         .max(1);
                     let w = glyphs as f64 * font_size;
-                    let m = concat(&text_m, &state.ctm);
-                    regions.push(transform(&m, &[-font_size, -font_size, w, 1.5 * font_size]));
+                    let m = concat(text_m, state.ctm);
+                    regions.push(transform(m, [-font_size, -font_size, w, 1.5 * font_size]));
                     // Drawn invisibly: the text still moves on.
                     let mut repl = vec![Token::Operand(Object::Int(3)), Token::Op(b"Tr".to_vec())];
                     repl.extend(operands.iter().cloned());
@@ -420,8 +420,8 @@ pub fn flatten_page(
     let mut patches = Vec::new();
     for (k, r) in regions.iter().enumerate() {
         // The region's pixels (page space → SVG space → pixels).
-        let a = apply(&flip, r[0], r[1]);
-        let b = apply(&flip, r[2], r[3]);
+        let a = apply(flip, r[0], r[1]);
+        let b = apply(flip, r[2], r[3]);
         let px0 = (a.0.min(b.0) * scale).floor().max(0.0) as u32;
         let py0 = (a.1.min(b.1) * scale).floor().max(0.0) as u32;
         let px1 = ((a.0.max(b.0) * scale).ceil() as u32).min(pw);
@@ -449,9 +449,9 @@ pub fn flatten_page(
         set(&mut d, b"BitsPerComponent", Object::Int(8));
         let img = image_stream(t, d, &cmyk, w, h);
         // Where the pixels are, back in page space (whole pixels).
-        let inv = invert(&flip);
-        let p0 = apply(&inv, f64::from(px0) / scale, f64::from(py1) / scale);
-        let p1 = apply(&inv, f64::from(px1) / scale, f64::from(py0) / scale);
+        let inv = invert(flip).unwrap_or(IDENTITY);
+        let p0 = apply(inv, f64::from(px0) / scale, f64::from(py1) / scale);
+        let p1 = apply(inv, f64::from(px1) / scale, f64::from(py0) / scale);
         patches.push((format!("RtxFlat{k}"), img, [p0.0, p0.1, p1.0, p1.1]));
     }
 
@@ -481,7 +481,7 @@ pub fn flatten_page(
     for (n, _, r) in &patches {
         images.extend_from_slice(b"q ");
         if let Some((_, ctm)) = split {
-            for v in invert(&ctm) {
+            for v in invert(ctm).unwrap_or(IDENTITY) {
                 crate::table::write_real(v, &mut images);
                 images.push(b' ');
             }
@@ -554,7 +554,7 @@ fn xobject_regions(t: &Table, n: u32) -> Vec<Rect> {
         .get(b"BitsPerComponent")
         .and_then(Object::as_i64)
         .unwrap_or(8);
-    let Ok(alpha) = retex_image::pdf::filter::decode(dict, data) else {
+    let Ok(alpha) = retex_pdf_reader::filter::decode(dict, data) else {
         return vec![xobject_box(t, n)];
     };
     if bpc != 8 || w == 0 || h == 0 || alpha.len() < w * h {
@@ -629,7 +629,7 @@ fn xobject_box(t: &Table, n: u32) -> Rect {
         })
         .unwrap_or([0.0, 0.0, 1.0, 1.0]);
     match nums(b"Matrix").filter(|m| m.len() == 6) {
-        Some(m) => transform(&[m[0], m[1], m[2], m[3], m[4], m[5]], &bbox),
+        Some(m) => transform([m[0], m[1], m[2], m[3], m[4], m[5]], bbox),
         None => bbox,
     }
 }

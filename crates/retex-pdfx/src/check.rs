@@ -18,12 +18,12 @@
 
 use std::collections::BTreeMap;
 
-use retex_image::pdf::{Dict, Object, PdfFile};
+use retex_pdf_reader::{Dict, Object, PdfFile, string};
 
 use crate::boxes::{MM, Rect};
 use crate::content::{self, Token};
-use crate::matrix::{IDENTITY, Matrix, apply, concat, invert, transform};
 use crate::table::{Entry, Table};
+use retex_pdf_reader::matrix::{IDENTITY, Matrix, apply, concat, invert, transform};
 
 /// The least resolution of contone (colour and gray) images, in pixels
 /// per inch at the printed size: GWG 2022 reports images below 150 ppi
@@ -591,7 +591,7 @@ fn cff_scale(t: &Table, d: &Dict) -> f64 {
     let Some(Entry::Stream { dict, data }) = t.get(*n) else {
         return 1.0;
     };
-    let Ok(cff) = retex_image::pdf::filter::decode(dict, data) else {
+    let Ok(cff) = retex_pdf_reader::filter::decode(dict, data) else {
         return 1.0;
     };
     let Some((scale, bbox)) = cff_matrix_scale(&cff) else {
@@ -736,64 +736,6 @@ fn cff_matrix_scale(c: &[u8]) -> Option<(f64, Option<[f64; 4]>)> {
     (scale > 0.05 && scale < 50.0).then_some((scale, bbox))
 }
 
-/// The bytes of a string operand (literal or hexadecimal).
-fn string_bytes(o: &Object) -> Vec<u8> {
-    let Object::String(s) = o else {
-        return Vec::new();
-    };
-    if s.first() == Some(&b'<') {
-        let hex: Vec<u8> = s.iter().copied().filter(u8::is_ascii_hexdigit).collect();
-        return hex
-            .chunks(2)
-            .map(|c| {
-                let v = |b: u8| (b as char).to_digit(16).unwrap_or(0) as u8;
-                (v(c[0]) << 4) | c.get(1).map_or(0, |&b| v(b))
-            })
-            .collect();
-    }
-    let inner = s.get(1..s.len().saturating_sub(1)).unwrap_or(&[]);
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < inner.len() {
-        let c = inner[i];
-        i += 1;
-        if c != b'\\' {
-            out.push(c);
-            continue;
-        }
-        let Some(&e) = inner.get(i) else { break };
-        i += 1;
-        match e {
-            b'n' => out.push(b'\n'),
-            b'r' => out.push(b'\r'),
-            b't' => out.push(b'\t'),
-            b'b' => out.push(8),
-            b'f' => out.push(12),
-            b'0'..=b'7' => {
-                let mut v = u32::from(e - b'0');
-                for _ in 0..2 {
-                    match inner.get(i) {
-                        Some(&d @ b'0'..=b'7') => {
-                            v = v * 8 + u32::from(d - b'0');
-                            i += 1;
-                        }
-                        _ => break,
-                    }
-                }
-                out.push(v as u8);
-            }
-            b'\r' => {
-                if inner.get(i) == Some(&b'\n') {
-                    i += 1;
-                }
-            }
-            b'\n' => {}
-            other => out.push(other),
-        }
-    }
-    out
-}
-
 /// What an image is, as the checks need it.
 #[derive(Clone)]
 struct ImageInfo {
@@ -926,7 +868,7 @@ pub fn check_table(t: &Table) -> Vec<Finding> {
         let mut data = Vec::new();
         for n in t.content_refs(&page) {
             if let Some(Entry::Stream { dict, data: d }) = t.get(n)
-                && let Ok(d) = retex_image::pdf::filter::decode(dict, d)
+                && let Ok(d) = retex_pdf_reader::filter::decode(dict, d)
             {
                 data.extend_from_slice(&d);
                 data.push(b'\n');
@@ -1031,7 +973,7 @@ impl Page<'_> {
             operand_start = i + 1;
             let nums = content::numbers(operands).unwrap_or_default();
             let mut add = |x: f64, y: f64, ctm: &Matrix| {
-                let (x, y) = apply(ctm, x, y);
+                let (x, y) = apply(*ctm, x, y);
                 let r = path.get_or_insert([x, y, x, y]);
                 r[0] = r[0].min(x);
                 r[1] = r[1].min(y);
@@ -1047,7 +989,7 @@ impl Page<'_> {
                 }
                 b"cm" if nums.len() == 6 => {
                     let m = [nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]];
-                    gs.ctm = concat(&m, &gs.ctm);
+                    gs.ctm = concat(m, gs.ctm);
                 }
                 b"w" if nums.len() == 1 => gs.line_width = nums[0],
                 b"gs" => {
@@ -1097,8 +1039,8 @@ impl Page<'_> {
                 }
                 b"re" if nums.len() == 4 => {
                     let r = transform(
-                        &gs.ctm,
-                        &[nums[0], nums[1], nums[0] + nums[2], nums[1] + nums[3]],
+                        gs.ctm,
+                        [nums[0], nums[1], nums[0] + nums[2], nums[1] + nums[3]],
                     );
                     thinnest = thinnest.min((r[2] - r[0]).min(r[3] - r[1]));
                     add(r[0], r[1], &IDENTITY);
@@ -1234,7 +1176,7 @@ impl Page<'_> {
                     if op == b"TD" {
                         gs.leading = -nums[1];
                     }
-                    tlm = concat(&[1.0, 0.0, 0.0, 1.0, nums[0], nums[1]], &tlm);
+                    tlm = concat([1.0, 0.0, 0.0, 1.0, nums[0], nums[1]], tlm);
                     tm = tlm;
                 }
                 b"Tm" if nums.len() == 6 => {
@@ -1242,7 +1184,7 @@ impl Page<'_> {
                     tm = tlm;
                 }
                 b"T*" => {
-                    tlm = concat(&[1.0, 0.0, 0.0, 1.0, 0.0, -gs.leading], &tlm);
+                    tlm = concat([1.0, 0.0, 0.0, 1.0, 0.0, -gs.leading], tlm);
                     tm = tlm;
                 }
                 b"Tj" | b"'" | b"\"" | b"TJ" => {
@@ -1251,7 +1193,7 @@ impl Page<'_> {
                             gs.word_spacing = nums[0];
                             gs.char_spacing = nums[1];
                         }
-                        tlm = concat(&[1.0, 0.0, 0.0, 1.0, 0.0, -gs.leading], &tlm);
+                        tlm = concat([1.0, 0.0, 0.0, 1.0, 0.0, -gs.leading], tlm);
                         tm = tlm;
                     }
                     let parts: Vec<&Object> = match operands.last() {
@@ -1293,11 +1235,11 @@ impl Page<'_> {
         // The text's box in text space, from the start to where it ends,
         // from the descender to the ascender.
         let h = gs.size;
-        let end = apply(&invert(&start), tm[4], tm[5]).0;
+        let end = apply(invert(start).unwrap_or(IDENTITY), tm[4], tm[5]).0;
         let em = h * self.font(f).size_scale.max(1.0);
         let text_box = [0.0, -0.25 * em + gs.rise, end, 0.8 * em + gs.rise];
-        let trm = concat(&start, &gs.ctm);
-        let area = transform(&trm, &text_box);
+        let trm = concat(start, gs.ctm);
+        let area = transform(trm, text_box);
         let Some(area) = gs.clip.map_or(Some(area), |c| intersect(&area, &c)) else {
             return;
         };
@@ -1366,8 +1308,8 @@ impl Page<'_> {
     fn advance(&mut self, gs: &Gs, f: u32, tm: &mut Matrix, p: &Object) {
         let (size, tc, tw, th) = (gs.size, gs.char_spacing, gs.word_spacing, gs.scale);
         let tx = match p {
-            Object::String(_) => {
-                let bytes = string_bytes(p);
+            Object::String(s) => {
+                let bytes = string::bytes(s);
                 let font = self.font(f);
                 font.glyphs(&bytes)
                     .into_iter()
@@ -1376,7 +1318,7 @@ impl Page<'_> {
             }
             o => -o.as_f64().unwrap_or(0.0) / 1000.0 * size * th,
         };
-        *tm = concat(&[1.0, 0.0, 0.0, 1.0, tx, 0.0], tm);
+        *tm = concat([1.0, 0.0, 0.0, 1.0, tx, 0.0], *tm);
     }
 
     /// Notes font `n` if it is a Type 3 font drawn from bitmaps.
@@ -1398,7 +1340,7 @@ impl Page<'_> {
                 c.0.iter().take(4).any(|(_, v)| match v {
                     Object::Ref(m, _) => match t.get(*m) {
                         Some(Entry::Stream { dict, data }) => {
-                            retex_image::pdf::filter::decode(dict, data)
+                            retex_pdf_reader::filter::decode(dict, data)
                                 .is_ok_and(|s| s.windows(3).any(|w| w == b"BI " || w == b"BI\n"))
                         }
                         _ => false,
@@ -1636,21 +1578,21 @@ impl Page<'_> {
                     && let Some(m) = m.iter().map(Object::as_f64).collect::<Option<Vec<_>>>()
                     && m.len() == 6
                 {
-                    g.ctm = concat(&[m[0], m[1], m[2], m[3], m[4], m[5]], &g.ctm);
+                    g.ctm = concat([m[0], m[1], m[2], m[3], m[4], m[5]], g.ctm);
                 }
                 if let Some(b) = dict
                     .get(b"BBox")
                     .and_then(|b| t.resolve(b))
                     .and_then(crate::press::rect)
                 {
-                    let b = transform(&g.ctm, &b);
+                    let b = transform(g.ctm, b);
                     g.clip = g.clip.and_then(|c| intersect(&c, &b));
                     if g.clip.is_none() {
                         return;
                     }
                 }
                 let own = dict.get(b"Resources").and_then(|r| t.dict(r)).cloned();
-                let Ok(content) = retex_image::pdf::filter::decode(dict, data) else {
+                let Ok(content) = retex_pdf_reader::filter::decode(dict, data) else {
                     return;
                 };
                 // An included graphic (a PDF or SVG file, a TikZ
@@ -1747,7 +1689,7 @@ impl Page<'_> {
 
     /// The checks of an image placed with `gs`.
     fn image(&mut self, gs: &Gs, info: Option<ImageInfo>, n: Option<u32>) {
-        let area = transform(&gs.ctm, &[0.0, 0.0, 1.0, 1.0]);
+        let area = transform(gs.ctm, [0.0, 0.0, 1.0, 1.0]);
         let Some(area) = gs.clip.map_or(Some(area), |c| intersect(&area, &c)) else {
             return;
         };
@@ -1821,10 +1763,10 @@ fn image_ink(dict: &Dict, data: &[u8], w: u32, h: u32) -> Option<(f64, f64)> {
             .map(|f| Object::Name(f.to_vec()))
             .collect();
         crate::table::set(&mut d, b"Filter", Object::Array(rest));
-        let jpeg = retex_image::pdf::filter::decode(&d, data).ok()?;
+        let jpeg = retex_pdf_reader::filter::decode(&d, data).ok()?;
         crate::cmyk::decode_jpeg_cmyk(&jpeg)?
     } else {
-        retex_image::pdf::filter::decode(dict, data).ok()?
+        retex_pdf_reader::filter::decode(dict, data).ok()?
     };
     let n = (w as usize) * (h as usize);
     if pixels.len() < n * 4 || n == 0 {

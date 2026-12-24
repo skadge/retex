@@ -58,7 +58,7 @@ pub fn sources_wanted(args: &Args) -> bool {
 
 /// The PDF/X variant PDF `data` claims to be, if retex makes that one.
 fn claimed(data: &[u8]) -> Option<Variant> {
-    use retex_image::pdf::{Object, PdfFile};
+    use retex_pdf_reader::{Object, PdfFile};
     // Cheap first: the key, in an uncompressed XMP packet or in the Info
     // dictionary, or anywhere compressed (the kernel compresses its
     // packet unless told otherwise).
@@ -68,7 +68,7 @@ fn claimed(data: &[u8]) -> Option<Variant> {
     let catalog = file.resolve(&root)?;
     if let Some(m) = catalog.as_dict().and_then(|c| c.get(b"Metadata"))
         && let Some(Object::Stream(s)) = file.resolve(m).as_deref()
-        && let Ok(x) = retex_image::pdf::filter::decode(&s.dict, file.stream_data(s))
+        && let Ok(x) = retex_pdf_reader::filter::decode(&s.dict, file.stream_data(s))
     {
         texts.push(String::from_utf8_lossy(&x).into_owned());
     }
@@ -342,7 +342,7 @@ pub struct Made {
 
 /// The top edge of each page's MediaBox in PDF `data`.
 fn page_tops(data: &[u8]) -> Vec<f64> {
-    let Ok(file) = retex_image::pdf::PdfFile::parse(data) else {
+    let Ok(file) = retex_pdf_reader::PdfFile::parse(data) else {
         return Vec::new();
     };
     let Ok(t) = retex_pdfx::table::Table::read(&file) else {
@@ -352,9 +352,9 @@ fn page_tops(data: &[u8]) -> Vec<f64> {
         .iter()
         .map(
             |(_, p)| match p.get(b"MediaBox").and_then(|b| t.resolve(b)) {
-                Some(retex_image::pdf::Object::Array(a)) => a
+                Some(retex_pdf_reader::Object::Array(a)) => a
                     .get(3)
-                    .and_then(retex_image::pdf::Object::as_f64)
+                    .and_then(retex_pdf_reader::Object::as_f64)
                     .unwrap_or(0.0),
                 _ => 0.0,
             },

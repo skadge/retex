@@ -12,8 +12,8 @@ version number. The public API, which follows semantic versioning, is:
   hosts embed (see [`editors`](super::editors)).
 
 The other crates (`retex-engine`, `retex-pdf`, `retex-kpath`,
-`retex-font`, `retex-lua`, `retex-svg`, `retex-odf`, `retex-image` and
-the rest) are parts of retex published so that `retex` can be
+`retex-font`, `retex-lua`, `retex-svg`, `retex-odf`, `retex-image`,
+`retex-pdf-reader` and the rest) are parts of retex published so that `retex` can be
 installed from crates.io. Their API may change in any release; a
 program uses them through this crate. The module `alloc` of this crate
 is hidden from its documentation for the same reason.

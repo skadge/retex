@@ -1,8 +1,8 @@
 //! PDF functions (sampled, exponential, stitching, PostScript calculator)
 //! for shadings and colour spaces.
 
-use retex_image::pdf::PdfFile;
-use retex_image::pdf::object::{Dict, Object};
+use retex_pdf_reader::PdfFile;
+use retex_pdf_reader::object::{Dict, Object};
 
 use crate::{num, nums};
 

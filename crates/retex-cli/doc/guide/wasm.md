@@ -24,8 +24,8 @@ repository's CI checks it):
   from the module's log and records (see [`fragments`](super::fragments));
 * `retex-lsp` is the language server, fed with the module's records;
 * `retex-svg`, `retex-image`, `retex-diag`, `retex-highlight`,
-  `retex-pdf`, `retex-kpath` and `retex-font` build there too; they are
-  internal crates (see [`stability`](super::stability)).
+  `retex-pdf`, `retex-pdf-reader`, `retex-kpath` and `retex-font` build
+  there too; they are internal crates (see [`stability`](super::stability)).
 
 The design notes of the repository describe the module and its hosts:
 [`docs/design/browser.md`](https://gitlab.com/severin-lemaignan/retex/-/blob/main/docs/design/browser.md)
