@@ -6,7 +6,6 @@ use crate::Mp;
 use crate::codes::*;
 use crate::mp::*;
 use crate::node::{NodeId, Str};
-use crate::number::Number;
 use crate::sym::SymId;
 use crate::vars::*;
 
@@ -1552,11 +1551,6 @@ impl Mp {
         }
         self.scanner_status = NORMAL;
         self.get_x_next();
-    }
-
-    /// The current number as a [`Number`] (`cur_mod_number`).
-    pub fn cur_mod_number(&self) -> Number {
-        self.cur_mod_n
     }
 }
 

@@ -309,11 +309,6 @@ impl Mp {
         self.get_big_node(PAIR_NODE_TYPE)
     }
 
-    /// `mp_free_pair_node`.
-    pub fn free_pair_node(&mut self, p: NodeId) {
-        self.free_node(p);
-    }
-
     /// `mp_get_transform_node`.
     pub fn get_transform_node(&mut self) -> NodeId {
         self.get_big_node(TRANSFORM_NODE_TYPE)

@@ -7,7 +7,6 @@ use retex_arith::{self as arith, MAX_DIMEN, UNITY};
 
 use crate::Engine;
 use crate::cmd::Cmd;
-use crate::eqtb::Loc;
 use crate::glue::{self, Glue};
 use crate::hash::NO_CS;
 use crate::input::{ScannerStatus, TokKind};
@@ -1933,7 +1932,3 @@ pub fn normalize_glue(mut g: Glue) -> Glue {
     }
     g
 }
-
-/// Avoids an unused-import warning when `Loc` is not needed here.
-#[allow(dead_code)]
-fn _loc(_: Loc) {}

@@ -5,7 +5,6 @@ use crate::Mp;
 use crate::codes::*;
 use crate::input::*;
 use crate::node::NodeId;
-use crate::sym::SymId;
 use crate::values::{is_unknown_type, type_string};
 use crate::vars::COLLECTIVE_SUBSCRIPT;
 
@@ -776,10 +775,5 @@ impl Mp {
                 break;
             }
         }
-    }
-
-    /// The symbol of `cur_sym` (for commands that take one).
-    pub fn cur_symbol(&self) -> SymId {
-        self.cur_sym
     }
 }

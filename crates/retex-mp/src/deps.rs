@@ -66,13 +66,6 @@ impl Mp {
         self.set_dep_list(h, NodeId::NULL);
     }
 
-    /// Frees `dep_head` ("Free table entries").
-    pub fn free_deps(&mut self) {
-        let h = self.dep_head;
-        self.free_dep_node(h);
-        self.dep_head = NodeId::NULL;
-    }
-
     /// `mp_new_indep`: makes `p` a new independent variable.
     pub fn new_indep(&mut self, p: NodeId) {
         if self.deps.serial_no == MAX_INTEGER {

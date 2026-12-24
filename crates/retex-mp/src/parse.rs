@@ -5,7 +5,6 @@ use crate::Mp;
 use crate::codes::*;
 use crate::knot::{KnotId, METAPOST_USER};
 use crate::node::NodeId;
-use crate::number::Number;
 use crate::sym::SymId;
 use crate::values::is_unknown_type;
 
@@ -1406,11 +1405,6 @@ impl Mp {
             self.flush_cur_exp(v);
             self.cur_exp.ty = BOOLEAN_TYPE;
         }
-    }
-
-    /// The `cur_mod` number (`cur_mod_number`), for operations.
-    pub fn cur_mod_num(&self) -> Number {
-        self.cur_mod_n
     }
 }
 

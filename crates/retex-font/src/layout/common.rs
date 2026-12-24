@@ -366,24 +366,6 @@ impl<S> LayoutTable<S> {
             }
         }
     }
-
-    /// The lookup indices of the features with tag `feature` enabled for
-    /// `script`/`lang`.
-    pub fn feature_lookups(&self, script: Tag, lang: Tag, feature: Tag) -> Vec<u16> {
-        let mut out = Vec::new();
-        if let Some(ls) = self.lang_sys(script, lang) {
-            for &fi in ls.required.iter().chain(&ls.features) {
-                if let Some(f) = self.features.get(fi as usize)
-                    && f.tag == feature
-                {
-                    out.extend_from_slice(&f.lookups);
-                }
-            }
-        }
-        out.sort_unstable();
-        out.dedup();
-        out
-    }
 }
 
 /// A script or language tag as luaotfload keys it: lowercase, without

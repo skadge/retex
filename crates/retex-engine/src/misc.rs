@@ -833,10 +833,6 @@ impl Engine {
     }
 }
 
-/// Avoids an unused import warning while `pg` is not used directly.
-#[allow(dead_code)]
-const _PG: u32 = pg::assign_int::COUNT;
-
 impl Engine {
     /// Converts a dimension string like `"1.5pt"` to scaled points by
     /// running TeX's dimension scanner on it (for the Lua API).

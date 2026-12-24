@@ -15,11 +15,6 @@ use crate::{Mp, X_CODE, Y_CODE};
 const MAX_ARC_DEPTH: u32 = 512;
 
 impl Mp {
-    /// `mp_number_as_double`.
-    pub fn number_as_double(&self, n: Number) -> f64 {
-        n.to_double()
-    }
-
     /// `mp_eval_cubic`: the `x` or `y` coordinate (`c`) of the point at
     /// fraction `t` of the cubic from `p` to `q`.
     pub fn eval_cubic(&mut self, p: KnotId, q: KnotId, c: usize, t: Number) -> Number {
