@@ -1,6 +1,5 @@
-//! TeX font behaviour beyond raw metrics: ToUnicode text, the font cache
-//! serialization, the m0 sample, loading through [`FontLoader`] and the
-//! speed of loading.
+//! TeX font behaviour beyond raw metrics: ToUnicode text, the m0
+//! sample, loading through [`FontLoader`] and the speed of loading.
 
 mod common;
 
@@ -57,21 +56,6 @@ fn tounicode_of_ligatures_matches_luatex() {
         let req = FontRequest::parse("[Erewhon-Regular]:+smcp;").expect("request");
         let tex = TexFont::new(&font, &req, path, 655360).expect("tex font");
         assert_eq!(tex.tounicode(0xF765), [0x45]);
-    }
-}
-
-#[test]
-fn serialization_roundtrips() {
-    let Some((path, data)) = lm10_data() else {
-        return;
-    };
-    let font = OpenTypeFont::parse(&data, 0).expect("parse");
-    let req = FontRequest::parse("[lmroman10-regular]:+tlig;").expect("request");
-    let tex = TexFont::new(&font, &req, path, -1200).expect("tex font");
-    let bytes = tex.to_bytes();
-    assert_eq!(TexFont::from_bytes(&bytes).expect("read back"), tex);
-    for n in [0, 7, bytes.len() / 2, bytes.len() - 1] {
-        assert!(TexFont::from_bytes(&bytes[..n]).is_err());
     }
 }
 

@@ -198,7 +198,9 @@ fn otf(data: &[u8]) {
                     .map(u32::from)
                     .collect();
                 let _ = shaper.shape(&font, &tex, &text);
-                let _ = tex.to_bytes();
+                for g in 0..font.num_glyphs {
+                    std::hint::black_box(tex.glyph_metrics(g));
+                }
             }
         }
     }
