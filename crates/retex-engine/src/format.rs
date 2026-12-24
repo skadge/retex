@@ -302,6 +302,40 @@ impl Engine {
                 params.u(pool.id(&s.val).into());
             }
         }
+        // Every field is named, so that a new one is not forgotten: it does not
+        // compile until it is written here or left out for a reason.
+        let crate::eqtb::Eqtb {
+            cs: _,
+            int_par: _,
+            count: _,
+            attr: _,
+            dimen_par: _,
+            dimen: _,
+            glue_par: _,
+            skip: _,
+            muskip: _,
+            toks_par: _,
+            toks: _,
+            boxes: _,
+            cur_font: _,
+            math_font: _,
+            par_shape: _,
+            etex_shape: _,
+            catcode_tables: _,
+            lc: _,
+            uc: _,
+            sf: _,
+            math: _,
+            del: _,
+            math_param: _,
+            local_box: _,
+            dir_par: _,
+            local_count: _,
+            // About the attributes set in this run, not in the format.
+            attr_generation: _,
+            attrs_in_use: _,
+            attr_max: _,
+        } = &self.eqtb;
         // Boxes.
         let n = self.eqtb.boxes.iter().filter(|s| !s.val.is_null()).count();
         params.u(n as u64);
@@ -409,6 +443,37 @@ impl Engine {
         let mut fonts = Writer::default();
         fonts.u(self.fonts.fonts.len() as u64);
         for (f, fi) in self.fonts.fonts.iter().enumerate() {
+            // Every field is named, so that a new one is not forgotten: it does not
+            // compile until it is written here or left out for a reason.
+            let FontInfo {
+                name: _,
+                size: _,
+                design_size: _,
+                checksum: _,
+                params: _,
+                chars: _,
+                hyphen_char: _,
+                skew_char: _,
+                kind: _,
+                handle: _,
+                char_codes: _,
+                ignore_ligatures: _,
+                data: _,
+                expansion: _,
+                math_constants: _,
+                vf: _,
+                // Made again from the TFM data.
+                lig_kern: _,
+                right_boundary: _,
+                // A font of a format is not reused by `\font` (observed).
+                size_spec: _,
+                // Always set in a format.
+                frozen: _,
+                // Fonts from Lua, whose host data a format does not have either.
+                math_chars: _,
+                vertical: _,
+                amended: _,
+            } = fi;
             fonts.bytes(&fi.name);
             fonts.i(fi.size.into());
             fonts.i(fi.design_size.into());
