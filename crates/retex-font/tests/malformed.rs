@@ -29,7 +29,9 @@ fn exercise(data: &[u8]) {
         let glyphs: Vec<u16> = (0..font.num_glyphs.min(64)).collect();
         let _ = subset_cid(cff, "X", &glyphs);
     }
-    let _ = TexFont::from_bytes(&tex.to_bytes());
+    for g in 0..font.num_glyphs {
+        std::hint::black_box(tex.glyph_metrics(g));
+    }
 }
 
 /// A small deterministic generator (xorshift).
