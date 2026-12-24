@@ -17,18 +17,17 @@
 //! the macros they run have other definitions.
 
 use std::cell::RefCell;
-use std::rc::Rc;
 
 use super::Native;
-use super::deps::{self, Deps};
+use super::deps::{self, Deps, macro_meaning};
 use super::pgfdim as d;
 use crate::Engine;
 use crate::cmd::Cmd;
-use crate::eqtb::{Loc, Meaning, Val};
+use crate::eqtb::{Loc, Val};
 use crate::maincontrol::ModeKind;
 use crate::primitives_gen::assign_int as ip;
 use crate::scan::REG_OFFSET;
-use crate::token::{Macro, Token, TokenList};
+use crate::token::{Token, TokenList};
 
 /// `\pgf@sys@bp`.
 pub(super) const BP: Native = Native {
@@ -129,17 +128,6 @@ fn protocol(e: &Engine) -> Option<(crate::hash::CsId, Vec<Token>)> {
     Some((cs, body.to_vec()))
 }
 
-fn macro_meaning(body: Vec<Token>) -> Meaning {
-    let mut t = Vec::with_capacity(body.len() + 1);
-    t.push(Token::END_MATCH);
-    t.extend(body);
-    Meaning {
-        cmd: Cmd::Call,
-        chr: 0,
-        mac: Some(Rc::new(Macro::new(false, Rc::from(t)))),
-    }
-}
-
 /// The value of `\pgf@x=#1\relax` for the forms pgf passes: a decimal
 /// followed by `pt`, or one dimension register.
 fn dimension(e: &Engine, arg: &[Token]) -> Option<i32> {
@@ -233,7 +221,7 @@ fn run_bp(e: &mut Engine, args: &[TokenList]) -> bool {
     };
     body.extend(d::print(x).iter().map(|&c| Token::other(u32::from(c))));
     body.push(Token::SPACE);
-    e.geq_define(Loc::Cs(cs), Val::Meaning(macro_meaning(body)));
+    e.geq_define(Loc::Cs(cs), Val::Meaning(macro_meaning(&body)));
     if super::debug() {
         eprintln!("[native] pgfsys bp native");
     }
@@ -272,11 +260,11 @@ fn run_literal(e: &mut Engine, args: &[TokenList]) -> bool {
     t.extend_from_slice(text);
     t.push(Token::SPACE);
     t.push(Token::RIGHT_BRACE);
-    e.eq_define(Loc::Cs(temp), Val::Meaning(macro_meaning(t)));
+    e.eq_define(Loc::Cs(temp), Val::Meaning(macro_meaning(&t)));
     body.extend_from_slice(text);
     body.push(Token::SPACE);
     if buffered {
-        e.geq_define(Loc::Cs(cs), Val::Meaning(macro_meaning(body)));
+        e.geq_define(Loc::Cs(cs), Val::Meaning(macro_meaning(&body)));
     } else {
         let em = e.eqtb.meaning(empty).clone();
         e.geq_define(Loc::Cs(cs), Val::Meaning(em));

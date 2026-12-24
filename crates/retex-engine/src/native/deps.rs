@@ -2,13 +2,15 @@
 //! macros a native implementation's TeX code would run, checked against
 //! known definitions) and a restricted `\edef` expander.
 
+use std::rc::Rc;
+
 use super::Following;
 use crate::Engine;
 use crate::cmd::Cmd;
 use crate::eqtb::Meaning;
 use crate::hash::CsId;
 use crate::scan::REG_OFFSET;
-use crate::token::Token;
+use crate::token::{Macro, Token};
 
 /// A group of control sequences whose meanings must be the known ones: a
 /// combined fingerprint of their definitions, recomputed only when one of
@@ -178,6 +180,24 @@ pub fn plain_body(e: &Engine, cs: CsId) -> Option<&[Token]> {
         return None;
     }
     Some(&mac.tokens[1..])
+}
+
+/// The meaning of a parameterless macro with body `body`, as `\def` or
+/// `\edef` make it.
+pub fn macro_meaning(body: &[Token]) -> Meaning {
+    let mut t = Vec::with_capacity(body.len() + 1);
+    t.push(Token::END_MATCH);
+    t.extend_from_slice(body);
+    Meaning {
+        cmd: Cmd::Call,
+        chr: 0,
+        mac: Some(Rc::new(Macro::new(false, Rc::from(t)))),
+    }
+}
+
+/// Whether `t` is a parameter token (`#`) or the end of an alignment row.
+pub fn is_param(t: Token) -> bool {
+    !t.is_cs() && (t.cmd_code() == Cmd::MacParam as u32 || t.cmd_code() == Cmd::CarRet as u32)
 }
 
 /// `\edef` of `tokens` for the forms that occur in practice: characters

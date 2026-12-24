@@ -129,7 +129,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::Native;
-use super::deps::{self, Deps};
+use super::deps::{self, Deps, is_param, macro_meaning};
 use super::latex::{ifx, token_meaning};
 use crate::Engine;
 use crate::cmd::Cmd;
@@ -137,7 +137,7 @@ use crate::eqtb::{Loc, Meaning, Val};
 use crate::hash::{CsId, UNDEFINED_CS};
 use crate::primitives_gen::assign_int as ip;
 use crate::scan::REG_OFFSET;
-use crate::token::{Macro, Token, TokenList};
+use crate::token::{Token, TokenList};
 
 /// `\pgfkeys@unpack`.
 pub(super) const UNPACK: Native = Native {
@@ -285,10 +285,6 @@ fn is_right(t: Token) -> bool {
     !t.is_cs() && t.cmd_code() == Cmd::RightBrace as u32
 }
 
-fn is_param(t: Token) -> bool {
-    !t.is_cs() && (t.cmd_code() == Cmd::MacParam as u32 || t.cmd_code() == Cmd::CarRet as u32)
-}
-
 /// TeX's match of a delimited parameter against `s[from..]`: the end of
 /// the argument (the first occurrence of `delim` outside braces) and the
 /// index after the delimiter; `None` if `s` ends first or has an
@@ -330,19 +326,6 @@ pub(super) fn strip(arg: &[Token]) -> &[Token] {
         }
     }
     arg
-}
-
-/// A parameterless macro's meaning with body `body`, as `\def` or
-/// `\edef` make it.
-fn macro_meaning(body: &[Token]) -> Meaning {
-    let mut t = Vec::with_capacity(body.len() + 1);
-    t.push(Token::END_MATCH);
-    t.extend_from_slice(body);
-    Meaning {
-        cmd: Cmd::Call,
-        chr: 0,
-        mac: Some(Rc::new(Macro::new(false, Rc::from(t)))),
-    }
 }
 
 fn token_list(t: &[Token]) -> TokenList {

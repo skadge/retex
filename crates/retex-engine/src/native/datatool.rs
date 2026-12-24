@@ -41,16 +41,15 @@
 //! code runs or its variables have other definitions.
 
 use std::cell::RefCell;
-use std::rc::Rc;
 
 use super::Native;
-use super::deps::{self, Deps};
+use super::deps::{self, Deps, macro_meaning};
 use crate::Engine;
 use crate::cmd::Cmd;
-use crate::eqtb::{Loc, Meaning, Val};
+use crate::eqtb::{Loc, Val};
 use crate::primitives_gen::assign_int as ip;
 use crate::scan::REG_OFFSET;
-use crate::token::{Macro, Token, TokenList};
+use crate::token::{Token, TokenList};
 
 /// `\__datatool_if_starts_or_ends_with:nnTF` of datatool 3.x.
 pub(super) const IF_STARTS_OR_ENDS_WITH: Native = Native {
@@ -176,17 +175,6 @@ fn range<'a>(t: &'a [Token], items: &[(usize, usize)], i: usize, j: usize) -> &'
         return &[];
     }
     &t[items[s].0..items[e - 1].1]
-}
-
-fn macro_meaning(body: &[Token]) -> Meaning {
-    let mut t = Vec::with_capacity(body.len() + 1);
-    t.push(Token::END_MATCH);
-    t.extend_from_slice(body);
-    Meaning {
-        cmd: Cmd::Call,
-        chr: 0,
-        mac: Some(Rc::new(Macro::new(false, Rc::from(t)))),
-    }
 }
 
 /// The `\count` register of integer variable `name`.

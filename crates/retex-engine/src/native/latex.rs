@@ -33,12 +33,12 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::Native;
-use super::deps::Deps;
+use super::deps::{Deps, is_param, macro_meaning};
 use crate::Engine;
 use crate::cmd::Cmd;
 use crate::eqtb::{Loc, Meaning, Val};
 use crate::primitives_gen::assign_int as ip;
-use crate::token::{Macro, Token, TokenList};
+use crate::token::{Token, TokenList};
 
 /// `\@ifnextchar`.
 pub(super) const IFNEXTCHAR: Native = Native {
@@ -128,21 +128,6 @@ pub fn token_meaning(e: &Engine, t: Token) -> Meaning {
     }
 }
 
-fn macro_meaning(body: &[Token]) -> Meaning {
-    let mut t = Vec::with_capacity(body.len() + 1);
-    t.push(Token::END_MATCH);
-    t.extend_from_slice(body);
-    Meaning {
-        cmd: Cmd::Call,
-        chr: 0,
-        mac: Some(Rc::new(Macro::new(false, Rc::from(t)))),
-    }
-}
-
-fn is_param(t: &Token) -> bool {
-    !t.is_cs() && (t.cmd_code() == Cmd::MacParam as u32 || t.cmd_code() == Cmd::CarRet as u32)
-}
-
 fn run_ifnextchar(e: &mut Engine, args: &[TokenList]) -> bool {
     if !DEPS.with(|d| d.borrow_mut().check(e)) {
         return why("@ifnextchar", "dependencies");
@@ -208,7 +193,7 @@ fn ifnextchar(e: &mut Engine, args: &[TokenList], n: &Names) -> bool {
     if !c.is_cs() && c.cmd_code() == Cmd::Spacer as u32 {
         return why("space");
     }
-    if args[1].iter().any(is_param) || args[2].iter().any(is_param) {
+    if args[1].iter().chain(args[2].iter()).any(|&t| is_param(t)) {
         return why("parameter characters");
     }
     let lookup = |k: usize| e.hash.lookup(n.names[k]);
