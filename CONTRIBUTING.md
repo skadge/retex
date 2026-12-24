@@ -9,7 +9,9 @@
   included), `cargo rustdoc -p retex -- -D warnings` (the documentation
   that docs.rs shows, without broken links) and
   `cargo clippy -p retex --no-default-features` (retex without package
-  downloads). Before a release, `cargo xtask ci --full` runs
+  downloads). It also checks the length of the Rust files
+  (`cargo xtask file-sizes`): 2000 lines at most, or the file's own limit
+  in `xtask/file-sizes.txt`. Before a release, `cargo xtask ci --full` runs
   those too, and checks the minimum Rust version (`cargo +1.88 check`).
 * **Releases.** A tag `X.Y.Z` (the version of `Cargo.toml`, without a `v`)
   starts the GitLab pipeline of `.gitlab-ci.yml`: the programs for Linux, Windows and

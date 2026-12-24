@@ -39,6 +39,7 @@ mod oracle;
 mod pgf;
 mod python;
 mod raster;
+mod sizes;
 mod svg;
 mod util;
 mod wasm;
@@ -52,6 +53,8 @@ commands:
   ci                      fmt --check, clippy -D warnings, tests (not the slow ones)
          [--full]         all tests, the Python package's, the ODT torture suite
                           (odt-check) and the minimum Rust version (before a release)
+  file-sizes [--update]   the limits on the lines of Rust files (also in ci);
+                          --update lowers those of shorter files
   oracle FILE|DIR|GLOB... compare the candidate engine with lualatex
          [--engine CMD] [--keep] [--single-pass] [--external-passes] [--timeout SECS]
   bench FILE.tex          time lualatex and the candidate engine
@@ -106,6 +109,7 @@ fn main() -> ExitCode {
     let mut args = util::Args::new(args);
     let result = match command.as_str() {
         "ci" => Ok(ci(args.flag("--full"))),
+        "file-sizes" => sizes::run(args),
         "oracle" => oracle::run(args),
         "bundle-check" => bundle::run(args),
         "bench" => bench::run(args),
@@ -289,6 +293,13 @@ fn ci(full: bool) -> bool {
             eprintln!("xtask ci: step failed");
             return false;
         }
+    }
+    if !sizes::run(util::Args::new(Vec::new())).unwrap_or_else(|e| {
+        eprintln!("xtask ci: {e}");
+        false
+    }) {
+        eprintln!("xtask ci: a file is over its limit of lines");
+        return false;
     }
     if !web_tests() {
         eprintln!("xtask ci: the browser editor's tests fail");
