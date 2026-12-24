@@ -300,3 +300,55 @@ fn boxes_survive_the_format() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The fonts of a format keep their per-character codes, their expansion
+/// and the drawing commands of virtual fonts, whose text was missing
+/// from the PDF.
+#[test]
+fn fonts_survive_the_format() {
+    let dir = std::env::temp_dir().join(format!("retex-fmt-fonts-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("fonts.ini"),
+        "\\catcode`\\{=1 \\catcode`\\}=2 \\catcode`\\#=6\n\
+         \\directlua{tex.enableprimitives('',tex.extraprimitives())}\n\
+         \\font\\x=cmr10 \\lpcode\\x`A=100 \\rpcode\\x`B=200 \\efcode\\x`C=300\n\
+         \\expandglyphsinfont\\x 20 10 5\n\
+         \\font\\y=cmr9 \\ignoreligaturesinfont\\y\n\
+         \\font\\v=ptmr7t\n\
+         \\def\\show{%\n\
+           \\setbox1\\hbox{\\y ffi}\\setbox2\\hbox{\\x A}%\n\
+           \\hsize=61pt\\parindent=0pt\\hbadness=10000\n\
+           \\setbox3\\vbox{\\x\\adjustspacing=2 A A A A A\\par\\global\\count1=\\badness}%\n\
+           \\immediate\\write16{fonts: [\\the\\lpcode\\x`A,\\the\\rpcode\\x`B,\\the\\efcode\\x`C,%\n\
+             \\the\\wd1,\\the\\wd2,\\the\\count1]}}\n\
+         \\localleftbox{\\kern3pt}\\show\\dump\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("use.tex"),
+        "\\show\\outputmode=1\n\\shipout\\hbox{\\v A}\\end\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args(["--compat=lualatex", "-interaction=nonstopmode"])
+            .args(args)
+            .env("RETEX_CACHE", dir.join("cache"))
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let shown = |out: &str| {
+        let start = out.find("fonts: [").unwrap_or_else(|| panic!("{out}"));
+        out[start..].split(']').next().unwrap().to_owned()
+    };
+    let before = shown(&run(&["-ini", "fonts.ini"]));
+    let out = run(&["-fmt=fonts", "use.tex"]);
+    assert!(before.starts_with("fonts: [100,200,300,"), "{before}");
+    assert_eq!(before, shown(&out));
+    assert!(!out.contains("cannot be drawn"), "{out}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -40,6 +40,11 @@
 * The library: the diagnostics of a build include the hints about the
   source, as documented, and messages take the main document and the
   output directory into account as the command does.
+* The fonts of a format keep what is set for them: `\lpcode`, `\rpcode`,
+  `\efcode` and the like, `\ignoreligaturesinfont` and
+  `\expandglyphsinfont`. Text in a virtual font (`ptmr7t` for example)
+  that a format had loaded was missing from the PDF. `\localleftbox` and
+  `\localrightbox` are kept too.
 
 ## 2.11.1 (2026-12-23)
 

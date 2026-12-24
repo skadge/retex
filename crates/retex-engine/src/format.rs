@@ -14,7 +14,7 @@ use crate::Engine;
 use crate::cmd::Cmd;
 use crate::eqtb::{CodeTable, Meaning, Slot};
 use crate::figfile::Holder;
-use crate::fonts::{CharMetrics, FontInfo, FontKind};
+use crate::fonts::{CharMetrics, FontInfo, FontKind, PacketCommand, VirtualFont};
 use crate::glue::Glue;
 use crate::hash::{CsId, CsKind, CsTable};
 use crate::token::{Macro, Token, TokenList};
@@ -22,7 +22,7 @@ use crate::token::{Macro, Token, TokenList};
 /// The magic bytes at the start of every format file.
 pub const MAGIC: &[u8; 8] = b"RETEXFMT";
 /// The format layout version; bump on any incompatible change.
-pub const FORMAT_VERSION: u32 = 13;
+pub const FORMAT_VERSION: u32 = 14;
 
 /// Errors while loading a format.
 #[derive(Debug, thiserror::Error)]
@@ -312,6 +312,12 @@ impl Engine {
                 let _ = self.write_list(&mut params, s.val, Holder::Format);
             }
         }
+        for s in &self.eqtb.local_box {
+            let _ = self.write_list(&mut params, s.val, Holder::Format);
+        }
+        for s in &self.eqtb.local_count {
+            params.i(s.val.into());
+        }
         params.u(self.eqtb.cur_font.val.into());
         let n = self.eqtb.math_font.iter().filter(|s| s.val != 0).count();
         params.u(n as u64);
@@ -450,6 +456,26 @@ impl Engine {
                     }
                 }
             }
+            for codes in &fi.char_codes {
+                let mut codes: Vec<(&u32, &i32)> = codes.iter().collect();
+                codes.sort();
+                fonts.u(codes.len() as u64);
+                for (c, v) in codes {
+                    fonts.u((*c).into());
+                    fonts.i((*v).into());
+                }
+            }
+            fonts.i(fi.ignore_ligatures.into());
+            match &fi.expansion {
+                None => fonts.u(0),
+                Some(e) => {
+                    fonts.u(1);
+                    for v in [e.stretch, e.shrink, e.step] {
+                        fonts.i(v.into());
+                    }
+                }
+            }
+            self.dump_virtual_font(&mut fonts, fi.vf.as_deref());
         }
         // Miscellaneous state.
         let mut misc = Writer::default();
@@ -544,6 +570,113 @@ impl Engine {
             out.bytes(&part.buf);
         }
         out.buf
+    }
+
+    /// Writes the drawing commands of a virtual font. A font whose
+    /// commands call Lua, by references into the host of this run, is
+    /// written without them.
+    fn dump_virtual_font(&self, w: &mut Writer, vf: Option<&VirtualFont>) {
+        let calls_lua = |vf: &VirtualFont| {
+            let mut commands = vf.packets.values().flat_map(|p| p.iter());
+            commands.any(|c| matches!(c, PacketCommand::Lua(_)))
+        };
+        let Some(vf) = vf.filter(|vf| !calls_lua(vf)) else {
+            w.u(0);
+            return;
+        };
+        w.u(1);
+        w.u(vf.fonts.len() as u64);
+        for f in &vf.fonts {
+            w.u((*f).into());
+        }
+        let mut packets: Vec<_> = vf.packets.iter().collect();
+        packets.sort_by_key(|(c, _)| **c);
+        w.u(packets.len() as u64);
+        for (c, packet) in packets {
+            w.u((*c).into());
+            w.u(packet.len() as u64);
+            for command in packet {
+                match command {
+                    PacketCommand::Font(n) => {
+                        w.u(0);
+                        w.u(*n as u64);
+                    }
+                    PacketCommand::FontId(f) => {
+                        w.u(1);
+                        w.u((*f).into());
+                    }
+                    PacketCommand::Char(c) => {
+                        w.u(2);
+                        w.u((*c).into());
+                    }
+                    PacketCommand::Rule { height, width } => {
+                        w.u(3);
+                        w.i((*height).into());
+                        w.i((*width).into());
+                    }
+                    PacketCommand::Right(x) => {
+                        w.u(4);
+                        w.i((*x).into());
+                    }
+                    PacketCommand::Down(y) => {
+                        w.u(5);
+                        w.i((*y).into());
+                    }
+                    PacketCommand::Push => w.u(6),
+                    PacketCommand::Pop => w.u(7),
+                    PacketCommand::Special(s) => {
+                        w.u(8);
+                        w.bytes(s);
+                    }
+                    PacketCommand::Pdf(mode, s) => {
+                        w.u(9);
+                        w.u((*mode).into());
+                        w.bytes(s);
+                    }
+                    PacketCommand::Node(p) => {
+                        w.u(10);
+                        let _ = self.write_list(w, *p, Holder::Format);
+                    }
+                    PacketCommand::Lua(_) => unreachable!("such a font has no commands here"),
+                }
+            }
+        }
+    }
+
+    /// The commands written by [`dump_virtual_font`](Self::dump_virtual_font).
+    fn undump_virtual_font(&mut self, r: &mut Reader) -> Result<Option<VirtualFont>, FormatError> {
+        if r.u()? == 0 {
+            return Ok(None);
+        }
+        let mut vf = VirtualFont::default();
+        for _ in 0..r.u()? {
+            vf.fonts.push(r.u32()?);
+        }
+        for _ in 0..r.u()? {
+            let c = r.u32()?;
+            let mut packet = Vec::new();
+            for _ in 0..r.u()? {
+                packet.push(match r.u()? {
+                    0 => PacketCommand::Font(r.u()? as usize),
+                    1 => PacketCommand::FontId(r.u32()?),
+                    2 => PacketCommand::Char(r.u32()?),
+                    3 => PacketCommand::Rule {
+                        height: r.i32()?,
+                        width: r.i32()?,
+                    },
+                    4 => PacketCommand::Right(r.i32()?),
+                    5 => PacketCommand::Down(r.i32()?),
+                    6 => PacketCommand::Push,
+                    7 => PacketCommand::Pop,
+                    8 => PacketCommand::Special(r.bytes()?.to_vec()),
+                    9 => PacketCommand::Pdf(r.u()? as u8, r.bytes()?.to_vec()),
+                    10 => PacketCommand::Node(self.read_list(r, None)?),
+                    _ => return Err(FormatError::Corrupt("virtual font command")),
+                });
+            }
+            vf.packets.insert(c, packet.into());
+        }
+        Ok(Some(vf))
     }
 
     /// Restores the engine state from an engine section produced by
@@ -697,6 +830,12 @@ impl Engine {
                 .ok_or(FormatError::Corrupt("box index"))?
                 .val = b;
         }
+        for i in 0..self.eqtb.local_box.len() {
+            self.eqtb.local_box[i].val = self.read_list(r, None)?;
+        }
+        for s in &mut self.eqtb.local_count {
+            s.val = r.i32()?;
+        }
         self.eqtb.cur_font.val = r.u32()?;
         let n = r.u()? as usize;
         for _ in 0..n {
@@ -841,6 +980,20 @@ impl Engine {
                 }
                 fi.math_constants = Some(std::rc::Rc::new(m));
             }
+            for codes in &mut fi.char_codes {
+                for _ in 0..r.u()? {
+                    codes.insert(r.u32()?, r.i32()?);
+                }
+            }
+            fi.ignore_ligatures = r.i32()?;
+            if r.u()? != 0 {
+                fi.expansion = Some(crate::expansion::FontExpansion {
+                    stretch: r.i32()?,
+                    shrink: r.i32()?,
+                    step: r.i32()?,
+                });
+            }
+            fi.vf = self.undump_virtual_font(r)?.map(Rc::new);
             fi.frozen = true;
             self.fonts.fonts.push(fi);
             self.fonts.id_cs.push(cs);
