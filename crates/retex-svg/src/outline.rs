@@ -220,6 +220,10 @@ impl TrueType {
             let ys = coord(4, 32)?;
             let mut start = 0;
             for &end in &ends {
+                // Ends that decrease leave points without coordinates.
+                if end >= npts {
+                    return None;
+                }
                 let pts: Vec<(f64, f64, bool)> = (start..=end)
                     .map(|k| {
                         let (x, y) = tx(xs[k], ys[k]);
@@ -714,6 +718,25 @@ mod tests {
             &mut p,
         );
         assert_eq!(p.finish(), "M0 0C6.67 0 10 3.33 10 10L0 0Z");
+    }
+
+    /// A glyph whose contours end at the points 9 and 0: only one point
+    /// has coordinates.
+    #[test]
+    fn contour_ends_that_decrease() {
+        let glyph = [
+            0, 2, 0, 0, 0, 0, 0, 0, 0, 0, // two contours, bounding box
+            0, 9, 0, 0, 0, 0,    // contour ends, no instructions
+            0x31, // on the curve, both coordinates 0
+        ];
+        let tt = TrueType {
+            loca: vec![0, glyph.len() as u32],
+            glyf: (0, glyph.len()),
+            data: glyph.to_vec(),
+            upem: 1000.0,
+            cmaps: Vec::new(),
+        };
+        assert_eq!(tt.outline(0), "");
     }
 
     #[test]
