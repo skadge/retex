@@ -301,11 +301,7 @@ impl Engine {
         fp.u(source);
         fp.u(meanings);
         fp.u(self.fp_registers());
-        fp.u(self.fonts.fonts.len() as u64);
-        for f in &self.fonts.fonts {
-            fp.bytes(&f.name);
-            fp.i(f.size.into());
-        }
+        self.fp_fonts(&mut fp);
         fp.u(matches!(self.mode, Mode::Vertical | Mode::InternalVertical).into());
         fp.u(self.nodes.sync.is_some().into());
         fp.u(tag.into());

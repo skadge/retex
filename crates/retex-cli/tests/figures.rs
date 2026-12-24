@@ -59,3 +59,37 @@ fn pictures_replayed_in_the_next_build() {
     assert!(third.contains("1 replayed"), "{third}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Font parameters are not in the source of a picture, nor in a macro or
+/// a register: a picture that uses `em` was replayed at its old size.
+/// (There is text before it: a picture that starts a paragraph is not
+/// replayed.)
+#[test]
+fn a_changed_font_parameter_is_not_replayed() {
+    let dir = std::env::temp_dir().join(format!("retex-figures-font-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let doc = |setting: &str| {
+        format!(
+            "\\documentclass{{article}}\n\\usepackage{{tikz}}\n\\begin{{document}}\n{setting} Text,\n\
+             \\begin{{tikzpicture}}\\draw (0,0) rectangle (3em,1);\\end{{tikzpicture}}\n\
+             \\end{{document}}\n"
+        )
+    };
+    let settings = [
+        "\\fontdimen6\\font=10pt",
+        "\\fontdimen6\\font=40pt",
+        "\\fontdimen6\\font=40pt\\hyphenchar\\font=-1",
+        "\\fontdimen6\\font=40pt\\hyphenchar\\font=-1\\lpcode\\font`A=100",
+    ];
+    for s in settings {
+        std::fs::write(dir.join("doc.tex"), doc(s)).unwrap();
+        let (_, plain) = build(&dir, "off");
+        let (first, cached) = build(&dir, "on");
+        assert!(first.contains("0 replayed"), "{s}: {first}");
+        assert_eq!(plain, cached, "{s}");
+        let (second, _) = build(&dir, "on");
+        assert!(second.contains("1 replayed"), "{s}: {second}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

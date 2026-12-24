@@ -655,14 +655,43 @@ impl Engine {
         h.get()
     }
 
-    /// Fonts, files and counters.
-    fn fp_misc(&self) -> u64 {
-        let mut h = Fp::default();
+    /// Adds the fonts: their names, sizes and what a document can change
+    /// of them.
+    pub(crate) fn fp_fonts(&self, h: &mut Fp) {
         h.u(self.fonts.fonts.len() as u64);
         for f in &self.fonts.fonts {
             h.bytes(&f.name);
             h.i(f.size.into());
+            h.u(f.params.len() as u64);
+            for &p in &f.params {
+                h.i(p.into());
+            }
+            for v in [f.hyphen_char, f.skew_char, f.ignore_ligatures] {
+                h.i(v.into());
+            }
+            let e = f.expansion.unwrap_or_default();
+            for v in [e.stretch, e.shrink, e.step] {
+                h.i(v.into());
+            }
+            // A sum, which does not depend on the order of the entries:
+            // microtype sets hundreds of codes for each font.
+            for codes in &f.char_codes {
+                let sum = codes.iter().fold(0u64, |sum, (&c, &v)| {
+                    let mut e = Fp::default();
+                    e.u(c.into());
+                    e.i(v.into());
+                    sum.wrapping_add(e.get())
+                });
+                h.u(codes.len() as u64);
+                h.u(sum);
+            }
         }
+    }
+
+    /// Fonts, files and counters.
+    fn fp_misc(&self) -> u64 {
+        let mut h = Fp::default();
+        self.fp_fonts(&mut h);
         h.debug(&(self.dead_cycles, self.insert_penalties, self.last_badness));
         h.debug(&(
             self.random_seed,

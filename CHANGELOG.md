@@ -17,6 +17,10 @@
   packages and `--containers` has the locked ones.
   `retex bundle --relock` makes a bundle again with the lock's packages
   and revisions and writes the lock.
+* The figure cache takes the parameters of fonts into account
+  (`\fontdimen`, `\hyphenchar`, `\lpcode` and others). A TikZ picture
+  whose source had not changed was replayed with its old dimensions when
+  one of them had, and the PDF was wrong.
 
 ## 2.11.1 (2026-12-23)
 
