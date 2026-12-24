@@ -15,17 +15,29 @@
 | `retex-pdf` | PDF backend |
 | `retex-image` | Image inclusion: PNG/JPEG/JPEG 2000/JBIG2 headers and resolutions, PDF page boxes, data for embedding (JPEG, JPEG 2000, JBIG2 and most PNGs are copied, not decoded); SVG images converted into one-page PDF files; GIF, WebP and TIFF decoded |
 | `retex-svg` | SVG output (`--output-format=svg`): the pages of the PDF file as one Inkscape-style multi-page SVG document |
+| `retex-odf` | Document output: ODP and PPTX presentations, ODT, DOCX, HTML and Markdown text documents, from the pages of the PDF file |
+| `retex-pdfx` | A finished PDF made into a PDF/X-4 or PDF/X-1a, and the checks of such a file |
+| `retex-synctex` | Reads SyncTeX data in both directions, for editors |
+| `retex-mp` | MetaPost and its `mplib` library, ported from `mp.w` |
+| `retex-bib` | Bibliographies in process: BibTeX and biber; its modules `syntax`, `names`, `latex` and `types` have a stable API |
+| `retex-index` | Index processing in process: makeindex |
+| `retex-highlight` | Syntax highlighting for minted: what `latexminted` asks of Pygments |
+| `retex-data` | The archive of the bundle `core`: TeX Live packages for retex without a TeX Live installation (`docs/design/bundles.md`) |
 | `retex-diag` | Diagnostics: errors, warnings, notes and hints with their place, help and fixes (the engine re-exports it as `retex_engine::diag`) |
 | `retex-lsp` | The language server, without I/O (`docs/design/lsp.md`), and the hints about the source (the lint) |
 | `retex-fragments` | The document of a batch of fragments (formulas, paragraphs) on pages of their own, and their results from the build's log and diagnostics; no dependencies, for the worker and the browser |
 | `retex-lsp-wasm` | retex-lsp as a WebAssembly module, for the browser editor's LSP worker (not published) |
 | `retex-cli` | The `retex` binary (package `retex`), with a luatex-compatible command line |
+| `retex-python` | The Python package's extension module, over the library of `retex-cli` |
+| `retex-fuzz` | Fuzz targets for the parsers (not published) |
 | `xtask` | Developer automation: ci, oracle, bench, pgf |
 
 Dependency direction: `cli → {lua, pdf, lsp} → engine → {font, hyph, kpath, arith, diag}`;
+`cli → {odf, pdfx} → svg → {pdf, image, font}`;
+`cli → {bib, index, highlight, synctex, fragments}`;
 `cli → texlive → kpath`;
 `lsp → diag` (the language server does not depend on the engine);
-`lua → lpeg` (which depends only on `mlua`).
+`lua → {mp, lpeg}` (`lpeg` depends only on `mlua`).
 The engine does not depend on Lua. It calls Lua through the `LuaHost` trait.
 `retex-lua` implements that trait, and the CLI wires the two together.
 
