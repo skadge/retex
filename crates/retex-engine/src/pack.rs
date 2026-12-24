@@ -3,6 +3,7 @@
 //! The over/underfull box messages follow TeX82; LuaTeX's box display adds
 //! the box direction (see [`crate::showbox`]).
 
+use crate::Callback;
 use crate::Engine;
 use crate::build::PackSpec;
 use crate::nodes::{BoxData, NodeData, NodeRef, glue_sub, id};
@@ -51,7 +52,7 @@ impl Engine {
         let (f, c) = (g.font, g.chr);
         // Observed: with a `glyph_not_found` callback the character is
         // reported once, to the callback, when it is shipped out.
-        if self.fonts.char_metrics(f, c).is_some() || self.has_callback("glyph_not_found") {
+        if self.fonts.char_metrics(f, c).is_some() || self.has_callback(Callback::GlyphNotFound) {
             return;
         }
         self.printer.print_nl("Missing character: There is no ");
@@ -76,7 +77,10 @@ impl Engine {
             crate::CallbackArg::Int(f.into()),
             crate::CallbackArg::Int(c.into()),
         ];
-        if self.value_callback("glyph_not_found", &args).is_some() {
+        if self
+            .value_callback(Callback::GlyphNotFound, &args)
+            .is_some()
+        {
             return;
         }
         let level = self.eqtb.int(ip::TRACINGLOSTCHARS);
@@ -312,7 +316,7 @@ impl Engine {
         let x = w - x;
         // With the hpack_quality callback, it gets the incident instead
         // of the warning and the overfull rule.
-        let quality = self.has_callback("hpack_quality");
+        let quality = self.has_callback(Callback::HpackQuality);
         let mut incident: Option<(&str, i32)> = None;
         let report: Option<()> = if x == 0 {
             None
@@ -424,7 +428,7 @@ impl Engine {
         }
         if let Some((kind, detail)) = incident {
             // Observed: a node returned goes at the end of the box's list.
-            let p = self.call_pack_quality("hpack_quality", kind, detail, r);
+            let p = self.call_pack_quality(Callback::HpackQuality, kind, detail, r);
             if !p.is_null() {
                 let head = self.nodes.list_ptr(r);
                 if head.is_null() {
@@ -440,7 +444,7 @@ impl Engine {
 
     /// Calls `hpack_quality` or `vpack_quality` for box `r` (observed:
     /// with the box, `\pack_begin_line` and the current line).
-    fn call_pack_quality(&mut self, cb: &str, kind: &str, detail: i32, r: NodeRef) -> NodeRef {
+    fn call_pack_quality(&mut self, cb: Callback, kind: &str, detail: i32, r: NodeRef) -> NodeRef {
         let (first, last) = (self.ts.pack_begin_line, self.input.line());
         self.figure_callback(cb);
         match self.lua.clone() {
@@ -671,7 +675,7 @@ impl Engine {
         self.box_mut(r).height = h;
         self.ts.last_totals = (tot.stretch, tot.shrink);
         let x = h - x;
-        let quality = self.has_callback("vpack_quality");
+        let quality = self.has_callback(Callback::VpackQuality);
         let mut incident: Option<(&str, i32)> = None;
         let report = if x == 0 {
             false
@@ -771,7 +775,7 @@ impl Engine {
         };
         if let Some((kind, detail)) = incident {
             // The callback's return value is not used (observed).
-            self.call_pack_quality("vpack_quality", kind, detail, r);
+            self.call_pack_quality(Callback::VpackQuality, kind, detail, r);
         }
         if report {
             if self.ts.output_active {

@@ -6,6 +6,7 @@ use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use crate::Callback;
 use crate::Engine;
 use crate::cmd::Cmd;
 use crate::input::{Level, LineSource, ScannerStatus};
@@ -379,7 +380,7 @@ impl Engine {
             display.clone()
         };
         self.check_in_open();
-        let started = self.has_callback("start_file");
+        let started = self.has_callback(Callback::StartFile);
         let len = self.printer.shown_len(&shown);
         if started {
             // The callback replaces the note (observed).
@@ -410,7 +411,7 @@ impl Engine {
             crate::CallbackArg::Int(id),
             crate::CallbackArg::Str(name.as_bytes().to_vec()),
         ];
-        let given = match self.file_callback("find_read_file", &args) {
+        let given = match self.file_callback(Callback::FindReadFile, &args) {
             None => return self.find_input_file(name, retex_kpath::FileFormat::Tex),
             Some(given) => given?,
         };
@@ -424,7 +425,7 @@ impl Engine {
     /// not set, the one found as a file of format `fmt`.
     pub(crate) fn find_file_by(
         &mut self,
-        callback: &str,
+        callback: Callback,
         name: &str,
         fmt: retex_kpath::FileFormat,
     ) -> Option<PathBuf> {
@@ -444,10 +445,10 @@ impl Engine {
     /// is not set, `Some(None)` if it gave no reader.
     fn open_reader(&mut self, path: &Path) -> Option<Option<u32>> {
         let h = self.lua.clone()?;
-        if !h.has_callback("open_read_file") {
+        if !h.has_callback(Callback::OpenReadFile) {
             return None;
         }
-        self.figure_callback("open_read_file");
+        self.figure_callback(Callback::OpenReadFile);
         h.open_reader(self, path.to_string_lossy().as_bytes())
     }
 
@@ -960,7 +961,7 @@ impl Engine {
         }
         self.finish_output();
         // Observed: `stop_run` replaces the last lines.
-        let stop_run = self.has_callback("stop_run");
+        let stop_run = self.has_callback(Callback::StopRun);
         if self.total_pages == 0 && !stop_run {
             self.printer.print_nl(
                 if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) > 0 {
@@ -1026,7 +1027,7 @@ impl Engine {
             pdf_stats = true;
         }
         if stop_run {
-            self.simple_callback("stop_run");
+            self.simple_callback(Callback::StopRun);
             self.finish_synctex();
             self.printer.log_raw(b"\n");
             self.printer.close_log();

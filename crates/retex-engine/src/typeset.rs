@@ -15,6 +15,7 @@
 
 use std::collections::HashMap;
 
+use crate::Callback;
 use crate::Engine;
 use crate::glue::Glue;
 use crate::nodes::{AttrList, NodeRef, Nodes};
@@ -240,7 +241,7 @@ impl Engine {
     /// `pre_linebreak_filter`, `hpack_filter`, …) on the list starting at
     /// `head`; returns the new first node. A callback returning `false`
     /// discards the list.
-    pub fn filter_list(&mut self, cb: &str, head: NodeRef, group: &str) -> NodeRef {
+    pub fn filter_list(&mut self, cb: Callback, head: NodeRef, group: &str) -> NodeRef {
         // Observed: LuaTeX does not call the list callbacks for an empty
         // list (`\hbox{}`, `\vbox{}`), so they never get nil.
         if head.is_null() {

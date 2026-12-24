@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 
+use crate::Callback;
 use crate::Engine;
 use crate::cmd::Cmd;
 use crate::eqtb::{Loc, Meaning, Val};
@@ -884,7 +885,7 @@ impl Engine {
     /// TFM font when no callback is set, and registers it.
     pub fn load_font(&mut self, name: &[u8], size: i32) -> Option<u32> {
         if let Some(h) = self.lua.clone()
-            && h.has_callback("define_font")
+            && h.has_callback(Callback::DefineFont)
         {
             return h.define_font(self, name, size);
         }
@@ -945,7 +946,11 @@ impl Engine {
     /// is set, e.g. while building the LaTeX format).
     pub fn load_tfm(&mut self, name: &[u8], size: i32) -> Option<FontInfo> {
         let name_s = String::from_utf8_lossy(name).into_owned();
-        let path = self.find_file_by("find_font_file", &name_s, retex_kpath::FileFormat::Tfm)?;
+        let path = self.find_file_by(
+            Callback::FindFontFile,
+            &name_s,
+            retex_kpath::FileFormat::Tfm,
+        )?;
         let data = self.read_file_recorded(&path)?;
         let tfm = retex_font::tfm::Tfm::parse(&data).ok()?;
         let scaled = tfm.scaled(size);
@@ -1048,7 +1053,8 @@ impl Engine {
     /// is one, and loads its local fonts.
     fn attach_virtual_font(&mut self, f: u32, name: &[u8], size: i32, depth: u32) {
         let name_s = String::from_utf8_lossy(name).into_owned();
-        let Some(path) = self.find_file_by("find_vf_file", &name_s, retex_kpath::FileFormat::Vf)
+        let Some(path) =
+            self.find_file_by(Callback::FindVfFile, &name_s, retex_kpath::FileFormat::Vf)
         else {
             return;
         };

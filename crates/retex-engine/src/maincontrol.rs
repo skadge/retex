@@ -7,6 +7,7 @@
 
 use std::rc::Rc;
 
+use crate::Callback;
 use crate::Engine;
 use crate::cmd::Cmd;
 use crate::hash::NO_CS;
@@ -754,7 +755,7 @@ impl Engine {
             if self.pdftex {
                 self.printer.print_char(' ' as u32);
             }
-            if self.has_callback("stop_file") {
+            if self.has_callback(Callback::StopFile) {
                 self.file_stopped(1, b")");
             } else {
                 self.printer.print_char(')' as u32);
@@ -786,7 +787,7 @@ impl Engine {
             && (self.err.history == crate::error::History::WarningIssued
                 || self.err.interaction < crate::error::Interaction::ErrorStop)
             && self.printer.selector == crate::print::Selector::TermAndLog
-            && !self.has_callback("stop_run")
+            && !self.has_callback(Callback::StopRun)
         {
             self.printer.selector = crate::print::Selector::TermOnly;
             self.printer

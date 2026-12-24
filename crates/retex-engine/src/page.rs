@@ -6,6 +6,7 @@
 //! without a hook the built-in DVI writer is used, which is what LuaTeX
 //! does in IniTeX mode (`\outputmode=0`).
 
+use crate::Callback;
 use crate::Engine;
 use crate::build::PackSpec;
 use crate::eqtb::{Loc, Val};
@@ -305,7 +306,7 @@ impl Engine {
             dir,
             attr: None,
         });
-        let p = self.filter_list("vpack_filter", p, group);
+        let p = self.filter_list(Callback::VpackFilter, p, group);
         self.pack_args = None;
         p
     }
@@ -638,7 +639,7 @@ impl Engine {
             crate::CallbackArg::Int(n.into()),
             crate::CallbackArg::Int(place as i64),
         ];
-        let register = match self.value_callback("build_page_insert", &args) {
+        let register = match self.value_callback(Callback::BuildPageInsert, &args) {
             None => i64::from(n),
             Some(crate::CallbackResult::Int(k)) => k,
             Some(other) => {
@@ -1000,7 +1001,7 @@ impl Engine {
             dir: body_dir.max(0),
             attr: None,
         });
-        let first = self.filter_list("pre_output_filter", first, "output");
+        let first = self.filter_list(Callback::PreOutputFilter, first, "output");
         self.pack_args = None;
         self.pack_dir = body_dir;
         let b = self.vpackage(

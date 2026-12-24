@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::Callback;
 use crate::Engine;
 use crate::cmd::Cmd;
 use crate::cond::CondState;
@@ -655,7 +656,7 @@ impl Engine {
         // The pre_dump callback runs first; LaTeX uses it to precompile
         // data (e.g. Unicode tables) into lua.bytecode.
         if let Some(h) = self.lua.clone()
-            && let Err(msg) = h.call_simple(self, "pre_dump")
+            && let Err(msg) = h.call_simple(self, Callback::PreDump)
         {
             self.lua_error(&msg);
         }

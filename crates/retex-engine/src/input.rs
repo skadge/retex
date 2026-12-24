@@ -9,6 +9,7 @@
 
 use std::rc::Rc;
 
+use crate::Callback;
 use crate::Engine;
 use crate::cmd::Cmd;
 use crate::hash::{CsId, NO_CS, NULL_CS};
@@ -1151,7 +1152,7 @@ impl Engine {
                 // Observed: a traced \scantokens pseudo-file closes with
                 // two parentheses.
                 self.printer.print_str("))");
-            } else if self.has_callback("stop_file") {
+            } else if self.has_callback(Callback::StopFile) {
                 self.file_stopped(1, b")");
             } else {
                 self.printer.print_char(')' as u32);

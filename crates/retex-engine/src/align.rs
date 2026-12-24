@@ -6,6 +6,7 @@
 
 use std::rc::Rc;
 
+use crate::Callback;
 use crate::Engine;
 use crate::build::PackSpec;
 use crate::cmd::Cmd;
@@ -519,7 +520,7 @@ impl Engine {
             let h = self.mode == Mode::RestrictedHorizontal;
             let (u, w) = if h {
                 let first = self.node_process_list(first, crate::nodeproc::Context::Hbox);
-                let first = self.filter_list("hpack_filter", first, "align_set");
+                let first = self.filter_list(Callback::HpackFilter, first, "align_set");
                 let at = self.al().adj_tail;
                 self.ts.adjust_tail = Some(at);
                 self.ts.pre_adjust_tail = None;
@@ -529,7 +530,7 @@ impl Engine {
                 let w = self.nodes.width(u);
                 (u, w)
             } else {
-                let first = self.filter_list("vpack_filter", first, "align_set");
+                let first = self.filter_list(Callback::VpackFilter, first, "align_set");
                 let u = self.vpackage(first, PackSpec::NATURAL, 0);
                 (u, self.node_height(u))
             };
@@ -611,7 +612,7 @@ impl Engine {
             // while its list is still the current one (luatexja frees the
             // whatsits its hyphenate callback took out at hpack_filter).
             let first = self.node_process_list(first, crate::nodeproc::Context::Hbox);
-            let first = self.filter_list("hpack_filter", first, "fin_row");
+            let first = self.filter_list(Callback::HpackFilter, first, "fin_row");
             let p = self.hpack(first, PackSpec::NATURAL);
             self.pop_nest();
             self.append_to_vlist(p, "alignment");
@@ -626,7 +627,7 @@ impl Engine {
             }
             p
         } else {
-            let first = self.filter_list("vpack_filter", first, "fin_row");
+            let first = self.filter_list(Callback::VpackFilter, first, "fin_row");
             let p = self.vpack(first, PackSpec::NATURAL);
             self.pop_nest();
             self.tail_append(p);
@@ -746,7 +747,7 @@ impl Engine {
         } else {
             // Observed: a \valign's preamble goes through vpack_filter
             // (group "preamble"); an \halign's is not filtered.
-            let plist = self.filter_list("vpack_filter", plist, "preamble");
+            let plist = self.filter_list(Callback::VpackFilter, plist, "preamble");
             let p = self.vpack(plist, spec);
             // Restore widths from heights.
             let mut q = self.nodes.next(self.nodes.list_ptr(p));

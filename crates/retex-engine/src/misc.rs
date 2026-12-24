@@ -4,6 +4,7 @@
 
 use std::rc::Rc;
 
+use crate::Callback;
 use crate::Engine;
 use crate::cmd::Cmd;
 use crate::input::TokKind;
@@ -289,7 +290,7 @@ impl Engine {
             crate::CallbackArg::Int(i64::from(n) + 1),
             crate::CallbackArg::Str(s.clone().into_bytes()),
         ];
-        let given = self.file_callback("find_write_file", &args);
+        let given = self.file_callback(Callback::FindWriteFile, &args);
         let by_callback = given.is_some();
         let mut path = match given {
             None => std::path::PathBuf::from(&s),
@@ -454,11 +455,11 @@ impl Engine {
         // The `process_output_buffer` callback gets the text of a \write
         // to a file and gives what is written (observed: the text itself
         // if it returns nil, and an empty line for an empty string).
-        if to_file && self.has_callback("process_output_buffer") {
+        if to_file && self.has_callback(Callback::ProcessOutputBuffer) {
             let text = self
                 .print_to_string(|e| e.token_show_list(&expanded, 0, expanded.len(), 10_000_000));
             let arg = [crate::CallbackArg::Str(text)];
-            match self.value_callback("process_output_buffer", &arg) {
+            match self.value_callback(Callback::ProcessOutputBuffer, &arg) {
                 Some(crate::CallbackResult::Str(line)) => {
                     // Observed: \newlinechar starts a line in what the
                     // callback gives, as in any text TeX prints.
@@ -720,8 +721,8 @@ impl Engine {
         self.err.last_lua_error = Some(msg.to_owned());
         // Observed: `show_lua_error_hook` prints the message in LuaTeX's
         // place, and there is no help text.
-        if !self.err.in_hook && self.has_callback("show_lua_error_hook") {
-            self.error_hook("show_lua_error_hook");
+        if !self.err.in_hook && self.has_callback(Callback::ShowLuaErrorHook) {
+            self.error_hook(Callback::ShowLuaErrorHook);
             if self.diagnostics.is_some() {
                 self.printer.capture = Some(format!("LuaTeX error {msg}").into_bytes());
             }

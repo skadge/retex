@@ -14,6 +14,7 @@
 //! * the boundary commands append boundary nodes, and start a paragraph in
 //!   vertical mode.
 
+use crate::Callback;
 use crate::Engine;
 use crate::cmd::Cmd;
 use crate::eqtb::{Loc, Val};
@@ -963,7 +964,7 @@ impl Engine {
                     dir: dir.max(0) as i8,
                     attr: attr.clone(),
                 });
-                let first = self.filter_list("hpack_filter", first, g);
+                let first = self.filter_list(Callback::HpackFilter, first, g);
                 self.pack_args = None;
                 first
             };
@@ -980,8 +981,11 @@ impl Engine {
                     dir: dir.max(0) as i8,
                     attr: attr.clone(),
                 });
-                let first =
-                    self.filter_list("vpack_filter", first, if vtop { "vtop" } else { "vbox" });
+                let first = self.filter_list(
+                    Callback::VpackFilter,
+                    first,
+                    if vtop { "vtop" } else { "vbox" },
+                );
                 self.pack_args = None;
                 first
             };
@@ -1070,14 +1074,14 @@ impl Engine {
     pub fn append_local_par(&mut self, place: &str) {
         let p = self.new_local_par();
         self.tail_append(p);
-        if !self.has_callback("insert_local_par") {
+        if !self.has_callback(Callback::InsertLocalPar) {
             return;
         }
         let args = [
             crate::CallbackArg::Node(p),
             crate::CallbackArg::Str(place.as_bytes().to_vec()),
         ];
-        self.value_callback("insert_local_par", &args);
+        self.value_callback(Callback::InsertLocalPar, &args);
     }
 
     /// Starts a paragraph (`new_graf`).
@@ -1788,9 +1792,9 @@ impl Engine {
     pub fn append_to_vlist(&mut self, b: NodeRef, location: &str) {
         let pd = self.cur_list().prev_depth;
         if let Some(h) = self.lua.clone()
-            && h.has_callback("append_to_vlist_filter")
+            && h.has_callback(Callback::AppendToVlistFilter)
         {
-            self.figure_callback("append_to_vlist_filter");
+            self.figure_callback(Callback::AppendToVlistFilter);
             if let Some((list, depth)) = h.append_to_vlist_filter(self, b, location, pd) {
                 let mut p = list;
                 while !p.is_null() {

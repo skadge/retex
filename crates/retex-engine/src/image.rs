@@ -28,6 +28,7 @@ use std::path::PathBuf;
 
 use retex_image::{Info, PageBox};
 
+use crate::Callback;
 use crate::Engine;
 use crate::nodes::NodeRef;
 
@@ -191,7 +192,7 @@ impl Engine {
             self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX));
         let name = String::from_utf8_lossy(&name_bytes).into_owned();
         let arg = [crate::CallbackArg::Str(name_bytes.clone())];
-        let found = match self.file_callback("find_image_file", &arg) {
+        let found = match self.file_callback(Callback::FindImageFile, &arg) {
             None => self.find_input_file(&name, retex_kpath::FileFormat::Tex),
             Some(given) => given
                 .filter(|n| self.name_ok(n, retex_kpath::Access::Read))

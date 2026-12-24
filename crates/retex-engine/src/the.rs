@@ -4,6 +4,7 @@
 
 use std::rc::Rc;
 
+use crate::Callback;
 use crate::Engine;
 use crate::cmd::Cmd;
 use crate::error::Interaction;
@@ -502,7 +503,7 @@ impl Engine {
                 if self.job_name.is_none() {
                     self.open_log_file();
                 }
-                let quoted = self.has_callback("process_jobname");
+                let quoted = self.has_callback(Callback::ProcessJobname);
                 let name = self.shown_job_name();
                 // As TeX Live's engines (2018 and later): a job name with a space
                 // is given in double quotes, so that `\jobname.aux` stays one

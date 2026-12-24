@@ -29,6 +29,7 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::Callback;
 use crate::Engine;
 use crate::nodes::{LateData, NodeData, RUNNING, Whatsit, id, whatsit_sub};
 use crate::token::TokenList;
@@ -563,9 +564,11 @@ impl Engine {
             }
             return;
         }
-        let Some(path) =
-            self.find_file_by("find_map_file", rest.trim(), retex_kpath::FileFormat::Map)
-        else {
+        let Some(path) = self.find_file_by(
+            Callback::FindMapFile,
+            rest.trim(),
+            retex_kpath::FileFormat::Map,
+        ) else {
             return;
         };
         let Ok(map_text) = std::fs::read(&path) else {

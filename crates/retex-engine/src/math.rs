@@ -16,6 +16,7 @@
 
 use std::rc::Rc;
 
+use crate::Callback;
 use crate::Engine;
 use crate::build::PackSpec;
 use crate::cmd::Cmd;
@@ -1212,7 +1213,7 @@ impl Engine {
                 let head = self.cur_list().head;
                 let first = self.nodes.next(head);
                 self.nodes.set_next(head, NodeRef::NULL);
-                let first = self.filter_list("vpack_filter", first, "vcenter");
+                let first = self.filter_list(Callback::VpackFilter, first, "vcenter");
                 let d = self.eqtb.dimen(dp::BOXMAXDEPTH);
                 let b = self.vpackage(first, spec, d);
                 self.pop_nest();

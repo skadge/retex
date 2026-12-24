@@ -8,6 +8,7 @@
 //! [`Backend`] in page coordinates (`\outputmode>0`) or to the
 //! [`crate::dvi`] writer in DVI coordinates (`\outputmode=0`).
 
+use crate::Callback;
 use crate::Engine;
 use crate::fonts::PacketCommand;
 use crate::glue::Glue;
@@ -304,7 +305,7 @@ impl Engine {
         }
         // The `start_page_number` callback replaces ` [` and the page
         // numbers, `stop_page_number` the closing `]` (observed).
-        if !self.simple_callback("start_page_number") {
+        if !self.simple_callback(Callback::StartPageNumber) {
             if self.printer.term_offset > self.printer.max_print_line.saturating_sub(9) {
                 self.printer.print_ln();
             } else if self.printer.term_offset > 0 || self.printer.file_offset > 0 {
@@ -336,7 +337,7 @@ impl Engine {
             self.luatex_fatal("pdf backend", msg);
         }
         if tracing {
-            if !self.simple_callback("stop_page_number") {
+            if !self.simple_callback(Callback::StopPageNumber) {
                 self.printer.print_char(']' as u32);
             }
             self.begin_diagnostic();
@@ -344,7 +345,7 @@ impl Engine {
             self.end_diagnostic(true);
         }
         self.ship_box(p);
-        if !tracing && !self.simple_callback("stop_page_number") {
+        if !tracing && !self.simple_callback(Callback::StopPageNumber) {
             self.printer.print_char(']' as u32);
         }
         self.dead_cycles = 0;
@@ -439,11 +440,11 @@ impl Engine {
         if let Some(mut be) = walker.backend.take() {
             // Observed: called before the page's attributes and resources
             // are written, with true for a page, false for a form.
-            self.value_callback("finish_pdfpage", &[crate::CallbackArg::Bool(true)]);
+            self.value_callback(Callback::FinishPdfpage, &[crate::CallbackArg::Bool(true)]);
             // Observed: the pages are put in the order of these numbers.
             let page = [crate::CallbackArg::Int(i64::from(self.total_pages) + 1)];
             if let Some(crate::CallbackResult::Int(i)) =
-                self.value_callback("page_order_index", &page)
+                self.value_callback(Callback::PageOrderIndex, &page)
             {
                 be.page_order_index(i);
             }
@@ -509,8 +510,8 @@ impl Engine {
     /// Prints LuaTeX's note about reading font map file `name`
     /// (`{/path/pdftex.map}`), when it exists.
     pub(crate) fn print_map_file_note(&mut self, name: &str) {
-        let given = self.has_callback("find_map_file");
-        let path = self.find_file_by("find_map_file", name, retex_kpath::FileFormat::Map);
+        let given = self.has_callback(Callback::FindMapFile);
+        let path = self.find_file_by(Callback::FindMapFile, name, retex_kpath::FileFormat::Map);
         if given {
             let mut map = retex_pdf::type1::FontMap::default();
             if let Some(path) = &path
@@ -765,12 +766,12 @@ impl Engine {
         const RADICAL: u16 = 8;
         if (USER..=RADICAL).contains(&sub)
             && w.backend.is_some()
-            && self.has_callback("process_rule")
+            && self.has_callback(Callback::ProcessRule)
         {
             let (x, y) = w.pos(h, v);
             let args = [A::Node(p), A::Int(width.into()), A::Int(height.into())];
             self.with_page_stream(w, (x, y), |e| {
-                e.value_callback("process_rule", &args);
+                e.value_callback(Callback::ProcessRule, &args);
             });
         } else if !matches!(sub, EMPTY | USER) {
             Self::out_rule(w, h, v, width, height);
@@ -878,7 +879,7 @@ impl Engine {
             self.hlist_out(&mut walker, r.list, 0, bh);
         }
         let mut be = walker.backend.take().expect("the walker keeps the backend");
-        self.value_callback("finish_pdfpage", &[crate::CallbackArg::Bool(false)]);
+        self.value_callback(Callback::FinishPdfpage, &[crate::CallbackArg::Bool(false)]);
         be.end_box_form(self);
         self.box_resources[slot].written = true;
         for obj in self.form_objects.pop().unwrap_or_default() {
@@ -1954,7 +1955,7 @@ impl Engine {
             // document is about to be finished (gregoriotex writes its
             // `.gaux` file there).
             if self.eqtb.int(ip::OUTPUTMODE) > 0 {
-                self.simple_callback("finish_pdffile");
+                self.simple_callback(Callback::FinishPdffile);
             }
             self.pdf_finish_document();
             self.flush_pending_objects(be.as_mut());
@@ -2000,7 +2001,7 @@ impl Engine {
     /// instead of `<jobname>.pdf` or `.dvi`. Observed: called before the
     /// first page; the last lines of the log still name the usual file.
     fn find_output_file(&mut self) {
-        if self.files.output_file.is_some() || !self.has_callback("find_output_file") {
+        if self.files.output_file.is_some() || !self.has_callback(Callback::FindOutputFile) {
             return;
         }
         let pdf = self.eqtb.int(ip::OUTPUTMODE) > 0;
@@ -2008,7 +2009,10 @@ impl Engine {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let name = name.into_owned().into_bytes();
         let args = [crate::CallbackArg::Str(name.clone())];
-        match self.file_callback("find_output_file", &args).flatten() {
+        match self
+            .file_callback(Callback::FindOutputFile, &args)
+            .flatten()
+        {
             Some(n) if self.name_ok(&n, retex_kpath::Access::Write) => {
                 self.files.output_file = Some(match &self.files.output_dir {
                     Some(d) if !self.files.private_output_dir => d.join(n),
@@ -2062,7 +2066,7 @@ impl Engine {
     /// Prints `Output written on NAME (N pages, B bytes).`.
     fn print_output_written(&mut self, name: &str, pages: u32, size: u64) {
         self.output_written = Some((name.to_owned(), pages, size));
-        if self.has_callback("stop_run") {
+        if self.has_callback(Callback::StopRun) {
             return;
         }
         self.printer.print_nl("Output written on ");

@@ -47,6 +47,7 @@ pub mod align;
 pub mod backend;
 mod boxnote;
 pub mod build;
+pub mod callback;
 pub mod clock;
 pub mod cmd;
 mod cmd_gen;
@@ -111,6 +112,7 @@ pub mod token;
 pub mod typeset;
 pub mod utf8x;
 
+pub use callback::Callback;
 use cmd::Cmd;
 use cond::CondState;
 use eqtb::Eqtb;
@@ -185,28 +187,28 @@ pub trait LuaHost {
         Ok(())
     }
 
-    /// Calls callback `name` without arguments, ignoring its results
+    /// Calls `callback` without arguments, ignoring its results
     /// (`pre_dump`, `stop_run`, …). Does nothing if none is registered.
-    fn call_simple(&self, _engine: &mut Engine, _name: &str) -> Result<(), String> {
+    fn call_simple(&self, _engine: &mut Engine, _callback: Callback) -> Result<(), String> {
         Ok(())
     }
 
-    /// Calls callback `name` with one string argument, ignoring its
+    /// Calls `callback` with one string argument, ignoring its
     /// results (`buildpage_filter`, `contribute_filter`).
     fn call_with_string(
         &self,
         _engine: &mut Engine,
-        _name: &str,
+        _callback: Callback,
         _arg: &str,
     ) -> Result<(), String> {
         Ok(())
     }
 
-    /// Calls callback `name` with `args`; `None` if it is not set.
+    /// Calls `callback` with `args`; `None` if it is not set.
     fn call_values(
         &self,
         _engine: &mut Engine,
-        _name: &str,
+        _callback: Callback,
         _args: &[CallbackArg],
     ) -> Option<CallbackResult> {
         None
@@ -227,16 +229,16 @@ pub trait LuaHost {
     /// Closes reader `n`.
     fn close_reader(&self, _engine: &mut Engine, _n: u32) {}
 
-    /// Whether a Lua function is registered for callback `name`.
-    fn has_callback(&self, _name: &str) -> bool {
+    /// Whether a Lua function is registered for `callback`.
+    fn has_callback(&self, _callback: Callback) -> bool {
         false
     }
 
-    /// Whether callback `name` runs Lua code of a package's own, not only
+    /// Whether `callback` runs Lua code of a package's own, not only
     /// retex's native luaotfload (whose results depend on the fonts
     /// only): for the figure cache.
-    fn foreign_callback(&self, name: &str) -> bool {
-        self.has_callback(name)
+    fn foreign_callback(&self, callback: Callback) -> bool {
+        self.has_callback(callback)
     }
 
     /// Calls the `process_input_buffer` callback on a line read from a
@@ -259,7 +261,7 @@ pub trait LuaHost {
     fn list_filter(
         &self,
         _engine: &mut Engine,
-        _callback: &str,
+        _callback: Callback,
         head: nodes::NodeRef,
         _group: &str,
     ) -> ListFilter {
@@ -273,7 +275,7 @@ pub trait LuaHost {
     fn pack_quality(
         &self,
         _engine: &mut Engine,
-        _cb: &str,
+        _cb: Callback,
         _incident: &str,
         _detail: i32,
         _b: nodes::NodeRef,
@@ -287,7 +289,7 @@ pub trait LuaHost {
     /// the list after `head` (a temporary node), with its last node:
     /// `true` if a function or `false` is registered, which replaces the
     /// built-in pass.
-    fn node_pass(&self, _engine: &mut Engine, _cb: &str, _head: nodes::NodeRef) -> bool {
+    fn node_pass(&self, _engine: &mut Engine, _cb: Callback, _head: nodes::NodeRef) -> bool {
         false
     }
 
@@ -434,7 +436,7 @@ impl Engine {
     /// spaces, and `\endlinechar` is appended to what it returns).
     pub fn input_line(&mut self, bytes: &[u8]) -> Vec<u32> {
         if let Some(h) = self.lua.clone()
-            && h.has_callback("process_input_buffer")
+            && h.has_callback(Callback::ProcessInputBuffer)
         {
             let mut end = bytes.len();
             while end > 0 && bytes[end - 1] == b' ' {
@@ -447,50 +449,58 @@ impl Engine {
         crate::input::decode_line(bytes)
     }
 
-    /// Whether the Lua callback `name` is set.
-    pub fn has_callback(&self, name: &str) -> bool {
-        self.lua.as_ref().is_some_and(|h| h.has_callback(name))
+    /// Whether the Lua `callback` is set.
+    pub fn has_callback(&self, callback: Callback) -> bool {
+        self.lua.as_ref().is_some_and(|h| h.has_callback(callback))
     }
 
-    /// Calls the notification callback `name` (`buildpage_filter`,
+    /// Calls the notification callback `callback` (`buildpage_filter`,
     /// `contribute_filter`) with `info`, if one is set.
-    pub fn notify_callback(&mut self, name: &str, info: &str) {
+    pub fn notify_callback(&mut self, callback: Callback, info: &str) {
         if let Some(h) = self.lua.clone()
-            && h.has_callback(name)
-            && let Err(e) = h.call_with_string(self, name, info)
+            && h.has_callback(callback)
+            && let Err(e) = h.call_with_string(self, callback, info)
         {
             self.lua_error(&e);
         }
     }
 
-    /// Calls callback `name` with `args`, `None` if it is not set (see
+    /// Calls `callback` with `args`, `None` if it is not set (see
     /// [`LuaHost::call_values`]).
-    pub fn value_callback(&mut self, name: &str, args: &[CallbackArg]) -> Option<CallbackResult> {
+    pub fn value_callback(
+        &mut self,
+        callback: Callback,
+        args: &[CallbackArg],
+    ) -> Option<CallbackResult> {
         let h = self.lua.clone()?;
-        if !h.has_callback(name) {
+        if !h.has_callback(callback) {
             return None;
         }
-        self.figure_callback(name);
-        h.call_values(self, name, args)
+        self.figure_callback(callback);
+        h.call_values(self, callback, args)
     }
 
-    /// Calls callback `name` without arguments if one is registered;
+    /// Calls `callback` without arguments if one is registered;
     /// whether it was.
-    pub fn simple_callback(&mut self, name: &str) -> bool {
-        let Some(h) = self.lua.clone().filter(|h| h.has_callback(name)) else {
+    pub fn simple_callback(&mut self, callback: Callback) -> bool {
+        let Some(h) = self.lua.clone().filter(|h| h.has_callback(callback)) else {
             return false;
         };
-        if let Err(e) = h.call_simple(self, name) {
+        if let Err(e) = h.call_simple(self, callback) {
             self.lua_error(&e);
         }
         true
     }
 
-    /// The file name that callback `name` gives for `args`: `None` if it
+    /// The file name that `callback` gives for `args`: `None` if it
     /// is not registered, `Some(None)` if it gives no name (observed: the
     /// file then counts as not found).
-    pub fn file_callback(&mut self, name: &str, args: &[CallbackArg]) -> Option<Option<String>> {
-        match self.value_callback(name, args)? {
+    pub fn file_callback(
+        &mut self,
+        callback: Callback,
+        args: &[CallbackArg],
+    ) -> Option<Option<String>> {
+        match self.value_callback(callback, args)? {
             CallbackResult::Str(s) if !s.is_empty() => {
                 Some(Some(String::from_utf8_lossy(&s).into_owned()))
             }
@@ -504,7 +514,7 @@ impl Engine {
     pub fn file_started(&mut self, category: i64, note: &[u8]) {
         let path = note.get(1..).unwrap_or_default().to_vec();
         let args = [CallbackArg::Int(category), CallbackArg::Str(path)];
-        if self.value_callback("start_file", &args).is_none() {
+        if self.value_callback(Callback::StartFile, &args).is_none() {
             self.printer.print_lua_bytes(note);
         }
     }
@@ -513,21 +523,21 @@ impl Engine {
     /// `stop_file` callback replaces.
     pub fn file_stopped(&mut self, category: i64, close: &[u8]) {
         let args = [CallbackArg::Int(category)];
-        if self.value_callback("stop_file", &args).is_none() {
+        if self.value_callback(Callback::StopFile, &args).is_none() {
             self.printer.print_lua_bytes(close);
         }
     }
 
     /// Whether a callback replaces a part of the notes about files.
     pub fn has_file_callbacks(&self) -> bool {
-        self.has_callback("start_file") || self.has_callback("stop_file")
+        self.has_callback(Callback::StartFile) || self.has_callback(Callback::StopFile)
     }
 
     /// The job name as `\\jobname` and `tex.jobname` give it: through the
     /// `process_jobname` callback.
     pub fn shown_job_name(&mut self) -> Vec<u8> {
         let name = self.job_name.clone().unwrap_or_default();
-        match self.value_callback("process_jobname", &[CallbackArg::Str(name.clone())]) {
+        match self.value_callback(Callback::ProcessJobname, &[CallbackArg::Str(name.clone())]) {
             Some(CallbackResult::Str(s)) => s,
             _ => name,
         }
@@ -543,7 +553,7 @@ impl Engine {
     /// Calls `buildpage_filter` with `info` (where the page builder was
     /// called from, observed), then builds the page.
     pub fn build_page_from(&mut self, info: &str) {
-        self.notify_callback("buildpage_filter", info);
+        self.notify_callback(Callback::BuildpageFilter, info);
         self.build_page();
     }
 
@@ -551,7 +561,7 @@ impl Engine {
     /// typesetting code calls at LuaTeX's callback points).
     pub fn run_list_filter(
         &mut self,
-        callback: &str,
+        callback: Callback,
         head: nodes::NodeRef,
         group: &str,
     ) -> ListFilter {
@@ -580,9 +590,9 @@ impl Engine {
             return nodes::NodeRef::NULL;
         }
         if let Some(h) = self.lua.clone()
-            && h.has_callback("mlist_to_hlist")
+            && h.has_callback(Callback::MlistToHlist)
         {
-            self.figure_callback("mlist_to_hlist");
+            self.figure_callback(Callback::MlistToHlist);
             if let Some(r) = h.mlist_to_hlist(self, head, style, penalties) {
                 if !r.is_null() {
                     self.nodes.set_prev(r, nodes::NodeRef::NULL);
@@ -602,7 +612,7 @@ impl Engine {
         let Some(h) = self.lua.clone() else {
             return false;
         };
-        if !h.has_callback("input_level_string") {
+        if !h.has_callback(Callback::InputLevelString) {
             return false;
         }
         let n = self.input.stack.len().saturating_sub(1) as i64;
@@ -621,7 +631,7 @@ impl Engine {
     /// `None` without a callback, `Some(None)` when it returned no string.
     pub fn run_glyph_info(&mut self, p: nodes::NodeRef) -> Option<Option<Vec<u8>>> {
         match self.lua.clone() {
-            Some(h) if h.has_callback("glyph_info") => Some(h.glyph_info(self, p)),
+            Some(h) if h.has_callback(Callback::GlyphInfo) => Some(h.glyph_info(self, p)),
             _ => None,
         }
     }

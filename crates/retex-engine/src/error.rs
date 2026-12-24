@@ -6,6 +6,7 @@
 //! is used, so no panic hook runs and nothing is printed. This is the only
 //! non-local exit in the engine.
 
+use crate::Callback;
 use crate::Engine;
 use crate::input::{Level, LineSource, TokKind};
 use crate::print::Selector;
@@ -127,7 +128,8 @@ impl Default for ErrorState {
 impl Engine {
     /// Starts an error message (`print_err`).
     pub fn print_err(&mut self, msg: &str) {
-        if self.printer.composing || (!self.err.in_hook && self.has_callback("show_error_message"))
+        if self.printer.composing
+            || (!self.err.in_hook && self.has_callback(Callback::ShowErrorMessage))
         {
             // The message goes to the callback only (observed: with the
             // text of an error before it that was not completed).
@@ -427,9 +429,9 @@ impl Engine {
     }
 
     /// Runs error callback `name`.
-    pub(crate) fn error_hook(&mut self, name: &str) {
+    pub(crate) fn error_hook(&mut self, callback: Callback) {
         let outer = std::mem::replace(&mut self.err.in_hook, true);
-        self.simple_callback(name);
+        self.simple_callback(callback);
         self.err.in_hook = outer;
     }
 
@@ -446,9 +448,9 @@ impl Engine {
             if let Some(m) = &mut self.err.last_error {
                 *m = format!("! {}", m.replace('\n', ""));
             }
-            self.error_hook("show_error_message");
+            self.error_hook(Callback::ShowErrorMessage);
         }
-        if !self.err.in_hook && self.has_callback("show_error_hook") {
+        if !self.err.in_hook && self.has_callback(Callback::ShowErrorHook) {
             // Observed: the callback has the place of the full stop and
             // the context.
             self.printer.composing = true;
@@ -457,7 +459,7 @@ impl Engine {
             self.printer.composing = false;
             let context = self.printer.capture.take().unwrap_or_default();
             self.err.last_context = Some(String::from_utf8_lossy(&context).into_owned());
-            self.error_hook("show_error_hook");
+            self.error_hook(Callback::ShowErrorHook);
         } else {
             self.printer.print_char('.' as u32);
             self.show_context();
@@ -967,11 +969,11 @@ impl Engine {
     /// Shows a warning with the `show_warning_message` callback; whether
     /// there is one. Observed: it replaces the whole message.
     pub(crate) fn warning_callback(&mut self, category: &str, msg: &str) -> bool {
-        if self.err.in_hook || !self.has_callback("show_warning_message") {
+        if self.err.in_hook || !self.has_callback(Callback::ShowWarningMessage) {
             return false;
         }
         self.err.last_warning = Some((category.to_owned(), msg.to_owned()));
-        self.error_hook("show_warning_message");
+        self.error_hook(Callback::ShowWarningMessage);
         true
     }
 

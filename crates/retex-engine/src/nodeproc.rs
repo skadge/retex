@@ -30,6 +30,7 @@
 //!   replacement at the right);
 //! * boundary nodes are removed; glyphs lose their "character" subtype.
 
+use crate::Callback;
 use crate::Engine;
 use crate::fonts::LigOp;
 use crate::nodes::{GlyphData, NodeData, NodeRef, glyph_sub, id, kern_sub};
@@ -99,7 +100,7 @@ impl Engine {
         // The hyphenate, ligaturing and kerning callbacks replace the
         // built-in passes (a registered false skips them).
         let host = self.lua.clone();
-        let pass = |e: &mut Engine, cb: &str| match &host {
+        let pass = |e: &mut Engine, cb: Callback| match &host {
             Some(h) => {
                 if e.figures.recording() && h.has_callback(cb) {
                     e.figure_callback(cb);
@@ -115,7 +116,7 @@ impl Engine {
         // for a node freed twice (found by fuzzing: a `hyphenate` callback
         // flushing its list made retex loop in hpack).
         let mut freed = false;
-        for cb in ["hyphenate", "ligaturing", "kerning"] {
+        for cb in [Callback::Hyphenate, Callback::Ligaturing, Callback::Kerning] {
             if freed {
                 break;
             }
@@ -124,9 +125,9 @@ impl Engine {
                     // TeX82 hyphenates paragraphs only, and adds no
                     // discretionary after a hyphen in a box (restricted
                     // horizontal mode).
-                    "hyphenate" if self.pdftex && ctx == Context::Hbox => {}
-                    "hyphenate" => self.hyphenate_list(head),
-                    "ligaturing" => self.ligature_list(head, true),
+                    Callback::Hyphenate if self.pdftex && ctx == Context::Hbox => {}
+                    Callback::Hyphenate => self.hyphenate_list(head),
+                    Callback::Ligaturing => self.ligature_list(head, true),
                     _ => self.kern_list(head),
                 }
             } else {

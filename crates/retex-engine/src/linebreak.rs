@@ -20,6 +20,7 @@
 
 use std::rc::Rc;
 
+use crate::Callback;
 use crate::Engine;
 use crate::build::PackSpec;
 use crate::glue::Glue;
@@ -517,7 +518,7 @@ impl Engine {
         // LuaTeX: the pre_linebreak_filter.
         let first = self.nodes.next(temp_head);
         let had_par = !first.is_null() && self.nodes.id(first) == id::LOCAL_PAR;
-        let first = self.filter_list("pre_linebreak_filter", first, group);
+        let first = self.filter_list(Callback::PreLinebreakFilter, first, group);
         if had_par && (first.is_null() || self.nodes.id(first) != id::LOCAL_PAR) {
             // Observed: a callback that removes the paragraph's local_par
             // node (returning false or nil, or `h.next`) stops LuaTeX.
@@ -531,8 +532,8 @@ impl Engine {
         }
         let old_tail = self.cur_list().tail;
         let replaced = match self.lua.clone() {
-            Some(h) if h.has_callback("linebreak_filter") => {
-                self.figure_callback("linebreak_filter");
+            Some(h) if h.has_callback(Callback::LinebreakFilter) => {
+                self.figure_callback(Callback::LinebreakFilter);
                 let first = self.nodes.next(temp_head);
                 h.linebreak_filter(self, first, display)
             }
@@ -561,10 +562,10 @@ impl Engine {
             let params = self.par_params(final_widow_penalty, display);
             self.break_paragraph(temp_head, Some(last_line_fill), &params);
         }
-        if self.has_callback("post_linebreak_filter") {
+        if self.has_callback(Callback::PostLinebreakFilter) {
             let first = self.nodes.next(old_tail);
             self.nodes.set_next(old_tail, NodeRef::NULL);
-            let first = self.filter_list("post_linebreak_filter", first, group);
+            let first = self.filter_list(Callback::PostLinebreakFilter, first, group);
             self.cur_list_mut().tail = old_tail;
             if !first.is_null() {
                 self.nodes.link(old_tail, first);
@@ -1952,14 +1953,14 @@ impl Engine {
             // \vadjust material).
             let pre_h = self.ts.pre_adjust_head;
             if !pre_h.is_null() && !self.nodes.next(pre_h).is_null() {
-                self.notify_callback("contribute_filter", "pre_adjust");
+                self.notify_callback(Callback::ContributeFilter, "pre_adjust");
             }
             self.append_adjust_material(pre_h);
-            self.notify_callback("contribute_filter", "box");
+            self.notify_callback(Callback::ContributeFilter, "box");
             self.append_to_vlist(just_box, "post_linebreak");
             let adj_h = self.ts.adjust_head;
             if !adj_h.is_null() && !self.nodes.next(adj_h).is_null() {
-                self.notify_callback("contribute_filter", "adjust");
+                self.notify_callback(Callback::ContributeFilter, "adjust");
             }
             self.append_adjust_material(adj_h);
             self.ts.adjust_tail = None;

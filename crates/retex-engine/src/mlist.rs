@@ -16,6 +16,7 @@
 //! * a null delimiter of a `\left`/`\right` fence is not shifted to the
 //!   axis.
 
+use crate::Callback;
 use crate::Engine;
 use crate::build::PackSpec;
 use crate::fonts::LigOp;
@@ -977,7 +978,7 @@ impl Engine {
         horizontal: bool,
     ) -> Option<NodeRef> {
         use crate::{CallbackArg as A, CallbackResult as R};
-        if !self.has_callback("make_extensible") {
+        if !self.has_callback(Callback::MakeExtensible) {
             return None;
         }
         let attr = match &self.ts.attr_override {
@@ -992,7 +993,7 @@ impl Engine {
             A::Bool(horizontal),
             A::Attributes(attr),
         ];
-        let ty = match self.value_callback("make_extensible", &args)? {
+        let ty = match self.value_callback(Callback::MakeExtensible, &args)? {
             R::Nil => return None,
             R::Node(p) if p.is_null() => return None,
             R::Node(p) if matches!(self.nodes.id(p), id::HLIST | id::VLIST) => return Some(p),
