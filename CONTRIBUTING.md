@@ -25,6 +25,11 @@
 * **Tests with every change.** Unit tests live next to the code. Behaviour
   observable from TeX gets a differential test against the system `luatex`
   (see *Oracle* below). Every bug fix adds a regression case.
+  The integration tests of the `retex` crate are grouped by subject
+  (`tests/native/`, `tests/office/`, `tests/lua/`, `tests/cli/`), one
+  program for each group, with shared helpers in `tests/common/`. A test
+  that builds with the library goes in a file of its own, because a build
+  changes the directory of its process.
 * **No `unsafe`** outside the audited sites listed in `ARCHITECTURE.md`. Each
   crate starts with `#![forbid(unsafe_code)]` unless it is one of those sites.
 * **No panics on user input.** Malformed TeX, fonts, images or format files
@@ -321,9 +326,9 @@ out of the schemas' order that other readers accept, so a change of the
 DOCX or PPTX writer is checked this way. The schemas are not in the repository:
 `DIR` is the folder of `OfficeOpenXML-XMLSchema-Transitional.zip`, in
 Part 4 of ECMA-376 (5th edition) on Ecma International's site.
-`crates/retex-cli/tests/docx_output.rs` checks the order of the
+`crates/retex-cli/tests/office/docx_output.rs` checks the order of the
 elements Word reads as sequences without them;
-`crates/retex-cli/tests/pptx_output.rs` checks the structure of the
+`crates/retex-cli/tests/office/pptx_output.rs` checks the structure of the
 PPTX packages.
 
 ### ODT layout
@@ -335,7 +340,7 @@ cargo xtask odt-check --format docx       # the DOCX output instead
 cargo xtask odt-check --corpus --limit 30 -j 2   # cached corpus documents, ranked
 ```
 
-The tests of `crates/retex-cli/tests/odt_output.rs` check the XML of
+The tests of `crates/retex-cli/tests/office/odt_output.rs` check the XML of
 the ODT; this command checks the ODT as LibreOffice lays it out. For
 each document, retex writes the PDF and the ODT (or DOCX), LibreOffice
 (`soffice --headless --convert-to pdf`, a private profile for each of

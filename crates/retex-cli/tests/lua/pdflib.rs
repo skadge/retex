@@ -10,14 +10,9 @@
 //!   which retex does not);
 //! * `pdflib-late.expected`: the log lines starting with `@`.
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use crate::common::data;
 
-fn data(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/data")
-        .join(name)
-}
+use std::process::Command;
 
 /// Runs `retex -ini` on `tests/data/<name>.tex`; returns the log and the
 /// PDF file, if any.

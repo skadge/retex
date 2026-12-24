@@ -6,14 +6,9 @@
 //! files were written by TeX Live 2026's lualatex (the luatexja of TeX
 //! Live revision 80679).
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use crate::common::data;
 
-fn data(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/data")
-        .join(name)
-}
+use std::process::Command;
 
 /// Whether luatexja and its default fonts are installed, from TeX Live
 /// 2026: TeX Live 2025's (Debian's texlive-lang-japanese) typesets some

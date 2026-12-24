@@ -1,15 +1,9 @@
 //! `--output-format=odp`: a beamer deck as an OpenDocument presentation.
 //! Skipped when beamer is not installed.
 
-use std::process::Command;
+use crate::common::have;
 
-fn have(file: &str) -> bool {
-    Command::new("kpsewhich")
-        .arg(file)
-        .output()
-        .map(|o| o.status.success() && !o.stdout.is_empty())
-        .unwrap_or(false)
-}
+use std::process::Command;
 
 const DECK: &str = r"\documentclass{beamer}
 \title{The Title}

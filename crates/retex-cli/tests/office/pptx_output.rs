@@ -9,20 +9,15 @@
 //! sequences (ECMA-376 Part 1, transitional); then for what each deck
 //! should have.
 
+use crate::common::have;
+use crate::{extension, resolve, text};
+
 use std::collections::{HashMap, HashSet};
 use std::process::Command;
 
 const A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const P: &str = "http://schemas.openxmlformats.org/presentationml/2006/main";
 const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-
-fn have(file: &str) -> bool {
-    Command::new("kpsewhich")
-        .arg(file)
-        .output()
-        .map(|o| o.status.success() && !o.stdout.is_empty())
-        .unwrap_or(false)
-}
 
 const DECK: &str = r"\documentclass{beamer}
 \title{The Title}
@@ -117,43 +112,6 @@ fn pptx_with(
     let files: HashMap<String, Vec<u8>> = files.into_iter().collect();
     check_package(&files);
     files
-}
-
-fn text(files: &HashMap<String, Vec<u8>>, name: &str) -> String {
-    String::from_utf8(
-        files
-            .get(name)
-            .unwrap_or_else(|| panic!("no {name}"))
-            .clone(),
-    )
-    .unwrap()
-}
-
-/// The extension of part `name`.
-fn extension(name: &str) -> String {
-    name.rsplit('/')
-        .next()
-        .and_then(|f| f.rsplit_once('.'))
-        .map_or(String::new(), |(_, e)| e.to_ascii_lowercase())
-}
-
-/// Part `target` of a relationship of `source` (relative to the
-/// source's folder).
-fn resolve(source: &str, target: &str) -> String {
-    let mut parts: Vec<&str> = match source.rsplit_once('/') {
-        Some((d, _)) => d.split('/').collect(),
-        None => Vec::new(),
-    };
-    for p in target.split('/') {
-        match p {
-            ".." => {
-                parts.pop();
-            }
-            "." | "" => {}
-            p => parts.push(p),
-        }
-    }
-    parts.join("/")
 }
 
 /// The relationships of part `source`: id, type, target part (or URL),

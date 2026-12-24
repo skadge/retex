@@ -7,15 +7,11 @@
 //! the file `luatex -ini -synctex=-1` writes for it, with the directory of
 //! the document replaced by `DIR`.
 
+use crate::common::data;
+
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-
-fn data(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/data")
-        .join(name)
-}
 
 fn dir(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("retex-synctex-{}-{name}", std::process::id()));

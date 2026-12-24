@@ -7,6 +7,7 @@
 //! `w:sectPr`: ECMA-376 Part 1, transitional); then for what each
 //! document should have.
 
+use crate::{extension, resolve, text};
 use std::collections::HashMap;
 use std::process::Command;
 
@@ -114,43 +115,6 @@ fn docx(name: &str, tex: &str, extra: &[(&str, Vec<u8>)]) -> HashMap<String, Vec
     let files: HashMap<String, Vec<u8>> = files.into_iter().collect();
     check_package(&files);
     files
-}
-
-fn text(files: &HashMap<String, Vec<u8>>, name: &str) -> String {
-    String::from_utf8(
-        files
-            .get(name)
-            .unwrap_or_else(|| panic!("no {name}"))
-            .clone(),
-    )
-    .unwrap()
-}
-
-/// The extension of part `name`.
-fn extension(name: &str) -> String {
-    name.rsplit('/')
-        .next()
-        .and_then(|f| f.rsplit_once('.'))
-        .map_or(String::new(), |(_, e)| e.to_ascii_lowercase())
-}
-
-/// Part `target` of a relationship of `source` (relative to the
-/// source's folder).
-fn resolve(source: &str, target: &str) -> String {
-    let mut parts: Vec<&str> = match source.rsplit_once('/') {
-        Some((d, _)) => d.split('/').collect(),
-        None => Vec::new(),
-    };
-    for p in target.split('/') {
-        match p {
-            ".." => {
-                parts.pop();
-            }
-            "." | "" => {}
-            p => parts.push(p),
-        }
-    }
-    parts.join("/")
 }
 
 /// Every part has a content type and parses (XML), every relationship

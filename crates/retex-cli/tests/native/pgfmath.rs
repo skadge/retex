@@ -4,18 +4,11 @@
 //! the other state `\pgfmathparse` leaves behind must be identical for
 //! every expression. Skipped when pgf is not installed.
 
-mod common;
+use crate::common;
+use crate::common::have;
 
 use std::path::Path;
 use std::process::Command;
-
-fn have(file: &str) -> bool {
-    Command::new("kpsewhich")
-        .arg(file)
-        .output()
-        .map(|o| o.status.success() && !o.stdout.is_empty())
-        .unwrap_or(false)
-}
 
 /// Edge cases, and expressions outside the native subset (the TeX code
 /// must still give its results).

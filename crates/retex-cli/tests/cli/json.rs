@@ -1,8 +1,8 @@
 //! `--message-format=json`: JSON Lines on stdout, nothing else.
 
-use std::process::Command;
+use crate::common;
 
-mod common;
+use std::process::Command;
 
 #[test]
 fn diagnostics_and_the_end_of_the_build_as_json_lines() {

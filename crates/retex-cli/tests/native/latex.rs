@@ -3,18 +3,9 @@
 //! (`RETEX_NO_NATIVE=1`); results, the state left behind and the log must
 //! be identical. Skipped when LaTeX is not installed.
 
-mod common;
-
-use std::path::Path;
-use std::process::Command;
-
-fn have(file: &str) -> bool {
-    Command::new("kpsewhich")
-        .arg(file)
-        .output()
-        .map(|o| o.status.success() && !o.stdout.is_empty())
-        .unwrap_or(false)
-}
+use crate::common;
+use crate::common::have;
+use crate::run_with_pdf;
 
 const DOC: &str = r"\documentclass{article}
 \begin{document}
@@ -50,32 +41,6 @@ const DOC: &str = r"\documentclass{article}
 \end{document}
 ";
 
-fn run(dir: &Path, native: bool) -> (String, String, Vec<u8>) {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_retex"));
-    cmd.args([
-        "--no-aux-dir",
-        "--passes=1",
-        "-interaction=nonstopmode",
-        "x.tex",
-    ])
-    .current_dir(dir)
-    .env("SOURCE_DATE_EPOCH", "0")
-    .env("RETEX_NATIVE_DEBUG", "1");
-    if !native {
-        cmd.env("RETEX_NO_NATIVE", "1");
-    }
-    common::tl_env(&mut cmd);
-    let out = cmd.output().unwrap();
-    let res = std::fs::read_to_string(dir.join("x.res")).unwrap_or_default();
-    let log = std::fs::read_to_string(dir.join("x.log")).unwrap_or_default();
-    let pdf = std::fs::read(dir.join("x.pdf")).unwrap_or_default();
-    (
-        res + "\n--- log ---\n" + &log,
-        String::from_utf8_lossy(&out.stderr).into_owned(),
-        pdf,
-    )
-}
-
 #[test]
 fn native_latex_kernel_matches_tex_code() {
     if !have("latex.ltx") {
@@ -89,8 +54,8 @@ fn native_latex_kernel_matches_tex_code() {
         std::fs::create_dir_all(d).unwrap();
         std::fs::write(d.join("x.tex"), DOC).unwrap();
     }
-    let (native, debug, pdf_n) = run(&dn, true);
-    let (reference, _, pdf_r) = run(&dr, false);
+    let (native, debug, pdf_n) = run_with_pdf(&dn, true);
+    let (reference, _, pdf_r) = run_with_pdf(&dr, false);
     if !common::matched(&debug, "ifnextchar") {
         eprintln!("LaTeX version without the native \\@ifnextchar; skipped");
         let _ = std::fs::remove_dir_all(&base);

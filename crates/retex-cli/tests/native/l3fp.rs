@@ -9,7 +9,8 @@
 //! checks the results token by token, category codes included. Skipped
 //! when LaTeX is not installed.
 
-mod common;
+use crate::common;
+use crate::run_job;
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -470,21 +471,7 @@ fn have_latex() -> bool {
 }
 
 fn run(dir: &Path, native: bool) -> (String, String) {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_retex"));
-    cmd.args([
-        "--passes=1",
-        "--no-aux-dir",
-        "-interaction=nonstopmode",
-        "fp.tex",
-    ])
-    .env("SOURCE_DATE_EPOCH", "0")
-    .env("RETEX_NATIVE_DEBUG", "1")
-    .current_dir(dir);
-    if !native {
-        cmd.env("RETEX_NO_NATIVE", "1");
-    }
-    common::tl_env(&mut cmd);
-    let out = cmd.output().unwrap();
+    let out = run_job(dir, "fp", native);
     let res = std::fs::read_to_string(dir.join("fp.out")).unwrap_or_else(|_| {
         panic!(
             "no output:\n{}{}",

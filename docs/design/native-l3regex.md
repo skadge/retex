@@ -110,7 +110,7 @@ The TeX code runs, with its messages, for:
 
 ## Tests
 
-`crates/retex-cli/tests/native_l3regex.rs` runs documents with and
+`crates/retex-cli/tests/native/l3regex.rs` runs documents with and
 without natives and compares the logs: after each operation it writes the
 result (every token with its category, through Lua), the global variables,
 the mapping auxiliaries, `\lastnamedcs` and the first entries of the

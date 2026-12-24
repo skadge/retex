@@ -1,10 +1,11 @@
 //! `retex explain`: what control sequences are and where they were
 //! defined.
 
+use crate::common;
+use crate::common::have;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
-
-mod common;
 
 fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("retex-explain-{name}-{}", std::process::id()));
@@ -98,14 +99,6 @@ fn macros_of_formats_retex_builds_have_origins() {
         out.contains("\\fromformat is a macro\n  defined at: mini.ini:2 (from format mini)\n"),
         "{out}"
     );
-}
-
-fn have(file: &str) -> bool {
-    Command::new("kpsewhich")
-        .arg(file)
-        .output()
-        .map(|o| o.status.success() && !o.stdout.is_empty())
-        .unwrap_or(false)
 }
 
 #[test]

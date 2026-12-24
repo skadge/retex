@@ -5,19 +5,11 @@
 //! directly, after `\expandafter`, in `\edef` and in `\write`, must give
 //! identical results. Skipped when etoolbox is not installed.
 
-mod common;
+use crate::common;
+use crate::common::have;
+use crate::run;
 
 use std::fmt::Write as _;
-use std::path::Path;
-use std::process::Command;
-
-fn have(file: &str) -> bool {
-    Command::new("kpsewhich")
-        .arg(file)
-        .output()
-        .map(|o| o.status.success() && !o.stdout.is_empty())
-        .unwrap_or(false)
-}
 
 struct Rng(u64);
 
@@ -55,30 +47,6 @@ const HEAD: &str = r"\documentclass{article}
 \begin{document}
 \immediate\openout\out=\jobname.res
 ";
-
-fn run(dir: &Path, native: bool) -> (String, String) {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_retex"));
-    cmd.args([
-        "--no-aux-dir",
-        "--passes=1",
-        "-interaction=nonstopmode",
-        "x.tex",
-    ])
-    .current_dir(dir)
-    .env("SOURCE_DATE_EPOCH", "0")
-    .env("RETEX_NATIVE_DEBUG", "1");
-    if !native {
-        cmd.env("RETEX_NO_NATIVE", "1");
-    }
-    common::tl_env(&mut cmd);
-    let out = cmd.output().unwrap();
-    let res = std::fs::read_to_string(dir.join("x.res")).unwrap_or_default();
-    let log = std::fs::read_to_string(dir.join("x.log")).unwrap_or_default();
-    (
-        res + "\n--- log ---\n" + &log,
-        String::from_utf8_lossy(&out.stderr).into_owned(),
-    )
-}
 
 #[test]
 fn native_ifblank_matches_tex_code() {

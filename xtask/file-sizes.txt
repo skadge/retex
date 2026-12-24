@@ -4,7 +4,7 @@
 # reason in the commit's message.
  2500 crates/retex-cli/src/embed.rs
  2400 crates/retex-cli/src/pdfout.rs
- 2500 crates/retex-cli/tests/odt_output.rs
+ 2500 crates/retex-cli/tests/office/odt_output.rs
  2200 crates/retex-engine/src/linebreak.rs
  3000 crates/retex-engine/src/mlist.rs
  2100 crates/retex-engine/src/native/l3regex.rs

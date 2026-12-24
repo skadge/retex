@@ -5,18 +5,9 @@
 //! identical, as must the PDF and the log. Skipped when hyperxmp is not
 //! installed.
 
-mod common;
-
-use std::path::Path;
-use std::process::Command;
-
-fn have(file: &str) -> bool {
-    Command::new("kpsewhich")
-        .arg(file)
-        .output()
-        .map(|o| o.status.success() && !o.stdout.is_empty())
-        .unwrap_or(false)
-}
+use crate::common;
+use crate::common::have;
+use crate::run_with_pdf;
 
 const DOC: &str = r"\documentclass{article}
 \usepackage{hyperref}
@@ -69,33 +60,6 @@ Some text.
 \end{document}
 ";
 
-fn run(dir: &Path, native: bool) -> (String, String, Vec<u8>) {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_retex"));
-    cmd.args([
-        "--no-aux-dir",
-        "--passes=1",
-        "-interaction=nonstopmode",
-        "x.tex",
-    ])
-    .current_dir(dir)
-    .env("SOURCE_DATE_EPOCH", "0")
-    .env("RETEX_NATIVE_DEBUG", "1");
-    if !native {
-        cmd.env("RETEX_NO_NATIVE", "1");
-    }
-    common::tl_env(&mut cmd);
-    let out = cmd.output().unwrap();
-    let res = std::fs::read_to_string(dir.join("x.res")).unwrap_or_default();
-    let pdf = std::fs::read(dir.join("x.pdf")).unwrap_or_default();
-    let log = std::fs::read_to_string(dir.join("x.log")).unwrap_or_default();
-    let _ = String::from_utf8_lossy(&out.stderr);
-    (
-        res + "\n--- log ---\n" + &log,
-        String::from_utf8_lossy(&out.stderr).into_owned(),
-        pdf,
-    )
-}
-
 #[test]
 #[ignore = "slow (40 s): cargo xtask ci --full"]
 fn native_hyperxmp_matches_tex_code() {
@@ -112,8 +76,8 @@ fn native_hyperxmp_matches_tex_code() {
         std::fs::write(d.join("x.tex"), DOC).unwrap();
     }
     let ((native, debug, pdf_n), (reference, _, pdf_r)) = std::thread::scope(|s| {
-        let n = s.spawn(|| run(&dn, true));
-        let r = run(&dr, false);
+        let n = s.spawn(|| run_with_pdf(&dn, true));
+        let r = run_with_pdf(&dr, false);
         (n.join().unwrap(), r)
     });
     if !common::macro_matched(&debug, "hyxmp@add@to@xml") {
