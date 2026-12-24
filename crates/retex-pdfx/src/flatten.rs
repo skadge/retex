@@ -266,8 +266,13 @@ pub fn flatten_page(
                 }
             }
             b"re" if nums.len() == 4 => {
-                add_point(nums[0], nums[1], &state.ctm);
-                add_point(nums[0] + nums[2], nums[1] + nums[3], &state.ctm);
+                // The four corners: under a rotation, two opposite ones
+                // do not give the box.
+                for x in [nums[0], nums[0] + nums[2]] {
+                    for y in [nums[1], nums[1] + nums[3]] {
+                        add_point(x, y, &state.ctm);
+                    }
+                }
             }
             b"f" | b"F" | b"f*" | b"B" | b"B*" | b"b" | b"b*" | b"S" | b"s" => {
                 if state.transparent {
