@@ -442,11 +442,10 @@ fn page_boxes(t: &mut Table) -> Option<String> {
     })
 }
 
-/// The text of a PDF string as written: `(…)` with its escapes, or
-/// `<…>`; UTF-16BE with a byte order mark, PDFDocEncoding (taken as
-/// Latin-1) otherwise.
-pub fn decode_string(s: &[u8]) -> String {
-    let bytes: Vec<u8> = if s.first() == Some(&b'<') {
+/// The bytes of a PDF string as written: `(…)` with its escapes, or
+/// `<…>`.
+pub fn string_bytes(s: &[u8]) -> Vec<u8> {
+    if s.first() == Some(&b'<') {
         let hex: Vec<u8> = s.iter().copied().filter(u8::is_ascii_hexdigit).collect();
         hex.chunks(2)
             .map(|c| {
@@ -495,7 +494,13 @@ pub fn decode_string(s: &[u8]) -> String {
             }
         }
         out
-    };
+    }
+}
+
+/// The text of a PDF string as written: UTF-16BE with a byte order mark,
+/// PDFDocEncoding (taken as Latin-1) otherwise.
+pub fn decode_string(s: &[u8]) -> String {
+    let bytes = string_bytes(s);
     if bytes.starts_with(&[0xfe, 0xff]) {
         let units: Vec<u16> = bytes[2..]
             .chunks(2)
@@ -543,7 +548,7 @@ fn uuid(id: Option<&Object>) -> String {
         _ => None,
     };
     let bytes: Vec<u8> = match first {
-        Some(Object::String(s)) => decode_string(s).chars().map(|c| c as u32 as u8).collect(),
+        Some(Object::String(s)) => string_bytes(s),
         _ => Vec::new(),
     };
     let mut b = [0u8; 16];

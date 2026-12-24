@@ -25,6 +25,8 @@
   again in each pass, as the other native implementations do.
 * PDF/X-1a: a transparent rectangle drawn under a rotation is flattened
   whole. Most of it was missing from the page.
+* PDF/X: the palette of an indexed image that starts with the bytes
+  `FE FF` is converted; it was read as UTF-16 text.
 
 ## 2.11.1 (2026-12-23)
 
