@@ -20,6 +20,7 @@ use std::io::Write as _;
 
 use retex_font::cff::{Dict, Index, op};
 use retex_font::cmap::Cmap;
+use retex_font::glyf::{Components, loca_offsets};
 use retex_font::sfnt::{TableDirectory, Tag};
 
 fn u16_at(d: &[u8], at: usize) -> Option<u16> {
@@ -238,51 +239,28 @@ fn hollow_glyf(
     num_glyphs: u16,
     keep: &mut BTreeSet<u16>,
 ) -> Option<(Vec<u8>, Vec<u8>)> {
-    let offset = |g: u16| -> Option<usize> {
-        if long {
-            u32_at(loca, 4 * usize::from(g)).map(|o| o as usize)
-        } else {
-            u16_at(loca, 2 * usize::from(g)).map(|o| 2 * usize::from(o))
-        }
-    };
+    let offsets = loca_offsets(loca, long, num_glyphs).ok()?;
     let data = |g: u16| -> Option<&[u8]> {
-        let (s, e) = (offset(g)?, offset(g + 1)?);
+        let (s, e) = (
+            *offsets.get(usize::from(g))?,
+            *offsets.get(usize::from(g) + 1)?,
+        );
         glyf.get(s..e.max(s))
     };
     // Composite glyphs' components.
     let mut todo: Vec<u16> = keep.iter().copied().collect();
     while let Some(g) = todo.pop() {
-        let Some(d) = data(g) else { continue };
-        if d.len() < 10 || (u16_at(d, 0)? as i16) >= 0 {
-            continue;
-        }
-        let mut at = 10;
-        loop {
-            let (Some(flags), Some(c)) = (u16_at(d, at), u16_at(d, at + 2)) else {
-                break;
-            };
-            if c < num_glyphs && keep.insert(c) {
-                todo.push(c);
-            }
-            at += 4 + if flags & 1 != 0 { 4 } else { 2 };
-            at += if flags & 0x08 != 0 {
-                2
-            } else if flags & 0x40 != 0 {
-                4
-            } else if flags & 0x80 != 0 {
-                8
-            } else {
-                0
-            };
-            if flags & 0x20 == 0 {
-                break;
+        let components = data(g).and_then(Components::of);
+        for c in components.into_iter().flatten().flatten() {
+            if c.glyph < num_glyphs && keep.insert(c.glyph) {
+                todo.push(c.glyph);
             }
         }
     }
     let mut out = Vec::new();
-    let mut offsets = Vec::with_capacity(usize::from(num_glyphs) + 1);
+    let mut new_offsets = Vec::with_capacity(usize::from(num_glyphs) + 1);
     for g in 0..num_glyphs {
-        offsets.push(out.len() as u32);
+        new_offsets.push(out.len() as u32);
         if keep.contains(&g) {
             out.extend_from_slice(data(g).unwrap_or(&[]));
             while out.len() % 4 != 0 {
@@ -290,8 +268,8 @@ fn hollow_glyf(
             }
         }
     }
-    offsets.push(out.len() as u32);
-    let loca = offsets.iter().flat_map(|o| o.to_be_bytes()).collect();
+    new_offsets.push(out.len() as u32);
+    let loca = new_offsets.iter().flat_map(|o| o.to_be_bytes()).collect();
     Some((out, loca))
 }
 

@@ -4,6 +4,7 @@
 use std::fmt::Write as _;
 
 use retex_font::cff::charstring::OutlineSink;
+use retex_font::glyf::{Components, SimpleGlyph, loca_offsets};
 use retex_pdf_reader::matrix;
 
 /// Path data being built, in glyph units.
@@ -67,7 +68,7 @@ impl OutlineSink for PathData {
 /// A TrueType font program: its `glyf` outlines.
 pub struct TrueType {
     data: Vec<u8>,
-    loca: Vec<u32>,
+    loca: Vec<usize>,
     glyf: (usize, usize),
     /// Units per em.
     pub upem: f64,
@@ -113,16 +114,9 @@ impl TrueType {
         let upem = f64::from(u16_at(&data, head + 18)?.max(1));
         let long = i16_at(&data, head + 50)? != 0;
         let (maxp, _) = *tables.get(b"maxp")?;
-        let num_glyphs = u16_at(&data, maxp + 4)? as usize;
-        let (loca_off, _) = *tables.get(b"loca")?;
-        let mut loca = Vec::with_capacity(num_glyphs + 1);
-        for g in 0..=num_glyphs {
-            loca.push(if long {
-                u32_at(&data, loca_off + 4 * g)?
-            } else {
-                u32::from(u16_at(&data, loca_off + 2 * g)?) * 2
-            });
-        }
+        let num_glyphs = u16_at(&data, maxp + 4)?;
+        let (loca, _) = *tables.get(b"loca")?;
+        let loca = loca_offsets(data.get(loca..)?, long, num_glyphs).ok()?;
         let glyf = *tables.get(b"glyf")?;
         let mut cmaps = Vec::new();
         if let Some(&(cmap, _)) = tables.get(b"cmap") {
@@ -158,8 +152,8 @@ impl TrueType {
     }
 
     fn glyph(&self, gid: u16) -> Option<&[u8]> {
-        let a = *self.loca.get(gid as usize)? as usize;
-        let b = *self.loca.get(gid as usize + 1)? as usize;
+        let a = *self.loca.get(gid as usize)?;
+        let b = *self.loca.get(gid as usize + 1)?;
         if b <= a {
             return None;
         }
@@ -175,106 +169,33 @@ impl TrueType {
             return None;
         }
         let g = self.glyph(gid)?;
-        let contours = i16_at(g, 0)?;
-        let tx = |x: f64, y: f64| (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]);
-        if contours >= 0 {
-            let nc = contours as usize;
-            let mut ends = Vec::with_capacity(nc);
-            for i in 0..nc {
-                ends.push(u16_at(g, 10 + 2 * i)? as usize);
+        if let Some(components) = Components::of(g) {
+            for c in components {
+                let c = c.ok()?;
+                let [a, b, cc, d] = c.matrix().unwrap_or([1.0, 0.0, 0.0, 1.0]);
+                // Point matching is rare and drawn unshifted.
+                let (dx, dy) = c.offset().unwrap_or((0, 0));
+                let local = [a, b, cc, d, f64::from(dx), f64::from(dy)];
+                self.draw(c.glyph, matrix::concat(local, m), out, depth + 1);
             }
-            let npts = ends.last().map_or(0, |e| e + 1);
-            let ins = u16_at(g, 10 + 2 * nc)? as usize;
-            let mut i = 12 + 2 * nc + ins;
-            let mut flags = Vec::with_capacity(npts);
-            while flags.len() < npts {
-                let f = *g.get(i)?;
-                i += 1;
-                flags.push(f);
-                if f & 8 != 0 {
-                    let r = *g.get(i)?;
-                    i += 1;
-                    for _ in 0..r {
-                        flags.push(f);
-                    }
-                }
+            return Some(());
+        }
+        let g = SimpleGlyph::parse(g).ok()?;
+        let mut start = 0;
+        for &end in &g.ends {
+            // Ends that decrease leave points without coordinates.
+            if end >= g.points.len() {
+                return None;
             }
-            flags.truncate(npts);
-            let mut coord = |short: u8, same: u8| -> Option<Vec<f64>> {
-                let mut v = Vec::with_capacity(npts);
-                let mut cur = 0i32;
-                for &f in &flags {
-                    if f & short != 0 {
-                        let d = i32::from(*g.get(i)?);
-                        i += 1;
-                        cur += if f & same != 0 { d } else { -d };
-                    } else if f & same == 0 {
-                        cur += i32::from(i16_at(g, i)?);
-                        i += 2;
-                    }
-                    v.push(f64::from(cur));
-                }
-                Some(v)
-            };
-            let xs = coord(2, 16)?;
-            let ys = coord(4, 32)?;
-            let mut start = 0;
-            for &end in &ends {
-                // Ends that decrease leave points without coordinates.
-                if end >= npts {
-                    return None;
-                }
-                let pts: Vec<(f64, f64, bool)> = (start..=end)
-                    .map(|k| {
-                        let (x, y) = tx(xs[k], ys[k]);
-                        (x, y, flags[k] & 1 != 0)
-                    })
-                    .collect();
-                start = end + 1;
-                quad_contour(&pts, out);
-            }
-        } else {
-            // A composite glyph.
-            let mut i = 10;
-            loop {
-                let flags = u16_at(g, i)?;
-                let comp = u16_at(g, i + 2)?;
-                i += 4;
-                let (dx, dy) = if flags & 1 != 0 {
-                    let r = (f64::from(i16_at(g, i)?), f64::from(i16_at(g, i + 2)?));
-                    i += 4;
-                    r
-                } else {
-                    let r = (f64::from(*g.get(i)? as i8), f64::from(*g.get(i + 1)? as i8));
-                    i += 2;
-                    r
-                };
-                let f2 = |j: usize| i16_at(g, j).map(|v| f64::from(v) / 16384.0);
-                let (a, b, c, d) = if flags & 8 != 0 {
-                    let s = f2(i)?;
-                    i += 2;
-                    (s, 0.0, 0.0, s)
-                } else if flags & 0x40 != 0 {
-                    let r = (f2(i)?, 0.0, 0.0, f2(i + 2)?);
-                    i += 4;
-                    r
-                } else if flags & 0x80 != 0 {
-                    let r = (f2(i)?, f2(i + 2)?, f2(i + 4)?, f2(i + 6)?);
-                    i += 8;
-                    r
-                } else {
-                    (1.0, 0.0, 0.0, 1.0)
-                };
-                // Offsets as x and y (ARGS_ARE_XY_VALUES); point matching
-                // is rare and drawn unshifted.
-                let (dx, dy) = if flags & 2 != 0 { (dx, dy) } else { (0.0, 0.0) };
-                let local = [a, b, c, d, dx, dy];
-                let combined = matrix::concat(local, m);
-                self.draw(comp, combined, out, depth + 1);
-                if flags & 0x20 == 0 {
-                    break;
-                }
-            }
+            let pts: Vec<(f64, f64, bool)> = (start..=end)
+                .map(|k| {
+                    let (x, y, on) = g.points[k];
+                    let (x, y) = matrix::apply(m, f64::from(x), f64::from(y));
+                    (x, y, on)
+                })
+                .collect();
+            start = end + 1;
+            quad_contour(&pts, out);
         }
         Some(())
     }
@@ -730,7 +651,7 @@ mod tests {
             0x31, // on the curve, both coordinates 0
         ];
         let tt = TrueType {
-            loca: vec![0, glyph.len() as u32],
+            loca: vec![0, glyph.len()],
             glyf: (0, glyph.len()),
             data: glyph.to_vec(),
             upem: 1000.0,

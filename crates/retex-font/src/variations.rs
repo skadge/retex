@@ -15,6 +15,7 @@
 //! final coordinates rounded to font units.
 
 use crate::Error;
+use crate::glyf::{Glyph, SimpleGlyph, loca_offsets};
 use crate::reader::Reader;
 use crate::sfnt::{TableDirectory, Tag};
 
@@ -819,253 +820,6 @@ fn flatten(
     }
 }
 
-/// A simple or composite glyph, decoded for instancing.
-enum Glyph {
-    Empty,
-    Simple {
-        ends: Vec<usize>,
-        instructions: Vec<u8>,
-        points: Vec<(f64, f64, bool)>,
-    },
-    Composite {
-        /// (flags, glyph, dx, dy, transform bytes) per component; dx and
-        /// dy are the offsets when the arguments are x and y values.
-        components: Vec<(u16, u16, i32, i32, Vec<u8>)>,
-        instructions: Vec<u8>,
-    },
-}
-
-const ON_CURVE: u8 = 0x01;
-const X_SHORT: u8 = 0x02;
-const Y_SHORT: u8 = 0x04;
-const REPEAT: u8 = 0x08;
-const X_SAME: u8 = 0x10;
-const Y_SAME: u8 = 0x20;
-const ARG_WORDS: u16 = 0x0001;
-const ARGS_XY: u16 = 0x0002;
-const HAVE_SCALE: u16 = 0x0008;
-const MORE: u16 = 0x0020;
-const HAVE_XY_SCALE: u16 = 0x0040;
-const HAVE_2X2: u16 = 0x0080;
-const HAVE_INSTRUCTIONS: u16 = 0x0100;
-
-fn decode_glyph(data: &[u8]) -> Result<Glyph, Error> {
-    if data.len() < 10 {
-        return Ok(Glyph::Empty);
-    }
-    let mut r = Reader::new(data);
-    let contours = r.i16()?;
-    r.skip(8)?;
-    if contours >= 0 {
-        let ends = (0..contours)
-            .map(|_| r.u16().map(usize::from))
-            .collect::<Result<Vec<_>, _>>()?;
-        let n = ends.last().map_or(0, |&e| e + 1);
-        let ins_len = usize::from(r.u16()?);
-        let instructions = r.bytes(ins_len)?.to_vec();
-        let mut flags = Vec::with_capacity(n);
-        while flags.len() < n {
-            let f = r.u8()?;
-            flags.push(f);
-            if f & REPEAT != 0 {
-                for _ in 0..r.u8()? {
-                    flags.push(f);
-                }
-            }
-        }
-        flags.truncate(n);
-        let mut coord = |short: u8, same: u8| -> Result<Vec<i32>, Error> {
-            let mut v = 0i32;
-            let mut out = Vec::with_capacity(n);
-            for &f in &flags {
-                if f & short != 0 {
-                    let d = i32::from(r.u8()?);
-                    v += if f & same != 0 { d } else { -d };
-                } else if f & same == 0 {
-                    v += i32::from(r.i16()?);
-                }
-                out.push(v);
-            }
-            Ok(out)
-        };
-        let xs = coord(X_SHORT, X_SAME)?;
-        let ys = coord(Y_SHORT, Y_SAME)?;
-        let points = (0..n)
-            .map(|i| (f64::from(xs[i]), f64::from(ys[i]), flags[i] & ON_CURVE != 0))
-            .collect();
-        return Ok(Glyph::Simple {
-            ends,
-            instructions,
-            points,
-        });
-    }
-    let mut components = Vec::new();
-    let mut have_instructions = false;
-    loop {
-        let flags = r.u16()?;
-        let gid = r.u16()?;
-        let (a1, a2) = if flags & ARG_WORDS != 0 {
-            if flags & ARGS_XY != 0 {
-                (i32::from(r.i16()?), i32::from(r.i16()?))
-            } else {
-                (i32::from(r.u16()?), i32::from(r.u16()?))
-            }
-        } else if flags & ARGS_XY != 0 {
-            (i32::from(r.u8()? as i8), i32::from(r.u8()? as i8))
-        } else {
-            (i32::from(r.u8()?), i32::from(r.u8()?))
-        };
-        let tlen = if flags & HAVE_SCALE != 0 {
-            2
-        } else if flags & HAVE_XY_SCALE != 0 {
-            4
-        } else if flags & HAVE_2X2 != 0 {
-            8
-        } else {
-            0
-        };
-        let transform = r.bytes(tlen)?.to_vec();
-        have_instructions |= flags & HAVE_INSTRUCTIONS != 0;
-        components.push((flags, gid, a1, a2, transform));
-        if flags & MORE == 0 {
-            break;
-        }
-    }
-    let instructions = if have_instructions {
-        let n = usize::from(r.u16()?);
-        r.bytes(n)?.to_vec()
-    } else {
-        Vec::new()
-    };
-    Ok(Glyph::Composite {
-        components,
-        instructions,
-    })
-}
-
-/// The 2×2 transform of a component (from its transform bytes).
-fn component_matrix(flags: u16, t: &[u8]) -> [f64; 4] {
-    let f = |i: usize| f64::from(i16::from_be_bytes([t[i], t[i + 1]])) / 16384.0;
-    if flags & HAVE_SCALE != 0 {
-        [f(0), 0.0, 0.0, f(0)]
-    } else if flags & HAVE_XY_SCALE != 0 {
-        [f(0), 0.0, 0.0, f(2)]
-    } else if flags & HAVE_2X2 != 0 {
-        [f(0), f(2), f(4), f(6)]
-    } else {
-        [1.0, 0.0, 0.0, 1.0]
-    }
-}
-
-/// An instanced glyph: integer points (simple) or component offsets.
-enum Instanced {
-    Empty,
-    Simple {
-        ends: Vec<usize>,
-        instructions: Vec<u8>,
-        points: Vec<(i32, i32, bool)>,
-    },
-    Composite {
-        components: Vec<(u16, u16, i32, i32, Vec<u8>)>,
-        instructions: Vec<u8>,
-    },
-}
-
-fn encode_simple(ends: &[usize], ins: &[u8], pts: &[(i32, i32, bool)], bbox: [i32; 4]) -> Vec<u8> {
-    let mut out = Vec::new();
-    out.extend_from_slice(&(ends.len() as i16).to_be_bytes());
-    for v in bbox {
-        out.extend_from_slice(&(v as i16).to_be_bytes());
-    }
-    for &e in ends {
-        out.extend_from_slice(&(e as u16).to_be_bytes());
-    }
-    out.extend_from_slice(&(ins.len() as u16).to_be_bytes());
-    out.extend_from_slice(ins);
-    let mut flags = Vec::with_capacity(pts.len());
-    let mut xs = Vec::new();
-    let mut ys = Vec::new();
-    let (mut px, mut py) = (0i32, 0i32);
-    for &(x, y, on) in pts {
-        let mut f = if on { ON_CURVE } else { 0 };
-        let (dx, dy) = (x - px, y - py);
-        if dx == 0 {
-            f |= X_SAME;
-        } else if dx.abs() < 256 {
-            f |= X_SHORT;
-            if dx > 0 {
-                f |= X_SAME;
-            }
-            xs.push(dx.unsigned_abs() as u8);
-        } else {
-            xs.extend_from_slice(&(dx as i16).to_be_bytes());
-        }
-        if dy == 0 {
-            f |= Y_SAME;
-        } else if dy.abs() < 256 {
-            f |= Y_SHORT;
-            if dy > 0 {
-                f |= Y_SAME;
-            }
-            ys.push(dy.unsigned_abs() as u8);
-        } else {
-            ys.extend_from_slice(&(dy as i16).to_be_bytes());
-        }
-        flags.push(f);
-        px = x;
-        py = y;
-    }
-    out.extend_from_slice(&flags);
-    out.extend_from_slice(&xs);
-    out.extend_from_slice(&ys);
-    out
-}
-
-fn encode_composite(
-    comps: &[(u16, u16, i32, i32, Vec<u8>)],
-    ins: &[u8],
-    bbox: [i32; 4],
-) -> Vec<u8> {
-    let mut out = Vec::new();
-    out.extend_from_slice(&(-1i16).to_be_bytes());
-    for v in bbox {
-        out.extend_from_slice(&(v as i16).to_be_bytes());
-    }
-    for (k, (flags, gid, a1, a2, t)) in comps.iter().enumerate() {
-        let mut f = *flags & !(MORE | ARG_WORDS | HAVE_INSTRUCTIONS);
-        if k + 1 < comps.len() {
-            f |= MORE;
-        }
-        if !ins.is_empty() && k + 1 == comps.len() {
-            f |= HAVE_INSTRUCTIONS;
-        }
-        let xy = f & ARGS_XY != 0;
-        let small = if xy {
-            (-128..=127).contains(a1) && (-128..=127).contains(a2)
-        } else {
-            (0..=255).contains(a1) && (0..=255).contains(a2)
-        };
-        if !small {
-            f |= ARG_WORDS;
-        }
-        out.extend_from_slice(&f.to_be_bytes());
-        out.extend_from_slice(&gid.to_be_bytes());
-        if small {
-            out.push(*a1 as u8);
-            out.push(*a2 as u8);
-        } else {
-            out.extend_from_slice(&(*a1 as i16).to_be_bytes());
-            out.extend_from_slice(&(*a2 as i16).to_be_bytes());
-        }
-        out.extend_from_slice(t);
-    }
-    if !ins.is_empty() {
-        out.extend_from_slice(&(ins.len() as u16).to_be_bytes());
-        out.extend_from_slice(ins);
-    }
-    out
-}
-
 /// The table of `data`'s directory.
 fn table<'a>(dir: &TableDirectory, data: &'a [u8], tag: &str) -> Result<Option<&'a [u8]>, Error> {
     dir.table(data, Tag::new(tag))
@@ -1183,18 +937,7 @@ pub fn instance(
     let hh = crate::sfnt::Hhea::parse(hhea)?;
     let hm = crate::sfnt::Hmtx::parse(hmtx, hh.number_of_h_metrics, num_glyphs)?;
     let long_loca = i16::from_be_bytes([head[50], head[51]]) != 0;
-    let offsets: Vec<usize> = {
-        let mut r = Reader::new(loca);
-        (0..=usize::from(num_glyphs))
-            .map(|_| {
-                if long_loca {
-                    r.u32().map(|v| v as usize)
-                } else {
-                    r.u16().map(|v| usize::from(v) * 2)
-                }
-            })
-            .collect::<Result<Vec<_>, _>>()?
-    };
+    let offsets = loca_offsets(loca, long_loca, num_glyphs)?;
     let gvar = get("gvar")?.map(Gvar::parse).transpose()?;
     let hvar = get("HVAR")?;
     let hvar_store = match hvar {
@@ -1224,7 +967,7 @@ pub fn instance(
         let gdata = glyf
             .get(offsets[g]..offsets[g + 1].max(offsets[g]))
             .unwrap_or(&[]);
-        let decoded = decode_glyph(gdata)?;
+        let decoded = Glyph::parse(gdata)?;
         let adv = f64::from(hm.advances.get(g).copied().unwrap_or(0));
         let lsb = f64::from(hm.lsbs.get(g).copied().unwrap_or(0));
         let xmin = if gdata.len() >= 10 {
@@ -1236,14 +979,17 @@ pub fn instance(
         let phantom = [(origin, 0.0), (origin + adv, 0.0), (0.0, 0.0), (0.0, 0.0)];
         let (base, ends): (Vec<(f64, f64)>, Vec<usize>) = match &decoded {
             Glyph::Empty => (Vec::new(), Vec::new()),
-            Glyph::Simple { ends, points, .. } => (
-                points.iter().map(|&(x, y, _)| (x, y)).collect(),
-                ends.clone(),
+            Glyph::Simple(s) => (
+                s.points
+                    .iter()
+                    .map(|&(x, y, _)| (f64::from(x), f64::from(y)))
+                    .collect(),
+                s.ends.clone(),
             ),
-            Glyph::Composite { components, .. } => (
+            Glyph::Composite(components, _) => (
                 components
                     .iter()
-                    .map(|c| (f64::from(c.2), f64::from(c.3)))
+                    .map(|c| (f64::from(c.args.0), f64::from(c.args.1)))
                     .collect(),
                 Vec::new(),
             ),
@@ -1290,7 +1036,7 @@ pub fn instance(
             // Pennstander VF at weight 900, `egrave` 1092 units wide where
             // `e` is 1123 and the phantom points of both give 1123).
             None => {
-                let exact = if matches!(decoded, Glyph::Composite { .. }) {
+                let exact = if matches!(decoded, Glyph::Composite(..)) {
                     adv
                 } else {
                     adv + deltas[n + 1].0 - deltas[n].0
@@ -1305,32 +1051,32 @@ pub fn instance(
         advances.push(advance.max(0.0) as u16);
         if !spec_geometry {
             match &decoded {
-                Glyph::Composite { components, .. } => exact.push(Exact::Composite(
+                Glyph::Composite(components, _) => exact.push(Exact::Composite(
                     components
                         .iter()
-                        .map(|(f, gid, a1, a2, t)| {
+                        .map(|c| {
                             // Only offsets, without scaling, are flattened.
                             // luaotfload keeps the offsets of the font: the
                             // composite's own deltas are not applied
                             // (observed: EB Garamond VF at weight 450, `i`
                             // and the accented capitals, whose accents
                             // move only with their own outlines).
-                            let plain = f & ARGS_XY != 0 && t.is_empty();
-                            plain.then(|| (usize::from(*gid), f64::from(*a1), f64::from(*a2)))
+                            let (dx, dy) = c.offset().filter(|_| c.matrix().is_none())?;
+                            Some((usize::from(c.glyph), f64::from(dx), f64::from(dy)))
                         })
                         .collect(),
                 )),
-                Glyph::Simple { .. } => {}
+                Glyph::Simple(_) => {}
                 Glyph::Empty => exact.push(Exact::Empty),
             }
         }
         let inst = match decoded {
-            Glyph::Empty => Instanced::Empty,
-            Glyph::Simple {
+            Glyph::Empty => Glyph::Empty,
+            Glyph::Simple(SimpleGlyph {
                 ends,
                 instructions,
                 points,
-            } => {
+            }) => {
                 // The tuples' deltas summed, then the points rounded as
                 // TrueType stores them: each one's step from the point
                 // before, so that the errors add up along the outline
@@ -1339,7 +1085,7 @@ pub fn instance(
                 // not 499).
                 // Accumulated from the point, tuple after tuple (the order
                 // of the additions decides steps of exactly a half).
-                let mut acc: Vec<(f64, f64)> = points.iter().map(|&(x, y, _)| (x, y)).collect();
+                let mut acc = base;
                 for t in &tuples {
                     for (i, d) in acc.iter_mut().enumerate() {
                         d.0 += t[i].0;
@@ -1372,31 +1118,23 @@ pub fn instance(
                     .zip(&cur)
                     .map(|(&(_, _, on), &(x, y))| (x as i32, y as i32, on))
                     .collect();
-                Instanced::Simple {
+                Glyph::Simple(SimpleGlyph {
                     points,
                     ends,
                     instructions,
-                }
+                })
             }
-            Glyph::Composite {
-                components,
-                instructions,
-            } => Instanced::Composite {
-                components: components
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, (f, gid, a1, a2, t))| {
-                        if f & ARGS_XY != 0 {
-                            let dx = round(f64::from(a1) + deltas[i].0) as i32;
-                            let dy = round(f64::from(a2) + deltas[i].1) as i32;
-                            (f, gid, dx, dy, t)
-                        } else {
-                            (f, gid, a1, a2, t)
-                        }
-                    })
-                    .collect(),
-                instructions,
-            },
+            Glyph::Composite(mut components, instructions) => {
+                for (c, d) in components.iter_mut().zip(&deltas) {
+                    if let Some((dx, dy)) = c.offset() {
+                        c.args = (
+                            round(f64::from(dx) + d.0) as i32,
+                            round(f64::from(dy) + d.1) as i32,
+                        );
+                    }
+                }
+                Glyph::Composite(components, instructions)
+            }
         };
         glyphs.push(inst);
     }
@@ -1449,36 +1187,30 @@ pub fn instance(
                     (ix as i32, iy as i32, o)
                 })
                 .collect();
-            *glyph = Instanced::Simple {
+            *glyph = Glyph::Simple(SimpleGlyph {
                 points,
                 ends,
-                instructions: Vec::new(),
-            };
+                instructions: &[],
+            });
         }
     }
     // Bounding boxes (composites from their components' points).
     let mut boxes: Vec<Option<[i32; 4]>> = vec![None; glyphs.len()];
-    fn points_of(
-        glyphs: &[Instanced],
-        g: usize,
-        depth: u8,
-        out: &mut Vec<(f64, f64)>,
-        m: [f64; 6],
-    ) {
+    fn points_of(glyphs: &[Glyph], g: usize, depth: u8, out: &mut Vec<(f64, f64)>, m: [f64; 6]) {
         if depth > 16 || g >= glyphs.len() {
             return;
         }
         match &glyphs[g] {
-            Instanced::Empty => {}
-            Instanced::Simple { points, .. } => {
-                for &(x, y, _) in points {
+            Glyph::Empty => {}
+            Glyph::Simple(s) => {
+                for &(x, y, _) in &s.points {
                     let (x, y) = (f64::from(x), f64::from(y));
                     out.push((m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]));
                 }
             }
-            Instanced::Composite { components, .. } => {
-                for (f, gid, a1, a2, t) in components {
-                    let c = component_matrix(*f, t);
+            Glyph::Composite(components, _) => {
+                for component in components {
+                    let c = component.matrix().unwrap_or([1.0, 0.0, 0.0, 1.0]);
                     // Child transform, then the parent's.
                     let mm = [
                         m[0] * c[0] + m[2] * c[1],
@@ -1488,11 +1220,8 @@ pub fn instance(
                         0.0,
                         0.0,
                     ];
-                    let (dx, dy) = if f & ARGS_XY != 0 {
-                        (f64::from(*a1), f64::from(*a2))
-                    } else {
-                        (0.0, 0.0)
-                    };
+                    let (dx, dy) = component.offset().unwrap_or((0, 0));
+                    let (dx, dy) = (f64::from(dx), f64::from(dy));
                     let mm = [
                         mm[0],
                         mm[1],
@@ -1501,7 +1230,7 @@ pub fn instance(
                         m[0] * dx + m[2] * dy + m[4],
                         m[1] * dx + m[3] * dy + m[5],
                     ];
-                    points_of(glyphs, usize::from(*gid), depth + 1, out, mm);
+                    points_of(glyphs, usize::from(component.glyph), depth + 1, out, mm);
                 }
             }
         }
@@ -1530,18 +1259,7 @@ pub fn instance(
     for (g, inst) in glyphs.iter().enumerate() {
         new_loca.extend_from_slice(&(new_glyf.len() as u32).to_be_bytes());
         let bb = boxes[g].unwrap_or([0, 0, 0, 0]);
-        let bytes = match inst {
-            Instanced::Empty => Vec::new(),
-            Instanced::Simple {
-                ends,
-                instructions,
-                points,
-            } => encode_simple(ends, instructions, points, bb),
-            Instanced::Composite {
-                components,
-                instructions,
-            } => encode_composite(components, instructions, bb),
-        };
+        let bytes = inst.write(bb.map(|v| v as i16));
         if boxes[g].is_some() {
             font_box = [
                 font_box[0].min(bb[0]),
@@ -2235,18 +1953,14 @@ mod tests {
         let loca = table(&dir, bytes, "loca").unwrap().unwrap();
         let glyf = table(&dir, bytes, "glyf").unwrap().unwrap();
         let long = i16::from_be_bytes([head[50], head[51]]) != 0;
-        let at = |g: usize| {
-            if long {
-                u32::from_be_bytes(loca[g * 4..g * 4 + 4].try_into().unwrap()) as usize
-            } else {
-                usize::from(u16::from_be_bytes([loca[g * 2], loca[g * 2 + 1]])) * 2
-            }
-        };
-        let Glyph::Simple { points, .. } = decode_glyph(&glyf[at(gid)..at(gid + 1)]).unwrap()
-        else {
+        let at = loca_offsets(loca, long, gid as u16 + 1).unwrap();
+        let Glyph::Simple(s) = Glyph::parse(&glyf[at[gid]..at[gid + 1]]).unwrap() else {
             panic!("glyph {gid} is not one outline");
         };
-        points.iter().map(|p| (p.0, p.1)).collect()
+        s.points
+            .iter()
+            .map(|p| (f64::from(p.0), f64::from(p.1)))
+            .collect()
     }
 
     /// luaotfload's composites (EB Garamond VF): `i` is one outline, its
