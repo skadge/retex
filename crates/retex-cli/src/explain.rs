@@ -17,6 +17,7 @@ use std::sync::OnceLock;
 
 use retex_engine::diag::{Diagnostic, Fix, Severity};
 use retex_lsp::lint::TitleCase;
+use retex_lsp::scan::code_of;
 
 /// The document named on the command line, if any.
 static MAIN_FILE: OnceLock<String> = OnceLock::new();
@@ -1412,7 +1413,7 @@ fn graphicspath(ctx: &Context, file: Option<&str>) -> Vec<String> {
         };
         let mut dirs = None;
         for line in text.lines() {
-            let code = line.split('%').next().unwrap_or("");
+            let code = code_of(line);
             let Some(i) = code.find("\\graphicspath") else {
                 continue;
             };
@@ -2705,7 +2706,7 @@ fn option_clash(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
         && let Some(text) = ctx.source(f)
     {
         for (i, l) in text.lines().enumerate() {
-            let code = l.split('%').next().unwrap_or("");
+            let code = code_of(l);
             if (code.contains("\\usepackage") || code.contains("\\RequirePackage"))
                 && let Some(end) = find_after(code, &format!("{{{pkg}}}"), 0)
                     .or_else(|| find_after(code, &format!(",{pkg}}}"), 0))
@@ -2814,7 +2815,7 @@ fn unknown_option(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
     if let Some(file) = ctx.main_file()
         && let Some(text) = ctx.source(&file)
         && let Some((i, end)) = text.lines().enumerate().find_map(|(i, l)| {
-            let code = l.split('%').next().unwrap_or("");
+            let code = code_of(l);
             (code.contains(command) && code.contains(&format!("{{{name}}}")))
                 .then(|| find_after(code, &opt, 0))
                 .flatten()
@@ -2892,12 +2893,11 @@ fn unused_global_options(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bo
     let Some(text) = ctx.source(&file) else {
         return true;
     };
-    let Some((i, line)) = text.lines().enumerate().find(|(_, l)| {
-        l.split('%')
-            .next()
-            .unwrap_or("")
-            .contains("\\documentclass")
-    }) else {
+    let Some((i, line)) = text
+        .lines()
+        .enumerate()
+        .find(|(_, l)| code_of(l).contains("\\documentclass"))
+    else {
         return true;
     };
     if let Some(end) = opts.first().and_then(|o| find_after(line, o, 0)) {
@@ -3221,7 +3221,7 @@ fn project_packages(ctx: &Context) -> Vec<(String, String)> {
 fn arguments_of(text: &str, cmd: &str) -> Vec<(String, u32)> {
     let mut out = Vec::new();
     for (i, l) in text.lines().enumerate() {
-        let code = l.split('%').next().unwrap_or("");
+        let code = code_of(l);
         let mut rest = code;
         while let Some(k) = rest.find(cmd) {
             rest = &rest[k + cmd.len()..];
@@ -3779,11 +3779,7 @@ fn empty_line_break(text: &str, from: u32, to: u32) -> Option<(u32, usize)> {
     let lines: Vec<&str> = text.lines().collect();
     let mut prev_break = false;
     for n in from..=to.max(from) {
-        let l = lines
-            .get((n as usize).checked_sub(1)?)?
-            .split('%')
-            .next()
-            .unwrap_or("");
+        let l = code_of(lines.get((n as usize).checked_sub(1)?)?);
         let trimmed = l.trim();
         if trimmed.is_empty() {
             if prev_break {
@@ -3934,7 +3930,7 @@ fn shell_escape(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
             .chain(project_packages(ctx).iter())
             .find_map(|(f, t)| {
                 t.lines().enumerate().find_map(|(i, line)| {
-                    let code = line.split('%').next().unwrap_or("");
+                    let code = code_of(line);
                     ((code.contains("\\usepackage") || code.contains("\\RequirePackage"))
                         && code.contains(&who))
                     .then(|| find_after(code, &who, 0).map(|e| (f.clone(), i as u32 + 1, e)))
@@ -4472,5 +4468,13 @@ mod tests {
         assert_eq!(all[1], error);
         // Without the error, they stay.
         assert_eq!(with_tools(&diags, &[], &ctx).len(), 5);
+    }
+
+    /// `\%` does not start a comment.
+    #[test]
+    fn arguments_after_a_percent_sign() {
+        let text = "\\caption{50\\%}\\label{fig:a}\n\\\\% \\label{no}\n\\label{b} % \\label{no}\n";
+        let found = arguments_of(text, "\\label");
+        assert_eq!(found, [("fig:a".to_owned(), 1), ("b".to_owned(), 3)]);
     }
 }

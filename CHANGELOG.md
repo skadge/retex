@@ -27,6 +27,9 @@
   whole. Most of it was missing from the page.
 * PDF/X: the palette of an indexed image that starts with the bytes
   `FE FF` is converted; it was read as UTF-16 text.
+* Error messages and hints read the rest of a line after `\%`, which was
+  taken for a comment: a label after `50\%` in a caption is suggested for
+  an undefined reference again.
 
 ## 2.11.1 (2026-12-23)
 
