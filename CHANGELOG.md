@@ -30,6 +30,9 @@
 * Error messages and hints read the rest of a line after `\%`, which was
   taken for a comment: a label after `50\%` in a caption is suggested for
   an undefined reference again.
+* The boxes stored in a format keep all their nodes. Leaders,
+  discretionaries, whatsits and attributes were lost when the format was
+  loaded.
 
 ## 2.11.1 (2026-12-23)
 

@@ -13,16 +13,16 @@ use std::rc::Rc;
 use crate::Engine;
 use crate::cmd::Cmd;
 use crate::eqtb::{CodeTable, Meaning, Slot};
+use crate::figfile::Holder;
 use crate::fonts::{CharMetrics, FontInfo, FontKind};
 use crate::glue::Glue;
 use crate::hash::{CsId, CsKind, CsTable};
-use crate::nodes::{NodeData, NodeRef, id};
 use crate::token::{Macro, Token, TokenList};
 
 /// The magic bytes at the start of every format file.
 pub const MAGIC: &[u8; 8] = b"RETEXFMT";
 /// The format layout version; bump on any incompatible change.
-pub const FORMAT_VERSION: u32 = 12;
+pub const FORMAT_VERSION: u32 = 13;
 
 /// Errors while loading a format.
 #[derive(Debug, thiserror::Error)]
@@ -308,7 +308,8 @@ impl Engine {
         for (i, s) in self.eqtb.boxes.iter().enumerate() {
             if !s.val.is_null() {
                 params.u(i as u64);
-                self.dump_node_list(&mut params, s.val, &mut pool);
+                // A format has no node it refuses.
+                let _ = self.write_list(&mut params, s.val, Holder::Format);
             }
         }
         params.u(self.eqtb.cur_font.val.into());
@@ -545,54 +546,6 @@ impl Engine {
         out.buf
     }
 
-    fn dump_node_list(&self, w: &mut Writer, mut p: NodeRef, pool: &mut ListPool) {
-        let mut items: Vec<NodeRef> = Vec::new();
-        while !p.is_null() {
-            items.push(p);
-            p = self.nodes.next(p);
-        }
-        w.u(items.len() as u64);
-        for p in items {
-            let n = self.nodes.get(p);
-            w.buf.push(n.id);
-            w.u(n.subtype.into());
-            match &n.data {
-                NodeData::Box(b) => {
-                    for v in [b.width, b.depth, b.height, b.shift] {
-                        w.i(v.into());
-                    }
-                    w.buf.push(b.dir as u8);
-                    w.buf.push(b.glue_order);
-                    w.buf.push(b.glue_sign);
-                    w.u(b.glue_set.to_bits());
-                    self.dump_node_list(w, b.head, pool);
-                }
-                NodeData::Glue { spec, .. } => w.glue(spec),
-                NodeData::Kern { kern, .. } => w.i((*kern).into()),
-                NodeData::Penalty { penalty } => w.i((*penalty).into()),
-                NodeData::Rule {
-                    width,
-                    depth,
-                    height,
-                    ..
-                } => {
-                    for v in [*width, *depth, *height] {
-                        w.i(v.into());
-                    }
-                }
-                NodeData::Glyph(g) => {
-                    w.u(g.chr.into());
-                    w.u(g.font.into());
-                }
-                NodeData::Mark { class, mark } => {
-                    w.u((*class).into());
-                    w.u(pool.id(mark).into());
-                }
-                _ => {}
-            }
-        }
-    }
-
     /// Restores the engine state from an engine section produced by
     /// [`dump_engine`](Self::dump_engine). The engine must be freshly
     /// created (not IniTeX).
@@ -737,7 +690,7 @@ impl Engine {
         let n = r.u()? as usize;
         for _ in 0..n {
             let i = r.u()? as usize;
-            let b = self.undump_node_list(r, &lists)?;
+            let b = self.read_list(r, None)?;
             self.eqtb
                 .boxes
                 .get_mut(i)
@@ -967,91 +920,6 @@ impl Engine {
             self.languages[i] = Some(l);
         }
         Ok(())
-    }
-
-    fn undump_node_list(
-        &mut self,
-        r: &mut Reader,
-        lists: &[TokenList],
-    ) -> Result<NodeRef, FormatError> {
-        let n = r.u()? as usize;
-        let mut head = NodeRef::NULL;
-        let mut tail = NodeRef::NULL;
-        for _ in 0..n {
-            let t = r.byte()?;
-            let sub = r.u()? as u16;
-            let data = match t {
-                id::HLIST | id::VLIST => {
-                    let width = r.i32()?;
-                    let depth = r.i32()?;
-                    let height = r.i32()?;
-                    let shift = r.i32()?;
-                    let dir = r.byte()? as i8;
-                    let glue_order = r.byte()?;
-                    let glue_sign = r.byte()?;
-                    let glue_set = f64::from_bits(r.u()?);
-                    let head = self.undump_node_list(r, lists)?;
-                    NodeData::Box(Box::new(crate::nodes::BoxData {
-                        width,
-                        depth,
-                        height,
-                        dir,
-                        shift,
-                        glue_order,
-                        glue_sign,
-                        glue_set,
-                        head,
-                    }))
-                }
-                id::GLUE => NodeData::Glue {
-                    spec: r.glue()?,
-                    leader: NodeRef::NULL,
-                },
-                id::KERN => NodeData::Kern {
-                    kern: r.i32()?,
-                    expansion_factor: 0,
-                },
-                id::PENALTY => NodeData::Penalty { penalty: r.i32()? },
-                id::RULE => NodeData::Rule {
-                    width: r.i32()?,
-                    depth: r.i32()?,
-                    height: r.i32()?,
-                    dir: 0,
-                    index: 0,
-                    left: 0,
-                    right: 0,
-                },
-                id::GLYPH => {
-                    let chr = r.u32()?;
-                    let font = r.u32()?;
-                    NodeData::Glyph(crate::nodes::GlyphData {
-                        chr,
-                        font,
-                        ..Default::default()
-                    })
-                }
-                id::MARK => {
-                    let class = r.u32()?;
-                    let i = r.u32()? as usize;
-                    NodeData::Mark {
-                        class,
-                        mark: lists
-                            .get(i)
-                            .cloned()
-                            .ok_or(FormatError::Corrupt("bad mark list"))?,
-                    }
-                }
-                _ => NodeData::Temp,
-            };
-            let p = self.nodes.alloc(t, sub, data);
-            if head.is_null() {
-                head = p;
-            } else {
-                self.nodes.link(tail, p);
-            }
-            tail = p;
-        }
-        Ok(head)
     }
 }
 

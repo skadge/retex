@@ -18,6 +18,20 @@ use crate::token::{Macro, Token, TokenList};
 /// The first bytes of a figure file, with the version of the layout.
 const MAGIC: &[u8] = b"retex figure 3\n";
 
+/// The code of a node without its data: one that a format does not hold
+/// (Lua data, PDF objects and annotations).
+const EMPTY: u64 = 22;
+
+/// What a node list is written to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Holder {
+    /// The figure cache: SyncTeX fields are kept, and a node that cannot
+    /// be written is an error.
+    Figure,
+    /// A format: no SyncTeX fields, and [`EMPTY`] for such a node.
+    Format,
+}
+
 /// A recorded picture, as the cache keeps it.
 pub struct Record {
     /// The line of its `\begin{tikzpicture}` (SyncTeX lines are moved by
@@ -242,7 +256,7 @@ impl Engine {
                 }
                 Val::Node(p) => {
                     w.u(4);
-                    self.write_list(&mut w, *p)?;
+                    self.write_list(&mut w, *p, Holder::Figure)?;
                 }
                 Val::Shape(s) => {
                     w.u(5);
@@ -260,11 +274,17 @@ impl Engine {
         }
         w.i(rec.space_factor.into());
         w.u(rec.us);
-        self.write_list(&mut w, rec.nodes)?;
+        self.write_list(&mut w, rec.nodes, Holder::Figure)?;
         Ok(w.buf)
     }
 
-    fn write_list(&self, w: &mut Writer, mut p: NodeRef) -> Result<(), &'static str> {
+    /// Writes the list from `p` for `to`. Only a figure refuses nodes.
+    pub(crate) fn write_list(
+        &self,
+        w: &mut Writer,
+        mut p: NodeRef,
+        to: Holder,
+    ) -> Result<(), &'static str> {
         let mut items = Vec::new();
         while !p.is_null() {
             items.push(p);
@@ -272,12 +292,12 @@ impl Engine {
         }
         w.u(items.len() as u64);
         for p in items {
-            self.write_node(w, p)?;
+            self.write_node(w, p, to)?;
         }
         Ok(())
     }
 
-    fn write_node(&self, w: &mut Writer, p: NodeRef) -> Result<(), &'static str> {
+    fn write_node(&self, w: &mut Writer, p: NodeRef, to: Holder) -> Result<(), &'static str> {
         let n = self.nodes.get(p);
         w.u(n.id.into());
         w.u(n.subtype.into());
@@ -291,7 +311,7 @@ impl Engine {
             }
             None => w.u(0),
         }
-        if self.nodes.sync.is_some() {
+        if to == Holder::Figure && self.nodes.sync.is_some() {
             let (tag, line) = self.nodes.sync_fields(p);
             w.u(tag.into());
             w.i(line.into());
@@ -306,7 +326,7 @@ impl Engine {
                 w.u(b.glue_order.into());
                 w.u(b.glue_sign.into());
                 w.u(b.glue_set.to_bits());
-                self.write_list(w, b.head)?;
+                self.write_list(w, b.head, to)?;
             }
             NodeData::Rule {
                 width,
@@ -342,14 +362,21 @@ impl Engine {
                 penalty,
             } => {
                 w.u(4);
-                self.write_list(w, *pre)?;
-                self.write_list(w, *post)?;
-                self.write_list(w, *replace)?;
+                self.write_list(w, *pre, to)?;
+                self.write_list(w, *post, to)?;
+                self.write_list(w, *replace, to)?;
                 w.i((*penalty).into());
             }
             NodeData::Whatsit(wh) => {
+                let start = w.buf.len();
                 w.u(5);
-                self.write_whatsit(w, wh)?;
+                if let Err(e) = self.write_whatsit(w, wh) {
+                    if to == Holder::Figure {
+                        return Err(e);
+                    }
+                    w.buf.truncate(start);
+                    w.u(EMPTY);
+                }
             }
             NodeData::Dir { dir, level } => {
                 w.u(6);
@@ -364,7 +391,7 @@ impl Engine {
             NodeData::Glue { spec, leader } => {
                 w.u(8);
                 w.glue(spec);
-                self.write_list(w, *leader)?;
+                self.write_list(w, *leader, to)?;
             }
             NodeData::Kern {
                 kern,
@@ -386,7 +413,7 @@ impl Engine {
                 w.u(g.left.into());
                 w.u(g.right.into());
                 w.u(g.uchyph.into());
-                self.write_list(w, g.components)?;
+                self.write_list(w, g.components, to)?;
                 for v in [g.xoffset, g.yoffset, g.expansion_factor, g.data] {
                     w.i(v.into());
                 }
@@ -394,7 +421,7 @@ impl Engine {
             NodeData::MarginKern { width, glyph } => {
                 w.u(12);
                 w.i((*width).into());
-                self.write_list(w, *glyph)?;
+                self.write_list(w, *glyph, to)?;
             }
             NodeData::LocalPar {
                 pen_inter,
@@ -409,9 +436,9 @@ impl Engine {
                 w.i((*pen_inter).into());
                 w.i((*pen_broken).into());
                 w.i((*dir).into());
-                self.write_list(w, *box_left)?;
+                self.write_list(w, *box_left, to)?;
                 w.i((*box_left_width).into());
-                self.write_list(w, *box_right)?;
+                self.write_list(w, *box_right, to)?;
                 w.i((*box_right_width).into());
             }
             // Math lists: a picture in a formula.
@@ -427,7 +454,7 @@ impl Engine {
                     d.bot_accent,
                     d.new_hlist,
                 ] {
-                    self.write_list(w, l)?;
+                    self.write_list(w, l, to)?;
                 }
                 w.u(d.options.into());
                 w.i(d.width.into());
@@ -437,19 +464,19 @@ impl Engine {
                 w.u(14);
                 w.i(d.thickness.into());
                 for l in [d.num, d.denom, d.left, d.right, d.middle, d.new_hlist] {
-                    self.write_list(w, l)?;
+                    self.write_list(w, l, to)?;
                 }
                 w.u(d.options.into());
             }
             NodeData::Fence(d) => {
                 w.u(15);
-                self.write_list(w, d.delim)?;
+                self.write_list(w, d.delim, to)?;
                 for v in [d.italic, d.height, d.depth] {
                     w.i(v.into());
                 }
                 w.u(d.options.into());
                 w.i(d.class.into());
-                self.write_list(w, d.new_hlist)?;
+                self.write_list(w, d.new_hlist, to)?;
             }
             NodeData::Style { style } => {
                 w.u(16);
@@ -458,7 +485,7 @@ impl Engine {
             NodeData::Choice(c) => {
                 w.u(17);
                 for l in c.iter() {
-                    self.write_list(w, *l)?;
+                    self.write_list(w, *l, to)?;
                 }
             }
             NodeData::MathChar { fam, chr } => {
@@ -468,7 +495,7 @@ impl Engine {
             }
             NodeData::SubList { head } => {
                 w.u(19);
-                self.write_list(w, *head)?;
+                self.write_list(w, *head, to)?;
             }
             NodeData::Delim {
                 small_fam,
@@ -481,6 +508,7 @@ impl Engine {
                     w.u(v.into());
                 }
             }
+            _ if to == Holder::Format => w.u(EMPTY),
             other => {
                 if std::env::var_os("RETEX_FIGURES_DEBUG").is_some() {
                     eprintln!("[fig] node {} {:?}", n.id, std::mem::discriminant(other));
@@ -613,7 +641,7 @@ impl Engine {
                 1 => Val::Int(r.i()?),
                 2 => Val::Glue(r.glue()?),
                 3 => Val::Toks(read_tokens(&mut r)?),
-                4 => Val::Node(self.read_list(&mut r, tag, delta)?),
+                4 => Val::Node(self.read_list(&mut r, Some((tag, delta)))?),
                 5 => match r.u()? as usize {
                     0 => Val::Shape(None),
                     k => {
@@ -630,7 +658,7 @@ impl Engine {
         }
         let space_factor = r.i32()?;
         let us = r.u()?;
-        let nodes = self.read_list(&mut r, tag, delta)?;
+        let nodes = self.read_list(&mut r, Some((tag, delta)))?;
         Ok(Record {
             line,
             names,
@@ -643,12 +671,18 @@ impl Engine {
         })
     }
 
-    fn read_list(&mut self, r: &mut Reader, tag: u32, delta: i32) -> Result<NodeRef, FormatError> {
+    /// A list written by [`write_list`](Self::write_list). `lines` is for
+    /// a figure: the SyncTeX tag whose lines are moved, and by how much.
+    pub(crate) fn read_list(
+        &mut self,
+        r: &mut Reader,
+        lines: Option<(u32, i32)>,
+    ) -> Result<NodeRef, FormatError> {
         let n = r.u()? as usize;
         let mut head = NodeRef::NULL;
         let mut tail = NodeRef::NULL;
         for _ in 0..n {
-            let p = self.read_node(r, tag, delta)?;
+            let p = self.read_node(r, lines)?;
             if tail.is_null() {
                 head = p;
             } else {
@@ -659,7 +693,11 @@ impl Engine {
         Ok(head)
     }
 
-    fn read_node(&mut self, r: &mut Reader, tag: u32, delta: i32) -> Result<NodeRef, FormatError> {
+    fn read_node(
+        &mut self,
+        r: &mut Reader,
+        lines: Option<(u32, i32)>,
+    ) -> Result<NodeRef, FormatError> {
         let id = r.u()? as u8;
         let subtype = r.u()? as u16;
         let attr = match r.u()? as usize {
@@ -672,7 +710,9 @@ impl Engine {
                 Some(Rc::new(a.into_boxed_slice()))
             }
         };
-        let sync = if self.nodes.sync.is_some() {
+        let sync = if let Some((tag, delta)) = lines
+            && self.nodes.sync.is_some()
+        {
             let t = r.u32()?;
             let l = r.i32()?;
             Some((t, if t == tag && l > 0 { l + delta } else { l }))
@@ -686,7 +726,7 @@ impl Engine {
                 let glue_order = r.u()? as u8;
                 let glue_sign = r.u()? as u8;
                 let glue_set = f64::from_bits(r.u()?);
-                let head = self.read_list(r, tag, delta)?;
+                let head = self.read_list(r, lines)?;
                 NodeData::Box(Box::new(BoxData {
                     width,
                     depth,
@@ -719,9 +759,9 @@ impl Engine {
             },
             3 => NodeData::Boundary { value: r.i32()? },
             4 => {
-                let pre = self.read_list(r, tag, delta)?;
-                let post = self.read_list(r, tag, delta)?;
-                let replace = self.read_list(r, tag, delta)?;
+                let pre = self.read_list(r, lines)?;
+                let post = self.read_list(r, lines)?;
+                let replace = self.read_list(r, lines)?;
                 NodeData::Disc {
                     pre,
                     post,
@@ -740,7 +780,7 @@ impl Engine {
             },
             8 => {
                 let spec = r.glue()?;
-                let leader = self.read_list(r, tag, delta)?;
+                let leader = self.read_list(r, lines)?;
                 NodeData::Glue { spec, leader }
             }
             9 => NodeData::Kern {
@@ -755,7 +795,7 @@ impl Engine {
                 let left = r.u()? as u8;
                 let right = r.u()? as u8;
                 let uchyph = r.u()? != 0;
-                let components = self.read_list(r, tag, delta)?;
+                let components = self.read_list(r, lines)?;
                 let (xoffset, yoffset, expansion_factor, data) =
                     (r.i32()?, r.i32()?, r.i32()?, r.i32()?);
                 NodeData::Glyph(GlyphData {
@@ -774,13 +814,13 @@ impl Engine {
             }
             12 => {
                 let width = r.i32()?;
-                let glyph = self.read_list(r, tag, delta)?;
+                let glyph = self.read_list(r, lines)?;
                 NodeData::MarginKern { width, glyph }
             }
             13 => {
                 let mut l = [NodeRef::NULL; 8];
                 for x in &mut l {
-                    *x = self.read_list(r, tag, delta)?;
+                    *x = self.read_list(r, lines)?;
                 }
                 NodeData::Noad(Box::new(NoadData {
                     nucleus: l[0],
@@ -800,7 +840,7 @@ impl Engine {
                 let thickness = r.i32()?;
                 let mut l = [NodeRef::NULL; 6];
                 for x in &mut l {
-                    *x = self.read_list(r, tag, delta)?;
+                    *x = self.read_list(r, lines)?;
                 }
                 NodeData::Fraction(Box::new(FractionData {
                     thickness,
@@ -814,11 +854,11 @@ impl Engine {
                 }))
             }
             15 => {
-                let delim = self.read_list(r, tag, delta)?;
+                let delim = self.read_list(r, lines)?;
                 let (italic, height, depth) = (r.i32()?, r.i32()?, r.i32()?);
                 let options = r.u32()?;
                 let class = r.i32()?;
-                let new_hlist = self.read_list(r, tag, delta)?;
+                let new_hlist = self.read_list(r, lines)?;
                 NodeData::Fence(Box::new(FenceData {
                     delim,
                     italic,
@@ -835,7 +875,7 @@ impl Engine {
             17 => {
                 let mut l = [NodeRef::NULL; 4];
                 for x in &mut l {
-                    *x = self.read_list(r, tag, delta)?;
+                    *x = self.read_list(r, lines)?;
                 }
                 NodeData::Choice(Box::new(l))
             }
@@ -844,7 +884,7 @@ impl Engine {
                 chr: r.u32()?,
             },
             19 => NodeData::SubList {
-                head: self.read_list(r, tag, delta)?,
+                head: self.read_list(r, lines)?,
             },
             20 => NodeData::Delim {
                 small_fam: r.u32()?,
@@ -856,9 +896,9 @@ impl Engine {
                 let pen_inter = r.i32()?;
                 let pen_broken = r.i32()?;
                 let dir = r.i32()? as i8;
-                let box_left = self.read_list(r, tag, delta)?;
+                let box_left = self.read_list(r, lines)?;
                 let box_left_width = r.i32()?;
-                let box_right = self.read_list(r, tag, delta)?;
+                let box_right = self.read_list(r, lines)?;
                 NodeData::LocalPar {
                     pen_inter,
                     pen_broken,
@@ -869,6 +909,7 @@ impl Engine {
                     box_right_width: r.i32()?,
                 }
             }
+            EMPTY => NodeData::Temp,
             _ => return Err(corrupt("node")),
         };
         let p = self.nodes.alloc(id, subtype, data);

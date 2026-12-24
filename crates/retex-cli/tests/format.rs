@@ -257,3 +257,46 @@ fn latex_release_selects_the_math_of_luatex_1_24() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The boxes of a format keep all their nodes: leaders, discretionaries
+/// and whatsits were lost.
+#[test]
+fn boxes_survive_the_format() {
+    let dir = std::env::temp_dir().join(format!("retex-fmt-boxes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let show = "\\showboxbreadth=100 \\showboxdepth=100 \\showbox1\n";
+    std::fs::write(
+        dir.join("boxes.ini"),
+        format!(
+            "\\catcode`\\{{=1 \\catcode`\\}}=2 \\catcode`\\#=6\n\
+             \\setbox1\\hbox{{\\vrule width 1pt\\leaders\\hrule\\hskip 10pt\
+             \\discretionary{{\\kern1pt}}{{}}{{\\kern2pt}}\\kern 2pt\\special{{x}}\
+             \\write-1{{y}}\\hbox dir TRT{{}}}}\n{show}\\dump\n"
+        ),
+    )
+    .unwrap();
+    std::fs::write(dir.join("use.tex"), format!("{show}\\end\n")).unwrap();
+    let shown = |args: &[&str], log: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args(["--compat=lualatex", "-interaction=nonstopmode"])
+            .args(args)
+            .env("RETEX_CACHE", dir.join("cache"))
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let log = std::fs::read_to_string(dir.join(log))
+            .unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&out.stdout)));
+        let start = log.find("> \\box1=").expect("the box");
+        let end = log[start..].find("! OK").expect("its end");
+        log[start..start + end].to_owned()
+    };
+    let before = shown(&["-ini", "boxes.ini"], "boxes.log");
+    assert!(before.contains("\\special{x}"), "{before}");
+    // SyncTeX adds fields to nodes, which a format does not have.
+    for sync in ["-synctex=0", "-synctex=1"] {
+        let after = shown(&["-fmt=boxes", sync, "use.tex"], "use.log");
+        assert_eq!(before, after, "{sync}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
