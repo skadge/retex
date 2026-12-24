@@ -745,3 +745,33 @@ fn an_engine_named_is_kept() {
     let doc = Retex::new().compile(source).expect("a PDF");
     assert_eq!(doc.errors().count(), 0, "{:?}", doc.diagnostics());
 }
+
+/// The hints about the source are in the diagnostics of the library too,
+/// each build with those of its own document.
+#[test]
+fn hints_are_diagnostics() {
+    let _serial = serial();
+    let dir = std::env::temp_dir().join(format!("retex-embed-hints-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let doc = |body: &str| {
+        format!("\\documentclass{{article}}\n\\begin{{document}}\n{body}\n\\end{{document}}\n")
+    };
+    std::fs::write(dir.join("one.tex"), doc("$$x$$")).unwrap();
+    std::fs::write(dir.join("two.tex"), doc("Text.\n\n$$y$$")).unwrap();
+    std::fs::write(dir.join("three.tex"), doc("Text.")).unwrap();
+    let hints = |name: &str| -> Vec<Option<u32>> {
+        Retex::new()
+            .compile_file(dir.join(name))
+            .expect("build")
+            .diagnostics()
+            .iter()
+            .filter(|d| d.severity == Severity::Hint)
+            .map(|d| d.line)
+            .collect()
+    };
+    assert_eq!(hints("one.tex"), [Some(3)]);
+    assert_eq!(hints("two.tex"), [Some(5)]);
+    assert_eq!(hints("three.tex"), []);
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -37,6 +37,9 @@
   reference is converted; it was an error.
 * Hints about `.bib` files: a backslash before a brace or a quote does
   not escape it, as in BibTeX and biber.
+* The library: the diagnostics of a build include the hints about the
+  source, as documented, and messages take the main document and the
+  output directory into account as the command does.
 
 ## 2.11.1 (2026-12-23)
 

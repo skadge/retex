@@ -13,38 +13,40 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::Mutex;
 
 use retex_engine::diag::{Diagnostic, Fix, Severity};
 use retex_lsp::lint::TitleCase;
 use retex_lsp::scan::code_of;
 
 /// The document named on the command line, if any.
-static MAIN_FILE: OnceLock<String> = OnceLock::new();
+static MAIN_FILE: Mutex<Option<String>> = Mutex::new(None);
 
 /// The document named on the command line, if any.
 pub fn main_file_name() -> Option<String> {
-    MAIN_FILE.get().cloned()
+    MAIN_FILE.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// Sets the document the rules look at when a message has no location.
+/// The library sets it for each build.
 pub fn set_main_file(name: &str) {
-    let _ = MAIN_FILE.set(name.to_owned());
+    *MAIN_FILE.lock().unwrap_or_else(|e| e.into_inner()) = Some(name.to_owned());
 }
 
 /// The output directory given on the command line, where TeX also looks
 /// for the files it reads.
-static OUTPUT_DIR: OnceLock<String> = OnceLock::new();
+static OUTPUT_DIR: Mutex<Option<String>> = Mutex::new(None);
 
-/// Sets the output directory named on the command line.
-pub fn set_output_dir(dir: &str) {
-    let _ = OUTPUT_DIR.set(dir.to_owned());
+/// Sets the output directory of the build, `None` for the current
+/// directory.
+pub fn set_output_dir(dir: Option<&str>) {
+    *OUTPUT_DIR.lock().unwrap_or_else(|e| e.into_inner()) = dir.map(str::to_owned);
 }
 
 /// The packages and classes the last build read (`microtype` for
 /// `microtype.sty`), so that a hint does not suggest loading one that
 /// is loaded.
-static LOADED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+static LOADED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// Sets the packages and classes of the build from the files it read.
 pub fn set_loaded<'a>(files: impl IntoIterator<Item = &'a Path>) {
@@ -62,11 +64,11 @@ pub fn set_loaded<'a>(files: impl IntoIterator<Item = &'a Path>) {
 
 /// Whether the biblatex styles a build read change the case of titles,
 /// when it loaded biblatex.
-static BIBLATEX_CASE: std::sync::Mutex<Option<TitleCase>> = std::sync::Mutex::new(None);
+static BIBLATEX_CASE: Mutex<Option<TitleCase>> = Mutex::new(None);
 
 /// Whether the BibTeX style of the last BibTeX run changes the case of
 /// titles.
-static BST_CASE: std::sync::Mutex<Option<TitleCase>> = std::sync::Mutex::new(None);
+static BST_CASE: Mutex<Option<TitleCase>> = Mutex::new(None);
 
 /// Whether biblatex sets the titles in sentence case, for a build that
 /// read `files`: some of its styles (`.bbx`, `.cbx`), its configuration
@@ -138,7 +140,7 @@ impl Context {
     pub fn current() -> Context {
         Context::new(
             std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
-            MAIN_FILE.get().cloned(),
+            main_file_name(),
         )
     }
 
@@ -1379,7 +1381,7 @@ fn missing_file(d: &mut Diagnostic, ctx: &Context, st: &mut State) -> bool {
 /// directories of `\graphicspath` (`dirs`, for an image).
 fn search_places(dirs: &[String]) -> Vec<String> {
     let mut places = vec!["next to the document".to_owned()];
-    if let Some(out) = OUTPUT_DIR.get() {
+    if let Some(out) = &*OUTPUT_DIR.lock().unwrap_or_else(|e| e.into_inner()) {
         places.push(format!("in the output directory {out}"));
     }
     match dirs {

@@ -3060,7 +3060,7 @@ fn run_main() -> ExitCode {
         explain::set_main_file(first);
     }
     if let Some(dir) = args.output_dir.as_deref().filter(|d| *d != ".") {
-        explain::set_output_dir(dir);
+        explain::set_output_dir(Some(dir));
     }
     console::set_color_choice(args.color);
     console::set_links(args.hyperlinks, args.hyperlink_format.clone());
