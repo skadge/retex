@@ -28,8 +28,9 @@ use std::path::PathBuf;
 use retex_engine::Engine;
 use retex_engine::snapshot::OpenOutput;
 
+use crate::driver::Driver;
+use crate::pass::PassResult;
 use crate::snapinputs::Inputs;
-use crate::{Driver, PassResult};
 
 /// The exit code of [`retex_resume`] when the snapshot no longer fits the
 /// files: the page then runs the build from the start.
@@ -229,17 +230,17 @@ fn resume() {
     }
     let args = driver.args.clone();
     let run = engine.resume_run();
-    let code = match crate::finish_pass(&args, engine, t.format, run) {
+    let code = match crate::pass::finish_pass(&args, engine, t.format, run) {
         Ok(result) => match driver.after_pass(result, &[]) {
-            crate::Next::Done(code) => code,
+            crate::driver::Next::Done(code) => code,
             // A pass to run again from the start (a pdflatex format
             // with newly downloaded hyphenation patterns): the page
             // runs the build from `_start`.
-            crate::Next::Restart => {
+            crate::driver::Next::Restart => {
                 let _ = std::io::stdout().flush();
                 std::process::exit(STALE);
             }
-            crate::Next::Rerun => {
+            crate::driver::Next::Rerun => {
                 save_state(&driver);
                 let _ = std::io::stdout().flush();
                 std::process::exit(RERUN);

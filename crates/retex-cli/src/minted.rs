@@ -493,7 +493,7 @@ fn run(dir: &Path, args: &[String]) -> (i32, Vec<u8>) {
 }
 
 /// Runs the command line `cmd` in process if it is latexminted's (see
-/// [`crate::command_hook`]).
+/// [`crate::setup::command_hook`]).
 pub fn command(c: &retex_lua::Command) -> Option<(i32, Vec<u8>)> {
     if external() || !c.permitted {
         return None;

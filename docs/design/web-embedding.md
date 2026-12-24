@@ -50,7 +50,7 @@ pass can be rejected without any test failing.
 **Environment.** `HOME`, `RETEX_CACHE`, `RETEX_CONFIG`, `RETEX_TL`
 (`web/tree.js:25-30`); `RETEX_REPOSITORY` (`worker.js:207`,
 `crates/retex-cli/src/texlive.rs:1281`); `PWD`, the module's current
-directory (`crates/retex-cli/src/lib.rs:2921-2935`); TeXCraft also sets
+directory (`enter_pwd` in `crates/retex-cli/src/lib.rs`); TeXCraft also sets
 `RETEX_NO_SNAPSHOT` and `TMPDIR` for its warm-up runs
 (`web_engine.rs:827-829`). `PATH` is optional since #99, which was a
 case of the module assuming a variable that no browser host sets.

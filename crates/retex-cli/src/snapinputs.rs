@@ -29,7 +29,7 @@ impl Inputs {
         let open: Vec<PathBuf> = engine
             .open_input_files()
             .iter()
-            .map(|p| crate::normalize(p))
+            .map(|p| crate::jobfiles::normalize(p))
             .collect();
         Inputs {
             read: engine
@@ -40,7 +40,7 @@ impl Inputs {
                     r.path
                         .file_name()
                         .is_none_or(|n| n.to_string_lossy() != own_pdf)
-                        && !open.contains(&crate::normalize(&r.path))
+                        && !open.contains(&crate::jobfiles::normalize(&r.path))
                 })
                 .map(|r| (r.path.clone(), r.hash))
                 .collect(),
