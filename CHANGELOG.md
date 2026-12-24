@@ -33,6 +33,8 @@
 * The boxes stored in a format keep all their nodes. Leaders,
   discretionaries, whatsits and attributes were lost when the format was
   loaded.
+* PDF/X: an included PDF whose streams give their `/Filter` as a
+  reference is converted; it was an error.
 
 ## 2.11.1 (2026-12-23)
 

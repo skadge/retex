@@ -81,8 +81,14 @@ impl Table {
                     if matches!(ty, Some(b"ObjStm" | b"XRef")) {
                         continue;
                     }
+                    // The filters without references, as the passes read
+                    // them.
+                    let mut dict = s.dict.clone();
+                    for (key, v) in file.stream_filters(s).0 {
+                        set(&mut dict, &key, v);
+                    }
                     Entry::Stream {
-                        dict: s.dict.clone(),
+                        dict,
                         data: file.stream_data(s).to_vec(),
                     }
                 }
@@ -420,5 +426,31 @@ mod tests {
             b"<</Type /Page /Box [0 1.5] /P 3 0 R /T (a \\(b\\)) >>"
         );
         assert_eq!(text("é"), Object::String(b"<FEFF00E9>".to_vec()));
+    }
+
+    /// The filters of a stream can be references (an included PDF's are
+    /// kept as they are): the passes read them from the dictionary.
+    #[test]
+    fn indirect_filters_are_resolved() {
+        let mut t = Table {
+            objects: vec![None],
+            ..Default::default()
+        };
+        t.root = t.add(Entry::Plain(Object::Dict(Dict::default())));
+        let n = t.add_stream(Dict::default(), b"0 g");
+        let filter = t.add(Entry::Plain(name(b"FlateDecode")));
+        set(
+            t.get_mut(n).unwrap().dict_mut().unwrap(),
+            b"Filter",
+            Object::Ref(filter, 0),
+        );
+        let file = PdfFile::parse(&t.write((1, 7))).unwrap();
+        let read = Table::read(&file).unwrap();
+        let Some(Entry::Stream { dict, data }) = read.get(n) else {
+            panic!("no stream");
+        };
+        assert_eq!(dict.get(b"Filter"), Some(&name(b"FlateDecode")));
+        let decoded = retex_image::pdf::filter::decode(dict, data).unwrap();
+        assert_eq!(decoded, b"0 g");
     }
 }
