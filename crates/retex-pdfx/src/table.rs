@@ -98,6 +98,26 @@ impl Table {
         })
     }
 
+    /// The content streams of `page`, in order.
+    pub(crate) fn content_refs(&self, page: &Dict) -> Vec<u32> {
+        let refs = |a: &[Object]| {
+            a.iter()
+                .filter_map(|o| match o {
+                    Object::Ref(n, _) => Some(*n),
+                    _ => None,
+                })
+                .collect()
+        };
+        match page.get(b"Contents") {
+            Some(Object::Ref(n, _)) => match self.get(*n) {
+                Some(Entry::Plain(Object::Array(a))) => refs(a),
+                _ => vec![*n],
+            },
+            Some(Object::Array(a)) => refs(a),
+            _ => Vec::new(),
+        }
+    }
+
     /// Object `n`.
     pub fn get(&self, n: u32) -> Option<&Entry> {
         self.objects.get(n as usize)?.as_ref()

@@ -361,27 +361,8 @@ pub fn content_streams(t: &Table) -> BTreeMap<u32, Option<Object>> {
     let mut out = BTreeMap::new();
     for (_, page) in t.pages() {
         let res = page.get(b"Resources").cloned();
-        match page.get(b"Contents") {
-            Some(Object::Ref(n, _)) => match t.get(*n) {
-                Some(Entry::Plain(Object::Array(a))) => {
-                    for c in a {
-                        if let Object::Ref(m, _) = c {
-                            out.insert(*m, res.clone());
-                        }
-                    }
-                }
-                _ => {
-                    out.insert(*n, res.clone());
-                }
-            },
-            Some(Object::Array(a)) => {
-                for c in a {
-                    if let Object::Ref(m, _) = c {
-                        out.insert(*m, res.clone());
-                    }
-                }
-            }
-            _ => {}
+        for n in t.content_refs(&page) {
+            out.insert(n, res.clone());
         }
     }
     for (n, e) in t.objects.iter().enumerate() {

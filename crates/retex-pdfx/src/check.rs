@@ -22,6 +22,7 @@ use retex_image::pdf::{Dict, Object, PdfFile};
 
 use crate::boxes::{MM, Rect};
 use crate::content::{self, Token};
+use crate::matrix::{IDENTITY, Matrix, apply, concat, invert, transform};
 use crate::table::{Entry, Table};
 
 /// The least resolution of contone (colour and gray) images, in pixels
@@ -197,40 +198,6 @@ pub struct Finding {
 
 /// Why a PDF could not be checked.
 pub type Error = crate::Error;
-
-/// An affine transformation `[a b c d e f]`.
-type Matrix = [f64; 6];
-
-const IDENTITY: Matrix = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
-
-/// `m` then `n`.
-fn concat(m: &Matrix, n: &Matrix) -> Matrix {
-    [
-        m[0] * n[0] + m[1] * n[2],
-        m[0] * n[1] + m[1] * n[3],
-        m[2] * n[0] + m[3] * n[2],
-        m[2] * n[1] + m[3] * n[3],
-        m[4] * n[0] + m[5] * n[2] + n[4],
-        m[4] * n[1] + m[5] * n[3] + n[5],
-    ]
-}
-
-fn apply(m: &Matrix, x: f64, y: f64) -> (f64, f64) {
-    (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5])
-}
-
-/// The box of `r` transformed by `m`.
-fn transform(m: &Matrix, r: &Rect) -> Rect {
-    let mut out = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-    for (x, y) in [(r[0], r[1]), (r[2], r[1]), (r[0], r[3]), (r[2], r[3])] {
-        let (x, y) = apply(m, x, y);
-        out[0] = out[0].min(x);
-        out[1] = out[1].min(y);
-        out[2] = out[2].max(x);
-        out[3] = out[3].max(y);
-    }
-    out
-}
 
 fn intersect(a: &Rect, b: &Rect) -> Option<Rect> {
     let r = [
@@ -957,7 +924,7 @@ pub fn check_table(t: &Table) -> Vec<Finding> {
         };
         let res = page.get(b"Resources").and_then(|r| t.dict(r)).cloned();
         let mut data = Vec::new();
-        for n in content_refs(t, &page) {
+        for n in t.content_refs(&page) {
             if let Some(Entry::Stream { dict, data: d }) = t.get(n)
                 && let Ok(d) = retex_image::pdf::filter::decode(dict, d)
             {
@@ -989,30 +956,6 @@ pub fn check_table(t: &Table) -> Vec<Finding> {
         out.extend(group(i as u32 + 1, &p.hits));
     }
     out
-}
-
-/// The content streams of `page`.
-fn content_refs(t: &Table, page: &Dict) -> Vec<u32> {
-    match page.get(b"Contents") {
-        Some(Object::Ref(n, _)) => match t.get(*n) {
-            Some(Entry::Plain(Object::Array(a))) => a
-                .iter()
-                .filter_map(|o| match o {
-                    Object::Ref(n, _) => Some(*n),
-                    _ => None,
-                })
-                .collect(),
-            _ => vec![*n],
-        },
-        Some(Object::Array(a)) => a
-            .iter()
-            .filter_map(|o| match o {
-                Object::Ref(n, _) => Some(*n),
-                _ => None,
-            })
-            .collect(),
-        _ => Vec::new(),
-    }
 }
 
 /// The hits of a page grouped by kind: one finding per kind, with the
@@ -1859,16 +1802,6 @@ impl Page<'_> {
         // A mask, or a one-bit image's white, may leave the edges bare.
         self.place(area, info.bitmap || info.masked);
     }
-}
-
-/// The inverse of `m`.
-fn invert(m: &Matrix) -> Matrix {
-    let det = m[0] * m[3] - m[1] * m[2];
-    if det.abs() < 1e-12 {
-        return IDENTITY;
-    }
-    let (a, b, c, d) = (m[3] / det, -m[1] / det, -m[2] / det, m[0] / det);
-    [a, b, c, d, -(m[4] * a + m[5] * c), -(m[4] * b + m[5] * d)]
 }
 
 /// The worst total ink of an 8-bit CMYK image (1.0 = 100%) and the share

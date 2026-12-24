@@ -13,51 +13,11 @@ use std::collections::BTreeMap;
 
 use retex_image::pdf::{Dict, Object, PdfFile};
 
+use crate::boxes::Rect;
 use crate::cmyk::Cmm;
 use crate::content::{self, Token};
+use crate::matrix::{IDENTITY, Matrix, apply, concat, invert, transform};
 use crate::table::{Entry, Table, name, remove, set};
-
-/// A rectangle in page space: `[x0, y0, x1, y1]`.
-type Rect = [f64; 4];
-
-/// An affine transformation `[a b c d e f]`.
-type Matrix = [f64; 6];
-
-const IDENTITY: Matrix = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
-
-/// `m` then `n` (PDF's order: `m × n`).
-fn concat(m: &Matrix, n: &Matrix) -> Matrix {
-    [
-        m[0] * n[0] + m[1] * n[2],
-        m[0] * n[1] + m[1] * n[3],
-        m[2] * n[0] + m[3] * n[2],
-        m[2] * n[1] + m[3] * n[3],
-        m[4] * n[0] + m[5] * n[2] + n[4],
-        m[4] * n[1] + m[5] * n[3] + n[5],
-    ]
-}
-
-fn apply(m: &Matrix, x: f64, y: f64) -> (f64, f64) {
-    (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5])
-}
-
-/// The box of rectangle `r` transformed by `m`.
-fn transform_rect(m: &Matrix, r: &Rect) -> Rect {
-    let pts = [
-        apply(m, r[0], r[1]),
-        apply(m, r[2], r[1]),
-        apply(m, r[0], r[3]),
-        apply(m, r[2], r[3]),
-    ];
-    let mut out = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-    for (x, y) in pts {
-        out[0] = out[0].min(x);
-        out[1] = out[1].min(y);
-        out[2] = out[2].max(x);
-        out[3] = out[3].max(y);
-    }
-    out
-}
 
 fn overlaps(a: &Rect, b: &Rect) -> bool {
     a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]
@@ -220,7 +180,7 @@ pub fn flatten_page(
 
     // The page's content, whole.
     let mut data = Vec::new();
-    for n in content_refs(t, page) {
+    for n in t.content_refs(page) {
         if let Some(Entry::Stream { dict, data: d }) = t.get(n) {
             let d = retex_image::pdf::filter::decode(dict, d)
                 .map_err(|_| "a page's content could not be decoded".to_owned())?;
@@ -256,7 +216,7 @@ pub fn flatten_page(
             Token::Operand(_) => continue,
             Token::InlineImage { .. } => {
                 if state.transparent {
-                    regions.push(transform_rect(&state.ctm, &[0.0, 0.0, 1.0, 1.0]));
+                    regions.push(transform(&state.ctm, &[0.0, 0.0, 1.0, 1.0]));
                     edits.insert(i, None);
                     last_transparent = Some(i);
                 }
@@ -334,7 +294,7 @@ pub fn flatten_page(
                     && (state.transparent || xobject_transparent(t, x, 0))
                 {
                     for r in xobject_regions(t, x) {
-                        regions.push(transform_rect(&state.ctm, &r));
+                        regions.push(transform(&state.ctm, &r));
                     }
                     edits.insert(i, None);
                     for k in operand_start..i {
@@ -393,10 +353,7 @@ pub fn flatten_page(
                         .max(1);
                     let w = glyphs as f64 * font_size;
                     let m = concat(&text_m, &state.ctm);
-                    regions.push(transform_rect(
-                        &m,
-                        &[-font_size, -font_size, w, 1.5 * font_size],
-                    ));
+                    regions.push(transform(&m, &[-font_size, -font_size, w, 1.5 * font_size]));
                     // Drawn invisibly: the text still moves on.
                     let mut repl = vec![Token::Operand(Object::Int(3)), Token::Op(b"Tr".to_vec())];
                     repl.extend(operands.iter().cloned());
@@ -571,16 +528,6 @@ pub fn flatten_page(
     Ok(Flattened { regions })
 }
 
-/// The inverse of affine transformation `m`.
-fn invert(m: &Matrix) -> Matrix {
-    let det = m[0] * m[3] - m[1] * m[2];
-    if det.abs() < 1e-12 {
-        return IDENTITY;
-    }
-    let (a, b, c, d) = (m[3] / det, -m[1] / det, -m[2] / det, m[0] / det);
-    [a, b, c, d, -(m[4] * a + m[5] * c), -(m[4] * b + m[5] * d)]
-}
-
 /// The regions XObject `n` draws in, in its user space: for an image
 /// with a soft mask, bands of rows each as wide as their opaque pixels
 /// (a silhouette's outline); otherwise its box.
@@ -677,7 +624,7 @@ fn xobject_box(t: &Table, n: u32) -> Rect {
         })
         .unwrap_or([0.0, 0.0, 1.0, 1.0]);
     match nums(b"Matrix").filter(|m| m.len() == 6) {
-        Some(m) => transform_rect(&[m[0], m[1], m[2], m[3], m[4], m[5]], &bbox),
+        Some(m) => transform(&[m[0], m[1], m[2], m[3], m[4], m[5]], &bbox),
         None => bbox,
     }
 }
@@ -696,30 +643,6 @@ fn page_rect(t: &Table, page: &Dict, key: &[u8]) -> Option<Rect> {
         a[0].max(a[2]),
         a[1].max(a[3]),
     ])
-}
-
-/// The content streams of `page`, in order.
-fn content_refs(t: &Table, page: &Dict) -> Vec<u32> {
-    match page.get(b"Contents") {
-        Some(Object::Ref(n, _)) => match t.get(*n) {
-            Some(Entry::Plain(Object::Array(a))) => a
-                .iter()
-                .filter_map(|c| match c {
-                    Object::Ref(m, _) => Some(*m),
-                    _ => None,
-                })
-                .collect(),
-            _ => vec![*n],
-        },
-        Some(Object::Array(a)) => a
-            .iter()
-            .filter_map(|c| match c {
-                Object::Ref(m, _) => Some(*m),
-                _ => None,
-            })
-            .collect(),
-        _ => Vec::new(),
-    }
 }
 
 /// What remains of transparency once the pages are flattened, taken

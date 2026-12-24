@@ -29,6 +29,7 @@ use retex_image::pdf::{Dict, Object};
 
 use crate::cmyk::replace_stream;
 use crate::content::{self, Token};
+use crate::matrix::{IDENTITY, Matrix, concat};
 use crate::table::{Entry, Table, name, set};
 
 /// Text below this size (in PostScript points, as printed) overprints
@@ -37,21 +38,6 @@ pub const TEXT: f64 = 12.0;
 /// Lines thinner than this (in PostScript points) overprint when they
 /// are black (GWG 2022: 2 pt).
 pub const LINE: f64 = 2.0;
-
-type Matrix = [f64; 6];
-
-const IDENTITY: Matrix = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
-
-fn concat(m: &Matrix, n: &Matrix) -> Matrix {
-    [
-        m[0] * n[0] + m[1] * n[2],
-        m[0] * n[1] + m[1] * n[3],
-        m[2] * n[0] + m[3] * n[2],
-        m[2] * n[1] + m[3] * n[3],
-        m[4] * n[0] + m[5] * n[2] + n[4],
-        m[4] * n[1] + m[5] * n[3] + n[5],
-    ]
-}
 
 /// Overprint as a graphics state sets it: stroking (`OP`), filling
 /// (`op`) and the mode (`OPM`).
@@ -151,7 +137,7 @@ pub fn black(t: &mut Table) -> usize {
             render: 0,
         };
         let mut stack = Vec::new();
-        for s in content_refs(pass.t, &page) {
+        for s in pass.t.content_refs(&page) {
             pass.stream(s, n, res.as_ref(), &mut gs, &mut stack, 0);
         }
     }
@@ -182,26 +168,6 @@ pub fn black(t: &mut Table) -> usize {
         }
     }
     count
-}
-
-/// The content streams of `page`.
-fn content_refs(t: &Table, page: &Dict) -> Vec<u32> {
-    let refs = |a: &[Object]| {
-        a.iter()
-            .filter_map(|o| match o {
-                Object::Ref(n, _) => Some(*n),
-                _ => None,
-            })
-            .collect()
-    };
-    match page.get(b"Contents") {
-        Some(Object::Ref(n, _)) => match t.get(*n) {
-            Some(Entry::Plain(Object::Array(a))) => refs(a),
-            _ => vec![*n],
-        },
-        Some(Object::Array(a)) => refs(a),
-        _ => Vec::new(),
-    }
 }
 
 /// Names graphics state object `r` as `key` in the `ExtGState`
