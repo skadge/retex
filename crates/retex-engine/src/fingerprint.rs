@@ -257,7 +257,7 @@ impl Engine {
         let _ = writeln!(
             out,
             "misc2 {:?}",
-            (&e.dir_par, &e.local_count, e.attrs_in_use)
+            (&e.dir_par, &e.local_count, e.attrs_in_use, e.attr_max)
         );
         for ((name, _), slot) in self.hash.entries().zip(&e.cs) {
             let m = &slot.val;
@@ -514,7 +514,7 @@ impl Engine {
             h.u(s.level.into());
         }
         h.debug(&(&e.cur_font, &e.math_font, &e.par_shape, &e.etex_shape));
-        h.debug(&(&e.dir_par, &e.local_count, e.attrs_in_use));
+        h.debug(&(&e.dir_par, &e.local_count, e.attrs_in_use, e.attr_max));
         h.map(e.math_param.iter());
         let mut tables: Vec<(&u32, &crate::eqtb::CodeTable)> = e.catcode_tables.iter().collect();
         tables.sort_by_key(|(k, _)| **k);

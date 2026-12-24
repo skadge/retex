@@ -45,6 +45,9 @@
   `\expandglyphsinfont`. Text in a virtual font (`ptmr7t` for example)
   that a format had loaded was missing from the PDF. `\localleftbox` and
   `\localrightbox` are kept too.
+* An attribute register set in a format has no effect on nodes until the
+  run sets that register or one with a higher number, as in LuaTeX. Boxes
+  had the attribute, but not the nodes in them.
 
 ## 2.11.1 (2026-12-23)
 

@@ -789,9 +789,9 @@ impl Engine {
                     .get_mut(i)
                     .ok_or(FormatError::Corrupt("register index"))?
                     .val = v;
-                if which == 1 {
-                    self.eqtb.attr_max = self.eqtb.attr_max.max(i + 1);
-                }
+                // `attr_max` and `attrs_in_use` stay unset: nodes take the
+                // attributes of the registers up to the highest one set in
+                // the run itself (observed).
             }
         }
         for which in 0..2 {

@@ -352,3 +352,44 @@ fn fonts_survive_the_format() {
     assert!(!out.contains("cannot be drawn"), "{out}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Nodes take the attributes of the registers up to the highest one set
+/// in the run: a value from the format alone has no effect (observed in
+/// LuaTeX).
+#[test]
+fn attributes_set_in_the_format() {
+    let dir = std::env::temp_dir().join(format!("retex-fmt-attr-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("attr.ini"),
+        "\\catcode`\\{=1 \\catcode`\\}=2 \\catcode`\\#=6\n\
+         \\directlua{tex.enableprimitives('',tex.extraprimitives())}\n\
+         \\attribute5=3\n\
+         \\def\\show{\\setbox1\\hbox{\\kern1pt}\\immediate\\write16{\\directlua{\n\
+           local b = tex.box[1]\n\
+           tex.sprint('[', tostring(node.has_attribute(b, 5)), ',',\n\
+             tostring(node.has_attribute(b.head, 5)), ']')}}}\n\\dump\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("use.tex"),
+        "\\show\\attribute2=1 \\show\\attribute7=1 \\show\\end\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args(["--compat=lualatex", "-interaction=nonstopmode"])
+            .args(args)
+            .env("RETEX_CACHE", dir.join("cache"))
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    run(&["-ini", "attr.ini"]);
+    let out = run(&["-fmt=attr", "use.tex"]);
+    let shown: Vec<&str> = out.lines().filter(|l| l.starts_with('[')).collect();
+    assert_eq!(shown, ["[nil,nil]", "[nil,nil]", "[3,3]"], "{out}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
