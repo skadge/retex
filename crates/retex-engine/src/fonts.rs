@@ -1,9 +1,9 @@
 //! Fonts as TeX sees them: metrics, parameters (`\fontdimen`), identifiers
 //! and font-related assignments (*TeX: The Program* §539–§582, §1252–§1261).
 //!
-//! Font files are not parsed here. A [`FontLoader`] supplied by the host
-//! (the native luaotfload replacement, or a TFM reader) turns a font request
-//! into a [`FontInfo`].
+//! Font files are not parsed here. The TFM reader or the host's
+//! `define_font` callback ([`crate::LuaHost::define_font`], native in
+//! retex-lua) turns a font request into a [`FontInfo`].
 
 use std::collections::HashMap;
 
@@ -353,7 +353,7 @@ pub struct MathCharInfo {
 }
 
 /// The math kerns of a character's corners, in the order of
-/// [`MathKerns::TOP_RIGHT`] and the following constants.
+/// [`MathKern::TOP_RIGHT`] and the following constants.
 pub type MathKerns = [Option<MathKern>; 4];
 
 /// An OpenType math kern table, in scaled points: `values[i]` applies
@@ -435,14 +435,14 @@ pub struct FontTable {
     /// Identifier control sequence of each font (TeX's `font_id_text`).
     pub(crate) id_cs: Vec<CsId>,
     /// Dense metric tables for fast lookup of small character codes, by
-    /// font id (see [`FontTable::sync_dense`]).
+    /// font id (see `FontTable::sync_dense`).
     pub dense: Vec<DenseMetrics>,
 }
 
 /// Number of character codes covered by [`DenseMetrics`].
 const DENSE_CHARS: usize = 0x800;
 
-/// Metrics of the characters below [`DENSE_CHARS`] in an array.
+/// Metrics of the characters below `DENSE_CHARS` in an array.
 #[derive(Clone, Debug, Default)]
 pub struct DenseMetrics {
     metrics: Box<[CharMetrics]>,

@@ -15,7 +15,7 @@
 //!   of them happen without main control executing a command (every
 //!   assignment, box and character goes through it) and without a line
 //!   of input being read, the run stops with a fatal error that names the
-//!   macros expanded most often in the last [`SAMPLE`] expansions (as
+//!   macros expanded most often in the last `SAMPLE` expansions (as
 //!   many as the limit, if it is lower).
 //!
 //! When a format is dumped, [`Engine::job_start_loops`] looks for such a
@@ -26,7 +26,7 @@
 //! [`Engine::missing_files`], for the message.
 //!
 //! The watchdog costs an increment and a comparison per macro call; every
-//! [`WATCH_INTERVAL`] calls it also flushes the log, so that a run that
+//! `WATCH_INTERVAL` calls it also flushes the log, so that a run that
 //! is killed leaves its log up to that point.
 
 use std::collections::HashMap;

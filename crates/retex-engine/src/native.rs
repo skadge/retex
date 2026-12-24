@@ -31,7 +31,7 @@
 //! implementation documents why its macro qualifies.
 //! No native implementation runs while tracing is on, so logs stay
 //! identical. An implementation that expands tokens itself must clear
-//! [`Engine::exec_context`] while doing so.
+//! `Engine::exec_context` while doing so.
 //!
 //! `RETEX_NO_NATIVE=1` disables all native implementations: the reference
 //! for differential tests (output with and without must be identical).

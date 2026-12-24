@@ -2,7 +2,7 @@
 //! `\middle` and LuaTeX's extensions).
 //!
 //! A formula is read into an mlist of noads (see [`crate::nodes`]), which
-//! [`crate::mlist`] converts into an hlist when the formula ends. LuaTeX
+//! `crate::mlist` converts into an hlist when the formula ends. LuaTeX
 //! differences implemented here (established with black-box tests):
 //!
 //! * there is no "insufficient symbol fonts" check;

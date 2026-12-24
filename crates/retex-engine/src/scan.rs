@@ -1206,7 +1206,7 @@ impl Engine {
         if self.pdftex { 6 } else { 2 }
     }
 
-    /// The value of read-only item `m` (see [`last_item`]), for the items
+    /// The value of read-only item `m` (see `last_item`), for the items
     /// that read nothing after them: `None` for the others.
     pub fn last_item_value(&mut self, m: u32) -> Option<crate::eqtb::Val> {
         use last_item as li;

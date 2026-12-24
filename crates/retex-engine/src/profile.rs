@@ -3,7 +3,7 @@
 //!
 //! **Sampling.** A timer thread adds the time elapsed to [`PENDING`] every
 //! millisecond. The engine looks at it at each macro call and each step
-//! of the main loop ([`Engine::profile_tick`]), and charges the time to
+//! of the main loop (`Engine::profile_tick`), and charges the time to
 //! its current state: the files and macros on the input stack, and the
 //! engine work under way ([`Work`], marked by [`Engine::work_begin`] and
 //! [`Engine::work_end`]). Without a profiler the counter stays zero, and
@@ -75,7 +75,7 @@ pub struct FileInfo {
 /// Where macros were defined.
 #[derive(Default)]
 pub struct Origins {
-    /// The files, by id - 1 ([`crate::input::TextLevel::profile_file`]).
+    /// The files, by id - 1 (`crate::input::TextLevel::profile_file`).
     pub files: Vec<FileInfo>,
     /// Origins (file id, line), by origin - 1.
     places: Vec<(u32, u32)>,

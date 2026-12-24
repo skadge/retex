@@ -80,7 +80,7 @@ impl Engine {
 
     /// Displays tokens `list[start..end]`, at most about `l` characters
     /// (`show_token_list`). When pseudo-printing, the position `loc` (if
-    /// given via [`Engine::show_token_list_ctx`]) sets the trick count.
+    /// given via `Engine::show_token_list_ctx`) sets the trick count.
     pub fn show_token_list(&mut self, list: &[Token], start: usize, end: usize, l: i64) {
         self.show_token_list_impl(list, start, end, None, l);
     }

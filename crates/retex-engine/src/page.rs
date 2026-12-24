@@ -2,8 +2,8 @@
 //! output routine and `\shipout` (*TeX: The Program* §967–§1028 and
 //! §638, with e-TeX's mark classes and saved discards).
 //!
-//! `\shipout` calls the backend through [`crate::typeset::ShipoutHook`];
-//! without a hook the built-in DVI writer is used, which is what LuaTeX
+//! `\shipout` calls the backend ([`crate::shipout::Backend`]);
+//! without one the built-in DVI writer is used, which is what LuaTeX
 //! does in IniTeX mode (`\outputmode=0`).
 
 use crate::Callback;

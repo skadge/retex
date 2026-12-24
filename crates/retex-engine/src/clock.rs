@@ -110,7 +110,7 @@ pub fn now() -> i64 {
 }
 
 /// `SOURCE_DATE_EPOCH` from the environment, interpreted like LuaTeX does
-/// (see [`parse_source_date_epoch`]).
+/// (see `parse_source_date_epoch`).
 pub fn source_date_epoch() -> Option<i64> {
     let v = std::env::var_os("SOURCE_DATE_EPOCH")?;
     parse_source_date_epoch(&v.to_string_lossy())

@@ -8,7 +8,7 @@ use crate::primitives_gen::{Group, PRIMITIVES, Primitive};
 
 /// pdfTeX's primitives that LuaTeX lacks, implemented in retex (its
 /// identity, its utilities, its parameters and spacing codes), defined
-/// only in the pdfTeX identity ([`pdftex_set`]).
+/// only in the pdfTeX identity (`pdftex_set`).
 pub const PDFTEX_IDENTITY: &[Primitive] = &[
     Primitive {
         name: "pdftexversion",
@@ -452,7 +452,7 @@ pub(crate) fn pdftex_name_of(cmd: Cmd, chr: u32) -> Option<&'static str> {
 
 /// The modifiers of pdfTeX's primitives that LuaTeX writes as one of
 /// its primitives and a keyword (`\pdfannot`, `\pdfextension annot`):
-/// `ALIAS_BASE + n`, `n` the index in [`pdftex_aliases`]. The command is
+/// `ALIAS_BASE + n`, `n` the index in `pdftex_aliases`. The command is
 /// LuaTeX's primitive's.
 pub const ALIAS_BASE: u32 = 1000;
 

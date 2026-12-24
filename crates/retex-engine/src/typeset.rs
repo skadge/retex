@@ -3,7 +3,7 @@
 //! The typesetting routines are spread over several modules:
 //!
 //! * [`crate::build`] — list building in main control (§1055–§1135);
-//! * [`crate::hmode`] — characters, spaces and discretionaries;
+//! * `crate::hmode` — characters, spaces and discretionaries;
 //! * [`crate::pack`] — `hpack` and `vpack` (§644–§679);
 //! * [`crate::nodeproc`] — LuaTeX's hyphenation, ligaturing and kerning
 //!   passes;

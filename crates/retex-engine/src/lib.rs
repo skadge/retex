@@ -8,7 +8,7 @@
 //! The [`Engine`] holds all state of a TeX run. Its methods are spread
 //! over modules following the parts of *TeX: The Program*:
 //!
-//! * [`print`] and [`error`] — terminal and log output, error recovery;
+//! * [`mod@print`] and [`mod@error`] — terminal and log output, error recovery;
 //! * [`hash`], [`eqtb`], [`save`] — control sequences, equivalents, grouping;
 //! * [`input`] — the input stack and the tokenizer (`get_next`);
 //! * [`expand`], [`cond`], [`scan`] — expansion, conditionals, scanning;
@@ -933,7 +933,7 @@ pub struct Engine {
     /// Called once, when `snapshot_cs` is expanded (see [`snapshot`]).
     pub snapshot_hook: Option<snapshot::Hook>,
     /// Set by the host to stop the run at the next interrupt check
-    /// ([`Engine::check_interrupt`]).
+    /// (`Engine::check_interrupt`).
     pub cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// Whether the run was stopped by [`Engine::cancel`] or
     /// [`INTERRUPT`].

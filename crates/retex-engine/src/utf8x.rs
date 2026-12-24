@@ -7,7 +7,7 @@
 //! In the pdfTeX identity (docs/design/pdftex-compat.md) characters are
 //! bytes, 0 to 255, and a string holds one byte per character: the
 //! functions of this module then encode and decode bytes, as selected by
-//! [`set_bytes`] for the thread that runs the engine.
+//! `set_bytes` for the thread that runs the engine.
 
 use std::cell::Cell;
 

@@ -253,7 +253,7 @@ pub struct BoxData {
     /// Glue sign: 0 normal, 1 stretching, 2 shrinking.
     pub glue_sign: u8,
     /// Glue set ratio. LuaTeX keeps it in single precision, so computed
-    /// ratios are rounded to `f32` (see [`glue_ratio`]).
+    /// ratios are rounded to `f32` (see `glue_ratio`).
     pub glue_set: f64,
     /// The list.
     pub head: NodeRef,

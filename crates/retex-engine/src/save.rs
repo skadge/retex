@@ -86,7 +86,7 @@ pub enum SaveEntry {
     Value(i64),
     /// The bulk form of the `Restore` entries of `\lccode c = c` (or
     /// another code table) for every `c < upto`: see
-    /// [`Engine::define_codes_identity`].
+    /// `Engine::define_codes_identity`.
     RestoreCodes {
         /// The table.
         kind: CodeKind,

@@ -128,7 +128,7 @@ impl std::fmt::Debug for Printer {
 }
 
 /// The lines after which the log is written to its file (see
-/// [`Printer::flush_log`]): a write per few kilobytes, which costs nothing
+/// `Printer::flush_log`): a write per few kilobytes, which costs nothing
 /// measurable even for the logs of `\tracingall`.
 pub const LOG_FLUSH_LINES: u32 = 32;
 
@@ -612,7 +612,7 @@ impl Printer {
     }
 
     /// Prints a byte string as text coming from Lua, with LuaTeX's log line
-    /// length for it (see [`log_slack`](Self::log_slack)).
+    /// length for it (see `log_slack`).
     pub fn print_lua_bytes(&mut self, s: &[u8]) {
         self.log_slack = 1;
         self.print_bytes(s);

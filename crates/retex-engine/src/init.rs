@@ -59,7 +59,7 @@ pub struct Options {
     /// IniTeX mode.
     pub ini: bool,
     /// The pdfTeX identity (`--compat=pdftex`): IniTeX defines pdfTeX's
-    /// primitives instead of LuaTeX's ([`crate::primitives::pdftex_set`]).
+    /// primitives instead of LuaTeX's (`crate::primitives::pdftex_set`).
     pub pdftex: bool,
     /// `-8bit`: in the pdfTeX identity, every byte is printable.
     pub eight_bit: bool,
@@ -785,7 +785,7 @@ impl Engine {
 
     /// Makes retex stand in for LuaTeX `version` (122 for 1.22, 124 for
     /// 1.24): the version reports (`\luatexversion`, `status`, the
-    /// banners) and, from 1.24, its math ([`Engine::math_124`]).
+    /// banners) and, from 1.24, its math (`Engine::math_124`).
     pub fn set_luatex_version(&mut self, version: u32) {
         self.luatex_version = version;
         self.math_124 = version >= 124;
