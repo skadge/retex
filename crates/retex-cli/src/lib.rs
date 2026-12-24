@@ -391,9 +391,7 @@ fn run_lua_only(args: &Args) -> ExitCode {
     let opts = Options::default();
     let mut engine = Engine::new(&opts, Box::new(std::io::stdout()));
     engine.set_luatex_version(texlive::luatex_version());
-    let mut kopts = retex_kpath::Options::lualatex();
-    kopts.cache_dir = Some(cache_dir().join("kpse"));
-    if let Ok(k) = retex_kpath::Kpathsea::new(kopts) {
+    if let Some(k) = texlive::kpathsea() {
         engine.kpse = Some(retex_kpath::shared(k));
     }
     let host = match retex_lua::LuaTexHost::attach(&mut engine) {
@@ -2788,9 +2786,7 @@ fn convert_odf(
     let names = std::cell::OnceCell::new();
     let find_font = |ps: &str| -> Option<Vec<u8>> {
         let db = names.get_or_init(|| {
-            let mut kopts = retex_kpath::Options::lualatex();
-            kopts.cache_dir = Some(cache_dir().join("kpse"));
-            let Ok(mut k) = retex_kpath::Kpathsea::new(kopts) else {
+            let Some(mut k) = texlive::kpathsea() else {
                 return std::sync::Arc::default();
             };
             let dirs = retex_font::loader::name_dirs(&mut k);
@@ -3185,10 +3181,7 @@ fn run_main() -> ExitCode {
     if friendly
         && let Some(first) = args.rest.first().filter(|f| !f.starts_with(['\\', '&']))
         && let Some(d) = mainfile::check(first, |name| {
-            let mut kopts = retex_kpath::Options::lualatex();
-            kopts.cache_dir = Some(cache_dir().join("kpse"));
-            let mut k = retex_kpath::Kpathsea::new(kopts).ok()?;
-            k.find_file(name, retex_kpath::FileFormat::Tex)
+            texlive::kpathsea()?.find_file(name, retex_kpath::FileFormat::Tex)
         })
     {
         report::early(&d);
@@ -3641,11 +3634,7 @@ fn job_texinputs(args: &Args) -> Option<String> {
 /// The file lookup of BibTeX and biber: styles and databases of TeX Live
 /// (`plain.bst`) are downloaded as the files TeX opens are.
 fn bib_kpathsea() -> Option<retex_kpath::Kpathsea> {
-    let mut kopts = retex_kpath::Options::lualatex();
-    kopts.cache_dir = Some(cache_dir().join("kpse"));
-    let mut kpse = retex_kpath::Kpathsea::new(kopts).ok()?;
-    texlive::install_hook(&mut kpse);
-    Some(kpse)
+    texlive::kpathsea_with_downloads()
 }
 
 /// The commands of a project set up for latexmk (its `$bibtex` and

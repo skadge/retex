@@ -1640,9 +1640,7 @@ fn similar_installed(name: &str) -> Vec<String> {
     let Some((stem, ext)) = name.rsplit_once('.') else {
         return Vec::new();
     };
-    let mut kopts = retex_kpath::Options::lualatex();
-    kopts.cache_dir = Some(crate::cache_dir().join("kpse"));
-    let Ok(k) = retex_kpath::Kpathsea::new(kopts) else {
+    let Some(k) = crate::texlive::kpathsea() else {
         return Vec::new();
     };
     let max = if stem.chars().count() >= 6 { 2 } else { 1 };
@@ -2844,10 +2842,7 @@ fn unknown_option(d: &mut Diagnostic, ctx: &Context, _: &mut State) -> bool {
 
 /// The options a class file declares with `\DeclareOption`.
 fn declared_class_options(class: &str) -> Vec<String> {
-    let mut kopts = retex_kpath::Options::lualatex();
-    kopts.cache_dir = Some(crate::cache_dir().join("kpse"));
-    let Some(text) = retex_kpath::Kpathsea::new(kopts)
-        .ok()
+    let Some(text) = crate::texlive::kpathsea()
         .and_then(|mut k| k.find_file(&format!("{class}.cls"), retex_kpath::FileFormat::Tex))
         .and_then(|p| std::fs::read(p).ok())
     else {

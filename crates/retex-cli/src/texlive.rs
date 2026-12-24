@@ -41,6 +41,14 @@ pub fn kpathsea() -> Option<retex_kpath::Kpathsea> {
     retex_kpath::Kpathsea::new(kopts).ok()
 }
 
+/// As [`kpathsea`], with the packages TeX Live has and the system lacks
+/// downloaded when a file of theirs is looked for.
+pub fn kpathsea_with_downloads() -> Option<retex_kpath::Kpathsea> {
+    let mut k = kpathsea()?;
+    install_hook(&mut k);
+    Some(k)
+}
+
 /// Chooses the TeX Live of the run from `request`, the installed TeX
 /// Live and the bundles of TeX Live packages found
 /// (`crate::bundles`). The bundle chosen is extracted on its first use;

@@ -22,7 +22,7 @@
 use std::path::Path;
 
 use retex_engine::diag::{Diagnostic, Severity};
-use retex_kpath::{FileFormat, Kpathsea};
+use retex_kpath::FileFormat;
 use retex_pdfx::{Options, Variant};
 
 use crate::cmdline::Args;
@@ -381,15 +381,10 @@ pub fn make(pdf: &Path, asked: &str, args: &Args, main: &str) -> (Vec<Diagnostic
             "use -output-format=pdf-x4 or -output-format=pdf-x1a",
         );
     };
-    let mut kopts = retex_kpath::Options::lualatex();
-    kopts.cache_dir = Some(crate::cache_dir().join("kpse"));
-    let mut kpse = Kpathsea::new(kopts).ok();
     // A profile the tree lacks (the bundle `core` has no colorprofiles,
     // nor has a tree of retex's own at first) is downloaded as a TeX file
     // the document asks for is (#67).
-    if let Some(k) = kpse.as_mut() {
-        crate::texlive::install_hook(k);
-    }
+    let mut kpse = crate::texlive::kpathsea_with_downloads();
     let mut find = |name: &str| -> Option<Vec<u8>> {
         let p = Path::new(name);
         let path = if p.is_file() {
