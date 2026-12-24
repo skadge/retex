@@ -48,6 +48,8 @@
 * An attribute register set in a format has no effect on nodes until the
   run sets that register or one with a higher number, as in LuaTeX. Boxes
   had the attribute, but not the nodes in them.
+* The figure cache takes characters changed by `font.addcharacters` into
+  account.
 
 ## 2.11.1 (2026-12-23)
 

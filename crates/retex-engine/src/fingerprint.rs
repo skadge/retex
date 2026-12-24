@@ -685,6 +685,22 @@ impl Engine {
                 h.u(codes.len() as u64);
                 h.u(sum);
             }
+            // The characters follow from the font's name, unless
+            // `font.addcharacters` changed them.
+            if f.amended {
+                let sum = f.chars.iter().fold(0u64, |sum, (c, m)| {
+                    let mut e = Fp::default();
+                    e.debug(&(c, m));
+                    sum.wrapping_add(e.get())
+                });
+                h.u(sum);
+                let packets = f.vf.iter().flat_map(|vf| vf.packets.iter());
+                h.u(packets.fold(0u64, |sum, p| {
+                    let mut e = Fp::default();
+                    e.debug(&p);
+                    sum.wrapping_add(e.get())
+                }));
+            }
         }
     }
 
