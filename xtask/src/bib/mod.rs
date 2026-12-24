@@ -23,7 +23,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::corpus;
+use crate::harness::{self, Settings};
 use crate::util::{self, Args, Hasher, Result};
 use cases::{Def, Kpse, Tool};
 use prepare::Case;
@@ -63,11 +63,9 @@ pub struct Layout {
 
 impl Layout {
     fn new() -> Self {
-        let root = std::env::var_os("RETEX_BIB_DIR")
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| corpus::cache_dir().join("bib"));
-        Layout { root }
+        Layout {
+            root: harness::cache_root("RETEX_BIB_DIR", "bib"),
+        }
     }
 
     /// A prepared case's inputs.
@@ -114,8 +112,6 @@ pub fn run(mut args: Args) -> Result<bool> {
     if args.flag("collation-data") {
         return collation::run(args);
     }
-    let root = util::workspace_root();
-    let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
     let mut sets = Vec::new();
     while let Some(s) = args.value(&["--set"])? {
         sets.push(s);
@@ -124,19 +120,11 @@ pub fn run(mut args: Args) -> Result<bool> {
         .value(&["--tool"])?
         .map(|t| Tool::parse(&t))
         .transpose()?;
-    let jobs = args.parsed::<usize>(&["-j", "--jobs"])?.unwrap_or(2).max(1);
-    let self_test = args.flag("--self");
     let bibtex_cmd = args.value(&["--bibtex"])?;
     let biber_cmd = args.value(&["--biber"])?;
-    let fresh = args.flag("--fresh");
     let timeout = Duration::from_secs(args.parsed::<u64>(&["--timeout"])?.unwrap_or(120));
-    let keep = args.flag("--keep");
-    let results = args
-        .value(&["--results"])?
-        .map(|r| cwd.join(r))
-        .unwrap_or_else(|| root.join("target/bib/results.json"));
-    let compare = args.value(&["--compare"])?.map(|c| cwd.join(c));
-    let save_baseline = args.flag("--save-baseline");
+    let settings = Settings::parse(&mut args, "bib")?;
+    let jobs = settings.jobs;
     let mut words = args.positional()?;
     if words.is_empty() {
         return Err(USAGE.into());
@@ -190,10 +178,10 @@ pub fn run(mut args: Args) -> Result<bool> {
     }
     let candidate = if stage == Stage::Run {
         Some(Candidate::resolve(
-            self_test,
+            settings.self_test,
             bibtex_cmd,
             biber_cmd,
-            &cwd,
+            &settings.cwd,
             need_bibtex,
             need_biber,
         )?)
@@ -213,8 +201,8 @@ pub fn run(mut args: Args) -> Result<bool> {
     let opts = Options {
         stage,
         timeout,
-        fresh,
-        keep,
+        fresh: settings.fresh,
+        keep: settings.keep,
     };
     let records = pipeline(&defs, &layout, &versions, candidate.as_ref(), &opts, jobs);
     report(&records, stage);
@@ -228,25 +216,7 @@ pub fn run(mut args: Args) -> Result<bool> {
         "candidate": candidate.describe(),
         "cases": records.iter().map(Record::to_json).collect::<Vec<Value>>(),
     });
-    let baseline_path = root.join("bench/bib-baseline.json");
-    let out_path = if save_baseline {
-        baseline_path.clone()
-    } else {
-        results
-    };
-    if let Some(parent) = out_path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    util::write_json(&out_path, &doc)?;
-    println!("results written to {}", util::display_path(&out_path));
-    if save_baseline {
-        return Ok(true);
-    }
-    let baseline = compare.or(Some(baseline_path).filter(|p| p.is_file()));
-    Ok(util::gate(
-        records.iter().map(|r| (&*r.id, r.status, &*r.note)),
-        baseline.as_deref(),
-    ))
+    settings.finish(&doc, records.iter().map(|r| (&*r.id, r.status, &*r.note)))
 }
 
 /// The versions of the programs, part of the cache keys.
@@ -319,11 +289,6 @@ impl Candidate {
         need_bibtex: bool,
         need_biber: bool,
     ) -> Result<Self> {
-        let words = |spec: &str| -> Result<Vec<String>> {
-            let e = util::EngineCmd::parse(spec, cwd)?;
-            e.check_exists()?;
-            Ok(std::iter::once(e.program).chain(e.args).collect())
-        };
         let mut bibtool = None;
         let mut default = |tool: &str| -> Result<Vec<String>> {
             if self_test {
@@ -335,12 +300,12 @@ impl Candidate {
             Ok(vec![bibtool.clone().expect("bibtool"), tool.to_owned()])
         };
         let bibtex = match bibtex {
-            Some(s) => words(&s)?,
+            Some(s) => harness::command_words(&s, cwd)?,
             None if need_bibtex => default("bibtex")?,
             None => Vec::new(),
         };
         let biber = match biber {
-            Some(s) => words(&s)?,
+            Some(s) => harness::command_words(&s, cwd)?,
             None if need_biber => default("biber")?,
             None => Vec::new(),
         };
@@ -412,30 +377,18 @@ fn pipeline(
     jobs: usize,
 ) -> Vec<Record> {
     let kpse = Kpse::default();
-    let queue = Mutex::new(defs.iter().rev().collect::<Vec<_>>());
-    let records = Mutex::new(Vec::new());
     let done = Mutex::new(0usize);
-    std::thread::scope(|s| {
-        for _ in 0..jobs {
-            s.spawn(|| {
-                loop {
-                    let Some(def) = queue.lock().expect("queue").pop() else {
-                        break;
-                    };
-                    let r = one(def, layout, versions, candidate, opts, &kpse);
-                    let mut n = done.lock().expect("done");
-                    *n += 1;
-                    if r.status != "pass" && r.status != "prepared" && r.status != "reference" {
-                        println!("[{}/{}] {} {}: {}", *n, defs.len(), r.status, r.id, r.note);
-                    } else if n.is_multiple_of(100) {
-                        println!("[{}/{}]", *n, defs.len());
-                    }
-                    records.lock().expect("records").push(r);
-                }
-            });
+    let mut records = harness::parallel(defs, jobs, |_, def| {
+        let r = one(def, layout, versions, candidate, opts, &kpse);
+        let mut n = done.lock().expect("done");
+        *n += 1;
+        if r.status != "pass" && r.status != "prepared" && r.status != "reference" {
+            println!("[{}/{}] {} {}: {}", *n, defs.len(), r.status, r.id, r.note);
+        } else if n.is_multiple_of(100) {
+            println!("[{}/{}]", *n, defs.len());
         }
+        r
     });
-    let mut records = records.into_inner().expect("records");
     records.sort_by(|a, b| a.id.cmp(&b.id));
     records
 }

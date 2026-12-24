@@ -29,6 +29,7 @@ mod bundle;
 mod corpus;
 mod cross;
 mod diff;
+mod harness;
 mod index;
 mod l3build;
 mod latex;

@@ -17,12 +17,12 @@ mod cases;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use crate::corpus;
+use crate::harness::{self, Settings};
 use crate::util::{self, Args, Hasher, Result};
 use cases::Case;
 
@@ -57,11 +57,9 @@ pub struct Layout {
 
 impl Layout {
     fn new() -> Self {
-        let root = std::env::var_os("RETEX_INDEX_DIR")
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| corpus::cache_dir().join("index"));
-        Layout { root }
+        Layout {
+            root: harness::cache_root("RETEX_INDEX_DIR", "index"),
+        }
     }
 
     /// The files collected from a corpus document's compilation.
@@ -82,23 +80,13 @@ impl Layout {
 
 /// Runs the command.
 pub fn run(mut args: Args) -> Result<bool> {
-    let root = util::workspace_root();
-    let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
     let mut sets = Vec::new();
     while let Some(s) = args.value(&["--set"])? {
         sets.extend(s.split(',').map(str::to_owned));
     }
-    let jobs = args.parsed::<usize>(&["-j", "--jobs"])?.unwrap_or(2).max(1);
-    let self_test = args.flag("--self");
     let candidate = args.value(&["--candidate"])?;
-    let fresh = args.flag("--fresh");
-    let keep = args.flag("--keep");
-    let results = args
-        .value(&["--results"])?
-        .map(|r| cwd.join(r))
-        .unwrap_or_else(|| root.join("target/index/results.json"));
-    let compare = args.value(&["--compare"])?.map(|c| cwd.join(c));
-    let save_baseline = args.flag("--save-baseline");
+    let settings = Settings::parse(&mut args, "index")?;
+    let jobs = settings.jobs;
     let mut words = args.positional()?;
     if words.is_empty() {
         return Err(USAGE.into());
@@ -138,12 +126,10 @@ pub fn run(mut args: Args) -> Result<bool> {
     util::require_tools(&["makeindex"])?;
     let version = makeindex_version();
     let candidate = if command == "run" {
-        Some(if self_test {
+        Some(if settings.self_test {
             vec!["makeindex".to_owned()]
         } else if let Some(c) = candidate {
-            let e = util::EngineCmd::parse(&c, &cwd)?;
-            e.check_exists()?;
-            std::iter::once(e.program).chain(e.args).collect()
+            harness::command_words(&c, &settings.cwd)?
         } else {
             vec![util::build_example("retex-index", "makeindex")?]
         })
@@ -158,15 +144,7 @@ pub fn run(mut args: Args) -> Result<bool> {
     if let Some(c) = &candidate {
         println!("candidate: {}", c.join(" "));
     }
-    let records = pipeline(
-        &cases,
-        &layout,
-        &version,
-        candidate.as_deref(),
-        fresh,
-        keep,
-        jobs,
-    );
+    let records = pipeline(&cases, &layout, &version, candidate.as_deref(), &settings);
     report(&records, candidate.is_some());
     let Some(candidate) = candidate else {
         return Ok(true);
@@ -176,25 +154,7 @@ pub fn run(mut args: Args) -> Result<bool> {
         "candidate": candidate.join(" "),
         "cases": records.iter().map(Record::to_json).collect::<Vec<Value>>(),
     });
-    let baseline_path = root.join("bench/index-baseline.json");
-    let out_path = if save_baseline {
-        baseline_path.clone()
-    } else {
-        results
-    };
-    if let Some(parent) = out_path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    util::write_json(&out_path, &doc)?;
-    println!("results written to {}", util::display_path(&out_path));
-    if save_baseline {
-        return Ok(true);
-    }
-    let baseline = compare.or(Some(baseline_path).filter(|p| p.is_file()));
-    Ok(util::gate(
-        records.iter().map(|r| (&*r.id, r.status, &*r.note)),
-        baseline.as_deref(),
-    ))
+    settings.finish(&doc, records.iter().map(|r| (&*r.id, r.status, &*r.note)))
 }
 
 /// The banner of the installed makeindex, part of the cache keys.
@@ -440,29 +400,15 @@ fn pipeline(
     layout: &Layout,
     version: &str,
     candidate: Option<&[String]>,
-    fresh: bool,
-    keep: bool,
-    jobs: usize,
+    settings: &Settings,
 ) -> Vec<Record> {
-    let queue = Mutex::new(cases.iter().rev().collect::<Vec<_>>());
-    let records = Mutex::new(Vec::new());
-    std::thread::scope(|s| {
-        for _ in 0..jobs {
-            s.spawn(|| {
-                loop {
-                    let Some(case) = queue.lock().expect("queue").pop() else {
-                        break;
-                    };
-                    let r = one(case, layout, version, candidate, fresh, keep);
-                    if r.status == "fail" || r.status == "error" {
-                        println!("{} {}: {}", r.status, r.id, r.note);
-                    }
-                    records.lock().expect("records").push(r);
-                }
-            });
+    let mut records = harness::parallel(cases, settings.jobs, |_, case| {
+        let r = one(case, layout, version, candidate, settings);
+        if r.status == "fail" || r.status == "error" {
+            println!("{} {}: {}", r.status, r.id, r.note);
         }
+        r
     });
-    let mut records = records.into_inner().expect("records");
     records.sort_by(|a, b| a.id.cmp(&b.id));
     records
 }
@@ -472,8 +418,7 @@ fn one(
     layout: &Layout,
     version: &str,
     candidate: Option<&[String]>,
-    fresh: bool,
-    keep: bool,
+    settings: &Settings,
 ) -> Record {
     let mut rec = Record {
         id: case.id.clone(),
@@ -482,7 +427,7 @@ fn one(
         ref_code: None,
         cmp: None,
     };
-    let r = match reference(case, layout, version, fresh) {
+    let r = match reference(case, layout, version, settings.fresh) {
         Ok(r) => r,
         Err(e) => {
             rec.status = "error";
@@ -506,7 +451,7 @@ fn one(
     let cmp = compare(case, &r, &c);
     rec.status = if cmp.pass() { "pass" } else { "fail" };
     rec.note = cmp.note.clone();
-    if rec.status == "pass" || !keep {
+    if rec.status == "pass" || !settings.keep {
         let _ = std::fs::remove_dir_all(&work);
     }
     rec.cmp = Some(cmp);
@@ -604,24 +549,15 @@ pub fn corpus_cases(layout: &Layout, jobs: usize) -> Result<Vec<Case>> {
                 .map(str::to_owned)
         })
         .unwrap_or_default();
-    let queue = Mutex::new(entries.iter().collect::<Vec<_>>());
-    let found = Mutex::new(Vec::new());
-    std::thread::scope(|s| {
-        for _ in 0..jobs {
-            s.spawn(|| {
-                loop {
-                    let Some((e, dir)) = queue.lock().expect("queue").pop() else {
-                        break;
-                    };
-                    match collect(e, dir, layout, &lualatex) {
-                        Ok(cs) => found.lock().expect("found").extend(cs),
-                        Err(err) => println!("corpus entry {}: {err}", e.name),
-                    }
-                }
-            });
-        }
-    });
-    let mut cases = found.into_inner().expect("found");
+    let mut cases: Vec<Case> = harness::parallel(&entries, jobs, |_, (e, dir)| {
+        collect(e, dir, layout, &lualatex).unwrap_or_else(|err| {
+            println!("corpus entry {}: {err}", e.name);
+            Vec::new()
+        })
+    })
+    .into_iter()
+    .flatten()
+    .collect();
     cases.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(cases)
 }

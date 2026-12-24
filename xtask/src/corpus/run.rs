@@ -35,14 +35,13 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use regex::Regex;
 use serde_json::{Value, json};
 
 use super::manifest::Entry;
+use crate::harness::parallel;
 use crate::lognorm::Normalizer;
 use crate::oracle::{self, Compile};
 use crate::util::{self, EngineCmd, Result};
@@ -1073,43 +1072,24 @@ pub fn run(entries: &[(Entry, PathBuf)], opts: &RunOptions) -> Result<bool> {
             std::env::temp_dir().display()
         );
     }
-    let next = AtomicUsize::new(0);
-    let results: Mutex<Vec<Option<Outcome>>> =
-        Mutex::new((0..entries.len()).map(|_| None).collect());
-    std::thread::scope(|s| {
-        for _ in 0..opts.jobs.max(1) {
-            s.spawn(|| {
-                loop {
-                    let i = next.fetch_add(1, Ordering::Relaxed);
-                    let Some((entry, src)) = entries.get(i) else {
-                        break;
-                    };
-                    let outcome = run_entry(entry, src, opts, &version, &normalizer)
-                        .unwrap_or_else(|e| Outcome {
-                            name: entry.name.clone(),
-                            status: "error".into(),
-                            reference: None,
-                            cand_exit: None,
-                            cand_passes: 0,
-                            cand_seconds: None,
-                            differing: Vec::new(),
-                            cand_pages: None,
-                            log_identical: None,
-                            first_error: Some(e),
-                            tags: entry.tags.clone(),
-                        });
-                    println!("  [{}/{}] {}", i + 1, entries.len(), row(&outcome));
-                    results.lock().unwrap_or_else(|e| e.into_inner())[i] = Some(outcome);
-                }
+    let outcomes: Vec<Outcome> = parallel(entries, opts.jobs, |i, (entry, src)| {
+        let outcome =
+            run_entry(entry, src, opts, &version, &normalizer).unwrap_or_else(|e| Outcome {
+                name: entry.name.clone(),
+                status: "error".into(),
+                reference: None,
+                cand_exit: None,
+                cand_passes: 0,
+                cand_seconds: None,
+                differing: Vec::new(),
+                cand_pages: None,
+                log_identical: None,
+                first_error: Some(e),
+                tags: entry.tags.clone(),
             });
-        }
+        println!("  [{}/{}] {}", i + 1, entries.len(), row(&outcome));
+        outcome
     });
-    let outcomes: Vec<Outcome> = results
-        .into_inner()
-        .unwrap_or_else(|e| e.into_inner())
-        .into_iter()
-        .flatten()
-        .collect();
     print_table(&outcomes);
     print_summary(&outcomes);
 
