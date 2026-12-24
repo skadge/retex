@@ -24,5 +24,5 @@
  3900 crates/retex-odf/src/odt.rs
  2300 crates/retex-odf/src/pptx.rs
  2200 crates/retex-pdf/src/document.rs
- 2300 crates/retex-pdfx/src/check.rs
+ 2200 crates/retex-pdfx/src/check.rs
  3100 crates/retex-svg/src/lib.rs

@@ -21,8 +21,9 @@
 //! (Adobe Technical Note #5177).
 
 use crate::Error;
+use crate::cff::charstring::subr_bias;
 use crate::cff::dict::{Dict, op, write_int5};
-use crate::cff::write_index;
+use crate::cff::{Index, parse_fd_select, write_index};
 use crate::reader::Reader;
 use crate::variations::ItemVariationStore;
 
@@ -33,84 +34,10 @@ fn dict_offset(d: &Dict, op: u16) -> Option<usize> {
         .map(|v| v.as_i32().max(0) as usize)
 }
 
-/// A CFF2 INDEX (32-bit count): its objects.
-fn parse_index(data: &[u8], offset: usize) -> Result<(Vec<&[u8]>, usize), Error> {
-    let mut r = Reader::at(data, offset)?;
-    let count = r.u32()? as usize;
-    if count == 0 {
-        return Ok((Vec::new(), offset + 4));
-    }
-    crate::reader::charge(count)?;
-    let off_size = r.u8()?;
-    if !(1..=4).contains(&off_size) {
-        return Err(Error::Malformed("CFF2 INDEX offset size"));
-    }
-    let offsets = (0..=count)
-        .map(|_| r.offset(off_size).map(|o| o as usize))
-        .collect::<Result<Vec<_>, _>>()?;
-    let base = r.pos() - 1;
-    let objects = offsets
-        .windows(2)
-        .map(|w| data.get(base + w[0]..base + w[1]).ok_or(Error::Truncated))
-        .collect::<Result<Vec<_>, _>>()?;
-    let end = base + offsets[count];
-    Ok((objects, end))
-}
-
-/// The FD index of every glyph.
-fn parse_fd_select(data: &[u8], offset: usize, n: usize) -> Result<Vec<usize>, Error> {
-    let mut r = Reader::at(data, offset)?;
-    let mut out = vec![0usize; n];
-    match r.u8()? {
-        0 => {
-            for v in out.iter_mut() {
-                *v = usize::from(r.u8()?);
-            }
-        }
-        3 => {
-            let ranges = usize::from(r.u16()?);
-            let mut first = usize::from(r.u16()?);
-            for _ in 0..ranges {
-                let fd = usize::from(r.u8()?);
-                let next = usize::from(r.u16()?);
-                for v in out.iter_mut().take(next.min(n)).skip(first) {
-                    *v = fd;
-                }
-                first = next;
-            }
-        }
-        4 => {
-            let ranges = r.u32()? as usize;
-            crate::reader::charge(ranges)?;
-            let mut first = r.u32()? as usize;
-            for _ in 0..ranges {
-                let fd = usize::from(r.u16()?);
-                let next = r.u32()? as usize;
-                for v in out.iter_mut().take(next.min(n)).skip(first) {
-                    *v = fd;
-                }
-                first = next;
-            }
-        }
-        _ => return Err(Error::Malformed("CFF2 FDSelect format")),
-    }
-    Ok(out)
-}
-
 /// A Font DICT's Private DICT: its local subroutines and `vsindex`.
 struct Private<'a> {
     subrs: Vec<&'a [u8]>,
     vsindex: usize,
-}
-
-fn bias(n: usize) -> i64 {
-    if n < 1240 {
-        107
-    } else if n < 33900 {
-        1131
-    } else {
-        32768
-    }
 }
 
 /// How an operand is rounded.
@@ -218,7 +145,7 @@ impl Instancer<'_, '_> {
                     } else {
                         self.global
                     };
-                    let k = usize::try_from(n + bias(subrs.len()))
+                    let k = usize::try_from(n + i64::from(subr_bias(subrs.len())))
                         .map_err(|_| Error::Malformed("subroutine index"))?;
                     let sub = *subrs.get(k).ok_or(Error::Malformed("subroutine index"))?;
                     self.depth += 1;
@@ -310,10 +237,10 @@ pub fn to_cff(
         data.get(header_size..header_size + top_len)
             .ok_or(Error::Truncated)?,
     )?;
-    let (global, _) = parse_index(data, header_size + top_len)?;
+    let global = Index::parse_cff2(data, header_size + top_len)?.objects(data);
     let cs_off =
         dict_offset(&top, op::CHAR_STRINGS).ok_or(Error::Malformed("CFF2 without CharStrings"))?;
-    let (charstrings, _) = parse_index(data, cs_off)?;
+    let charstrings = Index::parse_cff2(data, cs_off)?.objects(data);
     let n = charstrings.len();
     let store_data;
     let store = match dict_offset(&top, op::VSTORE) {
@@ -325,7 +252,7 @@ pub fn to_cff(
         _ => None,
     };
     let fd_off = dict_offset(&top, op::FD_ARRAY).ok_or(Error::Malformed("CFF2 without FDArray"))?;
-    let (fds, _) = parse_index(data, fd_off)?;
+    let fds = Index::parse_cff2(data, fd_off)?.objects(data);
     let mut privates = Vec::with_capacity(fds.len());
     for fd in &fds {
         let d = Dict::parse_cff2(fd)?;
@@ -336,7 +263,7 @@ pub fn to_cff(
         let pdata = data.get(off..off + size).ok_or(Error::Truncated)?;
         let p = Dict::parse_cff2(pdata)?;
         let subrs = match dict_offset(&p, op::SUBRS) {
-            Some(s) if size > 0 => parse_index(data, off + s)?.0,
+            Some(s) if size > 0 => Index::parse_cff2(data, off + s)?.objects(data),
             _ => Vec::new(),
         };
         let vsindex = dict_offset(&p, op::VSINDEX).unwrap_or(0);
@@ -352,7 +279,7 @@ pub fn to_cff(
     let mut glyphs = Vec::with_capacity(n);
     for (g, cs) in charstrings.iter().enumerate() {
         let private = privates
-            .get(fd_select[g])
+            .get(usize::from(fd_select[g]))
             .ok_or(Error::Malformed("CFF2 FDSelect index"))?;
         let mut ins = Instancer {
             global: &global,
