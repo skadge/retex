@@ -125,7 +125,8 @@ impl<'a> Scanner<'a> {
     }
 
     /// A delimited part, from its opening `{` or `"`: false if it runs
-    /// to the end of the file.
+    /// to the end of the file. As in BibTeX, only braces count: a
+    /// backslash escapes nothing.
     fn delimited(&mut self, out: &mut String) -> bool {
         let open = self.bump().unwrap_or('{');
         out.push(open);
@@ -133,11 +134,6 @@ impl<'a> Scanner<'a> {
         while let Some(c) = self.bump() {
             out.push(c);
             match c {
-                '\\' => {
-                    if let Some(n) = self.bump() {
-                        out.push(n);
-                    }
-                }
                 '{' => depth += 1,
                 '}' if depth == 0 && open == '{' => return true,
                 '}' => depth = depth.saturating_sub(1),
@@ -1523,5 +1519,16 @@ mod tests {
         for d in ["20", "March 2020", "2020-3", "14.03.2020"] {
             assert!(!is_iso_date(d), "{d}");
         }
+    }
+
+    /// A backslash does not escape a brace or a quote, for BibTeX and for
+    /// biber.
+    #[test]
+    fn a_backslash_before_a_delimiter() {
+        let e = |title: &str| format!("@misc{{k, title = {title}, month = {{January}}}}\n");
+        for title in ["{C:\\}", "\"C:\\\"", "{\\{a}}"] {
+            assert_eq!(messages(&e(title)), messages(&e("{T}")), "{title}");
+        }
+        assert_eq!(messages(&e("{T}")).len(), 1);
     }
 }

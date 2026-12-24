@@ -35,6 +35,8 @@
   loaded.
 * PDF/X: an included PDF whose streams give their `/Filter` as a
   reference is converted; it was an error.
+* Hints about `.bib` files: a backslash before a brace or a quote does
+  not escape it, as in BibTeX and biber.
 
 ## 2.11.1 (2026-12-23)
 
