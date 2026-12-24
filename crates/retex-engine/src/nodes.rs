@@ -98,7 +98,7 @@ pub const MAX_NESTING: u32 = 50_000;
 
 /// Glue subtypes (LuaTeX numbering).
 #[allow(missing_docs)]
-pub mod glue_sub {
+pub(crate) mod glue_sub {
     pub const USER: u16 = 0;
     pub const LINE_SKIP: u16 = 1;
     pub const BASELINE_SKIP: u16 = 2;
@@ -129,7 +129,7 @@ pub mod glue_sub {
 
 /// Subtypes of hlist and vlist nodes that math typesetting gives the boxes
 /// it builds (LuaTeX's `mathchar`, `vextensible`, `vdelimiter`).
-pub mod list_sub {
+pub(crate) mod list_sub {
     /// A box holding one math character.
     pub const MATH_CHAR: u16 = 9;
     /// A horizontal extensible delimiter.
@@ -543,7 +543,7 @@ pub const DEFAULT_CODE: i32 = 0o10000000000;
 
 /// Noad subtypes (LuaTeX numbering).
 #[allow(missing_docs)]
-pub mod noad_sub {
+pub(crate) mod noad_sub {
     pub const ORD: u16 = 0;
     pub const OP_DISPLAY_LIMITS: u16 = 1;
     pub const OP_LIMITS: u16 = 2;
@@ -584,7 +584,7 @@ pub mod fence_sub {
 
 /// Accent subtypes.
 #[allow(missing_docs)]
-pub mod accent_sub {
+pub(crate) mod accent_sub {
     pub const BOTH_FLEXIBLE: u16 = 0;
     pub const FIXED_TOP: u16 = 1;
     pub const FIXED_BOTTOM: u16 = 2;
@@ -854,7 +854,7 @@ pub struct Nodes {
     sink: Node,
     free: Vec<u32>,
     /// Number of nodes in use.
-    pub in_use: usize,
+    pub(crate) in_use: usize,
     /// Lua node properties.
     pub props: Properties,
     /// SyncTeX fields of the nodes, while SyncTeX is on (see
@@ -863,7 +863,7 @@ pub struct Nodes {
     /// The first node freed twice, with its type before the first free:
     /// a fatal error in LuaTeX, reported by the engine (see
     /// `Engine::check_double_free`).
-    pub double_free: Option<(u8, u32)>,
+    pub(crate) double_free: Option<(u8, u32)>,
     /// The temporary head of a paragraph during its node processing
     /// callbacks: LuaTeX's is not a node that can be freed.
     pub par_temp: NodeRef,
@@ -993,7 +993,7 @@ impl Nodes {
     }
 
     /// Starts keeping SyncTeX fields (for nodes made from now on).
-    pub fn enable_sync(&mut self) {
+    pub(crate) fn enable_sync(&mut self) {
         if self.sync.is_none() {
             self.sync = Some(Box::default());
         }
@@ -1172,7 +1172,7 @@ impl Nodes {
     }
 
     /// The box data of an hlist/vlist node, mutably.
-    pub fn box_data_mut(&mut self, p: NodeRef) -> Option<&mut BoxData> {
+    pub(crate) fn box_data_mut(&mut self, p: NodeRef) -> Option<&mut BoxData> {
         match &mut self.at_mut(p).data {
             NodeData::Box(b) => Some(b),
             NodeData::Unset { b, .. } => Some(b),
@@ -1399,7 +1399,7 @@ impl Nodes {
     }
 
     /// A new empty box of the given type (`new_null_box`).
-    pub fn new_null_box(&mut self, hlist: bool) -> NodeRef {
+    pub(crate) fn new_null_box(&mut self, hlist: bool) -> NodeRef {
         self.alloc(
             if hlist { id::HLIST } else { id::VLIST },
             0,
@@ -1408,7 +1408,7 @@ impl Nodes {
     }
 
     /// A new glue node.
-    pub fn new_glue(&mut self, spec: Glue, subtype: u16) -> NodeRef {
+    pub(crate) fn new_glue(&mut self, spec: Glue, subtype: u16) -> NodeRef {
         self.alloc(
             id::GLUE,
             subtype,
@@ -1432,30 +1432,17 @@ impl Nodes {
     }
 
     /// A new penalty node.
-    pub fn new_penalty(&mut self, m: i32, subtype: u16) -> NodeRef {
+    pub(crate) fn new_penalty(&mut self, m: i32, subtype: u16) -> NodeRef {
         self.alloc(id::PENALTY, subtype, NodeData::Penalty { penalty: m })
     }
 
     /// A new temporary list head.
-    pub fn new_temp(&mut self) -> NodeRef {
+    pub(crate) fn new_temp(&mut self) -> NodeRef {
         self.alloc(id::TEMP, 0, NodeData::Temp)
     }
 
-    /// A new glyph node.
-    pub fn new_glyph(&mut self, font: u32, chr: u32) -> NodeRef {
-        self.alloc(
-            id::GLYPH,
-            0,
-            NodeData::Glyph(GlyphData {
-                chr,
-                font,
-                ..GlyphData::default()
-            }),
-        )
-    }
-
     /// A new rule node with the given dimensions.
-    pub fn new_rule(&mut self, width: i32, height: i32, depth: i32) -> NodeRef {
+    pub(crate) fn new_rule(&mut self, width: i32, height: i32, depth: i32) -> NodeRef {
         self.alloc(
             id::RULE,
             0,
@@ -1472,7 +1459,7 @@ impl Nodes {
     }
 
     /// A new empty discretionary node.
-    pub fn new_disc(&mut self, subtype: u16, penalty: i32) -> NodeRef {
+    pub(crate) fn new_disc(&mut self, subtype: u16, penalty: i32) -> NodeRef {
         self.alloc(
             id::DISC,
             subtype,
@@ -1485,18 +1472,6 @@ impl Nodes {
         )
     }
 
-    /// A new math node.
-    pub fn new_math(&mut self, surround: i32, subtype: u16) -> NodeRef {
-        self.alloc(
-            id::MATH,
-            subtype,
-            NodeData::Math {
-                surround,
-                glue: Glue::ZERO,
-            },
-        )
-    }
-
     /// The type-specific data of `p`.
     #[inline]
     pub fn data(&self, p: NodeRef) -> &NodeData {
@@ -1505,7 +1480,7 @@ impl Nodes {
 
     /// The type-specific data of `p`, mutably.
     #[inline]
-    pub fn data_mut(&mut self, p: NodeRef) -> &mut NodeData {
+    pub(crate) fn data_mut(&mut self, p: NodeRef) -> &mut NodeData {
         &mut self.at_mut(p).data
     }
 
@@ -1517,7 +1492,7 @@ impl Nodes {
 
     /// Sets the subtype of `p`.
     #[inline]
-    pub fn set_subtype(&mut self, p: NodeRef, s: u16) {
+    pub(crate) fn set_subtype(&mut self, p: NodeRef, s: u16) {
         self.at_mut(p).subtype = s;
     }
 
@@ -1535,7 +1510,7 @@ impl Nodes {
 
     /// Sets only the `prev` link of `p`.
     #[inline]
-    pub fn set_prev(&mut self, p: NodeRef, q: NodeRef) {
+    pub(crate) fn set_prev(&mut self, p: NodeRef, q: NodeRef) {
         self.at_mut(p).prev = q;
     }
 
@@ -1556,7 +1531,7 @@ impl Nodes {
 
     /// The glyph data of a glyph node, mutably.
     #[inline]
-    pub fn glyph_mut(&mut self, p: NodeRef) -> Option<&mut GlyphData> {
+    pub(crate) fn glyph_mut(&mut self, p: NodeRef) -> Option<&mut GlyphData> {
         match &mut self.at_mut(p).data {
             NodeData::Glyph(g) => Some(g),
             _ => None,
@@ -1635,7 +1610,7 @@ impl Nodes {
     }
 
     /// The list of a box, unset node, insertion or adjust node.
-    pub fn list_ptr(&self, p: NodeRef) -> NodeRef {
+    pub(crate) fn list_ptr(&self, p: NodeRef) -> NodeRef {
         match &self.at(p).data {
             NodeData::Box(b) => b.head,
             NodeData::Unset { b, .. } => b.head,
@@ -1645,7 +1620,7 @@ impl Nodes {
     }
 
     /// Sets the list of a box, unset node, insertion or adjust node.
-    pub fn set_list_ptr(&mut self, p: NodeRef, l: NodeRef) {
+    pub(crate) fn set_list_ptr(&mut self, p: NodeRef, l: NodeRef) {
         match &mut self.at_mut(p).data {
             NodeData::Box(b) => b.head = l,
             NodeData::Unset { b, .. } => b.head = l,
@@ -1677,7 +1652,7 @@ impl Nodes {
 
     /// The noad fields of a noad, radical or accent node, mutably.
     #[inline]
-    pub fn noad_mut(&mut self, p: NodeRef) -> Option<&mut NoadData> {
+    pub(crate) fn noad_mut(&mut self, p: NodeRef) -> Option<&mut NoadData> {
         match &mut self.at_mut(p).data {
             NodeData::Noad(n) => Some(n),
             _ => None,
@@ -1685,7 +1660,7 @@ impl Nodes {
     }
 
     /// The list of a `sub_box` or `sub_mlist` kernel (null otherwise).
-    pub fn list_ptr_kernel(&self, p: NodeRef) -> NodeRef {
+    pub(crate) fn list_ptr_kernel(&self, p: NodeRef) -> NodeRef {
         if p.is_null() {
             return NodeRef::NULL;
         }
@@ -1696,7 +1671,7 @@ impl Nodes {
     }
 
     /// Sets the list of a `sub_box` or `sub_mlist` kernel.
-    pub fn set_kernel_list(&mut self, p: NodeRef, l: NodeRef) {
+    pub(crate) fn set_kernel_list(&mut self, p: NodeRef, l: NodeRef) {
         if p.is_null() {
             return;
         }
@@ -1706,19 +1681,9 @@ impl Nodes {
     }
 
     /// Whether `p` is a noad that can carry scripts (`scripts_allowed`).
-    pub fn scripts_allowed(&self, p: NodeRef) -> bool {
+    pub(crate) fn scripts_allowed(&self, p: NodeRef) -> bool {
         matches!(self.at(p).data, NodeData::Noad(_))
             && matches!(self.id(p), id::NOAD | id::RADICAL | id::ACCENT)
-    }
-
-    /// The number of nodes in the list starting at `p`.
-    pub fn list_len(&self, mut p: NodeRef) -> usize {
-        let mut n = 0;
-        while !p.is_null() {
-            n += 1;
-            p = self.next(p);
-        }
-        n
     }
 }
 
@@ -1728,7 +1693,7 @@ impl Nodes {
 /// multiplies the accumulated stretch or shrink (§625). pdfTeX keeps the
 /// double (`pdftex`; observed: with a `float`, 208 of 7666 glyph positions
 /// in justified text differ from pdfTeX's by 1sp, with a double none).
-pub fn glue_ratio(num: i32, den: i32, pdftex: bool) -> f64 {
+pub(crate) fn glue_ratio(num: i32, den: i32, pdftex: bool) -> f64 {
     let r = f64::from(num) / f64::from(den);
     if pdftex { r } else { f64::from(r as f32) }
 }

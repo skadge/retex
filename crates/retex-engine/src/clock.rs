@@ -95,7 +95,7 @@ impl StartTime {
 /// modulo 1000 (`\randomseed` is 720667377 at 1792245377.720667 s), also
 /// when `SOURCE_DATE_EPOCH` is set, so the default sequence differs from
 /// run to run.
-pub fn startup_random_seed() -> i32 {
+pub(crate) fn startup_random_seed() -> i32 {
     let d = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
@@ -128,7 +128,7 @@ pub fn source_date_epoch() -> Option<i64> {
 /// * a minus sign negates modulo 2⁶⁴; the result is then truncated to
 ///   32 bits, and negative results are ignored (`-5`, `4294967295`), so
 ///   `99999999999` means 1215752191 and `4294967301` means 5.
-pub fn parse_source_date_epoch(v: &str) -> Option<i64> {
+pub(crate) fn parse_source_date_epoch(v: &str) -> Option<i64> {
     if v.is_empty() {
         return None;
     }
@@ -160,7 +160,7 @@ pub fn local_offset(t: i64) -> i64 {
 }
 
 /// The offset at `t` for a `TZ` value.
-pub fn offset_for_tz(tz: &str, t: i64) -> Option<i64> {
+pub(crate) fn offset_for_tz(tz: &str, t: i64) -> Option<i64> {
     let tz = tz.strip_prefix(':').unwrap_or(tz);
     if tz.is_empty() {
         return Some(0);
@@ -195,7 +195,7 @@ fn be64(d: &[u8], p: usize) -> Option<i64> {
 }
 
 /// The UTC offset at `t` according to a TZif file.
-pub fn tzif_offset(d: &[u8], t: i64) -> Option<i64> {
+pub(crate) fn tzif_offset(d: &[u8], t: i64) -> Option<i64> {
     if d.get(0..4)? != b"TZif" {
         return None;
     }
@@ -473,7 +473,7 @@ fn rule_day_offset(r: RuleDate, year: i64) -> i64 {
 }
 
 /// Days since 1970-01-01 of a proleptic Gregorian date.
-pub fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+pub(crate) fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -484,7 +484,7 @@ pub fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 }
 
 /// The proleptic Gregorian date (year, month, day) of a day number.
-pub fn civil_from_days(z: i64) -> (i64, i64, i64) {
+pub(crate) fn civil_from_days(z: i64) -> (i64, i64, i64) {
     let z = z + 719468;
     let era = z.div_euclid(146097);
     let doe = z - era * 146097;

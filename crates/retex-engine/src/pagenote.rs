@@ -14,7 +14,7 @@ use crate::nodes::{NodeData, NodeRef, id};
 
 /// What the page builder knew when it broke a page.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct PageBreakInfo {
+pub(crate) struct PageBreakInfo {
     /// The page number (`\count0`).
     pub page: i32,
     /// The page goal (the text height, less insertions).
@@ -33,7 +33,7 @@ pub struct PageBreakInfo {
 
 /// A box moved to the next page.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Moved {
+pub(crate) struct Moved {
     /// Its height plus depth.
     pub height: i32,
     /// What it is.
@@ -42,7 +42,7 @@ pub struct Moved {
 
 /// The kind of a [`Moved`] box.
 #[derive(Clone, Debug, PartialEq)]
-pub enum MovedKind {
+pub(crate) enum MovedKind {
     /// A line of a paragraph, with the start of its text.
     Line(String),
     /// A box with an image.
@@ -128,7 +128,10 @@ impl Engine {
     /// The message and help lines for an underfull page, from the last
     /// page break.
     /// Returns the message, the notes (causes) and the help (suggestions).
-    pub fn underfull_page_note(&self, badness: i32) -> Option<(String, Vec<String>, Vec<String>)> {
+    pub(crate) fn underfull_page_note(
+        &self,
+        badness: i32,
+    ) -> Option<(String, Vec<String>, Vec<String>)> {
         let info = self.page.last_break.as_ref()?;
         let short = info.goal - info.total;
         let message = format!(

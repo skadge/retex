@@ -46,7 +46,7 @@ fn j_is_terminal(j: i32, open: bool) -> bool {
 impl Engine {
     /// Records a LaTeX/package warning written to the terminal (default
     /// output mode).
-    pub fn record_latex_warning(&mut self, text: &str) {
+    pub(crate) fn record_latex_warning(&mut self, text: &str) {
         if !self.record_latex_message(text) {
             self.record_note(text);
         }
@@ -90,7 +90,7 @@ impl Engine {
     /// A pdfTeX primitive that LuaTeX writes as one of its primitives and
     /// a keyword (`\pdfannot`): its keyword goes back to be read, and the
     /// current command becomes LuaTeX's primitive.
-    pub fn pdftex_alias(&mut self) {
+    pub(crate) fn pdftex_alias(&mut self) {
         if self.cur_chr < crate::primitives::ALIAS_BASE {
             return;
         }
@@ -103,7 +103,7 @@ impl Engine {
     }
 
     /// Extension commands (`do_extension`).
-    pub fn do_extension(&mut self) {
+    pub(crate) fn do_extension(&mut self) {
         self.pdftex_alias();
         match self.cur_chr {
             ext::IMMEDIATE => {
@@ -263,7 +263,7 @@ impl Engine {
     }
 
     /// Appends a whatsit node to the current list.
-    pub fn append_ext_whatsit(&mut self, w: crate::nodes::Whatsit) {
+    pub(crate) fn append_ext_whatsit(&mut self, w: crate::nodes::Whatsit) {
         let sub = whatsit_subtype(&w);
         let p = self.new_node(
             crate::nodes::id::WHATSIT,
@@ -275,7 +275,7 @@ impl Engine {
 
     /// Opens `\write` stream `n` on file `name` (`.tex` added if no
     /// extension).
-    pub fn open_write_stream(&mut self, n: i32, name: &[u8]) {
+    pub(crate) fn open_write_stream(&mut self, n: i32, name: &[u8]) {
         if !(0..=127).contains(&n) {
             return;
         }
@@ -358,7 +358,7 @@ impl Engine {
     }
 
     /// Closes `\write` stream `n`.
-    pub fn close_write_stream(&mut self, n: i32) {
+    pub(crate) fn close_write_stream(&mut self, n: i32) {
         if (0..=127).contains(&n) {
             self.printer.close_write(n as u32);
         }
@@ -373,7 +373,7 @@ impl Engine {
     }
 
     /// Expands and writes a `\write` text (`write_out`).
-    pub fn write_out(&mut self, stream: i32, list: &TokenList) {
+    pub(crate) fn write_out(&mut self, stream: i32, list: &TokenList) {
         // To the log or the terminal only, unless a file is open.
         if self.figures.recording() && self.write_file_open(stream) {
             self.figures.taint("\\immediate\\write");
@@ -495,7 +495,7 @@ impl Engine {
     }
 
     /// LuaTeX's `normal` commands (`\savecatcodetable`, …).
-    pub fn do_normal(&mut self) {
+    pub(crate) fn do_normal(&mut self) {
         match self.cur_chr {
             0 => {
                 // \savecatcodetable n
@@ -562,7 +562,7 @@ impl Engine {
     }
 
     /// Scans a direction specifier (`TLT`, `TRT`, `RTT`, `LTL`).
-    pub fn scan_direction_spec(&mut self) -> i32 {
+    pub(crate) fn scan_direction_spec(&mut self) -> i32 {
         for (i, name) in ["TLT", "TRT", "LTL", "RTT"].iter().enumerate() {
             if self.scan_keyword(name) {
                 self.scan_optional_space();
@@ -601,23 +601,23 @@ impl Engine {
     }
 
     /// Sets the direction of a box register.
-    pub fn set_box_dir(&mut self, _n: u32, _d: i32) {}
+    pub(crate) fn set_box_dir(&mut self, _n: u32, _d: i32) {}
 
     /// `\uniformdeviate n`: METAFONT's `unif_rand(n)`, between 0
     /// (inclusive) and `n` (exclusive).
-    pub fn uniform_deviate(&mut self, n: i32) -> i32 {
+    pub(crate) fn uniform_deviate(&mut self, n: i32) -> i32 {
         self.figures.taint("random numbers");
         self.randoms.unif_rand(n)
     }
 
     /// `\normaldeviate`: METAFONT's `norm_rand`, a scaled normal deviate.
-    pub fn normal_deviate(&mut self) -> i32 {
+    pub(crate) fn normal_deviate(&mut self) -> i32 {
         self.figures.taint("random numbers");
         self.randoms.norm_rand()
     }
 
     /// LuaTeX's `\immediateassignment` / `\immediateassigned`.
-    pub fn immediate_assignment(&mut self, group: bool) {
+    pub(crate) fn immediate_assignment(&mut self, group: bool) {
         if group {
             let list = self.scan_general_text();
             let _ = list;
@@ -630,7 +630,7 @@ impl Engine {
     }
 
     /// `\pdfvariable` and `\pdffeedback` in expansion contexts.
-    pub fn backend_expandable(&mut self) {
+    pub(crate) fn backend_expandable(&mut self) {
         self.pdftex_alias();
         if self.cur_cmd == Cmd::Variable {
             self.expand_backend_variable();
@@ -640,7 +640,7 @@ impl Engine {
     }
 
     /// The last saved box/image resource indices.
-    pub fn last_saved_resource(&self, m: u32) -> i32 {
+    pub(crate) fn last_saved_resource(&self, m: u32) -> i32 {
         use crate::scan::last_item as li;
         match m {
             li::LAST_SAVED_IMAGE_RESOURCE_INDEX => self.last_image_index,
@@ -652,7 +652,7 @@ impl Engine {
 
     /// `\luadef`: an expandable Lua call, or a non-expandable one when
     /// `\protected`.
-    pub fn def_lua_call(&mut self, global: bool, protected: bool) {
+    pub(crate) fn def_lua_call(&mut self, global: bool, protected: bool) {
         self.get_r_token();
         let p = self.cur_cs;
         self.scan_optional_equals();
@@ -673,7 +673,7 @@ impl Engine {
     /// The Lua code for the token list of `\directlua` or `\latelua`:
     /// the list as text, without control sequences named `par` (LuaTeX
     /// drops them, so blank lines in Lua code are harmless).
-    pub fn lua_code(&mut self, toks: &[Token]) -> Vec<u8> {
+    pub(crate) fn lua_code(&mut self, toks: &[Token]) -> Vec<u8> {
         let par = self.hash.lookup(b"par").map(Token::cs);
         let kept: Vec<Token>;
         let toks = if par.is_some_and(|p| toks.contains(&p)) {
@@ -686,7 +686,7 @@ impl Engine {
     }
 
     /// Runs Lua code for `\directlua`.
-    pub fn run_lua(&mut self, code: &[u8]) {
+    pub(crate) fn run_lua(&mut self, code: &[u8]) {
         let Some(host) = self.lua.clone() else {
             self.print_err("retex: \\directlua needs the Lua interpreter");
             self.help(&[]);
@@ -761,7 +761,7 @@ impl Engine {
     }
 
     /// Calls a registered Lua function (`\luafunction n`).
-    pub fn call_lua_function(&mut self, n: i32) {
+    pub(crate) fn call_lua_function(&mut self, n: i32) {
         // The function receives its slot number. It is called directly:
         // compiling a chunk calling it took most of the time of documents
         // making millions of calls (expl3's intarrays, l3regex). Observed:
@@ -779,19 +779,19 @@ impl Engine {
     }
 
     /// Calls stored Lua bytecode (`\luabytecode n`).
-    pub fn call_lua_bytecode(&mut self, n: i32) {
+    pub(crate) fn call_lua_bytecode(&mut self, n: i32) {
         let code = format!("return lua.bytecode[{n}]()");
         self.run_lua(code.as_bytes());
     }
 
     /// Expandable Lua calls defined by `\luadef`.
-    pub fn lua_expandable_call(&mut self) {
+    pub(crate) fn lua_expandable_call(&mut self) {
         let n = self.cur_chr as i32;
         self.call_lua_function(n);
     }
 
     /// Finishes output files at the end of the run (PDF backend hook).
-    pub fn finish_output(&mut self) {
+    pub(crate) fn finish_output(&mut self) {
         self.finish_backend();
         if let Some(hook) = self.finish_hook.take() {
             hook(self);

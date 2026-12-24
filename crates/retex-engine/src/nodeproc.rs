@@ -58,13 +58,13 @@ pub enum NodePass {
 
 impl Engine {
     /// The hyphenation parameters of language `l`.
-    pub fn lang_params(&self, l: u32) -> retex_hyph::Settings {
+    pub(crate) fn lang_params(&self, l: u32) -> retex_hyph::Settings {
         self.language(l).map(|x| x.settings).unwrap_or_default()
     }
 
     /// A new glyph node in font `f` with the current language data
     /// (LuaTeX's `new_char`).
-    pub fn new_char_node(&mut self, f: u32, c: u32) -> NodeRef {
+    pub(crate) fn new_char_node(&mut self, f: u32, c: u32) -> NodeRef {
         let lang = self.cur_lang() as u16;
         let left = self.eqtb.int(ip::LEFTHYPHENMIN).clamp(0, 63) as u8;
         let right = self.eqtb.int(ip::RIGHTHYPHENMIN).clamp(0, 63) as u8;
@@ -86,7 +86,7 @@ impl Engine {
 
     /// Runs the hyphenation, ligaturing and kerning passes over the list
     /// starting at `first`; returns the new first node.
-    pub fn node_process_list(&mut self, first: NodeRef, ctx: Context) -> NodeRef {
+    pub(crate) fn node_process_list(&mut self, first: NodeRef, ctx: Context) -> NodeRef {
         if first.is_null() {
             return first;
         }

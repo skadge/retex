@@ -22,7 +22,7 @@ pub const UNLESS_CODE: u32 = 32;
 
 /// `if_test` modifiers (LuaTeX numbering).
 #[allow(missing_docs)]
-pub mod if_codes {
+pub(crate) mod if_codes {
     pub const IF_CHAR: u32 = 0;
     pub const IF_CAT: u32 = 1;
     pub const IF_INT: u32 = 2;
@@ -77,7 +77,7 @@ pub struct CondState {
     /// Line where skipping began (`skip_line`).
     pub skip_line: i32,
     /// Whether we are inside `\csname`…`\endcsname` (`is_in_csname`).
-    pub is_in_csname: bool,
+    pub(crate) is_in_csname: bool,
 }
 
 impl Engine {
@@ -155,7 +155,7 @@ impl Engine {
     }
 
     /// Pops the condition stack.
-    pub fn pop_cond(&mut self) {
+    pub(crate) fn pop_cond(&mut self) {
         if let Some(r) = self.cond.stack.pop() {
             self.cond.if_line = r.if_line;
             self.cond.cur_if = r.cur_if;
@@ -435,7 +435,7 @@ impl Engine {
     }
 
     /// Handles `\fi`, `\else` and `\or` met during expansion (§510).
-    pub fn fi_or_else(&mut self) {
+    pub(crate) fn fi_or_else(&mut self) {
         if self.eqtb.int(ip::TRACINGIFS) > 0 && self.eqtb.int(ip::TRACINGCOMMANDS) <= 1 {
             self.show_cur_cmd_chr();
         }
@@ -458,7 +458,7 @@ impl Engine {
 
     /// Whether `cs` currently has the meaning of the primitive of the same
     /// name (`\ifprimitive`).
-    pub fn has_primitive_meaning(&self, cs: crate::hash::CsId) -> bool {
+    pub(crate) fn has_primitive_meaning(&self, cs: crate::hash::CsId) -> bool {
         match self.primitive_named(self.hash.name(cs)) {
             Some((cmd, chr)) => {
                 let m = self.eqtb.meaning(cs);
@@ -470,7 +470,7 @@ impl Engine {
 
     /// The primitive with this name in the current identity, as (command,
     /// modifier): LuaTeX's, or pdfTeX's in the pdfTeX identity.
-    pub fn primitive_named(&self, name: &[u8]) -> Option<(Cmd, u32)> {
+    pub(crate) fn primitive_named(&self, name: &[u8]) -> Option<(Cmd, u32)> {
         if self.pdftex {
             crate::primitives::pdftex_lookup(name)
         } else {

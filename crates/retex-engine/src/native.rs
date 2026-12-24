@@ -67,7 +67,7 @@ use crate::token::{CS_TOKEN_FLAG, Macro, Token, TokenList};
 /// The input after a native macro's arguments, from
 /// [`Engine::native_following_subst`]: the tokens of the token lists on
 /// top of the input stack, in reading order, read on demand.
-pub struct Following {
+pub(crate) struct Following {
     /// The tokens read so far, macro parameters replaced.
     tokens: Vec<Token>,
     /// For each token, the level it comes from (0: the top of the input
@@ -266,7 +266,7 @@ impl Engine {
     /// The fingerprint of a macro definition: FNV-1a over its tokens,
     /// control sequences by name (so it does not depend on the format or on
     /// the order in which names were created).
-    pub fn macro_fingerprint(&self, mac: &Macro) -> u64 {
+    pub(crate) fn macro_fingerprint(&self, mac: &Macro) -> u64 {
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
         let mut eat = |b: u8| h = (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3);
         eat(u8::from(mac.protected));
@@ -379,7 +379,7 @@ impl Engine {
     /// code goes on to read more than its parameters (with further
     /// macros). It may contain macro-parameter tokens (`out_param`), which
     /// match no character or control sequence.
-    pub fn native_following(&self) -> Option<&[Token]> {
+    pub(crate) fn native_following(&self) -> Option<&[Token]> {
         match self.input.stack.last()? {
             crate::input::Level::Tokens(t) if t.kind != crate::input::TokKind::VTemplate => {
                 Some(&t.list[t.loc..])
@@ -392,7 +392,7 @@ impl Engine {
     /// the token lists on top of the input stack (macro parameters
     /// replaced), up to the first level that is not a token list or is a
     /// u/v template.
-    pub fn native_following_subst(&self) -> Option<Following> {
+    pub(crate) fn native_following_subst(&self) -> Option<Following> {
         Some(Following {
             tokens: Vec::new(),
             origin: Vec::new(),
@@ -405,7 +405,7 @@ impl Engine {
     /// Consumes the first `n` tokens of a [`Following`] (which must end at
     /// the end of a token of the lists, see [`Following::count`]): ends the
     /// lists they use up, and moves on in the last one.
-    pub fn native_consume(&mut self, f: &Following, n: usize) {
+    pub(crate) fn native_consume(&mut self, f: &Following, n: usize) {
         if n == 0 {
             return;
         }
@@ -423,7 +423,7 @@ impl Engine {
     /// [`native_following`](Self::native_following), which must hold
     /// balanced braces and no macro-parameter tokens: reading them would
     /// have no other effect.
-    pub fn native_skip(&mut self, n: usize) {
+    pub(crate) fn native_skip(&mut self, n: usize) {
         if let Some(crate::input::Level::Tokens(t)) = self.input.stack.last_mut() {
             debug_assert!(t.loc + n <= t.list.len());
             t.loc += n;
@@ -432,7 +432,7 @@ impl Engine {
 
     /// Puts `tokens` back into the input, to be read next (what an
     /// expandable macro's result does).
-    pub fn native_insert(&mut self, tokens: Vec<Token>) {
+    pub(crate) fn native_insert(&mut self, tokens: Vec<Token>) {
         if !tokens.is_empty() {
             self.begin_token_list(TokenList::from(tokens), crate::input::TokKind::Inserted);
         }

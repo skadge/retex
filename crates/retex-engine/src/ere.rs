@@ -523,11 +523,6 @@ impl Regex {
         })
     }
 
-    /// The number of parenthesized subexpressions.
-    pub fn groups(&self) -> usize {
-        self.groups
-    }
-
     /// The leftmost-longest match in `s`, with its subexpressions.
     pub fn exec(&self, s: &[u8]) -> Option<Captures> {
         for start in 0..=s.len() {

@@ -176,7 +176,7 @@ impl Engine {
     }
 
     /// Expands the current token while it is expandable (`x_token`).
-    pub fn x_token(&mut self) {
+    pub(crate) fn x_token(&mut self) {
         while self.cur_cmd > Cmd::MAX_COMMAND {
             if self.cur_cmd == Cmd::EndTemplate {
                 // LuaTeX converts `\endtemplate` in place (as
@@ -412,7 +412,7 @@ impl Engine {
     }
 
     /// Reports a missing `\endcsname`.
-    pub fn complain_missing_endcsname(&mut self) {
+    pub(crate) fn complain_missing_endcsname(&mut self) {
         self.print_err("Missing ");
         self.print_esc_str("endcsname");
         self.printer.print_str(" inserted");
@@ -424,7 +424,7 @@ impl Engine {
     }
 
     /// Inserts `\relax` after the current token (`insert_relax`).
-    pub fn insert_relax(&mut self) {
+    pub(crate) fn insert_relax(&mut self) {
         self.cur_tok = Token::cs(self.cur_cs);
         self.back_input();
         self.cur_tok = Token::cs(self.cs.frozen_relax);

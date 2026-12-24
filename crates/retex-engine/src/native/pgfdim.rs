@@ -15,7 +15,7 @@ use retex_arith::{self as arith, UNITY};
 /// The TeX code must run instead (it would report an error, or the case is
 /// not implemented).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Decline;
+pub(crate) struct Decline;
 
 /// Result of a native step.
 pub type R<T> = Result<T, Decline>;
@@ -135,7 +135,7 @@ fn finish(v: i64, negative: bool) -> R<i32> {
 }
 
 /// `\dimen=<s><unit>`: the decimal string `s` followed by `unit`.
-pub fn scan_unit(s: &[u8], unit: Unit) -> R<i32> {
+pub(crate) fn scan_unit(s: &[u8], unit: Unit) -> R<i32> {
     let d = decimal(s)?;
     let Some(int) = d.int else {
         if let Unit::Internal(v) = unit {
@@ -175,12 +175,12 @@ fn attach_fraction(int: i64, f: i64, negative: bool) -> R<i32> {
 }
 
 /// `\dimen=<s>pt`.
-pub fn scan_pt(s: &[u8]) -> R<i32> {
+pub(crate) fn scan_pt(s: &[u8]) -> R<i32> {
     scan_unit(s, Unit::Pt)
 }
 
 /// `\dimen=<s>\otherdimen` (a factor times an internal dimension `v`).
-pub fn scan_factor(s: &[u8], v: i32) -> R<i32> {
+pub(crate) fn scan_factor(s: &[u8], v: i32) -> R<i32> {
     scan_unit(s, Unit::Internal(v))
 }
 
@@ -193,7 +193,7 @@ pub fn print(v: i32) -> Vec<u8> {
 
 /// `\pgfmath@returnone\pgfmath@x`: `\pgfmath@x\pgfmath@x` re-checks the
 /// range, then the value is printed.
-pub fn returnone(x: i32) -> R<Vec<u8>> {
+pub(crate) fn returnone(x: i32) -> R<Vec<u8>> {
     if i64::from(x).abs() >= DIMEN_LIMIT {
         return Err(Decline);
     }
@@ -228,7 +228,7 @@ pub fn scan_int(s: &[u8]) -> R<i64> {
 
 /// `\divide<count>by<n>` / `\divide<dimen>by<n>`: truncation towards
 /// zero; zero is an arithmetic overflow.
-pub fn tex_divide(x: i64, n: i64) -> R<i64> {
+pub(crate) fn tex_divide(x: i64, n: i64) -> R<i64> {
     if n == 0 {
         return Err(Decline);
     }
@@ -237,7 +237,7 @@ pub fn tex_divide(x: i64, n: i64) -> R<i64> {
 }
 
 /// `\multiply<count>by<n>`, with TeX's overflow check.
-pub fn tex_multiply(x: i64, n: i64) -> R<i64> {
+pub(crate) fn tex_multiply(x: i64, n: i64) -> R<i64> {
     let p = x * n;
     if p.abs() > INFINITY {
         return Err(Decline);
@@ -246,14 +246,14 @@ pub fn tex_multiply(x: i64, n: i64) -> R<i64> {
 }
 
 /// Splits `\the` output (`-12.345`) at the point.
-pub fn split_point(s: &[u8]) -> (&[u8], &[u8]) {
+pub(crate) fn split_point(s: &[u8]) -> (&[u8], &[u8]) {
     let p = s.iter().position(|&c| c == b'.').unwrap_or(s.len());
     (&s[..p], s.get(p + 1..).unwrap_or(&[]))
 }
 
 /// `\c@pgfmath@counta\the\dimen\relax` with `\afterassignment`
 /// `\pgfmath@xa`: the integer part (a count) and the fraction (`.ddd pt`).
-pub fn int_and_fraction(v: i32) -> R<(i64, i32)> {
+pub(crate) fn int_and_fraction(v: i32) -> R<(i64, i32)> {
     let s = print(v);
     let (int, frac) = split_point(&s);
     let i = scan_int(int)?;
@@ -274,7 +274,7 @@ pub fn adv(x: i32, y: i32) -> R<i32> {
 }
 
 /// `\advance<count>by<n>` (declining outside the range of integers).
-pub fn cadv(x: i64, y: i64) -> R<i64> {
+pub(crate) fn cadv(x: i64, y: i64) -> R<i64> {
     let r = x + y;
     if r.abs() > INFINITY {
         return Err(Decline);
@@ -284,25 +284,25 @@ pub fn cadv(x: i64, y: i64) -> R<i64> {
 
 /// `\multiply<dimen>by<n>`: `nx_plus_y`, an arithmetic overflow beyond
 /// `2^30 - 1`.
-pub fn dmul(x: i32, n: i64) -> R<i32> {
+pub(crate) fn dmul(x: i32, n: i64) -> R<i32> {
     let n = i32::try_from(n).map_err(|_| Decline)?;
     arith::nx_plus_y(n, x, 0).map_err(|_| Decline)
 }
 
 /// `\divide<dimen>by<n>`.
-pub fn ddiv(x: i32, n: i64) -> R<i32> {
+pub(crate) fn ddiv(x: i32, n: i64) -> R<i32> {
     Ok(tex_divide(i64::from(x), n)? as i32)
 }
 
 /// The integer part of `\the<dimen>` as a count reads it (`-0.5pt` is 0).
-pub fn int_part(x: i32) -> i64 {
+pub(crate) fn int_part(x: i32) -> i64 {
     let v = i64::from(x).abs() / i64::from(UNITY);
     if x < 0 { -v } else { v }
 }
 
 /// `\count=<s>` where the integer is followed by other text: the value and
 /// the number of bytes it takes (signs and digits).
-pub fn scan_int_prefix(s: &[u8]) -> R<(i64, usize)> {
+pub(crate) fn scan_int_prefix(s: &[u8]) -> R<(i64, usize)> {
     let mut i = 0;
     let mut negative = false;
     while i < s.len() && (s[i] == b'+' || s[i] == b'-') {
@@ -394,7 +394,7 @@ pub fn reciprocal(a: &[u8]) -> R<Vec<u8>> {
 }
 
 /// `\dimen=\count pt`: an internal integer followed by `pt`.
-pub fn count_pt(c: i64) -> R<i32> {
+pub(crate) fn count_pt(c: i64) -> R<i32> {
     let negative = c < 0;
     attach_fraction(c.abs(), 0, negative)
 }

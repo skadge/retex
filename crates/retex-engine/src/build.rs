@@ -21,7 +21,7 @@ use crate::eqtb::{Loc, Val};
 use crate::glue::{FIL, FILL, Glue};
 use crate::input::TokKind;
 use crate::maincontrol::{BoxContext, Mode, ModeKind};
-use crate::nodes::{BoxData, NodeData, NodeRef, glue_sub, id, kern_sub};
+use crate::nodes::{NodeData, NodeRef, glue_sub, id, kern_sub};
 use crate::primitives_gen::{assign_dimen as dp, assign_glue as gp, assign_int as ip};
 use crate::save::{GroupCode, SaveEntry};
 use crate::scan::ValLevel;
@@ -74,7 +74,7 @@ const LEADER_FLAG: i64 = BOX_FLAG + 0x3_0000;
 const LUA_FLAG: i64 = BOX_FLAG + 0x4_0000;
 
 /// Encodes a box context for the save stack.
-pub fn ctx_to_i64(c: BoxContext) -> i64 {
+pub(crate) fn ctx_to_i64(c: BoxContext) -> i64 {
     match c {
         BoxContext::Shift(s) => i64::from(s),
         BoxContext::SetBox(n) => BOX_FLAG + i64::from(n),
@@ -86,7 +86,7 @@ pub fn ctx_to_i64(c: BoxContext) -> i64 {
 }
 
 /// Decodes a box context from the save stack.
-pub fn ctx_from_i64(v: i64) -> BoxContext {
+pub(crate) fn ctx_from_i64(v: i64) -> BoxContext {
     if v < BOX_FLAG {
         BoxContext::Shift(v as i32)
     } else if v < GLOBAL_BOX_FLAG {
@@ -109,12 +109,12 @@ pub fn norm_min(h: i32) -> u8 {
 
 impl Engine {
     /// Pushes an auxiliary value (TeX's `saved(0):=v; incr(save_ptr)`).
-    pub fn push_saved(&mut self, v: i64) {
+    pub(crate) fn push_saved(&mut self, v: i64) {
         self.save.stack.push(SaveEntry::Value(v));
     }
 
     /// Pops an auxiliary value.
-    pub fn pop_saved(&mut self) -> i64 {
+    pub(crate) fn pop_saved(&mut self) -> i64 {
         match self.save.stack.pop() {
             Some(SaveEntry::Value(v)) => v,
             other => {
@@ -156,25 +156,8 @@ impl Engine {
         }
     }
 
-    /// The auxiliary value `k` entries below the top (`saved(-1-k)`).
-    pub fn peek_saved(&self, k: usize) -> i64 {
-        let n = self.save.stack.len();
-        match self.save.stack.get(n.wrapping_sub(1 + k)) {
-            Some(SaveEntry::Value(v)) => *v,
-            _ => 0,
-        }
-    }
-
-    /// Replaces the auxiliary value `k` entries below the top.
-    pub fn set_peek_saved(&mut self, k: usize, v: i64) {
-        let n = self.save.stack.len();
-        if let Some(SaveEntry::Value(x)) = self.save.stack.get_mut(n.wrapping_sub(1 + k)) {
-            *x = v;
-        }
-    }
-
     /// A glue node for glue parameter `sub` (`new_param_glue`).
-    pub fn new_param_glue(&mut self, sub: u16) -> NodeRef {
+    pub(crate) fn new_param_glue(&mut self, sub: u16) -> NodeRef {
         let g = self.eqtb.glue(glue_param_of_subtype(sub));
         self.new_node(
             id::GLUE,
@@ -187,7 +170,7 @@ impl Engine {
     }
 
     /// A glue node with the given specification.
-    pub fn new_glue_node(&mut self, spec: Glue, sub: u16) -> NodeRef {
+    pub(crate) fn new_glue_node(&mut self, spec: Glue, sub: u16) -> NodeRef {
         self.new_node(
             id::GLUE,
             sub,
@@ -199,7 +182,7 @@ impl Engine {
     }
 
     /// A kern node.
-    pub fn new_kern_node(&mut self, w: i32, sub: u16) -> NodeRef {
+    pub(crate) fn new_kern_node(&mut self, w: i32, sub: u16) -> NodeRef {
         self.new_node(
             id::KERN,
             sub,
@@ -211,12 +194,12 @@ impl Engine {
     }
 
     /// A penalty node.
-    pub fn new_penalty_node(&mut self, m: i32) -> NodeRef {
+    pub(crate) fn new_penalty_node(&mut self, m: i32) -> NodeRef {
         self.new_node(id::PENALTY, 0, NodeData::Penalty { penalty: m })
     }
 
     /// An empty box (`new_null_box`) with the current attributes.
-    pub fn new_null_box_node(&mut self, hlist: bool) -> NodeRef {
+    pub(crate) fn new_null_box_node(&mut self, hlist: bool) -> NodeRef {
         let p = self.nodes.new_null_box(hlist);
         self.give_new_attr(p);
         p
@@ -224,7 +207,7 @@ impl Engine {
 
     /// Commands that build lists and boxes (the cases of `main_control`
     /// not handled in [`crate::maincontrol`]).
-    pub fn typeset_command(&mut self) {
+    pub(crate) fn typeset_command(&mut self) {
         use ModeKind as K;
         let kind = self.mode.abs_kind();
         let cmd = self.cur_cmd;
@@ -402,7 +385,7 @@ impl Engine {
     }
 
     /// `\hskip`, `\vskip`, `\hfil`, … (`append_glue`).
-    pub fn append_glue(&mut self) {
+    pub(crate) fn append_glue(&mut self) {
         let s = self.cur_chr;
         let g = match s {
             chr::FIL => Glue {
@@ -446,7 +429,7 @@ impl Engine {
     }
 
     /// `\kern`, `\mkern` (`append_kern`).
-    pub fn append_kern(&mut self) {
+    pub(crate) fn append_kern(&mut self) {
         let s = self.cur_chr as u16;
         let mu = s == glue_sub::MU_GLUE;
         self.scan_dimen(mu, false, false);
@@ -463,7 +446,7 @@ impl Engine {
     }
 
     /// Scans `\hrule`/`\vrule` dimensions (`scan_rule_spec`).
-    pub fn scan_rule_spec(&mut self) -> NodeRef {
+    pub(crate) fn scan_rule_spec(&mut self) -> NodeRef {
         let vertical_rule = matches!(self.cur_cmd, Cmd::Vrule | Cmd::Novrule);
         let (mut w, mut h, mut d) = if vertical_rule {
             (26214, NULL_FLAG, NULL_FLAG)
@@ -535,7 +518,7 @@ impl Engine {
 
     /// Scans a box specification and pushes it with a new group
     /// (`scan_spec`); `ctx` is the box context to save, if any.
-    pub fn scan_spec(&mut self, c: GroupCode, ctx: Option<i64>) {
+    pub(crate) fn scan_spec(&mut self, c: GroupCode, ctx: Option<i64>) {
         // LuaTeX accepts `attr <n> <v>` and one direction before
         // to/spread: `dir <TLT…>` or `bdir <number>` (observed: a number
         // outside 0..3 means TLT; a second direction is not a keyword).
@@ -622,7 +605,7 @@ impl Engine {
     }
 
     /// Pops the specification pushed by `scan_spec` (for `\vcenter`).
-    pub fn pop_spec_pub(&mut self) -> (PackSpec, i64) {
+    pub(crate) fn pop_spec_pub(&mut self) -> (PackSpec, i64) {
         self.pop_spec()
     }
 
@@ -642,7 +625,7 @@ impl Engine {
     }
 
     /// Scans a box and builds it in context `ctx` (`scan_box`).
-    pub fn scan_box(&mut self, ctx: BoxContext) {
+    pub(crate) fn scan_box(&mut self, ctx: BoxContext) {
         self.get_nonblank_nonrelax_noncall();
         if self.cur_cmd == Cmd::MakeBox {
             self.begin_box(ctx);
@@ -667,7 +650,7 @@ impl Engine {
 
     /// Starts building a box of the kind given by `cur_chr`, or fetches a
     /// box register (`begin_box`).
-    pub fn begin_box(&mut self, ctx: BoxContext) {
+    pub(crate) fn begin_box(&mut self, ctx: BoxContext) {
         let cur_box: NodeRef;
         match self.cur_chr {
             chr::BOX => {
@@ -752,7 +735,7 @@ impl Engine {
     }
 
     /// Copies a node list (`copy_node_list`).
-    pub fn copy_node_list(&mut self, p: NodeRef) -> NodeRef {
+    pub(crate) fn copy_node_list(&mut self, p: NodeRef) -> NodeRef {
         if p.is_null() {
             return p;
         }
@@ -809,7 +792,7 @@ impl Engine {
     }
 
     /// Does the right thing with a finished box (`box_end`).
-    pub fn box_end(&mut self, ctx: BoxContext, cur_box: NodeRef) {
+    pub(crate) fn box_end(&mut self, ctx: BoxContext, cur_box: NodeRef) {
         match ctx {
             BoxContext::Shift(s) => {
                 if cur_box.is_null() {
@@ -879,7 +862,7 @@ impl Engine {
 
     /// Starts collecting `\vadjust` and `\insert` material in `hpack`
     /// (TeX's `adjust_tail:=adjust_head`).
-    pub fn start_adjust_lists(&mut self) {
+    pub(crate) fn start_adjust_lists(&mut self) {
         if self.ts.adjust_head.is_null() {
             self.ts.adjust_head = self.nodes.new_temp();
             self.ts.pre_adjust_head = self.nodes.new_temp();
@@ -1017,7 +1000,7 @@ impl Engine {
     }
 
     /// The height of a box or rule node.
-    pub fn node_height(&self, p: NodeRef) -> i32 {
+    pub(crate) fn node_height(&self, p: NodeRef) -> i32 {
         match self.nodes.data(p) {
             NodeData::Box(b) => b.height,
             NodeData::Unset { b, .. } => b.height,
@@ -1037,7 +1020,7 @@ impl Engine {
     }
 
     /// Makes a local paragraph node with the current local parameters.
-    pub fn new_local_par(&mut self) -> NodeRef {
+    pub(crate) fn new_local_par(&mut self) -> NodeRef {
         let lb = self.eqtb.local_box[0].val;
         let rb = self.eqtb.local_box[1].val;
         let box_left = self.copy_node_list(lb);
@@ -1071,7 +1054,7 @@ impl Engine {
     /// Appends a local paragraph node to the current list and shows it to
     /// the `insert_local_par` callback; `place` says why it is there
     /// (observed: `new_graf`, `local_box` or `penalty`).
-    pub fn append_local_par(&mut self, place: &str) {
+    pub(crate) fn append_local_par(&mut self, place: &str) {
         let p = self.new_local_par();
         self.tail_append(p);
         if !self.has_callback(Callback::InsertLocalPar) {
@@ -1165,7 +1148,7 @@ impl Engine {
     }
 
     /// Ends a paragraph (`end_graf`).
-    pub fn end_graf(&mut self) {
+    pub(crate) fn end_graf(&mut self) {
         if self.mode == Mode::Horizontal {
             let (head, tail) = (self.cur_list().head, self.cur_list().tail);
             // A paragraph holding nothing but \localpar and direction
@@ -1197,7 +1180,7 @@ impl Engine {
     }
 
     /// Resets paragraph shape parameters (`normal_paragraph`).
-    pub fn normal_paragraph(&mut self) {
+    pub(crate) fn normal_paragraph(&mut self) {
         use crate::primitives_gen::set_etex_shape as es;
         if self.eqtb.int(ip::LOOSENESS) != 0 {
             self.eq_define(Loc::IntPar(ip::LOOSENESS), Val::Int(0));
@@ -1246,7 +1229,7 @@ impl Engine {
     }
 
     /// The box register used by the output routine (`\outputbox`).
-    pub fn output_box_num(&self) -> i32 {
+    pub(crate) fn output_box_num(&self) -> i32 {
         let n = self.eqtb.int(ip::OUTPUTBOX);
         if (0..65536).contains(&n) { n } else { 255 }
     }
@@ -1256,7 +1239,7 @@ impl Engine {
     /// par-token first: the right brace is put back behind it and true is
     /// returned (pdfTeX's \partokencontext: 1 for \vbox, \vtop and
     /// \vcenter; 2 also for \insert, \vadjust, \noalign and \valign items).
-    pub fn par_token_before_group_end(&mut self, level: i32) -> bool {
+    pub(crate) fn par_token_before_group_end(&mut self, level: i32) -> bool {
         if self.mode != Mode::Horizontal || self.eqtb.int(ip::PARTOKENCONTEXT) < level {
             return false;
         }
@@ -1646,7 +1629,7 @@ impl Engine {
     }
 
     /// Executes assignments until a non-assignment (`do_assignments`).
-    pub fn do_assignments(&mut self) {
+    pub(crate) fn do_assignments(&mut self) {
         loop {
             self.get_nonblank_nonrelax_noncall();
             if self.cur_cmd <= Cmd::MAX_NON_PREFIXED {
@@ -1660,7 +1643,7 @@ impl Engine {
 
     /// `\boundary`, `\noboundary`, `\protrusionboundary`,
     /// `\wordboundary`.
-    pub fn append_boundary(&mut self) {
+    pub(crate) fn append_boundary(&mut self) {
         let c = self.cur_chr;
         let v = if c == 1 || c == 2 {
             self.scan_int();
@@ -1789,7 +1772,7 @@ impl Engine {
     /// (told `location`), the list it returns is appended instead, with
     /// no interline glue of the engine's, and `\prevdepth` becomes the
     /// depth it returns, if any (observed: unchanged otherwise).
-    pub fn append_to_vlist(&mut self, b: NodeRef, location: &str) {
+    pub(crate) fn append_to_vlist(&mut self, b: NodeRef, location: &str) {
         let pd = self.cur_list().prev_depth;
         if let Some(h) = self.lua.clone()
             && h.has_callback(Callback::AppendToVlistFilter)
@@ -1837,7 +1820,7 @@ impl Engine {
 
     /// Right braces closing box groups and other non-simple groups
     /// (cases of `handle_right_brace`).
-    pub fn handle_right_brace_typesetting(&mut self) {
+    pub(crate) fn handle_right_brace_typesetting(&mut self) {
         match self.save.cur_group {
             GroupCode::Hbox => self.package(false),
             GroupCode::AdjustedHbox => {
@@ -1886,7 +1869,7 @@ impl Engine {
 }
 
 /// The glue parameter (eqtb index) belonging to a glue subtype.
-pub fn glue_param_of_subtype(sub: u16) -> u32 {
+pub(crate) fn glue_param_of_subtype(sub: u16) -> u32 {
     match sub {
         glue_sub::LINE_SKIP => gp::LINESKIP,
         glue_sub::BASELINE_SKIP => gp::BASELINESKIP,
@@ -1905,16 +1888,6 @@ pub fn glue_param_of_subtype(sub: u16) -> u32 {
         glue_sub::PAR_FILL_SKIP => gp::PARFILLSKIP,
         glue_sub::MATH_SKIP => gp::MATHSURROUNDSKIP,
         _ => gp::LINESKIP,
-    }
-}
-
-/// Fields of a fresh box with the given dimensions (helper for tests).
-pub fn box_with(width: i32, height: i32, depth: i32) -> BoxData {
-    BoxData {
-        width,
-        height,
-        depth,
-        ..BoxData::default()
     }
 }
 

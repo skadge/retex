@@ -92,13 +92,6 @@ impl Origins {
         let &(file, line) = self.places.get(origin.checked_sub(1)? as usize)?;
         Some((self.files.get(file.checked_sub(1)? as usize)?, line))
     }
-
-    /// The file id of `origin`.
-    pub fn file_of(&self, origin: u32) -> Option<u32> {
-        self.places
-            .get(origin.checked_sub(1)? as usize)
-            .map(|p| p.0)
-    }
 }
 
 /// Whether a file is one of the document's own: TeX sources and the
@@ -286,7 +279,7 @@ impl Engine {
     /// Charges the time elapsed since the last sample, if any, to the
     /// current state. Called often: cheap when there is nothing to do.
     #[inline]
-    pub fn profile_tick(&mut self) {
+    pub(crate) fn profile_tick(&mut self) {
         if PENDING.load(Ordering::Relaxed) != 0 {
             self.take_sample(None);
         }

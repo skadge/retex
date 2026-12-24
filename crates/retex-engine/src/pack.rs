@@ -42,7 +42,7 @@ impl Engine {
     /// pass): `Missing character: There is no ペ (U+30DA) in font cmr10!`
     /// on its own line, whatever `\tracingonline` (observed).
     #[inline]
-    pub fn check_lost_char(&mut self, p: NodeRef) {
+    pub(crate) fn check_lost_char(&mut self, p: NodeRef) {
         if self.eqtb.int(ip::TRACINGLOSTCHARS) < 4 {
             return;
         }
@@ -72,7 +72,7 @@ impl Engine {
     ///
     /// A `glyph_not_found` callback gets the font and the character
     /// instead, whatever `\tracinglostchars` (observed).
-    pub fn shipout_lost_char(&mut self, f: u32, c: u32) {
+    pub(crate) fn shipout_lost_char(&mut self, f: u32, c: u32) {
         let args = [
             crate::CallbackArg::Int(f.into()),
             crate::CallbackArg::Int(c.into()),
@@ -121,7 +121,7 @@ impl Engine {
     /// the `yoffset` raises or lowers the height, but only a raised glyph
     /// has a smaller depth; a lowered one keeps its depth.
     #[inline]
-    pub fn glyph_dimensions(&self, p: NodeRef) -> (i32, i32, i32) {
+    pub(crate) fn glyph_dimensions(&self, p: NodeRef) -> (i32, i32, i32) {
         match self.nodes.data(p) {
             NodeData::Glyph(g) => match self.fonts.char_metrics(g.font, g.chr) {
                 Some(m) => (
@@ -598,7 +598,7 @@ impl Engine {
 
     /// Packs the vlist `p` into a vbox with maximum depth `l`
     /// (`vpackage`).
-    pub fn vpackage(&mut self, p: NodeRef, spec: PackSpec, l: i32) -> NodeRef {
+    pub(crate) fn vpackage(&mut self, p: NodeRef, spec: PackSpec, l: i32) -> NodeRef {
         self.last_badness = 0;
         let r = self.new_null_box_node(false);
         self.take_pack_dir(r);

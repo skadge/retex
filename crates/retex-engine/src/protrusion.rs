@@ -68,7 +68,7 @@ impl Engine {
     /// The protrusion of glyph `p` into the left (`left`) or right margin,
     /// in sp: the `\lpcode`/`\rpcode` of its character in thousandths of
     /// the font's quad. The margin kern is minus this amount.
-    pub fn char_protrusion(&self, p: NodeRef, left: bool) -> i32 {
+    pub(crate) fn char_protrusion(&self, p: NodeRef, left: bool) -> i32 {
         let Some(g) = self.nodes.glyph(p) else {
             return 0;
         };
@@ -360,7 +360,7 @@ impl Engine {
 
     /// Removes the margin kerns from the top level of the list `p`
     /// (unboxing an hbox drops them, as in LuaTeX); returns the new head.
-    pub fn strip_margin_kerns(&mut self, mut head: NodeRef) -> NodeRef {
+    pub(crate) fn strip_margin_kerns(&mut self, mut head: NodeRef) -> NodeRef {
         while !head.is_null() && self.nodes.id(head) == id::MARGIN_KERN {
             let n = self.nodes.next(head);
             self.nodes.free(head);

@@ -32,7 +32,6 @@ use std::rc::Rc;
 use crate::Callback;
 use crate::Engine;
 use crate::nodes::{LateData, NodeData, RUNNING, Whatsit, id, whatsit_sub};
-use crate::token::TokenList;
 
 /// Literal modes (`mode` of `pdf_literal` whatsits).
 #[allow(missing_docs)]
@@ -45,7 +44,7 @@ pub mod literal_mode {
 
 /// Colour-stack commands.
 #[allow(missing_docs)]
-pub mod colorstack_cmd {
+pub(crate) mod colorstack_cmd {
     pub const SET: u8 = 0;
     pub const PUSH: u8 = 1;
     pub const POP: u8 = 2;
@@ -310,7 +309,7 @@ pub struct LinkPiece {
 
 /// A link whose `\pdfextension endlink` has not been shipped yet.
 #[derive(Clone, Debug)]
-pub struct ActiveLink {
+pub(crate) struct ActiveLink {
     /// Box nesting level (`cur_s`) of the box that holds the startlink;
     /// every later hlist at that level gets a rectangle of its own.
     pub level: i32,
@@ -318,7 +317,7 @@ pub struct ActiveLink {
     pub piece: Option<usize>,
     /// Whether that rectangle is the first one, whose right edge is still
     /// open.
-    pub first_open: bool,
+    pub(crate) first_open: bool,
     /// `\pdfvariable linkmargin` at the start of the link.
     pub margin: i32,
     /// Whether the current rectangle continues the link from an earlier
@@ -335,7 +334,7 @@ pub struct ActiveLink {
 }
 
 /// An annotation's rectangle (sp, page coordinates) and text.
-pub type AnnotBody = ([i32; 4], Vec<u8>);
+pub(crate) type AnnotBody = ([i32; 4], Vec<u8>);
 
 /// The interactive items of the page being shipped, handed to the
 /// backend when the page ends.
@@ -386,7 +385,7 @@ pub struct DestEntry {
 pub struct PdfState {
     /// Images written while shipping the current page, in order of first
     /// use: their file names are printed at the end of the page.
-    pub page_images: Vec<u32>,
+    pub(crate) page_images: Vec<u32>,
     /// Objects by PDF object number.
     pub objects: std::collections::BTreeMap<i32, PdfObject>,
     /// `\pdfextension catalog` text.
@@ -425,7 +424,7 @@ pub struct PdfState {
     pub font_attrs: HashMap<u32, Vec<u8>>,
     /// Map files and map lines (`pdf.mapfile`, `pdf.mapline`,
     /// `\pdfextension mapfile`/`mapline`), in order.
-    pub map_entries: Vec<Vec<u8>>,
+    pub(crate) map_entries: Vec<Vec<u8>>,
     /// The font map, read when first needed (see
     /// [`Engine::with_font_map`]); the backend marks the entries it
     /// uses through a shared reference.
@@ -440,16 +439,16 @@ pub struct PdfState {
     /// The `\latelua` being executed, if any.
     pub late: Option<LateLuaContext>,
     /// Annotations registered from Lua for the page being shipped.
-    pub page_annots: Vec<i32>,
+    pub(crate) page_annots: Vec<i32>,
     /// Whether `pdf.obj` opened the output file (in DVI mode LuaTeX then
     /// leaves an empty DVI file when no page is shipped out).
     pub output_opened: bool,
     /// Destinations by identifier.
     pub dests: HashMap<DestId, DestEntry>,
     /// Destination identifiers in the order their numbers were allocated.
-    pub dest_order: Vec<DestId>,
+    pub(crate) dest_order: Vec<DestId>,
     /// Structure destinations by identifier (`\pdfextension dest struct`).
-    pub struct_dests: HashMap<DestId, DestEntry>,
+    pub(crate) struct_dests: HashMap<DestId, DestEntry>,
     /// Threads referred to by actions: identifier and object number.
     pub threads: Vec<(DestId, i32)>,
     /// The interactive items of the page being shipped.
@@ -466,14 +465,14 @@ pub struct PdfState {
     /// Whether a stream (form, image or stream object) was written
     /// immediately: with no pages, LuaTeX then fails at the end
     /// ("already written content discarded").
-    pub stream_written: bool,
+    pub(crate) stream_written: bool,
     /// Words of extra memory LuaTeX reports for objects (see
     /// [`Engine::pdf_define_object`]).
-    pub obj_words: usize,
+    pub(crate) obj_words: usize,
     /// Whether the font map note (`{…/pdftex.map}`) was printed.
-    pub map_note_done: bool,
+    pub(crate) map_note_done: bool,
     /// Links started but not ended yet, innermost last.
-    pub active_links: Vec<ActiveLink>,
+    pub(crate) active_links: Vec<ActiveLink>,
     /// The text of glyphs of `mode=harf` fonts for the `ToUnicode` CMaps,
     /// by font file (path and number in a collection) and glyph id: as in
     /// luaotfload, the text of the first cluster made of the glyph alone
@@ -492,7 +491,7 @@ impl PdfState {
     }
 
     /// The number of named destinations (for the PDF statistics).
-    pub fn named_dests(&self) -> usize {
+    pub(crate) fn named_dests(&self) -> usize {
         self.dests
             .keys()
             .filter(|k| matches!(k, DestId::Name(_)))
@@ -616,7 +615,7 @@ impl Engine {
     }
 
     /// The object number of destination `id`, allocated on first use.
-    pub fn pdf_dest_obj(&mut self, id: &DestId) -> i32 {
+    pub(crate) fn pdf_dest_obj(&mut self, id: &DestId) -> i32 {
         if let Some(d) = self.pdf.dests.get(id) {
             return d.objnum;
         }
@@ -634,7 +633,7 @@ impl Engine {
 
     /// The object number of structure destination `id`, allocated on
     /// first use.
-    pub fn pdf_struct_dest_obj(&mut self, id: &DestId) -> i32 {
+    pub(crate) fn pdf_struct_dest_obj(&mut self, id: &DestId) -> i32 {
         if let Some(d) = self.pdf.struct_dests.get(id) {
             return d.objnum;
         }
@@ -686,7 +685,7 @@ impl Engine {
     }
 
     /// Makes sure the predefined colour stack 0 exists.
-    pub fn pdf_ensure_colorstacks(&mut self) {
+    pub(crate) fn pdf_ensure_colorstacks(&mut self) {
         if self.pdf.colorstacks.is_empty() {
             self.figures.taint("makes a colour stack");
             self.pdf.colorstacks.push(ColorStack {
@@ -783,12 +782,12 @@ impl Engine {
 
     /// Reports a fatal backend error the way LuaTeX does and ends the run
     /// without writing the PDF file.
-    pub fn pdf_fatal(&mut self, msg: &str) -> ! {
+    pub(crate) fn pdf_fatal(&mut self, msg: &str) -> ! {
         self.pdf_fatal_in("pdf backend", msg)
     }
 
     /// [`Engine::pdf_fatal`] with another category.
-    pub fn pdf_fatal_in(&mut self, category: &str, msg: &str) -> ! {
+    pub(crate) fn pdf_fatal_in(&mut self, category: &str, msg: &str) -> ! {
         self.normalize_selector();
         self.printer.print_nl("! error:  (");
         self.printer.print_str(category);
@@ -808,7 +807,7 @@ impl Engine {
 
     /// Prints a backend warning on a line of its own
     /// (`warning  (pdf backend): …`).
-    pub fn pdf_warning(&mut self, msg: &str) {
+    pub(crate) fn pdf_warning(&mut self, msg: &str) {
         if self.warning_callback("pdf backend", msg) {
             return;
         }
@@ -890,7 +889,7 @@ impl Engine {
     /// The PDF text of an action (a dictionary, or the user text),
     /// allocating the objects of the destinations, pages and threads it
     /// refers to.
-    pub fn pdf_action_text(&mut self, action: &PdfAction) -> Vec<u8> {
+    pub(crate) fn pdf_action_text(&mut self, action: &PdfAction) -> Vec<u8> {
         fn string(out: &mut Vec<u8>, s: &[u8]) {
             out.push(b'(');
             out.extend_from_slice(s);
@@ -1025,7 +1024,7 @@ impl Engine {
 
     /// Executes `\pdfextension` (`immediate` when prefixed by
     /// `\immediate`).
-    pub fn pdf_extension(&mut self, immediate: bool) {
+    pub(crate) fn pdf_extension(&mut self, immediate: bool) {
         if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) <= 0 {
             // Observed: in DVI mode LuaTeX ignores `\pdfextension` without
             // reading any keyword.
@@ -1427,15 +1426,10 @@ impl Engine {
         Some(obj)
     }
 
-    /// A token list of whatsit data, for late expansion.
-    pub fn whatsit_tokens(list: &TokenList) -> LateData {
-        LateData::Tokens(list.clone())
-    }
-
     /// Works out what the backend needs at the end of the run, and prints
     /// LuaTeX's warnings about destinations and threads that were referred
     /// to but never defined.
-    pub fn pdf_finish_document(&mut self) {
+    pub(crate) fn pdf_finish_document(&mut self) {
         let mut doc = DocItems::default();
         // Observed order: missing pages, then destinations (each in the
         // reverse order of allocation), then threads; the warnings are

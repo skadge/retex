@@ -213,7 +213,7 @@ impl DviWriter {
     }
 
     /// Records the nesting level of the page box itself (0).
-    pub fn note_depth(&mut self, depth: i32) {
+    pub(crate) fn note_depth(&mut self, depth: i32) {
         if depth > self.max_push {
             self.max_push = depth;
         }

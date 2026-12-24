@@ -130,7 +130,7 @@ impl Figures {
     /// Notes something that stops the picture being recorded from being
     /// cached.
     #[inline]
-    pub fn taint(&mut self, why: &'static str) {
+    pub(crate) fn taint(&mut self, why: &'static str) {
         if let Some(r) = &mut self.active
             && !r.reasons.contains(&why)
         {

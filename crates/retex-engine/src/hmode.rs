@@ -23,7 +23,7 @@ impl Engine {
     /// Characters in horizontal mode: appends glyph nodes for the current
     /// character and the characters that follow; on return the next
     /// non-character token is current (TeX's main loop, `goto reswitch`).
-    pub fn main_loop_char(&mut self) {
+    pub(crate) fn main_loop_char(&mut self) {
         let tracing = self.eqtb.int(ip::TRACINGCOMMANDS) > 0;
         // pdfTeX mode: TeX82 forms ligatures and kerns within the run of
         // characters only; its first glyph is marked.
@@ -184,7 +184,7 @@ impl Engine {
     }
 
     /// A space in horizontal mode.
-    pub fn app_space_main(&mut self) {
+    pub(crate) fn app_space_main(&mut self) {
         // pdfTeX: with the adjustment, every space is the normal one and
         // the space factor is not used (observed).
         if self.cur_list().space_factor == 1000 || self.pdftex_adjusting_spaces() {
@@ -195,7 +195,7 @@ impl Engine {
     }
 
     /// `\ ` (explicit space).
-    pub fn app_explicit_space(&mut self) {
+    pub(crate) fn app_explicit_space(&mut self) {
         self.append_normal_space();
     }
 

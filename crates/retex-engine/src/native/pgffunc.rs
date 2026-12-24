@@ -32,16 +32,16 @@ fn pt(n: i32) -> i32 {
 
 /// The evaluation context: the engine (for the tables and the seed), the
 /// trigonometric format, and the global state the functions leave.
-pub struct Fx<'a> {
+pub(crate) struct Fx<'a> {
     pub e: &'a Engine,
     /// `\pgfmath@trig@format@choice` is `1` (radians).
     pub rad: bool,
     /// The seed, once a random function ran (`\pgfmath@rnd@z`, global).
     pub seed: Option<i64>,
     /// The last value `\pgfmathloop` gave `\pgfmathloop@temp` (global).
-    pub loop_temp: Option<i64>,
+    pub(crate) loop_temp: Option<i64>,
     /// The last control sequence formed with `\csname`.
-    pub last_cs: Option<CsId>,
+    pub(crate) last_cs: Option<CsId>,
     name: Vec<u8>,
 }
 
@@ -489,7 +489,7 @@ impl<'a> Fx<'a> {
 
     /// `\pgfmathmax@` and `\pgfmathmin@`: over the undelimited arguments of
     /// the value (each braced group, or each single character).
-    pub fn min_max(&mut self, a: &[u8], max: bool) -> R<Vec<u8>> {
+    pub(crate) fn min_max(&mut self, a: &[u8], max: bool) -> R<Vec<u8>> {
         let mut x = pt(if max { -16383 } else { 16383 });
         for item in split_args(a).ok_or(Decline)? {
             if item.is_empty() {

@@ -62,7 +62,7 @@ pub struct Printer {
     pub term_offset: usize,
     /// Whether the last terminal output was an automatic line break at
     /// `max_print_line`.
-    pub term_just_wrapped: bool,
+    pub(crate) term_just_wrapped: bool,
     /// Characters on the current log line.
     pub file_offset: usize,
     /// Maximum line length for terminal and log.
@@ -70,18 +70,18 @@ pub struct Printer {
     /// Extra characters allowed on a log line. LuaTeX lets text printed
     /// from Lua (`texio`) and its own warnings run one character past
     /// `max_print_line` in the log, but not on the terminal.
-    pub log_slack: usize,
+    pub(crate) log_slack: usize,
     /// Default output mode: nothing is written to the terminal, but line
     /// positions are tracked as if it were, so the log is unchanged.
     pub term_quiet: bool,
     /// While the terminal is quiet: the text of its current line (a
     /// prompt such as `Enter file name: `), shown when the terminal is read.
-    pub quiet_line: Vec<u8>,
+    pub(crate) quiet_line: Vec<u8>,
     /// While `Some`, the text printed to the terminal or log is also
     /// collected here (used to turn error messages into diagnostics).
     pub capture: Option<Vec<u8>>,
     /// Whether text for the terminal and the log goes to `capture` only.
-    pub composing: bool,
+    pub(crate) composing: bool,
     /// Width of error context lines.
     pub error_line: usize,
     /// Width of the first half of an error context line.
@@ -99,7 +99,7 @@ pub struct Printer {
     /// The string under construction (`NewString`).
     pub cur_string: Vec<u8>,
     /// The current `\newlinechar` (−1 for none).
-    pub new_line_char: i32,
+    pub(crate) new_line_char: i32,
     /// The pdfTeX identity: characters are bytes, printed as they are or
     /// in `^^` notation according to [`printable`](Self::printable).
     pub eight_bit: bool,
@@ -174,14 +174,14 @@ impl Printer {
     }
 
     /// Flushes and closes the log file.
-    pub fn close_log(&mut self) {
+    pub(crate) fn close_log(&mut self) {
         if let Some(mut log) = self.log.take() {
             let _ = log.flush();
         }
     }
 
     /// Writes what the log has buffered to its file.
-    pub fn flush_log(&mut self) {
+    pub(crate) fn flush_log(&mut self) {
         self.log_lines = 0;
         if let Some(log) = self.log.as_mut() {
             let _ = log.flush();
@@ -200,7 +200,7 @@ impl Printer {
     }
 
     /// Writes raw bytes to the log without bookkeeping (for banners).
-    pub fn log_raw(&mut self, bytes: &[u8]) {
+    pub(crate) fn log_raw(&mut self, bytes: &[u8]) {
         if let Some(log) = self.log.as_mut() {
             let _ = log.write_all(bytes);
         }
@@ -208,7 +208,7 @@ impl Printer {
 
     /// Writes raw bytes to the terminal without bookkeeping (nothing while
     /// the terminal is quiet).
-    pub fn term_raw(&mut self, bytes: &[u8]) {
+    pub(crate) fn term_raw(&mut self, bytes: &[u8]) {
         if !self.term_quiet {
             let _ = self.term.write_all(bytes);
         }
@@ -220,7 +220,7 @@ impl Printer {
     }
 
     /// Opens `\write` stream `n` on `w`.
-    pub fn open_write(&mut self, n: u32, w: Box<dyn Write>) {
+    pub(crate) fn open_write(&mut self, n: u32, w: Box<dyn Write>) {
         let n = n as usize;
         if self.write_files.len() <= n {
             self.write_files.resize_with(n + 1, || None);
@@ -229,14 +229,14 @@ impl Printer {
     }
 
     /// The `\write` streams that are open.
-    pub fn open_write_streams(&self) -> Vec<u32> {
+    pub(crate) fn open_write_streams(&self) -> Vec<u32> {
         (0..self.write_files.len() as u32)
             .filter(|&n| self.write_files[n as usize].is_some())
             .collect()
     }
 
     /// Closes `\write` stream `n`.
-    pub fn close_write(&mut self, n: u32) {
+    pub(crate) fn close_write(&mut self, n: u32) {
         if let Some(slot) = self.write_files.get_mut(n as usize)
             && let Some(mut w) = slot.take()
         {
@@ -252,7 +252,7 @@ impl Printer {
     }
 
     /// Whether `\write` stream `n` is open.
-    pub fn write_open(&self, n: u32) -> bool {
+    pub(crate) fn write_open(&self, n: u32) -> bool {
         matches!(self.write_files.get(n as usize), Some(Some(_)))
     }
 
@@ -474,7 +474,7 @@ impl Printer {
     /// in the pdfTeX identity the characters it prints as, with `^^e9`
     /// four (observed with `pdftex -ini`: a `\message` of 20 `^^e9` at
     /// the start of a line starts a new line, one of 19 does not).
-    pub fn shown_len(&self, s: &[u8]) -> usize {
+    pub(crate) fn shown_len(&self, s: &[u8]) -> usize {
         if !self.eight_bit {
             return s.len();
         }
@@ -488,7 +488,7 @@ impl Printer {
     }
 
     /// Prints byte `b` as it is (a byte of invalid UTF-8 input).
-    pub fn print_raw_byte(&mut self, b: u8) {
+    pub(crate) fn print_raw_byte(&mut self, b: u8) {
         let (term, log) = match self.selector {
             Selector::TermAndLog => (true, true),
             Selector::TermOnly => (true, false),
@@ -519,7 +519,7 @@ impl Printer {
 
     /// Pseudo-prints `bytes` (possibly none) as they are, counted as one
     /// position: how LuaTeX shows an invalid byte of an input line.
-    pub fn pseudo_unit(&mut self, bytes: &[u8]) {
+    pub(crate) fn pseudo_unit(&mut self, bytes: &[u8]) {
         if self.tally < self.trick_count {
             let i = self.tally % self.error_line;
             if self.trick_buf.len() <= i {
@@ -548,7 +548,7 @@ impl Printer {
     /// Prints a string returned by a Lua callback (`glyph_info`): the log
     /// gets the bytes as they are, the terminal shows control characters
     /// in `^^` notation.
-    pub fn print_callback_bytes(&mut self, s: &[u8]) {
+    pub(crate) fn print_callback_bytes(&mut self, s: &[u8]) {
         let (term, log) = match self.selector {
             Selector::TermAndLog => (true, true),
             Selector::TermOnly => (true, false),
@@ -586,7 +586,7 @@ impl Printer {
 
     /// Prints digits and other characters TeX prints one by one with
     /// `print_char` (no log slack).
-    pub fn print_plain(&mut self, s: &str) {
+    pub(crate) fn print_plain(&mut self, s: &str) {
         if self.eight_bit {
             // Each byte is a character (a file name in UTF-8 shows as
             // its bytes).
@@ -665,7 +665,7 @@ impl Printer {
 
     /// Prints `"` followed by the uppercase hexadecimal value (TeX's
     /// `print_hex`).
-    pub fn print_hex(&mut self, n: i64) {
+    pub(crate) fn print_hex(&mut self, n: i64) {
         self.print_char('"' as u32);
         self.print_plain(&format!("{n:X}"));
     }
@@ -674,11 +674,6 @@ impl Printer {
     /// `print_roman_int`).
     pub fn print_roman_int(&mut self, n: i64) {
         self.print_plain(&roman(n));
-    }
-
-    /// Takes the string built by `NewString` printing.
-    pub fn take_string(&mut self) -> Vec<u8> {
-        std::mem::take(&mut self.cur_string)
     }
 
     /// Flushes all outputs.

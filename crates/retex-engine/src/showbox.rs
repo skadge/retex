@@ -39,7 +39,7 @@ impl Engine {
     }
 
     /// Prints a glyph as `\font c` (`print_font_and_char`).
-    pub fn print_font_and_char(&mut self, p: NodeRef) {
+    pub(crate) fn print_font_and_char(&mut self, p: NodeRef) {
         let (f, c) = match self.nodes.glyph(p) {
             Some(g) => (g.font, g.chr),
             None => return,
@@ -61,7 +61,7 @@ impl Engine {
     }
 
     /// Prints the highlights of list `p` (`short_display`).
-    pub fn short_display(&mut self, mut p: NodeRef) {
+    pub(crate) fn short_display(&mut self, mut p: NodeRef) {
         while !p.is_null() {
             let n = self.nodes.get(p);
             match &n.data {
@@ -131,7 +131,7 @@ impl Engine {
     }
 
     /// Displays a node list (`show_node_list`).
-    pub fn show_node_list(&mut self, mut p: NodeRef) {
+    pub(crate) fn show_node_list(&mut self, mut p: NodeRef) {
         if self.ts.show_prefix.len() as i64 > i64::from(self.depth_threshold) {
             if !p.is_null() {
                 self.printer.print_str(" []");
@@ -155,11 +155,6 @@ impl Engine {
             self.display_node(p);
             p = self.nodes.next(p);
         }
-    }
-
-    /// Kept for callers of the old name.
-    pub fn display_node_list(&mut self, p: NodeRef) {
-        self.show_node_list(p);
     }
 
     /// Displays one node (`Display node p`).
@@ -953,7 +948,7 @@ impl Engine {
 
     /// Prints the name of a glue parameter given a glue subtype
     /// (`print_skip_param`).
-    pub fn print_skip_param(&mut self, sub: u16) {
+    pub(crate) fn print_skip_param(&mut self, sub: u16) {
         use crate::nodes::glue_sub as g;
         let name = match sub {
             g::LINE_SKIP => "lineskip",
@@ -984,7 +979,7 @@ impl Engine {
     }
 
     /// Displays the semantic nest (`show_activities`).
-    pub fn show_activities(&mut self) {
+    pub(crate) fn show_activities(&mut self) {
         self.printer.print_nl("");
         self.printer.print_ln();
         for i in (0..self.nest.len()).rev() {
@@ -1051,7 +1046,7 @@ impl Engine {
     }
 
     /// Shows the current page in `\showlists` (§986).
-    pub fn show_page_contents(&mut self) {
+    pub(crate) fn show_page_contents(&mut self) {
         let head = self.page.page_head;
         if head == self.page.page_tail {
             return;
@@ -1107,7 +1102,7 @@ impl Engine {
     }
 
     /// Prints the page totals (`print_totals`).
-    pub fn print_totals(&mut self) {
+    pub(crate) fn print_totals(&mut self) {
         let s = self.page.so_far;
         self.printer.print_scaled(s[1]);
         let names = ["", "fi", "fil", "fill", "filll"];
@@ -1129,7 +1124,7 @@ impl Engine {
 
     /// The `\tracingonline`-dependent part of box display used by
     /// `\showbox` (`show_box`).
-    pub fn show_box_param_limits(&mut self) {
+    pub(crate) fn show_box_param_limits(&mut self) {
         self.depth_threshold = self.eqtb.int(pg::assign_int::SHOWBOXDEPTH);
         self.breadth_max = self.eqtb.int(pg::assign_int::SHOWBOXBREADTH);
         if self.breadth_max <= 0 {

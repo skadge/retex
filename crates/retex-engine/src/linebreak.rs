@@ -392,7 +392,7 @@ pub struct ParParams {
     /// `\displaywidowpenalty`).
     pub widow_penalty: i32,
     /// `\interlinepenalties` (values, without their count).
-    pub interline_penalties: Option<Rc<[i32]>>,
+    pub(crate) interline_penalties: Option<Rc<[i32]>>,
     /// `\clubpenalties`.
     pub club_penalties: Option<Rc<[i32]>>,
     /// `\widowpenalties` or `\displaywidowpenalties`.

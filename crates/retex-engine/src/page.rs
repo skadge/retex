@@ -23,7 +23,7 @@ use crate::typeset::{
 /// TeX's `precedes_break`: whether a glue node after `p` is a legal
 /// breakpoint (LuaTeX node numbering, `type(p) < math_node`).
 #[inline]
-pub fn precedes_break(t: u8) -> bool {
+pub(crate) fn precedes_break(t: u8) -> bool {
     t < id::MATH
 }
 
@@ -33,7 +33,7 @@ impl Engine {
     /// Removes glue, kerns and penalties before the first box or rule and
     /// inserts `\splittopskip` glue (`prune_page_top`). With `save`, the
     /// removed items go to `\splitdiscards`.
-    pub fn prune_page_top(&mut self, p: NodeRef, save: bool) -> NodeRef {
+    pub(crate) fn prune_page_top(&mut self, p: NodeRef, save: bool) -> NodeRef {
         let head = self.nodes.new_temp();
         self.nodes.link(head, p);
         let mut prev_p = head;
@@ -86,7 +86,7 @@ impl Engine {
     /// Finds the best place to break a vlist for height `h` and maximum
     /// depth `d` (`vert_break`); returns the break node (null for the end)
     /// and `best_height_plus_depth`.
-    pub fn vert_break(&mut self, p: NodeRef, h: i32, d: i32) -> (NodeRef, i32) {
+    pub(crate) fn vert_break(&mut self, p: NodeRef, h: i32, d: i32) -> (NodeRef, i32) {
         let mut prev_p = p;
         let mut p = p;
         let mut least_cost = AWFUL_BAD;
@@ -1081,7 +1081,7 @@ impl Engine {
     }
 
     /// Resumes the page builder after the output routine (§1026).
-    pub fn resume_output(&mut self) {
+    pub(crate) fn resume_output(&mut self) {
         let ok = matches!(
             self.input.stack.last(),
             Some(Level::Tokens(t)) if t.loc >= t.list.len()

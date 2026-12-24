@@ -51,7 +51,7 @@ pub(super) struct Class {
 pub(super) struct Build {
     pub toks: Vec<Vec<Act>>,
     pub classes: Vec<Class>,
-    pub min_state: i32,
+    pub(crate) min_state: i32,
     pub max: i32,
     left: i32,
     right: i32,
@@ -563,18 +563,18 @@ pub(super) struct Outcome {
     /// The intarrays, as (first index, values) of what was written.
     pub state_active: Vec<i64>,
     pub thread_info: Vec<i64>,
-    pub sub_prev: Vec<Option<i64>>,
-    pub sub_begin: Vec<Option<i64>>,
-    pub sub_end: Vec<Option<i64>>,
-    pub sub_case: Vec<Option<i64>>,
+    pub(crate) sub_prev: Vec<Option<i64>>,
+    pub(crate) sub_begin: Vec<Option<i64>>,
+    pub(crate) sub_end: Vec<Option<i64>>,
+    pub(crate) sub_case: Vec<Option<i64>>,
     /// `\l__regex_submatch_int`, `\l__regex_start_pos_int`,
     /// `\l__regex_empty_success_bool` at the end.
-    pub submatch_int: i32,
-    pub start_pos: i32,
-    pub empty_success: bool,
+    pub(crate) submatch_int: i32,
+    pub(crate) start_pos: i32,
+    pub(crate) empty_success: bool,
     /// The deepest `\g__kernel_prg_map_int` of `\tl_map_inline:nn`
     /// (replays), relative to the level of the analysis map (0: none).
-    pub max_replay: i32,
+    pub(crate) max_replay: i32,
     pub last: LastCs,
     /// `\g__regex_case_int` at the end.
     pub case: i64,

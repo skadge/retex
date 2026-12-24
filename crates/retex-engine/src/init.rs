@@ -1,7 +1,6 @@
 //! Engine construction, IniTeX initialization and the job driver.
 
 use std::collections::HashMap;
-use std::rc::Rc;
 
 use crate::Callback;
 use crate::Engine;
@@ -27,31 +26,31 @@ pub struct KnownCs {
     /// `\par`.
     pub par: CsId,
     /// `\inaccessible` (`frozen_protection`).
-    pub frozen_protection: CsId,
+    pub(crate) frozen_protection: CsId,
     /// Frozen `\cr`.
-    pub frozen_cr: CsId,
+    pub(crate) frozen_cr: CsId,
     /// Frozen `\endgroup`.
     pub frozen_end_group: CsId,
     /// Frozen `\right`.
-    pub frozen_right: CsId,
+    pub(crate) frozen_right: CsId,
     /// Frozen `\fi`.
     pub frozen_fi: CsId,
     /// Frozen `\endtemplate` (`end_template`).
-    pub frozen_end_template: CsId,
+    pub(crate) frozen_end_template: CsId,
     /// Frozen `\endtemplate` (`endv`).
-    pub frozen_endv: CsId,
+    pub(crate) frozen_endv: CsId,
     /// Frozen `\relax`.
-    pub frozen_relax: CsId,
+    pub(crate) frozen_relax: CsId,
     /// `\endwrite`.
-    pub end_write: CsId,
+    pub(crate) end_write: CsId,
     /// `\notexpanded:` (`frozen_dont_expand`).
-    pub frozen_dont_expand: CsId,
+    pub(crate) frozen_dont_expand: CsId,
     /// Frozen `\special`.
-    pub frozen_special: CsId,
+    pub(crate) frozen_special: CsId,
     /// Frozen `\nullfont`.
-    pub frozen_null_font: CsId,
+    pub(crate) frozen_null_font: CsId,
     /// The marker ending a local control loop.
-    pub end_local: CsId,
+    pub(crate) end_local: CsId,
 }
 
 /// Options for a run.
@@ -201,7 +200,6 @@ impl Engine {
             last_cs_name: NO_CS,
             frozen_prims: HashMap::new(),
             marks: crate::typeset::Marks::default(),
-            input_read_finished: false,
             long_help_seen: false,
             dead_cycles: 0,
             insert_penalties: 0,
@@ -233,7 +231,6 @@ impl Engine {
             pdf_time: None,
             page: crate::typeset::PageState::default(),
             lua_functions: HashMap::new(),
-            format_hook: None,
             finish_hook: None,
             deferred_writes: Vec::new(),
             text_dirs: Vec::new(),
@@ -442,7 +439,7 @@ impl Engine {
     /// ([`crate::primitives::pdftex_set`]): IniTeX in the pdfTeX identity,
     /// where they are all defined from the start, as with `pdftex -ini
     /// -etex`.
-    pub fn install_pdftex(&mut self) {
+    pub(crate) fn install_pdftex(&mut self) {
         let set = crate::primitives::pdftex_set();
         for &(name, cmd, chr) in &set {
             let cs = self.hash.lookup_or_insert(name.as_bytes());
@@ -486,7 +483,7 @@ impl Engine {
     }
 
     /// Defines all primitives of `group` with the given name prefix.
-    pub fn install_group(&mut self, group: Group, prefix: &[u8]) {
+    pub(crate) fn install_group(&mut self, group: Group, prefix: &[u8]) {
         let prims: Vec<_> = crate::primitives::group(group).collect();
         for p in prims {
             self.define_primitive(prefix, p.name.as_bytes());
@@ -647,7 +644,7 @@ impl Engine {
     }
 
     /// Writes the format file (`store_fmt_file`, §1302).
-    pub fn store_fmt_file(&mut self) {
+    pub(crate) fn store_fmt_file(&mut self) {
         if self.save.cur_level > crate::eqtb::LEVEL_ONE {
             self.print_err("You can't dump inside a group");
             self.help(&["`{...\\dump}' is a no-no."]);
@@ -885,7 +882,7 @@ impl Engine {
     /// always added ([`Engine::math_124`]). A format records no engine
     /// version, but its LaTeX release tells which TeX Live, hence which
     /// LuaTeX, it belongs to: LaTeX 2026-06 came with TeX Live 2026.
-    pub fn latex_release(&self) -> Option<Vec<u8>> {
+    pub(crate) fn latex_release(&self) -> Option<Vec<u8>> {
         let body = |name: &[u8]| -> Option<Vec<u8>> {
             let cs = self.hash.lookup(name)?;
             let mac = self.eqtb.meaning(cs).mac.as_ref()?;
@@ -907,7 +904,8 @@ impl Engine {
     }
 
     /// Defines a macro from a string (for tests and bootstrapping).
-    pub fn define_macro_str(&mut self, name: &str, body: &str) {
+    #[cfg(test)]
+    pub(crate) fn define_macro_str(&mut self, name: &str, body: &str) {
         let cs = self.hash.lookup_or_insert(name.as_bytes());
         let mut toks = vec![Token::END_MATCH];
         toks.extend(crate::the::str_toks(body.as_bytes()));
@@ -915,7 +913,10 @@ impl Engine {
         self.eqtb.cs[cs.0 as usize].val = Meaning {
             cmd: Cmd::Call,
             chr: 0,
-            mac: Some(Rc::new(crate::token::Macro::new(false, Rc::from(toks)))),
+            mac: Some(std::rc::Rc::new(crate::token::Macro::new(
+                false,
+                std::rc::Rc::from(toks),
+            ))),
         };
     }
 }

@@ -15,7 +15,7 @@ use crate::token::{Macro, Token};
 /// A group of control sequences whose meanings must be the known ones: a
 /// combined fingerprint of their definitions, recomputed only when one of
 /// them changed meaning since the last check.
-pub struct Deps {
+pub(crate) struct Deps {
     label: &'static str,
     names: &'static [&'static str],
     known: &'static [u64],
@@ -38,7 +38,7 @@ pub fn absent(m: &Meaning, relax: &Meaning) -> bool {
 /// Whether two meanings are the same for a dependency snapshot: the same,
 /// or both absent (undefined, or the primitive `\relax` that a `\csname`
 /// leaves inside a group), which fingerprints alike.
-pub fn snap_eq(a: &Meaning, b: &Meaning) -> bool {
+pub(crate) fn snap_eq(a: &Meaning, b: &Meaning) -> bool {
     let gone = |m: &Meaning| {
         m.cmd == Cmd::UndefinedCs || (m.cmd == Cmd::Relax && m.chr == 1_114_112 && m.mac.is_none())
     };
@@ -170,7 +170,7 @@ impl Deps {
 }
 
 /// The body of a parameterless macro, if `cs` is one.
-pub fn plain_body(e: &Engine, cs: CsId) -> Option<&[Token]> {
+pub(crate) fn plain_body(e: &Engine, cs: CsId) -> Option<&[Token]> {
     let m = e.eqtb.meaning(cs);
     if !matches!(m.cmd, Cmd::Call | Cmd::LongCall) {
         return None;
@@ -184,7 +184,7 @@ pub fn plain_body(e: &Engine, cs: CsId) -> Option<&[Token]> {
 
 /// The meaning of a parameterless macro with body `body`, as `\def` or
 /// `\edef` make it.
-pub fn macro_meaning(body: &[Token]) -> Meaning {
+pub(crate) fn macro_meaning(body: &[Token]) -> Meaning {
     let mut t = Vec::with_capacity(body.len() + 1);
     t.push(Token::END_MATCH);
     t.extend_from_slice(body);
@@ -196,7 +196,7 @@ pub fn macro_meaning(body: &[Token]) -> Meaning {
 }
 
 /// Whether `t` is a parameter token (`#`) or the end of an alignment row.
-pub fn is_param(t: Token) -> bool {
+pub(crate) fn is_param(t: Token) -> bool {
     !t.is_cs() && (t.cmd_code() == Cmd::MacParam as u32 || t.cmd_code() == Cmd::CarRet as u32)
 }
 
@@ -286,7 +286,7 @@ fn expand_into(
 /// `\@onelevel@sanitize` of a macro whose body is `tokens`, for bodies of
 /// letters, other characters and spaces (ASCII): the characters, as other
 /// characters and spaces. `None` otherwise.
-pub fn sanitized(tokens: &[Token]) -> Option<Vec<u8>> {
+pub(crate) fn sanitized(tokens: &[Token]) -> Option<Vec<u8>> {
     let mut s = Vec::with_capacity(tokens.len());
     for &t in tokens {
         if t.is_cs() || t.chr() > 0x7E {
@@ -311,7 +311,7 @@ pub fn is_space(t: Token) -> bool {
 
 /// An undelimited argument at token `*i` of `f` (after spaces): its
 /// tokens.
-pub fn read_arg(e: &Engine, f: &mut Following, i: &mut usize) -> Option<Vec<Token>> {
+pub(crate) fn read_arg(e: &Engine, f: &mut Following, i: &mut usize) -> Option<Vec<Token>> {
     skip_spaces(e, f, i);
     let t = f.get(e, *i)?;
     if !t.is_cs() && t.cmd_code() == Cmd::Spacer as u32 {

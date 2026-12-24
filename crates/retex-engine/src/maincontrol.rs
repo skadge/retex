@@ -61,7 +61,7 @@ impl Mode {
     }
 
     /// Whether the mode is inner (`mode < 0` in TeX).
-    pub fn is_inner(self) -> bool {
+    pub(crate) fn is_inner(self) -> bool {
         matches!(
             self,
             Mode::InternalVertical | Mode::RestrictedHorizontal | Mode::Math
@@ -69,14 +69,14 @@ impl Mode {
     }
 
     /// TeX's `mode > 0`.
-    pub fn is_privileged(self) -> bool {
+    pub(crate) fn is_privileged(self) -> bool {
         matches!(self, Mode::Vertical | Mode::Horizontal | Mode::DisplayMath)
     }
 }
 
 /// The context in which a box is being built (`box_context`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BoxContext {
+pub(crate) enum BoxContext {
     /// Shift by the given amount and append (`\moveleft`, `\raise`, or plain
     /// appending with 0).
     Shift(i32),
@@ -129,7 +129,7 @@ impl Engine {
     /// The `\prevdepth` that suppresses interline glue: `\pdfignoreddimen`
     /// in the pdfTeX identity (observed: also `\prevdepth` at the start
     /// of a vertical list), else [`IGNORE_DEPTH`].
-    pub fn ignore_depth(&self) -> i32 {
+    pub(crate) fn ignore_depth(&self) -> i32 {
         if self.pdftex {
             self.eqtb
                 .dimen(crate::backend::pdftex_par::DIMEN_IGNORED_DIMEN)
@@ -149,7 +149,7 @@ impl Engine {
     }
 
     /// Enters a new semantic level (`push_nest`).
-    pub fn push_nest(&mut self, mode: Mode) {
+    pub(crate) fn push_nest(&mut self, mode: Mode) {
         let head = self.nodes.new_temp();
         let cl = ListState {
             mode,
@@ -193,7 +193,7 @@ impl Engine {
     }
 
     /// Leaves a semantic level (`pop_nest`). The list is not freed.
-    pub fn pop_nest(&mut self) {
+    pub(crate) fn pop_nest(&mut self) {
         if let Some(cl) = self.nest.pop() {
             self.nodes.free(cl.head);
         }
@@ -208,7 +208,7 @@ impl Engine {
     }
 
     /// Prints a mode name (`print_mode`).
-    pub fn print_mode(&mut self, m: Mode) {
+    pub(crate) fn print_mode(&mut self, m: Mode) {
         let s = match m {
             Mode::Vertical => "vertical mode",
             Mode::Horizontal => "horizontal mode",
@@ -223,7 +223,7 @@ impl Engine {
 
     /// The chief executive: reads and executes commands until `\end` or
     /// `\dump` (`main_control`).
-    pub fn main_control(&mut self) {
+    pub(crate) fn main_control(&mut self) {
         let every_job = self.eqtb.toks_param(pg::assign_toks::EVERYJOB).clone();
         if !every_job.is_empty() {
             self.begin_token_list(every_job, TokKind::EveryJobText);
@@ -497,7 +497,7 @@ impl Engine {
 
     /// Reports a command that is not allowed in this mode
     /// (`report_illegal_case`).
-    pub fn report_illegal_case(&mut self) {
+    pub(crate) fn report_illegal_case(&mut self) {
         self.you_cant();
         self.help(&[
             "Sorry, but I'm not programmed to handle this case;",
@@ -509,7 +509,7 @@ impl Engine {
     }
 
     /// Prints "You can't use … in … mode" (`you_cant`).
-    pub fn you_cant(&mut self) {
+    pub(crate) fn you_cant(&mut self) {
         self.print_err("You can't use `");
         self.print_cmd_chr(self.cur_cmd, self.cur_chr);
         self.printer.print_str("' in ");
@@ -518,7 +518,7 @@ impl Engine {
 
     /// Whether the mode is privileged; reports an error if not
     /// (`privileged`).
-    pub fn privileged(&mut self) -> bool {
+    pub(crate) fn privileged(&mut self) -> bool {
         if self.mode.is_privileged() {
             true
         } else {
@@ -528,7 +528,7 @@ impl Engine {
     }
 
     /// Inserts a missing `$` (`insert_dollar_sign`).
-    pub fn insert_dollar_sign(&mut self) {
+    pub(crate) fn insert_dollar_sign(&mut self) {
         self.back_input();
         self.cur_tok = Token::char(Cmd::MathShift, '$' as u32);
         self.print_err("Missing $ inserted");
@@ -571,7 +571,7 @@ impl Engine {
     }
 
     /// Handles a group-ending `}` (`handle_right_brace`).
-    pub fn handle_right_brace(&mut self) {
+    pub(crate) fn handle_right_brace(&mut self) {
         match self.save.cur_group {
             GroupCode::Simple => {
                 self.end_group_text_dirs();
@@ -611,7 +611,7 @@ impl Engine {
     }
 
     /// Recovers from a mismatched group end (`off_save`, §1064).
-    pub fn off_save(&mut self) {
+    pub(crate) fn off_save(&mut self) {
         if self.save.cur_group == GroupCode::BottomLevel {
             // Drop current token and complain that it was unmatched.
             self.print_err("Extra ");

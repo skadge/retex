@@ -799,7 +799,7 @@ impl Engine {
     /// Writes box resource `n` as a form: ships its box into the form with
     /// the box's reference point at (0, depth), then the forms it uses that
     /// are not written yet, then its resources.
-    pub fn write_box_resource(&mut self, be: Box<dyn Backend>, n: u32) -> Box<dyn Backend> {
+    pub(crate) fn write_box_resource(&mut self, be: Box<dyn Backend>, n: u32) -> Box<dyn Backend> {
         let Some(slot) = self.box_resource_slot(n) else {
             return be;
         };
@@ -1886,7 +1886,7 @@ impl Engine {
     }
 
     /// Finishes the output file at the end of the run and reports it.
-    pub fn finish_backend(&mut self) {
+    pub(crate) fn finish_backend(&mut self) {
         if let Some(f) = self.final_hook {
             f(self);
         }
@@ -1991,7 +1991,7 @@ impl Engine {
 
     /// The path of output file `<jobname>.<ext>` (in `-output-directory`),
     /// or the one given by the `find_output_file` callback.
-    pub fn output_path(&self, ext: &str) -> std::path::PathBuf {
+    pub(crate) fn output_path(&self, ext: &str) -> std::path::PathBuf {
         if let Some(p) = &self.files.output_file {
             return p.clone();
         }

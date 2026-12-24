@@ -71,9 +71,9 @@ pub struct ErrorState {
     /// Whether deletions are allowed in error recovery.
     pub deletions_allowed: bool,
     /// Whether `\setbox` is allowed here.
-    pub set_box_allowed: bool,
+    pub(crate) set_box_allowed: bool,
     /// `no_new_control_sequence`: lookups must not create new names.
-    pub no_new_control_sequence: bool,
+    pub(crate) no_new_control_sequence: bool,
     /// The selector saved by `begin_diagnostic`.
     pub old_setting: Option<Selector>,
     /// Whether `file:line:error` style messages are requested.
@@ -96,7 +96,7 @@ pub struct ErrorState {
     pub last_warning: Option<(String, String)>,
     /// Whether an error callback is running: its own errors are shown
     /// without callbacks.
-    pub in_hook: bool,
+    pub(crate) in_hook: bool,
 }
 
 impl Default for ErrorState {
@@ -151,7 +151,7 @@ impl Engine {
     }
 
     /// Starts collecting a warning message (default output mode).
-    pub fn diag_capture_start(&mut self) {
+    pub(crate) fn diag_capture_start(&mut self) {
         if self.diagnostics.is_some() {
             self.printer.capture = Some(Vec::new());
         }
@@ -195,7 +195,7 @@ impl Engine {
 
     /// Records the captured warning text as a diagnostic located at `line`
     /// of the current file (or its current line).
-    pub fn diag_capture_warning(&mut self, line: Option<u32>) {
+    pub(crate) fn diag_capture_warning(&mut self, line: Option<u32>) {
         let Some(text) = self.printer.capture.take() else {
             return;
         };
@@ -212,7 +212,7 @@ impl Engine {
 
     /// Records `text`, written to the terminal or shown, as a note at the
     /// current place (default output mode).
-    pub fn record_note(&mut self, text: &str) {
+    pub(crate) fn record_note(&mut self, text: &str) {
         if self.diagnostics.is_none() {
             return;
         }
@@ -388,12 +388,6 @@ impl Engine {
             .take(3)
             .map(|(_, n)| format!("\\{}", String::from_utf8_lossy(&n)))
             .collect()
-    }
-
-    /// Starts an error message given as bytes.
-    pub fn print_err_bytes(&mut self, msg: &[u8]) {
-        self.print_err("");
-        self.printer.print_bytes(msg);
     }
 
     /// Prints `file:line: ` for `-file-line-error`; returns `false` if no
@@ -759,7 +753,7 @@ impl Engine {
     }
 
     /// Prints `\errhelp` (`give_err_help`).
-    pub fn give_err_help(&mut self) {
+    pub(crate) fn give_err_help(&mut self) {
         let list = self
             .eqtb
             .toks_param(crate::primitives_gen::assign_toks::ERRHELP)
@@ -940,7 +934,7 @@ impl Engine {
     /// the job. Called where TeX checks for interrupts (at the end of
     /// token lists), so it must be cheap.
     #[inline]
-    pub fn check_interrupt(&mut self) {
+    pub(crate) fn check_interrupt(&mut self) {
         use std::sync::atomic::Ordering::Relaxed;
         if (crate::INTERRUPT.load(Relaxed) || self.cancel.as_ref().is_some_and(|c| c.load(Relaxed)))
             && !self.cancelled

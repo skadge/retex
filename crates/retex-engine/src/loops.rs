@@ -54,7 +54,7 @@ const SAMPLE: u64 = 100_000;
 
 /// The watchdog's state.
 #[derive(Debug, Default)]
-pub struct Watchdog {
+pub(crate) struct Watchdog {
     /// Macro calls so far.
     pub(crate) expansions: u64,
     /// The value of `expansions` at the last command or input line.
@@ -82,7 +82,7 @@ impl Watchdog {
 impl TokKind {
     /// The token list parameter a list of this kind comes from
     /// (`everypar` for [`TokKind::EveryParText`]), if any.
-    pub fn param_name(self) -> Option<&'static str> {
+    pub(crate) fn param_name(self) -> Option<&'static str> {
         Some(match self {
             TokKind::OutputText => "output",
             TokKind::EveryParText => "everypar",

@@ -33,14 +33,14 @@ impl Cmd {
 
     /// Whether the command is a macro call (`call` … `long_outer_call`).
     #[inline]
-    pub fn is_call(self) -> bool {
+    pub(crate) fn is_call(self) -> bool {
         self >= Cmd::Call && self <= Cmd::LongOuterCall
     }
 
     /// Whether the command is an outer macro or a special outer marker
     /// (`cur_cmd >= outer_call`).
     #[inline]
-    pub fn is_outer_or_special(self) -> bool {
+    pub(crate) fn is_outer_or_special(self) -> bool {
         self >= Cmd::OuterCall
     }
 
@@ -48,7 +48,7 @@ impl Cmd {
     /// direction parameters (`\pardirection`, `\pardir`, …) come after
     /// `max_internal` but are read as quantities too (observed).
     #[inline]
-    pub fn is_internal(self) -> bool {
+    pub(crate) fn is_internal(self) -> bool {
         (self >= Cmd::MIN_INTERNAL && self <= Cmd::MAX_INTERNAL)
             || matches!(self, Cmd::AssignDirection | Cmd::AssignDir)
     }

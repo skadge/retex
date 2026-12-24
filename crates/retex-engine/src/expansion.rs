@@ -101,7 +101,7 @@ impl FontExpansion {
 
 /// Width `w` expanded by `ef` millionths.
 #[inline]
-pub fn expanded_width(w: i32, ef: i32) -> i32 {
+pub(crate) fn expanded_width(w: i32, ef: i32) -> i32 {
     if ef == 0 {
         w
     } else {
@@ -111,16 +111,16 @@ pub fn expanded_width(w: i32, ef: i32) -> i32 {
 
 /// Stretch and shrink totals of font expansion in a list.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct FontStretch {
+pub(crate) struct FontStretch {
     /// Total stretch (sp).
     pub stretch: i32,
     /// Total shrink (sp).
     pub shrink: i32,
     /// The stretch of one step of the fonts (sp), which pdfTeX's line
     /// breaker uses when expansion can take up all of a line's shortfall.
-    pub step_stretch: i32,
+    pub(crate) step_stretch: i32,
     /// The shrink of one step of the fonts (sp).
-    pub step_shrink: i32,
+    pub(crate) step_shrink: i32,
 }
 
 impl FontStretch {
@@ -136,17 +136,17 @@ impl FontStretch {
 impl Engine {
     /// The expansion parameters of font `f`, if it is expandable.
     #[inline]
-    pub fn font_expansion(&self, f: u32) -> Option<FontExpansion> {
+    pub(crate) fn font_expansion(&self, f: u32) -> Option<FontExpansion> {
         self.font(f).expansion
     }
 
     /// `\efcode` of character `c` in font `f` (1000 by default).
-    pub fn ef_code(&self, f: u32, c: u32) -> i32 {
+    pub(crate) fn ef_code(&self, f: u32, c: u32) -> i32 {
         self.font(f).char_codes[2].get(&c).copied().unwrap_or(1000)
     }
 
     /// `\expandglyphsinfont f stretch shrink step`.
-    pub fn set_font_expansion(&mut self, f: u32, stretch: i32, shrink: i32, step: i32) {
+    pub(crate) fn set_font_expansion(&mut self, f: u32, stretch: i32, shrink: i32, step: i32) {
         let e = FontExpansion::new(stretch, shrink, step);
         if let Some(fi) = self.fonts.fonts.get_mut(f as usize) {
             fi.expansion = e;

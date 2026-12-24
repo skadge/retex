@@ -60,7 +60,7 @@ impl Meaning {
 
     /// Identity of meanings as TeX's `eq_define` tests it (same command
     /// and same equivalent; macros compare by reference).
-    pub fn same_as(&self, other: &Meaning) -> bool {
+    pub(crate) fn same_as(&self, other: &Meaning) -> bool {
         self.cmd == other.cmd
             && self.chr == other.chr
             && match (&self.mac, &other.mac) {
@@ -265,7 +265,7 @@ impl CodeTable {
     /// entry (the value is unchanged, or was defined at level `cur`, or
     /// `cur` is level one). Returns `false`, changing nothing, otherwise.
     #[inline]
-    pub fn define_in_place(&mut self, c: u32, val: i64, cur: u16) -> bool {
+    pub(crate) fn define_in_place(&mut self, c: u32, val: i64, cur: u16) -> bool {
         let (old, level) = match self.slot(c) {
             Some(s) => (s.val, s.level),
             None => ((self.default)(c), LEVEL_ONE),
@@ -287,7 +287,7 @@ impl CodeTable {
     /// yet): the bulk form of that many local assignments. Returns the
     /// table as it was, from which the save-stack entry restores exactly the
     /// characters whose value changed.
-    pub fn define_identity(&mut self, upto: u32, cur: u16) -> CodeTable {
+    pub(crate) fn define_identity(&mut self, upto: u32, cur: u16) -> CodeTable {
         let old = self.clone();
         for c in 0..upto {
             if self.get(c) != i64::from(c) {
@@ -304,7 +304,7 @@ impl CodeTable {
     /// the group, as the individual save-stack entries would: every
     /// character it changed gets its old value and level back, unless it
     /// has been assigned globally since.
-    pub fn restore_identity(&mut self, old: &CodeTable, upto: u32) {
+    pub(crate) fn restore_identity(&mut self, old: &CodeTable, upto: u32) {
         for c in 0..upto {
             let val = old.get(c);
             if val != i64::from(c) && self.level(c) != LEVEL_ONE {
@@ -318,14 +318,9 @@ impl CodeTable {
         self.page_mut(c)[c as usize % PAGE] = Slot { val, level };
     }
 
-    /// The default function of this table.
-    pub fn default_fn(&self) -> fn(u32) -> i64 {
-        self.default
-    }
-
     /// The values of every allocated page that differs from the defaults,
     /// as (page number, values), for format dumping.
-    pub fn dump_pages(&self) -> Vec<(usize, [i64; PAGE])> {
+    pub(crate) fn dump_pages(&self) -> Vec<(usize, [i64; PAGE])> {
         let mut out = Vec::new();
         for (k, p) in self.pages.iter().enumerate() {
             let Some(p) = p else { continue };
@@ -343,7 +338,7 @@ impl CodeTable {
     }
 
     /// Installs a page (format loading); the page may be shared.
-    pub fn load_page(&mut self, k: usize, page: Rc<Page>) {
+    pub(crate) fn load_page(&mut self, k: usize, page: Rc<Page>) {
         if self.pages.len() <= k {
             self.pages.resize_with(k + 1, || None);
         }
@@ -368,7 +363,7 @@ impl CodeTable {
 /// letters, `%` comment, end of line for ^^M, space, ignored ^^@, invalid
 /// ^^?, everything else other. LuaTeX also ignores U+FEFF, the byte order
 /// mark some editors put at the start of UTF-8 files.
-pub fn initex_catcode(c: u32) -> i64 {
+pub(crate) fn initex_catcode(c: u32) -> i64 {
     match c {
         0x5C => 0,                       // escape
         0x25 => 14,                      // comment
@@ -397,13 +392,13 @@ pub struct Eqtb {
     /// `\dimen` registers.
     pub dimen: Vec<Slot<i32>>,
     /// Glue and muglue parameters.
-    pub glue_par: Vec<Slot<Glue>>,
+    pub(crate) glue_par: Vec<Slot<Glue>>,
     /// `\skip` registers.
     pub skip: Vec<Slot<Glue>>,
     /// `\muskip` registers.
     pub muskip: Vec<Slot<Glue>>,
     /// Token-list parameters.
-    pub toks_par: Vec<Slot<TokenList>>,
+    pub(crate) toks_par: Vec<Slot<TokenList>>,
     /// `\toks` registers.
     pub toks: Vec<Slot<TokenList>>,
     /// `\box` registers.
@@ -411,17 +406,17 @@ pub struct Eqtb {
     /// The current font.
     pub cur_font: Slot<u32>,
     /// Math fonts, `size * NUM_FAMILIES + family`.
-    pub math_font: Vec<Slot<u32>>,
+    pub(crate) math_font: Vec<Slot<u32>>,
     /// `\parshape`: pairs (indent, length) flattened.
     pub par_shape: Slot<Option<Rc<[i32]>>>,
     /// e-TeX penalty arrays (`\interlinepenalties`, …).
-    pub etex_shape: Vec<Slot<Option<Rc<[i32]>>>>,
+    pub(crate) etex_shape: Vec<Slot<Option<Rc<[i32]>>>>,
     /// Catcode tables, indexed by table number.
     pub catcode_tables: HashMap<u32, CodeTable, crate::hash::FastHash>,
     /// `\lccode`.
     pub lc: CodeTable,
     /// `\uccode`.
-    pub uc: CodeTable,
+    pub(crate) uc: CodeTable,
     /// `\sfcode`.
     pub sf: CodeTable,
     /// `\mathcode`.
@@ -431,24 +426,24 @@ pub struct Eqtb {
     /// `\Umath…` parameters: `param * 8 + style`.
     pub math_param: HashMap<u32, Slot<i32>>,
     /// `\localleftbox`, `\localrightbox`.
-    pub local_box: [Slot<NodeRef>; 2],
+    pub(crate) local_box: [Slot<NodeRef>; 2],
     /// Direction parameters (`\pagedir` …, as numbers 0–3).
-    pub dir_par: [Slot<i32>; pg::assign_dir::COUNT as usize],
+    pub(crate) dir_par: [Slot<i32>; pg::assign_dir::COUNT as usize],
     /// `\nolocalwhatsits`, `\nolocaldirs`.
-    pub local_count: [Slot<i32>; 2],
+    pub(crate) local_count: [Slot<i32>; 2],
     /// Incremented whenever an attribute register changes.
-    pub attr_generation: u64,
+    pub(crate) attr_generation: u64,
     /// Whether any attribute register was ever set.
-    pub attrs_in_use: bool,
+    pub(crate) attrs_in_use: bool,
     /// One more than the highest attribute register ever set: the current
     /// attribute list is made from the registers below it.
-    pub attr_max: usize,
+    pub(crate) attr_max: usize,
 }
 
 impl Eqtb {
     /// The initial table of IniTeX: everything undefined or zero, with
     /// TeX's few non-zero defaults.
-    pub fn initex() -> Self {
+    pub(crate) fn initex() -> Self {
         use pg::assign_int as ip;
         let regs_i = || vec![Slot::new(0); NUM_REGISTERS];
         let mut int_par = vec![Slot::new(0i32); INT_PARS];
@@ -498,7 +493,7 @@ impl Eqtb {
 
     /// Makes sure `cs` has an entry.
     #[inline]
-    pub fn ensure_cs(&mut self, cs: CsId) {
+    pub(crate) fn ensure_cs(&mut self, cs: CsId) {
         let n = cs.0 as usize + 1;
         if self.cs.len() < n {
             self.cs.resize(
@@ -817,7 +812,7 @@ impl Eqtb {
 }
 
 /// Compares two saved values for TeX's "reassigning" test.
-pub fn same_val(a: &Val, b: &Val) -> bool {
+pub(crate) fn same_val(a: &Val, b: &Val) -> bool {
     match (a, b) {
         (Val::Meaning(x), Val::Meaning(y)) => x.same_as(y),
         (Val::Int(x), Val::Int(y)) => x == y,

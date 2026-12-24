@@ -107,7 +107,7 @@ pub struct SaveStack {
     /// Current group code (`cur_group`).
     pub cur_group: GroupCode,
     /// Index of the current group's boundary entry (`cur_boundary`).
-    pub cur_boundary: usize,
+    pub(crate) cur_boundary: usize,
 }
 
 impl Default for SaveStack {
@@ -123,7 +123,7 @@ impl Default for SaveStack {
 
 impl Engine {
     /// Begins a new group (`new_save_level`).
-    pub fn new_save_level(&mut self, c: GroupCode) {
+    pub(crate) fn new_save_level(&mut self, c: GroupCode) {
         let line = self.input.line();
         let entry = SaveEntry::Boundary {
             group: self.save.cur_group,
@@ -153,7 +153,7 @@ impl Engine {
     }
 
     /// Defines `loc` locally (`eq_define` / `eq_word_define`).
-    pub fn eq_define(&mut self, loc: Loc, val: Val) {
+    pub(crate) fn eq_define(&mut self, loc: Loc, val: Val) {
         let tracing = self.eqtb.int(ip::TRACINGASSIGNS) > 0;
         // Fast paths for the most common locations, when no save-stack
         // entry is needed.
@@ -218,7 +218,7 @@ impl Engine {
     /// for natives. Only inside a group (above level one), with no
     /// `\globaldefs` and no tracing, before any other assignment to the
     /// table in this group.
-    pub fn define_codes_identity(&mut self, kind: CodeKind, upto: u32) {
+    pub(crate) fn define_codes_identity(&mut self, kind: CodeKind, upto: u32) {
         let cur = self.save.cur_level;
         debug_assert!(cur > LEVEL_ONE);
         let old = self.eqtb.code_table_mut(kind).define_identity(upto, cur);
@@ -230,7 +230,7 @@ impl Engine {
     }
 
     /// Defines `loc` globally (`geq_define` / `geq_word_define`).
-    pub fn geq_define(&mut self, loc: Loc, val: Val) {
+    pub(crate) fn geq_define(&mut self, loc: Loc, val: Val) {
         let tracing = self.eqtb.int(ip::TRACINGASSIGNS) > 0;
         if tracing {
             self.restore_trace(loc, "globally changing");
@@ -255,7 +255,7 @@ impl Engine {
 
     /// Saves a token for insertion at the end of the group
     /// (`save_for_after`).
-    pub fn save_for_after(&mut self, t: Token) {
+    pub(crate) fn save_for_after(&mut self, t: Token) {
         if self.save.cur_level > LEVEL_ONE {
             self.save.stack.push(SaveEntry::InsertToken(t));
         }
@@ -367,7 +367,7 @@ impl Engine {
     }
 
     /// Prints a description of the current group (`print_group`).
-    pub fn print_group(&mut self, e: bool) {
+    pub(crate) fn print_group(&mut self, e: bool) {
         let p = &mut self.printer;
         match self.save.cur_group {
             GroupCode::BottomLevel => {
@@ -443,7 +443,7 @@ impl Engine {
     /// Traces an assignment or restoration (`restore_trace`). Observed:
     /// LuaTeX does not trace its character code tables (\catcode,
     /// \lccode, \uccode, \sfcode, \mathcode, \delcode).
-    pub fn restore_trace(&mut self, loc: Loc, s: &str) {
+    pub(crate) fn restore_trace(&mut self, loc: Loc, s: &str) {
         if matches!(loc, Loc::Cat { .. } | Loc::Code(..)) {
             return;
         }

@@ -196,7 +196,7 @@ impl Engine {
     }
 
     /// Starts an alignment (`init_align`).
-    pub fn init_align(&mut self) {
+    pub(crate) fn init_align(&mut self) {
         let save_cs_ptr = self.cur_cs;
         self.push_alignment();
         self.input.align_state = -1_000_000;
@@ -344,7 +344,7 @@ impl Engine {
 
     /// Looks for `\noalign`, `\omit` or the end after `\cr`
     /// (`align_peek`).
-    pub fn align_peek(&mut self) {
+    pub(crate) fn align_peek(&mut self) {
         loop {
             self.input.align_state = 1_000_000;
             self.get_nonblank_or_protected();
@@ -420,7 +420,7 @@ impl Engine {
     }
 
     /// Inserts the `v` part of an alignment template (§789).
-    pub fn insert_v_template(&mut self) {
+    pub(crate) fn insert_v_template(&mut self) {
         let ca = self.al_ref().and_then(|l| l.cur_align);
         let Some(ca) = ca else {
             self.fatal_error("(interwoven alignment preambles are not allowed)");
@@ -441,7 +441,7 @@ impl Engine {
     }
 
     /// `\endtemplate` (`do_endv`).
-    pub fn do_endv(&mut self) {
+    pub(crate) fn do_endv(&mut self) {
         // The current input must be an exhausted v template.
         let mut ok = false;
         for lvl in self.input.stack.iter().rev() {

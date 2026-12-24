@@ -126,7 +126,7 @@ impl Engine {
     /// Like [`describe`](Self::describe), without the other names with
     /// the same meaning (a search of all names) or the defined names
     /// close to an undefined one.
-    pub fn describe_brief(&mut self, name: &[u8]) -> Description {
+    pub(crate) fn describe_brief(&mut self, name: &[u8]) -> Description {
         self.describe_at(name, 0, true)
     }
 
