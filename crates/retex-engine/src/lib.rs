@@ -8,7 +8,7 @@
 //! The [`Engine`] holds all state of a TeX run. Its methods are spread
 //! over modules following the parts of *TeX: The Program*:
 //!
-//! * [`print`] and [`error`] — terminal and log output, error recovery;
+//! * [`mod@print`] and [`mod@error`] — terminal and log output, error recovery;
 //! * [`hash`], [`eqtb`], [`save`] — control sequences, equivalents, grouping;
 //! * [`input`] — the input stack and the tokenizer (`get_next`);
 //! * [`expand`], [`cond`], [`scan`] — expansion, conditionals, scanning;
@@ -32,7 +32,7 @@ std::thread_local! {
 }
 
 /// Sets the cancel flag of the build on this thread.
-pub fn set_thread_cancel(flag: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>) {
+pub(crate) fn set_thread_cancel(flag: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>) {
     CANCEL.with(|c| *c.borrow_mut() = flag);
 }
 
@@ -47,6 +47,7 @@ pub mod align;
 pub mod backend;
 mod boxnote;
 pub mod build;
+pub mod callback;
 pub mod clock;
 pub mod cmd;
 mod cmd_gen;
@@ -59,7 +60,7 @@ pub mod dirs;
 pub mod display;
 pub mod dvi;
 pub mod eqtb;
-pub mod ere;
+pub(crate) mod ere;
 pub mod error;
 pub mod expand;
 pub mod expansion;
@@ -71,7 +72,7 @@ pub mod fonts;
 pub mod format;
 pub mod glue;
 pub mod hash;
-pub mod hmode;
+pub(crate) mod hmode;
 pub mod hyph;
 pub mod image;
 pub mod init;
@@ -80,17 +81,17 @@ pub mod linebreak;
 pub mod loops;
 pub mod maincontrol;
 pub mod math;
-pub mod mathdisplay;
+pub(crate) mod mathdisplay;
 pub mod mathparams;
 pub mod meaning;
 pub mod misc;
-pub mod mlist;
+pub(crate) mod mlist;
 pub mod native;
 pub mod nodeproc;
 pub mod nodes;
 pub mod pack;
 pub mod page;
-pub mod pagenote;
+pub(crate) mod pagenote;
 pub mod pdfext;
 pub(crate) mod pdfship;
 pub mod prefixed;
@@ -111,6 +112,7 @@ pub mod token;
 pub mod typeset;
 pub mod utf8x;
 
+pub use callback::Callback;
 use cmd::Cmd;
 use cond::CondState;
 use eqtb::Eqtb;
@@ -185,28 +187,28 @@ pub trait LuaHost {
         Ok(())
     }
 
-    /// Calls callback `name` without arguments, ignoring its results
+    /// Calls `callback` without arguments, ignoring its results
     /// (`pre_dump`, `stop_run`, …). Does nothing if none is registered.
-    fn call_simple(&self, _engine: &mut Engine, _name: &str) -> Result<(), String> {
+    fn call_simple(&self, _engine: &mut Engine, _callback: Callback) -> Result<(), String> {
         Ok(())
     }
 
-    /// Calls callback `name` with one string argument, ignoring its
+    /// Calls `callback` with one string argument, ignoring its
     /// results (`buildpage_filter`, `contribute_filter`).
     fn call_with_string(
         &self,
         _engine: &mut Engine,
-        _name: &str,
+        _callback: Callback,
         _arg: &str,
     ) -> Result<(), String> {
         Ok(())
     }
 
-    /// Calls callback `name` with `args`; `None` if it is not set.
+    /// Calls `callback` with `args`; `None` if it is not set.
     fn call_values(
         &self,
         _engine: &mut Engine,
-        _name: &str,
+        _callback: Callback,
         _args: &[CallbackArg],
     ) -> Option<CallbackResult> {
         None
@@ -227,16 +229,16 @@ pub trait LuaHost {
     /// Closes reader `n`.
     fn close_reader(&self, _engine: &mut Engine, _n: u32) {}
 
-    /// Whether a Lua function is registered for callback `name`.
-    fn has_callback(&self, _name: &str) -> bool {
+    /// Whether a Lua function is registered for `callback`.
+    fn has_callback(&self, _callback: Callback) -> bool {
         false
     }
 
-    /// Whether callback `name` runs Lua code of a package's own, not only
+    /// Whether `callback` runs Lua code of a package's own, not only
     /// retex's native luaotfload (whose results depend on the fonts
     /// only): for the figure cache.
-    fn foreign_callback(&self, name: &str) -> bool {
-        self.has_callback(name)
+    fn foreign_callback(&self, callback: Callback) -> bool {
+        self.has_callback(callback)
     }
 
     /// Calls the `process_input_buffer` callback on a line read from a
@@ -259,7 +261,7 @@ pub trait LuaHost {
     fn list_filter(
         &self,
         _engine: &mut Engine,
-        _callback: &str,
+        _callback: Callback,
         head: nodes::NodeRef,
         _group: &str,
     ) -> ListFilter {
@@ -273,7 +275,7 @@ pub trait LuaHost {
     fn pack_quality(
         &self,
         _engine: &mut Engine,
-        _cb: &str,
+        _cb: Callback,
         _incident: &str,
         _detail: i32,
         _b: nodes::NodeRef,
@@ -287,7 +289,7 @@ pub trait LuaHost {
     /// the list after `head` (a temporary node), with its last node:
     /// `true` if a function or `false` is registered, which replaces the
     /// built-in pass.
-    fn node_pass(&self, _engine: &mut Engine, _cb: &str, _head: nodes::NodeRef) -> bool {
+    fn node_pass(&self, _engine: &mut Engine, _cb: Callback, _head: nodes::NodeRef) -> bool {
         false
     }
 
@@ -432,9 +434,9 @@ impl Engine {
     /// files and `\read` streams, not for `\scantokens` or Lua's
     /// `tex.print`; the callback gets the line without its trailing
     /// spaces, and `\endlinechar` is appended to what it returns).
-    pub fn input_line(&mut self, bytes: &[u8]) -> Vec<u32> {
+    pub(crate) fn input_line(&mut self, bytes: &[u8]) -> Vec<u32> {
         if let Some(h) = self.lua.clone()
-            && h.has_callback("process_input_buffer")
+            && h.has_callback(Callback::ProcessInputBuffer)
         {
             let mut end = bytes.len();
             while end > 0 && bytes[end - 1] == b' ' {
@@ -447,50 +449,58 @@ impl Engine {
         crate::input::decode_line(bytes)
     }
 
-    /// Whether the Lua callback `name` is set.
-    pub fn has_callback(&self, name: &str) -> bool {
-        self.lua.as_ref().is_some_and(|h| h.has_callback(name))
+    /// Whether the Lua `callback` is set.
+    pub fn has_callback(&self, callback: Callback) -> bool {
+        self.lua.as_ref().is_some_and(|h| h.has_callback(callback))
     }
 
-    /// Calls the notification callback `name` (`buildpage_filter`,
+    /// Calls the notification callback `callback` (`buildpage_filter`,
     /// `contribute_filter`) with `info`, if one is set.
-    pub fn notify_callback(&mut self, name: &str, info: &str) {
+    pub(crate) fn notify_callback(&mut self, callback: Callback, info: &str) {
         if let Some(h) = self.lua.clone()
-            && h.has_callback(name)
-            && let Err(e) = h.call_with_string(self, name, info)
+            && h.has_callback(callback)
+            && let Err(e) = h.call_with_string(self, callback, info)
         {
             self.lua_error(&e);
         }
     }
 
-    /// Calls callback `name` with `args`, `None` if it is not set (see
+    /// Calls `callback` with `args`, `None` if it is not set (see
     /// [`LuaHost::call_values`]).
-    pub fn value_callback(&mut self, name: &str, args: &[CallbackArg]) -> Option<CallbackResult> {
+    pub(crate) fn value_callback(
+        &mut self,
+        callback: Callback,
+        args: &[CallbackArg],
+    ) -> Option<CallbackResult> {
         let h = self.lua.clone()?;
-        if !h.has_callback(name) {
+        if !h.has_callback(callback) {
             return None;
         }
-        self.figure_callback(name);
-        h.call_values(self, name, args)
+        self.figure_callback(callback);
+        h.call_values(self, callback, args)
     }
 
-    /// Calls callback `name` without arguments if one is registered;
+    /// Calls `callback` without arguments if one is registered;
     /// whether it was.
-    pub fn simple_callback(&mut self, name: &str) -> bool {
-        let Some(h) = self.lua.clone().filter(|h| h.has_callback(name)) else {
+    pub(crate) fn simple_callback(&mut self, callback: Callback) -> bool {
+        let Some(h) = self.lua.clone().filter(|h| h.has_callback(callback)) else {
             return false;
         };
-        if let Err(e) = h.call_simple(self, name) {
+        if let Err(e) = h.call_simple(self, callback) {
             self.lua_error(&e);
         }
         true
     }
 
-    /// The file name that callback `name` gives for `args`: `None` if it
+    /// The file name that `callback` gives for `args`: `None` if it
     /// is not registered, `Some(None)` if it gives no name (observed: the
     /// file then counts as not found).
-    pub fn file_callback(&mut self, name: &str, args: &[CallbackArg]) -> Option<Option<String>> {
-        match self.value_callback(name, args)? {
+    pub(crate) fn file_callback(
+        &mut self,
+        callback: Callback,
+        args: &[CallbackArg],
+    ) -> Option<Option<String>> {
+        match self.value_callback(callback, args)? {
             CallbackResult::Str(s) if !s.is_empty() => {
                 Some(Some(String::from_utf8_lossy(&s).into_owned()))
             }
@@ -501,33 +511,33 @@ impl Engine {
     /// Prints that a file of `category` (1: TeX input, 2: font map or
     /// encoding, 3: image, 4: font) is read: `note` without its closing
     /// character. The `start_file` callback replaces it.
-    pub fn file_started(&mut self, category: i64, note: &[u8]) {
+    pub(crate) fn file_started(&mut self, category: i64, note: &[u8]) {
         let path = note.get(1..).unwrap_or_default().to_vec();
         let args = [CallbackArg::Int(category), CallbackArg::Str(path)];
-        if self.value_callback("start_file", &args).is_none() {
+        if self.value_callback(Callback::StartFile, &args).is_none() {
             self.printer.print_lua_bytes(note);
         }
     }
 
     /// Prints `close`, the end of a file of `category`, which the
     /// `stop_file` callback replaces.
-    pub fn file_stopped(&mut self, category: i64, close: &[u8]) {
+    pub(crate) fn file_stopped(&mut self, category: i64, close: &[u8]) {
         let args = [CallbackArg::Int(category)];
-        if self.value_callback("stop_file", &args).is_none() {
+        if self.value_callback(Callback::StopFile, &args).is_none() {
             self.printer.print_lua_bytes(close);
         }
     }
 
     /// Whether a callback replaces a part of the notes about files.
-    pub fn has_file_callbacks(&self) -> bool {
-        self.has_callback("start_file") || self.has_callback("stop_file")
+    pub(crate) fn has_file_callbacks(&self) -> bool {
+        self.has_callback(Callback::StartFile) || self.has_callback(Callback::StopFile)
     }
 
     /// The job name as `\\jobname` and `tex.jobname` give it: through the
     /// `process_jobname` callback.
     pub fn shown_job_name(&mut self) -> Vec<u8> {
         let name = self.job_name.clone().unwrap_or_default();
-        match self.value_callback("process_jobname", &[CallbackArg::Str(name.clone())]) {
+        match self.value_callback(Callback::ProcessJobname, &[CallbackArg::Str(name.clone())]) {
             Some(CallbackResult::Str(s)) => s,
             _ => name,
         }
@@ -542,16 +552,16 @@ impl Engine {
 
     /// Calls `buildpage_filter` with `info` (where the page builder was
     /// called from, observed), then builds the page.
-    pub fn build_page_from(&mut self, info: &str) {
-        self.notify_callback("buildpage_filter", info);
+    pub(crate) fn build_page_from(&mut self, info: &str) {
+        self.notify_callback(Callback::BuildpageFilter, info);
         self.build_page();
     }
 
     /// Runs a node-list filter callback if one is registered (the hook
     /// typesetting code calls at LuaTeX's callback points).
-    pub fn run_list_filter(
+    pub(crate) fn run_list_filter(
         &mut self,
-        callback: &str,
+        callback: Callback,
         head: nodes::NodeRef,
         group: &str,
     ) -> ListFilter {
@@ -570,7 +580,7 @@ impl Engine {
     /// `mlist_to_hlist` callback when one is set (LuaTeX calls it for the
     /// outermost list of each formula and equation number; observed: not
     /// for an empty one).
-    pub fn formula_to_hlist(
+    pub(crate) fn formula_to_hlist(
         &mut self,
         head: nodes::NodeRef,
         style: i32,
@@ -580,9 +590,9 @@ impl Engine {
             return nodes::NodeRef::NULL;
         }
         if let Some(h) = self.lua.clone()
-            && h.has_callback("mlist_to_hlist")
+            && h.has_callback(Callback::MlistToHlist)
         {
-            self.figure_callback("mlist_to_hlist");
+            self.figure_callback(Callback::MlistToHlist);
             if let Some(r) = h.mlist_to_hlist(self, head, style, penalties) {
                 if !r.is_null() {
                     self.nodes.set_prev(r, nodes::NodeRef::NULL);
@@ -598,11 +608,11 @@ impl Engine {
     /// `input_level_string` callback (LaTeX's `\tracingstacklevels`);
     /// returns false if no callback is set. A newline in the string ends
     /// the line.
-    pub fn print_input_level(&mut self) -> bool {
+    pub(crate) fn print_input_level(&mut self) -> bool {
         let Some(h) = self.lua.clone() else {
             return false;
         };
-        if !h.has_callback("input_level_string") {
+        if !h.has_callback(Callback::InputLevelString) {
             return false;
         }
         let n = self.input.stack.len().saturating_sub(1) as i64;
@@ -619,20 +629,20 @@ impl Engine {
 
     /// Runs the `glyph_info` callback for glyph `p` when one is set:
     /// `None` without a callback, `Some(None)` when it returned no string.
-    pub fn run_glyph_info(&mut self, p: nodes::NodeRef) -> Option<Option<Vec<u8>>> {
+    pub(crate) fn run_glyph_info(&mut self, p: nodes::NodeRef) -> Option<Option<Vec<u8>>> {
         match self.lua.clone() {
-            Some(h) if h.has_callback("glyph_info") => Some(h.glyph_info(self, p)),
+            Some(h) if h.has_callback(Callback::GlyphInfo) => Some(h.glyph_info(self, p)),
             _ => None,
         }
     }
 }
 
 /// A one-shot callback into the host, run with the engine borrowed.
-pub type EngineHook = Box<dyn FnOnce(&mut Engine)>;
+pub(crate) type EngineHook = Box<dyn FnOnce(&mut Engine)>;
 
 /// Shows diagnostics before the terminal is read (see
 /// [`Engine::prompt_hook`]).
-pub type PromptHook = Box<dyn FnMut(&[diag::Diagnostic], &str) -> bool>;
+pub(crate) type PromptHook = Box<dyn FnMut(&[diag::Diagnostic], &str) -> bool>;
 
 /// The arguments of `hpack_filter` and `vpack_filter` after the list and
 /// the group (LuaTeX manual, "hpack_filter"): the size and pack type of
@@ -694,9 +704,9 @@ pub struct Engine {
     /// The glue most recently scanned, when `cur_val_level` is glue.
     pub cur_glue: glue::Glue,
     /// The token list most recently scanned, when `cur_val_level` is tokens.
-    pub cur_toks: Option<token::TokenList>,
+    pub(crate) cur_toks: Option<token::TokenList>,
     /// The level of `cur_val`.
-    pub cur_val_level: scan::ValLevel,
+    pub(crate) cur_val_level: scan::ValLevel,
 
     /// Well-known control sequences.
     pub cs: init::KnownCs,
@@ -717,20 +727,20 @@ pub struct Engine {
     /// (the compatibility mode); their metrics are luaotfload's.
     pub spec_font_outlines: bool,
     /// The format identification printed in the banner.
-    pub format_ident: String,
+    pub(crate) format_ident: String,
     /// A line written to the log after the banner, in retex's default
     /// output mode: the TeX Live used. `None` keeps LuaTeX's log.
     pub log_header: Option<String>,
     /// The job name, once known.
     pub job_name: Option<Vec<u8>>,
     /// Token saved by `\afterassignment` (`after_token`).
-    pub after_token: Token,
+    pub(crate) after_token: Token,
     /// Number of nested expansions (LuaTeX's `expand_depth_count`).
     pub expand_depth: u32,
     /// The current mode (copy of the innermost nest level's mode).
     pub mode: maincontrol::Mode,
     /// The mode last shown by `show_cur_cmd_chr`.
-    pub shown_mode: maincontrol::Mode,
+    pub(crate) shown_mode: maincontrol::Mode,
     /// The format name (`\formatname`).
     pub format_name: String,
     /// The version of LuaTeX retex stands in for, as `\luatexversion`
@@ -740,10 +750,10 @@ pub struct Engine {
     /// Math as LuaTeX 1.24 (TeX Live 2026) typesets it, when retex stands
     /// in for that version ([`Engine::luatex_version`]); else LuaTeX
     /// 1.22's.
-    pub math_124: bool,
+    pub(crate) math_124: bool,
     /// Building an operator's character nucleus, which gets no italic
     /// correction in OpenType math (LuaTeX 1.24 as 1.22).
-    pub math_op_nucleus: bool,
+    pub(crate) math_op_nucleus: bool,
     /// Node memory.
     pub nodes: nodes::Nodes,
     /// The semantic nest; the last entry is the current list.
@@ -751,19 +761,17 @@ pub struct Engine {
     /// Loaded fonts.
     pub fonts: fonts::FontTable,
     /// The `long_state` of the macro being called.
-    pub long_state: Cmd,
+    pub(crate) long_state: Cmd,
     /// The control sequence being defined (for diagnostics).
-    pub def_ref_cs: CsId,
+    pub(crate) def_ref_cs: CsId,
     /// The partial token list printed by `runaway`.
-    pub runaway_list: Vec<Token>,
+    pub(crate) runaway_list: Vec<Token>,
     /// The control sequence last made by `\csname` (`\lastnamedcs`).
-    pub last_cs_name: CsId,
+    pub(crate) last_cs_name: CsId,
     /// Frozen copies made by `\primitive`.
-    pub frozen_prims: std::collections::HashMap<Vec<u8>, CsId>,
+    pub(crate) frozen_prims: std::collections::HashMap<Vec<u8>, CsId>,
     /// Mark texts.
     pub marks: typeset::Marks,
-    /// Set when a `\read` line has been consumed.
-    pub input_read_finished: bool,
     /// Whether the long `\errmessage` help has been shown.
     pub long_help_seen: bool,
     /// `\deadcycles`.
@@ -774,7 +782,7 @@ pub struct Engine {
     pub last_badness: i32,
     /// Token lists show a macro parameter character once, not doubled
     /// (`\luaescapestring`).
-    pub single_mac_param: bool,
+    pub(crate) single_mac_param: bool,
     /// The direction the next box made by `hpack` or `vpackage` gets
     /// (from `dir`/`bdir` of a box specification), or -1. It is set before
     /// packing because over- and underfull box reports show it.
@@ -790,24 +798,24 @@ pub struct Engine {
     /// and the `tex` library's randomizers.
     pub randoms: retex_arith::random::Randoms,
     /// `\lastxpos`.
-    pub last_x_pos: i32,
+    pub(crate) last_x_pos: i32,
     /// `\lastypos`.
-    pub last_y_pos: i32,
+    pub(crate) last_y_pos: i32,
     /// The magnification frozen by `prepare_mag`.
-    pub mag_set: i32,
+    pub(crate) mag_set: i32,
     /// The font dimension located by `find_font_dimen`.
-    pub font_dimen_loc: Option<(u32, u32)>,
+    pub(crate) font_dimen_loc: Option<(u32, u32)>,
     /// `\showboxdepth` in effect while displaying boxes.
-    pub depth_threshold: i32,
+    pub(crate) depth_threshold: i32,
     /// `\showboxbreadth` in effect while displaying boxes.
-    pub breadth_max: i32,
+    pub(crate) breadth_max: i32,
     /// The paragraph-ending control sequence (`\partokenname`).
-    pub par_token_cs: CsId,
+    pub(crate) par_token_cs: CsId,
     /// Whether `\dump` ended the run.
-    pub dump_requested: bool,
+    pub(crate) dump_requested: bool,
     /// Whether a macro expanded now would have its body executed by main
     /// control (see [`native`]).
-    pub exec_context: bool,
+    pub(crate) exec_context: bool,
     /// Whether the next [`expand`](Engine::expand) is a single expansion
     /// step whose result is not expanded further (`\expandafter`, `\span`
     /// in a preamble, Lua's `token.expand`): expandable native
@@ -825,55 +833,53 @@ pub struct Engine {
     /// a format build ([`loops`]).
     pub missing_files: Vec<String>,
     /// Where macros are defined (`retex profile`, `retex explain`).
-    pub origins: Option<Box<profile::Origins>>,
+    pub(crate) origins: Option<Box<profile::Origins>>,
     /// The sampling profiler (`retex profile`).
     pub profiler: Option<Box<profile::Profiler>>,
     /// The figure cache's recording (`docs/design/figure-cache.md`).
     pub figures: figures::Figures,
     /// Integer parameters set from the command line when the job starts
     /// ([`init::Options::int_params`]).
-    pub start_ints: Vec<(u32, i32)>,
+    pub(crate) start_ints: Vec<(u32, i32)>,
     /// `-output-comment`.
     pub output_comment: Option<String>,
     /// The job's start time (`\time`, the banner, the PDF creation date).
     pub start_time: clock::StartTime,
     /// pdfTeX mode: the time of the PDF dates when it differs from
     /// `start_time` (`SOURCE_DATE_EPOCH` without `FORCE_SOURCE_DATE`).
-    pub pdf_time: Option<clock::StartTime>,
+    pub(crate) pdf_time: Option<clock::StartTime>,
     /// The page builder.
     pub page: typeset::PageState,
     /// Lua functions registered for `\luafunction` (by number).
-    pub lua_functions: std::collections::HashMap<i32, u32>,
-    /// Called to store the format when `\dump` is executed.
-    pub format_hook: Option<EngineHook>,
+    pub(crate) lua_functions: std::collections::HashMap<i32, u32>,
     /// Called at the end of the run to finish output files.
-    pub finish_hook: Option<EngineHook>,
+    pub(crate) finish_hook: Option<EngineHook>,
     /// Non-immediate `\write`s waiting for shipout.
-    pub deferred_writes: Vec<(i32, token::TokenList)>,
+    pub(crate) deferred_writes: Vec<(i32, token::TokenList)>,
     /// Text directions opened in the current box: (group level,
     /// direction, the text direction before), innermost last (see
     /// [`dirs`]).
-    pub text_dirs: Vec<(u16, i8, i8)>,
+    pub(crate) text_dirs: Vec<(u16, i8, i8)>,
     /// Box resources to write after the page or form being written, one
     /// list per open page or form.
-    pub pending_forms: Vec<Vec<u32>>,
+    pub(crate) pending_forms: Vec<Vec<u32>>,
     /// The packets of virtual characters whose `lua` command is running,
     /// innermost last: what the `vf` library draws into.
     pub(crate) vf_frames: Vec<shipout::VfFrame>,
     /// Objects referred to (`\pdfextension refobj`) in the box resources
     /// being written, one list per open form.
-    pub form_objects: Vec<Vec<pdfext::PdfObject>>,
+    pub(crate) form_objects: Vec<Vec<pdfext::PdfObject>>,
     /// The `text_dirs` of the enclosing boxes.
-    pub outer_text_dirs: Vec<Vec<(u16, i8, i8)>>,
+    pub(crate) outer_text_dirs: Vec<Vec<(u16, i8, i8)>>,
     /// The math and text directions outside the open formulas, with the
     /// save level of each formula's group.
-    pub outer_math_dirs: Vec<(u16, i32, i32)>,
+    pub(crate) outer_math_dirs: Vec<(u16, i32, i32)>,
     /// Contents of files written by `\write`, for the pass driver.
     pub written_sink: files::WrittenSink,
     /// State of the typesetting routines.
     pub ts: typeset::TsState,
     /// Tokens printed from Lua waiting to be pushed as a token list.
-    pub pending_lua_tokens: Option<Vec<Token>>,
+    pub(crate) pending_lua_tokens: Option<Vec<Token>>,
     /// Default output mode: errors and warnings recorded for the driver
     /// (`None` in compatibility mode).
     pub diagnostics: Option<Vec<diag::Diagnostic>>,
@@ -886,29 +892,29 @@ pub struct Engine {
     /// to show progress and the errors recorded so far.
     pub progress_hook: Option<fn(&mut Engine)>,
     /// The number of diagnostics the prompt hook has shown.
-    pub diagnostics_shown: usize,
+    pub(crate) diagnostics_shown: usize,
     /// Whether the terminal was read (an error or a `\read` prompt).
     pub prompted: bool,
     /// Image resources (`\saveimageresource`), in the order saved (their
     /// indices are their object numbers).
     pub images: Vec<image::ImageResource>,
     /// `\lastsavedimageresourceindex`.
-    pub last_image_index: i32,
+    pub(crate) last_image_index: i32,
     /// `\lastsavedimageresourcepages`.
-    pub last_image_pages: i32,
+    pub(crate) last_image_pages: i32,
     /// Whether SVG text has been given its font finder.
-    pub svg_fonts_set: bool,
+    pub(crate) svg_fonts_set: bool,
     /// Box resources (`\saveboxresource`), in the order saved (their
     /// indices are their object numbers).
-    pub box_resources: Vec<image::BoxResource>,
+    pub(crate) box_resources: Vec<image::BoxResource>,
     /// `\lastsavedboxresourceindex`.
-    pub last_box_index: i32,
+    pub(crate) last_box_index: i32,
     /// Scratch buffer for macro arguments (reused by `macro_call`).
-    pub arg_scratch: Vec<Token>,
+    pub(crate) arg_scratch: Vec<Token>,
     /// Scratch buffer for the argument list of a macro call.
-    pub param_scratch: Vec<token::TokenList>,
+    pub(crate) param_scratch: Vec<token::TokenList>,
     /// The file of each `\write` stream opened (see [`snapshot`]).
-    pub write_paths: Vec<Option<std::path::PathBuf>>,
+    pub(crate) write_paths: Vec<Option<std::path::PathBuf>>,
     /// The macro at whose expansion [`snapshot_hook`](Self::snapshot_hook)
     /// runs (LaTeX's `\document`).
     pub snapshot_cs: Option<CsId>,
@@ -927,7 +933,7 @@ pub struct Engine {
     /// Called once, when `snapshot_cs` is expanded (see [`snapshot`]).
     pub snapshot_hook: Option<snapshot::Hook>,
     /// Set by the host to stop the run at the next interrupt check
-    /// ([`Engine::check_interrupt`]).
+    /// (`Engine::check_interrupt`).
     pub cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// Whether the run was stopped by [`Engine::cancel`] or
     /// [`INTERRUPT`].
@@ -948,25 +954,25 @@ pub struct Engine {
     pub(crate) begun_level: Option<usize>,
     /// Hashes of the code-table pages and macros that existed when
     /// fingerprints were prepared (see [`fingerprint`]).
-    pub fp_cache: Option<Box<fingerprint::FpCache>>,
+    pub(crate) fp_cache: Option<Box<fingerprint::FpCache>>,
     /// The file and line the user asked to edit at an error (`E`); the
     /// program runs the editor at the end.
     pub edit_request: Option<(Vec<u8>, i32)>,
     /// The output file written at the end: name, pages and bytes.
     pub output_written: Option<(String, u32, u64)>,
     /// The line number reported while reading Lua output.
-    pub input_line_for_lua: i32,
+    pub(crate) input_line_for_lua: i32,
     /// Internal tokens made by `\pdfvariable`, by variable name.
-    pub backend_cs: std::collections::HashMap<&'static str, CsId>,
+    pub(crate) backend_cs: std::collections::HashMap<&'static str, CsId>,
     /// Nesting depth of local control loops (`tex.runtoks`).
     pub local_level: u32,
     /// The semantic nest depth at which the innermost local control loop
     /// started (`usize::MAX` for `token.scan_list`'s).
-    pub local_nest: usize,
+    pub(crate) local_nest: usize,
     /// The box `token.scan_list` scanned, once finished.
-    pub lua_scanned_box: Option<nodes::NodeRef>,
+    pub(crate) lua_scanned_box: Option<nodes::NodeRef>,
     /// Whether `token.scan_list` runs local control for its box.
-    pub lua_scan_waiting: bool,
+    pub(crate) lua_scan_waiting: bool,
     /// The output backend (PDF writer), if any.
     pub backend: Option<Box<dyn shipout::Backend>>,
     /// The DVI writer (`\outputmode=0`).
@@ -976,14 +982,14 @@ pub struct Engine {
     /// Document-level PDF data from `\pdfextension`.
     pub pdf: pdfext::PdfState,
     /// Current values of the colour stacks during shipout.
-    pub colorstack_values: std::collections::HashMap<i32, Vec<Vec<u8>>>,
+    pub(crate) colorstack_values: std::collections::HashMap<i32, Vec<Vec<u8>>>,
     /// Number of pages shipped out.
     pub total_pages: u32,
     /// Muglue values of `\Umath…` spacing parameters.
-    pub math_glues: Vec<glue::Glue>,
+    pub(crate) math_glues: Vec<glue::Glue>,
     /// Whether the parameters set by the first formula are initialized
     /// (see [`mathparams`]).
-    pub math_params_initialized: bool,
+    pub(crate) math_params_initialized: bool,
     /// SyncTeX output.
     pub synctex: synctex::Synctex,
 }

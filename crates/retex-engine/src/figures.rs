@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Instant;
 
+use crate::Callback;
 use crate::Engine;
 use crate::eqtb::{Loc, Val};
 use crate::figfile::Record;
@@ -129,7 +130,7 @@ impl Figures {
     /// Notes something that stops the picture being recorded from being
     /// cached.
     #[inline]
-    pub fn taint(&mut self, why: &'static str) {
+    pub(crate) fn taint(&mut self, why: &'static str) {
         if let Some(r) = &mut self.active
             && !r.reasons.contains(&why)
         {
@@ -244,10 +245,10 @@ impl Engine {
     /// Before callback `name` runs: while recording, notes Lua code of a
     /// package's own.
     #[inline]
-    pub(crate) fn figure_callback(&mut self, name: &str) {
+    pub(crate) fn figure_callback(&mut self, callback: Callback) {
         if self.figures.recording()
             && let Some(h) = self.lua.clone()
-            && h.foreign_callback(name)
+            && h.foreign_callback(callback)
         {
             self.figures.taint("Lua callbacks");
         }

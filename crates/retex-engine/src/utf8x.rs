@@ -7,7 +7,7 @@
 //! In the pdfTeX identity (docs/design/pdftex-compat.md) characters are
 //! bytes, 0 to 255, and a string holds one byte per character: the
 //! functions of this module then encode and decode bytes, as selected by
-//! [`set_bytes`] for the thread that runs the engine.
+//! `set_bytes` for the thread that runs the engine.
 
 use std::cell::Cell;
 
@@ -17,13 +17,13 @@ thread_local! {
 
 /// Selects one byte per character (the pdfTeX identity) or extended
 /// UTF-8 (LuaTeX's) for the strings of this thread.
-pub fn set_bytes(on: bool) {
+pub(crate) fn set_bytes(on: bool) {
     BYTES.with(|b| b.set(on));
 }
 
 /// Whether strings of this thread hold one byte per character.
 #[inline]
-pub fn bytes_mode() -> bool {
+pub(crate) fn bytes_mode() -> bool {
     BYTES.with(Cell::get)
 }
 
@@ -115,13 +115,13 @@ pub const RAW_BYTE: u32 = 0x12_0000;
 
 /// Whether `c` is a [`RAW_BYTE`] marker.
 #[inline]
-pub fn is_raw(c: u32) -> bool {
+pub(crate) fn is_raw(c: u32) -> bool {
     c & !0xFF == RAW_BYTE
 }
 
 /// Decodes an input line like [`chars`], but marks the bytes of invalid
 /// sequences with [`RAW_BYTE`].
-pub fn chars_marking_invalid(bytes: &[u8]) -> Vec<u32> {
+pub(crate) fn chars_marking_invalid(bytes: &[u8]) -> Vec<u32> {
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
@@ -138,7 +138,7 @@ pub fn chars_marking_invalid(bytes: &[u8]) -> Vec<u32> {
 
 /// Appends the bytes of input-line entry `c` to `out`: a [`RAW_BYTE`]
 /// marker stands for its byte, any other value for its encoding.
-pub fn push_entry(out: &mut Vec<u8>, c: u32) {
+pub(crate) fn push_entry(out: &mut Vec<u8>, c: u32) {
     if is_raw(c) {
         out.push((c & 0xFF) as u8);
     } else {

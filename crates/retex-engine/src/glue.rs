@@ -2,7 +2,7 @@
 
 /// Order of infinity of a glue component: `normal`, LuaTeX's `fi`, `fil`,
 /// `fill` or `filll`.
-pub type GlueOrder = u8;
+pub(crate) type GlueOrder = u8;
 
 /// Finite glue.
 pub const NORMAL: GlueOrder = 0;

@@ -5,6 +5,18 @@ use mlua::{Lua, MultiValue, Table, Value, Variadic};
 
 /// Installs the extensions.
 pub fn install(lua: &Lua) -> mlua::Result<()> {
+    install_md5(lua)?;
+
+    install_string(lua)?;
+
+    install_os(lua)?;
+
+    install_unicode(lua)?;
+    Ok(())
+}
+
+/// The library `md5`.
+fn install_md5(lua: &Lua) -> mlua::Result<()> {
     // md5
     let md5 = lua.create_table()?;
     md5.set(
@@ -26,7 +38,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         })?,
     )?;
     lua.globals().set("md5", md5)?;
+    Ok(())
+}
 
+/// What LuaTeX adds to `string`.
+fn install_string(lua: &Lua) -> mlua::Result<()> {
     // string extras
     let string: Table = lua.globals().get("string")?;
     string.set(
@@ -165,7 +181,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )
     .set_name("=[string extras]")
     .exec()?;
+    Ok(())
+}
 
+/// What LuaTeX adds to `os`.
+fn install_os(lua: &Lua) -> mlua::Result<()> {
     // os extras
     let os: Table = lua.globals().get("os")?;
     // LuaTeX's manual: os.type is "windows" or "unix", os.name "windows"
@@ -289,7 +309,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         "spawn",
         lua.create_function(|_, _a: MultiValue| Ok((Value::Nil, "restricted")))?,
     )?;
+    Ok(())
+}
 
+/// `unicode.utf8` (a subset of slnunicode).
+fn install_unicode(lua: &Lua) -> mlua::Result<()> {
     // unicode.utf8 (a subset of slnunicode)
     let utf8t = lua.create_table()?;
     utf8t.set(

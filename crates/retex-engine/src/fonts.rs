@@ -1,12 +1,13 @@
 //! Fonts as TeX sees them: metrics, parameters (`\fontdimen`), identifiers
 //! and font-related assignments (*TeX: The Program* §539–§582, §1252–§1261).
 //!
-//! Font files are not parsed here. A [`FontLoader`] supplied by the host
-//! (the native luaotfload replacement, or a TFM reader) turns a font request
-//! into a [`FontInfo`].
+//! Font files are not parsed here. The TFM reader or the host's
+//! `define_font` callback ([`crate::LuaHost::define_font`], native in
+//! retex-lua) turns a font request into a [`FontInfo`].
 
 use std::collections::HashMap;
 
+use crate::Callback;
 use crate::Engine;
 use crate::cmd::Cmd;
 use crate::eqtb::{Loc, Meaning, Val};
@@ -118,7 +119,7 @@ impl std::fmt::Debug for FontData {
 /// Host data of a TFM font: the parsed file and its raw bytes (kept for
 /// the format file).
 #[derive(Debug)]
-pub struct TfmData {
+pub(crate) struct TfmData {
     /// The parsed metrics.
     pub tfm: std::rc::Rc<retex_font::tfm::Tfm>,
     /// The file content.
@@ -126,7 +127,7 @@ pub struct TfmData {
 }
 
 /// Wraps a TFM font as font data.
-pub fn tfm_font_data(tfm: retex_font::tfm::Tfm, raw: Vec<u8>) -> FontData {
+pub(crate) fn tfm_font_data(tfm: retex_font::tfm::Tfm, raw: Vec<u8>) -> FontData {
     FontData(std::rc::Rc::new(TfmData {
         tfm: std::rc::Rc::new(tfm),
         raw,
@@ -318,7 +319,7 @@ impl ExtPart {
     }
 
     /// The recipe [`from_recipe`](Self::from_recipe) makes `parts` of.
-    pub fn to_recipe(parts: &[ExtPart]) -> [u32; 4] {
+    pub(crate) fn to_recipe(parts: &[ExtPart]) -> [u32; 4] {
         let rep = parts.iter().find(|p| p.extender).map_or(0, |p| p.code);
         let first_rep = parts.iter().position(|p| p.extender);
         let last_rep = parts.iter().rposition(|p| p.extender);
@@ -352,7 +353,7 @@ pub struct MathCharInfo {
 }
 
 /// The math kerns of a character's corners, in the order of
-/// [`MathKerns::TOP_RIGHT`] and the following constants.
+/// [`MathKern::TOP_RIGHT`] and the following constants.
 pub type MathKerns = [Option<MathKern>; 4];
 
 /// An OpenType math kern table, in scaled points: `values[i]` applies
@@ -432,16 +433,16 @@ pub struct FontTable {
     /// Fonts by id; id 0 is `\nullfont`.
     pub fonts: Vec<FontInfo>,
     /// Identifier control sequence of each font (TeX's `font_id_text`).
-    pub id_cs: Vec<CsId>,
+    pub(crate) id_cs: Vec<CsId>,
     /// Dense metric tables for fast lookup of small character codes, by
-    /// font id (see [`FontTable::sync_dense`]).
+    /// font id (see `FontTable::sync_dense`).
     pub dense: Vec<DenseMetrics>,
 }
 
 /// Number of character codes covered by [`DenseMetrics`].
 const DENSE_CHARS: usize = 0x800;
 
-/// Metrics of the characters below [`DENSE_CHARS`] in an array.
+/// Metrics of the characters below `DENSE_CHARS` in an array.
 #[derive(Clone, Debug, Default)]
 pub struct DenseMetrics {
     metrics: Box<[CharMetrics]>,
@@ -459,7 +460,7 @@ impl FontTable {
     /// Builds the dense tables of fonts added since the last call. Call
     /// before hot loops; the character metrics of a font must not change
     /// afterwards (call [`FontTable::invalidate_dense`] if they do).
-    pub fn sync_dense(&mut self) {
+    pub(crate) fn sync_dense(&mut self) {
         while self.dense.len() < self.fonts.len() {
             let f = &self.fonts[self.dense.len()];
             let mut metrics = vec![CharMetrics::default(); DENSE_CHARS].into_boxed_slice();
@@ -505,7 +506,7 @@ impl FontTable {
 
     /// The metrics of character `c` in font `f`.
     #[inline]
-    pub fn char_metrics(&self, f: u32, c: u32) -> Option<&CharMetrics> {
+    pub(crate) fn char_metrics(&self, f: u32, c: u32) -> Option<&CharMetrics> {
         if let Some(d) = self.dense.get(f as usize)
             && (c as usize) < DENSE_CHARS
         {
@@ -545,7 +546,7 @@ impl Engine {
     }
 
     /// The identifier control sequence of font `f`.
-    pub fn font_id_cs(&self, f: u32) -> CsId {
+    pub(crate) fn font_id_cs(&self, f: u32) -> CsId {
         self.fonts
             .id_cs
             .get(f as usize)
@@ -564,7 +565,7 @@ impl Engine {
     }
 
     /// Whether font `f` has character `c`.
-    pub fn font_has_char(&self, f: u32, c: u32) -> bool {
+    pub(crate) fn font_has_char(&self, f: u32, c: u32) -> bool {
         self.font(f).chars.contains_key(&c)
     }
 
@@ -597,7 +598,7 @@ impl Engine {
     }
 
     /// Scans a font identifier (`scan_font_ident`).
-    pub fn scan_font_ident(&mut self) {
+    pub(crate) fn scan_font_ident(&mut self) {
         self.get_nonblank_noncall();
         let f: i32 = match self.cur_cmd {
             Cmd::DefFont => self.eqtb.cur_font.val as i32,
@@ -628,7 +629,7 @@ impl Engine {
     /// recently loaded one) when a parameter beyond the last is read or
     /// written; only `n <= 0` is an error. (LuaTeX dies on absurdly large
     /// `n`; retex reports those as errors too, above [`MAX_FONT_DIMEN`].)
-    pub fn find_font_dimen(&mut self, _writing: bool) -> i32 {
+    pub(crate) fn find_font_dimen(&mut self, _writing: bool) -> i32 {
         self.scan_int();
         let n = self.cur_val;
         self.scan_font_ident();
@@ -662,14 +663,14 @@ impl Engine {
     }
 
     /// Stores a `\fontdimen` value found by `find_font_dimen`.
-    pub fn set_font_dimen(&mut self, loc: Option<(u32, u32)>, v: i32) {
+    pub(crate) fn set_font_dimen(&mut self, loc: Option<(u32, u32)>, v: i32) {
         if let Some((f, n)) = loc {
             self.fonts.fonts[f as usize].params[n as usize] = v;
         }
     }
 
     /// `\hyphenchar`, `\skewchar`, `\ignoreligaturesinfont` values.
-    pub fn font_int_param(&mut self, f: u32, n: u32) -> i32 {
+    pub(crate) fn font_int_param(&mut self, f: u32, n: u32) -> i32 {
         match n {
             0 => self.font(f).hyphen_char,
             1 => self.font(f).skew_char,
@@ -714,7 +715,7 @@ impl Engine {
 
     /// pdfTeX's spacing code `n` ([`FONT_KNBS_CODE`] ...) of character
     /// `c` in font `f`, 0 by default.
-    pub fn font_pdftex_code(&self, f: u32, c: u32, n: u32) -> i32 {
+    pub(crate) fn font_pdftex_code(&self, f: u32, c: u32, n: u32) -> i32 {
         self.font(f).char_codes[(n - 2) as usize]
             .get(&c)
             .copied()
@@ -722,7 +723,7 @@ impl Engine {
     }
 
     /// Sets `\hyphenchar`, `\skewchar`, `\ignoreligaturesinfont`.
-    pub fn set_font_int_param(&mut self, f: u32, n: u32, v: i32) {
+    pub(crate) fn set_font_int_param(&mut self, f: u32, n: u32, v: i32) {
         if let Some(fi) = self.fonts.fonts.get_mut(f as usize) {
             match n {
                 0 => fi.hyphen_char = v,
@@ -734,7 +735,7 @@ impl Engine {
 
     /// Sets `\lpcode`, `\rpcode`, `\efcode`, `\tagcode`. The first three
     /// are not set for characters that the font lacks.
-    pub fn set_font_char_code(&mut self, f: u32, n: u32, c: u32, v: i32) {
+    pub(crate) fn set_font_char_code(&mut self, f: u32, n: u32, c: u32, v: i32) {
         if n < 5 && self.fonts.char_metrics(f, c).is_none() {
             return;
         }
@@ -751,7 +752,7 @@ impl Engine {
     }
 
     /// `\font\cs=name at size` (`new_font`).
-    pub fn new_font(&mut self, global: bool) {
+    pub(crate) fn new_font(&mut self, global: bool) {
         if self.job_name.is_none() {
             self.open_log_file();
         }
@@ -884,7 +885,7 @@ impl Engine {
     /// TFM font when no callback is set, and registers it.
     pub fn load_font(&mut self, name: &[u8], size: i32) -> Option<u32> {
         if let Some(h) = self.lua.clone()
-            && h.has_callback("define_font")
+            && h.has_callback(Callback::DefineFont)
         {
             return h.define_font(self, name, size);
         }
@@ -945,7 +946,11 @@ impl Engine {
     /// is set, e.g. while building the LaTeX format).
     pub fn load_tfm(&mut self, name: &[u8], size: i32) -> Option<FontInfo> {
         let name_s = String::from_utf8_lossy(name).into_owned();
-        let path = self.find_file_by("find_font_file", &name_s, retex_kpath::FileFormat::Tfm)?;
+        let path = self.find_file_by(
+            Callback::FindFontFile,
+            &name_s,
+            retex_kpath::FileFormat::Tfm,
+        )?;
         let data = self.read_file_recorded(&path)?;
         let tfm = retex_font::tfm::Tfm::parse(&data).ok()?;
         let scaled = tfm.scaled(size);
@@ -1048,7 +1053,8 @@ impl Engine {
     /// is one, and loads its local fonts.
     fn attach_virtual_font(&mut self, f: u32, name: &[u8], size: i32, depth: u32) {
         let name_s = String::from_utf8_lossy(name).into_owned();
-        let Some(path) = self.find_file_by("find_vf_file", &name_s, retex_kpath::FileFormat::Vf)
+        let Some(path) =
+            self.find_file_by(Callback::FindVfFile, &name_s, retex_kpath::FileFormat::Vf)
         else {
             return;
         };
@@ -1092,7 +1098,7 @@ impl Engine {
 
     /// The lig/kern instruction of font `f` for the pair (`left`, `right`).
     #[inline]
-    pub fn lig_kern_step(&self, f: u32, left: u32, right: u32) -> Option<LigOp> {
+    pub(crate) fn lig_kern_step(&self, f: u32, left: u32, right: u32) -> Option<LigOp> {
         if let Some(d) = self.fonts.dense.get(f as usize)
             && left < 256
         {
@@ -1129,7 +1135,7 @@ impl Engine {
     /// lig/kern program, which math uses between ordinary characters (text
     /// is shaped by the luaotfload replacement).
     #[cold]
-    pub fn base_mode_kern(&self, f: u32, left: u32, right: u32) -> Option<LigOp> {
+    pub(crate) fn base_mode_kern(&self, f: u32, left: u32, right: u32) -> Option<LigOp> {
         let fi = self.font(f);
         if fi.kind != FontKind::OpenType {
             return None;
@@ -1155,7 +1161,7 @@ impl Engine {
     /// ToUnicode gives it: the letters of a ligature that the font has at
     /// a private code (`f_i` in EB Garamond). Empty for other fonts and
     /// for a glyph without text.
-    pub fn char_unicode(&self, f: u32, c: u32) -> Vec<u32> {
+    pub(crate) fn char_unicode(&self, f: u32, c: u32) -> Vec<u32> {
         self.font(f)
             .data
             .as_ref()
@@ -1173,7 +1179,7 @@ impl Engine {
     /// into a single glyph. A ligature of three letters (`ﬃ`) is so made
     /// from that of the first two (`ﬀ`) and the third (#89).
     #[cold]
-    pub fn base_mode_lig(&self, f: u32, left: u32, right: u32) -> Option<LigOp> {
+    pub(crate) fn base_mode_lig(&self, f: u32, left: u32, right: u32) -> Option<LigOp> {
         let fi = self.font(f);
         if fi.kind != FontKind::OpenType || fi.math_constants.is_some() {
             return None;
@@ -1237,13 +1243,13 @@ impl Engine {
     }
 
     /// The TFM data of font `f`, for TeX's ligature/kerning of TFM fonts.
-    pub fn tfm_of(&self, f: u32) -> Option<std::rc::Rc<retex_font::tfm::Tfm>> {
+    pub(crate) fn tfm_of(&self, f: u32) -> Option<std::rc::Rc<retex_font::tfm::Tfm>> {
         let d = self.font(f).data.as_ref()?;
         d.0.downcast_ref::<TfmData>().map(|t| t.tfm.clone())
     }
 
     /// `\letterspacefont` (LuaTeX).
-    pub fn letterspace_font(&mut self, global: bool) {
+    pub(crate) fn letterspace_font(&mut self, global: bool) {
         self.get_r_token();
         let u = self.cur_cs;
         self.scan_optional_equals();
@@ -1296,7 +1302,7 @@ impl Engine {
     }
 
     /// `\copyfont` (LuaTeX).
-    pub fn copy_font(&mut self, global: bool) {
+    pub(crate) fn copy_font(&mut self, global: bool) {
         self.get_r_token();
         let u = self.cur_cs;
         self.scan_font_ident();

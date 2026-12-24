@@ -8,46 +8,97 @@
 //! [`Backend`] in page coordinates (`\outputmode>0`) or to the
 //! [`crate::dvi`] writer in DVI coordinates (`\outputmode=0`).
 
+use crate::Callback;
 use crate::Engine;
 use crate::fonts::PacketCommand;
 use crate::glue::Glue;
 use crate::nodes::{NodeData, NodeRef, RUNNING, Whatsit, glue_sub, id};
 use crate::primitives_gen::{assign_dimen as dp, assign_int as ip};
 
+/// What a backend does for runs that start from a point of an earlier
+/// one: preamble snapshots and `--watch` (see
+/// `docs/design/incremental-rebuilds.md`).
+pub trait Resume {
+    /// Before the process forks for a preamble snapshot: writes out what
+    /// is buffered (see [`resume`](Self::resume)).
+    fn suspend(&mut self) -> std::io::Result<()>;
+
+    /// Whether a pass can resume from the snapshot taken at
+    /// [`suspend`](Self::suspend): the output file is still there, at least
+    /// as long as then (a failed build may have removed it).
+    fn resumable(&self) -> bool;
+
+    /// In a process resumed from a preamble snapshot: reopens the output
+    /// file opened before the snapshot, cut back to its length then (the
+    /// forked processes share the file's position otherwise).
+    fn resume(&mut self) -> std::io::Result<()>;
+
+    /// A fingerprint of the state that decides what the backend writes
+    /// from now on (see [`crate::fingerprint`]): not what it wrote.
+    fn fingerprint(&mut self) -> u64;
+
+    /// For `--watch` (see `docs/design/incremental-rebuilds.md`): what the
+    /// output holds so far, flushed to the file, as an encoded
+    /// `retex_pdf::Prefix`; `None` if there is no output file.
+    fn prefix(&mut self) -> Option<Vec<u8>>;
+
+    /// The output file, and where it was first opened (it keeps that name
+    /// once the run is over).
+    fn output_file(&self) -> Option<(std::path::PathBuf, std::path::PathBuf)>;
+
+    /// Gives the output file the second name `to`, under which it goes on
+    /// (its first name may then be given to another file).
+    fn divert(&mut self, to: &std::path::Path) -> std::io::Result<()>;
+
+    /// Goes on in file `to` with another run's `prefix` (see
+    /// [`prefix`](Self::prefix)), read from that run's file `from`,
+    /// followed by `saved` from `cut` on: this backend's output up to the
+    /// end (taken from its file before the other run changed it), the two
+    /// runs being in the same state at that point.
+    fn splice(
+        &mut self,
+        prefix: &[u8],
+        from: &std::path::Path,
+        saved: &[u8],
+        cut: u64,
+        to: &std::path::Path,
+    ) -> std::io::Result<()>;
+}
+
 /// A destination for shipped pages (the PDF writer). Coordinates are in
 /// scaled points from the lower-left corner of the page, y upwards.
-pub trait Backend {
+pub trait Backend: Resume {
     /// Starts a page of the given size.
     fn begin_page(&mut self, engine: &Engine, width: i32, height: i32);
+
     /// Draws character `chr` of font `font` with its origin at (x, y).
     fn glyph(&mut self, engine: &Engine, font: u32, chr: u32, x: i32, y: i32);
+
     /// Draws a glyph expanded horizontally by `ef` millionths of its width
     /// (font expansion; `ef` is never 0).
-    fn glyph_expanded(&mut self, engine: &Engine, font: u32, chr: u32, x: i32, y: i32, ef: i32) {
-        let _ = ef;
-        self.glyph(engine, font, chr, x, y);
-    }
+    fn glyph_expanded(&mut self, engine: &Engine, font: u32, chr: u32, x: i32, y: i32, ef: i32);
+
     /// Notes to print in the log since the last call, as C strings (the
     /// encoding files pdfTeX reads at a font's first use).
-    fn take_log_notes(&mut self) -> Vec<String> {
-        Vec::new()
-    }
+    fn take_log_notes(&mut self) -> Vec<String>;
+
     /// Draws a filled rule with its lower-left corner at (x, y).
     fn rule(&mut self, x: i32, y: i32, width: i32, height: i32);
+
     /// Emits a literal (`\pdfextension literal`) at (x, y).
     fn literal(&mut self, mode: u8, data: &[u8], x: i32, y: i32);
+
     /// Emits text written by `pdf.print` at (x, y): a literal without
     /// the newline after it (observed).
-    fn print(&mut self, mode: u8, data: &[u8], x: i32, y: i32) {
-        self.literal(mode, data, x, y);
-    }
+    fn print(&mut self, mode: u8, data: &[u8], x: i32, y: i32);
+
     /// Gives the current page the place `index` among the pages (the
     /// `page_order_index` callback); without it, page n has index n.
-    fn page_order_index(&mut self, index: i64) {
-        let _ = index;
-    }
+    fn page_order_index(&mut self, index: i64);
+
     /// Finishes the page.
     fn end_page(&mut self, engine: &Engine);
+
     /// Finishes the document.
     fn finish(&mut self, engine: &mut Engine) -> Option<Finished>;
 
@@ -68,150 +119,66 @@ pub trait Backend {
         self.literal(0, &d, x, y);
     }
 
-    /// Before the process forks for a preamble snapshot: writes out what
-    /// is buffered (see [`resume`](Self::resume)).
-    fn suspend(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-
-    /// Whether a pass can resume from the snapshot taken at
-    /// [`suspend`](Self::suspend): the output file is still there, at least
-    /// as long as then (a failed build may have removed it).
-    fn resumable(&self) -> bool {
-        true
-    }
-
-    /// A fingerprint of the state that decides what the backend writes
-    /// from now on (see [`crate::fingerprint`]): not what it wrote.
-    fn fingerprint(&mut self) -> u64 {
-        0
-    }
-
-    /// For `--watch` (see `docs/design/incremental-rebuilds.md`): what the
-    /// output holds so far, flushed to the file, as an encoded
-    /// `retex_pdf::Prefix`; `None` if there is no output file.
-    fn prefix(&mut self) -> Option<Vec<u8>> {
-        None
-    }
-
-    /// The output file, and where it was first opened (it keeps that name
-    /// once the run is over).
-    fn output_file(&self) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
-        None
-    }
-
-    /// Gives the output file the second name `to`, under which it goes on
-    /// (its first name may then be given to another file).
-    fn divert(&mut self, _to: &std::path::Path) -> std::io::Result<()> {
-        Err(std::io::Error::other("not supported"))
-    }
-
-    /// Goes on in file `to` with another run's `prefix` (see
-    /// [`prefix`](Self::prefix)), read from that run's file `from`,
-    /// followed by `saved` from `cut` on: this backend's output up to the
-    /// end (taken from its file before the other run changed it), the two
-    /// runs being in the same state at that point.
-    fn splice(
-        &mut self,
-        _prefix: &[u8],
-        _from: &std::path::Path,
-        _saved: &[u8],
-        _cut: u64,
-        _to: &std::path::Path,
-    ) -> std::io::Result<()> {
-        Err(std::io::Error::other("not supported"))
-    }
-
-    /// In a process resumed from a preamble snapshot: reopens the output
-    /// file opened before the snapshot, cut back to its length then (the
-    /// forked processes share the file's position otherwise).
-    fn resume(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-
     /// Gives up the output file: with `remove`, it is deleted (after a
     /// fatal error), otherwise left empty (no pages), as LuaTeX does.
-    fn abandon(&mut self, _remove: bool) {}
+    fn abandon(&mut self, remove: bool);
 
     /// Prepares for writing an object whose text is still to be made
     /// (allocates the object stream it will go into, as LuaTeX does).
-    fn begin_object(&mut self, _engine: &Engine) {}
+    fn begin_object(&mut self, engine: &Engine);
 
     /// The object number of the page begun last.
-    fn current_page_object(&self) -> Option<i32> {
-        None
-    }
+    fn current_page_object(&self) -> Option<i32>;
 
     /// Writes the page's contents and dictionary: the page attributes and
     /// resources of `items` are final, and whether there are annotations.
-    fn close_page_contents(&mut self, _engine: &Engine, _items: &crate::pdfext::PageItems) {}
+    fn close_page_contents(&mut self, engine: &Engine, items: &crate::pdfext::PageItems);
 
     /// Hands over the page's annotations, links, destinations and
     /// referenced objects, just before [`end_page`](Self::end_page).
-    fn page_items(&mut self, _engine: &Engine, _items: &crate::pdfext::PageItems) {}
+    fn page_items(&mut self, engine: &Engine, items: &crate::pdfext::PageItems);
 
     /// Starts writing box resource `index` (natural size `size` = width,
     /// height, depth) as a form XObject; drawing goes into the form until
     /// [`end_box_form`](Self::end_box_form).
     fn begin_box_form(
         &mut self,
-        _engine: &Engine,
-        _index: u32,
-        _size: (i32, i32, i32),
-        _attr: &[u8],
-        _resources: &[u8],
-    ) {
-    }
+        engine: &Engine,
+        index: u32,
+        size: (i32, i32, i32),
+        attr: &[u8],
+        resources: &[u8],
+    );
 
     /// Finishes the box resource being written (its content stream).
-    fn end_box_form(&mut self, _engine: &Engine) {}
+    fn end_box_form(&mut self, engine: &Engine);
 
     /// Writes the resources of the box resource finished last, after the
     /// forms it uses.
-    fn close_box_form_resources(&mut self, _engine: &Engine) {}
+    fn close_box_form_resources(&mut self, engine: &Engine);
 
     /// Writes the resources of the page ended last, after the forms it
     /// uses.
-    fn close_page_resources(&mut self, _engine: &Engine) {}
+    fn close_page_resources(&mut self, engine: &Engine);
 
     /// Draws box resource `index` with its lower-left corner at (x, y),
     /// scaled to `width` × `height` (height + depth).
-    fn box_form(
-        &mut self,
-        _engine: &Engine,
-        _index: u32,
-        _x: i32,
-        _y: i32,
-        _width: i32,
-        _height: i32,
-    ) {
-    }
+    fn box_form(&mut self, engine: &Engine, index: u32, x: i32, y: i32, width: i32, height: i32);
 
     /// Writes image resource `index` (its object number) now (`\immediate`).
-    fn write_image(&mut self, _engine: &Engine, _index: u32) {}
+    fn write_image(&mut self, engine: &Engine, index: u32);
 
     /// Draws image resource `index` with its lower-left corner at (x, y),
     /// `width` wide and `height` (height + depth) tall.
-    fn image(
-        &mut self,
-        _engine: &Engine,
-        _index: u32,
-        _x: i32,
-        _y: i32,
-        _width: i32,
-        _height: i32,
-    ) {
-    }
+    fn image(&mut self, engine: &Engine, index: u32, x: i32, y: i32, width: i32, height: i32);
 
     /// The images written (when the pages and forms using them were
     /// closed) since the last call, if the backend writes them that way;
     /// `None` to have them announced at the end of the page using them.
-    fn written_images(&mut self) -> Option<Vec<u32>> {
-        None
-    }
+    fn written_images(&mut self) -> Option<Vec<u32>>;
 
     /// Writes an object created with `\pdfextension obj`.
-    fn write_object(&mut self, _engine: &Engine, _obj: &crate::pdfext::PdfObject) {}
+    fn write_object(&mut self, engine: &Engine, obj: &crate::pdfext::PdfObject);
 }
 
 /// What the backend reports when the document is finished.
@@ -304,7 +271,7 @@ impl Engine {
         }
         // The `start_page_number` callback replaces ` [` and the page
         // numbers, `stop_page_number` the closing `]` (observed).
-        if !self.simple_callback("start_page_number") {
+        if !self.simple_callback(Callback::StartPageNumber) {
             if self.printer.term_offset > self.printer.max_print_line.saturating_sub(9) {
                 self.printer.print_ln();
             } else if self.printer.term_offset > 0 || self.printer.file_offset > 0 {
@@ -336,7 +303,7 @@ impl Engine {
             self.luatex_fatal("pdf backend", msg);
         }
         if tracing {
-            if !self.simple_callback("stop_page_number") {
+            if !self.simple_callback(Callback::StopPageNumber) {
                 self.printer.print_char(']' as u32);
             }
             self.begin_diagnostic();
@@ -344,7 +311,7 @@ impl Engine {
             self.end_diagnostic(true);
         }
         self.ship_box(p);
-        if !tracing && !self.simple_callback("stop_page_number") {
+        if !tracing && !self.simple_callback(Callback::StopPageNumber) {
             self.printer.print_char(']' as u32);
         }
         self.dead_cycles = 0;
@@ -439,11 +406,11 @@ impl Engine {
         if let Some(mut be) = walker.backend.take() {
             // Observed: called before the page's attributes and resources
             // are written, with true for a page, false for a form.
-            self.value_callback("finish_pdfpage", &[crate::CallbackArg::Bool(true)]);
+            self.value_callback(Callback::FinishPdfpage, &[crate::CallbackArg::Bool(true)]);
             // Observed: the pages are put in the order of these numbers.
             let page = [crate::CallbackArg::Int(i64::from(self.total_pages) + 1)];
             if let Some(crate::CallbackResult::Int(i)) =
-                self.value_callback("page_order_index", &page)
+                self.value_callback(Callback::PageOrderIndex, &page)
             {
                 be.page_order_index(i);
             }
@@ -487,7 +454,7 @@ impl Engine {
 
     /// Finishes the PDF file and nothing else, quietly: for `--watch`,
     /// in a process that writes a PDF spliced from two runs (see
-    /// [`Backend::splice`]). Returns whether it was written.
+    /// [`Resume::splice`]). Returns whether it was written.
     pub fn finish_pdf_only(&mut self) -> bool {
         let Some(mut be) = self.backend.take() else {
             return false;
@@ -509,8 +476,8 @@ impl Engine {
     /// Prints LuaTeX's note about reading font map file `name`
     /// (`{/path/pdftex.map}`), when it exists.
     pub(crate) fn print_map_file_note(&mut self, name: &str) {
-        let given = self.has_callback("find_map_file");
-        let path = self.find_file_by("find_map_file", name, retex_kpath::FileFormat::Map);
+        let given = self.has_callback(Callback::FindMapFile);
+        let path = self.find_file_by(Callback::FindMapFile, name, retex_kpath::FileFormat::Map);
         if given {
             let mut map = retex_pdf::type1::FontMap::default();
             if let Some(path) = &path
@@ -765,12 +732,12 @@ impl Engine {
         const RADICAL: u16 = 8;
         if (USER..=RADICAL).contains(&sub)
             && w.backend.is_some()
-            && self.has_callback("process_rule")
+            && self.has_callback(Callback::ProcessRule)
         {
             let (x, y) = w.pos(h, v);
             let args = [A::Node(p), A::Int(width.into()), A::Int(height.into())];
             self.with_page_stream(w, (x, y), |e| {
-                e.value_callback("process_rule", &args);
+                e.value_callback(Callback::ProcessRule, &args);
             });
         } else if !matches!(sub, EMPTY | USER) {
             Self::out_rule(w, h, v, width, height);
@@ -832,7 +799,7 @@ impl Engine {
     /// Writes box resource `n` as a form: ships its box into the form with
     /// the box's reference point at (0, depth), then the forms it uses that
     /// are not written yet, then its resources.
-    pub fn write_box_resource(&mut self, be: Box<dyn Backend>, n: u32) -> Box<dyn Backend> {
+    pub(crate) fn write_box_resource(&mut self, be: Box<dyn Backend>, n: u32) -> Box<dyn Backend> {
         let Some(slot) = self.box_resource_slot(n) else {
             return be;
         };
@@ -878,7 +845,7 @@ impl Engine {
             self.hlist_out(&mut walker, r.list, 0, bh);
         }
         let mut be = walker.backend.take().expect("the walker keeps the backend");
-        self.value_callback("finish_pdfpage", &[crate::CallbackArg::Bool(false)]);
+        self.value_callback(Callback::FinishPdfpage, &[crate::CallbackArg::Bool(false)]);
         be.end_box_form(self);
         self.box_resources[slot].written = true;
         for obj in self.form_objects.pop().unwrap_or_default() {
@@ -1919,7 +1886,7 @@ impl Engine {
     }
 
     /// Finishes the output file at the end of the run and reports it.
-    pub fn finish_backend(&mut self) {
+    pub(crate) fn finish_backend(&mut self) {
         if let Some(f) = self.final_hook {
             f(self);
         }
@@ -1954,7 +1921,7 @@ impl Engine {
             // document is about to be finished (gregoriotex writes its
             // `.gaux` file there).
             if self.eqtb.int(ip::OUTPUTMODE) > 0 {
-                self.simple_callback("finish_pdffile");
+                self.simple_callback(Callback::FinishPdffile);
             }
             self.pdf_finish_document();
             self.flush_pending_objects(be.as_mut());
@@ -2000,7 +1967,7 @@ impl Engine {
     /// instead of `<jobname>.pdf` or `.dvi`. Observed: called before the
     /// first page; the last lines of the log still name the usual file.
     fn find_output_file(&mut self) {
-        if self.files.output_file.is_some() || !self.has_callback("find_output_file") {
+        if self.files.output_file.is_some() || !self.has_callback(Callback::FindOutputFile) {
             return;
         }
         let pdf = self.eqtb.int(ip::OUTPUTMODE) > 0;
@@ -2008,7 +1975,10 @@ impl Engine {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let name = name.into_owned().into_bytes();
         let args = [crate::CallbackArg::Str(name.clone())];
-        match self.file_callback("find_output_file", &args).flatten() {
+        match self
+            .file_callback(Callback::FindOutputFile, &args)
+            .flatten()
+        {
             Some(n) if self.name_ok(&n, retex_kpath::Access::Write) => {
                 self.files.output_file = Some(match &self.files.output_dir {
                     Some(d) if !self.files.private_output_dir => d.join(n),
@@ -2021,7 +1991,7 @@ impl Engine {
 
     /// The path of output file `<jobname>.<ext>` (in `-output-directory`),
     /// or the one given by the `find_output_file` callback.
-    pub fn output_path(&self, ext: &str) -> std::path::PathBuf {
+    pub(crate) fn output_path(&self, ext: &str) -> std::path::PathBuf {
         if let Some(p) = &self.files.output_file {
             return p.clone();
         }
@@ -2062,7 +2032,7 @@ impl Engine {
     /// Prints `Output written on NAME (N pages, B bytes).`.
     fn print_output_written(&mut self, name: &str, pages: u32, size: u64) {
         self.output_written = Some((name.to_owned(), pages, size));
-        if self.has_callback("stop_run") {
+        if self.has_callback(Callback::StopRun) {
             return;
         }
         self.printer.print_nl("Output written on ");

@@ -1,4 +1,4 @@
-//! Shared helpers of the differential tests of native macros.
+//! Shared helpers of the tests.
 //!
 //! `RETEX_TEST_TL=<dir>` runs them against another TeX Live year's macro
 //! packages: `<dir>/tree` holds that year's unpacked runtime archives
@@ -9,6 +9,7 @@
 
 #![allow(dead_code)]
 
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Points `cmd` at the TeX Live year of `RETEX_TEST_TL`, if set.
@@ -79,4 +80,20 @@ pub fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec
         .into_iter()
         .map(|r| r.into_inner().unwrap().expect("every item is done"))
         .collect()
+}
+
+/// Whether the TeX installation has `file`.
+pub fn have(file: &str) -> bool {
+    Command::new("kpsewhich")
+        .arg(file)
+        .output()
+        .map(|o| o.status.success() && !o.stdout.is_empty())
+        .unwrap_or(false)
+}
+
+/// The file `name` of `tests/data`.
+pub fn data(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data")
+        .join(name)
 }

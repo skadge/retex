@@ -3,7 +3,7 @@
 //!
 //! **Sampling.** A timer thread adds the time elapsed to [`PENDING`] every
 //! millisecond. The engine looks at it at each macro call and each step
-//! of the main loop ([`Engine::profile_tick`]), and charges the time to
+//! of the main loop (`Engine::profile_tick`), and charges the time to
 //! its current state: the files and macros on the input stack, and the
 //! engine work under way ([`Work`], marked by [`Engine::work_begin`] and
 //! [`Engine::work_end`]). Without a profiler the counter stays zero, and
@@ -75,7 +75,7 @@ pub struct FileInfo {
 /// Where macros were defined.
 #[derive(Default)]
 pub struct Origins {
-    /// The files, by id - 1 ([`crate::input::TextLevel::profile_file`]).
+    /// The files, by id - 1 (`crate::input::TextLevel::profile_file`).
     pub files: Vec<FileInfo>,
     /// Origins (file id, line), by origin - 1.
     places: Vec<(u32, u32)>,
@@ -91,13 +91,6 @@ impl Origins {
     pub fn place(&self, origin: u32) -> Option<(&FileInfo, u32)> {
         let &(file, line) = self.places.get(origin.checked_sub(1)? as usize)?;
         Some((self.files.get(file.checked_sub(1)? as usize)?, line))
-    }
-
-    /// The file id of `origin`.
-    pub fn file_of(&self, origin: u32) -> Option<u32> {
-        self.places
-            .get(origin.checked_sub(1)? as usize)
-            .map(|p| p.0)
     }
 }
 
@@ -286,7 +279,7 @@ impl Engine {
     /// Charges the time elapsed since the last sample, if any, to the
     /// current state. Called often: cheap when there is nothing to do.
     #[inline]
-    pub fn profile_tick(&mut self) {
+    pub(crate) fn profile_tick(&mut self) {
         if PENDING.load(Ordering::Relaxed) != 0 {
             self.take_sample(None);
         }

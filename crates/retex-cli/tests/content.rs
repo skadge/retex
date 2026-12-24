@@ -6,14 +6,10 @@
 //! file `TZ=UTC SOURCE_DATE_EPOCH=0 luatex -ini` writes for it, without
 //! the lines that show glyphs (Type 1 strings are written differently).
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+mod common;
+use common::data;
 
-fn data(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/data")
-        .join(name)
-}
+use std::process::Command;
 
 /// Writes a regenerated expected file whole (a rename): the test that
 /// compares with it may be reading it at the same time.

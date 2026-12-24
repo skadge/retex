@@ -8,7 +8,7 @@ use crate::primitives_gen::{Group, PRIMITIVES, Primitive};
 
 /// pdfTeX's primitives that LuaTeX lacks, implemented in retex (its
 /// identity, its utilities, its parameters and spacing codes), defined
-/// only in the pdfTeX identity ([`pdftex_set`]).
+/// only in the pdfTeX identity (`pdftex_set`).
 pub const PDFTEX_IDENTITY: &[Primitive] = &[
     Primitive {
         name: "pdftexversion",
@@ -374,7 +374,7 @@ pub const PDFTEX_SHARED: &[Primitive] = &[
 /// of its primitives and a keyword ([`pdftex_aliases`]). e-TeX's TeX--XeT
 /// (`\TeXXeTstate`, `\beginL` ...) is not there. From
 /// `data/pdftex-primitives-retex.txt`.
-pub fn pdftex_set() -> Vec<(&'static str, Cmd, u32)> {
+pub(crate) fn pdftex_set() -> Vec<(&'static str, Cmd, u32)> {
     let mut out = Vec::new();
     for line in PDFTEX_PRIMITIVES.lines().filter(|l| !l.starts_with('#')) {
         let Some((name, class)) = line.split_once(' ') else {
@@ -414,7 +414,7 @@ pub fn pdftex_set() -> Vec<(&'static str, Cmd, u32)> {
 
 /// The primitive of the pdfTeX identity with this name, as (command,
 /// modifier): what `\pdfprimitive` and `\ifpdfprimitive` look up there.
-pub fn pdftex_lookup(name: &[u8]) -> Option<(Cmd, u32)> {
+pub(crate) fn pdftex_lookup(name: &[u8]) -> Option<(Cmd, u32)> {
     static T: OnceLock<HashMap<&'static [u8], (Cmd, u32)>> = OnceLock::new();
     T.get_or_init(|| {
         pdftex_set()
@@ -429,7 +429,7 @@ pub fn pdftex_lookup(name: &[u8]) -> Option<(Cmd, u32)> {
 /// The printed name of the primitive with this command and modifier in
 /// the pdfTeX identity: pdfTeX's name (`\pdfpagewidth` for LuaTeX's
 /// `\pagewidth`).
-pub fn pdftex_name_of(cmd: Cmd, chr: u32) -> Option<&'static str> {
+pub(crate) fn pdftex_name_of(cmd: Cmd, chr: u32) -> Option<&'static str> {
     static T: OnceLock<HashMap<(Cmd, u32), &'static str>> = OnceLock::new();
     T.get_or_init(|| {
         let mut m: HashMap<(Cmd, u32), &'static str> = HashMap::new();
@@ -452,14 +452,14 @@ pub fn pdftex_name_of(cmd: Cmd, chr: u32) -> Option<&'static str> {
 
 /// The modifiers of pdfTeX's primitives that LuaTeX writes as one of
 /// its primitives and a keyword (`\pdfannot`, `\pdfextension annot`):
-/// `ALIAS_BASE + n`, `n` the index in [`pdftex_aliases`]. The command is
+/// `ALIAS_BASE + n`, `n` the index in `pdftex_aliases`. The command is
 /// LuaTeX's primitive's.
 pub const ALIAS_BASE: u32 = 1000;
 
 /// One such primitive: its name, LuaTeX's command and modifier, and the
 /// keyword.
 #[derive(Debug)]
-pub struct Alias {
+pub(crate) struct Alias {
     /// pdfTeX's name (`pdfannot`).
     pub name: &'static str,
     /// LuaTeX's primitive's command and modifier (`\pdfextension`).
@@ -473,7 +473,7 @@ pub struct Alias {
 /// pdfTeX's primitives that LuaTeX writes as `\pdfextension`,
 /// `\pdfvariable` or `\pdffeedback` with a keyword, as `luatex85.sty`
 /// defines them (`data/pdftex-primitives-retex.txt`).
-pub fn pdftex_aliases() -> &'static [Alias] {
+pub(crate) fn pdftex_aliases() -> &'static [Alias] {
     static A: OnceLock<Vec<Alias>> = OnceLock::new();
     A.get_or_init(|| {
         let mut out = Vec::new();

@@ -1563,7 +1563,7 @@ impl Retex {
             }));
         }
         let run = move || {
-            let mut driver = crate::Driver::new(args, true, false, false);
+            let mut driver = crate::driver::Driver::new(args, true, false, false);
             driver.run(false)
         };
         // WASI has no threads: the build runs on the calling thread, whose
@@ -1809,7 +1809,7 @@ pub fn clean(main: impl AsRef<Path>, job: Option<&str>) -> std::io::Result<()> {
         .parent()
         .unwrap_or(Path::new("."))
         .join(".retex")
-        .join(crate::aux_dir_name(&abs, &job));
+        .join(crate::jobfiles::aux_dir_name(&abs, &job));
     match std::fs::remove_dir_all(&dir) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         r => r,
@@ -2342,7 +2342,7 @@ impl Document {
         };
         let html = retex_odf::HtmlOptions::default();
         let (data, files, _warnings) =
-            crate::convert_odf(&pdf, format, &doc_dir, media, &html, "document", false);
+            crate::convert::convert_odf(&pdf, format, &doc_dir, media, &html, "document", false);
         Ok((data, files))
     }
 }

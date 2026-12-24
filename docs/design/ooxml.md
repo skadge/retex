@@ -76,7 +76,7 @@ frame whose paragraphs are not shown in the same states.
 
 The ODP output of the model was checked against the output before the
 split on nine decks (the sample talk, a corpus talk of 38 pages, the
-decks of `crates/retex-cli/tests/odp_output.rs`, and decks of
+decks of `crates/retex-cli/tests/office/odp_output.rs`, and decks of
 overlays, notes, transitions, media and tables): every package,
 `content.xml`, `styles.xml` and each file in it, was the same byte for
 byte.
@@ -434,7 +434,7 @@ luamml, or a pass over the noads, then a mapping to OMML (`m:f`,
 
 Word and PowerPoint are not available for the tests. The checks:
 
-1. Structure tests (`crates/retex-cli/tests/docx_output.rs`,
+1. Structure tests (`crates/retex-cli/tests/office/docx_output.rs`,
    `pptx_output.rs`), as for ODT: every part parses, has a content
    type, and every relationship resolves; the expected elements are
    present.
@@ -558,7 +558,7 @@ formulas in its lines.
 
 Decks: the samples' talk (`samples/slides`, 13 slides), a talk of the
 corpus (22 slides from 38 pages), the decks of
-`crates/retex-cli/tests/odp_output.rs`, and decks of overlays, notes,
+`crates/retex-cli/tests/office/odp_output.rs`, and decks of overlays, notes,
 transitions, media (`multimedia`, `media9`), TikZ and tables (nine
 decks, 72 slides, 226 appear and disappear effects, 86 of them by
 paragraph).

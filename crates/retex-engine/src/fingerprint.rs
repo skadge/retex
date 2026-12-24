@@ -111,7 +111,7 @@ impl Fp {
 /// nor changed in place: a code table copies a shared page before
 /// changing it.
 #[derive(Default)]
-pub struct FpCache {
+pub(crate) struct FpCache {
     pages: HashMap<usize, (Rc<Page>, u64)>,
     macros: HashMap<usize, (Rc<Macro>, u64)>,
 }

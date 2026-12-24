@@ -3,23 +3,19 @@
 # files that have become shorter; a limit is raised by hand, with the
 # reason in the commit's message.
  2500 crates/retex-cli/src/embed.rs
- 4500 crates/retex-cli/src/explain.rs
- 4200 crates/retex-cli/src/lib.rs
  2400 crates/retex-cli/src/pdfout.rs
- 2500 crates/retex-cli/tests/odt_output.rs
+ 2500 crates/retex-cli/tests/office/odt_output.rs
  2200 crates/retex-engine/src/linebreak.rs
  3000 crates/retex-engine/src/mlist.rs
  2100 crates/retex-engine/src/native/l3regex.rs
  2500 crates/retex-engine/src/native/pgfmath.rs
  4900 crates/retex-engine/src/primitives_gen.rs
- 2300 crates/retex-engine/src/shipout.rs
+ 2200 crates/retex-engine/src/shipout.rs
  2500 crates/retex-font/src/unicode_tables.rs
  2500 crates/retex-font/src/variations.rs
  3400 crates/retex-highlight/src/lexers/matlab.rs
  2600 crates/retex-image/src/svg.rs
  2600 crates/retex-lsp/src/lint.rs
- 3400 crates/retex-lua/src/nodelib.rs
- 2200 crates/retex-lua/src/texlib.rs
  2200 crates/retex-mp/src/decimal.rs
  2100 crates/retex-mp/src/number.rs
  4300 crates/retex-mp/src/ops.rs

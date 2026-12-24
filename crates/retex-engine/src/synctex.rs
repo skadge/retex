@@ -263,7 +263,7 @@ impl Synctex {
 
     /// Ends a run of glyphs at `h`: an `x` record.
     #[inline]
-    pub fn end_run(&mut self, h: i32, v: i32) {
+    pub(crate) fn end_run(&mut self, h: i32, v: i32) {
         if self.run {
             self.run = false;
             let f = self.ctx;
@@ -279,7 +279,7 @@ impl Synctex {
 
     /// A box with contents opens at (`h`, `v`): its reference point for
     /// an hbox, its top left corner for a vbox.
-    pub fn box_open(&mut self, hlist: bool, f: Fields, h: i32, v: i32, size: [i32; 3]) {
+    pub(crate) fn box_open(&mut self, hlist: bool, f: Fields, h: i32, v: i32, size: [i32; 3]) {
         self.record(if hlist { b'(' } else { b'[' }, f, h, v, &size);
         self.ctx = f;
         self.last = (h, v);
@@ -290,7 +290,7 @@ impl Synctex {
     /// The box opened last closes; (`h`, `v`) is where its contents end:
     /// the end of the baseline of an hbox, the bottom left corner of a
     /// vbox.
-    pub fn box_close(&mut self, hlist: bool, f: Fields, h: i32, v: i32) {
+    pub(crate) fn box_close(&mut self, hlist: bool, f: Fields, h: i32, v: i32) {
         let out = self.out();
         out.line.push(if hlist { b')' } else { b']' });
         out.line.push(b'\n');
@@ -302,7 +302,7 @@ impl Synctex {
     }
 
     /// An empty box.
-    pub fn void_box(&mut self, hlist: bool, f: Fields, h: i32, v: i32, size: [i32; 3]) {
+    pub(crate) fn void_box(&mut self, hlist: bool, f: Fields, h: i32, v: i32, size: [i32; 3]) {
         self.flush_kern(None);
         self.record(if hlist { b'h' } else { b'v' }, f, h, v, &size);
         self.ctx = f;
@@ -399,7 +399,7 @@ impl Engine {
 
     /// Called when the job starts and when `\synctex` changes: starts
     /// keeping the fields of nodes once `\synctex` is nonzero.
-    pub fn synctex_changed(&mut self) {
+    pub(crate) fn synctex_changed(&mut self) {
         if self.eqtb.int(ip::SYNCTEX) != 0 && self.synctex_allowed() && self.nodes.sync.is_none() {
             self.nodes.enable_sync();
             self.sync_input_changed();

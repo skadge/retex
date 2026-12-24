@@ -20,7 +20,7 @@ use crate::token::Token;
 
 /// A colour model of the subset.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
+pub(crate) enum Model {
     Rgb,
     Gray,
     Cmyk,
@@ -103,7 +103,7 @@ fn group<'a>(toks: &'a [Token], i: &mut usize) -> Option<&'a [Token]> {
 
 /// The four arguments of `\xcolor@` in a colour macro's body
 /// (`\xcolor@{<cls>}{<drv>}{<mod>}{<clr>}`).
-pub fn xcolor_args(e: &Engine, cs: CsId) -> Option<[Vec<Token>; 4]> {
+pub(crate) fn xcolor_args(e: &Engine, cs: CsId) -> Option<[Vec<Token>; 4]> {
     let xcolor_at = e.hash.lookup(b"xcolor@")?;
     let body = deps::plain_body(e, cs)?;
     if e.eqtb.meaning(cs).cmd != Cmd::Call || body.first() != Some(&Token::cs(xcolor_at)) {
@@ -119,7 +119,7 @@ pub fn xcolor_args(e: &Engine, cs: CsId) -> Option<[Vec<Token>; 4]> {
 
 /// The colour named `name` as `\@xcolor@` reads it: `\XC@sdef\@@mod{#3}`,
 /// `\edef\@@clr{#4}`.
-pub fn named_spec(e: &Engine, name: &[u8]) -> Option<Spec> {
+pub(crate) fn named_spec(e: &Engine, name: &[u8]) -> Option<Spec> {
     let mut cname = b"\\color@".to_vec();
     cname.extend_from_slice(name);
     let cs = e.hash.lookup(&cname)?;
@@ -180,7 +180,7 @@ fn rshift(x: i32) -> Option<i32> {
 
 /// `\XC@calcN`: clamped to `[0,1]`, five decimals (truncated), trailing
 /// zeros removed.
-pub fn calc_n(x: &[u8]) -> Vec<u8> {
+pub(crate) fn calc_n(x: &[u8]) -> Vec<u8> {
     let (int, frac) = match x.iter().position(|&c| c == b'.') {
         Some(p) => (&x[..p], &x[p + 1..]),
         None => (x, &b"0"[..]),
@@ -253,7 +253,7 @@ pub fn split(e: &Engine, expr: &[u8]) -> Option<Spec> {
 
 /// [`split`], with the colour `over.0` taken to be `over.1` (a colour the
 /// caller is about to define).
-pub fn split_over(e: &Engine, expr: &[u8], over: Option<(&[u8], &Spec)>) -> Option<Spec> {
+pub(crate) fn split_over(e: &Engine, expr: &[u8], over: Option<(&[u8], &Spec)>) -> Option<Spec> {
     let named = |n: &[u8]| match over {
         Some((name, spec)) if name == n => Some(spec.clone()),
         _ => named_spec(e, n),
@@ -332,7 +332,7 @@ pub fn in_range(spec: &Spec) -> bool {
 /// The value `\c@lor@arg` leaves in `\dimen@` for the last component it
 /// checks (the driver checks gray's only component, rgb's in order, and
 /// cmyk's black first, then cyan, magenta, yellow).
-pub fn last_arg_dimen(spec: &Spec) -> Option<i32> {
+pub(crate) fn last_arg_dimen(spec: &Spec) -> Option<i32> {
     let last = match spec.model {
         Model::Cmyk => &spec.comps[2],
         _ => spec.comps.last()?,
@@ -343,7 +343,7 @@ pub fn last_arg_dimen(spec: &Spec) -> Option<i32> {
 
 /// The driver text (`luatex.def`'s `\color@<model>`): `r g b rg r g b RG`,
 /// `g g g G`… as tokens.
-pub fn driver_text(spec: &Spec) -> Vec<Token> {
+pub(crate) fn driver_text(spec: &Spec) -> Vec<Token> {
     let mut out = Vec::new();
     let chars = |s: &[u8], out: &mut Vec<Token>| {
         out.extend(s.iter().map(|&c| Token::other(u32::from(c))));
@@ -382,7 +382,7 @@ pub fn driver_text(spec: &Spec) -> Vec<Token> {
 }
 
 /// The comma-separated components as tokens.
-pub fn clr_tokens(spec: &Spec) -> Vec<Token> {
+pub(crate) fn clr_tokens(spec: &Spec) -> Vec<Token> {
     let mut out = Vec::new();
     for (k, c) in spec.comps.iter().enumerate() {
         if k > 0 {

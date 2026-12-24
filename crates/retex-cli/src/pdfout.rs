@@ -10,7 +10,7 @@ use std::sync::Arc;
 use retex_engine::Engine;
 use retex_engine::backend as bk;
 use retex_engine::pdfext::{DestPos, PageItems, PdfObject};
-use retex_engine::shipout::{Backend, FinishNote, Finished};
+use retex_engine::shipout::{Backend, FinishNote, Finished, Resume};
 use retex_font::LoadedFont;
 use retex_pdf::{
     DecimalDigits, Document, FontDescriptor, FontId, FontKind, FontProgram, FontSpec, GlyphInfo,
@@ -22,7 +22,7 @@ use retex_pdf::{
 pub struct PdfBackend {
     path: PathBuf,
     /// Where the file was first opened (`--watch` moves it, see
-    /// [`Backend::divert`](retex_engine::shipout::Backend::divert)).
+    /// [`Resume::divert`]).
     first_path: PathBuf,
     display_name: String,
     doc: Option<Document<BufWriter<File>>>,
@@ -1292,108 +1292,7 @@ impl PdfBackend {
     }
 }
 
-impl Backend for PdfBackend {
-    fn begin_box_form(
-        &mut self,
-        engine: &Engine,
-        index: u32,
-        size: (i32, i32, i32),
-        attr: &[u8],
-        resources: &[u8],
-    ) {
-        self.open(engine);
-        self.pending_images.push(Vec::new());
-        if let Some(doc) = self.doc.as_mut() {
-            doc.begin_box_form(index, size, attr, resources);
-        }
-    }
-
-    fn end_box_form(&mut self, _engine: &Engine) {
-        if let Some(doc) = self.doc.as_mut()
-            && let Err(e) = doc.end_box_form()
-        {
-            self.error = Some(e.to_string());
-        }
-    }
-
-    fn close_page_resources(&mut self, engine: &Engine) {
-        self.write_pending_images(engine);
-        if let Some(doc) = self.doc.as_mut()
-            && let Err(e) = doc.close_page_resources()
-        {
-            self.error = Some(e.to_string());
-        }
-    }
-
-    fn close_box_form_resources(&mut self, engine: &Engine) {
-        self.write_pending_images(engine);
-        if let Some(doc) = self.doc.as_mut()
-            && let Err(e) = doc.close_box_form_resources()
-        {
-            self.error = Some(e.to_string());
-        }
-    }
-
-    fn box_form(&mut self, engine: &Engine, index: u32, x: i32, y: i32, width: i32, height: i32) {
-        let Some((res, name)) = engine.box_resource(index) else {
-            return;
-        };
-        if let Some(doc) = self.doc.as_mut()
-            && let Err(e) = doc.box_form(index, name, res.size, x, y, width, height)
-        {
-            self.error = Some(e.to_string());
-        }
-    }
-
-    fn write_image(&mut self, engine: &Engine, index: u32) {
-        self.ensure_image(engine, index);
-    }
-
-    fn written_images(&mut self) -> Option<Vec<u32>> {
-        Some(std::mem::take(&mut self.written_images))
-    }
-
-    fn image(&mut self, engine: &Engine, index: u32, x: i32, y: i32, width: i32, height: i32) {
-        if self.doc.as_ref().is_some_and(|d| !d.has_image(index))
-            && let Some(list) = self.pending_images.last_mut()
-            && !list.contains(&index)
-        {
-            list.push(index);
-        }
-        let pdf = engine
-            .image(index)
-            .filter(|img| img.info.kind == retex_image::Kind::Pdf)
-            .and_then(|img| Some((img.info.bbox?, img.info.rotate)));
-        let name = engine.image_name(index);
-        if let Some(doc) = self.doc.as_mut()
-            && let Err(e) = match pdf {
-                Some((bbox, rotate)) => {
-                    let bp = |sp: i32| f64::from(sp) / 65_781.76;
-                    let m = retex_pdf::import::form_matrix(bbox, rotate, bp(width), bp(height));
-                    doc.form_image(index, name, x, y, m)
-                }
-                None => doc.image(index, name, x, y, width, height),
-            }
-        {
-            self.error = Some(e.to_string());
-        }
-    }
-
-    fn begin_page(&mut self, engine: &Engine, width: i32, height: i32) {
-        self.open(engine);
-        self.pending_images = vec![Vec::new()];
-        let pre = engine
-            .pdf
-            .page_refs
-            .get(&(engine.total_pages as i32 + 1))
-            .map(|&n| ObjRef(n as u32));
-        if let Some(doc) = self.doc.as_mut()
-            && let Err(e) = doc.begin_page_as(width, height, pre)
-        {
-            self.error = Some(e.to_string());
-        }
-    }
-
+impl Resume for PdfBackend {
     fn fingerprint(&mut self) -> u64 {
         use std::hash::Hasher;
         let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -1506,6 +1405,109 @@ impl Backend for PdfBackend {
             *doc.output_mut().get_mut() = f;
         }
         Ok(())
+    }
+}
+
+impl Backend for PdfBackend {
+    fn begin_box_form(
+        &mut self,
+        engine: &Engine,
+        index: u32,
+        size: (i32, i32, i32),
+        attr: &[u8],
+        resources: &[u8],
+    ) {
+        self.open(engine);
+        self.pending_images.push(Vec::new());
+        if let Some(doc) = self.doc.as_mut() {
+            doc.begin_box_form(index, size, attr, resources);
+        }
+    }
+
+    fn end_box_form(&mut self, _engine: &Engine) {
+        if let Some(doc) = self.doc.as_mut()
+            && let Err(e) = doc.end_box_form()
+        {
+            self.error = Some(e.to_string());
+        }
+    }
+
+    fn close_page_resources(&mut self, engine: &Engine) {
+        self.write_pending_images(engine);
+        if let Some(doc) = self.doc.as_mut()
+            && let Err(e) = doc.close_page_resources()
+        {
+            self.error = Some(e.to_string());
+        }
+    }
+
+    fn close_box_form_resources(&mut self, engine: &Engine) {
+        self.write_pending_images(engine);
+        if let Some(doc) = self.doc.as_mut()
+            && let Err(e) = doc.close_box_form_resources()
+        {
+            self.error = Some(e.to_string());
+        }
+    }
+
+    fn box_form(&mut self, engine: &Engine, index: u32, x: i32, y: i32, width: i32, height: i32) {
+        let Some((res, name)) = engine.box_resource(index) else {
+            return;
+        };
+        if let Some(doc) = self.doc.as_mut()
+            && let Err(e) = doc.box_form(index, name, res.size, x, y, width, height)
+        {
+            self.error = Some(e.to_string());
+        }
+    }
+
+    fn write_image(&mut self, engine: &Engine, index: u32) {
+        self.ensure_image(engine, index);
+    }
+
+    fn written_images(&mut self) -> Option<Vec<u32>> {
+        Some(std::mem::take(&mut self.written_images))
+    }
+
+    fn image(&mut self, engine: &Engine, index: u32, x: i32, y: i32, width: i32, height: i32) {
+        if self.doc.as_ref().is_some_and(|d| !d.has_image(index))
+            && let Some(list) = self.pending_images.last_mut()
+            && !list.contains(&index)
+        {
+            list.push(index);
+        }
+        let pdf = engine
+            .image(index)
+            .filter(|img| img.info.kind == retex_image::Kind::Pdf)
+            .and_then(|img| Some((img.info.bbox?, img.info.rotate)));
+        let name = engine.image_name(index);
+        if let Some(doc) = self.doc.as_mut()
+            && let Err(e) = match pdf {
+                Some((bbox, rotate)) => {
+                    let bp = |sp: i32| f64::from(sp) / 65_781.76;
+                    let m = retex_pdf::import::form_matrix(bbox, rotate, bp(width), bp(height));
+                    doc.form_image(index, name, x, y, m)
+                }
+                None => doc.image(index, name, x, y, width, height),
+            }
+        {
+            self.error = Some(e.to_string());
+        }
+    }
+
+    fn begin_page(&mut self, engine: &Engine, width: i32, height: i32) {
+        self.open(engine);
+        self.pending_images = vec![Vec::new()];
+        let pre = engine
+            .pdf
+            .page_refs
+            .get(&(engine.total_pages as i32 + 1))
+            .map(|&n| ObjRef(n as u32));
+        if let Some(doc) = self.doc.as_mut()
+            && let Err(e) = doc.begin_page_as(width, height, pre)
+        {
+            self.error = Some(e.to_string());
+        }
     }
 
     fn abandon(&mut self, remove: bool) {

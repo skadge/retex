@@ -30,6 +30,7 @@
 //!   replacement at the right);
 //! * boundary nodes are removed; glyphs lose their "character" subtype.
 
+use crate::Callback;
 use crate::Engine;
 use crate::fonts::LigOp;
 use crate::nodes::{GlyphData, NodeData, NodeRef, glyph_sub, id, kern_sub};
@@ -57,13 +58,13 @@ pub enum NodePass {
 
 impl Engine {
     /// The hyphenation parameters of language `l`.
-    pub fn lang_params(&self, l: u32) -> retex_hyph::Settings {
+    pub(crate) fn lang_params(&self, l: u32) -> retex_hyph::Settings {
         self.language(l).map(|x| x.settings).unwrap_or_default()
     }
 
     /// A new glyph node in font `f` with the current language data
     /// (LuaTeX's `new_char`).
-    pub fn new_char_node(&mut self, f: u32, c: u32) -> NodeRef {
+    pub(crate) fn new_char_node(&mut self, f: u32, c: u32) -> NodeRef {
         let lang = self.cur_lang() as u16;
         let left = self.eqtb.int(ip::LEFTHYPHENMIN).clamp(0, 63) as u8;
         let right = self.eqtb.int(ip::RIGHTHYPHENMIN).clamp(0, 63) as u8;
@@ -85,7 +86,7 @@ impl Engine {
 
     /// Runs the hyphenation, ligaturing and kerning passes over the list
     /// starting at `first`; returns the new first node.
-    pub fn node_process_list(&mut self, first: NodeRef, ctx: Context) -> NodeRef {
+    pub(crate) fn node_process_list(&mut self, first: NodeRef, ctx: Context) -> NodeRef {
         if first.is_null() {
             return first;
         }
@@ -99,7 +100,7 @@ impl Engine {
         // The hyphenate, ligaturing and kerning callbacks replace the
         // built-in passes (a registered false skips them).
         let host = self.lua.clone();
-        let pass = |e: &mut Engine, cb: &str| match &host {
+        let pass = |e: &mut Engine, cb: Callback| match &host {
             Some(h) => {
                 if e.figures.recording() && h.has_callback(cb) {
                     e.figure_callback(cb);
@@ -115,7 +116,7 @@ impl Engine {
         // for a node freed twice (found by fuzzing: a `hyphenate` callback
         // flushing its list made retex loop in hpack).
         let mut freed = false;
-        for cb in ["hyphenate", "ligaturing", "kerning"] {
+        for cb in [Callback::Hyphenate, Callback::Ligaturing, Callback::Kerning] {
             if freed {
                 break;
             }
@@ -124,9 +125,9 @@ impl Engine {
                     // TeX82 hyphenates paragraphs only, and adds no
                     // discretionary after a hyphen in a box (restricted
                     // horizontal mode).
-                    "hyphenate" if self.pdftex && ctx == Context::Hbox => {}
-                    "hyphenate" => self.hyphenate_list(head),
-                    "ligaturing" => self.ligature_list(head, true),
+                    Callback::Hyphenate if self.pdftex && ctx == Context::Hbox => {}
+                    Callback::Hyphenate => self.hyphenate_list(head),
+                    Callback::Ligaturing => self.ligature_list(head, true),
                     _ => self.kern_list(head),
                 }
             } else {

@@ -6,6 +6,7 @@
 //! is used, so no panic hook runs and nothing is printed. This is the only
 //! non-local exit in the engine.
 
+use crate::Callback;
 use crate::Engine;
 use crate::input::{Level, LineSource, TokKind};
 use crate::print::Selector;
@@ -70,9 +71,9 @@ pub struct ErrorState {
     /// Whether deletions are allowed in error recovery.
     pub deletions_allowed: bool,
     /// Whether `\setbox` is allowed here.
-    pub set_box_allowed: bool,
+    pub(crate) set_box_allowed: bool,
     /// `no_new_control_sequence`: lookups must not create new names.
-    pub no_new_control_sequence: bool,
+    pub(crate) no_new_control_sequence: bool,
     /// The selector saved by `begin_diagnostic`.
     pub old_setting: Option<Selector>,
     /// Whether `file:line:error` style messages are requested.
@@ -95,7 +96,7 @@ pub struct ErrorState {
     pub last_warning: Option<(String, String)>,
     /// Whether an error callback is running: its own errors are shown
     /// without callbacks.
-    pub in_hook: bool,
+    pub(crate) in_hook: bool,
 }
 
 impl Default for ErrorState {
@@ -127,7 +128,8 @@ impl Default for ErrorState {
 impl Engine {
     /// Starts an error message (`print_err`).
     pub fn print_err(&mut self, msg: &str) {
-        if self.printer.composing || (!self.err.in_hook && self.has_callback("show_error_message"))
+        if self.printer.composing
+            || (!self.err.in_hook && self.has_callback(Callback::ShowErrorMessage))
         {
             // The message goes to the callback only (observed: with the
             // text of an error before it that was not completed).
@@ -149,7 +151,7 @@ impl Engine {
     }
 
     /// Starts collecting a warning message (default output mode).
-    pub fn diag_capture_start(&mut self) {
+    pub(crate) fn diag_capture_start(&mut self) {
         if self.diagnostics.is_some() {
             self.printer.capture = Some(Vec::new());
         }
@@ -193,7 +195,7 @@ impl Engine {
 
     /// Records the captured warning text as a diagnostic located at `line`
     /// of the current file (or its current line).
-    pub fn diag_capture_warning(&mut self, line: Option<u32>) {
+    pub(crate) fn diag_capture_warning(&mut self, line: Option<u32>) {
         let Some(text) = self.printer.capture.take() else {
             return;
         };
@@ -210,7 +212,7 @@ impl Engine {
 
     /// Records `text`, written to the terminal or shown, as a note at the
     /// current place (default output mode).
-    pub fn record_note(&mut self, text: &str) {
+    pub(crate) fn record_note(&mut self, text: &str) {
         if self.diagnostics.is_none() {
             return;
         }
@@ -388,12 +390,6 @@ impl Engine {
             .collect()
     }
 
-    /// Starts an error message given as bytes.
-    pub fn print_err_bytes(&mut self, msg: &[u8]) {
-        self.print_err("");
-        self.printer.print_bytes(msg);
-    }
-
     /// Prints `file:line: ` for `-file-line-error`; returns `false` if no
     /// file is open.
     fn print_file_line(&mut self) -> bool {
@@ -427,9 +423,9 @@ impl Engine {
     }
 
     /// Runs error callback `name`.
-    pub(crate) fn error_hook(&mut self, name: &str) {
+    pub(crate) fn error_hook(&mut self, callback: Callback) {
         let outer = std::mem::replace(&mut self.err.in_hook, true);
-        self.simple_callback(name);
+        self.simple_callback(callback);
         self.err.in_hook = outer;
     }
 
@@ -446,9 +442,9 @@ impl Engine {
             if let Some(m) = &mut self.err.last_error {
                 *m = format!("! {}", m.replace('\n', ""));
             }
-            self.error_hook("show_error_message");
+            self.error_hook(Callback::ShowErrorMessage);
         }
-        if !self.err.in_hook && self.has_callback("show_error_hook") {
+        if !self.err.in_hook && self.has_callback(Callback::ShowErrorHook) {
             // Observed: the callback has the place of the full stop and
             // the context.
             self.printer.composing = true;
@@ -457,7 +453,7 @@ impl Engine {
             self.printer.composing = false;
             let context = self.printer.capture.take().unwrap_or_default();
             self.err.last_context = Some(String::from_utf8_lossy(&context).into_owned());
-            self.error_hook("show_error_hook");
+            self.error_hook(Callback::ShowErrorHook);
         } else {
             self.printer.print_char('.' as u32);
             self.show_context();
@@ -757,7 +753,7 @@ impl Engine {
     }
 
     /// Prints `\errhelp` (`give_err_help`).
-    pub fn give_err_help(&mut self) {
+    pub(crate) fn give_err_help(&mut self) {
         let list = self
             .eqtb
             .toks_param(crate::primitives_gen::assign_toks::ERRHELP)
@@ -938,7 +934,7 @@ impl Engine {
     /// the job. Called where TeX checks for interrupts (at the end of
     /// token lists), so it must be cheap.
     #[inline]
-    pub fn check_interrupt(&mut self) {
+    pub(crate) fn check_interrupt(&mut self) {
         use std::sync::atomic::Ordering::Relaxed;
         if (crate::INTERRUPT.load(Relaxed) || self.cancel.as_ref().is_some_and(|c| c.load(Relaxed)))
             && !self.cancelled
@@ -967,11 +963,11 @@ impl Engine {
     /// Shows a warning with the `show_warning_message` callback; whether
     /// there is one. Observed: it replaces the whole message.
     pub(crate) fn warning_callback(&mut self, category: &str, msg: &str) -> bool {
-        if self.err.in_hook || !self.has_callback("show_warning_message") {
+        if self.err.in_hook || !self.has_callback(Callback::ShowWarningMessage) {
             return false;
         }
         self.err.last_warning = Some((category.to_owned(), msg.to_owned()));
-        self.error_hook("show_warning_message");
+        self.error_hook(Callback::ShowWarningMessage);
         true
     }
 

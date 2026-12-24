@@ -8,14 +8,11 @@
 //! each box as one line. The tests are skipped when a font is not
 //! installed.
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+mod common;
+use common::data;
 
-fn data(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/data")
-        .join(name)
-}
+use std::path::Path;
+use std::process::Command;
 
 fn have_font(name: &str) -> bool {
     Command::new("kpsewhich")

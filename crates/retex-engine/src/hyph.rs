@@ -79,7 +79,7 @@ impl LangSlot {
 
 impl Engine {
     /// The current language number (`\language`, clamped as LuaTeX does).
-    pub fn cur_lang(&self) -> u32 {
+    pub(crate) fn cur_lang(&self) -> u32 {
         let l = self.eqtb.int(ip::LANGUAGE);
         if (0..=MAX_LANGUAGE).contains(&l) {
             l as u32
@@ -162,7 +162,7 @@ impl Engine {
     }
 
     /// Executes a `hyph_data` command.
-    pub fn hyph_data(&mut self, _global: bool) {
+    pub(crate) fn hyph_data(&mut self, _global: bool) {
         let lang = self.cur_lang();
         match self.cur_chr {
             codes::PATTERNS => {

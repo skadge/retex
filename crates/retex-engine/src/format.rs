@@ -90,7 +90,8 @@ impl<'a> Reader<'a> {
     }
 
     /// Whether all data has been read.
-    pub fn at_end(&self) -> bool {
+    #[cfg(test)]
+    pub(crate) fn at_end(&self) -> bool {
         self.pos >= self.data.len()
     }
 
@@ -220,7 +221,7 @@ impl ListPool {
 
 impl Engine {
     /// Serializes the engine state into the engine section of a format.
-    pub fn dump_engine(&self) -> Vec<u8> {
+    pub(crate) fn dump_engine(&self) -> Vec<u8> {
         let mut w = Writer::default();
         let mut pool = ListPool::default();
         // Control-sequence names.
@@ -747,7 +748,7 @@ impl Engine {
     /// Restores the engine state from an engine section produced by
     /// [`dump_engine`](Self::dump_engine). The engine must be freshly
     /// created (not IniTeX).
-    pub fn undump_engine(&mut self, data: &[u8]) -> Result<(), FormatError> {
+    pub(crate) fn undump_engine(&mut self, data: &[u8]) -> Result<(), FormatError> {
         let mut top = Reader::new(data);
         let mut hash_r = Reader::new(top.bytes()?);
         let mut lists_r = Reader::new(top.bytes()?);

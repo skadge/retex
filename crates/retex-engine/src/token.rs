@@ -62,7 +62,7 @@ impl Token {
 
     /// The raw command code of a character token (no enum conversion).
     #[inline]
-    pub const fn cmd_code(self) -> u32 {
+    pub(crate) const fn cmd_code(self) -> u32 {
         self.0 >> CMD_SHIFT
     }
 
@@ -74,7 +74,7 @@ impl Token {
 
     /// A `match` token for parameter `n` in a parameter text. TeX stores the
     /// parameter character (e.g. `#`) here.
-    pub const fn match_token(chr: u32) -> Token {
+    pub(crate) const fn match_token(chr: u32) -> Token {
         Token::char(Cmd::ParEnd, chr)
     }
 
@@ -82,7 +82,7 @@ impl Token {
     pub const END_MATCH: Token = Token::char(Cmd::Stop, 0);
 
     /// An `out_param` token for parameter `n` (1–9) in a macro body.
-    pub const fn out_param(n: u32) -> Token {
+    pub(crate) const fn out_param(n: u32) -> Token {
         Token::char(Cmd::CarRet, n)
     }
 

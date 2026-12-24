@@ -1,6 +1,7 @@
 //! Phase timing for performance work: with `RETEX_TIMING` set in the
 //! environment, [`mark`] prints the time elapsed since the first mark to
-//! stderr, and [`Accumulator`]s report their totals at [`report`].
+//! stderr, and [`Accumulator`]s report their totals with
+//! [`Accumulator::report`].
 
 use std::cell::Cell;
 use std::sync::OnceLock;

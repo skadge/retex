@@ -2,10 +2,11 @@
 //! output routine and `\shipout` (*TeX: The Program* §967–§1028 and
 //! §638, with e-TeX's mark classes and saved discards).
 //!
-//! `\shipout` calls the backend through [`crate::typeset::ShipoutHook`];
-//! without a hook the built-in DVI writer is used, which is what LuaTeX
+//! `\shipout` calls the backend ([`crate::shipout::Backend`]);
+//! without one the built-in DVI writer is used, which is what LuaTeX
 //! does in IniTeX mode (`\outputmode=0`).
 
+use crate::Callback;
 use crate::Engine;
 use crate::build::PackSpec;
 use crate::eqtb::{Loc, Val};
@@ -22,7 +23,7 @@ use crate::typeset::{
 /// TeX's `precedes_break`: whether a glue node after `p` is a legal
 /// breakpoint (LuaTeX node numbering, `type(p) < math_node`).
 #[inline]
-pub fn precedes_break(t: u8) -> bool {
+pub(crate) fn precedes_break(t: u8) -> bool {
     t < id::MATH
 }
 
@@ -32,7 +33,7 @@ impl Engine {
     /// Removes glue, kerns and penalties before the first box or rule and
     /// inserts `\splittopskip` glue (`prune_page_top`). With `save`, the
     /// removed items go to `\splitdiscards`.
-    pub fn prune_page_top(&mut self, p: NodeRef, save: bool) -> NodeRef {
+    pub(crate) fn prune_page_top(&mut self, p: NodeRef, save: bool) -> NodeRef {
         let head = self.nodes.new_temp();
         self.nodes.link(head, p);
         let mut prev_p = head;
@@ -85,7 +86,7 @@ impl Engine {
     /// Finds the best place to break a vlist for height `h` and maximum
     /// depth `d` (`vert_break`); returns the break node (null for the end)
     /// and `best_height_plus_depth`.
-    pub fn vert_break(&mut self, p: NodeRef, h: i32, d: i32) -> (NodeRef, i32) {
+    pub(crate) fn vert_break(&mut self, p: NodeRef, h: i32, d: i32) -> (NodeRef, i32) {
         let mut prev_p = p;
         let mut p = p;
         let mut least_cost = AWFUL_BAD;
@@ -305,7 +306,7 @@ impl Engine {
             dir,
             attr: None,
         });
-        let p = self.filter_list("vpack_filter", p, group);
+        let p = self.filter_list(Callback::VpackFilter, p, group);
         self.pack_args = None;
         p
     }
@@ -638,7 +639,7 @@ impl Engine {
             crate::CallbackArg::Int(n.into()),
             crate::CallbackArg::Int(place as i64),
         ];
-        let register = match self.value_callback("build_page_insert", &args) {
+        let register = match self.value_callback(Callback::BuildPageInsert, &args) {
             None => i64::from(n),
             Some(crate::CallbackResult::Int(k)) => k,
             Some(other) => {
@@ -1000,7 +1001,7 @@ impl Engine {
             dir: body_dir.max(0),
             attr: None,
         });
-        let first = self.filter_list("pre_output_filter", first, "output");
+        let first = self.filter_list(Callback::PreOutputFilter, first, "output");
         self.pack_args = None;
         self.pack_dir = body_dir;
         let b = self.vpackage(
@@ -1080,7 +1081,7 @@ impl Engine {
     }
 
     /// Resumes the page builder after the output routine (§1026).
-    pub fn resume_output(&mut self) {
+    pub(crate) fn resume_output(&mut self) {
         let ok = matches!(
             self.input.stack.last(),
             Some(Level::Tokens(t)) if t.loc >= t.list.len()

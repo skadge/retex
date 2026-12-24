@@ -9,6 +9,7 @@
 
 use std::rc::Rc;
 
+use crate::Callback;
 use crate::Engine;
 use crate::cmd::Cmd;
 use crate::hash::{CsId, NO_CS, NULL_CS};
@@ -157,11 +158,11 @@ pub struct TextLevel {
     /// Whether this level was opened by `\input` (prints parentheses).
     pub is_input_file: bool,
     /// Whether `\everyeof` has already been inserted for this file.
-    pub eof_seen: bool,
+    pub(crate) eof_seen: bool,
     /// The group level when the file was opened (e-TeX `grp_stack`).
-    pub grp_boundary: usize,
+    pub(crate) grp_boundary: usize,
     /// The conditional depth when the file was opened (e-TeX `if_stack`).
-    pub if_depth: usize,
+    pub(crate) if_depth: usize,
     /// The catcode regime of the current line.
     pub catmode: CatMode,
     /// The SyncTeX tag and line of this level: those of the file, or tag
@@ -169,7 +170,7 @@ pub struct TextLevel {
     pub sync: (u32, i32),
     /// The file's id for the profiler and origins (see
     /// [`crate::profile`]); 0 until given.
-    pub profile_file: u32,
+    pub(crate) profile_file: u32,
 }
 
 /// A token-list input level.
@@ -247,23 +248,21 @@ pub struct InputState {
     /// Arguments of macros being expanded.
     pub param_stack: Vec<TokenList>,
     /// Brace balance for alignments (`align_state`).
-    pub align_state: i32,
+    pub(crate) align_state: i32,
     /// What the scanner is doing.
     pub scanner_status: ScannerStatus,
     /// The macro or definition being scanned, for diagnostics.
-    pub warning_index: CsId,
+    pub(crate) warning_index: CsId,
     /// Number of open parentheses printed for input files.
     pub open_parens: usize,
     /// Whether `\endinput` was seen in the current file.
     pub force_eof: bool,
-    /// Line number of the most recent `\read` line, etc.
-    pub last_line: i32,
     /// Text levels open on files, `\scantokens` pseudo-files and `\read`
     /// streams (TeX's `in_open`).
     pub in_open: usize,
     /// One-token lists of backed-up levels that ended, for `back_input` to
     /// reuse (it runs very often; this saves an allocation each time).
-    pub spare_tokens: Vec<TokenList>,
+    pub(crate) spare_tokens: Vec<TokenList>,
 }
 
 impl Default for InputState {
@@ -276,7 +275,6 @@ impl Default for InputState {
             warning_index: NO_CS,
             open_parens: 0,
             force_eof: false,
-            last_line: 0,
             in_open: 0,
             spare_tokens: Vec::new(),
         }
@@ -296,14 +294,6 @@ impl InputState {
             .count()
     }
 
-    /// The innermost text level, if any.
-    pub fn cur_text(&self) -> Option<&TextLevel> {
-        self.stack.iter().rev().find_map(|l| match l {
-            Level::Text(t) => Some(&**t),
-            Level::Tokens(_) => None,
-        })
-    }
-
     /// The current line number (`line`): the line of the innermost file.
     pub fn line(&self) -> i32 {
         self.stack
@@ -314,16 +304,6 @@ impl InputState {
                 _ => None,
             })
             .unwrap_or(0)
-    }
-
-    /// Whether the current level is a token list.
-    pub fn in_token_list(&self) -> bool {
-        matches!(self.stack.last(), Some(Level::Tokens(_)))
-    }
-
-    /// Whether we are reading from the terminal (`terminal_input`).
-    pub fn terminal_input(&self) -> bool {
-        matches!(self.stack.last(), Some(Level::Text(t)) if matches!(t.source, LineSource::Terminal))
     }
 }
 
@@ -348,7 +328,7 @@ pub fn next_line(data: &[u8], pos: usize) -> Option<(&[u8], usize)> {
 
 /// Decodes a line of input into characters, removing trailing spaces
 /// (TeX's `input_ln`; tabs are kept, as in LuaTeX).
-pub fn decode_line(bytes: &[u8]) -> Vec<u32> {
+pub(crate) fn decode_line(bytes: &[u8]) -> Vec<u32> {
     let mut end = bytes.len();
     while end > 0 && bytes[end - 1] == b' ' {
         end -= 1;
@@ -468,7 +448,13 @@ impl Engine {
 
     /// Pushes a macro body with its parameters (already on the parameter
     /// stack starting at `param_start`).
-    pub fn begin_macro(&mut self, list: TokenList, start: usize, name: CsId, param_start: usize) {
+    pub(crate) fn begin_macro(
+        &mut self,
+        list: TokenList,
+        start: usize,
+        name: CsId,
+        param_start: usize,
+    ) {
         self.push_input(Level::Tokens(TokLevel {
             list,
             loc: start,
@@ -516,7 +502,7 @@ impl Engine {
 
     /// Pops the token lists on top of the input stack that are used up
     /// (but not v templates), as TeX does before backing a token up.
-    pub fn pop_used_up_token_lists(&mut self) {
+    pub(crate) fn pop_used_up_token_lists(&mut self) {
         while let Some(Level::Tokens(t)) = self.input.stack.last() {
             if t.loc < t.list.len() || t.kind == TokKind::VTemplate {
                 break;
@@ -560,7 +546,7 @@ impl Engine {
 
     /// Backs up the current token and marks it as inserted
     /// (`back_error` uses this through `ins_error`).
-    pub fn back_input_inserted(&mut self) {
+    pub(crate) fn back_input_inserted(&mut self) {
         self.back_input();
         if let Some(Level::Tokens(t)) = self.input.stack.last_mut() {
             t.kind = TokKind::Inserted;
@@ -1031,7 +1017,7 @@ impl Engine {
 
     /// The category code of `c` under a line's catcode regime.
     #[inline]
-    pub fn catcode_in_mode(&self, c: u32, mode: CatMode) -> u8 {
+    pub(crate) fn catcode_in_mode(&self, c: u32, mode: CatMode) -> u8 {
         match mode {
             CatMode::Current => self.eqtb.catcode(c),
             CatMode::Table(t) => self.eqtb.catcode_in(t, c),
@@ -1151,7 +1137,7 @@ impl Engine {
                 // Observed: a traced \scantokens pseudo-file closes with
                 // two parentheses.
                 self.printer.print_str("))");
-            } else if self.has_callback("stop_file") {
+            } else if self.has_callback(Callback::StopFile) {
                 self.file_stopped(1, b")");
             } else {
                 self.printer.print_char(')' as u32);

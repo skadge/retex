@@ -11,7 +11,7 @@ use crate::token::Token;
 impl Engine {
     /// Prints the escape character (if valid) followed by `s`
     /// (`print_esc`).
-    pub fn print_esc_bytes(&mut self, s: &[u8]) {
+    pub(crate) fn print_esc_bytes(&mut self, s: &[u8]) {
         let c = self.eqtb.int(pg::assign_int::ESCAPECHAR);
         if (0..=self.char_code_limit()).contains(&c) {
             self.printer.print_char(c as u32);
@@ -20,13 +20,13 @@ impl Engine {
     }
 
     /// [`print_esc_bytes`](Self::print_esc_bytes) for ASCII names.
-    pub fn print_esc_str(&mut self, s: &str) {
+    pub(crate) fn print_esc_str(&mut self, s: &str) {
         self.print_esc_bytes(s.as_bytes());
     }
 
     /// Prints a control sequence with a trailing space where TeX adds one
     /// (`print_cs`).
-    pub fn print_cs(&mut self, p: CsId) {
+    pub(crate) fn print_cs(&mut self, p: CsId) {
         if !self.hash.contains(p) {
             // A corrupt token (§262).
             self.print_esc_str("IMPOSSIBLE.");
@@ -59,7 +59,7 @@ impl Engine {
     }
 
     /// Prints a control sequence without a trailing space (`sprint_cs`).
-    pub fn sprint_cs(&mut self, p: CsId) {
+    pub(crate) fn sprint_cs(&mut self, p: CsId) {
         match self.hash.kind(p).clone() {
             CsKind::Null => {
                 self.print_esc_str("csname");
@@ -80,19 +80,19 @@ impl Engine {
 
     /// Displays tokens `list[start..end]`, at most about `l` characters
     /// (`show_token_list`). When pseudo-printing, the position `loc` (if
-    /// given via [`Engine::show_token_list_ctx`]) sets the trick count.
+    /// given via `Engine::show_token_list_ctx`) sets the trick count.
     pub fn show_token_list(&mut self, list: &[Token], start: usize, end: usize, l: i64) {
         self.show_token_list_impl(list, start, end, None, l);
     }
 
     /// [`show_token_list`](Self::show_token_list) for context display: the
     /// whole list is shown and the break happens at `loc`.
-    pub fn show_token_list_ctx(&mut self, list: &[Token], loc: usize, l: i64) {
+    pub(crate) fn show_token_list_ctx(&mut self, list: &[Token], loc: usize, l: i64) {
         self.show_token_list_impl(list, 0, list.len(), Some(loc), l);
     }
 
     /// `token_show` for a whole list.
-    pub fn token_show_list(&mut self, list: &[Token], start: usize, end: usize, l: i64) {
+    pub(crate) fn token_show_list(&mut self, list: &[Token], start: usize, end: usize, l: i64) {
         self.show_token_list(list, start, end, l);
     }
 
@@ -179,7 +179,7 @@ impl Engine {
     }
 
     /// Prints a symbolic form of a command and modifier (`print_cmd_chr`).
-    pub fn print_cmd_chr(&mut self, cmd: Cmd, chr: u32) {
+    pub(crate) fn print_cmd_chr(&mut self, cmd: Cmd, chr: u32) {
         let chr_cmd = |e: &mut Engine, s: &str| {
             e.printer.print_str(s);
             e.printer.print_char(chr);
@@ -309,7 +309,7 @@ impl Engine {
     }
 
     /// Prints the meaning of the current command (`print_meaning`).
-    pub fn print_meaning(&mut self) {
+    pub(crate) fn print_meaning(&mut self) {
         if self.cur_cmd.is_call() {
             let mac = if self.cur_cs != crate::hash::NO_CS {
                 self.eqtb.meaning(self.cur_cs).mac.clone()
@@ -350,7 +350,7 @@ impl Engine {
     }
 
     /// Shows the current command in a diagnostic (`show_cur_cmd_chr`).
-    pub fn show_cur_cmd_chr(&mut self) {
+    pub(crate) fn show_cur_cmd_chr(&mut self) {
         self.begin_diagnostic();
         self.printer.print_nl("{");
         if self.mode != self.shown_mode {

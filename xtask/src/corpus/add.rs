@@ -8,14 +8,13 @@
 //! tree is deleted.
 
 use std::path::PathBuf;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use super::detect;
 use super::fetch::{self, ArxivPaper};
 use super::manifest::{self, Entry, Source};
 use super::run;
+use crate::harness::parallel;
 use crate::util::Result;
 
 /// Options of `corpus add`.
@@ -119,28 +118,11 @@ pub fn recheck(entries: &[Entry], max_size: u64, jobs: usize, timeout: Duration)
             Err(err) => println!("{}: {err}", e.name),
         }
     }
-    let next = AtomicUsize::new(0);
-    let checked = Mutex::new(Vec::new());
-    std::thread::scope(|s| {
-        for _ in 0..jobs.max(1) {
-            s.spawn(|| {
-                loop {
-                    let i = next.fetch_add(1, Ordering::Relaxed);
-                    let Some((entry, dir)) = ready.get(i) else {
-                        break;
-                    };
-                    let r = run::reference(entry, dir, &cache, &version, timeout, false);
-                    checked
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .push((i, r));
-                }
-            });
-        }
+    let checked = parallel(&ready, jobs, |_, (entry, dir)| {
+        run::reference(entry, dir, &cache, &version, timeout, false)
     });
     let mut included = 0;
-    for (i, r) in checked.into_inner().unwrap_or_else(|e| e.into_inner()) {
-        let (entry, _) = &ready[i];
+    for ((entry, _), r) in ready.iter().zip(checked) {
         let outcome = r.and_then(|r| verdict(&r).map(|tags| (tags, timeout_for(&r))));
         match outcome {
             Ok((tags, t)) => {
@@ -325,27 +307,10 @@ pub fn add(sources: &[String], opts: &AddOptions) -> Result<bool> {
     // Reference runs, in parallel.
     if opts.check && !candidates.is_empty() {
         let version = run::lualatex_version();
-        let next = AtomicUsize::new(0);
-        let checked = Mutex::new(Vec::new());
-        std::thread::scope(|s| {
-            for _ in 0..opts.jobs.max(1) {
-                s.spawn(|| {
-                    loop {
-                        let i = next.fetch_add(1, Ordering::Relaxed);
-                        let Some((entry, dir)) = candidates.get(i) else {
-                            break;
-                        };
-                        let r = run::reference(entry, dir, &cache, &version, opts.timeout, false);
-                        checked
-                            .lock()
-                            .unwrap_or_else(|e| e.into_inner())
-                            .push((i, r));
-                    }
-                });
-            }
+        let checked = parallel(&candidates, opts.jobs, |_, (entry, dir)| {
+            run::reference(entry, dir, &cache, &version, opts.timeout, false)
         });
-        for (i, r) in checked.into_inner().unwrap_or_else(|e| e.into_inner()) {
-            let entry = &mut candidates[i].0;
+        for ((entry, _), r) in candidates.iter_mut().zip(checked) {
             match r {
                 Ok(r) => match verdict(&r) {
                     Ok(tags) => {

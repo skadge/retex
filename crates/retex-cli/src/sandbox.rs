@@ -159,7 +159,7 @@ fn system_read_dirs() -> Vec<PathBuf> {
         }
     }
     // The TeX tree kpathsea finds, wherever it is installed.
-    if let Ok(k) = retex_kpath::Kpathsea::new(crate::kpath_options(false)) {
+    if let Ok(k) = retex_kpath::Kpathsea::new(crate::setup::kpath_options(false)) {
         for var in [
             "TEXMFROOT",
             "TEXMFDIST",

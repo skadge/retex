@@ -18,6 +18,7 @@
 use std::rc::Rc;
 
 use mlua::{AnyUserData, Lua, Value};
+use retex_engine::Callback;
 use retex_engine::input::LuaItem;
 use retex_engine::{Engine, LuaHost};
 
@@ -722,7 +723,7 @@ impl LuaHost for LuaTexHost {
         self.intarrays.set(&self.lua, gset, f.as_ref(), writes)
     }
 
-    fn call_simple(&self, engine: &mut Engine, name: &str) -> Result<(), String> {
+    fn call_simple(&self, engine: &mut Engine, name: Callback) -> Result<(), String> {
         let Some(f) = callback::get(&self.lua, name) else {
             return Ok(());
         };
@@ -748,7 +749,12 @@ impl LuaHost for LuaTexHost {
         }
     }
 
-    fn call_with_string(&self, engine: &mut Engine, name: &str, arg: &str) -> Result<(), String> {
+    fn call_with_string(
+        &self,
+        engine: &mut Engine,
+        name: Callback,
+        arg: &str,
+    ) -> Result<(), String> {
         let Some(f) = callback::get(&self.lua, name) else {
             return Ok(());
         };
@@ -759,7 +765,7 @@ impl LuaHost for LuaTexHost {
     fn call_values(
         &self,
         engine: &mut Engine,
-        name: &str,
+        name: Callback,
         args: &[retex_engine::CallbackArg],
     ) -> Option<retex_engine::CallbackResult> {
         use retex_engine::{CallbackArg, CallbackResult};
@@ -801,7 +807,7 @@ impl LuaHost for LuaTexHost {
     }
 
     fn open_reader(&self, engine: &mut Engine, name: &[u8]) -> Option<Option<u32>> {
-        let f = callback::get(&self.lua, "open_read_file")?;
+        let f = callback::get(&self.lua, Callback::OpenReadFile)?;
         let r = self.lend(engine, |lua| {
             let Value::Table(env) = f.call::<Value>(lua.create_string(name)?)? else {
                 return Ok(None);
@@ -873,14 +879,11 @@ impl LuaHost for LuaTexHost {
         }
     }
 
-    fn has_callback(&self, name: &str) -> bool {
-        if let Some((f, _)) = callback::hot(&self.lua, name) {
-            return f;
-        }
-        callback::get(&self.lua, name).is_some()
+    fn has_callback(&self, name: Callback) -> bool {
+        callback::hot(&self.lua, name).0
     }
 
-    fn foreign_callback(&self, name: &str) -> bool {
+    fn foreign_callback(&self, name: Callback) -> bool {
         if !self.has_callback(name) {
             return false;
         }
@@ -891,7 +894,7 @@ impl LuaHost for LuaTexHost {
             .globals()
             .get::<mlua::Table>("luatexbase")
             .and_then(|t| t.get::<mlua::Function>("callback_descriptions"))
-            .and_then(|f| f.call::<mlua::Table>(name));
+            .and_then(|f| f.call::<mlua::Table>(name.name()));
         let Ok(descriptions) = descriptions else {
             return true;
         };
@@ -901,7 +904,7 @@ impl LuaHost for LuaTexHost {
     }
 
     fn process_input_buffer(&self, engine: &mut Engine, line: &[u8]) -> Option<Vec<u8>> {
-        let f = callback::get(&self.lua, "process_input_buffer")?;
+        let f = callback::get(&self.lua, Callback::ProcessInputBuffer)?;
         let line = self.lua.create_string(line).ok()?;
         match self.lend(engine, |_lua| f.call::<Value>(line)) {
             Ok(Value::String(s)) => Some(s.as_bytes().to_vec()),
@@ -914,7 +917,7 @@ impl LuaHost for LuaTexHost {
     }
 
     fn define_font(&self, engine: &mut Engine, name: &[u8], size: i32) -> Option<u32> {
-        let f = callback::get(&self.lua, "define_font")?;
+        let f = callback::get(&self.lua, Callback::DefineFont)?;
         let next_id = engine.fonts.fonts.len() as i64;
         let name = self.lua.create_string(name).ok()?;
         let r = self.lend(engine, |_lua| {
@@ -967,7 +970,7 @@ impl LuaHost for LuaTexHost {
     fn list_filter(
         &self,
         engine: &mut Engine,
-        callback_name: &str,
+        callback_name: Callback,
         head: retex_engine::nodes::NodeRef,
         group: &str,
     ) -> retex_engine::ListFilter {
@@ -1037,7 +1040,7 @@ impl LuaHost for LuaTexHost {
     fn pack_quality(
         &self,
         engine: &mut Engine,
-        cb: &str,
+        cb: Callback,
         incident: &str,
         detail: i32,
         b: retex_engine::nodes::NodeRef,
@@ -1053,13 +1056,15 @@ impl LuaHost for LuaTexHost {
             f.call::<Value>((incident, detail, h, first, last))
         });
         match r {
-            Ok(Value::UserData(u)) if cb == "hpack_quality" => match u.borrow::<nodelib::LNode>() {
-                Ok(n) => live(engine, NodeRef(n.0)),
-                Err(_) => NodeRef::NULL,
-            },
+            Ok(Value::UserData(u)) if cb == Callback::HpackQuality => {
+                match u.borrow::<nodelib::LNode>() {
+                    Ok(n) => live(engine, NodeRef(n.0)),
+                    Err(_) => NodeRef::NULL,
+                }
+            }
             Ok(Value::Nil) => NodeRef::NULL,
             // Observed: hpack_quality must give a node or nothing.
-            Ok(other) if cb == "hpack_quality" => not_a_node(engine, &other),
+            Ok(other) if cb == Callback::HpackQuality => not_a_node(engine, &other),
             Ok(_) => NodeRef::NULL,
             Err(e) => {
                 engine.lua_error(&lua_error_message(&e));
@@ -1068,8 +1073,13 @@ impl LuaHost for LuaTexHost {
         }
     }
 
-    fn node_pass(&self, engine: &mut Engine, cb: &str, head: retex_engine::nodes::NodeRef) -> bool {
-        if callback::hot(&self.lua, cb).is_some_and(|(f, d)| !f && !d) {
+    fn node_pass(
+        &self,
+        engine: &mut Engine,
+        cb: Callback,
+        head: retex_engine::nodes::NodeRef,
+    ) -> bool {
+        if callback::hot(&self.lua, cb) == (false, false) {
             return false;
         }
         let Ok(reg) = self
@@ -1078,7 +1088,7 @@ impl LuaHost for LuaTexHost {
         else {
             return false;
         };
-        match reg.get::<Value>(cb) {
+        match reg.get::<Value>(cb.name()) {
             Ok(Value::Boolean(false)) => true,
             Ok(Value::Function(f)) => {
                 let first = engine.nodes.next(head);
@@ -1106,7 +1116,7 @@ impl LuaHost for LuaTexHost {
         head: retex_engine::nodes::NodeRef,
         display: bool,
     ) -> Option<retex_engine::nodes::NodeRef> {
-        let f = callback::get(&self.lua, "linebreak_filter")?;
+        let f = callback::get(&self.lua, Callback::LinebreakFilter)?;
         let r = self.lend(engine, |lua| {
             let h = if head.is_null() {
                 Value::Nil
@@ -1137,7 +1147,7 @@ impl LuaHost for LuaTexHost {
         location: &str,
         prev_depth: i32,
     ) -> Option<(retex_engine::nodes::NodeRef, Option<i32>)> {
-        let f = callback::get(&self.lua, "append_to_vlist_filter")?;
+        let f = callback::get(&self.lua, Callback::AppendToVlistFilter)?;
         let r = self.lend(engine, |lua| {
             let bx = Value::UserData(lua.create_userdata(nodelib::LNode(b.0))?);
             // The last argument (mirrored) is false for the boxes TeX
@@ -1174,7 +1184,7 @@ impl LuaHost for LuaTexHost {
         style: i32,
         penalties: bool,
     ) -> Option<retex_engine::nodes::NodeRef> {
-        let f = callback::get(&self.lua, "mlist_to_hlist")?;
+        let f = callback::get(&self.lua, Callback::MlistToHlist)?;
         let name = texlib::MATH_STYLE_NAMES
             .get(style as usize)
             .copied()
@@ -1226,7 +1236,7 @@ impl LuaHost for LuaTexHost {
     }
 
     fn input_level_string(&self, engine: &mut Engine, n: i64) -> Option<Vec<u8>> {
-        let f = callback::get(&self.lua, "input_level_string")?;
+        let f = callback::get(&self.lua, Callback::InputLevelString)?;
         let r = self.lend(engine, |_| f.call::<Value>(n));
         match r {
             Ok(Value::String(s)) => Some(s.as_bytes().to_vec()),
@@ -1239,7 +1249,7 @@ impl LuaHost for LuaTexHost {
     }
 
     fn glyph_info(&self, engine: &mut Engine, p: retex_engine::nodes::NodeRef) -> Option<Vec<u8>> {
-        let f = callback::get(&self.lua, "glyph_info")?;
+        let f = callback::get(&self.lua, Callback::GlyphInfo)?;
         let r = self.lend(engine, |lua| {
             let n = lua.create_userdata(nodelib::LNode(p.0))?;
             f.call::<Value>(n)

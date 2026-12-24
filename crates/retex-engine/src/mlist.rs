@@ -16,6 +16,7 @@
 //! * a null delimiter of a `\left`/`\right` fence is not shifted to the
 //!   axis.
 
+use crate::Callback;
 use crate::Engine;
 use crate::build::PackSpec;
 use crate::fonts::LigOp;
@@ -32,7 +33,7 @@ pub const PROTECTED_GLYPH: u16 = 256;
 
 /// The TeX82 type of a noad, for the two passes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NoadType {
+pub(crate) enum NoadType {
     /// Ord.
     Ord = 0,
     /// Op.
@@ -74,7 +75,7 @@ const MATH_SPACING: &[u8; 64] = b"0234000122*4000133**3**344*0400400*00000023400
 impl Engine {
     /// Whether font `f` is an OpenType math font (it has `MathConstants`),
     /// which LuaTeX treats differently from TFM fonts.
-    pub fn is_opentype_math_font(&self, f: u32) -> bool {
+    pub(crate) fn is_opentype_math_font(&self, f: u32) -> bool {
         self.font(f).math_constants.is_some()
     }
 
@@ -82,7 +83,12 @@ impl Engine {
     /// `\Umath…spacing` parameter when set (plain glue), otherwise TeX's
     /// table with the current `\thinmuskip`, `\medmuskip` or
     /// `\thickmuskip` (named glue), or none.
-    pub fn math_spacing(&self, l: u32, r: u32, style: u32) -> Option<(crate::glue::Glue, u16)> {
+    pub(crate) fn math_spacing(
+        &self,
+        l: u32,
+        r: u32,
+        style: u32,
+    ) -> Option<(crate::glue::Glue, u16)> {
         let p = 49 + l * 8 + r;
         let v = self.math_param_value(p, style);
         if v != crate::codes::UNDEFINED_MATH_PARAM {
@@ -116,17 +122,17 @@ pub struct MathState {
     pub mu: i32,
     /// A kern to put after the operator box being converted (an OpenType
     /// operator's italic correction, negated, before its subscript).
-    pub op_kern: i32,
+    pub(crate) op_kern: i32,
 }
 
 /// The size belonging to a style.
-pub fn style_size(s: i32) -> u32 {
+pub(crate) fn style_size(s: i32) -> u32 {
     if s < 4 { 0 } else { ((s - 2) / 2) as u32 }
 }
 
 impl Engine {
     /// The TeX82 type of noad `q` (`None` for nodes).
-    pub fn noad_type(&self, q: NodeRef) -> Option<NoadType> {
+    pub(crate) fn noad_type(&self, q: NodeRef) -> Option<NoadType> {
         Some(match self.nodes.id(q) {
             id::NOAD => match self.nodes.subtype(q) {
                 noad_sub::ORD => NoadType::Ord,
@@ -166,7 +172,7 @@ impl Engine {
     }
 
     /// Math parameter `p` in the current style (0 when undefined).
-    pub fn math_par(&self, p: u32) -> i32 {
+    pub(crate) fn math_par(&self, p: u32) -> i32 {
         let v = self.math_param_value(p, self.ts.math.style as u32);
         if v == crate::codes::UNDEFINED_MATH_PARAM {
             0
@@ -444,7 +450,7 @@ impl Engine {
     }
 
     /// Converts mu glue to ordinary glue (`math_glue`).
-    pub fn math_glue(&self, g: crate::glue::Glue, m: i32) -> crate::glue::Glue {
+    pub(crate) fn math_glue(&self, g: crate::glue::Glue, m: i32) -> crate::glue::Glue {
         let mut r = g;
         r.width = self.mu_mult(g.width, m);
         if g.stretch_order == 0 {
@@ -494,7 +500,7 @@ impl Engine {
 
     /// Prints `\textfont`, `\scriptfont` or `\scriptscriptfont`
     /// (`print_size`).
-    pub fn print_size(&mut self, s: u32) {
+    pub(crate) fn print_size(&mut self, s: u32) {
         self.print_esc_str(match s {
             0 => "textfont",
             1 => "scriptfont",
@@ -504,7 +510,7 @@ impl Engine {
 
     /// Reports a missing character (`char_warning`) when
     /// `\tracinglostchars` is positive.
-    pub fn char_warning(&mut self, f: u32, c: u32) {
+    pub(crate) fn char_warning(&mut self, f: u32, c: u32) {
         if self.eqtb.int(ip::TRACINGLOSTCHARS) > 0 {
             let old = self.eqtb.int(ip::TRACINGONLINE);
             self.begin_diagnostic();
@@ -727,7 +733,7 @@ impl Engine {
     /// centered on the axis of size `s` (`var_delimiter`).
     /// Its nodes take the attributes of the delimiter (none for a null
     /// one; observed).
-    pub fn var_delimiter(&mut self, d: NodeRef, s: u32, v: i32, shift: bool) -> NodeRef {
+    pub(crate) fn var_delimiter(&mut self, d: NodeRef, s: u32, v: i32, shift: bool) -> NodeRef {
         let saved = self.attr_from(d);
         let b = self.var_delimiter_box(d, s, v, shift);
         self.attr_restore(saved);
@@ -977,7 +983,7 @@ impl Engine {
         horizontal: bool,
     ) -> Option<NodeRef> {
         use crate::{CallbackArg as A, CallbackResult as R};
-        if !self.has_callback("make_extensible") {
+        if !self.has_callback(Callback::MakeExtensible) {
             return None;
         }
         let attr = match &self.ts.attr_override {
@@ -992,7 +998,7 @@ impl Engine {
             A::Bool(horizontal),
             A::Attributes(attr),
         ];
-        let ty = match self.value_callback("make_extensible", &args)? {
+        let ty = match self.value_callback(Callback::MakeExtensible, &args)? {
             R::Nil => return None,
             R::Node(p) if p.is_null() => return None,
             R::Node(p) if matches!(self.nodes.id(p), id::HLIST | id::VLIST) => return Some(p),

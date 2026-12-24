@@ -3,7 +3,7 @@
 //! The typesetting routines are spread over several modules:
 //!
 //! * [`crate::build`] — list building in main control (§1055–§1135);
-//! * [`crate::hmode`] — characters, spaces and discretionaries;
+//! * `crate::hmode` — characters, spaces and discretionaries;
 //! * [`crate::pack`] — `hpack` and `vpack` (§644–§679);
 //! * [`crate::nodeproc`] — LuaTeX's hyphenation, ligaturing and kerning
 //!   passes;
@@ -15,6 +15,7 @@
 
 use std::collections::HashMap;
 
+use crate::Callback;
 use crate::Engine;
 use crate::glue::Glue;
 use crate::nodes::{AttrList, NodeRef, Nodes};
@@ -62,7 +63,7 @@ impl Marks {
 }
 
 /// Mark kinds as indices into [`Marks`] entries.
-pub mod mark_code {
+pub(crate) mod mark_code {
     /// `\topmark`.
     pub const TOP: usize = 0;
     /// `\firstmark`.
@@ -95,18 +96,18 @@ pub struct PageIns {
     pub n: u32,
     /// Whether the class has been split (`split_up`), as opposed to
     /// `inserting`.
-    pub split_up: bool,
+    pub(crate) split_up: bool,
     /// Natural height plus depth accumulated so far.
     pub height: i32,
     /// For split classes: where the split occurs (`broken_ptr`).
-    pub broken_ptr: NodeRef,
+    pub(crate) broken_ptr: NodeRef,
     /// The insertion node that is split (`broken_ins`).
-    pub broken_ins: NodeRef,
+    pub(crate) broken_ins: NodeRef,
     /// The most recent insertion of this class (`last_ins_ptr`).
-    pub last_ins_ptr: NodeRef,
+    pub(crate) last_ins_ptr: NodeRef,
     /// The last insertion of this class on the best page
     /// (`best_ins_ptr`).
-    pub best_ins_ptr: NodeRef,
+    pub(crate) best_ins_ptr: NodeRef,
 }
 
 /// The state of the page builder (§980–§982).
@@ -120,9 +121,9 @@ pub struct PageState {
     pub page_tail: NodeRef,
     /// `page_so_far`: goal, total, stretch (normal, fil, fill, filll),
     /// shrink, depth. The `fi` stretch is in [`PageState::fi_stretch`].
-    pub so_far: [i32; 8],
+    pub(crate) so_far: [i32; 8],
     /// Page stretch of order `fi` (LuaTeX).
-    pub fi_stretch: i32,
+    pub(crate) fi_stretch: i32,
     /// `page_max_depth`.
     pub max_depth: i32,
     /// What the page contains.
@@ -134,22 +135,22 @@ pub struct PageState {
     /// The page goal at the best break (`best_size`).
     pub best_size: i32,
     /// `so_far` at the best break (for [`crate::pagenote`]).
-    pub best_so_far: [i32; 8],
+    pub(crate) best_so_far: [i32; 8],
     /// Whether the page had infinite stretch at the best break.
-    pub best_infinite: bool,
+    pub(crate) best_infinite: bool,
     /// What the last page break left out (default output mode).
-    pub last_break: Option<crate::pagenote::PageBreakInfo>,
+    pub(crate) last_break: Option<crate::pagenote::PageBreakInfo>,
     /// Insertion classes on the page, in increasing class order.
     pub ins: Vec<PageIns>,
     /// `\lastskip` etc. of the page (`last_glue`); `None` if the last item
     /// was not glue.
-    pub last_glue: Option<Glue>,
+    pub(crate) last_glue: Option<Glue>,
     /// `last_penalty`.
-    pub last_penalty: i32,
+    pub(crate) last_penalty: i32,
     /// `last_kern`.
-    pub last_kern: i32,
+    pub(crate) last_kern: i32,
     /// `\lastnodetype` of the page.
-    pub last_node_type: i32,
+    pub(crate) last_node_type: i32,
 }
 
 impl PageState {
@@ -173,7 +174,7 @@ impl PageState {
     }
 
     /// Mutable access to the page stretch of order `o`.
-    pub fn stretch_mut(&mut self, o: u8) -> &mut i32 {
+    pub(crate) fn stretch_mut(&mut self, o: u8) -> &mut i32 {
         match o {
             0 => &mut self.so_far[2],
             1 => &mut self.fi_stretch,
@@ -189,9 +190,9 @@ impl PageState {
 pub struct TsState {
     /// The nesting string of `show_box` (`cur_length` of TeX's string
     /// pool).
-    pub show_prefix: Vec<u8>,
+    pub(crate) show_prefix: Vec<u8>,
     /// The font assumed at the start of `short_display` (−1 for none).
-    pub font_in_short_display: i64,
+    pub(crate) font_in_short_display: i64,
     /// Whether the output routine is active.
     pub output_active: bool,
     /// Head of the adjustment list (`adjust_head`), allocated on first use.
@@ -199,30 +200,30 @@ pub struct TsState {
     /// Head of the pre-adjustment list (LuaTeX's `\vadjust pre`).
     pub pre_adjust_head: NodeRef,
     /// Tail of the adjustment list collected by `hpack`, if active.
-    pub adjust_tail: Option<NodeRef>,
+    pub(crate) adjust_tail: Option<NodeRef>,
     /// Tail of the pre-adjustment list collected by `hpack`, if active.
-    pub pre_adjust_tail: Option<NodeRef>,
+    pub(crate) pre_adjust_tail: Option<NodeRef>,
     /// Line where the current paragraph or alignment started
     /// (`pack_begin_line`), negative for alignments.
-    pub pack_begin_line: i32,
+    pub(crate) pack_begin_line: i32,
     /// Items removed by the page builder and `\vsplit` (`\pagediscards`,
     /// `\splitdiscards`).
     pub disc_ptr: [NodeRef; 4],
     /// Cached current attribute list: (generation, list).
-    pub attr_cache: Option<(u64, Option<AttrList>)>,
+    pub(crate) attr_cache: Option<(u64, Option<AttrList>)>,
     /// The attributes new nodes get instead of the current ones, while
     /// `mlist_to_hlist` builds nodes for a noad (LuaTeX gives them the
     /// attributes of the noad or kernel they come from).
-    pub attr_override: Option<Option<AttrList>>,
+    pub(crate) attr_override: Option<Option<AttrList>>,
     /// The attributes of the boxes being built (indexed from the save
     /// stack).
-    pub box_attrs: Vec<Option<AttrList>>,
+    pub(crate) box_attrs: Vec<Option<AttrList>>,
     /// Alignment state.
     pub align: crate::align::AlignState,
     /// Stretch and shrink totals of the most recent `hpack`/`vpack`.
-    pub last_totals: ([i32; 5], [i32; 5]),
+    pub(crate) last_totals: ([i32; 5], [i32; 5]),
     /// The last line box made by `line_break` (`just_box`).
-    pub just_box: NodeRef,
+    pub(crate) just_box: NodeRef,
     /// The state of `mlist_to_hlist`.
     pub math: crate::mlist::MathState,
 }
@@ -240,7 +241,7 @@ impl Engine {
     /// `pre_linebreak_filter`, `hpack_filter`, …) on the list starting at
     /// `head`; returns the new first node. A callback returning `false`
     /// discards the list.
-    pub fn filter_list(&mut self, cb: &str, head: NodeRef, group: &str) -> NodeRef {
+    pub(crate) fn filter_list(&mut self, cb: Callback, head: NodeRef, group: &str) -> NodeRef {
         // Observed: LuaTeX does not call the list callbacks for an empty
         // list (`\hbox{}`, `\vbox{}`), so they never get nil.
         if head.is_null() {
@@ -264,13 +265,13 @@ impl Engine {
     }
 
     /// Whether the current page and contributions are empty.
-    pub fn page_is_empty(&self) -> bool {
+    pub(crate) fn page_is_empty(&self) -> bool {
         self.page.page_head == self.page.page_tail
             && self.nodes.next(self.page.contrib_head).is_null()
     }
 
     /// Reports a command that is not implemented yet.
-    pub fn not_implemented(&mut self, what: &str) {
+    pub(crate) fn not_implemented(&mut self, what: &str) {
         self.print_err("retex: not implemented yet: ");
         self.printer.print_str(what);
         self.help(&["This command is not supported by retex yet."]);
@@ -311,7 +312,7 @@ impl Engine {
     /// Gives new node `p` the current attributes, or those of the noad
     /// `mlist_to_hlist` is building nodes for.
     #[inline]
-    pub fn give_new_attr(&mut self, p: NodeRef) {
+    pub(crate) fn give_new_attr(&mut self, p: NodeRef) {
         if let Some(a) = &self.ts.attr_override {
             let a = a.clone();
             self.nodes.set_attr(p, a);
@@ -322,7 +323,7 @@ impl Engine {
     }
 
     /// `\spacefactor`, `\prevdepth` (`alter_aux`).
-    pub fn alter_aux(&mut self) {
+    pub(crate) fn alter_aux(&mut self) {
         let c = self.cur_chr;
         if (c == SET_AUX_PREV_DEPTH)
             != (self.mode.abs_kind() == crate::maincontrol::ModeKind::Vertical)
@@ -347,7 +348,7 @@ impl Engine {
     }
 
     /// `\prevgraf` (`alter_prev_graf`).
-    pub fn alter_prev_graf(&mut self) {
+    pub(crate) fn alter_prev_graf(&mut self) {
         self.scan_optional_equals();
         self.scan_int();
         let v = self.cur_val;
@@ -364,7 +365,7 @@ impl Engine {
     }
 
     /// `\pagegoal` etc. (`alter_page_so_far`).
-    pub fn alter_page_so_far(&mut self) {
+    pub(crate) fn alter_page_so_far(&mut self) {
         let c = self.cur_chr as usize;
         self.scan_optional_equals();
         self.scan_normal_dimen();
@@ -376,7 +377,7 @@ impl Engine {
     /// `\deadcycles`, `\insertpenalties` assignments (`alter_integer`) are
     /// in the prefixed-command code; `\wd`, `\ht`, `\dp` assignments
     /// (`alter_box_dimen`).
-    pub fn alter_box_dimen(&mut self) {
+    pub(crate) fn alter_box_dimen(&mut self) {
         let c = self.cur_chr;
         self.scan_register_num();
         let b = self.eqtb.boxes[self.cur_val as usize].val;
@@ -393,7 +394,7 @@ impl Engine {
     }
 
     /// `\spacefactor`/`\prevdepth` values for `\the`.
-    pub fn fetch_aux(&mut self, m: u32) -> Option<(i32, ValLevel)> {
+    pub(crate) fn fetch_aux(&mut self, m: u32) -> Option<(i32, ValLevel)> {
         let vertical = self.mode.abs_kind() == crate::maincontrol::ModeKind::Vertical;
         if (m == SET_AUX_PREV_DEPTH) != vertical {
             self.print_err("Improper ");
@@ -453,7 +454,7 @@ impl Engine {
     }
 
     /// `\lastpenalty`, `\lastkern`, `\lastskip`, `\lastnodetype` (§424).
-    pub fn fetch_last_node_item(&mut self, m: u32) -> (i32, crate::glue::Glue, ValLevel) {
+    pub(crate) fn fetch_last_node_item(&mut self, m: u32) -> (i32, crate::glue::Glue, ValLevel) {
         use crate::nodes::NodeData;
         use crate::scan::last_item as li;
         let level = match m {
@@ -507,7 +508,7 @@ impl Engine {
     }
 
     /// Whether box `p` is an hlist.
-    pub fn box_is_hlist(&self, p: NodeRef) -> bool {
+    pub(crate) fn box_is_hlist(&self, p: NodeRef) -> bool {
         self.nodes.id(p) == crate::nodes::id::HLIST
     }
 
@@ -521,7 +522,7 @@ impl Engine {
     }
 
     /// `\insertht`: the height of insertion class `n` on the current page.
-    pub fn insert_height(&self, n: u32) -> i32 {
+    pub(crate) fn insert_height(&self, n: u32) -> i32 {
         self.page
             .ins
             .iter()
@@ -534,7 +535,7 @@ impl Engine {
 /// 0 glyph, 1 hlist, 2 vlist, 3 rule, 4 ins, 5 mark, 6 adjust,
 /// 7 ligature, 8 disc, 9 whatsit, 10 math, 11 glue, 12 kern,
 /// 13 penalty, 14 unset, 15 math mode nodes.
-pub fn etex_node_type(t: u8, subtype: u16) -> i32 {
+pub(crate) fn etex_node_type(t: u8, subtype: u16) -> i32 {
     use crate::nodes::id;
     match t {
         id::GLYPH => {

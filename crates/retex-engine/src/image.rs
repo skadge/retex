@@ -28,6 +28,7 @@ use std::path::PathBuf;
 
 use retex_image::{Info, PageBox};
 
+use crate::Callback;
 use crate::Engine;
 use crate::nodes::NodeRef;
 
@@ -65,7 +66,7 @@ pub struct ImageResource {
 /// The bits per colour component of an image file, as pdfTeX's
 /// `\pdflastximagecolordepth` reports them: a PNG's bit depth, a JPEG's
 /// sample precision, 1 for JBIG2, 0 for other files (PDF).
-pub fn color_depth(path: &std::path::Path) -> i32 {
+pub(crate) fn color_depth(path: &std::path::Path) -> i32 {
     let Ok(data) = std::fs::read(path) else {
         return 0;
     };
@@ -143,7 +144,7 @@ impl Engine {
     }
 
     /// `\saveimageresource` (`immediate`: write the image at once).
-    pub fn save_image_resource(&mut self, immediate: bool) {
+    pub(crate) fn save_image_resource(&mut self, immediate: bool) {
         self.work_begin(crate::profile::Work::Images);
         self.save_image_resource_inner(immediate);
         self.work_end();
@@ -191,7 +192,7 @@ impl Engine {
             self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX));
         let name = String::from_utf8_lossy(&name_bytes).into_owned();
         let arg = [crate::CallbackArg::Str(name_bytes.clone())];
-        let found = match self.file_callback("find_image_file", &arg) {
+        let found = match self.file_callback(Callback::FindImageFile, &arg) {
             None => self.find_input_file(&name, retex_kpath::FileFormat::Tex),
             Some(given) => given
                 .filter(|n| self.name_ok(n, retex_kpath::Access::Read))
@@ -326,7 +327,7 @@ impl Engine {
     }
 
     /// `\useimageresource`: appends an image node.
-    pub fn use_image_resource(&mut self) {
+    pub(crate) fn use_image_resource(&mut self) {
         let mut dims = Dims::default();
         while self.scan_image_dims(&mut dims) {}
         self.scan_int();
@@ -372,7 +373,7 @@ impl Engine {
     }
 
     /// Records that image `n` is written; true the first time.
-    pub fn mark_image_written(&mut self, n: u32) -> bool {
+    pub(crate) fn mark_image_written(&mut self, n: u32) -> bool {
         let Ok(i) = self.images.binary_search_by_key(&(n as i32), |r| r.obj) else {
             return false;
         };
@@ -380,7 +381,7 @@ impl Engine {
     }
 
     /// Prints `<path>` for image `n`, as when it is written.
-    pub fn print_image_name(&mut self, n: u32) {
+    pub(crate) fn print_image_name(&mut self, n: u32) {
         let Some(path) = self.image(n).map(|i| i.path.to_string_lossy().into_owned()) else {
             return;
         };
@@ -422,7 +423,7 @@ impl Engine {
 
     /// The position in [`Engine::box_resources`] of the box resource with
     /// index (object number) `n`.
-    pub fn box_resource_slot(&self, n: u32) -> Option<usize> {
+    pub(crate) fn box_resource_slot(&self, n: u32) -> Option<usize> {
         self.box_resources
             .binary_search_by_key(&(n as i32), |r| r.obj)
             .ok()

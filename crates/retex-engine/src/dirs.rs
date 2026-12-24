@@ -47,7 +47,7 @@ use crate::primitives_gen::assign_dir as ad;
 use crate::save::GroupCode;
 
 /// Dir node subtypes.
-pub mod dir_sub {
+pub(crate) mod dir_sub {
     /// `\begindir` (LuaTeX's `normal`).
     pub const BEGIN: u16 = 0;
     /// `\enddir` (LuaTeX's `cancel`).
@@ -57,7 +57,7 @@ pub mod dir_sub {
 impl Engine {
     /// A new direction node, with the current attributes (observed:
     /// tagpdf finds its marked-content attribute on them).
-    pub fn new_dir_node(&mut self, dir: i8, end: bool) -> NodeRef {
+    pub(crate) fn new_dir_node(&mut self, dir: i8, end: bool) -> NodeRef {
         let level = i32::from(self.save.cur_level);
         self.new_node(
             id::DIR,
@@ -95,7 +95,7 @@ impl Engine {
 
     /// Before a simple or semi-simple group ends: ends the directions
     /// begun in it (outside vertical mode).
-    pub fn end_group_text_dirs(&mut self) {
+    pub(crate) fn end_group_text_dirs(&mut self) {
         if self.mode.abs_kind() == ModeKind::Vertical {
             return;
         }
@@ -114,7 +114,7 @@ impl Engine {
     }
 
     /// After a group ended: forgets the directions recorded in it.
-    pub fn drop_text_dirs_above(&mut self, level: u16) {
+    pub(crate) fn drop_text_dirs_above(&mut self, level: u16) {
         while self.text_dirs.last().is_some_and(|&(l, _, _)| l > level) {
             self.text_dirs.pop();
         }
@@ -122,7 +122,7 @@ impl Engine {
 
     /// The direction of a box being begun in the current mode, unless the
     /// box specification gives one.
-    pub fn default_box_dir(&self) -> i32 {
+    pub(crate) fn default_box_dir(&self) -> i32 {
         match self.mode.abs_kind() {
             ModeKind::Vertical => self.dir_param(ad::BODYDIR),
             ModeKind::Math => self.dir_param(ad::MATHDIR),
@@ -132,7 +132,7 @@ impl Engine {
 
     /// Just after the group of a box with direction `dir` began: sets the
     /// direction parameters inside it and starts its own text directions.
-    pub fn begin_box_dirs(&mut self, group: GroupCode, dir: i32) {
+    pub(crate) fn begin_box_dirs(&mut self, group: GroupCode, dir: i32) {
         if !matches!(
             group,
             GroupCode::Hbox | GroupCode::AdjustedHbox | GroupCode::Vbox | GroupCode::Vtop
@@ -149,7 +149,7 @@ impl Engine {
 
     /// Just after a math shift group began: the direction parameters
     /// become `\mathdir` inside it.
-    pub fn begin_math_dirs(&mut self) {
+    pub(crate) fn begin_math_dirs(&mut self) {
         let d = self.dir_param(ad::MATHDIR);
         let t = self.dir_param(ad::TEXTDIR);
         self.outer_math_dirs.push((self.save.cur_level, d, t));
@@ -161,7 +161,7 @@ impl Engine {
     /// At the start of a simple or semi-simple group: LuaTeX resets its
     /// group-local counters `\nolocalwhatsits` and `\nolocaldirs` (only
     /// visible with `\tracingassigns`).
-    pub fn reset_local_counts(&mut self, whatsits: bool) {
+    pub(crate) fn reset_local_counts(&mut self, whatsits: bool) {
         let tracing = self
             .eqtb
             .int(crate::primitives_gen::assign_int::TRACINGASSIGNS)
@@ -175,7 +175,7 @@ impl Engine {
 
     /// After the group of a box ended: back to the enclosing box's text
     /// directions.
-    pub fn end_box_dirs(&mut self) {
+    pub(crate) fn end_box_dirs(&mut self) {
         if let Some(outer) = self.outer_text_dirs.pop() {
             self.text_dirs = outer;
         }
@@ -187,7 +187,7 @@ impl Engine {
     /// set at the outermost level is not recorded as such: it is the one
     /// outside (`\pardir TRT \textdir TRT` there gives none, inside a
     /// group or a box `\begindir TLT` and `\begindir TRT`).
-    pub fn par_text_dir(&mut self) {
+    pub(crate) fn par_text_dir(&mut self) {
         let inner: Vec<(i8, i8)> = self
             .text_dirs
             .iter()
@@ -210,7 +210,7 @@ impl Engine {
 
     /// Updates `open` (directions begun and not ended, outermost first)
     /// with the dir nodes from `p` up to, not including, `stop`.
-    pub fn track_open_dirs(&self, mut p: NodeRef, stop: NodeRef, open: &mut Vec<i8>) {
+    pub(crate) fn track_open_dirs(&self, mut p: NodeRef, stop: NodeRef, open: &mut Vec<i8>) {
         while !p.is_null() && p != stop {
             if let NodeData::Dir { dir, .. } = self.nodes.data(p) {
                 if self.nodes.subtype(p) == dir_sub::END {
@@ -224,12 +224,12 @@ impl Engine {
     }
 
     /// A list of `\enddir` nodes for `open`, innermost first: (head, tail).
-    pub fn end_dir_nodes(&mut self, open: &[i8]) -> Option<(NodeRef, NodeRef)> {
+    pub(crate) fn end_dir_nodes(&mut self, open: &[i8]) -> Option<(NodeRef, NodeRef)> {
         self.dir_node_chain(open.iter().rev().copied(), true)
     }
 
     /// A list of `\begindir` nodes for `open`, outermost first.
-    pub fn begin_dir_nodes(&mut self, open: &[i8]) -> Option<(NodeRef, NodeRef)> {
+    pub(crate) fn begin_dir_nodes(&mut self, open: &[i8]) -> Option<(NodeRef, NodeRef)> {
         self.dir_node_chain(open.iter().copied(), false)
     }
 

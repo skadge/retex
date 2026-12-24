@@ -746,7 +746,7 @@ fn allowed(dir: &Path, cmd: &Cmd) -> bool {
 }
 
 /// Runs command `c` in process if it is minted 2's (see
-/// [`crate::command_hook`]).
+/// [`crate::setup::command_hook`]).
 pub fn command(c: &retex_lua::Command) -> Option<(i32, Vec<u8>)> {
     if !c.minted2 || external() {
         return None;

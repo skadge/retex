@@ -1363,7 +1363,7 @@ pub(super) struct Replacement {
     pub pieces: Vec<Piece>,
     /// The submatches in `\g__regex_balance_tl` (outside control sequence
     /// names), as the digits l3regex writes, in order.
-    pub balance_subs: Vec<Vec<u32>>,
+    pub(crate) balance_subs: Vec<Vec<u32>>,
     /// `\l__regex_balance_int` at the end: begin-group minus end-group
     /// characters.
     pub balance: i32,

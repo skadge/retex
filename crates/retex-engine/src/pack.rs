@@ -3,6 +3,7 @@
 //! The over/underfull box messages follow TeX82; LuaTeX's box display adds
 //! the box direction (see [`crate::showbox`]).
 
+use crate::Callback;
 use crate::Engine;
 use crate::build::PackSpec;
 use crate::nodes::{BoxData, NodeData, NodeRef, glue_sub, id};
@@ -41,7 +42,7 @@ impl Engine {
     /// pass): `Missing character: There is no ペ (U+30DA) in font cmr10!`
     /// on its own line, whatever `\tracingonline` (observed).
     #[inline]
-    pub fn check_lost_char(&mut self, p: NodeRef) {
+    pub(crate) fn check_lost_char(&mut self, p: NodeRef) {
         if self.eqtb.int(ip::TRACINGLOSTCHARS) < 4 {
             return;
         }
@@ -51,7 +52,7 @@ impl Engine {
         let (f, c) = (g.font, g.chr);
         // Observed: with a `glyph_not_found` callback the character is
         // reported once, to the callback, when it is shipped out.
-        if self.fonts.char_metrics(f, c).is_some() || self.has_callback("glyph_not_found") {
+        if self.fonts.char_metrics(f, c).is_some() || self.has_callback(Callback::GlyphNotFound) {
             return;
         }
         self.printer.print_nl("Missing character: There is no ");
@@ -71,12 +72,15 @@ impl Engine {
     ///
     /// A `glyph_not_found` callback gets the font and the character
     /// instead, whatever `\tracinglostchars` (observed).
-    pub fn shipout_lost_char(&mut self, f: u32, c: u32) {
+    pub(crate) fn shipout_lost_char(&mut self, f: u32, c: u32) {
         let args = [
             crate::CallbackArg::Int(f.into()),
             crate::CallbackArg::Int(c.into()),
         ];
-        if self.value_callback("glyph_not_found", &args).is_some() {
+        if self
+            .value_callback(Callback::GlyphNotFound, &args)
+            .is_some()
+        {
             return;
         }
         let level = self.eqtb.int(ip::TRACINGLOSTCHARS);
@@ -117,7 +121,7 @@ impl Engine {
     /// the `yoffset` raises or lowers the height, but only a raised glyph
     /// has a smaller depth; a lowered one keeps its depth.
     #[inline]
-    pub fn glyph_dimensions(&self, p: NodeRef) -> (i32, i32, i32) {
+    pub(crate) fn glyph_dimensions(&self, p: NodeRef) -> (i32, i32, i32) {
         match self.nodes.data(p) {
             NodeData::Glyph(g) => match self.fonts.char_metrics(g.font, g.chr) {
                 Some(m) => (
@@ -312,7 +316,7 @@ impl Engine {
         let x = w - x;
         // With the hpack_quality callback, it gets the incident instead
         // of the warning and the overfull rule.
-        let quality = self.has_callback("hpack_quality");
+        let quality = self.has_callback(Callback::HpackQuality);
         let mut incident: Option<(&str, i32)> = None;
         let report: Option<()> = if x == 0 {
             None
@@ -424,7 +428,7 @@ impl Engine {
         }
         if let Some((kind, detail)) = incident {
             // Observed: a node returned goes at the end of the box's list.
-            let p = self.call_pack_quality("hpack_quality", kind, detail, r);
+            let p = self.call_pack_quality(Callback::HpackQuality, kind, detail, r);
             if !p.is_null() {
                 let head = self.nodes.list_ptr(r);
                 if head.is_null() {
@@ -440,7 +444,7 @@ impl Engine {
 
     /// Calls `hpack_quality` or `vpack_quality` for box `r` (observed:
     /// with the box, `\pack_begin_line` and the current line).
-    fn call_pack_quality(&mut self, cb: &str, kind: &str, detail: i32, r: NodeRef) -> NodeRef {
+    fn call_pack_quality(&mut self, cb: Callback, kind: &str, detail: i32, r: NodeRef) -> NodeRef {
         let (first, last) = (self.ts.pack_begin_line, self.input.line());
         self.figure_callback(cb);
         match self.lua.clone() {
@@ -594,7 +598,7 @@ impl Engine {
 
     /// Packs the vlist `p` into a vbox with maximum depth `l`
     /// (`vpackage`).
-    pub fn vpackage(&mut self, p: NodeRef, spec: PackSpec, l: i32) -> NodeRef {
+    pub(crate) fn vpackage(&mut self, p: NodeRef, spec: PackSpec, l: i32) -> NodeRef {
         self.last_badness = 0;
         let r = self.new_null_box_node(false);
         self.take_pack_dir(r);
@@ -671,7 +675,7 @@ impl Engine {
         self.box_mut(r).height = h;
         self.ts.last_totals = (tot.stretch, tot.shrink);
         let x = h - x;
-        let quality = self.has_callback("vpack_quality");
+        let quality = self.has_callback(Callback::VpackQuality);
         let mut incident: Option<(&str, i32)> = None;
         let report = if x == 0 {
             false
@@ -771,7 +775,7 @@ impl Engine {
         };
         if let Some((kind, detail)) = incident {
             // The callback's return value is not used (observed).
-            self.call_pack_quality("vpack_quality", kind, detail, r);
+            self.call_pack_quality(Callback::VpackQuality, kind, detail, r);
         }
         if report {
             if self.ts.output_active {

@@ -69,7 +69,7 @@ From retex's own code (no pdfTeX source was read):
   `tex.enableprimitives`. Another set of names is a matter of data and of
   the commands behind them.
 - **Formats.** retex makes and caches its own formats from a `.ini` file
-  (`build_format` in `crates/retex-cli/src/lib.rs`); the format name is a
+  (`build_format` in `crates/retex-cli/src/formats.rs`); the format name is a
   parameter.
 - **Margin kerning** (`\protrudechars`, `\lpcode`, `\rpcode`) and the
   tools between passes (BibTeX, biber, makeindex, makeglossaries), which

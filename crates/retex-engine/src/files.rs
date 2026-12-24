@@ -6,6 +6,7 @@ use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use crate::Callback;
 use crate::Engine;
 use crate::cmd::Cmd;
 use crate::input::{Level, LineSource, ScannerStatus};
@@ -65,7 +66,7 @@ pub struct FileState {
     /// `\read` streams 0–15.
     pub read_files: Vec<ReadFile>,
     /// Whether a file name is being scanned (`name_in_progress`).
-    pub name_in_progress: bool,
+    pub(crate) name_in_progress: bool,
     /// The directory for output files (`-output-directory`).
     pub output_dir: Option<PathBuf>,
     /// Whether `output_dir` is retex's own directory for auxiliary files
@@ -78,12 +79,12 @@ pub struct FileState {
     /// The output file given by the `find_output_file` callback.
     pub output_file: Option<PathBuf>,
     /// The first line given on the command line.
-    pub command_line: Vec<u8>,
+    pub(crate) command_line: Vec<u8>,
     /// The log file name, once opened.
     pub log_name: Option<PathBuf>,
     /// Whether the log went to TEXMFOUTPUT (the current directory was not
     /// writable).
-    pub log_in_texmfoutput: bool,
+    pub(crate) log_in_texmfoutput: bool,
     /// Further files the job depends on that the pass driver does not
     /// compare between passes (images, OpenType fonts), for `--watch` and
     /// `-recorder`.
@@ -110,7 +111,7 @@ impl Default for FileState {
 
 impl FileState {
     /// Whether `\read` stream `n` is open.
-    pub fn read_open(&self, n: u32) -> bool {
+    pub(crate) fn read_open(&self, n: u32) -> bool {
         !matches!(
             self.read_files.get(n as usize),
             None | Some(ReadFile::Closed)
@@ -225,7 +226,11 @@ impl Engine {
 
     /// Looks a TeX input file up: in the output directory first, then via
     /// kpathsea.
-    pub fn find_input_file(&mut self, name: &str, fmt: retex_kpath::FileFormat) -> Option<PathBuf> {
+    pub(crate) fn find_input_file(
+        &mut self,
+        name: &str,
+        fmt: retex_kpath::FileFormat,
+    ) -> Option<PathBuf> {
         // A file that exists but cannot be read (its permissions, or a
         // sandbox, as the worker's) is not found, as with kpathsea, which
         // checks that a file it finds is readable: TeX then reports it
@@ -379,7 +384,7 @@ impl Engine {
             display.clone()
         };
         self.check_in_open();
-        let started = self.has_callback("start_file");
+        let started = self.has_callback(Callback::StartFile);
         let len = self.printer.shown_len(&shown);
         if started {
             // The callback replaces the note (observed).
@@ -410,7 +415,7 @@ impl Engine {
             crate::CallbackArg::Int(id),
             crate::CallbackArg::Str(name.as_bytes().to_vec()),
         ];
-        let given = match self.file_callback("find_read_file", &args) {
+        let given = match self.file_callback(Callback::FindReadFile, &args) {
             None => return self.find_input_file(name, retex_kpath::FileFormat::Tex),
             Some(given) => given?,
         };
@@ -424,7 +429,7 @@ impl Engine {
     /// not set, the one found as a file of format `fmt`.
     pub(crate) fn find_file_by(
         &mut self,
-        callback: &str,
+        callback: Callback,
         name: &str,
         fmt: retex_kpath::FileFormat,
     ) -> Option<PathBuf> {
@@ -444,10 +449,10 @@ impl Engine {
     /// is not set, `Some(None)` if it gave no reader.
     fn open_reader(&mut self, path: &Path) -> Option<Option<u32>> {
         let h = self.lua.clone()?;
-        if !h.has_callback("open_read_file") {
+        if !h.has_callback(Callback::OpenReadFile) {
             return None;
         }
-        self.figure_callback("open_read_file");
+        self.figure_callback(Callback::OpenReadFile);
         h.open_reader(self, path.to_string_lossy().as_bytes())
     }
 
@@ -634,7 +639,7 @@ impl Engine {
     /// The first line of the log file.
     /// The line after the banner that tells the shell escape mode (none
     /// when it is disabled).
-    pub fn shell_escape_banner(&self) -> &'static str {
+    pub(crate) fn shell_escape_banner(&self) -> &'static str {
         match (self.shell_escape, self.pdftex) {
             (0, _) => "",
             (1, false) => " system commands enabled.",
@@ -682,7 +687,7 @@ impl Engine {
 
     /// The terminal line is exhausted: in `\errorstopmode`/`\scrollmode`
     /// ask for more input (§360), otherwise stop.
-    pub fn terminal_exhausted(&mut self) {
+    pub(crate) fn terminal_exhausted(&mut self) {
         if self.printer.selector == Selector::NoPrint || self.printer.selector == Selector::TermOnly
         {
             self.open_log_file();
@@ -710,7 +715,7 @@ impl Engine {
     }
 
     /// `\openin` and `\closein` (`open_or_close_in`).
-    pub fn open_or_close_in(&mut self) {
+    pub(crate) fn open_or_close_in(&mut self) {
         let c = self.cur_chr;
         self.scan_four_bit_int();
         let n = self.cur_val as usize;
@@ -754,7 +759,7 @@ impl Engine {
     /// Reads a line from a `\read` stream into a token list (`read_toks`,
     /// §482). `j` is 1 for `\readline` (e-TeX). The result starts with the
     /// `END_MATCH` token, as a macro body without parameters.
-    pub fn read_toks(&mut self, n: i32, r: crate::hash::CsId, j: u32) -> Vec<Token> {
+    pub(crate) fn read_toks(&mut self, n: i32, r: crate::hash::CsId, j: u32) -> Vec<Token> {
         self.input.scanner_status = ScannerStatus::Defining;
         self.input.warning_index = r;
         let mut out: Vec<Token> = vec![Token::END_MATCH];
@@ -870,7 +875,7 @@ impl Engine {
     }
 
     /// `\scantokens` and `\scantextokens` (e-TeX `pseudo_start`).
-    pub fn pseudo_start(&mut self, text_tokens: bool) {
+    pub(crate) fn pseudo_start(&mut self, text_tokens: bool) {
         let list = self.scan_general_text();
         let s = self.print_to_string(|e| e.show_token_list(&list, 0, list.len(), i64::MAX));
         // Split at the new-line character. As in etex.ch, each line ends
@@ -922,7 +927,7 @@ impl Engine {
     }
 
     /// e-TeX's check when a file ends inside groups or conditionals.
-    pub fn file_closed_checks(&mut self) {}
+    pub(crate) fn file_closed_checks(&mut self) {}
 
     /// Closes everything at the end of the run
     /// (`close_files_and_terminate`).
@@ -960,7 +965,7 @@ impl Engine {
         }
         self.finish_output();
         // Observed: `stop_run` replaces the last lines.
-        let stop_run = self.has_callback("stop_run");
+        let stop_run = self.has_callback(Callback::StopRun);
         if self.total_pages == 0 && !stop_run {
             self.printer.print_nl(
                 if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) > 0 {
@@ -1026,7 +1031,7 @@ impl Engine {
             pdf_stats = true;
         }
         if stop_run {
-            self.simple_callback("stop_run");
+            self.simple_callback(Callback::StopRun);
             self.finish_synctex();
             self.printer.log_raw(b"\n");
             self.printer.close_log();
@@ -1122,11 +1127,11 @@ impl Engine {
 }
 
 /// Shared record of the contents written to files during a pass.
-pub type WrittenSink = std::rc::Rc<std::cell::RefCell<HashMap<PathBuf, Vec<u8>>>>;
+pub(crate) type WrittenSink = std::rc::Rc<std::cell::RefCell<HashMap<PathBuf, Vec<u8>>>>;
 
 /// A file writer that also records everything written, so that the pass
 /// driver can compare it with what the next pass reads.
-pub struct RecordingWriter {
+pub(crate) struct RecordingWriter {
     inner: std::io::BufWriter<std::fs::File>,
     path: PathBuf,
     sink: WrittenSink,

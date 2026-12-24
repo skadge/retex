@@ -20,7 +20,6 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
 
 use serde_json::{Value, json};
 
@@ -97,22 +96,9 @@ pub fn run(mut args: Args) -> Result<bool> {
         lock.get("release")?,
         tests.len()
     );
-    let queue = Mutex::new(tests.iter().collect::<Vec<_>>());
-    let results = Mutex::new(Vec::new());
-    std::thread::scope(|s| {
-        for _ in 0..jobs {
-            s.spawn(|| {
-                loop {
-                    let Some(t) = queue.lock().expect("queue").pop() else {
-                        break;
-                    };
-                    let o = run_one(&bin, &tests_dir, &fonts, &work, t);
-                    results.lock().expect("results").push(o);
-                }
-            });
-        }
+    let mut results = crate::harness::parallel(&tests, jobs, |_, t| {
+        run_one(&bin, &tests_dir, &fonts, &work, t)
     });
-    let mut results = results.into_inner().expect("results");
     results.sort_by(|a, b| a.test.cmp(&b.test));
 
     // Per category, filters apart.

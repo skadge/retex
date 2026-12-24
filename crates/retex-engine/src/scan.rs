@@ -47,7 +47,7 @@ pub mod reg {
 
 /// `last_item` modifiers (LuaTeX numbering).
 #[allow(missing_docs)]
-pub mod last_item {
+pub(crate) mod last_item {
     pub const LAST_PENALTY: u32 = 0;
     pub const LAST_KERN: u32 = 2;
     pub const LAST_SKIP: u32 = 3;
@@ -127,7 +127,7 @@ impl Engine {
     /// Gets the next non-blank token, expanding everything except
     /// protected macros (e-TeX's `get_x_or_protected` loop, used where an
     /// alignment looks for `\noalign` or `\omit`).
-    pub fn get_nonblank_or_protected(&mut self) {
+    pub(crate) fn get_nonblank_or_protected(&mut self) {
         loop {
             self.get_token();
             if self.cur_cmd <= Cmd::MAX_COMMAND {
@@ -152,7 +152,7 @@ impl Engine {
     }
 
     /// Gets the next non-blank non-relax non-call token (§404).
-    pub fn get_nonblank_nonrelax_noncall(&mut self) {
+    pub(crate) fn get_nonblank_nonrelax_noncall(&mut self) {
         loop {
             self.get_x_token();
             if self.cur_cmd != Cmd::Spacer && self.cur_cmd != Cmd::Relax {
@@ -162,7 +162,7 @@ impl Engine {
     }
 
     /// Scans an optional space (§443).
-    pub fn scan_optional_space(&mut self) {
+    pub(crate) fn scan_optional_space(&mut self) {
         self.get_x_token();
         if self.cur_cmd != Cmd::Spacer {
             self.back_input();
@@ -170,7 +170,7 @@ impl Engine {
     }
 
     /// Scans a left brace, inserting one if missing (`scan_left_brace`).
-    pub fn scan_left_brace(&mut self) {
+    pub(crate) fn scan_left_brace(&mut self) {
         self.get_nonblank_nonrelax_noncall();
         if self.cur_cmd != Cmd::LeftBrace {
             self.print_err("Missing { inserted");
@@ -190,7 +190,7 @@ impl Engine {
     }
 
     /// Scans an optional `=` (`scan_optional_equals`).
-    pub fn scan_optional_equals(&mut self) {
+    pub(crate) fn scan_optional_equals(&mut self) {
         self.get_nonblank_noncall();
         if self.cur_tok != Token::other('=' as u32) {
             self.back_input();
@@ -257,7 +257,7 @@ impl Engine {
     }
 
     /// Reports an inappropriate mu/non-mu mix (`mu_error`).
-    pub fn mu_error(&mut self) {
+    pub(crate) fn mu_error(&mut self) {
         self.print_err("Incompatible glue units");
         self.help(&["I'm going to assume that 1mu=1pt when they're mixed."]);
         self.error();
@@ -422,7 +422,7 @@ impl Engine {
     }
 
     /// Scans a register number 0–65535 (LuaTeX's `scan_register_num`).
-    pub fn scan_register_num(&mut self) {
+    pub(crate) fn scan_register_num(&mut self) {
         self.scan_limited(
             65535,
             "register code",
@@ -433,13 +433,13 @@ impl Engine {
     /// The largest character code: 255 in the pdfTeX identity, 0x10FFFF
     /// in LuaTeX's.
     #[inline]
-    pub fn char_code_limit(&self) -> i32 {
+    pub(crate) fn char_code_limit(&self) -> i32 {
         if self.pdftex { 255 } else { 0x10_FFFF }
     }
 
     /// Scans a character code 0–0x10FFFF, 0–255 in the pdfTeX identity
     /// (`scan_char_num`).
-    pub fn scan_char_num(&mut self) {
+    pub(crate) fn scan_char_num(&mut self) {
         if self.pdftex {
             self.scan_limited(
                 255,
@@ -456,7 +456,7 @@ impl Engine {
     }
 
     /// Scans a stream number for `\read`, `\openin`, `\ifeof` (0–15).
-    pub fn scan_four_bit_int(&mut self) {
+    pub(crate) fn scan_four_bit_int(&mut self) {
         self.scan_limited(
             15,
             "number",
@@ -466,7 +466,7 @@ impl Engine {
 
     /// Scans a stream number for `\ifeof` and `\read`; LuaTeX accepts any
     /// integer here and treats out-of-range streams as closed.
-    pub fn scan_four_bit_int_or_more(&mut self) {
+    pub(crate) fn scan_four_bit_int_or_more(&mut self) {
         self.scan_int();
     }
 
@@ -479,7 +479,7 @@ impl Engine {
     /// reports for `\Umathcode`s), so `\mathchardef\x\mathcode`c` works;
     /// a character beyond U+10FFFF is an "Invalid math code during >
     /// 0x8000 mathcode fallback", a negative number a "Bad mathchar".
-    pub fn scan_math_given(&mut self) -> u32 {
+    pub(crate) fn scan_math_given(&mut self) -> u32 {
         if self.pdftex {
             // pdfTeX: TeX's `scan_fifteen_bit_int` (observed: `"8000` is a
             // "Bad mathchar").
@@ -523,7 +523,7 @@ impl Engine {
     }
 
     /// Scans a 27-bit delimiter code (`scan_twenty_seven_bit_int`).
-    pub fn scan_twenty_seven_bit_int(&mut self) {
+    pub(crate) fn scan_twenty_seven_bit_int(&mut self) {
         self.scan_int();
         if self.cur_val < 0 || self.cur_val > 0o777777777 {
             self.print_err("Bad delimiter code (");
@@ -538,23 +538,14 @@ impl Engine {
     }
 
     /// Scans a math family number 0–255 (LuaTeX).
-    pub fn scan_math_family(&mut self) {
+    pub(crate) fn scan_math_family(&mut self) {
         self.scan_limited(255, "number", "A family number must be between 0 and 255.");
-    }
-
-    /// Scans a category code 0–15.
-    pub fn scan_category_code(&mut self) {
-        self.scan_limited(
-            15,
-            "category code",
-            "A category code must be between 0 and 15.",
-        );
     }
 
     // ----- dimensions --------------------------------------------------------
 
     /// Scans a normal dimension (`scan_normal_dimen`).
-    pub fn scan_normal_dimen(&mut self) {
+    pub(crate) fn scan_normal_dimen(&mut self) {
         self.scan_dimen(false, false, false);
     }
 
@@ -824,7 +815,7 @@ impl Engine {
     }
 
     /// Freezes the magnification (`prepare_mag`).
-    pub fn prepare_mag(&mut self) {
+    pub(crate) fn prepare_mag(&mut self) {
         let mag = self.eqtb.int(pg::assign_int::MAG);
         if self.mag_set > 0 && mag != self.mag_set {
             self.print_err("Incompatible magnification (");
@@ -850,7 +841,7 @@ impl Engine {
     }
 
     /// Reports an error with an integer in parentheses (`int_error`).
-    pub fn int_error(&mut self, n: i32) {
+    pub(crate) fn int_error(&mut self, n: i32) {
         self.printer.print_str(" (");
         self.printer.print_int(n.into());
         self.printer.print_char(')' as u32);
@@ -924,7 +915,7 @@ impl Engine {
     }
 
     /// Fetches an internal quantity (`scan_something_internal`, §413).
-    pub fn scan_something_internal(&mut self, level: ValLevel, negative: bool) {
+    pub(crate) fn scan_something_internal(&mut self, level: ValLevel, negative: bool) {
         let m = self.cur_chr;
         match self.cur_cmd {
             Cmd::DefCharCode => {
@@ -1215,7 +1206,7 @@ impl Engine {
         if self.pdftex { 6 } else { 2 }
     }
 
-    /// The value of read-only item `m` (see [`last_item`]), for the items
+    /// The value of read-only item `m` (see `last_item`), for the items
     /// that read nothing after them: `None` for the others.
     pub fn last_item_value(&mut self, m: u32) -> Option<crate::eqtb::Val> {
         use last_item as li;
@@ -1405,12 +1396,12 @@ impl Engine {
     }
 
     /// Scans glue (`scan_normal_glue`).
-    pub fn scan_normal_glue(&mut self) {
+    pub(crate) fn scan_normal_glue(&mut self) {
         self.scan_glue(ValLevel::Glue);
     }
 
     /// Scans muglue (`scan_mu_glue`).
-    pub fn scan_mu_glue(&mut self) {
+    pub(crate) fn scan_mu_glue(&mut self) {
         self.scan_glue(ValLevel::Mu);
     }
 
@@ -1419,7 +1410,7 @@ impl Engine {
     /// left in `cur_val`. Anything else is put back and reported, and
     /// `\displaystyle` is used (as LuaTeX 1.22 does; numbers are not
     /// accepted). Returns whether a style was found.
-    pub fn scan_math_style(&mut self) -> bool {
+    pub(crate) fn scan_math_style(&mut self) -> bool {
         self.get_nonblank_noncall();
         if self.cur_cmd == Cmd::MathStyle {
             self.cur_val = self.cur_chr as i32;
@@ -1437,7 +1428,7 @@ impl Engine {
 
     /// Evaluates an e-TeX expression (`scan_expr`). Sets `cur_val` (or
     /// `cur_glue`) and `cur_val_level`.
-    pub fn scan_expr(&mut self, level: ValLevel) {
+    pub(crate) fn scan_expr(&mut self, level: ValLevel) {
         let mut arith_err = false;
         let r = self.scan_expr_level(level, &mut arith_err, 0);
         if arith_err {
@@ -1923,7 +1914,7 @@ pub const SET_AUX_SPACE_FACTOR: u32 = 134;
 
 /// Sets an infinite component's order to normal when the component is
 /// zero (`normalize_glue`).
-pub fn normalize_glue(mut g: Glue) -> Glue {
+pub(crate) fn normalize_glue(mut g: Glue) -> Glue {
     if g.stretch == 0 {
         g.stretch_order = glue::NORMAL;
     }

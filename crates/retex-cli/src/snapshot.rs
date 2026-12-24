@@ -32,7 +32,8 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use retex_engine::Engine;
 use retex_engine::diag::{Diagnostic, Severity};
 
-use crate::{Driver, Next, PassResult};
+use crate::driver::{Driver, Next};
+use crate::pass::PassResult;
 
 /// In a pass resumed from a snapshot: the pipe to the process holding it.
 static RESULT_PIPE: AtomicI32 = AtomicI32::new(-1);
@@ -296,7 +297,7 @@ fn take_snapshot(engine: &mut Engine, mut driver: Driver) {
             // A cancelled pass that did not stop in time was killed.
             None if retex_engine::INTERRUPT.load(std::sync::atomic::Ordering::Relaxed) => {
                 PassResult {
-                    code: crate::CANCELLED,
+                    code: crate::pass::CANCELLED,
                     ..PassResult::default()
                 }
             }

@@ -110,7 +110,7 @@ impl Engine {
 
     /// Sets the math parameters that follow from assigning font `f` to
     /// family `fam` in size `size` (0 text, 1 script, 2 scriptscript).
-    pub fn set_font_math_params(&mut self, global: bool, size: u32, fam: u32, f: u32) {
+    pub(crate) fn set_font_math_params(&mut self, global: bool, size: u32, fam: u32, f: u32) {
         if self.set_opentype_math_params(global, size, f) {
             return;
         }
@@ -239,7 +239,7 @@ impl Engine {
 
     /// Sets the math parameters from an OpenType MATH table; returns false
     /// if font `f` has none.
-    pub fn set_opentype_math_params(&mut self, global: bool, size: u32, f: u32) -> bool {
+    pub(crate) fn set_opentype_math_params(&mut self, global: bool, size: u32, f: u32) -> bool {
         let Some(mc) = self.font(f).math_constants.clone() else {
             return false;
         };
@@ -470,7 +470,7 @@ impl Engine {
 
     /// Initializes the parameters LuaTeX sets when the first formula is
     /// typeset (`\Umathspaceafterscript` from `\scriptspace`).
-    pub fn init_math_params_once(&mut self) {
+    pub(crate) fn init_math_params_once(&mut self) {
         if self.math_params_initialized {
             return;
         }

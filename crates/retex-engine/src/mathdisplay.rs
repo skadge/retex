@@ -35,7 +35,7 @@ pub const STYLE_NAMES: [&str; 8] = [
 
 impl Engine {
     /// Prints a style (`print_style`).
-    pub fn print_style(&mut self, s: u32) {
+    pub(crate) fn print_style(&mut self, s: u32) {
         match STYLE_NAMES.get(s as usize) {
             Some(n) => self.print_esc_str(n),
             None => self.printer.print_str("Unknown style!"),
@@ -44,7 +44,7 @@ impl Engine {
 
     /// Prints family and character of a `math_char` kernel
     /// (`print_fam_and_char`).
-    pub fn print_fam_and_char(&mut self, p: NodeRef) {
+    pub(crate) fn print_fam_and_char(&mut self, p: NodeRef) {
         let (fam, chr) = match self.nodes.data(p) {
             NodeData::MathChar { fam, chr } => (*fam, *chr),
             _ => (0, 0),
@@ -56,7 +56,7 @@ impl Engine {
     }
 
     /// Prints a delimiter as a hexadecimal value (`print_delimiter`).
-    pub fn print_delimiter(&mut self, p: NodeRef) {
+    pub(crate) fn print_delimiter(&mut self, p: NodeRef) {
         let (sf, sc, lf, lc) = self.delim_fields(p);
         let mut a = i64::from(sf) * 256 + i64::from(sc);
         a = a * 0x1000 + i64::from(lf) * 256 + i64::from(lc);
@@ -69,7 +69,7 @@ impl Engine {
 
     /// The fields (small family, small character, large family, large
     /// character) of a delimiter node; zeros for null.
-    pub fn delim_fields(&self, p: NodeRef) -> (u32, u32, u32, u32) {
+    pub(crate) fn delim_fields(&self, p: NodeRef) -> (u32, u32, u32, u32) {
         if p.is_null() {
             return (0, 0, 0, 0);
         }
@@ -132,7 +132,7 @@ impl Engine {
     }
 
     /// Displays a math node or noad; returns false if `p` is not one.
-    pub fn display_math_node(&mut self, p: NodeRef) -> bool {
+    pub(crate) fn display_math_node(&mut self, p: NodeRef) -> bool {
         let nid = self.nodes.id(p);
         let sub = self.nodes.subtype(p);
         match self.nodes.data(p).clone() {

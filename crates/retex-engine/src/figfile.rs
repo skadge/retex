@@ -43,7 +43,7 @@ pub struct Record {
     /// The fonts it loaded: name and size.
     pub fonts: Vec<(Vec<u8>, i32)>,
     /// The fonts whose identifier changed, and the new one.
-    pub font_ids: Vec<(usize, CsId)>,
+    pub(crate) font_ids: Vec<(usize, CsId)>,
     /// Its global assignments, with the values after it.
     pub globals: Vec<(Loc, Val)>,
     /// The space factor after it.

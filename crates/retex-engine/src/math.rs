@@ -2,7 +2,7 @@
 //! `\middle` and LuaTeX's extensions).
 //!
 //! A formula is read into an mlist of noads (see [`crate::nodes`]), which
-//! [`crate::mlist`] converts into an hlist when the formula ends. LuaTeX
+//! `crate::mlist` converts into an hlist when the formula ends. LuaTeX
 //! differences implemented here (established with black-box tests):
 //!
 //! * there is no "insufficient symbol fonts" check;
@@ -14,8 +14,7 @@
 //!   `\Uleft`, `\Uskewed`, `\Ustack`, `\Usuperscript`, …) are supported with
 //!   their keywords.
 
-use std::rc::Rc;
-
+use crate::Callback;
 use crate::Engine;
 use crate::build::PackSpec;
 use crate::cmd::Cmd;
@@ -28,7 +27,6 @@ use crate::nodes::{
 };
 use crate::primitives_gen::{assign_dimen as dp, assign_int as ip, assign_toks as tp};
 use crate::save::GroupCode;
-use crate::token::Token;
 
 /// A noad field that `scan_math` fills.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,7 +73,7 @@ pub struct MathChar {
 
 impl MathChar {
     /// A `math_given` value (see [`Engine::scan_math_given`]).
-    pub fn from_given(g: u32) -> MathChar {
+    pub(crate) fn from_given(g: u32) -> MathChar {
         if g & crate::codes::MATH_GIVEN_PACKED != 0 {
             MathChar::from_packed(i64::from(g & !crate::codes::MATH_GIVEN_PACKED))
         } else {
@@ -84,7 +82,7 @@ impl MathChar {
     }
 
     /// Decodes TeX's 15-bit form (`"8000` is math active).
-    pub fn from_classic(c: i32) -> MathChar {
+    pub(crate) fn from_classic(c: i32) -> MathChar {
         if c >= 0x8000 {
             return MathChar {
                 class: 8,
@@ -101,7 +99,7 @@ impl MathChar {
     }
 
     /// Decodes LuaTeX's packed form (`\Umathcharnum`, `\mathcode`).
-    pub fn from_packed(v: i64) -> MathChar {
+    pub(crate) fn from_packed(v: i64) -> MathChar {
         if v == crate::codes::MATH_ACTIVE {
             return MathChar {
                 class: 8,
@@ -119,7 +117,7 @@ impl MathChar {
 
 /// The parts (small family, small character, large family, large
 /// character) of an internal delimiter code, or `None` for −1.
-pub fn delcode_parts(v: i64) -> Option<(u32, u32, u32, u32)> {
+pub(crate) fn delcode_parts(v: i64) -> Option<(u32, u32, u32, u32)> {
     if v < 0 {
         return None;
     }
@@ -149,27 +147,27 @@ fn class_subtype(class: u32) -> u16 {
 }
 
 /// `cramped_style`.
-pub const fn cramped_style(s: i32) -> i32 {
+pub(crate) const fn cramped_style(s: i32) -> i32 {
     2 * (s / 2) + 1
 }
 
 /// `sub_style`.
-pub const fn sub_style(s: i32) -> i32 {
+pub(crate) const fn sub_style(s: i32) -> i32 {
     2 * (s / 4) + 4 + 1
 }
 
 /// `sup_style`.
-pub const fn sup_style(s: i32) -> i32 {
+pub(crate) const fn sup_style(s: i32) -> i32 {
     2 * (s / 4) + 4 + (s % 2)
 }
 
 /// `num_style`.
-pub const fn num_style(s: i32) -> i32 {
+pub(crate) const fn num_style(s: i32) -> i32 {
     s + 2 - 2 * (s / 6)
 }
 
 /// `denom_style`.
-pub const fn denom_style(s: i32) -> i32 {
+pub(crate) const fn denom_style(s: i32) -> i32 {
     2 * (s / 2) + 1 + 2 - 2 * (s / 6)
 }
 
@@ -177,17 +175,17 @@ impl Engine {
     // ----- node constructors ------------------------------------------
 
     /// A new noad of the given subtype with empty fields (`new_noad`).
-    pub fn new_noad(&mut self, sub: u16) -> NodeRef {
+    pub(crate) fn new_noad(&mut self, sub: u16) -> NodeRef {
         self.new_node(id::NOAD, sub, NodeData::Noad(Box::default()))
     }
 
     /// A new `math_char` kernel.
-    pub fn new_math_char(&mut self, fam: u32, chr: u32) -> NodeRef {
+    pub(crate) fn new_math_char(&mut self, fam: u32, chr: u32) -> NodeRef {
         self.new_node(id::MATH_CHAR, 0, NodeData::MathChar { fam, chr })
     }
 
     /// A new `sub_box` or `sub_mlist` kernel.
-    pub fn new_sub_list(&mut self, mlist: bool, head: NodeRef) -> NodeRef {
+    pub(crate) fn new_sub_list(&mut self, mlist: bool, head: NodeRef) -> NodeRef {
         self.new_node(
             if mlist { id::SUB_MLIST } else { id::SUB_BOX },
             0,
@@ -196,7 +194,7 @@ impl Engine {
     }
 
     /// A new delimiter node.
-    pub fn new_delim(&mut self, parts: (u32, u32, u32, u32)) -> NodeRef {
+    pub(crate) fn new_delim(&mut self, parts: (u32, u32, u32, u32)) -> NodeRef {
         self.new_node(
             id::DELIM,
             0,
@@ -210,12 +208,12 @@ impl Engine {
     }
 
     /// A new style node.
-    pub fn new_style(&mut self, s: u8) -> NodeRef {
+    pub(crate) fn new_style(&mut self, s: u8) -> NodeRef {
         self.new_node(id::STYLE, u16::from(s), NodeData::Style { style: s })
     }
 
     /// The kernel in field `f` of noad `p`.
-    pub fn noad_field(&self, p: NodeRef, f: Field) -> NodeRef {
+    pub(crate) fn noad_field(&self, p: NodeRef, f: Field) -> NodeRef {
         match self.nodes.noad(p) {
             Some(n) => match f {
                 Field::Nucleus => n.nucleus,
@@ -229,7 +227,7 @@ impl Engine {
 
     /// Replaces the kernel in field `f` of noad `p` (the old one is not
     /// freed).
-    pub fn set_noad_field(&mut self, p: NodeRef, f: Field, k: NodeRef) {
+    pub(crate) fn set_noad_field(&mut self, p: NodeRef, f: Field, k: NodeRef) {
         if let Some(n) = self.nodes.noad_mut(p) {
             match f {
                 Field::Nucleus => n.nucleus = k,
@@ -254,7 +252,7 @@ impl Engine {
     }
 
     /// `$` in horizontal mode (`init_math`).
-    pub fn init_math(&mut self) {
+    pub(crate) fn init_math(&mut self) {
         let shift_cs = self.cur_cmd == Cmd::MathShiftCs;
         let display = if shift_cs {
             // \Ustartmath (2) or \Ustartdisplaymath (0).
@@ -435,7 +433,7 @@ impl Engine {
     // ----- the main switch --------------------------------------------
 
     /// Commands in math mode (the `mmode+…` cases of `main_control`).
-    pub fn math_command(&mut self) {
+    pub(crate) fn math_command(&mut self) {
         let cmd = self.cur_cmd;
         match cmd {
             Cmd::Letter | Cmd::OtherChar | Cmd::CharGiven => {
@@ -1139,7 +1137,7 @@ impl Engine {
 
     /// Right braces ending math groups, `\mathchoice` groups and
     /// `\vcenter` (cases of `handle_right_brace`).
-    pub fn math_right_brace(&mut self) {
+    pub(crate) fn math_right_brace(&mut self) {
         match self.save.cur_group {
             GroupCode::Math => {
                 self.unsave();
@@ -1212,7 +1210,7 @@ impl Engine {
                 let head = self.cur_list().head;
                 let first = self.nodes.next(head);
                 self.nodes.set_next(head, NodeRef::NULL);
-                let first = self.filter_list("vpack_filter", first, "vcenter");
+                let first = self.filter_list(Callback::VpackFilter, first, "vcenter");
                 let d = self.eqtb.dimen(dp::BOXMAXDEPTH);
                 let b = self.vpackage(first, spec, d);
                 self.pop_nest();
@@ -1385,7 +1383,7 @@ impl Engine {
 
     /// Appends a box in math mode as an ord noad with a `sub_box`
     /// nucleus (§1076).
-    pub fn math_box_end(&mut self, b: NodeRef) {
+    pub(crate) fn math_box_end(&mut self, b: NodeRef) {
         let n = self.new_noad(noad_sub::ORD);
         let k = self.new_sub_list(false, b);
         self.set_noad_field(n, Field::Nucleus, k);
@@ -1394,7 +1392,7 @@ impl Engine {
 
     /// Mathchars in horizontal mode: LuaTeX typesets the character in the
     /// text font of its family.
-    pub fn math_char_in_text(&mut self) {
+    pub(crate) fn math_char_in_text(&mut self) {
         let mc = match self.cur_cmd {
             Cmd::MathCharNum => self.scan_math_char_num(),
             Cmd::MathGiven => MathChar::from_given(self.cur_chr),
@@ -1738,7 +1736,7 @@ impl Engine {
     }
 
     /// Finishes an alignment in a display (§1206).
-    pub fn finish_display_alignment(&mut self, p: NodeRef, q: NodeRef, aux_save: i32) {
+    pub(crate) fn finish_display_alignment(&mut self, p: NodeRef, q: NodeRef, aux_save: i32) {
         self.do_assignments();
         if self.cur_cmd != Cmd::MathShift {
             self.print_err("Missing $$ inserted");
@@ -1769,7 +1767,7 @@ impl Engine {
     }
 
     /// Empties the current math list (`flush_math`).
-    pub fn flush_math(&mut self) {
+    pub(crate) fn flush_math(&mut self) {
         let head = self.cur_list().head;
         let first = self.nodes.next(head);
         self.nodes.flush_list(first);
@@ -1778,11 +1776,6 @@ impl Engine {
         self.nodes.set_next(head, NodeRef::NULL);
         self.cur_list_mut().tail = head;
         self.cur_list_mut().incompleat_noad = NodeRef::NULL;
-    }
-
-    /// Inserts the tokens of a list as if typed (used by error recovery).
-    pub fn ins_tokens(&mut self, toks: Vec<Token>) {
-        self.ins_list(Rc::from(toks));
     }
 }
 

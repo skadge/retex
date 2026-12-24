@@ -44,7 +44,7 @@ pub mod shorthand {
 
 impl Engine {
     /// Gets a redefinable control sequence (`get_r_token`).
-    pub fn get_r_token(&mut self) {
+    pub(crate) fn get_r_token(&mut self) {
         loop {
             loop {
                 self.get_token();
@@ -83,7 +83,7 @@ impl Engine {
     }
 
     /// Performs an assignment, possibly prefixed (`prefixed_command`).
-    pub fn prefixed_command(&mut self) {
+    pub(crate) fn prefixed_command(&mut self) {
         // Fast path: the most common assignments, without prefixes and
         // with `\globaldefs` zero, skip the general machinery.
         if self.cur_cmd != Cmd::Prefix && self.eqtb.int(pg::assign_int::GLOBALDEFS) == 0 {
@@ -930,7 +930,7 @@ impl Engine {
     }
 
     /// `\batchmode` etc. (`new_interaction`).
-    pub fn new_interaction(&mut self) {
+    pub(crate) fn new_interaction(&mut self) {
         self.printer.print_ln();
         self.err.interaction = crate::error::Interaction::from_i32(self.cur_chr as i32);
         self.printer.selector = match (self.err.interaction, self.printer.log_opened()) {
@@ -970,7 +970,7 @@ impl Engine {
 }
 
 /// Adds glue `r` to `q` (TeX's "Compute the sum of two glue specs").
-pub fn add_glue(mut q: Glue, r: Glue) -> Glue {
+pub(crate) fn add_glue(mut q: Glue, r: Glue) -> Glue {
     q.width = q.width.wrapping_add(r.width);
     if q.stretch == 0 {
         q.stretch_order = crate::glue::NORMAL;

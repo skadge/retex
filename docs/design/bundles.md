@@ -72,7 +72,7 @@ repository (open question 6).
   tree (`crates/retex-cli/doc/lib.md`, "Requirements"). The selection of
   the year, the download policy, `enable_top_up` and
   `prepare_own_tree` are called only from `run_main`
-  (`crates/retex-cli/src/lib.rs`, around line 2600). A library user
+  (`crates/retex-cli/src/lib.rs`). A library user
   without TeX Live gets no LaTeX at all.
 - **The browser** gets a subset tree built by `cargo xtask wasm --site`
   (`xtask/src/wasm/tree.rs`) from `web/tree.txt`: documents typeset

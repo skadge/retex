@@ -15,7 +15,7 @@
 //!   of them happen without main control executing a command (every
 //!   assignment, box and character goes through it) and without a line
 //!   of input being read, the run stops with a fatal error that names the
-//!   macros expanded most often in the last [`SAMPLE`] expansions (as
+//!   macros expanded most often in the last `SAMPLE` expansions (as
 //!   many as the limit, if it is lower).
 //!
 //! When a format is dumped, [`Engine::job_start_loops`] looks for such a
@@ -26,7 +26,7 @@
 //! [`Engine::missing_files`], for the message.
 //!
 //! The watchdog costs an increment and a comparison per macro call; every
-//! [`WATCH_INTERVAL`] calls it also flushes the log, so that a run that
+//! `WATCH_INTERVAL` calls it also flushes the log, so that a run that
 //! is killed leaves its log up to that point.
 
 use std::collections::HashMap;
@@ -54,7 +54,7 @@ const SAMPLE: u64 = 100_000;
 
 /// The watchdog's state.
 #[derive(Debug, Default)]
-pub struct Watchdog {
+pub(crate) struct Watchdog {
     /// Macro calls so far.
     pub(crate) expansions: u64,
     /// The value of `expansions` at the last command or input line.
@@ -82,7 +82,7 @@ impl Watchdog {
 impl TokKind {
     /// The token list parameter a list of this kind comes from
     /// (`everypar` for [`TokKind::EveryParText`]), if any.
-    pub fn param_name(self) -> Option<&'static str> {
+    pub(crate) fn param_name(self) -> Option<&'static str> {
         Some(match self {
             TokKind::OutputText => "output",
             TokKind::EveryParText => "everypar",

@@ -11,7 +11,7 @@ use crate::nodes::NodeRef;
 impl Engine {
     /// Prints a glue component with its order (`print_glue`). LuaTeX's
     /// orders are `fi`, `fil`, `fill`, `filll`.
-    pub fn print_glue(&mut self, d: i32, order: u8, s: Option<&str>) {
+    pub(crate) fn print_glue(&mut self, d: i32, order: u8, s: Option<&str>) {
         self.printer.print_scaled(d);
         if order > 4 {
             self.printer.print_str("foul");
@@ -42,7 +42,7 @@ impl Engine {
     }
 
     /// Displays an equivalent for tracing (`show_eqtb`).
-    pub fn show_eqtb(&mut self, loc: Loc) {
+    pub(crate) fn show_eqtb(&mut self, loc: Loc) {
         match loc {
             Loc::Cs(cs) => {
                 self.sprint_cs(cs);
@@ -247,14 +247,14 @@ impl Engine {
 
     /// Displays a box (`show_box`), honouring `\showboxdepth` and
     /// `\showboxbreadth`.
-    pub fn show_box(&mut self, p: NodeRef) {
+    pub(crate) fn show_box(&mut self, p: NodeRef) {
         self.show_box_param_limits();
         self.show_node_list(p);
         self.printer.print_ln();
     }
 
     /// Displays a node list with the current limits (`show_node_list`).
-    pub fn show_box1(&mut self, p: NodeRef) {
+    pub(crate) fn show_box1(&mut self, p: NodeRef) {
         self.show_node_list(p);
     }
 
@@ -265,7 +265,7 @@ impl Engine {
     /// specification's dimension taken as a shift (`\moveright10.0pt\hbox
     /// to10.0pt{`; `\setbox` and leaders never show), and an insert group
     /// shows the line where it started as the insert number.
-    pub fn show_save_groups(&mut self) {
+    pub(crate) fn show_save_groups(&mut self) {
         use crate::save::{GroupCode, SaveEntry};
         let (v_level, v_group, v_boundary) = (
             self.save.cur_level,

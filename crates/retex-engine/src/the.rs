@@ -4,6 +4,7 @@
 
 use std::rc::Rc;
 
+use crate::Callback;
 use crate::Engine;
 use crate::cmd::Cmd;
 use crate::error::Interaction;
@@ -156,7 +157,7 @@ pub struct PdftexState {
     /// their MD5, and there is none when they are empty.
     pub trailer_id: Option<Vec<u8>>,
     /// The fonts given to `\pdfnobuiltintounicode` (kept, without effect).
-    pub no_builtin_tounicode: std::collections::BTreeSet<u32>,
+    pub(crate) no_builtin_tounicode: std::collections::BTreeSet<u32>,
 }
 
 impl Default for PdftexState {
@@ -173,13 +174,13 @@ impl Default for PdftexState {
 impl PdftexState {
     /// `\pdfelapsedtime`: the time since the start of the run (or the
     /// last `\pdfresettimer`) in units of 1/65536 s, at most 2^31 - 1.
-    pub fn elapsed_time(&self) -> i32 {
+    pub(crate) fn elapsed_time(&self) -> i32 {
         let t = self.timer.elapsed().as_secs_f64() * 65536.0;
         t.min(f64::from(i32::MAX)) as i32
     }
 
     /// `\pdfresettimer`.
-    pub fn reset_timer(&mut self) {
+    pub(crate) fn reset_timer(&mut self) {
         self.timer = std::time::Instant::now();
     }
 }
@@ -188,7 +189,7 @@ impl Engine {
     /// Prints a warning as pdfTeX does for its primitives: after an empty
     /// line, `pdfTeX warning: pdftex: \name: text` on a line of its own
     /// (observed with `\pdfmatch`).
-    pub fn pdftex_warning(&mut self, name: &str, text: &str) {
+    pub(crate) fn pdftex_warning(&mut self, name: &str, text: &str) {
         self.printer.print_ln();
         self.printer.print_ln();
         self.printer.print_str("pdfTeX warning: pdftex: \\");
@@ -307,7 +308,7 @@ impl Engine {
     /// A fatal error as pdfTeX reports one, `! pdfTeX error (what): text.`
     /// with the context, which ends the run. In PDF mode there is no PDF
     /// and the log ends there (observed).
-    pub fn pdftex_error(&mut self, what: &str, text: &str) -> ! {
+    pub(crate) fn pdftex_error(&mut self, what: &str, text: &str) -> ! {
         self.print_err(&format!("pdfTeX error ({what}): {text}"));
         self.help(&[]);
         if self.err.interaction == crate::error::Interaction::ErrorStop {
@@ -356,7 +357,7 @@ impl Engine {
 
     /// A general text, expanded and made a string, as pdfTeX's utilities
     /// read their arguments (`\pdfstrcmp`).
-    pub fn scan_expanded_string(&mut self) -> Vec<u8> {
+    pub(crate) fn scan_expanded_string(&mut self) -> Vec<u8> {
         let toks = self.scan_toks_expanded();
         self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX))
     }
@@ -398,7 +399,7 @@ impl Engine {
     }
 
     /// The token list for `\the` and friends (`the_toks`).
-    pub fn the_toks(&mut self) -> Vec<Token> {
+    pub(crate) fn the_toks(&mut self) -> Vec<Token> {
         if self.cur_chr & 1 != 0 {
             // \unexpanded (1) or \detokenize (5)
             let c = self.cur_chr;
@@ -445,13 +446,13 @@ impl Engine {
     }
 
     /// Inserts the result of `\the` into the input (`ins_the_toks`).
-    pub fn ins_the_toks(&mut self) {
+    pub(crate) fn ins_the_toks(&mut self) {
         let list = self.the_toks();
         self.ins_list(Rc::from(list));
     }
 
     /// Performs a conversion command (`conv_toks`).
-    pub fn conv_toks(&mut self) {
+    pub(crate) fn conv_toks(&mut self) {
         let c = self.cur_chr;
         let result: Vec<Token> = match c {
             conv::NUMBER | conv::ROMAN_NUMERAL => {
@@ -502,7 +503,7 @@ impl Engine {
                 if self.job_name.is_none() {
                     self.open_log_file();
                 }
-                let quoted = self.has_callback("process_jobname");
+                let quoted = self.has_callback(Callback::ProcessJobname);
                 let name = self.shown_job_name();
                 // As TeX Live's engines (2018 and later): a job name with a space
                 // is given in double quotes, so that `\jobname.aux` stays one
@@ -719,7 +720,7 @@ impl Engine {
     }
 
     /// The name of a control sequence as `\csstring` prints it.
-    pub fn cs_print_name(&self, cs: crate::hash::CsId) -> Vec<u8> {
+    pub(crate) fn cs_print_name(&self, cs: crate::hash::CsId) -> Vec<u8> {
         match self.hash.kind(cs) {
             crate::hash::CsKind::Active(c) => crate::utf8x::encode(*c),
             _ => self.hash.name(cs).to_vec(),
@@ -728,7 +729,7 @@ impl Engine {
 
     /// Implements `\show`, `\showbox`, `\showthe`, `\showlists`,
     /// `\showgroups`, `\showtokens`, `\showifs` (`show_whatever`).
-    pub fn show_whatever(&mut self) {
+    pub(crate) fn show_whatever(&mut self) {
         let mut long = true;
         // Default output mode: what is shown is a note, not an error (the
         // log is as TeX writes it).
@@ -882,7 +883,7 @@ impl Engine {
 /// (`\luaescapestring`): backslash, double quote, newline and carriage
 /// return get backslash escapes. NUL stays as is, like in LuaTeX (an
 /// escape `\0` would swallow following digits, as in `\01`).
-pub fn lua_escape(s: &[u8]) -> Vec<u8> {
+pub(crate) fn lua_escape(s: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(s.len());
     for &b in s {
         match b {

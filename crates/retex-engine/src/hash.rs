@@ -181,7 +181,7 @@ impl CsTable {
     /// for by `\ifcsname`).
     ///
     /// [`lookup_or_insert`]: Self::lookup_or_insert
-    pub fn note_use(&mut self, name: &[u8]) {
+    pub(crate) fn note_use(&mut self, name: &[u8]) {
         if let Some(w) = &mut self.watch
             && w.names.contains(name)
             && !w.seen.iter().any(|s| &s[..] == name)
@@ -243,7 +243,7 @@ impl CsTable {
     }
 
     /// Allocates an internal control sequence printed as the bare `name`.
-    pub fn new_internal(&mut self, name: &[u8]) -> CsId {
+    pub(crate) fn new_internal(&mut self, name: &[u8]) -> CsId {
         let id = CsId(self.names.len() as u32);
         self.names.push(Box::from(name));
         self.kinds.push(CsKind::Internal);
@@ -251,7 +251,7 @@ impl CsTable {
     }
 
     /// Allocates a frozen control sequence printed as `name`.
-    pub fn new_frozen(&mut self, name: &[u8]) -> CsId {
+    pub(crate) fn new_frozen(&mut self, name: &[u8]) -> CsId {
         let id = CsId(self.names.len() as u32);
         self.names.push(Box::from(name));
         self.kinds.push(CsKind::Frozen);
@@ -281,7 +281,7 @@ impl CsTable {
 
     /// Rebuilds a table from dumped entries (the inverse of
     /// [`entries`](Self::entries)).
-    pub fn from_entries(entries: Vec<(Box<[u8]>, CsKind)>) -> CsTable {
+    pub(crate) fn from_entries(entries: Vec<(Box<[u8]>, CsKind)>) -> CsTable {
         let mut t = CsTable {
             map: HashMap::with_capacity_and_hasher(entries.len(), FastHash::default()),
             names: Vec::with_capacity(entries.len()),

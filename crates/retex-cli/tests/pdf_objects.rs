@@ -14,14 +14,10 @@
 //! * `image-order`: images written after the first page or form using
 //!   them, before its resources.
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+mod common;
+use common::data;
 
-fn data(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/data")
-        .join(name)
-}
+use std::process::Command;
 
 /// Writes a regenerated expected file whole (a rename): the test that
 /// compares with it may be reading it at the same time.

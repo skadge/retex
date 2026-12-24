@@ -128,7 +128,7 @@ pub const PDF_VARIABLES: &[(&str, VarKind, u32)] = &[
 
 impl Engine {
     /// Expands `\pdfvariable name` to its internal token.
-    pub fn expand_backend_variable(&mut self) {
+    pub(crate) fn expand_backend_variable(&mut self) {
         let found = PDF_VARIABLES
             .iter()
             .find(|(name, _, _)| self.scan_keyword(name))
@@ -157,7 +157,7 @@ impl Engine {
     }
 
     /// Expands `\pdffeedback name`.
-    pub fn expand_backend_feedback(&mut self) {
+    pub(crate) fn expand_backend_feedback(&mut self) {
         if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) <= 0 {
             // Observed: an error in DVI mode; the keyword is not read.
             self.print_err("unexpected use of \\pdffeedback");
