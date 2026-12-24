@@ -27,7 +27,7 @@ pub struct State {
 
 impl Mp {
     /// `pen_is_elliptical`.
-    pub fn pen_is_elliptical(&self, h: KnotId) -> bool {
+    pub(crate) fn pen_is_elliptical(&self, h: KnotId) -> bool {
         h == self.next_knot(h)
     }
 
@@ -56,7 +56,7 @@ impl Mp {
 
     /// `mp_make_pen`: makes the cyclic path `h` a pen, its convex hull if
     /// `need_hull`.
-    pub fn make_pen(&mut self, h: KnotId, need_hull: bool) -> KnotId {
+    pub(crate) fn make_pen(&mut self, h: KnotId, need_hull: bool) -> KnotId {
         let mut h = h;
         let mut q = h;
         loop {
@@ -81,13 +81,13 @@ impl Mp {
     }
 
     /// `copy_pen`.
-    pub fn copy_pen(&mut self, h: KnotId) -> KnotId {
+    pub(crate) fn copy_pen(&mut self, h: KnotId) -> KnotId {
         let c = self.copy_path(h);
         self.make_pen(c, false)
     }
 
     /// `mp_get_pen_circle`: `pencircle scaled diam`.
-    pub fn get_pen_circle(&mut self, diam: Number) -> KnotId {
+    pub(crate) fn get_pen_circle(&mut self, diam: Number) -> KnotId {
         let h = self.new_knot();
         let z = self.math.zero();
         let k = self.km(h);
@@ -104,7 +104,7 @@ impl Mp {
     }
 
     /// `mp_pr_pen`: prints a pen.
-    pub fn pr_pen(&mut self, h: KnotId) {
+    pub(crate) fn pr_pen(&mut self, h: KnotId) {
         if self.pen_is_elliptical(h) {
             let k = self.k(h).clone();
             self.print("pencircle transformed (");
@@ -141,7 +141,7 @@ impl Mp {
     }
 
     /// `mp_print_pen`: a pen as a diagnostic.
-    pub fn print_pen(&mut self, h: KnotId, s: &str, nuline: bool) {
+    pub(crate) fn print_pen(&mut self, h: KnotId, s: &str, nuline: bool) {
         self.print_diagnostic("Pen", s, nuline);
         self.print_ln();
         self.pr_pen(h);
@@ -150,7 +150,7 @@ impl Mp {
 
     /// `mp_make_path`: makes pen `h` a path (eight knots for an
     /// elliptical pen).
-    pub fn make_path(&mut self, h: KnotId) {
+    pub(crate) fn make_path(&mut self, h: KnotId) {
         if self.pen_is_elliptical(h) {
             let (half_cos, d_cos) = self.pen_cos_tables();
             let hk = self.k(h).clone();
@@ -209,7 +209,7 @@ impl Mp {
     }
 
     /// `mp_convex_hull`: makes a polygonal pen convex.
-    pub fn convex_hull(&mut self, h: KnotId) -> KnotId {
+    pub(crate) fn convex_hull(&mut self, h: KnotId) -> KnotId {
         if self.pen_is_elliptical(h) {
             return h;
         }
@@ -348,7 +348,7 @@ impl Mp {
 
     /// `mp_move_knot`: removes `p` from a doubly linked list and inserts it
     /// after `q`.
-    pub fn move_knot(&mut self, p: KnotId, q: KnotId) {
+    pub(crate) fn move_knot(&mut self, p: KnotId, q: KnotId) {
         let (pp, pn) = (self.k(p).prev, self.k(p).next);
         self.km(pp).next = pn;
         self.km(pn).prev = pp;
@@ -361,7 +361,7 @@ impl Mp {
 
     /// `mp_find_offset`: the offset of pen `h` in direction `(x,y)`, in
     /// `cur_x` and `cur_y`.
-    pub fn find_offset(&mut self, x_orig: Number, y_orig: Number, h: KnotId) {
+    pub(crate) fn find_offset(&mut self, x_orig: Number, y_orig: Number, h: KnotId) {
         if self.pen_is_elliptical(h) {
             let hk = self.k(h).clone();
             if x_orig.is_zero() && y_orig.is_zero() {
@@ -425,7 +425,7 @@ impl Mp {
     }
 
     /// `mp_pen_bbox`: the bounding box of pen `h`, in `bbmin` and `bbmax`.
-    pub fn pen_bbox(&mut self, h: KnotId) {
+    pub(crate) fn pen_bbox(&mut self, h: KnotId) {
         if self.pen_is_elliptical(h) {
             let arg1 = self.math.zero();
             let arg2 = self.math.c.fraction_one_t;

@@ -372,7 +372,7 @@ pub struct Mp {
 
 impl Mp {
     /// An instance with the given number system, before initialization.
-    pub fn new(mode: Mode) -> Mp {
+    pub(crate) fn new(mode: Mode) -> Mp {
         let math = Math::new(mode);
         let z0 = math.zero();
         let isect = crate::intersect::State::new(&math);
@@ -569,12 +569,12 @@ impl Mp {
     }
 
     /// `internal_value`.
-    pub fn internal_value(&self, i: u16) -> Number {
+    pub(crate) fn internal_value(&self, i: u16) -> Number {
         self.internal[i as usize].n
     }
 
     /// `set_internal_from_number`.
-    pub fn set_internal(&mut self, i: u16, v: Number) {
+    pub(crate) fn set_internal(&mut self, i: u16, v: Number) {
         self.internal[i as usize].n = v;
     }
 
@@ -590,7 +590,7 @@ impl Mp {
     }
 
     /// `mp_print_ln`.
-    pub fn print_ln(&mut self) {
+    pub(crate) fn print_ln(&mut self) {
         match self.selector {
             TERM_AND_LOG => {
                 self.wterm(b"\n");
@@ -662,7 +662,7 @@ impl Mp {
     }
 
     /// `mp_print_char`.
-    pub fn print_char(&mut self, k: u8) {
+    pub(crate) fn print_char(&mut self, k: u8) {
         if self.utf8_mode || self.selector < PSEUDO || self.selector >= WRITE_FILE {
             self.print_visible_char(k);
         } else if k < b' ' || k == 127 {
@@ -682,7 +682,7 @@ impl Mp {
     }
 
     /// `mp_do_print`.
-    pub fn print_bytes(&mut self, s: &[u8]) {
+    pub(crate) fn print_bytes(&mut self, s: &[u8]) {
         if self.selector == NEW_STRING {
             self.cur_string.extend_from_slice(s);
         } else {
@@ -693,17 +693,17 @@ impl Mp {
     }
 
     /// `mp_print`.
-    pub fn print(&mut self, s: &str) {
+    pub(crate) fn print(&mut self, s: &str) {
         self.print_bytes(s.as_bytes());
     }
 
     /// `mp_print_str`.
-    pub fn print_str(&mut self, s: &[u8]) {
+    pub(crate) fn print_str(&mut self, s: &[u8]) {
         self.print_bytes(s);
     }
 
     /// `mp_print_nl`.
-    pub fn print_nl(&mut self, s: &str) {
+    pub(crate) fn print_nl(&mut self, s: &str) {
         match self.selector {
             TERM_AND_LOG => {
                 if self.term_offset > 0 || self.file_offset > 0 {
@@ -726,25 +726,25 @@ impl Mp {
     }
 
     /// `mp_print_int`.
-    pub fn print_int(&mut self, n: i64) {
+    pub(crate) fn print_int(&mut self, n: i64) {
         self.print(&n.to_string());
     }
 
     /// `mp_print_dd`: two digits.
-    pub fn print_dd(&mut self, n: i32) {
+    pub(crate) fn print_dd(&mut self, n: i32) {
         let n = n.abs() % 100;
         self.print_char(b'0' + (n / 10) as u8);
         self.print_char(b'0' + (n % 10) as u8);
     }
 
     /// `print_number`.
-    pub fn print_number(&mut self, n: Number) {
+    pub(crate) fn print_number(&mut self, n: Number) {
         let s = n.to_string_mp();
         self.print(&s);
     }
 
     /// `mp_print_two`: `(x,y)`.
-    pub fn print_two(&mut self, x: Number, y: Number) {
+    pub(crate) fn print_two(&mut self, x: Number, y: Number) {
         self.print_char(b'(');
         self.print_number(x);
         self.print_char(b',');
@@ -756,7 +756,7 @@ impl Mp {
     // Diagnostics.
 
     /// `mp_begin_diagnostic`.
-    pub fn begin_diagnostic(&mut self) {
+    pub(crate) fn begin_diagnostic(&mut self) {
         self.old_setting = self.selector;
         if self.internal_value(TRACING_ONLINE).nonpositive() && self.selector == TERM_AND_LOG {
             self.selector -= 1;
@@ -767,7 +767,7 @@ impl Mp {
     }
 
     /// `mp_end_diagnostic`.
-    pub fn end_diagnostic(&mut self, blank_line: bool) {
+    pub(crate) fn end_diagnostic(&mut self, blank_line: bool) {
         self.print_nl("");
         if blank_line {
             self.print_ln();
@@ -776,7 +776,7 @@ impl Mp {
     }
 
     /// `mp_print_diagnostic`.
-    pub fn print_diagnostic(&mut self, s: &str, t: &str, nuline: bool) {
+    pub(crate) fn print_diagnostic(&mut self, s: &str, t: &str, nuline: bool) {
         self.begin_diagnostic();
         if nuline {
             self.print_nl(s);
@@ -794,7 +794,7 @@ impl Mp {
     // Errors.
 
     /// `mp_jump_out`: leaves the interpreter.
-    pub fn jump_out(&mut self) -> ! {
+    pub(crate) fn jump_out(&mut self) -> ! {
         if self.history < SYSTEM_ERROR_STOP {
             self.close_files_and_terminate();
         }
@@ -802,7 +802,7 @@ impl Mp {
     }
 
     /// `mp_warn`.
-    pub fn warn(&mut self, msg: &str) {
+    pub(crate) fn warn(&mut self, msg: &str) {
         let saved = self.selector;
         self.normalize_selector();
         self.print_nl("Warning: ");
@@ -812,7 +812,7 @@ impl Mp {
     }
 
     /// `mp_error`: reports an error, with its help lines.
-    pub fn error(&mut self, msg: &str, help: &[&str], deletions_allowed: bool) {
+    pub(crate) fn error(&mut self, msg: &str, help: &[&str], deletions_allowed: bool) {
         let _ = deletions_allowed;
         self.print_err(msg);
         if self.history < ERROR_MESSAGE_ISSUED {
@@ -850,13 +850,13 @@ impl Mp {
     }
 
     /// Reports a [`MathError`] (`mp_error` with deletions allowed).
-    pub fn math_error(&mut self, e: MathError) {
+    pub(crate) fn math_error(&mut self, e: MathError) {
         self.error(&e.msg, e.help, true);
     }
 
     /// The result of a math routine that can fail: the value, after
     /// reporting the error if there is one.
-    pub fn checked(&mut self, r: Result<Number, (Number, MathError)>) -> Number {
+    pub(crate) fn checked(&mut self, r: Result<Number, (Number, MathError)>) -> Number {
         match r {
             Ok(v) => v,
             Err((v, e)) => {
@@ -886,7 +886,7 @@ impl Mp {
     }
 
     /// `mp_normalize_selector`.
-    pub fn normalize_selector(&mut self) {
+    pub(crate) fn normalize_selector(&mut self) {
         self.selector = if self.log_opened {
             TERM_AND_LOG
         } else {
@@ -901,7 +901,7 @@ impl Mp {
     }
 
     /// `mp_fatal_error`.
-    pub fn fatal_error(&mut self, s: &str) -> ! {
+    pub(crate) fn fatal_error(&mut self, s: &str) -> ! {
         self.normalize_selector();
         if self.interaction == ERROR_STOP_MODE {
             self.interaction = SCROLL_MODE;
@@ -914,7 +914,7 @@ impl Mp {
     }
 
     /// `mp_overflow`.
-    pub fn overflow(&mut self, s: &str, n: i64) -> ! {
+    pub(crate) fn overflow(&mut self, s: &str, n: i64) -> ! {
         self.normalize_selector();
         let msg = format!("MetaPost capacity exceeded, sorry [{s}={n}]");
         if self.interaction == ERROR_STOP_MODE {
@@ -935,7 +935,7 @@ impl Mp {
     }
 
     /// `mp_confusion`: a consistency check failed.
-    pub fn confusion(&mut self, s: &str) -> ! {
+    pub(crate) fn confusion(&mut self, s: &str) -> ! {
         self.normalize_selector();
         let (msg, help): (String, &[&str]) = if self.history < ERROR_MESSAGE_ISSUED {
             (
@@ -962,14 +962,14 @@ impl Mp {
     }
 
     /// `check_arith`: reports an arithmetic overflow, if one happened.
-    pub fn check_arith(&mut self) {
+    pub(crate) fn check_arith(&mut self) {
         if self.math.arith_error {
             self.clear_arith();
         }
     }
 
     /// `mp_clear_arith`.
-    pub fn clear_arith(&mut self) {
+    pub(crate) fn clear_arith(&mut self) {
         self.error(
             "Arithmetic overflow",
             &[
@@ -988,7 +988,7 @@ impl Mp {
     // placeholders the geometric modules may call.
 
     /// `mp_print_err`: `! msg` (or `file:line: msg`).
-    pub fn print_err(&mut self, msg: &str) {
+    pub(crate) fn print_err(&mut self, msg: &str) {
         self.print_nl("! ");
         self.print(msg);
     }

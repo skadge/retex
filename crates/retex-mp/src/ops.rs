@@ -51,7 +51,7 @@ pub struct State {
 
 impl State {
     /// The initial state, in the number system of `math`.
-    pub fn new(math: &Math) -> State {
+    pub(crate) fn new(math: &Math) -> State {
         let z = math.zero();
         let max_read_files = 8;
         State {
@@ -159,7 +159,7 @@ impl Mp {
     }
 
     /// `mp_print_op`.
-    pub fn print_op(&mut self, c: u16) {
+    pub(crate) fn print_op(&mut self, c: u16) {
         if c <= NUMERIC_TYPE {
             self.print_type(c);
             return;
@@ -280,7 +280,7 @@ impl Mp {
     // Nullary operations.
 
     /// `mp_do_nullary`.
-    pub fn do_nullary(&mut self, c: u16) {
+    pub(crate) fn do_nullary(&mut self, c: u16) {
         self.check_arith();
         if self
             .internal_value(TRACING_COMMANDS)
@@ -380,7 +380,7 @@ impl Mp {
     }
 
     /// `mp_do_unary`.
-    pub fn do_unary(&mut self, c: u16) {
+    pub(crate) fn do_unary(&mut self, c: u16) {
         self.check_arith();
         if self
             .internal_value(TRACING_COMMANDS)
@@ -771,7 +771,7 @@ impl Mp {
     }
 
     /// `mp_nice_pair`: whether `p` (of type `t`) is a known pair.
-    pub fn nice_pair(&self, p: NodeId, t: u16) -> bool {
+    pub(crate) fn nice_pair(&self, p: NodeId, t: u16) -> bool {
         if t == PAIR_TYPE {
             let p = self.value_node(p);
             if self.ty(self.part(p, 0)) == KNOWN && self.ty(self.part(p, 1)) == KNOWN {
@@ -783,7 +783,7 @@ impl Mp {
 
     /// `mp_nice_color_or_pair`: whether `p` (of type `t`) is a known pair,
     /// color or cmykcolor.
-    pub fn nice_color_or_pair(&self, p: NodeId, t: u16) -> bool {
+    pub(crate) fn nice_color_or_pair(&self, p: NodeId, t: u16) -> bool {
         let n = match t {
             PAIR_TYPE => 2,
             COLOR_TYPE => 3,
@@ -893,7 +893,7 @@ impl Mp {
     }
 
     /// `mp_pair_to_path`.
-    pub fn pair_to_path(&mut self) {
+    pub(crate) fn pair_to_path(&mut self) {
         let k = self.pair_to_knot();
         self.set_cur_exp_knot(k);
         self.cur_exp.ty = PATH_TYPE;
@@ -1470,7 +1470,7 @@ impl Mp {
     }
 
     /// `mp_pair_value`: the known pair `(x,y)` as the current expression.
-    pub fn pair_value(&mut self, x: Number, y: Number) {
+    pub(crate) fn pair_value(&mut self, x: Number, y: Number) {
         let p = self.get_value_node();
         let mut v = self.new_value();
         v.ty = self.ty(p);
@@ -1660,7 +1660,7 @@ impl Mp {
 
     /// `mp_do_binary`: combines capsule `p` with the current expression by
     /// operation `c`.
-    pub fn do_binary(&mut self, p: NodeId, c: u16) {
+    pub(crate) fn do_binary(&mut self, p: NodeId, c: u16) {
         let mut p = p;
         self.check_arith();
         if self
@@ -2337,7 +2337,7 @@ impl Mp {
     }
 
     /// `mp_frac_mult`: multiplies the current expression by `n/d`.
-    pub fn frac_mult(&mut self, n: Number, d: Number) {
+    pub(crate) fn frac_mult(&mut self, n: Number, d: Number) {
         if self
             .internal_value(TRACING_COMMANDS)
             .greater(self.math.c.two_t)
@@ -2787,7 +2787,7 @@ impl Mp {
     }
 
     /// `mp_scale_edges`: picture `se_pic` scaled by `se_sf`.
-    pub fn scale_edges(&mut self, se_sf: Number, se_pic: NodeId) -> NodeId {
+    pub(crate) fn scale_edges(&mut self, se_sf: Number, se_pic: NodeId) -> NodeId {
         let z = self.math.zero();
         self.ops.txx = se_sf;
         self.ops.tyy = se_sf;

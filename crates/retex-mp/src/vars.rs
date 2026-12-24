@@ -24,8 +24,6 @@ pub const SPACE_CLASS: u8 = 2;
 pub const PERCENT_CLASS: u8 = 3;
 /// `"`
 pub const STRING_CLASS: u8 = 4;
-/// `;`
-pub const SEMICOLON_CLASS: u8 = 6;
 /// `)`
 pub const RIGHT_PAREN_CLASS: u8 = 8;
 /// Letters and `_`.
@@ -36,8 +34,6 @@ pub const LEFT_BRACKET_CLASS: u8 = 17;
 pub const RIGHT_BRACKET_CLASS: u8 = 18;
 /// Bad characters.
 pub const INVALID_CLASS: u8 = 20;
-/// The largest class.
-pub const MAX_CLASS: u8 = 20;
 
 /// Whether a class makes length-one tokens only (`isolated_classes`).
 pub fn isolated_class(c: u8) -> bool {
@@ -87,7 +83,7 @@ pub enum SaveItem {
 
 impl Mp {
     /// `mp_new_num_tok`: a numeric token.
-    pub fn new_num_tok(&mut self, v: Number) -> NodeId {
+    pub(crate) fn new_num_tok(&mut self, v: Number) -> NodeId {
         let p = self.get_token_node();
         self.set_value_number(p, v);
         self.set_ty(p, KNOWN);
@@ -96,7 +92,7 @@ impl Mp {
     }
 
     /// `mp_flush_token_list`.
-    pub fn flush_token_list(&mut self, mut p: NodeId) {
+    pub(crate) fn flush_token_list(&mut self, mut p: NodeId) {
         while !p.is_null() {
             let q = p;
             p = self.link(p);
@@ -117,7 +113,7 @@ impl Mp {
     }
 
     /// `set_trick_count`.
-    pub fn set_trick_count(&mut self) {
+    pub(crate) fn set_trick_count(&mut self) {
         self.first_count = self.tally;
         self.trick_count = self.tally + 1 + self.error_line - self.half_error_line;
         if self.trick_count < self.error_line {
@@ -128,7 +124,7 @@ impl Mp {
     /// `mp_show_token_list`: prints token list `p`, at most `l`
     /// characters, starting from tally `null_tally`; `q` marks where the
     /// second line of an error context begins.
-    pub fn show_token_list(&mut self, mut p: NodeId, q: NodeId, l: i32, null_tally: i32) {
+    pub(crate) fn show_token_list(&mut self, mut p: NodeId, q: NodeId, l: i32, null_tally: i32) {
         let mut cclass = PERCENT_CLASS;
         self.tally = null_tally;
         while !p.is_null() && self.tally < l {
@@ -220,25 +216,25 @@ impl Mp {
     }
 
     /// `mp_print_capsule`.
-    pub fn print_capsule(&mut self, p: NodeId) {
+    pub(crate) fn print_capsule(&mut self, p: NodeId) {
         self.print_char(b'(');
         self.print_exp(p, 0);
         self.print_char(b')');
     }
 
     /// `ref_count` of a macro definition or picture header.
-    pub fn ref_count(&self, p: NodeId) -> i32 {
+    pub(crate) fn ref_count(&self, p: NodeId) -> i32 {
         self.indep_value(p)
     }
 
     /// `add_mac_ref`.
-    pub fn add_mac_ref(&mut self, p: NodeId) {
+    pub(crate) fn add_mac_ref(&mut self, p: NodeId) {
         let r = self.ref_count(p);
         self.set_indep_value(p, r + 1);
     }
 
     /// `mp_delete_mac_ref`.
-    pub fn delete_mac_ref(&mut self, p: NodeId) {
+    pub(crate) fn delete_mac_ref(&mut self, p: NodeId) {
         if self.ref_count(p) == 0 {
             self.flush_token_list(p);
         } else {
@@ -248,7 +244,7 @@ impl Mp {
     }
 
     /// `mp_show_macro`: displays a macro, given its reference count node.
-    pub fn show_macro(&mut self, p: NodeId, q: NodeId, mut l: i32) {
+    pub(crate) fn show_macro(&mut self, p: NodeId, q: NodeId, mut l: i32) {
         let mut p = self.link(p);
         while self.name_type(p) != MACRO_SYM {
             let r = self.link(p);
@@ -286,14 +282,14 @@ impl Mp {
     // Variables.
 
     /// `mp_get_attr_node`.
-    pub fn get_attr_node(&mut self) -> NodeId {
+    pub(crate) fn get_attr_node(&mut self) -> NodeId {
         let p = self.get_value_node();
         self.set_ty(p, ATTR_NODE_TYPE);
         p
     }
 
     /// `mp_get_subscr_node`.
-    pub fn get_subscr_node(&mut self) -> NodeId {
+    pub(crate) fn get_subscr_node(&mut self) -> NodeId {
         let p = self.get_value_node();
         self.set_ty(p, SUBSCR_NODE_TYPE);
         p
@@ -305,22 +301,22 @@ impl Mp {
     }
 
     /// `mp_get_pair_node`.
-    pub fn get_pair_node(&mut self) -> NodeId {
+    pub(crate) fn get_pair_node(&mut self) -> NodeId {
         self.get_big_node(PAIR_NODE_TYPE)
     }
 
     /// `mp_get_transform_node`.
-    pub fn get_transform_node(&mut self) -> NodeId {
+    pub(crate) fn get_transform_node(&mut self) -> NodeId {
         self.get_big_node(TRANSFORM_NODE_TYPE)
     }
 
     /// `mp_get_color_node`.
-    pub fn get_color_node(&mut self) -> NodeId {
+    pub(crate) fn get_color_node(&mut self) -> NodeId {
         self.get_big_node(COLOR_NODE_TYPE)
     }
 
     /// `mp_get_cmykcolor_node`.
-    pub fn get_cmykcolor_node(&mut self) -> NodeId {
+    pub(crate) fn get_cmykcolor_node(&mut self) -> NodeId {
         self.get_big_node(CMYKCOLOR_NODE_TYPE)
     }
 
@@ -339,13 +335,13 @@ impl Mp {
     }
 
     /// `mp_init_pair_node`.
-    pub fn init_pair_node(&mut self, p: NodeId) {
+    pub(crate) fn init_pair_node(&mut self, p: NodeId) {
         let q = self.get_pair_node();
         self.init_big_node(p, PAIR_TYPE, q, &[(0, X_PART_SECTOR), (1, Y_PART_SECTOR)]);
     }
 
     /// `mp_init_transform_node`.
-    pub fn init_transform_node(&mut self, p: NodeId) {
+    pub(crate) fn init_transform_node(&mut self, p: NodeId) {
         let q = self.get_transform_node();
         // mp.w names the parts tx, ty (x and y sectors), xx, yx, xy, yy, and
         // creates them yy, yx, xy, xx, ty, tx.
@@ -365,7 +361,7 @@ impl Mp {
     }
 
     /// `mp_init_color_node`.
-    pub fn init_color_node(&mut self, p: NodeId) {
+    pub(crate) fn init_color_node(&mut self, p: NodeId) {
         let q = self.get_color_node();
         self.init_big_node(
             p,
@@ -380,7 +376,7 @@ impl Mp {
     }
 
     /// `mp_init_cmykcolor_node`.
-    pub fn init_cmykcolor_node(&mut self, p: NodeId) {
+    pub(crate) fn init_cmykcolor_node(&mut self, p: NodeId) {
         let q = self.get_cmykcolor_node();
         self.init_big_node(
             p,
@@ -396,7 +392,7 @@ impl Mp {
     }
 
     /// `mp_id_transform`: a capsule for the identity transformation.
-    pub fn id_transform(&mut self) -> NodeId {
+    pub(crate) fn id_transform(&mut self) -> NodeId {
         let p = self.get_value_node();
         self.set_name_type(p, CAPSULE);
         let z = self.math.zero();
@@ -414,7 +410,7 @@ impl Mp {
     }
 
     /// `mp_new_root`: the root node of variable `x`.
-    pub fn new_root(&mut self, x: SymId) {
+    pub(crate) fn new_root(&mut self, x: SymId) {
         let p = self.get_value_node();
         self.set_ty(p, UNDEFINED);
         self.set_name_type(p, ROOT);
@@ -423,7 +419,7 @@ impl Mp {
     }
 
     /// `mp_print_variable_name`: the full name of a variable.
-    pub fn print_variable_name(&mut self, mut p: NodeId) {
+    pub(crate) fn print_variable_name(&mut self, mut p: NodeId) {
         while self.name_type(p) >= X_PART_SECTOR {
             let s = match self.name_type(p) {
                 X_PART_SECTOR => "xpart ",
@@ -492,7 +488,7 @@ impl Mp {
 
     /// `mp_interesting`: whether a variable is not in a capsule, or the
     /// user traces capsules.
-    pub fn interesting(&mut self, p: NodeId) -> bool {
+    pub(crate) fn interesting(&mut self, p: NodeId) -> bool {
         if self.internal_value(TRACING_CAPSULES).positive() {
             return true;
         }
@@ -525,7 +521,7 @@ impl Mp {
     /// `mp_new_structure`: replaces an unstructured variable by a
     /// structured one that can grow, and returns the node that took `p`'s
     /// place.
-    pub fn new_structure(&mut self, p: NodeId) -> NodeId {
+    pub(crate) fn new_structure(&mut self, p: NodeId) -> NodeId {
         let r;
         match self.name_type(p) {
             ROOT => {
@@ -619,7 +615,7 @@ impl Mp {
     /// `mp_find_variable`: the value node of the variable named by the
     /// suffix list `t`, made if needed; `NULL` if a macro is in the way or
     /// `t` doesn't start with a tag.
-    pub fn find_variable(&mut self, t: NodeId) -> NodeId {
+    pub(crate) fn find_variable(&mut self, t: NodeId) -> NodeId {
         let p_sym = self.value_sym(t);
         let mut t = self.link(t);
         if self.eq_type(p_sym) % OUTER_TAG != TAG_TOKEN {
@@ -761,7 +757,7 @@ impl Mp {
 
     /// `mp_flush_variable`: frees the parts of variable `p` matching the
     /// suffixes `t` (collective subscripts match every subscript).
-    pub fn flush_variable(&mut self, mut p: NodeId, mut t: NodeId, discard_suffixes: bool) {
+    pub(crate) fn flush_variable(&mut self, mut p: NodeId, mut t: NodeId, discard_suffixes: bool) {
         let mut r = NodeId::NULL;
         while !t.is_null() {
             if self.ty(p) != STRUCTURED {
@@ -818,7 +814,7 @@ impl Mp {
 
     /// `mp_flush_below_variable`: frees all but `p`, which becomes
     /// undefined.
-    pub fn flush_below_variable(&mut self, p: NodeId) {
+    pub(crate) fn flush_below_variable(&mut self, p: NodeId) {
         if self.ty(p) != STRUCTURED {
             self.recycle_value(p);
         } else {
@@ -847,7 +843,7 @@ impl Mp {
     }
 
     /// `mp_und_type`: the undefined type matching the type of `p`.
-    pub fn und_type(&self, p: NodeId) -> u16 {
+    pub(crate) fn und_type(&self, p: NodeId) -> u16 {
         match self.ty(p) {
             VACUOUS => UNDEFINED,
             BOOLEAN_TYPE | UNKNOWN_BOOLEAN => UNKNOWN_BOOLEAN,
@@ -863,7 +859,7 @@ impl Mp {
 
     /// `mp_clear_symbol`: removes the variable or macro attached to `p`
     /// (saves it instead if `saving`).
-    pub fn clear_symbol(&mut self, p: SymId, saving: bool) {
+    pub(crate) fn clear_symbol(&mut self, p: SymId, saving: bool) {
         let q = self.equiv_node(p);
         match self.eq_type(p) % OUTER_TAG {
             DEFINED_MACRO
@@ -896,12 +892,12 @@ impl Mp {
     // Saving and restoring.
 
     /// `mp_save_boundary`.
-    pub fn save_boundary(&mut self) {
+    pub(crate) fn save_boundary(&mut self) {
         self.save_stack.push(SaveItem::Boundary);
     }
 
     /// `mp_save_variable`: saves symbol `q` and makes it brand new.
-    pub fn save_variable(&mut self, q: SymId) {
+    pub(crate) fn save_variable(&mut self, q: SymId) {
         if !self.save_stack.is_empty() {
             let item = SaveItem::Variable {
                 sym: q,
@@ -933,7 +929,7 @@ impl Mp {
     }
 
     /// `mp_save_internal`: saves internal `q`.
-    pub fn save_internal(&mut self, q: usize) {
+    pub(crate) fn save_internal(&mut self, q: usize) {
         if !self.save_stack.is_empty() {
             let value = self.internal[q].clone();
             self.save_stack.push(SaveItem::Internal { q, value });
@@ -962,7 +958,7 @@ impl Mp {
     }
 
     /// `mp_unsave`: restores everything saved since the last boundary.
-    pub fn unsave(&mut self) {
+    pub(crate) fn unsave(&mut self) {
         while let Some(item) = self.save_stack.pop() {
             match item {
                 SaveItem::Boundary => return,
@@ -978,51 +974,51 @@ impl Mp {
     // Symbols' equivalents.
 
     /// `eq_type`.
-    pub fn eq_type(&self, s: SymId) -> u16 {
+    pub(crate) fn eq_type(&self, s: SymId) -> u16 {
         self.syms[s].ty
     }
 
     /// `set_eq_type`.
-    pub fn set_eq_type(&mut self, s: SymId, t: u16) {
+    pub(crate) fn set_eq_type(&mut self, s: SymId, t: u16) {
         self.syms[s].ty = t;
     }
 
     /// `equiv`.
-    pub fn equiv(&self, s: SymId) -> i32 {
+    pub(crate) fn equiv(&self, s: SymId) -> i32 {
         self.syms[s].data.indep.serial
     }
 
     /// `set_equiv`: an integer equivalent (no node).
-    pub fn set_equiv(&mut self, s: SymId, v: i32) {
+    pub(crate) fn set_equiv(&mut self, s: SymId, v: i32) {
         self.syms[s].data.node = NodeId::NULL;
         self.syms[s].data.indep.serial = v;
     }
 
     /// `equiv_node`.
-    pub fn equiv_node(&self, s: SymId) -> NodeId {
+    pub(crate) fn equiv_node(&self, s: SymId) -> NodeId {
         self.syms[s].data.node
     }
 
     /// `set_equiv_node`.
-    pub fn set_equiv_node(&mut self, s: SymId, p: NodeId) {
+    pub(crate) fn set_equiv_node(&mut self, s: SymId, p: NodeId) {
         self.syms[s].data.node = p;
         self.syms[s].data.indep.serial = 0;
     }
 
     /// `equiv_sym`.
-    pub fn equiv_sym(&self, s: SymId) -> SymId {
+    pub(crate) fn equiv_sym(&self, s: SymId) -> SymId {
         self.syms[s].data.sym
     }
 
     /// `set_equiv_sym`.
-    pub fn set_equiv_sym(&mut self, s: SymId, v: SymId) {
+    pub(crate) fn set_equiv_sym(&mut self, s: SymId, v: SymId) {
         self.syms[s].data.node = NodeId::NULL;
         self.syms[s].data.sym = v;
         self.syms[s].data.indep.serial = 0;
     }
 
     /// `text` of a symbol.
-    pub fn text(&self, s: SymId) -> Vec<u8> {
+    pub(crate) fn text(&self, s: SymId) -> Vec<u8> {
         self.syms[s].text.clone()
     }
 }

@@ -43,7 +43,7 @@ use crate::edges::{CMYK_MODEL, GREY_MODEL, NO_MODEL, RGB_MODEL, UNINITIALIZED_MO
 
 impl Mp {
     /// `mp_do_random_seed`.
-    pub fn do_random_seed(&mut self) {
+    pub(crate) fn do_random_seed(&mut self) {
         let v = self.new_value();
         self.get_x_next();
         if self.cur_cmd != ASSIGNMENT {
@@ -84,7 +84,7 @@ impl Mp {
     }
 
     /// `mp_do_protection`: `inner` and `outer`.
-    pub fn do_protection(&mut self) {
+    pub(crate) fn do_protection(&mut self) {
         let m = self.cur_mod();
         loop {
             self.get_symbol();
@@ -105,7 +105,7 @@ impl Mp {
     }
 
     /// `mp_def_delims`: `delimiters`.
-    pub fn def_delims(&mut self) {
+    pub(crate) fn def_delims(&mut self) {
         self.get_clear_symbol();
         let l = self.cur_sym;
         self.get_clear_symbol();
@@ -118,7 +118,7 @@ impl Mp {
     }
 
     /// `mp_check_delimiter`: a right delimiter is mandatory here.
-    pub fn check_delimiter(&mut self, l_delim: SymId, r_delim: SymId) {
+    pub(crate) fn check_delimiter(&mut self, l_delim: SymId, r_delim: SymId) {
         if self.cur_cmd == RIGHT_DELIMITER && self.equiv_sym(self.cur_sym) == l_delim {
             return;
         }
@@ -148,7 +148,7 @@ impl Mp {
     }
 
     /// `mp_do_interim`.
-    pub fn do_interim(&mut self) {
+    pub(crate) fn do_interim(&mut self) {
         self.get_x_next();
         if self.cur_cmd != INTERNAL_QUANTITY {
             let name = if self.cur_sym.is_null() {
@@ -171,7 +171,7 @@ impl Mp {
     }
 
     /// `mp_do_let`.
-    pub fn do_let(&mut self) {
+    pub(crate) fn do_let(&mut self) {
         self.get_symbol();
         let l = self.cur_sym;
         self.get_x_next();
@@ -216,7 +216,7 @@ impl Mp {
     }
 
     /// `mp_do_new_internal`.
-    pub fn do_new_internal(&mut self) {
+    pub(crate) fn do_new_internal(&mut self) {
         let mut the_type = KNOWN;
         self.get_x_next();
         if self.cur_cmd == TYPE_NAME && self.cur_mod() == STRING_TYPE as i32 {
@@ -348,7 +348,7 @@ impl Mp {
     }
 
     /// `mp_do_show_whatever`.
-    pub fn do_show_whatever(&mut self) {
+    pub(crate) fn do_show_whatever(&mut self) {
         match self.cur_mod() {
             SHOW_TOKEN_CODE => loop {
                 self.get_t_next();
@@ -528,7 +528,7 @@ impl Mp {
 
     /// `mp_scan_with_list`: the `with` clauses, applied to the objects of
     /// list `p`.
-    pub fn scan_with_list(&mut self, p: NodeId) {
+    pub(crate) fn scan_with_list(&mut self, p: NodeId) {
         let void = NodeId::VOID;
         let (mut cp, mut pp, mut dp, mut ap, mut bp) = (void, void, void, void, void);
         while self.cur_cmd == WITH_OPTION {
@@ -852,7 +852,7 @@ impl Mp {
     }
 
     /// `mp_do_bounds`: `clip` and `setbounds`.
-    pub fn do_bounds(&mut self) {
+    pub(crate) fn do_bounds(&mut self) {
         let m = self.cur_mod() as u16;
         let lhv = self.start_draw_cmd(TO_TOKEN);
         if lhv.is_null() {
@@ -901,7 +901,7 @@ impl Mp {
     }
 
     /// `mp_do_add_to`: `addto`.
-    pub fn do_add_to(&mut self) {
+    pub(crate) fn do_add_to(&mut self) {
         let lhv = self.start_draw_cmd(THING_TO_ADD);
         let add_type = self.last_add_type;
         if lhv.is_null() {
@@ -997,7 +997,7 @@ impl Mp {
     }
 
     /// `mp_do_ship_out`: `shipout`.
-    pub fn do_ship_out(&mut self) {
+    pub(crate) fn do_ship_out(&mut self) {
         let v = self.new_value();
         self.get_x_next();
         self.scan_expression();
@@ -1030,7 +1030,7 @@ impl Mp {
 
     /// `mp_do_message`: `message`, `errmessage`, `errhelp`,
     /// `filenametemplate`.
-    pub fn do_message(&mut self) {
+    pub(crate) fn do_message(&mut self) {
         let m = self.cur_mod();
         let v = self.new_value();
         self.get_x_next();
@@ -1090,7 +1090,7 @@ impl Mp {
 
     /// `mp_do_write`: `write ... to ...`, in memory (the library keeps
     /// what is written; [`Mp::written_files`]).
-    pub fn do_write(&mut self) {
+    pub(crate) fn do_write(&mut self) {
         let v = self.new_value();
         self.get_x_next();
         self.scan_expression();
@@ -1169,7 +1169,7 @@ impl Mp {
     }
 
     /// Ends a `write` file: its contents go to the host.
-    pub fn close_write_file(&mut self, n: usize) {
+    pub(crate) fn close_write_file(&mut self, n: usize) {
         if let Some(name) = self.wr_fname[n].take() {
             let data = std::mem::take(&mut self.wr_file[n]);
             if let Some(path) = self.wr_path[n].take() {
@@ -1181,7 +1181,7 @@ impl Mp {
 
     /// Hands the `write` files still open to the host as they stand, as
     /// a file on disk would be at the end of a chunk.
-    pub fn sync_write_files(&mut self) {
+    pub(crate) fn sync_write_files(&mut self) {
         for n in 0..self.wr_fname.len() {
             if let Some(path) = &self.wr_path[n] {
                 self.host.write_file(path, &self.wr_file[n]);
@@ -1191,7 +1191,7 @@ impl Mp {
 
     /// Keeps a file the job wrote in [`Mp::written_files`], and hands it
     /// to the host where its `find_file` (mode `w`) puts it.
-    pub fn store_written_file(&mut self, name: String, data: Vec<u8>, ftype: i32) {
+    pub(crate) fn store_written_file(&mut self, name: String, data: Vec<u8>, ftype: i32) {
         if let Some(path) = self.host.find_file(&name, "w", ftype) {
             self.host.write_file(&path, &data);
         }
@@ -1199,7 +1199,7 @@ impl Mp {
     }
 
     /// `mp_do_special`.
-    pub fn do_special(&mut self) {
+    pub(crate) fn do_special(&mut self) {
         self.get_x_next();
         self.scan_expression();
         if self.cur_exp.ty != STRING_TYPE {
@@ -1235,12 +1235,12 @@ impl Mp {
 
     /// `mp_do_mapfile`: the library has no PostScript output: the map is
     /// not used.
-    pub fn do_mapfile(&mut self) {
+    pub(crate) fn do_mapfile(&mut self) {
         self.do_map();
     }
 
     /// `mp_do_mapline`.
-    pub fn do_mapline(&mut self) {
+    pub(crate) fn do_mapline(&mut self) {
         self.do_map();
     }
 }

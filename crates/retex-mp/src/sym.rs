@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use crate::codes::*;
-use crate::node::{Data, NodeId};
+use crate::node::Data;
 
 /// A symbol in the arena; [`SymId::NULL`] is no symbol.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, PartialOrd, Ord)]
@@ -18,7 +18,7 @@ impl SymId {
     pub const NULL: SymId = SymId(0);
 
     /// Whether this is [`SymId::NULL`].
-    pub fn is_null(self) -> bool {
+    pub(crate) fn is_null(self) -> bool {
         self.0 == 0
     }
 }
@@ -55,7 +55,7 @@ impl Default for Symbols {
 
 impl Symbols {
     /// Empty tables.
-    pub fn new() -> Symbols {
+    pub(crate) fn new() -> Symbols {
         Symbols {
             syms: vec![Symbol::default()],
             normal: HashMap::new(),
@@ -75,7 +75,7 @@ impl Symbols {
     }
 
     /// `mp_id_lookup`: the symbol named `name`, made if `insert`.
-    pub fn lookup(&mut self, name: &[u8], insert: bool) -> SymId {
+    pub(crate) fn lookup(&mut self, name: &[u8], insert: bool) -> SymId {
         if let Some(&s) = self.normal.get(name) {
             return s;
         }
@@ -90,12 +90,12 @@ impl Symbols {
 
     /// The symbol named `name`, if there is one (a lookup that inserts
     /// nothing, through a shared reference).
-    pub fn find(&self, name: &[u8]) -> Option<SymId> {
+    pub(crate) fn find(&self, name: &[u8]) -> Option<SymId> {
         self.normal.get(name).copied()
     }
 
     /// `mp_frozen_id_lookup`.
-    pub fn frozen_lookup(&mut self, name: &[u8], insert: bool) -> SymId {
+    pub(crate) fn frozen_lookup(&mut self, name: &[u8], insert: bool) -> SymId {
         if let Some(&s) = self.frozen.get(name) {
             return s;
         }
@@ -105,11 +105,6 @@ impl Symbols {
         let s = self.new_entry(name);
         self.frozen.insert(name.to_vec(), s);
         s
-    }
-
-    /// `equiv_node` of a symbol.
-    pub fn equiv_node(&self, s: SymId) -> NodeId {
-        self.syms[s.0 as usize].data.node
     }
 }
 

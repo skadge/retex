@@ -83,7 +83,7 @@ pub struct Font {
 
 impl Font {
     /// `char_mp_info(f,c)`: the `char_info` word of `c`, or zeros.
-    pub fn info(&self, c: i32) -> [u8; 3] {
+    pub(crate) fn info(&self, c: i32) -> [u8; 3] {
         if c < self.bc || c > self.ec {
             return [0; 3];
         }
@@ -98,17 +98,17 @@ impl Font {
     }
 
     /// `char_width(f,cc)`.
-    pub fn char_width(&self, cc: [u8; 3]) -> i32 {
+    pub(crate) fn char_width(&self, cc: [u8; 3]) -> i32 {
         self.dim(cc[0] as usize)
     }
 
     /// `char_height(f,cc)`.
-    pub fn char_height(&self, cc: [u8; 3]) -> i32 {
+    pub(crate) fn char_height(&self, cc: [u8; 3]) -> i32 {
         self.dim(self.height_base + cc[1] as usize)
     }
 
     /// `char_depth(f,cc)`.
-    pub fn char_depth(&self, cc: [u8; 3]) -> i32 {
+    pub(crate) fn char_depth(&self, cc: [u8; 3]) -> i32 {
         self.dim(self.depth_base + cc[2] as usize)
     }
 }
@@ -197,7 +197,7 @@ pub struct State {
 impl State {
     /// The initial state, in the number system of `math`
     /// (`@<Set initial values@>`).
-    pub fn new(math: &Math) -> State {
+    pub(crate) fn new(math: &Math) -> State {
         let z = math.zero();
         let nullfont = Font {
             name: b"nullfont".to_vec(),
@@ -435,7 +435,7 @@ impl Mp {
 
     /// `mp_do_tfm_command`: `charlist`, `ligtable`, `extensible`,
     /// `headerbyte` and `fontdimen`.
-    pub fn do_tfm_command(&mut self) {
+    pub(crate) fn do_tfm_command(&mut self) {
         match self.cur_mod() {
             CHAR_LIST_CODE => {
                 let mut c = self.get_code();
@@ -1249,7 +1249,7 @@ impl Mp {
 
     /// `mp_read_font_info`: reads TFM file `fname`; the new font's number,
     /// or [`NULL_FONT`] after an error.
-    pub fn read_font_info(&mut self, fname: &[u8]) -> i32 {
+    pub(crate) fn read_font_info(&mut self, fname: &[u8]) -> i32 {
         // Open `tfm_infile` for input.
         self.str_scan_file(fname);
         if self.cur_ext.is_empty() {
@@ -1371,7 +1371,7 @@ impl Mp {
     }
 
     /// `mp_find_font`: the number of font `f`, read if needed.
-    pub fn find_font(&mut self, f: &[u8]) -> i32 {
+    pub(crate) fn find_font(&mut self, f: &[u8]) -> i32 {
         if let Some(n) = self.tfm.fonts.iter().position(|x| x.name == f) {
             return n as i32;
         }
@@ -1379,17 +1379,17 @@ impl Mp {
     }
 
     /// `font_name[f]`.
-    pub fn font_name(&self, f: i32) -> Vec<u8> {
+    pub(crate) fn font_name(&self, f: i32) -> Vec<u8> {
         self.tfm.fonts[f as usize].name.clone()
     }
 
     /// `font_dsize[f]`: the design size of font `f`, scaled by 16.
-    pub fn font_dsize(&self, f: i32) -> i32 {
+    pub(crate) fn font_dsize(&self, f: i32) -> i32 {
         self.tfm.fonts[f as usize].dsize
     }
 
     /// `char_exists[c]`: whether character `c` has been shipped out.
-    pub fn char_exists(&self, c: i32) -> bool {
+    pub(crate) fn char_exists(&self, c: i32) -> bool {
         self.tfm.char_exists[c as usize]
     }
 
@@ -1433,7 +1433,7 @@ impl Mp {
 
     /// `mp_set_text_box`: the width, height and depth of text node `p`,
     /// from its font.
-    pub fn set_text_box(&mut self, p: NodeId) {
+    pub(crate) fn set_text_box(&mut self, p: NodeId) {
         let minus_inf = self.math.c.inf_t.negate();
         let f = self.gr(p).font_n;
         let text = self

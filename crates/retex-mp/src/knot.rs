@@ -21,7 +21,7 @@ impl KnotId {
     pub const NULL: KnotId = KnotId(0);
 
     /// Whether this is [`KnotId::NULL`].
-    pub fn is_null(self) -> bool {
+    pub(crate) fn is_null(self) -> bool {
         self.0 == 0
     }
 }
@@ -76,7 +76,7 @@ pub struct Knots {
 
 impl Knots {
     /// An empty arena (index 0 is the null knot).
-    pub fn new() -> Knots {
+    pub(crate) fn new() -> Knots {
         Knots {
             knots: vec![Knot::default()],
             free: Vec::new(),
@@ -123,22 +123,22 @@ impl std::ops::IndexMut<KnotId> for Knots {
 
 impl Mp {
     /// The knot `p`.
-    pub fn k(&self, p: KnotId) -> &Knot {
+    pub(crate) fn k(&self, p: KnotId) -> &Knot {
         &self.knots[p]
     }
 
     /// The knot `p`, to change.
-    pub fn km(&mut self, p: KnotId) -> &mut Knot {
+    pub(crate) fn km(&mut self, p: KnotId) -> &mut Knot {
         &mut self.knots[p]
     }
 
     /// `mp_next_knot`.
-    pub fn next_knot(&self, p: KnotId) -> KnotId {
+    pub(crate) fn next_knot(&self, p: KnotId) -> KnotId {
         self.knots[p].next
     }
 
     /// `mp_new_knot`: a knot with zero numbers and types.
-    pub fn new_knot(&mut self) -> KnotId {
+    pub(crate) fn new_knot(&mut self) -> KnotId {
         let z = self.math.zero();
         self.knots.alloc(Knot {
             x_coord: z,
@@ -152,14 +152,14 @@ impl Mp {
     }
 
     /// `mp_copy_knot`: a copy of `p`, not linked.
-    pub fn copy_knot(&mut self, p: KnotId) -> KnotId {
+    pub(crate) fn copy_knot(&mut self, p: KnotId) -> KnotId {
         let mut k = self.knots[p].clone();
         k.next = KnotId::NULL;
         self.knots.alloc(k)
     }
 
     /// `mp_copy_path`: a copy of the cyclic list `p`.
-    pub fn copy_path(&mut self, p: KnotId) -> KnotId {
+    pub(crate) fn copy_path(&mut self, p: KnotId) -> KnotId {
         if p.is_null() {
             return KnotId::NULL;
         }
@@ -180,7 +180,7 @@ impl Mp {
     /// the copy if `p` is a cycle, its last knot otherwise); sets
     /// `path_tail` to the last knot of `p`. All types are endpoint or
     /// explicit.
-    pub fn htap_ypoc(&mut self, p: KnotId) -> KnotId {
+    pub(crate) fn htap_ypoc(&mut self, p: KnotId) -> KnotId {
         let q = self.new_knot();
         let mut qq = q;
         let mut pp = p;
@@ -209,12 +209,12 @@ impl Mp {
     }
 
     /// `mp_toss_knot` (and `mp_free_knot`): frees one knot.
-    pub fn toss_knot(&mut self, p: KnotId) {
+    pub(crate) fn toss_knot(&mut self, p: KnotId) {
         self.knots.release(p);
     }
 
     /// `mp_toss_knot_list`: frees a cyclic list of knots.
-    pub fn toss_knot_list(&mut self, p: KnotId) {
+    pub(crate) fn toss_knot_list(&mut self, p: KnotId) {
         if p.is_null() {
             return;
         }
@@ -230,7 +230,7 @@ impl Mp {
     }
 
     /// `mp_pr_path`: prints a path in symbolic form.
-    pub fn pr_path(&mut self, h: KnotId) {
+    pub(crate) fn pr_path(&mut self, h: KnotId) {
         let mut p = h;
         loop {
             let mut q = self.next_knot(p);
@@ -335,7 +335,7 @@ impl Mp {
     }
 
     /// `mp_print_path`: a path as a diagnostic.
-    pub fn print_path(&mut self, h: KnotId, s: &str, nuline: bool) {
+    pub(crate) fn print_path(&mut self, h: KnotId, s: &str, nuline: bool) {
         self.print_diagnostic("Path", s, nuline);
         self.print_ln();
         self.pr_path(h);

@@ -103,7 +103,7 @@ impl Mp {
     }
 
     /// `mp_new_fill_node`: a fill node for cyclic path `p`, black.
-    pub fn new_fill_node(&mut self, p: KnotId) -> NodeId {
+    pub(crate) fn new_fill_node(&mut self, p: KnotId) -> NodeId {
         let mut g = self.new_gr_obj();
         g.path_p = p;
         g.pen_p = KnotId::NULL;
@@ -116,7 +116,7 @@ impl Mp {
     }
 
     /// `mp_free_fill_node`.
-    pub fn free_fill_node(&mut self, p: NodeId) {
+    pub(crate) fn free_fill_node(&mut self, p: NodeId) {
         let (path, pen) = (self.gr(p).path_p, self.gr(p).pen_p);
         self.toss_knot_list(path);
         if !pen.is_null() {
@@ -126,7 +126,7 @@ impl Mp {
     }
 
     /// `mp_new_stroked_node`: a stroked node for path `p`, with no pen yet.
-    pub fn new_stroked_node(&mut self, p: KnotId) -> NodeId {
+    pub(crate) fn new_stroked_node(&mut self, p: KnotId) -> NodeId {
         let mut g = self.new_gr_obj();
         g.path_p = p;
         g.pen_p = KnotId::NULL;
@@ -150,7 +150,7 @@ impl Mp {
 
     /// `mp_free_stroked_node`: frees `p`, returning its dash pattern (an
     /// edge header to dereference) or null.
-    pub fn free_stroked_node(&mut self, p: NodeId) -> NodeId {
+    pub(crate) fn free_stroked_node(&mut self, p: NodeId) -> NodeId {
         let (path, pen, e) = {
             let g = self.gr(p);
             (g.path_p, g.pen_p, g.dash_p)
@@ -165,7 +165,7 @@ impl Mp {
 
     /// `mp_sqrt_det`: the square root of `|ad-bc|`, scaled to compensate
     /// for `take_fraction`.
-    pub fn sqrt_det(&mut self, a: Number, b: Number, c: Number, d: Number) -> Number {
+    pub(crate) fn sqrt_det(&mut self, a: Number, b: Number, c: Number, d: Number) -> Number {
         let (mut a, mut b, mut c, mut d) = (a, b, c, d);
         let mut maxabs = a.abs();
         for t in [b.abs(), c.abs(), d.abs()] {
@@ -191,7 +191,7 @@ impl Mp {
     }
 
     /// `mp_get_pen_scale`: the scale factor of pen `p` (zero for none).
-    pub fn get_pen_scale(&mut self, p: KnotId) -> Number {
+    pub(crate) fn get_pen_scale(&mut self, p: KnotId) -> Number {
         if p.is_null() {
             return self.math.zero();
         }
@@ -204,7 +204,7 @@ impl Mp {
     }
 
     /// `mp_new_text_node`: a text node for font `f` and string `s`.
-    pub fn new_text_node(&mut self, f: &[u8], s: Str) -> NodeId {
+    pub(crate) fn new_text_node(&mut self, f: &[u8], s: Str) -> NodeId {
         let mut g = self.new_gr_obj();
         g.text_p = Some(s);
         g.font_n = self.find_font(f);
@@ -219,13 +219,13 @@ impl Mp {
     }
 
     /// `mp_free_text_node`.
-    pub fn free_text_node(&mut self, p: NodeId) {
+    pub(crate) fn free_text_node(&mut self, p: NodeId) {
         self.free_node(p);
     }
 
     /// `mp_new_bounds_node`: a node of type `c` (start or stop, clip or
     /// bounds) where `p` is the clipping or `setbounds` path.
-    pub fn new_bounds_node(&mut self, p: KnotId, c: u16) -> NodeId {
+    pub(crate) fn new_bounds_node(&mut self, p: KnotId, c: u16) -> NodeId {
         match c {
             START_CLIP_NODE_TYPE | START_BOUNDS_NODE_TYPE => self.new_node(c, 0, Ext::Path(p)),
             STOP_CLIP_NODE_TYPE | STOP_BOUNDS_NODE_TYPE => self.new_node(c, 0, Ext::None),
@@ -234,31 +234,31 @@ impl Mp {
     }
 
     /// `mp_free_start_clip_node`.
-    pub fn free_start_clip_node(&mut self, p: NodeId) {
+    pub(crate) fn free_start_clip_node(&mut self, p: NodeId) {
         let k = self.path_p(p);
         self.toss_knot_list(k);
         self.free_node(p);
     }
 
     /// `mp_free_start_bounds_node`.
-    pub fn free_start_bounds_node(&mut self, p: NodeId) {
+    pub(crate) fn free_start_bounds_node(&mut self, p: NodeId) {
         let k = self.path_p(p);
         self.toss_knot_list(k);
         self.free_node(p);
     }
 
     /// `mp_free_stop_clip_node`.
-    pub fn free_stop_clip_node(&mut self, p: NodeId) {
+    pub(crate) fn free_stop_clip_node(&mut self, p: NodeId) {
         self.free_node(p);
     }
 
     /// `mp_free_stop_bounds_node`.
-    pub fn free_stop_bounds_node(&mut self, p: NodeId) {
+    pub(crate) fn free_stop_bounds_node(&mut self, p: NodeId) {
         self.free_node(p);
     }
 
     /// `mp_get_dash_node`.
-    pub fn get_dash_node(&mut self) -> NodeId {
+    pub(crate) fn get_dash_node(&mut self) -> NodeId {
         let z = self.math.zero();
         self.new_node(
             DASH_NODE_TYPE,
@@ -273,37 +273,37 @@ impl Mp {
     }
 
     /// `dash_list`: the first dash node of an edge header.
-    pub fn dash_list(&self, h: NodeId) -> NodeId {
+    pub(crate) fn dash_list(&self, h: NodeId) -> NodeId {
         self.link(h)
     }
 
     /// `set_dash_list`.
-    pub fn set_dash_list(&mut self, h: NodeId, d: NodeId) {
+    pub(crate) fn set_dash_list(&mut self, h: NodeId, d: NodeId) {
         self.set_link(h, d);
     }
 
     /// `edge_list`: the dummy node heading the object list of `h`.
-    pub fn edge_list(&self, h: NodeId) -> NodeId {
+    pub(crate) fn edge_list(&self, h: NodeId) -> NodeId {
         self.eh(h).list
     }
 
     /// `bblast`.
-    pub fn bblast(&self, h: NodeId) -> NodeId {
+    pub(crate) fn bblast(&self, h: NodeId) -> NodeId {
         self.eh(h).bblast
     }
 
     /// `obj_tail`.
-    pub fn obj_tail(&self, h: NodeId) -> NodeId {
+    pub(crate) fn obj_tail(&self, h: NodeId) -> NodeId {
         self.eh(h).obj_tail
     }
 
     /// `edge_ref_count`.
-    pub fn edge_ref_count(&self, h: NodeId) -> i32 {
+    pub(crate) fn edge_ref_count(&self, h: NodeId) -> i32 {
         self.eh(h).ref_count
     }
 
     /// `mp_init_bbox`: initializes the bounding box information of `h`.
-    pub fn init_bbox(&mut self, h: NodeId) {
+    pub(crate) fn init_bbox(&mut self, h: NodeId) {
         let inf = self.math.c.inf_t;
         let e = self.ehm(h);
         e.bblast = e.list;
@@ -315,7 +315,7 @@ impl Mp {
     }
 
     /// `mp_get_edge_header_node`.
-    pub fn get_edge_header_node(&mut self) -> NodeId {
+    pub(crate) fn get_edge_header_node(&mut self) -> NodeId {
         let z = self.math.zero();
         let list = self.get_token_node();
         self.new_node(
@@ -344,7 +344,7 @@ impl Mp {
     }
 
     /// `mp_init_edges`: initializes an edge header to an empty picture.
-    pub fn init_edges(&mut self, h: NodeId) {
+    pub(crate) fn init_edges(&mut self, h: NodeId) {
         let nd = self.null_dash;
         self.set_dash_list(h, nd);
         let l = self.edge_list(h);
@@ -355,12 +355,12 @@ impl Mp {
     }
 
     /// `add_edge_ref`.
-    pub fn add_edge_ref(&mut self, h: NodeId) {
+    pub(crate) fn add_edge_ref(&mut self, h: NodeId) {
         self.ehm(h).ref_count += 1;
     }
 
     /// `delete_edge_ref`.
-    pub fn delete_edge_ref(&mut self, h: NodeId) {
+    pub(crate) fn delete_edge_ref(&mut self, h: NodeId) {
         if self.edge_ref_count(h) == 0 {
             self.toss_edges(h);
         } else {
@@ -369,7 +369,7 @@ impl Mp {
     }
 
     /// `mp_toss_edges`: frees an edge structure.
-    pub fn toss_edges(&mut self, h: NodeId) {
+    pub(crate) fn toss_edges(&mut self, h: NodeId) {
         self.flush_dash_list(h);
         let mut q = self.link(self.edge_list(h));
         while !q.is_null() {
@@ -386,7 +386,7 @@ impl Mp {
     }
 
     /// `mp_flush_dash_list`.
-    pub fn flush_dash_list(&mut self, h: NodeId) {
+    pub(crate) fn flush_dash_list(&mut self, h: NodeId) {
         let mut q = self.dash_list(h);
         while q != self.null_dash {
             let p = q;
@@ -399,7 +399,7 @@ impl Mp {
 
     /// `mp_toss_gr_object`: frees a graphical object, returning an edge
     /// structure that needs to be dereferenced, or null.
-    pub fn toss_gr_object(&mut self, p: NodeId) -> NodeId {
+    pub(crate) fn toss_gr_object(&mut self, p: NodeId) -> NodeId {
         let mut e = NodeId::NULL;
         match self.ty(p) {
             FILL_NODE_TYPE => self.free_fill_node(p),
@@ -415,7 +415,7 @@ impl Mp {
     }
 
     /// `mp_private_edges`: a private copy of the edge structure `h`.
-    pub fn private_edges(&mut self, h: NodeId) -> NodeId {
+    pub(crate) fn private_edges(&mut self, h: NodeId) -> NodeId {
         assert_eq!(self.ty(h), EDGE_HEADER_NODE_TYPE);
         if self.edge_ref_count(h) == 0 {
             return h;
@@ -465,7 +465,7 @@ impl Mp {
 
     /// `mp_export_dashes`: the dash pattern of stroked node `q` with pen
     /// scale `w`, or `None` if it has none.
-    pub fn export_dashes(&mut self, q: NodeId, w: Number) -> Option<DashObject> {
+    pub(crate) fn export_dashes(&mut self, q: NodeId, w: Number) -> Option<DashObject> {
         let h = self.gr(q).dash_p;
         if h.is_null() || self.dash_list(h) == self.null_dash {
             return None;
@@ -508,7 +508,7 @@ impl Mp {
     /// `mp_copy_objects`: a new edge structure with copies of the objects
     /// from `p` up to but not including `q` (null: to the end). It still
     /// needs `init_bbox`.
-    pub fn copy_objects(&mut self, mut p: NodeId, q: NodeId) -> NodeId {
+    pub(crate) fn copy_objects(&mut self, mut p: NodeId, q: NodeId) -> NodeId {
         let hh = self.get_edge_header_node();
         let nd = self.null_dash;
         self.set_dash_list(hh, nd);
@@ -556,7 +556,7 @@ impl Mp {
 
     /// `mp_skip_1component`: the object after the picture component that
     /// starts at `p`.
-    pub fn skip_1component(&mut self, mut p: NodeId) -> NodeId {
+    pub(crate) fn skip_1component(&mut self, mut p: NodeId) -> NodeId {
         let mut lev = 0;
         loop {
             if is_start_or_stop(self.ty(p)) {
@@ -574,7 +574,7 @@ impl Mp {
     }
 
     /// `mp_print_edges`: prints an edge structure in symbolic form.
-    pub fn print_edges(&mut self, h: NodeId, s: &str, nuline: bool) {
+    pub(crate) fn print_edges(&mut self, h: NodeId, s: &str, nuline: bool) {
         self.print_diagnostic("Edge structure", s, nuline);
         let mut p = self.edge_list(h);
         while !self.link(p).is_null() {
@@ -728,7 +728,7 @@ impl Mp {
     }
 
     /// `mp_print_obj_color`: prints the color of `p` if it isn't black.
-    pub fn print_obj_color(&mut self, p: NodeId) {
+    pub(crate) fn print_obj_color(&mut self, p: NodeId) {
         let g = self.gr(p).clone();
         // `cyan`, `magenta`, `yellow` and `grey` are `red`, `green`,
         // `blue` and `red`.
@@ -767,7 +767,7 @@ impl Mp {
     }
 
     /// `mp_dash_offset`: the offset of the dash pattern `h`.
-    pub fn dash_offset(&mut self, h: NodeId) -> Number {
+    pub(crate) fn dash_offset(&mut self, h: NodeId) -> Number {
         if self.dash_list(h) == self.null_dash || self.dash_y(h).negative() {
             self.confusion("dash0");
         }
@@ -797,7 +797,7 @@ impl Mp {
 
     /// `mp_make_dashes`: initializes the dash list of `h`; returns `h`, or
     /// null (after dereferencing `h`) if it is not a valid dash pattern.
-    pub fn make_dashes(&mut self, h: NodeId) -> NodeId {
+    pub(crate) fn make_dashes(&mut self, h: NodeId) -> NodeId {
         if self.dash_list(h) != self.null_dash {
             return h;
         }
@@ -1024,7 +1024,7 @@ impl Mp {
     }
 
     /// `mp_x_retrace_error`.
-    pub fn x_retrace_error(&mut self) {
+    pub(crate) fn x_retrace_error(&mut self) {
         self.dash_pattern_error(&[
             "When you say `dashed p', every path in p should be monotone",
             "in x and there must be no overlapping.  This failed",
@@ -1034,7 +1034,7 @@ impl Mp {
 
     /// `mp_adjust_bbox`: enlarges the bounding box of `h` to include
     /// `bbmin`..`bbmax`.
-    pub fn adjust_bbox(&mut self, h: NodeId) {
+    pub(crate) fn adjust_bbox(&mut self, h: NodeId) {
         let (mn, mx) = (self.bbmin, self.bbmax);
         let e = self.ehm(h);
         if mn[X_CODE].less(e.minx) {
@@ -1053,7 +1053,7 @@ impl Mp {
 
     /// `mp_box_ends`: updates the bounding box of `h` for the squared-off
     /// ends of the non-cyclic path `p` stroked with pen `pp`.
-    pub fn box_ends(&mut self, mut p: KnotId, pp: KnotId, h: NodeId) {
+    pub(crate) fn box_ends(&mut self, mut p: KnotId, pp: KnotId, h: NodeId) {
         if self.k(p).right_type == ENDPOINT {
             return;
         }
@@ -1134,7 +1134,7 @@ impl Mp {
     /// `mp_set_bbox`: brings the bounding box of `h` up to date; a call
     /// that is not `top_level` stops at the stop clip node that ends the
     /// current clipping.
-    pub fn set_bbox(&mut self, h: NodeId, top_level: bool) {
+    pub(crate) fn set_bbox(&mut self, h: NodeId, top_level: bool) {
         // Wipe out any existing bounding box information if `bbtype(h)` is
         // incompatible with `internal[mp_true_corners]`.
         match self.eh(h).bbtype {

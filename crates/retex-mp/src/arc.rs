@@ -17,7 +17,7 @@ const MAX_ARC_DEPTH: u32 = 512;
 impl Mp {
     /// `mp_eval_cubic`: the `x` or `y` coordinate (`c`) of the point at
     /// fraction `t` of the cubic from `p` to `q`.
-    pub fn eval_cubic(&mut self, p: KnotId, q: KnotId, c: usize, t: Number) -> Number {
+    pub(crate) fn eval_cubic(&mut self, p: KnotId, q: KnotId, c: usize, t: Number) -> Number {
         let (pk, qk) = (self.k(p).clone(), self.k(q).clone());
         let (mut x1, mut x2, x3);
         if c == X_CODE {
@@ -46,7 +46,7 @@ impl Mp {
 
     /// `mp_bound_cubic`: updates `bbmin[c]` and `bbmax[c]` for the cubic
     /// from `p` to `q`, over `0<t<=1`.
-    pub fn bound_cubic(&mut self, p: KnotId, q: KnotId, c: usize) {
+    pub(crate) fn bound_cubic(&mut self, p: KnotId, q: KnotId, c: usize) {
         let (pk, qk) = (self.k(p).clone(), self.k(q).clone());
         let (p_coord, p_right, q_left, q_coord) = if c == X_CODE {
             (pk.x_coord, pk.right_x, qk.left_x, qk.x_coord)
@@ -117,7 +117,7 @@ impl Mp {
 
     /// `mp_path_bbox`: the bounding box of path `h`, in `bbmin` and
     /// `bbmax`.
-    pub fn path_bbox(&mut self, h: KnotId) {
+    pub(crate) fn path_bbox(&mut self, h: KnotId) {
         let (hx, hy) = (self.k(h).x_coord, self.k(h).y_coord);
         self.bbmin = [hx, hy];
         self.bbmax = [hx, hy];
@@ -141,7 +141,7 @@ impl Mp {
     /// if it is less than `a_goal`, otherwise the time when the length
     /// reaches `a_goal`, minus two.
     #[allow(clippy::too_many_arguments)]
-    pub fn arc_test(
+    pub(crate) fn arc_test(
         &mut self,
         dx0: Number,
         dy0: Number,
@@ -293,7 +293,7 @@ impl Mp {
     }
 
     /// `mp_solve_rising_cubic`: the time `t` when `B(0,a,a+b,a+b+c;t)=x`.
-    pub fn solve_rising_cubic(
+    pub(crate) fn solve_rising_cubic(
         &mut self,
         a_orig: Number,
         b_orig: Number,
@@ -350,7 +350,7 @@ impl Mp {
     /// `mp_do_arc_test`: [`Mp::arc_test`] for the quadratic, after making
     /// sure that each `(dx,dy)` pair is shorter than `fraction_four`.
     #[allow(clippy::too_many_arguments)]
-    pub fn do_arc_test(
+    pub(crate) fn do_arc_test(
         &mut self,
         dx0: Number,
         dy0: Number,
@@ -394,7 +394,7 @@ impl Mp {
     }
 
     /// `mp_get_arc_length`: the arc length of path `h`.
-    pub fn get_arc_length(&mut self, h: KnotId) -> Number {
+    pub(crate) fn get_arc_length(&mut self, h: KnotId) -> Number {
         let mut p = h;
         let mut a_tot = self.math.zero();
         let arcgoal = self.math.c.inf_t;
@@ -414,7 +414,7 @@ impl Mp {
 
     /// `mp_get_arc_time`: the time on path `h` when the arc length
     /// reaches `arc0_orig`.
-    pub fn get_arc_time(&mut self, h: KnotId, arc0_orig: Number) -> Number {
+    pub(crate) fn get_arc_time(&mut self, h: KnotId, arc0_orig: Number) -> Number {
         if arc0_orig.negative() {
             // Deal with a negative `arc0_orig` value.
             let ret = if self.k(h).left_type == ENDPOINT {

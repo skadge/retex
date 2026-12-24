@@ -22,7 +22,7 @@ struct TestCoefs {
 impl Mp {
     /// `mp_offset_prep`: makes the cyclic path `c` an envelope spec for pen
     /// `h`, returning its first knot; sets `spec_offset`.
-    pub fn offset_prep(&mut self, c: KnotId, h: KnotId) -> KnotId {
+    pub(crate) fn offset_prep(&mut self, c: KnotId, h: KnotId) -> KnotId {
         let mut c = c;
         let z = self.math.zero();
         let fraction_one = self.math.c.fraction_one_t;
@@ -334,7 +334,7 @@ impl Mp {
     }
 
     /// `mp_split_cubic`: splits the cubic after `p` at time `t`.
-    pub fn split_cubic(&mut self, p: KnotId, t: Number) {
+    pub(crate) fn split_cubic(&mut self, p: KnotId, t: Number) {
         let q = self.next_knot(p);
         let r = self.new_knot();
         self.km(p).next = r;
@@ -374,7 +374,7 @@ impl Mp {
     }
 
     /// `mp_remove_cubic`: removes the dead cubic following `p`.
-    pub fn remove_cubic(&mut self, p: KnotId) {
+    pub(crate) fn remove_cubic(&mut self, p: KnotId) {
         let q = self.next_knot(p);
         let qk = self.k(q).clone();
         let pk = self.km(p);
@@ -385,7 +385,7 @@ impl Mp {
     }
 
     /// `mp_pen_walk`: walks `k` steps around a pen from `w`.
-    pub fn pen_walk(&self, w: KnotId, k: i32) -> KnotId {
+    pub(crate) fn pen_walk(&self, w: KnotId, k: i32) -> KnotId {
         let mut w = w;
         let mut k = k;
         while k > 0 {
@@ -442,7 +442,7 @@ impl Mp {
     /// `mp_fin_offset_prep`: splits the cubic after `p`, whose derivative
     /// is `(x,y)`, where it crosses the pen edges from offset `w` on,
     /// turning by `rise` (1 or -1) at most `turn_amt` times.
-    pub fn fin_offset_prep(
+    pub(crate) fn fin_offset_prep(
         &mut self,
         p: KnotId,
         w: KnotId,
@@ -520,7 +520,7 @@ impl Mp {
 
     /// `mp_get_turn_amt`: how many pen offsets to go from `w` to find the
     /// offset for `(dx,dy)`, counter-clockwise if `ccw`.
-    pub fn get_turn_amt(&mut self, w: KnotId, dx: Number, dy: Number, ccw: bool) -> i32 {
+    pub(crate) fn get_turn_amt(&mut self, w: KnotId, dx: Number, dy: Number, ccw: bool) -> i32 {
         let mut w = w;
         let mut s = 0;
         if ccw {
@@ -558,7 +558,7 @@ impl Mp {
 
     /// `mp_print_spec`: prints an envelope spec, for pen `cur_pen` not yet
     /// walked to the first offset.
-    pub fn print_spec(&mut self, cur_spec: KnotId, cur_pen: KnotId, s: &str) {
+    pub(crate) fn print_spec(&mut self, cur_spec: KnotId, cur_pen: KnotId, s: &str) {
         self.print_diagnostic("Envelope spec", s, true);
         let mut p = cur_spec;
         let mut w = self.pen_walk(cur_pen, self.pens.spec_offset);
@@ -608,7 +608,7 @@ impl Mp {
     /// `mp_make_envelope`: the envelope of pen `h` along path `c` (doubled
     /// first if it is not a cycle), with line join `ljoin`, line cap
     /// `lcap` and miter limit `miterlim`.
-    pub fn make_envelope(
+    pub(crate) fn make_envelope(
         &mut self,
         c: KnotId,
         h: KnotId,
@@ -878,7 +878,7 @@ impl Mp {
 
     /// `mp_insert_knot`: inserts a knot at `(x,y)` after `q`, the cubic
     /// from `q` to it becoming a line segment; returns it.
-    pub fn insert_knot(&mut self, q: KnotId, x: Number, y: Number) -> KnotId {
+    pub(crate) fn insert_knot(&mut self, q: KnotId, x: Number, y: Number) -> KnotId {
         let r = self.new_knot();
         let qk = self.k(q).clone();
         {

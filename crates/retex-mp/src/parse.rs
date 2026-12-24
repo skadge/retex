@@ -52,7 +52,7 @@ impl Mp {
     }
 
     /// `mp_scan_primary`.
-    pub fn scan_primary(&mut self) {
+    pub(crate) fn scan_primary(&mut self) {
         let my_var_flag = self.var_flag;
         self.var_flag = 0;
         'restart: loop {
@@ -412,7 +412,7 @@ impl Mp {
     }
 
     /// `mp_bad_exp`: an expression can't begin with the current token.
-    pub fn bad_exp(&mut self, s: &str) {
+    pub(crate) fn bad_exp(&mut self, s: &str) {
         let old = self.selector;
         self.selector = crate::mp::NEW_STRING;
         let (c, m) = (self.cur_cmd as i32, self.cur_mod());
@@ -445,7 +445,7 @@ impl Mp {
 
     /// `mp_stash_in`: puts the current numeric expression into a field of
     /// a big node.
-    pub fn stash_in(&mut self, p: NodeId) {
+    pub(crate) fn stash_in(&mut self, p: NodeId) {
         let t = self.cur_exp.ty;
         self.set_ty(p, t);
         if t == KNOWN {
@@ -612,7 +612,7 @@ impl Mp {
     }
 
     /// `mp_back_expr`: puts the current expression back to be read again.
-    pub fn back_expr(&mut self) {
+    pub(crate) fn back_expr(&mut self) {
         let p = self.stash_cur_exp();
         self.set_link(p, NodeId::NULL);
         self.back_list(p);
@@ -648,7 +648,7 @@ impl Mp {
 
     /// `mp_make_exp_copy`: the value of variable or capsule `p` as the
     /// current expression.
-    pub fn make_exp_copy(&mut self, p: NodeId) {
+    pub(crate) fn make_exp_copy(&mut self, p: NodeId) {
         loop {
             self.cur_exp.ty = self.ty(p);
             match self.cur_exp.ty {
@@ -747,7 +747,7 @@ impl Mp {
     }
 
     /// `mp_encapsulate`: dependency list `p` as the current expression.
-    pub fn encapsulate(&mut self, p: NodeId) {
+    pub(crate) fn encapsulate(&mut self, p: NodeId) {
         let q = self.get_value_node();
         self.set_name_type(q, CAPSULE);
         let t = self.cur_exp.ty;
@@ -756,7 +756,7 @@ impl Mp {
     }
 
     /// `mp_install`: copies numeric field `q` into field `r` of a big node.
-    pub fn install(&mut self, r: NodeId, q: NodeId) {
+    pub(crate) fn install(&mut self, r: NodeId, q: NodeId) {
         if self.ty(q) == KNOWN {
             self.set_ty(r, KNOWN);
             let v = self.value_number(q);
@@ -780,7 +780,7 @@ impl Mp {
     }
 
     /// `mp_scan_suffix`: a suffix, as a token list.
-    pub fn scan_suffix(&mut self) {
+    pub(crate) fn scan_suffix(&mut self) {
         let h = self.get_symbolic_node();
         let mut t = h;
         loop {
@@ -828,7 +828,7 @@ impl Mp {
     }
 
     /// `mp_scan_secondary`.
-    pub fn scan_secondary(&mut self) {
+    pub(crate) fn scan_secondary(&mut self) {
         'restart: loop {
             if self.cur_cmd < MIN_PRIMARY_COMMAND || self.cur_cmd > MAX_PRIMARY_COMMAND {
                 self.bad_exp("A secondary");
@@ -875,7 +875,7 @@ impl Mp {
     }
 
     /// `mp_scan_tertiary`.
-    pub fn scan_tertiary(&mut self) {
+    pub(crate) fn scan_tertiary(&mut self) {
         'restart: loop {
             if self.cur_cmd < MIN_PRIMARY_COMMAND || self.cur_cmd > MAX_PRIMARY_COMMAND {
                 self.bad_exp("A tertiary");
@@ -910,7 +910,7 @@ impl Mp {
     }
 
     /// `mp_scan_expression`.
-    pub fn scan_expression(&mut self) {
+    pub(crate) fn scan_expression(&mut self) {
         let my_var_flag = self.var_flag;
         self.expand_depth_count += 1;
         if self.expand_depth_count >= self.expand_depth {
@@ -1246,7 +1246,7 @@ impl Mp {
 
     /// `mp_known_pair`: the current pair's known parts in `cur_x` and
     /// `cur_y` (unknown ones are zeroed); flushes the current expression.
-    pub fn known_pair(&mut self) {
+    pub(crate) fn known_pair(&mut self) {
         let v = self.new_value();
         if self.cur_exp.ty != PAIR_TYPE {
             self.disp_err(NodeId::NULL);
@@ -1386,7 +1386,7 @@ impl Mp {
     }
 
     /// `mp_get_boolean`.
-    pub fn get_boolean(&mut self) {
+    pub(crate) fn get_boolean(&mut self) {
         self.get_x_next();
         self.scan_expression();
         if self.cur_exp.ty != BOOLEAN_TYPE {

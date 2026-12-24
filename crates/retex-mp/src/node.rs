@@ -28,7 +28,7 @@ impl NodeId {
     pub const VOID: NodeId = NodeId(1);
 
     /// Whether this is [`NodeId::NULL`].
-    pub fn is_null(self) -> bool {
+    pub(crate) fn is_null(self) -> bool {
         self.0 == 0
     }
 }
@@ -178,7 +178,7 @@ impl Default for Nodes {
 
 impl Nodes {
     /// An empty arena: index 0 is `NULL`, 1 is `MP_VOID`.
-    pub fn new() -> Nodes {
+    pub(crate) fn new() -> Nodes {
         Nodes {
             nodes: vec![Node::default(), Node::default()],
             free: Vec::new(),
@@ -186,7 +186,7 @@ impl Nodes {
     }
 
     /// Allocates a node.
-    pub fn alloc(&mut self, n: Node) -> NodeId {
+    pub(crate) fn alloc(&mut self, n: Node) -> NodeId {
         if let Some(id) = self.free.pop() {
             self.nodes[id.0 as usize] = n;
             id
@@ -197,7 +197,7 @@ impl Nodes {
     }
 
     /// Frees a node.
-    pub fn release(&mut self, id: NodeId) {
+    pub(crate) fn release(&mut self, id: NodeId) {
         if id.0 > 1 {
             self.nodes[id.0 as usize] = Node::default();
             self.free.push(id);
@@ -273,52 +273,52 @@ macro_rules! dash_field {
 
 impl Mp {
     /// The node `p`.
-    pub fn n(&self, p: NodeId) -> &Node {
+    pub(crate) fn n(&self, p: NodeId) -> &Node {
         &self.nodes[p]
     }
 
     /// The node `p`, to change.
-    pub fn nm(&mut self, p: NodeId) -> &mut Node {
+    pub(crate) fn nm(&mut self, p: NodeId) -> &mut Node {
         &mut self.nodes[p]
     }
 
     /// `mp_link`.
-    pub fn link(&self, p: NodeId) -> NodeId {
+    pub(crate) fn link(&self, p: NodeId) -> NodeId {
         self.nodes[p].link
     }
 
     /// `set_mp_link`.
-    pub fn set_link(&mut self, p: NodeId, q: NodeId) {
+    pub(crate) fn set_link(&mut self, p: NodeId, q: NodeId) {
         self.nodes[p].link = q;
     }
 
     /// `mp_type`.
-    pub fn ty(&self, p: NodeId) -> u16 {
+    pub(crate) fn ty(&self, p: NodeId) -> u16 {
         self.nodes[p].ty
     }
 
     /// Sets `mp_type`.
-    pub fn set_ty(&mut self, p: NodeId, t: u16) {
+    pub(crate) fn set_ty(&mut self, p: NodeId, t: u16) {
         self.nodes[p].ty = t;
     }
 
     /// `mp_name_type`.
-    pub fn name_type(&self, p: NodeId) -> u16 {
+    pub(crate) fn name_type(&self, p: NodeId) -> u16 {
         self.nodes[p].name_type
     }
 
     /// Sets `mp_name_type`.
-    pub fn set_name_type(&mut self, p: NodeId, t: u16) {
+    pub(crate) fn set_name_type(&mut self, p: NodeId, t: u16) {
         self.nodes[p].name_type = t;
     }
 
     /// `value_number` (also `dep_value`).
-    pub fn value_number(&self, p: NodeId) -> Number {
+    pub(crate) fn value_number(&self, p: NodeId) -> Number {
         self.nodes[p].data.n
     }
 
     /// `set_value_number`: also clears the node, string and knot.
-    pub fn set_value_number(&mut self, p: NodeId, v: Number) {
+    pub(crate) fn set_value_number(&mut self, p: NodeId, v: Number) {
         let d = &mut self.nodes[p].data;
         d.p = KnotId::NULL;
         d.str = None;
@@ -327,13 +327,13 @@ impl Mp {
     }
 
     /// `value_node`.
-    pub fn value_node(&self, p: NodeId) -> NodeId {
+    pub(crate) fn value_node(&self, p: NodeId) -> NodeId {
         self.nodes[p].data.node
     }
 
     /// `set_value_node`: also clears the knot and string, and zeroes the
     /// number.
-    pub fn set_value_node(&mut self, p: NodeId, v: NodeId) {
+    pub(crate) fn set_value_node(&mut self, p: NodeId, v: NodeId) {
         let z = self.math.zero();
         let d = &mut self.nodes[p].data;
         d.p = KnotId::NULL;
@@ -343,13 +343,13 @@ impl Mp {
     }
 
     /// `value_str`.
-    pub fn value_str(&self, p: NodeId) -> Option<Str> {
+    pub(crate) fn value_str(&self, p: NodeId) -> Option<Str> {
         self.nodes[p].data.str.clone()
     }
 
     /// `set_value_str`: also clears the knot and node, and zeroes the
     /// number.
-    pub fn set_value_str(&mut self, p: NodeId, v: Option<Str>) {
+    pub(crate) fn set_value_str(&mut self, p: NodeId, v: Option<Str>) {
         let z = self.math.zero();
         let d = &mut self.nodes[p].data;
         d.p = KnotId::NULL;
@@ -359,13 +359,13 @@ impl Mp {
     }
 
     /// `value_knot`.
-    pub fn value_knot(&self, p: NodeId) -> KnotId {
+    pub(crate) fn value_knot(&self, p: NodeId) -> KnotId {
         self.nodes[p].data.p
     }
 
     /// `set_value_knot`: also clears the string and node, and zeroes the
     /// number.
-    pub fn set_value_knot(&mut self, p: NodeId, v: KnotId) {
+    pub(crate) fn set_value_knot(&mut self, p: NodeId, v: KnotId) {
         let z = self.math.zero();
         let d = &mut self.nodes[p].data;
         d.p = v;
@@ -375,32 +375,32 @@ impl Mp {
     }
 
     /// `value_sym` (also `mp_sym_sym`).
-    pub fn value_sym(&self, p: NodeId) -> SymId {
+    pub(crate) fn value_sym(&self, p: NodeId) -> SymId {
         self.nodes[p].data.sym
     }
 
     /// `set_value_sym` (also `set_mp_sym_sym`).
-    pub fn set_value_sym(&mut self, p: NodeId, v: SymId) {
+    pub(crate) fn set_value_sym(&mut self, p: NodeId, v: SymId) {
         self.nodes[p].data.sym = v;
     }
 
     /// `indep_value` (also `mp_sym_info`).
-    pub fn indep_value(&self, p: NodeId) -> i32 {
+    pub(crate) fn indep_value(&self, p: NodeId) -> i32 {
         self.nodes[p].data.indep.serial
     }
 
     /// `set_indep_value` (also `set_mp_sym_info`).
-    pub fn set_indep_value(&mut self, p: NodeId, v: i32) {
+    pub(crate) fn set_indep_value(&mut self, p: NodeId, v: i32) {
         self.nodes[p].data.indep.serial = v;
     }
 
     /// `indep_scale`.
-    pub fn indep_scale(&self, p: NodeId) -> i32 {
+    pub(crate) fn indep_scale(&self, p: NodeId) -> i32 {
         self.nodes[p].data.indep.scale
     }
 
     /// `set_indep_scale`.
-    pub fn set_indep_scale(&mut self, p: NodeId, v: i32) {
+    pub(crate) fn set_indep_scale(&mut self, p: NodeId, v: i32) {
         self.nodes[p].data.indep.scale = v;
     }
 
@@ -412,40 +412,40 @@ impl Mp {
 
     /// `dep_info`.
     #[track_caller]
-    pub fn dep_info(&self, p: NodeId) -> NodeId {
+    pub(crate) fn dep_info(&self, p: NodeId) -> NodeId {
         self.parent(p)
     }
 
     /// `set_dep_info`.
     #[track_caller]
-    pub fn set_dep_info(&mut self, p: NodeId, q: NodeId) {
+    pub(crate) fn set_dep_info(&mut self, p: NodeId, q: NodeId) {
         self.set_parent(p, q);
     }
 
     /// `dep_list`.
     #[track_caller]
-    pub fn dep_list(&self, p: NodeId) -> NodeId {
+    pub(crate) fn dep_list(&self, p: NodeId) -> NodeId {
         self.attr_head(p)
     }
 
     /// `set_dep_list`.
     #[track_caller]
-    pub fn set_dep_list(&mut self, p: NodeId, q: NodeId) {
+    pub(crate) fn set_dep_list(&mut self, p: NodeId, q: NodeId) {
         self.set_attr_head(p, q);
     }
 
     /// `prev_dep`.
-    pub fn prev_dep(&self, p: NodeId) -> NodeId {
+    pub(crate) fn prev_dep(&self, p: NodeId) -> NodeId {
         self.subscr_head(p)
     }
 
     /// `set_prev_dep`.
-    pub fn set_prev_dep(&mut self, p: NodeId, q: NodeId) {
+    pub(crate) fn set_prev_dep(&mut self, p: NodeId, q: NodeId) {
         self.set_subscr_head(p, q);
     }
 
     /// Part `i` of a pair, transform, color or cmykcolor node.
-    pub fn part(&self, p: NodeId, i: usize) -> NodeId {
+    pub(crate) fn part(&self, p: NodeId, i: usize) -> NodeId {
         match &self.nodes[p].ext {
             Ext::Parts(a) => a[i],
             e => panic!("part of {e:?}"),
@@ -453,7 +453,7 @@ impl Mp {
     }
 
     /// Sets part `i` of a big node.
-    pub fn set_part(&mut self, p: NodeId, i: usize, q: NodeId) {
+    pub(crate) fn set_part(&mut self, p: NodeId, i: usize, q: NodeId) {
         match &mut self.nodes[p].ext {
             Ext::Parts(a) => a[i] = q,
             e => panic!("set_part of {e:?}"),
@@ -461,7 +461,7 @@ impl Mp {
     }
 
     /// The graphical object fields of a fill, stroked or text node.
-    pub fn gr(&self, p: NodeId) -> &GrObj {
+    pub(crate) fn gr(&self, p: NodeId) -> &GrObj {
         match &self.nodes[p].ext {
             Ext::Gr(g) => g,
             e => panic!("graphical object fields of {e:?}"),
@@ -469,7 +469,7 @@ impl Mp {
     }
 
     /// The graphical object fields, to change.
-    pub fn grm(&mut self, p: NodeId) -> &mut GrObj {
+    pub(crate) fn grm(&mut self, p: NodeId) -> &mut GrObj {
         match &mut self.nodes[p].ext {
             Ext::Gr(g) => g,
             e => panic!("graphical object fields of {e:?}"),
@@ -478,7 +478,7 @@ impl Mp {
 
     /// `mp_path_p`: the path of a fill or stroked node, or of a start clip
     /// or start bounds node.
-    pub fn path_p(&self, p: NodeId) -> KnotId {
+    pub(crate) fn path_p(&self, p: NodeId) -> KnotId {
         match &self.nodes[p].ext {
             Ext::Gr(g) => g.path_p,
             Ext::Path(k) => *k,
@@ -487,7 +487,7 @@ impl Mp {
     }
 
     /// Sets `mp_path_p`.
-    pub fn set_path_p(&mut self, p: NodeId, k: KnotId) {
+    pub(crate) fn set_path_p(&mut self, p: NodeId, k: KnotId) {
         match &mut self.nodes[p].ext {
             Ext::Gr(g) => g.path_p = k,
             Ext::Path(q) => *q = k,
@@ -501,7 +501,7 @@ impl Mp {
     dash_field!(dash_info, set_dash_info, dash_info, NodeId);
 
     /// The edge header fields of `h`.
-    pub fn eh(&self, h: NodeId) -> &EdgeHeader {
+    pub(crate) fn eh(&self, h: NodeId) -> &EdgeHeader {
         match &self.nodes[h].ext {
             Ext::Edges(e) => &e.1,
             e => panic!("edge header fields of {e:?}"),
@@ -509,7 +509,7 @@ impl Mp {
     }
 
     /// The edge header fields, to change.
-    pub fn ehm(&mut self, h: NodeId) -> &mut EdgeHeader {
+    pub(crate) fn ehm(&mut self, h: NodeId) -> &mut EdgeHeader {
         match &mut self.nodes[h].ext {
             Ext::Edges(e) => &mut e.1,
             e => panic!("edge header fields of {e:?}"),
@@ -517,7 +517,7 @@ impl Mp {
     }
 
     /// `if_line_field`.
-    pub fn if_line_field(&self, p: NodeId) -> i32 {
+    pub(crate) fn if_line_field(&self, p: NodeId) -> i32 {
         match &self.nodes[p].ext {
             Ext::If(l) => *l,
             e => panic!("if_line_field of {e:?}"),
@@ -525,7 +525,7 @@ impl Mp {
     }
 
     /// A new node.
-    pub fn new_node(&mut self, ty: u16, name_type: u16, ext: Ext) -> NodeId {
+    pub(crate) fn new_node(&mut self, ty: u16, name_type: u16, ext: Ext) -> NodeId {
         let z = self.math.zero();
         self.nodes.alloc(Node {
             ty,
@@ -540,12 +540,12 @@ impl Mp {
     }
 
     /// `mp_get_symbolic_node`.
-    pub fn get_symbolic_node(&mut self) -> NodeId {
+    pub(crate) fn get_symbolic_node(&mut self) -> NodeId {
         self.new_node(SYMBOL_NODE, NORMAL_SYM, Ext::None)
     }
 
     /// `mp_get_value_node`.
-    pub fn get_value_node(&mut self) -> NodeId {
+    pub(crate) fn get_value_node(&mut self) -> NodeId {
         let z = self.math.zero();
         self.new_node(
             VALUE_NODE_TYPE,
@@ -561,32 +561,32 @@ impl Mp {
     }
 
     /// `mp_get_token_node`.
-    pub fn get_token_node(&mut self) -> NodeId {
+    pub(crate) fn get_token_node(&mut self) -> NodeId {
         self.new_node(TOKEN_NODE_TYPE, 0, Ext::None)
     }
 
     /// `mp_free_node` (any node).
-    pub fn free_node(&mut self, p: NodeId) {
+    pub(crate) fn free_node(&mut self, p: NodeId) {
         self.nodes.release(p);
     }
 
     /// `mp_free_symbolic_node`.
-    pub fn free_symbolic_node(&mut self, p: NodeId) {
+    pub(crate) fn free_symbolic_node(&mut self, p: NodeId) {
         self.nodes.release(p);
     }
 
     /// `mp_free_value_node`.
-    pub fn free_value_node(&mut self, p: NodeId) {
+    pub(crate) fn free_value_node(&mut self, p: NodeId) {
         self.nodes.release(p);
     }
 
     /// `mp_free_token_node`.
-    pub fn free_token_node(&mut self, p: NodeId) {
+    pub(crate) fn free_token_node(&mut self, p: NodeId) {
         self.nodes.release(p);
     }
 
     /// `mp_flush_node_list`: frees a list of token and symbolic nodes.
-    pub fn flush_node_list(&mut self, mut p: NodeId) {
+    pub(crate) fn flush_node_list(&mut self, mut p: NodeId) {
         while !p.is_null() {
             let q = p;
             p = self.link(p);
