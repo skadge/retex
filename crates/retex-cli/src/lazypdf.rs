@@ -3,6 +3,7 @@
 use crate::convert::intermediate_pdf;
 use crate::pdfout;
 use retex_engine::Engine;
+use retex_engine::shipout::{Backend, Resume};
 
 /// Creates the PDF backend at the first page, when the job name is known.
 #[derive(Default)]
@@ -52,10 +53,47 @@ impl LazyPdf {
     }
 }
 
-impl retex_engine::shipout::Backend for LazyPdf {
+impl Resume for LazyPdf {
     fn fingerprint(&mut self) -> u64 {
         self.inner.as_mut().map_or(0, |b| b.fingerprint())
     }
+    fn suspend(&mut self) -> std::io::Result<()> {
+        self.inner.as_mut().map_or(Ok(()), |b| b.suspend())
+    }
+    fn prefix(&mut self) -> Option<Vec<u8>> {
+        self.inner.as_mut().and_then(|b| b.prefix())
+    }
+    fn output_file(&self) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+        self.inner.as_ref().and_then(|b| b.output_file())
+    }
+    fn divert(&mut self, to: &std::path::Path) -> std::io::Result<()> {
+        match self.inner.as_mut() {
+            Some(b) => b.divert(to),
+            None => Err(std::io::Error::other("no output")),
+        }
+    }
+    fn splice(
+        &mut self,
+        prefix: &[u8],
+        from: &std::path::Path,
+        saved: &[u8],
+        cut: u64,
+        to: &std::path::Path,
+    ) -> std::io::Result<()> {
+        match self.inner.as_mut() {
+            Some(b) => b.splice(prefix, from, saved, cut, to),
+            None => Err(std::io::Error::other("no output")),
+        }
+    }
+    fn resumable(&self) -> bool {
+        self.inner.as_ref().is_none_or(|b| b.resumable())
+    }
+    fn resume(&mut self) -> std::io::Result<()> {
+        self.inner.as_mut().map_or(Ok(()), |b| b.resume())
+    }
+}
+
+impl Backend for LazyPdf {
     fn take_log_notes(&mut self) -> Vec<String> {
         self.inner
             .as_mut()
@@ -131,40 +169,6 @@ impl retex_engine::shipout::Backend for LazyPdf {
     }
     fn current_page_object(&self) -> Option<i32> {
         self.inner.as_ref()?.current_page_object()
-    }
-    fn suspend(&mut self) -> std::io::Result<()> {
-        self.inner.as_mut().map_or(Ok(()), |b| b.suspend())
-    }
-    fn prefix(&mut self) -> Option<Vec<u8>> {
-        self.inner.as_mut().and_then(|b| b.prefix())
-    }
-    fn output_file(&self) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
-        self.inner.as_ref().and_then(|b| b.output_file())
-    }
-    fn divert(&mut self, to: &std::path::Path) -> std::io::Result<()> {
-        match self.inner.as_mut() {
-            Some(b) => b.divert(to),
-            None => Err(std::io::Error::other("no output")),
-        }
-    }
-    fn splice(
-        &mut self,
-        prefix: &[u8],
-        from: &std::path::Path,
-        saved: &[u8],
-        cut: u64,
-        to: &std::path::Path,
-    ) -> std::io::Result<()> {
-        match self.inner.as_mut() {
-            Some(b) => b.splice(prefix, from, saved, cut, to),
-            None => Err(std::io::Error::other("no output")),
-        }
-    }
-    fn resumable(&self) -> bool {
-        self.inner.as_ref().is_none_or(|b| b.resumable())
-    }
-    fn resume(&mut self) -> std::io::Result<()> {
-        self.inner.as_mut().map_or(Ok(()), |b| b.resume())
     }
     fn abandon(&mut self, remove: bool) {
         if let Some(b) = self.inner.as_mut() {
