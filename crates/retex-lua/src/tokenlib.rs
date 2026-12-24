@@ -158,6 +158,41 @@ fn to_integer(v: &Value) -> i64 {
 
 pub fn install(lua: &Lua) -> mlua::Result<()> {
     let t = lua.create_table()?;
+    install_tokens(lua, &t)?;
+    install_scanners(lua, &t)?;
+    install_input(lua, &t)?;
+    install_definitions(lua, &t)?;
+    lua.globals().set("token", t)?;
+    let tok: Table = lua.globals().get("token")?;
+    // `token.scan_code(bitset)`: a character whose category is in the
+    // bitset (bit `n` for catcode `n`; none or 0: letters and others),
+    // macros expanded; anything else is put back and gives nil
+    // (observed: a space, a brace, `#` or a control sequence are left
+    // for the next scan; `2^10` takes a space, `2^1` a left brace).
+    tok.set(
+        "scan_code",
+        lua.create_function(|lua, bits: Option<i64>| {
+            with_engine(lua, |e| {
+                let bits = match bits {
+                    Some(b) if b != 0 => b,
+                    _ => (1 << 11) | (1 << 12),
+                };
+                e.get_x_token();
+                let cat = e.cur_cmd as i64;
+                if e.cur_cs.0 == 0 && cat <= 12 && (bits >> cat) & 1 == 1 {
+                    Some(i64::from(e.cur_chr))
+                } else {
+                    e.back_input();
+                    None
+                }
+            })
+        })?,
+    )?;
+    Ok(())
+}
+
+/// Making tokens, and what they are.
+fn install_tokens(lua: &Lua, t: &Table) -> mlua::Result<()> {
     t.set(
         "create",
         lua.create_function(|lua, (v, cat): (Value, Option<i64>)| {
@@ -288,6 +323,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 .map(|i| i as i64))
         })?,
     )?;
+    Ok(())
+}
+
+/// The scanners of TeX's input.
+fn install_scanners(lua: &Lua, t: &Table) -> mlua::Result<()> {
     // Scanners.
     t.set(
         "scan_int",
@@ -444,6 +484,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             wrap(lua, tk)
         })?,
     )?;
+    Ok(())
+}
+
+/// Tokens read from the input, put back and expanded.
+fn install_input(lua: &Lua, t: &Table) -> mlua::Result<()> {
     t.set(
         "get_next",
         lua.create_function(|lua, ()| {
@@ -565,6 +610,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             }
         })?,
     )?;
+    Ok(())
+}
+
+/// Defining macros, characters and Lua functions.
+fn install_definitions(lua: &Lua, t: &Table) -> mlua::Result<()> {
     t.set(
         "set_macro",
         lua.create_function(|lua, args: MultiValue| set_macro(lua, args))?,
@@ -618,32 +668,6 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     Loc::Cs(cs),
                     Val::Meaning(Meaning::prim(cmd, id as u32)),
                 );
-            })
-        })?,
-    )?;
-    lua.globals().set("token", t)?;
-    let tok: Table = lua.globals().get("token")?;
-    // `token.scan_code(bitset)`: a character whose category is in the
-    // bitset (bit `n` for catcode `n`; none or 0: letters and others),
-    // macros expanded; anything else is put back and gives nil
-    // (observed: a space, a brace, `#` or a control sequence are left
-    // for the next scan; `2^10` takes a space, `2^1` a left brace).
-    tok.set(
-        "scan_code",
-        lua.create_function(|lua, bits: Option<i64>| {
-            with_engine(lua, |e| {
-                let bits = match bits {
-                    Some(b) if b != 0 => b,
-                    _ => (1 << 11) | (1 << 12),
-                };
-                e.get_x_token();
-                let cat = e.cur_cmd as i64;
-                if e.cur_cs.0 == 0 && cat <= 12 && (bits >> cat) & 1 == 1 {
-                    Some(i64::from(e.cur_chr))
-                } else {
-                    e.back_input();
-                    None
-                }
             })
         })?,
     )?;
