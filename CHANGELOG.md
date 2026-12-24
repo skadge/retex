@@ -21,6 +21,8 @@
   (`\fontdimen`, `\hyphenchar`, `\lpcode` and others). A TikZ picture
   whose source had not changed was replayed with its old dimensions when
   one of them had, and the PDF was wrong.
+* The native implementation of l3regex looks its control sequences up
+  again in each pass, as the other native implementations do.
 
 ## 2.11.1 (2026-12-23)
 

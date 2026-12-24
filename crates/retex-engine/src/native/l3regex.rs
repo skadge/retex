@@ -666,6 +666,8 @@ impl Cache {
 struct Ids {
     ids: Rc<[Option<CsId>]>,
     hash_len: usize,
+    /// The engine the ids are of ([`Engine::instance`]).
+    instance: u64,
 }
 
 /// The names of [`Ids`]: first the compiled-regex vocabulary
@@ -797,12 +799,14 @@ mod id {
 
 impl Ids {
     fn refresh(&mut self, e: &Engine) {
-        if self.ids.len() == id::COUNT
+        if self.instance == e.instance
+            && self.ids.len() == id::COUNT
             && (self.hash_len == e.hash.len() || self.ids.iter().all(Option::is_some))
         {
             return;
         }
         self.hash_len = e.hash.len();
+        self.instance = e.instance;
         self.ids = syntax::CS_NAMES
             .iter()
             .chain(syntax::PROPS)
@@ -2025,4 +2029,37 @@ fn commit(e: &mut Engine, p: Plan) -> bool {
     };
     e.native_insert(p.tail);
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// As for [`Deps`]: the next pass's engine can give the same names
+    /// other ids.
+    #[test]
+    fn ids_follow_the_engine() {
+        let names: Vec<&str> = syntax::CS_NAMES
+            .iter()
+            .chain(syntax::PROPS)
+            .chain(MORE)
+            .copied()
+            .collect();
+        let engine = |reverse: bool| {
+            let mut e = Engine::new(&crate::init::Options::default(), Box::new(std::io::sink()));
+            let mut order = names.clone();
+            if reverse {
+                order.reverse();
+            }
+            for n in order {
+                e.hash.lookup_or_insert(n.as_bytes());
+            }
+            e
+        };
+        for e in [engine(false), engine(true)] {
+            for (n, id) in names.iter().zip(ids(&e).iter()) {
+                assert_eq!(*id, e.hash.lookup(n.as_bytes()), "{n}");
+            }
+        }
+    }
 }
