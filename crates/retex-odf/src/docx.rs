@@ -28,8 +28,6 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
-use resvg::{tiny_skia, usvg};
-
 use crate::flow::{
     Block, Cell, Field, Flow, Frame, HeadFoot, Indent, Inline, Label, Master, ParaStyle, Rule,
     TabKind, TextStyle,
@@ -38,6 +36,7 @@ use crate::opc::units::{color, eighths, emu, half_points, twips};
 use crate::opc::{Package, XML_HEAD, ctype, rel};
 use crate::restyle::{self, Place};
 use crate::styles::escape;
+use crate::svgpng::{SVG_EXT, svg_png};
 use crate::wordstyles::{self, Roles, Seen, heading};
 
 const DOCUMENT: &str = "word/document.xml";
@@ -52,16 +51,6 @@ xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" \
 xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"";
 
 const W: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"";
-
-/// The URI of DrawingML's extension that holds an SVG picture beside its
-/// PNG image ([MS-ODRAWXML], `asvg:svgBlip`).
-const SVG_EXT: &str = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}";
-
-/// SVG pictures are drawn as PNG images of this many pixels per inch.
-const DPI: f64 = 192.0;
-
-/// The longest side of such an image, in pixels.
-const MAX_SIDE: f64 = 4096.0;
 
 /// An empty paragraph of a point's height (between two tables, or to end
 /// a section after a table).
@@ -2150,9 +2139,6 @@ fn main_family(flow: &Flow) -> Option<String> {
 }
 
 /// `word/styles.xml`: the defaults (the main font, size and the
-/// language), `Normal`, Word's built-in styles for the roles (by the
-/// names Word knows them by), and styles of their own for the title
-/// `word/styles.xml`: the defaults (the main font, size and the
 /// language), Word's built-in styles for the roles (by the names Word
 /// knows them by) and styles of their own for the title page's other
 /// parts, each with the formatting most of its paragraphs and runs have
@@ -2184,30 +2170,6 @@ fn styles(flow: &Flow, roles: &Roles) -> String {
     s.push_str(&roles.styles());
     s.push_str("</w:styles>\n");
     s
-}
-
-/// An SVG picture as a PNG image (on a transparent background) of `DPI`
-/// pixels per inch when shown `width` points wide.
-fn svg_png(svg: &[u8], width: f64) -> Option<Vec<u8>> {
-    let tree = usvg::Tree::from_data(svg, &usvg::Options::default()).ok()?;
-    let size = tree.size();
-    let (w, h) = (f64::from(size.width()), f64::from(size.height()));
-    if w <= 0.0 || h <= 0.0 {
-        return None;
-    }
-    let mut scale = DPI / 72.0 * width.max(1.0) / w;
-    scale = scale.min(MAX_SIDE / w.max(h)).max(0.01);
-    let (pw, ph) = (
-        (w * scale).ceil().max(1.0) as u32,
-        (h * scale).ceil().max(1.0) as u32,
-    );
-    let mut pixmap = tiny_skia::Pixmap::new(pw, ph)?;
-    resvg::render(
-        &tree,
-        tiny_skia::Transform::from_scale(scale as f32, scale as f32),
-        &mut pixmap.as_mut(),
-    );
-    pixmap.encode_png().ok()
 }
 
 #[cfg(test)]

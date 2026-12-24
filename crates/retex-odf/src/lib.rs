@@ -35,6 +35,7 @@ mod restyle;
 mod running;
 mod slides;
 mod styles;
+mod svgpng;
 mod webfont;
 mod wordstyles;
 mod zip;
