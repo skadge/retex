@@ -72,6 +72,10 @@ pub mod op {
     pub const DEFAULT_WIDTH_X: u16 = 20;
     /// `nominalWidthX` (Private DICT).
     pub const NOMINAL_WIDTH_X: u16 = 21;
+    /// `vsindex` (Private DICT of `CFF2`).
+    pub const VSINDEX: u16 = 22;
+    /// `vstore` offset (Top DICT of `CFF2`).
+    pub const VSTORE: u16 = 24;
     /// `Copyright` (SID).
     pub const COPYRIGHT: u16 = esc(0);
     /// `isFixedPitch`.
@@ -124,20 +128,33 @@ pub struct Dict {
 impl Dict {
     /// Parses DICT data.
     pub fn parse(data: &[u8]) -> Result<Dict, Error> {
+        Self::parse_with(data, 21, 48)
+    }
+
+    /// Parses the DICT data of a `CFF2` table, which has more operators
+    /// and longer operand lists. Blends are left as they are written, with
+    /// the default values first.
+    pub fn parse_cff2(data: &[u8]) -> Result<Dict, Error> {
+        Self::parse_with(data, 27, 513)
+    }
+
+    /// Parses DICT data whose operators go up to `last_op` and take up to
+    /// `max_operands` operands.
+    fn parse_with(data: &[u8], last_op: u8, max_operands: usize) -> Result<Dict, Error> {
         let mut entries = Vec::new();
         let mut operands = Vec::new();
         let mut i = 0;
         while i < data.len() {
             let b0 = data[i];
             match b0 {
-                0..=11 | 13..=21 => {
-                    entries.push((u16::from(b0), std::mem::take(&mut operands)));
-                    i += 1;
-                }
                 12 => {
                     let b1 = *data.get(i + 1).ok_or(Error::Truncated)?;
                     entries.push((esc(b1), std::mem::take(&mut operands)));
                     i += 2;
+                }
+                _ if b0 <= last_op => {
+                    entries.push((u16::from(b0), std::mem::take(&mut operands)));
+                    i += 1;
                 }
                 28 => {
                     let b = data.get(i + 1..i + 3).ok_or(Error::Truncated)?;
@@ -170,7 +187,7 @@ impl Dict {
                 }
                 _ => return Err(Error::Malformed("invalid DICT byte")),
             }
-            if operands.len() > 48 {
+            if operands.len() > max_operands {
                 return Err(Error::Malformed("too many DICT operands"));
             }
         }
