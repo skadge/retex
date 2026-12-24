@@ -19,6 +19,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use retex_pdf_reader::PdfFile;
+use retex_pdf_reader::matrix::{self, Matrix};
 
 use crate::boxes::{MM, Rect};
 use crate::check::{BLEED, Finding, Kind};
@@ -109,8 +110,8 @@ impl Run {
     }
 }
 
-fn apply(m: &[f64; 6], (x, y): (f64, f64)) -> (f64, f64) {
-    (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5])
+fn apply(m: &Matrix, (x, y): (f64, f64)) -> (f64, f64) {
+    matrix::apply(*m, x, y)
 }
 
 /// The art that stops short of the bleed on `pages` (numbers from 1,

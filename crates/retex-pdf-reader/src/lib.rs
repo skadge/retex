@@ -45,6 +45,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 pub mod filter;
+pub mod matrix;
 pub mod object;
 pub mod string;
 

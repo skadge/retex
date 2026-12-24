@@ -22,8 +22,8 @@ use retex_pdf_reader::{Dict, Object, PdfFile, string};
 
 use crate::boxes::{MM, Rect};
 use crate::content::{self, Token};
-use crate::matrix::{IDENTITY, Matrix, apply, concat, invert, transform};
 use crate::table::{Entry, Table};
+use retex_pdf_reader::matrix::{IDENTITY, Matrix, apply, concat, invert, transform};
 
 /// The least resolution of contone (colour and gray) images, in pixels
 /// per inch at the printed size: GWG 2022 reports images below 150 ppi
@@ -973,7 +973,7 @@ impl Page<'_> {
             operand_start = i + 1;
             let nums = content::numbers(operands).unwrap_or_default();
             let mut add = |x: f64, y: f64, ctm: &Matrix| {
-                let (x, y) = apply(ctm, x, y);
+                let (x, y) = apply(*ctm, x, y);
                 let r = path.get_or_insert([x, y, x, y]);
                 r[0] = r[0].min(x);
                 r[1] = r[1].min(y);
@@ -989,7 +989,7 @@ impl Page<'_> {
                 }
                 b"cm" if nums.len() == 6 => {
                     let m = [nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]];
-                    gs.ctm = concat(&m, &gs.ctm);
+                    gs.ctm = concat(m, gs.ctm);
                 }
                 b"w" if nums.len() == 1 => gs.line_width = nums[0],
                 b"gs" => {
@@ -1039,8 +1039,8 @@ impl Page<'_> {
                 }
                 b"re" if nums.len() == 4 => {
                     let r = transform(
-                        &gs.ctm,
-                        &[nums[0], nums[1], nums[0] + nums[2], nums[1] + nums[3]],
+                        gs.ctm,
+                        [nums[0], nums[1], nums[0] + nums[2], nums[1] + nums[3]],
                     );
                     thinnest = thinnest.min((r[2] - r[0]).min(r[3] - r[1]));
                     add(r[0], r[1], &IDENTITY);
@@ -1176,7 +1176,7 @@ impl Page<'_> {
                     if op == b"TD" {
                         gs.leading = -nums[1];
                     }
-                    tlm = concat(&[1.0, 0.0, 0.0, 1.0, nums[0], nums[1]], &tlm);
+                    tlm = concat([1.0, 0.0, 0.0, 1.0, nums[0], nums[1]], tlm);
                     tm = tlm;
                 }
                 b"Tm" if nums.len() == 6 => {
@@ -1184,7 +1184,7 @@ impl Page<'_> {
                     tm = tlm;
                 }
                 b"T*" => {
-                    tlm = concat(&[1.0, 0.0, 0.0, 1.0, 0.0, -gs.leading], &tlm);
+                    tlm = concat([1.0, 0.0, 0.0, 1.0, 0.0, -gs.leading], tlm);
                     tm = tlm;
                 }
                 b"Tj" | b"'" | b"\"" | b"TJ" => {
@@ -1193,7 +1193,7 @@ impl Page<'_> {
                             gs.word_spacing = nums[0];
                             gs.char_spacing = nums[1];
                         }
-                        tlm = concat(&[1.0, 0.0, 0.0, 1.0, 0.0, -gs.leading], &tlm);
+                        tlm = concat([1.0, 0.0, 0.0, 1.0, 0.0, -gs.leading], tlm);
                         tm = tlm;
                     }
                     let parts: Vec<&Object> = match operands.last() {
@@ -1235,11 +1235,11 @@ impl Page<'_> {
         // The text's box in text space, from the start to where it ends,
         // from the descender to the ascender.
         let h = gs.size;
-        let end = apply(&invert(&start), tm[4], tm[5]).0;
+        let end = apply(invert(start).unwrap_or(IDENTITY), tm[4], tm[5]).0;
         let em = h * self.font(f).size_scale.max(1.0);
         let text_box = [0.0, -0.25 * em + gs.rise, end, 0.8 * em + gs.rise];
-        let trm = concat(&start, &gs.ctm);
-        let area = transform(&trm, &text_box);
+        let trm = concat(start, gs.ctm);
+        let area = transform(trm, text_box);
         let Some(area) = gs.clip.map_or(Some(area), |c| intersect(&area, &c)) else {
             return;
         };
@@ -1318,7 +1318,7 @@ impl Page<'_> {
             }
             o => -o.as_f64().unwrap_or(0.0) / 1000.0 * size * th,
         };
-        *tm = concat(&[1.0, 0.0, 0.0, 1.0, tx, 0.0], tm);
+        *tm = concat([1.0, 0.0, 0.0, 1.0, tx, 0.0], *tm);
     }
 
     /// Notes font `n` if it is a Type 3 font drawn from bitmaps.
@@ -1578,14 +1578,14 @@ impl Page<'_> {
                     && let Some(m) = m.iter().map(Object::as_f64).collect::<Option<Vec<_>>>()
                     && m.len() == 6
                 {
-                    g.ctm = concat(&[m[0], m[1], m[2], m[3], m[4], m[5]], &g.ctm);
+                    g.ctm = concat([m[0], m[1], m[2], m[3], m[4], m[5]], g.ctm);
                 }
                 if let Some(b) = dict
                     .get(b"BBox")
                     .and_then(|b| t.resolve(b))
                     .and_then(crate::press::rect)
                 {
-                    let b = transform(&g.ctm, &b);
+                    let b = transform(g.ctm, b);
                     g.clip = g.clip.and_then(|c| intersect(&c, &b));
                     if g.clip.is_none() {
                         return;
@@ -1689,7 +1689,7 @@ impl Page<'_> {
 
     /// The checks of an image placed with `gs`.
     fn image(&mut self, gs: &Gs, info: Option<ImageInfo>, n: Option<u32>) {
-        let area = transform(&gs.ctm, &[0.0, 0.0, 1.0, 1.0]);
+        let area = transform(gs.ctm, [0.0, 0.0, 1.0, 1.0]);
         let Some(area) = gs.clip.map_or(Some(area), |c| intersect(&area, &c)) else {
             return;
         };

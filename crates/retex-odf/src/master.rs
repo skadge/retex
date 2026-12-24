@@ -17,6 +17,7 @@
 //! over them, and is still where nothing of the slide's background is
 //! drawn over it. The elements that move keep their order.
 
+use retex_pdf_reader::matrix::{IDENTITY, Matrix, transform};
 use std::collections::{HashMap, HashSet};
 
 use crate::picture::{draws, prune};
@@ -375,14 +376,9 @@ fn parse(text: &str) -> Option<Picture> {
     Some(Picture { frame, elements })
 }
 
-/// An affine transformation (`matrix(a b c d e f)`).
-type Matrix = [f64; 6];
-
-const IDENTITY: Matrix = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
-
 /// The transformation of an element (`matrix(...)` only; `None` for
 /// another form).
-fn transform(n: roxmltree::Node) -> Option<Matrix> {
+fn transform_of(n: roxmltree::Node) -> Option<Matrix> {
     let Some(t) = n.attribute("transform") else {
         return Some(IDENTITY);
     };
@@ -394,16 +390,6 @@ fn transform(n: roxmltree::Node) -> Option<Matrix> {
         .collect::<Result<_, _>>()
         .ok()?;
     (v.len() == 6).then(|| [v[0], v[1], v[2], v[3], v[4], v[5]])
-}
-
-/// The box of `b` transformed by `m`.
-fn apply(m: Matrix, b: Bbox) -> Bbox {
-    let mut out = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-    for (x, y) in [(b[0], b[1]), (b[2], b[1]), (b[0], b[3]), (b[2], b[3])] {
-        let (tx, ty) = (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]);
-        out = union(out, [tx, ty, tx, ty]);
-    }
-    out
 }
 
 fn union(a: Bbox, b: Bbox) -> Bbox {
@@ -426,7 +412,7 @@ fn bbox(n: roxmltree::Node, defs: &HashMap<&str, roxmltree::Node>, depth: usize)
     if depth > 8 || n.attribute("filter").is_some() || n.attribute("mask").is_some() {
         return None;
     }
-    let m = transform(n)?;
+    let m = transform_of(n)?;
     let num = |k: &str| n.attribute(k).map_or(Some(0.0), |v| v.parse::<f64>().ok());
     let own = match n.tag_name().name() {
         "path" => path_box(n.attribute("d")?)?,
@@ -463,7 +449,7 @@ fn bbox(n: roxmltree::Node, defs: &HashMap<&str, roxmltree::Node>, depth: usize)
             .unwrap_or(1.0),
         _ => 0.0,
     };
-    Some(grow(apply(m, grow(own, stroke)), 0.25))
+    Some(grow(transform(m, grow(own, stroke)), 0.25))
 }
 
 /// The box of a path's points (its end and control points), `None` for

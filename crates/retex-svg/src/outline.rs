@@ -4,6 +4,7 @@
 use std::fmt::Write as _;
 
 use retex_font::cff::charstring::OutlineSink;
+use retex_pdf_reader::matrix;
 
 /// Path data being built, in glyph units.
 #[derive(Default)]
@@ -264,14 +265,7 @@ impl TrueType {
                 // is rare and drawn unshifted.
                 let (dx, dy) = if flags & 2 != 0 { (dx, dy) } else { (0.0, 0.0) };
                 let local = [a, b, c, d, dx, dy];
-                let combined = [
-                    local[0] * m[0] + local[1] * m[2],
-                    local[0] * m[1] + local[1] * m[3],
-                    local[2] * m[0] + local[3] * m[2],
-                    local[2] * m[1] + local[3] * m[3],
-                    local[4] * m[0] + local[5] * m[2] + m[4],
-                    local[4] * m[1] + local[5] * m[3] + m[5],
-                ];
+                let combined = matrix::concat(local, m);
                 self.draw(comp, combined, out, depth + 1);
                 if flags & 0x20 == 0 {
                     break;

@@ -52,6 +52,7 @@ use std::fmt::Write as _;
 use std::rc::Rc;
 
 use retex_pdf_reader::PageBox;
+use retex_pdf_reader::matrix::{IDENTITY, Matrix, apply, concat, invert, transform};
 use retex_pdf_reader::object::{Dict, Object, Stream};
 use retex_pdf_reader::{PdfFile, string};
 
@@ -447,43 +448,8 @@ pub(crate) fn num(o: &Object) -> Option<f64> {
     o.as_f64()
 }
 
-/// A transformation `[a b c d e f]`: `(x, y)` to `(ax + cy + e, bx + dy + f)`.
-type M = [f64; 6];
-
-const ID: M = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
-
-/// `a` then `b`.
-fn mul(a: M, b: M) -> M {
-    [
-        a[0] * b[0] + a[1] * b[2],
-        a[0] * b[1] + a[1] * b[3],
-        a[2] * b[0] + a[3] * b[2],
-        a[2] * b[1] + a[3] * b[3],
-        a[4] * b[0] + a[5] * b[2] + b[4],
-        a[4] * b[1] + a[5] * b[3] + b[5],
-    ]
-}
-
-fn invert(m: M) -> Option<M> {
-    let det = m[0] * m[3] - m[1] * m[2];
-    if det.abs() < 1e-12 {
-        return None;
-    }
-    let (a, b, c, d) = (m[3] / det, -m[1] / det, -m[2] / det, m[0] / det);
-    Some([a, b, c, d, -(m[4] * a + m[5] * c), -(m[4] * b + m[5] * d)])
-}
-
 /// An empty box (`[x0, y0, x1, y1]`).
 const EMPTY: [f64; 4] = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-
-/// The box in page space of rectangle `r` of a space that `m` maps to it.
-fn page_box(m: M, r: [f64; 4]) -> [f64; 4] {
-    let mut b = EMPTY;
-    for (x, y) in [(r[0], r[1]), (r[2], r[1]), (r[0], r[3]), (r[2], r[3])] {
-        grow(&mut b, apply(m, x, y));
-    }
-    b
-}
 
 fn intersect(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
     [
@@ -502,12 +468,8 @@ fn grow(b: &mut [f64; 4], p: (f64, f64)) {
     b[3] = b[3].max(p.1);
 }
 
-fn apply(m: M, x: f64, y: f64) -> (f64, f64) {
-    (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5])
-}
-
-fn matrix_attr(m: M) -> String {
-    if m == ID {
+fn matrix_attr(m: Matrix) -> String {
+    if m == IDENTITY {
         return String::new();
     }
     format!(
@@ -552,7 +514,7 @@ enum Paint {
 
 #[derive(Clone)]
 struct GState {
-    ctm: M,
+    ctm: Matrix,
     fill_cs: ColorSpace,
     stroke_cs: ColorSpace,
     fill: Paint,
@@ -580,7 +542,7 @@ struct GState {
 }
 
 impl GState {
-    fn new(ctm: M) -> GState {
+    fn new(ctm: Matrix) -> GState {
         GState {
             ctm,
             fill_cs: ColorSpace::Gray,
@@ -635,7 +597,7 @@ impl Resources {
 struct Frame {
     res: Resources,
     /// The stream's default space (to page space): for patterns' matrices.
-    base: M,
+    base: Matrix,
     /// A colour forced on all painting (uncoloured patterns, Type 3
     /// glyphs with `d1`).
     forced: Option<[f64; 3]>,
@@ -651,7 +613,7 @@ struct Writer<'a> {
     /// outlines and annotations go to the hooks.
     editable: bool,
     /// PDF page space to the page's SVG space (y down).
-    flip: M,
+    flip: Matrix,
     /// The marked-content sequences open: id, and whether drawn as a group.
     marks: Vec<(usize, bool)>,
     next_mark: usize,
@@ -908,7 +870,7 @@ impl<'a> Writer<'a> {
             pdf,
             hooks,
             editable: false,
-            flip: ID,
+            flip: IDENTITY,
             marks: Vec::new(),
             next_mark: 0,
             regions: Vec::new(),
@@ -961,12 +923,12 @@ impl Writer<'_> {
         let data = page_contents(pdf, p.contents());
         let mut frame = Frame {
             res,
-            base: ID,
+            base: IDENTITY,
             forced: None,
             depth: 0,
         };
         let mut out = String::new();
-        self.run(&data, &mut frame, GState::new(ID), &mut out);
+        self.run(&data, &mut frame, GState::new(IDENTITY), &mut out);
         // Sequences left open by the page.
         for (id, group) in std::mem::take(&mut self.marks).into_iter().rev() {
             if group {
@@ -986,11 +948,11 @@ impl Writer<'_> {
 
     /// Extends the boxes of the groups of open marked-content sequences
     /// by the rectangle `r` of a space that `m` maps to page space.
-    fn cover(&mut self, gs: &GState, m: M, r: [f64; 4]) {
+    fn cover(&mut self, gs: &GState, m: Matrix, r: [f64; 4]) {
         if !self.marks.iter().any(|m| m.1) {
             return;
         }
-        let b = intersect(page_box(m, r), gs.clip);
+        let b = intersect(transform(m, r), gs.clip);
         if b[0] > b[2] || b[1] > b[3] {
             return;
         }
@@ -1097,8 +1059,8 @@ impl Writer<'_> {
         let mut clip: Option<bool> = None;
         // The path's box in user space.
         let mut pbox = EMPTY;
-        let mut tm = ID;
-        let mut tlm = ID;
+        let mut tm = IDENTITY;
+        let mut tlm = IDENTITY;
         for op in &ops {
             self.ops += 1;
             if self.ops > MAX_OPS {
@@ -1122,7 +1084,7 @@ impl Writer<'_> {
                         gs.open = 0;
                     }
                 }
-                b"cm" => gs.ctm = mul([f(0), f(1), f(2), f(3), f(4), f(5)], gs.ctm),
+                b"cm" => gs.ctm = concat([f(0), f(1), f(2), f(3), f(4), f(5)], gs.ctm),
                 b"w" => gs.line_width = f(0),
                 b"J" => gs.cap = f(0) as i64,
                 b"j" => gs.join = f(0) as i64,
@@ -1240,7 +1202,7 @@ impl Writer<'_> {
                     if let Some(eo) = clip.take()
                         && !path.is_empty()
                     {
-                        gs.clip = intersect(gs.clip, page_box(gs.ctm, pbox));
+                        gs.clip = intersect(gs.clip, transform(gs.ctm, pbox));
                         let id = self.id("c");
                         let rule = if eo { " clip-rule=\"evenodd\"" } else { "" };
                         let _ = writeln!(
@@ -1339,7 +1301,7 @@ impl Writer<'_> {
                         && let Some(grad) = self.gradient(sh, gs.fill_alpha, None, frame)
                     {
                         // A rectangle covering the page, in user space.
-                        let inv = invert(gs.ctm).unwrap_or(ID);
+                        let inv = invert(gs.ctm).unwrap_or(IDENTITY);
                         let b = self.page_box;
                         let pts = [(b[0], b[1]), (b[2], b[1]), (b[0], b[3]), (b[2], b[3])]
                             .map(|(x, y)| apply(inv, x, y));
@@ -1371,8 +1333,8 @@ impl Writer<'_> {
                 }
                 // Text.
                 b"BT" => {
-                    tm = ID;
-                    tlm = ID;
+                    tm = IDENTITY;
+                    tlm = IDENTITY;
                 }
                 b"ET" => {}
                 b"Tc" => gs.char_spacing = f(0),
@@ -1388,12 +1350,12 @@ impl Writer<'_> {
                     gs.size = f(1);
                 }
                 b"Td" => {
-                    tlm = mul([1.0, 0.0, 0.0, 1.0, f(0), f(1)], tlm);
+                    tlm = concat([1.0, 0.0, 0.0, 1.0, f(0), f(1)], tlm);
                     tm = tlm;
                 }
                 b"TD" => {
                     gs.leading = -f(1);
-                    tlm = mul([1.0, 0.0, 0.0, 1.0, f(0), f(1)], tlm);
+                    tlm = concat([1.0, 0.0, 0.0, 1.0, f(0), f(1)], tlm);
                     tm = tlm;
                 }
                 b"Tm" => {
@@ -1401,7 +1363,7 @@ impl Writer<'_> {
                     tm = tlm;
                 }
                 b"T*" => {
-                    tlm = mul([1.0, 0.0, 0.0, 1.0, 0.0, -gs.leading], tlm);
+                    tlm = concat([1.0, 0.0, 0.0, 1.0, 0.0, -gs.leading], tlm);
                     tm = tlm;
                 }
                 b"Tj" | b"'" | b"\"" | b"TJ" => {
@@ -1410,7 +1372,7 @@ impl Writer<'_> {
                             gs.word_spacing = f(0);
                             gs.char_spacing = f(1);
                         }
-                        tlm = mul([1.0, 0.0, 0.0, 1.0, 0.0, -gs.leading], tlm);
+                        tlm = concat([1.0, 0.0, 0.0, 1.0, 0.0, -gs.leading], tlm);
                         tm = tlm;
                     }
                     let items: Vec<Object> = if op.op == b"TJ" {
@@ -1713,8 +1675,8 @@ impl Writer<'_> {
             .and_then(|v| resolve(pdf, v))
             .map(|v| nums(&v))
             .filter(|v| v.len() == 6);
-        let m = m.map_or(ID, |v| [v[0], v[1], v[2], v[3], v[4], v[5]]);
-        let ctm = mul(m, gs.ctm);
+        let m = m.map_or(IDENTITY, |v| [v[0], v[1], v[2], v[3], v[4], v[5]]);
+        let ctm = concat(m, gs.ctm);
         let res = match s.dict.get(b"Resources") {
             Some(r) => Resources::new(pdf, Some(r)),
             None => frame.res.clone(),
@@ -1749,7 +1711,7 @@ impl Writer<'_> {
             );
             let _ = writeln!(out, "<g clip-path=\"url(#{id})\">");
             opened += 1;
-            sub.clip = intersect(sub.clip, page_box(ctm, [x0, y0, x1, y1]));
+            sub.clip = intersect(sub.clip, transform(ctm, [x0, y0, x1, y1]));
         }
         let group = s.dict.get(b"Group").is_some();
         if group && !plain && (gs.fill_alpha < 1.0 || gs.blend.is_some()) {
@@ -1848,7 +1810,7 @@ impl Writer<'_> {
                 id
             }
         };
-        let m = mul([1.0, 0.0, 0.0, -1.0, 0.0, 1.0], gs.ctm);
+        let m = concat([1.0, 0.0, 0.0, -1.0, 0.0, 1.0], gs.ctm);
         self.cover(gs, gs.ctm, [0.0, 0.0, 1.0, 1.0]);
         let opacity = if gs.fill_alpha < 1.0 {
             format!(" opacity=\"{}\"", n(gs.fill_alpha))
@@ -1921,7 +1883,13 @@ impl Writer<'_> {
 
     /// A gradient for a shading (or a shading pattern, with its matrix
     /// `m` from shading space to the painted element's user space).
-    fn gradient(&mut self, sh: &Object, alpha: f64, m: Option<M>, frame: &Frame) -> Option<String> {
+    fn gradient(
+        &mut self,
+        sh: &Object,
+        alpha: f64,
+        m: Option<Matrix>,
+        frame: &Frame,
+    ) -> Option<String> {
         let pdf = self.pdf;
         let d = match resolve(pdf, sh)? {
             Object::Dict(d) => d,
@@ -2050,9 +2018,9 @@ impl Writer<'_> {
         };
         let get = |k: &[u8]| dict.get(k).and_then(|v| resolve(pdf, v));
         let pm = get(b"Matrix").map(|v| nums(&v)).filter(|v| v.len() == 6);
-        let pm = pm.map_or(ID, |v| [v[0], v[1], v[2], v[3], v[4], v[5]]);
+        let pm = pm.map_or(IDENTITY, |v| [v[0], v[1], v[2], v[3], v[4], v[5]]);
         // Pattern space to the element's user space.
-        let m = mul(mul(pm, frame.base), invert(gs.ctm).unwrap_or(ID));
+        let m = concat(concat(pm, frame.base), invert(gs.ctm).unwrap_or(IDENTITY));
         match get(b"PatternType").and_then(|v| v.as_i64()) {
             Some(2) => {
                 let sh = dict.get(b"Shading")?.clone();
@@ -2098,7 +2066,7 @@ impl Writer<'_> {
                 let mut inner = String::new();
                 let mut f = Frame {
                     res,
-                    base: ID,
+                    base: IDENTITY,
                     forced: if uncoloured {
                         Some(under.unwrap_or([0.0; 3]))
                     } else {
@@ -2106,7 +2074,7 @@ impl Writer<'_> {
                     },
                     depth: frame.depth + 1,
                 };
-                self.run(&data, &mut f, GState::new(ID), &mut inner);
+                self.run(&data, &mut f, GState::new(IDENTITY), &mut inner);
                 let transform = matrix_attr(m).replace(" transform=", " patternTransform=");
                 let _ = writeln!(
                     self.defs,
@@ -2167,7 +2135,14 @@ impl Writer<'_> {
     }
 
     /// Shows the strings and adjustments of `items` (`Tj`, `TJ`).
-    fn show(&mut self, frame: &Frame, gs: &GState, tm: &mut M, items: &[Object], out: &mut String) {
+    fn show(
+        &mut self,
+        frame: &Frame,
+        gs: &GState,
+        tm: &mut Matrix,
+        items: &[Object],
+        out: &mut String,
+    ) {
         let Some(font) = gs.font.clone() else {
             return;
         };
@@ -2179,7 +2154,7 @@ impl Writer<'_> {
         let size = gs.size;
         let th = gs.hscale;
         let base = [size * th, 0.0, 0.0, size, 0.0, gs.rise];
-        let first = mul(mul(base, *tm), gs.ctm);
+        let first = concat(concat(base, *tm), gs.ctm);
         let mut text = String::new();
         let mut xs: Vec<f64> = Vec::new();
         // The text for the hooks, with spaces for wide kerns.
@@ -2187,7 +2162,7 @@ impl Writer<'_> {
         // Where its characters start, on the page.
         let mut char_x: Vec<f64> = Vec::new();
         let mut codes: Vec<u32> = Vec::new();
-        let mut glyphs: Vec<(u32, M, f64)> = Vec::new();
+        let mut glyphs: Vec<(u32, Matrix, f64)> = Vec::new();
         let mut advance = 0.0;
         let type3 = matches!(font.program, Program::Type3 { .. });
         // The glyphs' width in a monospaced font (verbatim text).
@@ -2203,7 +2178,7 @@ impl Writer<'_> {
                     }
                     let bytes = string::bytes(raw);
                     for (code, len) in font.codes(&bytes) {
-                        let trm = mul(mul(base, *tm), gs.ctm);
+                        let trm = concat(concat(base, *tm), gs.ctm);
                         let w0 = if type3 {
                             font.width(code) * font.matrix[0]
                         } else {
@@ -2237,7 +2212,7 @@ impl Writer<'_> {
                             codes.push(code);
                         }
                         advance += adv;
-                        *tm = mul([1.0, 0.0, 0.0, 1.0, adv, 0.0], *tm);
+                        *tm = concat([1.0, 0.0, 0.0, 1.0, adv, 0.0], *tm);
                     }
                 }
                 o => {
@@ -2254,28 +2229,30 @@ impl Writer<'_> {
                         for j in 0..n {
                             spaced.push(' ');
                             let step = if n > 1 { w * size * th * j as f64 } else { 0.0 };
-                            let m =
-                                mul(mul(base, mul([1.0, 0.0, 0.0, 1.0, step, 0.0], *tm)), gs.ctm);
+                            let m = concat(
+                                concat(base, concat([1.0, 0.0, 0.0, 1.0, step, 0.0], *tm)),
+                                gs.ctm,
+                            );
                             char_x.push(apply(self.flip, m[4], m[5]).0);
                             codes.push(u32::MAX);
                         }
                     }
                     let adv = -adj / 1000.0 * size * th;
                     advance += adv;
-                    *tm = mul([1.0, 0.0, 0.0, 1.0, adv, 0.0], *tm);
+                    *tm = concat([1.0, 0.0, 0.0, 1.0, adv, 0.0], *tm);
                 }
             }
         }
         let taken = if spaced.is_empty() {
             false
         } else {
-            let last = mul(mul(base, *tm), gs.ctm);
+            let last = concat(concat(base, *tm), gs.ctm);
             let color = match (&frame.forced, &gs.fill) {
                 (Some(c), _) | (None, Paint::Color(c)) => *c,
                 _ => [0.0; 3],
             };
             let flip = self.flip;
-            let page = |m: M| apply(flip, m[4], m[5]);
+            let page = |m: Matrix| apply(flip, m[4], m[5]);
             let marks: Vec<usize> = self.marks.iter().map(|m| m.0).collect();
             let run = TextRun {
                 text: spaced,
@@ -2344,7 +2321,7 @@ impl Writer<'_> {
                     escape(&text)
                 );
             } else {
-                let flip = mul([1.0, 0.0, 0.0, -1.0, 0.0, 0.0], first);
+                let flip = concat([1.0, 0.0, 0.0, -1.0, 0.0, 0.0], first);
                 let x: Vec<String> = xs.iter().map(|v| n(*v)).collect();
                 let _ = writeln!(
                     out,
@@ -2365,7 +2342,7 @@ impl Writer<'_> {
         gs: &GState,
         font: &Rc<Font>,
         code: u32,
-        trm: M,
+        trm: Matrix,
         fill: &str,
         out: &mut String,
     ) {
@@ -2379,7 +2356,7 @@ impl Writer<'_> {
             let Ok(data) = self.pdf.decode_stream(s) else {
                 return;
             };
-            let m = mul(font.matrix, trm);
+            let m = concat(font.matrix, trm);
             let res = match resources {
                 Some(r) => Resources::new(self.pdf, Some(r)),
                 None => frame.res.clone(),
@@ -2401,7 +2378,7 @@ impl Writer<'_> {
             self.run(&data, &mut f, sub, out);
             return;
         }
-        let m = mul(font.matrix, trm);
+        let m = concat(font.matrix, trm);
         let Some(g) = font.glyph(code) else {
             return;
         };
@@ -2413,7 +2390,7 @@ impl Writer<'_> {
                 .next()
                 .unwrap_or("serif")
                 .to_owned();
-            let flip = mul([1.0, 0.0, 0.0, -1.0, 0.0, 0.0], trm);
+            let flip = concat([1.0, 0.0, 0.0, -1.0, 0.0, 0.0], trm);
             let _ = writeln!(
                 out,
                 "<text font-family=\"{}, serif\" font-size=\"1\" fill=\"{fill}\"{}>{}</text>",
@@ -2443,7 +2420,7 @@ impl Writer<'_> {
         if do_stroke {
             let stroke = self.paint_value(frame, gs, &gs.stroke.clone(), gs.stroke_alpha);
             // The line width in glyph units.
-            let scale = |m: M| (m[0] * m[3] - m[1] * m[2]).abs().sqrt();
+            let scale = |m: Matrix| (m[0] * m[3] - m[1] * m[2]).abs().sqrt();
             let k = scale(gs.ctm) / scale(m).max(1e-12);
             let mut g2 = gs.clone();
             g2.line_width *= k;
@@ -2932,7 +2909,7 @@ mod tests {
 
     #[test]
     fn matrices() {
-        let m = mul(
+        let m = concat(
             [2.0, 0.0, 0.0, 2.0, 1.0, 1.0],
             [1.0, 0.0, 0.0, 1.0, 10.0, 0.0],
         );
