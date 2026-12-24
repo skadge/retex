@@ -17,10 +17,10 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use super::Layout;
 use super::cases::Tool;
 use super::prepare::Case;
-use super::{Hasher, Layout};
-use crate::util::{self, Result};
+use crate::util::{self, Hasher, Result};
 
 /// What a run produced.
 #[derive(Clone, Debug, Default)]
