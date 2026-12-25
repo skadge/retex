@@ -1272,6 +1272,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "retex-flow"
+version = "2.11.1"
+
+[[package]]
 name = "retex-font"
 version = "2.11.1"
 dependencies = [
@@ -1404,6 +1408,7 @@ dependencies = [
  "flate2",
  "jpeg-encoder",
  "resvg",
+ "retex-flow",
  "retex-font",
  "retex-pdf-reader",
  "retex-svg",

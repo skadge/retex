@@ -441,12 +441,12 @@ Links are not nested. The content of a note has no notes.
 | `alt` | present | the alternative text |
 | `math` | new | the structure of a formula, where it is known (*Formulas*) |
 
-For a formula the alternative text is today the text of its glyphs in
-the order of the page (`a +bc` for $a+\frac{b}{c}$). The builder should
-prefer, in this order, the alternative text that the document gives
-(`alt=` of `\includegraphics`, `/Alt` of a tagged PDF), a text made from
-the structure of a formula, and the text of the glyphs. A `Rule` is
-decoration and has an empty alternative text. An `Image` or `Drawing` without a text has none,
+For a formula the alternative text is today the text of its glyphs in the
+order of the page (`a +bc` for $a+\frac{b}{c}$). The builder should prefer,
+in this order, the alternative text that the document gives (`alt=` of
+`\includegraphics`, `/Alt` of a tagged PDF), a text made from the structure
+of a formula, and the text of the glyphs. A `Rule` is decoration and has an
+empty alternative text. An `Image` or `Drawing` without a text has none,
 which differs from an empty one, so that a writer can report it.
 
 A picture always has its resource, also when it has `math`. A writer that
@@ -576,7 +576,7 @@ tests, which compare two models, and no option of retex writes it. It is
 defined by a schema from the beginning, so that it can be made public
 later without a change of form.
 
-The schema is `crates/retex-odf/schema/flow-0.1.schema.json` (JSON Schema,
+The schema is `crates/retex-flow/schema/flow-0.1.schema.json` (JSON Schema,
 draft 2020-12), with a document that conforms to it in
 `flow-0.1.example.json`. Where this document and the schema differ, one of
 them has an error, and the change that corrects it must name both.

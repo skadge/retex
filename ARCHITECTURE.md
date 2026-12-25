@@ -17,6 +17,7 @@
 | `retex-image` | Image inclusion: PNG/JPEG/JPEG 2000/JBIG2 headers and resolutions, the sizes of PDF pages, data for embedding (JPEG, JPEG 2000, JBIG2 and most PNGs are copied, not decoded); SVG images converted into one-page PDF files; GIF, WebP and TIFF decoded |
 | `retex-svg` | SVG output (`--output-format=svg`): the pages of the PDF file as one Inkscape-style multi-page SVG document |
 | `retex-odf` | Document output: ODP and PPTX presentations, ODT, DOCX, HTML and Markdown text documents, from the pages of the PDF file |
+| `retex-flow` | The model of a text document that the ODT, DOCX, HTML and Markdown outputs share (`docs/design/flow.md`) |
 | `retex-pdfx` | A finished PDF made into a PDF/X-4 or PDF/X-1a, and the checks of such a file |
 | `retex-synctex` | Reads SyncTeX data in both directions, for editors |
 | `retex-mp` | MetaPost and its `mplib` library, ported from `mp.w` |
@@ -35,7 +36,7 @@
 
 Dependency direction: `cli → {lua, pdf, lsp} → engine → {font, hyph, kpath, arith, diag}`;
 `cli → {odf, pdfx} → svg → {pdf, font}`;
-`{pdf, svg, odf, pdfx, image} → pdf-reader` and `{engine, pdf, pdfx} → image`;
+`odf → flow`, `{pdf, svg, odf, pdfx, image} → pdf-reader` and `{engine, pdf, pdfx} → image`;
 `cli → {bib, index, highlight, synctex, fragments}`;
 `cli → texlive → kpath`;
 `lsp → diag` (the language server does not depend on the engine);
