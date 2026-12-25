@@ -569,4 +569,15 @@ mod tests {
         set(page, b"Contents", Object::Array(streams));
         assert_eq!(black(&mut t), 0);
     }
+
+    #[test]
+    fn a_font_set_by_a_graphics_state() {
+        let mut g = Dict::default();
+        let font = vec![Object::Ref(5, 0), Object::Int(20)];
+        set(&mut g, b"Font", Object::Array(font));
+        let mut ext = Dict::default();
+        set(&mut ext, b"G1", Object::Dict(g));
+        let mut t = page("0 0 0 1 k /G1 gs BT 10 10 Td (large) Tj ET", ext);
+        assert_eq!(black(&mut t), 0);
+    }
 }

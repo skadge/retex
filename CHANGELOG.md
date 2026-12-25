@@ -34,6 +34,9 @@
 * PDF/X: the black overprint takes the right text size when a text object
   of an included PDF goes over two content streams.
 * The print checks find hairlines drawn as rectangles under a rotation.
+* PDF/X: a font set by a graphics state (`/Font` in an `ExtGState`) is
+  taken into account by the checks, the black overprint and the
+  flattening.
 * PDF/X: the palette of an indexed image that starts with the bytes
   `FE FF` is converted; it was read as UTF-16 text.
 * Error messages and hints read the rest of a line after `\%`, which was

@@ -206,6 +206,12 @@ impl<S: Clone> Interpreter<S> {
                     if let Some(w) = d.get(b"LW").and_then(Object::as_f64) {
                         gs.line_width = w;
                     }
+                    if let Some(Object::Array(f)) = d.get(b"Font").and_then(|f| t.resolve(f))
+                        && let [Object::Ref(n, _), size] = f.as_slice()
+                    {
+                        gs.text.font = Some(*n);
+                        gs.text.size = size.as_f64().unwrap_or(0.0);
+                    }
                 }
             }
             (b"m" | b"l", &[_, _]) | (b"c", &[_, _, _, _, _, _]) | (b"v" | b"y", &[_, _, _, _]) => {
