@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
-use retex_flow::{Font, Generic, TextStyle};
+use retex_flow::{Align, Border, Case, Font, Generic, NumberFormat, TextStyle, fixed_pitch};
 use retex_font::font::OpenTypeFont;
 
 /// A font as the document's styles use it.
@@ -210,9 +210,7 @@ impl<'a> Fonts<'a> {
             // not embedded.
             let name = f.family.to_ascii_lowercase();
             let is = |words: &[&str]| words.iter().any(|k| name.contains(k));
-            let generic = if is(&["mono", "courier", "typewriter", "cmtt"]) {
-                Generic::Monospace
-            } else if is(&["sans", "helvet", "arial", "cmss"]) {
+            let generic = if is(&["sans", "helvet", "arial", "cmss"]) {
                 Generic::SansSerif
             } else {
                 Generic::Serif
@@ -222,6 +220,7 @@ impl<'a> Fonts<'a> {
                 bold: f.bold,
                 italic: f.italic,
                 generic,
+                fixed: fixed_pitch(&f.decl) || fixed_pitch(&f.family),
                 resource: f.file.as_ref().map(|(path, _)| path.clone()),
             });
         }
@@ -253,7 +252,7 @@ pub fn font_decls(fonts: &[Font]) -> String {
             ),
             None => (
                 match f.generic {
-                    Generic::Monospace => {
+                    _ if f.fixed => {
                         " style:font-family-generic=\"modern\" style:font-pitch=\"fixed\""
                     }
                     Generic::SansSerif => " style:font-family-generic=\"swiss\"",
@@ -494,18 +493,59 @@ pub fn text_extras(s: &TextStyle) -> String {
     if s.underline {
         props.push_str(" style:text-underline-style=\"solid\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\"");
     }
-    if let Some((w, color, padding)) = &s.border {
+    if let Some(Border {
+        width,
+        color,
+        padding,
+    }) = &s.border
+    {
         let _ = write!(
             props,
             " loext:border=\"{} solid {color}\" loext:padding=\"{}\"",
-            pt(*w),
+            pt(*width),
             pt(*padding)
         );
     }
-    if let Some(case) = &s.case {
+    if let Some(case) = s.case {
+        let case = match case {
+            Case::Upper => "uppercase",
+            Case::Lower => "lowercase",
+        };
         let _ = write!(props, " fo:text-transform=\"{case}\"");
     }
     props
+}
+
+/// The number format of ODF's code `code` (`1`, `a`, `A`, `i`, `I`).
+pub fn number_format(code: &str) -> NumberFormat {
+    match code {
+        "i" => NumberFormat::LowerRoman,
+        "I" => NumberFormat::UpperRoman,
+        "a" => NumberFormat::LowerAlpha,
+        "A" => NumberFormat::UpperAlpha,
+        _ => NumberFormat::Arabic,
+    }
+}
+
+/// The name of an alignment in ODF and CSS.
+pub fn align_name(align: Align) -> &'static str {
+    match align {
+        Align::Start => "start",
+        Align::Center => "center",
+        Align::End => "end",
+        Align::Justify => "justify",
+    }
+}
+
+/// ODF's code of a number format.
+pub fn format_code(format: NumberFormat) -> &'static str {
+    match format {
+        NumberFormat::Arabic => "1",
+        NumberFormat::LowerRoman => "i",
+        NumberFormat::UpperRoman => "I",
+        NumberFormat::LowerAlpha => "a",
+        NumberFormat::UpperAlpha => "A",
+    }
 }
 
 /// A length to a thousandth of a point, the precision of the documents.

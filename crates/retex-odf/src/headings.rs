@@ -1,7 +1,7 @@
 //! The headings of a document whose support code did not mark them (set
 //! by a package such as titlesec), found by its table of contents.
 
-use retex_flow::{Block, Group, Heading, Inline, Para, plain};
+use retex_flow::{Block, Group, Heading, Inline, Para, Target, plain};
 
 /// LaTeX's level of the sectioning unit of a hyperref anchor
 /// (`section.2`, `subsection.3.1`, `section*.4`): -1 for parts, 0 for
@@ -124,8 +124,7 @@ pub fn recover_headings(mut blocks: Vec<Block>) -> Vec<Block> {
     let mut entries: Vec<(String, Option<i32>, String)> = Vec::new();
     for (k, l) in lines.iter().enumerate() {
         let first = l.iter().find(|i| !matches!(i, Inline::Anchor(_)));
-        if let Some(Inline::Link(href, inner)) = first
-            && let Some(name) = href.strip_prefix('#')
+        if let Some(Inline::Link(Target::Anchor(name), inner)) = first
             && let Some(level) = unit_level(name)
         {
             toc[k] = true;

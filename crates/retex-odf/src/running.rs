@@ -23,14 +23,14 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
 use retex_flow::{
-    Block, Field, HeadFoot, HeadingPart, Inline, Master, PageStart, Para, ParaStyle, Role, TabKind,
-    TabStop, TextStyle,
+    Align, Block, Case, Field, HeadFoot, HeadingPart, Inline, Leader, Master, PageStart, Para,
+    ParaStyle, Picture, PictureKind, Role, TabKind, TabStop, TextStyle,
 };
 
 use crate::collect::Run;
 use crate::inlines::{PLAIN, push_text};
 use crate::store::Store;
-use crate::styles::{text_style, thousandth};
+use crate::styles::{number_format, text_style, thousandth};
 
 /// A run of text above or below a page's text block, or a picture (see
 /// [`HeadPicture`]).
@@ -52,6 +52,8 @@ pub struct Outside<'a> {
 pub struct HeadPicture {
     pub name: String,
     pub mime: &'static str,
+    /// What it shows.
+    pub kind: PictureKind,
     pub data: Option<Vec<u8>>,
     pub b: [f64; 4],
     pub alt: String,
@@ -180,7 +182,7 @@ struct Piece<'a> {
     run: &'a Run,
     place: Place,
     number: bool,
-    case: Option<&'static str>,
+    case: Option<Case>,
     shown: Vec<String>,
 }
 
@@ -201,7 +203,7 @@ impl PageLine<'_> {
             .map(|p| {
                 let t = match p.case {
                     _ if p.number => "#".into(),
-                    Some(c) => format!("{c}{FIELD}{}", p.text),
+                    Some(c) => format!("{c:?}{FIELD}{}", p.text),
                     None => p.text.clone(),
                 };
                 (p.place, t)
@@ -332,7 +334,7 @@ fn word_places<'a>(hay: &'a str, needle: &'a str) -> impl Iterator<Item = usize>
 /// the text with the fields (see [`Piece`]), what they show, the case.
 /// A number in the heading's text is in its name's field, with or without
 /// the head's (`1.1.` for `1.1`, as book's `\sectionmark` has it).
-fn heading_fields(t: &str, h: &Heading) -> Option<(String, Vec<String>, Option<&'static str>)> {
+fn heading_fields(t: &str, h: &Heading) -> Option<(String, Vec<String>, Option<Case>)> {
     let lower = t.to_lowercase();
     let title = normalize(&h.title);
     let title_l = title.to_lowercase();
@@ -349,9 +351,9 @@ fn heading_fields(t: &str, h: &Heading) -> Option<(String, Vec<String>, Option<&
     let case = if shown_title == title {
         None
     } else if shown_title == title.to_uppercase() {
-        Some("uppercase")
+        Some(Case::Upper)
     } else if shown_title == title_l {
-        Some("lowercase")
+        Some(Case::Lower)
     } else {
         None
     };
@@ -480,13 +482,14 @@ fn with_pictures(
             if let Some(data) = p.data.take() {
                 store.files.list.push((p.name.clone(), p.mime, data));
             }
-            line.push(Inline::Picture {
-                file: p.name.clone(),
+            line.push(Inline::Picture(Picture {
+                resource: p.name.clone(),
                 width: thousandth(p.b[2] - p.b[0]),
                 height: thousandth(p.b[3] - p.b[1]),
                 above: -thousandth(p.b[1] - p.b[3]),
-                alt: crate::inlines::clean(&p.alt),
-            });
+                kind: p.kind,
+                alt: Some(crate::inlines::clean(&p.alt)).filter(|a| !a.is_empty()),
+            }));
         }
         rest = &rest[end..];
     }
@@ -514,21 +517,20 @@ fn paragraph(
     // right edge.
     let tab = |kind, position| TabStop {
         kind,
-        leader: false,
-        solid: false,
+        leader: Leader::None,
         position: thousandth(position),
     };
     let (align, tabs) = match pieces.as_slice() {
         [p] => (
             match p.place {
-                Place::Left => "start",
-                Place::Centre => "center",
-                Place::Right => "end",
+                Place::Left => Align::Start,
+                Place::Centre => Align::Center,
+                Place::Right => Align::End,
             },
             Vec::new(),
         ),
         _ => (
-            "start",
+            Align::Start,
             vec![
                 tab(TabKind::Center, width / 2.0),
                 tab(TabKind::Right, width),
@@ -536,7 +538,7 @@ fn paragraph(
         ),
     };
     let para_style = store.para.get(ParaStyle {
-        align: align.to_owned(),
+        align,
         tabs,
         ..ParaStyle::default()
     });
@@ -562,13 +564,13 @@ fn paragraph(
         }
         let face = store.fonts.get(&r.font);
         let style = store.text.get(TextStyle {
-            case: p.case.map(str::to_owned),
+            case: p.case,
             ..text_style(face, r.size, r.color, 0.0, r.small_caps)
         });
         if p.number {
             let mut shown = Vec::new();
             push_text(&mut shown, &p.text, style);
-            content.push(Inline::Field(Field::Page, shown));
+            content.push(Inline::Field(Field::PageNumber, shown));
             continue;
         }
         // Text, and chapter fields between FIELDs.
@@ -1092,7 +1094,7 @@ pub fn heads_and_feet(doc: &Pages, store: &mut Store) -> Masters {
             name: style_name(&master.name),
             next: (n != m).then(|| style_name(&masters[n].name)),
             right: master.right,
-            format: master.group.0.to_string(),
+            format: number_format(&master.group.0.to_string()),
             margin_top: thousandth(top.max(0.0)),
             margin_bottom: thousandth(bottom.max(0.0)),
             header,

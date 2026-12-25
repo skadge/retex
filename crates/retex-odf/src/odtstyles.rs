@@ -4,7 +4,7 @@
 
 use std::fmt::Write as _;
 
-use retex_flow::{ContentsKind, Label, ListStyle, Role, TabKind, TabStop};
+use retex_flow::{ContentsKind, Label, Leader, ListStyle, NumberFormat, Role, TabKind, TabStop};
 
 use crate::roles::{Key, Props, Roles, Value};
 use crate::styles::{escape, pt};
@@ -342,10 +342,10 @@ pub fn tabs_xml(tabs: &[TabStop]) -> String {
             TabKind::Center => " style:type=\"center\"",
             TabKind::Right => " style:type=\"right\"",
         };
-        let leader = match (t.leader, t.solid) {
-            (false, _) => "",
-            (true, false) => " style:leader-style=\"dotted\" style:leader-text=\".\"",
-            (true, true) => " style:leader-style=\"solid\" style:leader-width=\"auto\"",
+        let leader = match t.leader {
+            Leader::None => "",
+            Leader::Dots => " style:leader-style=\"dotted\" style:leader-text=\".\"",
+            Leader::Line => " style:leader-style=\"solid\" style:leader-width=\"auto\"",
         };
         let _ = write!(
             out,
@@ -418,12 +418,12 @@ pub fn list_kind(s: &ListStyle) -> Option<&'static str> {
     Some(match &s.levels.first()?.label {
         Label::Bullet(_) => "List_20_Bullet",
         Label::Image(..) => return None,
-        Label::Number { format, .. } => match format.as_str() {
-            "a" => "Numbering_20_abc",
-            "A" => "Numbering_20_ABC",
-            "i" => "Numbering_20_ivx",
-            "I" => "Numbering_20_IVX",
-            _ => "Numbering_20_123",
+        Label::Number { format, .. } => match format {
+            NumberFormat::LowerAlpha => "Numbering_20_abc",
+            NumberFormat::UpperAlpha => "Numbering_20_ABC",
+            NumberFormat::LowerRoman => "Numbering_20_ivx",
+            NumberFormat::UpperRoman => "Numbering_20_IVX",
+            NumberFormat::Arabic => "Numbering_20_123",
         },
     })
 }

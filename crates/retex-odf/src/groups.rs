@@ -1,7 +1,7 @@
 //! The groups of a document's blocks: floats, the abstract, quotations and
 //! code.
 
-use retex_flow::{Block, Group, GroupKind, Heading, Inline, List, Para, ParaStyle, Role};
+use retex_flow::{Align, Block, Group, GroupKind, Heading, Inline, List, Para, ParaStyle, Role};
 
 /// `blocks` with those that belong together in groups, `styles` the styles
 /// of their paragraphs.
@@ -87,7 +87,7 @@ fn abstract_heading(blocks: &mut [Block], styles: &[ParaStyle]) {
         if let (Some(Block::Para(p)), Some(Block::Para(next))) = (before.last_mut(), after.first())
             && p.role == Role::Body
             && next.role == Role::Abstract
-            && styles[p.style].align == "center"
+            && styles[p.style].align == Align::Center
         {
             p.role = Role::AbstractHeading;
         }

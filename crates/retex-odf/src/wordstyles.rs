@@ -20,7 +20,7 @@ use std::fmt::Write as _;
 use crate::opc::units::{color, half_points, twips};
 use crate::roles::{Key, Props, Roles, Seen, Value, text_props, typewriter};
 use crate::styles::escape;
-use retex_flow::{TabKind, TabStop, TextStyle};
+use retex_flow::{Case, Leader, TabKind, TabStop, TextStyle};
 
 /// A style of `styles.xml`: id, name, type (`paragraph`, `character`),
 /// the style it is based on, the next paragraph's, whether it is the
@@ -413,7 +413,7 @@ impl WordStyles {
                 "<w:i w:val=\"0\"/>"
             });
         }
-        if s.case.as_deref() == Some("uppercase") {
+        if s.case == Some(Case::Upper) {
             p.push_str("<w:caps/>");
         }
         if s.small_caps {
@@ -437,13 +437,13 @@ impl WordStyles {
         if s.underline {
             p.push_str("<w:u w:val=\"single\"/>");
         }
-        if let Some((w, c, space)) = &s.border {
+        if let Some(b) = &s.border {
             let _ = write!(
                 p,
                 "<w:bdr w:val=\"single\" w:sz=\"{}\" w:space=\"{}\" w:color=\"{}\"/>",
-                ((w * 8.0).round() as i64).clamp(2, 96),
-                (space.round() as i64).clamp(0, 31),
-                color(c)
+                ((b.width * 8.0).round() as i64).clamp(2, 96),
+                (b.padding.round() as i64).clamp(0, 31),
+                color(&b.color)
             );
         }
         if p.is_empty() {
@@ -523,10 +523,10 @@ fn tab_stops(tabs: &[TabStop]) -> String {
             TabKind::Center => "center",
             TabKind::Right => "right",
         };
-        let leader = match (t.leader, t.solid) {
-            (true, true) => " w:leader=\"underscore\"",
-            (true, false) => " w:leader=\"dot\"",
-            _ => "",
+        let leader = match t.leader {
+            Leader::Line => " w:leader=\"underscore\"",
+            Leader::Dots => " w:leader=\"dot\"",
+            Leader::None => "",
         };
         let _ = write!(
             out,
@@ -623,7 +623,7 @@ fn style_rpr(tp: &Props) -> String {
 fn jc(align: &str) -> &'static str {
     match align {
         "center" => "center",
-        "end" | "right" => "right",
+        "end" => "right",
         "justify" => "both",
         _ => "left",
     }
@@ -633,7 +633,7 @@ fn jc(align: &str) -> &'static str {
 mod tests {
     use super::*;
     use crate::roles::{margins, para_props};
-    use retex_flow::ParaStyle;
+    use retex_flow::{Align, Line, ParaStyle};
 
     #[test]
     fn roles_and_their_word_styles() {
@@ -649,9 +649,9 @@ mod tests {
     #[test]
     fn runs_against_their_style() {
         let body = |indent: f64| ParaStyle {
-            align: "justify".to_owned(),
+            align: Align::Justify,
             indent,
-            line: Some(12.0),
+            line: Some(Line::Exactly(12.0)),
             ..ParaStyle::default()
         };
         let text = |family: &str, italic: bool| TextStyle {

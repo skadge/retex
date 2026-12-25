@@ -37,9 +37,9 @@ use crate::styles::escape;
 use crate::svgpng::{SVG_EXT, svg_png};
 use crate::wordstyles::{self, WordStyles, heading};
 use retex_flow::{
-    Block, Cell, ContentsKind, Field, Flow, Group, GroupKind, HeadFoot, Heading, HeadingPart,
-    Inline, Label, List, ListLevel, Master, PageStart, Para, ParaStyle, Position, Resource, Role,
-    Row, Rule, Table, TextStyle, VerticalAlign,
+    Block, Case, Cell, ContentsKind, Drop, Field, Flow, Group, GroupKind, HeadFoot, Heading,
+    HeadingPart, Inline, Label, Line, List, ListLevel, Master, Note, NumberFormat, PageStart, Para,
+    ParaStyle, Picture, Position, Resource, Role, Row, Rule, Table, TextStyle, VerticalAlign,
 };
 
 const DOCUMENT: &str = "word/document.xml";
@@ -60,7 +60,11 @@ const W: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/20
 const SPACER: &str = "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"20\" w:lineRule=\"exact\"/></w:pPr></w:p>";
 
 /// Writes `flow` as a DOCX package.
-pub fn write(flow: Flow) -> Vec<u8> {
+pub fn write(mut flow: Flow) -> Vec<u8> {
+    // (Word's own style gives the notes' marks theirs.)
+    if flow.notes.style.take().is_some() {
+        flow.number_styles();
+    }
     let (flow, frames) = &flat(flow);
     // A first pass sees the paragraphs (their styles' roles, properties
     // and runs), from which the roles' styles are made; the second
@@ -91,7 +95,6 @@ impl<'a> Docx<'a> {
             bookmark_id: 0,
             notes: String::new(),
             note_id: 0,
-            auto_notes: 0,
             abstract_nums: String::new(),
             nums: 0,
             pic_bullets: Vec::new(),
@@ -147,7 +150,6 @@ struct Docx<'a> {
     /// Word numbers itself.
     notes: String,
     note_id: usize,
-    auto_notes: usize,
     /// The numbering's abstract definitions so far (one a list), and the
     /// lists.
     abstract_nums: String,
@@ -476,8 +478,8 @@ impl Docx<'_> {
         number: Option<u32>,
     ) -> String {
         let f = self.flow;
-        let right = (f.page_width - f.text_left - f.text_width).max(0.0);
-        let orient = if f.page_width > f.page_height {
+        let right = (f.page.width - f.page.text_left - f.page.text_width).max(0.0);
+        let orient = if f.page.width > f.page.height {
             " w:orient=\"landscape\""
         } else {
             ""
@@ -486,7 +488,7 @@ impl Docx<'_> {
         // pgMar, pgNumType, cols, titlePg, in this order.
         let mut s = String::from("<w:sectPr>");
         let mut title_page = false;
-        let (mut header, mut footer) = (f.margin_top / 2.0, f.margin_bottom / 2.0);
+        let (mut header, mut footer) = (f.page.margin_top / 2.0, f.page.margin_bottom / 2.0);
         if let (Some(fm), Some(mm)) = (self.master(first).cloned(), self.master(main).cloned()) {
             // The first page has its own where its master page is not the
             // next pages'.
@@ -539,16 +541,18 @@ impl Docx<'_> {
             s,
             "<w:pgSz w:w=\"{}\" w:h=\"{}\"{orient}/>\
              <w:pgMar w:top=\"{}\" w:right=\"{}\" w:bottom=\"{}\" w:left=\"{}\" w:header=\"{}\" w:footer=\"{}\" w:gutter=\"0\"/>",
-            twips(f.page_width),
-            twips(f.page_height),
-            twips(f.margin_top),
+            twips(f.page.width),
+            twips(f.page.height),
+            twips(f.page.margin_top),
             twips(right),
-            twips(f.margin_bottom),
-            twips(f.text_left),
+            twips(f.page.margin_bottom),
+            twips(f.page.text_left),
             twips(header.max(0.0)),
             twips(footer.max(0.0)),
         );
-        let roman = self.master(main).is_some_and(|m| m.format == "i");
+        let roman = self
+            .master(main)
+            .is_some_and(|m| m.format == NumberFormat::LowerRoman);
         if roman || number.is_some() {
             s.push_str("<w:pgNumType");
             if roman {
@@ -784,12 +788,12 @@ impl Docx<'_> {
                     start,
                 }) => (
                     *start,
-                    match format.as_str() {
-                        "a" => "lowerLetter",
-                        "A" => "upperLetter",
-                        "i" => "lowerRoman",
-                        "I" => "upperRoman",
-                        _ => "decimal",
+                    match format {
+                        NumberFormat::LowerAlpha => "lowerLetter",
+                        NumberFormat::UpperAlpha => "upperLetter",
+                        NumberFormat::LowerRoman => "lowerRoman",
+                        NumberFormat::UpperRoman => "upperRoman",
+                        NumberFormat::Arabic => "decimal",
                     },
                     format!("{prefix}%{}{suffix}", level + 1),
                 ),
@@ -910,11 +914,11 @@ impl Docx<'_> {
         // A drop cap: its letters and the rest of the line. TeX's
         // paragraph starts its first line after the letters, where the
         // frame is.
-        let drop = st.drop.and_then(|(lines, length)| {
+        let drop = st.drop.and_then(|d| {
             (extra.num.is_none() && lead.is_none())
-                .then(|| split_drop(l, length))
+                .then(|| split_drop(l, d.characters))
                 .flatten()
-                .map(|(cap, rest)| (lines, cap, rest))
+                .map(|(cap, rest)| (d, cap, rest))
         });
         let indent = if drop.is_some() { 0.0 } else { st.indent };
         // Its properties, and those it has of its own against its
@@ -944,9 +948,9 @@ impl Docx<'_> {
         // (Part 1, 17.3.1.11), before the paragraph.
         let mut l = l;
         let rest;
-        if let Some((lines, cap, after)) = drop {
+        if let Some((drop, cap, after)) = drop {
             let st = st.clone();
-            self.drop_cap(out, &st, lines, &cap);
+            self.drop_cap(out, &st, drop, &cap);
             rest = after;
             l = &rest;
         }
@@ -966,18 +970,19 @@ impl Docx<'_> {
         out.push_str("</w:p>");
     }
 
-    /// The paragraph of a drop cap of `lines` lines, of text `cap`: the
+    /// The paragraph of drop cap `drop`, of text `cap`: the
     /// letters in the size that makes a capital as high as the lines
     /// (Word draws them in their run's size).
-    fn drop_cap(&mut self, out: &mut String, st: &ParaStyle, lines: usize, cap: &[Inline]) {
-        let lines = lines.max(2);
+    fn drop_cap(&mut self, out: &mut String, st: &ParaStyle, drop: Drop, cap: &[Inline]) {
+        let lines = drop.lines.max(2);
         let (text, size) = match cap.first() {
             Some(Inline::Text(t, s)) => (t.clone(), *s),
             _ => return,
         };
         let mut style = self.flow.text_styles[size].clone();
         let small = style.size.unwrap_or(10.0);
-        let line = st.line.filter(|l| *l > 0.0).unwrap_or(1.2 * small);
+        let line = st.line.map(Line::value).filter(|l| *l > 0.0);
+        let line = line.unwrap_or(1.2 * small);
         // The capitals' height from the first line's capitals to the
         // last line's baseline; a capital's height is about 0.7 of the
         // font's size.
@@ -992,7 +997,7 @@ impl Docx<'_> {
              w:wrap=\"around\" w:vAnchor=\"text\" w:hAnchor=\"text\"/>\
              <w:spacing w:before=\"{}\" w:after=\"0\" w:line=\"{}\" w:lineRule=\"exact\"/></w:pPr>\
              <w:r>{rpr}<w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>",
-            twips(st.drop_distance.max(0.0)),
+            twips(drop.distance.max(0.0)),
             twips(st.margin_top.max(0.0)),
             twips(lines as f64 * line),
             escape(&text)
@@ -1034,12 +1039,14 @@ impl Docx<'_> {
             flush(&mut run, out);
             match i {
                 Inline::Text(..) => {}
-                Inline::Link(href, inner) => {
-                    if let Some(name) = href.strip_prefix('#') {
+                Inline::Link(to, inner) => {
+                    if let Some(name) = to.anchor() {
                         let b = self.bookmark(name);
                         let _ = write!(out, "<w:hyperlink w:anchor=\"{}\">", escape(&b));
                     } else {
-                        let id = self.pkg.relate_external(&self.part, rel::HYPERLINK, href);
+                        let id = self
+                            .pkg
+                            .relate_external(&self.part, rel::HYPERLINK, &to.href());
                         let _ = write!(out, "<w:hyperlink r:id=\"{id}\">");
                     }
                     // A link in a link: its text.
@@ -1050,19 +1057,13 @@ impl Docx<'_> {
                             i => vec![i.clone()],
                         })
                         .collect();
-                    let saved = std::mem::replace(&mut self.in_link, !href.starts_with('#'));
+                    let saved = std::mem::replace(&mut self.in_link, to.anchor().is_none());
                     self.inlines(out, &flat);
                     self.in_link = saved;
                     out.push_str("</w:hyperlink>");
                 }
-                Inline::Picture {
-                    file,
-                    width,
-                    height,
-                    above,
-                    alt,
-                } => self.picture(out, file, *width, *height, *above, alt),
-                Inline::Note(n) => self.note(out, &n.label, &n.blocks),
+                Inline::Picture(p) => self.picture(out, p),
+                Inline::Note(n) => self.note(out, n),
                 Inline::Anchor(name) => {
                     let b = self.bookmark(name);
                     self.bookmark_id += 1;
@@ -1074,6 +1075,7 @@ impl Docx<'_> {
                     );
                 }
                 Inline::Formula(_) => {} // (shown: `with_shown_formulas`)
+                Inline::Page(_) => {}
                 Inline::Break => out.push_str("<w:r><w:br/></w:r>"),
                 Inline::Tab => out.push_str("<w:r><w:tab/></w:r>"),
                 Inline::Field(field, inner) => {
@@ -1134,7 +1136,8 @@ impl Docx<'_> {
     }
 
     /// A footnote: its reference here, its text in the footnotes' part.
-    fn note(&mut self, out: &mut String, label: &str, blocks: &[Block]) {
+    fn note(&mut self, out: &mut String, note: &Note) {
+        let blocks = &note.blocks;
         if self.part == FOOTNOTES {
             // A note in a note: its text where it is.
             for b in blocks {
@@ -1147,12 +1150,7 @@ impl Docx<'_> {
         self.note_id += 1;
         // Word numbers notes 1, 2, ...: LaTeX's other marks (symbols, a
         // number that restarts) follow the reference.
-        let custom = if label.trim() == (self.auto_notes + 1).to_string() {
-            self.auto_notes += 1;
-            None
-        } else {
-            Some(label.trim().to_owned())
-        };
+        let custom = (!note.automatic).then(|| note.label.trim().to_owned());
         let mark = Mark {
             id: self.note_id,
             custom,
@@ -1245,7 +1243,9 @@ impl Docx<'_> {
     }
 
     /// A picture in the line, on the baseline (lowered by its depth).
-    fn picture(&mut self, out: &mut String, file: &str, w: f64, h: f64, above: f64, alt: &str) {
+    fn picture(&mut self, out: &mut String, p: &Picture) {
+        let (file, alt) = (p.resource.as_str(), p.text());
+        let (w, h, above) = (p.width, p.height, p.above);
         let Some((part, png)) = self.media_part(file, w) else {
             // A picture that is not there: its text.
             if !alt.is_empty() {
@@ -1310,7 +1310,10 @@ impl Docx<'_> {
         if let Some(m) = self.media.get(file) {
             return Some(m.clone());
         }
-        let Resource { mime, data } = self.flow.resources.get(file)?;
+        let Resource {
+            media_type: mime,
+            data,
+        } = self.flow.resources.get(file)?;
         let n = self.media.len() + 1;
         let m = match *mime {
             "image/svg+xml" => {
@@ -1550,7 +1553,7 @@ impl Docx<'_> {
             settings.push_str("<w:embedTrueTypeFonts/>");
         }
         // (Mirrored margins: w:left is the inner margin.)
-        if self.flow.mirrored {
+        if self.flow.page.mirrored {
             settings.push_str("<w:mirrorMargins/>");
         }
         settings.push_str("<w:defaultTabStop w:val=\"720\"/><w:autoHyphenation/>");
@@ -1571,7 +1574,8 @@ impl Docx<'_> {
             .add_part("word/settings.xml", ctype::SETTINGS, settings);
         self.pkg
             .relate(DOCUMENT, rel::SETTINGS, "word/settings.xml");
-        self.pkg.properties(f.title.as_deref(), f.lang.as_deref());
+        self.pkg
+            .properties(f.metadata.title.as_deref(), f.metadata.language.as_deref());
         self.pkg.finish()
     }
 }
@@ -1896,13 +1900,13 @@ fn label_in_title(line: &mut Vec<Inline>) {
 /// A field's instruction (Part 1, 17.16.5): `SEQ Figure \\* ARABIC`.
 fn instruction(field: &Field) -> String {
     match field {
-        Field::Seq { name, format } => {
-            let format = match format.as_str() {
-                "I" => "ROMAN",
-                "i" => "roman",
-                "A" => "ALPHABETIC",
-                "a" => "alphabetic",
-                _ => "ARABIC",
+        Field::Sequence { name, format } => {
+            let format = match format {
+                NumberFormat::UpperRoman => "ROMAN",
+                NumberFormat::LowerRoman => "roman",
+                NumberFormat::UpperAlpha => "ALPHABETIC",
+                NumberFormat::LowerAlpha => "alphabetic",
+                NumberFormat::Arabic => "ARABIC",
             };
             // A sequence's name is a bookmark's: letters, digits,
             // underscores.
@@ -1912,7 +1916,7 @@ fn instruction(field: &Field) -> String {
                 .collect();
             format!("SEQ {name} \\* {format}")
         }
-        Field::Page => "PAGE".to_owned(),
+        Field::PageNumber => "PAGE".to_owned(),
         Field::Chapter { level, .. } => format!("STYLEREF \"heading {}\"", (*level).clamp(1, 9)),
     }
 }
@@ -2012,7 +2016,7 @@ fn run_props(s: &TextStyle) -> String {
     }
     // (A running head's field in capitals: `w:caps`, before
     // `w:smallCaps`.)
-    if s.case.as_deref() == Some("uppercase") {
+    if s.case == Some(Case::Upper) {
         p.push_str("<w:caps/>");
     }
     if s.small_caps {
@@ -2040,13 +2044,13 @@ fn run_props(s: &TextStyle) -> String {
     }
     // An `\fbox`'s frame: the run's border (eighths of a point thick, the
     // space in points).
-    if let Some((w, c, space)) = &s.border {
+    if let Some(b) = &s.border {
         let _ = write!(
             p,
             "<w:bdr w:val=\"single\" w:sz=\"{}\" w:space=\"{}\" w:color=\"{}\"/>",
-            ((w * 8.0).round() as i64).clamp(2, 96),
-            (space.round() as i64).clamp(0, 31),
-            color(c)
+            ((b.width * 8.0).round() as i64).clamp(2, 96),
+            (b.padding.round() as i64).clamp(0, 31),
+            color(&b.color)
         );
     }
     if p.is_empty() {
@@ -2216,7 +2220,7 @@ fn styles(flow: &Flow, roles: &WordStyles) -> String {
     }
     let size = half_points(flow.text_size());
     let _ = write!(s, "<w:sz w:val=\"{size}\"/><w:szCs w:val=\"{size}\"/>");
-    if let Some(l) = &flow.lang {
+    if let Some(l) = &flow.metadata.language {
         let _ = write!(s, "<w:lang w:val=\"{}\"/>", escape(l));
     }
     s.push_str(

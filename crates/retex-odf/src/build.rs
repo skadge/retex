@@ -17,10 +17,10 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use retex_flow::{
-    Block, Cell, ContentsKind, Field, Flow, Formula, Frame, Group, GroupKind, Heading,
-    HeadingLabel, Inline, Item, List, ListId, ListStyle, Note, NoteNumbers, PageStart, ParaStyle,
-    Position, Purpose, Resource, Row, Rule, TabKind, TabStop, Table, TextId, TextStyle,
-    VerticalAlign,
+    Align, Block, Border, Cell, ContentsKind, Drop, Field, Flow, Formula, Frame, Group, GroupKind,
+    Heading, HeadingLabel, Inline, Item, Leader, Line, List, ListId, ListStyle, Metadata, Note,
+    NoteNumbers, Page, PageStart, ParaStyle, Picture, PictureKind, Position, Purpose, Resource,
+    Row, Rule, TabKind, TabStop, Table, Target, TextId, TextStyle, VerticalAlign,
 };
 use retex_pdf_reader::PdfFile;
 
@@ -30,19 +30,19 @@ use crate::formulas::formula_of;
 use crate::groups::group;
 use crate::headings::recover_headings;
 use crate::inlines::{
-    PLAIN, append, clean, each_line, indent as indent_line, pictures_only, prepend, push,
-    push_text, sequence_of, strip_label, unique_anchors,
+    PLAIN, append, clean, count_notes, each_line, indent as indent_line, pictures_only, prepend,
+    push, push_text, sequence_of, strip_label, unique_anchors,
 };
 use crate::para::{
     Grid, GridSlot, Hole, Para, Part, TEXT_NESTED, alt, background, hundredth, lines, link_pieces,
     list_level, list_levels, padding, para_parts, rules,
 };
-use crate::picture::{cut_group, draws, region_picture};
+use crate::picture::{cut_group, draws, only_rules, region_picture};
 use crate::running::{
     HeadPicture, Outside, Pages, Start, heads_and_feet, is_page_number, picture_run,
 };
 use crate::store::Store;
-use crate::styles::{Fonts, hex, superior, text_style, thousandth};
+use crate::styles::{Fonts, hex, number_format, superior, text_style, thousandth};
 use crate::{collect, para, running};
 
 /// What a paragraph is.
@@ -86,12 +86,12 @@ fn contents_level(ty: &str) -> i64 {
 }
 
 /// The `fo:text-align` of a paragraph.
-fn align_of(node: &Node) -> &'static str {
+fn align_of(node: &Node) -> Align {
     match node.mark.prop("A").unwrap_or("j") {
-        "c" => "center",
-        "r" => "end",
-        "l" => "start",
-        _ => "justify",
+        "c" => Align::Center,
+        "r" => Align::End,
+        "l" => Align::Start,
+        _ => Align::Justify,
     }
 }
 
@@ -115,7 +115,7 @@ struct Chunk<'a> {
     left: f64,
     role: Role,
     /// `fo:text-align`, the margins and the first line's indent.
-    align: &'static str,
+    align: Align,
     margin_left: f64,
     margin_right: f64,
     indent: f64,
@@ -277,7 +277,7 @@ impl Chunk<'_> {
             para: None,
             left,
             role,
-            align: "start",
+            align: Align::Start,
             margin_left: 0.0,
             margin_right: 0.0,
             indent: 0.0,
@@ -678,7 +678,8 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
         .join(" ");
     let mut resources = std::collections::BTreeMap::new();
     for (name, mime, data) in store.files.list.into_iter().chain(store.fonts.files()) {
-        resources.insert(name, Resource { mime, data });
+        let media_type = mime;
+        resources.insert(name, Resource { media_type, data });
     }
     let (w, h) = (thousandth(w), thousandth(h));
     let text_left = thousandth(b[0].max(0.0));
@@ -689,21 +690,30 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
         m.unwrap_or(72.0) + part.map_or(0.0, |p| p.height)
     };
     let main = foot.masters.first();
+    let style = flow.own_numbers.clone().or(flow.raised_numbers.take());
+    let note_numbers = style.map(|s| store.text.get(s));
     let mut out = Flow {
-        title: (!title.is_empty()).then_some(title),
-        lang: language(c.pages.iter().find_map(|p| p.language.as_deref())).map(str::to_owned),
-        page_width: w,
-        page_height: h,
-        text_left,
-        text_width: (w - text_left - text_right).max(72.0),
-        margin_top: margin(
-            main.map(|m| m.margin_top),
-            main.and_then(|m| m.header.as_ref()),
-        ),
-        margin_bottom: margin(
-            main.map(|m| m.margin_bottom),
-            main.and_then(|m| m.footer.as_ref()),
-        ),
+        metadata: Metadata {
+            title: (!title.is_empty()).then_some(title),
+            language: language(c.pages.iter().find_map(|p| p.language.as_deref()))
+                .map(str::to_owned),
+            ..Metadata::default()
+        },
+        page: Page {
+            width: w,
+            height: h,
+            text_left,
+            text_width: (w - text_left - text_right).max(72.0),
+            margin_top: margin(
+                main.map(|m| m.margin_top),
+                main.and_then(|m| m.header.as_ref()),
+            ),
+            margin_bottom: margin(
+                main.map(|m| m.margin_bottom),
+                main.and_then(|m| m.footer.as_ref()),
+            ),
+            mirrored,
+        },
         blocks,
         masters: foot.masters,
         text_styles: store.text.items,
@@ -712,9 +722,8 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
         fonts: store.fonts.declared(),
         notes: NoteNumbers {
             suffix: flow.own_numbers.is_some().then(|| ". ".to_owned()),
-            style: flow.own_numbers.or(flow.raised_numbers),
+            style: note_numbers,
         },
-        mirrored,
         resources,
         warnings,
     };
@@ -742,7 +751,7 @@ fn join_title(blocks: Vec<Block>, store: &Store) -> Vec<Block> {
                 if title.role == R::Title
                     && (p.role == R::Title
                         || p.role == R::Body
-                            && store.para.items[p.style].align == "center"
+                            && store.para.items[p.style].align == Align::Center
                             && size(&p).is_some()
                             && size(&p) == size(title)) =>
             {
@@ -1147,7 +1156,7 @@ impl<'a> Builder<'a> {
                 c.align = align_of(node);
                 // Where the first picture starts (after the indent, or a
                 // stretched skip).
-                if matches!(c.align, "justify" | "start")
+                if matches!(c.align, Align::Justify | Align::Start)
                     && let Some(x) = first
                 {
                     c.indent = (x - node.start.0).max(0.0);
@@ -1217,9 +1226,9 @@ impl<'a> Builder<'a> {
                 1
             },
         );
-        c.align = if code { "start" } else { align };
+        c.align = if code { Align::Start } else { align };
         c.margin_left = p.l - left;
-        if matches!(align, "justify" | "start") && !code {
+        if matches!(align, Align::Justify | Align::Start) && !code {
             c.indent = p.lines[0].x0() - p.l;
         }
         // The right edge of the box: from the paragraph's end mark, or for
@@ -1227,7 +1236,7 @@ impl<'a> Builder<'a> {
         // this page), from its lines, all full ones (issue #20).
         let r = if node.end != (0.0, 0.0) {
             Some(p.r)
-        } else if align == "justify" && p.lines.len() > 1 {
+        } else if align == Align::Justify && p.lines.len() > 1 {
             p.lines.iter().map(|l| l.x1()).reduce(f64::max)
         } else {
             None
@@ -1600,7 +1609,8 @@ impl<'a> Builder<'a> {
         if let Some((name, data, b)) = region_picture(&mut ctx.svg, ctx.page, ctx.num, node.id)
             && draws(&String::from_utf8_lossy(&data))
         {
-            let picture = picture_of(name.clone(), b, b[3], "");
+            let picture = picture_of(name.clone(), b, b[3], PictureKind::Drawing);
+            let picture = Inline::Picture(picture);
             store.files.list.push((name, "image/svg+xml", data));
             let mut c = Chunk::new(
                 0.0,
@@ -1611,7 +1621,7 @@ impl<'a> Builder<'a> {
                 },
                 1,
             );
-            c.align = "center";
+            c.align = Align::Center;
             c.space = 6.0;
             inner.insert(0, c);
         }
@@ -2031,7 +2041,7 @@ impl<'a> Builder<'a> {
                 append(&mut c.content, content.line);
                 c.text.push(' ');
                 c.text.push_str(&content.text);
-                c.align = "start";
+                c.align = Align::Start;
                 c.margin_left = 0.0;
                 c.center_tab = Some((c.left + c.right) / 2.0);
                 c.tabs.push((x0, x1, Leader::None));
@@ -2046,9 +2056,9 @@ impl<'a> Builder<'a> {
             );
             let (l, r) = (x0 - left, left + width - x1);
             if (l - r).abs() < 2.0 && l > 3.0 {
-                c.align = "center";
+                c.align = Align::Center;
             } else if r < l - 2.0 && (ctx.cell.is_some() || r < 3.0) {
-                c.align = "end";
+                c.align = Align::End;
                 c.margin_right = r.max(0.0);
             } else {
                 c.margin_left = l.max(0.0);
@@ -2063,7 +2073,7 @@ impl<'a> Builder<'a> {
     /// A picture above or below the text block (fancyhdr's
     /// `\includegraphics`): a picture of the head or foot.
     fn head_picture(&mut self, h: &Hole, ctx: &mut Ctx, store: &mut Store) {
-        let (name, mime, data, b, text) = match h {
+        let (name, mime, kind, data, b, text) = match h {
             Hole::Image(i) => (
                 store.files.picture(&i.data, i.ext),
                 if i.ext == "png" {
@@ -2071,6 +2081,7 @@ impl<'a> Builder<'a> {
                 } else {
                     "image/jpeg"
                 },
+                PictureKind::Image,
                 None,
                 [i.x, i.y, i.x + i.width, i.y + i.height],
                 format!("{}", i.data.len()),
@@ -2080,7 +2091,8 @@ impl<'a> Builder<'a> {
                 else {
                     return;
                 };
-                (name, "image/svg+xml", Some(data), b, alt(n))
+                let kind = kind_of(n, &data);
+                (name, "image/svg+xml", kind, Some(data), b, alt(n))
             }
         };
         // The same picture on all pages: of the same size and text.
@@ -2095,6 +2107,7 @@ impl<'a> Builder<'a> {
         let picture = HeadPicture {
             name,
             mime,
+            kind,
             data,
             b,
             alt: if matches!(h, Hole::Image(_)) {
@@ -2128,7 +2141,7 @@ impl<'a> Builder<'a> {
         );
         let (l, r) = (b[0] - left, left + width - b[2]);
         if (l - r).abs() < 3.0 && l > 1.0 {
-            c.align = "center";
+            c.align = Align::Center;
         } else {
             c.margin_left = l.max(0.0);
         }
@@ -2219,6 +2232,7 @@ impl<'a> Builder<'a> {
         });
         let optional = &self.anchors - &self.labels;
         unique_anchors(&mut out, &optional);
+        count_notes(&mut out);
         out
     }
 
@@ -2400,7 +2414,11 @@ impl Content {
         // frame, as TeX does.
         if let Some(&(w, s, _)) = ctx.framed.get(&(r as *const Run)) {
             self.tall = self.tall.max(size + 2.0 * (w + s));
-            style.border = Some((thousandth(w), hex(r.color), thousandth(s)));
+            style.border = Some(Border {
+                width: thousandth(w),
+                color: hex(r.color),
+                padding: thousandth(s),
+            });
         }
         let style = store.text.get(style);
         let link = ctx.refs.get(&(r as *const Run));
@@ -2428,7 +2446,7 @@ impl Content {
             _ => linked(r, &text, prefix, style, &store.links),
         };
         if let Some(k) = link {
-            shown = vec![Inline::Link(format!("#{}", clean(k)), shown)];
+            shown = vec![Inline::Link(Target::Anchor(clean(k)), shown)];
         }
         if let Some(&k) = ctx.formulas.get(&(r as *const Run)) {
             shown = vec![shown_formula(k, shown, store)];
@@ -2459,6 +2477,7 @@ impl Content {
             // (Its text once the footnotes are known.)
             self.line.push(Inline::Note(Note {
                 number: k,
+                automatic: false,
                 label: clean(&label),
                 blocks: Vec::new(),
             }));
@@ -2503,17 +2522,6 @@ impl Content {
             push_text(&mut self.line, " ", PLAIN);
         }
     }
-}
-
-/// What leads to a tab stop.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-enum Leader {
-    #[default]
-    None,
-    /// Dots (a table of contents').
-    Dots,
-    /// A rule (`\hrulefill`).
-    Line,
 }
 
 /// The rules of leaders in `parts` (`\hrulefill`) that text follows on
@@ -2808,9 +2816,9 @@ fn sequence(
     let after: String = chars[end..].iter().collect();
     let mut out = linked(r, &before, prefix, style, links);
     let name = clean(&name);
-    let format = format.to_owned();
+    let format = number_format(format);
     out.push(Inline::Field(
-        Field::Seq { name, format },
+        Field::Sequence { name, format },
         vec![Inline::Text(num, style)],
     ));
     push_text(&mut out, &after, style);
@@ -2831,7 +2839,7 @@ fn linked(
         let mut shown = Vec::new();
         push_text(&mut shown, &piece, style);
         match href {
-            Some(href) => out.push(Inline::Link(clean(href), shown)),
+            Some(href) => out.push(Inline::Link(Target::new(&clean(href)), shown)),
             None => out.append(&mut shown),
         }
     }
@@ -2863,15 +2871,26 @@ fn lead_spaces(content: &mut Content, parts: &[Part], indent: f64) {
     }
 }
 
-/// The picture of file `file` and box `b` in a line of baseline
-/// `baseline`.
-fn picture_of(file: String, b: [f64; 4], baseline: f64, alt: &str) -> Inline {
-    Inline::Picture {
-        file,
+/// The picture of resource `resource` and box `b`, which shows `kind`, in
+/// a line of baseline `baseline`.
+fn picture_of(resource: String, b: [f64; 4], baseline: f64, kind: PictureKind) -> Picture {
+    Picture {
+        resource,
         width: thousandth(b[2] - b[0]),
         height: thousandth(b[3] - b[1]),
         above: -thousandth(b[1] - baseline),
-        alt: clean(alt),
+        kind,
+        alt: None,
+    }
+}
+
+/// What sequence `n`, drawn as SVG picture `svg`, shows.
+fn kind_of(n: &Node, svg: &[u8]) -> PictureKind {
+    match n.role.as_str() {
+        "math" | "mathc" => PictureKind::Formula { display: false },
+        "mathd" => PictureKind::Formula { display: true },
+        _ if n.mark.prop("Rule").is_some() || only_rules(svg) => PictureKind::Rule,
+        _ => PictureKind::Drawing,
     }
 }
 
@@ -2879,7 +2898,7 @@ fn picture_of(file: String, b: [f64; 4], baseline: f64, alt: &str) -> Inline {
 fn image_frame(i: &crate::collect::Picture, baseline: f64, store: &mut Store) -> Inline {
     let name = store.files.picture(&i.data, i.ext);
     let b = [i.x, i.y, i.x + i.width, i.y + i.height];
-    picture_of(name, b, baseline, "")
+    Inline::Picture(picture_of(name, b, baseline, PictureKind::Image))
 }
 
 /// The box of a picture in a line.
@@ -2910,7 +2929,16 @@ fn region_frame(
     let base = baseline
         .filter(|y| rule || (*y > b[1] && *y <= b[3]))
         .unwrap_or(b[3]);
-    let mut picture = picture_of(name.clone(), b, base, &alt(n));
+    let kind = kind_of(n, &data);
+    let text = match kind {
+        PictureKind::Rule => String::new(),
+        _ => clean(&alt(n)),
+    };
+    let mut picture = Inline::Picture(Picture {
+        // (Without a text, a decoration only if it is a rule.)
+        alt: (kind == PictureKind::Rule || !text.is_empty()).then_some(text),
+        ..picture_of(name.clone(), b, base, kind)
+    });
     if let Some(k) = formula_of(n, ctx.num, store) {
         picture = shown_formula(k, vec![picture], store);
     }
@@ -3405,8 +3433,7 @@ fn tab_stops(c: &Chunk, origin: f64) -> Vec<TabStop> {
     }
     let stop = |kind, leader, position: f64| TabStop {
         kind,
-        leader: leader != Leader::None,
-        solid: leader == Leader::Line,
+        leader,
         position: thousandth((position - origin).max(0.0)),
     };
     let centre = c.center_tab.map(|x| stop(TabKind::Center, Leader::None, x));
@@ -3431,18 +3458,27 @@ fn para_style(c: &Chunk, list: bool, outer: (f64, f64)) -> ParaStyle {
         (c.margin_left, c.indent)
     };
     ParaStyle {
-        align: c.align.to_owned(),
+        align: c.align,
         margin_top: thousandth(c.space),
         margin_left: thousandth(margin + outer.0),
         margin_right: thousandth(c.margin_right + outer.1),
         indent: thousandth(indent),
         // TeX's baselines, but for lines with pictures taller than them.
-        line: (c.line > 0.0).then(|| thousandth(c.line)),
-        line_at_least: c.line > 0.0 && c.tall > 0.9 * c.line,
+        line: (c.line > 0.0).then(|| {
+            let v = thousandth(c.line);
+            if c.tall > 0.9 * c.line {
+                Line::AtLeast(v)
+            } else {
+                Line::Exactly(v)
+            }
+        }),
         keep: c.keep,
         tabs: tab_stops(c, c.left + margin),
-        drop: c.drop.map(|d| (d.0, d.1)),
-        drop_distance: c.drop.map_or(0.0, |d| thousandth(d.2)),
+        drop: c.drop.map(|(lines, characters, distance)| Drop {
+            lines,
+            characters,
+            distance: thousandth(distance),
+        }),
     }
 }
 

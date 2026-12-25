@@ -16,9 +16,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use retex_flow::{Flow, Inline, ParaStyle, TabStop, TextStyle};
+use retex_flow::{Flow, Inline, Line, ParaStyle, TabStop, TextStyle, fixed_pitch};
 
-use crate::styles::thousandth;
+use crate::styles::{align_name, thousandth};
 
 /// A property that a role's style can have.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -120,7 +120,7 @@ fn same(k: Key, a: &Value, b: &Value) -> bool {
         (Value::Tabs(a), Value::Tabs(b)) => {
             a.len() == b.len()
                 && a.iter().zip(b).all(|(a, b)| {
-                    (a.kind, a.leader, a.solid) == (b.kind, b.leader, b.solid)
+                    (a.kind, a.leader) == (b.kind, b.leader)
                         && a.position.round() == b.position.round()
                 })
         }
@@ -183,13 +183,8 @@ pub fn margins(s: &ParaStyle) -> (f64, f64, f64) {
 /// (none: a list's numbering gives them), its tab stops `origin` further
 /// right.
 pub fn para_props(s: &ParaStyle, margins: Option<(f64, f64, f64)>, origin: f64) -> Props {
-    let align = match s.align.as_str() {
-        "right" => "end",
-        "" | "left" => "start",
-        a => a,
-    };
     let mut p = Props::from([
-        (Key::Align, word(align)),
+        (Key::Align, word(align_name(s.align))),
         (Key::Above, Value::Length(thousandth(s.margin_top))),
     ]);
     if let Some((left, right, indent)) = margins {
@@ -201,10 +196,11 @@ pub fn para_props(s: &ParaStyle, margins: Option<(f64, f64, f64)>, origin: f64) 
             p.insert(k, Value::Length(thousandth(v)));
         }
     }
-    if let Some(l) = s.line.filter(|l| *l > 0.0) {
+    if let Some(l) = s.line.filter(|l| l.value() > 0.0) {
+        let at_least = matches!(l, Line::AtLeast(_));
         p.insert(
             Key::Line,
-            Value::Line(Some((thousandth(l), s.line_at_least))),
+            Value::Line(Some((thousandth(l.value()), at_least))),
         );
     }
     if !s.tabs.is_empty() {
@@ -290,29 +286,17 @@ pub fn text_mode<'s>(members: impl Iterator<Item = &'s Seen>) -> Props {
 pub fn typewriter<'p>(runs: impl Iterator<Item = (&'p Props, usize)>) -> Option<String> {
     let mut chars: BTreeMap<&str, usize> = BTreeMap::new();
     for (p, n) in runs {
-        if let Some(f) = p.get(&Key::Font).map(Value::word).filter(|f| mono(f)) {
+        if let Some(f) = p
+            .get(&Key::Font)
+            .map(Value::word)
+            .filter(|f| fixed_pitch(f))
+        {
             *chars.entry(f).or_default() += n;
         }
     }
     // (The first name of those with as many.)
     let best = chars.into_iter().rev().max_by_key(|c| c.1);
     best.map(|(f, _)| f.to_owned())
-}
-
-/// Whether a font's name is a typewriter font's.
-fn mono(name: &str) -> bool {
-    let n = name.to_ascii_lowercase();
-    [
-        "mono",
-        "typewriter",
-        "courier",
-        "consol",
-        "inconsolata",
-        "cmtt",
-        "code",
-    ]
-    .iter()
-    .any(|m| n.contains(m))
 }
 
 /// The styles of the roles.
@@ -468,8 +452,7 @@ mod tests {
         let tabs = |position| {
             Value::Tabs(vec![TabStop {
                 kind: retex_flow::TabKind::Right,
-                leader: true,
-                solid: false,
+                leader: retex_flow::Leader::Dots,
                 position,
             }])
         };

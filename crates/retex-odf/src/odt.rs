@@ -17,8 +17,8 @@ use std::fmt::Write as _;
 
 use retex_flow::{
     Block, Cell, ContentsKind, Field, Flow, Group, GroupKind, HeadFoot, Heading, HeadingPart,
-    Inline, Label, List, ListId, ListStyle, Master, Note, PageStart, Para, ParaId, ParaStyle,
-    Position, Purpose, Role, Table, TextId, TextStyle, VerticalAlign,
+    Inline, Label, Leader, List, ListId, ListStyle, Master, Note, NumberFormat, PageStart, Para,
+    ParaId, ParaStyle, Position, Purpose, Role, Table, Target, TextId, TextStyle, VerticalAlign,
 };
 
 use crate::boxes::{Frames, ParaFrame, flat};
@@ -28,7 +28,9 @@ use crate::para::{COVERED_CELL, Rules, borders_xml, level_xml};
 use crate::roles::{
     self, Key, Props, Roles, Seen, Value, margins, para_props, text_mode, text_props, typewriter,
 };
-use crate::styles::{StyleSet, escape, font_decls, pt, text_content, text_extras, text_xml};
+use crate::styles::{
+    StyleSet, align_name, escape, font_decls, format_code, pt, text_content, text_extras, text_xml,
+};
 
 const MIME: &str = "application/vnd.oasis.opendocument.text";
 
@@ -39,9 +41,15 @@ pub fn write(flow: Flow) -> Vec<u8> {
     let files: Vec<_> = flow
         .resources
         .iter()
-        .map(|(name, r)| (name.clone(), r.mime, r.data.clone()))
+        .map(|(name, r)| (name.clone(), r.media_type, r.data.clone()))
         .collect();
-    package(MIME, &content, &styles, &files, flow.title.as_deref())
+    package(
+        MIME,
+        &content,
+        &styles,
+        &files,
+        flow.metadata.title.as_deref(),
+    )
 }
 
 /// The default style of pictures, and the style of the marks of notes.
@@ -96,7 +104,7 @@ fn document(flow: &Flow, frames: &Frames) -> (String, String) {
          <office:automatic-styles>\n{}</office:automatic-styles>\n\
          <office:master-styles>\n{}</office:master-styles>\n\
          </office:document-styles>\n",
-        language(flow.lang.as_deref()),
+        language(flow.metadata.language.as_deref()),
         common_styles(&named.roles),
         named.list_styles(flow),
         note_styles(flow),
@@ -138,9 +146,9 @@ fn text_of(line: &[Inline], out: &mut String) {
             Inline::Text(t, _) => out.push_str(t),
             Inline::Link(_, l) | Inline::Field(_, l) => text_of(l, out),
             Inline::Formula(f) => text_of(&f.shown, out),
-            Inline::Picture { alt, .. } => out.push_str(alt),
+            Inline::Picture(p) => out.push_str(p.text()),
             Inline::Tab | Inline::Break => out.push(' '),
-            Inline::Note(_) | Inline::Anchor(_) => {}
+            Inline::Note(_) | Inline::Anchor(_) | Inline::Page(_) => {}
         }
     }
 }
@@ -780,7 +788,7 @@ impl<'f> Writer<'f> {
                         continue;
                     };
                     let tabs = self.flow.para_styles.get(p.style).map(|s| &s.tabs);
-                    let dots = tabs.is_some_and(|t| t.iter().any(|t| t.leader && !t.solid));
+                    let dots = tabs.is_some_and(|t| t.iter().any(|t| t.leader == Leader::Dots));
                     out.push((level, dots));
                 }
                 Block::List(l) => l.items.iter().for_each(|i| self.entries(&i.blocks, out)),
@@ -824,7 +832,7 @@ impl<'f> Writer<'f> {
                 Inline::Field(f, value) => Some((first_style(value), self.field(f, value))),
                 // The text's style around the link: Writer gives links
                 // to addresses a style of their own.
-                Inline::Link(href, l) if !href.starts_with('#') => {
+                Inline::Link(Target::Uri(uri), l) => {
                     let mut text = String::new();
                     text_of(l, &mut text);
                     let a = format!(
@@ -834,7 +842,7 @@ impl<'f> Writer<'f> {
                         } else {
                             ""
                         },
-                        escape(href),
+                        escape(uri),
                         text_content(&text)
                     );
                     Some((first_style(l), a))
@@ -852,45 +860,38 @@ impl<'f> Writer<'f> {
             }
             match i {
                 Inline::Text(..) | Inline::Field(..) => {}
-                Inline::Link(href, l) => {
-                    if href.starts_with('#') {
-                        let _ = write!(
-                            out,
-                            "<text:a xlink:type=\"simple\" xlink:href=\"{}\">",
-                            escape(href)
-                        );
-                        self.line(out, l);
-                        out.push_str("</text:a>");
-                    }
+                Inline::Link(Target::Uri(_), _) | Inline::Page(_) => {}
+                Inline::Link(Target::Anchor(name), l) => {
+                    let _ = write!(
+                        out,
+                        "<text:a xlink:type=\"simple\" xlink:href=\"#{}\">",
+                        escape(name)
+                    );
+                    self.line(out, l);
+                    out.push_str("</text:a>");
                 }
-                Inline::Picture {
-                    file,
-                    width,
-                    height,
-                    above,
-                    alt,
-                } => {
+                Inline::Picture(p) => {
                     let mime = self
                         .flow
                         .resources
-                        .get(file)
-                        .map(|r| r.mime)
+                        .get(&p.resource)
+                        .map(|r| r.media_type)
                         // (Writer finds out what an image file is.)
                         .filter(|m| self.picture == HEAD_PICTURE || *m == "image/svg+xml")
                         .map_or(String::new(), |m| format!(" draw:mime-type=\"{m}\""));
-                    let title = if alt.is_empty() {
+                    let title = if p.text().is_empty() {
                         String::new()
                     } else {
-                        format!("<svg:title>{}</svg:title>", escape(alt))
+                        format!("<svg:title>{}</svg:title>", escape(p.text()))
                     };
                     let _ = write!(
                         out,
                         "<draw:frame draw:style-name=\"{}\" text:anchor-type=\"as-char\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\" draw:z-index=\"0\"><draw:image xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"{mime}/>{title}</draw:frame>",
                         self.picture,
-                        pt(-above),
-                        pt(*width),
-                        pt(*height),
-                        escape(file)
+                        pt(-p.above),
+                        pt(p.width),
+                        pt(p.height),
+                        escape(&p.resource)
                     );
                 }
                 Inline::Note(n) => self.note(out, n),
@@ -933,7 +934,8 @@ impl<'f> Writer<'f> {
         text_of(value, &mut text);
         let text = escape(&text);
         match f {
-            Field::Seq { name, format } => {
+            Field::Sequence { name, format } => {
+                let format = format_code(*format);
                 if !self.sequences.contains(name) {
                     self.sequences.push(name.clone());
                 }
@@ -944,7 +946,7 @@ impl<'f> Writer<'f> {
                     self.numbers
                 )
             }
-            Field::Page => {
+            Field::PageNumber => {
                 format!("<text:page-number text:select-page=\"current\">{text}</text:page-number>")
             }
             Field::Chapter { level, part } => {
@@ -984,10 +986,12 @@ fn para_extras(
     if let Some(f) = frame {
         attrs.push_str(&frame_xml(f));
     }
-    let drop = s.drop.map_or(String::new(), |(lines, length)| {
+    let drop = s.drop.map_or(String::new(), |d| {
         format!(
-            "<style:drop-cap style:lines=\"{lines}\" style:length=\"{length}\" style:distance=\"{}\"/>",
-            pt(s.drop_distance)
+            "<style:drop-cap style:lines=\"{}\" style:length=\"{}\" style:distance=\"{}\"/>",
+            d.lines,
+            d.characters,
+            pt(d.distance)
         )
     });
     (attrs, drop)
@@ -1156,7 +1160,7 @@ impl Writer<'_> {
                 // style's.)
                 let props = format!(
                     "<style:paragraph-properties fo:text-align=\"{}\">{}</style:paragraph-properties>",
-                    s.align,
+                    align_name(s.align),
                     if s.tabs.is_empty() {
                         String::new()
                     } else {
@@ -1181,25 +1185,25 @@ fn layout_xml(flow: &Flow, m: &Master) -> String {
     // pages.)
     let usage = if m.right {
         " style:page-usage=\"right\""
-    } else if flow.mirrored {
+    } else if flow.page.mirrored {
         " style:page-usage=\"mirrored\""
     } else {
         ""
     };
     let mut out = format!(
         "{usage}><style:page-layout-properties fo:page-width=\"{}\" fo:page-height=\"{}\" fo:margin-top=\"{}\" fo:margin-bottom=\"{}\" fo:margin-left=\"{}\" fo:margin-right=\"{}\"{} style:print-orientation=\"{}\"/>",
-        pt(flow.page_width),
-        pt(flow.page_height),
+        pt(flow.page.width),
+        pt(flow.page.height),
         pt(m.margin_top),
         pt(m.margin_bottom),
-        pt(flow.text_left),
-        pt((flow.page_width - flow.text_left - flow.text_width).max(0.0)),
-        if m.format == "1" {
+        pt(flow.page.text_left),
+        pt((flow.page.width - flow.page.text_left - flow.page.text_width).max(0.0)),
+        if m.format == NumberFormat::Arabic {
             String::new()
         } else {
-            format!(" style:num-format=\"{}\"", m.format)
+            format!(" style:num-format=\"{}\"", format_code(m.format))
         },
-        if flow.page_width > flow.page_height {
+        if flow.page.width > flow.page.height {
             "landscape"
         } else {
             "portrait"
@@ -1226,7 +1230,8 @@ fn layout_xml(flow: &Flow, m: &Master) -> String {
 /// (babel-french's `1. Text`), followed by a full stop and a space.
 fn note_styles(flow: &Flow) -> String {
     let superior = crate::styles::superior();
-    let props = text_xml(flow.notes.style.as_ref().unwrap_or(&superior));
+    let style = flow.notes.style.and_then(|s| flow.text_styles.get(s));
+    let props = text_xml(style.unwrap_or(&superior));
     let suffix = flow.notes.suffix.as_ref().map_or(String::new(), |s| {
         format!(" style:num-suffix=\"{}\"", escape(s))
     });
@@ -1309,12 +1314,13 @@ fn outline_style(label: Option<&str>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use retex_flow::{Align, Line};
 
     #[test]
     fn roles_have_the_measured_formatting_and_runs_character_styles() {
         let para = |indent, margin_top| ParaStyle {
-            align: "justify".to_owned(),
-            line: Some(12.0),
+            align: Align::Justify,
+            line: Some(Line::Exactly(12.0)),
             indent,
             margin_top,
             ..ParaStyle::default()

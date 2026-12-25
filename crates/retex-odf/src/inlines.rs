@@ -73,7 +73,7 @@ pub fn prepend(line: &mut Vec<Inline>, mut first: Vec<Inline>) {
 pub fn pictures_only(line: &[Inline]) -> bool {
     let mut any = false;
     line.iter().all(|i| match i {
-        Inline::Picture { .. } => {
+        Inline::Picture(_) => {
             any = true;
             true
         }
@@ -109,8 +109,8 @@ pub fn strip_label(line: &mut Vec<Inline>, label: &str) {
                 }
                 Inline::Link(_, l) | Inline::Field(_, l) => strip(l, label),
                 Inline::Formula(f) => strip(&mut f.shown, label),
-                Inline::Picture { .. } | Inline::Note(_) => true,
-                Inline::Anchor(_) | Inline::Break | Inline::Tab => false,
+                Inline::Picture(_) | Inline::Note(_) => true,
+                Inline::Anchor(_) | Inline::Page(_) | Inline::Break | Inline::Tab => false,
             };
             if over {
                 return true;
@@ -169,6 +169,28 @@ pub fn each_line(blocks: &mut [Block], f: &mut dyn FnMut(&mut Vec<Inline>)) {
     }
 }
 
+/// Marks the footnotes of `blocks` whose marks are the numbers that
+/// counting them gives (others have a symbol, or a number that restarts).
+pub fn count_notes(blocks: &mut [Block]) {
+    let mut count = 0;
+    each_line(blocks, &mut |line| {
+        mark_notes(line, &mut count);
+    });
+}
+
+fn mark_notes(line: &mut [Inline], count: &mut usize) {
+    for i in line {
+        match i {
+            Inline::Note(n) => {
+                n.automatic = n.label.trim() == (*count + 1).to_string();
+                *count += usize::from(n.automatic);
+            }
+            Inline::Link(_, l) | Inline::Field(_, l) => mark_notes(l, count),
+            _ => {}
+        }
+    }
+}
+
 /// `blocks` with each anchor once, at its first place (hyperref may set
 /// an anchor twice, and a name that is not unique is not a valid target),
 /// and those of `optional` (hyperref's anchors: a list item, a page and
@@ -177,8 +199,8 @@ pub fn unique_anchors(blocks: &mut [Block], optional: &HashSet<String>) {
     fn targets(line: &[Inline], out: &mut HashSet<String>) {
         for i in line {
             match i {
-                Inline::Link(href, l) => {
-                    if let Some(name) = href.strip_prefix('#') {
+                Inline::Link(to, l) => {
+                    if let Some(name) = to.anchor() {
                         out.insert(name.to_owned());
                     }
                     targets(l, out);
@@ -205,7 +227,7 @@ pub fn unique_anchors(blocks: &mut [Block], optional: &HashSet<String>) {
 /// The sequence that numbers the caption `line`, if one.
 pub fn sequence_of(line: &[Inline]) -> Option<&str> {
     line.iter().find_map(|i| match i {
-        Inline::Field(Field::Seq { name, .. }, _) => Some(name.as_str()),
+        Inline::Field(Field::Sequence { name, .. }, _) => Some(name.as_str()),
         Inline::Link(_, l) => sequence_of(l),
         _ => None,
     })

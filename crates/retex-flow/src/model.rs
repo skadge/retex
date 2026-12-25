@@ -1,5 +1,6 @@
 //! The types of the model.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 
 use crate::math::Math;
@@ -20,13 +21,27 @@ pub struct TextStyle {
     pub underline: bool,
     /// Raised by this fraction of the size (lowered if negative).
     pub raise: f64,
-    /// `uppercase` or `lowercase` (ODF's `fo:text-transform`: the running
-    /// heads' chapter fields where TeX's heads change the case).
-    pub case: Option<String>,
-    /// The frame of an `\fbox` around the text: its rules' thickness in
-    /// points and colour (`#rrggbb`), and the space between them and the
-    /// text in points (LibreOffice's `loext:border`, `loext:padding`).
-    pub border: Option<(f64, String, f64)>,
+    /// The case the text is shown in, where a running head changes that of
+    /// a heading.
+    pub case: Option<Case>,
+    /// The frame of an `\fbox` around the text.
+    pub border: Option<Border>,
+}
+
+/// A case of letters.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Case {
+    Upper,
+    Lower,
+}
+
+/// A frame around text in a line: its rules' thickness, their colour
+/// (`#rrggbb`), the space between them and the text; lengths in points.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Border {
+    pub width: f64,
+    pub color: String,
+    pub padding: f64,
 }
 
 impl TextStyle {
@@ -47,34 +62,35 @@ impl TextStyle {
             words.iter().any(|w| f.contains(w))
         })
     }
-
-    /// Whether the font is a typewriter's.
-    pub fn mono(&self) -> bool {
-        self.family.as_deref().is_some_and(|f| {
-            let f = f.to_ascii_lowercase();
-            [
-                "mono",
-                "typewriter",
-                "courier",
-                "consol",
-                "inconsolata",
-                "cmtt",
-            ]
-            .iter()
-            .any(|m| f.contains(m))
-        })
-    }
 }
 
-/// A tab stop: whether it is right-aligned or centred, whether dots (or
-/// a rule, `solid`) lead to it, and where it is (points from the
-/// paragraph's left margin, as ODF measures them).
+/// Whether the letters of font family `name` all have one width, by its
+/// name: a typewriter font.
+pub fn fixed_pitch(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let words = ["mono", "typewriter", "courier", "consol", "cmtt"];
+    // (`Source Code Pro`, `SourceCodePro`, but not `Junicode`.)
+    name.contains("Code") || words.iter().any(|w| lower.contains(w))
+}
+
+/// A tab stop.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TabStop {
     pub kind: TabKind,
-    pub leader: bool,
-    pub solid: bool,
+    pub leader: Leader,
+    /// Where it is, in points from the paragraph's left margin.
     pub position: f64,
+}
+
+/// What fills the space before a tab stop.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Leader {
+    #[default]
+    None,
+    /// Dots (a table of contents').
+    Dots,
+    /// A rule (`\hrulefill`).
+    Line,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -87,22 +103,54 @@ pub enum TabKind {
 /// The style of a paragraph.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ParaStyle {
-    /// `start`, `center`, `end` or `justify`.
-    pub align: String,
+    pub align: Align,
     pub margin_top: f64,
     pub margin_left: f64,
     pub margin_right: f64,
     pub indent: f64,
-    /// TeX's baselines (at least, where a picture is taller).
-    pub line: Option<f64>,
-    pub line_at_least: bool,
+    /// The distance of its baselines.
+    pub line: Option<Line>,
     /// Kept with the next paragraph (a float's parts).
     pub keep: bool,
     pub tabs: Vec<TabStop>,
-    /// A drop cap: its lines and characters, and the space after it
-    /// in points.
-    pub drop: Option<(usize, usize)>,
-    pub drop_distance: f64,
+    pub drop: Option<Drop>,
+}
+
+/// How the lines of a paragraph are aligned.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Align {
+    #[default]
+    Start,
+    Center,
+    End,
+    Justify,
+}
+
+/// The distance of the baselines of a paragraph, in points.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Line {
+    /// TeX's.
+    Exactly(f64),
+    /// At least this, where a line has something taller.
+    AtLeast(f64),
+}
+
+impl Line {
+    /// The distance.
+    pub fn value(self) -> f64 {
+        match self {
+            Line::Exactly(v) | Line::AtLeast(v) => v,
+        }
+    }
+}
+
+/// A drop cap: the lines it takes, its characters, and the space after it
+/// in points.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Drop {
+    pub lines: usize,
+    pub characters: usize,
+    pub distance: f64,
 }
 
 /// The frame of a box of text (a tcolorbox's), its lengths in points and
@@ -124,13 +172,23 @@ pub struct Frame {
     pub title_background: Option<String>,
 }
 
+/// How a number is written.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum NumberFormat {
+    #[default]
+    Arabic,
+    LowerRoman,
+    UpperRoman,
+    LowerAlpha,
+    UpperAlpha,
+}
+
 /// How a list level labels its items.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Label {
-    /// A number: its format (`1`, `a`, `A`, `i`, `I`), what comes before
-    /// and after it, the first one.
+    /// A number: its format, what comes before and after it, the first one.
     Number {
-        format: String,
+        format: NumberFormat,
         prefix: String,
         suffix: String,
         start: u32,
@@ -187,6 +245,8 @@ pub struct Font {
     pub italic: bool,
     /// The kind of font, for what replaces one without a file.
     pub generic: Generic,
+    /// Whether its characters all have one width (a typewriter font).
+    pub fixed: bool,
     /// The resource that holds the font, if it is embedded.
     pub resource: Option<String>,
 }
@@ -197,14 +257,12 @@ pub enum Generic {
     #[default]
     Serif,
     SansSerif,
-    /// A typewriter font, of a fixed pitch.
-    Monospace,
 }
 
 /// A file that the document uses: its media type and data.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Resource {
-    pub mime: &'static str,
+    pub media_type: &'static str,
     pub data: Vec<u8>,
 }
 
@@ -212,26 +270,91 @@ pub struct Resource {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Inline {
     Text(String, TextId),
-    /// A link to a URL or (`#name`) an anchor.
-    Link(String, Vec<Inline>),
-    /// A picture: its file, its width and height, how far its top is above
-    /// the baseline, its text.
-    Picture {
-        file: String,
-        width: f64,
-        height: f64,
-        above: f64,
-        alt: String,
-    },
+    Link(Target, Vec<Inline>),
+    Picture(Picture),
     Note(Note),
     /// A formula whose structure is known.
     Formula(Box<Formula>),
+    /// A place that links go to.
     Anchor(String),
+    /// A page of the PDF starts here, of this printed number.
+    Page(String),
+    /// The end of a line that the document asked for.
     Break,
     Tab,
     /// A field and its current value (the HTML and Markdown writers show
     /// the value; see [`plain`]).
     Field(Field, Vec<Inline>),
+}
+
+/// Where a link goes.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Target {
+    /// A place of the document (see [`Inline::Anchor`]).
+    Anchor(String),
+    /// A URI.
+    Uri(String),
+}
+
+impl Target {
+    /// The target of the link `href`: an anchor after `#`, or a URI.
+    pub fn new(href: &str) -> Target {
+        match href.strip_prefix('#') {
+            Some(name) => Target::Anchor(name.to_owned()),
+            None => Target::Uri(href.to_owned()),
+        }
+    }
+
+    /// The target as a reference: a URI, or `#` and the anchor's name.
+    pub fn href(&self) -> Cow<'_, str> {
+        match self {
+            Target::Anchor(name) => format!("#{name}").into(),
+            Target::Uri(uri) => uri.into(),
+        }
+    }
+
+    /// The name of the anchor it goes to, if it is one.
+    pub fn anchor(&self) -> Option<&str> {
+        match self {
+            Target::Anchor(name) => Some(name),
+            Target::Uri(_) => None,
+        }
+    }
+}
+
+/// A picture in a line, its lengths in points.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Picture {
+    /// The name of its resource.
+    pub resource: String,
+    pub width: f64,
+    pub height: f64,
+    /// How far its top is above the baseline.
+    pub above: f64,
+    pub kind: PictureKind,
+    /// Its alternative text: none if the document gives none, empty if it
+    /// is a decoration.
+    pub alt: Option<String>,
+}
+
+impl Picture {
+    /// Its alternative text, empty without one.
+    pub fn text(&self) -> &str {
+        self.alt.as_deref().unwrap_or_default()
+    }
+}
+
+/// What a picture shows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PictureKind {
+    /// An image that the document includes.
+    Image,
+    /// A drawing (TikZ, PGFPlots, PSTricks).
+    Drawing,
+    /// A formula, set on a line of its own (`display`) or not.
+    Formula { display: bool },
+    /// A rule: a decoration.
+    Rule,
 }
 
 /// A footnote, where its mark is in the text.
@@ -242,6 +365,8 @@ pub struct Note {
     pub number: usize,
     /// Its mark: a number, or a sign (`*`).
     pub label: String,
+    /// Whether the mark is the number that counting the notes gives.
+    pub automatic: bool,
     pub blocks: Vec<Block>,
 }
 
@@ -266,10 +391,10 @@ pub struct Formula {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Field {
     /// A sequence's next value (a caption's number): its name (`Figure`,
-    /// `Table`) and number format (`1`, `I`, `i`).
-    Seq { name: String, format: String },
-    /// The page's number (in its section's format).
-    Page,
+    /// `Table`) and the number's format.
+    Sequence { name: String, format: NumberFormat },
+    /// The page's number (in its master page's format).
+    PageNumber,
     /// A part of the heading of outline level `level` in effect on the
     /// page (a running head's chapter or section title).
     Chapter { level: usize, part: HeadingPart },
@@ -321,8 +446,8 @@ pub struct Master {
     pub next: Option<String>,
     /// Whether its first page is a right-hand page.
     pub right: bool,
-    /// The page numbers' format: `1` or `i`.
-    pub format: String,
+    /// The page numbers' format.
+    pub format: NumberFormat,
     /// The page's margins above the header (or the text) and below the
     /// footer (or the text), in points.
     pub margin_top: f64,
@@ -498,6 +623,9 @@ pub struct List {
 /// An item of a list: its paragraphs and the lists in it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Item {
+    /// The number TeX printed, where it is not the one after the item's
+    /// before (or the level's first).
+    pub value: Option<u32>,
     pub blocks: Vec<Block>,
 }
 
@@ -633,26 +761,47 @@ pub enum ContentsKind {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct NoteNumbers {
     /// The style of the numbers, if TeX's is known.
-    pub style: Option<TextStyle>,
+    pub style: Option<TextId>,
     /// What follows them, where they are not raised (babel-french's
     /// `1. `).
     pub suffix: Option<String>,
 }
 
+/// What is known of the document as a whole.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Metadata {
+    pub title: Option<String>,
+    pub authors: Vec<String>,
+    /// Its date (`2026`, `2026-12`, `2026-12-25`), if it states one.
+    pub date: Option<String>,
+    /// Its language (`en-US`).
+    pub language: Option<String>,
+    pub subject: Option<String>,
+    pub keywords: Vec<String>,
+    /// A DOI, an ISBN.
+    pub identifier: Option<String>,
+}
+
+/// The page, in points.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Page {
+    pub width: f64,
+    pub height: f64,
+    /// The left margin and the width of its block of text.
+    pub text_left: f64,
+    pub text_width: f64,
+    /// From its edges to the text.
+    pub margin_top: f64,
+    pub margin_bottom: f64,
+    /// Whether the even pages' margins are the odd pages' mirrored.
+    pub mirrored: bool,
+}
+
 /// The flowing document.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Flow {
-    pub title: Option<String>,
-    /// The document's language (`en-US`).
-    pub lang: Option<String>,
-    /// The page: its width and height, its text block's left margin and
-    /// width, and its top and bottom margins.
-    pub page_width: f64,
-    pub page_height: f64,
-    pub text_left: f64,
-    pub text_width: f64,
-    pub margin_top: f64,
-    pub margin_bottom: f64,
+    pub metadata: Metadata,
+    pub page: Page,
     pub blocks: Vec<Block>,
     /// The master pages, `Standard` (the pages' at the start) first.
     pub masters: Vec<Master>,
@@ -661,9 +810,6 @@ pub struct Flow {
     pub list_styles: Vec<ListStyle>,
     pub fonts: Vec<Font>,
     pub notes: NoteNumbers,
-    /// Whether the even pages' margins are the odd pages' mirrored
-    /// (`style:page-usage="mirrored"`).
-    pub mirrored: bool,
     /// The files the document uses, by name.
     pub resources: BTreeMap<String, Resource>,
     pub warnings: Vec<String>,
@@ -683,6 +829,9 @@ impl Flow {
                 }
                 n.blocks(&mut part.blocks);
             }
+        }
+        if let Some(s) = &mut self.notes.style {
+            n.text.number(s);
         }
         fn pick<T: Clone + Default>(styles: &mut Vec<T>, order: &[usize]) {
             *styles = order
@@ -714,6 +863,15 @@ impl Flow {
     pub fn with_shown_labels(mut self) -> Flow {
         show_labels(&mut self.blocks);
         self
+    }
+
+    /// Whether text of style `style` is in a font of a fixed pitch.
+    pub fn fixed(&self, style: TextId) -> bool {
+        let family = |s: &TextStyle| s.family.clone();
+        let Some(family) = self.text_styles.get(style).and_then(family) else {
+            return false;
+        };
+        self.fonts.iter().any(|f| f.fixed && f.family == family)
     }
 
     /// The size of most of the text.

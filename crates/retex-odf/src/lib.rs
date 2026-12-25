@@ -125,8 +125,8 @@ pub struct HtmlFiles {
 /// and the files beside them in `<stem>_files/`.
 pub fn html_files(pdf: &PdfFile, opts: &Options, html: &HtmlOptions, stem: &str) -> HtmlFiles {
     let mut f = build::build(pdf, opts).with_shown_labels();
-    if f.title.is_none() {
-        f.title = info_title(pdf);
+    if f.metadata.title.is_none() {
+        f.metadata.title = info_title(pdf);
     }
     HtmlFiles {
         files: html::write_files(&f, html, stem),

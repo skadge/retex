@@ -15,7 +15,8 @@ use resvg::{tiny_skia, usvg};
 use crate::headings::line_text;
 use crate::html::esc;
 use retex_flow::{
-    Block, Flow, Group, GroupKind, Heading, Inline, Label, List, Para, Resource, Role, Table, plain,
+    Block, Flow, Group, GroupKind, Heading, Inline, Label, List, Para, Picture, Resource, Role,
+    Table, plain,
 };
 
 /// Pictures are drawn at this many pixels per CSS pixel.
@@ -258,7 +259,7 @@ impl Md<'_> {
         let only_picture = l.iter().filter(|i| !matches!(i, Inline::Anchor(_))).count() == 1
             && matches!(
                 l.iter().find(|i| !matches!(i, Inline::Anchor(_))),
-                Some(Inline::Picture { .. })
+                Some(Inline::Picture(_))
             );
         for i in l {
             match i {
@@ -268,7 +269,7 @@ impl Md<'_> {
                         text: t.clone(),
                         bold: emphasis && st.strong(),
                         italic: emphasis && st.emphasis(),
-                        code: st.mono(),
+                        code: self.flow.fixed(*s),
                         raise: if st.raise > 0.05 {
                             1
                         } else if st.raise < -0.05 {
@@ -281,22 +282,18 @@ impl Md<'_> {
                 other => {
                     flush(&mut pieces, &mut out);
                     match other {
-                        Inline::Link(href, inner) => {
+                        Inline::Link(to, inner) => {
+                            let href = to.href();
                             let inner = self.inlines(inner, emphasis);
                             let href = if href.contains([' ', '(', ')']) {
                                 format!("<{href}>")
                             } else {
-                                href.clone()
+                                href.into_owned()
                             };
                             let _ = write!(out, "[{}]({href})", inner.trim());
                         }
-                        Inline::Picture {
-                            file,
-                            width,
-                            height,
-                            alt,
-                            ..
-                        } => out.push_str(&self.picture(file, *width, *height, alt, only_picture)),
+                        Inline::Picture(p) => out.push_str(&self.picture(p, only_picture)),
+                        Inline::Page(_) => {}
                         Inline::Note(n) => {
                             let body = self.blocks(&n.blocks);
                             self.notes.push(body);
@@ -319,8 +316,9 @@ impl Md<'_> {
     }
 
     /// A picture: a PNG file of an SVG one, an image's file.
-    fn picture(&mut self, file: &str, w: f64, h: f64, alt: &str, alone: bool) -> String {
-        let alt = alt.split_whitespace().collect::<Vec<_>>().join(" ");
+    fn picture(&mut self, p: &Picture, alone: bool) -> String {
+        let (file, w, h) = (p.resource.as_str(), p.width, p.height);
+        let alt = p.text().split_whitespace().collect::<Vec<_>>().join(" ");
         // A formula of one letter: the letter.
         let mut letters = alt.chars();
         if let (Some(c), None) = (letters.next(), letters.next())
@@ -329,12 +327,16 @@ impl Md<'_> {
                 .flow
                 .resources
                 .get(file)
-                .is_some_and(|r| r.mime == "image/svg+xml")
+                .is_some_and(|r| r.media_type == "image/svg+xml")
         {
             return format!("*{c}*");
         }
         if !self.written.contains_key(file) {
-            let Some(Resource { mime, data }) = self.flow.resources.get(file) else {
+            let Some(Resource {
+                media_type: mime,
+                data,
+            }) = self.flow.resources.get(file)
+            else {
                 return md_escape(&alt);
             };
             let n = self.files.len() + 1;

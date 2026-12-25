@@ -19,8 +19,9 @@ use std::fmt::Write as _;
 
 use crate::headings::{is_part, line_text, unit_level};
 use retex_flow::{
-    Block, Flow, Formula, Frame, Group, GroupKind, Heading, Inline, Label, List, PageStart, Para,
-    ParaStyle, Position, Resource, Role, Rule, TabKind, Table, TextStyle, plain,
+    Align, Block, Flow, Formula, Frame, Group, GroupKind, Heading, Inline, Label, Leader, Line,
+    List, NumberFormat, PageStart, Para, ParaStyle, Picture, PictureKind, Position, Resource, Role,
+    Rule, TabKind, Table, Target, TextStyle, fixed_pitch, plain,
 };
 
 /// The size of most of the text, in CSS pixels.
@@ -101,9 +102,14 @@ pub fn write_files(flow: &Flow, opts: &HtmlOptions, stem: &str) -> Vec<(String, 
     let pages = split(&h, blocks, opts.split);
     let paged = pages.len() > 1;
     h.heading_ids = paged;
-    let title = flow.title.clone().unwrap_or_else(|| "Document".to_owned());
+    let title = flow
+        .metadata
+        .title
+        .clone()
+        .unwrap_or_else(|| "Document".to_owned());
     let lang = flow
-        .lang
+        .metadata
+        .language
         .as_deref()
         .map_or(String::new(), |l| format!(" lang=\"{}\"", esc(l)));
     let names: Vec<String> = (0..pages.len())
@@ -255,7 +261,7 @@ fn split(h: &Html, blocks: Vec<Block>, how: Split) -> Vec<Vec<Block>> {
     let contents_line = |b: &Block| match b {
         Block::Para(Para { content: l, .. }) => matches!(
             l.iter().find(|i| !matches!(i, Inline::Anchor(_))),
-            Some(Inline::Link(href, _)) if href.strip_prefix('#').and_then(unit_level).is_some()
+            Some(Inline::Link(to, _)) if to.anchor().and_then(unit_level).is_some()
         ),
         _ => false,
     };
@@ -345,16 +351,13 @@ fn page_tops(flow: &Flow, mut blocks: Vec<Block>) -> Vec<Block> {
             && a.margin_right == b.margin_right
             && a.indent == b.indent
             && a.line == b.line
-            && a.line_at_least == b.line_at_least
             && a.keep == b.keep
             && a.drop == b.drop
             && a.tabs.len() == b.tabs.len()
-            && a.tabs.iter().zip(&b.tabs).all(|(x, y)| {
-                x.kind == y.kind
-                    && x.leader == y.leader
-                    && x.solid == y.solid
-                    && x.position == y.position
-            })
+            && a.tabs
+                .iter()
+                .zip(&b.tabs)
+                .all(|(x, y)| x.kind == y.kind && x.leader == y.leader && x.position == y.position)
     };
     let mut to: HashMap<(Of, usize), usize> = HashMap::new();
     for (&s, of_style) in &uses {
@@ -394,7 +397,7 @@ fn page_tops(flow: &Flow, mut blocks: Vec<Block>) -> Vec<Block> {
 fn without_page_number(l: &[Inline]) -> Option<Vec<Inline>> {
     let last = l
         .iter()
-        .rposition(|i| matches!(i, Inline::Link(href, _) if href.starts_with('#')))?;
+        .rposition(|i| matches!(i, Inline::Link(Target::Anchor(_), _)))?;
     let mut tail = String::new();
     for i in &l[last + 1..] {
         match i {
@@ -676,7 +679,7 @@ impl Html<'_> {
         let mut pictures = l.iter().filter(|i| !matches!(i, Inline::Anchor(_)));
         matches!(
             (pictures.next(), pictures.next()),
-            (Some(Inline::Picture { width, .. }), None) if *width > 0.5 * self.flow.text_width
+            (Some(Inline::Picture(p)), None) if p.width > 0.5 * self.flow.page.text_width
         )
     }
 
@@ -687,30 +690,10 @@ impl Html<'_> {
             return false;
         };
         let mut pictures = l.iter().filter(|i| !matches!(i, Inline::Anchor(_)));
-        let (Some(Inline::Picture { file, .. }), None) = (pictures.next(), pictures.next()) else {
-            return false;
-        };
-        let Some(Resource {
-            mime: "image/svg+xml",
-            data,
-        }) = self.flow.resources.get(file)
-        else {
-            return false;
-        };
-        let svg = String::from_utf8_lossy(data);
-        let body = svg.split("</defs>").nth(1).unwrap_or(&svg);
-        let paths: Vec<&str> = body
-            .split("<path")
-            .skip(1)
-            .map(|p| p.split('>').next().unwrap_or(""))
-            .collect();
-        !paths.is_empty()
-            && paths.iter().all(|p| p.contains("fill=\"none\""))
-            && ![
-                "<use", "<image", "<text", "<rect", "<circle", "<ellipse", "<polygon",
-            ]
-            .iter()
-            .any(|t| body.contains(t))
+        matches!(
+            (pictures.next(), pictures.next()),
+            (Some(Inline::Picture(p)), None) if p.kind == PictureKind::Rule
+        )
     }
 
     /// Whether a block is a paragraph of pictures (and spaces between
@@ -719,9 +702,9 @@ impl Html<'_> {
         let Block::Para(Para { content: l, .. }) = b else {
             return false;
         };
-        l.iter().any(|i| matches!(i, Inline::Picture { .. }))
+        l.iter().any(|i| matches!(i, Inline::Picture(_)))
             && l.iter().all(|i| match i {
-                Inline::Picture { .. } | Inline::Anchor(_) | Inline::Tab => true,
+                Inline::Picture(_) | Inline::Anchor(_) | Inline::Tab => true,
                 Inline::Text(t, _) => t.trim().is_empty(),
                 _ => false,
             })
@@ -984,10 +967,8 @@ impl Html<'_> {
                 let l = stripped.as_deref().unwrap_or(l);
                 let tabbed = l.iter().any(|i| matches!(i, Inline::Tab)) && !st.tabs.is_empty();
                 if self.picture_alone(b)
-                    && l.iter().any(|i| {
-                        matches!(i, Inline::Picture { width, height, .. }
-                        if *width > 2.5 * *height)
-                    })
+                    && l.iter()
+                        .any(|i| matches!(i, Inline::Picture(p) if p.width > 2.5 * p.height))
                 {
                     class.push_str(" wide");
                 }
@@ -1044,7 +1025,7 @@ impl Html<'_> {
                         .filter(|i| {
                             matches!(
                                 i,
-                                Inline::Text(..) | Inline::Picture { .. } | Inline::Formula(_)
+                                Inline::Text(..) | Inline::Picture(_) | Inline::Formula(_)
                             )
                         })
                         .collect();
@@ -1123,10 +1104,10 @@ impl Html<'_> {
                 let stop = tabs.get(k - 1);
                 match stop {
                     Some(t) if t.kind == TabKind::Right => {
-                        let leader = match (t.leader, t.solid) {
-                            (true, true) => " leader line",
-                            (true, false) => " leader",
-                            _ => "",
+                        let leader = match t.leader {
+                            Leader::Line => " leader line",
+                            Leader::Dots => " leader",
+                            Leader::None => "",
                         };
                         let _ = write!(out, "<span class=\"fill{leader}\"></span>");
                     }
@@ -1145,8 +1126,8 @@ impl Html<'_> {
         // line (`hyphen-base`): no space after the hyphen.
         for k in 1..l.len() {
             if let [Inline::Text(a, sa), Inline::Text(b, sb)] = &mut l[k - 1..=k]
-                && self.flow.text_styles[*sa].mono()
-                && self.flow.text_styles[*sb].mono()
+                && self.flow.fixed(*sa)
+                && self.flow.fixed(*sb)
                 && b.starts_with(|c: char| c.is_alphanumeric())
                 && let Some(word) = a.strip_suffix("- ")
                 && word.ends_with(|c: char| c.is_alphanumeric())
@@ -1171,17 +1152,11 @@ impl Html<'_> {
                         .extend(t.chars());
                     let _ = write!(out, "<span class=\"t{s}\">{}</span>", esc(t));
                 }
-                Inline::Link(href, inner) => {
+                Inline::Link(to, inner) => {
                     let inner = self.inlines(inner);
-                    let _ = write!(out, "<a href=\"{}\">{inner}</a>", esc(href));
+                    let _ = write!(out, "<a href=\"{}\">{inner}</a>", esc(&to.href()));
                 }
-                Inline::Picture {
-                    file,
-                    width,
-                    height,
-                    above,
-                    alt,
-                } => out.push_str(&self.picture(file, *width, *height, *above, alt)),
+                Inline::Picture(p) => out.push_str(&self.picture(p)),
                 Inline::Note(n) => {
                     let body = self.blocks(&n.blocks, false);
                     self.notes.push((n.label.clone(), body));
@@ -1196,6 +1171,7 @@ impl Html<'_> {
                 Inline::Anchor(name) => {
                     let _ = write!(out, "<a id=\"{}\"></a>", esc(name));
                 }
+                Inline::Page(_) => {}
                 Inline::Break => out.push_str("<br>"),
                 Inline::Tab => out.push_str("<span class=\"tab\"></span>"),
                 Inline::Field(_, inner) => out.push_str(&self.inlines(inner)),
@@ -1230,8 +1206,14 @@ impl Html<'_> {
     }
 
     /// A picture in a line: SVG in the page, an image as a data URL.
-    fn picture(&mut self, file: &str, w: f64, h: f64, above: f64, alt: &str) -> String {
-        let Some(Resource { mime, data }) = self.flow.resources.get(file) else {
+    fn picture(&mut self, p: &Picture) -> String {
+        let (file, alt) = (p.resource.as_str(), p.text());
+        let (w, h, above) = (p.width, p.height, p.above);
+        let Some(Resource {
+            media_type: mime,
+            data,
+        }) = self.flow.resources.get(file)
+        else {
             return esc(alt);
         };
         let style = format!(
@@ -1315,14 +1297,14 @@ impl Html<'_> {
                 suffix,
                 start,
             } => {
-                let style = match format.as_str() {
-                    "a" => "lower-alpha",
-                    "A" => "upper-alpha",
-                    "i" => "lower-roman",
-                    "I" => "upper-roman",
-                    _ => "decimal",
+                let style = match format {
+                    NumberFormat::LowerAlpha => "lower-alpha",
+                    NumberFormat::UpperAlpha => "upper-alpha",
+                    NumberFormat::LowerRoman => "lower-roman",
+                    NumberFormat::UpperRoman => "upper-roman",
+                    NumberFormat::Arabic => "decimal",
                 };
-                let key = format!("n{format}|{prefix}|{suffix}");
+                let key = format!("n{style}|{prefix}|{suffix}");
                 let css = format!(
                     "list-style-type:{style}}}\n.CLASS>li::marker{{content:\"{}\" counter(list-item, {style}) \"{}\\a0\\a0\"",
                     css_str(prefix),
@@ -1341,7 +1323,7 @@ impl Html<'_> {
                 let url = flow
                     .resources
                     .get(file)
-                    .map(|r| self.assets.url(file, r.mime, &r.data))
+                    .map(|r| self.assets.url(file, r.media_type, &r.data))
                     .unwrap_or_default();
                 // The style sheet is in the files' directory.
                 let url = match &self.assets.dir {
@@ -1518,7 +1500,7 @@ impl Html<'_> {
         let family = |t: &TextStyle| -> Option<String> {
             let name = t.family.as_deref()?;
             let lower = name.to_ascii_lowercase();
-            let generic = if t.mono() {
+            let generic = if fixed_pitch(name) {
                 "monospace"
             } else if ["sans", "helvet", "arial", "heros", "adventor"]
                 .iter()
@@ -1530,9 +1512,9 @@ impl Html<'_> {
             };
             Some(format!("\"{}\",{generic}", css_str(name)))
         };
-        let width = self.rem(f.text_width);
+        let width = self.rem(f.page.text_width);
         // Screens narrower than the text block.
-        let narrow_px = format!("{:.0}px", (f.text_width / self.base + 2.0) * TEXT_PX);
+        let narrow_px = format!("{:.0}px", (f.page.text_width / self.base + 2.0) * TEXT_PX);
         let body_font = body_family
             .as_ref()
             .and_then(|n| f.text_styles.iter().find(|t| t.family.as_ref() == Some(n)))
@@ -1581,7 +1563,7 @@ impl Html<'_> {
         if paged {
             // The contents beside the text where the screen is wide
             // enough for both.
-            let wide = (f.text_width / self.base + 2.0 + 16.0) * TEXT_PX;
+            let wide = (f.page.text_width / self.base + 2.0 + 16.0) * TEXT_PX;
             let _ = write!(
                 css,
                 "nav.contents{{display:none;font-size:0.8rem;line-height:1.3;text-align:left;font-family:{}}}\n\
@@ -1629,22 +1611,20 @@ impl Html<'_> {
             if s.indent != 0.0 {
                 let _ = write!(props, "text-indent:{};", self.rem(s.indent));
             }
-            let align = match s.align.as_str() {
-                "center" => "center",
-                "end" | "right" => "right",
-                "start" | "left" => "left",
-                _ => "justify",
+            let align = match s.align {
+                Align::Center => "center",
+                Align::End => "right",
+                Align::Start => "left",
+                Align::Justify => "justify",
             };
             let _ = write!(props, "text-align:{align};");
-            if let Some(l) = s.line
-                && !s.line_at_least
-            {
+            if let Some(Line::Exactly(l)) = s.line {
                 let _ = write!(props, "line-height:{};", self.rem(l));
             }
             // A drop cap: the first letter over its lines, the others
             // beside it (TeX's indent for them is the letter's room).
-            if let Some((lines, _)) = s.drop {
-                let line = s.line.unwrap_or(1.2 * self.base);
+            if let Some(d) = s.drop {
+                let line = s.line.map_or(1.2 * self.base, Line::value);
                 props = props
                     .split(';')
                     .filter(|p| !p.starts_with("margin-left") && !p.starts_with("text-indent"))
@@ -1653,7 +1633,7 @@ impl Html<'_> {
                 let _ = writeln!(
                     css,
                     ".p{k}::first-letter{{float:left;font-size:{};line-height:1;margin:0.05em 0.08em 0 0}}",
-                    self.rem(lines as f64 * line * 0.95)
+                    self.rem(d.lines as f64 * line * 0.95)
                 );
             }
             let _ = writeln!(css, ".p{k}{{{props}}}");
@@ -1709,12 +1689,13 @@ impl Html<'_> {
             if t.underline {
                 props.push_str("text-decoration:underline;");
             }
-            if let Some((w, c, space)) = &t.border {
+            if let Some(b) = &t.border {
                 let _ = write!(
                     props,
-                    "border:{} solid {c};padding:{};",
-                    self.rem(w.max(0.75)),
-                    self.rem(*space)
+                    "border:{} solid {};padding:{};",
+                    self.rem(b.width.max(0.75)),
+                    b.color,
+                    self.rem(b.padding)
                 );
             }
             if t.raise.abs() > 0.01 {
@@ -1850,7 +1831,7 @@ mod tests {
 
     #[test]
     fn contents_lines_lose_their_page_numbers() {
-        let link = Inline::Link("#section.2".to_owned(), vec![text("2 Installing")]);
+        let link = Inline::Link(Target::new("#section.2"), vec![text("2 Installing")]);
         let line = [link.clone(), text(" ."), text(" ."), text(" 12")];
         assert_eq!(without_page_number(&line).map(|l| l.len()), Some(1));
         let line = [link.clone(), Inline::Tab, text("xiv")];

@@ -8,7 +8,9 @@ pub use retex_flow::Rule;
 use retex_flow::{Label, LabelText};
 
 use crate::collect::{CAPTURED, Item, Node, Picture, Run};
-use crate::styles::{Fonts, StyleSet, escape, hex, pt, text_content, thousandth};
+use crate::styles::{
+    Fonts, StyleSet, escape, format_code, hex, number_format, pt, text_content, thousandth,
+};
 
 /// What a page's tree holds, in order.
 pub enum Block<'a> {
@@ -631,7 +633,7 @@ pub fn list_level(level: &ListLevel, fonts: &mut Fonts) -> retex_flow::ListLevel
                 label: match numbering(text) {
                     _ if label.is_empty() => bullet(None),
                     Some(n) => Label::Number {
-                        format: n.format.to_owned(),
+                        format: number_format(n.format),
                         prefix: n.prefix.to_owned(),
                         suffix: n.suffix.to_owned(),
                         start: n.start,
@@ -678,7 +680,8 @@ pub fn level_xml(d: usize, level: &retex_flow::ListLevel) -> String {
             suffix,
             start,
         } => format!(
-            "<text:list-level-style-number text:level=\"{d}\" style:num-format=\"{format}\" style:num-prefix=\"{}\" style:num-suffix=\"{}\" text:start-value=\"{start}\">{props}{text}</text:list-level-style-number>",
+            "<text:list-level-style-number text:level=\"{d}\" style:num-format=\"{}\" style:num-prefix=\"{}\" style:num-suffix=\"{}\" text:start-value=\"{start}\">{props}{text}</text:list-level-style-number>",
+            format_code(*format),
             escape(prefix),
             escape(suffix)
         ),
