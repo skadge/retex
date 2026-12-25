@@ -259,8 +259,15 @@ impl<S: Clone> Interpreter<S> {
                 self.tlm = [a, b, c, d, e, f];
                 self.tm = self.tlm;
             }
-            // `'` and `"` show their text on the next line.
+            // `'` and `"` show their text on the next line, `"` with the
+            // word and character spacing it gives.
             (b"T*" | b"'" | b"\"", _) => {
+                if let (b"\"", [Token::Operand(word), Token::Operand(char), _]) = (op, operands)
+                    && let (Some(word), Some(char)) = (word.as_f64(), char.as_f64())
+                {
+                    gs.text.word_spacing = word;
+                    gs.text.char_spacing = char;
+                }
                 let y = -gs.text.leading;
                 self.next_line(0.0, y);
             }

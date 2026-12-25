@@ -686,4 +686,10 @@ mod tests {
         let r = regions("BT /F1 10 Tf 5 Tc 200 Tz 20 Ts 100 700 Td (AA) Tj ET");
         assert_eq!(r, [[90, 710, 170, 735]]);
     }
+
+    #[test]
+    fn the_spacing_set_with_the_text() {
+        let r = regions("BT /F1 10 Tf 12 TL 100 712 Td 0 5 (AA) \" ET");
+        assert_eq!(r, [[90, 690, 140, 715]]);
+    }
 }

@@ -37,6 +37,8 @@
 * PDF/X: a font set by a graphics state (`/Font` in an `ExtGState`) is
   taken into account by the checks, the black overprint and the
   flattening.
+* PDF/X: the word and character spacing given with the operator `"` is
+  taken into account where the text ends.
 * PDF/X: the palette of an indexed image that starts with the bytes
   `FE FF` is converted; it was read as UTF-16 text.
 * Error messages and hints read the rest of a line after `\%`, which was
