@@ -25,6 +25,20 @@
   again in each pass, as the other native implementations do.
 * PDF/X-1a: a transparent rectangle drawn under a rotation is flattened
   whole. Most of it was missing from the page.
+* PDF/X-1a: transparent text that the operators `'` and `"` show on the
+  next line, or whose font size is restored by `Q`, is flattened where it
+  is. It was missing or cut off.
+* PDF/X-1a: transparent text is flattened over its whole width. Wide
+  text was cut off, and text after a large space on the same line was
+  missing.
+* PDF/X: the black overprint takes the right text size when a text object
+  of an included PDF goes over two content streams.
+* The print checks find hairlines drawn as rectangles under a rotation.
+* PDF/X: a font set by a graphics state (`/Font` in an `ExtGState`) is
+  taken into account by the checks, the black overprint and the
+  flattening.
+* PDF/X: the word and character spacing given with the operator `"` is
+  taken into account where the text ends.
 * PDF/X: the palette of an indexed image that starts with the bytes
   `FE FF` is converted; it was read as UTF-16 text.
 * Error messages and hints read the rest of a line after `\%`, which was

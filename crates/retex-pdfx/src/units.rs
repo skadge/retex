@@ -387,14 +387,10 @@ fn references(o: &Object, place: Place, out: &mut Vec<(u32, bool)>) {
     }
 }
 
-/// The font object named `name` in resources `res`.
-fn font_ref(t: &Table, res: Option<&Object>, name: &[u8]) -> Option<u32> {
-    match res
-        .and_then(|r| t.dict(r))
-        .and_then(|r| r.get(b"Font"))
-        .and_then(|f| t.dict(f))
-        .and_then(|f| f.get(name))
-    {
+/// The font object that `name` stands for in resources `res`.
+fn font_ref(t: &Table, res: Option<&Object>, name: &Object) -> Option<u32> {
+    let res = res.and_then(|r| t.dict(r));
+    match crate::state::resource(t, res, b"Font", name) {
         Some(Object::Ref(n, _)) => Some(*n),
         _ => None,
     }
@@ -427,7 +423,7 @@ fn unknown_fonts(t: &Table, n: u32, res: Option<&Object>) -> bool {
             b"Q" => set_here = stack.pop().unwrap_or(set_here),
             b"Tf" => {
                 let named = match i.checked_sub(2).map(|j| &tokens[j]) {
-                    Some(Token::Operand(Object::Name(f))) => font_ref(t, res, f).is_some(),
+                    Some(Token::Operand(f)) => font_ref(t, res, f).is_some(),
                     _ => false,
                 };
                 if !named {
@@ -463,9 +459,7 @@ fn rescale_content(
             b"Q" => current = stack.pop().unwrap_or(current),
             b"Tf" if i >= 2 => {
                 current = match &tokens[i - 2] {
-                    Token::Operand(Object::Name(f)) => {
-                        font_ref(t, res, f).and_then(|f| factor.get(&f).copied())
-                    }
+                    Token::Operand(f) => font_ref(t, res, f).and_then(|f| factor.get(&f).copied()),
                     _ => None,
                 };
                 if let (Some(k), Token::Operand(s)) = (current, &tokens[i - 1])
