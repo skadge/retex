@@ -155,3 +155,26 @@ fn epub_paragraphs_without_indent() {
     let reset = css.lines().find(|l| l.starts_with("p,h1,")).unwrap();
     assert!(reset.contains("text-indent:0"), "{css}");
 }
+
+/// Numbered equations are rows of a table, which reading systems without
+/// flexible boxes know; those of `align` start at their margin, a part of
+/// the page's width.
+#[test]
+fn epub_numbered_equations() {
+    let (css, text) = css_and_text(
+        "epubequations",
+        "\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\nText.\n\
+         \\begin{equation} a=b \\end{equation}\n\
+         \\begin{align} c&=d\\\\ e&=f+g \\end{align}\n\\end{document}\n",
+    );
+    assert!(css.contains(".eq{display:table;"), "{css}");
+    assert!(css.contains(".eq>span{display:table-cell;"), "{css}");
+    let rows: Vec<&str> = text.lines().filter(|l| l.contains(" eq row\"")).collect();
+    assert_eq!(rows.len(), 2, "{text}");
+    for (row, number) in rows.iter().zip(["(2)", "(3)"]) {
+        assert!(row.contains("<span style=\"width:"), "{row}");
+        assert!(row.contains("</math></span><span>"), "{row}");
+        assert!(row.contains(number), "{row}");
+    }
+    assert_eq!(text.matches(" eq\"").count(), 1, "{text}");
+}

@@ -5,6 +5,9 @@
 * EPUB: the paragraphs without an indent have none in reading systems
   whose own style sheet indents paragraphs (list items, table cells and
   centred lines were shifted).
+* EPUB: the numbers of equations, also those of `align`, are at the right
+  edge in reading systems without flexible boxes. They were on the line
+  below, or followed the formula without a space.
 
 ## 2.12.1 (2026-12-25)
 

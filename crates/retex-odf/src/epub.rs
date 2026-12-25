@@ -361,7 +361,10 @@ fn media_type(name: &str) -> &'static str {
 }
 
 /// The style sheet. The size of the text, its width and the distances of
-/// the lines are the reading system's.
+/// the lines are the reading system's. Its own style sheet may indent
+/// paragraphs, and it may not know flexible boxes: numbered equations are
+/// rows of a table, and what follows a tab to the right edge floats there
+/// (which flexible boxes ignore).
 fn style_sheet(h: &mut Markup) -> String {
     let mut css = String::new();
     h.font_faces(&mut css);
@@ -381,12 +384,14 @@ fn style_sheet(h: &mut Markup) -> String {
          .pic>svg{display:block;width:100%;height:100%;overflow:visible}\n\
          table{border-collapse:collapse;margin-top:0.3rem;margin-bottom:0.3rem}\n\
          td{padding:0.1rem 0.45rem;vertical-align:top;text-align:left}\n\
-         .eq{display:flex;align-items:center;text-indent:0}\n\
-         .eq>:first-child{flex:1 1 0}\n\
-         .eq>:nth-child(2){flex:0 1 auto;min-width:0}\n\
-         .eq>:last-child{flex:1 0 0;text-align:right;white-space:nowrap;padding-left:0.5em}\n\
+         .eq{display:table;width:100%;text-indent:0}\n\
+         .eq>span{display:table-cell;vertical-align:middle}\n\
+         .eq>:first-child{width:12%}\n\
+         .eq>:last-child{width:12%;text-align:right;white-space:nowrap;padding-left:0.5em}\n\
+         .row>:last-child{width:auto}\n\
          .tabs{display:flex;align-items:baseline;text-indent:0}\n\
          .tabs>.fill{flex:1;min-width:1em}\n\
+         .tabs>.fill+span{float:right}\n\
          .tabs>.leader{border-bottom:1px dotted;margin:0 0.3em}\n\
          .tabs>.line{border-bottom-style:solid}\n\
          .tab{display:inline-block;width:1.5em}\n\

@@ -902,14 +902,20 @@ impl Markup<'_> {
                 {
                     class.push_str(" wide");
                 }
-                let content = if tabbed {
+                let mut style = "";
+                let content = if tabbed && let Some(row) = self.equation_row(*s, l) {
+                    // (The first cell has the margin.)
+                    class.push_str(" eq row");
+                    style = " style=\"margin-left:0\"";
+                    row
+                } else if tabbed {
                     let (extra, content) = self.tabbed(*s, l);
                     class.push_str(extra);
                     content
                 } else {
                     self.paragraph_content(*s, l)
                 };
-                format!("<{tag} class=\"{class}\">{pages}{content}</{tag}>\n")
+                format!("<{tag} class=\"{class}\"{style}>{pages}{content}</{tag}>\n")
             }
             Block::Heading(Heading {
                 level,
@@ -1001,6 +1007,39 @@ impl Markup<'_> {
     /// A paragraph's content (its drop cap).
     fn paragraph_content(&mut self, _s: usize, l: &[Inline]) -> String {
         self.inlines(l)
+    }
+
+    /// EPUB: a line of formulas and its number at the right edge (a row of
+    /// `align`), of paragraph style `s`: three cells, the first as wide as
+    /// the line's margin, a part of the page's width.
+    fn equation_row(&mut self, s: usize, l: &[Inline]) -> Option<String> {
+        let style = &self.flow.para_styles[s];
+        let (Syntax::Epub, [stop]) = (self.syntax, style.tabs.as_slice()) else {
+            return None;
+        };
+        let at = l.iter().position(|i| matches!(i, Inline::Tab))?;
+        let (row, number) = (&l[..at], &l[at + 1..]);
+        let formulas = row.iter().any(|i| matches!(i, Inline::Formula(_)))
+            && row.iter().all(|i| match i {
+                Inline::Formula(_) | Inline::Anchor(_) => true,
+                Inline::Text(t, _) => t.trim().is_empty(),
+                _ => false,
+            });
+        if stop.kind != TabKind::Right || !formulas || number.contains(&Inline::Tab) {
+            return None;
+        }
+        let width = self.percent(style.margin_left.max(0.0));
+        let row = self.inlines(row);
+        let number = self.inlines(number);
+        Some(format!(
+            "<span style=\"width:{width}\"></span><span>{row}</span><span>{number}</span>"
+        ))
+    }
+
+    /// A length in points as a part of the width of the text.
+    pub fn percent(&self, v: f64) -> String {
+        let r = 100.0 * v / self.flow.page.text_width.max(1.0);
+        format!("{:.1}%", r.min(100.0))
     }
 
     /// A paragraph with tabs: a displayed formula and its number, a
