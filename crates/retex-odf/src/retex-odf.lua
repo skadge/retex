@@ -605,7 +605,7 @@ luatexbase.add_to_callback("post_mlist_to_hlist_filter", function(head, display)
   if role == "mathc" and underline(head) then
     role = "uline"
   end
-  formula = formula and role ~= "uline" and " /F (" .. formula .. ")" or ""
+  formula = formula and role ~= "uline" and not token.get_macro("retexodf@inurl") and " /F (" .. formula .. ")" or ""
   head = node.insert_before(head, head, literal("/ODF <</R (" .. role .. ")" .. formula .. ">> BDC"))
   node.insert_after(head, node.tail(head), literal("EMC"))
   return head
@@ -1224,12 +1224,12 @@ local tex_code = [[
       \fi}%
   \fi
   \let\retexodf@label\label
-  \def\label##1{\retexodf@k{label}{##1}{DP}\retexodf@label{##1}}%
+  \def\label##1{\retexodf@k{label}{##1}{DP}\ifmmode\retexodf@eqanchor\fi\retexodf@label{##1}}%
   % (amsmath keeps LaTeX's \label for the labels of its displays; their
   % names may be in braces.)
   \ifdefined\ltx@label
     \let\retexodf@ltxlabel\ltx@label
-    \def\ltx@label##1{\retexodf@ltxkey##1\@nil\retexodf@ltxlabel{##1}}%
+    \def\ltx@label##1{\retexodf@ltxkey##1\@nil\retexodf@eqanchor\retexodf@ltxlabel{##1}}%
     \def\retexodf@ltxkey##1\@nil{\retexodf@k{label}{##1}{DP}}%
   \fi
   % The number of each page as it is printed (retexodf.page).
@@ -1251,6 +1251,11 @@ local tex_code = [[
     \def\KV@Gin@artifact##1{\retexodf@ginartifact{##1}%
       \lowercase{\ifx\relax##1\relax\else\def\retexodf@name{##1}}\def\@tempa{true}%
         \ifx\retexodf@name\@tempa\retexodf@k{alt}{}{DP}\fi\fi}%
+  \fi
+  % \url sets its text in mathematics: it is no formula.
+  \ifdefined\Url@FormatString
+    \let\retexodf@urlformat\Url@FormatString
+    \def\Url@FormatString{\let\retexodf@inurl\@empty\retexodf@urlformat}%
   \fi
   \let\retexodf@ref\ref
   \protected\def\ref{\@ifstar{\retexodf@refs*}{\retexodf@refs{}}}%
@@ -1277,6 +1282,11 @@ local tex_code = [[
       \retexodf@ttlselect{##1}{##2}{##3}{##4}%
       \directlua{retexodf.ttl_end()}}%
   \fi}%
+% The anchor of a numbered equation, at its label (hyperref's own is in the
+% formula, where \retexodf@anchor leaves it out).
+\def\retexodf@eqanchor{\@ifpackageloaded{hyperref}{%
+  \ifdefined\@currentHref\ifx\@currentHref\@empty\else
+    \retexodf@k{anchor}{\@currentHref}{DP}\fi\fi}{}}%
 % hyperref's links that are not \ref's: the entries of the tables of
 % contents (\contentsline's fourth argument is the anchor of the heading;
 % its title is the link, in its paragraph), \pageref, \hyperref[label]{text}
@@ -1304,6 +1314,14 @@ local tex_code = [[
   \protected\def\hyperref{\@ifnextchar[\retexodf@hyperrefopt\retexodf@hyperrefcs}%
   \def\retexodf@hyperrefopt[##1]##2{\protected@edef\retexodf@name{##1}%
     \retexodf@hyperrefcs[{##1}]{\retexodf@k{ref}{\retexodf@name}{BDC}##2\retexodf@e}}%
+  % Every other internal link (\autoref, \nameref, LaTeX's own \cite,
+  % cleveref's and glossaries' links): in a \ref or one of the above, the
+  % outer mark is the link's.
+  \ifdefined\hyper@link
+    \let\retexodf@hyperlink@\hyper@link
+    \def\hyper@link##1##2##3{\protected@edef\retexodf@name{##2}%
+      \retexodf@hyperlink@{##1}{##2}{\retexodf@k{ref}{\retexodf@name}{BDC}##3\retexodf@e}}%
+  \fi
   \let\retexodf@hyperlink\hyperlink
   \def\hyperlink##1##2{\protected@edef\retexodf@name{##1}%
     \retexodf@hyperlink{##1}{\retexodf@k{ref}{\retexodf@name}{BDC}##2\retexodf@e}}%

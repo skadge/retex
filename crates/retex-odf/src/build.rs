@@ -556,8 +556,11 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
             if n.role == "ref"
                 && let Some(k) = n.mark.prop("K")
             {
+                // (The outer mark's, where links are nested.)
                 for r in n.runs() {
-                    ctx.refs.insert(r as *const Run, k.to_owned());
+                    ctx.refs
+                        .entry(r as *const Run)
+                        .or_insert_with(|| k.to_owned());
                 }
             }
             if n.role == "fbox" {

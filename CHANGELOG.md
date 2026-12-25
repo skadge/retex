@@ -18,6 +18,10 @@
   `mathdesign`, `cmbright` or in an OpenType font. Those in other fonts,
   arrays with rules or with cells that span columns, horizontal braces and
   boxed formulas are SVG pictures as before.
+* ODT, DOCX, HTML and Markdown: all of `hyperref`'s internal links are
+  links. Those of `\autoref`, `\nameref`, `\cref`, the glossaries and
+  LaTeX's own `\cite` were plain text. The text of `\url` is a link again
+  in HTML, where it was a formula.
 * ODT: a table of contents or a list of figures where the number of
   columns changes, as after the title of a two-column article, no longer
   gives a file that cannot be opened.

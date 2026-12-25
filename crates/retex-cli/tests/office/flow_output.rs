@@ -396,3 +396,30 @@ the text ends with these words.
     let json = model("flowmulti", multi);
     assert!(json.contains("\"balanced\":true"), "{json}");
 }
+
+/// hyperref's internal links that are not `\ref`'s (`\autoref`, `\nameref`,
+/// LaTeX's own `\cite`) are links, those to numbered equations too, and
+/// each has its target; `\url` is text with its link, not a formula.
+#[test]
+fn internal_links_and_urls() {
+    let tex = r"\documentclass{article}
+\usepackage{amsmath}
+\usepackage[colorlinks]{hyperref}
+\begin{document}
+\section{One}\label{s}
+\begin{equation}a=1\label{e1}\end{equation}
+\begin{align}b&=1\label{e2}\\c&=2\label{e3}\end{align}
+See \autoref{s}, \autoref{e1}, \autoref{e3}, \nameref{s}, \ref{e2},
+\cite{k} and \url{https://example.org/a-b}.
+\begin{thebibliography}{9}\bibitem{k} Book.\end{thebibliography}
+\end{document}
+";
+    let html = text_of("internallinks", tex, "html", "html");
+    let main = &html[html.find("<main>").unwrap()..];
+    for to in ["section.1", "equation.1", "equation.3", "e2", "cite.k"] {
+        assert!(main.contains(&format!("href=\"#{to}\"")), "{to}: {main}");
+        assert!(main.contains(&format!("id=\"{to}\"")), "{to}: {main}");
+    }
+    assert!(main.contains("href=\"https://example.org/a-b\""), "{main}");
+    assert!(main.contains(">https://example.org/a-b<"), "{main}");
+}
