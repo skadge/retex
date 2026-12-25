@@ -1452,12 +1452,19 @@ local tex_code = [[
 \def\retexodf@titled#1{\@ifclassloaded{#1}{\def\retexodf@title{#1}}{}}%
 \def\retexodf@heading#1{\directlua{retexodf.heading = \number#1
   retexodf.headings = (retexodf.headings or 0) + 1}}%
+% LaTeX's \and, between the tabulars of two authors: each has a mark
+% and starts a line.
+\def\retexodf@and{\end{tabular}\hskip 1em \@plus.17fil%
+  \begin{tabular}[t]{c}}%
 \def\retexodf@latex{%
   \retexodf@titled{article}\retexodf@titled{report}\retexodf@titled{book}%
   \retexodf@titled{IEEEtran}\retexodf@titled{scrartcl}\retexodf@titled{scrreprt}%
   \retexodf@titled{scrbook}%
   \ifx\retexodf@title\@empty\else
     \let\retexodf@maketitle\maketitle
+    \expandafter\ifx\csname and \endcsname\retexodf@and
+      \def\and{\retexodf@e\end{tabular}\\%
+        \begin{tabular}[t]{c}\retexodf@b{author}}\fi
     \def\maketitle{\retexodf@wrap\@title{doctitle}\retexodf@wrap\@author{author}%
       \retexodf@wrap\@date{date}\retexodf@maketitle}%
   \fi

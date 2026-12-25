@@ -153,10 +153,10 @@ impl Markup<'_> {
                 true => ("right", "left"),
             };
             if left != 0.0 {
-                let _ = write!(props, "margin-{start}:{};", self.rem(left));
+                let _ = write!(props, "margin-{start}:{};", self.place(left));
             }
             if s.margin_right != 0.0 {
-                let _ = write!(props, "margin-{end}:{};", self.rem(s.margin_right));
+                let _ = write!(props, "margin-{end}:{};", self.place(s.margin_right));
             }
             if indent != 0.0 {
                 let _ = write!(props, "text-indent:{};", self.rem(indent));

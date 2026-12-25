@@ -397,6 +397,8 @@ pub struct Markup<'a> {
     /// The class of each list's labels.
     pub lists: HashMap<String, String>,
     pub list_css: String,
+    /// Whether the blocks of a table's cell are being written.
+    cell: bool,
     /// The label of the item being written, until a paragraph has it.
     item_label: Option<String>,
     /// Whether the paragraph being written runs from right to left.
@@ -497,6 +499,7 @@ impl<'a> Markup<'a> {
             pictures: 0,
             lists: HashMap::new(),
             list_css: String::new(),
+            cell: false,
             item_label: None,
             right_to_left: false,
             used_text: vec![false; flow.text_styles.len()],
@@ -971,12 +974,18 @@ impl Markup<'_> {
                 {
                     class.push_str(" wide");
                 }
-                let mut style = "";
+                let mut style = match st.margin_left {
+                    // The cell has a padding of its own.
+                    m if self.cell && m > 0.0 && !st.rtl => {
+                        format!(" style=\"margin-left:{}\"", self.rem((m - 6.0).max(0.0)))
+                    }
+                    _ => String::new(),
+                };
                 let label = self.item_label.take();
                 let content = if tabbed && let Some(row) = self.equation_row(*s, l) {
                     // (The first cell has the margin.)
                     class.push_str(" eq row");
-                    style = " style=\"margin-left:0\"";
+                    " style=\"margin-left:0\"".clone_into(&mut style);
                     row
                 } else if tabbed {
                     let (extra, content) = self.tabbed(*s, l);
@@ -1116,6 +1125,15 @@ impl Markup<'_> {
         Some(format!(
             "<span style=\"width:{width}\"></span><span>{row}</span><span>{number}</span>"
         ))
+    }
+
+    /// A margin of `v` points: a wide one as a part of the page's width,
+    /// which may be narrow.
+    pub fn place(&self, v: f64) -> String {
+        match v > 4.0 * self.base {
+            true => self.percent(v),
+            false => self.rem(v),
+        }
     }
 
     /// A length in points as a part of the width of the text.
@@ -1494,7 +1512,14 @@ impl Markup<'_> {
     fn table(&mut self, table: &Table) -> String {
         let rows = &table.rows;
         let place = match table.position {
-            Position::Left(m) => format!("margin-left:{}", self.rem(m)),
+            // At the column's right edge.
+            Position::Left(m)
+                if m > 2.0 * self.base
+                    && m + table.columns.iter().sum::<f64>() > self.flow.page.text_width - 2.0 =>
+            {
+                "margin-left:auto;margin-right:0".to_owned()
+            }
+            Position::Left(m) => format!("margin-left:{}", self.place(m)),
             Position::Centred => "margin-left:auto;margin-right:auto".to_owned(),
         };
         let role = match self.syntax {
@@ -1549,7 +1574,9 @@ impl Markup<'_> {
                 } else {
                     format!(" style=\"{style}\"")
                 };
+                let outer = std::mem::replace(&mut self.cell, c.padding == (0.0, 0.0));
                 let body = self.blocks(&c.blocks, false);
+                self.cell = outer;
                 let _ = write!(out, "<td{span}{style}>{}</td>", body.trim_end());
             }
             out.push_str("</tr>\n");

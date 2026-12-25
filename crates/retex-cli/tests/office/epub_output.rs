@@ -236,3 +236,25 @@ fn parts_and_contents() {
     assert!(at("Part I Beginnings") < at("Chapter 1 One"), "{nav}");
     assert!(at("Chapter 1 One") < at(">Ends<"), "{nav}");
 }
+
+/// The authors are text, wide margins a part of the page's width.
+#[test]
+fn epub_authors_and_margins() {
+    let (css, text) = css_and_text(
+        "epubmargins",
+        "\\documentclass{article}\\title{T}\\author{Ann One\\\\ Here \\and Bob Two \\and Cy Three}\n\
+         \\begin{document}\\maketitle\n\
+         \\hfill\\begin{tabular}{l}right side\\\\at\\end{tabular}\n\n\
+         \\noindent\\hspace{7cm}\\begin{tabular}{l}further in\\\\at\\end{tabular}\n\n\
+         \\begin{list}{}{\\leftmargin=6cm}\\item Far from the edge.\\end{list}\n\
+         \\end{document}\n",
+    );
+    let authors = text.split("<table").next().unwrap();
+    for name in ["Ann One", "Bob Two", "Cy Three"] {
+        assert!(authors.contains(name), "{text}");
+    }
+    assert_eq!(authors.matches(" author\"").count(), 4, "{text}"); // (the date)
+    assert!(text.contains("margin-left:auto;margin-right:0"), "{text}");
+    assert!(text.contains("<table style=\"margin-left:57."), "{text}");
+    assert!(css.contains("margin-left:4") && css.contains("%"), "{css}");
+}

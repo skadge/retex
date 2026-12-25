@@ -57,6 +57,11 @@
   symbols that cannot be converted.
 * A link broken over lines of the page is one link in the text formats, and
   an address (\url) has no spaces where TeX stretched or broke it.
+* The authors of a title are all text of the title in the text formats, each
+  from a line of its own. Those after the first \and were tables.
+* Wide left margins in HTML and EPUB are a part of the width of the page,
+  and a table at the right edge stays there: on a narrow page the text ran
+  over the edge. The cells of a column start at the same place.
 * Words that TeX set close together in a tight line are no longer joined in
   the text formats.
 
