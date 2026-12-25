@@ -47,6 +47,9 @@
   numbered lines were at the right edge.
 * Blank lines and wide spaces in verbatim text are kept, and two
   listings after each other are two blocks.
+* A picture environment, a \frame and the square at the end of a proof are
+  one picture each in the text formats (their lines were a picture each, on
+  lines of their own).
 * Words that TeX set close together in a tight line are no longer joined in
   the text formats.
 

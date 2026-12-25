@@ -602,3 +602,21 @@ fn listings() {
     assert!(!html.contains("<svg"), "{html}");
     assert!(html.contains("solid #ff0000") && html.contains("background:#ffff00"));
 }
+
+/// Drawings of LaTeX's own are one picture each.
+#[test]
+fn drawings_as_wholes() {
+    let tex = "\\documentclass{article}\\usepackage{amsthm}\\begin{document}\n\
+               \\setlength{\\unitlength}{1cm}\\noindent\n\
+               \\begin{picture}(4,2)\\put(0,0){\\framebox(4,2){In it}}\
+               \\put(0,0){\\line(2,1){4}}\\put(3,1){\\circle{0.5}}\\end{picture}\n\n\
+               \\begin{proof}So it is.\\end{proof}\n\
+               A \\frame{framed} word.\n\\end{document}\n";
+    let html = html_of("drawings", tex);
+    assert_eq!(html.matches("<svg").count(), 2, "{html}");
+    assert!(html.contains("aria-label=\"□\""), "{html}");
+    assert!(html.contains("solid"), "{html}");
+    let md = text_of("drawingsm", tex, "markdown", "md");
+    assert!(md.contains("So it is. □"), "{md}");
+    assert!(md.contains("A framed word."), "{md}");
+}

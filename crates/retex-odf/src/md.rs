@@ -332,17 +332,20 @@ impl Md<'_> {
     fn picture(&mut self, p: &Picture, alone: bool) -> String {
         let (file, w, h) = (p.resource.as_str(), p.width, p.height);
         let alt = p.text().split_whitespace().collect::<Vec<_>>().join(" ");
-        // A formula of one letter: the letter.
+        // A formula of one letter: the letter; a drawn symbol: the symbol.
         let mut letters = alt.chars();
         if let (Some(c), None) = (letters.next(), letters.next())
-            && c.is_alphabetic()
+            && (c.is_alphabetic() || !c.is_ascii() && !c.is_control())
             && self
                 .flow
                 .resources
                 .get(file)
                 .is_some_and(|r| r.media_type == "image/svg+xml")
         {
-            return format!("*{c}*");
+            return match c.is_alphabetic() {
+                true => format!("*{c}*"),
+                false => c.to_string(),
+            };
         }
         if !self.written.contains_key(file) {
             let Some(Resource {

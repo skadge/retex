@@ -3210,7 +3210,7 @@ fn region_frame(
         .unwrap_or(b[3]);
     let kind = kind_of(n, &data);
     let text = match kind {
-        PictureKind::Rule => String::new(),
+        PictureKind::Rule if n.alt.is_none() => String::new(),
         _ => clean(&n.alt.clone().unwrap_or_else(|| alt(n))),
     };
     let mut picture = Inline::Picture(Picture {

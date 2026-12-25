@@ -1159,6 +1159,50 @@ function retexodf.ground(sep)
   node.write(literal(data .. ">> BDC"))
 end
 
+-- Whether what `head` starts draws something besides text: rules, lines
+-- of LaTeX's fonts for them, paths, images.
+local function holds_drawing(head)
+  for n, id, sub in node.traverse(head) do
+    if id == node.id("rule") then
+      if n.width ~= 0 and (n.height ~= 0 or n.depth ~= 0) then
+        return true
+      end
+    elseif id == node.id("glyph") then
+      local f = font.getfont(n.font)
+      if f and f.name and (f.name:find("^line") or f.name:find("^lcircle")) then
+        return true
+      end
+    elseif id == node.id("whatsit") then
+      if sub == node.subtype("pdf_literal") and not tostring(n.data):find("^/ODF")
+        and tostring(n.data) ~= "EMC" then
+        return true
+      end
+    elseif (id == HLIST or id == VLIST) and holds_drawing(n.head) then
+      return true
+    end
+  end
+  return false
+end
+
+-- After a picture environment: its mark says (framed), nothing, if it
+-- holds text only (epigraph's, some letterheads).
+function retexodf.drawing()
+  local n = tex.nest.top.tail
+  local box
+  while n do
+    if n.id == HLIST then
+      box = box or n
+    elseif n.id == node.id("whatsit") and n.subtype == node.subtype("pdf_literal")
+      and n.data == "/ODF <</R (picture)>> BDC" then
+      if box and box.head and holds_glyphs(box.head) and not holds_drawing(box.head) then
+        n.data = "/ODF <</R (framed)>> BDC"
+      end
+      return
+    end
+    n = n.prev
+  end
+end
+
 -- The mark of beamer's rounded box (beamerboxesrounded) `width` wide, its
 -- colours `back` and `title` (RRGGBB), as a tcolorbox's; /Skin 1: the
 -- pictures wider than it are its own.
@@ -1312,9 +1356,19 @@ local tex_code = [[
   \ifdefined\@frameb@x\retexodf@frameb@x\fi
   \ifdefined\XC@frameb@x\retexodf@xcframeb@x\fi
   \ifdefined\color@block\retexodf@colorblock\fi
+  \ifdefined\framelatex\else\let\frame\retexodf@frame\fi
+  \ifdefined\openbox\retexodf@openbox\fi
+  \AddToHook{env/picture/before}{\leavevmode\retexodf@b{picture}}%
+  \AddToHook{env/picture/after}{\directlua{retexodf.drawing()}\retexodf@e}%
   \ifdefined\beamerboxesrounded\retexodf@roundedboxes\fi
   \output\expandafter{\expandafter\retexodf@norule\the\output}}%
 \protected\def\retexodf@norule{\directlua{retexodf.norule()}}%
+% LaTeX's \frame, of four rules: \fbox's.
+\protected\long\def\retexodf@frame#1{{\fboxsep\z@\fboxrule\@wholewidth\fbox{#1}}}%
+% The box at the end of amsthm's proofs, of four rules: one picture.
+\def\retexodf@openbox{%
+  \let\retexodf@obox\openbox
+  \def\openbox{\leavevmode\retexodf@b{picture}\retexodf@k{alt}{□}{DP}\retexodf@obox\retexodf@e}}%
 \def\retexodf@frameb@x{%
   \let\retexodf@framebx\@frameb@x
   \def\@frameb@x##1{\directlua{retexodf.fbox(\number\@tempboxa, \number\fboxrule,
