@@ -1000,9 +1000,7 @@ impl Writer<'_> {
                     Some(Object::Name(nm)) => {
                         String::from_utf8_lossy(&decode_name(&nm)).into_owned()
                     }
-                    Some(Object::String(s)) => {
-                        String::from_utf8_lossy(&string::bytes(&s)).into_owned()
-                    }
+                    Some(Object::String(s)) => text_string(&string::bytes(&s)),
                     Some(o) => match o.as_f64() {
                         Some(x) => n(x),
                         None => continue,
@@ -1014,6 +1012,23 @@ impl Writer<'_> {
         }
         Mark { tag, props: out }
     }
+}
+
+/// The text of a string of a mark's properties: UTF-16BE with its byte
+/// order mark (ISO 32000-2, 7.9.2.2: `ActualText`), otherwise UTF-8, as
+/// the support code writes it. What is neither becomes U+FFFD.
+fn text_string(bytes: &[u8]) -> String {
+    let Some(utf16) = bytes.strip_prefix(&[0xfe, 0xff]) else {
+        return String::from_utf8_lossy(bytes).into_owned();
+    };
+    let units = utf16.chunks(2).map(|u| match *u {
+        [a, b] => u16::from_be_bytes([a, b]),
+        // (Half a unit: no character.)
+        _ => 0xfffd,
+    });
+    char::decode_utf16(units)
+        .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
+        .collect()
 }
 
 /// The decoded contents of a page (a stream or an array of streams).
@@ -2857,6 +2872,21 @@ fn blend_css(name: &[u8]) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The strings of a mark: UTF-16BE with a byte order mark, UTF-8
+    /// without; what is damaged is replaced.
+    #[test]
+    fn strings_of_marks() {
+        assert_eq!(text_string("p\u{e9}".as_bytes()), "p\u{e9}");
+        assert_eq!(
+            text_string(&[0xfe, 0xff, 0x09, 0x26, 0x09, 0x41, 0xd8, 0x35, 0xdc, 0x00]),
+            "\u{926}\u{941}\u{1d400}"
+        );
+        assert_eq!(text_string(&[0xfe, 0xff, 0xd8, 0x35]), "\u{fffd}");
+        assert_eq!(text_string(&[0xfe, 0xff, 0x00, 0x41, 0x00]), "A\u{fffd}");
+        assert_eq!(text_string(&[0xfe, 0xff]), "");
+        assert_eq!(text_string(&[b'a', 0xff]), "a\u{fffd}");
+    }
 
     /// `n` writes the digits of `{:.3}` (ties to even on the exact value).
     #[test]
