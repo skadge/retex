@@ -20,6 +20,8 @@
 //! * [`Shaper`] applies the node-mode features to a run of characters
 //!   and returns glyphs and font kerns.
 //! * [`cff::subset`] writes the CID-keyed CFF subset that LuaTeX embeds.
+//! * [`type1`] reads and subsets Type 1 font programs, and [`fontmap`]
+//!   reads the font map and the encoding files that lead to them.
 //! * [`FontLoader`] ties it together like luaotfload's `define_font`:
 //!   it finds files (kpathsea, or the [`names`] database for `name:`
 //!   requests), caches parsed files, and shares fonts between equivalent
@@ -44,6 +46,7 @@ pub mod colr;
 pub mod colrv1;
 pub mod font;
 mod fontconfig;
+pub mod fontmap;
 pub mod glyf;
 pub mod glyf_subset;
 pub mod harf;
@@ -60,6 +63,7 @@ pub mod sfnt;
 pub mod shape;
 pub mod texfont;
 pub mod tfm;
+pub mod type1;
 mod unicode_tables;
 pub mod variations;
 pub mod vf;

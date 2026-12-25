@@ -479,7 +479,7 @@ impl Engine {
         let given = self.has_callback(Callback::FindMapFile);
         let path = self.find_file_by(Callback::FindMapFile, name, retex_kpath::FileFormat::Map);
         if given {
-            let mut map = retex_pdf::type1::FontMap::default();
+            let mut map = retex_font::fontmap::FontMap::default();
             if let Some(path) = &path
                 && let Ok(text) = std::fs::read(path)
             {

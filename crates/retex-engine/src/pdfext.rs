@@ -428,7 +428,7 @@ pub struct PdfState {
     /// The font map, read when first needed (see
     /// [`Engine::with_font_map`]); the backend marks the entries it
     /// uses through a shared reference.
-    pub font_map: std::cell::RefCell<Option<retex_pdf::type1::FontMap>>,
+    pub font_map: std::cell::RefCell<Option<retex_font::fontmap::FontMap>>,
     /// Texts set from Lua.
     pub lua: LuaPdfTexts,
     /// `\pdffeedback retval`.
@@ -508,10 +508,10 @@ impl Engine {
 
     /// Runs `f` on the font map, reading the default map file
     /// (`pdftex.map`) first if no map was read yet.
-    pub fn with_font_map<R>(&self, f: impl FnOnce(&mut retex_pdf::type1::FontMap) -> R) -> R {
+    pub fn with_font_map<R>(&self, f: impl FnOnce(&mut retex_font::fontmap::FontMap) -> R) -> R {
         let mut map = self.pdf.font_map.borrow_mut();
         let map = map.get_or_insert_with(|| {
-            let mut map = retex_pdf::type1::FontMap::default();
+            let mut map = retex_font::fontmap::FontMap::default();
             if let Some((path, text)) = self.read_map_file("pdftex.map") {
                 map.merge(&text);
                 map.files.push(path);
@@ -540,7 +540,7 @@ impl Engine {
     /// prefix comes first, which replaces it; a map line without prefix
     /// adds. In DVI mode, nothing happens.
     pub fn pdf_map(&mut self, text: &[u8], file: bool) {
-        use retex_pdf::type1::{FontMap, MapMode};
+        use retex_font::fontmap::{FontMap, MapMode};
         self.pdf.map_entries.push(text.to_vec());
         if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) <= 0 {
             return;

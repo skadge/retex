@@ -51,9 +51,9 @@ corpus.
 From retex's own code (no pdfTeX source was read):
 
 - **Fonts.** TFM loading (`crates/retex-font/src/tfm.rs`), virtual fonts
-  (`vf.rs`, packets run at shipout), `pdftex.map` and `.enc` files,
-  Type 1 embedding and subsetting with SlantFont and ExtendFont
-  (`crates/retex-pdf/src/type1.rs`), PK fonts as Type 3 (`pk.rs`). These
+  (`vf.rs`, packets run at shipout), `pdftex.map` and `.enc` files
+  (`fontmap.rs`), Type 1 subsetting (`type1.rs`) and embedding with
+  SlantFont and ExtendFont (`crates/retex-pdf/src/type1.rs`), PK fonts as Type 3 (`pk.rs`). These
   serve the 8-bit fonts LaTeX's `fontenc` selects (T1, OT1, TS1), which
   pdflatex documents use throughout.
 - **Output.** A DVI writer (`dvi.rs`), `\special`, and PDF whatsits for
@@ -340,7 +340,7 @@ document.
   documents.
 - Done in November 2026: map lines and map files given by the document
   change the font map the PDF writer reads (`FontMap` in
-  `crates/retex-pdf/src/type1.rs`, kept by the engine in `PdfState`),
+  `crates/retex-font/src/fontmap.rs`, kept by the engine in `PdfState`),
   with the `+`, `=` and `-` prefixes, the rule that a font's entry is
   fixed once the font is first shipped out, and a map file without
   prefix before the first font replacing `pdftex.map`. The warnings

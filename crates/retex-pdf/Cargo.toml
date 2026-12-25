@@ -18,6 +18,7 @@ workspace = true
 flate2.workspace = true
 jpeg-encoder.workspace = true
 thiserror.workspace = true
+retex-font.workspace = true
 retex-image.workspace = true
 retex-pdf-reader.workspace = true
 

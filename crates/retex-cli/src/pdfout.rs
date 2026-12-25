@@ -45,7 +45,7 @@ pub struct PdfBackend {
     /// Whether `ps2pk35.map` was looked up for a PostScript base font.
     base35_map: bool,
     /// Type 1 font programs by file, and the files embedded (for the log).
-    type1_programs: HashMap<PathBuf, Arc<retex_pdf::type1::Type1>>,
+    type1_programs: HashMap<PathBuf, Arc<retex_font::type1::Type1>>,
     type1_files: Vec<String>,
     /// The encoding file of each Type 1 font, in the order of first use.
     type1_encs: Vec<String>,
@@ -932,9 +932,9 @@ impl PdfBackend {
                 self.log_notes.push(format!("{{{path}}}"));
             }
             self.type1_encs.push(path);
-            Some(retex_pdf::type1::parse_encoding(&String::from_utf8_lossy(
-                &text,
-            )))
+            Some(retex_font::fontmap::parse_encoding(
+                &String::from_utf8_lossy(&text),
+            ))
         });
         let program = match &entry.font_file {
             Some(file) => {
@@ -943,7 +943,7 @@ impl PdfBackend {
                     Some(p) => p.clone(),
                     None => {
                         let data = std::fs::read(&path).ok()?;
-                        let p = Arc::new(retex_pdf::type1::Type1::parse(&data)?);
+                        let p = Arc::new(retex_font::type1::Type1::parse(&data)?);
                         self.type1_programs.insert(path.clone(), p.clone());
                         self.type1_files.push(path.to_string_lossy().into_owned());
                         p

@@ -7,7 +7,7 @@
 | `retex-arith` | `Scaled` fixed-point numbers, glue arithmetic, TeX-exact rounding, badness |
 | `retex-kpath` | Native kpathsea: `texmf.cnf`, `ls-R` databases, search paths |
 | `retex-texlive` | The TeX Live year of a run (`--tl`, `RETEX_TL`, `release-texlive.txt`), `texlive.tlpdb` read as an index from files to packages, the system's command to install a package, and (feature `download`) TeX Live's repositories, the signature check and retex's tree of downloaded packages (`docs/design/package-download.md`) |
-| `retex-font` | OpenType parsing, TFM, native luaotfload-equivalent font loading and node processing |
+| `retex-font` | OpenType parsing, TFM, Type 1 fonts and the font map, native luaotfload-equivalent font loading and node processing |
 | `retex-hyph` | Liang hyphenation patterns and exceptions |
 | `retex-engine` | The TeX machine: tokens, eqtb, expansion, main control, nodes, line breaking, the page builder, logging |
 | `retex-lpeg` | LPeg 1.0.1 (the `lpeg` library LuaTeX bundles) and an optional `re` module |

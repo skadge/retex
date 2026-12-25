@@ -242,7 +242,7 @@ impl Font {
         // The encoding: the base (standard, or the program's own), then
         // the differences.
         let mut encoding: Vec<Option<String>> = (0..256)
-            .map(|c| retex_pdf::type1::standard_encoding_name(c).map(str::to_owned))
+            .map(|c| retex_font::type1::standard_encoding_name(c).map(str::to_owned))
             .collect();
         if let Program::Type1 { .. } = program
             && let Some(builtin) = builtin_encoding(pdf, fd.as_ref())
@@ -469,7 +469,7 @@ fn load_program(
             .max(0) as usize;
         let l1 = l1.min(data.len());
         let enc = data[l1..(l1 + l2).min(data.len())].to_vec();
-        let Some(t1) = retex_pdf::type1::Type1::from_parts(data[..l1].to_vec(), enc) else {
+        let Some(t1) = retex_font::type1::Type1::from_parts(data[..l1].to_vec(), enc) else {
             warn(format!("font {name}: its Type 1 program cannot be read"));
             return (Program::None, thousandth);
         };
@@ -551,7 +551,7 @@ fn builtin_encoding(pdf: &PdfFile, fd: Option<&Dict>) -> Option<Vec<Option<Strin
         .and_then(|v| v.as_i64())
         .unwrap_or(0)
         .max(0) as usize;
-    let t1 = retex_pdf::type1::Type1::from_parts(data[..l1.min(data.len())].to_vec(), Vec::new())?;
+    let t1 = retex_font::type1::Type1::from_parts(data[..l1.min(data.len())].to_vec(), Vec::new())?;
     if t1.builtin.is_empty() {
         return None;
     }

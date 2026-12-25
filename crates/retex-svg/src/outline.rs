@@ -562,7 +562,7 @@ impl T1State {
                     self.arg(3),
                     self.arg(4),
                 );
-                let name = |c: f64| retex_pdf::type1::standard_encoding_name(c as usize);
+                let name = |c: f64| retex_font::type1::standard_encoding_name(c as usize);
                 if let Some(base) = name(bchar).and_then(|n| glyphs.get(n)) {
                     let mut st = T1State::default();
                     let base = base.clone();
