@@ -29,8 +29,9 @@ use retex_pdf_reader::{Dict, Object};
 
 use crate::cmyk::replace_stream;
 use crate::content::{self, Token};
+use crate::state::{self, Interpreter, Overprint, State};
 use crate::table::{Entry, Table, name, set};
-use retex_pdf_reader::matrix::{IDENTITY, Matrix, concat};
+use retex_pdf_reader::matrix::{IDENTITY, concat};
 
 /// Text below this size (in PostScript points, as printed) overprints
 /// when it is black (GWG 2022: 12 pt).
@@ -39,38 +40,21 @@ pub const TEXT: f64 = 12.0;
 /// are black (GWG 2022: 2 pt).
 pub const LINE: f64 = 2.0;
 
-/// Overprint as a graphics state sets it: stroking (`OP`), filling
-/// (`op`) and the mode (`OPM`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct Overprint {
-    stroke: bool,
-    fill: bool,
-    mode1: bool,
+/// The name of the graphics state resource that sets `o`.
+fn resource_name(o: Overprint) -> Vec<u8> {
+    format!(
+        "RXop{}{}{}",
+        u8::from(o.stroke),
+        u8::from(o.fill),
+        u8::from(o.mode1)
+    )
+    .into_bytes()
 }
 
-impl Overprint {
-    const OFF: Overprint = Overprint {
-        stroke: false,
-        fill: false,
-        mode1: false,
-    };
-
-    /// The name of the graphics state resource that sets it.
-    fn resource(self) -> Vec<u8> {
-        format!(
-            "RXop{}{}{}",
-            u8::from(self.stroke),
-            u8::from(self.fill),
-            u8::from(self.mode1)
-        )
-        .into_bytes()
-    }
-}
-
-/// The graphics state, as far as black overprint needs it.
-#[derive(Clone)]
-struct Gs {
-    ctm: Matrix,
+/// What black overprint follows besides the common graphics state, whose
+/// overprint is the one the document sets.
+#[derive(Clone, Default)]
+struct Black {
     /// Whether the fill and the stroke colours are black ink alone in
     /// DeviceCMYK.
     fill_black: bool,
@@ -78,15 +62,11 @@ struct Gs {
     /// Whether the fill and stroke spaces are DeviceCMYK.
     fill_cmyk: bool,
     stroke_cmyk: bool,
-    line_width: f64,
-    /// The overprint the document sets.
-    doc: Overprint,
     /// The overprint in effect (the document's, or one inserted here).
     actual: Overprint,
-    font: Option<u32>,
-    size: f64,
-    render: i64,
 }
+
+type Gs = State<Black>;
 
 /// Whether CMYK `c` is black ink alone.
 fn black_ink(c: &[f64]) -> bool {
@@ -123,22 +103,9 @@ pub fn black(t: &mut Table) -> usize {
     };
     for (n, page) in pass.t.pages() {
         let res = page.get(b"Resources").and_then(|r| pass.t.dict(r)).cloned();
-        let mut gs = Gs {
-            ctm: IDENTITY,
-            fill_black: false,
-            stroke_black: false,
-            fill_cmyk: false,
-            stroke_cmyk: false,
-            line_width: 1.0,
-            doc: Overprint::OFF,
-            actual: Overprint::OFF,
-            font: None,
-            size: 0.0,
-            render: 0,
-        };
-        let mut stack = Vec::new();
+        let mut it = Interpreter::new(State::new(Black::default()));
         for s in pass.t.content_refs(&page) {
-            pass.stream(s, n, res.as_ref(), &mut gs, &mut stack, 0);
+            pass.stream(s, n, res.as_ref(), &mut it, 0);
         }
     }
     let Pass {
@@ -164,7 +131,7 @@ pub fn black(t: &mut Table) -> usize {
                 set(&mut d, b"OPM", Object::Int(i64::from(o.mode1)));
                 t.add(Entry::Plain(Object::Dict(d)))
             });
-            add_resource(t, owner, &o.resource(), r);
+            add_resource(t, owner, &resource_name(o), r);
         }
     }
     count
@@ -251,14 +218,13 @@ impl Pass<'_> {
     }
 
     /// Interprets (and rewrites) content stream `n`, drawn by `owner`
-    /// (a page or a form) with resources `res`, from state `gs`.
+    /// (a page or a form) with resources `res`, from the state of `it`.
     fn stream(
         &mut self,
         n: u32,
         owner: u32,
         res: Option<&Dict>,
-        gs: &mut Gs,
-        stack: &mut Vec<Gs>,
+        it: &mut Interpreter<Black>,
         depth: usize,
     ) {
         if depth > 12 {
@@ -275,12 +241,9 @@ impl Pass<'_> {
         let mut out: Vec<Token> = Vec::with_capacity(tokens.len());
         let mut operands: Vec<Token> = Vec::new();
         let mut changed = false;
-        // The path: whether it is rectangles only, and their thinnest
-        // side.
-        let mut rects_only = true;
-        let mut thinnest = f64::MAX;
-        let mut has_path = false;
-        let mut tm_linear = IDENTITY;
+        // Each stream starts without a path, outside a text object.
+        it.take_path();
+        it.tm = IDENTITY;
         for tok in tokens {
             let op = match tok {
                 Token::Op(op) => op,
@@ -289,7 +252,8 @@ impl Pass<'_> {
                     continue;
                 }
                 Token::InlineImage { .. } => {
-                    changed |= self.want(gs, gs.doc, owner, &mut out);
+                    let document = it.gs.overprint;
+                    changed |= self.want(&mut it.gs, document, owner, &mut out);
                     out.append(&mut operands);
                     out.push(tok);
                     continue;
@@ -298,105 +262,22 @@ impl Pass<'_> {
             let nums = content::numbers(&operands).unwrap_or_default();
             // The overprint the operator paints with, if it paints.
             let mut paint: Option<Overprint> = None;
-            match op.as_slice() {
-                b"q" => stack.push(gs.clone()),
-                b"Q" => {
-                    if let Some(s) = stack.pop() {
-                        *gs = s;
-                    }
-                }
-                b"cm" if nums.len() == 6 => {
-                    let m = [nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]];
-                    gs.ctm = concat(m, gs.ctm);
-                }
-                b"w" if nums.len() == 1 => gs.line_width = nums[0],
-                b"gs" => {
-                    if let Some(Token::Operand(Object::Name(g))) = operands.last()
-                        && let Some(d) = res
-                            .and_then(|r| r.get(b"ExtGState"))
-                            .and_then(|e| t.dict(e))
-                            .and_then(|e| e.get(g))
-                            .and_then(|e| t.dict(e))
-                    {
-                        let b = |k: &[u8]| match d.get(k) {
-                            Some(Object::Bool(b)) => Some(*b),
-                            _ => None,
-                        };
-                        for o in [&mut gs.doc, &mut gs.actual] {
-                            if let Some(v) = b(b"OP") {
-                                o.stroke = v;
-                                o.fill = v;
-                            }
-                            if let Some(v) = b(b"op") {
-                                o.fill = v;
-                            }
-                            if let Some(m) = d.get(b"OPM").and_then(Object::as_i64) {
-                                o.mode1 = m == 1;
-                            }
-                        }
-                        if let Some(w) = d.get(b"LW").and_then(Object::as_f64) {
-                            gs.line_width = w;
-                        }
-                    }
-                }
-                b"k" | b"K" if nums.len() == 4 => {
-                    if op == b"k" {
-                        gs.fill_cmyk = true;
-                        gs.fill_black = black_ink(&nums);
-                    } else {
-                        gs.stroke_cmyk = true;
-                        gs.stroke_black = black_ink(&nums);
-                    }
-                }
-                b"g" | b"rg" => {
-                    gs.fill_cmyk = false;
-                    gs.fill_black = false;
-                }
-                b"G" | b"RG" => {
-                    gs.stroke_cmyk = false;
-                    gs.stroke_black = false;
-                }
-                b"cs" | b"CS" => {
-                    let cmyk = matches!(operands.last(),
-                        Some(Token::Operand(o)) if is_device_cmyk(t, o, res));
-                    // The initial colour of DeviceCMYK is black.
-                    if op == b"cs" {
-                        gs.fill_cmyk = cmyk;
-                        gs.fill_black = cmyk;
-                    } else {
-                        gs.stroke_cmyk = cmyk;
-                        gs.stroke_black = cmyk;
-                    }
-                }
-                b"sc" | b"scn" => gs.fill_black = gs.fill_cmyk && black_ink(&nums),
-                b"SC" | b"SCN" => gs.stroke_black = gs.stroke_cmyk && black_ink(&nums),
-                b"m" | b"l" | b"c" | b"v" | b"y" | b"h" => {
-                    has_path = true;
-                    if op != b"m" && op != b"h" {
-                        rects_only = false;
-                    }
-                }
-                b"re" if nums.len() == 4 => {
-                    has_path = true;
-                    let m = &gs.ctm;
-                    // The sides of the rectangle as drawn.
-                    let w = nums[2].abs() * (m[0] * m[0] + m[1] * m[1]).sqrt();
-                    let h = nums[3].abs() * (m[2] * m[2] + m[3] * m[3]).sqrt();
-                    thinnest = thinnest.min(w.min(h));
-                }
-                b"f" | b"F" | b"f*" | b"B" | b"B*" | b"b" | b"b*" | b"S" | b"s" => {
-                    let fills = !matches!(op.as_slice(), b"S" | b"s");
-                    let strokes = !matches!(op.as_slice(), b"f" | b"F" | b"f*");
-                    let mut o = gs.doc;
+            it.step(t, res, &op, &operands, &nums);
+            if let Some(paints) = state::painting(&op) {
+                let path = it.take_path();
+                let gs = &it.gs;
+                if paints.fills || paints.strokes {
+                    let mut o = gs.overprint;
                     let mut set_here = false;
-                    if has_path && fills && rects_only && thinnest < LINE && gs.fill_black {
+                    let has_path = path.bbox.is_some();
+                    let rule = path.rects_only && path.thinnest < LINE;
+                    if has_path && paints.fills && rule && gs.own.fill_black {
                         o.fill = true;
                         o.mode1 = true;
                         set_here = true;
                     }
-                    let m = &gs.ctm;
-                    let width = gs.line_width * (m[0] * m[3] - m[1] * m[2]).abs().sqrt();
-                    if has_path && strokes && width < LINE && gs.stroke_black {
+                    let thin = gs.drawn_line_width() < LINE;
+                    if has_path && paints.strokes && thin && gs.own.stroke_black {
                         o.stroke = true;
                         o.mode1 = true;
                         set_here = true;
@@ -405,63 +286,72 @@ impl Pass<'_> {
                         self.count += 1;
                     }
                     paint = Some(o);
-                    rects_only = true;
-                    thinnest = f64::MAX;
-                    has_path = false;
                 }
-                b"n" => {
-                    rects_only = true;
-                    thinnest = f64::MAX;
-                    has_path = false;
+            }
+            let gs = &mut it.gs;
+            match op.as_slice() {
+                b"gs" => {
+                    if let Some(d) = state::ext_gstate(t, res, &operands) {
+                        gs.own.actual.set(d);
+                    }
                 }
-                b"sh" => paint = Some(gs.doc),
+                b"k" | b"K" if nums.len() == 4 => {
+                    if op == b"k" {
+                        gs.own.fill_cmyk = true;
+                        gs.own.fill_black = black_ink(&nums);
+                    } else {
+                        gs.own.stroke_cmyk = true;
+                        gs.own.stroke_black = black_ink(&nums);
+                    }
+                }
+                b"g" | b"rg" => {
+                    gs.own.fill_cmyk = false;
+                    gs.own.fill_black = false;
+                }
+                b"G" | b"RG" => {
+                    gs.own.stroke_cmyk = false;
+                    gs.own.stroke_black = false;
+                }
+                b"cs" | b"CS" => {
+                    let cmyk = matches!(operands.last(),
+                        Some(Token::Operand(o)) if is_device_cmyk(t, o, res));
+                    // The initial colour of DeviceCMYK is black.
+                    if op == b"cs" {
+                        gs.own.fill_cmyk = cmyk;
+                        gs.own.fill_black = cmyk;
+                    } else {
+                        gs.own.stroke_cmyk = cmyk;
+                        gs.own.stroke_black = cmyk;
+                    }
+                }
+                b"sc" | b"scn" => gs.own.fill_black = gs.own.fill_cmyk && black_ink(&nums),
+                b"SC" | b"SCN" => gs.own.stroke_black = gs.own.stroke_cmyk && black_ink(&nums),
+                b"sh" => paint = Some(gs.overprint),
                 b"Do" => {
-                    changed |= self.want(gs, gs.doc, owner, &mut out);
-                    if let Some(Token::Operand(Object::Name(x))) = operands.last()
-                        && let Some(Object::Ref(f, _)) = res
-                            .and_then(|r| r.get(b"XObject"))
-                            .and_then(|x| t.dict(x))
-                            .and_then(|d| d.get(x))
-                    {
-                        self.form(*f, gs, res, depth);
+                    changed |= self.want(gs, gs.overprint, owner, &mut out);
+                    if let Some(f) = state::xobject(t, res, &operands) {
+                        self.form(f, gs, res, depth);
                     }
                 }
                 // Text.
-                b"BT" => tm_linear = IDENTITY,
-                b"Tf" => {
-                    if let [Token::Operand(Object::Name(f)), Token::Operand(s)] = &operands[..] {
-                        gs.size = s.as_f64().unwrap_or(0.0);
-                        gs.font = res
-                            .and_then(|r| r.get(b"Font"))
-                            .and_then(|x| t.dict(x))
-                            .and_then(|x| x.get(f))
-                            .and_then(|f| match f {
-                                Object::Ref(n, _) => Some(*n),
-                                _ => None,
-                            });
-                    }
-                }
-                b"Tr" if nums.len() == 1 => gs.render = nums[0] as i64,
-                b"Tm" if nums.len() == 6 => {
-                    tm_linear = [nums[0], nums[1], nums[2], nums[3], 0.0, 0.0];
-                }
                 b"Tj" | b"TJ" | b"'" | b"\"" => {
                     // The size the text is set at, or the size its glyphs
                     // are drawn at if smaller: a CFF font whose outlines
                     // are in 2048 units per em under a matrix of 1/1000
                     // (as LuaTeX embeds them) is set at half its size,
                     // which is what printers' preflight reads.
-                    let scale = gs.font.map_or(1.0, |f| self.size_scale(f));
-                    let trm = concat(tm_linear, gs.ctm);
-                    let size = gs.size.abs() * scale * (trm[2] * trm[2] + trm[3] * trm[3]).sqrt();
-                    let mut o = gs.doc;
-                    let fills = matches!(gs.render, 0 | 2 | 4 | 6);
-                    let strokes = matches!(gs.render, 1 | 2 | 5 | 6);
-                    let small = size < TEXT && gs.render != 3 && gs.render != 7;
+                    let scale = gs.text.font.map_or(1.0, |f| self.size_scale(f));
+                    let trm = concat(it.tm, gs.ctm);
+                    let size =
+                        gs.text.size.abs() * scale * (trm[2] * trm[2] + trm[3] * trm[3]).sqrt();
+                    let mut o = gs.overprint;
+                    let fills = matches!(gs.text.render, 0 | 2 | 4 | 6);
+                    let strokes = matches!(gs.text.render, 1 | 2 | 5 | 6);
+                    let small = size < TEXT && gs.text.render != 3 && gs.text.render != 7;
                     // Text drawn with both fill and stroke overprints only
                     // when both are black.
-                    let fill_ok = !fills || gs.fill_black;
-                    let stroke_ok = !strokes || gs.stroke_black;
+                    let fill_ok = !fills || gs.own.fill_black;
+                    let stroke_ok = !strokes || gs.own.stroke_black;
                     if small && fill_ok && stroke_ok && (fills || strokes) {
                         if fills {
                             o.fill = true;
@@ -470,7 +360,7 @@ impl Pass<'_> {
                             o.stroke = true;
                         }
                         o.mode1 = true;
-                        if o != gs.doc {
+                        if o != gs.overprint {
                             self.count += 1;
                         }
                     }
@@ -494,13 +384,13 @@ impl Pass<'_> {
     /// `out` if it is not; the resources of `owner` will name it.
     /// Returns whether one was inserted.
     fn want(&mut self, gs: &mut Gs, o: Overprint, owner: u32, out: &mut Vec<Token>) -> bool {
-        if gs.actual == o {
+        if gs.own.actual == o {
             return false;
         }
-        out.push(Token::Operand(Object::Name(o.resource())));
+        out.push(Token::Operand(Object::Name(resource_name(o))));
         out.push(Token::Op(b"gs".to_vec()));
         self.used.entry(owner).or_default().insert(o);
-        gs.actual = o;
+        gs.own.actual = o;
         true
     }
 
@@ -516,11 +406,8 @@ impl Pass<'_> {
             return;
         }
         let mut g = gs.clone();
-        if let Some(Object::Array(m)) = dict.get(b"Matrix").and_then(|m| t.resolve(m))
-            && let Some(m) = m.iter().map(Object::as_f64).collect::<Option<Vec<_>>>()
-            && m.len() == 6
-        {
-            g.ctm = concat([m[0], m[1], m[2], m[3], m[4], m[5]], g.ctm);
+        if let Some(m) = state::form_matrix(t, dict) {
+            g.ctm = concat(m, g.ctm);
         }
         let own = dict.get(b"Resources").and_then(|r| t.dict(r)).cloned();
         if own.is_none() {
@@ -528,8 +415,8 @@ impl Pass<'_> {
             // graphics states cannot be named in it.
             return;
         }
-        let mut stack = Vec::new();
-        self.stream(n, n, own.as_ref().or(res), &mut g, &mut stack, depth + 1);
+        let mut it = Interpreter::new(g);
+        self.stream(n, n, own.as_ref().or(res), &mut it, depth + 1);
     }
 }
 
@@ -538,11 +425,8 @@ impl Pass<'_> {
 fn is_device_cmyk(t: &Table, o: &Object, res: Option<&Dict>) -> bool {
     match o.as_name() {
         Some(b"DeviceCMYK") => true,
-        Some(n) => matches!(
-            res.and_then(|r| r.get(b"ColorSpace"))
-                .and_then(|c| t.dict(c))
-                .and_then(|c| c.get(n))
-                .and_then(|v| t.resolve(v)),
+        Some(_) => matches!(
+            state::resource(t, res, b"ColorSpace", o).and_then(|v| t.resolve(v)),
             Some(Object::Name(d)) if d == b"DeviceCMYK"
         ),
         None => false,

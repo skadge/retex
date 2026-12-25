@@ -23,6 +23,7 @@ use retex_pdf_reader::{Dict, Object, PdfFile, string};
 
 use crate::boxes::{MM, Rect};
 use crate::content::{self, Token};
+use crate::state::{self, Interpreter, State};
 use crate::table::{Entry, Table};
 use retex_pdf_reader::matrix::{IDENTITY, Matrix, apply, concat, invert, transform};
 
@@ -305,29 +306,19 @@ impl Inks {
     }
 }
 
-/// The graphics state.
+/// What the checks follow besides the common graphics state: the clip
+/// and the colours.
 #[derive(Clone)]
-struct Gs {
-    ctm: Matrix,
+struct Paint {
+    /// The box of the clipping region; `None`: nothing is drawn.
     clip: Option<Rect>,
     fill: Colour,
     stroke: Colour,
     fill_space: Space,
     stroke_space: Space,
-    line_width: f64,
-    overprint_fill: bool,
-    overprint_stroke: bool,
-    /// Overprint mode 1: zero CMYK components leave the inks below.
-    overprint_mode1: bool,
-    font: Option<u32>,
-    size: f64,
-    char_spacing: f64,
-    word_spacing: f64,
-    scale: f64,
-    leading: f64,
-    rise: f64,
-    render: i64,
 }
+
+type Gs = State<Paint>;
 
 /// A colour space set with `cs`/`CS`.
 #[derive(Clone, Debug)]
@@ -371,11 +362,7 @@ fn space(t: &Table, o: &Object, res: Option<&Dict>, depth: usize) -> Space {
             b"DeviceGray" | b"G" | b"CalGray" => Space::Gray,
             b"DeviceRGB" | b"RGB" | b"CalRGB" => Space::Rgb,
             b"DeviceCMYK" | b"CMYK" => Space::Cmyk,
-            _ => match res
-                .and_then(|r| r.get(b"ColorSpace"))
-                .and_then(|c| t.dict(c))
-                .and_then(|c| c.get(n))
-            {
+            _ => match state::resource(t, res, b"ColorSpace", o) {
                 Some(v) => {
                     let v = t.resolve(v).cloned().unwrap_or(Object::Null);
                     space(t, &v, None, depth + 1)
@@ -779,26 +766,13 @@ pub fn check_table(t: &Table) -> Vec<Finding> {
                 data.push(b'\n');
             }
         }
-        let gs = Gs {
-            ctm: IDENTITY,
+        let gs = State::new(Paint {
             clip: Some(crop),
             fill: Colour::Gray(0.0),
             stroke: Colour::Gray(0.0),
             fill_space: Space::Gray,
             stroke_space: Space::Gray,
-            line_width: 1.0,
-            overprint_fill: false,
-            overprint_stroke: false,
-            overprint_mode1: false,
-            font: None,
-            size: 0.0,
-            char_spacing: 0.0,
-            word_spacing: 0.0,
-            scale: 1.0,
-            leading: 0.0,
-            rise: 0.0,
-            render: 0,
-        };
+        });
         p.run(&data, res.as_ref(), gs, 0);
         out.extend(group(i as u32 + 1, &p.hits));
     }
@@ -849,26 +823,21 @@ fn group(page: u32, hits: &[Hit]) -> Vec<Finding> {
 
 impl Page<'_> {
     /// Interprets content `data` with resources `res`.
-    fn run(&mut self, data: &[u8], res: Option<&Dict>, mut gs: Gs, depth: usize) {
+    fn run(&mut self, data: &[u8], res: Option<&Dict>, gs: Gs, depth: usize) {
         if depth > 12 {
             return;
         }
         let tokens = content::parse(data);
-        let mut stack: Vec<Gs> = Vec::new();
-        let mut path: Option<Rect> = None;
-        // Whether the path is only rectangles, and the smallest side of
-        // its rectangles.
-        let mut rects_only = true;
+        let mut it = Interpreter::new(gs);
+        // The smallest side of the path's rectangles.
         let mut thinnest = f64::MAX;
         let mut pending_clip = false;
-        let mut tm = IDENTITY;
-        let mut tlm = IDENTITY;
         let mut operand_start = 0;
         for (i, tok) in tokens.iter().enumerate() {
             let op = match tok {
                 Token::Operand(_) => continue,
                 Token::InlineImage { dict, .. } => {
-                    self.inline_image(dict, &gs);
+                    self.inline_image(dict, &it.gs);
                     operand_start = i + 1;
                     continue;
                 }
@@ -877,135 +846,69 @@ impl Page<'_> {
             let operands = &tokens[operand_start..i];
             operand_start = i + 1;
             let nums = content::numbers(operands).unwrap_or_default();
-            let mut add = |x: f64, y: f64, ctm: &Matrix| {
-                let (x, y) = apply(*ctm, x, y);
-                let r = path.get_or_insert([x, y, x, y]);
-                r[0] = r[0].min(x);
-                r[1] = r[1].min(y);
-                r[2] = r[2].max(x);
-                r[3] = r[3].max(y);
-            };
+            it.step(self.t, res, op, operands, &nums);
+            if let Some(paints) = state::painting(op) {
+                let path = it.take_path();
+                if let Some(r) = path.bbox {
+                    if paints.fills {
+                        self.fill(&it.gs, r, path.rects_only.then_some(thinnest));
+                    }
+                    if paints.strokes {
+                        self.stroke(&it.gs, r);
+                    }
+                    if pending_clip {
+                        let clip = &mut it.gs.own.clip;
+                        *clip = clip.and_then(|c| intersect(&c, &r));
+                    }
+                }
+                thinnest = f64::MAX;
+                pending_clip = false;
+                continue;
+            }
+            let gs = &mut it.gs;
             match op {
-                b"q" => stack.push(gs.clone()),
-                b"Q" => {
-                    if let Some(s) = stack.pop() {
-                        gs = s;
-                    }
-                }
-                b"cm" if nums.len() == 6 => {
-                    let m = [nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]];
-                    gs.ctm = concat(m, gs.ctm);
-                }
-                b"w" if nums.len() == 1 => gs.line_width = nums[0],
-                b"gs" => {
-                    if let Some(Token::Operand(Object::Name(n))) = operands.last()
-                        && let Some(d) = res
-                            .and_then(|r| r.get(b"ExtGState"))
-                            .and_then(|g| self.t.dict(g))
-                            .and_then(|g| g.get(n))
-                            .and_then(|g| self.t.dict(g))
-                    {
-                        let b = |k: &[u8]| match d.get(k) {
-                            Some(Object::Bool(b)) => Some(*b),
-                            _ => None,
-                        };
-                        if let Some(v) = b(b"OP") {
-                            gs.overprint_stroke = v;
-                            gs.overprint_fill = v;
-                        }
-                        if let Some(v) = b(b"op") {
-                            gs.overprint_fill = v;
-                        }
-                        if let Some(m) = d.get(b"OPM").and_then(Object::as_i64) {
-                            gs.overprint_mode1 = m == 1;
-                        }
-                        if let Some(w) = d.get(b"LW").and_then(Object::as_f64) {
-                            gs.line_width = w;
-                        }
-                    }
-                }
-                b"m" | b"l" if nums.len() == 2 => {
-                    if op == b"l" {
-                        rects_only = false;
-                    }
-                    add(nums[0], nums[1], &gs.ctm);
-                }
-                b"c" if nums.len() == 6 => {
-                    rects_only = false;
-                    for p in nums.chunks(2) {
-                        add(p[0], p[1], &gs.ctm);
-                    }
-                }
-                b"v" | b"y" if nums.len() == 4 => {
-                    rects_only = false;
-                    for p in nums.chunks(2) {
-                        add(p[0], p[1], &gs.ctm);
-                    }
-                }
                 b"re" if nums.len() == 4 => {
                     let r = transform(
                         gs.ctm,
                         [nums[0], nums[1], nums[0] + nums[2], nums[1] + nums[3]],
                     );
                     thinnest = thinnest.min((r[2] - r[0]).min(r[3] - r[1]));
-                    add(r[0], r[1], &IDENTITY);
-                    add(r[2], r[3], &IDENTITY);
                 }
-                b"h" => {}
                 b"W" | b"W*" => pending_clip = true,
-                b"f" | b"F" | b"f*" | b"B" | b"B*" | b"b" | b"b*" | b"S" | b"s" | b"n" => {
-                    if let Some(r) = path {
-                        let fills = !matches!(op, b"S" | b"s" | b"n");
-                        let strokes = matches!(op, b"S" | b"s" | b"B" | b"B*" | b"b" | b"b*");
-                        if fills {
-                            self.fill(&gs, r, rects_only.then_some(thinnest));
-                        }
-                        if strokes {
-                            self.stroke(&gs, r);
-                        }
-                        if pending_clip {
-                            gs.clip = gs.clip.and_then(|c| intersect(&c, &r));
-                        }
-                    }
-                    path = None;
-                    rects_only = true;
-                    thinnest = f64::MAX;
-                    pending_clip = false;
-                }
                 // Colour.
                 b"g" if nums.len() == 1 => {
-                    gs.fill_space = Space::Gray;
-                    gs.fill = Colour::Gray(nums[0]);
+                    gs.own.fill_space = Space::Gray;
+                    gs.own.fill = Colour::Gray(nums[0]);
                 }
                 b"G" if nums.len() == 1 => {
-                    gs.stroke_space = Space::Gray;
-                    gs.stroke = Colour::Gray(nums[0]);
+                    gs.own.stroke_space = Space::Gray;
+                    gs.own.stroke = Colour::Gray(nums[0]);
                 }
                 b"rg" if nums.len() == 3 => {
-                    gs.fill_space = Space::Rgb;
-                    gs.fill = Colour::Rgb([nums[0], nums[1], nums[2]]);
+                    gs.own.fill_space = Space::Rgb;
+                    gs.own.fill = Colour::Rgb([nums[0], nums[1], nums[2]]);
                 }
                 b"RG" if nums.len() == 3 => {
-                    gs.stroke_space = Space::Rgb;
-                    gs.stroke = Colour::Rgb([nums[0], nums[1], nums[2]]);
+                    gs.own.stroke_space = Space::Rgb;
+                    gs.own.stroke = Colour::Rgb([nums[0], nums[1], nums[2]]);
                 }
                 b"k" if nums.len() == 4 => {
-                    gs.fill_space = Space::Cmyk;
-                    gs.fill = Colour::Cmyk([nums[0], nums[1], nums[2], nums[3]]);
+                    gs.own.fill_space = Space::Cmyk;
+                    gs.own.fill = Colour::Cmyk([nums[0], nums[1], nums[2], nums[3]]);
                 }
                 b"K" if nums.len() == 4 => {
-                    gs.stroke_space = Space::Cmyk;
-                    gs.stroke = Colour::Cmyk([nums[0], nums[1], nums[2], nums[3]]);
+                    gs.own.stroke_space = Space::Cmyk;
+                    gs.own.stroke = Colour::Cmyk([nums[0], nums[1], nums[2], nums[3]]);
                 }
                 b"cs" | b"CS" => {
                     if let Some(Token::Operand(o)) = operands.last() {
                         let s = space(self.t, o, res, 0);
                         if op == b"cs" {
-                            gs.fill = s.initial();
-                            gs.fill_space = s;
+                            gs.own.fill = s.initial();
+                            gs.own.fill_space = s;
                         } else {
-                            gs.stroke = s.initial();
-                            gs.stroke_space = s;
+                            gs.own.stroke = s.initial();
+                            gs.own.stroke_space = s;
                         }
                     }
                 }
@@ -1024,89 +927,38 @@ impl Page<'_> {
                     let c = if pattern {
                         Colour::Other
                     } else if fill {
-                        gs.fill_space.colour(&v)
+                        gs.own.fill_space.colour(&v)
                     } else {
-                        gs.stroke_space.colour(&v)
+                        gs.own.stroke_space.colour(&v)
                     };
                     if fill {
-                        gs.fill = c;
+                        gs.own.fill = c;
                     } else {
-                        gs.stroke = c;
+                        gs.own.stroke = c;
                     }
                 }
                 // XObjects and shadings.
                 b"Do" => {
-                    if let Some(Token::Operand(Object::Name(n))) = operands.last()
-                        && let Some(Object::Ref(x, _)) = res
-                            .and_then(|r| r.get(b"XObject"))
-                            .and_then(|x| self.t.dict(x))
-                            .and_then(|x| x.get(n))
-                    {
-                        self.xobject(*x, &gs, res, depth);
+                    if let Some(x) = state::xobject(self.t, res, operands) {
+                        self.xobject(x, gs, res, depth);
                     }
                 }
                 b"sh" => {
                     // The shading paints the clipping region: its colour
                     // is not looked at, its place is.
-                    if let Some(c) = gs.clip {
+                    if let Some(c) = gs.own.clip {
                         self.colour_at(c);
                         self.place(c, true);
                     }
                 }
                 // Text.
-                b"BT" => {
-                    tm = IDENTITY;
-                    tlm = IDENTITY;
-                }
-                b"Tf" => {
-                    if let [Token::Operand(Object::Name(f)), Token::Operand(s)] = operands {
-                        gs.size = s.as_f64().unwrap_or(0.0);
-                        gs.font = res
-                            .and_then(|r| r.get(b"Font"))
-                            .and_then(|x| self.t.dict(x))
-                            .and_then(|x| x.get(f))
-                            .and_then(|f| match f {
-                                Object::Ref(n, _) => Some(*n),
-                                _ => None,
-                            });
-                    }
-                }
-                b"Tc" if nums.len() == 1 => gs.char_spacing = nums[0],
-                b"Tw" if nums.len() == 1 => gs.word_spacing = nums[0],
-                b"Tz" if nums.len() == 1 => gs.scale = nums[0] / 100.0,
-                b"TL" if nums.len() == 1 => gs.leading = nums[0],
-                b"Ts" if nums.len() == 1 => gs.rise = nums[0],
-                b"Tr" if nums.len() == 1 => gs.render = nums[0] as i64,
-                b"Td" | b"TD" if nums.len() == 2 => {
-                    if op == b"TD" {
-                        gs.leading = -nums[1];
-                    }
-                    tlm = concat([1.0, 0.0, 0.0, 1.0, nums[0], nums[1]], tlm);
-                    tm = tlm;
-                }
-                b"Tm" if nums.len() == 6 => {
-                    tlm = [nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]];
-                    tm = tlm;
-                }
-                b"T*" => {
-                    tlm = concat([1.0, 0.0, 0.0, 1.0, 0.0, -gs.leading], tlm);
-                    tm = tlm;
-                }
                 b"Tj" | b"'" | b"\"" | b"TJ" => {
-                    if op == b"'" || op == b"\"" {
-                        if op == b"\"" && nums.len() >= 2 {
-                            gs.word_spacing = nums[0];
-                            gs.char_spacing = nums[1];
-                        }
-                        tlm = concat([1.0, 0.0, 0.0, 1.0, 0.0, -gs.leading], tlm);
-                        tm = tlm;
-                    }
                     let parts: Vec<&Object> = match operands.last() {
                         Some(Token::Operand(Object::Array(a))) => a.iter().collect(),
                         Some(Token::Operand(o)) => vec![o],
                         _ => Vec::new(),
                     };
-                    self.text(&gs, &mut tm, &parts);
+                    self.text(&it.gs, &mut it.tm, &parts);
                 }
                 _ => {}
             }
@@ -1124,8 +976,8 @@ impl Page<'_> {
 
     /// Shows the strings and kerns of `parts`, moving `tm`.
     fn text(&mut self, gs: &Gs, tm: &mut Matrix, parts: &[&Object]) {
-        let Some(f) = gs.font else { return };
-        if gs.render == 3 || gs.render == 7 {
+        let Some(f) = gs.text.font else { return };
+        if gs.text.render == 3 || gs.text.render == 7 {
             // Invisible text (an OCR layer) and clipping: nothing printed.
             for p in parts {
                 self.advance(gs, f, tm, p);
@@ -1139,13 +991,13 @@ impl Page<'_> {
         }
         // The text's box in text space, from the start to where it ends,
         // from the descender to the ascender.
-        let h = gs.size;
+        let h = gs.text.size;
         let end = apply(invert(start).unwrap_or(IDENTITY), tm[4], tm[5]).0;
         let em = h * self.font(f).size_scale.max(1.0);
-        let text_box = [0.0, -0.25 * em + gs.rise, end, 0.8 * em + gs.rise];
+        let text_box = [0.0, -0.25 * em + gs.text.rise, end, 0.8 * em + gs.text.rise];
         let trm = concat(start, gs.ctm);
         let area = transform(trm, text_box);
-        let Some(area) = gs.clip.map_or(Some(area), |c| intersect(&area, &c)) else {
+        let Some(area) = gs.own.clip.map_or(Some(area), |c| intersect(&area, &c)) else {
             return;
         };
         // The size as set: the text matrix and the transformation scale
@@ -1162,11 +1014,15 @@ impl Page<'_> {
         let drawn = set_size * size_scale;
         let size = set_size * checked;
         let detail = (drawn > size * 1.05).then(|| format!("{drawn:.1}"));
-        let colour = if gs.render == 1 { &gs.stroke } else { &gs.fill };
-        let overprint = if gs.render == 1 {
-            gs.overprint_stroke
+        let colour = if gs.text.render == 1 {
+            &gs.own.stroke
         } else {
-            gs.overprint_fill
+            &gs.own.fill
+        };
+        let overprint = if gs.text.render == 1 {
+            gs.overprint.stroke
+        } else {
+            gs.overprint.fill
         };
         let Some(inks) = colour.inks() else {
             self.colour_at(area);
@@ -1178,7 +1034,7 @@ impl Page<'_> {
         }
         if size < BLACK_TEXT - NOISE
             && colour.black_only()
-            && !(overprint && gs.overprint_mode1)
+            && !(overprint && gs.overprint.mode1)
             && self.over_colour(&area)
         {
             self.hit_text(Kind::BlackTextKnockout, size, area, &detail);
@@ -1211,7 +1067,12 @@ impl Page<'_> {
 
     /// Moves `tm` past string or kern `p` in font `f`.
     fn advance(&mut self, gs: &Gs, f: u32, tm: &mut Matrix, p: &Object) {
-        let (size, tc, tw, th) = (gs.size, gs.char_spacing, gs.word_spacing, gs.scale);
+        let (size, tc, tw, th) = (
+            gs.text.size,
+            gs.text.char_spacing,
+            gs.text.word_spacing,
+            gs.text.scale,
+        );
         let tx = match p {
             Object::String(s) => {
                 let bytes = string::bytes(s);
@@ -1274,42 +1135,47 @@ impl Page<'_> {
     /// A fill of path box `r`; `line`: the width of a path of
     /// rectangles (a rule), its thinnest side.
     fn fill(&mut self, gs: &Gs, r: Rect, line: Option<f64>) {
-        let Some(area) = gs.clip.map_or(Some(r), |c| intersect(&r, &c)) else {
+        let Some(area) = gs.own.clip.map_or(Some(r), |c| intersect(&r, &c)) else {
             return;
         };
-        let Some(inks) = gs.fill.inks() else {
+        let Some(inks) = gs.own.fill.inks() else {
             self.colour_at(area);
             self.place(area, true);
             return;
         };
-        let overprint = gs.overprint_fill && gs.overprint_mode1;
-        self.paint(&inks, &gs.fill, gs.overprint_fill, overprint, area, line);
+        let overprint = gs.overprint.fill && gs.overprint.mode1;
+        self.paint(
+            &inks,
+            &gs.own.fill,
+            gs.overprint.fill,
+            overprint,
+            area,
+            line,
+        );
     }
 
     /// A stroke of the path whose box is `r`.
     fn stroke(&mut self, gs: &Gs, r: Rect) {
-        let m = &gs.ctm;
-        let scale = (m[0] * m[3] - m[1] * m[2]).abs().sqrt();
-        let width = gs.line_width * scale;
+        let width = gs.drawn_line_width();
         let r = [
             r[0] - width / 2.0,
             r[1] - width / 2.0,
             r[2] + width / 2.0,
             r[3] + width / 2.0,
         ];
-        let Some(area) = gs.clip.map_or(Some(r), |c| intersect(&r, &c)) else {
+        let Some(area) = gs.own.clip.map_or(Some(r), |c| intersect(&r, &c)) else {
             return;
         };
-        let Some(inks) = gs.stroke.inks() else {
+        let Some(inks) = gs.own.stroke.inks() else {
             self.colour_at(area);
             self.place(area, true);
             return;
         };
-        let overprint = gs.overprint_stroke && gs.overprint_mode1;
+        let overprint = gs.overprint.stroke && gs.overprint.mode1;
         self.paint(
             &inks,
-            &gs.stroke,
-            gs.overprint_stroke,
+            &gs.own.stroke,
+            gs.overprint.stroke,
             overprint,
             area,
             Some(width),
@@ -1479,11 +1345,8 @@ impl Page<'_> {
             }
             Some(b"Form") => {
                 let mut g = gs.clone();
-                if let Some(Object::Array(m)) = dict.get(b"Matrix").and_then(|m| t.resolve(m))
-                    && let Some(m) = m.iter().map(Object::as_f64).collect::<Option<Vec<_>>>()
-                    && m.len() == 6
-                {
-                    g.ctm = concat([m[0], m[1], m[2], m[3], m[4], m[5]], g.ctm);
+                if let Some(m) = state::form_matrix(t, dict) {
+                    g.ctm = concat(m, g.ctm);
                 }
                 if let Some(b) = dict
                     .get(b"BBox")
@@ -1491,8 +1354,8 @@ impl Page<'_> {
                     .and_then(crate::press::rect)
                 {
                     let b = transform(g.ctm, b);
-                    g.clip = g.clip.and_then(|c| intersect(&c, &b));
-                    if g.clip.is_none() {
+                    g.own.clip = g.own.clip.and_then(|c| intersect(&c, &b));
+                    if g.own.clip.is_none() {
                         return;
                     }
                 }
@@ -1595,7 +1458,7 @@ impl Page<'_> {
     /// The checks of an image placed with `gs`.
     fn image(&mut self, gs: &Gs, info: Option<ImageInfo>, n: Option<u32>) {
         let area = transform(gs.ctm, [0.0, 0.0, 1.0, 1.0]);
-        let Some(area) = gs.clip.map_or(Some(area), |c| intersect(&area, &c)) else {
+        let Some(area) = gs.own.clip.map_or(Some(area), |c| intersect(&area, &c)) else {
             return;
         };
         if !self.inside_bleed(&area) {
@@ -1604,7 +1467,7 @@ impl Page<'_> {
         // An image's pixels are taken as colour; a one-bit image is drawn
         // in the fill colour.
         let mask = info.as_ref().is_some_and(|i| i.bitmap);
-        if !mask || gs.fill.inks().is_none_or(|i| i.coloured()) {
+        if !mask || gs.own.fill.inks().is_none_or(|i| i.coloured()) {
             self.colour_at(area);
         }
         let Some(info) = info else {

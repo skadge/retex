@@ -17,6 +17,7 @@ use retex_pdf_reader::{Dict, Object};
 use crate::Variant;
 use crate::content::{self, Token};
 use crate::table::{Entry, Table, name, remove, set};
+use retex_pdf_reader::matrix::IDENTITY;
 
 /// Annotation flags (ISO 32000-1, §12.5.3).
 const HIDDEN: i64 = 1 << 1;
@@ -329,14 +330,8 @@ fn draw_forms(t: &mut Table, n: u32, page: &Dict, draw: &[(u32, [f64; 4])]) {
                 .and_then(rect)
                 .unwrap_or([0.0, 0.0, 1.0, 1.0]);
             let m = d
-                .and_then(|d| d.get(b"Matrix"))
-                .and_then(|m| t.resolve(m))
-                .and_then(|m| match m {
-                    Object::Array(a) => a.iter().map(Object::as_f64).collect::<Option<Vec<_>>>(),
-                    _ => None,
-                })
-                .filter(|m| m.len() == 6)
-                .unwrap_or(vec![1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+                .and_then(|d| crate::state::form_matrix(t, d))
+                .unwrap_or(IDENTITY);
             (bbox, m)
         };
         // The box of the form's BBox under its Matrix, mapped onto the

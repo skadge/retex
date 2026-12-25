@@ -23,6 +23,7 @@ mod overprint;
 mod press;
 mod render;
 mod rgb;
+mod state;
 pub mod table;
 mod units;
 mod validate;
