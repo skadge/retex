@@ -28,6 +28,9 @@
 * PDF/X-1a: transparent text that the operators `'` and `"` show on the
   next line, or whose font size is restored by `Q`, is flattened where it
   is. It was missing or cut off.
+* PDF/X-1a: transparent text is flattened over its whole width. Wide
+  text was cut off, and text after a large space on the same line was
+  missing.
 * PDF/X: the palette of an indexed image that starts with the bytes
   `FE FF` is converted; it was read as UTF-16 text.
 * Error messages and hints read the rest of a line after `\%`, which was

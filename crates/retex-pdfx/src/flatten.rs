@@ -16,8 +16,8 @@ use retex_pdf_reader::{Dict, Object, PdfFile};
 use crate::boxes::Rect;
 use crate::cmyk::Cmm;
 use crate::content::{self, Token};
-use crate::fonts::shown;
-use crate::state::{self, Interpreter, State};
+use crate::fonts::{Fonts, shown};
+use crate::state::{self, Interpreter, State, Text};
 use crate::table::{Entry, Table, name, remove, set};
 use retex_pdf_reader::matrix::{IDENTITY, Matrix, apply, concat, invert, transform};
 
@@ -341,6 +341,7 @@ fn find(t: &Table, res: &Dict, media: Rect, tokens: &[Token]) -> Found {
     let res = Some(res);
     // Whether what is drawn is transparent, besides the common state.
     let mut it = Interpreter::new(State::new(false));
+    let mut fonts = Fonts::new(t);
     let mut in_text = false;
     let mut found = Found {
         regions: Vec::new(),
@@ -396,8 +397,12 @@ fn find(t: &Table, res: &Dict, media: Rect, tokens: &[Token]) -> Found {
             b"BT" => in_text = true,
             b"ET" => in_text = false,
             b"Tj" | b"TJ" | b"'" | b"\"" => {
+                let start = it.tm;
+                let ends = text_ends(&mut fonts, &it.gs.text, &mut it.tm, operands);
                 if it.gs.own {
-                    found.regions.push(text_region(&it, operands));
+                    found
+                        .regions
+                        .push(text_region(&mut fonts, &it.gs, start, ends));
                     // Drawn invisibly: the text still moves on.
                     let render = |mode| [Token::Operand(mode), Token::Op(b"Tr".to_vec())];
                     let mut invisible = render(Object::Int(3)).to_vec();
@@ -428,21 +433,37 @@ fn find(t: &Table, res: &Dict, media: Rect, tokens: &[Token]) -> Found {
     found
 }
 
-/// The region of the text that `operands` show, roughly: its glyph count
-/// times the font size.
-fn text_region(it: &Interpreter<bool>, operands: &[Token]) -> Rect {
-    let glyphs = shown(operands)
-        .iter()
-        .map(|o| match o {
-            Object::String(s) => s.len() / 2,
-            _ => 0,
-        })
-        .sum::<usize>()
-        .max(1);
-    let size = it.gs.text.size;
+/// Moves `tm` past the text that `operands` show. Returns how far left and
+/// right of the start it goes, in text space (kerns go back too).
+fn text_ends(fonts: &mut Fonts, text: &Text, tm: &mut Matrix, operands: &[Token]) -> (f64, f64) {
+    let Some(f) = text.font else {
+        return (0.0, 0.0);
+    };
+    let start = invert(*tm).unwrap_or(IDENTITY);
+    let (mut left, mut right) = (0.0f64, 0.0f64);
+    for p in shown(operands) {
+        fonts.advance(text, f, tm, p);
+        let x = apply(start, tm[4], tm[5]).0;
+        left = left.min(x);
+        right = right.max(x);
+    }
+    (left, right)
+}
+
+/// The region of text shown from text matrix `start` that goes from `left`
+/// to `right`: with an em around it, for glyphs larger than their widths.
+fn text_region(
+    fonts: &mut Fonts,
+    gs: &State<bool>,
+    start: Matrix,
+    (left, right): (f64, f64),
+) -> Rect {
+    let text = &gs.text;
+    let scale = text.font.map_or(1.0, |f| fonts.get(f).size_scale);
+    let em = text.size.abs() * scale.max(1.0);
     transform(
-        concat(it.tm, it.gs.ctm),
-        [-size, -size, glyphs as f64 * size, 1.5 * size],
+        concat(start, gs.ctm),
+        [left - em, text.rise - em, right + em, text.rise + 1.5 * em],
     )
 }
 
@@ -648,5 +669,21 @@ mod tests {
         // `Q` brings the font size back.
         let r = regions("/F1 40 Tf q /F1 10 Tf Q BT 100 700 Td (A) Tj ET");
         assert_eq!((r[0][1], r[0][3]), (660, 760));
+    }
+
+    #[test]
+    fn transparent_text_as_wide_as_its_font_says() {
+        // Ten characters of 1 em, with an em on each side.
+        let r = regions("BT /F1 10 Tf 100 700 Td (AAAAAAAAAA) Tj ET");
+        assert_eq!(r, [[90, 690, 210, 715]]);
+        // The second string starts where the first one and the kern end.
+        let r = regions("BT /F1 10 Tf 100 700 Td [(AB) -2000] TJ (A) Tj ET");
+        assert_eq!(r, [[90, 690, 142, 715], [122, 690, 152, 715]]);
+        // A kern that goes back.
+        let r = regions("BT /F1 10 Tf 100 700 Td [3000 (A)] TJ ET");
+        assert_eq!(r, [[60, 690, 110, 715]]);
+        // The spacing, the horizontal scale and the rise.
+        let r = regions("BT /F1 10 Tf 5 Tc 200 Tz 20 Ts 100 700 Td (AA) Tj ET");
+        assert_eq!(r, [[90, 710, 170, 735]]);
     }
 }
