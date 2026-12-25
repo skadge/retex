@@ -39,6 +39,11 @@
   flattening.
 * PDF/X: the word and character spacing given with the operator `"` is
   taken into account where the text ends.
+* Included PDF files with damaged images: a soft mask that declares a very
+  large size no longer stops retex for lack of memory, in SVG, HTML and
+  PDF/X-1a output among others. An image whose number of pixels
+  overflows is refused as too large, and samples of a size that PDF does
+  not have (3 bits, for example) are read as they are stored.
 * PDF/X: the palette of an indexed image that starts with the bytes
   `FE FF` is converted; it was read as UTF-16 text.
 * Error messages and hints read the rest of a line after `\%`, which was

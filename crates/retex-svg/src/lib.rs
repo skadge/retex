@@ -2963,7 +2963,7 @@ mod tests {
 
     /// A PDF file of one page with resources `res` and contents
     /// `content`, and the objects `objs` (numbered from 4).
-    fn pdf_file(res: &str, content: &str, objs: &[&str]) -> PdfFile {
+    pub(crate) fn pdf_file(res: &str, content: &str, objs: &[&str]) -> PdfFile {
         let mut bodies = vec![
             "<</Type/Catalog/Pages 2 0 R>>".to_owned(),
             "<</Type/Pages/Kids[3 0 R]/Count 1>>".to_owned(),

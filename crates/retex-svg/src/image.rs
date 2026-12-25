@@ -70,28 +70,28 @@ fn data_of(pdf: &PdfFile, s: &Stream) -> Option<(Vec<u8>, Option<Vec<u8>>)> {
     Some((pdf.decode_stream(s).ok()?, None))
 }
 
+/// Sample `i` of a row of `bits`-bit samples (1 to 16; PDF has 1, 2, 4, 8
+/// and 16, damaged files others); 0 after the end of the data.
+fn sample(row: &[u8], i: usize, bits: usize) -> u32 {
+    let byte = |k: usize| u32::from(row.get(k).copied().unwrap_or(0));
+    match bits {
+        8 => byte(i),
+        16 => byte(2 * i) << 8 | byte(2 * i + 1),
+        b => {
+            let (at, bit) = (i * b / 8, i * b % 8);
+            let three = byte(at) << 16 | byte(at + 1) << 8 | byte(at + 2);
+            three >> (24 - b - bit) & ((1 << b) - 1)
+        }
+    }
+}
+
 /// Unpacks `bits`-bit samples (rows padded to bytes) to values 0–max.
 fn samples(data: &[u8], width: usize, height: usize, comps: usize, bits: usize) -> Vec<u32> {
-    let row_bits = width * comps * bits;
-    let row_bytes = row_bits.div_ceil(8);
+    let row_bytes = (width * comps * bits).div_ceil(8);
     let mut out = Vec::with_capacity(width * height * comps);
     for y in 0..height {
         let row = data.get(y * row_bytes..(y + 1) * row_bytes).unwrap_or(&[]);
-        for i in 0..width * comps {
-            let v = match bits {
-                8 => u32::from(row.get(i).copied().unwrap_or(0)),
-                16 => {
-                    u32::from(row.get(2 * i).copied().unwrap_or(0)) << 8
-                        | u32::from(row.get(2 * i + 1).copied().unwrap_or(0))
-                }
-                b => {
-                    let bit = i * b;
-                    let byte = row.get(bit / 8).copied().unwrap_or(0);
-                    u32::from(byte >> (8 - b - bit % 8)) & ((1 << b) - 1)
-                }
-            };
-            out.push(v);
-        }
+        out.extend((0..width * comps).map(|i| sample(row, i, bits)));
     }
     out
 }
@@ -120,7 +120,7 @@ pub fn image_uri(
     };
     let width = int(b"Width").or_else(|| int(b"W")).unwrap_or(0).max(0) as usize;
     let height = int(b"Height").or_else(|| int(b"H")).unwrap_or(0).max(0) as usize;
-    if width == 0 || height == 0 || width * height > 1 << 26 {
+    if width == 0 || height == 0 || width.checked_mul(height).is_none_or(|n| n > 1 << 26) {
         return Err("an image has no size or is too large".into());
     }
     let (data, encoded) = data_of(pdf, s).ok_or("an image's data cannot be decoded")?;
@@ -252,23 +252,33 @@ fn apply_smask(pdf: &PdfFile, m: &Stream, width: usize, height: usize, rgba: &mu
             .and_then(|v| resolve(pdf, v))
             .and_then(|v| v.as_i64())
     };
-    let (mw, mh) = (
-        int(b"Width").unwrap_or(0).max(0) as usize,
-        int(b"Height").unwrap_or(0).max(0) as usize,
-    );
+    // Not read whole: a damaged mask can be of any size.
+    let side = |k: &[u8]| {
+        int(k)
+            .and_then(|v| u32::try_from(v).ok())
+            .filter(|&v| v > 0)
+    };
+    let (Some(mw), Some(mh)) = (side(b"Width"), side(b"Height")) else {
+        return;
+    };
+    let (mw, mh) = (u64::from(mw), u64::from(mh));
     let bits = int(b"BitsPerComponent").unwrap_or(8).clamp(1, 16) as usize;
     let Some((data, None)) = data_of(pdf, m) else {
         return;
     };
-    if mw == 0 || mh == 0 {
-        return;
-    }
-    let s = samples(&data, mw, mh, 1, bits);
     let max = ((1u32 << bits) - 1) as f64;
+    let row_bytes = (mw * bits as u64).div_ceil(8);
+    // Position `i` of `n` in the image, in a mask of `m` positions.
+    let scaled = |i: usize, n: usize, m: u64| i as u64 * m / n as u64;
     for y in 0..height {
+        let start = scaled(y, height, mh) * row_bytes;
+        let row = usize::try_from(start)
+            .ok()
+            .zip(usize::try_from(start + row_bytes).ok())
+            .and_then(|(a, b)| data.get(a..b))
+            .unwrap_or(&[]);
         for x in 0..width {
-            let (sx, sy) = (x * mw / width, y * mh / height);
-            let v = s.get(sy * mw + sx).copied().unwrap_or(0);
+            let v = sample(row, scaled(x, width, mw) as usize, bits);
             rgba[4 * (y * width + x) + 3] = (f64::from(v) / max * 255.0).round() as u8;
         }
     }
@@ -277,6 +287,7 @@ fn apply_smask(pdf: &PdfFile, m: &Stream, width: usize, height: usize, rgba: &mu
 #[cfg(test)]
 mod tests {
     use super::*;
+    use retex_pdf_reader::Dict;
 
     #[test]
     fn base64_padding() {
@@ -290,5 +301,45 @@ mod tests {
         assert_eq!(samples(&[0b1010_0000], 3, 1, 1, 1), [1, 0, 1]);
         assert_eq!(samples(&[0x12, 0x34], 2, 1, 1, 8), [0x12, 0x34]);
         assert_eq!(samples(&[0x12, 0x34], 1, 1, 1, 16), [0x1234]);
+        // Sizes that PDF does not have, over the ends of bytes.
+        assert_eq!(samples(&[0b1010_0111, 0b1000_0000], 3, 1, 1, 3), [5, 1, 7]);
+        assert_eq!(samples(&[0x12, 0x34, 0x56], 2, 1, 1, 12), [0x123, 0x456]);
+        assert_eq!(samples(&[0xff, 0, 0, 0], 2, 1, 1, 15), [0x7f80, 0]);
+    }
+
+    /// An image or soft mask of the size and the bits given, with 4 bytes
+    /// of data.
+    fn gray(width: i64, height: i64, bits: i64, mask: Option<Object>) -> Stream {
+        let entry = |k: &[u8], v| (k.to_vec(), v);
+        let mut dict = Dict(vec![
+            entry(b"Width", Object::Int(width)),
+            entry(b"Height", Object::Int(height)),
+            entry(b"BitsPerComponent", Object::Int(bits)),
+            entry(b"ColorSpace", Object::Name(b"DeviceGray".to_vec())),
+        ]);
+        dict.0.extend(mask.map(|m| entry(b"SMask", m)));
+        Stream {
+            dict,
+            start: 0,
+            len: 4,
+        }
+    }
+
+    #[test]
+    fn a_damaged_image_size() {
+        // The number of pixels is 0 modulo 2^64.
+        let pdf = crate::tests::pdf_file("<<>>", "", &[]);
+        let image = gray(1 << 32, 1 << 32, 8, None);
+        assert!(image_uri(&pdf, &image, [0.0; 3], &|_| None).is_err());
+    }
+
+    #[test]
+    fn a_soft_mask_far_larger_than_its_data() {
+        let pdf = crate::tests::pdf_file("<<>>", "", &[]);
+        for size in [1 << 24, 1 << 40, i64::MAX] {
+            let mask = Object::Stream(gray(size, size, 8, None).into());
+            let image = gray(2, 2, 8, Some(mask));
+            assert!(image_uri(&pdf, &image, [0.0; 3], &|_| None).is_ok());
+        }
     }
 }
