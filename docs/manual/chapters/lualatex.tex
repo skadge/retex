@@ -38,7 +38,7 @@ colour fonts (\texttt{Renderer=HarfBuzz}) & bitmaps (\texttt{CBDT},
   (\cref{sec:colour-glyphs})\\
 SVG output & none (dvisvgm, from DVI) & one multi-page SVG file\\
 presentations & none & OpenDocument, from beamer (experimental)\\
-word processor documents & none & OpenDocument text, HTML, Markdown
+word processor documents & none & OpenDocument text, HTML, EPUB, Markdown
   (experimental)\\
 accessible PDF & \cs{DocumentMetadata} & the same, or
   \opt{--accessible}, with checks of what screen readers miss\\
@@ -456,7 +456,7 @@ shell escape & off; \opt{-Z shell-escape}, run in a temporary
   directory; \opt{--untrusted} & as lualatex, the programs of
   \file{texmf.cnf}; \opt{-shell-escape} (\cref{sec:shell-escape})\\
 output formats & PDF, XDV; HTML (experimental) & PDF, PDF/X, tagged
-  PDF, DVI, SVG; OpenDocument, HTML, Markdown (experimental)
+  PDF, DVI, SVG; OpenDocument, HTML, EPUB, Markdown (experimental)
   (\cref{sec:outputs})\\
 SyncTeX & \opt{--synctex} & \opt{-synctex=1} (\cref{sec:synctex})\\
 rebuild on change & \texttt{tectonic -X watch} & \opt{--watch}

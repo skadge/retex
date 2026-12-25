@@ -5,8 +5,8 @@
 //! The model of a text document that the conversions of `retex-odf`
 //! share: headings, paragraphs and their roles, lists, tables, sections
 //! of columns, and in the lines text in its styles, links, pictures,
-//! footnotes and anchors. `docs/design/flow.md` describes it, and the
-//! model it is to become. The crate knows no file format.
+//! footnotes, formulas and anchors. `docs/design/flow.md` specifies it.
+//! The crate knows no file format.
 
 mod check;
 mod json;

@@ -169,13 +169,10 @@ paragraph, the notes, the links and the embedded video.
   label's font (`Chapter Label`), so that a chapter field shows the
   number and the title apart. Unnumbered chapters (`\chapter*`,
   `\frontmatter`'s) are list headers, without a number; appendices
-  (`Appendix A`, other words) too, their labels text. The readers of
-  `flow.rs` get the labels as text; the master pages below are in their
-  ODT's styles, which `flow.rs` reads for DOCX's headers and footers,
-  and the paragraphs that start them are marked by bookmarks
-  (`retex-page:`) that `flow.rs` turns into `Field::PageStart` (the
-  HTML and Markdown writers leave them out). Of the master pages, only
-  `Right Page` is in the paragraphs' styles. The title, authors and date are
+  (`Appendix A`, other words) too, their labels text. In the model (`docs/design/flow.md`)
+  the label is a part of the heading, which the other writers put in the
+  text, and a `PageStart` names the master page that starts with a
+  paragraph. The HTML, EPUB and Markdown writers have no use for it. The title, authors and date are
   paragraphs of their styles, the title the document's; the abstract's
   paragraphs are `Abstract`.
 - **Boxes of text** (tcolorbox's, marked `box`): their paragraphs, those
@@ -308,12 +305,10 @@ paragraph, the notes, the links and the embedded video.
   page's master page, for which Writer adds an empty page where needed)
   when it is odd.
 
-### Named styles (`restyle.rs`)
+### Named styles (`odtstyles.rs`)
 
-The ODT is built with an automatic style for each paragraph and each
-run, which carries TeX's measured formatting in full. A pass over the
-finished document (`restyle::apply`, ODT output only: the readers of
-`flow.rs` keep the paragraphs' own styles) gives each paragraph the
+In the model each paragraph and each run has a style that carries TeX's
+measured formatting in full. The ODT writer gives each paragraph the
 named style of its role and moves the formatting that the role's
 paragraphs share into that style, so that editing the style in a word
 processor changes every paragraph of the role.
@@ -397,15 +392,12 @@ paragraphs went from 2% to 71% and the characters from 0% to 99.7%
 after lists, tables and figures, the alignment of table cells by column,
 and the tab stops of lines with several tabs.
 
-### HTML and Markdown (`html.rs`, `md.rs`)
+### HTML, EPUB and Markdown (`markup.rs`, `html.rs`, `epub.rs`, `md.rs`)
 
-`--output-format=html` and `md` are the text document's: the ODT
-document is built as for `odt`, then read back (`flow.rs`, with
-`roxmltree`) as blocks (headings, paragraphs and their styles' roles,
-lists and their labels, tables, sections of columns) and lines (text in
-its style, links, pictures, footnotes, anchors), which the two writers
-share. One analysis serves the three formats; what improves the ODT
-output improves them.
+`--output-format=html`, `epub` and `md` are the text document's. The
+analysis (`build.rs`) gives the model of `docs/design/flow.md`, which the
+ODT, DOCX, HTML, EPUB and Markdown writers read. The EPUB output is
+described there.
 
 - **HTML** is one file by default. The title page's paragraphs are the `header`
   (the title an `h1`, headings `h2` and below), floats `figure`s (their
@@ -547,7 +539,7 @@ the placement of short lines and pictures), and
 | tabbing | lines | unchanged | | as the ODT |
 | mathematics in cells | pictures in the cells' lines | unchanged | | pictures on the baseline in LibreOffice (not lowered by their depth) |
 | `\footnote` in a cell (minipage), `\footnotemark` | notes; the minipage's table twice | notes; once | the cell's text sits low beside the note's mark | notes; the minipage's letter a custom mark (`w:customMarkFollows`) |
-| nested tabular | a table in a cell | unchanged | the inner table can be wider than its cell | a table in the cell (its rows were also rows of the outer table, in the HTML and Markdown too, before `flow.rs` read a table's own rows only) |
+| nested tabular | a table in a cell | unchanged | the inner table can be wider than its cell | a table in the cell (its rows were also rows of the outer table, in the HTML and Markdown too, before the model had a table's own rows only) |
 | table in a minipage | the table twice | once | | as the ODT |
 | two tables side by side | one after the other | unchanged | Writer has no tables side by side in a paragraph | as the ODT |
 | `sidewaystable` | the caption turned, the table lost | unchanged | rotated pages are not converted | as the ODT |

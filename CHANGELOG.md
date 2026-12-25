@@ -16,8 +16,8 @@
   Computer Modern, Latin Modern, the AMS, `newtxmath`, `newpxmath`,
   `mathptmx`, `mathpazo`, `txfonts`, `pxfonts`, `fourier`, `eulervm`,
   `mathdesign`, `cmbright` or in an OpenType font. Those in other fonts,
-  and arrays with rules or with cells that span columns, are SVG pictures
-  as before.
+  arrays with rules or with cells that span columns, horizontal braces and
+  boxed formulas are SVG pictures as before.
 * ODT: a table of contents or a list of figures where the number of
   columns changes, as after the title of a two-column article, no longer
   gives a file that cannot be opened.

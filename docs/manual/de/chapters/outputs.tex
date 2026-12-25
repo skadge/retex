@@ -516,8 +516,8 @@ Verweisen, die auf ihre Labels verlinken. Der Text steht in den
 Schriften und Größen des Dokuments, mit der Ausrichtung, den Einzügen
 und den Abständen von \TeX; zweispaltiger Text steht in zwei Spalten
 (eine auf schmalen Bildschirmen); Formeln sind MathML, das der Browser
-mit einer eigenen mathematischen Schrift setzt (Matrizen mit mehreren
-Zeilen und ähnliche Konstruktionen sind SVG); TikZ-Bilder und
+mit einer eigenen mathematischen Schrift setzt (Felder mit Linien und Formeln in
+manchen 8-Bit-Schriften sind SVG); TikZ-Bilder und
 PDF-Abbildungen sind SVG in der Seite, Bilder sind eingebettete Daten.
 Eine \pkg{tcolorbox}-Box mit Text zwischen Absätzen ist Text in einem
 mit CSS gezeichneten Rahmen (mit Linien, Hintergrund und Titel), und
@@ -575,6 +575,28 @@ umbrachen.
 und Fußnoten von GitHub): Hervorhebung, starke Hervorhebung und Code
 aus den Schriften, Links, Fußnoten, Pipe-Tabellen und die Bilder als
 PNG-Dateien in \file{<job>_files/}.
+
+\subsection{EPUB}
+\index{EPUB}
+
+\opt{--output-format=epub} schreibt eine EPUB-3-Publikation für
+E-Book-Lesegeräte und Programme, die dieses Format lesen. Die Ausgabe ist
+experimentell und enthält den Text, die Schriften, die Bilder und das
+MathML der HTML-Ausgabe. Das Lesegerät setzt die Seiten; der Text steht
+deshalb in einer Spalte und behält die Zeilenabstände von \TeX{} nicht.
+Jedes Kapitel ist eine Datei (jeder Abschnitt in einer Klasse ohne
+Kapitel). Das Inhaltsverzeichnis wird aus den Überschriften erzeugt und
+ersetzt das des Dokuments, Abbildungs- und Tabellenverzeichnisse bleiben
+im Text. Eine Seitenliste nennt die Stellen, an denen die Seiten des PDF
+beginnen. Fußnoten stehen am Ende des Kapitels, und Lesegeräte, die sie
+kennen, können sie an Ort und Stelle zeigen. Ein Link auf eine Datei
+neben dem Dokument wird zu einfachem Text.
+
+Titel, Autoren, Thema und Schlagwörter sind die des PDF
+(\texttt{pdftitle}, \texttt{pdfauthor}, \texttt{pdfsubject} und
+\texttt{pdfkeywords} von \pkg{hyperref}). Die Publikation gibt nur dann
+an, dass ihre Bilder Alternativtexte haben, wenn alle einen haben;
+\texttt{alt=} von \cs{includegraphics} gibt den eines Bildes an.
 
 \subsection{Word-Dokumente}
 \index{DOCX}\index{Word}
