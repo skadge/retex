@@ -613,8 +613,6 @@ impl Page<'_> {
         }
         let tokens = content::parse(data);
         let mut it = Interpreter::new(gs);
-        // The smallest side of the path's rectangles.
-        let mut thinnest = f64::MAX;
         let mut pending_clip = false;
         let mut operand_start = 0;
         for (i, tok) in tokens.iter().enumerate() {
@@ -635,7 +633,7 @@ impl Page<'_> {
                 let path = it.take_path();
                 if let Some(r) = path.bbox {
                     if paints.fills {
-                        self.fill(&it.gs, r, path.rects_only.then_some(thinnest));
+                        self.fill(&it.gs, r, path.rects_only.then_some(path.thinnest));
                     }
                     if paints.strokes {
                         self.stroke(&it.gs, r);
@@ -645,19 +643,11 @@ impl Page<'_> {
                         *clip = clip.and_then(|c| intersect(&c, &r));
                     }
                 }
-                thinnest = f64::MAX;
                 pending_clip = false;
                 continue;
             }
             let gs = &mut it.gs;
             match op {
-                b"re" if nums.len() == 4 => {
-                    let r = transform(
-                        gs.ctm,
-                        [nums[0], nums[1], nums[0] + nums[2], nums[1] + nums[3]],
-                    );
-                    thinnest = thinnest.min((r[2] - r[0]).min(r[3] - r[1]));
-                }
                 b"W" | b"W*" => pending_clip = true,
                 // Colour.
                 b"g" if nums.len() == 1 => {
@@ -1395,6 +1385,20 @@ mod tests {
             Vec::new(),
         );
         assert_eq!(found(&t), vec![(Kind::Hairline, 4, 0.0)]);
+    }
+
+    #[test]
+    fn a_rule_under_a_rotation_is_as_thin_as_drawn() {
+        // 0.1 pt thick, turned by 45 degrees: its box is a square.
+        let t = page(
+            200.0,
+            200.0,
+            "0 g q 0.7071 0.7071 -0.7071 0.7071 100 100 cm 0 0 60 0.1 re f Q",
+            &[],
+            Dict::default(),
+            Vec::new(),
+        );
+        assert_eq!(found(&t), vec![(Kind::Hairline, 1, 0.1)]);
     }
 
     /// The findings of `t` written and read again, with the bleed checked
