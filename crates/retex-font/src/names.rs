@@ -242,7 +242,7 @@ fn font_files(dirs: &[PathBuf]) -> Vec<PathBuf> {
         }
         let mut found = Vec::new();
         walk(d, &mut found, 0);
-        found.sort();
+        found.sort_by(|a, b| path_order(&a.path, &b.path));
         // The directory of the previous file, resolved: only links are
         // resolved one by one, as there are thousands of files.
         let mut resolved: Option<(PathBuf, Option<PathBuf>)> = None;
@@ -418,11 +418,32 @@ fn read_cache(b: &[u8]) -> Option<CacheMap> {
 }
 
 /// A font file of a directory tree.
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, PartialEq, Eq)]
 struct Found {
     path: PathBuf,
     /// Whether it is a symbolic link (or its type is not known).
     link: bool,
+}
+
+/// The order of [`Path`]s of one tree (names joined to the same root):
+/// by components. Comparing bytes, with the separator before any other,
+/// gives the same order much faster.
+fn path_order(a: &Path, b: &Path) -> std::cmp::Ordering {
+    let (x, y) = (
+        a.as_os_str().as_encoded_bytes(),
+        b.as_os_str().as_encoded_bytes(),
+    );
+    let key = |c: u8| {
+        if std::path::is_separator(char::from(c)) {
+            0
+        } else {
+            u16::from(c) + 1
+        }
+    };
+    match x.iter().zip(y).position(|(p, q)| p != q) {
+        Some(i) => key(x[i]).cmp(&key(y[i])),
+        None => x.len().cmp(&y.len()),
+    }
 }
 
 fn walk(dir: &Path, out: &mut Vec<Found>, depth: usize) {
@@ -450,9 +471,29 @@ fn walk(dir: &Path, out: &mut Vec<Found>, depth: usize) {
     }
 }
 
+/// The cache file of the database of `dirs` in `cache_dir`.
+fn cache_file(dirs: &[PathBuf], cache_dir: &Path) -> PathBuf {
+    let key: Vec<u8> = dirs
+        .iter()
+        .flat_map(|d| {
+            d.to_string_lossy()
+                .into_owned()
+                .into_bytes()
+                .into_iter()
+                .chain([0])
+        })
+        .collect();
+    // The file of each format version is its own (versions of retex that
+    // share a cache directory do not rewrite each other's).
+    cache_dir.join(format!("fontnames3-{:016x}.idx", fnv(&key)))
+}
+
 /// The databases of [`NameDatabase::shared`], by directories.
 type Shared = Vec<(Vec<PathBuf>, std::sync::Arc<NameDatabase>)>;
 static SHARED: std::sync::Mutex<Shared> = std::sync::Mutex::new(Vec::new());
+/// The thread of [`NameDatabase::prepare_shared`].
+static PREPARING: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> =
+    std::sync::Mutex::new(None);
 
 impl NameDatabase {
     /// The database of `dirs`, scanned once per process (the font loader
@@ -467,6 +508,50 @@ impl NameDatabase {
         let db = std::sync::Arc::new(NameDatabase::scan_cached(&dirs, cache_dir));
         c.push((dirs, db.clone()));
         db
+    }
+
+    /// Starts scanning `dirs` for [`NameDatabase::shared`] in a thread of
+    /// its own, if a cache file makes this quick: a LuaLaTeX run needs the
+    /// database for its first OpenType font, and has other work before.
+    /// [`NameDatabase::finish_preparing`] ends the thread.
+    pub fn prepare_shared(dirs: Vec<PathBuf>, cache_dir: Option<&Path>) {
+        let Some(cache_dir) = cache_dir else {
+            return;
+        };
+        let known = SHARED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .any(|(d, _)| *d == dirs);
+        if known || !cache_file(&dirs, cache_dir).is_file() {
+            return;
+        }
+        let mut t = PREPARING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if t.is_some() {
+            return;
+        }
+        let cache_dir = cache_dir.to_path_buf();
+        // Without threads, the first font waits for the scan.
+        *t = std::thread::Builder::new()
+            .name("retex font names".to_owned())
+            .spawn(move || {
+                NameDatabase::shared(dirs, Some(&cache_dir));
+            })
+            .ok();
+    }
+
+    /// Waits for the thread of [`NameDatabase::prepare_shared`] (before
+    /// the process forks).
+    pub fn finish_preparing() {
+        let t = PREPARING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let Some(t) = t {
+            let _ = t.join();
+        }
     }
 
     /// Forgets the databases of [`NameDatabase::shared`]: the next one
@@ -498,23 +583,8 @@ impl NameDatabase {
     /// `cache_dir` was written (all files without one).
     pub fn scan_cached(dirs: &[PathBuf], cache_dir: Option<&Path>) -> NameDatabase {
         let files = font_files(dirs);
-        let cache_file = cache_dir.map(|d| {
-            let key: Vec<u8> = dirs
-                .iter()
-                .flat_map(|d| {
-                    d.to_string_lossy()
-                        .into_owned()
-                        .into_bytes()
-                        .into_iter()
-                        .chain([0])
-                })
-                .collect();
-            // The file of each format version is its own (versions of
-            // retex that share a cache directory do not rewrite each
-            // other's).
-            d.join(format!("fontnames3-{:016x}.idx", fnv(&key)))
-        });
-        let old = cache_file
+        let cache_file = cache_dir.map(|d| cache_file(dirs, d));
+        let mut old = cache_file
             .as_ref()
             .and_then(|f| std::fs::read(f).ok())
             .and_then(|b| read_cache(&b))
@@ -530,8 +600,8 @@ impl NameDatabase {
                     .map_or(0, |d| d.as_nanos() as u64);
                 (m.len(), t)
             });
-            let entry = match (old.get(&p), stamp) {
-                (Some((s, e)), Some(now)) if *s == now => e.clone(),
+            let entry = match (old.remove(&p), stamp) {
+                (Some((s, e)), Some(now)) if s == now => e,
                 _ => {
                     changed = true;
                     NameEntry::read(&p)
@@ -765,6 +835,26 @@ mod tests {
             [tex.join("a.otf"), sys.join("b.otf"), tex.join("b.otf")]
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn path_order_is_by_components() {
+        let paths = [
+            "/f/a.otf",
+            "/f/a/b.otf",
+            "/f/a-b/c.otf",
+            "/f/a b/c.otf",
+            "/f/ab.otf",
+            "/f/a",
+            "/f/A.otf",
+            "/f/é/x.otf",
+            "/f/a!/x.otf",
+        ];
+        for a in paths.map(Path::new) {
+            for b in paths.map(Path::new) {
+                assert_eq!(path_order(a, b), a.cmp(b), "{a:?} {b:?}");
+            }
+        }
     }
 
     fn path(e: Option<&NameEntry>) -> Option<&Path> {
