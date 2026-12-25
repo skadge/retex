@@ -367,7 +367,7 @@ fn style_sheet(h: &mut Markup) -> String {
     h.font_faces(&mut css);
     let _ = writeln!(css, "body{{font-family:{}}}", h.body_font());
     css.push_str(
-        "p,h1,h2,h3,h4,h5,h6,figure,figcaption,table,ul,ol,blockquote{margin:0;font-size:inherit;font-weight:inherit}\n\
+        "p,h1,h2,h3,h4,h5,h6,figure,figcaption,table,ul,ol,blockquote{margin:0;text-indent:0;font-size:inherit;font-weight:inherit}\n\
          h1,h2,h3,h4,h5,h6{break-after:avoid;page-break-after:avoid;hyphens:none}\n\
          header{margin-bottom:1rem}\n\
          a{color:inherit;text-decoration-color:#7a8cbf}\n\

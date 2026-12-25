@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+* EPUB: the paragraphs without an indent have none in reading systems
+  whose own style sheet indents paragraphs (list items, table cells and
+  centred lines were shifted).
+
 ## 2.12.1 (2026-12-25)
 
 EPUB output, formulas as MathML in HTML, and one model of the document

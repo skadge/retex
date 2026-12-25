@@ -131,3 +131,27 @@ fn epub_without_headings() {
         "{nav}"
     );
 }
+
+/// The style sheet of the publication of document `tex`, and its text.
+fn css_and_text(name: &str, tex: &str) -> (String, String) {
+    let (files, _) = epub(name, tex);
+    let text = files
+        .iter()
+        .filter(|(name, _)| name.starts_with("EPUB/text-"))
+        .map(|(_, data)| String::from_utf8_lossy(data))
+        .collect();
+    let css = String::from_utf8_lossy(&files["EPUB/media/style.css"]).into_owned();
+    (css, text)
+}
+
+/// The indent of a paragraph is always said: the style sheet of a reading
+/// system may indent paragraphs.
+#[test]
+fn epub_paragraphs_without_indent() {
+    let (css, _) = css_and_text(
+        "epubindent",
+        "\\documentclass{article}\n\\begin{document}\n\\begin{itemize}\\item One\\end{itemize}\n\\end{document}\n",
+    );
+    let reset = css.lines().find(|l| l.starts_with("p,h1,")).unwrap();
+    assert!(reset.contains("text-indent:0"), "{css}");
+}
