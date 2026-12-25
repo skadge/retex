@@ -655,28 +655,30 @@ impl Markup<'_> {
         )
     }
 
-    /// Whether a block is a paragraph of one SVG picture that draws
-    /// rules only (unfilled paths: frames).
-    fn rules_only(&self, b: &Block) -> bool {
-        let Block::Para(Para { content: l, .. }) = b else {
+    /// Whether block `rules` is a paragraph of one picture of rules only
+    /// (unfilled paths) around the pictures, and nothing else, of block
+    /// `b`: a frame.
+    fn frames(&self, rules: &Block, b: &Block) -> bool {
+        let (Block::Para(rules), Block::Para(b)) = (rules, b) else {
             return false;
         };
-        let mut pictures = l.iter().filter(|i| !matches!(i, Inline::Anchor(_)));
-        matches!(
-            (pictures.next(), pictures.next()),
-            (Some(Inline::Picture(p)), None) if p.kind == PictureKind::Rule
-        )
-    }
-
-    /// Whether a block is a paragraph of pictures (and spaces between
-    /// them) only.
-    fn only_pictures(&self, b: &Block) -> bool {
-        let Block::Para(Para { content: l, .. }) = b else {
+        let mut l = rules
+            .content
+            .iter()
+            .filter(|i| !matches!(i, Inline::Anchor(_)));
+        let (Some(Inline::Picture(frame)), None) = (l.next(), l.next()) else {
             return false;
         };
-        l.iter().any(|i| matches!(i, Inline::Picture(_)))
-            && l.iter().all(|i| match i {
-                Inline::Picture(_) | Inline::Anchor(_) | Inline::Tab => true,
+        // (Wider and taller by their space from the pictures.)
+        let around = |p: &Picture| {
+            let (w, h) = (frame.width - p.width, frame.height - p.height);
+            w > -0.5 && h > -0.5 && h < 3.0 * self.base
+        };
+        frame.kind == PictureKind::Rule
+            && b.content.iter().any(|i| matches!(i, Inline::Picture(_)))
+            && b.content.iter().all(|i| match i {
+                Inline::Picture(p) => around(p),
+                Inline::Anchor(_) | Inline::Tab => true,
                 Inline::Text(t, _) => t.trim().is_empty(),
                 _ => false,
             })
@@ -734,10 +736,7 @@ impl Markup<'_> {
             // Frames (`\fbox`) drawn around pictures: a picture of rules
             // only before a paragraph of pictures, which the conversion
             // cut out of it. The pictures get a border instead.
-            if k + 1 < blocks.len()
-                && self.rules_only(&blocks[k])
-                && self.only_pictures(&blocks[k + 1])
-            {
+            if k + 1 < blocks.len() && self.frames(&blocks[k], &blocks[k + 1]) {
                 let html = self.block(&blocks[k + 1]);
                 out.push_str(&html.replacen(" class=\"", " class=\"framed ", 1));
                 k += 2;
@@ -780,7 +779,7 @@ impl Markup<'_> {
         let mut framed = false;
         for (j, b) in blocks.iter().enumerate() {
             // Frames around the pictures of the next paragraph.
-            if self.rules_only(b) && blocks.get(j + 1).is_some_and(|n| self.only_pictures(n)) {
+            if blocks.get(j + 1).is_some_and(|n| self.frames(b, n)) {
                 framed = true;
                 continue;
             }
@@ -1355,7 +1354,7 @@ impl Markup<'_> {
             return img(&self.assets.url(file, mime, data));
         }
         self.pictures += 1;
-        let svg = inline_svg(data, self.pictures);
+        let svg = inline_svg(data, self.pictures, (w, h), self.base);
         let label = if alt.is_empty() {
             String::new()
         } else {
@@ -1553,9 +1552,10 @@ impl Markup<'_> {
     }
 }
 
-/// An SVG picture to put in the page: its size its box's, its ids its
-/// own (prefixed with the picture's number).
-fn inline_svg(data: &[u8], k: usize) -> String {
+/// An SVG picture to put in the page: its size `w` by `h` points in a text
+/// of size `base`, for readers that take no style sheet (with one, it is
+/// its box's), its ids its own (prefixed with the picture's number).
+fn inline_svg(data: &[u8], k: usize, (w, h): (f64, f64), base: f64) -> String {
     let s = String::from_utf8_lossy(data);
     let Some(start) = s.find("<svg") else {
         return String::new();
@@ -1563,12 +1563,15 @@ fn inline_svg(data: &[u8], k: usize) -> String {
     let s = &s[start..];
     let end = s.find('>').unwrap_or(s.len());
     let mut root = s[..end].to_owned();
-    for a in ["width", "height"] {
+    for (a, v) in [("width", w), ("height", h)] {
         let key = format!(" {a}=\"");
         if let Some(p) = root.find(&key) {
             let v0 = p + key.len();
             if let Some(len) = root[v0..].find('"') {
-                root.replace_range(v0..v0 + len, "100%");
+                root.replace_range(
+                    v0..v0 + len,
+                    &format!("{:.1}", (v / base * TEXT_PX).max(0.1)),
+                );
             }
         }
     }

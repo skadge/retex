@@ -32,6 +32,10 @@
   a box of text.
 * The titles of beamer's frames and its blocks have their background in the
   text formats, and a light title on a shaded bar is dark.
+* The drawings in HTML and EPUB pages have their size as attributes: a
+  reader that ignores the style sheet showed each rule as large as a page.
+* A drawing of lines only before another drawing is no longer replaced with
+  a frame around the latter in HTML and EPUB.
 * Words that TeX set close together in a tight line are no longer joined in
   the text formats.
 

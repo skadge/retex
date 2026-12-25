@@ -675,3 +675,18 @@ See \cite{knuth}.
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The drawings in the page have their size as attributes, and one of
+/// lines only is a frame only of a picture that fits in it.
+#[test]
+fn drawings_of_lines() {
+    let html = html_of(
+        "linedrawings",
+        "\\documentclass{article}\\usepackage{tikz}\\begin{document}\n\
+         \\noindent\\tikz\\draw (0,0) rectangle (4,1);\n\n\
+         \\noindent\\tikz\\fill (0,0) rectangle (8,1);\n\\end{document}\n",
+    );
+    assert_eq!(html.matches("<svg").count(), 2, "{html}");
+    assert!(!html.contains("100%\" height="), "{html}");
+    assert!(!html.contains("\"framed "), "{html}");
+}
