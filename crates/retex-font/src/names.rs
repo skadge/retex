@@ -243,11 +243,26 @@ fn font_files(dirs: &[PathBuf]) -> Vec<PathBuf> {
         let mut found = Vec::new();
         walk(d, &mut found, 0);
         found.sort();
-        for p in found {
+        // The directory of the previous file, resolved: only links are
+        // resolved one by one, as there are thousands of files.
+        let mut resolved: Option<(PathBuf, Option<PathBuf>)> = None;
+        for Found { path: p, link } in found {
             if !seen.insert(p.clone()) {
                 continue;
             }
-            let real = std::fs::canonicalize(&p).unwrap_or_else(|_| p.clone());
+            let real = match (p.parent(), p.file_name()) {
+                (Some(dir), Some(name)) if !link => {
+                    if resolved.as_ref().is_none_or(|(d, _)| d != dir) {
+                        resolved = Some((dir.to_path_buf(), std::fs::canonicalize(dir).ok()));
+                    }
+                    resolved
+                        .as_ref()
+                        .and_then(|(_, real)| real.as_ref())
+                        .map(|real| real.join(name))
+                }
+                _ => std::fs::canonicalize(&p).ok(),
+            }
+            .unwrap_or_else(|| p.clone());
             match place.get(&real) {
                 Some(&i) => files[i] = p,
                 None => {
@@ -402,25 +417,35 @@ fn read_cache(b: &[u8]) -> Option<CacheMap> {
     Some(map)
 }
 
-fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
+/// A font file of a directory tree.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Found {
+    path: PathBuf,
+    /// Whether it is a symbolic link (or its type is not known).
+    link: bool,
+}
+
+fn walk(dir: &Path, out: &mut Vec<Found>, depth: usize) {
     if depth > 12 {
         return;
     }
     let Ok(rd) = std::fs::read_dir(dir) else {
         return;
     };
-    let mut entries: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
-    entries.sort();
-    for p in entries {
-        if p.is_dir() {
-            walk(&p, out, depth + 1);
-        } else if let Some(ext) = p.extension().and_then(|e| e.to_str())
+    for e in rd.flatten() {
+        // The type is in the directory: only links need another look.
+        let kind = e.file_type().ok();
+        let link = kind.is_none_or(|t| t.is_symlink());
+        let path = e.path();
+        if kind.is_some_and(|t| t.is_dir()) || link && path.is_dir() {
+            walk(&path, out, depth + 1);
+        } else if let Some(ext) = path.extension().and_then(|e| e.to_str())
             && matches!(
                 ext.to_ascii_lowercase().as_str(),
                 "otf" | "ttf" | "otc" | "ttc"
             )
         {
-            out.push(p);
+            out.push(Found { path, link });
         }
     }
 }
@@ -658,6 +683,37 @@ impl NameDatabase {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A font reached through several directories keeps the place of the
+    /// first and the path of the last, whether the file or its directory
+    /// is a link.
+    #[cfg(unix)]
+    #[test]
+    fn linked_files_are_listed_once() {
+        use std::os::unix::fs::symlink;
+        let root = std::env::temp_dir().join(format!("retex-names-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (sys, tex) = (root.join("sys"), root.join("tex"));
+        std::fs::create_dir_all(sys.join("sub")).unwrap();
+        std::fs::create_dir_all(&tex).unwrap();
+        for f in ["a.otf", "b.ttf", "sub/c.otf", "readme.txt"] {
+            std::fs::write(sys.join(f), "").unwrap();
+        }
+        symlink(sys.join("a.otf"), tex.join("z.otf")).unwrap();
+        symlink(sys.join("sub"), tex.join("linked")).unwrap();
+        symlink(root.join("missing.otf"), tex.join("broken.otf")).unwrap();
+        let files = font_files(&[sys.clone(), tex.clone(), sys.clone()]);
+        assert_eq!(
+            files,
+            [
+                tex.join("z.otf"),
+                sys.join("b.ttf"),
+                tex.join("linked/c.otf"),
+                tex.join("broken.otf"),
+            ]
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     /// `reordered` sorts by rank and keeps the order within a rank
     /// (`fonts.names.set_location_precedence{"local", "texmf", "system"}`).

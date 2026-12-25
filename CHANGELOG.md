@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+* Each run checks the installed fonts with a fifth of the file system
+  calls it made before (30 ms less per run with TeX Live 2025's fonts).
+
 ## 2.12.1 (2026-12-25)
 
 EPUB output, formulas as MathML in HTML, and one model of the document
