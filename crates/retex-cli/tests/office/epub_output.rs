@@ -209,3 +209,30 @@ fn epub_list_labels_are_text() {
         assert!(text.contains(label), "{label}: {text}");
     }
 }
+
+/// Parts are headings above the chapters, in files of their own, and the
+/// contents that TeX typeset are left out with microtype too.
+#[test]
+fn parts_and_contents() {
+    let tex = "\\documentclass{report}\\usepackage{microtype}\\begin{document}\n\
+               \\tableofcontents\n\
+               \\part{Beginnings}\\chapter{One}Text.\\section{Sub}More.\n\
+               \\part*{Ends}\\chapter{Two}Text.\n\\end{document}\n";
+    let (files, _) = epub("parts", tex);
+    let text = |name: &str| String::from_utf8_lossy(&files[name]).into_owned();
+    let all: Vec<String> = files
+        .keys()
+        .filter(|k| k.starts_with("EPUB/text-"))
+        .map(|k| text(k))
+        .collect();
+    let of = |s: &str| all.iter().filter(|t| t.contains(s)).count();
+    assert_eq!(
+        (of("Beginnings"), of("Sub"), of("Two")),
+        (1, 1, 1),
+        "{all:?}"
+    );
+    let nav = text("EPUB/nav.xhtml");
+    let at = |s: &str| nav.find(s).unwrap_or_else(|| panic!("no {s}: {nav}"));
+    assert!(at("Part I Beginnings") < at("Chapter 1 One"), "{nav}");
+    assert!(at("Chapter 1 One") < at(">Ends<"), "{nav}");
+}

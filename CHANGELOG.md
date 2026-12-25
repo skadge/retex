@@ -36,6 +36,11 @@
   reader that ignores the style sheet showed each rule as large as a page.
 * A drawing of lines only before another drawing is no longer replaced with
   a frame around the latter in HTML and EPUB.
+* `\part` is a heading in the text formats, in the outline and in the
+  navigation of an EPUB, and it starts a file of the EPUB. Its title page
+  was at the end of the chapter before.
+* The table of contents typeset by TeX is left out of an EPUB also with
+  microtype. Only its title and its first entry were.
 * Words that TeX set close together in a tight line are no longer joined in
   the text formats.
 

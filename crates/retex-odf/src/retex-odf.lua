@@ -123,7 +123,8 @@ luatexbase.add_to_callback("post_linebreak_filter", function(head)
     first = first or n
     last = n
   end
-  if not first then
+  -- (A paragraph of microtype's \leftprotrusion, which measures a letter.)
+  if not first or token.get_macro("retexodf@measure") then
     return true
   end
   local env = token.get_macro("@currenvir") or ""
@@ -996,7 +997,7 @@ function retexodf.tcb(upper, title, titled, d, back, frame, titleback)
     "\\let\\retexodf@picbegin\\retexodf@boxbegin")
 end
 
--- A heading of titlesec's, sectioning command `name` (its hyperref
+-- A part's heading, or one of titlesec's, sectioning command `name` (its hyperref
 -- level `toclevel`, if any): the paragraphs typeset until
 -- retexodf.ttl_end are its (a part's number and title are two). In a
 -- chapter head already marked, nothing.
@@ -1014,6 +1015,13 @@ function retexodf.ttl_begin(name, toclevel)
   retexodf.headings = (retexodf.headings or 0) + 1
   retexodf.keep = true
   retexodf.ttl = true
+end
+
+-- Whether \part ends with \secdef: \retexodf@haspart is defined.
+function retexodf.has_parts()
+  if (token.get_macro("part") or ""):find("\\secdef *\\@part") then
+    token.set_macro("retexodf@haspart", "")
+  end
 end
 
 function retexodf.ttl_end()
@@ -1412,11 +1420,33 @@ local tex_code = [[
     \def\contentsline##1{\directlua{retexodf.toc = "\luaescapestring{##1}"}%
       \retexodf@tocline{##1}}%
   \fi
+  \@ifpackageloaded{titlesec}{}{\retexodf@parts}%
+  \ifdefined\MT@prot@hook
+    \let\retexodf@prothook\MT@prot@hook
+    \def\MT@prot@hook{\retexodf@prothook\def\retexodf@measure{}}%
+  \fi
   \ifdefined\@makechapterhead
     \retexodf@chapter\@makechapterhead
     \retexodf@chapter\@makeschapterhead
   \fi
   \@ifpackageloaded{titlesec}{\retexodf@titlesec}{}}%
+% \part and \part* of LaTeX's classes: what \secdef's commands typeset, to
+% \@endpart or \@afterheading (\@part itself is patched by languages).
+\def\retexodf@parts{%
+  \directlua{retexodf.has_parts()}%
+  \ifdefined\retexodf@haspart
+    \let\retexodf@part@cs\part
+    \def\part{\let\secdef\retexodf@partdef\retexodf@part@cs}%
+    \ifdefined\@endpart
+      \let\retexodf@endpart\@endpart
+      \def\@endpart{\directlua{retexodf.ttl_end()}\retexodf@endpart}%
+    \else
+      \let\retexodf@afterheading\@afterheading
+      \def\@afterheading{\directlua{retexodf.ttl_end()}\retexodf@afterheading}%
+    \fi
+  \fi}%
+\let\retexodf@secdef\secdef
+\def\retexodf@partdef{\let\secdef\retexodf@secdef\directlua{retexodf.ttl_begin("part")}\secdef}%
 % titlesec's headings (it replaces \@sect and the chapter heads): what
 % \ttl@select typesets, for each sectioning command, is the heading.
 \def\retexodf@titlesec{%
