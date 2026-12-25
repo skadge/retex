@@ -35,7 +35,7 @@ positions on a page. They are outside the scope of this document.
 
 ### Present state
 
-The analysis (`odt.rs`) writes an ODT document as XML text. For ODT
+The analysis (`build.rs`) writes an ODT document as XML text. For ODT
 output, `restyle.rs` parses this text again and edits it. For the other
 formats, `flow::read` parses it into a `Flow`. This has four
 consequences.
@@ -48,7 +48,7 @@ consequences.
   elements, and the labels of chapters are text.
 - Facts that the analysis knew are lost and worked out again by each
   writer (*What the writers recompute* below).
-- `odt.rs` mixes the analysis with the writing of XML, and neither can be
+- `build.rs` mixes the analysis with the writing of XML, and neither can be
   tested alone.
 
 ### What the present model lacks
@@ -87,7 +87,7 @@ output has it. The first three rows were checked on a test document.
 | Heading of the abstract (a centred paragraph before it) | `restyle.rs`, `docx.rs` |
 | Extent of a float | `html.rs`, from the chain of paragraphs kept with the next |
 | Extent of a box and of its title | `html.rs`, from equal rules and a change of background |
-| Extent and kind of a table of contents | `odt.rs`, `docx.rs`, `html.rs` |
+| Extent and kind of a table of contents | `build.rs`, `docx.rs`, `html.rs` |
 | Lines of the title that are paragraphs of their own | `Flow::joined_blocks` |
 | Headings that the support code did not mark | `html.rs` only, so that DOCX and Markdown do not have them |
 
@@ -853,7 +853,7 @@ makes them possible, each in a commit of its own with a test.
    `tests/odt/` (60 documents), `samples/` and the cached corpus.
 4. **Switch.** DOCX, HTML and Markdown use `flow::build`. `flow::read` and
    the bookmarks of page starts are deleted.
-5. **ODT as a writer.** `odt.rs` is divided into the analysis and
+5. **ODT as a writer.** `build.rs` is divided into the analysis and
    `odt/write.rs`, which writes the ODT from a `Flow`. `role_styles`
    replaces the editing of XML in `restyle.rs`.
 6. **Roles and groups** are determined by the builder, one kind at a time,
@@ -891,7 +891,7 @@ pictures for the formulas that have no structure.
   after it is written: the placement of footnotes, the removal of repeated
   bookmarks, the label of a note. Each needs an equivalent on inlines.
   They are the most likely places for differences in step 3.
-- **Size of step 3.** It concerns most of `odt.rs` (3,847 lines) and
+- **Size of step 3.** It concerns most of `build.rs` (3,847 lines) and
   `para.rs` (1,429 lines), which the presentations also use. It can be
   divided by the kind of content (tables, notes, running heads) while
   `Chunk` holds both forms.

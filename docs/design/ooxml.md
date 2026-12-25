@@ -14,7 +14,7 @@ Python package.
 ## The shared front end
 
 `crates/retex-odf` analyses the PDF and the structure marks of a build
-(`collect.rs`, `para.rs`) and writes an ODT document (`odt.rs`). The HTML
+(`collect.rs`, `para.rs`) and writes an ODT document (`build.rs`). The HTML
 and Markdown writers read that document back into a typed model,
 `flow::Flow` (`flow.rs`: blocks, lines, text and paragraph styles,
 lists, tables, notes, pictures, fonts), so that one analysis serves the

@@ -1,6 +1,6 @@
 //! Named styles for the roles of a text document's paragraphs and runs.
 //!
-//! `odt.rs` builds the document with an automatic style for each
+//! `build.rs` builds the document with an automatic style for each
 //! paragraph and each run, which carries TeX's measured formatting in
 //! full. This pass gives each paragraph the named style of its role
 //! (`Text body`, `First line indent`, `Heading 1`, `List 1`,

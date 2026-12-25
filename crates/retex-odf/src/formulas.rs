@@ -7,7 +7,7 @@ use retex_flow::math::{Math, is_symbol, letters};
 use crate::collect::Node;
 use crate::para::Styles;
 
-/// The attribute that tells [`crate::flow`] which of [`crate::odt::Built::formulas`]
+/// The attribute that tells [`crate::flow`] which of [`crate::build::Built::formulas`]
 /// a span or a picture belongs to. Not in the ODT output.
 pub const FORMULA: &str = "retex-formula";
 

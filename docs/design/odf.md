@@ -120,7 +120,7 @@ marks of each page (`collect.rs`). What the front ends share:
 LibreOffice exports such a presentation to PPTX with the animations by
 paragraph, the notes, the links and the embedded video.
 
-### Text documents (`odt.rs`)
+### Text documents (`build.rs`)
 
 - **Reading order** is the order of the content streams, which is TeX's:
   a page's floats at its top, then the columns one after the other, the

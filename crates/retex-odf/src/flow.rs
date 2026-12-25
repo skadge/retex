@@ -3,15 +3,15 @@
 //! writers.
 //!
 //! The ODT document is the structure the text front end found (see
-//! `odt.rs`); writing it and reading it back keeps one analysis for the
+//! `build.rs`); writing it and reading it back keeps one analysis for the
 //! three formats.
 
 use std::collections::HashMap;
 
 use roxmltree::Node;
 
+use crate::build::Built;
 use crate::formulas::FORMULA;
-use crate::odt::Built;
 
 const TEXT: &str = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
 const STYLE: &str = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
@@ -858,7 +858,7 @@ impl Reader {
                         continue;
                     };
                     // `retex-page:N:Master:12`: a master page's start.
-                    if let Some(rest) = k.strip_prefix(crate::odt::PAGE_START) {
+                    if let Some(rest) = k.strip_prefix(crate::build::PAGE_START) {
                         let mut parts = rest.splitn(3, ':').skip(1);
                         let master = parts.next().unwrap_or("Standard").to_owned();
                         let number = parts.next().and_then(|v| v.parse().ok());
