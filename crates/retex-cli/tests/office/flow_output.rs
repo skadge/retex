@@ -1,7 +1,9 @@
 //! What the formats of flowing text have in common: the document found in
 //! the PDF.
 
-use crate::html_output::{html_of, text_of};
+use std::process::Command;
+
+use crate::html_output::{fresh_dir, html_of, text_of};
 use crate::odt_output::odt_content;
 
 /// A table of contents where the number of columns changes: the section of
@@ -135,6 +137,51 @@ fn html_box_in_a_box() {
     };
     assert_eq!(open("After"), open("Before"));
     assert!(open("Inner") > open("After") && open("After") > open("Outside"));
+}
+
+/// The models of documents with each kind of element conform to the
+/// schema of the JSON form (a model that is not valid is a panic in the
+/// builds for tests).
+#[test]
+fn models_conform_to_the_schema() {
+    let tests = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/odt");
+    let documents = [
+        "boxes/tcolorbox",
+        "floats/figure-table",
+        "footnotes/symbols",
+        "heads/fancyhdr-twoside",
+        "heads/report-chapters",
+        "lists/enumitem",
+        "math/math",
+        "text/styles",
+    ];
+    let model = |document: &str| {
+        let name = document.replace('/', "-");
+        let dir = fresh_dir(&format!("flowjson-{name}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let tex = std::fs::read(format!("{tests}/{document}.tex")).unwrap();
+        std::fs::write(dir.join("a.tex"), tex).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args(["-interaction=nonstopmode", "--output-format=md", "a.tex"])
+            .env("RETEX_CACHE", dir.join("cache"))
+            .env("RETEX_FLOW_JSON", dir.join("a.json"))
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let json = std::fs::read_to_string(dir.join("a.json"));
+        let json = json.unwrap_or_else(|_| {
+            panic!("{document}: {}", String::from_utf8_lossy(&out.stderr));
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+        json
+    };
+    std::thread::scope(|s| {
+        let runs = documents.map(|d| (d, s.spawn(move || model(d))));
+        for (document, run) in runs {
+            let errors = crate::schema::errors(&run.join().unwrap());
+            assert_eq!(errors, [""; 0], "{document}");
+        }
+    });
 }
 
 /// The labels of numbered equations are places that links go to: those of

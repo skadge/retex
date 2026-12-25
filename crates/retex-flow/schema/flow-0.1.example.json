@@ -55,6 +55,7 @@
         {"type": "text", "text": " and ", "style": 0},
         {
           "type": "formula",
+          "display": false,
           "block": false,
           "size": 10,
           "math": {
@@ -196,6 +197,7 @@
       "margin_bottom": 80,
       "footer": {
         "height": 36,
+        "gap": 12,
         "blocks": [
           {
             "type": "para",

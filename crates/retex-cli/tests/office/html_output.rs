@@ -278,7 +278,7 @@ fn typeset_in(dir: &std::path::Path, args: &[&str]) {
     );
 }
 
-fn fresh_dir(name: &str) -> PathBuf {
+pub fn fresh_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("retex-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir

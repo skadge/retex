@@ -41,7 +41,14 @@ pub fn write(flow: Flow) -> Vec<u8> {
     let files: Vec<_> = flow
         .resources
         .iter()
-        .map(|(name, r)| (name.clone(), r.media_type, r.data.clone()))
+        .map(|(name, r)| {
+            // (Writer's name for the type of fonts.)
+            let media_type = match r.media_type {
+                "font/otf" | "font/ttf" => "application/x-font-otf",
+                m => m,
+            };
+            (name.clone(), media_type, r.data.clone())
+        })
         .collect();
     package(
         MIME,

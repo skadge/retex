@@ -2,6 +2,8 @@
 
 #[path = "../common/mod.rs"]
 mod common;
+#[path = "../../../retex-flow/tests/schema/mod.rs"]
+mod schema;
 
 mod docx_output;
 mod flow_output;

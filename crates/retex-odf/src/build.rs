@@ -678,7 +678,11 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
         .join(" ");
     let mut resources = std::collections::BTreeMap::new();
     for (name, mime, data) in store.files.list.into_iter().chain(store.fonts.files()) {
-        let media_type = mime;
+        let media_type = match mime {
+            _ if name.ends_with(".otf") => "font/otf",
+            _ if name.ends_with(".ttf") => "font/ttf",
+            m => m,
+        };
         resources.insert(name, Resource { media_type, data });
     }
     let (w, h) = (thousandth(w), thousandth(h));
@@ -728,7 +732,21 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
         warnings,
     };
     out.number_styles();
+    if cfg!(debug_assertions) {
+        inspect(&out);
+    }
     out
+}
+
+/// For the tests: the document's JSON form in the file that
+/// `RETEX_FLOW_JSON` names, and a panic if it breaks a rule of the model.
+fn inspect(flow: &Flow) {
+    if let Some(file) = std::env::var_os("RETEX_FLOW_JSON") {
+        let written = std::fs::write(&file, flow.json());
+        written.unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    }
+    let errors = flow.check();
+    assert!(errors.is_empty(), "the model is not valid: {errors:#?}");
 }
 
 /// `blocks`, the lines of the title (paragraphs of their own) one

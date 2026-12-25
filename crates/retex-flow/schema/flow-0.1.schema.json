@@ -369,7 +369,7 @@
           "type": "object",
           "properties": {
             "type": {"const": "contents"},
-            "kind": {"enum": ["headings", "figures", "tables"]}
+            "kind": {"enum": ["headings", "figures", "tables", "other"]}
           },
           "required": ["type", "kind"],
           "additionalProperties": false
@@ -512,12 +512,13 @@
       "properties": {
         "type": {"const": "formula"},
         "math": {"$ref": "#/$defs/math"},
-        "block": {"type": "boolean"},
+        "display": {"description": "In TeX's display style.", "type": "boolean"},
+        "block": {"description": "On a line of its own.", "type": "boolean"},
         "size": {"$ref": "#/$defs/size"},
         "color": {"$ref": "#/$defs/color"},
         "shown": {"type": "array", "items": {"$ref": "#/$defs/inline"}}
       },
-      "required": ["type", "math", "block", "size", "shown"],
+      "required": ["type", "math", "display", "block", "size", "shown"],
       "additionalProperties": false
     },
     "footnote": {
@@ -734,20 +735,22 @@
           "type": "object",
           "properties": {
             "blocks": {"type": "array", "items": {"$ref": "#/$defs/block"}},
-            "height": {"$ref": "#/$defs/size"},
+            "height": {"description": "With the space beside the text.", "$ref": "#/$defs/size"},
+            "gap": {"description": "The space beside the text.", "$ref": "#/$defs/length"},
             "left": {"type": "array", "items": {"$ref": "#/$defs/block"}}
           },
-          "required": ["blocks", "height"],
+          "required": ["blocks", "height", "gap"],
           "additionalProperties": false
         },
         "footer": {
           "type": "object",
           "properties": {
             "blocks": {"type": "array", "items": {"$ref": "#/$defs/block"}},
-            "height": {"$ref": "#/$defs/size"},
+            "height": {"description": "With the space beside the text.", "$ref": "#/$defs/size"},
+            "gap": {"description": "The space beside the text.", "$ref": "#/$defs/length"},
             "left": {"type": "array", "items": {"$ref": "#/$defs/block"}}
           },
-          "required": ["blocks", "height"],
+          "required": ["blocks", "height", "gap"],
           "additionalProperties": false
         }
       },
