@@ -53,6 +53,10 @@
 * HTML output: the title of a document without `\maketitle` is read from
   the PDF file also when it is written there as a hexadecimal string. It
   was shown as `<FEFF...>`.
+* SVG and HTML output: a damaged TrueType font whose contour ends
+  decrease no longer stops the program.
+* Variable fonts with `CFF2` outlines keep their font matrix. A matrix
+  written with real numbers was read as zeros.
 
 ## 2.11.1 (2026-12-23)
 

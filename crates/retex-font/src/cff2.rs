@@ -21,159 +21,23 @@
 //! (Adobe Technical Note #5177).
 
 use crate::Error;
-use crate::cff::dict::{op, write_int5};
-use crate::cff::write_index;
+use crate::cff::charstring::subr_bias;
+use crate::cff::dict::{Dict, op, write_int5};
+use crate::cff::{Index, parse_fd_select, write_index};
 use crate::reader::Reader;
 use crate::variations::ItemVariationStore;
 
-/// A DICT of CFF2: operators with their operands (blends left as they
-/// are: only offsets and `vsindex` are read here).
-fn parse_dict(data: &[u8]) -> Result<Vec<(u16, Vec<f64>)>, Error> {
-    let mut out = Vec::new();
-    let mut operands = Vec::new();
-    let mut i = 0;
-    while i < data.len() {
-        let b0 = data[i];
-        match b0 {
-            12 => {
-                let b1 = *data.get(i + 1).ok_or(Error::Truncated)?;
-                out.push((1200 + u16::from(b1), std::mem::take(&mut operands)));
-                i += 2;
-            }
-            0..=27 => {
-                out.push((u16::from(b0), std::mem::take(&mut operands)));
-                i += 1;
-            }
-            28 => {
-                let b = data.get(i + 1..i + 3).ok_or(Error::Truncated)?;
-                operands.push(f64::from(i16::from_be_bytes([b[0], b[1]])));
-                i += 3;
-            }
-            29 => {
-                let b = data.get(i + 1..i + 5).ok_or(Error::Truncated)?;
-                operands.push(f64::from(i32::from_be_bytes([b[0], b[1], b[2], b[3]])));
-                i += 5;
-            }
-            30 => {
-                // A real: skipped up to its end nibble.
-                i += 1;
-                loop {
-                    let b = *data.get(i).ok_or(Error::Truncated)?;
-                    i += 1;
-                    if b & 0x0F == 0x0F || b >> 4 == 0x0F {
-                        break;
-                    }
-                }
-                operands.push(0.0);
-            }
-            32..=246 => {
-                operands.push(f64::from(i32::from(b0) - 139));
-                i += 1;
-            }
-            247..=250 => {
-                let b1 = i32::from(*data.get(i + 1).ok_or(Error::Truncated)?);
-                operands.push(f64::from((i32::from(b0) - 247) * 256 + b1 + 108));
-                i += 2;
-            }
-            251..=254 => {
-                let b1 = i32::from(*data.get(i + 1).ok_or(Error::Truncated)?);
-                operands.push(f64::from(-(i32::from(b0) - 251) * 256 - b1 - 108));
-                i += 2;
-            }
-            _ => return Err(Error::Malformed("invalid CFF2 DICT byte")),
-        }
-    }
-    Ok(out)
-}
-
-fn dict_get(d: &[(u16, Vec<f64>)], op: u16) -> Option<&[f64]> {
-    d.iter().find(|(o, _)| *o == op).map(|(_, v)| v.as_slice())
-}
-
-fn dict_offset(d: &[(u16, Vec<f64>)], op: u16) -> Option<usize> {
-    dict_get(d, op)
-        .and_then(|v| v.last())
-        .map(|&v| v.max(0.0) as usize)
-}
-
-/// A CFF2 INDEX (32-bit count): its objects.
-fn parse_index(data: &[u8], offset: usize) -> Result<(Vec<&[u8]>, usize), Error> {
-    let mut r = Reader::at(data, offset)?;
-    let count = r.u32()? as usize;
-    if count == 0 {
-        return Ok((Vec::new(), offset + 4));
-    }
-    crate::reader::charge(count)?;
-    let off_size = r.u8()?;
-    if !(1..=4).contains(&off_size) {
-        return Err(Error::Malformed("CFF2 INDEX offset size"));
-    }
-    let offsets = (0..=count)
-        .map(|_| r.offset(off_size).map(|o| o as usize))
-        .collect::<Result<Vec<_>, _>>()?;
-    let base = r.pos() - 1;
-    let objects = offsets
-        .windows(2)
-        .map(|w| data.get(base + w[0]..base + w[1]).ok_or(Error::Truncated))
-        .collect::<Result<Vec<_>, _>>()?;
-    let end = base + offsets[count];
-    Ok((objects, end))
-}
-
-/// The FD index of every glyph.
-fn parse_fd_select(data: &[u8], offset: usize, n: usize) -> Result<Vec<usize>, Error> {
-    let mut r = Reader::at(data, offset)?;
-    let mut out = vec![0usize; n];
-    match r.u8()? {
-        0 => {
-            for v in out.iter_mut() {
-                *v = usize::from(r.u8()?);
-            }
-        }
-        3 => {
-            let ranges = usize::from(r.u16()?);
-            let mut first = usize::from(r.u16()?);
-            for _ in 0..ranges {
-                let fd = usize::from(r.u8()?);
-                let next = usize::from(r.u16()?);
-                for v in out.iter_mut().take(next.min(n)).skip(first) {
-                    *v = fd;
-                }
-                first = next;
-            }
-        }
-        4 => {
-            let ranges = r.u32()? as usize;
-            crate::reader::charge(ranges)?;
-            let mut first = r.u32()? as usize;
-            for _ in 0..ranges {
-                let fd = usize::from(r.u16()?);
-                let next = r.u32()? as usize;
-                for v in out.iter_mut().take(next.min(n)).skip(first) {
-                    *v = fd;
-                }
-                first = next;
-            }
-        }
-        _ => return Err(Error::Malformed("CFF2 FDSelect format")),
-    }
-    Ok(out)
+/// The operand of `op` as an offset or an index.
+fn dict_offset(d: &Dict, op: u16) -> Option<usize> {
+    d.get(op)
+        .and_then(<[_]>::last)
+        .map(|v| v.as_i32().max(0) as usize)
 }
 
 /// A Font DICT's Private DICT: its local subroutines and `vsindex`.
 struct Private<'a> {
     subrs: Vec<&'a [u8]>,
     vsindex: usize,
-}
-
-fn bias(n: usize) -> i64 {
-    if n < 1240 {
-        107
-    } else if n < 33900 {
-        1131
-    } else {
-        32768
-    }
 }
 
 /// How an operand is rounded.
@@ -281,7 +145,7 @@ impl Instancer<'_, '_> {
                     } else {
                         self.global
                     };
-                    let k = usize::try_from(n + bias(subrs.len()))
+                    let k = usize::try_from(n + i64::from(subr_bias(subrs.len())))
                         .map_err(|_| Error::Malformed("subroutine index"))?;
                     let sub = *subrs.get(k).ok_or(Error::Malformed("subroutine index"))?;
                     self.depth += 1;
@@ -369,16 +233,17 @@ pub fn to_cff(
     let _minor = r.u8()?;
     let header_size = usize::from(r.u8()?);
     let top_len = usize::from(r.u16()?);
-    let top = parse_dict(
+    let top = Dict::parse_cff2(
         data.get(header_size..header_size + top_len)
             .ok_or(Error::Truncated)?,
     )?;
-    let (global, _) = parse_index(data, header_size + top_len)?;
-    let cs_off = dict_offset(&top, 17).ok_or(Error::Malformed("CFF2 without CharStrings"))?;
-    let (charstrings, _) = parse_index(data, cs_off)?;
+    let global = Index::parse_cff2(data, header_size + top_len)?.objects(data);
+    let cs_off =
+        dict_offset(&top, op::CHAR_STRINGS).ok_or(Error::Malformed("CFF2 without CharStrings"))?;
+    let charstrings = Index::parse_cff2(data, cs_off)?.objects(data);
     let n = charstrings.len();
     let store_data;
-    let store = match dict_offset(&top, 24) {
+    let store = match dict_offset(&top, op::VSTORE) {
         Some(o) if o != 0 => {
             // A uint16 length, then the item variation store.
             store_data = crate::reader::slice_from(data, o + 2)?;
@@ -386,37 +251,35 @@ pub fn to_cff(
         }
         _ => None,
     };
-    let fd_off = dict_offset(&top, 1236).ok_or(Error::Malformed("CFF2 without FDArray"))?;
-    let (fds, _) = parse_index(data, fd_off)?;
+    let fd_off = dict_offset(&top, op::FD_ARRAY).ok_or(Error::Malformed("CFF2 without FDArray"))?;
+    let fds = Index::parse_cff2(data, fd_off)?.objects(data);
     let mut privates = Vec::with_capacity(fds.len());
     for fd in &fds {
-        let d = parse_dict(fd)?;
-        let (size, off) = match dict_get(&d, 18) {
-            Some([s, o]) => (s.max(0.0) as usize, o.max(0.0) as usize),
+        let d = Dict::parse_cff2(fd)?;
+        let (size, off) = match d.get(op::PRIVATE) {
+            Some([s, o]) => (s.as_i32().max(0) as usize, o.as_i32().max(0) as usize),
             _ => (0, 0),
         };
         let pdata = data.get(off..off + size).ok_or(Error::Truncated)?;
-        let p = parse_dict(pdata)?;
-        let subrs = match dict_offset(&p, 19) {
-            Some(s) if size > 0 => parse_index(data, off + s)?.0,
+        let p = Dict::parse_cff2(pdata)?;
+        let subrs = match dict_offset(&p, op::SUBRS) {
+            Some(s) if size > 0 => Index::parse_cff2(data, off + s)?.objects(data),
             _ => Vec::new(),
         };
-        let vsindex = dict_get(&p, 22)
-            .and_then(|v| v.last())
-            .map_or(0, |&v| v.max(0.0) as usize);
+        let vsindex = dict_offset(&p, op::VSINDEX).unwrap_or(0);
         privates.push(Private { subrs, vsindex });
     }
     if privates.is_empty() {
         return Err(Error::Malformed("CFF2 with an empty FDArray"));
     }
-    let fd_select = match dict_offset(&top, 1237) {
+    let fd_select = match dict_offset(&top, op::FD_SELECT) {
         Some(o) if fds.len() > 1 => parse_fd_select(data, o, n)?,
         _ => vec![0; n],
     };
     let mut glyphs = Vec::with_capacity(n);
     for (g, cs) in charstrings.iter().enumerate() {
         let private = privates
-            .get(fd_select[g])
+            .get(usize::from(fd_select[g]))
             .ok_or(Error::Malformed("CFF2 FDSelect index"))?;
         let mut ins = Instancer {
             global: &global,
@@ -436,7 +299,9 @@ pub fn to_cff(
         ins.out.push(14);
         glyphs.push(ins.out);
     }
-    let matrix = dict_get(&top, 1207).map(<[f64]>::to_vec);
+    let matrix: Option<Vec<f64>> = top
+        .get(op::FONT_MATRIX)
+        .map(|m| m.iter().map(|v| v.as_f64()).collect());
     Ok(write_cid_cff(name, bbox, matrix.as_deref(), &glyphs))
 }
 
@@ -587,5 +452,38 @@ mod tests {
         };
         ins.run(&cs).unwrap();
         assert_eq!(ins.out, vec![139 + 12, 139 - 4, 21]);
+    }
+
+    /// The font matrix of the Top DICT, written with real numbers, is kept
+    /// (a font of 2048 units per em has one of 1/2048).
+    #[test]
+    fn font_matrix_is_kept() {
+        let em = 1.0 / 2048.0;
+        let top = |charstrings: i32, fd_array: i32| {
+            let mut d = Vec::new();
+            for v in [em, 0.0, 0.0, em, 0.0, 0.0] {
+                crate::cff::dict::write_real(&mut d, v);
+            }
+            d.extend_from_slice(&[12, 7]);
+            write_int5(&mut d, charstrings);
+            d.push(17);
+            write_int5(&mut d, fd_array);
+            d.extend_from_slice(&[12, 36]);
+            d
+        };
+        let len = top(0, 0).len();
+        // After the header, the Top DICT and an empty Global Subr INDEX:
+        // the CharStrings INDEX (one glyph, 0 0 rmoveto), then an FDArray
+        // of one empty Font DICT.
+        let charstrings = 5 + len + 4;
+        let glyphs = [0, 0, 0, 1, 1, 1, 4, 139, 139, 21];
+        let mut data = vec![2, 0, 5, 0, len as u8];
+        data.extend(top(charstrings as i32, (charstrings + glyphs.len()) as i32));
+        data.extend_from_slice(&[0; 4]);
+        data.extend_from_slice(&glyphs);
+        data.extend_from_slice(&[0, 0, 0, 1, 1, 1, 1]);
+        let cff = to_cff(&data, &[], "X", [0; 4], Rounding::HalfAway).unwrap();
+        let m = crate::cff::Cff::parse(&cff).unwrap().font_matrix();
+        assert!((m[0] - em).abs() < 1e-12 && m[0] == m[3], "{m:?}");
     }
 }

@@ -35,11 +35,28 @@ impl Index {
     pub fn parse(data: &[u8], offset: usize) -> Result<Index, Error> {
         let mut r = Reader::at(data, offset)?;
         let count = r.u16()? as usize;
+        Self::parse_objects(data, r, count)
+    }
+
+    /// Parses an INDEX of a `CFF2` table, whose count has 32 bits.
+    pub fn parse_cff2(data: &[u8], offset: usize) -> Result<Index, Error> {
+        let mut r = Reader::at(data, offset)?;
+        let count = r.u32()? as usize;
+        crate::reader::charge(count)?;
+        Self::parse_objects(data, r, count)
+    }
+
+    /// Parses the rest of an INDEX of `count` objects, which `r` is at.
+    fn parse_objects(data: &[u8], mut r: Reader, count: usize) -> Result<Index, Error> {
         if count == 0 {
             return Ok(Index {
                 items: Vec::new(),
-                end: offset + 2,
+                end: r.pos(),
             });
+        }
+        // Every object has an offset of at least one byte.
+        if count >= data.len() {
+            return Err(Error::Truncated);
         }
         let off_size = r.u8()?;
         let base = r.pos() + (count + 1) * off_size as usize - 1;
@@ -73,6 +90,14 @@ impl Index {
     /// The bytes of object `i`.
     pub fn get<'a>(&self, data: &'a [u8], i: usize) -> Option<&'a [u8]> {
         self.items.get(i).and_then(|r| data.get(r.clone()))
+    }
+
+    /// The bytes of all objects.
+    pub fn objects<'a>(&self, data: &'a [u8]) -> Vec<&'a [u8]> {
+        self.items
+            .iter()
+            .map(|r| data.get(r.clone()).unwrap_or(&[]))
+            .collect()
     }
 }
 
@@ -222,9 +247,12 @@ impl Cff {
             let fds = top
                 .int(op::FD_SELECT)
                 .ok_or(Error::Malformed("CID font without FDSelect"))?;
-            fd_select = parse_fd_select(data, fds, n)?;
-            if fd_select.iter().any(|&f| f as usize >= fd_array.len()) {
-                return Err(Error::Malformed("FDSelect index out of range"));
+            let fds = usize::try_from(fds).map_err(|_| Error::Truncated)?;
+            for fd in parse_fd_select(data, fds, n)? {
+                match u8::try_from(fd) {
+                    Ok(f) if usize::from(f) < fd_array.len() => fd_select.push(f),
+                    _ => return Err(Error::Malformed("FDSelect index out of range")),
+                }
             }
         } else {
             private = PrivateDict::parse(data, top.get(op::PRIVATE))?;
@@ -383,22 +411,35 @@ fn parse_charset(data: &[u8], offset: i32, n: usize) -> Result<Vec<u16>, Error> 
     Ok(out)
 }
 
-fn parse_fd_select(data: &[u8], offset: i32, n: usize) -> Result<Vec<u8>, Error> {
-    let mut r = Reader::at(data, usize::try_from(offset).map_err(|_| Error::Truncated)?)?;
+/// The Font DICT of each of the `n` glyphs, from the FDSelect at `offset`
+/// (format 4 is that of `CFF2`).
+pub(crate) fn parse_fd_select(data: &[u8], offset: usize, n: usize) -> Result<Vec<u16>, Error> {
+    let mut r = Reader::at(data, offset)?;
     let format = r.u8()?;
-    let mut out = vec![0u8; n];
+    let mut out = vec![0u16; n];
     match format {
         0 => {
             for v in out.iter_mut() {
-                *v = r.u8()?;
+                *v = u16::from(r.u8()?);
             }
         }
-        3 => {
-            let nranges = r.u16()?;
-            let mut first = r.u16()? as usize;
-            for _ in 0..nranges {
-                let fd = r.u8()?;
-                let next = r.u16()? as usize;
+        3 | 4 => {
+            let wide = format == 4;
+            // The glyph indices and counts of format 4 have 32 bits, its
+            // Font DICT indices 16.
+            let glyph = |r: &mut Reader| {
+                if wide {
+                    r.u32()
+                } else {
+                    r.u16().map(u32::from)
+                }
+            };
+            let ranges = glyph(&mut r)?;
+            crate::reader::charge(ranges as usize)?;
+            let mut first = glyph(&mut r)? as usize;
+            for _ in 0..ranges {
+                let fd = if wide { r.u16()? } else { u16::from(r.u8()?) };
+                let next = glyph(&mut r)? as usize;
                 for v in out.iter_mut().take(next.min(n)).skip(first) {
                     *v = fd;
                 }

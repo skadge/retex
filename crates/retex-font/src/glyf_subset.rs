@@ -53,6 +53,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use crate::Error;
+use crate::glyf::{Components, REPEAT, SimpleGlyph, loca_offsets};
 use crate::reader::Reader;
 use crate::sfnt::{TableDirectory, Tag};
 
@@ -60,13 +61,6 @@ use crate::sfnt::{TableDirectory, Tag};
 const KEPT_TABLES: [&str; 12] = [
     "OS/2", "cmap", "cvt ", "fpgm", "glyf", "head", "hhea", "hmtx", "loca", "maxp", "name", "prep",
 ];
-
-/// Composite glyph flags (OpenType spec, `glyf` table).
-const ARG_1_AND_2_ARE_WORDS: u16 = 0x0001;
-const WE_HAVE_A_SCALE: u16 = 0x0008;
-const MORE_COMPONENTS: u16 = 0x0020;
-const WE_HAVE_AN_X_AND_Y_SCALE: u16 = 0x0040;
-const WE_HAVE_A_TWO_BY_TWO: u16 = 0x0080;
 
 /// A TrueType subset.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,9 +123,10 @@ pub fn subset_glyf(data: &[u8], index: u32, used: &BTreeSet<u16>) -> Result<Glyf
         let g = queue[i];
         i += 1;
         let mut bytes = glyph_data(g).to_vec();
-        if bytes.len() >= 10 && i16::from_be_bytes([bytes[0], bytes[1]]) < 0 {
-            for pos in component_positions(&bytes)? {
-                let c = u16::from_be_bytes([bytes[pos], bytes[pos + 1]]);
+        if let Some(components) = Components::of(glyph_data(g)) {
+            for component in components {
+                let component = component?;
+                let (c, pos) = (component.glyph, component.glyph_at);
                 if c >= num_glyphs {
                     return Err(Error::Malformed("composite glyph component out of range"));
                 }
@@ -262,25 +257,6 @@ fn rewritten_glyphs(dir: &TableDirectory) -> bool {
         .any(|t| t.tag == Tag::new("STAT") || t.tag == Tag::new("fvar"))
 }
 
-/// A decoded outline: points (x, y, on curve) and the last point index of
-/// each contour.
-#[derive(Default)]
-struct Outline {
-    points: Vec<(i32, i32, bool)>,
-    ends: Vec<usize>,
-}
-
-/// Simple glyph flags.
-const ON_CURVE: u8 = 0x01;
-const X_SHORT: u8 = 0x02;
-const Y_SHORT: u8 = 0x04;
-const REPEAT: u8 = 0x08;
-const X_SAME_OR_POSITIVE: u8 = 0x10;
-const Y_SAME_OR_POSITIVE: u8 = 0x20;
-/// Composite glyph flags.
-const ARGS_ARE_XY_VALUES: u16 = 0x0002;
-const SCALED_COMPONENT_OFFSET: u16 = 0x0800;
-
 /// Decodes glyph `g`, resolving composite glyphs into their components'
 /// contours.
 fn decode_outline<'a>(
@@ -288,122 +264,54 @@ fn decode_outline<'a>(
     g: u16,
     num_glyphs: u16,
     depth: u8,
-) -> Result<Outline, Error> {
+) -> Result<SimpleGlyph<'a>, Error> {
     if depth > 16 || g >= num_glyphs {
         return Err(Error::Malformed("composite glyph nesting"));
     }
     let data = glyph_data(g);
-    let mut out = Outline::default();
+    let mut out = SimpleGlyph::default();
     if data.len() < 10 {
         return Ok(out);
     }
-    let mut r = Reader::new(data);
-    let contours = r.i16()?;
-    r.skip(8)?;
-    if contours >= 0 {
-        let mut ends = Vec::with_capacity(contours as usize);
-        for _ in 0..contours {
-            ends.push(r.u16()? as usize);
-        }
-        let n = ends.last().map_or(0, |&e| e + 1);
-        let ins = r.u16()? as usize;
-        r.skip(ins)?;
-        let mut flags = Vec::with_capacity(n);
-        while flags.len() < n {
-            let f = r.u8()?;
-            flags.push(f);
-            if f & REPEAT != 0 {
-                for _ in 0..r.u8()? {
-                    flags.push(f);
-                }
-            }
-        }
-        flags.truncate(n);
-        let mut coord = |short: u8, same: u8| -> Result<Vec<i32>, Error> {
-            let mut v = 0i32;
-            let mut out = Vec::with_capacity(n);
-            for &f in &flags {
-                if f & short != 0 {
-                    let d = i32::from(r.u8()?);
-                    v += if f & same != 0 { d } else { -d };
-                } else if f & same == 0 {
-                    v += i32::from(r.i16()?);
-                }
-                out.push(v);
-            }
-            Ok(out)
+    let Some(components) = Components::of(data) else {
+        return SimpleGlyph::parse(data);
+    };
+    for c in components {
+        let c = c?;
+        let mut part = decode_outline(glyph_data, c.glyph, num_glyphs, depth + 1)?;
+        let m = c.matrix();
+        let scaled = |[xx, xy, yx, yy]: [f64; 4], x: i32, y: i32| {
+            let (x, y) = (f64::from(x), f64::from(y));
+            (
+                (xx * x + yx * y).round() as i32,
+                (xy * x + yy * y).round() as i32,
+            )
         };
-        let xs = coord(X_SHORT, X_SAME_OR_POSITIVE)?;
-        let ys = coord(Y_SHORT, Y_SAME_OR_POSITIVE)?;
-        out.points = (0..n)
-            .map(|i| (xs[i], ys[i], flags[i] & ON_CURVE != 0))
-            .collect();
-        out.ends = ends;
-        return Ok(out);
-    }
-    loop {
-        let flags = r.u16()?;
-        let c = r.u16()?;
-        let (a1, a2) = if flags & ARG_1_AND_2_ARE_WORDS != 0 {
-            if flags & ARGS_ARE_XY_VALUES != 0 {
-                (i32::from(r.i16()?), i32::from(r.i16()?))
-            } else {
-                (i32::from(r.u16()?), i32::from(r.u16()?))
-            }
-        } else if flags & ARGS_ARE_XY_VALUES != 0 {
-            (i32::from(r.u8()? as i8), i32::from(r.u8()? as i8))
-        } else {
-            (i32::from(r.u8()?), i32::from(r.u8()?))
-        };
-        let f2 = |v: i16| f64::from(v) / 16384.0;
-        let m = if flags & WE_HAVE_A_SCALE != 0 {
-            let s = f2(r.i16()?);
-            Some([s, 0.0, 0.0, s])
-        } else if flags & WE_HAVE_AN_X_AND_Y_SCALE != 0 {
-            let (sx, sy) = (f2(r.i16()?), f2(r.i16()?));
-            Some([sx, 0.0, 0.0, sy])
-        } else if flags & WE_HAVE_A_TWO_BY_TWO != 0 {
-            Some([f2(r.i16()?), f2(r.i16()?), f2(r.i16()?), f2(r.i16()?)])
-        } else {
-            None
-        };
-        let mut part = decode_outline(glyph_data, c, num_glyphs, depth + 1)?;
-        if let Some([xx, xy, yx, yy]) = m {
+        if let Some(m) = m {
             for p in &mut part.points {
-                let (x, y) = (f64::from(p.0), f64::from(p.1));
-                p.0 = (xx * x + yx * y).round() as i32;
-                p.1 = (xy * x + yy * y).round() as i32;
+                (p.0, p.1) = scaled(m, p.0, p.1);
             }
         }
-        let (dx, dy) = if flags & ARGS_ARE_XY_VALUES != 0 {
-            match m {
-                Some([xx, xy, yx, yy]) if flags & SCALED_COMPONENT_OFFSET != 0 => {
-                    let (x, y) = (f64::from(a1), f64::from(a2));
-                    (
-                        (xx * x + yx * y).round() as i32,
-                        (xy * x + yy * y).round() as i32,
-                    )
+        let (dx, dy) = match (c.offset(), m) {
+            (Some((x, y)), Some(m)) if c.scales_offset() => scaled(m, x, y),
+            (Some(d), _) => d,
+            (None, _) => {
+                // Point matching: the component's point goes onto the
+                // parent's.
+                let parent = out.points.get(c.args.0 as usize);
+                let child = part.points.get(c.args.1 as usize);
+                match (parent, child) {
+                    (Some(p), Some(q)) => (p.0 - q.0, p.1 - q.1),
+                    _ => (0, 0),
                 }
-                _ => (a1, a2),
-            }
-        } else {
-            // Point matching: the component's point a2 goes onto the
-            // parent's point a1.
-            let parent = out.points.get(a1 as usize).copied();
-            let child = part.points.get(a2 as usize).copied();
-            match (parent, child) {
-                (Some(p), Some(q)) => (p.0 - q.0, p.1 - q.1),
-                _ => (0, 0),
             }
         };
         let base = out.points.len();
         out.points
             .extend(part.points.iter().map(|&(x, y, on)| (x + dx, y + dy, on)));
         out.ends.extend(part.ends.iter().map(|&e| e + base));
-        if flags & MORE_COMPONENTS == 0 {
-            return Ok(out);
-        }
     }
+    Ok(out)
 }
 
 /// The glyph `g` as a simple glyph without instructions: composite glyphs
@@ -427,32 +335,7 @@ fn rewrite_glyph<'a>(
         out.extend_from_slice(&(e as u16).to_be_bytes());
     }
     out.extend_from_slice(&[0, 0]);
-    let mut flags = Vec::with_capacity(o.points.len());
-    let mut xs = Vec::new();
-    let mut ys = Vec::new();
-    let (mut px, mut py) = (0, 0);
-    for &(x, y, on) in &o.points {
-        let mut f = if on { ON_CURVE } else { 0 };
-        let (dx, dy) = (x - px, y - py);
-        (px, py) = (x, y);
-        for (d, short, same, buf) in [
-            (dx, X_SHORT, X_SAME_OR_POSITIVE, &mut xs),
-            (dy, Y_SHORT, Y_SAME_OR_POSITIVE, &mut ys),
-        ] {
-            if d == 0 {
-                f |= same;
-            } else if d.abs() < 256 {
-                f |= short;
-                if d > 0 {
-                    f |= same;
-                }
-                buf.push(d.unsigned_abs() as u8);
-            } else {
-                buf.extend_from_slice(&(d as i16).to_be_bytes());
-            }
-        }
-        flags.push(f);
-    }
+    let (flags, xs, ys) = o.point_data();
     let mut i = 0;
     while i < flags.len() {
         let f = flags[i];
@@ -473,46 +356,6 @@ fn rewrite_glyph<'a>(
     out.extend_from_slice(&xs);
     out.extend_from_slice(&ys);
     Ok(out)
-}
-
-/// The glyph offsets from `loca` (`num_glyphs` + 1 entries).
-fn loca_offsets(loca: &[u8], long: bool, num_glyphs: u16) -> Result<Vec<usize>, Error> {
-    let mut r = Reader::new(loca);
-    let mut out = Vec::with_capacity(num_glyphs as usize + 1);
-    for _ in 0..=num_glyphs {
-        out.push(if long {
-            r.u32()? as usize
-        } else {
-            r.u16()? as usize * 2
-        });
-    }
-    Ok(out)
-}
-
-/// The byte positions of the component glyph indices of a composite glyph.
-fn component_positions(g: &[u8]) -> Result<Vec<usize>, Error> {
-    let mut r = Reader::at(g, 10)?;
-    let mut out = Vec::new();
-    loop {
-        let flags = r.u16()?;
-        out.push(r.pos());
-        r.skip(2)?;
-        r.skip(if flags & ARG_1_AND_2_ARE_WORDS != 0 {
-            4
-        } else {
-            2
-        })?;
-        if flags & WE_HAVE_A_SCALE != 0 {
-            r.skip(2)?;
-        } else if flags & WE_HAVE_AN_X_AND_Y_SCALE != 0 {
-            r.skip(4)?;
-        } else if flags & WE_HAVE_A_TWO_BY_TWO != 0 {
-            r.skip(8)?;
-        }
-        if flags & MORE_COMPONENTS == 0 {
-            return Ok(out);
-        }
-    }
 }
 
 /// The sfnt checksum of a table: the sum of its big-endian 32-bit words,

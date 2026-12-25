@@ -18,6 +18,7 @@
 
 use std::collections::BTreeMap;
 
+use retex_font::cff::{self, Index, op};
 use retex_pdf_reader::{Dict, Object, PdfFile, string};
 
 use crate::boxes::{MM, Rect};
@@ -616,123 +617,27 @@ fn cff_scale(t: &Table, d: &Dict) -> f64 {
 /// The vertical scale of CFF data's font matrix, divided by 1/1000, and
 /// its FontBBox.
 fn cff_matrix_scale(c: &[u8]) -> Option<(f64, Option<[f64; 4]>)> {
-    // An INDEX at `o`: its entries and where it ends.
-    fn index(c: &[u8], o: usize) -> Option<(Vec<&[u8]>, usize)> {
-        let count = usize::from(u16::from_be_bytes([*c.get(o)?, *c.get(o + 1)?]));
-        if count == 0 {
-            return Some((Vec::new(), o + 2));
-        }
-        let size = usize::from(*c.get(o + 2)?);
-        let off = |i: usize| -> Option<usize> {
-            let at = o + 3 + i * size;
-            Some(
-                c.get(at..at + size)?
-                    .iter()
-                    .fold(0usize, |a, &b| (a << 8) | usize::from(b)),
-            )
-        };
-        let base = o + 3 + (count + 1) * size - 1;
-        let mut out = Vec::new();
-        for i in 0..count {
-            out.push(c.get(base + off(i)?..base + off(i + 1)?)?);
-        }
-        Some((out, base + off(count)?))
+    fn numbers<const N: usize>(d: &cff::Dict, op: u16) -> Option<[f64; N]> {
+        let v: Vec<f64> = d.get(op)?.iter().map(|o| o.as_f64()).collect();
+        v.try_into().ok()
     }
-    // A DICT's operators and their operands.
-    fn dict(d: &[u8]) -> Vec<(u16, Vec<f64>)> {
-        let mut out = Vec::new();
-        let mut ops = Vec::new();
-        let mut i = 0;
-        while i < d.len() {
-            let b = d[i];
-            match b {
-                0..=21 => {
-                    let op = if b == 12 {
-                        i += 1;
-                        1200 + u16::from(*d.get(i).unwrap_or(&0))
-                    } else {
-                        u16::from(b)
-                    };
-                    i += 1;
-                    out.push((op, std::mem::take(&mut ops)));
-                }
-                28 if i + 2 < d.len() => {
-                    ops.push(f64::from(i16::from_be_bytes([d[i + 1], d[i + 2]])));
-                    i += 3;
-                }
-                29 if i + 4 < d.len() => {
-                    ops.push(f64::from(i32::from_be_bytes([
-                        d[i + 1],
-                        d[i + 2],
-                        d[i + 3],
-                        d[i + 4],
-                    ])));
-                    i += 5;
-                }
-                30 => {
-                    let mut s = String::new();
-                    i += 1;
-                    'real: while i < d.len() {
-                        let x = d[i];
-                        i += 1;
-                        for nib in [x >> 4, x & 15] {
-                            match nib {
-                                0..=9 => s.push((b'0' + nib) as char),
-                                10 => s.push('.'),
-                                11 => s.push('e'),
-                                12 => s.push_str("e-"),
-                                14 => s.push('-'),
-                                15 => break 'real,
-                                _ => {}
-                            }
-                        }
-                    }
-                    ops.push(s.parse().unwrap_or(0.0));
-                }
-                32..=246 => {
-                    ops.push(f64::from(b) - 139.0);
-                    i += 1;
-                }
-                247..=250 if i + 1 < d.len() => {
-                    ops.push((f64::from(b) - 247.0) * 256.0 + f64::from(d[i + 1]) + 108.0);
-                    i += 2;
-                }
-                251..=254 if i + 1 < d.len() => {
-                    ops.push(-(f64::from(b) - 251.0) * 256.0 - f64::from(d[i + 1]) - 108.0);
-                    i += 2;
-                }
-                _ => i += 1,
-            }
-        }
-        out
-    }
-    let matrix = |d: &[(u16, Vec<f64>)]| {
-        d.iter()
-            .find(|(op, v)| *op == 1207 && v.len() == 6)
-            .map(|(_, v)| [v[0], v[1], v[2], v[3]])
-    };
-    let (_, after_names) = index(c, usize::from(*c.get(2)?))?;
-    let (tops, _) = index(c, after_names)?;
-    let top = dict(tops.first()?);
-    let mut m = matrix(&top).unwrap_or([0.001, 0.0, 0.0, 0.001]);
+    let matrix = |d: &cff::Dict| numbers::<6>(d, op::FONT_MATRIX);
+    let names = Index::parse(c, usize::from(*c.get(2)?)).ok()?;
+    let tops = Index::parse(c, names.end).ok()?;
+    let top = cff::Dict::parse(tops.get(c, 0)?).ok()?;
+    let mut m = matrix(&top).unwrap_or([0.001, 0.0, 0.0, 0.001, 0.0, 0.0]);
     // CID-keyed: the Font DICT's matrix follows the Top DICT's.
-    if let Some((_, v)) = top.iter().find(|(op, v)| *op == 1236 && v.len() == 1)
-        && let Some((fds, _)) = index(c, v[0] as usize)
-        && let Some(fd) = fds.first()
-        && let Some(f) = matrix(&dict(fd))
+    if let Some(at) = top.int(op::FD_ARRAY)
+        && let Ok(at) = usize::try_from(at)
+        && let Ok(fds) = Index::parse(c, at)
+        && let Some(fd) = fds.get(c, 0)
+        && let Ok(fd) = cff::Dict::parse(fd)
+        && let Some(f) = matrix(&fd)
     {
-        m = [
-            f[0] * m[0] + f[1] * m[2],
-            f[0] * m[1] + f[1] * m[3],
-            f[2] * m[0] + f[3] * m[2],
-            f[2] * m[1] + f[3] * m[3],
-        ];
+        m = concat(f, m);
     }
     let scale = (m[2] * m[2] + m[3] * m[3]).sqrt() / 0.001;
-    let bbox = top
-        .iter()
-        .find(|(op, v)| *op == 5 && v.len() == 4)
-        .map(|(_, v)| [v[0], v[1], v[2], v[3]]);
+    let bbox = numbers::<4>(&top, op::FONT_BBOX);
     (scale > 0.05 && scale < 50.0).then_some((scale, bbox))
 }
 

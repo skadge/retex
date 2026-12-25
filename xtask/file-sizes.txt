@@ -12,7 +12,7 @@
  4900 crates/retex-engine/src/primitives_gen.rs
  2200 crates/retex-engine/src/shipout.rs
  2500 crates/retex-font/src/unicode_tables.rs
- 2500 crates/retex-font/src/variations.rs
+ 2200 crates/retex-font/src/variations.rs
  3400 crates/retex-highlight/src/lexers/matlab.rs
  2600 crates/retex-image/src/svg.rs
  2600 crates/retex-lsp/src/lint.rs
@@ -24,5 +24,5 @@
  3900 crates/retex-odf/src/odt.rs
  2300 crates/retex-odf/src/pptx.rs
  2200 crates/retex-pdf/src/document.rs
- 2300 crates/retex-pdfx/src/check.rs
+ 2200 crates/retex-pdfx/src/check.rs
  3100 crates/retex-svg/src/lib.rs

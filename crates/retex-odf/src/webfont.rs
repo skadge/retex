@@ -18,7 +18,9 @@
 use std::collections::BTreeSet;
 use std::io::Write as _;
 
+use retex_font::cff::{Dict, Index, op};
 use retex_font::cmap::Cmap;
+use retex_font::glyf::{Components, loca_offsets};
 use retex_font::sfnt::{TableDirectory, Tag};
 
 fn u16_at(d: &[u8], at: usize) -> Option<u16> {
@@ -237,51 +239,28 @@ fn hollow_glyf(
     num_glyphs: u16,
     keep: &mut BTreeSet<u16>,
 ) -> Option<(Vec<u8>, Vec<u8>)> {
-    let offset = |g: u16| -> Option<usize> {
-        if long {
-            u32_at(loca, 4 * usize::from(g)).map(|o| o as usize)
-        } else {
-            u16_at(loca, 2 * usize::from(g)).map(|o| 2 * usize::from(o))
-        }
-    };
+    let offsets = loca_offsets(loca, long, num_glyphs).ok()?;
     let data = |g: u16| -> Option<&[u8]> {
-        let (s, e) = (offset(g)?, offset(g + 1)?);
+        let (s, e) = (
+            *offsets.get(usize::from(g))?,
+            *offsets.get(usize::from(g) + 1)?,
+        );
         glyf.get(s..e.max(s))
     };
     // Composite glyphs' components.
     let mut todo: Vec<u16> = keep.iter().copied().collect();
     while let Some(g) = todo.pop() {
-        let Some(d) = data(g) else { continue };
-        if d.len() < 10 || (u16_at(d, 0)? as i16) >= 0 {
-            continue;
-        }
-        let mut at = 10;
-        loop {
-            let (Some(flags), Some(c)) = (u16_at(d, at), u16_at(d, at + 2)) else {
-                break;
-            };
-            if c < num_glyphs && keep.insert(c) {
-                todo.push(c);
-            }
-            at += 4 + if flags & 1 != 0 { 4 } else { 2 };
-            at += if flags & 0x08 != 0 {
-                2
-            } else if flags & 0x40 != 0 {
-                4
-            } else if flags & 0x80 != 0 {
-                8
-            } else {
-                0
-            };
-            if flags & 0x20 == 0 {
-                break;
+        let components = data(g).and_then(Components::of);
+        for c in components.into_iter().flatten().flatten() {
+            if c.glyph < num_glyphs && keep.insert(c.glyph) {
+                todo.push(c.glyph);
             }
         }
     }
     let mut out = Vec::new();
-    let mut offsets = Vec::with_capacity(usize::from(num_glyphs) + 1);
+    let mut new_offsets = Vec::with_capacity(usize::from(num_glyphs) + 1);
     for g in 0..num_glyphs {
-        offsets.push(out.len() as u32);
+        new_offsets.push(out.len() as u32);
         if keep.contains(&g) {
             out.extend_from_slice(data(g).unwrap_or(&[]));
             while out.len() % 4 != 0 {
@@ -289,93 +268,9 @@ fn hollow_glyf(
             }
         }
     }
-    offsets.push(out.len() as u32);
-    let loca = offsets.iter().flat_map(|o| o.to_be_bytes()).collect();
+    new_offsets.push(out.len() as u32);
+    let loca = new_offsets.iter().flat_map(|o| o.to_be_bytes()).collect();
     Some((out, loca))
-}
-
-/// The bytes of an INDEX's elements: their ranges in `d`, and the end of
-/// the INDEX.
-fn index(d: &[u8], at: usize) -> Option<(Vec<(usize, usize)>, usize)> {
-    let count = usize::from(u16_at(d, at)?);
-    if count == 0 {
-        return Some((Vec::new(), at + 2));
-    }
-    let size = usize::from(*d.get(at + 2)?);
-    if !(1..=4).contains(&size) {
-        return None;
-    }
-    let off = |i: usize| -> Option<usize> {
-        let p = at + 3 + i * size;
-        let b = d.get(p..p + size)?;
-        Some(b.iter().fold(0usize, |v, &x| (v << 8) | usize::from(x)))
-    };
-    let base = at + 3 + (count + 1) * size - 1;
-    let mut out = Vec::with_capacity(count);
-    for i in 0..count {
-        let (s, e) = (off(i)?, off(i + 1)?);
-        if e < s || base + e > d.len() {
-            return None;
-        }
-        out.push((base + s, base + e));
-    }
-    let end = base + off(count)?;
-    Some((out, end))
-}
-
-/// The operand of operator `op` (one byte) in DICT data `d`, an integer.
-fn dict_int(d: &[u8], op: u8) -> Option<i64> {
-    let mut stack: Vec<i64> = Vec::new();
-    let mut i = 0;
-    while i < d.len() {
-        let b = d[i];
-        match b {
-            0..=21 => {
-                let code = if b == 12 {
-                    i += 1;
-                    None
-                } else {
-                    Some(b)
-                };
-                if code == Some(op) {
-                    return stack.last().copied();
-                }
-                stack.clear();
-                i += 1;
-            }
-            28 => {
-                stack.push(i64::from(u16_at(d, i + 1)? as i16));
-                i += 3;
-            }
-            29 => {
-                stack.push(i64::from(u32_at(d, i + 1)? as i32));
-                i += 5;
-            }
-            30 => {
-                // A real: nibbles to the one that ends it.
-                i += 1;
-                while i < d.len() && d[i] & 0x0f != 0x0f && d[i] >> 4 != 0x0f {
-                    i += 1;
-                }
-                i += 1;
-                stack.push(0);
-            }
-            32..=246 => {
-                stack.push(i64::from(b) - 139);
-                i += 1;
-            }
-            247..=250 => {
-                stack.push((i64::from(b) - 247) * 256 + i64::from(*d.get(i + 1)?) + 108);
-                i += 2;
-            }
-            251..=254 => {
-                stack.push(-(i64::from(b) - 251) * 256 - i64::from(*d.get(i + 1)?) - 108);
-                i += 2;
-            }
-            _ => return None,
-        }
-    }
-    None
 }
 
 /// A Type 2 charstring of `len` bytes that draws nothing: moves, then
@@ -406,21 +301,24 @@ fn empty_charstring(len: usize) -> Vec<u8> {
     out
 }
 
+/// The CharStrings INDEX of the `CFF ` table `cff`.
+fn charstrings(cff: &[u8]) -> Option<Index> {
+    let names = Index::parse(cff, usize::from(*cff.get(2)?)).ok()?;
+    let tops = Index::parse(cff, names.end).ok()?;
+    let at = Dict::parse(tops.get(cff, 0)?).ok()?.int(op::CHAR_STRINGS)?;
+    Index::parse(cff, usize::try_from(at).ok()?).ok()
+}
+
 /// The `CFF ` table with the charstrings of the glyphs not in `keep`
 /// drawing nothing.
 fn hollow_cff(cff: &[u8], keep: &BTreeSet<u16>) -> Option<Vec<u8>> {
-    let header = usize::from(*cff.get(2)?);
-    let (_, names_end) = index(cff, header)?;
-    let (top, _) = index(cff, names_end)?;
-    let &(s, e) = top.first()?;
-    let at = usize::try_from(dict_int(&cff[s..e], 17)?).ok()?;
-    let (glyphs, _) = index(cff, at)?;
+    let glyphs = charstrings(cff)?;
     let mut out = cff.to_vec();
-    for (g, &(s, e)) in glyphs.iter().enumerate() {
-        if keep.contains(&u16::try_from(g).ok()?) || e - s < 2 {
+    for (g, r) in glyphs.items.iter().enumerate() {
+        if keep.contains(&u16::try_from(g).ok()?) || r.len() < 2 {
             continue;
         }
-        out[s..e].copy_from_slice(&empty_charstring(e - s));
+        out[r.clone()].copy_from_slice(&empty_charstring(r.len()));
     }
     Some(out)
 }
@@ -569,20 +467,13 @@ mod tests {
         let chars: BTreeSet<char> = "fish".chars().collect();
         let small = subset(&data, &chars).expect("a subset");
         assert_eq!(small.len(), data.len());
-        let charstrings = |font: &[u8]| {
+        let glyphs = |font: &[u8]| {
             let dir = TableDirectory::parse(font, 0).unwrap();
-            let cff = dir.table(font, Tag::new("CFF ")).unwrap().unwrap().to_vec();
-            let header = usize::from(cff[2]);
-            let (_, names) = index(&cff, header).unwrap();
-            let (top, _) = index(&cff, names).unwrap();
-            let at = dict_int(&cff[top[0].0..top[0].1], 17).unwrap() as usize;
-            let (glyphs, _) = index(&cff, at).unwrap();
-            glyphs
-                .iter()
-                .map(|&(s, e)| cff[s..e].to_vec())
-                .collect::<Vec<_>>()
+            let cff = dir.table(font, Tag::new("CFF ")).unwrap().unwrap();
+            let objects = charstrings(cff).unwrap().objects(cff);
+            objects.iter().map(|o| o.to_vec()).collect::<Vec<_>>()
         };
-        let (old, new) = (charstrings(&data), charstrings(&small));
+        let (old, new) = (glyphs(&data), glyphs(&small));
         let dir = TableDirectory::parse(&data, 0).unwrap();
         let cmap = Cmap::parse(dir.table(&data, Tag::new("cmap")).unwrap().unwrap()).unwrap();
         let g = |c: char| usize::from(cmap.glyph(u32::from(c)).unwrap());
@@ -597,13 +488,5 @@ mod tests {
         assert_eq!(u32_at(&w, 8), Some(w.len() as u32));
         assert_eq!(usize::from(u16_at(&w, 12).unwrap()), dir.tables.len());
         assert!(w.len() < data.len() / 2, "{} {}", w.len(), data.len());
-    }
-
-    #[test]
-    fn dict_operands() {
-        // 500 17 (CharStrings), as a two-byte integer.
-        assert_eq!(dict_int(&[28, 1, 244, 17], 17), Some(500));
-        assert_eq!(dict_int(&[139, 15, 247, 0, 17], 17), Some(108));
-        assert_eq!(dict_int(&[139, 15], 17), None);
     }
 }
