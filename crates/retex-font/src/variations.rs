@@ -869,49 +869,6 @@ struct InstanceGlyph<'a> {
     exact: Option<Exact>,
 }
 
-/// `f` of every glyph number below `n`, in order (the first error if there
-/// are any). A font with many glyphs is shared out between threads.
-fn in_threads<T: Send>(
-    n: u16,
-    f: impl Fn(u16) -> Result<T, Error> + Sync,
-) -> Result<Vec<T>, Error> {
-    // More threads than this gain little.
-    const THREADS: usize = 8;
-    // Glyphs worth a thread.
-    const SHARE: u16 = 128;
-    let threads = std::thread::available_parallelism()
-        .map_or(1, usize::from)
-        .min(THREADS)
-        .min(usize::from(n / SHARE));
-    if threads < 2 || cfg!(target_family = "wasm") {
-        return (0..n).map(f).collect();
-    }
-    let share = n.div_ceil(threads as u16);
-    let run = |from: u16| -> Result<Vec<T>, Error> {
-        (from..from.saturating_add(share).min(n)).map(&f).collect()
-    };
-    std::thread::scope(|s| {
-        let parts: Vec<_> = (0..n)
-            .step_by(usize::from(share))
-            .map(|from| {
-                (
-                    from,
-                    std::thread::Builder::new().spawn_scoped(s, move || run(from)),
-                )
-            })
-            .collect();
-        let mut out = Vec::with_capacity(usize::from(n));
-        for (from, part) in parts {
-            out.extend(match part {
-                Ok(t) => t.join().unwrap_or_else(|p| std::panic::resume_unwind(p))?,
-                // No thread to be had: here.
-                Err(_) => run(from)?,
-            });
-        }
-        Ok(out)
-    })
-}
-
 /// The static font (a TrueType font file) of font `index` of `data` at
 /// the user coordinates `user` (one per `fvar` axis). Its advance widths
 /// are luaotfload's (`HVAR` at the location normalized without `avar`),
@@ -1210,7 +1167,7 @@ pub fn instance(
     // glyphs and the exact offsets of the composites' components, from
     // which a composite becomes one outline, rounded as a whole (below).
     let mut exact: Vec<Exact> = Vec::with_capacity(usize::from(num_glyphs));
-    for g in in_threads(num_glyphs, instance_glyph)? {
+    for g in crate::threads::for_glyphs(num_glyphs, instance_glyph)? {
         glyphs.push(g.glyph);
         advances.push(g.advance);
         fractional.push(g.fractional);
