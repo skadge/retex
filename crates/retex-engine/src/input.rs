@@ -428,13 +428,13 @@ impl Engine {
             self.token_show_list(&list, 0, list.len(), 10_000_000);
             self.end_diagnostic(false);
         }
-        self.push_input(Level::Tokens(TokLevel {
+        self.push_token_level(TokLevel {
             list,
             loc: 0,
             kind,
             param_start: self.input.param_stack.len(),
             name: NO_CS,
-        }));
+        });
     }
 
     /// Pushes an input level (`push_input`), within LuaTeX's input stack
@@ -446,6 +446,38 @@ impl Engine {
         self.input.stack.push(level);
     }
 
+    /// Pushes a token list level. Inlined, so that its fields are written
+    /// to the stack directly: a level put together elsewhere, field by
+    /// field, and then copied makes the processor wait for the fields.
+    #[inline(always)]
+    fn push_token_level(&mut self, level: TokLevel) {
+        let TokLevel {
+            list,
+            loc,
+            kind,
+            param_start,
+            name,
+        } = level;
+        if self.input.stack.len() == self.input.stack.capacity() {
+            self.input.stack.reserve(1);
+        }
+        // The second test, never true, tells the compiler that `push` has
+        // room: with a path that grows the stack, it would build the level
+        // in memory first.
+        if self.input.stack.len() > INPUT_STACK_SIZE
+            || self.input.stack.len() == self.input.stack.capacity()
+        {
+            self.overflow("input stack size", INPUT_STACK_SIZE as i64);
+        }
+        self.input.stack.push(Level::Tokens(TokLevel {
+            list,
+            loc,
+            kind,
+            param_start,
+            name,
+        }));
+    }
+
     /// Pushes a macro body with its parameters (already on the parameter
     /// stack starting at `param_start`).
     pub(crate) fn begin_macro(
@@ -455,13 +487,13 @@ impl Engine {
         name: CsId,
         param_start: usize,
     ) {
-        self.push_input(Level::Tokens(TokLevel {
+        self.push_token_level(TokLevel {
             list,
             loc: start,
             kind: TokKind::Macro,
             param_start,
             name,
-        }));
+        });
     }
 
     /// Inserts a token list for immediate reading (`ins_list`).
@@ -471,32 +503,41 @@ impl Engine {
 
     /// Pops the current token-list level (`end_token_list`).
     pub fn end_token_list(&mut self) {
-        if let Some(Level::Tokens(t)) = self.input.stack.pop() {
-            if matches!(t.kind, TokKind::BackedUp | TokKind::Inserted)
-                && t.list.len() == 1
-                && Rc::strong_count(&t.list) == 1
-                && self.input.spare_tokens.len() < SPARE_TOKENS
+        // The level is looked at in place: moving it out of the stack first
+        // takes longer than all the rest.
+        let Some(Level::Tokens(t)) = self.input.stack.last() else {
+            debug_assert!(false, "end_token_list on a text level");
+            self.input.stack.pop();
+            self.check_interrupt();
+            return;
+        };
+        match t.kind {
+            TokKind::Macro => {
+                let start = t.param_start;
+                self.input.param_stack.truncate(start);
+            }
+            TokKind::BackedUp | TokKind::Inserted
+                if t.list.len() == 1
+                    && Rc::strong_count(&t.list) == 1
+                    && self.input.spare_tokens.len() < SPARE_TOKENS =>
             {
-                self.input.spare_tokens.push(t.list);
+                if let Some(Level::Tokens(t)) = self.input.stack.pop() {
+                    self.input.spare_tokens.push(t.list);
+                }
                 self.check_interrupt();
                 return;
             }
-            match t.kind {
-                TokKind::Macro => {
-                    self.input.param_stack.truncate(t.param_start);
+            TokKind::UTemplate => {
+                if self.input.align_state > 500_000 {
+                    self.input.align_state = 0;
+                } else {
+                    self.input.stack.pop();
+                    self.fatal_error("(interwoven alignment preambles are not allowed)");
                 }
-                TokKind::UTemplate => {
-                    if self.input.align_state > 500_000 {
-                        self.input.align_state = 0;
-                    } else {
-                        self.fatal_error("(interwoven alignment preambles are not allowed)");
-                    }
-                }
-                _ => {}
             }
-        } else {
-            debug_assert!(false, "end_token_list on a text level");
+            _ => {}
         }
+        self.input.stack.truncate(self.input.stack.len() - 1);
         self.check_interrupt();
     }
 
@@ -535,13 +576,13 @@ impl Engine {
             }
             None => Rc::from([tok]),
         };
-        self.push_input(Level::Tokens(TokLevel {
+        self.push_token_level(TokLevel {
             list,
             loc: 0,
             kind: TokKind::BackedUp,
             param_start: self.input.param_stack.len(),
             name: NO_CS,
-        }));
+        });
     }
 
     /// Backs up the current token and marks it as inserted
