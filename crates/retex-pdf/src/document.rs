@@ -199,6 +199,17 @@ struct PendingResources {
     images: Vec<u32>,
 }
 
+/// The program of font `f`, from `programs`.
+fn font_program<F>(programs: &mut F, fid: FontId, f: &EmbeddedFont) -> Result<FontProgram, Error>
+where
+    F: FnMut(FontId, &FontSpec, &BTreeSet<u16>) -> Result<FontProgram, String>,
+{
+    programs(fid, &f.spec, &f.used).map_err(|msg| Error::FontProgram {
+        font: f.spec.ps_name.clone(),
+        msg,
+    })
+}
+
 /// A font of either kind: added with [`Document::add_font`], or a Type 1
 /// font (index in `Document::type1`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1721,7 +1732,23 @@ impl<W: Write> Document<W> {
         let mut t1_encodings: HashMap<String, ObjRef> = HashMap::new();
         let mut t1_order: Vec<usize> = Vec::new();
         let mut t1_descriptors: HashMap<usize, ObjRef> = HashMap::new();
-        for &any in self.font_order.clone().iter().rev() {
+        let order: Vec<AnyFont> = self.font_order.iter().rev().copied().collect();
+        // Without Type 1 fonts, whose notes come in the fonts' order, the
+        // programs are all made first and compressed side by side.
+        let mut ready = std::collections::VecDeque::new();
+        if self.w.compress_level() > 0 && order.iter().all(|f| matches!(f, AnyFont::Ot(_))) {
+            for &any in &order {
+                let AnyFont::Ot(fid) = any else { continue };
+                let f = &self.fonts[fid.0];
+                if f.type0.is_none() {
+                    continue;
+                }
+                let mut program = font_program(&mut programs, fid, f)?;
+                let data = std::mem::take(&mut program.data);
+                ready.push_back((program, Some(self.w.start_compressing(data))));
+            }
+        }
+        for any in order {
             let fid = match any {
                 AnyFont::Ot(fid) => fid,
                 AnyFont::T1(i) => {
@@ -1761,14 +1788,22 @@ impl<W: Write> Document<W> {
             };
             let f = &self.fonts[fid.0];
             let Some(type0) = f.type0 else { continue };
-            let program = programs(fid, &f.spec, &f.used).map_err(|msg| Error::FontProgram {
-                font: f.spec.ps_name.clone(),
-                msg,
-            })?;
+            let (program, compressed) = match ready.pop_front() {
+                Some(p) => p,
+                None => (font_program(&mut programs, fid, f)?, None),
+            };
             // Observed: LuaTeX writes no `/CIDSet` in PDF 2.0 files (where
             // it is deprecated), as with `omitcidset`.
             let omit_cidset = self.opts.omit_cidset || self.w.options().major_version >= 2;
-            write_font(&mut self.w, type0, &f.spec, &f.used, &program, omit_cidset)?;
+            write_font(
+                &mut self.w,
+                type0,
+                &f.spec,
+                &f.used,
+                &program,
+                compressed,
+                omit_cidset,
+            )?;
         }
         self.write_type1_fonts(
             &extras,

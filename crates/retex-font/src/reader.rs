@@ -75,20 +75,20 @@ impl<'a> Reader<'a> {
 
     /// Skips `n` bytes.
     pub(crate) fn skip(&mut self, n: usize) -> Result<(), Error> {
-        self.seek(self.pos.checked_add(n).ok_or(Error::Truncated)?)
+        self.seek(self.pos.checked_add(n).ok_or_else(truncated)?)
     }
 
     /// Reads `n` bytes.
     pub(crate) fn bytes(&mut self, n: usize) -> Result<&'a [u8], Error> {
-        let end = self.pos.checked_add(n).ok_or(Error::Truncated)?;
-        let s = self.data.get(self.pos..end).ok_or(Error::Truncated)?;
+        let end = self.pos.checked_add(n).ok_or_else(truncated)?;
+        let s = self.data.get(self.pos..end).ok_or_else(truncated)?;
         self.pos = end;
         Ok(s)
     }
 
     /// Reads one byte.
     pub(crate) fn u8(&mut self) -> Result<u8, Error> {
-        let b = *self.data.get(self.pos).ok_or(Error::Truncated)?;
+        let b = *self.data.get(self.pos).ok_or_else(truncated)?;
         self.pos += 1;
         Ok(b)
     }
@@ -134,7 +134,14 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// The error of a read past the end. Made only when needed: an [`Error`]
+/// made for every read and dropped again takes longer than the read.
+#[cold]
+pub(crate) fn truncated() -> Error {
+    Error::Truncated
+}
+
 /// Returns `data[offset..]`, or an error when `offset` is out of range.
 pub(crate) fn slice_from(data: &[u8], offset: usize) -> Result<&[u8], Error> {
-    data.get(offset..).ok_or(Error::Truncated)
+    data.get(offset..).ok_or_else(truncated)
 }

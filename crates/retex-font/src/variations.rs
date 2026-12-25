@@ -288,7 +288,7 @@ impl<'a> ItemVariationStore<'a> {
     /// The scalars at `coords` of the regions of item variation data
     /// `outer`, in its order (for CFF2's `blend`).
     pub(crate) fn scalars(&self, outer: usize, coords: &[f64]) -> Result<Vec<f64>, Error> {
-        let off = *self.outer.get(outer).ok_or(Error::Truncated)?;
+        let off = *self.outer.get(outer).ok_or_else(crate::reader::truncated)?;
         let mut r = Reader::at(self.data, off)?;
         r.skip(4)?;
         let count = usize::from(r.u16()?);
@@ -304,7 +304,7 @@ impl<'a> ItemVariationStore<'a> {
     }
 
     fn try_delta(&self, outer: usize, inner: usize, coords: &[f64]) -> Result<f64, Error> {
-        let off = *self.outer.get(outer).ok_or(Error::Truncated)?;
+        let off = *self.outer.get(outer).ok_or_else(crate::reader::truncated)?;
         let mut r = Reader::at(self.data, off)?;
         let item_count = usize::from(r.u16()?);
         let word_count_raw = r.u16()?;
@@ -661,7 +661,10 @@ impl<'a> Gvar<'a> {
         }
         let start = self.array_off + a;
         let end = self.array_off + b;
-        self.data.get(start..end).map(Some).ok_or(Error::Truncated)
+        self.data
+            .get(start..end)
+            .map(Some)
+            .ok_or_else(crate::reader::truncated)
     }
 }
 

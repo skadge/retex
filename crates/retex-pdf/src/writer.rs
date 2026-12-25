@@ -154,13 +154,13 @@ struct Deferred {
 
 /// A deferred stream's compression: running, or finished
 /// ([`PdfWriter::settle_deferred`]).
-enum Deflating {
+pub(crate) enum Deflating {
     Running(std::thread::JoinHandle<Result<Vec<u8>, Error>>),
     Done(Result<Vec<u8>, Error>),
 }
 
 impl Deflating {
-    fn wait(self) -> Result<Vec<u8>, Error> {
+    pub(crate) fn wait(self) -> Result<Vec<u8>, Error> {
         match self {
             Deflating::Running(h) => h
                 .join()
@@ -376,6 +376,19 @@ impl<W: Write> PdfWriter<W> {
         self.write_stream_payload(r, entries, compressed, true)
     }
 
+    /// Starts to compress `data` in a thread of its own (for a
+    /// `compress_level` above 0).
+    pub(crate) fn start_compressing(&self, data: Vec<u8>) -> Deflating {
+        let level = self.opts.compress_level;
+        // WebAssembly has no threads (WASI, and the browser without
+        // workers): compressed here.
+        if cfg!(target_family = "wasm") {
+            Deflating::Done(deflate(&data, level))
+        } else {
+            Deflating::Running(std::thread::spawn(move || deflate(&data, level)))
+        }
+    }
+
     /// Like [`write_stream`](Self::write_stream) for compressible data, but
     /// the compression runs on a worker thread while the caller goes on;
     /// the object is written at the next [`flush_deferred`](Self::flush_deferred)
@@ -388,17 +401,10 @@ impl<W: Write> PdfWriter<W> {
         data: Vec<u8>,
     ) -> Result<(), Error> {
         self.check_ref(r)?;
-        let level = self.opts.compress_level;
-        if level == 0 {
+        if self.opts.compress_level == 0 {
             return self.write_stream(r, entries, &data, true);
         }
-        // WebAssembly has no threads (WASI, and the browser without
-        // workers): compressed here.
-        let result = if cfg!(target_family = "wasm") {
-            Deflating::Done(deflate(&data, level))
-        } else {
-            Deflating::Running(std::thread::spawn(move || deflate(&data, level)))
-        };
+        let result = self.start_compressing(data);
         self.deferred.push(Deferred {
             r,
             entries: entries.to_vec(),

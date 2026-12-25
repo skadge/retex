@@ -400,22 +400,22 @@ impl<S: OutlineSink + ?Sized> Interp<'_, '_, S> {
             match b0 {
                 32..=246 => self.push(f64::from(i32::from(b0) - 139))?,
                 247..=250 => {
-                    let b1 = i32::from(*code.get(i).ok_or(Error::Truncated)?);
+                    let b1 = i32::from(*code.get(i).ok_or_else(crate::reader::truncated)?);
                     i += 1;
                     self.push(f64::from((i32::from(b0) - 247) * 256 + b1 + 108))?;
                 }
                 251..=254 => {
-                    let b1 = i32::from(*code.get(i).ok_or(Error::Truncated)?);
+                    let b1 = i32::from(*code.get(i).ok_or_else(crate::reader::truncated)?);
                     i += 1;
                     self.push(f64::from(-(i32::from(b0) - 251) * 256 - b1 - 108))?;
                 }
                 28 => {
-                    let b = code.get(i..i + 2).ok_or(Error::Truncated)?;
+                    let b = code.get(i..i + 2).ok_or_else(crate::reader::truncated)?;
                     i += 2;
                     self.push(f64::from(i16::from_be_bytes([b[0], b[1]])))?;
                 }
                 255 => {
-                    let b = code.get(i..i + 4).ok_or(Error::Truncated)?;
+                    let b = code.get(i..i + 4).ok_or_else(crate::reader::truncated)?;
                     i += 4;
                     let v = i32::from_be_bytes([b[0], b[1], b[2], b[3]]);
                     self.push(f64::from(v) / 65536.0)?;
@@ -581,7 +581,7 @@ impl<S: OutlineSink + ?Sized> Interp<'_, '_, S> {
                     self.done = true;
                 }
                 12 => {
-                    let b1 = *code.get(i).ok_or(Error::Truncated)?;
+                    let b1 = *code.get(i).ok_or_else(crate::reader::truncated)?;
                     i += 1;
                     self.escape(b1)?;
                 }

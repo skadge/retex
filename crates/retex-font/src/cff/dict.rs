@@ -148,7 +148,7 @@ impl Dict {
             let b0 = data[i];
             match b0 {
                 12 => {
-                    let b1 = *data.get(i + 1).ok_or(Error::Truncated)?;
+                    let b1 = *data.get(i + 1).ok_or_else(crate::reader::truncated)?;
                     entries.push((esc(b1), std::mem::take(&mut operands)));
                     i += 2;
                 }
@@ -157,12 +157,16 @@ impl Dict {
                     i += 1;
                 }
                 28 => {
-                    let b = data.get(i + 1..i + 3).ok_or(Error::Truncated)?;
+                    let b = data
+                        .get(i + 1..i + 3)
+                        .ok_or_else(crate::reader::truncated)?;
                     operands.push(Operand::Int(i32::from(i16::from_be_bytes([b[0], b[1]]))));
                     i += 3;
                 }
                 29 => {
-                    let b = data.get(i + 1..i + 5).ok_or(Error::Truncated)?;
+                    let b = data
+                        .get(i + 1..i + 5)
+                        .ok_or_else(crate::reader::truncated)?;
                     operands.push(Operand::Int(i32::from_be_bytes([b[0], b[1], b[2], b[3]])));
                     i += 5;
                 }
@@ -176,12 +180,12 @@ impl Dict {
                     i += 1;
                 }
                 247..=250 => {
-                    let b1 = i32::from(*data.get(i + 1).ok_or(Error::Truncated)?);
+                    let b1 = i32::from(*data.get(i + 1).ok_or_else(crate::reader::truncated)?);
                     operands.push(Operand::Int((i32::from(b0) - 247) * 256 + b1 + 108));
                     i += 2;
                 }
                 251..=254 => {
-                    let b1 = i32::from(*data.get(i + 1).ok_or(Error::Truncated)?);
+                    let b1 = i32::from(*data.get(i + 1).ok_or_else(crate::reader::truncated)?);
                     operands.push(Operand::Int(-(i32::from(b0) - 251) * 256 - b1 - 108));
                     i += 2;
                 }

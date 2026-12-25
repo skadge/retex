@@ -533,7 +533,7 @@ fn parse_lookup<S>(
             let _format = e.u16()?;
             let k = e.u16()?;
             let o = e.u32()? as usize;
-            (k, off.checked_add(o).ok_or(Error::Truncated)?)
+            (k, off.checked_add(o).ok_or_else(crate::reader::truncated)?)
         } else {
             (kind, off)
         };
