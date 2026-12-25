@@ -30,6 +30,7 @@ mod lsp;
 mod mainfile;
 mod minted;
 mod minted2;
+mod options;
 mod packages;
 #[cfg(unix)]
 mod pages;

@@ -9,8 +9,11 @@
 //!   "options":{...},"files":{"ch1.tex":"text"}}` builds `main` in `dir`.
 //!   `options` are those of [`crate::Retex`]: `identity` (`auto`,
 //!   `lualatex`, `pdflatex`), `synctex`, `symbols`, `halt_on_error`,
-//!   `draft_images`, `passes`, `shell_escape`, `texinputs` (TeX's search
-//!   path, as `TEXINPUTS` in kpathsea's syntax). `files` overlays files of
+//!   `draft_images`, `passes`, `shell` (`off`, `in-process`, `restricted`,
+//!   `on`), `pdfx` (`pdf-x4`, `pdf-x1a`) with `bleed_mm`, `crop_marks` and
+//!   `output_intent`, `texinputs` (TeX's search path, as `TEXINPUTS` in
+//!   kpathsea's syntax), and `checkpoints` (the most page checkpoints kept,
+//!   or `false`). `files` overlays files of
 //!   the project with text held by the host (unsaved buffers), by name
 //!   relative to `dir`. The records of the build are those of
 //!   `--message-format=json` (`progress`, `diagnostic`, `symbols`,
@@ -41,6 +44,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant, SystemTime};
+
+use crate::options::BuildOptions;
 
 /// The variable that tells a program started by the worker to run as
 /// retex's command line (a host embedding the worker in its own
@@ -76,11 +81,26 @@ struct Build {
     id: serde_json::Value,
     dir: PathBuf,
     main: String,
-    options: serde_json::Value,
+    options: BuildOptions,
+    /// The most page checkpoints of the child process (`checkpoints`, a
+    /// number or `false`), when the request says.
+    checkpoints: Option<u64>,
     files: Vec<(String, String)>,
     /// The wall-clock limit of the build (`timeout_ms`), which is not an
     /// option of the child process.
     timeout: Option<Duration>,
+}
+
+/// What a child process builds: a build that differs in any of these needs
+/// another one.
+#[derive(PartialEq)]
+struct Key {
+    dir: PathBuf,
+    main: String,
+    options: BuildOptions,
+    checkpoints: Option<u64>,
+    /// TeX's search path of the latexmkrc (see [`Worker::start`]).
+    rc_paths: String,
 }
 
 /// The child process of the current project and options.
@@ -89,8 +109,7 @@ struct Session {
     stdin: Box<dyn Write + Send>,
     /// Its generation, to tell its records from those of a child ended.
     generation: u64,
-    /// The project directory, main file and options it builds.
-    key: (PathBuf, String, String),
+    key: Key,
     /// Whether its main file is overlaid: the child keeps the file it
     /// opened first, so a change of this needs a new child.
     main_overlaid: bool,
@@ -272,15 +291,8 @@ impl Worker {
                 ));
             }
             // At most the commands retex answers itself: no program.
-            if let Some(o) = b.options.as_object_mut() {
-                let asked = shell_of(&serde_json::Value::Object(o.clone()));
-                let mode = if asked == crate::ShellEscape::Off {
-                    crate::ShellEscape::Off
-                } else {
-                    crate::ShellEscape::InProcess
-                };
-                o.insert("shell".to_owned(), mode.name().into());
-                o.insert("shell_escape".to_owned(), false.into());
+            if b.options.shell != crate::ShellEscape::Off {
+                b.options.shell = crate::ShellEscape::InProcess;
             }
         }
         Ok(b)
@@ -310,15 +322,13 @@ impl Worker {
             .parent()
             .map(Path::to_path_buf)
             .unwrap_or_default();
-        let key = (
-            b.dir.clone(),
-            b.main.clone(),
-            format!(
-                "{}{:?}",
-                b.options,
-                crate::latexmkrc::ensure_paths(&rc_dir, "TEXINPUTS")
-            ),
-        );
+        let key = Key {
+            dir: b.dir.clone(),
+            main: b.main.clone(),
+            options: b.options.clone(),
+            checkpoints: b.checkpoints,
+            rc_paths: format!("{:?}", crate::latexmkrc::ensure_paths(&rc_dir, "TEXINPUTS")),
+        };
         let started = SystemTime::now();
         let mut generation = None;
         let main_overlaid = b
@@ -376,12 +386,7 @@ impl Worker {
 
     /// Starts the child process for build `b`; its first build starts
     /// with it.
-    fn spawn(
-        &mut self,
-        b: &Build,
-        key: (PathBuf, String, String),
-        main_overlaid: bool,
-    ) -> Result<Session, String> {
+    fn spawn(&mut self, b: &Build, key: Key, main_overlaid: bool) -> Result<Session, String> {
         let exe = std::env::current_exe().map_err(|e| format!("retex's own program: {e}"))?;
         let job = job_of(&b.main);
         let overlay = format!(".retex/overlay/{job}");
@@ -391,24 +396,14 @@ impl Worker {
             .arg("--serve")
             .arg("--message-format=json")
             .arg(format!("--output-directory=.retex/worker-{job}"))
-            .args(child_options(&b.options))
+            .args(b.options.arguments())
             .arg(&b.main)
             // Overlaid files first, then the usual search path (the
             // child puts them before TeX's, see `job_texinputs`).
             .env(OVERLAY_VAR, &overlay)
             .env("BIBINPUTS", search_path(&overlay, "BIBINPUTS"));
-        // The page checkpoints of the build's process: `false` (none), or
-        // their most (#106).
-        match &b.options["checkpoints"] {
-            serde_json::Value::Bool(false) => {
-                cmd.env("RETEX_CHECKPOINTS", "0");
-            }
-            serde_json::Value::Number(n) => {
-                if let Some(n) = n.as_u64() {
-                    cmd.env("RETEX_CHECKPOINTS", n.to_string());
-                }
-            }
-            _ => {}
+        if let Some(n) = b.checkpoints {
+            cmd.env("RETEX_CHECKPOINTS", n.to_string());
         }
         if self.sandbox.is_some() {
             let tmp = crate::sandbox::temp_dir();
@@ -650,7 +645,12 @@ fn parse_build(v: &serde_json::Value) -> Result<Build, String> {
         id: v["id"].clone(),
         dir,
         main,
-        options: v["options"].clone(),
+        options: BuildOptions::from_json(&v["options"]),
+        checkpoints: match &v["options"]["checkpoints"] {
+            // None (#106).
+            serde_json::Value::Bool(false) => Some(0),
+            n => n.as_u64(),
+        },
         files,
         timeout: v["timeout_ms"].as_u64().map(Duration::from_millis),
     })
@@ -675,68 +675,6 @@ pub(crate) fn job_of(main: &str) -> String {
         || "document".to_owned(),
         |s| s.to_string_lossy().into_owned(),
     )
-}
-
-/// The command-line options of the child for `options`.
-fn child_options(options: &serde_json::Value) -> Vec<String> {
-    let mut out = Vec::new();
-    match options["identity"].as_str() {
-        Some("lualatex") => out.push("--compat=lualatex".to_owned()),
-        Some("pdflatex") => out.push("--compat=pdflatex".to_owned()),
-        _ => {}
-    }
-    if options["synctex"].as_bool() == Some(true) {
-        out.push("-synctex=-1".to_owned());
-    }
-    if options["symbols"].as_bool() == Some(true) {
-        out.push("--symbols".to_owned());
-    }
-    if options["halt_on_error"].as_bool() == Some(true) {
-        out.push("-halt-on-error".to_owned());
-    }
-    if options["draft_images"].as_bool() == Some(true) {
-        out.push("--draft-images".to_owned());
-    }
-    if let Some(v) = options["pdfx"]
-        .as_str()
-        .filter(|v| matches!(*v, "pdf-x4" | "pdf-x1a"))
-    {
-        out.push(format!("-output-format=pdf,{v}"));
-        if let Some(b) = options["bleed_mm"].as_f64() {
-            out.push(format!("--bleed={b}mm"));
-        }
-        if options["crop_marks"].as_bool() == Some(true) {
-            out.push("--crop-marks".to_owned());
-        }
-        if let Some(i) = options["output_intent"].as_str() {
-            out.push(format!("--output-intent={i}"));
-        }
-    }
-    if let Some(n) = options["passes"].as_u64() {
-        out.push(format!("--passes={}", n.max(1)));
-    }
-    out.push(shell_of(options).option().to_owned());
-    if let Some(p) = options["texinputs"].as_str() {
-        out.push(format!("--texinputs={p}"));
-    }
-    out
-}
-
-/// The shell escape of a build request: `shell` (`off`, `in-process`,
-/// `restricted`, `on`), else a client's `shell_escape` of an earlier
-/// version (`true`: on, `false`: off), else the default, in process.
-fn shell_of(options: &serde_json::Value) -> crate::ShellEscape {
-    if let Some(m) = options["shell"]
-        .as_str()
-        .and_then(crate::ShellEscape::from_name)
-    {
-        return m;
-    }
-    match options["shell_escape"].as_bool() {
-        Some(true) => crate::ShellEscape::On,
-        Some(false) => crate::ShellEscape::Off,
-        None => crate::ShellEscape::InProcess,
-    }
 }
 
 /// `dir` first, then the search path of variable `var` (or the default

@@ -2,7 +2,7 @@
 # `cargo xtask ci`. `cargo xtask file-sizes --update` lowers the limits of
 # files that have become shorter; a limit is raised by hand, with the
 # reason in the commit's message.
- 2500 crates/retex-cli/src/embed.rs
+ 2400 crates/retex-cli/src/embed.rs
  2400 crates/retex-cli/src/pdfout.rs
  2500 crates/retex-cli/tests/office/odt_output.rs
  2200 crates/retex-engine/src/linebreak.rs

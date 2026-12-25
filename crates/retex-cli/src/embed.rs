@@ -25,6 +25,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::cmdline::{self, OutputFormat};
+use crate::options::BuildOptions;
 
 /// Builds run one at a time (see the module's documentation).
 static BUILD: Mutex<()> = Mutex::new(());
@@ -47,31 +48,19 @@ static BUILD: Mutex<()> = Mutex::new(());
 /// ```
 #[derive(Clone, Debug, Default)]
 pub struct Retex {
-    passes: Option<u32>,
-    shell: ShellEscape,
-    /// The PDF/X asked for (`x4`, `x1a`), its bleed (millimetres), crop
-    /// marks and output intent.
-    pdfx: Option<PdfX>,
-    bleed_mm: Option<f32>,
-    crop_marks: bool,
-    output_intent: Option<String>,
+    /// The options that a worker's build has too.
+    pub(crate) options: BuildOptions,
     accessible: bool,
     working_dir: Option<PathBuf>,
     job_name: Option<String>,
     files: Vec<(String, Vec<u8>)>,
     keep_files: Option<PathBuf>,
-    synctex: bool,
-    symbols: bool,
-    identity: Identity,
-    halt_on_error: bool,
-    draft_images: bool,
     progress: Option<ProgressFn>,
     cancel: Option<CancelToken>,
     timeout: Option<std::time::Duration>,
     texlive: Option<u16>,
     downloads: crate::Downloads,
     bundle: Option<PathBuf>,
-    texinputs: Option<String>,
 }
 
 /// Cancels a build ([`Retex::cancel_token`]) from another thread: the
@@ -933,7 +922,7 @@ impl Retex {
     /// counts as 1). A build reruns TeX while the auxiliary files change,
     /// and runs BibTeX, biber and makeindex between passes as needed.
     pub fn passes(mut self, n: u32) -> Retex {
-        self.passes = Some(n.max(1));
+        self.options.passes = Some(n.max(1));
         self
     }
 
@@ -942,7 +931,7 @@ impl Retex {
     /// [`Retex::shell`], a build runs only the commands retex answers
     /// itself ([`ShellEscape::InProcess`]), so that minted works.
     pub fn shell_escape(mut self, on: bool) -> Retex {
-        self.shell = if on {
+        self.options.shell = if on {
             ShellEscape::On
         } else {
             ShellEscape::Off
@@ -954,7 +943,7 @@ impl Retex {
     /// [`ShellEscape::InProcess`]). A [`Worker`](crate::Worker) with a
     /// sandbox runs at most the commands retex answers itself.
     pub fn shell(mut self, mode: ShellEscape) -> Retex {
-        self.shell = mode;
+        self.options.shell = mode;
         self
     }
 
@@ -1005,13 +994,8 @@ impl Retex {
     /// `ensure_path('TEXINPUTS', './style//');`, which retex reads too
     /// (also through a [`crate::Worker`]).
     pub fn texinputs(mut self, path: impl Into<String>) -> Retex {
-        self.texinputs = Some(path.into());
+        self.options.texinputs = Some(path.into());
         self
-    }
-
-    /// The search path given by [`texinputs`](Self::texinputs).
-    pub(crate) fn texinputs_option(&self) -> Option<&str> {
-        self.texinputs.as_deref()
     }
 
     /// The job name (default: `document`, or the file's name): the name of
@@ -1052,26 +1036,26 @@ impl Retex {
     /// Writes SyncTeX data ([`Document::synctex`]; default: no), read
     /// with [`retex::synctex`](crate::synctex).
     pub fn synctex(mut self, on: bool) -> Retex {
-        self.synctex = on;
+        self.options.synctex = on;
         self
     }
 
     /// Makes the `symbols` record of the language server
     /// ([`Document::symbols`]; default: no).
     pub fn symbols(mut self, on: bool) -> Retex {
-        self.symbols = on;
+        self.options.symbols = on;
         self
     }
 
     /// The engine the build is like (default: [`Identity::Auto`]).
     pub fn identity(mut self, identity: Identity) -> Retex {
-        self.identity = identity;
+        self.options.identity = identity;
         self
     }
 
     /// Stops at the first error (`-halt-on-error`; default: no).
     pub fn halt_on_error(mut self, on: bool) -> Retex {
-        self.halt_on_error = on;
+        self.options.halt_on_error = on;
         self
     }
 
@@ -1079,7 +1063,7 @@ impl Retex {
     /// option, given before the document; default: no). Unlike
     /// `-draftmode`, a PDF is written.
     pub fn draft_images(mut self, on: bool) -> Retex {
-        self.draft_images = on;
+        self.options.draft_images = on;
         self
     }
 
@@ -1145,23 +1129,6 @@ impl Retex {
         self.timeout
     }
 
-    /// The options a worker build uses: SyncTeX, symbols, identity, halt
-    /// on error, draft images, passes, shell escape.
-    #[allow(clippy::type_complexity)]
-    pub(crate) fn worker_options(
-        &self,
-    ) -> (bool, bool, Identity, bool, bool, Option<u32>, ShellEscape) {
-        (
-            self.synctex,
-            self.symbols,
-            self.identity,
-            self.halt_on_error,
-            self.draft_images,
-            self.passes,
-            self.shell,
-        )
-    }
-
     /// Starts a build of the document `source` on a thread of its own and
     /// returns at once, as [`crate::Worker::build`] does: the handle
     /// gives the build's progress, cancels it and waits for its
@@ -1203,41 +1170,27 @@ impl Retex {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn pdfx(mut self, variant: PdfX) -> Retex {
-        self.pdfx = Some(variant);
+        self.options.pdfx = Some(variant);
         self
     }
 
     /// The PDF/X's bleed, in millimetres (`--bleed`).
     pub fn bleed_mm(mut self, mm: f32) -> Retex {
-        self.bleed_mm = Some(mm);
+        self.options.bleed_mm = Some(mm);
         self
     }
 
     /// Crop marks on the PDF/X's pages (`--crop-marks`).
     pub fn crop_marks(mut self, on: bool) -> Retex {
-        self.crop_marks = on;
+        self.options.crop_marks = on;
         self
     }
 
     /// The PDF/X's output intent: a registered printing condition
     /// (`FOGRA51`, `GRACoL`) or an ICC profile file (`--output-intent`).
     pub fn output_intent(mut self, intent: impl Into<String>) -> Retex {
-        self.output_intent = Some(intent.into());
+        self.options.output_intent = Some(intent.into());
         self
-    }
-
-    /// The PDF/X options a worker build passes on: the variant's name for
-    /// `-output-format` (`pdf-x4`), the bleed, crop marks, output intent.
-    pub(crate) fn pdfx_options(&self) -> serde_json::Value {
-        serde_json::json!({
-            "pdfx": self.pdfx.map(|v| match v {
-                PdfX::X4 => "pdf-x4",
-                PdfX::X1a => "pdf-x1a",
-            }),
-            "bleed_mm": self.bleed_mm,
-            "crop_marks": self.crop_marks,
-            "output_intent": self.output_intent,
-        })
     }
 
     /// Compiles the document `source`, the text of a `.tex` file, written
@@ -1315,7 +1268,7 @@ impl Retex {
     /// As [`Retex::compile`]: [`Error::Failed`] when the format cannot be
     /// built (no TeX tree, or a package missing with downloads off).
     pub fn prepare(&self) -> Result<(), Error> {
-        match self.identity {
+        match self.options.identity {
             Identity::Auto => {
                 self.prepare_lualatex()?;
                 self.prepare_identity(Identity::PdfLatex)
@@ -1334,8 +1287,11 @@ impl Retex {
     /// the configuration's tree and downloads.
     fn prepare_identity(&self, identity: Identity) -> Result<(), Error> {
         let tex = Retex {
-            passes: Some(1),
-            identity,
+            options: BuildOptions {
+                passes: Some(1),
+                identity,
+                ..BuildOptions::default()
+            },
             progress: self.progress.clone(),
             cancel: self.cancel.clone(),
             timeout: self.timeout,
@@ -1483,47 +1439,14 @@ impl Retex {
             format!("--jobname={job}"),
             "--interaction=nonstopmode".to_owned(),
         ];
-        if let Some(n) = self.passes {
-            argv.push(format!("--passes={n}"));
+        let mut options = self.options.clone();
+        if marked {
+            options.synctex = false;
+            options.symbols = false;
         }
-        argv.push(self.shell.option().to_owned());
-        if let Some(v) = self.pdfx {
-            argv.push(format!(
-                "-output-format=pdf,{}",
-                match v {
-                    PdfX::X4 => "pdf-x4",
-                    PdfX::X1a => "pdf-x1a",
-                }
-            ));
-            if let Some(b) = self.bleed_mm {
-                argv.push(format!("--bleed={b}mm"));
-            }
-            if self.crop_marks {
-                argv.push("--crop-marks".to_owned());
-            }
-            if let Some(i) = &self.output_intent {
-                argv.push(format!("--output-intent={i}"));
-            }
-        }
+        argv.extend(options.arguments());
         if self.accessible {
             argv.push("--accessible".to_owned());
-        }
-        if self.synctex && !marked {
-            argv.push("-synctex=-1".to_owned());
-        }
-        if self.symbols && !marked {
-            argv.push("--symbols".to_owned());
-        }
-        match self.identity {
-            Identity::Auto => {}
-            Identity::LuaLatex => argv.push("--compat=lualatex".to_owned()),
-            Identity::PdfLatex => argv.push("--compat=pdflatex".to_owned()),
-        }
-        if self.halt_on_error {
-            argv.push("-halt-on-error".to_owned());
-        }
-        if let Some(p) = &self.texinputs {
-            argv.push(format!("--texinputs={p}"));
         }
         if marked {
             argv.push("--output-format=odt".to_owned());
@@ -1532,9 +1455,6 @@ impl Retex {
         let mut args = cmdline::parse_args(argv.into_iter()).map_err(Error::Internal)?;
         args.embedded = true;
         args.cancel = limit.flag.clone();
-        if self.draft_images {
-            args.preludes.push(cmdline::DRAFT_IMAGES.to_owned());
-        }
         // Files older than this were not written by the build.
         let started = std::time::SystemTime::now() - std::time::Duration::from_millis(5);
 
@@ -1618,7 +1538,7 @@ impl Retex {
             }
         }
         outputs.checks = Check::from_records(values.iter(), &outputs.print_checks, dir);
-        if self.synctex && !marked {
+        if options.synctex {
             outputs.synctex = std::fs::read(dir.join(format!("{job}.synctex"))).ok();
         }
         let pdf_name = finished
