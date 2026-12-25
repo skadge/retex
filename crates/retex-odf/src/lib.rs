@@ -21,6 +21,7 @@ mod collect;
 mod docx;
 mod flow;
 mod formulas;
+mod headings;
 mod html;
 mod master;
 mod md;
