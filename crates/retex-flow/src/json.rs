@@ -554,6 +554,7 @@ fn text_style(s: &TextStyle) -> Json {
                     ("width", number(b.width)),
                     ("color", text(&b.color)),
                     ("padding", number(b.padding)),
+                    ("background", optional(&b.background)),
                 ])
             }),
         ),

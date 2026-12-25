@@ -243,13 +243,22 @@ impl Markup<'_> {
                 props.push_str("text-decoration:underline;");
             }
             if let Some(b) = &t.border {
+                if b.width > 0.0 {
+                    let width = self.rem(b.width.max(0.75));
+                    let _ = write!(props, "border:{width} solid {};", b.color);
+                }
+                // Its line is taller, so that the frames of two lines do
+                // not overlap.
+                let size = t.size.unwrap_or(self.base).max(1.0);
+                let line = 1.2 + 2.0 * (b.width + b.padding) / size;
                 let _ = write!(
                     props,
-                    "border:{} solid {};padding:{};",
-                    self.rem(b.width.max(0.75)),
-                    b.color,
+                    "padding:{};line-height:{line:.2};",
                     self.rem(b.padding)
                 );
+                if let Some(back) = &b.background {
+                    let _ = write!(props, "background-color:{back};");
+                }
             }
             if t.raise.abs() > 0.01 {
                 let _ = write!(props, "vertical-align:{:.3}em;line-height:0;", t.raise);

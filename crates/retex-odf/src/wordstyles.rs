@@ -445,13 +445,22 @@ impl WordStyles {
             p.push_str("<w:u w:val=\"single\"/>");
         }
         if let Some(b) = &s.border {
-            let _ = write!(
-                p,
-                "<w:bdr w:val=\"single\" w:sz=\"{}\" w:space=\"{}\" w:color=\"{}\"/>",
-                ((b.width * 8.0).round() as i64).clamp(2, 96),
-                (b.padding.round() as i64).clamp(0, 31),
-                color(&b.color)
-            );
+            if b.width > 0.0 {
+                let _ = write!(
+                    p,
+                    "<w:bdr w:val=\"single\" w:sz=\"{}\" w:space=\"{}\" w:color=\"{}\"/>",
+                    ((b.width * 8.0).round() as i64).clamp(2, 96),
+                    (b.padding.round() as i64).clamp(0, 31),
+                    color(&b.color)
+                );
+            }
+            if let Some(back) = &b.background {
+                let back = color(back);
+                let _ = write!(
+                    p,
+                    "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"{back}\"/>"
+                );
+            }
         }
         if s.rtl {
             p.push_str("<w:rtl/>");

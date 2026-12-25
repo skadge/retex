@@ -537,3 +537,48 @@ fn turned_text_is_kept() {
     let text = "Before turned words and mirrored and pale words after.";
     assert!(md.contains(text), "{md}");
 }
+
+/// `\colorbox` and `\fcolorbox` have their ground and frame, in a line and
+/// around paragraphs.
+#[test]
+fn grounds_of_boxes() {
+    let tex = "\\documentclass{article}\\usepackage{xcolor}\\begin{document}\n\
+               A \\colorbox{black}{\\textcolor{white}{light words}} and\n\
+               \\fcolorbox{red}{yellow}{framed words} here.\n\n\
+               \\noindent\\colorbox{blue}{\\parbox{5cm}{A paragraph on blue, of two\n\
+               lines or so.}}\n\n\
+               \\noindent\\fcolorbox{green}{yellow}{\\parbox{5cm}{In a frame.}}\n\
+               \\end{document}\n";
+    let html = html_of("groundsh", tex);
+    for s in [
+        "background-color:#000000;",
+        "border:0.075rem solid #ff0000;",
+        "background-color:#ffff00;",
+        "background:#0000ff",
+    ] {
+        assert!(html.contains(s), "{s}: {html}");
+    }
+    let green = html.matches("solid #00ff00").count();
+    assert_eq!(green, 4, "{html}");
+    assert!(!html.contains("<svg"), "{html}");
+    let odt = odt_content("groundso", tex);
+    assert!(odt.contains("fo:background-color=\"#000000\""), "{odt}");
+    let docx = docx("groundsd", tex, &[]);
+    let docx = String::from_utf8_lossy(&docx["word/document.xml"]).into_owned();
+    assert!(docx.contains("w:fill=\"000000\""), "{docx}");
+}
+
+/// The title of a beamer frame and that of a block are on their grounds.
+#[test]
+fn grounds_of_beamer() {
+    let html = html_of(
+        "beamergrounds",
+        "\\documentclass{beamer}\\usetheme{Madrid}\\begin{document}\n\
+         \\begin{frame}{Frame title}\\begin{block}{Block title}Its text.\\end{block}\n\
+         \\end{frame}\\end{document}\n",
+    );
+    for ground in ["#3333b3", "#e9e9f3", "#262686"] {
+        assert!(html.contains(&format!("background:{ground}")), "{html}");
+    }
+    assert!(!html.contains("<svg"), "{html}");
+}

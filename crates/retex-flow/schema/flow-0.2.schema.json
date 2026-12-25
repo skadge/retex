@@ -605,7 +605,8 @@
           "properties": {
             "width": {"$ref": "#/$defs/size"},
             "color": {"$ref": "#/$defs/color"},
-            "padding": {"$ref": "#/$defs/size"}
+            "padding": {"$ref": "#/$defs/size"},
+            "background": {"$ref": "#/$defs/color"}
           },
           "required": ["width", "color", "padding"],
           "additionalProperties": false

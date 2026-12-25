@@ -1030,28 +1030,131 @@ function retexodf.boxbegin()
   end
 end
 
--- Whether a list holds glyphs.
-local function holds_glyphs(h)
+-- Whether a list holds glyphs, or (`rules`) rules, images among them,
+-- but struts.
+local function holds_glyphs(h, rules)
   for n in node.traverse(h) do
-    if n.id == GLYPH or ((n.id == HLIST or n.id == VLIST) and n.head and holds_glyphs(n.head)) then
+    if n.id == GLYPH or (rules and n.id == RULE and n.width ~= 0)
+        or ((n.id == HLIST or n.id == VLIST) and n.head and holds_glyphs(n.head, rules)) then
       return true
     end
   end
   return false
 end
 
+-- The current colour as RRGGBB, if it is grey, RGB or CMYK.
+local function current_color()
+  local c = token.get_macro("current@color") or ""
+  -- (xcolor's: \xcolor@{}{<operators>}{<model>}{<values>}.)
+  c = c:match("^\\xcolor@%s*{.-}{(.-)}") or c
+  local v = {}
+  for n, op in c:gmatch("(%S+)%s*(%a*)") do
+    if tonumber(n) then
+      v[#v + 1] = tonumber(n)
+    end
+    if op == "g" and #v == 1 then
+      v = { v[1], v[1], v[1] }
+      break
+    elseif op == "rg" and #v == 3 then
+      break
+    elseif op == "k" and #v == 4 then
+      local k = 1 - v[4]
+      v = { (1 - v[1]) * k, (1 - v[2]) * k, (1 - v[3]) * k }
+      break
+    elseif op ~= "" or not tonumber(n) then
+      return nil
+    end
+  end
+  if #v ~= 3 then
+    return nil
+  end
+  for i, x in ipairs(v) do
+    v[i] = math.floor(math.min(math.max(x, 0), 1) * 255 + 0.5)
+  end
+  return string.format("%02X%02X%02X", v[1], v[2], v[3])
+end
+
+-- The first mark with a ground /Bg among the nodes from `h`.
+local function find_ground(h)
+  for n in node.traverse(h) do
+    if n.id == WHATSIT and n.subtype == LITERAL and n.data
+        and n.data:find("^/ODF <</R %(f?box%).*/Ground 1") then
+      return n
+    end
+    local inner = (n.id == HLIST or n.id == VLIST) and n.head and find_ground(n.head)
+    if inner then
+      return inner
+    end
+  end
+end
+
 -- The mark of \fbox's (and \framebox's) frame around box `box`, of rules
 -- `rule` thick at `sep` from it (text documents only): (fbox) around
 -- text, (picture) around what holds no text (\includegraphics), whose
--- picture then has the frame, (framed) around paragraphs (a \parbox),
--- which the conversion leaves as they are.
+-- picture then has the frame, (box) around paragraphs (a \parbox), as a
+-- tcolorbox's. The frame of \fcolorbox is added to the mark of its ground
+-- (retexodf.ground).
 function retexodf.fbox(box, rule, sep)
   local b = tex.getbox(box)
+  local color = current_color()
+  color = color and string.format(" /Fr (%s)", color) or ""
+  local ground = b and b.head and find_ground(b.head)
+  if ground then
+    ground.data = ground.data:gsub(" /Ground 1", ""):gsub("/W (%S+)", function(w)
+      if ground.data:find("(fbox)", 1, true) then
+        return "/W " .. num(rule) .. color
+      end
+      local r = num(rule)
+      return string.format("/W %.3f /Rl %s /Rr %s /Rt %s /Rb %s%s", w + 2 * r, r, r, r, r, color)
+    end, 1)
+    node.write(literal("/ODF <</R (framed)>> BDC"))
+    return
+  end
   local role = "picture"
   if b and b.head and holds_glyphs(b.head) then
-    role = holds_text(b.head) and "framed" or "fbox"
+    role = holds_text(b.head) and "box" or "fbox"
   end
-  node.write(literal(string.format("/ODF <</R (%s) /W %s /S %s>> BDC", role, num(rule), num(sep))))
+  if role == "box" then
+    local all = 2 * (rule + sep)
+    local r, s = num(rule), num(sep)
+    node.write(literal(string.format("/ODF <</R (box) /W %s /H %s /D %s /Rl %s /Rr %s /Rt %s "
+      .. "/Rb %s /Pl %s /Pr %s /Pt %s /Pb %s%s>> BDC", num(b.width + all),
+      num(b.height + b.depth + all), num(b.depth + rule + sep), r, r, r, r, s, s, s, s, color)))
+    return
+  end
+  node.write(literal(string.format("/ODF <</R (%s) /W %s /S %s%s>> BDC", role, num(rule), num(sep),
+    color)))
+end
+
+-- The mark of \colorbox's (and \fcolorbox's) box 0, its text at `sep`
+-- from its edges, on a ground of the current colour, as above.
+function retexodf.ground(sep)
+  local b = tex.getbox(0)
+  local color = current_color()
+  local role = "framed"
+  if b and b.head and color then
+    role = not holds_glyphs(b.head) and "picture" or holds_text(b.head) and "box" or "fbox"
+  end
+  local data = string.format("/ODF <</R (%s)", role)
+  if role == "picture" and not holds_glyphs(b.head, true) then
+    -- (Nothing on it: a rule.)
+    data = data .. " /Rule 1"
+  elseif role == "box" then
+    local s = num(sep)
+    data = data .. string.format(" /Ground 1 /W %s /H %s /D %s /Pl %s /Pr %s /Pt %s /Pb %s /Bg (%s)",
+      num(b.width), num(b.height + b.depth), num(b.depth), s, s, s, s, color)
+  elseif role == "fbox" then
+    data = data .. string.format(" /Ground 1 /W 0 /S %s /Bg (%s)", num(sep), color)
+  end
+  node.write(literal(data .. ">> BDC"))
+end
+
+-- The mark of beamer's rounded box (beamerboxesrounded) `width` wide, its
+-- colours `back` and `title` (RRGGBB), as a tcolorbox's; /Skin 1: the
+-- pictures wider than it are its own.
+function retexodf.rounded(width, back, title)
+  node.write(literal(string.format("/ODF <</R (box) /Skin 1 /W %.3f /Pl 4 /Pr 4 /Pt 2 /Pb 4 "
+    .. "/Tl 4 /Tr 4 /Tt 4 /Tb 3 /Bg (%s) /Tg (%s)>> BDC", width * bp + 8, back, title)))
 end
 
 local tex_code = [[
@@ -1157,7 +1260,8 @@ local tex_code = [[
   \def\FV@ListProcessLine##1{\hbox{\pdfextension literal{/ODF <</R (code) /X
     \retexodf@inbp{\leftmargin}>> BDC}\retexodf@fvline{##1}\retexodf@e}}}%
 % What only the text documents mark: tcolorbox's boxes, verbatim lines,
-% the frames of \fbox and \framebox (and of xcolor's \fcolorbox); the
+% the frames of \fbox and \framebox (and of xcolor's \fcolorbox), the
+% grounds of \colorbox; the
 % rules that the output routine makes (running heads and feet, the
 % footnotes' rule, what is drawn at shipout: geometry's showframe) are
 % left out of the rules marked at shipout.
@@ -1167,6 +1271,8 @@ local tex_code = [[
   \ifdefined\@verbatim\retexodf@verbatim\fi
   \ifdefined\@frameb@x\retexodf@frameb@x\fi
   \ifdefined\XC@frameb@x\retexodf@xcframeb@x\fi
+  \ifdefined\color@block\retexodf@colorblock\fi
+  \ifdefined\beamerboxesrounded\retexodf@roundedboxes\fi
   \output\expandafter{\expandafter\retexodf@norule\the\output}}%
 \protected\def\retexodf@norule{\directlua{retexodf.norule()}}%
 \def\retexodf@frameb@x{%
@@ -1177,6 +1283,33 @@ local tex_code = [[
   \let\retexodf@xcframebx\XC@frameb@x
   \def\XC@frameb@x##1{\directlua{retexodf.fbox(\number\@tempboxa, \number\fboxrule,
     \number\fboxsep)}\retexodf@xcframebx{##1}\retexodf@e}}%
+% The ground of \colorbox and \fcolorbox (\color@b@x), drawn in a group
+% that ends after their text.
+\def\retexodf@colorblock{%
+  \let\retexodf@colorb@x\color@b@x
+  \let\retexodf@block\color@block
+  \long\def\color@b@x##1##2##3{\leavevmode\begingroup
+    \edef\retexodf@sep{\number\fboxsep}%
+    \def\color@block{\directlua{retexodf.ground(\retexodf@sep)}\aftergroup\retexodf@e
+      \retexodf@block}%
+    \retexodf@colorb@x{##1}{##2}{\let\color@block\retexodf@block##3}\endgroup}}%
+% beamer's rounded boxes (blocks): marked (box), their titles (boxtitle).
+\def\retexodf@roundedboxes{%
+  \let\retexodf@boxesrounded\beamerboxesrounded
+  \let\retexodf@endboxesrounded\endbeamerboxesrounded
+  \def\beamerboxesrounded{\@ifnextchar[\retexodf@rounded{\retexodf@rounded[]}}%
+  \def\endbeamerboxesrounded{\retexodf@endboxesrounded\retexodf@e}}%
+\def\retexodf@rounded[#1]#2{%
+  \begingroup
+    \setkeys{beamerboxes}{upper=block title,lower=block body,width=\textwidth,shadow=false}%
+    \setkeys{beamerboxes}{#1}%
+    {\usebeamercolor{\bmb@upper}\retexodf@hex{bg}\retexodf@cback
+      \global\let\retexodf@ctitle\retexodf@cback}%
+    \usebeamercolor{\bmb@lower}\retexodf@hex{bg}\retexodf@cback
+    \directlua{retexodf.rounded(\retexodf@sp\bmb@width, "\retexodf@cback", "\retexodf@ctitle")}%
+  \endgroup
+  \retexodf@boxesrounded[#1]{\if\relax\detokenize{#2}\relax\else
+    \retexodf@b{boxtitle}#2\par\retexodf@e\fi}}%
 \def\retexodf@verbatim{%
   \let\retexodf@atverbatim\@verbatim
   \def\@verbatim{\retexodf@atverbatim\def\retexodf@code{}}}%

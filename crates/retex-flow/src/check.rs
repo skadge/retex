@@ -126,6 +126,7 @@ impl<'a> Check<'a> {
                 self.size(&what, b.width);
                 self.size(&what, b.padding);
                 self.color(&what, Some(&b.color));
+                self.color(&what, b.background.as_deref());
             }
             if let Some(family) = &s.family
                 && !f.fonts.iter().any(|f| f.family == *family)

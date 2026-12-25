@@ -26,6 +26,12 @@
 * Turned, mirrored and transparent text outside pictures (`\rotatebox`,
   `\reflectbox`, a `sidewaystable`) is kept as upright text in the text
   formats, with a message for what was turned. It was left out.
+* The grounds of `\colorbox` and `\fcolorbox` and the colour of the latter's
+  frame are kept in ODT, DOCX, HTML and EPUB. White text on a dark ground
+  could not be read. A `\parbox` or a `minipage` in `\fbox` or `\colorbox` is
+  a box of text.
+* The titles of beamer's frames and its blocks have their background in the
+  text formats, and a light title on a shaded bar is dark.
 * Words that TeX set close together in a tight line are no longer joined in
   the text formats.
 

@@ -278,6 +278,7 @@ fn everything() -> Flow {
             width: 0.4,
             color: "#000000".to_owned(),
             padding: 3.0,
+            background: Some("#ffffff".to_owned()),
         }),
         ..TextStyle::default()
     };

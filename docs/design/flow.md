@@ -429,7 +429,7 @@ inherit from another.
 | `small_caps`, `underline` | |
 | `case` | upper or lower case, in heads and feet |
 | `raise` | the raise as a fraction of the size, rounded to a hundredth |
-| `border` | the frame of `\fbox` |
+| `border` | the frame of `\fbox` and `\fcolorbox`, the ground of `\colorbox` (rules of width 0) |
 | `rtl` | written from right to left; in the JSON form only if `true` |
 
 Whether a text is typewriter text is a property of its font (`fixed`,
@@ -548,7 +548,8 @@ its own major version, ignore the fields it does not know, and treat
 unknown groups as transparent. Version 1.0 is reached when the form is
 made public.
 
-Version 0.2 adds `rtl` to the styles of text and paragraphs.
+Version 0.2 adds `rtl` to the styles of text and paragraphs, and
+`background` to the border of text.
 
 ## Formulas
 

@@ -165,10 +165,73 @@ struct Chunk<'a> {
 /// The paragraph style of verbatim lines.
 const PRE: &str = "Preformatted_20_Text";
 
-/// A box of text (tcolorbox's) its paragraphs are in: the space between
+/// The colour `key` (`RRGGBB`) of the mark of `n`, as `#rrggbb`.
+fn mark_color(n: &Node, key: &str) -> Option<String> {
+    n.mark
+        .prop(key)
+        .filter(|c| c.len() == 6 && c.chars().all(|c| c.is_ascii_hexdigit()))
+        .map(|c| format!("#{}", c.to_lowercase()))
+}
+
+/// The light text of a page drawn over a picture outside boxes (a frame
+/// title on beamer's shaded bar), which would not be readable where the
+/// picture is apart from it.
+fn light_on_pictures(root: &Node, ctx: &Ctx) -> HashSet<*const Run> {
+    fn find<'a>(n: &'a Node, ctx: &Ctx, runs: &mut Vec<&'a Run>, boxes: &mut Vec<[f64; 4]>) {
+        for i in &n.items {
+            match i {
+                collect::Item::Run(r) if r.taken => runs.push(r),
+                collect::Item::Node(n) if n.role == "picture" => {
+                    boxes.extend(hole_box(&Hole::Region(n), ctx));
+                }
+                collect::Item::Node(n) if !matches!(n.role.as_str(), "box" | "fbox") => {
+                    find(n, ctx, runs, boxes);
+                }
+                _ => {}
+            }
+        }
+    }
+    let (mut runs, mut boxes) = (Vec::new(), Vec::new());
+    find(root, ctx, &mut runs, &mut boxes);
+    let over = |r: &Run| {
+        boxes.iter().any(|b| {
+            b[0] < r.x0 + 1.0 && b[2] > r.x1 - 1.0 && b[1] < r.y - 0.5 * r.size && b[3] > r.y - 1.0
+        })
+    };
+    runs.into_iter()
+        .filter(|r| r.color.iter().all(|c| *c > 0.6) && over(r))
+        .map(|r| r as *const Run)
+        .collect()
+}
+
+/// The frame of an `\fbox` or the ground of a `\colorbox` (sequence `id`)
+/// around text in a line: its rules' thickness, the space between them
+/// and the text, their colour if it is known, the colour of the ground.
+#[derive(Clone)]
+struct Framed {
+    id: usize,
+    width: f64,
+    space: f64,
+    color: Option<String>,
+    back: Option<String>,
+}
+
+impl Framed {
+    fn of(n: &Node) -> Framed {
+        Framed {
+            id: n.id,
+            width: n.num("W").unwrap_or(0.4),
+            space: n.num("S").unwrap_or(3.0),
+            color: mark_color(n, "Fr"),
+            back: mark_color(n, "Bg"),
+        }
+    }
+}
+
+/// A box of text (tcolorbox's, or `\fbox`'s and `\colorbox`'s) its paragraphs are in: the space between
 /// its edges and its column's (left, right), its rules' thickness and
 /// the space between them and the text (top, bottom, left, right; the
-/// title's), its colours (`RRGGBB`: the interior, the rules, the
+/// title's), its colours (`#rrggbb`: the interior, the rules, the
 /// title's background).
 #[derive(Clone, Debug, Default)]
 struct BoxFrame {
@@ -188,12 +251,7 @@ impl BoxFrame {
     /// `width` wide.
     fn of(n: &Node, left: f64, width: f64) -> BoxFrame {
         let v = |k: &str| n.num(k).unwrap_or(0.0).max(0.0);
-        let color = |k: &str| {
-            n.mark
-                .prop(k)
-                .filter(|c| c.len() == 6 && c.chars().all(|c| c.is_ascii_hexdigit()))
-                .map(str::to_owned)
-        };
+        let color = |k: &str| mark_color(n, k);
         let x0 = n.start.0;
         BoxFrame {
             outer: None,
@@ -223,15 +281,14 @@ impl BoxFrame {
 
     /// The frame in the document, `margin` from the text around it.
     fn frame(&self, margin: (f64, f64)) -> Frame {
-        let color = |c: &Option<String>| c.as_ref().map(|c| format!("#{}", c.to_lowercase()));
         Frame {
             margin: [thousandth(margin.0), thousandth(margin.1)],
             rules: self.rules.map(thousandth),
             padding: self.padding.map(thousandth),
             title_padding: self.title_padding.map(thousandth),
-            rule_color: color(&self.rule_color),
-            background: color(&self.back),
-            title_background: color(&self.title_back),
+            rule_color: self.rule_color.clone(),
+            background: self.back.clone(),
+            title_background: self.title_back.clone(),
         }
     }
 }
@@ -354,9 +411,11 @@ struct Ctx<'p> {
     underlined: HashSet<*const Run>,
     /// The formula of each of its runs (see [`formula_of`]).
     formulas: HashMap<*const Run, usize>,
-    /// The runs in the frame of an `\fbox`: its rules' thickness and the
-    /// space between them and the text.
-    framed: HashMap<*const Run, (f64, f64, usize)>,
+    /// The runs in the frame of an `\fbox`, on the ground of a
+    /// `\colorbox`.
+    framed: HashMap<*const Run, Framed>,
+    /// The light text over a picture (see [`light_on_pictures`]).
+    light: HashSet<*const Run>,
     /// Where the text of the verbatim line being converted starts (its
     /// leading spaces are the space after it).
     code: Option<f64>,
@@ -540,6 +599,7 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
             underlined: HashSet::new(),
             formulas: HashMap::new(),
             framed: HashMap::new(),
+            light: HashSet::new(),
             code: None,
         };
         tops.push((ctx.block[1], ctx.block[1] + ctx.block[3], None));
@@ -567,9 +627,9 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
                 }
             }
             if n.role == "fbox" {
-                let frame = (n.num("W").unwrap_or(0.4), n.num("S").unwrap_or(3.0), n.id);
+                let frame = Framed::of(n);
                 for r in n.runs() {
-                    ctx.framed.insert(r as *const Run, frame);
+                    ctx.framed.insert(r as *const Run, frame.clone());
                 }
             }
             if n.role == "math"
@@ -593,6 +653,7 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
                 ctx.note_label.insert(n.id, mark_label(&alt(n)));
             }
         });
+        ctx.light = light_on_pictures(&data.root, &ctx);
         flow.last = None;
         flow.gap = 0.0;
         flow.page = k + 1;
@@ -1115,6 +1176,12 @@ impl<'a> Builder<'a> {
                     if n.role == "navigation" {
                         continue;
                     }
+                    // What draws a box marked `/Skin` is wider than it.
+                    if let Some(w) = node.num("Skin").and(node.num("W"))
+                        && hole_box(&Hole::Region(n), ctx).is_some_and(|b| b[2] - b[0] > w - 1.5)
+                    {
+                        continue;
+                    }
                     // The rules of running heads and feet stay out.
                     if n.mark.prop("Rule").is_some()
                         && hole_box(&Hole::Region(n), ctx).is_none_or(|b| {
@@ -1498,7 +1565,14 @@ impl<'a> Builder<'a> {
         let (l, r) = frame.inner(left, width);
         // The space above: from the last baseline to the box's top.
         let prev = self.last;
-        let top = node.start.1 - node.num("H").unwrap_or(0.0);
+        // (Without its height, a box between paragraphs, from top to foot.)
+        let (top, foot) = match node.num("H") {
+            Some(h) => {
+                let foot = node.start.1 + node.num("D").unwrap_or(0.0);
+                (foot - h, foot)
+            }
+            None => (node.start.1, node.end.1),
+        };
         let before = self.chunks.len();
         let mut loose = Vec::new();
         self.walk(node, ctx, &mut loose, store);
@@ -1544,7 +1618,7 @@ impl<'a> Builder<'a> {
         // What follows is spaced from the box's foot (as from a baseline
         // a line's ascent above it, which the next line's spacing counts).
         if node.start != (0.0, 0.0) && self.chunks.len() > before {
-            self.last = Some((node.start.1 - 4.0, left));
+            self.last = Some((foot - 4.0, left));
         }
     }
 
@@ -2500,25 +2574,32 @@ impl Content {
             Some((d, size)) if std::ptr::eq(d, r) => (size, 0.0),
             _ => (r.size, line.map_or(0.0, |l| l.1 - r.y)),
         };
-        let mut style = text_style(face, size, r.color, raise, r.small_caps);
+        let color = match ctx.light.contains(&(r as *const Run)) {
+            true => [0.0; 3],
+            false => r.color,
+        };
+        let mut style = text_style(face, size, color, raise, r.small_caps);
         style.rtl = r.rtl;
         style.underline = ctx.underlined.contains(&(r as *const Run));
-        // An `\fbox`'s frame: a border of the text, in its colour; its line
-        // at least TeX's baselines apart, which Writer then widens for the
+        // An `\fbox`'s frame, a `\colorbox`'s ground: a border of the
+        // text; its line at least TeX's baselines apart, which Writer then widens for the
         // frame, as TeX does.
-        if let Some(&(w, s, _)) = ctx.framed.get(&(r as *const Run)) {
+        let frame = ctx.framed.get(&(r as *const Run)).cloned();
+        if let Some(f) = &frame {
+            let (w, s) = (f.width, f.space);
             self.tall = self.tall.max(size + 2.0 * (w + s));
             style.border = Some(Border {
                 width: thousandth(w),
-                color: hex(r.color),
+                color: f.color.clone().unwrap_or_else(|| hex(r.color)),
                 padding: thousandth(s),
+                background: f.back.clone(),
             });
         }
         let style = store.text.get(style);
         let link = ctx.refs.get(&(r as *const Run));
         // A reference's link, and an `\fbox`'s frame, start after the
         // space before it (not the spaces between the frame's words).
-        let frame = ctx.framed.get(&(r as *const Run)).map(|f| f.2);
+        let frame = frame.map(|f| f.id);
         let framed = frame.is_some();
         let opens = framed && self.prev.as_ref().is_none_or(|p| p.frame != frame);
         // (A space before right-to-left text is the text's around it.)

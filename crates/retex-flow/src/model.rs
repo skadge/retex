@@ -37,13 +37,15 @@ pub enum Case {
     Lower,
 }
 
-/// A frame around text in a line: its rules' thickness, their colour
-/// (`#rrggbb`), the space between them and the text; lengths in points.
+/// A frame around text in a line: its rules' thickness (0: none), their
+/// colour (`#rrggbb`), the space between them and the text, the colour
+/// behind the text; lengths in points.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Border {
     pub width: f64,
     pub color: String,
     pub padding: f64,
+    pub background: Option<String>,
 }
 
 impl TextStyle {

@@ -522,14 +522,20 @@ pub fn text_extras(s: &TextStyle) -> String {
         width,
         color,
         padding,
+        background,
     }) = &s.border
     {
-        let _ = write!(
-            props,
-            " loext:border=\"{} solid {color}\" loext:padding=\"{}\"",
-            pt(*width),
-            pt(*padding)
-        );
+        if let Some(back) = background {
+            let _ = write!(props, " fo:background-color=\"{back}\"");
+        }
+        if *width > 0.0 {
+            let _ = write!(
+                props,
+                " loext:border=\"{} solid {color}\" loext:padding=\"{}\"",
+                pt(*width),
+                pt(*padding)
+            );
+        }
     }
     if let Some(case) = s.case {
         let case = match case {
