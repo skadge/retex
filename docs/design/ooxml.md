@@ -19,7 +19,8 @@ and Markdown writers read that document back into a typed model,
 `flow::Flow` (`flow.rs`: blocks, lines, text and paragraph styles,
 lists, tables, notes, pictures, fonts), so that one analysis serves the
 three formats. DOCX is a fourth writer of `Flow`:
-`docx::write(&flow::read(odt::build(pdf, opts)))`.
+`docx::write(&flow::read(odt::build(pdf, opts)))`. The model is specified
+in `docs/design/flow.md`.
 
 Presentations have a model of their own, `slides::Deck` (`slides.rs`,
 see *The slide model* below), which `odp.rs` writes and a PPTX writer

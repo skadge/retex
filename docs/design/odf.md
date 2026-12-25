@@ -12,6 +12,9 @@ edited; for presentations, overlays that are animations, notes in the
 notes view, videos that play; for text documents, text that flows,
 footnotes that are notes, tables that are tables.
 
+The model of text documents that the writers share, and its planned
+extension, are described in `docs/design/flow.md`.
+
 ## How
 
 The conversion has two halves, shared by the two formats.
