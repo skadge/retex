@@ -9,7 +9,7 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
-use crate::embed::{Error, Identity, Outcome, Outputs, Progress, Retex};
+use crate::embed::{Error, Outcome, Outputs, Progress, Retex};
 
 /// Whether a worker downloads the TeX Live packages its documents lack.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -356,7 +356,7 @@ impl Worker {
             "id": id,
             "dir": dir.to_string_lossy(),
             "main": request.main,
-            "options": options_json(&request.options),
+            "options": request.options.options.to_json(),
             "files": files,
             "timeout_ms": request.options.time_limit().map(|t| t.as_millis() as u64),
         });
@@ -401,45 +401,6 @@ fn send(shared: &Shared, v: &serde_json::Value) -> Result<(), Error> {
     writeln!(stdin, "{v}")
         .and_then(|()| stdin.flush())
         .map_err(|e| Error::Internal(format!("the worker process: {e}")))
-}
-
-/// The options of a worker build, from those of `r`.
-fn options_json(r: &Retex) -> serde_json::Value {
-    let (synctex, symbols, identity, halt, draft, passes, shell) = r.worker_options();
-    let mut v = options_core(synctex, symbols, identity, halt, draft, passes, shell);
-    if let (Some(o), serde_json::Value::Object(p)) = (v.as_object_mut(), r.pdfx_options()) {
-        o.extend(p);
-    }
-    if let (Some(o), Some(p)) = (v.as_object_mut(), r.texinputs_option()) {
-        o.insert("texinputs".to_owned(), p.into());
-    }
-    v
-}
-
-fn options_core(
-    synctex: bool,
-    symbols: bool,
-    identity: Identity,
-    halt: bool,
-    draft: bool,
-    passes: Option<u32>,
-    shell: crate::ShellEscape,
-) -> serde_json::Value {
-    serde_json::json!({
-        "identity": match identity {
-            Identity::LuaLatex => "lualatex",
-            Identity::PdfLatex => "pdflatex",
-            Identity::Auto => "auto",
-        },
-        "synctex": synctex,
-        "symbols": symbols,
-        "halt_on_error": halt,
-        "draft_images": draft,
-        "passes": passes,
-        "shell": shell.name(),
-        // For a worker of an earlier version, which reads only this.
-        "shell_escape": shell == crate::ShellEscape::On,
-    })
 }
 
 /// A build of a [`Worker`] ([`Worker::build`]) or in process
