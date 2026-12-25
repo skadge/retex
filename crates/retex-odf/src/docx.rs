@@ -28,12 +28,13 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
+use crate::odtstyles::{self, Place};
 use crate::opc::units::{color, eighths, emu, half_points, twips};
 use crate::opc::{Package, XML_HEAD, ctype, rel};
-use crate::restyle::{self, Place};
+use crate::roles::{self, Seen, para_props};
 use crate::styles::escape;
 use crate::svgpng::{SVG_EXT, svg_png};
-use crate::wordstyles::{self, Roles, Seen, heading};
+use crate::wordstyles::{self, WordStyles, heading};
 use retex_flow::{
     Block, Cell, Field, Flow, Frame, Group, GroupKind, HeadFoot, Heading, Inline, Label, List,
     ListLevel, Master, Para, ParaStyle, Position, Resource, Row, Rule, TabKind, Table, TextStyle,
@@ -63,11 +64,11 @@ pub fn write(flow: &Flow) -> Vec<u8> {
     // A first pass sees the paragraphs (their styles' roles, properties
     // and runs), from which the roles' styles are made; the second
     // writes the document.
-    let mut probe = Docx::new(flow, Roles::default());
+    let mut probe = Docx::new(flow, WordStyles::default());
     probe.collect = Some(Vec::new());
     let _ = probe.body(&blocks);
     let seen = probe.collect.take().unwrap_or_default();
-    let roles = Roles::new(&seen, main_family(flow).as_deref(), flow.text_size());
+    let roles = WordStyles::new(&seen, main_family(flow).as_deref(), flow.text_size());
     let mut d = Docx::new(flow, roles);
     let body = d.body(&blocks);
     let document =
@@ -76,7 +77,7 @@ pub fn write(flow: &Flow) -> Vec<u8> {
 }
 
 impl<'a> Docx<'a> {
-    fn new(flow: &'a Flow, roles: Roles) -> Docx<'a> {
+    fn new(flow: &'a Flow, roles: WordStyles) -> Docx<'a> {
         Docx {
             flow,
             pkg: Package::new(),
@@ -95,7 +96,7 @@ impl<'a> Docx<'a> {
             head_feet: HashMap::new(),
             even_odd: false,
             collect: None,
-            roles,
+            styles: roles,
             in_cell: false,
             in_link: false,
             style: "Normal",
@@ -157,7 +158,7 @@ struct Docx<'a> {
     /// The paragraphs seen in the first pass (`None` when writing).
     collect: Option<Vec<Seen>>,
     /// The roles' styles.
-    roles: Roles,
+    styles: WordStyles,
     /// Whether the paragraphs being written are in a table's cell, the
     /// runs in a link to a URL; the style of the paragraph being written.
     in_cell: bool,
@@ -806,7 +807,7 @@ impl Docx<'_> {
             .unwrap_or_else(|| match st.parent.as_str() {
                 "Header" => "Header",
                 "Footer" => "Footer",
-                parent => wordstyles::word_style(restyle::role(&Place {
+                parent => wordstyles::word_style(odtstyles::role(&Place {
                     parent,
                     in_cell: self.in_cell,
                     list: extra.list,
@@ -870,18 +871,18 @@ impl Docx<'_> {
             .num
             .is_none()
             .then_some((left, st.margin_right + inset_right, indent));
-        let props = wordstyles::para_props(st, margins, left);
+        let props = para_props(st, margins, left);
         if let Some(seen) = self.collect.as_mut() {
             let mut runs = Vec::new();
-            text_runs(l, self.flow, &mut runs);
+            roles::runs(l, self.flow, &mut runs);
             seen.push(Seen {
                 style,
                 para: props.clone(),
                 runs,
             });
         }
-        let own = self.roles.para_own(style, &props);
-        let (tabs, rest) = self.roles.ppr(style, &own);
+        let own = self.styles.roles.para_own(style, &props);
+        let (tabs, rest) = self.styles.ppr(style, &own);
         p.push_str(&tabs);
         p.push_str(&rest);
         if let Some(sect) = extra.sect {
@@ -966,7 +967,7 @@ impl Docx<'_> {
                     style.bold |= bold;
                     style.italic |= italic;
                     let rpr = self
-                        .roles
+                        .styles
                         .rpr(self.style, &style, bold || italic, self.in_link);
                     match &mut run {
                         Some((r, text)) if *r == rpr => text.push_str(&t),
@@ -1029,7 +1030,7 @@ impl Docx<'_> {
                     let rpr = inner
                         .iter()
                         .find_map(|i| match i {
-                            Inline::Text(_, s) => Some(self.roles.rpr(
+                            Inline::Text(_, s) => Some(self.styles.rpr(
                                 self.style,
                                 &self.flow.text_styles[*s],
                                 false,
@@ -1448,7 +1449,7 @@ impl Docx<'_> {
         self.pkg.add_part(DOCUMENT, ctype::DOCUMENT, document);
         self.pkg.relate("", rel::OFFICE_DOCUMENT, DOCUMENT);
         self.pkg
-            .add_part("word/styles.xml", ctype::STYLES, styles(f, &self.roles));
+            .add_part("word/styles.xml", ctype::STYLES, styles(f, &self.styles));
         self.pkg.relate(DOCUMENT, rel::STYLES, "word/styles.xml");
         if self.nums > 0 {
             // CT_Numbering: the abstract definitions, then the lists.
@@ -2013,23 +2014,6 @@ fn run_props(s: &TextStyle) -> String {
     }
 }
 
-/// The runs of content `l` (in links and fields too): their text
-/// properties and characters.
-fn text_runs(l: &[Inline], flow: &Flow, out: &mut Vec<(restyle::Props, usize)>) {
-    for i in l {
-        match i {
-            Inline::Text(t, s) => {
-                let n = t.chars().filter(|c| !c.is_whitespace()).count();
-                if n > 0 {
-                    out.push((wordstyles::text_props(&flow.text_styles[*s]), n));
-                }
-            }
-            Inline::Link(_, l) | Inline::Field(_, l) => text_runs(l, flow, out),
-            _ => {}
-        }
-    }
-}
-
 /// Text whose mathematical letters and digits (Unicode's Mathematical
 /// Alphanumeric Symbols: bold, italic, bold italic) are the plain ones,
 /// in pieces, each with whether it is bold and italic. The fonts are not
@@ -2178,7 +2162,7 @@ fn main_family(flow: &Flow) -> Option<String> {
 /// knows them by) and styles of their own for the title page's other
 /// parts, each with the formatting most of its paragraphs and runs have
 /// (see `wordstyles.rs`).
-fn styles(flow: &Flow, roles: &Roles) -> String {
+fn styles(flow: &Flow, roles: &WordStyles) -> String {
     let mut s = format!("{XML_HEAD}<w:styles {W}><w:docDefaults><w:rPrDefault><w:rPr>");
     // EG_RPrBase: rFonts, sz, szCs, lang.
     if let Some(f) = main_family(flow) {
@@ -2212,31 +2196,8 @@ mod tests {
     use super::*;
 
     fn docx() -> Docx<'static> {
-        let f: &'static Flow = Box::leak(Box::new(empty_flow()));
-        Docx::new(f, Roles::default())
-    }
-
-    fn empty_flow() -> Flow {
-        Flow {
-            title: None,
-            lang: None,
-            page_width: 612.0,
-            page_height: 792.0,
-            text_left: 72.0,
-            text_width: 468.0,
-            margin_top: 72.0,
-            margin_bottom: 72.0,
-            blocks: Vec::new(),
-            masters: Vec::new(),
-            text_styles: Vec::new(),
-            para_styles: Vec::new(),
-            list_styles: Vec::new(),
-            fonts: Vec::new(),
-            notes: retex_flow::NoteNumbers::default(),
-            mirrored: false,
-            resources: std::collections::BTreeMap::new(),
-            warnings: Vec::new(),
-        }
+        let f: &'static Flow = Box::leak(Box::default());
+        Docx::new(f, WordStyles::default())
     }
 
     #[test]
@@ -2277,7 +2238,7 @@ mod tests {
     #[test]
     fn roles() {
         let role = |parent: &str, indent: f64| {
-            wordstyles::word_style(restyle::role(&Place {
+            wordstyles::word_style(odtstyles::role(&Place {
                 parent,
                 in_cell: false,
                 list: None,

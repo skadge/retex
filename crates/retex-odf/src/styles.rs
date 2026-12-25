@@ -450,10 +450,11 @@ pub fn superior() -> TextStyle {
 /// A text style as ODF's text properties.
 pub fn text_xml(s: &TextStyle) -> String {
     let Some(family) = &s.family else {
-        return if s.raise > 0.0 {
-            "<style:text-properties style:text-position=\"super 58%\"/>".to_owned()
+        let extras = text_extras(s);
+        return if extras.is_empty() {
+            extras
         } else {
-            String::new()
+            format!("<style:text-properties{extras}/>")
         };
     };
     let mut props = format!(
@@ -464,6 +465,22 @@ pub fn text_xml(s: &TextStyle) -> String {
         if s.bold { "bold" } else { "normal" },
         if s.italic { "italic" } else { "normal" },
     );
+    props.push_str(&text_extras(s));
+    props.push_str("/>");
+    props
+}
+
+/// The properties of a text style beyond its font, size, colour, weight
+/// and shape, as attributes.
+pub fn text_extras(s: &TextStyle) -> String {
+    if s.family.is_none() {
+        return if s.raise > 0.0 {
+            " style:text-position=\"super 58%\"".to_owned()
+        } else {
+            String::new()
+        };
+    }
+    let mut props = String::new();
     if s.raise != 0.0 {
         let _ = write!(
             props,
@@ -488,7 +505,6 @@ pub fn text_xml(s: &TextStyle) -> String {
     if let Some(case) = &s.case {
         let _ = write!(props, " fo:text-transform=\"{case}\"");
     }
-    props.push_str("/>");
     props
 }
 

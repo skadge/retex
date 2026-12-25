@@ -29,13 +29,14 @@ mod master;
 mod md;
 mod odp;
 mod odt;
+mod odtstyles;
 #[allow(dead_code)] // what the DOCX writer does not use
 mod opc;
 mod package;
 mod para;
 mod picture;
 mod pptx;
-mod restyle;
+mod roles;
 mod running;
 mod slides;
 mod store;

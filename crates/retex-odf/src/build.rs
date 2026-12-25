@@ -3,16 +3,15 @@
 //!
 //! The paragraphs TeX set become paragraphs of the document in reading
 //! order (the order of the content streams, which is TeX's: a column
-//! after the other), their lines joined for the reader's program to break again, the
-//! hyphens of hyphenations dropped. Headings (marked by the support code
-//! at `\@startsection` and the chapter heads) are headings with
-//! their levels; the title, authors and date of `\maketitle`
-//! paragraphs of their styles. Formulas and pictures that are not text
-//! become pictures in the lines , displayed ones
-//! paragraphs of their own. What is outside LaTeX's text block (running
-//! heads and feet) is the master page's header and footer, where most
-//! pages have it (`running`). Two-column text is a group of two
-//! columns.
+//! after the other), their lines joined for the reader's program to
+//! break again, the hyphens of hyphenations dropped. Headings (marked by
+//! the support code at `\@startsection` and the chapter heads) are
+//! headings with their levels; the title, authors and date of
+//! `\maketitle` paragraphs of their styles. Formulas and pictures that
+//! are not text become pictures in the lines, displayed ones paragraphs
+//! of their own. What is outside LaTeX's text block (running heads and
+//! feet) is the master page's header and footer, where most pages have it
+//! (`running`). Two-column text is a group of two columns.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -32,12 +31,12 @@ use crate::inlines::{
     PLAIN, append, clean, each_line, indent as indent_line, pictures_only, prepend, push,
     push_text, strip_label, unique_anchors,
 };
+use crate::odtstyles;
 use crate::para::{
     Grid, GridSlot, Hole, Para, Part, TEXT_NESTED, alt, background, hundredth, lines, link_pieces,
     list_level, list_levels, padding, para_parts, rules,
 };
 use crate::picture::{cut_group, draws, region_picture};
-use crate::restyle;
 use crate::running::{
     HeadPicture, Outside, Pages, Start, heads_and_feet, is_page_number, picture_run,
 };
@@ -3429,7 +3428,7 @@ fn render(
             Role::Contents(LOF) => "Figure_20_Index_20_1".to_owned(),
             Role::Contents(LOT) => "Table_20_Index_20_1".to_owned(),
             Role::Contents(LOX) => "Index".to_owned(),
-            Role::Contents(l) => restyle::contents(outline(l)).to_owned(),
+            Role::Contents(l) => odtstyles::contents(outline(l)).to_owned(),
             Role::Body | Role::Table => "Standard".to_owned(),
         };
         let style = para_style(chunks, k, parent, list.is_some(), before, frames);

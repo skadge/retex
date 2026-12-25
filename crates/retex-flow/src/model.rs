@@ -311,7 +311,7 @@ pub struct PageStart {
 /// The header or footer of a master page: its paragraphs, those of the
 /// left-hand pages where they differ, its height with the space between
 /// it and the text, and that space (`gap`), in points.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct HeadFoot {
     pub blocks: Vec<Block>,
     pub left: Option<Vec<Block>>,
@@ -322,7 +322,7 @@ pub struct HeadFoot {
 /// A master page of the ODT document: a group of pages with the same
 /// head and foot (the main pages of a page number format, the pages that
 /// start chapters, the first page).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Master {
     /// Its style name (`Standard`, `Chapter`, `Roman_20_Pages`), the
     /// master page of the pages after its first, if another.
@@ -581,6 +581,7 @@ pub struct NoteNumbers {
 }
 
 /// The flowing document.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Flow {
     pub title: Option<String>,
     /// The document's language (`en-US`).
