@@ -21,7 +21,10 @@
 * ODT, DOCX, HTML and Markdown: all of `hyperref`'s internal links are
   links. Those of `\autoref`, `\nameref`, `\cref`, the glossaries and
   LaTeX's own `\cite` were plain text. The text of `\url` is a link again
-  in HTML, where it was a formula.
+  in HTML, where it was a formula, and an address broken over two lines
+  no longer gets a space there.
+* ODT: the fonts that only formulas use, which are pictures, are no
+  longer embedded.
 * ODT: a table of contents or a list of figures where the number of
   columns changes, as after the title of a two-column article, no longer
   gives a file that cannot be opened.

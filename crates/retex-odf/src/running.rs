@@ -81,6 +81,7 @@ pub fn picture_run(p: &HeadPicture, key: &str) -> Run {
         taken: true,
         eol: false,
         hyphen: false,
+        join: false,
         small_caps: false,
     }
 }

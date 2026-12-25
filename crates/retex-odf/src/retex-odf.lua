@@ -10,7 +10,7 @@
 --                of the last line's box, both at their positions (the
 --                literals move the origin to the current point); the
 --                ends of the other lines /ODF <</R (eol)>> DP, or
---                (hyphen) after a hyphenation;
+--                (hyphen) after a hyphenation, (join) in a \url;
 --   headings     /H level /N number in the mark of a heading's paragraph
 --                (\@startsection's with a skip after; chapter heads, of
 --                level 0 and one number for their paragraphs; titlesec's,
@@ -109,6 +109,14 @@ local function alignment()
   return "j"
 end
 
+-- The characters of \url (in mathematics, but no formula): lines break
+-- between them without a space.
+local url = luatexbase.new_attribute("retexodf@url")
+
+function retexodf.url()
+  tex.setattribute(url, 1)
+end
+
 luatexbase.add_to_callback("post_linebreak_filter", function(head)
   local first, last
   for n in node.traverse_id(HLIST, head) do
@@ -149,15 +157,16 @@ luatexbase.add_to_callback("post_linebreak_filter", function(head)
     last.head = e
   end
   -- The ends of the lines but the last, (hyphen) where a line is broken
-  -- at a hyphenation (not after a hyphen of the text).
+  -- at a hyphenation (not after a hyphen of the text), (join) in a \url.
   for n in node.traverse_id(HLIST, head) do
     local d = n ~= last and n.head and node.tail(n.head)
     while d and (d.id == GLUE or d.id == PENALTY or d.id == KERN or d.id == WHATSIT) do
       d = d.prev
     end
     if d then
-      local hyphen = d.id == DISC and d.subtype ~= AUTOMATIC
-      node.insert_after(n.head, d, literal(hyphen and "/ODF <</R (hyphen)>> DP" or "/ODF <</R (eol)>> DP"))
+      local role = d.id == DISC and d.subtype ~= AUTOMATIC and "hyphen"
+        or d.id == node.id("glyph") and node.has_attribute(d, url) and "join" or "eol"
+      node.insert_after(n.head, d, literal("/ODF <</R (" .. role .. ")>> DP"))
     end
   end
   if not retexodf.keep then
@@ -1255,7 +1264,7 @@ local tex_code = [[
   % \url sets its text in mathematics: it is no formula.
   \ifdefined\Url@FormatString
     \let\retexodf@urlformat\Url@FormatString
-    \def\Url@FormatString{\let\retexodf@inurl\@empty\retexodf@urlformat}%
+    \def\Url@FormatString{\let\retexodf@inurl\@empty\directlua{retexodf.url()}\retexodf@urlformat}%
   \fi
   \let\retexodf@ref\ref
   \protected\def\ref{\@ifstar{\retexodf@refs*}{\retexodf@refs{}}}%
@@ -1315,12 +1324,12 @@ local tex_code = [[
   \def\retexodf@hyperrefopt[##1]##2{\protected@edef\retexodf@name{##1}%
     \retexodf@hyperrefcs[{##1}]{\retexodf@k{ref}{\retexodf@name}{BDC}##2\retexodf@e}}%
   % Every other internal link (\autoref, \nameref, LaTeX's own \cite,
-  % cleveref's and glossaries' links): in a \ref or one of the above, the
-  % outer mark is the link's.
+  % cleveref's and glossaries' links); (link) gives way to the (ref) of a
+  % \ref or of one of the above, around it or in it.
   \ifdefined\hyper@link
     \let\retexodf@hyperlink@\hyper@link
     \def\hyper@link##1##2##3{\protected@edef\retexodf@name{##2}%
-      \retexodf@hyperlink@{##1}{##2}{\retexodf@k{ref}{\retexodf@name}{BDC}##3\retexodf@e}}%
+      \retexodf@hyperlink@{##1}{##2}{\retexodf@k{link}{\retexodf@name}{BDC}##3\retexodf@e}}%
   \fi
   \let\retexodf@hyperlink\hyperlink
   \def\hyperlink##1##2{\protected@edef\retexodf@name{##1}%

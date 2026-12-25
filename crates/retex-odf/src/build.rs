@@ -556,7 +556,15 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
             if n.role == "ref"
                 && let Some(k) = n.mark.prop("K")
             {
-                // (The outer mark's, where links are nested.)
+                for r in n.runs() {
+                    ctx.refs.insert(r as *const Run, k.to_owned());
+                }
+            }
+            // (hyperref's own link, around or in the mark of a command, whose
+            // label is the place to go to.)
+            if n.role == "link"
+                && let Some(k) = n.mark.prop("K")
+            {
                 for r in n.runs() {
                     ctx.refs
                         .entry(r as *const Run)
@@ -2448,6 +2456,7 @@ impl Content {
                 x1: r.char_x.get(b).copied().unwrap_or(r.x1),
                 eol: r.eol && b == chars.len(),
                 hyphen: r.hyphen && b == chars.len(),
+                join: r.join && b == chars.len(),
                 ..r.clone()
             };
             self.run(&part(0, i), line, tabs, ctx, store);
@@ -2487,7 +2496,7 @@ impl Content {
                 .strip_suffix(['-', '\u{2010}', '\u{ad}'])
                 .unwrap_or(t)
                 .to_owned();
-        } else if r.eol && !text.ends_with(' ') {
+        } else if r.eol && !r.join && !text.ends_with(' ') {
             text.push(' ');
         }
         let face = store.fonts.get(&r.font);

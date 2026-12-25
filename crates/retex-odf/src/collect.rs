@@ -25,9 +25,11 @@ pub struct Run {
     /// Whether the run is text in the slide (not drawn in a picture).
     pub taken: bool,
     /// Whether a line of a paragraph ends after the run, and whether at a
-    /// hyphenation (its hyphen is not text).
+    /// hyphenation (its hyphen is not text) or in a word without one (a
+    /// URL's).
     pub eol: bool,
     pub hyphen: bool,
+    pub join: bool,
     /// Whether the run's lowercase letters are small capitals (see
     /// [`glyph_forms`]).
     pub small_caps: bool,
@@ -93,15 +95,16 @@ impl Node {
 
     /// Notes that a line of a paragraph ends after the node's content:
     /// on its last run, or on its last sequence drawn as a picture.
-    fn end_line(&mut self, hyphen: bool) {
+    fn end_line(&mut self, how: &str) {
         match self.items.last_mut() {
             Some(Item::Run(r)) => {
                 r.eol = true;
-                r.hyphen = hyphen;
+                r.hyphen = how == "hyphen";
+                r.join = how == "join";
             }
             Some(Item::Node(n)) => {
                 n.eol |= CAPTURED.contains(&n.role.as_str());
-                n.end_line(hyphen);
+                n.end_line(how);
             }
             _ => {}
         }
@@ -378,9 +381,9 @@ impl Hooks for Collector {
             }
             return;
         }
-        if let Some(r @ ("eol" | "hyphen")) = mark.prop("R") {
+        if let Some(r @ ("eol" | "hyphen" | "join")) = mark.prop("R") {
             if let Some(top) = self.stack.last_mut() {
-                top.end_line(r == "hyphen");
+                top.end_line(r);
             }
             return;
         }
@@ -482,6 +485,7 @@ impl Hooks for Collector {
                 taken,
                 eol: false,
                 hyphen: false,
+                join: false,
                 small_caps: false,
             }));
         }
@@ -634,6 +638,7 @@ pub fn glyph_forms(node: &mut Node, fonts: &mut Fonts) {
                 x1: if last { r.x1 } else { r.char_x[b] },
                 eol: r.eol && last,
                 hyphen: r.hyphen && last,
+                join: r.join && last,
                 small_caps: piece_kinds[j] == Form::SmallCap,
                 size,
                 y,

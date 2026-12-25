@@ -399,7 +399,8 @@ the text ends with these words.
 
 /// hyperref's internal links that are not `\ref`'s (`\autoref`, `\nameref`,
 /// LaTeX's own `\cite`) are links, those to numbered equations too, and
-/// each has its target; `\url` is text with its link, not a formula.
+/// each has its target; `\url` is text with its link, not a formula, and
+/// has no space where a line breaks in it.
 #[test]
 fn internal_links_and_urls() {
     let tex = r"\documentclass{article}
@@ -421,5 +422,15 @@ See \autoref{s}, \autoref{e1}, \autoref{e3}, \nameref{s}, \ref{e2},
         assert!(main.contains(&format!("id=\"{to}\"")), "{to}: {main}");
     }
     assert!(main.contains("href=\"https://example.org/a-b\""), "{main}");
-    assert!(main.contains(">https://example.org/a-b<"), "{main}");
+    let link = &main[main.find("<a href=\"https:").unwrap()..];
+    let link = &link[..link.find(". ").or(link.find("</p>")).unwrap()];
+    let shown: String = link
+        .split('<')
+        .map(|s| s.split_once('>').map_or("", |s| s.1))
+        .collect();
+    assert_eq!(
+        shown.trim_end_matches('.'),
+        "https://example.org/a-b",
+        "{link}"
+    );
 }

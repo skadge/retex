@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 
 use retex_flow::{
-    Block, Cell, ContentsKind, Field, Flow, Group, GroupKind, HeadFoot, Heading, HeadingPart,
+    Block, Cell, ContentsKind, Field, Flow, Font, Group, GroupKind, HeadFoot, Heading, HeadingPart,
     Inline, Label, Leader, List, ListId, ListStyle, Master, Note, NumberFormat, PageStart, Para,
     ParaId, ParaStyle, Position, Purpose, Role, Table, Target, TextId, TextStyle, VerticalAlign,
 };
@@ -37,10 +37,24 @@ const MIME: &str = "application/vnd.oasis.opendocument.text";
 /// The package of `flow` as an ODT document.
 pub fn write(flow: Flow) -> Vec<u8> {
     let (flow, frames) = &flat(flow);
-    let (content, styles) = document(flow, frames);
+    let (mut content, mut styles) = document(flow, frames);
+    // The fonts that no style names (those of formulas shown as pictures)
+    // are left out.
+    let (used, unused): (Vec<Font>, Vec<Font>) = flow.fonts.iter().cloned().partition(|f| {
+        let name = format!("style:font-name=\"{}\"", escape(&f.family));
+        content.contains(&name) || styles.contains(&name)
+    });
+    let decls = font_decls(&used);
+    for part in [&mut content, &mut styles] {
+        // (Before any text of the document.)
+        if let Some(at) = part.find(FONTS_END) {
+            part.insert_str(at, &decls);
+        }
+    }
     let files: Vec<_> = flow
         .resources
         .iter()
+        .filter(|(name, _)| !unused.iter().any(|f| f.resource.as_ref() == Some(name)))
         .map(|(name, r)| {
             // (Writer's name for the type of fonts.)
             let media_type = match r.media_type {
@@ -52,6 +66,9 @@ pub fn write(flow: Flow) -> Vec<u8> {
         .collect();
     package(MIME, &content, &styles, &files, &flow.metadata)
 }
+
+/// The end of the declarations of fonts, which `write` completes.
+const FONTS_END: &str = "</office:font-face-decls>";
 
 /// The default style of pictures, and the style of the marks of notes.
 const GRAPHICS: &str = "<style:default-style style:family=\"graphic\"><style:graphic-properties draw:stroke=\"none\" draw:fill=\"none\"/></style:default-style>\n";
@@ -70,7 +87,7 @@ fn picture_style(name: &str) -> String {
     )
 }
 
-/// The content and the styles of the document.
+/// The content and the styles of the document, without its fonts.
 fn document(flow: &Flow, frames: &Frames) -> (String, String) {
     let labels = flow.blocks.iter().find_map(chapter_label);
     let named = Named::new(flow);
@@ -79,10 +96,9 @@ fn document(flow: &Flow, frames: &Frames) -> (String, String) {
     w.frames = Some(frames);
     let mut body = String::new();
     w.blocks(&mut body, &flow.blocks);
-    let decls = font_decls(&flow.fonts);
     let content = format!(
         "{XML_HEAD}<office:document-content {NS} office:version=\"1.3\">\n\
-         <office:font-face-decls>\n{decls}</office:font-face-decls>\n\
+         <office:font-face-decls>\n{FONTS_END}\n\
          <office:automatic-styles>\n{}{}{}{}{}{}{}{}{}</office:automatic-styles>\n\
          <office:body><office:text>\n{}{body}</office:text></office:body>\n\
          </office:document-content>\n",
@@ -100,7 +116,7 @@ fn document(flow: &Flow, frames: &Frames) -> (String, String) {
     let heads = heads(flow);
     let styles = format!(
         "{XML_HEAD}<office:document-styles {NS} office:version=\"1.3\">\n\
-         <office:font-face-decls>\n{decls}</office:font-face-decls>\n\
+         <office:font-face-decls>\n{FONTS_END}\n\
          <office:styles>\n{}{GRAPHICS}{}{}{NOTE_MARK}{}{}{}{}</office:styles>\n\
          <office:automatic-styles>\n{}</office:automatic-styles>\n\
          <office:master-styles>\n{}</office:master-styles>\n\
