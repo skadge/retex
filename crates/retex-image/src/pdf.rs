@@ -24,7 +24,7 @@ fn open(path: &Path) -> Result<IncludedPdf, Error> {
     let data =
         std::fs::read(path).map_err(|e| Error::Malformed(format!("{}: {e}", path.display())))?;
     let (pdf, notes) = if svg::is_svg(&data) {
-        let c = svg::to_pdf(&data, path.parent())?;
+        let c = svg::to_pdf_cached(&data, path.parent())?;
         (c.pdf, c.warnings)
     } else {
         (data, Vec::new())

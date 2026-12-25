@@ -51,6 +51,115 @@ pub fn set_font_finder(f: Arc<FontFinder>) {
     FINDER.with_borrow_mut(|x| *x = Some(f));
 }
 
+/// The version of the conversion: files in the cache that another one made
+/// are not used. To be raised with a change of what [`to_pdf`] writes.
+const REVISION: u32 = 1;
+
+/// The start of a cache file: then the number of notes, and the notes and
+/// the PDF file, each after its length.
+const CACHE_MAGIC: &[u8; 8] = b"RTXSVG01";
+
+thread_local! {
+    static CACHE_DIR: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+}
+
+/// Sets the directory where [`to_pdf_cached`] keeps conversions (on this
+/// thread). Without one, files are converted each time.
+pub fn set_cache_dir(dir: Option<PathBuf>) {
+    CACHE_DIR.with_borrow_mut(|d| *d = dir);
+}
+
+/// Whether the conversion of `data` depends on `data` alone: no text (and
+/// so no installed font) and no images, which may be other files. What
+/// cannot be told (compressed files, entities) counts as depending on
+/// something else.
+fn self_contained(data: &[u8]) -> bool {
+    !data.starts_with(&[0x1f, 0x8b])
+        && find(data, b"<!ENTITY").is_none()
+        && find(data, b"feImage").is_none()
+        && !data
+            .iter()
+            .enumerate()
+            .filter(|&(_, &c)| c == b'<' || c == b':')
+            .any(|(i, _)| {
+                let name = &data[i + 1..];
+                name.starts_with(b"text") || name.starts_with(b"image")
+            })
+}
+
+/// [`to_pdf`], from the cache if it holds the conversion of the same file
+/// (a drawing with many paths can take longer than the rest of the
+/// document).
+pub fn to_pdf_cached(data: &[u8], dir: Option<&Path>) -> Result<Converted, Error> {
+    let cache = CACHE_DIR
+        .with_borrow(Clone::clone)
+        .filter(|_| self_contained(data));
+    let Some(cache) = cache else {
+        return to_pdf(data, dir);
+    };
+    let hash = data.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    });
+    let name = format!("{hash:016x}-{:x}-r{REVISION}.svg.img", data.len());
+    let path = cache.join(&name);
+    if let Some(c) = std::fs::read(&path).ok().and_then(|b| from_cache(&b)) {
+        return Ok(c);
+    }
+    let c = to_pdf(data, dir)?;
+    // Written under a temporary name and renamed, so that concurrent runs
+    // never read a partial file; failures are ignored.
+    let process = if cfg!(target_family = "wasm") {
+        // (No processes, and `id` panics.)
+        0
+    } else {
+        std::process::id()
+    };
+    let tmp = cache.join(format!("{name}.{process}"));
+    if std::fs::create_dir_all(&cache).is_ok()
+        && std::fs::write(&tmp, to_cache(&c)).is_ok()
+        && std::fs::rename(&tmp, &path).is_err()
+    {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    Ok(c)
+}
+
+fn to_cache(c: &Converted) -> Vec<u8> {
+    let mut out = CACHE_MAGIC.to_vec();
+    out.extend_from_slice(&(c.warnings.len() as u64).to_le_bytes());
+    for part in c
+        .warnings
+        .iter()
+        .map(String::as_bytes)
+        .chain([c.pdf.as_slice()])
+    {
+        out.extend_from_slice(&(part.len() as u64).to_le_bytes());
+        out.extend_from_slice(part);
+    }
+    out
+}
+
+fn from_cache(data: &[u8]) -> Option<Converted> {
+    fn number(d: &mut &[u8]) -> Option<usize> {
+        let (n, rest) = d.split_first_chunk::<8>()?;
+        *d = rest;
+        usize::try_from(u64::from_le_bytes(*n)).ok()
+    }
+    fn part<'a>(d: &mut &'a [u8]) -> Option<&'a [u8]> {
+        let n = number(d)?;
+        let (part, rest) = d.split_at_checked(n)?;
+        *d = rest;
+        Some(part)
+    }
+    let mut d = data.strip_prefix(CACHE_MAGIC)?;
+    let mut warnings = Vec::new();
+    for _ in 0..number(&mut d)? {
+        warnings.push(String::from_utf8(part(&mut d)?.to_vec()).ok()?);
+    }
+    let pdf = part(&mut d)?.to_vec();
+    d.is_empty().then_some(Converted { pdf, warnings })
+}
+
 /// Whether `data` is an SVG file: XML whose first element is `svg`, or
 /// gzip-compressed (`.svgz`) such XML.
 pub fn is_svg(data: &[u8]) -> bool {
@@ -876,34 +985,55 @@ impl Pdf {
 
 /// A number as PDF writes it: at most four decimals, no trailing zeros.
 fn n(v: f32) -> String {
+    let mut s = String::with_capacity(12);
+    push_n(&mut s, v);
+    s
+}
+
+/// Appends [`n`]`(v)` to `out`: a drawing has hundreds of thousands of
+/// numbers.
+fn push_n(out: &mut String, v: f32) {
     if !v.is_finite() {
-        return "0".into();
+        out.push('0');
+        return;
     }
     // From 2^24 on, single precision has no fractions; the exact digits
     // of a huge number take long to compute, its shortest form does not.
     if v.abs() >= 1e7 {
-        return format!("{v}");
+        let _ = write!(out, "{v}");
+        return;
     }
     // In ten-thousandths, exactly (a single-precision number times 10^4 is
     // exact in double precision), rounded half to even: the digits
     // `{:.4}` writes, without its slow exact formatting.
     let x = (f64::from(v) * 10000.0).round_ties_even() as i64;
-    if x == 0 {
-        return "0".into();
-    }
-    let a = x.unsigned_abs();
-    let mut s = String::with_capacity(12);
     if x < 0 {
-        s.push('-');
+        out.push('-');
     }
-    let _ = write!(s, "{}", a / 10000);
-    let f = a % 10000;
-    if f != 0 {
-        let frac = format!("{f:04}");
-        s.push('.');
-        s.push_str(frac.trim_end_matches('0'));
+    // The digits from the last one on: at most 11, and the point.
+    let mut a = x.unsigned_abs();
+    let mut digits = ['0'; 16];
+    let mut i = digits.len();
+    let mut decimals = 4;
+    while decimals > 0 && a % 10 == 0 {
+        a /= 10;
+        decimals -= 1;
     }
-    s
+    let point = decimals > 0;
+    loop {
+        if point && decimals == 0 {
+            i -= 1;
+            digits[i] = '.';
+        }
+        i -= 1;
+        digits[i] = char::from(b'0' + (a % 10) as u8);
+        a /= 10;
+        decimals -= 1;
+        if a == 0 && decimals < 0 {
+            break;
+        }
+    }
+    out.extend(&digits[i..]);
 }
 
 /// [`n`] as it was written before: the reference of its test.
@@ -1019,16 +1149,27 @@ impl Canvas {
         self.op(&format!("/X{i} Do"));
     }
 
+    /// Path operator `op` with the coordinates of `points`.
+    fn segment(&mut self, points: &[tsp::Point], op: &str) {
+        for a in points {
+            push_n(&mut self.ops, a.x);
+            self.ops.push(' ');
+            push_n(&mut self.ops, a.y);
+            self.ops.push(' ');
+        }
+        self.op(op);
+    }
+
     fn path(&mut self, p: &tsp::Path) {
         let mut last = tsp::Point::zero();
         for seg in p.segments() {
             match seg {
                 PathSegment::MoveTo(a) => {
-                    let _ = writeln!(self.ops, "{} {} m", n(a.x), n(a.y));
+                    self.segment(&[a], "m");
                     last = a;
                 }
                 PathSegment::LineTo(a) => {
-                    let _ = writeln!(self.ops, "{} {} l", n(a.x), n(a.y));
+                    self.segment(&[a], "l");
                     last = a;
                 }
                 PathSegment::QuadTo(b, a) => {
@@ -1039,32 +1180,14 @@ impl Canvas {
                         last.y + (b.y - last.y) * k,
                     );
                     let c2 = tsp::Point::from_xy(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k);
-                    let _ = writeln!(
-                        self.ops,
-                        "{} {} {} {} {} {} c",
-                        n(c1.x),
-                        n(c1.y),
-                        n(c2.x),
-                        n(c2.y),
-                        n(a.x),
-                        n(a.y)
-                    );
+                    self.segment(&[c1, c2, a], "c");
                     last = a;
                 }
                 PathSegment::CubicTo(b, c, a) => {
-                    let _ = writeln!(
-                        self.ops,
-                        "{} {} {} {} {} {} c",
-                        n(b.x),
-                        n(b.y),
-                        n(c.x),
-                        n(c.y),
-                        n(a.x),
-                        n(a.y)
-                    );
+                    self.segment(&[b, c, a], "c");
                     last = a;
                 }
-                PathSegment::Close => self.ops.push_str("h\n"),
+                PathSegment::Close => self.op("h"),
             }
         }
     }
@@ -2225,6 +2348,46 @@ mod tests {
 
     /// SVG glyphs: an element of the document by its id, or the `svg`
     /// element itself, in font units, y upwards on the PDF page.
+    #[test]
+    fn conversions_are_cached_only_when_they_depend_on_the_file_alone() {
+        for (svg, alone) in [
+            (r#"<svg><path d="M0 0h9v9z"/></svg>"#, true),
+            ("<svg><text>a</text></svg>", false),
+            ("<s:svg><s:text>a</s:text></s:svg>", false),
+            (r#"<svg><image href="a.png"/></svg>"#, false),
+            (r#"<!DOCTYPE svg [<!ENTITY a "b">]><svg/>"#, false),
+        ] {
+            assert_eq!(self_contained(svg.as_bytes()), alone, "{svg}");
+        }
+        assert!(!self_contained(&[0x1f, 0x8b, 8]));
+        let c = Converted {
+            pdf: b"%PDF-".to_vec(),
+            warnings: vec!["é".to_owned(), String::new()],
+        };
+        let bytes = to_cache(&c);
+        let back = from_cache(&bytes).unwrap();
+        assert_eq!((back.pdf, back.warnings), (c.pdf, c.warnings));
+        for n in 0..bytes.len() {
+            assert!(from_cache(&bytes[..n]).is_none());
+        }
+    }
+
+    #[test]
+    fn cached_conversion_is_the_conversion() {
+        let dir = std::env::temp_dir().join(format!("retex-svg-cache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9">
+            <path d="M0 0h9v9z" fill="#123456"/></svg>"##;
+        let want = to_pdf(svg, None).unwrap().pdf;
+        set_cache_dir(Some(dir.clone()));
+        let made = to_pdf_cached(svg, None).unwrap().pdf;
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        let read = to_pdf_cached(svg, None).unwrap().pdf;
+        set_cache_dir(None);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(made == want && read == want);
+    }
+
     #[test]
     fn glyphs_by_id() {
         let doc = br#"<svg xmlns="http://www.w3.org/2000/svg"><g id="glyph3"><rect x="100" y="-700" width="600" height="700"/></g><rect id="glyph4" x="0" y="0" width="10" height="10"/></svg>"#;

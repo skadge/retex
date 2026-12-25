@@ -2,12 +2,20 @@
 
 ## Unreleased
 
-* Each run checks the installed fonts with a fifth of the file system
-  calls it made before (30 ms less per run with TeX Live 2025's fonts),
-  and does so in a second thread while the format loads (another 30 ms).
-  "Hello World" takes 0.12 s, from 0.18 s.
-* Macro arguments are read several tokens at a time (2 to 3% less time on
-  most documents).
+* Builds take less time, with the same PDF files as before: 6 to 16% on
+  most of the sample documents, and 44% on one with a large SVG drawing.
+  * The conversion of an SVG file to PDF is kept in the cache, as decoded
+    PNG files are, when it depends on the file alone (no text, no linked
+    images). It was repeated in each pass.
+  * The index of the installed fonts is read in a second thread while the
+    format loads, with a fifth of the file system calls. This takes 60 ms
+    off every run: "Hello World" builds in 0.12 s, from 0.18 s.
+  * The input stack, macro arguments and definitions copy fewer tokens one
+    by one (about 12% less time in the macro interpreter).
+  * Variable fonts are instanced, and embedded fonts compressed, in
+    several threads.
+  * Shaping no longer searches coverage tables twice for glyphs that they
+    lack.
 
 ## 2.12.1 (2026-12-25)
 
