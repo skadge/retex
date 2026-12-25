@@ -32,7 +32,7 @@ use crate::content::{self, Token};
 use crate::fonts::Fonts;
 use crate::state::{self, Interpreter, Overprint, State};
 use crate::table::{Entry, Table, name, set};
-use retex_pdf_reader::matrix::{IDENTITY, concat};
+use retex_pdf_reader::matrix::concat;
 
 /// Text below this size (in PostScript points, as printed) overprints
 /// when it is black (GWG 2022: 12 pt).
@@ -232,9 +232,6 @@ impl Pass<'_> {
         let mut out: Vec<Token> = Vec::with_capacity(tokens.len());
         let mut operands: Vec<Token> = Vec::new();
         let mut changed = false;
-        // Each stream starts without a path, outside a text object.
-        it.take_path();
-        it.tm = IDENTITY;
         for tok in tokens {
             let op = match tok {
                 Token::Op(op) => op,
@@ -556,5 +553,20 @@ mod tests {
         let before = content(&t);
         assert_eq!(black(&mut t), 0);
         assert_eq!(content(&t), before);
+    }
+
+    #[test]
+    fn a_text_object_over_two_content_streams() {
+        // Producers split a page's content anywhere between two tokens:
+        // the text matrix goes on in the second stream.
+        let mut t = page("0 0 0 1 k BT /F1 1 Tf 20 0 0 20 10 10 Tm", Dict::default());
+        t.objects.push(Some(Entry::Stream {
+            dict: Dict::default(),
+            data: b"(large) Tj ET".to_vec(),
+        }));
+        let streams = vec![Object::Ref(4, 0), Object::Ref(6, 0)];
+        let page = t.get_mut(3).and_then(Entry::dict_mut).unwrap();
+        set(page, b"Contents", Object::Array(streams));
+        assert_eq!(black(&mut t), 0);
     }
 }
