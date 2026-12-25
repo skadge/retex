@@ -16,12 +16,13 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 
 use retex_flow::{
-    Block, Cell, ContentsKind, Field, Flow, Frame, Group, GroupKind, HeadFoot, Heading,
-    HeadingPart, Inline, Label, List, ListId, ListStyle, Master, Note, PageStart, Para, ParaId,
-    ParaStyle, Position, Purpose, TabKind, Table, TextId, TextStyle, VerticalAlign,
+    Block, Cell, ContentsKind, Field, Flow, Group, GroupKind, HeadFoot, Heading, HeadingPart,
+    Inline, Label, List, ListId, ListStyle, Master, Note, PageStart, Para, ParaId, ParaStyle,
+    Position, Purpose, Role, Table, TextId, TextStyle, VerticalAlign,
 };
 
-use crate::odtstyles::{self, Place, common_styles, list_kind, para_xml, role, tabs_xml};
+use crate::boxes::{Frames, ParaFrame, flat};
+use crate::odtstyles::{self, Place, common_styles, list_kind, para_xml, role_style, tabs_xml};
 use crate::package::{NS, XML_HEAD, package};
 use crate::para::{COVERED_CELL, Rules, borders_xml, level_xml};
 use crate::roles::{
@@ -32,8 +33,9 @@ use crate::styles::{StyleSet, escape, font_decls, pt, text_content, text_extras,
 const MIME: &str = "application/vnd.oasis.opendocument.text";
 
 /// The package of `flow` as an ODT document.
-pub fn write(flow: &Flow) -> Vec<u8> {
-    let (content, styles) = document(flow);
+pub fn write(flow: Flow) -> Vec<u8> {
+    let (flow, frames) = &flat(flow);
+    let (content, styles) = document(flow, frames);
     let files: Vec<_> = flow
         .resources
         .iter()
@@ -60,11 +62,12 @@ fn picture_style(name: &str) -> String {
 }
 
 /// The content and the styles of the document.
-fn document(flow: &Flow) -> (String, String) {
+fn document(flow: &Flow, frames: &Frames) -> (String, String) {
     let labels = flow.blocks.iter().find_map(chapter_label);
     let named = Named::new(flow);
     let mut w = Writer::new(flow, labels.is_some());
     w.named = Some(&named);
+    w.frames = Some(frames);
     let mut body = String::new();
     w.blocks(&mut body, &flow.blocks);
     let decls = font_decls(&flow.fonts);
@@ -163,16 +166,7 @@ impl Named {
             lists: HashMap::new(),
         };
         c.blocks(&flow.blocks, At::default());
-        let mut seen = c.seen;
-        // A centred paragraph just before the abstract's: its heading.
-        for k in 1..seen.len() {
-            if seen[k].style == "Abstract"
-                && seen[k - 1].style == "Text_20_body"
-                && seen[k - 1].para.get(&Key::Align).map(Value::word) == Some("center")
-            {
-                seen[k - 1].style = "Abstract_20_Heading";
-            }
-        }
+        let seen = c.seen;
         // The body's font is Standard's, from which the others derive.
         let body = |p: &&Seen| ["Text_20_body", "First_20_line_20_indent"].contains(&p.style);
         let standard = if seen.iter().any(|p| body(&p)) {
@@ -273,12 +267,13 @@ fn levels_xml(s: &ListStyle) -> String {
     levels.map(|(k, l)| level_xml(k + 1, l)).collect()
 }
 
-/// Where a paragraph is: whether in a cell, and in a list, of a style and
-/// at a depth.
+/// Where a paragraph is: whether in a cell, in a list, of a style and at
+/// a depth, and in a table of contents.
 #[derive(Clone, Copy, Default)]
 struct At {
     in_cell: bool,
     list: Option<(ListId, usize)>,
+    contents: Option<ContentsKind>,
 }
 
 /// What goes over the body in the order in which it is written.
@@ -293,8 +288,10 @@ impl Collector<'_> {
     fn blocks(&mut self, blocks: &[Block], at: At) {
         for b in blocks {
             match b {
-                Block::Para(p) => self.para(p.style, &p.content, at, None),
-                Block::Heading(h) => self.para(h.style, &h.content, at, None),
+                Block::Para(p) => self.para(p, at),
+                Block::Heading(h) => {
+                    self.seen(h.style, &h.content, at, odtstyles::heading_style(h.level))
+                }
                 Block::List(l) => {
                     if l.depth <= 1 {
                         *self.lists.entry(l.style).or_default() += 1;
@@ -309,7 +306,7 @@ impl Collector<'_> {
                 Block::Table(t) => {
                     let at = At {
                         in_cell: true,
-                        list: None,
+                        ..At::default()
                     };
                     for c in t.rows.iter().flat_map(|r| &r.cells) {
                         if c.blocks.is_empty() {
@@ -324,11 +321,15 @@ impl Collector<'_> {
                 }
                 Block::Group(Group { kind, blocks }) => {
                     let mut blocks = &blocks[..];
-                    if let (GroupKind::Contents(kind), Some((Block::Heading(h), rest))) =
-                        (kind, blocks.split_first())
-                    {
-                        self.para(h.style, &h.content, at, Some(index_heading(*kind)));
-                        blocks = rest;
+                    let mut at = at;
+                    if let GroupKind::Contents(kind) = kind {
+                        if let Some((Block::Heading(h), rest)) = blocks.split_first()
+                            && let Some(style) = index_heading(*kind)
+                        {
+                            self.seen(h.style, &h.content, at, style);
+                            blocks = rest;
+                        }
+                        at.contents = Some(*kind);
                     }
                     self.blocks(blocks, at);
                 }
@@ -336,27 +337,26 @@ impl Collector<'_> {
         }
     }
 
-    /// A paragraph of style `id`, or of the named style `named`.
-    fn para(&mut self, id: ParaId, line: &[Inline], at: At, named: Option<&'static str>) {
-        let default = ParaStyle::default();
-        let s = self.flow.para_styles.get(id).unwrap_or(&default);
+    fn para(&mut self, p: &Para, at: At) {
         let numbered = |id: ListId, depth: usize| {
             let levels = self.flow.list_styles.get(id).map(|s| &s.levels[..]);
             let level = levels.and_then(|l| l.get(depth - 1).or(l.last()));
             level.is_some_and(|l| matches!(l.label, Label::Number { .. }))
         };
-        let style = named.unwrap_or_else(|| {
-            role(&Place {
-                parent: &s.parent,
-                in_cell: at.in_cell,
-                list: at.list.map(|(id, depth)| (numbered(id, depth), depth)),
-                margin_left: s.margin_left,
-                margin_right: s.margin_right,
-                indent: s.indent,
-                center_tab: s.tabs.iter().any(|t| t.kind == TabKind::Center),
-                sequence: sequence_of(line),
-            })
-        });
+        let s = self.flow.para_styles.get(p.style);
+        let place = Place {
+            in_cell: at.in_cell,
+            list: at.list.map(|(id, depth)| (numbered(id, depth), depth)),
+            contents: at.contents,
+            indented: s.is_some_and(|s| s.indent > 0.5),
+        };
+        self.seen(p.style, &p.content, at, role_style(&p.role, &place));
+    }
+
+    /// A paragraph of style `id` that has the named style `style`.
+    fn seen(&mut self, id: ParaId, line: &[Inline], at: At, style: &'static str) {
+        let default = ParaStyle::default();
+        let s = self.flow.para_styles.get(id).unwrap_or(&default);
         let mut runs = Vec::new();
         roles::runs(line, self.flow, &mut runs);
         self.seen.push(Seen {
@@ -380,22 +380,15 @@ impl Collector<'_> {
     }
 }
 
-/// The sequence that numbers the caption `line`, if one.
-fn sequence_of(line: &[Inline]) -> Option<&str> {
-    line.iter().find_map(|i| match i {
-        Inline::Field(Field::Seq { name, .. }, _) => Some(name.as_str()),
-        Inline::Link(_, l) => sequence_of(l),
-        _ => None,
-    })
-}
-
-/// The style of the title of an index.
-fn index_heading(kind: ContentsKind) -> &'static str {
-    match kind {
+/// The style of the title of an index (none: a list that ODF has no index
+/// for).
+fn index_heading(kind: ContentsKind) -> Option<&'static str> {
+    Some(match kind {
         ContentsKind::Headings => "Contents_20_Heading",
         ContentsKind::Figures => "Figure_20_Index_20_Heading",
         ContentsKind::Tables => "Table_20_Index_20_Heading",
-    }
+        ContentsKind::Other => return None,
+    })
 }
 
 /// What writes the body or the heads and feet: the automatic styles so
@@ -430,6 +423,8 @@ struct Writer<'f> {
     /// The named styles of the body (none: in heads and feet), the
     /// number of paragraphs written, and the style of the last.
     named: Option<&'f Named>,
+    /// The frames of the paragraphs of boxes.
+    frames: Option<&'f Frames>,
     written: usize,
     role: &'static str,
 }
@@ -456,6 +451,7 @@ impl<'f> Writer<'f> {
             picture: PICTURE,
             base: None,
             named: None,
+            frames: None,
             written: 0,
             role: "Standard",
         }
@@ -474,6 +470,8 @@ impl<'f> Writer<'f> {
                 Block::Group(Group { kind, blocks }) => match kind {
                     GroupKind::Columns { count, gap } => self.section(out, *count, *gap, blocks),
                     GroupKind::Contents(kind) => self.index(out, *kind, blocks),
+                    // (The others are not in a flat document.)
+                    _ => self.blocks(out, blocks),
                 },
             }
         }
@@ -488,14 +486,16 @@ impl<'f> Writer<'f> {
         let Some((role, props)) = named.paras.get(self.written) else {
             return "Text_20_body".to_owned();
         };
+        // (The document starts with its first paragraph.)
+        let breaks = start.is_some() && self.written > 0;
         self.written += 1;
         self.role = role;
         let s = id.and_then(|id| self.flow.para_styles.get(id));
-        let (attrs, drop) = s.map_or_else(Default::default, |s| {
-            para_extras(s, start.and_then(|p| p.number))
-        });
+        let frame = id.and_then(|id| self.frames?.get(&id));
+        let (attrs, drop) =
+            s.map_or_else(Default::default, |s| para_extras(s, start, breaks, frame));
         let xml = para_xml(&named.roles.para_own(role, props), &attrs, &drop);
-        let master = start.map(|p| p.master.as_str());
+        let master = start.and_then(|p| p.master.as_deref());
         if xml.is_empty() && master.is_none() {
             return (*role).to_owned();
         }
@@ -699,8 +699,9 @@ impl<'f> Writer<'f> {
             ContentsKind::Headings => ("table-of-content", "Table of Contents"),
             ContentsKind::Figures => ("illustration-index", "Illustration Index"),
             ContentsKind::Tables => ("table-index", "Table Index"),
+            ContentsKind::Other => return self.blocks(out, blocks),
         };
-        let heading = index_heading(kind);
+        let heading = index_heading(kind).unwrap_or("Index");
         let count = self.index_count.entry(el).or_default();
         *count += 1;
         let name = format!("{name}{count}");
@@ -775,13 +776,12 @@ impl<'f> Writer<'f> {
         for b in blocks {
             match b {
                 Block::Para(p) => {
-                    if let Some(s) = self.flow.para_styles.get(p.style) {
-                        let level = s.parent.strip_prefix("Contents_20_");
-                        out.push((
-                            level.and_then(|l| l.parse().ok()).unwrap_or(1),
-                            s.tabs.iter().any(|t| t.leader && !t.solid),
-                        ));
-                    }
+                    let Role::ContentsEntry(level) = p.role else {
+                        continue;
+                    };
+                    let tabs = self.flow.para_styles.get(p.style).map(|s| &s.tabs);
+                    let dots = tabs.is_some_and(|t| t.iter().any(|t| t.leader && !t.solid));
+                    out.push((level, dots));
                 }
                 Block::List(l) => l.items.iter().for_each(|i| self.entries(&i.blocks, out)),
                 Block::Group(g) => self.entries(&g.blocks, out),
@@ -962,20 +962,26 @@ impl<'f> Writer<'f> {
 }
 
 /// The paragraph properties of style `s` that no role's style has, as
-/// attributes and an element (a drop cap); `number`: the page number it
-/// restarts at.
-fn para_extras(s: &ParaStyle, number: Option<u32>) -> (String, String) {
+/// attributes and an element (a drop cap); `start`: the page that starts
+/// with it, `breaks`: whether it is not the document's first; `frame`: that
+/// of the box it is in.
+fn para_extras(
+    s: &ParaStyle,
+    start: Option<&PageStart>,
+    breaks: bool,
+    frame: Option<&ParaFrame>,
+) -> (String, String) {
     let mut attrs = String::new();
-    if s.page_break {
+    if breaks {
         attrs.push_str(" fo:break-before=\"page\"");
     }
     if s.keep {
         attrs.push_str(" fo:keep-with-next=\"always\"");
     }
-    if let Some(n) = number {
+    if let Some(n) = start.and_then(|p| p.number) {
         let _ = write!(attrs, " style:page-number=\"{n}\"");
     }
-    if let Some(f) = &s.frame {
+    if let Some(f) = frame {
         attrs.push_str(&frame_xml(f));
     }
     let drop = s.drop.map_or(String::new(), |(lines, length)| {
@@ -988,7 +994,7 @@ fn para_extras(s: &ParaStyle, number: Option<u32>) -> (String, String) {
 }
 
 /// The properties of a paragraph in the box of frame `f`.
-fn frame_xml(f: &Frame) -> String {
+fn frame_xml(f: &ParaFrame) -> String {
     let mut out = String::new();
     let sides = ["top", "bottom", "left", "right"];
     for (side, rule) in sides.iter().zip(&f.rules) {
@@ -1157,7 +1163,9 @@ impl Writer<'_> {
                         tabs_xml(&s.tabs)
                     }
                 );
-                let style = self.para.get_child_on(&s.parent, None, props);
+                let style =
+                    self.para
+                        .get_child_on(role_style(&p.role, &Place::default()), None, props);
                 let _ = write!(out, "<text:p text:style-name=\"{style}\">");
                 self.line(out, &p.content);
                 out.push_str("</text:p>");
@@ -1305,7 +1313,6 @@ mod tests {
     #[test]
     fn roles_have_the_measured_formatting_and_runs_character_styles() {
         let para = |indent, margin_top| ParaStyle {
-            parent: "Standard".to_owned(),
             align: "justify".to_owned(),
             line: Some(12.0),
             indent,
@@ -1322,8 +1329,8 @@ mod tests {
             let text = line.iter().map(|(t, s)| Inline::Text((*t).to_owned(), *s));
             Block::Para(Para {
                 style,
-                start: None,
                 content: text.collect(),
+                ..Para::default()
             })
         };
         let flow = Flow {
@@ -1346,7 +1353,7 @@ mod tests {
             ],
             ..Flow::default()
         };
-        let (content, styles) = document(&flow);
+        let (content, styles) = document(&flow, &Frames::new());
         let style = |name: &str| {
             let from = styles.find(&format!("style:name=\"{name}\"")).expect(name);
             let rest = &styles[from..];

@@ -14,13 +14,13 @@
 //! files beside the page, and the document pages of its own per chapter
 //! or section, with links between them.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
-use crate::headings::{is_part, line_text, recover_headings, unit_level};
+use crate::headings::{is_part, line_text, unit_level};
 use retex_flow::{
-    Block, Flow, Formula, Frame, Group, GroupKind, Heading, Inline, Label, List, Para, ParaStyle,
-    Position, Resource, Rule, TabKind, Table, TextStyle, plain,
+    Block, Flow, Formula, Frame, Group, GroupKind, Heading, Inline, Label, List, PageStart, Para,
+    ParaStyle, Position, Resource, Role, Rule, TabKind, Table, TextStyle, plain,
 };
 
 /// The size of most of the text, in CSS pixels.
@@ -94,10 +94,10 @@ pub fn write_files(flow: &Flow, opts: &HtmlOptions, stem: &str) -> Vec<(String, 
         heading_ids: false,
         heading_no: 0,
         headings: Vec::new(),
-        in_box: false,
         chars: HashMap::new(),
     };
-    let blocks = recover_headings(page_tops(flow, flow.joined_blocks()));
+    let mut blocks = page_tops(flow, flow.blocks.clone());
+    no_start(&mut blocks);
     let pages = split(&h, blocks, opts.split);
     let paged = pages.len() > 1;
     h.heading_ids = paged;
@@ -241,6 +241,15 @@ fn split(h: &Html, blocks: Vec<Block>, how: Split) -> Vec<Vec<Block>> {
         Block::Group(Group { blocks: inner, .. }) => inner.first().is_some_and(at),
         b => at(b),
     };
+    let is_contents = |b: &Block| {
+        matches!(
+            b,
+            Block::Group(Group {
+                kind: GroupKind::Contents(_),
+                ..
+            })
+        )
+    };
     // A line of a table of contents: a link to a sectioning unit's
     // anchor first.
     let contents_line = |b: &Block| match b {
@@ -255,7 +264,8 @@ fn split(h: &Html, blocks: Vec<Block>, how: Split) -> Vec<Vec<Block>> {
     while let Some(b) = flat.next() {
         // The table of contents' heading stays on the first page, with
         // the title page.
-        let contents = pages.len() == 1 && flat.peek().is_some_and(contents_line);
+        let contents =
+            pages.len() == 1 && (is_contents(&b) || flat.peek().is_some_and(contents_line));
         if starts(&b) && !contents {
             // Anchors alone just before the heading (hyperref's
             // \phantomsection) go with it.
@@ -275,6 +285,18 @@ fn split(h: &Html, blocks: Vec<Block>, how: Split) -> Vec<Vec<Block>> {
     pages
 }
 
+/// Clears the page start of the first of `blocks`: the document starts with
+/// it.
+fn no_start(blocks: &mut [Block]) {
+    match blocks.first_mut() {
+        Some(Block::Para(Para { start, .. }) | Block::Heading(Heading { start, .. })) => {
+            *start = None;
+        }
+        Some(Block::Group(g)) => no_start(&mut g.blocks),
+        _ => {}
+    }
+}
+
 /// `blocks`, the space above the
 /// paragraphs at their tops (which TeX drops) that of paragraphs of the
 /// same style elsewhere: a paragraph style without space above, used
@@ -282,11 +304,17 @@ fn split(h: &Html, blocks: Vec<Block>, how: Split) -> Vec<Vec<Block>> {
 /// space above (a table of contents' line at the top of a page),
 /// becomes that style.
 fn page_tops(flow: &Flow, mut blocks: Vec<Block>) -> Vec<Block> {
-    fn walk(blocks: &mut [Block], f: &mut dyn FnMut(&mut usize, bool)) {
+    /// What has a style: a paragraph's role or a heading's level.
+    #[derive(Clone, PartialEq, Eq, Hash)]
+    enum Of {
+        Para(Role),
+        Heading(usize),
+    }
+    fn walk(blocks: &mut [Block], f: &mut dyn FnMut(Of, &mut usize, bool)) {
         for b in blocks {
             match b {
-                Block::Para(Para { style, start, .. })
-                | Block::Heading(Heading { style, start, .. }) => f(style, start.is_some()),
+                Block::Para(p) => f(Of::Para(p.role.clone()), &mut p.style, p.start.is_some()),
+                Block::Heading(h) => f(Of::Heading(h.level), &mut h.style, h.start.is_some()),
                 Block::List(List { items, .. }) => {
                     items.iter_mut().for_each(|i| walk(&mut i.blocks, f))
                 }
@@ -299,25 +327,26 @@ fn page_tops(flow: &Flow, mut blocks: Vec<Block>) -> Vec<Block> {
             }
         }
     }
-    let n = flow.para_styles.len();
-    let (mut uses, mut tops) = (vec![0usize; n], vec![0usize; n]);
-    walk(&mut blocks, &mut |s, starts| {
-        uses[*s] += 1;
-        if starts {
-            tops[*s] += 1;
-        }
+    // How often each style is used for what, and how often at the top of
+    // a page, in the order of the styles.
+    let mut uses: BTreeMap<usize, Vec<(Of, usize, usize)>> = BTreeMap::new();
+    walk(&mut blocks, &mut |of, s, starts| {
+        let of_style = uses.entry(*s).or_default();
+        let k = of_style.iter().position(|u| u.0 == of).unwrap_or_else(|| {
+            of_style.push((of, 0, 0));
+            of_style.len() - 1
+        });
+        of_style[k].1 += 1;
+        of_style[k].2 += usize::from(starts);
     });
     let same = |a: &ParaStyle, b: &ParaStyle| {
-        a.parent == b.parent
-            && a.align == b.align
+        a.align == b.align
             && a.margin_left == b.margin_left
             && a.margin_right == b.margin_right
             && a.indent == b.indent
             && a.line == b.line
             && a.line_at_least == b.line_at_least
-            && a.page_break == b.page_break
             && a.keep == b.keep
-            && a.frame == b.frame
             && a.drop == b.drop
             && a.tabs.len() == b.tabs.len()
             && a.tabs.iter().zip(&b.tabs).all(|(x, y)| {
@@ -327,28 +356,36 @@ fn page_tops(flow: &Flow, mut blocks: Vec<Block>) -> Vec<Block> {
                     && x.position == y.position
             })
     };
-    let mut to: Vec<usize> = (0..n).collect();
-    for s in 0..n {
+    let mut to: HashMap<(Of, usize), usize> = HashMap::new();
+    for (&s, of_style) in &uses {
         let st = &flow.para_styles[s];
-        if st.margin_top != 0.0 || uses[s] == 0 {
+        if st.margin_top != 0.0 {
             continue;
         }
-        if let Some(t) = (0..n)
-            .filter(|&t| {
-                t != s
-                    && uses[t] > tops[t]
-                    && flow.para_styles[t].margin_top > 0.0
-                    && same(st, &flow.para_styles[t])
-            })
-            .max_by_key(|&t| uses[t])
+        for (of, n, tops) in of_style {
+            let other = uses
+                .iter()
+                .filter(|&(&t, _)| t != s && flow.para_styles[t].margin_top > 0.0)
+                .filter(|&(&t, _)| same(st, &flow.para_styles[t]))
+                .filter_map(|(&t, us)| {
+                    let u = us.iter().find(|u| u.0 == *of && u.1 > u.2)?;
+                    Some((t, u.1))
+                })
+                .max_by_key(|u| u.1);
             // Used only at the tops of pages, or much less than the
             // style with space above.
-            .filter(|&t| tops[s] == uses[s] || uses[t] >= 3 * uses[s])
-        {
-            to[s] = t;
+            if let Some((t, m)) = other
+                && (tops == n || m >= 3 * n)
+            {
+                to.insert((of.clone(), s), t);
+            }
         }
     }
-    walk(&mut blocks, &mut |s, _| *s = to[*s]);
+    walk(&mut blocks, &mut |of, s, _| {
+        if let Some(&t) = to.get(&(of, *s)) {
+            *s = t;
+        }
+    });
     blocks
 }
 
@@ -557,40 +594,8 @@ struct Html<'a> {
     /// The headings of the page being written.
     headings: Vec<PageHeading>,
     /// Whether the blocks being written are in a box.
-    in_box: bool,
     /// The characters of the text written, by font family (`""`: all).
     chars: HashMap<String, BTreeSet<char>>,
-}
-
-/// What a paragraph is in the page.
-#[derive(Clone, Copy, PartialEq)]
-enum Role {
-    Title,
-    Subtitle,
-    Author,
-    Abstract,
-    Caption,
-    /// An entry of a table of contents or of a list of figures.
-    Contents,
-    /// A paragraph of a quotation (margins at both sides).
-    Quote,
-    Other,
-}
-
-fn role(s: &ParaStyle) -> Role {
-    match s.parent.as_str() {
-        "Title" => Role::Title,
-        "Subtitle" => Role::Subtitle,
-        "Author" | "Date" => Role::Author,
-        "Abstract" => Role::Abstract,
-        "Caption" => Role::Caption,
-        "Figure_20_Index_20_1" | "Table_20_Index_20_1" => Role::Contents,
-        p if p.starts_with("Contents_20_") => Role::Contents,
-        "Standard" if s.margin_left > 1.0 && s.margin_right > 1.0 && s.frame.is_none() => {
-            Role::Quote
-        }
-        _ => Role::Other,
-    }
 }
 
 impl Html<'_> {
@@ -659,8 +664,14 @@ impl Html<'_> {
     /// Whether a block is a paragraph of one picture as wide as most of
     /// the text (with anchors).
     fn picture_alone(&self, b: &Block) -> bool {
-        let Block::Para(Para { content: l, .. }) = b else {
-            return false;
+        let l = match b {
+            Block::Para(p) => &p.content,
+            // (After a float: its last part.)
+            Block::Group(Group {
+                kind: GroupKind::Float(_),
+                blocks,
+            }) => return blocks.last().is_some_and(|b| self.picture_alone(b)),
+            _ => return false,
         };
         let mut pictures = l.iter().filter(|i| !matches!(i, Inline::Anchor(_)));
         matches!(
@@ -734,21 +745,11 @@ impl Html<'_> {
         }
     }
 
-    fn para_role(&self, b: &Block) -> Option<Role> {
+    /// The role of a paragraph.
+    fn role<'b>(&self, b: &'b Block) -> Option<&'b Role> {
         match b {
-            Block::Para(Para { style: s, .. }) => Some(role(&self.flow.para_styles[*s])),
+            Block::Para(p) => Some(&p.role),
             _ => None,
-        }
-    }
-
-    /// Whether a block is kept with the next (a float's part).
-    fn keep(&self, b: &Block) -> bool {
-        match b {
-            Block::Para(Para { style: s, .. }) | Block::Heading(Heading { style: s, .. }) => {
-                self.flow.para_styles[*s].keep
-            }
-            Block::Table(t) => t.keep,
-            _ => false,
         }
     }
 
@@ -762,8 +763,8 @@ impl Html<'_> {
                 .iter()
                 .take_while(|b| {
                     matches!(
-                        self.para_role(b),
-                        Some(Role::Title | Role::Subtitle | Role::Author)
+                        self.role(b),
+                        Some(Role::Title | Role::Subtitle | Role::Author | Role::Date)
                     )
                 })
                 .count();
@@ -775,137 +776,6 @@ impl Html<'_> {
             }
         }
         while k < blocks.len() {
-            // A float: blocks kept together, with a caption.
-            let mut end = k;
-            while end + 1 < blocks.len() && self.keep(&blocks[end]) {
-                end += 1;
-            }
-            if end > k
-                && blocks[k..=end]
-                    .iter()
-                    .any(|b| self.para_role(b) == Some(Role::Caption))
-            {
-                out.push_str("<figure>\n");
-                let mut framed = false;
-                for (j, b) in blocks[k..=end].iter().enumerate() {
-                    // Frames around the pictures of the next paragraph.
-                    if j + k < end && self.rules_only(b) && self.only_pictures(&blocks[k + j + 1]) {
-                        framed = true;
-                        continue;
-                    }
-                    if std::mem::take(&mut framed) {
-                        let html = self.block(b);
-                        out.push_str(&html.replacen(" class=\"", " class=\"framed ", 1));
-                        continue;
-                    }
-                    if let Block::Para(Para {
-                        style: s,
-                        content: l,
-                        ..
-                    }) = b
-                        && role(&self.flow.para_styles[*s]) == Role::Caption
-                    {
-                        let class = self.para_class(*s);
-                        let content = self.paragraph_content(*s, l);
-                        let _ =
-                            writeln!(out, "<figcaption class=\"{class}\">{content}</figcaption>");
-                    } else {
-                        out.push_str(&self.block(b));
-                    }
-                }
-                out.push_str("</figure>\n");
-                k = end + 1;
-                continue;
-            }
-            // The abstract's paragraphs together.
-            if self.para_role(&blocks[k]) == Some(Role::Abstract) {
-                let n = blocks[k..]
-                    .iter()
-                    .take_while(|b| self.para_role(b) == Some(Role::Abstract))
-                    .count();
-                out.push_str("<section class=\"abstract\">\n");
-                for b in &blocks[k..k + n] {
-                    out.push_str(&self.block(b));
-                }
-                out.push_str("</section>\n");
-                k += n;
-                continue;
-            }
-            // A table of contents' entries in a `nav`, a quotation's
-            // paragraphs in a `blockquote`.
-            if let Some((r, tag)) = match self.para_role(&blocks[k]) {
-                Some(Role::Contents) => Some((Role::Contents, "nav class=\"toc\"")),
-                Some(Role::Quote) => Some((Role::Quote, "blockquote")),
-                _ => None,
-            } {
-                let n = blocks[k..]
-                    .iter()
-                    .take_while(|b| self.para_role(b) == Some(r))
-                    .count();
-                let _ = writeln!(out, "<{tag}>");
-                for b in &blocks[k..k + n] {
-                    out.push_str(&self.block(b));
-                }
-                let _ = writeln!(out, "</{}>", tag.split(' ').next().unwrap_or(tag));
-                k += n;
-                continue;
-            }
-            // A box of paragraphs (tcolorbox's): its blocks in a frame.
-            if !self.in_box
-                && let Some(f) = self.frame_of(&blocks[k])
-            {
-                let mut end = k;
-                let mut last = f.last;
-                while !last
-                    && end + 1 < blocks.len()
-                    && let Some(g) = self.frame_of(&blocks[end + 1])
-                    && g.same_box(&f)
-                {
-                    end += 1;
-                    last = g.last;
-                }
-                let html = self.boxed(&blocks[k..=end]);
-                out.push_str(&html);
-                k = end + 1;
-                continue;
-            }
-            // Verbatim lines: preformatted text.
-            if self.is_pre(&blocks[k]) {
-                let n = blocks[k..].iter().take_while(|b| self.is_pre(b)).count();
-                let mut lines = Vec::with_capacity(n);
-                let mut class = String::new();
-                let mut size = None;
-                for b in &blocks[k..k + n] {
-                    if let Block::Para(Para {
-                        style: s,
-                        content: l,
-                        ..
-                    }) = b
-                    {
-                        if class.is_empty() {
-                            class = self.para_class(*s);
-                        }
-                        size = size.or_else(|| {
-                            l.iter().find_map(|i| match i {
-                                Inline::Text(_, t) => self.flow.text_styles[*t].size,
-                                _ => None,
-                            })
-                        });
-                        lines.push(self.inlines(l));
-                    }
-                }
-                // The lines' spacing from their text's size.
-                let style = size.map_or(String::new(), |v| {
-                    format!(" style=\"font-size:{};line-height:1.3\"", self.rem(v))
-                });
-                let _ = writeln!(
-                    out,
-                    "<pre class=\"{class}\"{style}>{}</pre>",
-                    lines.join("\n")
-                );
-                k += n;
-                continue;
-            }
             // Frames (`\fbox`) drawn around pictures: a picture of rules
             // only before a paragraph of pictures, which the conversion
             // cut out of it. The pictures get a border instead.
@@ -940,121 +810,146 @@ impl Html<'_> {
         out
     }
 
-    /// The frame of the box a block is in (its first paragraph's).
-    fn frame_of(&self, b: &Block) -> Option<Frame> {
-        match b {
-            Block::Para(Para { style: s, .. }) | Block::Heading(Heading { style: s, .. }) => {
-                self.flow.para_styles[*s].frame.clone()
+    /// The parts of a float, its captions as such.
+    fn float(&mut self, blocks: &[Block]) -> String {
+        let mut out = String::from("<figure>\n");
+        let mut framed = false;
+        for (j, b) in blocks.iter().enumerate() {
+            // Frames around the pictures of the next paragraph.
+            if self.rules_only(b) && blocks.get(j + 1).is_some_and(|n| self.only_pictures(n)) {
+                framed = true;
+                continue;
             }
-            Block::List(List { items, .. }) => {
-                items.first()?.blocks.first().and_then(|b| self.frame_of(b))
+            if std::mem::take(&mut framed) {
+                let html = self.block(b);
+                out.push_str(&html.replacen(" class=\"", " class=\"framed ", 1));
+                continue;
             }
-            _ => None,
+            if let Block::Para(Para {
+                style: s,
+                content: l,
+                start,
+                role: Role::Caption(_),
+            }) = b
+            {
+                let class = self.para_class(*s, start.as_ref());
+                let content = self.paragraph_content(*s, l);
+                let _ = writeln!(out, "<figcaption class=\"{class}\">{content}</figcaption>");
+            } else {
+                out.push_str(&self.block(b));
+            }
         }
+        out.push_str("</figure>\n");
+        out
     }
 
-    /// Whether a block is a verbatim line.
-    fn is_pre(&self, b: &Block) -> bool {
-        matches!(b, Block::Para(Para { style: s, content: l, .. }) if !l.is_empty()
-            && self.flow.para_styles[*s].parent == "Preformatted_20_Text")
+    /// A table of contents: its heading, and its entries in a `nav`.
+    fn contents(&mut self, blocks: &[Block]) -> String {
+        let title = usize::from(matches!(blocks.first(), Some(Block::Heading(_))));
+        let (title, entries) = blocks.split_at(title);
+        let mut out: String = title.iter().map(|b| self.block(b)).collect();
+        out.push_str("<nav class=\"toc\">\n");
+        entries.iter().for_each(|b| out.push_str(&self.block(b)));
+        out.push_str("</nav>\n");
+        out
     }
 
-    /// A box's blocks: its title (the paragraphs at its start on another
-    /// background than its last's) and its body, in its frame.
-    fn boxed(&mut self, blocks: &[Block]) -> String {
-        let frames: Vec<Option<Frame>> = blocks.iter().map(|b| self.frame_of(b)).collect();
-        let body_frame = frames
-            .iter()
-            .rev()
-            .flatten()
-            .next()
-            .cloned()
-            .unwrap_or_default();
-        let titles = if blocks.len() > 1 {
-            frames
-                .iter()
-                .take_while(|f| {
-                    f.as_ref()
-                        .is_some_and(|f| f.background != body_frame.background)
+    /// Verbatim lines: preformatted text.
+    fn code(&mut self, blocks: &[Block]) -> String {
+        let mut lines = Vec::with_capacity(blocks.len());
+        let mut class = String::new();
+        let mut size = None;
+        for b in blocks {
+            let Block::Para(p) = b else { continue };
+            if class.is_empty() {
+                class = self.para_class(p.style, p.start.as_ref());
+            }
+            size = size.or_else(|| {
+                p.content.iter().find_map(|i| match i {
+                    Inline::Text(_, t) => self.flow.text_styles[*t].size,
+                    _ => None,
                 })
-                .count()
-                .min(blocks.len() - 1)
-        } else {
-            0
+            });
+            lines.push(self.inlines(&p.content));
+        }
+        // The lines' spacing from their text's size.
+        let style = size.map_or(String::new(), |v| {
+            format!(" style=\"font-size:{};line-height:1.3\"", self.rem(v))
+        });
+        format!("<pre class=\"{class}\"{style}>{}</pre>\n", lines.join("\n"))
+    }
+
+    /// The blocks of a box of frame `f`: its title and its body.
+    fn boxed(&mut self, f: &Frame, blocks: &[Block]) -> String {
+        let (title, body) = match blocks.split_first() {
+            Some((
+                Block::Group(Group {
+                    kind: GroupKind::BoxTitle,
+                    blocks: title,
+                }),
+                body,
+            )) => (title.as_slice(), body),
+            _ => (&[][..], blocks),
         };
         let mut style = String::new();
-        for (side, rule) in ["top", "bottom", "left", "right"]
-            .iter()
-            .zip(&body_frame.rules)
-        {
-            if let Some((w, color)) = rule {
-                let _ = write!(style, "border-{side}:{} solid {color};", self.rem(*w));
+        let color = f.rule_color.as_deref().unwrap_or("#000000");
+        for (side, w) in ["top", "bottom", "left", "right"].iter().zip(f.rules) {
+            if w > 0.0 {
+                let _ = write!(style, "border-{side}:{} solid {color};", self.rem(w));
             }
         }
-        if let Some(b) = &body_frame.background {
+        if let Some(b) = &f.background {
             let _ = write!(style, "background:{b};");
         }
         // The space above the box: its first paragraph's.
         if let Some(Block::Para(Para { style: s, .. }) | Block::Heading(Heading { style: s, .. })) =
-            blocks.first()
+            title.first().or(body.first())
         {
             let top = self.flow.para_styles[*s].margin_top.min(2.4 * self.base);
             if top > 0.0 {
                 let _ = write!(style, "margin-top:{};", self.rem(top));
             }
         }
-        let padding = |h: &Self, f: &Frame, top: f64, bottom: f64| {
+        for (side, m) in ["left", "right"].iter().zip(f.margin) {
+            if m > 0.0 {
+                let _ = write!(style, "margin-{side}:{};", self.rem(m));
+            }
+        }
+        let padding = |h: &Self, p: &[f64; 4]| {
             format!(
                 "padding:{} {} {} {}",
-                h.rem(top),
-                h.rem(f.padding[3]),
-                h.rem(bottom),
-                h.rem(f.padding[2])
+                h.rem(p[0]),
+                h.rem(p[3]),
+                h.rem(p[1]),
+                h.rem(p[2])
             )
         };
-        let was = std::mem::replace(&mut self.in_box, true);
         let mut out = format!("<div class=\"box\" style=\"{style}\">\n");
-        if titles > 0 {
-            let f = frames[0].clone().unwrap_or_default();
-            let mut title_style = padding(self, &f, f.padding[0], f.padding[1]);
-            if let Some(b) = &f.background {
-                let _ = write!(title_style, ";background:{b}");
+        if !title.is_empty() {
+            let mut style = padding(self, &f.title_padding);
+            if let Some(b) = &f.title_background {
+                let _ = write!(style, ";background:{b}");
             }
-            let inner = self.blocks(&blocks[..titles], false);
+            let inner = self.blocks(title, false);
             let _ = write!(
                 out,
-                "<div class=\"box-title\" style=\"{title_style}\">\n{inner}</div>\n"
+                "<div class=\"box-title\" style=\"{style}\">\n{inner}</div>\n"
             );
         }
-        let body = &frames[titles..];
-        let mut top = body
-            .iter()
-            .flatten()
-            .map(|f| f.padding[0])
-            .fold(0.0, f64::max);
-        let bottom = body
-            .iter()
-            .flatten()
-            .map(|f| f.padding[1])
-            .fold(0.0, f64::max);
-        if top == 0.0 {
-            top = bottom;
-        }
-        let body_style = padding(self, &body_frame, top, bottom);
-        let inner = self.blocks(&blocks[titles..], false);
+        let style = padding(self, &f.padding);
+        let inner = self.blocks(body, false);
         let _ = write!(
             out,
-            "<div class=\"box-body\" style=\"{body_style}\">\n{inner}</div>\n</div>\n"
+            "<div class=\"box-body\" style=\"{style}\">\n{inner}</div>\n</div>\n"
         );
-        self.in_box = was;
         out
     }
 
-    fn para_class(&mut self, s: usize) -> String {
+    /// The classes of a paragraph of style `s`, which starts page `start`.
+    fn para_class(&mut self, s: usize, start: Option<&PageStart>) -> String {
         self.used_para[s] = true;
-        let st = &self.flow.para_styles[s];
         let mut class = format!("p{s}");
-        if st.page_break {
+        if start.is_some() {
             class.push_str(" pb");
         }
         class
@@ -1063,23 +958,25 @@ impl Html<'_> {
     fn block(&mut self, b: &Block) -> String {
         match b {
             Block::Para(Para {
+                role,
                 style: s,
                 content: l,
+                start,
                 ..
             }) => {
                 if l.is_empty() {
                     return String::new();
                 }
                 let st = &self.flow.para_styles[*s];
-                let tag = match role(st) {
+                let tag = match role {
                     Role::Title => "h1",
                     _ => "p",
                 };
-                let mut class = self.para_class(*s);
-                match role(st) {
+                let mut class = self.para_class(*s, start.as_ref());
+                match role {
                     Role::Subtitle => class.push_str(" subtitle"),
-                    Role::Author => class.push_str(" author"),
-                    Role::Caption => class.push_str(" caption"),
+                    Role::Author | Role::Date => class.push_str(" author"),
+                    Role::Caption(_) => class.push_str(" caption"),
                     _ => {}
                 }
                 // A line of a table of contents without its page number.
@@ -1107,9 +1004,10 @@ impl Html<'_> {
                 level,
                 style: s,
                 content: l,
+                start,
                 ..
             }) => {
-                let class = self.para_class(*s);
+                let class = self.para_class(*s, start.as_ref());
                 let content = self.inlines(l);
                 let mut id = String::new();
                 if self.heading_ids {
@@ -1163,21 +1061,29 @@ impl Html<'_> {
                 format!("<h{level}{id} class=\"{class}\">{content}</h{level}>\n")
             }
             Block::List(l) => self.list(l),
-            Block::Group(Group {
-                kind: GroupKind::Contents(_),
-                blocks,
-            }) => self.blocks(blocks, false),
             Block::Table(t) => self.table(t),
-            Block::Group(Group {
-                kind: GroupKind::Columns { count: n, gap },
-                blocks,
-            }) => {
-                let inner = self.blocks(blocks, false);
-                format!(
-                    "<div class=\"cols\" style=\"column-count:{n};column-gap:{}\">\n{inner}</div>\n",
-                    self.rem(*gap)
-                )
-            }
+            Block::Group(Group { kind, blocks }) => match kind {
+                GroupKind::Columns { count, gap } => {
+                    let inner = self.blocks(blocks, false);
+                    format!(
+                        "<div class=\"cols\" style=\"column-count:{count};column-gap:{}\">\n{inner}</div>\n",
+                        self.rem(*gap)
+                    )
+                }
+                GroupKind::Float(_) => self.float(blocks),
+                GroupKind::Box(frame) => self.boxed(frame, blocks),
+                GroupKind::BoxTitle => self.blocks(blocks, false),
+                GroupKind::Contents(_) => self.contents(blocks),
+                GroupKind::Abstract => {
+                    let inner = self.blocks(blocks, false);
+                    format!("<section class=\"abstract\">\n{inner}</section>\n")
+                }
+                GroupKind::Quotation => {
+                    let inner = self.blocks(blocks, false);
+                    format!("<blockquote>\n{inner}</blockquote>\n")
+                }
+                GroupKind::Code => self.code(blocks),
+            },
         }
     }
 

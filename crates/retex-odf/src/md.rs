@@ -12,8 +12,11 @@ use std::fmt::Write as _;
 
 use resvg::{tiny_skia, usvg};
 
+use crate::headings::line_text;
 use crate::html::esc;
-use retex_flow::{Block, Flow, Group, Heading, Inline, Label, List, Para, Resource, Table, plain};
+use retex_flow::{
+    Block, Flow, Group, GroupKind, Heading, Inline, Label, List, Para, Resource, Role, Table, plain,
+};
 
 /// Pictures are drawn at this many pixels per CSS pixel.
 const SCALE: f32 = 2.0;
@@ -31,7 +34,7 @@ pub fn write(flow: &Flow, media: &str) -> Markdown {
     let titled = flow
         .blocks
         .iter()
-        .any(|b| matches!(b, Block::Para(Para { style: s, .. }) if flow.para_styles[*s].parent == "Title"));
+        .any(|b| matches!(b, Block::Para(p) if p.role == Role::Title));
     let mut m = Md {
         flow,
         media: media.trim_end_matches('/').to_owned(),
@@ -41,7 +44,7 @@ pub fn write(flow: &Flow, media: &str) -> Markdown {
         shift: usize::from(titled),
         title_seen: false,
     };
-    let mut text = m.blocks(&flow.joined_blocks());
+    let mut text = m.blocks(&flow.blocks);
     for (k, body) in m.notes.iter().enumerate() {
         let mut lines = body.trim_end().lines();
         let _ = write!(text, "\n[^{}]: {}", k + 1, lines.next().unwrap_or(""));
@@ -59,6 +62,31 @@ pub fn write(flow: &Flow, media: &str) -> Markdown {
         text,
         files: m.files,
     }
+}
+
+/// Verbatim lines as a fenced block of code.
+fn code(blocks: &[Block]) -> String {
+    let text = |i: &Inline| match i {
+        Inline::Tab => "  ".to_owned(),
+        i => line_text(std::slice::from_ref(i)),
+    };
+    let lines: Vec<String> = blocks
+        .iter()
+        .map(|b| match b {
+            Block::Para(p) => p.content.iter().map(text).collect::<String>(),
+            _ => String::new(),
+        })
+        .map(|l| l.trim_end().replace('\u{a0}', " "))
+        .collect();
+    // A fence longer than those in the text.
+    let ticks = lines
+        .iter()
+        .flat_map(|l| l.split(|c| c != '`'))
+        .map(str::len)
+        .max()
+        .unwrap_or(0);
+    let fence = "`".repeat((ticks + 1).max(3));
+    format!("{fence}\n{}\n{fence}", lines.join("\n"))
 }
 
 struct Md<'a> {
@@ -108,12 +136,9 @@ impl Md<'_> {
     fn block(&mut self, b: &Block) -> String {
         match b {
             Block::Para(Para {
-                style: s,
-                content: l,
-                ..
+                role, content: l, ..
             }) => {
-                let parent = self.flow.para_styles[*s].parent.as_str();
-                if parent == "Title" {
+                if *role == Role::Title {
                     let t = self.inlines(l, false).replace("\\\n", " ");
                     if self.title_seen {
                         return t;
@@ -134,7 +159,18 @@ impl Md<'_> {
             }
             Block::List(l) => self.list(l),
             Block::Table(t) => self.table(t),
-            Block::Group(Group { blocks, .. }) => self.blocks(blocks),
+            Block::Group(Group { kind, blocks }) => match kind {
+                GroupKind::Quotation => {
+                    let text = self.blocks(blocks);
+                    let quoted = text.trim_end().lines().map(|l| match l {
+                        "" => ">".to_owned(),
+                        l => format!("> {l}"),
+                    });
+                    quoted.collect::<Vec<_>>().join("\n")
+                }
+                GroupKind::Code => code(blocks),
+                _ => self.blocks(blocks),
+            },
         }
     }
 

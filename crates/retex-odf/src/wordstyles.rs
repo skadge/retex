@@ -269,7 +269,7 @@ pub fn heading(level: usize) -> &'static str {
     HEADINGS[level.clamp(1, 9) - 1]
 }
 
-/// The Word style of a role of the ODT (see [`crate::odtstyles::role`]).
+/// The Word style of a role of the ODT (see [`crate::odtstyles::role_style`]).
 pub fn word_style(role: &str) -> &'static str {
     let numbered = |prefix: &str, ids: &[&'static str]| {
         role.strip_prefix(prefix)
@@ -649,7 +649,6 @@ mod tests {
     #[test]
     fn runs_against_their_style() {
         let body = |indent: f64| ParaStyle {
-            parent: "Standard".to_owned(),
             align: "justify".to_owned(),
             indent,
             line: Some(12.0),

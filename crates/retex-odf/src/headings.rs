@@ -28,37 +28,55 @@ pub fn is_part(l: &[Inline]) -> bool {
         .any(|i| matches!(i, Inline::Anchor(a) if unit_level(a) == Some(Some(-1))))
 }
 
-/// The paragraphs of `blocks` and of their columns, in order.
-fn para_places(blocks: &[Block]) -> Vec<(usize, Option<usize>)> {
-    let mut out = Vec::new();
-    for (k, b) in blocks.iter().enumerate() {
-        match b {
-            Block::Para(..) => out.push((k, None)),
-            Block::Group(Group { blocks: inner, .. }) => out.extend(
-                inner
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, b)| matches!(b, Block::Para(..)))
-                    .map(|(j, _)| (k, Some(j))),
-            ),
-            _ => {}
+/// The place of a block: its index in the blocks, then in each group.
+type Path = Vec<usize>;
+
+/// The paragraphs of `blocks` and of their groups, in order.
+fn para_places(blocks: &[Block]) -> Vec<Path> {
+    fn add(blocks: &[Block], at: &mut Path, out: &mut Vec<Path>) {
+        for (k, b) in blocks.iter().enumerate() {
+            at.push(k);
+            match b {
+                Block::Para(_) => out.push(at.clone()),
+                Block::Group(g) => add(&g.blocks, at, out),
+                _ => {}
+            }
+            at.pop();
         }
     }
+    let mut out = Vec::new();
+    add(blocks, &mut Vec::new(), &mut out);
     out
 }
 
-fn place_mut(blocks: &mut [Block], at: (usize, Option<usize>)) -> &mut Block {
-    match (at.1, &mut blocks[at.0]) {
-        (Some(j), Block::Group(Group { blocks: inner, .. })) => &mut inner[j],
-        (_, b) => b,
+/// The blocks that the block at `at` is among, and its index in them.
+fn siblings_mut<'b>(
+    blocks: &'b mut Vec<Block>,
+    at: &[usize],
+) -> Option<(&'b mut Vec<Block>, usize)> {
+    match at {
+        [] => None,
+        [k] => Some((blocks, *k)),
+        [k, rest @ ..] => match blocks.get_mut(*k)? {
+            Block::Group(g) => siblings_mut(&mut g.blocks, rest),
+            _ => None,
+        },
     }
 }
 
-fn place(blocks: &[Block], at: (usize, Option<usize>)) -> &Block {
-    match (at.1, &blocks[at.0]) {
-        (Some(j), Block::Group(Group { blocks: inner, .. })) => &inner[j],
-        (_, b) => b,
+/// The line of the paragraph at `at` (empty: no paragraph).
+fn line_at<'b>(blocks: &'b [Block], at: &[usize]) -> &'b [Inline] {
+    match (at, at.first().and_then(|k| blocks.get(*k))) {
+        ([_], Some(Block::Para(p))) => &p.content,
+        ([_, rest @ ..], Some(Block::Group(g))) => line_at(&g.blocks, rest),
+        _ => &[],
     }
+}
+
+/// The paragraph at `at`.
+fn para_mut<'b>(blocks: &'b mut Vec<Block>, at: &[usize]) -> Option<&'b mut Block> {
+    let (among, k) = siblings_mut(blocks, at)?;
+    among.get_mut(k).filter(|b| matches!(b, Block::Para(_)))
 }
 
 /// The plain text of a line, links' text included.
@@ -100,13 +118,7 @@ pub fn recover_headings(mut blocks: Vec<Block>) -> Vec<Block> {
         return blocks;
     }
     let places = para_places(&blocks);
-    let lines: Vec<&[Inline]> = places
-        .iter()
-        .map(|&p| match place(&blocks, p) {
-            Block::Para(Para { content: l, .. }) => l.as_slice(),
-            _ => &[],
-        })
-        .collect();
+    let lines: Vec<&[Inline]> = places.iter().map(|p| line_at(&blocks, p)).collect();
     // The entries of the tables of contents: anchor, level, text.
     let mut toc = vec![false; places.len()];
     let mut entries: Vec<(String, Option<i32>, String)> = Vec::new();
@@ -169,8 +181,8 @@ pub fn recover_headings(mut blocks: Vec<Block>) -> Vec<Block> {
         let (name, l, text) = &entries[e];
         // The anchor moved to the heading.
         if !has {
-            for &p in &places {
-                if let Block::Para(Para { content: line, .. }) = place_mut(&mut blocks, p) {
+            for p in &places {
+                if let Some(Block::Para(Para { content: line, .. })) = para_mut(&mut blocks, p) {
                     line.retain(|i| !matches!(i, Inline::Anchor(a) if a == name));
                 }
             }
@@ -185,19 +197,17 @@ pub fn recover_headings(mut blocks: Vec<Block>) -> Vec<Block> {
             && !texts[k].ends_with(&texts[next]);
         let rest = if more {
             gone[next] = true;
-            match place(&blocks, places[next]) {
-                Block::Para(Para { content: l, .. }) => l.clone(),
-                _ => Vec::new(),
-            }
+            line_at(&blocks, &places[next]).to_vec()
         } else {
             Vec::new()
         };
-        let b = place_mut(&mut blocks, places[k]);
-        if let Block::Para(Para {
-            style: s,
-            content: line,
-            start,
-        }) = b
+        if let Some(b) = para_mut(&mut blocks, &places[k])
+            && let Block::Para(Para {
+                style: s,
+                content: line,
+                start,
+                ..
+            }) = b
         {
             let mut line = std::mem::take(line);
             if !has {
@@ -217,18 +227,9 @@ pub fn recover_headings(mut blocks: Vec<Block>) -> Vec<Block> {
         }
     }
     // The paragraphs joined to headings go.
-    for (k, &p) in places.iter().enumerate().rev() {
-        if gone[k] {
-            match p {
-                (i, None) => {
-                    blocks.remove(i);
-                }
-                (i, Some(j)) => {
-                    if let Block::Group(Group { blocks: inner, .. }) = &mut blocks[i] {
-                        inner.remove(j);
-                    }
-                }
-            }
+    for (p, _) in places.iter().zip(&gone).rev().filter(|(_, gone)| **gone) {
+        if let Some((among, k)) = siblings_mut(&mut blocks, p) {
+            among.remove(k);
         }
     }
     blocks

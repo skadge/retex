@@ -1,7 +1,7 @@
 //! What the formats of flowing text have in common: the document found in
 //! the PDF.
 
-use crate::html_output::html_of;
+use crate::html_output::{html_of, text_of};
 use crate::odt_output::odt_content;
 
 /// A table of contents where the number of columns changes: the section of
@@ -65,4 +65,74 @@ fn fonts_are_bold_and_italic_by_their_names() {
             "normal;font-style:normal"
         ]
     );
+}
+
+/// Verbatim lines are one block of code with their indentation, and
+/// quotations are quotations, in a list too.
+#[test]
+fn markdown_code_and_quotations() {
+    let md = text_of(
+        "mdcode",
+        "\\documentclass{article}\n\\begin{document}\nBefore.\n\\begin{quote}\nQuoted.\n\
+         \\end{quote}\n\\begin{verbatim}\nif x:\n    print(```)\n\\end{verbatim}\n\
+         After.\n\\end{document}\n",
+        "markdown",
+        "md",
+    );
+    assert!(md.contains("Before.\n\n> Quoted.\n\n"), "{md}");
+    let code = "````\nif x:\n    print(```)\n````\n\nAfter.";
+    assert!(md.contains(code), "{md}");
+}
+
+/// Headings that a package sets itself are found by the table of contents
+/// in all formats (only HTML had them).
+#[test]
+fn headings_of_a_package_in_all_formats() {
+    let tex = "\\documentclass{article}\n\\usepackage{titlesec}\n\\usepackage{hyperref}\n\
+               \\titleformat{\\section}{\\sffamily\\Large\\bfseries}{\\thesection}{1em}{}\n\
+               \\begin{document}\n\\tableofcontents\n\\section{One}\nFirst.\n\
+               \\section{Two}\nSecond.\n\\end{document}\n";
+    let md = text_of("headingsmd", tex, "markdown", "md");
+    let headings = md.lines().filter(|l| l.starts_with("# ")).count();
+    assert!(headings >= 2, "{md}");
+    let content = odt_content("headingsodt", tex);
+    let doc = roxmltree::Document::parse(&content).expect("XML");
+    let headings: Vec<String> = doc
+        .descendants()
+        .filter(|n| n.tag_name().name() == "h")
+        .map(|n| n.descendants().filter_map(|t| t.text()).collect())
+        .collect();
+    for title in ["One", "Two"] {
+        assert!(headings.iter().any(|h| h.ends_with(title)), "{headings:?}");
+    }
+}
+
+/// A box in a box is in it in the page, and its margins are from the text
+/// of the box around it.
+#[test]
+fn html_box_in_a_box() {
+    let html = html_of(
+        "boxinbox",
+        "\\documentclass{article}\n\\usepackage{tcolorbox}\n\\begin{document}\n\
+         \\begin{tcolorbox}[title=Outer]\nBefore the inner box.\n\
+         \\begin{tcolorbox}\nInner text.\n\\end{tcolorbox}\nAfter the inner box.\n\
+         \\end{tcolorbox}\nOutside.\n\\end{document}\n",
+    );
+    let body = &html[html.find("<body").expect("a body")..];
+    let boxes: Vec<usize> = body
+        .match_indices("<div class=\"box\"")
+        .map(|m| m.0)
+        .collect();
+    let at = |t: &str| body.find(t).unwrap_or_else(|| panic!("no {t}: {body}"));
+    assert_eq!(boxes.len(), 2, "{body}");
+    assert_eq!(body.matches("class=\"box-title\"").count(), 1, "{body}");
+    assert!(boxes[0] < at("Before") && at("Before") < boxes[1]);
+    assert!(boxes[1] < at("Inner") && at("Inner") < at("After"));
+    // The outer box ends after its last paragraph.
+    let open = |text: &str| {
+        let before = &body[..at(text)];
+        before.matches("<div").count() - before.matches("</div>").count()
+    };
+    assert_eq!(open("After"), open("Before"));
+    assert!(open("Inner") > open("After") && open("After") > open("Outside"));
 }

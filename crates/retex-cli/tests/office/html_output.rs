@@ -399,28 +399,34 @@ fn html_pictures_as_images() {
 
 /// Typesets document `tex` (named `name`) as HTML: the page.
 pub fn html_of(name: &str, tex: &str) -> String {
+    text_of(name, tex, "html", "html")
+}
+
+/// The document (extension `ext`) of format `format` of LaTeX document
+/// `tex`.
+pub fn text_of(name: &str, tex: &str, format: &str, ext: &str) -> String {
     let dir = fresh_dir(name);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join(format!("{name}.tex")), tex).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_retex"))
         .args([
             "-interaction=nonstopmode",
-            "--output-format=html",
+            &format!("--output-format={format}"),
             &format!("{name}.tex"),
         ])
         .env("RETEX_CACHE", dir.join("cache"))
         .current_dir(&dir)
         .output()
         .unwrap();
-    let html = std::fs::read_to_string(dir.join(format!("{name}.html"))).unwrap_or_else(|_| {
+    let text = std::fs::read_to_string(dir.join(format!("{name}.{ext}"))).unwrap_or_else(|_| {
         panic!(
-            "no HTML:\n{}{}",
+            "no {format}:\n{}{}",
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
         )
     });
     let _ = std::fs::remove_dir_all(&dir);
-    html
+    text
 }
 
 /// Formulas are MathML: in the text and displayed, in a heading, in
@@ -501,7 +507,7 @@ After.
         html.contains("<div class=\"box\" style=\"border-top:"),
         "{html}"
     );
-    assert!(html.contains("solid #FF0000;") && html.contains("background:#FFFFE5;"));
+    assert!(html.contains("solid #ff0000;") && html.contains("background:#ffffe5;"));
     assert!(html.contains("<div class=\"box-title\""), "{html}");
     assert!(html.contains(";background:#808080\">"), "{html}");
     assert!(html.contains("Inside the box.</span></p>"), "{html}");

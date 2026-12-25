@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use retex_flow::{Block, Group, Heading, Inline, Para, TextId};
+use retex_flow::{Block, Field, Group, Heading, Inline, Para, TextId};
 
 /// The style of text without one (spaces between the styles' text).
 pub const PLAIN: TextId = 0;
@@ -200,4 +200,13 @@ pub fn unique_anchors(blocks: &mut [Block], optional: &HashSet<String>) {
             _ => true,
         });
     });
+}
+
+/// The sequence that numbers the caption `line`, if one.
+pub fn sequence_of(line: &[Inline]) -> Option<&str> {
+    line.iter().find_map(|i| match i {
+        Inline::Field(Field::Seq { name, .. }, _) => Some(name.as_str()),
+        Inline::Link(_, l) => sequence_of(l),
+        _ => None,
+    })
 }

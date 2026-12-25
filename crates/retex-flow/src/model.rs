@@ -87,9 +87,6 @@ pub enum TabKind {
 /// The style of a paragraph.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ParaStyle {
-    /// The common style it derives from: its role (`Standard`, `Title`,
-    /// `Heading_20_1`, `Caption`, ...).
-    pub parent: String,
     /// `start`, `center`, `end` or `justify`.
     pub align: String,
     pub margin_top: f64,
@@ -99,7 +96,6 @@ pub struct ParaStyle {
     /// TeX's baselines (at least, where a picture is taller).
     pub line: Option<f64>,
     pub line_at_least: bool,
-    pub page_break: bool,
     /// Kept with the next paragraph (a float's parts).
     pub keep: bool,
     pub tabs: Vec<TabStop>,
@@ -107,33 +103,25 @@ pub struct ParaStyle {
     /// in points.
     pub drop: Option<(usize, usize)>,
     pub drop_distance: f64,
-    /// Whether the paragraph starts a right-hand page (LaTeX's
-    /// `\cleardoublepage`).
-    pub right_page: bool,
-    /// The box it is in (a tcolorbox's), if one.
-    pub frame: Option<Frame>,
 }
 
-/// The frame of a box of paragraphs, as each of its paragraphs' style
-/// gives it: its rules (thickness in points, colour `#rrggbb`; top,
-/// bottom, left, right), the space between them and the text in points
-/// (in the same order; the box's first paragraph has the space above,
-/// its last the space below), its background, and whether it ends the
-/// box (`style:join-border="false"`).
+/// The frame of a box of text (a tcolorbox's), its lengths in points and
+/// its colours `#rrggbb`. The sides are in the order top, bottom, left,
+/// right.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Frame {
-    pub rules: [Option<(f64, String)>; 4],
+    /// The space between the edges of the text around the box and the box,
+    /// at the left and at the right.
+    pub margin: [f64; 2],
+    /// The thickness of the rules (0: none).
+    pub rules: [f64; 4],
+    /// The space between the rules and the text.
     pub padding: [f64; 4],
+    /// The same for the title.
+    pub title_padding: [f64; 4],
+    pub rule_color: Option<String>,
     pub background: Option<String>,
-    pub last: bool,
-}
-
-impl Frame {
-    /// Whether `other` is a paragraph of a box like this one's (its rules
-    /// alike).
-    pub fn same_box(&self, other: &Frame) -> bool {
-        self.rules == other.rules
-    }
+    pub title_background: Option<String>,
 }
 
 /// How a list level labels its items.
@@ -299,12 +287,15 @@ pub enum HeadingPart {
     Title,
 }
 
-/// The start of a page of another master page than the one that follows,
-/// or where the page numbers restart.
-#[derive(Clone, Debug, PartialEq)]
+/// Where TeX started a page (without a field set: a forced break).
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct PageStart {
-    /// The name of the master page (see [`Flow::masters`]).
-    pub master: String,
+    /// Whether the page is a right-hand one (LaTeX's `\cleardoublepage`).
+    pub right: bool,
+    /// The name of the master page (see [`Flow::masters`]), where it is not
+    /// the one that follows.
+    pub master: Option<String>,
+    /// The page's number, where the numbers restart.
     pub number: Option<u32>,
 }
 
@@ -376,6 +367,24 @@ fn show_formulas(blocks: &mut [Block]) {
     }
 }
 
+/// Puts the labels of the headings of `blocks` in their text, after its
+/// anchors.
+fn show_labels(blocks: &mut [Block]) {
+    for b in blocks {
+        match b {
+            Block::Heading(h) => {
+                if let Some(label) = h.label.take() {
+                    let anchor = |i: &Inline| matches!(i, Inline::Anchor(_));
+                    let at = h.content.iter().take_while(|i| anchor(i)).count();
+                    h.content.splice(at..at, label.content);
+                }
+            }
+            Block::Group(g) => show_labels(&mut g.blocks),
+            _ => {}
+        }
+    }
+}
+
 /// The line `l` with each field's value in place of the field.
 pub fn plain(l: &[Inline]) -> Vec<Inline> {
     fn add(out: &mut Vec<Inline>, l: &[Inline]) {
@@ -411,11 +420,44 @@ pub enum Block {
     Group(Group),
 }
 
+/// What a paragraph is. Where it is (in a list, in a cell) says the rest.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Role {
+    #[default]
+    Body,
+    /// The parts of `\maketitle`.
+    Title,
+    Subtitle,
+    Author,
+    Date,
+    /// The heading of the abstract, and its paragraphs.
+    AbstractHeading,
+    Abstract,
+    /// A paragraph with margins on both sides.
+    Quotation,
+    /// A displayed formula, with its number if it has one.
+    Equation,
+    /// A caption, and the sequence that numbers it (`Figure`, `Table`), if
+    /// one.
+    Caption(Option<String>),
+    /// A verbatim line.
+    Code,
+    /// A line of a table of contents or a list of floats, of a level (1 for
+    /// the top).
+    ContentsEntry(usize),
+    /// A paragraph of a footnote.
+    Note,
+    /// A paragraph of a running head or foot.
+    Head,
+    Foot,
+}
+
 /// A paragraph.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Para {
+    pub role: Role,
     pub style: ParaId,
-    /// The master page or page number that starts with it, if one does.
+    /// The page that starts with it, if one does.
     pub start: Option<PageStart>,
     pub content: Vec<Inline>,
 }
@@ -428,7 +470,7 @@ pub struct Heading {
     /// Its label, where it is apart from the text.
     pub label: Option<HeadingLabel>,
     pub style: ParaId,
-    /// The master page or page number that starts with it, if one does.
+    /// The page that starts with it, if one does.
     pub start: Option<PageStart>,
     pub content: Vec<Inline>,
 }
@@ -557,6 +599,21 @@ pub struct Group {
 pub enum GroupKind {
     /// Text in `count` columns, `gap` points apart.
     Columns { count: usize, gap: f64 },
+    /// The parts of a float of a type (`figure`, `table`, a type of the
+    /// document's own, `float` if it is not known), its captions included.
+    Float(String),
+    /// The text of a framed box, its title first (a [`GroupKind::BoxTitle`])
+    /// if it has one. The margins of its paragraphs are from the box's
+    /// text.
+    Box(Frame),
+    /// The title of a box, in it.
+    BoxTitle,
+    /// The abstract with its heading.
+    Abstract,
+    /// The paragraphs of a quotation.
+    Quotation,
+    /// Verbatim lines.
+    Code,
     /// A table of contents or a list of floats: its heading, if it has
     /// one, and its entries.
     Contents(ContentsKind),
@@ -568,6 +625,8 @@ pub enum ContentsKind {
     Headings,
     Figures,
     Tables,
+    /// The floats of a type of the document's own.
+    Other,
 }
 
 /// How the notes show their numbers.
@@ -650,55 +709,11 @@ impl Flow {
         self
     }
 
-    /// The blocks, the lines of the title (paragraphs of their own) one
-    /// paragraph.
-    pub fn joined_blocks(&self) -> Vec<Block> {
-        let title = |b: &Block| matches!(b, Block::Para(Para { style: s, .. }) if self.para_styles[*s].parent == "Title");
-        // The size of a paragraph's first text.
-        let size = |b: &Block| match b {
-            Block::Para(Para { content: l, .. }) => l.iter().find_map(|i| match i {
-                Inline::Text(_, s) => self.text_styles[*s].size,
-                _ => None,
-            }),
-            _ => None,
-        };
-        let mut out: Vec<Block> = Vec::with_capacity(self.blocks.len());
-        for b in &self.blocks {
-            // A line of the title (centred, in its size) that is not
-            // marked as one.
-            let more = |prev: &Block| {
-                title(b)
-                    || matches!(b, Block::Para(Para { style: s, .. }) if self.para_styles[*s].parent == "Standard"
-                        && self.para_styles[*s].align == "center")
-                        && size(b).is_some()
-                        && size(b) == size(prev)
-            };
-            if let Some(prev) = out.last_mut()
-                && title(prev)
-                && more(prev)
-                && let (
-                    Block::Para(Para {
-                        content: l,
-                        start: first,
-                        ..
-                    }),
-                    Block::Para(Para {
-                        content: more,
-                        start,
-                        ..
-                    }),
-                ) = (prev, b)
-            {
-                if first.is_none() {
-                    first.clone_from(start);
-                }
-                l.push(Inline::Break);
-                l.extend(more.iter().cloned());
-                continue;
-            }
-            out.push(b.clone());
-        }
-        out
+    /// The document with the labels of its headings in their text, for a
+    /// format without an outline numbering.
+    pub fn with_shown_labels(mut self) -> Flow {
+        show_labels(&mut self.blocks);
+        self
     }
 
     /// The size of most of the text.

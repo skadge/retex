@@ -6,8 +6,9 @@
   TeX gives them after the expansion of macros. They can be searched,
   copied and read by screen readers, and browsers set them with a
   mathematical font of their own. Matrices of several rows, `cases`,
-  `aligned`, `split`, horizontal braces and boxed formulas, and formulas in 8-bit mathematical fonts other than Computer Modern, Latin
-  Modern and the AMS fonts, are SVG pictures as before.
+  `aligned`, `split`, horizontal braces and boxed formulas, and formulas in 8-bit
+  mathematical fonts other than Computer Modern, Latin Modern and the AMS
+  fonts, are SVG pictures as before.
 * ODT: a table of contents or a list of figures where the number of
   columns changes, as after the title of a two-column article, no longer
   gives a file that cannot be opened.
@@ -15,6 +16,15 @@
   such whatever the names of their files. With `mathptmx`, for example,
   they were all declared as the regular font, and the DOCX file had only
   that one.
+* Markdown: verbatim lines are one fenced block of code with their
+  indentation, and quotations are block quotes. Each line was a paragraph
+  before, without its indentation.
+* ODT, DOCX and Markdown: the headings that a package such as `titlesec`
+  sets itself are headings, found by the table of contents. Only HTML had
+  them.
+* ODT: the lines of a title that TeX sets apart are one title, and the
+  heading of the abstract has a style of its own. HTML: boxes in a box
+  are in it, and the heading of the abstract is in its section.
 * Two runs of retex at the same time that write ODT, DOCX, HTML or
   another of these formats no longer lose the tables and other structure
   of a document: one could read the support code in the cache while the

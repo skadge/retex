@@ -18,10 +18,12 @@
 //! and DOCX writers read. DOCX and PPTX are Office
 //! Open XML packages (`opc`).
 
+mod boxes;
 mod build;
 mod collect;
 mod docx;
 mod formulas;
+mod groups;
 mod headings;
 mod html;
 mod inlines;
@@ -91,10 +93,11 @@ pub fn pptx(pdf: &PdfFile, opts: &Options) -> Converted {
 
 /// Converts the pages of `pdf` to the flowing text of an ODT document.
 pub fn odt(pdf: &PdfFile, opts: &Options) -> Converted {
-    let f = build::build(pdf, opts, true);
+    let mut f = build::build(pdf, opts);
+    let warnings = std::mem::take(&mut f.warnings);
     Converted {
-        data: odt::write(&f),
-        warnings: f.warnings,
+        data: odt::write(f),
+        warnings,
     }
 }
 
@@ -121,7 +124,7 @@ pub struct HtmlFiles {
 /// as `html` says: one file, or pages `<stem>.html`, `<stem>-1.html`, ...
 /// and the files beside them in `<stem>_files/`.
 pub fn html_files(pdf: &PdfFile, opts: &Options, html: &HtmlOptions, stem: &str) -> HtmlFiles {
-    let mut f = build::build(pdf, opts, false);
+    let mut f = build::build(pdf, opts).with_shown_labels();
     if f.title.is_none() {
         f.title = info_title(pdf);
     }
@@ -148,10 +151,13 @@ fn info_title(pdf: &PdfFile) -> Option<String> {
 /// Converts the pages of `pdf` to the flowing text of a DOCX document
 /// (Office Open XML, as Word reads it).
 pub fn docx(pdf: &PdfFile, opts: &Options) -> Converted {
-    let f = build::build(pdf, opts, false).with_shown_formulas();
+    let mut f = build::build(pdf, opts)
+        .with_shown_labels()
+        .with_shown_formulas();
+    let warnings = std::mem::take(&mut f.warnings);
     Converted {
-        data: docx::write(&f),
-        warnings: f.warnings,
+        data: docx::write(f),
+        warnings,
     }
 }
 
@@ -168,7 +174,9 @@ pub struct Markdown {
 /// Converts the pages of `pdf` to the flowing text of a Markdown
 /// document, whose pictures are files in directory `media`.
 pub fn markdown(pdf: &PdfFile, opts: &Options, media: &str) -> Markdown {
-    let f = build::build(pdf, opts, false).with_shown_formulas();
+    let f = build::build(pdf, opts)
+        .with_shown_labels()
+        .with_shown_formulas();
     let m = md::write(&f, media);
     Markdown {
         text: m.text,

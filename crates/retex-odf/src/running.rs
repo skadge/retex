@@ -23,7 +23,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
 use retex_flow::{
-    Block, Field, HeadFoot, HeadingPart, Inline, Master, PageStart, Para, ParaStyle, TabKind,
+    Block, Field, HeadFoot, HeadingPart, Inline, Master, PageStart, Para, ParaStyle, Role, TabKind,
     TabStop, TextStyle,
 };
 
@@ -494,12 +494,12 @@ fn with_pictures(
 }
 
 /// The paragraph of a header or footer: the parts of `line` (its page
-/// numbers only, or all), in the common style `parent`; `pictures`: the
+/// numbers only, or all), of role `role`; `pictures`: the
 /// pictures by marker.
 fn paragraph(
     line: &PageLine,
     numbers_only: bool,
-    parent: &str,
+    role: &Role,
     width: f64,
     store: &mut Store,
     pictures: &mut HashMap<String, HeadPicture>,
@@ -536,7 +536,6 @@ fn paragraph(
         ),
     };
     let para_style = store.para.get(ParaStyle {
-        parent: parent.to_owned(),
         align: align.to_owned(),
         tabs,
         ..ParaStyle::default()
@@ -591,6 +590,7 @@ fn paragraph(
         }
     }
     vec![Block::Para(Para {
+        role: role.clone(),
         style: para_style,
         start: None,
         content,
@@ -715,12 +715,12 @@ impl Builder<'_, '_> {
                 self.pictures.get(&m).map(|p| p.b[3] - p.b[1])
             })
             .fold(0.9 * size, f64::max);
-        let name = if head { "Header" } else { "Footer" };
+        let role = if head { Role::Head } else { Role::Foot };
         let (w, store, pics) = (self.width, &mut *self.store, &mut self.pictures);
-        let blocks = paragraph(line, right.1, name, w, store, pics);
+        let blocks = paragraph(line, right.1, &role, w, store, pics);
         let left_blocks = left.as_ref().map(|left| {
             let lefts = matching(left, Some(false));
-            paragraph(lefts[lefts.len() / 2], left.1, name, w, store, pics)
+            paragraph(lefts[lefts.len() / 2], left.1, &role, w, store, pics)
         });
         Some(Element {
             right,
@@ -1105,7 +1105,8 @@ pub fn heads_and_feet(doc: &Pages, store: &mut Store) -> Masters {
             .into_iter()
             .map(|a| {
                 a.map(|(m, number)| PageStart {
-                    master: style_name(&masters[m].name),
+                    right: false,
+                    master: Some(style_name(&masters[m].name)),
                     number,
                 })
             })

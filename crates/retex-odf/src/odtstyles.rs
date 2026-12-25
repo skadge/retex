@@ -4,7 +4,7 @@
 
 use std::fmt::Write as _;
 
-use retex_flow::{Label, ListStyle, TabKind, TabStop};
+use retex_flow::{ContentsKind, Label, ListStyle, Role, TabKind, TabStop};
 
 use crate::roles::{Key, Props, Roles, Value};
 use crate::styles::{escape, pt};
@@ -357,54 +357,57 @@ pub fn tabs_xml(tabs: &[TabStop]) -> String {
     out
 }
 
-/// What decides a paragraph's role: the common style its style derives
-/// from as built (`Standard` for the body's paragraphs), whether it is
-/// in a table's cell, in a list (numbered or not, its depth), its
-/// margins and first-line indent, whether it has a centred tab stop (a
-/// displayed formula and its number), the sequence of its number (a
-/// caption's).
-pub struct Place<'s> {
-    pub parent: &'s str,
+/// Where a paragraph is: in a table's cell, in a list (numbered or not,
+/// its depth), in a table of contents, and whether its first line is
+/// indented.
+#[derive(Clone, Copy, Default)]
+pub struct Place {
     pub in_cell: bool,
     pub list: Option<(bool, usize)>,
-    pub margin_left: f64,
-    pub margin_right: f64,
-    pub indent: f64,
-    pub center_tab: bool,
-    pub sequence: Option<&'s str>,
+    pub contents: Option<ContentsKind>,
+    pub indented: bool,
 }
 
-/// The named style of a paragraph's role (see [`Place`]).
-pub fn role(p: &Place) -> &'static str {
-    match p.parent {
-        "Standard" => {
-            if p.in_cell {
-                return "Table_20_Contents";
-            }
-            if let Some((numbered, depth)) = p.list.filter(|l| l.1 > 0) {
-                let d = depth.min(5) - 1;
-                return if numbered { NUMBERINGS[d] } else { LISTS[d] };
-            }
-            if p.center_tab {
-                "Equation"
-            } else if p.margin_left > 1.0 && p.margin_right > 1.0 {
-                "Quotations"
-            } else if p.indent > 0.5 {
-                "First_20_line_20_indent"
-            } else {
-                "Text_20_body"
-            }
+/// The named style of a paragraph of role `role` at `place`.
+pub fn role_style(role: &Role, place: &Place) -> &'static str {
+    match role {
+        Role::Body | Role::Quotation | Role::Equation if place.in_cell => "Table_20_Contents",
+        Role::Body | Role::Quotation | Role::Equation if place.list.is_some() => {
+            let (numbered, depth) = place.list.unwrap_or_default();
+            let d = depth.clamp(1, 5) - 1;
+            if numbered { NUMBERINGS[d] } else { LISTS[d] }
         }
-        "Caption" => match p.sequence {
+        Role::Equation => "Equation",
+        Role::Quotation => "Quotations",
+        Role::Body if place.indented => "First_20_line_20_indent",
+        Role::Body => "Text_20_body",
+        Role::Title => "Title",
+        Role::Subtitle => "Subtitle",
+        Role::Author => "Author",
+        Role::Date => "Date",
+        Role::AbstractHeading => "Abstract_20_Heading",
+        Role::Abstract => "Abstract",
+        Role::Caption(sequence) => match sequence.as_deref() {
             Some("Figure") => "Figure",
             Some("Table") => "Table",
             _ => "Caption",
         },
-        other => tree()
-            .into_iter()
-            .find(|c| c.name == other)
-            .map_or("Text_20_body", |c| c.name),
+        Role::Code => "Preformatted_20_Text",
+        Role::ContentsEntry(level) => match place.contents {
+            Some(ContentsKind::Figures) => "Figure_20_Index_20_1",
+            Some(ContentsKind::Tables) => "Table_20_Index_20_1",
+            Some(ContentsKind::Other) => "Index",
+            Some(ContentsKind::Headings) | None => contents(*level),
+        },
+        Role::Note => "Footnote",
+        Role::Head => "Header",
+        Role::Foot => "Footer",
     }
+}
+
+/// The named style of the headings of level `level`.
+pub fn heading_style(level: usize) -> &'static str {
+    HEADINGS[level.clamp(1, 10) - 1]
 }
 
 /// The named list style of a list style's kind (its first level's):

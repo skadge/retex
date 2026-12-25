@@ -27,11 +27,12 @@ use retex_pdf_reader::PdfFile;
 use crate::Options;
 use crate::collect::{CAPTURED, Collector, Node, PageData, Probe, Run, glyph_forms};
 use crate::formulas::formula_of;
+use crate::groups::group;
+use crate::headings::recover_headings;
 use crate::inlines::{
     PLAIN, append, clean, each_line, indent as indent_line, pictures_only, prepend, push,
-    push_text, strip_label, unique_anchors,
+    push_text, sequence_of, strip_label, unique_anchors,
 };
-use crate::odtstyles;
 use crate::para::{
     Grid, GridSlot, Hole, Para, Part, TEXT_NESTED, alt, background, hundredth, lines, link_pieces,
     list_level, list_levels, padding, para_parts, rules,
@@ -151,6 +152,7 @@ struct Chunk<'a> {
     /// The page it is on; the master page and the page number it starts,
     /// if it starts one.
     page: usize,
+    /// The master page or page number that starts with it.
     start: Option<PageStart>,
     /// The box it is in ([`Builder::frames`]), and whether it is the box's
     /// title.
@@ -167,6 +169,8 @@ const PRE: &str = "Preformatted_20_Text";
 /// title's background).
 #[derive(Clone, Debug, Default)]
 struct BoxFrame {
+    /// The box it is in ([`Builder::frames`]).
+    outer: Option<usize>,
     margin: (f64, f64),
     rules: [f64; 4],
     padding: [f64; 4],
@@ -189,6 +193,7 @@ impl BoxFrame {
         };
         let x0 = n.start.0;
         BoxFrame {
+            outer: None,
             margin: ((x0 - left).max(0.0), (left + width - x0 - v("W")).max(0.0)),
             rules: [v("Rt"), v("Rb"), v("Rl"), v("Rr")],
             padding: [v("Pt"), v("Pb"), v("Pl"), v("Pr")],
@@ -208,34 +213,57 @@ impl BoxFrame {
         )
     }
 
-    /// The frame of a paragraph in it (`title`: of its title; `first`,
-    /// `last`: whether it starts or ends the box): its rules, the space
-    /// between them and the text, its background; none if nothing is
-    /// drawn.
-    fn of_para(&self, title: bool, first: bool, last: bool) -> Option<Frame> {
-        let pad = if title {
-            &self.title_padding
-        } else {
-            &self.padding
-        };
-        let color = self.rule_color.as_deref().unwrap_or("000000");
-        let back = if title { &self.title_back } else { &self.back };
-        let frame = Frame {
-            rules: self
-                .rules
-                .map(|w| (w > 0.0).then(|| (thousandth(w), format!("#{color}")))),
-            padding: [
-                if first || title { pad[0] } else { 0.0 },
-                if last || title { pad[1] } else { 0.0 },
-                pad[2],
-                pad[3],
-            ]
-            .map(thousandth),
-            background: back.as_ref().map(|b| format!("#{b}")),
-            last,
-        };
-        (frame.rules.iter().any(Option::is_some) || frame.background.is_some()).then_some(frame)
+    /// Whether anything is drawn: a rule, a background.
+    fn drawn(&self) -> bool {
+        self.rules.iter().any(|w| *w > 0.0) || self.back.is_some() || self.title_back.is_some()
     }
+
+    /// The frame in the document, `margin` from the text around it.
+    fn frame(&self, margin: (f64, f64)) -> Frame {
+        let color = |c: &Option<String>| c.as_ref().map(|c| format!("#{}", c.to_lowercase()));
+        Frame {
+            margin: [thousandth(margin.0), thousandth(margin.1)],
+            rules: self.rules.map(thousandth),
+            padding: self.padding.map(thousandth),
+            title_padding: self.title_padding.map(thousandth),
+            rule_color: color(&self.rule_color),
+            background: color(&self.back),
+            title_background: color(&self.title_back),
+        }
+    }
+}
+
+/// The boxes that a paragraph is in, the outermost first.
+#[derive(Default)]
+struct InBoxes {
+    /// Those that draw something: their index and frame.
+    drawn: Vec<(usize, Frame)>,
+    /// The margins of the paragraph besides its own, from those that do
+    /// not.
+    margin: (f64, f64),
+    /// Whether it is in the title of the innermost.
+    title: bool,
+}
+
+/// The boxes among `frames` that `c` is in.
+fn in_boxes(c: &Chunk, frames: &[BoxFrame]) -> InBoxes {
+    let mut out = InBoxes::default();
+    let Some((k, title)) = c.frame else {
+        return out;
+    };
+    let chain: Vec<usize> = std::iter::successors(Some(k), |k| frames.get(*k)?.outer).collect();
+    for k in chain.into_iter().rev() {
+        let Some(f) = frames.get(k) else { continue };
+        let margin = (out.margin.0 + f.margin.0, out.margin.1 + f.margin.1);
+        if f.drawn() {
+            out.drawn.push((k, f.frame(margin)));
+            out.margin = (0.0, 0.0);
+        } else {
+            out.margin = margin;
+        }
+    }
+    out.title = title && out.drawn.last().is_some_and(|b| b.0 == k);
+    out
 }
 
 impl Chunk<'_> {
@@ -427,11 +455,8 @@ struct Builder<'a> {
     frames: Vec<BoxFrame>,
 }
 
-/// Converts every page of `pdf` to a document. With `numbered`, the labels
-/// of the chapters' heads (`Chapter 1`) are apart from their text, for an
-/// outline numbering to show them, and tables of contents and lists of
-/// floats are groups; without, both are text.
-pub fn build(pdf: &PdfFile, opts: &Options, numbered: bool) -> Flow {
+/// Converts every page of `pdf` to a document.
+pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
     // Two passes: which formulas are pictures, then the pages.
     let mut probe = Probe::new(Fonts::new(opts.find_font));
     let _ = retex_svg::convert_pages(pdf, &mut probe);
@@ -600,7 +625,7 @@ pub fn build(pdf: &PdfFile, opts: &Options, numbered: bool) -> Flow {
         }
     }
     let top = flow.top();
-    let labels = if numbered && top == 0 {
+    let labels = if top == 0 {
         chapter_labels(&flow.chunks)
     } else {
         None
@@ -633,9 +658,17 @@ pub fn build(pdf: &PdfFile, opts: &Options, numbered: bool) -> Flow {
         &mut store,
     );
     for (k, a) in starts.chunks.iter().zip(foot.assign) {
-        flow.chunks[*k].start = a;
+        if let Some(a) = a {
+            let c = &mut flow.chunks[*k];
+            c.start = Some(PageStart {
+                right: c.right_page,
+                ..a
+            });
+        }
     }
-    let blocks = flow.body(&mut store, labels.as_ref(), numbered);
+    let blocks = flow.body(&mut store, labels.as_ref());
+    let blocks = recover_headings(join_title(blocks, &store));
+    let blocks = group(blocks, &store.para.items);
     let title = flow
         .chunks
         .iter()
@@ -686,6 +719,40 @@ pub fn build(pdf: &PdfFile, opts: &Options, numbered: bool) -> Flow {
         warnings,
     };
     out.number_styles();
+    out
+}
+
+/// `blocks`, the lines of the title (paragraphs of their own) one
+/// paragraph.
+fn join_title(blocks: Vec<Block>, store: &Store) -> Vec<Block> {
+    use retex_flow::Role as R;
+    // The size of a paragraph's first text.
+    let size = |p: &retex_flow::Para| {
+        p.content.iter().find_map(|i| match i {
+            Inline::Text(_, s) => store.text.items[*s].size,
+            _ => None,
+        })
+    };
+    let mut out: Vec<Block> = Vec::with_capacity(blocks.len());
+    for b in blocks {
+        match (out.last_mut(), b) {
+            // (A line of the title that is not marked as one: centred, in
+            // its size.)
+            (Some(Block::Para(title)), Block::Para(p))
+                if title.role == R::Title
+                    && (p.role == R::Title
+                        || p.role == R::Body
+                            && store.para.items[p.style].align == "center"
+                            && size(&p).is_some()
+                            && size(&p) == size(title)) =>
+            {
+                title.start = title.start.take().or(p.start);
+                title.content.push(Inline::Break);
+                title.content.extend(p.content);
+            }
+            (_, b) => out.push(b),
+        }
+    }
     out
 }
 
@@ -1301,7 +1368,7 @@ impl<'a> Builder<'a> {
             for ch in &mut chunks {
                 (ch.cols, ch.page_break, ch.right_page) = (1, false, false);
             }
-            let blocks = render(&mut chunks, 1, store, None, &self.frames, 0.0, false);
+            let blocks = render(&mut chunks, 1, store, None, &self.frames, 0.0);
             self.last = None;
             cells.push(Cell {
                 align,
@@ -1376,8 +1443,17 @@ impl<'a> Builder<'a> {
         let mut first = true;
         for c in &mut self.chunks[before..] {
             match c.frame {
-                // A box in the box: its own frame.
-                Some((f, _)) if f != usize::MAX => continue,
+                // A box in the box: its own frame, from the box's text.
+                Some((f, _)) if f != usize::MAX => {
+                    if let Some(inner) = self.frames.get_mut(f)
+                        && inner.outer.is_none()
+                    {
+                        inner.outer = Some(k);
+                        inner.margin.0 = (left + inner.margin.0 - l).max(0.0);
+                        inner.margin.1 = (inner.margin.1 - (left + width - r)).max(0.0);
+                    }
+                    continue;
+                }
                 Some((_, title)) => c.frame = Some((k, title)),
                 None => c.frame = Some((k, false)),
             }
@@ -1497,7 +1573,7 @@ impl<'a> Builder<'a> {
                 self.own_numbers = Some(text_style(face, r.size, r.color, 0.0, false));
             }
         }
-        let blocks = render(&mut note, 1, store, None, &self.frames, 0.0, false);
+        let blocks = render(&mut note, 1, store, None, &self.frames, 0.0);
         self.notes.insert(mark, blocks);
     }
 
@@ -1782,7 +1858,7 @@ impl<'a> Builder<'a> {
         for ch in &mut chunks {
             (ch.space, ch.cols, ch.page_break, ch.right_page) = (0.0, 1, false, false);
         }
-        let blocks = render(&mut chunks, 1, store, None, &self.frames, 0.0, false);
+        let blocks = render(&mut chunks, 1, store, None, &self.frames, 0.0);
         self.last = None;
         let r = rules(row, c);
         Cell {
@@ -2123,25 +2199,11 @@ impl<'a> Builder<'a> {
     }
 
     /// The document's body; `labels`: the chapter heads whose labels are
-    /// apart from their text; `contents`: whether tables of contents are
-    /// groups.
-    fn body(
-        &mut self,
-        store: &mut Store,
-        labels: Option<&ChapterLabels>,
-        contents: bool,
-    ) -> Vec<Block> {
+    /// apart from their text.
+    fn body(&mut self, store: &mut Store, labels: Option<&ChapterLabels>) -> Vec<Block> {
         let top = self.top();
         let gap = thousandth(self.columns.gap);
-        let mut out = render(
-            &mut self.chunks,
-            top,
-            store,
-            labels,
-            &self.frames,
-            gap,
-            contents,
-        );
+        let mut out = render(&mut self.chunks, top, store, labels, &self.frames, gap);
         // The footnotes in their places; a mark without one: raised text.
         let raised = store.text.get(superior());
         each_line(&mut out, &mut |line| {
@@ -3111,7 +3173,7 @@ fn indexes(chunks: &[Chunk]) -> Vec<Index> {
     let kind_of = |c: &Chunk| match c.role {
         Role::Contents(LOF) => Some(ContentsKind::Figures),
         Role::Contents(LOT) => Some(ContentsKind::Tables),
-        Role::Contents(LOX) => None,
+        Role::Contents(LOX) => Some(ContentsKind::Other),
         Role::Contents(_) => Some(ContentsKind::Headings),
         _ => None,
     };
@@ -3148,13 +3210,25 @@ fn indexes(chunks: &[Chunk]) -> Vec<Index> {
     out
 }
 
-/// The blocks being put in lists, tables of contents and columns.
+/// A box being filled: its index, its frame, its title's blocks, whether
+/// what follows is the title's, its blocks.
+struct OpenBox {
+    id: usize,
+    frame: Frame,
+    title: Vec<Block>,
+    in_title: bool,
+    blocks: Vec<Block>,
+}
+
+/// The blocks being put in lists, tables of contents, boxes and columns.
 #[derive(Default)]
 struct Tree {
     done: Vec<Block>,
     /// The columns open: their number, the space between them, their
     /// blocks.
     columns: Option<(usize, f64, Vec<Block>)>,
+    /// The boxes open, the outermost first.
+    boxes: Vec<OpenBox>,
     /// The table of contents open.
     contents: Option<(ContentsKind, Vec<Block>)>,
     /// The list (see [`list_levels`]) and its levels open, the outermost
@@ -3169,6 +3243,12 @@ impl Tree {
             &mut i.blocks
         } else if let Some((_, blocks)) = &mut self.contents {
             blocks
+        } else if let Some(b) = self.boxes.last_mut() {
+            if b.in_title {
+                &mut b.title
+            } else {
+                &mut b.blocks
+            }
         } else if let Some((_, _, blocks)) = &mut self.columns {
             blocks
         } else {
@@ -3218,11 +3298,53 @@ impl Tree {
         }
     }
 
+    /// Goes on in the boxes `to`.
+    fn boxes(&mut self, to: &InBoxes) {
+        let open = self.boxes.iter().map(|b| b.id);
+        let same = open.zip(&to.drawn).take_while(|(a, b)| *a == b.0).count();
+        let title = |b: &OpenBox| b.in_title;
+        if same == self.boxes.len()
+            && same == to.drawn.len()
+            && self.boxes.last().is_none_or(|b| title(b) == to.title)
+        {
+            return;
+        }
+        self.close_contents();
+        while self.boxes.len() > same
+            && let Some(mut b) = self.boxes.pop()
+        {
+            if !b.title.is_empty() {
+                let title = Block::Group(Group {
+                    kind: GroupKind::BoxTitle,
+                    blocks: b.title,
+                });
+                b.blocks.insert(0, title);
+            }
+            self.push(Block::Group(Group {
+                kind: GroupKind::Box(b.frame),
+                blocks: b.blocks,
+            }));
+        }
+        for (id, frame) in to.drawn.iter().skip(same) {
+            self.boxes.push(OpenBox {
+                id: *id,
+                frame: frame.clone(),
+                title: Vec::new(),
+                in_title: false,
+                blocks: Vec::new(),
+            });
+        }
+        if let Some(b) = self.boxes.last_mut() {
+            b.in_title = to.title;
+        }
+    }
+
     /// Goes on in `count` columns, `gap` apart.
     fn columns(&mut self, count: usize, gap: f64) {
         if self.columns.as_ref().map_or(1, |c| c.0) == count {
             return;
         }
+        self.boxes(&InBoxes::default());
         self.close_contents();
         if let Some((count, gap, blocks)) = self.columns.take() {
             let kind = GroupKind::Columns { count, gap };
@@ -3234,6 +3356,7 @@ impl Tree {
     }
 
     fn finish(mut self) -> Vec<Block> {
+        self.boxes(&InBoxes::default());
         self.close_contents();
         self.columns(1, 0.0);
         self.done
@@ -3299,42 +3422,15 @@ fn tab_stops(c: &Chunk, origin: f64) -> Vec<TabStop> {
         .collect()
 }
 
-/// The style of paragraph `k` of `chunks`, derived from the common style
-/// `parent`, in a list or not (`list`), the text before it on page
-/// `before`.
-fn para_style(
-    chunks: &[Chunk],
-    k: usize,
-    parent: String,
-    list: bool,
-    before: Option<usize>,
-    frames: &[BoxFrame],
-) -> ParaStyle {
-    let c = &chunks[k];
+/// The style of paragraph `c`, in a list or not (`list`), with margins of
+/// `outer` besides its own.
+fn para_style(c: &Chunk, list: bool, outer: (f64, f64)) -> ParaStyle {
     let (margin, indent) = if list {
         (0.0, 0.0)
     } else {
         (c.margin_left, c.indent)
     };
-    // A chapter's heading starts a page when it is the first paragraph of
-    // its TeX page: fncychap's styles set the chapter's head as several
-    // paragraphs (rules, "Chapter 1", the title), which share their page
-    // (#59).
-    let chapter = matches!(c.role, Role::Heading(0, _)) && k > 0 && before != Some(c.page);
-    // A box's paragraph: its rules, padding and background.
-    let frame_of = |k: usize| {
-        chunks
-            .get(k)
-            .and_then(|c| c.frame)
-            .filter(|f| f.0 < frames.len())
-            .map(|f| f.0)
-    };
-    let boxed = c
-        .frame
-        .and_then(|(f, title)| Some((f, title, frames.get(f)?)));
-    let outer = boxed.map_or((0.0, 0.0), |b| b.2.margin);
     ParaStyle {
-        parent,
         align: c.align.to_owned(),
         margin_top: thousandth(c.space),
         margin_left: thousandth(margin + outer.0),
@@ -3343,26 +3439,47 @@ fn para_style(
         // TeX's baselines, but for lines with pictures taller than them.
         line: (c.line > 0.0).then(|| thousandth(c.line)),
         line_at_least: c.line > 0.0 && c.tall > 0.9 * c.line,
-        page_break: c.page_break || chapter,
         keep: c.keep,
         tabs: tab_stops(c, c.left + margin),
         drop: c.drop.map(|d| (d.0, d.1)),
         drop_distance: c.drop.map_or(0.0, |d| thousandth(d.2)),
-        right_page: c.right_page,
-        frame: boxed.and_then(|(f, title, frame)| {
-            frame.of_para(
-                title,
-                k == 0 || frame_of(k - 1) != Some(f),
-                frame_of(k + 1) != Some(f),
-            )
-        }),
+    }
+}
+
+/// The role in the document of paragraph `c`, of style `style`, in a list
+/// or not (`list`).
+fn role_of(
+    c: &Chunk,
+    style: &ParaStyle,
+    list: bool,
+    outline: &dyn Fn(i64) -> usize,
+) -> retex_flow::Role {
+    use retex_flow::Role as R;
+    match c.role {
+        Role::Body if list => R::Body,
+        // (A centred tab stop: the formula's; its number is at the right.)
+        Role::Body if c.center_tab.is_some() && !c.tabs.is_empty() => R::Equation,
+        Role::Body if style.margin_left > 1.0 && style.margin_right > 1.0 => R::Quotation,
+        Role::Body | Role::Table | Role::Heading(..) => R::Body,
+        Role::Contents(l) if l == LOF || l == LOT || l == LOX => R::ContentsEntry(1),
+        Role::Contents(l) => R::ContentsEntry(outline(l)),
+        Role::Class(class) => match class {
+            "Title" => R::Title,
+            "Subtitle" => R::Subtitle,
+            "Author" => R::Author,
+            "Date" => R::Date,
+            "Abstract" => R::Abstract,
+            "Caption" => R::Caption(sequence_of(&c.content).map(str::to_owned)),
+            "Footnote" => R::Note,
+            PRE => R::Code,
+            _ => R::Body,
+        },
     }
 }
 
 /// The paragraphs as blocks, in lists and in columns, `gap` apart; `top`:
 /// the level of the top headings; `labels`: the chapter heads whose labels
-/// are apart from their text; `contents`: whether tables of contents are
-/// groups.
+/// are apart from their text.
 fn render(
     chunks: &mut [Chunk],
     top: i64,
@@ -3370,7 +3487,6 @@ fn render(
     labels: Option<&ChapterLabels>,
     frames: &[BoxFrame],
     gap: f64,
-    contents: bool,
 ) -> Vec<Block> {
     let outline = outline_levels(chunks, top);
     list_depths(chunks);
@@ -3388,11 +3504,7 @@ fn render(
             Some(store.lists.get(ListStyle { levels }))
         })
         .collect();
-    let indexes = if contents {
-        indexes(chunks)
-    } else {
-        Vec::new()
-    };
+    let indexes = indexes(chunks);
     let mut out = Tree::default();
     // The page of the text before (the chunks' content is moved out).
     let mut before = None;
@@ -3409,6 +3521,8 @@ fn render(
             continue;
         }
         out.columns(chunks[k].cols, gap);
+        let boxes = in_boxes(&chunks[k], frames);
+        out.boxes(&boxes);
         if let Some(ix) = indexes.iter().find(|i| i.title.unwrap_or(i.first) == k) {
             out.close_contents();
             out.contents = Some((ix.kind, Vec::new()));
@@ -3422,19 +3536,22 @@ fn render(
         }
         let c = &chunks[k];
         let list = list_styles[segment[k]].filter(|_| c.para.as_ref().is_some_and(|p| p.depth > 0));
-        let parent = match c.role {
-            Role::Heading(l, _) => format!("Heading_20_{}", outline(l)),
-            Role::Class(c) => c.to_owned(),
-            Role::Contents(LOF) => "Figure_20_Index_20_1".to_owned(),
-            Role::Contents(LOT) => "Table_20_Index_20_1".to_owned(),
-            Role::Contents(LOX) => "Index".to_owned(),
-            Role::Contents(l) => odtstyles::contents(outline(l)).to_owned(),
-            Role::Body | Role::Table => "Standard".to_owned(),
-        };
-        let style = para_style(chunks, k, parent, list.is_some(), before, frames);
+        // A chapter's heading starts a page when it is the first paragraph
+        // of its TeX page: fncychap's styles set the chapter's head as
+        // several paragraphs (rules, "Chapter 1", the title), which share
+        // their page (#59).
+        let chapter = matches!(c.role, Role::Heading(0, _)) && k > 0 && before != Some(c.page);
+        before = Some(c.page);
+        let style = para_style(c, list.is_some(), boxes.margin);
+        let c = &mut chunks[k];
+        let start = c.start.take().or_else(|| {
+            (c.page_break || chapter).then(|| PageStart {
+                right: c.right_page,
+                ..PageStart::default()
+            })
+        });
+        let role = role_of(c, &style, list.is_some(), &outline);
         let style = store.para.get(style);
-        before = Some(chunks[k].page);
-        let start = chunks[k].start.take();
         let mut line = std::mem::take(&mut chunks[k].content);
         if let Role::Heading(l, n) = chunks[k].role {
             out.close_lists(0);
@@ -3479,6 +3596,7 @@ fn render(
             };
             out.list(segment[k], list.unwrap_or(0), depth, labelled);
             out.push(Block::Para(retex_flow::Para {
+                role,
                 style,
                 start,
                 content: line,
