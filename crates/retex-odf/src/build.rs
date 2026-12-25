@@ -18,9 +18,10 @@ use std::collections::{HashMap, HashSet};
 
 use retex_flow::{
     Align, Block, Border, Cell, ContentsKind, Drop, Field, Flow, Formula, Frame, Group, GroupKind,
-    Heading, HeadingLabel, Inline, Item, Leader, Line, List, ListId, ListStyle, Metadata, Note,
-    NoteNumbers, Page, PageStart, ParaStyle, Picture, PictureKind, Position, Purpose, Resource,
-    Row, Rule, TabKind, TabStop, Table, Target, TextId, TextStyle, VerticalAlign,
+    Heading, HeadingLabel, Inline, Item, Label, Leader, Line, List, ListId, ListStyle, Metadata,
+    Note, NoteNumbers, Page, PageStart, ParaStyle, Picture, PictureKind, Position, Purpose,
+    Resource, Row, Rule, TabKind, TabStop, Table, Target, TextId, TextStyle, VerticalAlign,
+    each_line,
 };
 use retex_pdf_reader::PdfFile;
 
@@ -30,12 +31,12 @@ use crate::formulas::formula_of;
 use crate::groups::group;
 use crate::headings::recover_headings;
 use crate::inlines::{
-    PLAIN, append, clean, count_notes, each_line, indent as indent_line, pictures_only, prepend,
-    push, push_text, resolve_links, sequence_of, strip_label, unique_anchors,
+    PLAIN, append, clean, count_notes, indent as indent_line, pictures_only, prepend, push,
+    push_text, resolve_links, sequence_of, strip_label, unique_anchors,
 };
 use crate::para::{
-    Grid, GridSlot, Hole, Para, Part, TEXT_NESTED, alt, background, hundredth, lines, link_pieces,
-    list_level, list_levels, padding, para_parts, rules,
+    Grid, GridSlot, Hole, Para, Part, TEXT_NESTED, alt, background, hundredth, item_value, lines,
+    link_pieces, list_level, list_levels, padding, para_parts, rules,
 };
 use crate::picture::{cut_group, draws, only_rules, region_picture};
 use crate::running::{
@@ -142,6 +143,8 @@ struct Chunk<'a> {
     right: f64,
     page_break: bool,
     right_page: bool,
+    /// The number of the page of the PDF that starts with it.
+    starts_page: Option<String>,
     keep: bool,
     /// The box of a picture between paragraphs, and a centred tab stop
     /// (where a displayed formula with a number is).
@@ -294,6 +297,7 @@ impl Chunk<'_> {
             right: left,
             page_break: false,
             right_page: false,
+            starts_page: None,
             keep: false,
             bbox: None,
             center_tab: None,
@@ -430,6 +434,8 @@ struct Builder<'a> {
     /// and whether the page they lead to is a right-hand (odd) one.
     blank: bool,
     right_page: bool,
+    /// The number of the page, until a paragraph has it.
+    page_number: Option<String>,
     /// The footnotes' marks and texts.
     marks: Vec<String>,
     notes: HashMap<usize, Vec<Block>>,
@@ -487,6 +493,7 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
         gap: 0.0,
         blank: false,
         right_page: false,
+        page_number: None,
         marks: Vec::new(),
         notes: HashMap::new(),
         own_numbers: None,
@@ -577,6 +584,7 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
         flow.last = None;
         flow.gap = 0.0;
         flow.page = k + 1;
+        flow.page_number = data.number.clone().or_else(|| Some((k + 1).to_string()));
         // An odd page after empty ones (`\cleardoublepage` in two-sided
         // documents) is a right-hand page.
         flow.right_page = std::mem::take(&mut flow.blank) && k % 2 == 0;
@@ -696,12 +704,15 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
     let main = foot.masters.first();
     let style = flow.own_numbers.clone().or(flow.raised_numbers.take());
     let note_numbers = style.map(|s| store.text.get(s));
+    let mut metadata = crate::metadata::read(pdf);
     let mut out = Flow {
         metadata: Metadata {
-            title: (!title.is_empty()).then_some(title),
+            title: (!title.is_empty())
+                .then_some(title)
+                .or(metadata.title.take()),
             language: language(c.pages.iter().find_map(|p| p.language.as_deref()))
                 .map(str::to_owned),
-            ..Metadata::default()
+            ..metadata
         },
         page: Page {
             width: w,
@@ -1949,6 +1960,8 @@ impl<'a> Builder<'a> {
         }
         let content = inline(&rest, None, false, ctx, store);
         let c = &mut self.chunks[k];
+        c.content
+            .extend(self.page_number.take().map(|n| Inline::Page(clean(&n))));
         append(&mut c.content, content.line);
         c.text.push_str(&content.text);
         let last = lines(&rest).last().map(|l| l.y());
@@ -2114,7 +2127,8 @@ impl<'a> Builder<'a> {
                     return;
                 };
                 let kind = kind_of(n, &data);
-                (name, "image/svg+xml", kind, Some(data), b, alt(n))
+                let text = n.alt.clone().unwrap_or_else(|| alt(n));
+                (name, "image/svg+xml", kind, Some(data), b, text)
             }
         };
         // The same picture on all pages: of the same size and text.
@@ -2184,6 +2198,7 @@ impl<'a> Builder<'a> {
             prepend(&mut c.content, std::mem::take(&mut self.pending));
         }
         c.page = self.page;
+        c.starts_page = self.page_number.take();
         c.stretch = self.stretch.take().unwrap_or(0.0);
         c.y0 = self.y0.take();
         self.chunks.push(c);
@@ -2256,6 +2271,7 @@ impl<'a> Builder<'a> {
         let optional = &self.anchors - &self.labels;
         unique_anchors(&mut out, &optional);
         count_notes(&mut out);
+        jumps(&mut out, &store.lists.items);
         out
     }
 
@@ -2920,6 +2936,8 @@ fn kind_of(n: &Node, svg: &[u8]) -> PictureKind {
     match n.role.as_str() {
         "math" | "mathc" => PictureKind::Formula { display: false },
         "mathd" => PictureKind::Formula { display: true },
+        // (A page of a PDF file.)
+        _ if n.mark.tag == "Included" => PictureKind::Image,
         _ if n.mark.prop("Rule").is_some() || only_rules(svg) => PictureKind::Rule,
         _ => PictureKind::Drawing,
     }
@@ -2929,7 +2947,10 @@ fn kind_of(n: &Node, svg: &[u8]) -> PictureKind {
 fn image_frame(i: &crate::collect::Picture, baseline: f64, store: &mut Store) -> Inline {
     let name = store.files.picture(&i.data, i.ext);
     let b = [i.x, i.y, i.x + i.width, i.y + i.height];
-    Inline::Picture(picture_of(name, b, baseline, PictureKind::Image))
+    Inline::Picture(Picture {
+        alt: i.alt.as_deref().map(clean),
+        ..picture_of(name, b, baseline, PictureKind::Image)
+    })
 }
 
 /// The box of a picture in a line.
@@ -2963,11 +2984,11 @@ fn region_frame(
     let kind = kind_of(n, &data);
     let text = match kind {
         PictureKind::Rule => String::new(),
-        _ => clean(&alt(n)),
+        _ => clean(&n.alt.clone().unwrap_or_else(|| alt(n))),
     };
     let mut picture = Inline::Picture(Picture {
         // (Without a text, a decoration only if it is a rule.)
-        alt: (kind == PictureKind::Rule || !text.is_empty()).then_some(text),
+        alt: (kind == PictureKind::Rule || n.alt.is_some() || !text.is_empty()).then_some(text),
         ..picture_of(name.clone(), b, base, kind)
     });
     if let Some(k) = formula_of(n, ctx.num, store) {
@@ -3327,8 +3348,15 @@ impl Tree {
 
     /// Opens and closes lists for a paragraph of list `segment`, of style
     /// `style`, at depth `depth` (0: outside lists), a new item if it is
-    /// `labelled`.
-    fn list(&mut self, segment: usize, style: ListId, depth: usize, labelled: bool) {
+    /// `labelled` (`value`: the number of its label).
+    fn list(
+        &mut self,
+        segment: usize,
+        style: ListId,
+        depth: usize,
+        labelled: bool,
+        value: Option<u32>,
+    ) {
         if self.segment != Some(segment) {
             self.close_lists(0);
             self.segment = Some(segment);
@@ -3338,7 +3366,10 @@ impl Tree {
             && labelled
             && let Some(l) = self.lists.last_mut()
         {
-            l.items.push(Item::default());
+            l.items.push(Item {
+                value,
+                ..Item::default()
+            });
         }
         while self.lists.len() < depth {
             self.lists.push(List {
@@ -3346,6 +3377,11 @@ impl Tree {
                 depth: self.lists.len() + 1,
                 items: vec![Item::default()],
             });
+            if self.lists.len() == depth
+                && let Some(i) = self.lists.last_mut().and_then(|l| l.items.last_mut())
+            {
+                i.value = value;
+            }
         }
     }
 
@@ -3419,6 +3455,33 @@ impl Tree {
         self.close_contents();
         self.columns(1, 0.0);
         self.done
+    }
+}
+
+/// Leaves the numbers of the list items of `blocks` only where they are
+/// not the ones that counting gives: after a jump (`\setcounter`).
+fn jumps(blocks: &mut [Block], styles: &[ListStyle]) {
+    for b in blocks {
+        match b {
+            Block::List(l) => {
+                let level = styles.get(l.style).and_then(|s| s.levels.get(l.depth - 1));
+                let mut next = match level.map(|l| &l.label) {
+                    Some(Label::Number { start, .. }) => *start,
+                    _ => 1,
+                };
+                for i in &mut l.items {
+                    i.value = i.value.filter(|v| *v != next);
+                    next = i.value.unwrap_or(next).saturating_add(1);
+                    jumps(&mut i.blocks, styles);
+                }
+            }
+            Block::Table(t) => {
+                let cells = t.rows.iter_mut().flat_map(|r| &mut r.cells);
+                cells.for_each(|c| jumps(&mut c.blocks, styles));
+            }
+            Block::Group(g) => jumps(&mut g.blocks, styles),
+            Block::Para(_) | Block::Heading(_) => {}
+        }
     }
 }
 
@@ -3580,9 +3643,11 @@ fn render(
         if chunks[k].blank() {
             // The page it would start starts with the next.
             let (page_break, right_page) = (chunks[k].page_break, chunks[k].right_page);
+            let starts_page = chunks[k].starts_page.take();
             if let Some(next) = chunks.get_mut(k + 1) {
                 next.page_break |= page_break;
                 next.right_page |= right_page;
+                next.starts_page = starts_page.or(next.starts_page.take());
             }
             k += 1;
             continue;
@@ -3619,6 +3684,8 @@ fn render(
         });
         let role = role_of(c, &style, list.is_some(), &outline);
         let style = store.para.get(style);
+        let page = chunks[k].starts_page.take();
+        let page = page.map(|n| Inline::Page(clean(&n)));
         let mut line = std::mem::take(&mut chunks[k].content);
         if let Role::Heading(l, n) = chunks[k].role {
             out.close_lists(0);
@@ -3647,6 +3714,7 @@ fn render(
                 append(&mut line, std::mem::take(&mut next.content));
                 k += 1;
             }
+            line.splice(0..0, page);
             out.push(Block::Heading(Heading {
                 level: outline(l),
                 label,
@@ -3661,7 +3729,12 @@ fn render(
                 }
                 _ => (0, false),
             };
-            out.list(segment[k], list.unwrap_or(0), depth, labelled);
+            let value = list.filter(|_| labelled).and_then(|l| {
+                let level = store.lists.items.get(l)?.levels.get(depth - 1)?;
+                item_value(&chunks[k].para.as_ref()?.label, level)
+            });
+            out.list(segment[k], list.unwrap_or(0), depth, labelled, value);
+            line.splice(0..0, page);
             out.push(Block::Para(retex_flow::Para {
                 role,
                 style,

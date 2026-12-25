@@ -704,6 +704,11 @@ local function mark_rules(box)
   end
 end
 
+-- `text` in a string of a mark.
+local function escaped(text)
+  return (text:gsub("[\\()]", function(c) return "\\" .. c end))
+end
+
 luatexbase.add_to_callback("pre_shipout_filter", function(box)
   if box.head then
     number_lists(box.head, { n = 0 })
@@ -731,6 +736,9 @@ luatexbase.add_to_callback("pre_shipout_filter", function(box)
     local forced = ""
     if tex.outputpenalty <= -10000 then
       forced = " /Nat " .. num(natural)
+    end
+    if retexodf.page then
+      forced = forced .. string.format(" /Page (%s)", escaped(retexodf.page))
     end
     local p = literal(string.format("/ODF <</TL %s /TT %s /TW %s /TH %s /Lang (%s)%s>> DP",
       num(left), num(dimen("topmargin") + dimen("headheight") + dimen("headsep")),
@@ -818,8 +826,7 @@ end
 -- A mark of role `role` with key `key` (a label's, a float's type):
 -- `kind` BDC (a sequence) or DP (a point).
 function retexodf.keyed(role, key, kind)
-  local k = key:gsub("[\\()]", function(c) return "\\" .. c end)
-  node.write(literal(string.format("/ODF <</R (%s) /K (%s)>> %s", role, k, kind)))
+  node.write(literal(string.format("/ODF <</R (%s) /K (%s)>> %s", role, escaped(key), kind)))
 end
 
 -- A chunk of longtable number `id` in box 0 (its rows, set in the
@@ -1170,6 +1177,26 @@ local tex_code = [[
     \let\retexodf@ltxlabel\ltx@label
     \def\ltx@label##1{\retexodf@ltxkey##1\@nil\retexodf@ltxlabel{##1}}%
     \def\retexodf@ltxkey##1\@nil{\retexodf@k{label}{##1}{DP}}%
+  \fi
+  % The number of each page as it is printed (retexodf.page).
+  \ifdefined\AddToHook
+    \AddToHook{shipout/before}{\protected@edef\retexodf@name{\thepage}%
+      \directlua{retexodf.page = "\luaescapestring{\detokenize\expandafter{\retexodf@name}}"}}%
+  \fi
+  % The alternative text of an image (graphicx's key alt), before it; an
+  % artifact has none.
+  \ifdefined\KV@Gin@alt
+    \let\retexodf@ginalt\KV@Gin@alt
+    \def\KV@Gin@alt##1{\protected@edef\retexodf@name{%
+        \ifcsname text_purify:n\endcsname\csname text_purify:n\expandafter\endcsname
+        \else\expandafter\@firstofone\fi{##1}}%
+      \retexodf@k{alt}{\retexodf@name}{DP}\retexodf@ginalt{##1}}%
+  \fi
+  \ifdefined\KV@Gin@artifact
+    \let\retexodf@ginartifact\KV@Gin@artifact
+    \def\KV@Gin@artifact##1{\retexodf@ginartifact{##1}%
+      \lowercase{\ifx\relax##1\relax\else\def\retexodf@name{##1}}\def\@tempa{true}%
+        \ifx\retexodf@name\@tempa\retexodf@k{alt}{}{DP}\fi\fi}%
   \fi
   \let\retexodf@ref\ref
   \protected\def\ref{\@ifstar{\retexodf@refs*}{\retexodf@refs{}}}%

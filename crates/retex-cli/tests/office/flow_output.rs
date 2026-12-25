@@ -3,6 +3,7 @@
 
 use std::process::Command;
 
+use crate::docx_output::docx;
 use crate::html_output::{fresh_dir, html_of, text_of};
 use crate::odt_output::odt_content;
 
@@ -139,6 +140,26 @@ fn html_box_in_a_box() {
     assert!(open("Inner") > open("After") && open("After") > open("Outside"));
 }
 
+/// The model of LaTeX document `tex`, as JSON.
+fn model(name: &str, tex: &str) -> String {
+    let dir = fresh_dir(&format!("flowjson-{name}"));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a.tex"), tex).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-interaction=nonstopmode", "--output-format=md", "a.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .env("RETEX_FLOW_JSON", dir.join("a.json"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let json = std::fs::read_to_string(dir.join("a.json"));
+    let json = json.unwrap_or_else(|_| {
+        panic!("{name}: {}", String::from_utf8_lossy(&out.stderr));
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    json
+}
+
 /// The models of documents with each kind of element conform to the
 /// schema of the JSON form (a model that is not valid is a panic in the
 /// builds for tests).
@@ -156,24 +177,8 @@ fn models_conform_to_the_schema() {
         "text/styles",
     ];
     let model = |document: &str| {
-        let name = document.replace('/', "-");
-        let dir = fresh_dir(&format!("flowjson-{name}"));
-        std::fs::create_dir_all(&dir).unwrap();
-        let tex = std::fs::read(format!("{tests}/{document}.tex")).unwrap();
-        std::fs::write(dir.join("a.tex"), tex).unwrap();
-        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
-            .args(["-interaction=nonstopmode", "--output-format=md", "a.tex"])
-            .env("RETEX_CACHE", dir.join("cache"))
-            .env("RETEX_FLOW_JSON", dir.join("a.json"))
-            .current_dir(&dir)
-            .output()
-            .unwrap();
-        let json = std::fs::read_to_string(dir.join("a.json"));
-        let json = json.unwrap_or_else(|_| {
-            panic!("{document}: {}", String::from_utf8_lossy(&out.stderr));
-        });
-        let _ = std::fs::remove_dir_all(&dir);
-        json
+        let tex = std::fs::read_to_string(format!("{tests}/{document}.tex")).unwrap();
+        model(&document.replace('/', "-"), &tex)
     };
     std::thread::scope(|s| {
         let runs = documents.map(|d| (d, s.spawn(move || model(d))));
@@ -208,4 +213,102 @@ fn labels_of_equations() {
         assert!(html.contains(&format!("href=\"#{name}\"")), "{name}");
     }
     assert!(!html.contains("#none"));
+}
+
+/// The numbers of list items after a jump are TeX's.
+#[test]
+fn items_after_a_jump() {
+    let tex = "\\documentclass{article}\n\\begin{document}\n\\begin{enumerate}\n\\item One\n\
+               \\setcounter{enumi}{6}\n\\item Seven\n\\begin{enumerate}\n\\item In it\n\
+               \\setcounter{enumii}{4}\n\\item Five\n\\end{enumerate}\n\\item Eight\n\
+               \\end{enumerate}\n\\end{document}\n";
+    let html = html_of("jumphtml", tex);
+    assert_eq!(html.matches("<li value=\"7\">").count(), 1);
+    assert_eq!(html.matches("<li value=\"5\">").count(), 1);
+    assert_eq!(html.matches("<li value=").count(), 2);
+    let odt = odt_content("jumpodt", tex);
+    assert_eq!(
+        odt.matches("<text:list-item text:start-value=\"7\">")
+            .count(),
+        1
+    );
+    assert_eq!(odt.matches("text:start-value").count(), 2, "{odt}");
+    let md = text_of("jumpmd", tex, "markdown", "md");
+    assert!(
+        md.contains("1. One\n7. Seven\n   1. In it\n   5. Five\n8. Eight\n"),
+        "{md}"
+    );
+    let files = docx("jumpdocx", tex, &[]);
+    let numbering = crate::text(&files, "word/numbering.xml");
+    for (level, value) in [(0, 7), (1, 5)] {
+        let start = format!(
+            "<w:abstractNumId w:val=\"1\"/><w:lvlOverride w:ilvl=\"{level}\">\
+             <w:startOverride w:val=\"{value}\"/></w:lvlOverride>"
+        );
+        assert!(numbering.contains(&start), "{numbering}");
+    }
+}
+
+/// The authors, the subject and the keywords of the PDF, and the texts
+/// that the document gives for its images.
+#[test]
+fn metadata_and_alternative_texts() {
+    let tex = "\\documentclass{article}\n\\usepackage{graphicx}\n\
+               \\usepackage[pdftitle={A title},pdfauthor={Ada B. and C. D.},\
+               pdfsubject={A subject},pdfkeywords={one, two}]{hyperref}\n\
+               \\begin{document}\n\
+               \\includegraphics[width=2cm,alt={A caf\\'e \\& a (tree)}]{example-image-a.png}\n\
+               \\includegraphics[width=2cm]{example-image-a.png}\n\
+               \\includegraphics[width=2cm,alt={A page}]{example-image-b.pdf}\n\
+               \\fbox{\\includegraphics[width=2cm,alt={In a frame}]{example-image-a.png}}\n\
+               \\end{document}\n";
+    let html = html_of("metahtml", tex);
+    for meta in [
+        "<title>A title</title>",
+        "<meta name=\"author\" content=\"Ada B.\">\n<meta name=\"author\" content=\"C. D.\">",
+        "<meta name=\"description\" content=\"A subject\">",
+        "<meta name=\"keywords\" content=\"one, two\">",
+        "alt=\"A caf\u{e9} &amp; a (tree)\"",
+        "aria-label=\"A page\"",
+        "aria-label=\"In a frame\"",
+    ] {
+        assert!(html.contains(meta), "{meta}");
+    }
+    let files = docx("metadocx", tex, &[]);
+    let core = crate::text(&files, "docProps/core.xml");
+    for meta in [
+        "<dc:title>A title</dc:title>",
+        "<dc:subject>A subject</dc:subject>",
+        "<dc:creator>Ada B.; C. D.</dc:creator>",
+        "<cp:keywords>one, two</cp:keywords>",
+    ] {
+        assert!(core.contains(meta), "{core}");
+    }
+    let json = model("meta", tex);
+    assert!(json.contains("\"kind\":{\"type\":\"image\"},\"alt\":\"A page\"}"));
+}
+
+/// The pages of the PDF, by their printed numbers, where they start: with
+/// a paragraph, and in one.
+#[test]
+fn pages_where_they_start() {
+    let words = "Some words of a long paragraph over the end of the page. ".repeat(80);
+    let json = model(
+        "pages",
+        &format!(
+            "\\documentclass{{article}}\n\\begin{{document}}\n\\pagenumbering{{roman}}\n\
+             First.\\newpage\nSecond.\\newpage\n\\pagenumbering{{arabic}}\n{words}\n\
+             \\end{{document}}\n"
+        ),
+    );
+    let marks: Vec<(&str, bool)> = json
+        .split("{\"type\":\"page\",\"number\":\"")
+        .collect::<Vec<_>>()
+        .windows(2)
+        .map(|w| (w[1].split('"').next().unwrap(), w[0].ends_with('[')))
+        .collect();
+    assert_eq!(
+        marks,
+        [("i", true), ("ii", true), ("1", true), ("2", false)]
+    );
 }

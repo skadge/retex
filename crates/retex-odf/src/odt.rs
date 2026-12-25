@@ -50,13 +50,7 @@ pub fn write(flow: Flow) -> Vec<u8> {
             (name.clone(), media_type, r.data.clone())
         })
         .collect();
-    package(
-        MIME,
-        &content,
-        &styles,
-        &files,
-        flow.metadata.title.as_deref(),
-    )
+    package(MIME, &content, &styles, &files, &flow.metadata)
 }
 
 /// The default style of pictures, and the style of the marks of notes.
@@ -557,7 +551,12 @@ impl<'f> Writer<'f> {
         }
         out.push('>');
         for i in &l.items {
-            out.push_str("<text:list-item>");
+            match i.value {
+                Some(v) => {
+                    let _ = write!(out, "<text:list-item text:start-value=\"{v}\">");
+                }
+                None => out.push_str("<text:list-item>"),
+            }
             self.blocks(out, &i.blocks);
             out.push_str("</text:list-item>");
         }

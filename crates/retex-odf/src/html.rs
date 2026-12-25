@@ -140,6 +140,7 @@ pub fn write_files(flow: &Flow, opts: &HtmlOptions, stem: &str) -> Vec<(String, 
             }
         }
     }
+    let meta = meta_html(&flow.metadata);
     let css = h.css(paged);
     let style = match &h.assets.dir {
         Some(dir) => {
@@ -168,7 +169,7 @@ pub fn write_files(flow: &Flow, opts: &HtmlOptions, stem: &str) -> Vec<(String, 
         let html = format!(
             "<!DOCTYPE html>\n<html{lang}>\n<head>\n<meta charset=\"utf-8\">\n\
              <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
-             <meta name=\"generator\" content=\"retex {}\">\n<title>{}</title>\n{style}</head>\n\
+             <meta name=\"generator\" content=\"retex {}\">\n<title>{}</title>\n{meta}{style}</head>\n\
              <body{}>\n{side}<main>\n{top}{body}{bottom}</main>\n</body>\n</html>\n",
             env!("CARGO_PKG_VERSION"),
             esc(&page_title),
@@ -177,6 +178,22 @@ pub fn write_files(flow: &Flow, opts: &HtmlOptions, stem: &str) -> Vec<(String, 
         out.push((names[k].clone(), html.into_bytes()));
     }
     out.append(&mut h.assets.files);
+    out
+}
+
+/// The authors, the subject and the keywords, for the head of a page.
+fn meta_html(m: &retex_flow::Metadata) -> String {
+    let mut out = String::new();
+    let mut meta = |name: &str, content: &str| {
+        let _ = writeln!(out, "<meta name=\"{name}\" content=\"{}\">", esc(content));
+    };
+    m.authors.iter().for_each(|a| meta("author", a));
+    if let Some(s) = &m.subject {
+        meta("description", s);
+    }
+    if !m.keywords.is_empty() {
+        meta("keywords", &m.keywords.join(", "));
+    }
     out
 }
 
@@ -1244,7 +1261,12 @@ impl Html<'_> {
         };
         let mut out = format!("<{tag} class=\"{class}\"{start}>\n");
         for item in &list.items {
-            out.push_str("<li>");
+            match item.value {
+                Some(v) => {
+                    let _ = write!(out, "<li value=\"{v}\">");
+                }
+                None => out.push_str("<li>"),
+            }
             out.push_str(self.blocks(&item.blocks, false).trim_end());
             out.push_str("</li>\n");
         }

@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use retex_flow::{Block, Field, Group, Heading, Inline, Para, Target, TextId};
+use retex_flow::{Block, Field, Inline, Target, TextId, each_line};
 
 /// The style of text without one (spaces between the styles' text).
 pub const PLAIN: TextId = 0;
@@ -131,44 +131,6 @@ pub fn indent(line: &mut Vec<Inline>, n: usize) {
     }
 }
 
-/// Calls `f` for each line of `blocks` in reading order, those of the
-/// notes after the lines that hold their marks.
-pub fn each_line(blocks: &mut [Block], f: &mut dyn FnMut(&mut Vec<Inline>)) {
-    fn notes(line: &mut [Inline], f: &mut dyn FnMut(&mut Vec<Inline>)) {
-        for i in line {
-            match i {
-                Inline::Note(n) => each_line(&mut n.blocks, f),
-                Inline::Link(_, l) | Inline::Field(_, l) => notes(l, f),
-                Inline::Formula(m) => notes(&mut m.shown, f),
-                _ => {}
-            }
-        }
-    }
-    for b in blocks {
-        match b {
-            Block::Para(Para { content, .. }) => {
-                f(content);
-                notes(content, f);
-            }
-            Block::Heading(Heading { label, content, .. }) => {
-                if let Some(l) = label {
-                    f(&mut l.content);
-                    notes(&mut l.content, f);
-                }
-                f(content);
-                notes(content, f);
-            }
-            Block::List(l) => l.items.iter_mut().for_each(|i| each_line(&mut i.blocks, f)),
-            Block::Table(t) => t
-                .rows
-                .iter_mut()
-                .flat_map(|r| &mut r.cells)
-                .for_each(|c| each_line(&mut c.blocks, f)),
-            Block::Group(Group { blocks, .. }) => each_line(blocks, f),
-        }
-    }
-}
-
 /// Marks the footnotes of `blocks` whose marks are the numbers that
 /// counting them gives (others have a symbol, or a number that restarts).
 pub fn count_notes(blocks: &mut [Block]) {
@@ -284,6 +246,7 @@ pub fn sequence_of(line: &[Inline]) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use retex_flow::Para;
 
     #[test]
     fn links_to_what_is_not_there() {

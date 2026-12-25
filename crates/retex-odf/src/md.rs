@@ -181,17 +181,19 @@ impl Md<'_> {
             Some(Label::Number { start, .. }) => (true, *start),
             _ => (false, 1),
         };
-        let items = || list.items.iter().map(|i| &i.blocks);
-        let tight =
-            items().all(|i| i.len() <= 1 || i.iter().skip(1).all(|b| matches!(b, Block::List(..))));
-        for item in items() {
+        let tight = list.items.iter().all(|i| {
+            let rest = i.blocks.iter().skip(1);
+            rest.into_iter().all(|b| matches!(b, Block::List(..)))
+        });
+        for item in &list.items {
+            n = item.value.unwrap_or(n);
             let marker = if ordered {
                 format!("{n}. ")
             } else {
                 "- ".to_owned()
             };
             n += 1;
-            let body = self.blocks(item);
+            let body = self.blocks(&item.blocks);
             let body = if tight {
                 body.replace("\n\n", "\n")
             } else {

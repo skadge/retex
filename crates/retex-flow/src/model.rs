@@ -456,6 +456,44 @@ pub struct Master {
     pub footer: Option<HeadFoot>,
 }
 
+/// Calls `f` for each line of `blocks` in reading order, those of the
+/// notes after the lines that hold their marks.
+pub fn each_line(blocks: &mut [Block], f: &mut dyn FnMut(&mut Vec<Inline>)) {
+    fn notes(line: &mut [Inline], f: &mut dyn FnMut(&mut Vec<Inline>)) {
+        for i in line {
+            match i {
+                Inline::Note(n) => each_line(&mut n.blocks, f),
+                Inline::Link(_, l) | Inline::Field(_, l) => notes(l, f),
+                Inline::Formula(m) => notes(&mut m.shown, f),
+                _ => {}
+            }
+        }
+    }
+    for b in blocks {
+        match b {
+            Block::Para(Para { content, .. }) => {
+                f(content);
+                notes(content, f);
+            }
+            Block::Heading(Heading { label, content, .. }) => {
+                if let Some(l) = label {
+                    f(&mut l.content);
+                    notes(&mut l.content, f);
+                }
+                f(content);
+                notes(content, f);
+            }
+            Block::List(l) => l.items.iter_mut().for_each(|i| each_line(&mut i.blocks, f)),
+            Block::Table(t) => t
+                .rows
+                .iter_mut()
+                .flat_map(|r| &mut r.cells)
+                .for_each(|c| each_line(&mut c.blocks, f)),
+            Block::Group(Group { blocks, .. }) => each_line(blocks, f),
+        }
+    }
+}
+
 /// `blocks` with each formula as TeX set it, for the formats without a
 /// notation for its structure.
 fn show_formulas(blocks: &mut [Block]) {
@@ -855,6 +893,15 @@ impl Flow {
     /// The document with its formulas as TeX set them.
     pub fn with_shown_formulas(mut self) -> Flow {
         show_formulas(&mut self.blocks);
+        self
+    }
+
+    /// The document without the marks of its pages, for the formats that do
+    /// not list them.
+    pub fn without_pages(mut self) -> Flow {
+        each_line(&mut self.blocks, &mut |l| {
+            l.retain(|i| !matches!(i, Inline::Page(_)));
+        });
         self
     }
 

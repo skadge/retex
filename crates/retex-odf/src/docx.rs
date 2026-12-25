@@ -35,6 +35,7 @@ use crate::opc::{Package, XML_HEAD, ctype, rel};
 use crate::roles::{self, Seen, para_props};
 use crate::styles::escape;
 use crate::svgpng::{SVG_EXT, svg_png};
+use crate::wordnumbering::{Numbering, level_indent};
 use crate::wordstyles::{self, WordStyles, heading};
 use retex_flow::{
     Block, Case, Cell, ContentsKind, Drop, Field, Flow, Group, GroupKind, HeadFoot, Heading,
@@ -53,7 +54,7 @@ xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawin
 xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" \
 xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"";
 
-const W: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"";
+pub const W: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"";
 
 /// An empty paragraph of a point's height (between two tables, or to end
 /// a section after a table).
@@ -95,8 +96,7 @@ impl<'a> Docx<'a> {
             bookmark_id: 0,
             notes: String::new(),
             note_id: 0,
-            abstract_nums: String::new(),
-            nums: 0,
+            numbering: Numbering::default(),
             pic_bullets: Vec::new(),
             head_feet: HashMap::new(),
             even_odd: false,
@@ -150,10 +150,8 @@ struct Docx<'a> {
     /// Word numbers itself.
     notes: String,
     note_id: usize,
-    /// The numbering's abstract definitions so far (one a list), and the
-    /// lists.
-    abstract_nums: String,
-    nums: usize,
+    /// The definitions of the lists.
+    numbering: Numbering,
     /// The pictures of picture bullets (`w:numPicBullet`), by file, and
     /// their XML.
     pic_bullets: Vec<(String, String)>,
@@ -710,7 +708,7 @@ impl Docx<'_> {
     fn list(
         &mut self,
         out: &mut String,
-        num: usize,
+        mut num: usize,
         level: usize,
         list: &List,
         levels: &[ListLevel],
@@ -725,6 +723,10 @@ impl Docx<'_> {
         );
         for item in &list.items {
             let mut labelled = false;
+            if let Some(v) = item.value {
+                // A list of the same levels that starts at the number.
+                num = self.numbering.restarted(num, level.min(8), v);
+            }
             for b in &item.blocks {
                 match b {
                     Block::Para(Para {
@@ -768,58 +770,11 @@ impl Docx<'_> {
         }
     }
 
-    /// A list's numbering: an abstract definition of its levels and a
-    /// list (`w:num`) of its own, so that it counts from its own start.
+    /// The number of a list with `levels`.
     fn numbering(&mut self, levels: &[ListLevel]) -> usize {
-        self.nums += 1;
-        let id = self.nums;
-        let _ = write!(
-            self.abstract_nums,
-            "<w:abstractNum w:abstractNumId=\"{id}\"><w:multiLevelType w:val=\"multilevel\"/>"
-        );
-        for level in 0..9 {
-            let (left, hanging) = level_indent(levels.get(level), level);
-            let mut pic = None;
-            let (start, fmt, text) = match levels.get(level).map(|l| &l.label) {
-                Some(Label::Number {
-                    format,
-                    prefix,
-                    suffix,
-                    start,
-                }) => (
-                    *start,
-                    match format {
-                        NumberFormat::LowerAlpha => "lowerLetter",
-                        NumberFormat::UpperAlpha => "upperLetter",
-                        NumberFormat::LowerRoman => "lowerRoman",
-                        NumberFormat::UpperRoman => "upperRoman",
-                        NumberFormat::Arabic => "decimal",
-                    },
-                    format!("{prefix}%{}{suffix}", level + 1),
-                ),
-                Some(Label::Bullet(c)) => (1, "bullet", c.clone()),
-                Some(Label::Image(file, size)) => {
-                    pic = self.pic_bullet(file, *size);
-                    (1, "bullet", "\u{2022}".to_owned())
-                }
-                None => (1, "bullet", "\u{2022}".to_owned()),
-            };
-            let pic = pic.map_or(String::new(), |id| {
-                format!("<w:lvlPicBulletId w:val=\"{id}\"/>")
-            });
-            // CT_Lvl: start, numFmt, lvlText, lvlPicBulletId, lvlJc, pPr,
-            // in this order.
-            let _ = write!(
-                self.abstract_nums,
-                "<w:lvl w:ilvl=\"{level}\"><w:start w:val=\"{start}\"/><w:numFmt w:val=\"{fmt}\"/>\
-                 <w:lvlText w:val=\"{}\"/>{pic}<w:lvlJc w:val=\"left\"/>\
-                 <w:pPr><w:ind w:left=\"{}\" w:hanging=\"{}\"/></w:pPr></w:lvl>",
-                escape(&text),
-                twips(left),
-                twips(hanging)
-            );
-        }
-        self.abstract_nums.push_str("</w:abstractNum>");
+        let mut numbering = std::mem::take(&mut self.numbering);
+        let id = numbering.list(levels, &mut |file, size| self.pic_bullet(file, size));
+        self.numbering = numbering;
         id
     }
 
@@ -1506,25 +1461,9 @@ impl Docx<'_> {
         self.pkg
             .add_part("word/styles.xml", ctype::STYLES, styles(f, &self.styles));
         self.pkg.relate(DOCUMENT, rel::STYLES, "word/styles.xml");
-        if self.nums > 0 {
-            // CT_Numbering: the abstract definitions, then the lists.
-            // CT_Numbering: the picture bullets first.
-            let pics: String = self.pic_bullets.iter().map(|(_, x)| x.as_str()).collect();
-            let ns = if pics.is_empty() {
-                W.to_owned()
-            } else {
-                format!(
-                    "{W} xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\""
-                )
-            };
-            let mut n = format!("{XML_HEAD}<w:numbering {ns}>{pics}{}", self.abstract_nums);
-            for id in 1..=self.nums {
-                let _ = write!(
-                    n,
-                    "<w:num w:numId=\"{id}\"><w:abstractNumId w:val=\"{id}\"/></w:num>"
-                );
-            }
-            n.push_str("</w:numbering>\n");
+        // CT_Numbering: the picture bullets first.
+        let pics: String = self.pic_bullets.iter().map(|(_, x)| x.as_str()).collect();
+        if let Some(n) = self.numbering.xml(&pics) {
             self.pkg.add_part(NUMBERING, ctype::NUMBERING, n);
             self.pkg.relate(DOCUMENT, rel::NUMBERING, NUMBERING);
         }
@@ -1574,8 +1513,7 @@ impl Docx<'_> {
             .add_part("word/settings.xml", ctype::SETTINGS, settings);
         self.pkg
             .relate(DOCUMENT, rel::SETTINGS, "word/settings.xml");
-        self.pkg
-            .properties(f.metadata.title.as_deref(), f.metadata.language.as_deref());
+        self.pkg.properties(&f.metadata);
         self.pkg.finish()
     }
 }
@@ -1982,17 +1920,6 @@ fn box_borders(f: &ParaFrame) -> String {
         );
     }
     out
-}
-
-/// A list level's left margin and the hanging width of its labels.
-fn level_indent(at: Option<&ListLevel>, level: usize) -> (f64, f64) {
-    match at {
-        Some(i) if i.width > 0.0 || i.before > 0.0 => {
-            let label = if i.width > 0.0 { i.width } else { 18.0 };
-            (i.before + label, label)
-        }
-        _ => (18.0 * (level as f64 + 1.0), 18.0),
-    }
 }
 
 /// The properties of a run of text in style `s` (`w:rPr`, empty if

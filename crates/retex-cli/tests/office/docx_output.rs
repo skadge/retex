@@ -83,7 +83,7 @@ Second column text.
 
 /// The files of the DOCX package retex makes of document `tex` (named
 /// `name`), with the files `extra` beside it.
-fn docx(name: &str, tex: &str, extra: &[(&str, Vec<u8>)]) -> HashMap<String, Vec<u8>> {
+pub fn docx(name: &str, tex: &str, extra: &[(&str, Vec<u8>)]) -> HashMap<String, Vec<u8>> {
     let dir = std::env::temp_dir().join(format!("retex-docx{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();

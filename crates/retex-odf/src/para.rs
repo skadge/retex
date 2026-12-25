@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 
 pub use retex_flow::Rule;
-use retex_flow::{Label, LabelText};
+use retex_flow::{Label, LabelText, NumberFormat};
 
 use crate::collect::{CAPTURED, Item, Node, Picture, Run};
 use crate::styles::{
@@ -780,6 +780,37 @@ fn label_body(label: &[&Run]) -> String {
     let text: String = label.iter().map(|r| r.text.as_str()).collect();
     let t = text.trim().trim_start_matches(['(', '[']);
     t.chars().take_while(|c| c.is_alphanumeric()).collect()
+}
+
+/// The number of `label`, one of `level`'s: none if the label is not
+/// written as the level's are.
+pub fn item_value(label: &[&Run], level: &retex_flow::ListLevel) -> Option<u32> {
+    let Label::Number {
+        format,
+        prefix,
+        suffix,
+        ..
+    } = &level.label
+    else {
+        return None;
+    };
+    let text: String = label.iter().map(|r| r.text.as_str()).collect();
+    let body = text.trim().strip_prefix(prefix.as_str())?;
+    let body = body.strip_suffix(suffix.as_str())?;
+    let mut letters = body.chars();
+    match format {
+        NumberFormat::Arabic => body.parse().ok(),
+        NumberFormat::LowerRoman | NumberFormat::UpperRoman => {
+            let body = body.to_ascii_lowercase();
+            let all = !body.is_empty() && body.chars().all(|c| "ivxlcdm".contains(c));
+            all.then(|| roman(&body))
+        }
+        NumberFormat::LowerAlpha | NumberFormat::UpperAlpha => {
+            let c = letters.next().filter(char::is_ascii_alphabetic)?;
+            let n = u32::from(c.to_ascii_lowercase()) - u32::from('a') + 1;
+            letters.next().is_none().then_some(n)
+        }
+    }
 }
 
 /// The number of a numbered label (`3.`, `(c)`, `iv)`), if it is one,

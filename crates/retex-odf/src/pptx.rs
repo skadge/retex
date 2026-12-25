@@ -259,7 +259,10 @@ pub fn write(deck: &Deck, styles: &mut Styles) -> Vec<u8> {
             .find(|f| f.class == Some("title"))
             .map(frame_text)
     });
-    w.pkg.properties(title.as_deref(), None);
+    w.pkg.properties(&retex_flow::Metadata {
+        title,
+        ..retex_flow::Metadata::default()
+    });
     w.pkg.finish()
 }
 

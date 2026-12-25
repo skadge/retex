@@ -31,6 +31,15 @@
   to an undefined label is text, not a link.
 * ODT, DOCX and Markdown: text in a font such as Junicode is not taken
   for typewriter text because of the `code` in its name.
+* ODT, DOCX, HTML and Markdown: list items keep the numbers of TeX after
+  `\setcounter`. An item numbered 7 in the PDF was numbered 3 when it was
+  the third.
+* ODT, DOCX, HTML and Markdown: images have the alternative text given by
+  `alt=` of `\includegraphics`.
+* ODT, DOCX and HTML: the authors, the subject and the keywords of the
+  PDF (hyperref's `pdfauthor`, for example) are in the metadata of the
+  document. A document without `\maketitle` has the title of the PDF, as
+  in HTML before.
 * Two runs of retex at the same time that write ODT, DOCX, HTML or
   another of these formats no longer lose the tables and other structure
   of a document: one could read the support code in the cache while the

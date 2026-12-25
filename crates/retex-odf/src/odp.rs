@@ -103,7 +103,13 @@ fn write(deck: &slides::Deck, styles: &mut Styles) -> Vec<u8> {
         pt(deck.width),
         pt(deck.height)
     );
-    package(MIME, &content, &styles_xml, &files, None)
+    package(
+        MIME,
+        &content,
+        &styles_xml,
+        &files,
+        &retex_flow::Metadata::default(),
+    )
 }
 
 /// The name in the package of an SVG picture of the model.

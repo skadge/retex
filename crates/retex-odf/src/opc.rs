@@ -11,6 +11,8 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+use retex_flow::Metadata;
+
 use crate::styles::escape;
 use crate::zip::Zip;
 
@@ -220,10 +222,10 @@ impl Package {
         id
     }
 
-    /// Adds the core properties (`docProps/core.xml`: the title, the
-    /// language) and the extended ones (`docProps/app.xml`: the program),
+    /// Adds the core properties (`docProps/core.xml`: the metadata
+    /// `about`) and the extended ones (`docProps/app.xml`: the program),
     /// with their relationships from the package.
-    pub fn properties(&mut self, title: Option<&str>, lang: Option<&str>) {
+    pub fn properties(&mut self, about: &Metadata) {
         let mut core = format!(
             "{XML_HEAD}<cp:coreProperties \
              xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" \
@@ -231,12 +233,16 @@ impl Package {
              xmlns:dcterms=\"http://purl.org/dc/terms/\" \
              xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">"
         );
-        if let Some(t) = title {
-            let _ = write!(core, "<dc:title>{}</dc:title>", escape(t));
-        }
-        if let Some(l) = lang {
-            let _ = write!(core, "<dc:language>{}</dc:language>", escape(l));
-        }
+        let mut add = |name: &str, value: &str| {
+            if !value.is_empty() {
+                let _ = write!(core, "<{name}>{}</{name}>", escape(value));
+            }
+        };
+        add("dc:title", about.title.as_deref().unwrap_or_default());
+        add("dc:subject", about.subject.as_deref().unwrap_or_default());
+        add("dc:creator", &about.authors.join("; "));
+        add("cp:keywords", &about.keywords.join(", "));
+        add("dc:language", about.language.as_deref().unwrap_or_default());
         core.push_str("</cp:coreProperties>\n");
         self.add_part("docProps/core.xml", ctype::CORE, core);
         self.relate("", rel::CORE_PROPERTIES, "docProps/core.xml");
@@ -504,7 +510,11 @@ mod tests {
             rel::HYPERLINK,
             "https://example.org/?a=1&b=2",
         );
-        p.properties(Some("A <title>"), Some("en-US"));
+        p.properties(&Metadata {
+            title: Some("A <title>".to_owned()),
+            language: Some("en-US".to_owned()),
+            ..Metadata::default()
+        });
         let zip = p.finish();
         let files = crate::zip::unzip(&zip).expect("a ZIP file");
         let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
