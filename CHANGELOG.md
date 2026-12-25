@@ -57,6 +57,10 @@
   decrease no longer stops the program.
 * Variable fonts with `CFF2` outlines keep their font matrix. A matrix
   written with real numbers was read as zeros.
+* SVG and HTML output: a damaged Type 1 font with a subroutine number out
+  of range no longer stops the program. In PDF output, such a font whose
+  `/lenIV` is out of range is embedded whole; making its subset could take
+  gigabytes of memory.
 
 ## 2.11.1 (2026-12-23)
 

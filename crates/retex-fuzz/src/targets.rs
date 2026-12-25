@@ -216,6 +216,10 @@ fn type1(data: &[u8]) {
         .collect();
     let keep = t.with_seac_components(&keep);
     let _ = t.subset(&keep, "ABCDEF+Fuzz");
+    let (glyphs, subrs) = t.charstrings();
+    for cs in glyphs.values() {
+        std::hint::black_box(retex_svg::outline::type1_outline(cs, &subrs, &glyphs));
+    }
 }
 
 fn pdf(data: &[u8]) {

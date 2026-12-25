@@ -938,6 +938,13 @@ fn subset_clear(clear: &[u8], tagged: &str, glyphs: &BTreeSet<String>) -> Vec<u8
     r
 }
 
+/// The highest subroutine number: PostScript arrays have at most 65535
+/// elements. Higher numbers are those of a damaged font.
+const MAX_SUBR: usize = 65534;
+
+/// The highest `/lenIV` taken as valid (fonts have 4 or less).
+const MAX_LEN_IV: i32 = 255;
+
 /// An item of the private dictionary: a text line, or a line with binary
 /// data (`<pre><n> RD <data><post>`).
 struct PrivItem<'a> {
@@ -1108,6 +1115,9 @@ fn subset_private(priv_: &[u8], keep: &BTreeSet<String>) -> Option<Vec<u8>> {
             .and_then(|v| v.split_whitespace().next()?.parse::<i32>().ok())
             .unwrap_or(4)
     };
+    if len_iv > MAX_LEN_IV {
+        return None;
+    }
     let mut subrs: HashMap<usize, &[u8]> = HashMap::new();
     let mut todo: Vec<usize> = vec![0, 1, 2, 3];
     let mut kept = 0;
@@ -1245,6 +1255,9 @@ impl Type1 {
                 .ok()
                 .and_then(|p| p.trim().strip_prefix("dup")?.trim().parse::<usize>().ok())
             {
+                if n > MAX_SUBR {
+                    continue;
+                }
                 if subrs.len() <= n {
                     subrs.resize(n + 1, Vec::new());
                 }
@@ -1906,6 +1919,27 @@ mod tests {
             builtin: Vec::new(),
         };
         assert!(f.subset(&BTreeSet::new(), "X").is_none());
+    }
+
+    /// A font with the private dictionary `plain` (after four random bytes).
+    fn with_private(plain: &[u8]) -> Type1 {
+        Type1::from_parts(b"/FontName /X def\n".to_vec(), eexec_encrypt(plain)).unwrap()
+    }
+
+    #[test]
+    fn subroutine_numbers_out_of_range() {
+        for n in ["18446744073709551615", "9999999999999"] {
+            let plain = format!("0000/Subrs 1 array\ndup {n} 5 RD 00000 NP\n/a 5 RD 00000 ND\n");
+            let (glyphs, subrs) = with_private(plain.as_bytes()).charstrings();
+            assert_eq!((glyphs.len(), subrs.len()), (1, 0));
+        }
+    }
+
+    #[test]
+    fn len_iv_out_of_range() {
+        let plain = b"0000/lenIV 2000000000 def\n/Subrs 6 array\ndup 3 5 RD 00000 NP\n\
+            /CharStrings 1 dict dup begin\n/a 5 RD 00000 ND\nend\n";
+        assert!(with_private(plain).subset(&BTreeSet::new(), "X").is_none());
     }
 
     #[test]
