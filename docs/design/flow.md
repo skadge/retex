@@ -1,18 +1,20 @@
 # The Flow document model
 
 Status: design, version 0.1. The model exists in part in
-`crates/retex-odf/src/flow.rs`. This document describes the complete
+`crates/retex-flow`. This document describes the complete
 model, marks what does not exist yet, and sets out the steps from one to
 the other. Once these steps are done, the marks and the part *Migration*
 are to be removed, and the rest is the specification of the model.
 
-Entries are marked as follows.
+The types of the model are in the crate `retex-flow`, which has no
+dependency on a file format. The analysis and the writers are in
+`retex-odf`. Entries are marked as follows.
 
 | Mark | Meaning |
 |---|---|
-| present | in `flow.rs` today, with this meaning |
-| changed | in `flow.rs` today in another form |
-| new | not in `flow.rs` |
+| present | in the crate today, with this meaning |
+| changed | in the crate today in another form |
+| new | not in the crate |
 
 The words *must*, *should* and *may* state requirements on the code that
 builds a `Flow` (the builder) and on the code that reads one (the
@@ -71,7 +73,7 @@ output has it. The first three rows were checked on a test document.
 |---|---|
 | Numbers of list items after a jump | after `\setcounter{enumi}{6}` an item that TeX numbers 7 is numbered 3 |
 | Alternative text of images (`alt=` of `\includegraphics`) | HTML has `alt=""` |
-| Author and title of the PDF's metadata (`pdfauthor`, `pdftitle`) | a document without `\maketitle` has no title |
+| Author and title of the PDF's metadata (`pdfauthor`, `pdftitle`) | no output names the authors in its metadata; without `\maketitle` only HTML has the title |
 | Whether a picture is a formula, a drawing or an image | all are pictures |
 | Structure of a formula | no MathML can be written |
 | Language of a part of the text | only the document's language is known |
@@ -624,6 +626,11 @@ then, which a converter of LaTeX source would have to give them.
    characters to Unicode with the tables that `retex-svg` uses for text,
    for classic and OpenType fonts.
 3. The writers convert the tree. HTML and EPUB make Presentation MathML.
+   Browsers set it with a mathematical font of their own, so that a
+   formula does not look exactly as in the PDF. In exchange it can be read
+   by assistive technology, searched, copied and scaled with the text. For
+   these two formats the structure of the formula has priority over its
+   appearance, and there is no option for pictures.
    The same tree can later give the formulas of DOCX (`m:oMath`) and the
    formula objects of ODT.
 
@@ -699,7 +706,7 @@ pictures.
 | `Box` | paragraph borders | paragraph borders | `div` | transparent | `aside` or `div` |
 | `Contents` | index | field | `nav` | transparent | navigation document |
 | `Note` | `text:note` | footnote | end of page, links both ways | `[^n]` | end of file, links both ways |
-| Formula | picture | picture | MathML or SVG | PNG | MathML or SVG |
+| Formula | picture | picture | MathML, SVG without a structure | PNG | as HTML |
 | `Field` | field | field | value | value | value |
 | `PageStart`, masters | page styles | sections | none | none | none |
 | `Page` | none | none | none | none | page list |
@@ -814,7 +821,7 @@ makes them possible, each in a commit of its own with a test.
    formatting of text, paragraphs, cells, list levels and boxes as
    structures. The conversion to XML moves to one place, the style table
    of the ODT.
-2. **The model of this document** in `flow.rs`. `flow::read` fills it as
+2. **The model of this document** in `retex-flow`. `flow::read` fills it as
    far as the ODT document allows, the new fields stay empty, and the
    writers use the new types. `Flow::check` and the JSON form are added, and
    the tests validate each JSON document they write against the schema.
@@ -871,19 +878,10 @@ pictures for the formulas that have no structure.
 1. **Public JSON form.** The form stays internal for now. It remains to be
    decided when it becomes public, and whether the resources are then in
    the document or beside it.
-2. **Crate.** The model and its functions could be a crate of their own
-   (`retex-flow`), which the writers depend on. The proposal is a module of
-   `retex-odf` until step 5 is done.
-3. **MathML in HTML.** Browsers set MathML with a font of their own or of
-   the page, so that a formula no longer looks as in the PDF, but can be
-   read by assistive technology, copied and scaled with the text. The
-   proposal is an option of the HTML output, with SVG as the default until
-   the converter covers the test documents, and MathML as the default for
-   EPUB.
-4. **Baselines in EPUB.** The style sheet described above drops TeX's
+2. **Baselines in EPUB.** The style sheet described above drops TeX's
    vertical spacing. An option to keep it would make the EPUB closer to the
    PDF, and less adaptable to small screens.
-5. **Generated or original contents.** In EPUB, the document's own table of
+3. **Generated or original contents.** In EPUB, the document's own table of
    contents duplicates the navigation document. The proposal is to leave it
    out by default.
 
