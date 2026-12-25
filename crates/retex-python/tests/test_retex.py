@@ -54,7 +54,7 @@ class Formats(unittest.TestCase):
 
     def test_save(self):
         with tempfile.TemporaryDirectory() as d:
-            for ext in ("pdf", "svg", "odt", "odp", "html", "md", "docx", "pptx"):
+            for ext in ("pdf", "svg", "odt", "odp", "html", "epub", "md", "docx", "pptx"):
                 path = os.path.join(d, "out." + ext)
                 self.doc.save(path)
                 self.assertGreater(os.path.getsize(path), 0, ext)

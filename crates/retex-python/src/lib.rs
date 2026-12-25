@@ -343,7 +343,8 @@ impl PyDocument {
     }
 
     /// An OpenDocument text document (`.odt`). The first conversion to
-    /// ODT, ODP, HTML, Markdown, DOCX or PPTX builds the document again.
+    /// ODT, ODP, HTML, EPUB, Markdown, DOCX or PPTX builds the document
+    /// again.
     fn to_odt<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
         let d = Arc::clone(&self.inner);
         let data = py.detach(move || d.to_odt()).map_err(|e| error(py, e))?;
@@ -380,6 +381,14 @@ impl PyDocument {
         py.detach(move || d.to_html()).map_err(|e| error(py, e))
     }
 
+    /// An EPUB publication (experimental): a file per chapter or section,
+    /// the formulas in MathML.
+    fn to_epub<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+        let d = Arc::clone(&self.inner);
+        let data = py.detach(move || d.to_epub()).map_err(|e| error(py, e))?;
+        Ok(PyBytes::new(py, &data))
+    }
+
     /// `(text, files)`: Markdown, its pictures referred to as
     /// `<media>/<name>`, and the pictures, a dict of names to bytes.
     #[pyo3(signature = (media="media"))]
@@ -408,8 +417,8 @@ impl PyDocument {
     }
 
     /// Writes the document to `path`, in the format its extension names:
-    /// `.pdf`, `.svg`, `.odt`, `.odp`, `.html`, `.md` (with the pictures
-    /// in `<stem>_files/` beside it), `.docx` or `.pptx`.
+    /// `.pdf`, `.svg`, `.odt`, `.odp`, `.html`, `.epub`, `.md` (with the
+    /// pictures in `<stem>_files/` beside it), `.docx` or `.pptx`.
     fn save(&self, py: Python<'_>, path: PathBuf) -> PyResult<()> {
         let ext = path
             .extension()
@@ -425,6 +434,7 @@ impl PyDocument {
             "odp" => write(&path, self.to_odp(py)?.as_bytes()),
             "docx" => write(&path, self.to_docx(py)?.as_bytes()),
             "pptx" => write(&path, self.to_pptx(py)?.as_bytes()),
+            "epub" => write(&path, self.to_epub(py)?.as_bytes()),
             "html" | "htm" => write(&path, self.to_html(py)?.as_bytes()),
             "md" => {
                 let stem = path
@@ -450,7 +460,7 @@ impl PyDocument {
                 Ok(())
             }
             _ => Err(PyValueError::new_err(format!(
-                "{}: unknown format (use .pdf, .svg, .odt, .odp, .html, .md, .docx or .pptx)",
+                "{}: unknown format (use .pdf, .svg, .odt, .odp, .html, .epub, .md, .docx or .pptx)",
                 path.display()
             ))),
         }

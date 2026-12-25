@@ -6,7 +6,7 @@ use crate::pass::PassResult;
 use crate::{cmdline, texlive};
 
 /// Whether the PDF is converted after the final pass (`--output-format`
-/// `svg`, `odp`, `odt`, `html`, `md`, `docx`, `pptx`), outside the
+/// `svg`, `odp`, `odt`, `html`, `epub`, `md`, `docx`, `pptx`), outside the
 /// library (which converts on demand).
 pub(crate) fn converted(args: &Args) -> bool {
     !args.embedded
@@ -68,9 +68,9 @@ pub(crate) fn svg_output(args: &Args, r: &mut PassResult) {
     r.output = Some((svg_name, pages, c.svg.len() as u64));
 }
 
-/// `--output-format=odp`, `odt`, `html`, `md`, `docx` or `pptx`: after
+/// `--output-format=odp`, `odt`, `html`, `epub`, `md`, `docx` or `pptx`: after
 /// the final pass, the PDF file becomes an ODP presentation, an ODT text
-/// document, an HTML document, a Markdown document and its pictures, a
+/// document, an HTML document, an EPUB publication, a Markdown document and its pictures, a
 /// DOCX text document or a PPTX presentation (see `retex-odf`), written
 /// in its place.
 fn odf_output(args: &Args, r: &mut PassResult) {
@@ -262,6 +262,7 @@ pub(crate) fn convert_odf(
             let c = match f {
                 cmdline::OutputFormat::Odp => retex_odf::odp(pdf, &opts),
                 cmdline::OutputFormat::Docx => retex_odf::docx(pdf, &opts),
+                cmdline::OutputFormat::Epub => retex_odf::epub(pdf, &opts, stem),
                 cmdline::OutputFormat::Pptx => retex_odf::pptx(pdf, &opts),
                 _ => retex_odf::odt(pdf, &opts),
             };

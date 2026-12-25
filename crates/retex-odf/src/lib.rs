@@ -5,8 +5,8 @@
 //! OpenDocument output: the pages of a PDF file typeset with the support
 //! code ([`SUPPORT`]) as an ODP presentation ([`odp`]) or an ODT text
 //! document ([`odt`]); the presentation also as PPTX ([`pptx`]), the text
-//! document as HTML ([`html`]), Markdown ([`markdown`]) or DOCX
-//! ([`docx`]).
+//! document as HTML ([`html`]), EPUB ([`epub`]), Markdown ([`markdown`])
+//! or DOCX ([`docx`]).
 //!
 //! The PDF content streams are interpreted by `retex-svg`; the marks of
 //! the support code give their structure (`collect`). What the two front
@@ -14,19 +14,22 @@
 //! fonts and automatic styles (`styles`), the pictures cut out of a page
 //! (`picture`) and the package (`package`). The ODP and PPTX writers
 //! share a model of the slides (`slides`); the text document is a
-//! [`retex_flow::Flow`] (`build`), which the ODT (`odt`), HTML, Markdown
-//! and DOCX writers read. DOCX and PPTX are Office
+//! [`retex_flow::Flow`] (`build`), which the ODT (`odt`), HTML, EPUB,
+//! Markdown and DOCX writers read. HTML and EPUB have their markup and
+//! styles in common (`markup`, `webstyle`). DOCX and PPTX are Office
 //! Open XML packages (`opc`).
 
 mod boxes;
 mod build;
 mod collect;
 mod docx;
+mod epub;
 mod formulas;
 mod groups;
 mod headings;
 mod html;
 mod inlines;
+mod markup;
 mod master;
 mod md;
 mod metadata;
@@ -46,13 +49,15 @@ mod store;
 mod styles;
 mod svgpng;
 mod webfont;
+mod webstyle;
 mod wordnumbering;
 mod wordstyles;
 mod zip;
 
 use retex_pdf_reader::PdfFile;
 
-pub use html::{HtmlOptions, Split as HtmlSplit};
+pub use html::HtmlOptions;
+pub use markup::Split as HtmlSplit;
 pub use zip::unzip;
 
 /// The Lua code that marks a document's structure for the conversion,
@@ -145,6 +150,16 @@ pub fn docx(pdf: &PdfFile, opts: &Options) -> Converted {
         data: docx::write(f),
         warnings,
     }
+}
+
+/// Converts the pages of `pdf` to the flowing text of an EPUB
+/// publication; `job`: the name of a document without a title.
+pub fn epub(pdf: &PdfFile, opts: &Options, job: &str) -> Converted {
+    let mut f = build::build(pdf, opts).with_shown_labels();
+    let mut warnings = std::mem::take(&mut f.warnings);
+    let (data, more) = epub::write(&f, job, &metadata::modified(pdf));
+    warnings.extend(more);
+    Converted { data, warnings }
 }
 
 /// A Markdown document and its pictures.

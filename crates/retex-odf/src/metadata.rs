@@ -86,6 +86,59 @@ fn info(pdf: &PdfFile, key: &[u8]) -> Option<String> {
     Some(spaces(&retex_pdf_reader::string::text(s))).filter(|s| !s.is_empty())
 }
 
+/// When `pdf` was made, in UTC (`2026-12-25T10:00:00Z`): as it says, or
+/// else now.
+pub fn modified(pdf: &PdfFile) -> String {
+    let date = info(pdf, b"ModDate").or_else(|| info(pdf, b"CreationDate"));
+    let time = date.and_then(|d| seconds(&d)).unwrap_or_else(|| {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        now.map_or(0, |d| d.as_secs() as i64)
+    });
+    let (days, rest) = (time.div_euclid(86400), time.rem_euclid(86400));
+    // The date in years that start in March, in the cycles of 400 years.
+    let z = days + 719_468;
+    let (era, day) = (z.div_euclid(146_097), z.rem_euclid(146_097));
+    let year = (day - day / 1460 + day / 36524 - day / 146_096) / 365;
+    let day = day - (365 * year + year / 4 - year / 100);
+    let m = (5 * day + 2) / 153;
+    let (d, month) = (
+        day - (153 * m + 2) / 5 + 1,
+        if m < 10 { m + 3 } else { m - 9 },
+    );
+    let year = year + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        rest / 3600,
+        rest / 60 % 60,
+        rest % 60
+    )
+}
+
+/// The seconds since 1970 of a date of PDF (`D:20261225110000+01'00'`).
+fn seconds(date: &str) -> Option<i64> {
+    let s = date.strip_prefix("D:")?;
+    let part = |from: usize, len: usize, default: i64| match s.get(from..from + len) {
+        Some(p) if p.bytes().all(|b| b.is_ascii_digit()) => p.parse().unwrap_or(default),
+        _ => default,
+    };
+    let year = part(0, 4, -1);
+    let (month, day) = (part(4, 2, 1), part(6, 2, 1));
+    if year < 0 || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let y = year - i64::from(month <= 2);
+    let (era, y) = (y.div_euclid(400), y.rem_euclid(400));
+    let m = if month > 2 { month - 3 } else { month + 9 };
+    let days = era * 146_097 + y * 365 + y / 4 - y / 100 + (153 * m + 2) / 5 + day - 1 - 719_468;
+    let zone = part(15, 2, 0) * 3600 + part(18, 2, 0) * 60;
+    let zone = match s.as_bytes().get(14) {
+        Some(b'+') => zone,
+        Some(b'-') => -zone,
+        _ => 0,
+    };
+    Some(days * 86400 + part(8, 2, 0) * 3600 + part(10, 2, 0) * 60 + part(12, 2, 0) - zone)
+}
+
 /// The parts of `text` between `separators`.
 fn list(text: &str, separators: &[&str]) -> Vec<String> {
     let mut parts = vec![text.to_owned()];

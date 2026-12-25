@@ -6,6 +6,7 @@ mod common;
 mod schema;
 
 mod docx_output;
+mod epub_output;
 mod flow_output;
 mod html_output;
 mod odp_output;

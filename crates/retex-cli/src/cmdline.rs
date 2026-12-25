@@ -54,6 +54,9 @@ pub enum OutputFormat {
     /// An HTML document, the text flowing (retex's own; the PDF is
     /// converted).
     Html,
+    /// An EPUB publication, the text flowing (retex's own; the PDF is
+    /// converted).
+    Epub,
     /// A Markdown document and its pictures (retex's own; the PDF is
     /// converted).
     Markdown,
@@ -67,13 +70,14 @@ pub enum OutputFormat {
 
 impl OutputFormat {
     /// Whether the PDF is converted by `retex-odf` (an OpenDocument file,
-    /// HTML, Markdown, DOCX or PPTX).
+    /// HTML, EPUB, Markdown, DOCX or PPTX).
     pub fn is_odf(self) -> bool {
         matches!(
             self,
             OutputFormat::Odp
                 | OutputFormat::Odt
                 | OutputFormat::Html
+                | OutputFormat::Epub
                 | OutputFormat::Markdown
                 | OutputFormat::Docx
                 | OutputFormat::Pptx
@@ -89,6 +93,7 @@ impl OutputFormat {
             OutputFormat::Odp => "odp",
             OutputFormat::Odt => "odt",
             OutputFormat::Html => "html",
+            OutputFormat::Epub => "epub",
             OutputFormat::Markdown => "md",
             OutputFormat::Docx => "docx",
             OutputFormat::Pptx => "pptx",
@@ -116,6 +121,7 @@ pub const OUTPUT_FORMATS: &[(&str, &str)] = &[
     ("odp", "an OpenDocument presentation (experimental)"),
     ("odt", "an OpenDocument text document (experimental)"),
     ("html", "one HTML file (experimental)"),
+    ("epub", "an EPUB publication (experimental)"),
     ("md", "Markdown and a directory of pictures (experimental)"),
     (
         "docx",
@@ -733,6 +739,7 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
                 "odp" => OutputFormat::Odp,
                 "odt" => OutputFormat::Odt,
                 "html" => OutputFormat::Html,
+                "epub" => OutputFormat::Epub,
                 "md" | "markdown" => OutputFormat::Markdown,
                 "docx" => OutputFormat::Docx,
                 "pptx" => OutputFormat::Pptx,

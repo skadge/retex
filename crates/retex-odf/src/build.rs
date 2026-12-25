@@ -2235,7 +2235,8 @@ impl<'a> Builder<'a> {
             prepend(&mut c.content, std::mem::take(&mut self.pending));
         }
         c.page = self.page;
-        c.starts_page = self.page_number.take();
+        // (A float's paragraphs are added twice.)
+        c.starts_page = self.page_number.take().or(c.starts_page);
         c.stretch = self.stretch.take().unwrap_or(0.0);
         c.y0 = self.y0.take();
         self.chunks.push(c);

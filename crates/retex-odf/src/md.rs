@@ -13,7 +13,7 @@ use std::fmt::Write as _;
 use resvg::{tiny_skia, usvg};
 
 use crate::headings::line_text;
-use crate::html::esc;
+use crate::markup::esc;
 use retex_flow::{
     Block, Flow, Group, GroupKind, Heading, Inline, Label, List, Para, Picture, Resource, Role,
     Table, plain,

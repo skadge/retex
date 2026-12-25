@@ -64,9 +64,9 @@ Build:
   -synctex=1             write <job>.synctex.gz for editors and viewers
   -output-format=FMT     pdf (default), dvi, svg (one SVG file), odp (an
                          OpenDocument presentation), odt (an OpenDocument
-                         text document), html, md (Markdown and a
+                         text document), html, epub, md (Markdown and a
                          directory of pictures), docx (a Word document)
-                         or pptx (a PowerPoint presentation; these six
+                         or pptx (a PowerPoint presentation; these seven
                          experimental);
                          pdf-x4, pdf-x1a (a PDF/X for the press), pdf-ua
                          (an accessible PDF, as --accessible); pdf,pdf-x4:

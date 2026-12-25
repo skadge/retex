@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* `--output-format=epub` (experimental) writes an EPUB 3.3 publication:
+  a file per chapter, or per section in a document without chapters, the
+  contents from the headings, the list of the pages of the PDF, footnotes
+  that reading systems can show in place, and formulas as MathML. The
+  text flows in one column in the document's fonts. In Rust and Python it
+  is `Document::to_epub`, and `save` in Python takes the extension
+  `.epub`.
 * `--output-format=html` writes formulas as MathML, from the structure
   TeX gives them after the expansion of macros. They can be searched,
   copied and read by screen readers, and browsers set them with a

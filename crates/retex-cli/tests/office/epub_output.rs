@@ -1,0 +1,133 @@
+//! EPUB output: the package, and the text in it.
+
+use std::collections::{BTreeMap, HashSet};
+use std::process::Command;
+
+use crate::html_output::fresh_dir;
+
+/// The files of the EPUB publication of document `tex`, by name, and the
+/// name of the first.
+fn epub(name: &str, tex: &str) -> (BTreeMap<String, Vec<u8>>, String) {
+    let dir = fresh_dir(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a.tex"), tex).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-interaction=nonstopmode", "--output-format=epub", "a.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .env("SOURCE_DATE_EPOCH", "1700000000")
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let data = std::fs::read(dir.join("a.epub"))
+        .unwrap_or_else(|_| panic!("no EPUB:\n{}", String::from_utf8_lossy(&out.stderr)));
+    let _ = std::fs::remove_dir_all(&dir);
+    // The first entry is stored, its name right after its header.
+    assert_eq!(&data[30..38], b"mimetype");
+    assert_eq!(&data[38..58], b"application/epub+zip");
+    let files = retex_odf::unzip(&data).expect("a ZIP package");
+    let first = files[0].0.clone();
+    (files.into_iter().collect(), first)
+}
+
+const TEX: &str = r"\documentclass[twocolumn]{article}
+\usepackage{hyperref}
+\hypersetup{pdfauthor={Ada Example}}
+\title{On Examples}
+\begin{document}
+\maketitle
+\tableofcontents
+\section{First}\label{sec:first}
+Text with a note\footnote{The note.} and $x^2$, see Section~\ref{sec:second}
+and \href{https://example.org/a b}{a site}, \href{run:other.pdf}{a file}.
+\subsection{Below}
+A line\\broken.
+\clearpage
+\section{Second}\label{sec:second}
+Back to \ref{sec:first} and \hyperlink{nowhere}{nowhere}.
+\end{document}
+";
+
+/// Each file is well-formed and listed, each link leads somewhere, and the
+/// contents, the pages, the notes and the formulas are marked as such.
+#[test]
+fn epub_package() {
+    let (files, first) = epub("epubpackage", TEX);
+    assert_eq!(first, "mimetype");
+    let text = |name: &str| String::from_utf8(files[name].clone()).unwrap();
+    let opf = text("EPUB/package.opf");
+    let package = roxmltree::Document::parse(&opf).unwrap();
+    let listed: HashSet<String> = package
+        .descendants()
+        .filter(|n| n.has_tag_name(("http://www.idpf.org/2007/opf", "item")))
+        .map(|n| format!("EPUB/{}", n.attribute("href").unwrap()))
+        .collect();
+    let mut ids = HashSet::new();
+    let mut links = Vec::new();
+    for name in files.keys() {
+        if name.starts_with("EPUB/") && !name.ends_with(".opf") {
+            assert!(listed.contains(name), "{name}: {opf}");
+        }
+        let Some(file) = name.strip_prefix("EPUB/").filter(|n| n.ends_with(".xhtml")) else {
+            continue;
+        };
+        let xml = text(name);
+        let options = roxmltree::ParsingOptions {
+            allow_dtd: true,
+            ..Default::default()
+        };
+        let doc = roxmltree::Document::parse_with_options(&xml, options).expect(name);
+        for n in doc.descendants() {
+            if let Some(id) = n.attribute("id") {
+                assert!(ids.insert(format!("{file}#{id}")), "{file}#{id} twice");
+            }
+            match n.attribute("href") {
+                Some(to) if to.starts_with('#') => links.push(format!("{file}{to}")),
+                Some(to) if to.contains(".xhtml") => links.push(to.to_owned()),
+                Some(to) if to.contains(':') => assert_eq!(to, "https://example.org/a%20b"),
+                _ => {}
+            }
+        }
+    }
+    assert!(links.len() > 8, "{links:?}");
+    for l in &links {
+        assert!(ids.contains(l), "{l}: {ids:?}");
+    }
+    for part in [
+        "<dc:title>On Examples</dc:title>",
+        "<dc:creator>Ada Example</dc:creator>",
+        "<dc:identifier id=\"id\">urn:uuid:",
+        "<meta property=\"dcterms:modified\">2023-11-14T22:13:20Z</meta>",
+        "properties=\"mathml\"",
+    ] {
+        assert!(opf.contains(part), "{part}: {opf}");
+    }
+    let nav = text("EPUB/nav.xhtml");
+    // The subsection in its section, and the two pages.
+    assert!(
+        nav.contains(">1 First</a>\n<ol>\n<li><a href=\"text-002.xhtml#"),
+        "{nav}"
+    );
+    assert_eq!(nav.matches("#retex-page-").count(), 2, "{nav}");
+    let all: String = (1..=3)
+        .map(|k| text(&format!("EPUB/text-00{k}.xhtml")))
+        .collect();
+    assert!(all.contains("epub:type=\"footnote\""), "{all}");
+    assert!(all.contains("epub:type=\"noteref\""), "{all}");
+    assert!(all.contains("<msup><mi>x</mi><mn>2</mn></msup>"), "{all}");
+    assert!(!all.contains("Contents"), "{all}");
+    let css = text("EPUB/media/style.css");
+    assert!(!css.contains("column"), "{css}");
+}
+
+/// A document without headings or a title has the name of the job, and its
+/// contents lead to its text.
+#[test]
+fn epub_without_headings() {
+    let tex = "\\documentclass{article}\n\\begin{document}\nHello.\n\\end{document}\n";
+    let (files, _) = epub("epubplain", tex);
+    let nav = String::from_utf8_lossy(&files["EPUB/nav.xhtml"]).into_owned();
+    assert!(
+        nav.contains("<li><a href=\"text-001.xhtml\">a</a></li>"),
+        "{nav}"
+    );
+}

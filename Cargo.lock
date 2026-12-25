@@ -1417,6 +1417,7 @@ dependencies = [
  "retex-pdf-reader",
  "retex-svg",
  "roxmltree",
+ "sha2",
 ]
 
 [[package]]

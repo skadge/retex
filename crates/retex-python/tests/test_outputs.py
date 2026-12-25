@@ -1,4 +1,4 @@
-"""The output formats of a Document: PDF, SVG, ODT, ODP, HTML, Markdown, DOCX,
+"""The output formats of a Document: PDF, SVG, ODT, ODP, HTML, EPUB, Markdown, DOCX,
 and save() (run by `cargo xtask python`, in `cargo xtask ci --full`)."""
 
 import io
@@ -136,6 +136,18 @@ class OpenDocument(unittest.TestCase):
         self.assertIn('<w:pStyle w:val="Heading1"/>', document)
         self.assertEqual(data, self.doc.to_docx())
 
+    def test_epub(self):
+        data = self.doc.to_epub()
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            first = z.infolist()[0]
+            self.assertEqual((first.filename, first.compress_type), ("mimetype", zipfile.ZIP_STORED))
+            self.assertEqual(z.read("mimetype"), b"application/epub+zip")
+            texts = [n for n in z.namelist() if n.endswith(".xhtml") and "nav" not in n]
+            text = " ".join(xml_text(z.read(n).decode("utf-8")) for n in texts)
+        for words in ("First page text", "Second page text", "Third page text", "Apple", "Banana"):
+            self.assertIn(words, text)
+        self.assertEqual(data, self.doc.to_epub())
+
 
 class Html(unittest.TestCase):
     @classmethod
@@ -243,6 +255,7 @@ class Save(unittest.TestCase):
                 "odp": self.doc.to_odp(),
                 "docx": self.doc.to_docx(),
                 "pptx": self.doc.to_pptx(),
+                "epub": self.doc.to_epub(),
                 "html": self.doc.to_html().encode("utf-8"),
                 "htm": self.doc.to_html().encode("utf-8"),
                 "md": self.doc.to_markdown(media="out_files").encode("utf-8"),

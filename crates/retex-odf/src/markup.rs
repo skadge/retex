@@ -1,0 +1,1529 @@
+//! The blocks of a document as the markup of the web formats: what HTML and
+//! EPUB have in common. The pages around it and the style sheets are in
+//! `html`, `epub` and `webstyle`.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::fmt::Write as _;
+
+use crate::headings::{is_part, line_text, unit_level};
+use retex_flow::{
+    Block, Flow, Formula, Frame, Group, GroupKind, Heading, Inline, Label, Leader, List,
+    NumberFormat, PageStart, Para, ParaStyle, Picture, PictureKind, Position, Purpose, Resource,
+    Role, Rule, TabKind, Table, Target, plain,
+};
+
+/// The size of most of the text, in CSS pixels.
+pub const TEXT_PX: f64 = 18.0;
+
+/// Pictures drawn as images have this many pixels per CSS pixel.
+const RASTER_SCALE: f64 = 2.0;
+
+/// With the files beside the pages, SVG pictures larger than this (in
+/// bytes) are files of their own; smaller ones (formulas) stay in the
+/// page.
+const SVG_INLINE_MAX: usize = 16 * 1024;
+
+/// Where the document is split into pages.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Split {
+    /// One page.
+    #[default]
+    None,
+    /// A page per heading of the top level (chapters, or the sections of
+    /// a document without chapters).
+    Chapter,
+    /// A page per heading of the two top levels.
+    Section,
+}
+
+/// The pages of `blocks`: what comes before the first heading where the
+/// document is split, then a page from each such heading.
+pub fn split(h: &Markup, blocks: Vec<Block>, how: Split) -> Vec<Vec<Block>> {
+    // The top level of the headings but parts (which start pages too).
+    fn least(blocks: &[Block]) -> Option<usize> {
+        blocks
+            .iter()
+            .filter_map(|b| match b {
+                Block::Heading(Heading {
+                    level, content: l, ..
+                }) if !is_part(l) => Some(*level),
+                Block::Group(Group { blocks: inner, .. }) => least(inner),
+                _ => None,
+            })
+            .min()
+    }
+    let below = match how {
+        Split::None => return vec![blocks],
+        Split::Chapter => 0,
+        Split::Section => 1,
+    };
+    let Some(first) = least(&blocks) else {
+        return vec![blocks];
+    };
+    let at =
+        |b: &Block| matches!(b, Block::Heading(Heading { level, .. }) if *level <= first + below);
+    // Text in columns is cut at those headings too.
+    let columns = |kind: &GroupKind, blocks| {
+        Block::Group(Group {
+            kind: kind.clone(),
+            blocks,
+        })
+    };
+    let mut flat: Vec<Block> = Vec::with_capacity(blocks.len());
+    for b in blocks {
+        match b {
+            Block::Group(Group {
+                kind: kind @ GroupKind::Columns { .. },
+                blocks: inner,
+            }) if inner.iter().any(at) => {
+                let mut part: Vec<Block> = Vec::new();
+                for b in inner {
+                    if at(&b) && !part.is_empty() {
+                        flat.push(columns(&kind, std::mem::take(&mut part)));
+                    }
+                    part.push(b);
+                }
+                if !part.is_empty() {
+                    flat.push(columns(&kind, part));
+                }
+            }
+            b => flat.push(b),
+        }
+    }
+    let starts = |b: &Block| match b {
+        Block::Group(Group { blocks: inner, .. }) => inner.first().is_some_and(at),
+        b => at(b),
+    };
+    let is_contents = |b: &Block| {
+        matches!(
+            b,
+            Block::Group(Group {
+                kind: GroupKind::Contents(_),
+                ..
+            })
+        )
+    };
+    // A line of a table of contents: a link to a sectioning unit's
+    // anchor first.
+    let contents_line = |b: &Block| match b {
+        Block::Para(Para { content: l, .. }) => matches!(
+            l.iter().find(|i| !matches!(i, Inline::Anchor(_))),
+            Some(Inline::Link(to, _)) if to.anchor().and_then(unit_level).is_some()
+        ),
+        _ => false,
+    };
+    let mut pages: Vec<Vec<Block>> = vec![Vec::new()];
+    let mut flat = flat.into_iter().peekable();
+    while let Some(b) = flat.next() {
+        // The table of contents' heading stays on the first page, with
+        // the title page.
+        let contents =
+            pages.len() == 1 && (is_contents(&b) || flat.peek().is_some_and(contents_line));
+        if starts(&b) && !contents {
+            // Anchors alone just before the heading (hyperref's
+            // \phantomsection) go with it.
+            let mut moved = Vec::new();
+            while let Some(last) = pages.last_mut()
+                && last.last().is_some_and(|p| h.only_anchors(p))
+            {
+                moved.insert(0, last.pop().expect("a block"));
+            }
+            if pages.last().is_some_and(|p| !p.is_empty()) {
+                pages.push(Vec::new());
+            }
+            pages.last_mut().expect("a page").append(&mut moved);
+        }
+        pages.last_mut().expect("a page").push(b);
+    }
+    pages
+}
+
+/// Clears the page start of the first of `blocks`: the document starts with
+/// it.
+pub fn no_start(blocks: &mut [Block]) {
+    match blocks.first_mut() {
+        Some(Block::Para(Para { start, .. }) | Block::Heading(Heading { start, .. })) => {
+            *start = None;
+        }
+        Some(Block::Group(g)) => no_start(&mut g.blocks),
+        _ => {}
+    }
+}
+
+/// `blocks`, the space above the
+/// paragraphs at their tops (which TeX drops) that of paragraphs of the
+/// same style elsewhere: a paragraph style without space above, used
+/// only at the tops of pages or much less than the same style with
+/// space above (a table of contents' line at the top of a page),
+/// becomes that style.
+pub fn page_tops(flow: &Flow, mut blocks: Vec<Block>) -> Vec<Block> {
+    /// What has a style: a paragraph's role or a heading's level.
+    #[derive(Clone, PartialEq, Eq, Hash)]
+    enum Of {
+        Para(Role),
+        Heading(usize),
+    }
+    fn walk(blocks: &mut [Block], f: &mut dyn FnMut(Of, &mut usize, bool)) {
+        for b in blocks {
+            match b {
+                Block::Para(p) => f(Of::Para(p.role.clone()), &mut p.style, p.start.is_some()),
+                Block::Heading(h) => f(Of::Heading(h.level), &mut h.style, h.start.is_some()),
+                Block::List(List { items, .. }) => {
+                    items.iter_mut().for_each(|i| walk(&mut i.blocks, f))
+                }
+                Block::Table(t) => t
+                    .rows
+                    .iter_mut()
+                    .flat_map(|r| &mut r.cells)
+                    .for_each(|c| walk(&mut c.blocks, f)),
+                Block::Group(Group { blocks: inner, .. }) => walk(inner, f),
+            }
+        }
+    }
+    // How often each style is used for what, and how often at the top of
+    // a page, in the order of the styles.
+    let mut uses: BTreeMap<usize, Vec<(Of, usize, usize)>> = BTreeMap::new();
+    walk(&mut blocks, &mut |of, s, starts| {
+        let of_style = uses.entry(*s).or_default();
+        let k = of_style.iter().position(|u| u.0 == of).unwrap_or_else(|| {
+            of_style.push((of, 0, 0));
+            of_style.len() - 1
+        });
+        of_style[k].1 += 1;
+        of_style[k].2 += usize::from(starts);
+    });
+    let same = |a: &ParaStyle, b: &ParaStyle| {
+        a.align == b.align
+            && a.margin_left == b.margin_left
+            && a.margin_right == b.margin_right
+            && a.indent == b.indent
+            && a.line == b.line
+            && a.keep == b.keep
+            && a.drop == b.drop
+            && a.tabs.len() == b.tabs.len()
+            && a.tabs
+                .iter()
+                .zip(&b.tabs)
+                .all(|(x, y)| x.kind == y.kind && x.leader == y.leader && x.position == y.position)
+    };
+    let mut to: HashMap<(Of, usize), usize> = HashMap::new();
+    for (&s, of_style) in &uses {
+        let st = &flow.para_styles[s];
+        if st.margin_top != 0.0 {
+            continue;
+        }
+        for (of, n, tops) in of_style {
+            let other = uses
+                .iter()
+                .filter(|&(&t, _)| t != s && flow.para_styles[t].margin_top > 0.0)
+                .filter(|&(&t, _)| same(st, &flow.para_styles[t]))
+                .filter_map(|(&t, us)| {
+                    let u = us.iter().find(|u| u.0 == *of && u.1 > u.2)?;
+                    Some((t, u.1))
+                })
+                .max_by_key(|u| u.1);
+            // Used only at the tops of pages, or much less than the
+            // style with space above.
+            if let Some((t, m)) = other
+                && (tops == n || m >= 3 * n)
+            {
+                to.insert((of.clone(), s), t);
+            }
+        }
+    }
+    walk(&mut blocks, &mut |of, s, _| {
+        if let Some(&t) = to.get(&(of, *s)) {
+            *s = t;
+        }
+    });
+    blocks
+}
+
+/// The line `l` without the page number of a table of contents' line:
+/// a link to a heading, then dots or a tab, and a number.
+fn without_page_number(l: &[Inline]) -> Option<Vec<Inline>> {
+    let last = l
+        .iter()
+        .rposition(|i| matches!(i, Inline::Link(Target::Anchor(_), _)))?;
+    let mut tail = String::new();
+    for i in &l[last + 1..] {
+        match i {
+            Inline::Text(t, _) => tail.push_str(t),
+            Inline::Tab => {}
+            _ => return None,
+        }
+    }
+    let number: String = tail
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '.')
+        .collect();
+    let page = !number.is_empty()
+        && (number.chars().all(|c| c.is_ascii_digit())
+            || number.chars().all(|c| "ivxlcdm".contains(c))
+            || number.chars().all(|c| "IVXLCDM".contains(c)));
+    page.then(|| l[..=last].to_vec())
+}
+
+/// The page of each id in `bodies`, for the links between pages.
+pub fn owners(bodies: &[String]) -> HashMap<String, usize> {
+    let mut owner = HashMap::new();
+    for (k, b) in bodies.iter().enumerate() {
+        for id in ids(b) {
+            owner.entry(id.to_owned()).or_insert(k);
+        }
+    }
+    owner
+}
+
+/// The id of anchor `name` in an EPUB publication, without white space.
+pub fn id_of(name: &str) -> String {
+    let id = |c: char| {
+        if c.is_whitespace() || c == '%' {
+            '_'
+        } else {
+            c
+        }
+    };
+    name.chars().map(id).collect()
+}
+
+/// Whether `uri` has a scheme (`https:`): it is not a file beside the
+/// document.
+fn has_scheme(uri: &str) -> bool {
+    uri.trim().split_once(':').is_some_and(|(scheme, rest)| {
+        !rest.is_empty()
+            && scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+            && !scheme.eq_ignore_ascii_case("file")
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+    })
+}
+
+/// The ids in `html`.
+fn ids(html: &str) -> impl Iterator<Item = &str> {
+    html.split(" id=\"")
+        .skip(1)
+        .filter_map(|r| r.split_once('"').map(|(id, _)| id))
+}
+
+/// Page `k`'s links to anchors of the other pages, made links to them.
+pub fn link_pages(
+    body: &str,
+    k: usize,
+    owner: &HashMap<String, usize>,
+    names: &[String],
+) -> String {
+    let mut out = String::with_capacity(body.len() + body.len() / 64);
+    let mut rest = body;
+    while let Some(at) = rest.find(" href=\"#") {
+        let (before, after) = rest.split_at(at + 7);
+        out.push_str(before);
+        let id = after[1..].split('"').next().unwrap_or("");
+        if let Some(&p) = owner.get(id)
+            && p != k
+        {
+            out.push_str(&names[p]);
+        }
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A heading: its level, id and text (in HTML and plain).
+pub struct PageHeading {
+    pub level: usize,
+    pub id: String,
+    pub html: String,
+    pub text: String,
+}
+
+/// The files of the document (fonts, images, pictures, the style
+/// sheet): in the page or beside it.
+pub struct Assets {
+    /// The directory of the files, relative to the pages; `None`: data
+    /// URLs.
+    pub dir: Option<String>,
+    pub files: Vec<(String, Vec<u8>)>,
+    /// The URL of each file, by its name in the flow.
+    pub urls: HashMap<String, String>,
+}
+
+impl Assets {
+    /// The URL of file `name` (in the flow) with `data`, a file named
+    /// after it.
+    pub fn url(&mut self, name: &str, mime: &str, data: &[u8]) -> String {
+        if let Some(u) = self.urls.get(name) {
+            return u.clone();
+        }
+        let url = match &self.dir {
+            None => format!("data:{mime};base64,{}", base64(data)),
+            Some(dir) => {
+                let base = name.rsplit('/').next().unwrap_or(name);
+                let mut file = format!("{dir}/{base}");
+                let mut n = 1;
+                while self.files.iter().any(|(f, _)| *f == file) {
+                    n += 1;
+                    file = format!("{dir}/{n}-{base}");
+                }
+                self.files.push((file.clone(), data.to_vec()));
+                file
+            }
+        };
+        self.urls.insert(name.to_owned(), url.clone());
+        url
+    }
+}
+
+/// A document being converted.
+pub struct Markup<'a> {
+    pub flow: &'a Flow,
+    pub syntax: Syntax,
+    /// EPUB: the names of the anchors of the text (a link to another is
+    /// text), and the ids written, which are unique.
+    pub anchors: HashSet<String>,
+    ids: HashSet<String>,
+    /// The pages of the printed document: the id and the number of each.
+    pub printed: Vec<(String, String)>,
+    /// Whether a picture that is no decoration has no alternative text.
+    pub alt_missing: bool,
+    /// The size of most of the text, in points: the unit of lengths.
+    pub base: f64,
+    /// The footnotes: label and text.
+    pub notes: Vec<(String, String)>,
+    pub pictures: usize,
+    /// The class of each list's labels.
+    pub lists: HashMap<String, String>,
+    pub list_css: String,
+    pub used_text: Vec<bool>,
+    /// Whether a formula is MathML.
+    pub used_math: bool,
+    pub used_para: Vec<bool>,
+    pub assets: Assets,
+    /// SVG pictures larger than this are drawn as images.
+    pub raster_above: usize,
+    /// Whether headings get ids (for the contents beside the pages).
+    pub heading_ids: bool,
+    /// The headings written so far.
+    pub heading_no: usize,
+    /// The headings of the page being written.
+    pub headings: Vec<PageHeading>,
+    /// The characters of the text written, by font family (`""`: all).
+    pub chars: HashMap<String, BTreeSet<char>>,
+}
+
+/// The syntax of the elements, and what the format has of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Syntax {
+    /// HTML in a browser.
+    Html,
+    /// The XML syntax of HTML, in an EPUB publication.
+    Epub,
+}
+
+impl<'a> Markup<'a> {
+    /// To write `flow`, its files in directory `dir` (in the page without
+    /// one), its SVG pictures of more than `raster_above` bytes as images.
+    pub fn new(
+        flow: &'a Flow,
+        syntax: Syntax,
+        dir: Option<String>,
+        raster_above: usize,
+    ) -> Markup<'a> {
+        Markup {
+            flow,
+            syntax,
+            anchors: HashSet::new(),
+            ids: HashSet::new(),
+            printed: Vec::new(),
+            alt_missing: false,
+            base: flow.text_size().max(1.0),
+            notes: Vec::new(),
+            pictures: 0,
+            lists: HashMap::new(),
+            list_css: String::new(),
+            used_text: vec![false; flow.text_styles.len()],
+            used_math: false,
+            used_para: vec![false; flow.para_styles.len()],
+            assets: Assets {
+                dir,
+                files: Vec::new(),
+                urls: HashMap::new(),
+            },
+            raster_above,
+            heading_ids: false,
+            heading_no: 0,
+            headings: Vec::new(),
+            chars: HashMap::new(),
+        }
+    }
+}
+
+impl Markup<'_> {
+    /// What ends the tag of an element without content.
+    fn void(&self) -> &'static str {
+        match self.syntax {
+            Syntax::Html => "",
+            Syntax::Epub => "/",
+        }
+    }
+
+    /// The place `name` of the text that links lead to.
+    fn anchor(&mut self, name: &str) -> String {
+        match self.syntax {
+            Syntax::Html => format!("<a id=\"{}\"></a>", esc(name)),
+            Syntax::Epub if self.ids.insert(name.to_owned()) => {
+                format!("<span id=\"{}\"></span>", esc(&id_of(name)))
+            }
+            Syntax::Epub => String::new(),
+        }
+    }
+
+    /// The reference to `to`, if the format can have it: an EPUB
+    /// publication has no link to a place or a file that it lacks.
+    fn reference(&self, to: &Target) -> Option<String> {
+        if self.syntax == Syntax::Html {
+            return Some(to.href().into_owned());
+        }
+        match to {
+            Target::Anchor(name) => self
+                .anchors
+                .contains(name)
+                .then(|| format!("#{}", id_of(name))),
+            Target::Uri(uri) => has_scheme(uri).then(|| uri.trim().replace(' ', "%20")),
+        }
+    }
+
+    /// The start of page `number` of the printed document.
+    fn printed_page(&mut self, number: &str) -> String {
+        if self.syntax == Syntax::Html {
+            return String::new();
+        }
+        let id = format!("retex-page-{}", self.printed.len() + 1);
+        let mark = format!(
+            "<span epub:type=\"pagebreak\" role=\"doc-pagebreak\" id=\"{id}\" aria-label=\"{}\"></span>",
+            esc(number)
+        );
+        self.printed.push((id, number.to_owned()));
+        mark
+    }
+
+    /// The footnotes from the `first`, at the end of a page.
+    pub fn notes_html(&self, first: usize) -> String {
+        let mut notes = String::new();
+        if self.notes.len() <= first {
+            return notes;
+        }
+        let (epub, void) = (self.syntax == Syntax::Epub, self.void());
+        let _ = write!(notes, "<section class=\"footnotes\">\n<hr{void}>\n");
+        let (tag, back_role) = if epub {
+            (
+                "aside epub:type=\"footnote\" role=\"doc-footnote\"",
+                " role=\"doc-backlink\"",
+            )
+        } else {
+            ("div", "")
+        };
+        let end = tag.split(' ').next().unwrap_or(tag);
+        for (k, (label, body)) in self.notes.iter().enumerate().skip(first) {
+            let back = format!(
+                "<a class=\"back\"{back_role} href=\"#fnref{}\">{}</a> ",
+                k + 1,
+                esc(label)
+            );
+            // The label in the note's first paragraph.
+            let body = match body
+                .find("<p")
+                .and_then(|p| body[p..].find('>').map(|e| p + e + 1))
+            {
+                Some(at) => format!("{}{back}{}", &body[..at], &body[at..]),
+                None => format!("<p>{back}</p>{body}"),
+            };
+            let _ = writeln!(
+                notes,
+                "<{tag} class=\"footnote\" id=\"fn{}\">{body}</{end}>",
+                k + 1
+            );
+        }
+        notes.push_str("</section>\n");
+        notes
+    }
+
+    /// The text of a line, for a page's title: the raised and lowered
+    /// letters of the TeX and LaTeX logos letters of the word.
+    fn text_of(&self, l: &[Inline]) -> String {
+        let pieces: Vec<(&str, f64)> = l
+            .iter()
+            .flat_map(|i| match i {
+                Inline::Formula(f) => f.shown.as_slice(),
+                i => std::slice::from_ref(i),
+            })
+            .filter_map(|i| match i {
+                Inline::Text(t, s) => Some((t.as_str(), self.flow.text_styles[*s].raise)),
+                _ => None,
+            })
+            .collect();
+        let mut out = String::new();
+        for (k, &(t, raise)) in pieces.iter().enumerate() {
+            let prev = k.checked_sub(1).map(|p| pieces[p].0);
+            let next = pieces.get(k + 1).map(|p| p.0);
+            let logo = |before: char, after: char| {
+                prev.is_some_and(|p| p.ends_with(before))
+                    && next.is_some_and(|n| n.starts_with(after))
+            };
+            match t {
+                "E" if raise < -0.01 && logo('T', 'X') => out.push('e'),
+                "A" if raise > 0.01 && logo('L', 'T') => out.push('a'),
+                t => out.push_str(t),
+            }
+        }
+        out.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    /// Whether a block is a paragraph of one picture as wide as most of
+    /// the text (with anchors).
+    fn picture_alone(&self, b: &Block) -> bool {
+        let l = match b {
+            Block::Para(p) => &p.content,
+            // (After a float: its last part.)
+            Block::Group(Group {
+                kind: GroupKind::Float(_),
+                blocks,
+            }) => return blocks.last().is_some_and(|b| self.picture_alone(b)),
+            _ => return false,
+        };
+        let mut pictures = l.iter().filter(|i| !matches!(i, Inline::Anchor(_)));
+        matches!(
+            (pictures.next(), pictures.next()),
+            (Some(Inline::Picture(p)), None) if p.width > 0.5 * self.flow.page.text_width
+        )
+    }
+
+    /// Whether a block is a paragraph of one SVG picture that draws
+    /// rules only (unfilled paths: frames).
+    fn rules_only(&self, b: &Block) -> bool {
+        let Block::Para(Para { content: l, .. }) = b else {
+            return false;
+        };
+        let mut pictures = l.iter().filter(|i| !matches!(i, Inline::Anchor(_)));
+        matches!(
+            (pictures.next(), pictures.next()),
+            (Some(Inline::Picture(p)), None) if p.kind == PictureKind::Rule
+        )
+    }
+
+    /// Whether a block is a paragraph of pictures (and spaces between
+    /// them) only.
+    fn only_pictures(&self, b: &Block) -> bool {
+        let Block::Para(Para { content: l, .. }) = b else {
+            return false;
+        };
+        l.iter().any(|i| matches!(i, Inline::Picture(_)))
+            && l.iter().all(|i| match i {
+                Inline::Picture(_) | Inline::Anchor(_) | Inline::Tab => true,
+                Inline::Text(t, _) => t.trim().is_empty(),
+                _ => false,
+            })
+    }
+
+    /// Whether a block is a paragraph of anchors only.
+    fn only_anchors(&self, b: &Block) -> bool {
+        matches!(b, Block::Para(Para { content: l, .. }) if !l.is_empty()
+            && l.iter().all(|i| matches!(i, Inline::Anchor(_))))
+    }
+
+    /// A length in points, relative to the text's size.
+    pub fn rem(&self, v: f64) -> String {
+        let r = v / self.base;
+        let s = format!("{r:.3}");
+        let s = s.trim_end_matches('0').trim_end_matches('.');
+        if s == "0" || s == "-0" {
+            "0".to_owned()
+        } else {
+            format!("{s}rem")
+        }
+    }
+
+    /// The role of a paragraph.
+    fn role<'b>(&self, b: &'b Block) -> Option<&'b Role> {
+        match b {
+            Block::Para(p) => Some(&p.role),
+            _ => None,
+        }
+    }
+
+    /// Blocks; `top`: of the document (its header).
+    pub fn blocks(&mut self, blocks: &[Block], top: bool) -> String {
+        let mut out = String::new();
+        let mut k = 0;
+        // The title, authors and date first: the header.
+        if top {
+            let n = blocks
+                .iter()
+                .take_while(|b| {
+                    matches!(
+                        self.role(b),
+                        Some(Role::Title | Role::Subtitle | Role::Author | Role::Date)
+                    )
+                })
+                .count();
+            if n > 0 {
+                out.push_str("<header>\n");
+                out.push_str(&self.blocks(&blocks[..n], false));
+                out.push_str("</header>\n");
+                k = n;
+            }
+        }
+        while k < blocks.len() {
+            // Frames (`\fbox`) drawn around pictures: a picture of rules
+            // only before a paragraph of pictures, which the conversion
+            // cut out of it. The pictures get a border instead.
+            if k + 1 < blocks.len()
+                && self.rules_only(&blocks[k])
+                && self.only_pictures(&blocks[k + 1])
+            {
+                let html = self.block(&blocks[k + 1]);
+                out.push_str(&html.replacen(" class=\"", " class=\"framed ", 1));
+                k += 2;
+                continue;
+            }
+            let mut html = self.block(&blocks[k]);
+            // After a picture alone in its paragraph (a box), the space
+            // TeX left below it: the paragraph's baseline is not at the
+            // picture's foot, and the space above the next paragraph
+            // counts part of the picture again.
+            if k > 0
+                && self.picture_alone(&blocks[k - 1])
+                && let Block::Para(Para { style: s, .. }) = &blocks[k]
+                && self.flow.para_styles[*s].margin_top > 0.8 * self.base
+            {
+                let top = format!(
+                    " style=\"margin-top:{}\" class=\"",
+                    self.rem(0.8 * self.base)
+                );
+                html = html.replacen(" class=\"", &top, 1);
+            }
+            out.push_str(&html);
+            k += 1;
+        }
+        out
+    }
+
+    /// The parts of a float, its captions as such.
+    fn float(&mut self, blocks: &[Block]) -> String {
+        let mut out = String::from("<figure>\n");
+        // (A figure has one caption, first or last in it.)
+        let caption = |b: &Block| matches!(b, Block::Para(p) if matches!(p.role, Role::Caption(_)));
+        let ends = [blocks.first(), blocks.last()];
+        let one = blocks.iter().filter(|b| caption(b)).count() == 1
+            && ends.into_iter().flatten().any(caption);
+        let tag = match self.syntax {
+            Syntax::Epub if !one => "p",
+            _ => "figcaption",
+        };
+        let mut framed = false;
+        for (j, b) in blocks.iter().enumerate() {
+            // Frames around the pictures of the next paragraph.
+            if self.rules_only(b) && blocks.get(j + 1).is_some_and(|n| self.only_pictures(n)) {
+                framed = true;
+                continue;
+            }
+            if std::mem::take(&mut framed) {
+                let html = self.block(b);
+                out.push_str(&html.replacen(" class=\"", " class=\"framed ", 1));
+                continue;
+            }
+            if let Block::Para(Para {
+                style: s,
+                content: l,
+                start,
+                role: Role::Caption(_),
+            }) = b
+            {
+                let class = self.para_class(*s, start.as_ref());
+                let content = self.paragraph_content(*s, l);
+                let _ = writeln!(out, "<{tag} class=\"{class}\">{content}</{tag}>");
+            } else {
+                out.push_str(&self.block(b));
+            }
+        }
+        out.push_str("</figure>\n");
+        out
+    }
+
+    /// A table of contents: its heading, and its entries in a `nav`.
+    fn contents(&mut self, blocks: &[Block]) -> String {
+        let title = usize::from(matches!(blocks.first(), Some(Block::Heading(_))));
+        let (title, entries) = blocks.split_at(title);
+        let mut out: String = title.iter().map(|b| self.block(b)).collect();
+        out.push_str("<nav class=\"toc\">\n");
+        entries.iter().for_each(|b| out.push_str(&self.block(b)));
+        out.push_str("</nav>\n");
+        out
+    }
+
+    /// Verbatim lines: preformatted text.
+    fn code(&mut self, blocks: &[Block]) -> String {
+        let mut lines = Vec::with_capacity(blocks.len());
+        let mut class = String::new();
+        let mut size = None;
+        for b in blocks {
+            let Block::Para(p) = b else { continue };
+            if class.is_empty() {
+                class = self.para_class(p.style, p.start.as_ref());
+            }
+            size = size.or_else(|| {
+                p.content.iter().find_map(|i| match i {
+                    Inline::Text(_, t) => self.flow.text_styles[*t].size,
+                    _ => None,
+                })
+            });
+            lines.push(self.inlines(&p.content));
+        }
+        // The lines' spacing from their text's size.
+        let style = size.map_or(String::new(), |v| {
+            format!(" style=\"font-size:{};line-height:1.3\"", self.rem(v))
+        });
+        format!("<pre class=\"{class}\"{style}>{}</pre>\n", lines.join("\n"))
+    }
+
+    /// The blocks of a box of frame `f`: its title and its body.
+    fn boxed(&mut self, f: &Frame, blocks: &[Block]) -> String {
+        let (title, body) = match blocks.split_first() {
+            Some((
+                Block::Group(Group {
+                    kind: GroupKind::BoxTitle,
+                    blocks: title,
+                }),
+                body,
+            )) => (title.as_slice(), body),
+            _ => (&[][..], blocks),
+        };
+        let mut style = String::new();
+        let color = f.rule_color.as_deref().unwrap_or("#000000");
+        for (side, w) in ["top", "bottom", "left", "right"].iter().zip(f.rules) {
+            if w > 0.0 {
+                let _ = write!(style, "border-{side}:{} solid {color};", self.rem(w));
+            }
+        }
+        if let Some(b) = &f.background {
+            let _ = write!(style, "background:{b};");
+        }
+        // The space above the box: its first paragraph's.
+        if let Some(Block::Para(Para { style: s, .. }) | Block::Heading(Heading { style: s, .. })) =
+            title.first().or(body.first())
+        {
+            let top = self.flow.para_styles[*s].margin_top.min(2.4 * self.base);
+            if top > 0.0 {
+                let _ = write!(style, "margin-top:{};", self.rem(top));
+            }
+        }
+        for (side, m) in ["left", "right"].iter().zip(f.margin) {
+            if m > 0.0 {
+                let _ = write!(style, "margin-{side}:{};", self.rem(m));
+            }
+        }
+        let padding = |h: &Self, p: &[f64; 4]| {
+            format!(
+                "padding:{} {} {} {}",
+                h.rem(p[0]),
+                h.rem(p[3]),
+                h.rem(p[1]),
+                h.rem(p[2])
+            )
+        };
+        let mut out = format!("<div class=\"box\" style=\"{style}\">\n");
+        if !title.is_empty() {
+            let mut style = padding(self, &f.title_padding);
+            if let Some(b) = &f.title_background {
+                let _ = write!(style, ";background:{b}");
+            }
+            let inner = self.blocks(title, false);
+            let _ = write!(
+                out,
+                "<div class=\"box-title\" style=\"{style}\">\n{inner}</div>\n"
+            );
+        }
+        let style = padding(self, &f.padding);
+        let inner = self.blocks(body, false);
+        let _ = write!(
+            out,
+            "<div class=\"box-body\" style=\"{style}\">\n{inner}</div>\n</div>\n"
+        );
+        out
+    }
+
+    /// The classes of a paragraph of style `s`, which starts page `start`.
+    fn para_class(&mut self, s: usize, start: Option<&PageStart>) -> String {
+        self.used_para[s] = true;
+        let mut class = format!("p{s}");
+        if start.is_some() {
+            class.push_str(" pb");
+        }
+        class
+    }
+
+    fn block(&mut self, b: &Block) -> String {
+        match b {
+            Block::Para(Para {
+                role,
+                style: s,
+                content: l,
+                start,
+                ..
+            }) => {
+                // A page that starts here is not a part of the line.
+                let pages = l.iter().take_while(|i| matches!(i, Inline::Page(_)));
+                let (pages, l) = l.split_at(pages.count());
+                let pages = self.inlines(pages);
+                if l.is_empty() {
+                    return pages;
+                }
+                let st = &self.flow.para_styles[*s];
+                let tag = match role {
+                    Role::Title => "h1",
+                    _ => "p",
+                };
+                let mut class = self.para_class(*s, start.as_ref());
+                match role {
+                    Role::Subtitle => class.push_str(" subtitle"),
+                    Role::Author | Role::Date => class.push_str(" author"),
+                    Role::Caption(_) => class.push_str(" caption"),
+                    _ => {}
+                }
+                // A line of a table of contents without its page number.
+                let stripped = without_page_number(l);
+                let l = stripped.as_deref().unwrap_or(l);
+                let tabbed = l.iter().any(|i| matches!(i, Inline::Tab)) && !st.tabs.is_empty();
+                if self.picture_alone(b)
+                    && l.iter()
+                        .any(|i| matches!(i, Inline::Picture(p) if p.width > 2.5 * p.height))
+                {
+                    class.push_str(" wide");
+                }
+                let content = if tabbed {
+                    let (extra, content) = self.tabbed(*s, l);
+                    class.push_str(extra);
+                    content
+                } else {
+                    self.paragraph_content(*s, l)
+                };
+                format!("<{tag} class=\"{class}\">{pages}{content}</{tag}>\n")
+            }
+            Block::Heading(Heading {
+                level,
+                style: s,
+                content: l,
+                start,
+                ..
+            }) => {
+                let class = self.para_class(*s, start.as_ref());
+                let content = self.inlines(l);
+                let mut id = String::new();
+                if self.heading_ids {
+                    // The heading's anchor, or an id of its own.
+                    let anchor = l.iter().find_map(|i| match i {
+                        Inline::Anchor(a) => Some(a.clone()),
+                        _ => None,
+                    });
+                    self.heading_no += 1;
+                    let name = match anchor {
+                        Some(a) => a,
+                        None => {
+                            let name = format!("h{}", self.heading_no);
+                            id = format!(" id=\"{name}\"");
+                            name
+                        }
+                    };
+                    // The heading in the contents: its text, without
+                    // anchors, links or notes, on one line.
+                    let style = l
+                        .iter()
+                        .find_map(|i| match i {
+                            Inline::Text(_, s) => Some(*s),
+                            _ => None,
+                        })
+                        .unwrap_or(0);
+                    let bare: Vec<Inline> = plain(l)
+                        .into_iter()
+                        .flat_map(|i| match i {
+                            Inline::Link(_, inner) => inner,
+                            Inline::Break => vec![Inline::Text(" ".to_owned(), style)],
+                            i => vec![i],
+                        })
+                        .filter(|i| {
+                            matches!(
+                                i,
+                                Inline::Text(..) | Inline::Picture(_) | Inline::Formula(_)
+                            )
+                        })
+                        .collect();
+                    let html = self.inlines(&bare);
+                    self.headings.push(PageHeading {
+                        level: *level,
+                        id: name,
+                        html,
+                        text: self.text_of(&bare),
+                    });
+                }
+                // The document's title is the first level.
+                let level = (*level + 1).min(6);
+                format!("<h{level}{id} class=\"{class}\">{content}</h{level}>\n")
+            }
+            Block::List(l) => self.list(l),
+            Block::Table(t) => self.table(t),
+            Block::Group(Group { kind, blocks }) => match kind {
+                GroupKind::Columns { count, gap, .. } => {
+                    let inner = self.blocks(blocks, false);
+                    format!(
+                        "<div class=\"cols\" style=\"column-count:{count};column-gap:{}\">\n{inner}</div>\n",
+                        self.rem(*gap)
+                    )
+                }
+                GroupKind::Float(_) => self.float(blocks),
+                GroupKind::Box(frame) => self.boxed(frame, blocks),
+                GroupKind::BoxTitle => self.blocks(blocks, false),
+                GroupKind::Contents(_) => self.contents(blocks),
+                GroupKind::Abstract => {
+                    let inner = self.blocks(blocks, false);
+                    format!("<section class=\"abstract\">\n{inner}</section>\n")
+                }
+                GroupKind::Quotation => {
+                    let inner = self.blocks(blocks, false);
+                    format!("<blockquote>\n{inner}</blockquote>\n")
+                }
+                GroupKind::Code => self.code(blocks),
+            },
+        }
+    }
+
+    /// A paragraph's content (its drop cap).
+    fn paragraph_content(&mut self, _s: usize, l: &[Inline]) -> String {
+        self.inlines(l)
+    }
+
+    /// A paragraph with tabs: a displayed formula and its number, a
+    /// table of contents' line; its extra classes and content.
+    fn tabbed(&mut self, s: usize, l: &[Inline]) -> (&'static str, String) {
+        let mut segments: Vec<&[Inline]> = Vec::new();
+        let mut start = 0;
+        for (k, i) in l.iter().enumerate() {
+            if matches!(i, Inline::Tab) {
+                segments.push(&l[start..k]);
+                start = k + 1;
+            }
+        }
+        segments.push(&l[start..]);
+        let tabs = self.flow.para_styles[s].tabs.clone();
+        // A formula centred, its number at the right edge.
+        if segments.len() == 3
+            && segments[0].is_empty()
+            && tabs.first().is_some_and(|t| t.kind == TabKind::Center)
+        {
+            let c = self.inlines(segments[1]);
+            let r = self.inlines(segments[2]);
+            return (
+                " eq",
+                format!("<span></span><span>{c}</span><span>{r}</span>"),
+            );
+        }
+        let mut out = String::new();
+        for (k, seg) in segments.iter().enumerate() {
+            if k > 0 {
+                let stop = tabs.get(k - 1);
+                match stop {
+                    Some(t) if t.kind == TabKind::Right => {
+                        let leader = match t.leader {
+                            Leader::Line => " leader line",
+                            Leader::Dots => " leader",
+                            Leader::None => "",
+                        };
+                        let _ = write!(out, "<span class=\"fill{leader}\"></span>");
+                    }
+                    _ => out.push_str("<span class=\"tab\"></span>"),
+                }
+            }
+            let _ = write!(out, "<span>{}</span>", self.inlines(seg));
+        }
+        (" tabs", out)
+    }
+
+    fn inlines(&mut self, l: &[Inline]) -> String {
+        let mut out = String::new();
+        let mut l = plain(l);
+        // A word of typewriter text broken at its hyphen at the end of a
+        // line (`hyphen-base`): no space after the hyphen.
+        for k in 1..l.len() {
+            if let [Inline::Text(a, sa), Inline::Text(b, sb)] = &mut l[k - 1..=k]
+                && self.flow.fixed(*sa)
+                && self.flow.fixed(*sb)
+                && b.starts_with(|c: char| c.is_alphanumeric())
+                && let Some(word) = a.strip_suffix("- ")
+                && word.ends_with(|c: char| c.is_alphanumeric())
+            {
+                a.pop();
+            }
+        }
+        // The size of the text around the formulas.
+        let size = l.iter().find_map(|i| match i {
+            Inline::Text(t, s) if !t.trim().is_empty() => self.flow.text_styles[*s].size,
+            _ => None,
+        });
+        for i in &l {
+            match i {
+                Inline::Text(t, s) => {
+                    self.used_text[*s] = true;
+                    let family = self.flow.text_styles[*s].family.clone().unwrap_or_default();
+                    self.chars.entry(family).or_default().extend(t.chars());
+                    self.chars
+                        .entry(String::new())
+                        .or_default()
+                        .extend(t.chars());
+                    let _ = write!(out, "<span class=\"t{s}\">{}</span>", esc(t));
+                }
+                Inline::Link(to, inner) => {
+                    let inner = self.inlines(inner);
+                    match self.reference(to) {
+                        Some(to) => {
+                            let _ = write!(out, "<a href=\"{}\">{inner}</a>", esc(&to));
+                        }
+                        None => out.push_str(&inner),
+                    }
+                }
+                Inline::Picture(p) => out.push_str(&self.picture(p)),
+                Inline::Note(n) => {
+                    let body = self.blocks(&n.blocks, false);
+                    self.notes.push((n.label.clone(), body));
+                    let k = self.notes.len();
+                    let role = match self.syntax {
+                        Syntax::Html => "",
+                        Syntax::Epub => " epub:type=\"noteref\" role=\"doc-noteref\"",
+                    };
+                    let _ = write!(
+                        out,
+                        "<sup class=\"fnref\"><a{role} href=\"#fn{k}\" id=\"fnref{k}\">{}</a></sup>",
+                        esc(&n.label)
+                    );
+                }
+                Inline::Formula(f) => out.push_str(&self.formula(f, size)),
+                Inline::Anchor(name) => out.push_str(&self.anchor(name)),
+                Inline::Page(number) => out.push_str(&self.printed_page(number)),
+                Inline::Break => {
+                    let _ = write!(out, "<br{}>", self.void());
+                }
+                Inline::Tab => out.push_str("<span class=\"tab\"></span>"),
+                Inline::Field(_, inner) => out.push_str(&self.inlines(inner)),
+            }
+        }
+        out
+    }
+
+    /// A formula as MathML, in the size of the text around it, `around`
+    /// (its own where there is none), with the spaces at its ends.
+    fn formula(&mut self, f: &Formula, around: Option<f64>) -> String {
+        self.used_math = true;
+        let text = line_text(&f.shown);
+        let mut style = String::new();
+        let size = around.unwrap_or(f.size);
+        if (size - self.base).abs() > 0.05 * self.base {
+            let _ = write!(style, "font-size:{};", self.rem(size));
+        }
+        if let Some(c) = &f.color {
+            let _ = write!(style, "color:{c};");
+        }
+        let mut math = f.math.mathml(f.block);
+        if !style.is_empty() {
+            math.insert_str("<math".len(), &format!(" style=\"{style}\""));
+        }
+        let space = |yes: bool| if yes { " " } else { "" };
+        format!(
+            "{}{math}{}",
+            space(text.starts_with(' ')),
+            space(text.ends_with(' '))
+        )
+    }
+
+    /// A picture in a line: SVG in the page, an image as a data URL.
+    fn picture(&mut self, p: &Picture) -> String {
+        let (file, alt) = (p.resource.as_str(), p.text());
+        let (w, h, above) = (p.width, p.height, p.above);
+        let Some(Resource {
+            media_type: mime,
+            data,
+        }) = self.flow.resources.get(file)
+        else {
+            return esc(alt);
+        };
+        let style = format!(
+            "width:{};aspect-ratio:{:.4};vertical-align:{}",
+            self.rem(w),
+            w / h.max(0.01),
+            self.rem(above - h)
+        );
+        let alt = alt.split_whitespace().collect::<Vec<_>>().join(" ");
+        if alt.is_empty() && matches!(p.kind, PictureKind::Image | PictureKind::Drawing) {
+            self.alt_missing = true;
+        }
+        let void = self.void();
+        let img = |url: &str| {
+            format!(
+                "<img class=\"pic\" src=\"{}\" alt=\"{}\" style=\"{style}\"{void}>",
+                esc(url),
+                esc(&alt)
+            )
+        };
+        if *mime != "image/svg+xml" {
+            return img(&self.assets.url(file, mime, data));
+        }
+        // A large picture (a page of a PDF file with its photographs)
+        // as an image, at twice its size on the screen.
+        if data.len() > self.raster_above {
+            let key = format!("{file}#raster");
+            let url = match self.assets.urls.get(&key) {
+                Some(u) => Some(u.clone()),
+                None => {
+                    let px = w / self.base * TEXT_PX * RASTER_SCALE;
+                    raster(data, px).map(|(ext, mime, bytes)| {
+                        let stem = file.rsplit_once('.').map_or(file, |(s, _)| s);
+                        let url = self.assets.url(&format!("{stem}.{ext}"), mime, &bytes);
+                        self.assets.urls.insert(key, url.clone());
+                        url
+                    })
+                }
+            };
+            if let Some(url) = url {
+                return img(&url);
+            }
+        }
+        if self.assets.dir.is_some() && data.len() > SVG_INLINE_MAX {
+            return img(&self.assets.url(file, mime, data));
+        }
+        self.pictures += 1;
+        let svg = inline_svg(data, self.pictures);
+        let label = if alt.is_empty() {
+            String::new()
+        } else {
+            format!(" aria-label=\"{}\"", esc(&alt))
+        };
+        format!("<span class=\"pic\" role=\"img\"{label} style=\"{style}\">{svg}</span>")
+    }
+
+    fn list(&mut self, list: &List) -> String {
+        let label = self
+            .flow
+            .levels(list)
+            .first()
+            .map(|l| l.label.clone())
+            .unwrap_or(Label::Bullet("\u{2022}".into()));
+        let (tag, class, start) = self.list_class(&label);
+        let start = match start {
+            Some(s) if s != 1 => format!(" start=\"{s}\""),
+            _ => String::new(),
+        };
+        let mut out = format!("<{tag} class=\"{class}\"{start}>\n");
+        for item in &list.items {
+            match item.value {
+                Some(v) if tag == "ol" || self.syntax == Syntax::Html => {
+                    let _ = write!(out, "<li value=\"{v}\">");
+                }
+                _ => out.push_str("<li>"),
+            }
+            out.push_str(self.blocks(&item.blocks, false).trim_end());
+            out.push_str("</li>\n");
+        }
+        let _ = writeln!(out, "</{tag}>");
+        out
+    }
+
+    /// The element, class and first number of a list with `label`s.
+    fn list_class(&mut self, label: &Label) -> (&'static str, String, Option<u32>) {
+        let (tag, key, css, start) = match label {
+            Label::Number {
+                format,
+                prefix,
+                suffix,
+                start,
+            } => {
+                let style = match format {
+                    NumberFormat::LowerAlpha => "lower-alpha",
+                    NumberFormat::UpperAlpha => "upper-alpha",
+                    NumberFormat::LowerRoman => "lower-roman",
+                    NumberFormat::UpperRoman => "upper-roman",
+                    NumberFormat::Arabic => "decimal",
+                };
+                let key = format!("n{style}|{prefix}|{suffix}");
+                let css = format!(
+                    "list-style-type:{style}}}\n.CLASS>li::marker{{content:\"{}\" counter(list-item, {style}) \"{}\\a0\\a0\"",
+                    css_str(prefix),
+                    css_str(suffix)
+                );
+                ("ol", key, css, Some(*start))
+            }
+            Label::Bullet(c) => (
+                "ul",
+                format!("b{c}"),
+                format!("list-style-type:\"{}\\a0\\a0\"", css_str(c)),
+                None,
+            ),
+            Label::Image(file, _) => {
+                let flow = self.flow;
+                let url = flow
+                    .resources
+                    .get(file)
+                    .map(|r| self.assets.url(file, r.media_type, &r.data))
+                    .unwrap_or_default();
+                // The style sheet is in the files' directory.
+                let url = match &self.assets.dir {
+                    Some(dir) => url
+                        .strip_prefix(&format!("{dir}/"))
+                        .map_or(url.clone(), str::to_owned),
+                    None => url,
+                };
+                (
+                    "ul",
+                    format!("i{file}"),
+                    format!("list-style-image:url(\"{url}\")"),
+                    None,
+                )
+            }
+        };
+        let n = self.lists.len();
+        let class = self
+            .lists
+            .entry(key)
+            .or_insert_with(|| {
+                let class = format!("l{n}");
+                let _ = writeln!(
+                    self.list_css,
+                    ".{class}{{{}}}",
+                    css.replace("CLASS", &class)
+                );
+                class
+            })
+            .clone();
+        (tag, class, start)
+    }
+
+    /// A table, its columns as wide as their cells (in the browser's
+    /// fonts).
+    fn table(&mut self, table: &Table) -> String {
+        let rows = &table.rows;
+        let place = match table.position {
+            Position::Left(m) => format!("margin-left:{}", self.rem(m)),
+            Position::Centred => "margin-left:auto;margin-right:auto".to_owned(),
+        };
+        let role = match self.syntax {
+            Syntax::Epub if table.purpose == Purpose::Layout => " role=\"presentation\"",
+            _ => "",
+        };
+        let mut out = format!("<table{role} style=\"{place}\">\n");
+        let header_rows = table.header_rows.min(rows.len());
+        for (k, row) in rows.iter().enumerate() {
+            // A longtable's head: repeated on each page when printed.
+            if k == 0 && header_rows > 0 {
+                out.push_str("<thead>\n");
+            }
+            if k == header_rows && header_rows > 0 {
+                out.push_str("<tbody>\n");
+            }
+            // A row's height in a table is its least height.
+            match row.height {
+                Some(h) => {
+                    let _ = write!(out, "<tr style=\"height:{}\">", self.rem(h));
+                }
+                None => out.push_str("<tr>"),
+            }
+            for c in &row.cells {
+                let mut span = if c.columns > 1 {
+                    format!(" colspan=\"{}\"", c.columns)
+                } else {
+                    String::new()
+                };
+                if c.rows > 1 {
+                    let _ = write!(span, " rowspan=\"{}\"", c.rows);
+                }
+                let mut style = String::new();
+                for (rule, side) in c.rules.iter().zip(["top", "bottom", "left", "right"]) {
+                    if *rule != Rule::None {
+                        let _ = write!(style, "border-{side}:1px solid;");
+                    }
+                }
+                if c.padding != (0.0, 0.0) {
+                    let _ = write!(
+                        style,
+                        "padding-left:{};padding-right:{};",
+                        self.rem(c.padding.0),
+                        self.rem(c.padding.1)
+                    );
+                }
+                if let Some(bg) = &c.background {
+                    let _ = write!(style, "background-color:{bg};");
+                }
+                let style = if style.is_empty() {
+                    String::new()
+                } else {
+                    format!(" style=\"{style}\"")
+                };
+                let body = self.blocks(&c.blocks, false);
+                let _ = write!(out, "<td{span}{style}>{}</td>", body.trim_end());
+            }
+            out.push_str("</tr>\n");
+            if k + 1 == header_rows {
+                out.push_str("</thead>\n");
+            }
+        }
+        if header_rows > 0 && header_rows < rows.len() {
+            out.push_str("</tbody>\n");
+        }
+        out.push_str("</table>\n");
+        out
+    }
+}
+
+/// An SVG picture to put in the page: its size its box's, its ids its
+/// own (prefixed with the picture's number).
+fn inline_svg(data: &[u8], k: usize) -> String {
+    let s = String::from_utf8_lossy(data);
+    let Some(start) = s.find("<svg") else {
+        return String::new();
+    };
+    let s = &s[start..];
+    let end = s.find('>').unwrap_or(s.len());
+    let mut root = s[..end].to_owned();
+    for a in ["width", "height"] {
+        let key = format!(" {a}=\"");
+        if let Some(p) = root.find(&key) {
+            let v0 = p + key.len();
+            if let Some(len) = root[v0..].find('"') {
+                root.replace_range(v0..v0 + len, "100%");
+            }
+        }
+    }
+    let rest = &s[end..];
+    let p = format!("i{k}-");
+    let rest = rest
+        .replace(" id=\"", &format!(" id=\"{p}"))
+        .replace("href=\"#", &format!("href=\"#{p}"))
+        .replace("url(#", &format!("url(#{p}"));
+    let mut out = root;
+    out.push_str(&rest);
+    out.trim_end().to_owned()
+}
+
+/// An SVG picture drawn as an image `px` pixels wide, on white: its
+/// extension, media type and data. PNG, or JPEG where that is less than
+/// a third of the PNG's size (photographs).
+fn raster(svg: &[u8], px: f64) -> Option<(&'static str, &'static str, Vec<u8>)> {
+    use resvg::{tiny_skia, usvg};
+    let tree = usvg::Tree::from_data(svg, &usvg::Options::default()).ok()?;
+    let size = tree.size();
+    let scale = (px / f64::from(size.width())).clamp(0.01, 16.0) as f32;
+    let w = ((size.width() * scale).ceil() as u32).clamp(1, 8192);
+    let h = ((size.height() * scale).ceil() as u32).clamp(1, 8192);
+    let mut pixmap = tiny_skia::Pixmap::new(w, h)?;
+    pixmap.fill(tiny_skia::Color::WHITE);
+    resvg::render(
+        &tree,
+        tiny_skia::Transform::from_scale(scale, scale),
+        &mut pixmap.as_mut(),
+    );
+    let png = pixmap.encode_png().ok()?;
+    // Opaque (on white): the premultiplied colours are the colours.
+    let rgb: Vec<u8> = pixmap
+        .data()
+        .chunks_exact(4)
+        .flat_map(|p| [p[0], p[1], p[2]])
+        .collect();
+    let mut jpeg = Vec::new();
+    let encoded = jpeg_encoder::Encoder::new(&mut jpeg, 85).encode(
+        &rgb,
+        w as u16,
+        h as u16,
+        jpeg_encoder::ColorType::Rgb,
+    );
+    if encoded.is_ok() && jpeg.len() * 3 < png.len() {
+        Some(("jpg", "image/jpeg", jpeg))
+    } else {
+        Some(("png", "image/png", png))
+    }
+}
+
+/// Text in HTML.
+pub fn esc(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            c if (c as u32) < 0x20 && c != '\t' && c != '\n' => {}
+            // (No characters of XML.)
+            '\u{fffe}' | '\u{ffff}' => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Text in a CSS string.
+pub fn css_str(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+/// Data in base64.
+pub fn base64(data: &[u8]) -> String {
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let b = [
+            chunk[0],
+            chunk.get(1).copied().unwrap_or(0),
+            chunk.get(2).copied().unwrap_or(0),
+        ];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(ABC[(n >> (18 - 6 * i) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn text(t: &str) -> Inline {
+        Inline::Text(t.to_owned(), 0)
+    }
+
+    #[test]
+    fn contents_lines_lose_their_page_numbers() {
+        let link = Inline::Link(Target::new("#section.2"), vec![text("2 Installing")]);
+        let line = [link.clone(), text(" ."), text(" ."), text(" 12")];
+        assert_eq!(without_page_number(&line).map(|l| l.len()), Some(1));
+        let line = [link.clone(), Inline::Tab, text("xiv")];
+        assert_eq!(without_page_number(&line).map(|l| l.len()), Some(1));
+        // Text after the link that is not a number stays.
+        let line = [link, text(" and more")];
+        assert!(without_page_number(&line).is_none());
+    }
+
+    #[test]
+    fn links_between_pages() {
+        let owner: HashMap<String, usize> = [("a".to_owned(), 0), ("b".to_owned(), 1)]
+            .into_iter()
+            .collect();
+        let names = ["d.html".to_owned(), "d-1.html".to_owned()];
+        let body = "<a href=\"#a\">x</a><a href=\"#b\">y</a><a href=\"#c\">z</a>";
+        assert_eq!(
+            link_pages(body, 0, &owner, &names),
+            "<a href=\"#a\">x</a><a href=\"d-1.html#b\">y</a><a href=\"#c\">z</a>"
+        );
+    }
+}
