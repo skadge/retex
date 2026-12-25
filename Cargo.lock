@@ -1201,7 +1201,7 @@ dependencies = [
 
 [[package]]
 name = "retex"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "flate2",
  "landlock",
@@ -1234,14 +1234,14 @@ dependencies = [
 
 [[package]]
 name = "retex-arith"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "retex-bib"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "roxmltree",
  "thiserror",
@@ -1253,11 +1253,11 @@ version = "2026.2.0"
 
 [[package]]
 name = "retex-diag"
-version = "2.11.1"
+version = "2.12.0"
 
 [[package]]
 name = "retex-engine"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "flate2",
  "proptest",
@@ -1273,7 +1273,7 @@ dependencies = [
 
 [[package]]
 name = "retex-flow"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "serde_json",
  "sha2",
@@ -1281,7 +1281,7 @@ dependencies = [
 
 [[package]]
 name = "retex-font"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "flate2",
  "harfrust 0.14.0",
@@ -1292,11 +1292,11 @@ dependencies = [
 
 [[package]]
 name = "retex-fragments"
-version = "2.11.1"
+version = "2.12.0"
 
 [[package]]
 name = "retex-fuzz"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "flate2",
  "mlua",
@@ -1318,21 +1318,21 @@ dependencies = [
 
 [[package]]
 name = "retex-highlight"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "retex-hyph"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "retex-image"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "flate2",
  "gif",
@@ -1351,28 +1351,28 @@ dependencies = [
 
 [[package]]
 name = "retex-index"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "retex-kpath"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "retex-lpeg"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "mlua",
 ]
 
 [[package]]
 name = "retex-lsp"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "retex-diag",
  "serde_json",
@@ -1380,14 +1380,14 @@ dependencies = [
 
 [[package]]
 name = "retex-lsp-wasm"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "retex-lsp",
 ]
 
 [[package]]
 name = "retex-lua"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "flate2",
  "mlua",
@@ -1403,11 +1403,11 @@ dependencies = [
 
 [[package]]
 name = "retex-mp"
-version = "2.11.1"
+version = "2.12.0"
 
 [[package]]
 name = "retex-odf"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "flate2",
  "jpeg-encoder",
@@ -1422,7 +1422,7 @@ dependencies = [
 
 [[package]]
 name = "retex-pdf"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "flate2",
  "jpeg-encoder",
@@ -1435,7 +1435,7 @@ dependencies = [
 
 [[package]]
 name = "retex-pdf-reader"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "flate2",
  "thiserror",
@@ -1443,7 +1443,7 @@ dependencies = [
 
 [[package]]
 name = "retex-pdfx"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "flate2",
  "jpeg-encoder",
@@ -1460,7 +1460,7 @@ dependencies = [
 
 [[package]]
 name = "retex-python"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "pyo3",
  "retex",
@@ -1468,7 +1468,7 @@ dependencies = [
 
 [[package]]
 name = "retex-svg"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "flate2",
  "png",
@@ -1478,14 +1478,14 @@ dependencies = [
 
 [[package]]
 name = "retex-synctex"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "flate2",
 ]
 
 [[package]]
 name = "retex-texlive"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "lzma-rust2",
  "retex-kpath",
@@ -2173,7 +2173,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "2.11.1"
+version = "2.12.0"
 dependencies = [
  "flate2",
  "png",

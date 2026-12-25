@@ -1,6 +1,6 @@
 [package]
 name = "retex-flow"
-description = "The model of a text document that retex's ODT, DOCX, HTML and Markdown outputs share"
+description = "The model of a text document that retex's ODT, DOCX, HTML, EPUB and Markdown outputs share"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

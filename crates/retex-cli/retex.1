@@ -1,4 +1,4 @@
-.TH RETEX 1 "December 2026" "retex 2.11.1" "User Commands"
+.TH RETEX 1 "December 2026" "retex 2.12.0" "User Commands"
 .\"=====================================================================
 .if t .ds TX \fRT\\h'-0.1667m'\\v'0.20v'E\\v'-0.20v'\\h'-0.125m'X\fP
 .if n .ds TX TeX
@@ -671,7 +671,7 @@ searches
 .B style/
 and its subfolders, then the default path.
 .TP
-.BR \-output\-format= { pdf , pdf\-x4 , pdf\-x1a , pdf,pdf\-x4 , pdf\-ua , dvi , svg , odp , odt , html , md , docx , pptx }
+.BR \-output\-format= { pdf , pdf\-x4 , pdf\-x1a , pdf,pdf\-x4 , pdf\-ua , dvi , svg , odp , odt , html , epub , md , docx , pptx }
 Write a PDF file (the default), a DVI file, one SVG file holding all
 pages (laid out as Inkscape lays out a multi-page document, the text as
 editable text in the fonts' families, drawn in the fonts the viewer has;
@@ -681,7 +681,9 @@ with editable text, lists, notes, links and videos), or an OpenDocument
 text document (experimental: the text flows, with headings, lists,
 footnotes, tables, figures with their captions, formulas as pictures in
 the lines, and links), the same text as one HTML file (experimental: in
-the document's fonts, two-column text in two columns, pictures as SVG)
+the document's fonts, two-column text in two columns, formulas as MathML,
+pictures as SVG), as an EPUB 3 publication (experimental: a file for each
+chapter, the contents from the headings, the same formulas and pictures)
 or as Markdown (experimental: pictures as PNG files in
 .IB job _files/
 beside it), or as an Office Open XML text document, as Word reads it

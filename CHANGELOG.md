@@ -1,6 +1,27 @@
 # Changelog
 
-## Unreleased
+## 2.12.0 (2026-12-25)
+
+EPUB output, formulas as MathML in HTML, and one model of the document
+behind the ODT, DOCX, HTML, EPUB and Markdown outputs.
+
+Highlights since 2.11.1:
+
+* `--output-format=epub` writes an EPUB 3 publication (experimental).
+* HTML pages have their formulas as MathML, matrices and aligned
+  equations included, which can be searched, copied and read by screen
+  readers.
+* Links in the ODT, DOCX, HTML and Markdown outputs: `\autoref`, `\cref`,
+  `\nameref`, LaTeX's own `\cite` and the numbered equations of `amsmath`.
+* Two-column articles, tables of contents, `titlesec`'s headings, the
+  alternative texts of images and the metadata of the PDF are kept in
+  these outputs.
+* PDF/X: transparent text and rectangles, and included PDF files, are
+  converted in more cases.
+* The figure cache no longer replays a picture whose fonts have changed.
+
+The changes in detail:
+
 
 * `--output-format=epub` (experimental) writes an EPUB 3.3 publication:
   a file per chapter, or per section in a document without chapters, the
