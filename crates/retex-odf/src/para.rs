@@ -573,6 +573,31 @@ impl<'a> Para<'a> {
         })
     }
 
+    /// The level of a list whose items are labelled as this one, the
+    /// list's indents from `left`.
+    pub fn level(&self, left: f64) -> ListLevel<'a> {
+        match (self.label.first(), &self.bullet) {
+            (None, Some((name, b))) => ListLevel::Image {
+                name: name.clone(),
+                bullet: *b,
+                space_before: (b[0] - left).max(0.0),
+                min_label_width: (self.l - b[0]).max(0.0),
+            },
+            (Some(first), _) => ListLevel::Label {
+                label: self.label.clone(),
+                indent: first.x0 - left,
+                width: self.l - first.x0,
+                size: self.lines[0].runs[0].0.size,
+            },
+            (None, None) => ListLevel::Label {
+                label: Vec::new(),
+                indent: 0.0,
+                width: 0.0,
+                size: 10.0,
+            },
+        }
+    }
+
     pub fn first_y(&self) -> f64 {
         self.lines[0].y()
     }
@@ -748,16 +773,28 @@ pub fn numbering(text: &str) -> Option<Numbering<'_>> {
     }
 }
 
-/// Whether a label is a word (a description list's), not a bullet or a
-/// number.
+/// Whether a label is text (a description list's, `Step 1:`, `2.1`), not
+/// a bullet, which is one character, or a number with punctuation around
+/// it.
 pub fn is_word_label(label: &[&Run]) -> bool {
     let text: String = label.iter().map(|r| r.text.as_str()).collect();
-    let t = text.trim().trim_start_matches(['(', '[']);
-    let body: String = t.chars().take_while(|c| c.is_alphanumeric()).collect();
-    body.chars().count() > 1
-        && !body.chars().all(|c| c.is_ascii_digit())
-        && !body.chars().all(|c| "ivxlcdm".contains(c))
-        && !body.chars().all(|c| "IVXLCDM".contains(c))
+    is_text_label(text.trim())
+}
+
+fn is_text_label(text: &str) -> bool {
+    if text.chars().count() < 2 {
+        return false;
+    }
+    let Some(n) = numbering(text) else {
+        return true;
+    };
+    let body = &text[n.prefix.len()..text.len() - n.suffix.len()];
+    let format = number_format(n.format);
+    n.suffix
+        .chars()
+        .any(|c| c.is_alphanumeric() || c.is_whitespace())
+        // (Not a number, or not one of a list: `ill.`, `0001`.)
+        || format.text(n.start) != body
 }
 
 /// What kind of label a label is: its number format, or its bullet.
@@ -982,26 +1019,9 @@ pub fn list_levels<'a>(
             let p = members
                 .iter()
                 .find(|p| p.0.depth == d && (!p.0.label.is_empty() || p.0.label_pic.is_some()));
-            if let Some(&(p, left)) = p
-                && p.label.is_empty()
-                && let Some((name, b)) = &p.bullet
-            {
-                levels.push(ListLevel::Image {
-                    name: name.clone(),
-                    bullet: *b,
-                    space_before: (b[0] - left).max(0.0),
-                    min_label_width: (p.l - b[0]).max(0.0),
-                });
-                continue;
-            }
             levels.push(match p {
-                Some(&(p, left)) if !p.label.is_empty() => ListLevel::Label {
-                    label: p.label.clone(),
-                    indent: p.label[0].x0 - left,
-                    width: p.l - p.label[0].x0,
-                    size: p.lines[0].runs[0].0.size,
-                },
-                _ => ListLevel::Label {
+                Some(&(p, left)) => p.level(left),
+                None => ListLevel::Label {
                     label: Vec::new(),
                     indent: 0.0,
                     width: 0.0,

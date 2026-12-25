@@ -42,7 +42,7 @@ use crate::picture::{cut_group, draws, only_rules, region_picture};
 use crate::running::{
     HeadPicture, Outside, Pages, Start, heads_and_feet, is_page_number, picture_run,
 };
-use crate::store::Store;
+use crate::store::{Set, Store};
 use crate::styles::{Fonts, hex, number_format, superior, text_style, thousandth};
 use crate::{collect, para, running};
 
@@ -3439,6 +3439,15 @@ impl Tree {
             self.segment = Some(segment);
         }
         self.close_lists(depth);
+        // A label of another kind: another list, in the same item.
+        if labelled
+            && self
+                .lists
+                .get(depth.wrapping_sub(1))
+                .is_some_and(|l| l.style != style)
+        {
+            self.close_lists(depth - 1);
+        }
         if self.lists.len() == depth
             && labelled
             && let Some(l) = self.lists.last_mut()
@@ -3460,6 +3469,44 @@ impl Tree {
                 i.value = value;
             }
         }
+    }
+
+    /// The style of the list at depth `depth` of list `segment`, of style
+    /// `style`, that an item labelled as `level` is in: the list's open
+    /// there, or that of the list around it, unless they label their items
+    /// otherwise (an `itemize` after an `enumerate` at the same depth).
+    fn item_style(
+        &self,
+        segment: usize,
+        style: ListId,
+        depth: usize,
+        (label, level): (&[&Run], retex_flow::ListLevel),
+        lists: &mut Set<ListStyle>,
+    ) -> ListId {
+        let open = |d: usize| {
+            let same = self.segment == Some(segment);
+            self.lists.get(d).filter(|_| same).map(|l| l.style)
+        };
+        let around = depth.checked_sub(2).and_then(open).unwrap_or(style);
+        for s in open(depth - 1).into_iter().chain([around]) {
+            let Some(l) = lists.items.get(s).and_then(|s| s.levels.get(depth - 1)) else {
+                continue;
+            };
+            let same = match (&l.label, &level.label) {
+                (Label::Number { .. }, _) => item_value(label, l).is_some(),
+                (Label::Image(..), Label::Image(..)) => true,
+                (a, b) => a == b,
+            };
+            if same {
+                return s;
+            }
+        }
+        let mut own = lists.items.get(around).cloned().unwrap_or_default();
+        match own.levels.get_mut(depth - 1) {
+            Some(l) => *l = level,
+            None => return around,
+        }
+        lists.get(own)
     }
 
     fn close_contents(&mut self) {
@@ -3813,6 +3860,14 @@ fn render(
                     (p.depth, !p.label.is_empty() || p.label_pic.is_some())
                 }
                 _ => (0, false),
+            };
+            let list = match (&chunks[k].para, list) {
+                (Some(p), Some(l)) if labelled => {
+                    let level = list_level(&p.level(chunks[k].left), &mut store.fonts);
+                    let label = (p.label.as_slice(), level);
+                    Some(out.item_style(segment[k], l, depth, label, &mut store.lists))
+                }
+                _ => list,
             };
             let value = list.filter(|_| labelled).and_then(|l| {
                 let level = store.lists.items.get(l)?.levels.get(depth - 1)?;

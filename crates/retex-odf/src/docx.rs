@@ -763,7 +763,17 @@ impl Docx<'_> {
                             },
                         );
                     }
-                    Block::List(inner) => self.list(out, num, level + 1, inner, levels),
+                    Block::List(inner) if inner.style == list.style => {
+                        self.list(out, num, level + 1, inner, levels);
+                    }
+                    // (Labelled otherwise: a numbering of its own.)
+                    Block::List(inner) => {
+                        let flow = self.flow;
+                        let own = flow.list_styles.get(inner.style);
+                        let own = own.map_or(levels, |s| &s.levels[..]);
+                        let num = self.numbering(own);
+                        self.list(out, num, level + 1, inner, own);
+                    }
                     b => self.block(out, b),
                 }
             }

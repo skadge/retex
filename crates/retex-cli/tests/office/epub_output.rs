@@ -178,3 +178,34 @@ fn epub_numbered_equations() {
     }
     assert_eq!(text.matches(" eq\"").count(), 1, "{text}");
 }
+
+/// The labels of lists that not every reading system draws are text: a
+/// letter in parentheses, a dash. A label of several words is not taken
+/// for a number, and a list in an item has its own kind of labels.
+#[test]
+fn epub_list_labels_are_text() {
+    let (css, text) = css_and_text(
+        "epublabels",
+        "\\documentclass{article}\n\\usepackage{enumitem}\n\\begin{document}\n\
+         \\begin{itemize}\n\\item One \\begin{enumerate}\\item sub\\end{enumerate}\n\
+         \\item Two \\begin{itemize}\\item dash\\end{itemize}\n\\end{itemize}\nText.\n\
+         \\begin{enumerate}[label=(\\alph*)]\\item Alpha\\item Beta\\end{enumerate}\nText.\n\
+         \\begin{enumerate}[label=\\arabic*.\\arabic*]\\item Pair\\item Second\\end{enumerate}\n\
+         \\begin{description}\\item[A longer term] Described.\n\
+         \\item[2.12.1 (2026)] Version.\\end{description}\n\\end{document}\n",
+    );
+    assert!(!css.contains("::marker"), "{css}");
+    for (label, item) in [("\u{2013}", "dash"), ("(a)", "Alpha"), ("(b)", "Beta")] {
+        let label = format!("<span class=\"lb\">{label}</span>");
+        let line = text.lines().find(|l| l.contains(item)).unwrap();
+        assert!(line.contains(&label), "{line}");
+    }
+    let sub = text.lines().position(|l| l.contains(">sub<")).unwrap();
+    assert!(
+        text.lines().nth(sub - 1).unwrap().starts_with("<ol"),
+        "{text}"
+    );
+    for label in ["1.1", "2.2", "A longer term", "2.12.1 (2026)"] {
+        assert!(text.contains(label), "{label}: {text}");
+    }
+}

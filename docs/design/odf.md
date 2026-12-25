@@ -418,8 +418,9 @@ described there.
   the size of most of the text, so that the page has the PDF's
   proportions (its text block's width) and follows the browser's font
   size. Sections of two columns are CSS columns, one on screens narrower
-  than the text block. Lists keep their labels (`::marker` with LaTeX's
-  number format, a bullet's character); a formula with its number at the
+  than the text block. Lists keep their labels: those every browser draws
+  alike (`1.`, a disc) are the list's, the others (`(a)`, `[1]`, a dash)
+  text in the list's margin; a formula with its number at the
   right (tab stops) is a grid, a table of contents' line a flex row with
   its dotted leader. A formula whose structure is known (`flow.md`,
   *Formulas*) is Presentation MathML, in the size of the text around it.

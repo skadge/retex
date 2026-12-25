@@ -252,7 +252,11 @@ The number formats are arabic, lower and upper case roman, lower and upper
 case letters. An item of a `description` list is a paragraph with a
 hanging indent, not an item of a `List`. An item with a label of
 its own in a numbered list (`\item[x]`) starts a new list with the label
-`Bullet("x")`, and the next numbered item starts another.
+`Bullet("x")`, and the next numbered item starts another. A label that is
+neither one character nor a number with punctuation around it (`Step 1:`,
+`2.1`) is text at the start of a paragraph with a hanging indent, as in a
+`description` list. The HTML and EPUB writers leave `1.` and discs to the
+list and write the other labels as text.
 
 ### Tables
 

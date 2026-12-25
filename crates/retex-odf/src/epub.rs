@@ -404,6 +404,7 @@ fn style_sheet(h: &mut Markup) -> String {
     );
     h.para_styles(&mut css, false);
     h.text_styles(&mut css);
+    css.push_str(crate::markup::LABEL_CSS);
     css.push_str(&h.list_css);
     css
 }

@@ -8,6 +8,14 @@
 * EPUB: the numbers of equations, also those of `align`, are at the right
   edge in reading systems without flexible boxes. They were on the line
   below, or followed the formula without a space.
+* HTML, EPUB: the labels of lists other than `1.` and a disc (`(a)`, `[1]`,
+  a dash, a picture) are text, or a picture, in the page. Several reading
+  systems and browsers showed `1.` or a disc for them.
+* Labels of several words that start with a number or a single letter
+  (`\item[A longer term]`, `\item[2.12.1 (2026)]`, `1.1`) keep their text in
+  every format. They became a number (`A.`, `2.`).
+* A list in an item has its own kind of label where the item before has a
+  list of another kind (a dash after `2.`), in every format.
 
 ## 2.12.1 (2026-12-25)
 

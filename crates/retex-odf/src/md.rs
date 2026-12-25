@@ -181,6 +181,11 @@ impl Md<'_> {
             Some(Label::Number { start, .. }) => (true, *start),
             _ => (false, 1),
         };
+        // (A letter as a bullet, `\item[x]`, is text.)
+        let letter = match self.flow.levels(list).first().map(|l| &l.label) {
+            Some(Label::Bullet(b)) if b.chars().all(char::is_alphanumeric) => format!("{b} "),
+            _ => String::new(),
+        };
         let tight = list.items.iter().all(|i| {
             let rest = i.blocks.iter().skip(1);
             rest.into_iter().all(|b| matches!(b, Block::List(..)))
@@ -193,7 +198,7 @@ impl Md<'_> {
                 "- ".to_owned()
             };
             n += 1;
-            let body = self.blocks(&item.blocks);
+            let body = letter.clone() + &self.blocks(&item.blocks);
             let body = if tight {
                 body.replace("\n\n", "\n")
             } else {
