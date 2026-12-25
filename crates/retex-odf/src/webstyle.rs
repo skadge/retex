@@ -81,6 +81,16 @@ impl Markup<'_> {
                 chars.extend(self.chars.get("").into_iter().flatten());
                 chars.extend(&labels);
             }
+            // The vowel signs of Indic scripts have parts that are characters
+            // of their own: all of a script's.
+            let blocks: BTreeSet<u32> = chars
+                .iter()
+                .map(|c| *c as u32 / 0x80)
+                .filter(|b| (0x900 / 0x80..0xe00 / 0x80).contains(b))
+                .collect();
+            for b in blocks {
+                chars.extend((b * 0x80..(b + 1) * 0x80).filter_map(char::from_u32));
+            }
             let woff = crate::webfont::subset(data, &chars)
                 .or_else(|| Some(data.clone()))
                 .and_then(|d| crate::webfont::woff(&d));
@@ -137,19 +147,24 @@ impl Markup<'_> {
                     (left, s.indent.max(-left))
                 }
             };
+            // (The start of a line from right to left is at the right.)
+            let (start, end) = match s.rtl {
+                false => ("left", "right"),
+                true => ("right", "left"),
+            };
             if left != 0.0 {
-                let _ = write!(props, "margin-left:{};", self.rem(left));
+                let _ = write!(props, "margin-{start}:{};", self.rem(left));
             }
             if s.margin_right != 0.0 {
-                let _ = write!(props, "margin-right:{};", self.rem(s.margin_right));
+                let _ = write!(props, "margin-{end}:{};", self.rem(s.margin_right));
             }
             if indent != 0.0 {
                 let _ = write!(props, "text-indent:{};", self.rem(indent));
             }
             let align = match s.align {
                 Align::Center => "center",
-                Align::End => "right",
-                Align::Start => "left",
+                Align::End => end,
+                Align::Start => start,
                 Align::Justify => "justify",
             };
             let _ = write!(props, "text-align:{align};");
@@ -162,7 +177,9 @@ impl Markup<'_> {
                 let line = s.line.map_or(1.2 * self.base, Line::value);
                 props = props
                     .split(';')
-                    .filter(|p| !p.starts_with("margin-left") && !p.starts_with("text-indent"))
+                    .filter(|p| {
+                        !p.starts_with(&format!("margin-{start}")) && !p.starts_with("text-indent")
+                    })
                     .collect::<Vec<_>>()
                     .join(";");
                 let _ = writeln!(
@@ -177,7 +194,7 @@ impl Markup<'_> {
             // in the margin in it.
             let mut small = String::new();
             if align == "justify" {
-                small.push_str("text-align:left;");
+                let _ = write!(small, "text-align:{start};");
             }
             if s.drop.is_none() && s.margin_left + s.indent < 0.0 {
                 let _ = write!(small, "text-indent:{};", self.rem(-s.margin_left));

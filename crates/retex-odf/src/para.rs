@@ -399,7 +399,7 @@ pub fn link_pieces<'l, T: PartialEq>(
         let i = usize::try_from(i as isize - prefix).ok()?;
         let x0 = *r.char_x.get(i)?;
         let x1 = r.char_x.get(i + 1).copied().unwrap_or(r.x1);
-        let mx = (x0 + x1) / 2.0;
+        let mx = r.page_x.get(i).copied().unwrap_or((x0 + x1) / 2.0);
         links
             .iter()
             .find(|(b, _)| b[0] <= mx && mx <= b[2] && b[1] <= my && my <= b[3])

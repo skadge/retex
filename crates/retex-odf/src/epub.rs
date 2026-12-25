@@ -117,7 +117,13 @@ pub fn write(flow: &Flow, job: &str, modified: &str) -> (Vec<u8>, Vec<String>) {
     let package = format!(
         "{package}<manifest>\n\
          <item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>\n\
-         {manifest}</manifest>\n<spine>\n{spine}</spine>\n</package>\n"
+         {manifest}</manifest>\n<spine{}>\n{spine}</spine>\n</package>\n",
+        if right_to_left(flow) {
+            // (The next page is on the left.)
+            " page-progression-direction=\"rtl\""
+        } else {
+            ""
+        }
     );
 
     let mut z = Zip::default();
@@ -358,6 +364,26 @@ fn media_type(name: &str) -> &'static str {
         "jpg" | "jpeg" => "image/jpeg",
         _ => "image/svg+xml",
     }
+}
+
+/// Whether most of the document's paragraphs run from right to left.
+fn right_to_left(flow: &Flow) -> bool {
+    fn count(blocks: &[Block], flow: &Flow, n: &mut (usize, usize)) {
+        for b in blocks {
+            match b {
+                Block::Para(Para { style, .. }) => match flow.para_styles[*style].rtl {
+                    true => n.1 += 1,
+                    false => n.0 += 1,
+                },
+                Block::List(l) => l.items.iter().for_each(|i| count(&i.blocks, flow, n)),
+                Block::Group(g) => count(&g.blocks, flow, n),
+                Block::Heading(_) | Block::Table(_) => {}
+            }
+        }
+    }
+    let mut n = (0, 0);
+    count(&flow.blocks, flow, &mut n);
+    n.1 > n.0
 }
 
 /// The style sheet. The size of the text, its width and the distances of

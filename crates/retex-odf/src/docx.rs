@@ -840,7 +840,7 @@ impl Docx<'_> {
             ))
         });
         // CT_PPrBase: pStyle, keepNext, pageBreakBefore, numPr, pBdr, shd,
-        // tabs, spacing, ind, jc; then (CT_PPr) sectPr. In this order.
+        // tabs, bidi, spacing, ind, jc; then (CT_PPr) sectPr. In this order.
         let mut p = String::new();
         if style != "Normal" {
             let _ = write!(p, "<w:pStyle w:val=\"{style}\"/>");
@@ -905,6 +905,9 @@ impl Docx<'_> {
         let own = self.styles.roles.para_own(style, &props);
         let (tabs, rest) = self.styles.ppr(style, &own);
         p.push_str(&tabs);
+        if st.rtl {
+            p.push_str("<w:bidi/>");
+        }
         p.push_str(&rest);
         if let Some(sect) = extra.sect {
             p.push_str(sect);
@@ -1989,6 +1992,9 @@ fn run_props(s: &TextStyle) -> String {
             (b.padding.round() as i64).clamp(0, 31),
             color(&b.color)
         );
+    }
+    if s.rtl {
+        p.push_str("<w:rtl/>");
     }
     if p.is_empty() {
         p

@@ -139,6 +139,10 @@ luatexbase.add_to_callback("post_linebreak_filter", function(head)
     code = code .. string.format(" /T (%s)", (retexodf.toc:gsub("[()\\]", "")))
     retexodf.toc = nil
   end
+  -- A paragraph from right to left: /Dir.
+  if first.dir == "TRT" or first.direction == 1 then
+    code = code .. " /Dir (R)"
+  end
   local props = string.format(
     "/ODF <</R (p) /W %s /A (%s) /D %d /M %s /I %s /B %s /E (%s)%s%s>> BDC",
     num(tex.hsize), alignment(), count("@listdepth") or 0,

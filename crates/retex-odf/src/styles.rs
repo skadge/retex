@@ -22,6 +22,8 @@ pub struct FontFace {
     /// (OpenType features `smcp`, `pcap`) that replace a glyph; the
     /// superior and inferior glyphs (`sups`; `subs`, `sinf`).
     cmap: Option<retex_font::cmap::Cmap>,
+    /// The advance of each glyph, in ems.
+    advances: Vec<f32>,
     small_caps: HashSet<(u16, u16)>,
     superiors: HashSet<(u16, u16)>,
     inferiors: HashSet<(u16, u16)>,
@@ -63,6 +65,9 @@ impl FontFace {
                 descent: -desc / upem,
                 file: Some((format!("Fonts/{ps_name}.{ext}"), data)),
                 cmap,
+                advances: (0..f.hmtx.advances.len())
+                    .map(|g| (f64::from(f.hmtx.advances[g]) / upem) as f32)
+                    .collect(),
                 small_caps,
                 superiors,
                 inferiors,
@@ -79,10 +84,17 @@ impl FontFace {
             descent: 0.2,
             file: None,
             cmap: None,
+            advances: Vec::new(),
             small_caps: HashSet::new(),
             superiors: HashSet::new(),
             inferiors: HashSet::new(),
         }
+    }
+
+    /// The advance of glyph `code` in ems, if the font's file is known.
+    pub fn advance(&self, code: u32) -> Option<f64> {
+        let w = self.advances.get(usize::try_from(code).ok()?);
+        w.map(|w| f64::from(*w))
     }
 
     /// Whether character `c`, shown with glyph `code` (the CID of a font
@@ -480,6 +492,19 @@ pub fn text_extras(s: &TextStyle) -> String {
         };
     }
     let mut props = String::new();
+    // (The font of "complex" scripts is another attribute.)
+    if s.rtl
+        && let Some(family) = &s.family
+    {
+        let _ = write!(
+            props,
+            " style:font-name-complex=\"{}\" style:font-size-complex=\"{}\" style:font-weight-complex=\"{}\" style:font-style-complex=\"{}\"",
+            escape(family),
+            pt(s.size.unwrap_or(10.0)),
+            if s.bold { "bold" } else { "normal" },
+            if s.italic { "italic" } else { "normal" },
+        );
+    }
     if s.raise != 0.0 {
         let _ = write!(
             props,

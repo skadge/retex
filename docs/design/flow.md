@@ -1,6 +1,6 @@
 # The Flow document model
 
-Version 0.1. This document specifies the model. Its types are in the crate
+Version 0.2. This document specifies the model. Its types are in the crate
 `retex-flow`, which has no dependency on a file format. The analysis that
 builds the model and the writers that read it are in `retex-odf`.
 
@@ -430,6 +430,7 @@ inherit from another.
 | `case` | upper or lower case, in heads and feet |
 | `raise` | the raise as a fraction of the size, rounded to a hundredth |
 | `border` | the frame of `\fbox` |
+| `rtl` | written from right to left; in the JSON form only if `true` |
 
 Whether a text is typewriter text is a property of its font (`fixed`,
 below). The language of a part of the text is not recorded. Only that of
@@ -445,6 +446,13 @@ the document is known.
 | `keep` | kept on the page of the next paragraph |
 | `tabs` | stops with their kind, position and leader |
 | `drop` | the lines, characters and distance of a drop cap, in one structure |
+| `rtl` | the lines run from right to left; in the JSON form only if `true` |
+
+The text is in the order in which it is read. In a paragraph with `rtl`
+the start of the lines is at the right, and `margin_left`, `indent` and the
+tab stops are measured from there. A run of text with `rtl` in another
+paragraph is a Hebrew or Arabic quotation, which a writer marks as a unit
+together with the `rtl` runs that follow it.
 
 ### Styles of roles
 
@@ -508,13 +516,13 @@ variable `RETEX_FLOW_JSON` names. It is
 defined by a schema from the beginning, so that it can be made public
 later without a change of form.
 
-The schema is `crates/retex-flow/schema/flow-0.1.schema.json` (JSON Schema,
+The schema is `crates/retex-flow/schema/flow-0.2.schema.json` (JSON Schema,
 draft 2020-12), with a document that conforms to it in
-`flow-0.1.example.json`. Where this document and the schema differ, one of
+`flow-0.2.example.json`. Where this document and the schema differ, one of
 them has an error, and the change that corrects it must name both.
 
 - **Version.** The member `flow` holds the version of the schema, for
-  example `"0.1"`. A version is a major and a minor number.
+  example `"0.2"`. A version is a major and a minor number.
 - **Names.** Members have the names of the fields in this document, in
   lower case with underscores. A value with several forms is an object
   whose `type` names the form.
@@ -539,6 +547,8 @@ document of another major version. It must accept a later minor version of
 its own major version, ignore the fields it does not know, and treat
 unknown groups as transparent. Version 1.0 is reached when the form is
 made public.
+
+Version 0.2 adds `rtl` to the styles of text and paragraphs.
 
 ## Formulas
 

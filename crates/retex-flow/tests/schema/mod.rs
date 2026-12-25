@@ -6,7 +6,7 @@ use serde_json::Value;
 
 /// The schema of the Flow model.
 pub fn schema() -> Value {
-    let text = include_str!("../../schema/flow-0.1.schema.json");
+    let text = include_str!("../../schema/flow-0.2.schema.json");
     serde_json::from_str(text).expect("the schema is JSON")
 }
 

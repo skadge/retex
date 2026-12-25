@@ -16,6 +16,18 @@
   every format. They became a number (`A.`, `2.`).
 * A list in an item has its own kind of label where the item before has a
   list of another kind (a dash after `2.`), in every format.
+* Text from right to left (Arabic, Hebrew) is converted to ODT, DOCX, HTML,
+  EPUB and Markdown, in the order in which it is read, its paragraphs and
+  words marked with their direction. It was left out without a message, and
+  the words around it were joined.
+* The text of Indic scripts (Devanagari, Bengali, Tamil) is that of the
+  source in every format. Vowel signs were in the order of the glyphs, and
+  some syllables were replaced with U+FFFD.
+* Turned, mirrored and transparent text outside pictures (`\rotatebox`,
+  `\reflectbox`, a `sidewaystable`) is kept as upright text in the text
+  formats, with a message for what was turned. It was left out.
+* Words that TeX set close together in a tight line are no longer joined in
+  the text formats.
 
 ## 2.12.1 (2026-12-25)
 

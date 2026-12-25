@@ -26,6 +26,8 @@ pub struct TextStyle {
     pub case: Option<Case>,
     /// The frame of an `\fbox` around the text.
     pub border: Option<Border>,
+    /// Whether the text is written from right to left (Hebrew, Arabic).
+    pub rtl: bool,
 }
 
 /// A case of letters.
@@ -114,6 +116,10 @@ pub struct ParaStyle {
     pub keep: bool,
     pub tabs: Vec<TabStop>,
     pub drop: Option<Drop>,
+    /// Whether its lines run from right to left. They start at the right
+    /// then: `margin_left`, `indent` and the places of the tabs are from
+    /// there.
+    pub rtl: bool,
 }
 
 /// How the lines of a paragraph are aligned.

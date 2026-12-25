@@ -265,6 +265,7 @@ fn everything() -> Flow {
             characters: 1,
             distance: 3.0,
         }),
+        rtl: true,
         ..ParaStyle::default()
     };
     let text_style = |case| TextStyle {
@@ -272,6 +273,7 @@ fn everything() -> Flow {
         size: Some(10.0),
         color: Some("#123abc".to_owned()),
         case: Some(case),
+        rtl: true,
         border: Some(Border {
             width: 0.4,
             color: "#000000".to_owned(),
@@ -359,7 +361,7 @@ fn every_element_conforms_to_the_schema() {
 
 #[test]
 fn the_example_conforms_to_the_schema() {
-    let example = include_str!("../schema/flow-0.1.example.json");
+    let example = include_str!("../schema/flow-0.2.example.json");
     assert_eq!(schema::errors(example), [""; 0]);
 }
 
@@ -367,7 +369,7 @@ fn the_example_conforms_to_the_schema() {
 fn the_schema_refuses_what_it_does_not_define() {
     let json = everything().json();
     for (from, to, message) in [
-        ("\"flow\":\"0.1\"", "\"flow\":\"0.2\"", "is not \"0.1\""),
+        ("\"flow\":\"0.2\"", "\"flow\":\"0.1\"", "is not \"0.2\""),
         (
             "\"mirrored\":false",
             "\"mirror\":false",

@@ -19,6 +19,7 @@
 //! styles in common (`markup`, `webstyle`). DOCX and PPTX are Office
 //! Open XML packages (`opc`).
 
+mod bidi;
 mod boxes;
 mod build;
 mod collect;
@@ -48,6 +49,7 @@ mod slides;
 mod store;
 mod styles;
 mod svgpng;
+mod tree;
 mod webfont;
 mod webstyle;
 mod wordnumbering;

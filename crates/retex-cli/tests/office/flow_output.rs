@@ -441,3 +441,99 @@ See \autoref{s}, \autoref{e1}, \autoref{e3}, \nameref{s}, \ref{e2},
         "{link}"
     );
 }
+
+/// A document of Hebrew, Arabic and Hindi with fonts of TeX Live.
+fn scripts(main: &str, body: &str) -> String {
+    format!(
+        "\\documentclass{{article}}\n\\usepackage[bidi=basic]{{babel}}\n\
+         \\babelprovide[import]{{english}}\n\\babelprovide[import]{{hebrew}}\n\
+         \\babelprovide[import]{{arabic}}\n\\babelprovide[import]{{hindi}}\n\
+         \\babelprovide[main]{{{main}}}\n\
+         \\babelfont{{rm}}{{FreeSerif.otf}}\n\
+         \\babelfont[arabic]{{rm}}[Renderer=HarfBuzz]{{DejaVuSans.ttf}}\n\
+         \\babelfont[hindi]{{rm}}[Renderer=HarfBuzz]{{FreeSerif.otf}}\n\
+         \\begin{{document}}\n{body}\n\\end{{document}}\n"
+    )
+}
+
+/// Right-to-left words in a left-to-right paragraph are in the order in
+/// which they are read, apart from the words around them, and marked in
+/// each format.
+#[test]
+fn right_to_left_words() {
+    let tex = scripts(
+        "english",
+        "Before \\foreignlanguage{hebrew}{שלום עולם 12 טוב}, and \
+         \\foreignlanguage{arabic}{السلام عليكم} after.",
+    );
+    let text = "Before שלום עולם 12 טוב, and السلام عليكم after.";
+    let md = text_of("rtlwords", &tex, "markdown", "md");
+    assert!(md.contains(text), "{md}");
+    let html = html_of("rtlwordsh", &tex);
+    assert!(html.contains("<span dir=\"rtl\">"), "{html}");
+    assert!(!html.contains(" dir=\"rtl\"><span dir="), "{html}");
+    let docx = docx("rtlwordsd", &tex, &[]);
+    let docx = String::from_utf8_lossy(&docx["word/document.xml"]).into_owned();
+    assert!(
+        docx.contains("<w:rtl/>") && !docx.contains("<w:bidi/>"),
+        "{docx}"
+    );
+    let odt = odt_content("rtlwordso", &tex);
+    assert!(
+        odt.contains("style:font-name-complex=\"FreeSerif\""),
+        "{odt}"
+    );
+    assert!(!odt.contains("rl-tb"), "{odt}");
+}
+
+/// A right-to-left paragraph: its direction, the order of what is in it,
+/// and the labels of a list.
+#[test]
+fn right_to_left_paragraphs() {
+    let tex = scripts(
+        "hebrew",
+        "פסקה עם מילה אחרת וגם \\foreignlanguage{english}{two words} \
+         ומספר 42 (בסוף).\n\n\
+         \\begin{enumerate}\\item ראשון\\item שני\\end{enumerate}",
+    );
+    let md = text_of("rtlpara", &tex, "markdown", "md");
+    let line = "פסקה עם מילה אחרת וגם two words ומספר 42 (בסוף).";
+    assert!(md.contains(line), "{md}");
+    assert!(md.contains("1. ראשון\n2. שני"), "{md}");
+    let html = html_of("rtlparah", &tex);
+    assert!(html.contains(" dir=\"rtl\"><span "), "{html}");
+    assert!(
+        html.contains("<ol ") && html.contains(" dir=\"rtl\">\n<li>"),
+        "{html}"
+    );
+    let docx = docx("rtlparad", &tex, &[]);
+    let docx = String::from_utf8_lossy(&docx["word/document.xml"]).into_owned();
+    assert!(docx.contains("<w:bidi/>"), "{docx}");
+    let odt = odt_content("rtlparao", &tex);
+    assert!(odt.contains("style:writing-mode=\"rl-tb\""), "{odt}");
+}
+
+/// Syllables whose glyphs are not in the order of their letters have the
+/// letters of the source.
+#[test]
+fn indic_text() {
+    let words = "नमस्ते दुनिया, क्षत्रिय, हिन्दी, र्क्ष, कृष्ण, प्रार्थना";
+    let tex = scripts("english", &format!("\\foreignlanguage{{hindi}}{{{words}}}"));
+    let md = text_of("indic", &tex, "markdown", "md");
+    assert!(md.contains(words), "{md}");
+}
+
+/// Turned, mirrored and transparent text is kept.
+#[test]
+fn turned_text_is_kept() {
+    let md = text_of(
+        "turned",
+        "\\documentclass{article}\\usepackage{graphicx,transparent}\\begin{document}\n\
+         Before \\rotatebox{90}{turned words} and \\reflectbox{mirrored} and \
+         {\\transparent{0.5}pale words} after.\n\\end{document}\n",
+        "markdown",
+        "md",
+    );
+    let text = "Before turned words and mirrored and pale words after.";
+    assert!(md.contains(text), "{md}");
+}

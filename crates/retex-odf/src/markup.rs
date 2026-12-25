@@ -398,6 +398,8 @@ pub struct Markup<'a> {
     pub list_css: String,
     /// The label of the item being written, until a paragraph has it.
     item_label: Option<String>,
+    /// Whether the paragraph being written runs from right to left.
+    right_to_left: bool,
     pub used_text: Vec<bool>,
     /// Whether a formula is MathML.
     pub used_math: bool,
@@ -427,7 +429,9 @@ pub enum Syntax {
 /// The rules for the labels of items that are text, at the start of the
 /// items' first paragraphs, in the lists' margin (of 2em).
 pub const LABEL_CSS: &str = "li>p.li{text-indent:-2em}\n\
-    .lb{display:inline-block;min-width:1.5em;padding-right:0.5em;text-indent:0;text-align:right;white-space:nowrap;font-weight:normal;font-style:normal}\n";
+    .lb{display:inline-block;min-width:1.5em;padding-right:0.5em;text-indent:0;text-align:right;white-space:nowrap;font-weight:normal;font-style:normal}\n\
+    ul[dir=rtl],ol[dir=rtl]{padding-left:0;padding-right:2em}\n\
+    [dir=rtl]>.lb{padding-right:0;padding-left:0.5em;text-align:left}\n";
 
 /// The label of number `n` of a list labelled `label` as text, where not
 /// every reader draws it as the label of a list: a number with other marks
@@ -447,6 +451,20 @@ fn text_label(label: &Label, n: u32) -> Option<String> {
         Label::Bullet(b) => Some(b.clone()),
         Label::Image(..) => None,
     }
+}
+
+/// The mathematical italic letter for letter `c`, Latin or Greek.
+fn italic(c: char) -> Option<char> {
+    let n = u32::from(c);
+    let at = match c {
+        'h' => 0x210e,
+        'A'..='Z' => 0x1d434 + n - u32::from('A'),
+        'a'..='z' => 0x1d44e + n - u32::from('a'),
+        '\u{391}'..='\u{3a9}' => 0x1d6e2 + n - 0x391,
+        '\u{3b1}'..='\u{3c9}' => 0x1d6fc + n - 0x3b1,
+        _ => return None,
+    };
+    char::from_u32(at)
 }
 
 /// The first number of a list with `label`s.
@@ -479,6 +497,7 @@ impl<'a> Markup<'a> {
             lists: HashMap::new(),
             list_css: String::new(),
             item_label: None,
+            right_to_left: false,
             used_text: vec![false; flow.text_styles.len()],
             used_math: false,
             used_para: vec![false; flow.para_styles.len()],
@@ -778,8 +797,9 @@ impl Markup<'_> {
             }) = b
             {
                 let class = self.para_class(*s, start.as_ref());
+                let dir = self.dir(*s);
                 let content = self.paragraph_content(*s, l);
-                let _ = writeln!(out, "<{tag} class=\"{class}\">{content}</{tag}>");
+                let _ = writeln!(out, "<{tag} class=\"{class}\"{dir}>{content}</{tag}>");
             } else {
                 out.push_str(&self.block(b));
             }
@@ -922,6 +942,7 @@ impl Markup<'_> {
                     _ => "p",
                 };
                 let mut class = self.para_class(*s, start.as_ref());
+                let dir = self.dir(*s);
                 match role {
                     Role::Subtitle => class.push_str(" subtitle"),
                     Role::Author | Role::Date => class.push_str(" author"),
@@ -955,13 +976,13 @@ impl Markup<'_> {
                 match label {
                     // (The parts of a line with tabs are boxes in it.)
                     Some(label) if tabbed => format!(
-                        "<p class=\"li\">{label}</p>\n<{tag} class=\"{class}\"{style}>{pages}{content}</{tag}>\n"
+                        "<p class=\"li\"{dir}>{label}</p>\n<{tag} class=\"{class}\"{dir}{style}>{pages}{content}</{tag}>\n"
                     ),
                     Some(label) => format!(
-                        "<{tag} class=\"{class} li\"{style}>{pages}{label}{content}</{tag}>\n"
+                        "<{tag} class=\"{class} li\"{dir}{style}>{pages}{label}{content}</{tag}>\n"
                     ),
                     None => {
-                        format!("<{tag} class=\"{class}\"{style}>{pages}{content}</{tag}>\n")
+                        format!("<{tag} class=\"{class}\"{dir}{style}>{pages}{content}</{tag}>\n")
                     }
                 }
             }
@@ -973,6 +994,7 @@ impl Markup<'_> {
                 ..
             }) => {
                 let class = self.para_class(*s, start.as_ref());
+                let dir = self.dir(*s);
                 let content = self.inlines(l);
                 let mut id = String::new();
                 if self.heading_ids {
@@ -1023,7 +1045,7 @@ impl Markup<'_> {
                 }
                 // The document's title is the first level.
                 let level = (*level + 1).min(6);
-                format!("<h{level}{id} class=\"{class}\">{content}</h{level}>\n")
+                format!("<h{level}{id} class=\"{class}\"{dir}>{content}</h{level}>\n")
             }
             Block::List(l) => self.list(l),
             Block::Table(t) => self.table(t),
@@ -1157,7 +1179,30 @@ impl Markup<'_> {
             Inline::Text(t, s) if !t.trim().is_empty() => self.flow.text_styles[*s].size,
             _ => None,
         });
-        for i in &l {
+        // Text from right to left in a paragraph that does not run so: one
+        // sequence for all that follows each other, which keeps its order.
+        let rtl = |i: &Inline| match i {
+            Inline::Text(t, s) if !t.trim().is_empty() => Some(self.flow.text_styles[*s].rtl),
+            Inline::Text(..) | Inline::Anchor(_) | Inline::Page(_) => None,
+            Inline::Link(_, l) => l.iter().find_map(|i| match i {
+                Inline::Text(_, s) => Some(self.flow.text_styles[*s].rtl),
+                _ => None,
+            }),
+            _ => Some(false),
+        };
+        let kinds: Vec<Option<bool>> = match self.right_to_left {
+            true => vec![Some(false); l.len()],
+            false => l.iter().map(rtl).collect(),
+        };
+        // Up to where the open sequence goes.
+        let mut open: Option<usize> = None;
+        for (k, i) in l.iter().enumerate() {
+            if open.is_none() && kinds[k] == Some(true) {
+                let rest = kinds[k..].iter().take_while(|k| **k != Some(false));
+                let run = &kinds[k..k + rest.count()];
+                open = run.iter().rposition(|r| *r == Some(true)).map(|n| k + n);
+                out.push_str("<span dir=\"rtl\">");
+            }
             match i {
                 Inline::Text(t, s) => {
                     self.used_text[*s] = true;
@@ -1170,7 +1215,10 @@ impl Markup<'_> {
                     let _ = write!(out, "<span class=\"t{s}\">{}</span>", esc(t));
                 }
                 Inline::Link(to, inner) => {
+                    // (The sequence is around the link.)
+                    let saved = std::mem::replace(&mut self.right_to_left, true);
                     let inner = self.inlines(inner);
+                    self.right_to_left = saved;
                     match self.reference(to) {
                         Some(to) => {
                             let _ = write!(out, "<a href=\"{}\">{inner}</a>", esc(&to));
@@ -1180,7 +1228,9 @@ impl Markup<'_> {
                 }
                 Inline::Picture(p) => out.push_str(&self.picture(p)),
                 Inline::Note(n) => {
+                    let saved = self.right_to_left;
                     let body = self.blocks(&n.blocks, false);
+                    self.right_to_left = saved;
                     self.notes.push((n.label.clone(), body));
                     let k = self.notes.len();
                     let role = match self.syntax {
@@ -1202,8 +1252,21 @@ impl Markup<'_> {
                 Inline::Tab => out.push_str("<span class=\"tab\"></span>"),
                 Inline::Field(_, inner) => out.push_str(&self.inlines(inner)),
             }
+            if open == Some(k) {
+                out.push_str("</span>");
+                open = None;
+            }
         }
         out
+    }
+
+    /// The direction of paragraph style `s`, as an attribute.
+    fn dir(&mut self, s: usize) -> &'static str {
+        self.right_to_left = self.flow.para_styles[s].rtl;
+        match self.right_to_left {
+            true => " dir=\"rtl\"",
+            false => "",
+        }
     }
 
     /// A formula as MathML, in the size of the text around it, `around`
@@ -1220,6 +1283,11 @@ impl Markup<'_> {
             let _ = write!(style, "color:{c};");
         }
         let mut math = f.math.mathml(f.block);
+        // (The browser takes single letters for the mathematical italic
+        // ones, which the font of the text may have.)
+        let chars = math.chars().flat_map(|c| [Some(c), italic(c)]);
+        let all = self.chars.entry(String::new()).or_default();
+        all.extend(chars.flatten());
         if !style.is_empty() {
             math.insert_str("<math".len(), &format!(" style=\"{style}\""));
         }
@@ -1308,7 +1376,13 @@ impl Markup<'_> {
             Some(s) if s != 1 => format!(" start=\"{s}\""),
             _ => String::new(),
         };
-        let mut out = format!("<{tag} class=\"{class}\"{start}>\n");
+        // (The labels are where the items' lines start.)
+        let first = list.items.first().and_then(|i| i.blocks.first());
+        let dir = match first {
+            Some(Block::Para(p)) => self.dir(p.style),
+            _ => "",
+        };
+        let mut out = format!("<{tag} class=\"{class}\"{start}{dir}>\n");
         let mut number = start_of(&label);
         for item in &list.items {
             number = item.value.unwrap_or(number);

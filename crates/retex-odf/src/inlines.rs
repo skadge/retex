@@ -23,11 +23,28 @@ pub fn push_text(line: &mut Vec<Inline>, text: &str, style: TextId) {
     }
 }
 
+/// Whether the shape of letter `c` can depend on the letters beside it
+/// (the scripts from Hebrew to Mongolian).
+fn joins(c: char) -> bool {
+    matches!(c, '\u{590}'..='\u{109f}' | '\u{1780}'..='\u{18af}')
+}
+
 /// Adds `i` to `line`: a space without a style to one before it, what
 /// shows a formula to the formula, if it has begun, with the tabs and
 /// line breaks between.
 pub fn push(line: &mut Vec<Inline>, mut i: Inline) {
     match &mut i {
+        // A word of a script whose letters join, in several runs: what
+        // draws it shapes a text at a time.
+        Inline::Text(t, s)
+            if t.starts_with(joins)
+                && matches!(line.last(), Some(Inline::Text(b, z)) if z == s && b.ends_with(joins)) =>
+        {
+            if let Some(Inline::Text(before, _)) = line.last_mut() {
+                before.push_str(t);
+            }
+            return;
+        }
         Inline::Text(t, PLAIN) => {
             if let Some(Inline::Text(before, PLAIN)) = line.last_mut() {
                 before.push_str(t);

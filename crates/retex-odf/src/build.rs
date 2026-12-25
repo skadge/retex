@@ -17,11 +17,10 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use retex_flow::{
-    Align, Block, Border, Cell, ContentsKind, Drop, Field, Flow, Formula, Frame, Group, GroupKind,
-    Heading, HeadingLabel, Inline, Item, Label, Leader, Line, List, ListId, ListStyle, Metadata,
-    Note, NoteNumbers, Page, PageStart, ParaStyle, Picture, PictureKind, Position, Purpose,
-    Resource, Row, Rule, TabKind, TabStop, Table, Target, TextId, TextStyle, VerticalAlign,
-    each_line,
+    Align, Block, Border, Cell, ContentsKind, Drop, Field, Flow, Formula, Frame, Heading,
+    HeadingLabel, Inline, Label, Leader, Line, ListId, ListStyle, Metadata, Note, NoteNumbers,
+    Page, PageStart, ParaStyle, Picture, PictureKind, Position, Purpose, Resource, Row, Rule,
+    TabKind, TabStop, Table, Target, TextId, TextStyle, VerticalAlign, each_line,
 };
 use retex_pdf_reader::PdfFile;
 
@@ -42,9 +41,10 @@ use crate::picture::{cut_group, draws, only_rules, region_picture};
 use crate::running::{
     HeadPicture, Outside, Pages, Start, heads_and_feet, is_page_number, picture_run,
 };
-use crate::store::{Set, Store};
+use crate::store::Store;
 use crate::styles::{Fonts, hex, number_format, superior, text_style, thousandth};
-use crate::{collect, para, running};
+use crate::tree::{InBoxes, Tree};
+use crate::{bidi, collect, para, running};
 
 /// What a paragraph is.
 #[derive(Clone, Copy, PartialEq)]
@@ -234,18 +234,6 @@ impl BoxFrame {
             title_background: color(&self.title_back),
         }
     }
-}
-
-/// The boxes that a paragraph is in, the outermost first.
-#[derive(Default)]
-struct InBoxes {
-    /// Those that draw something: their index and frame.
-    drawn: Vec<(usize, Frame)>,
-    /// The margins of the paragraph besides its own, from those that do
-    /// not.
-    margin: (f64, f64),
-    /// Whether it is in the title of the innermost.
-    title: bool,
 }
 
 /// The boxes among `frames` that `c` is in.
@@ -472,10 +460,17 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
     let mut probe = Probe::new(Fonts::new(opts.find_font));
     let _ = retex_svg::convert_pages(pdf, &mut probe);
     let mut c = Collector::new(probe.pictures, true);
-    let (pages, warnings) = retex_svg::convert_pages(pdf, &mut c);
+    let (pages, mut warnings) = retex_svg::convert_pages(pdf, &mut c);
+    warnings.extend(c.turned.iter().map(|(page, text)| {
+        let short: String = text.chars().take(40).collect();
+        let more = if short.len() < text.len() { "..." } else { "" };
+        format!("page {page}: turned or mirrored text is set upright: {short}{more}")
+    }));
     c.finish_page();
-    for page in &mut c.pages {
+    for (page, p) in c.pages.iter_mut().zip(&pages) {
         glyph_forms(&mut page.root, &mut probe.fonts);
+        let block = page.text_block.unwrap_or([0.0, 0.0, p.width, p.height]);
+        bidi::logical(&mut page.root, &mut probe.fonts, block);
     }
     let mut store = Store::new(probe.fonts);
     let empty = PageData::default();
@@ -2426,7 +2421,7 @@ impl Content {
         let gap = (x0 - p.x1) / size.max(p.size).max(1e-6);
         if gap > 2.0 || (tabs && gap > 1.0) {
             Gap::Tab
-        } else if gap > 0.15 && !p.space {
+        } else if gap > 0.12 && !p.space {
             Gap::Space
         } else {
             Gap::None
@@ -2452,6 +2447,7 @@ impl Content {
             let part = |a: usize, b: usize| Run {
                 text: chars[a..b].iter().collect(),
                 char_x: r.char_x[a..b].to_vec(),
+                page_x: r.page_x.get(a..b).unwrap_or_default().to_vec(),
                 x0: r.char_x[a],
                 x1: r.char_x.get(b).copied().unwrap_or(r.x1),
                 eol: r.eol && b == chars.len(),
@@ -2505,6 +2501,7 @@ impl Content {
             _ => (r.size, line.map_or(0.0, |l| l.1 - r.y)),
         };
         let mut style = text_style(face, size, r.color, raise, r.small_caps);
+        style.rtl = r.rtl;
         style.underline = ctx.underlined.contains(&(r as *const Run));
         // An `\fbox`'s frame: a border of the text, in its colour; its line
         // at least TeX's baselines apart, which Writer then widens for the
@@ -2524,14 +2521,16 @@ impl Content {
         let frame = ctx.framed.get(&(r as *const Run)).map(|f| f.2);
         let framed = frame.is_some();
         let opens = framed && self.prev.as_ref().is_none_or(|p| p.frame != frame);
-        if (link.is_some() || opens) && prefix > 0 && text.starts_with(' ') {
+        // (A space before right-to-left text is the text's around it.)
+        if (link.is_some() || opens || r.rtl) && prefix > 0 && text.starts_with(' ') {
             push_text(&mut self.line, " ", PLAIN);
             self.text.push(' ');
             text.remove(0);
             prefix -= 1;
         }
         // (The space after a framed line's end is outside the frame.)
-        let after = framed && r.eol && !r.hyphen && text.len() > 1 && text.ends_with(' ');
+        let after =
+            (framed || r.rtl) && r.eol && !r.hyphen && text.len() > 1 && text.ends_with(' ');
         if after {
             text.pop();
         }
@@ -3365,227 +3364,6 @@ fn indexes(chunks: &[Chunk]) -> Vec<Index> {
     out
 }
 
-/// A box being filled: its index, its frame, its title's blocks, whether
-/// what follows is the title's, its blocks.
-struct OpenBox {
-    id: usize,
-    frame: Frame,
-    title: Vec<Block>,
-    in_title: bool,
-    blocks: Vec<Block>,
-}
-
-/// The blocks being put in lists, tables of contents, boxes and columns.
-#[derive(Default)]
-struct Tree {
-    done: Vec<Block>,
-    /// The columns open: their number, the space between them, their
-    /// blocks.
-    columns: Option<(usize, f64, Vec<Block>)>,
-    /// Whether columns are of equal height (`multicols`).
-    balanced: bool,
-    /// The boxes open, the outermost first.
-    boxes: Vec<OpenBox>,
-    /// The table of contents open.
-    contents: Option<(ContentsKind, Vec<Block>)>,
-    /// The list (see [`list_levels`]) and its levels open, the outermost
-    /// first.
-    segment: Option<usize>,
-    lists: Vec<List>,
-}
-
-impl Tree {
-    fn push(&mut self, b: Block) {
-        let to = if let Some(i) = self.lists.last_mut().and_then(|l| l.items.last_mut()) {
-            &mut i.blocks
-        } else if let Some((_, blocks)) = &mut self.contents {
-            blocks
-        } else if let Some(b) = self.boxes.last_mut() {
-            if b.in_title {
-                &mut b.title
-            } else {
-                &mut b.blocks
-            }
-        } else if let Some((_, _, blocks)) = &mut self.columns {
-            blocks
-        } else {
-            &mut self.done
-        };
-        to.push(b);
-    }
-
-    /// Closes lists until `depth` are open.
-    fn close_lists(&mut self, depth: usize) {
-        while self.lists.len() > depth
-            && let Some(l) = self.lists.pop()
-        {
-            self.push(Block::List(l));
-        }
-    }
-
-    /// Opens and closes lists for a paragraph of list `segment`, of style
-    /// `style`, at depth `depth` (0: outside lists), a new item if it is
-    /// `labelled` (`value`: the number of its label).
-    fn list(
-        &mut self,
-        segment: usize,
-        style: ListId,
-        depth: usize,
-        labelled: bool,
-        value: Option<u32>,
-    ) {
-        if self.segment != Some(segment) {
-            self.close_lists(0);
-            self.segment = Some(segment);
-        }
-        self.close_lists(depth);
-        // A label of another kind: another list, in the same item.
-        if labelled
-            && self
-                .lists
-                .get(depth.wrapping_sub(1))
-                .is_some_and(|l| l.style != style)
-        {
-            self.close_lists(depth - 1);
-        }
-        if self.lists.len() == depth
-            && labelled
-            && let Some(l) = self.lists.last_mut()
-        {
-            l.items.push(Item {
-                value,
-                ..Item::default()
-            });
-        }
-        while self.lists.len() < depth {
-            self.lists.push(List {
-                style,
-                depth: self.lists.len() + 1,
-                items: vec![Item::default()],
-            });
-            if self.lists.len() == depth
-                && let Some(i) = self.lists.last_mut().and_then(|l| l.items.last_mut())
-            {
-                i.value = value;
-            }
-        }
-    }
-
-    /// The style of the list at depth `depth` of list `segment`, of style
-    /// `style`, that an item labelled as `level` is in: the list's open
-    /// there, or that of the list around it, unless they label their items
-    /// otherwise (an `itemize` after an `enumerate` at the same depth).
-    fn item_style(
-        &self,
-        segment: usize,
-        style: ListId,
-        depth: usize,
-        (label, level): (&[&Run], retex_flow::ListLevel),
-        lists: &mut Set<ListStyle>,
-    ) -> ListId {
-        let open = |d: usize| {
-            let same = self.segment == Some(segment);
-            self.lists.get(d).filter(|_| same).map(|l| l.style)
-        };
-        let around = depth.checked_sub(2).and_then(open).unwrap_or(style);
-        for s in open(depth - 1).into_iter().chain([around]) {
-            let Some(l) = lists.items.get(s).and_then(|s| s.levels.get(depth - 1)) else {
-                continue;
-            };
-            let same = match (&l.label, &level.label) {
-                (Label::Number { .. }, _) => item_value(label, l).is_some(),
-                (Label::Image(..), Label::Image(..)) => true,
-                (a, b) => a == b,
-            };
-            if same {
-                return s;
-            }
-        }
-        let mut own = lists.items.get(around).cloned().unwrap_or_default();
-        match own.levels.get_mut(depth - 1) {
-            Some(l) => *l = level,
-            None => return around,
-        }
-        lists.get(own)
-    }
-
-    fn close_contents(&mut self) {
-        self.close_lists(0);
-        if let Some((kind, blocks)) = self.contents.take() {
-            let kind = GroupKind::Contents(kind);
-            self.push(Block::Group(Group { kind, blocks }));
-        }
-    }
-
-    /// Goes on in the boxes `to`.
-    fn boxes(&mut self, to: &InBoxes) {
-        let open = self.boxes.iter().map(|b| b.id);
-        let same = open.zip(&to.drawn).take_while(|(a, b)| *a == b.0).count();
-        let title = |b: &OpenBox| b.in_title;
-        if same == self.boxes.len()
-            && same == to.drawn.len()
-            && self.boxes.last().is_none_or(|b| title(b) == to.title)
-        {
-            return;
-        }
-        self.close_contents();
-        while self.boxes.len() > same
-            && let Some(mut b) = self.boxes.pop()
-        {
-            if !b.title.is_empty() {
-                let title = Block::Group(Group {
-                    kind: GroupKind::BoxTitle,
-                    blocks: b.title,
-                });
-                b.blocks.insert(0, title);
-            }
-            self.push(Block::Group(Group {
-                kind: GroupKind::Box(b.frame),
-                blocks: b.blocks,
-            }));
-        }
-        for (id, frame) in to.drawn.iter().skip(same) {
-            self.boxes.push(OpenBox {
-                id: *id,
-                frame: frame.clone(),
-                title: Vec::new(),
-                in_title: false,
-                blocks: Vec::new(),
-            });
-        }
-        if let Some(b) = self.boxes.last_mut() {
-            b.in_title = to.title;
-        }
-    }
-
-    /// Goes on in `count` columns, `gap` apart.
-    fn columns(&mut self, count: usize, gap: f64) {
-        if self.columns.as_ref().map_or(1, |c| c.0) == count {
-            return;
-        }
-        self.boxes(&InBoxes::default());
-        self.close_contents();
-        if let Some((count, gap, blocks)) = self.columns.take() {
-            let kind = GroupKind::Columns {
-                count,
-                gap,
-                balanced: self.balanced,
-            };
-            self.push(Block::Group(Group { kind, blocks }));
-        }
-        if count > 1 {
-            self.columns = Some((count, gap, Vec::new()));
-        }
-    }
-
-    fn finish(mut self) -> Vec<Block> {
-        self.boxes(&InBoxes::default());
-        self.close_contents();
-        self.columns(1, 0.0);
-        self.done
-    }
-}
-
 /// Leaves the numbers of the list items of `blocks` only where they are
 /// not the ones that counting gives: after a jump (`\setcounter`).
 fn jumps(blocks: &mut [Block], styles: &[ListStyle]) {
@@ -3679,7 +3457,13 @@ fn para_style(c: &Chunk, list: bool, outer: (f64, f64)) -> ParaStyle {
     } else {
         (c.margin_left, c.indent)
     };
+    // As TeX sets it; without a mark (in a cell), as its text reads.
+    let rtl = match &c.para {
+        Some(p) => bidi::from_right(p.node) || p.node.role != "p" && bidi::reads_rtl(&c.text),
+        None => bidi::reads_rtl(&c.text),
+    };
     ParaStyle {
+        rtl,
         align: c.align,
         margin_top: thousandth(c.space),
         margin_left: thousandth(margin + outer.0),
@@ -3764,10 +3548,8 @@ fn render(
         })
         .collect();
     let indexes = indexes(chunks);
-    let mut out = Tree {
-        balanced,
-        ..Tree::default()
-    };
+    let mut out = Tree::default();
+    out.balanced = balanced;
     // The page of the text before (the chunks' content is moved out).
     let mut before = None;
     let mut k = 0;

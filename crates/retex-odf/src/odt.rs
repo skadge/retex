@@ -1023,6 +1023,9 @@ fn para_extras(
     if let Some(n) = start.and_then(|p| p.number) {
         let _ = write!(attrs, " style:page-number=\"{n}\"");
     }
+    if s.rtl {
+        attrs.push_str(" style:writing-mode=\"rl-tb\"");
+    }
     if let Some(f) = frame {
         attrs.push_str(&frame_xml(f));
     }
