@@ -12,6 +12,9 @@ edited; for presentations, overlays that are animations, notes in the
 notes view, videos that play; for text documents, text that flows,
 footnotes that are notes, tables that are tables.
 
+The model of text documents that the writers share, and its planned
+extension, are described in `docs/design/flow.md`.
+
 ## How
 
 The conversion has two halves, shared by the two formats.
@@ -26,7 +29,7 @@ so that the conversion also knows where each mark is:
 | paragraphs | `post_linebreak_filter`: the first and last line boxes | `p`, with `\hsize`, alignment (from `\leftskip`/`\rightskip`), `\@totalleftmargin`, `\baselineskip`; the ends of the other lines, those at a hyphenation apart (`eol`, `hyphen`) |
 | headings | `\@startsection`'s level, set at `\@sect`/`\@ssect` when the heading is displayed; the chapter heads; titlesec's, around `\ttl@select` (which typesets each of its headings), the level from the command's name (`part` -1, `chapter` 0, `section` 1, ...) or hyperref's `\toclevel@` | `/H` level and `/N` number in the heading paragraph's mark (one number for the paragraphs of a chapter head or of a titlesec heading) |
 | list labels | LaTeX's `\@item` (beamer's items end there too) | `label` |
-| formulas | `post_mlist_to_hlist_filter` | `math` (characters only), `mathc` (built: fractions, roots, stacked scripts), `mathd` (displayed) |
+| formulas | `post_mlist_to_hlist_filter` | `math` (characters only), `mathc` (built: fractions, roots, stacked scripts), `mathd` (displayed), each with `/F`, the math list before it is boxes, if all its parts are known (`retex-math.lua`) |
 | tabulars | the same filter, in a `tabular` environment (LaTeX before 2026-06-01 sets tabulars in mathematics); from 2026-06-01, the box `\endtabular` built; LuaTeX's alignment rows and cells | `mathc` with `/Table`, or `table` when they hold paragraphs; `row` (rules above and below, their thickness, the row's height), `cell` (columns spanned, rules beside, `\tabcolsep`, colortbl's background) |
 | longtable's rows | `\LT@echunk`'s box of rows; the head's and foot's boxes at `\LT@get@widths`; `\LT@makecaption` | each row a `table` with `/LT` (the table's number) and `/Hd` or `/Ft`, which the conversion joins; `caption` |
 | tabularray's tables | its macros that put a row, a cell, and build a table (boxes, no alignment) | `table`, `row`, `cell` (spans and rules from its data; the cells a cell spans not marked) |
@@ -117,7 +120,7 @@ marks of each page (`collect.rs`). What the front ends share:
 LibreOffice exports such a presentation to PPTX with the animations by
 paragraph, the notes, the links and the embedded video.
 
-### Text documents (`odt.rs`)
+### Text documents (`build.rs`)
 
 - **Reading order** is the order of the content streams, which is TeX's:
   a page's floats at its top, then the columns one after the other, the
@@ -166,13 +169,10 @@ paragraph, the notes, the links and the embedded video.
   label's font (`Chapter Label`), so that a chapter field shows the
   number and the title apart. Unnumbered chapters (`\chapter*`,
   `\frontmatter`'s) are list headers, without a number; appendices
-  (`Appendix A`, other words) too, their labels text. The readers of
-  `flow.rs` get the labels as text; the master pages below are in their
-  ODT's styles, which `flow.rs` reads for DOCX's headers and footers,
-  and the paragraphs that start them are marked by bookmarks
-  (`retex-page:`) that `flow.rs` turns into `Field::PageStart` (the
-  HTML and Markdown writers leave them out). Of the master pages, only
-  `Right Page` is in the paragraphs' styles. The title, authors and date are
+  (`Appendix A`, other words) too, their labels text. In the model (`docs/design/flow.md`)
+  the label is a part of the heading, which the other writers put in the
+  text, and a `PageStart` names the master page that starts with a
+  paragraph. The HTML, EPUB and Markdown writers have no use for it. The title, authors and date are
   paragraphs of their styles, the title the document's; the abstract's
   paragraphs are `Abstract`.
 - **Boxes of text** (tcolorbox's, marked `box`): their paragraphs, those
@@ -305,12 +305,10 @@ paragraph, the notes, the links and the embedded video.
   page's master page, for which Writer adds an empty page where needed)
   when it is odd.
 
-### Named styles (`restyle.rs`)
+### Named styles (`odtstyles.rs`)
 
-The ODT is built with an automatic style for each paragraph and each
-run, which carries TeX's measured formatting in full. A pass over the
-finished document (`restyle::apply`, ODT output only: the readers of
-`flow.rs` keep the paragraphs' own styles) gives each paragraph the
+In the model each paragraph and each run has a style that carries TeX's
+measured formatting in full. The ODT writer gives each paragraph the
 named style of its role and moves the formatting that the role's
 paragraphs share into that style, so that editing the style in a word
 processor changes every paragraph of the role.
@@ -394,15 +392,12 @@ paragraphs went from 2% to 71% and the characters from 0% to 99.7%
 after lists, tables and figures, the alignment of table cells by column,
 and the tab stops of lines with several tabs.
 
-### HTML and Markdown (`html.rs`, `md.rs`)
+### HTML, EPUB and Markdown (`markup.rs`, `html.rs`, `epub.rs`, `md.rs`)
 
-`--output-format=html` and `md` are the text document's: the ODT
-document is built as for `odt`, then read back (`flow.rs`, with
-`roxmltree`) as blocks (headings, paragraphs and their styles' roles,
-lists and their labels, tables, sections of columns) and lines (text in
-its style, links, pictures, footnotes, anchors), which the two writers
-share. One analysis serves the three formats; what improves the ODT
-output improves them.
+`--output-format=html`, `epub` and `md` are the text document's. The
+analysis (`build.rs`) gives the model of `docs/design/flow.md`, which the
+ODT, DOCX, HTML, EPUB and Markdown writers read. The EPUB output is
+described there.
 
 - **HTML** is one file by default. The title page's paragraphs are the `header`
   (the title an `h1`, headings `h2` and below), floats `figure`s (their
@@ -426,9 +421,11 @@ output improves them.
   than the text block. Lists keep their labels (`::marker` with LaTeX's
   number format, a bullet's character); a formula with its number at the
   right (tab stops) is a grid, a table of contents' line a flex row with
-  its dotted leader. Pictures (formulas, TikZ pictures, PDF figures) are
-  SVG in the page (their ids prefixed with the picture's number), images
-  data URLs; tables are auto-sized, TeX's rules their cells' borders.
+  its dotted leader. A formula whose structure is known (`flow.md`,
+  *Formulas*) is Presentation MathML, in the size of the text around it.
+  Pictures (the other formulas, TikZ pictures, PDF figures) are SVG in
+  the page (their ids prefixed with the picture's number), images data
+  URLs; tables are auto-sized, TeX's rules their cells' borders.
   A font keeps its tables and glyph ids (`cmap`, `GSUB` and `GPOS` for
   the browser's shaping), but only the outlines of the glyphs of the
   characters of the text in its family (all the text for the body's
@@ -542,7 +539,7 @@ the placement of short lines and pictures), and
 | tabbing | lines | unchanged | | as the ODT |
 | mathematics in cells | pictures in the cells' lines | unchanged | | pictures on the baseline in LibreOffice (not lowered by their depth) |
 | `\footnote` in a cell (minipage), `\footnotemark` | notes; the minipage's table twice | notes; once | the cell's text sits low beside the note's mark | notes; the minipage's letter a custom mark (`w:customMarkFollows`) |
-| nested tabular | a table in a cell | unchanged | the inner table can be wider than its cell | a table in the cell (its rows were also rows of the outer table, in the HTML and Markdown too, before `flow.rs` read a table's own rows only) |
+| nested tabular | a table in a cell | unchanged | the inner table can be wider than its cell | a table in the cell (its rows were also rows of the outer table, in the HTML and Markdown too, before the model had a table's own rows only) |
 | table in a minipage | the table twice | once | | as the ODT |
 | two tables side by side | one after the other | unchanged | Writer has no tables side by side in a paragraph | as the ODT |
 | `sidewaystable` | the caption turned, the table lost | unchanged | rotated pages are not converted | as the ODT |

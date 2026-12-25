@@ -473,8 +473,15 @@ the title page as the header, lists, tables, floats as figures with their
 captions, footnotes at the end linked both ways, references linked to
 their labels; the text in the document's fonts and sizes, with
 \TeX's alignment, indents and spaces; two-column text in two columns
-(one on narrow screens); formulas, TikZ pictures and PDF figures as SVG
-in the page, images as data. A \pkg{tcolorbox} box of text between
+(one on narrow screens); formulas as MathML, which browsers set with a
+mathematical font of their own, so that their appearance differs from the
+PDF's; TikZ pictures and PDF figures as SVG in the page, images as data.
+Arrays with
+rules or with cells that span columns, horizontal braces and boxed
+formulas are SVG pictures, as are formulas in some 8-bit mathematical
+fonts (those of Computer Modern, Latin Modern, \pkg{amssymb},
+\pkg{newtxmath}, \pkg{newpxmath}, \pkg{mathptmx}, \pkg{mathpazo},
+\pkg{fourier}, \pkg{eulervm} and similar packages are MathML). A \pkg{tcolorbox} box of text between
 paragraphs is text in a frame drawn by CSS (its rules, background and
 title), and verbatim lines are preformatted text; a box of a fixed
 height, or one set in a line, stays a picture. The lines of a table of contents link to
@@ -526,6 +533,27 @@ pages did before its chapters.
 (CommonMark with GitHub's tables and footnotes): emphasis, strong
 emphasis and code from the fonts, links, footnotes, pipe tables, and the
 pictures as PNG files in \file{<job>_files/}.
+
+\subsection{EPUB}
+\index{EPUB}
+
+\opt{--output-format=epub} writes an EPUB~3 publication, for electronic
+book readers and the programs that read this format. It is experimental,
+and has the text, the fonts, the pictures and the MathML of the HTML
+output. The reader sets the pages, so the text is in one column and does
+not keep the distances of \TeX's lines. There is a file for each chapter
+(for each section in a class without chapters). The contents are made
+from the headings and replace the document's table of contents. Lists of
+figures and tables stay in the text. A list of pages gives the places
+where the pages of the PDF start, footnotes are at the end of the
+chapter, where readers that know them can show them in place, and a link
+to a file beside the document is plain text.
+
+The title, authors, subject and keywords are those of the PDF
+(\pkg{hyperref}'s \texttt{pdftitle}, \texttt{pdfauthor},
+\texttt{pdfsubject} and \texttt{pdfkeywords}). The publication declares
+that its pictures have alternative texts only if all of them do;
+\texttt{alt=} of \cs{includegraphics} gives that of an image.
 
 \subsection{Word documents}
 \index{DOCX}\index{Word}

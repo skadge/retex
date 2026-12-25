@@ -142,6 +142,7 @@ docs.rs describes the library by task, with examples.
 | [`retex-index`](https://docs.rs/retex-index) | makeindex, in process |
 | [`retex-highlight`](https://docs.rs/retex-highlight) | Syntax highlighting for minted, without Python |
 | [`retex-svg`](https://docs.rs/retex-svg), [`retex-odf`](https://docs.rs/retex-odf) | A PDF's pages as SVG; as ODP, ODT, DOCX, PPTX, HTML or Markdown |
+| [`retex-flow`](https://docs.rs/retex-flow) | The model of a text document that these conversions share |
 | [`retex-pdfx`](https://docs.rs/retex-pdfx) | A finished PDF made into a PDF/X-4 or PDF/X-1a |
 | [`retex-diag`](https://docs.rs/retex-diag) | Diagnostics with their place, help and fixes |
 | [`retex-kpath`](https://docs.rs/retex-kpath), [`retex-texlive`](https://docs.rs/retex-texlive) | kpathsea's file lookup; TeX Live's years, package database and downloads |

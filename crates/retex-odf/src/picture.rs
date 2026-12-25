@@ -165,3 +165,21 @@ pub fn draws(svg: &str) -> bool {
         .iter()
         .any(|t| body.contains(t))
 }
+
+/// Whether SVG picture `svg` draws rules only (unfilled paths: frames).
+pub fn only_rules(svg: &[u8]) -> bool {
+    let svg = String::from_utf8_lossy(svg);
+    let body = svg.split("</defs>").nth(1).unwrap_or(&svg);
+    let paths: Vec<&str> = body
+        .split("<path")
+        .skip(1)
+        .map(|p| p.split('>').next().unwrap_or(""))
+        .collect();
+    !paths.is_empty()
+        && paths.iter().all(|p| p.contains("fill=\"none\""))
+        && ![
+            "<use", "<image", "<text", "<rect", "<circle", "<ellipse", "<polygon",
+        ]
+        .iter()
+        .any(|t| body.contains(t))
+}

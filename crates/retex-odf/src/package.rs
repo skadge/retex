@@ -3,24 +3,37 @@
 
 use std::fmt::Write as _;
 
+use retex_flow::Metadata;
+
 use crate::styles::escape;
 use crate::zip;
 
 /// The package of a document of media type `mime`, with `content.xml`
-/// and `styles.xml`, `files` (name, media type and data) and the title
-/// `title`.
+/// and `styles.xml`, `files` (name, media type and data) and the metadata
+/// `about`.
 pub fn package(
     mime: &str,
     content: &str,
     styles: &str,
     files: &[(String, &'static str, Vec<u8>)],
-    title: Option<&str>,
+    about: &Metadata,
 ) -> Vec<u8> {
-    let title = title.map_or(String::new(), |t| {
-        format!("<dc:title>{}</dc:title>", escape(t))
-    });
+    let mut meta = String::new();
+    let mut add = |name: &str, value: &str| {
+        let _ = write!(meta, "<{name}>{}</{name}>", escape(value));
+    };
+    if let Some(t) = &about.title {
+        add("dc:title", t);
+    }
+    if let Some(s) = &about.subject {
+        add("dc:subject", s);
+    }
+    about.keywords.iter().for_each(|k| add("meta:keyword", k));
+    if !about.authors.is_empty() {
+        add("meta:initial-creator", &about.authors.join(", "));
+    }
     let meta = format!(
-        "{XML_HEAD}<office:document-meta {NS} office:version=\"1.3\"><office:meta><meta:generator>retex/{}</meta:generator>{title}</office:meta></office:document-meta>\n",
+        "{XML_HEAD}<office:document-meta {NS} office:version=\"1.3\"><office:meta><meta:generator>retex/{}</meta:generator>{meta}</office:meta></office:document-meta>\n",
         env!("CARGO_PKG_VERSION")
     );
     let settings = format!(

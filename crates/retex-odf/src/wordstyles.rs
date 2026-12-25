@@ -1,8 +1,8 @@
 //! The styles of the DOCX writer: Word's built-in styles for the roles
 //! of the paragraphs and runs, with the formatting most of each role's
 //! paragraphs and runs have, and what a paragraph or a run has of its
-//! own against its style (see `restyle.rs` for the ODT, whose roles and
-//! tolerances these are).
+//! own against its style (see `roles.rs`; the ODT writer has the same
+//! roles, in `odtstyles.rs`).
 //!
 //! The roles' style ids and names are those Word gives its built-in
 //! styles (ECMA-376 Part 1, 17.7.4.17, and Word's own lists): `BodyText`
@@ -15,13 +15,12 @@
 //! `AbstractHeading`, `Equation` and `TableContents` are styles of their
 //! own.
 
-use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use crate::flow::{ParaStyle, TabKind, TextStyle};
 use crate::opc::units::{color, half_points, twips};
-use crate::restyle::{self, Props, default_of, mode, same};
-use crate::styles::{escape, pt};
+use crate::roles::{Key, Props, Roles, Seen, Value, text_props, typewriter};
+use crate::styles::escape;
+use retex_flow::{Case, Leader, TabKind, TabStop, TextStyle};
 
 /// A style of `styles.xml`: id, name, type (`paragraph`, `character`),
 /// the style it is based on, the next paragraph's, whether it is the
@@ -270,7 +269,7 @@ pub fn heading(level: usize) -> &'static str {
     HEADINGS[level.clamp(1, 9) - 1]
 }
 
-/// The Word style of a role of the ODT (see [`restyle::role`]).
+/// The Word style of a role of the ODT (see [`crate::odtstyles::role_style`]).
 pub fn word_style(role: &str) -> &'static str {
     let numbered = |prefix: &str, ids: &[&'static str]| {
         role.strip_prefix(prefix)
@@ -307,335 +306,58 @@ pub fn word_style(role: &str) -> &'static str {
     }
 }
 
-/// A paragraph's properties as the roles compare them (the keys of
-/// [`restyle::PARA_KEYS`]): its alignment, space above, left and right
-/// margins and first-line indent (`margins`: `None` for a list item,
-/// whose numbering has them), line height and tab stops (from the
-/// page's margin, as Word measures them).
-pub fn para_props(st: &ParaStyle, margins: Option<(f64, f64, f64)>, tab_origin: f64) -> Props {
-    let mut p = Props::new();
-    let align = match st.align.as_str() {
-        "center" => "center",
-        "end" | "right" => "end",
-        "justify" => "justify",
-        _ => "start",
-    };
-    p.insert("fo:text-align".to_owned(), align.to_owned());
-    p.insert("fo:margin-top".to_owned(), pt(st.margin_top.max(0.0)));
-    if let Some((left, right, indent)) = margins {
-        p.insert("fo:margin-left".to_owned(), pt(left));
-        p.insert("fo:margin-right".to_owned(), pt(right));
-        p.insert("fo:text-indent".to_owned(), pt(indent));
-    }
-    if let Some(l) = st.line.filter(|l| *l > 0.0) {
-        let k = if st.line_at_least {
-            "style:line-height-at-least"
-        } else {
-            "fo:line-height"
-        };
-        p.insert("~line".to_owned(), format!("{k}={}", pt(l)));
-    }
-    if !st.tabs.is_empty() {
-        let mut t = String::new();
-        for s in &st.tabs {
-            let kind = match s.kind {
-                TabKind::Left => "left",
-                TabKind::Center => "center",
-                TabKind::Right => "right",
-            };
-            let leader = match (s.leader, s.solid) {
-                (true, true) => "underscore",
-                (true, false) => "dot",
-                _ => "none",
-            };
-            let _ = write!(
-                t,
-                "<style:tab-stop style:position=\"{}\" kind=\"{kind}\" leader=\"{leader}\"/>",
-                pt(tab_origin + s.position)
-            );
-        }
-        p.insert("~tabs".to_owned(), t);
-    }
-    p
-}
-
-/// A run's properties as the roles compare them (the keys of
-/// [`restyle::TEXT_KEYS`]).
-pub fn text_props(s: &TextStyle) -> Props {
-    let mut p = Props::new();
-    if let Some(f) = &s.family {
-        p.insert("style:font-name".to_owned(), f.clone());
-    }
-    if let Some(z) = s.size {
-        p.insert("fo:font-size".to_owned(), pt(z));
-    }
-    p.insert(
-        "fo:color".to_owned(),
-        format!("#{}", color(s.color.as_deref().unwrap_or("#000000"))).to_ascii_lowercase(),
-    );
-    p.insert(
-        "fo:font-weight".to_owned(),
-        if s.bold { "bold" } else { "normal" }.to_owned(),
-    );
-    p.insert(
-        "fo:font-style".to_owned(),
-        if s.italic { "italic" } else { "normal" }.to_owned(),
-    );
-    p
-}
-
-/// A paragraph seen in the first pass: its style, its properties and its
-/// runs' (with their characters).
-pub struct Seen {
-    pub style: &'static str,
-    pub para: Props,
-    pub runs: Vec<(Props, usize)>,
-}
-
-/// The roles' styles: the properties of each (as written in
-/// `styles.xml`, less what it inherits), what each resolves to, and the
-/// typewriter font of `HTML Code`.
+/// The styles of the document.
 #[derive(Default)]
-pub struct Roles {
-    written: HashMap<&'static str, (Props, Props)>,
-    /// The document's defaults: the main font and size.
-    defaults: Props,
-    pub source: Option<String>,
+pub struct WordStyles {
+    pub roles: Roles,
+    /// The typewriter font of `HTML Code`.
+    source: Option<String>,
 }
 
-impl Roles {
-    /// The roles of the paragraphs `seen`, the text's main family and
+impl WordStyles {
+    /// The styles of the paragraphs `seen`, the text's main family and
     /// size the document's defaults.
-    pub fn new(seen: &[Seen], family: Option<&str>, size: f64) -> Roles {
-        let mut defaults = Props::new();
+    pub fn new(seen: &[Seen], family: Option<&str>, size: f64) -> WordStyles {
+        let word = |w: &str| Value::Word(w.to_owned());
+        let mut defaults = Props::from([
+            (Key::Size, Value::Length(crate::styles::thousandth(size))),
+            (Key::Color, word("#000000")),
+        ]);
         if let Some(f) = family {
-            defaults.insert("style:font-name".to_owned(), f.to_owned());
+            defaults.insert(Key::Font, word(f));
         }
-        defaults.insert("fo:font-size".to_owned(), pt(size));
-        defaults.insert("fo:color".to_owned(), "#000000".to_owned());
-        let mut roles = Roles {
-            written: HashMap::new(),
-            defaults,
-            source: None,
-        };
-        let tree = tree();
-        for s in &tree {
-            let members: Vec<&Seen> = seen.iter().filter(|p| p.style == s.id).collect();
-            if members.is_empty() {
-                continue;
-            }
-            let mut pp = Props::new();
-            for k in restyle::PARA_KEYS {
-                let values: Vec<(Option<&str>, f64)> = members
-                    .iter()
-                    .map(|p| (p.para.get(*k).map(String::as_str), 1.0))
-                    .collect();
-                if let Some(v) = mode(k, &values) {
-                    pp.insert((*k).to_owned(), v);
-                }
-            }
-            let tp = text_mode(&members);
-            let mut wpp = Props::new();
-            for (k, v) in &pp {
-                match roles.resolve(s.based, true, k) {
-                    Some(i) if same(k, &i, v) => {}
-                    None if default_of(k).is_some_and(|d| same(k, d, v)) => {}
-                    _ => {
-                        wpp.insert(k.clone(), v.clone());
-                    }
-                }
-            }
-            for k in restyle::PARA_KEYS {
-                if !pp.contains_key(*k)
-                    && roles.resolve(s.based, true, k).is_some()
-                    && let Some(d) = default_of(k)
-                {
-                    wpp.insert((*k).to_owned(), d.to_owned());
-                }
-            }
-            let mut wtp = Props::new();
-            for (k, v) in &tp {
-                match roles.resolve(s.based, false, k) {
-                    Some(i) if same(k, &i, v) => {}
-                    None if default_of(k).is_some_and(|d| d == v) => {}
-                    _ => {
-                        wtp.insert(k.clone(), v.clone());
-                    }
-                }
-            }
-            roles.written.insert(s.id, (wpp, wtp));
+        let tree: Vec<_> = tree().iter().map(|s| (s.id, s.based)).collect();
+        let mut roles = Roles::new(&tree, seen, &[], defaults);
+        let runs = seen.iter().flat_map(|p| &p.runs);
+        let source = typewriter(runs.map(|r| (&r.0, r.1)));
+        if let Some(f) = &source {
+            roles.set_text("HTMLCode", Props::from([(Key::Font, word(f))]));
         }
-        // HTML Code's font: the typewriter font of most characters.
-        let mut mono: HashMap<&str, usize> = HashMap::new();
-        for p in seen {
-            for (r, n) in &p.runs {
-                if let Some(f) = r.get("style:font-name").filter(|f| restyle::mono(f)) {
-                    *mono.entry(f.as_str()).or_default() += n;
-                }
-            }
-        }
-        roles.source = mono
-            .into_iter()
-            .max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(a.0)))
-            .map(|(f, _)| f.to_owned());
-        if let Some(f) = &roles.source {
-            roles.written.insert(
-                "HTMLCode",
-                (
-                    Props::new(),
-                    Props::from([("style:font-name".to_owned(), f.clone())]),
-                ),
-            );
-        }
-        roles.written.insert(
-            "Emphasis",
-            (
-                Props::new(),
-                Props::from([("fo:font-style".to_owned(), "italic".to_owned())]),
-            ),
-        );
-        roles.written.insert(
-            "Strong",
-            (
-                Props::new(),
-                Props::from([("fo:font-weight".to_owned(), "bold".to_owned())]),
-            ),
-        );
-        roles
-    }
-
-    /// Property `k` of style `style` (and those it is based on), the
-    /// document's defaults last.
-    fn resolve(&self, style: Option<&str>, para: bool, k: &str) -> Option<String> {
-        let tree = tree();
-        let mut s = style;
-        while let Some(name) = s {
-            if let Some((pp, tp)) = self.written.get(name) {
-                let v = if para { pp.get(k) } else { tp.get(k) };
-                if let Some(v) = v {
-                    return Some(v.clone());
-                }
-            }
-            s = tree.iter().find(|t| t.id == name).and_then(|t| t.based);
-        }
-        if para {
-            None
-        } else {
-            self.defaults.get(k).cloned()
-        }
-    }
-
-    /// What paragraph `own` (of style `style`) has of its own: the
-    /// properties to write, against its style's.
-    pub fn para_own(&self, style: &str, own: &Props) -> Props {
-        let mut out = Props::new();
-        for k in restyle::PARA_KEYS {
-            // A list item's margins are its numbering's.
-            if own.get(*k).is_none()
-                && matches!(*k, "fo:margin-left" | "fo:margin-right" | "fo:text-indent")
-            {
-                continue;
-            }
-            let role = self.resolve(Some(style), true, k);
-            match (own.get(*k), role) {
-                (Some(h), Some(r)) if same(k, h, &r) => {}
-                (Some(h), None) if default_of(k).is_some_and(|d| same(k, h, d)) => {}
-                (Some(h), _) => {
-                    out.insert((*k).to_owned(), h.clone());
-                }
-                (None, Some(r)) => {
-                    if let Some(d) = default_of(k)
-                        && !same(k, d, &r)
-                    {
-                        out.insert((*k).to_owned(), d.to_owned());
-                    }
-                }
-                (None, None) => {}
-            }
-        }
-        out
-    }
-
-    /// The text properties of paragraphs of style `style`.
-    pub fn base(&self, style: &str) -> Props {
-        let mut out = Props::new();
-        for k in restyle::TEXT_KEYS {
-            if let Some(v) = self.resolve(Some(style), false, k) {
-                out.insert((*k).to_owned(), v);
-            }
-        }
-        out
-    }
-
-    /// The tab stops of style `style` (from the page's margin).
-    fn tabs_of(&self, style: &str) -> Option<String> {
-        self.resolve(Some(style), true, "~tabs")
+        roles.set_text("Emphasis", Props::from([(Key::Slant, word("italic"))]));
+        roles.set_text("Strong", Props::from([(Key::Weight, word("bold"))]));
+        WordStyles { roles, source }
     }
 
     /// The `w:pPr` content of a paragraph of style `style` whose own
     /// properties are `own` (from [`Roles::para_own`]), but for the
     /// style itself, in the schema's order from `w:tabs` (CT_PPrBase:
-    /// tabs, spacing, ind, jc).
+    /// tabs, spacing, ind, jc): the tab stops and the rest.
     pub fn ppr(&self, style: &str, own: &Props) -> (String, String) {
         let mut tabs = String::new();
-        if let Some(t) = own.get("~tabs") {
-            tabs.push_str("<w:tabs>");
+        if let Some(Value::Tabs(t)) = own.get(&Key::Tabs) {
             // The style's tab stops cleared, then the paragraph's.
-            if let Some(st) = self.tabs_of(style) {
-                for (_, _, pos) in parse_tabs(&st) {
-                    let _ = write!(tabs, "<w:tab w:val=\"clear\" w:pos=\"{}\"/>", twips(pos));
+            if let Some(Value::Tabs(old)) = self.roles.resolve(Some(style), Key::Tabs) {
+                for t in old {
+                    let _ = write!(
+                        tabs,
+                        "<w:tab w:val=\"clear\" w:pos=\"{}\"/>",
+                        twips(t.position)
+                    );
                 }
             }
-            for (kind, leader, pos) in parse_tabs(t) {
-                let leader = if leader == "none" {
-                    String::new()
-                } else {
-                    format!(" w:leader=\"{leader}\"")
-                };
-                let _ = write!(
-                    tabs,
-                    "<w:tab w:val=\"{kind}\"{leader} w:pos=\"{}\"/>",
-                    twips(pos)
-                );
-            }
-            tabs.push_str("</w:tabs>");
-            if tabs == "<w:tabs></w:tabs>" {
-                tabs.clear();
-            }
+            tabs.push_str(&tab_stops(t));
         }
-        let mut rest = String::new();
-        let mut spacing = String::new();
-        if let Some(v) = own.get("fo:margin-top").and_then(|v| restyle::length(v)) {
-            let _ = write!(spacing, " w:before=\"{}\"", twips(v));
-        }
-        if let Some(v) = own.get("~line") {
-            spacing.push_str(&line_attrs(v));
-        }
-        if !spacing.is_empty() {
-            let _ = write!(rest, "<w:spacing{spacing}/>");
-        }
-        let mut ind = String::new();
-        let len = |k: &str| own.get(k).and_then(|v| restyle::length(v));
-        if let Some(v) = len("fo:margin-left") {
-            let _ = write!(ind, " w:left=\"{}\"", twips(v));
-        }
-        if let Some(v) = len("fo:margin-right") {
-            let _ = write!(ind, " w:right=\"{}\"", twips(v));
-        }
-        if let Some(v) = len("fo:text-indent") {
-            if v < 0.0 {
-                let _ = write!(ind, " w:hanging=\"{}\"", twips(-v));
-            } else {
-                let _ = write!(ind, " w:firstLine=\"{}\"", twips(v));
-            }
-        }
-        if !ind.is_empty() {
-            let _ = write!(rest, "<w:ind{ind}/>");
-        }
-        if let Some(a) = own.get("fo:text-align") {
-            let _ = write!(rest, "<w:jc w:val=\"{}\"/>", jc(a));
-        }
-        (tabs, rest)
+        (tabs_element(tabs), spacing_ind_jc(own))
     }
 
     /// The `w:rPr` of a run of text style `s` in a paragraph of style
@@ -644,18 +366,13 @@ impl Roles {
     /// unicode-math's letters, which are no emphasis), and the
     /// properties that differ; `link`: in a link to a URL.
     pub fn rpr(&self, style: &str, s: &TextStyle, direct: bool, link: bool) -> String {
-        let base = self.base(style);
-        let own = text_props(s);
-        let differs = |k: &str| match (own.get(k), base.get(k)) {
-            (Some(a), Some(b)) => !same(k, a, b),
-            (Some(a), None) => default_of(k).is_none_or(|d| d != a),
-            (None, _) => false,
-        };
-        let mut family = differs("style:font-name");
-        let mut bold = differs("fo:font-weight");
-        let mut italic = differs("fo:font-style");
-        let size = differs("fo:font-size");
-        let colour = differs("fo:color");
+        let differing = self.roles.text_own(style, &text_props(s));
+        let differs = |k: Key| differing.contains_key(&k);
+        let mut family = differs(Key::Font);
+        let mut bold = differs(Key::Weight);
+        let mut italic = differs(Key::Slant);
+        let size = differs(Key::Size);
+        let colour = differs(Key::Color);
         let mut char_style = None;
         if family && self.source.is_some() && s.family.as_deref() == self.source.as_deref() {
             char_style = Some("HTMLCode");
@@ -696,7 +413,7 @@ impl Roles {
                 "<w:i w:val=\"0\"/>"
             });
         }
-        if s.case.as_deref() == Some("uppercase") {
+        if s.case == Some(Case::Upper) {
             p.push_str("<w:caps/>");
         }
         if s.small_caps {
@@ -720,13 +437,13 @@ impl Roles {
         if s.underline {
             p.push_str("<w:u w:val=\"single\"/>");
         }
-        if let Some((w, c, space)) = &s.border {
+        if let Some(b) = &s.border {
             let _ = write!(
                 p,
                 "<w:bdr w:val=\"single\" w:sz=\"{}\" w:space=\"{}\" w:color=\"{}\"/>",
-                ((w * 8.0).round() as i64).clamp(2, 96),
-                (space.round() as i64).clamp(0, 31),
-                color(c)
+                ((b.width * 8.0).round() as i64).clamp(2, 96),
+                (b.padding.round() as i64).clamp(0, 31),
+                color(&b.color)
             );
         }
         if p.is_empty() {
@@ -774,8 +491,12 @@ impl Roles {
             if w.gallery {
                 s.push_str("<w:qFormat/>");
             }
-            let (pp, tp) = self.written.get(w.id).cloned().unwrap_or_default();
-            let (tabs, rest) = self.style_ppr(&pp);
+            let (pp, tp) = self.roles.written(w.id);
+            let tabs = match pp.get(&Key::Tabs) {
+                Some(Value::Tabs(t)) => tabs_element(tab_stops(t)),
+                _ => String::new(),
+            };
+            let rest = spacing_ind_jc(&pp);
             // CT_PPrBase: keepNext, tabs, spacing, ind, jc, outlineLvl.
             let keep = if w.keep { "<w:keepNext/>" } else { "" };
             let ppr = format!("{keep}{tabs}{rest}{}", w.fixed);
@@ -791,173 +512,128 @@ impl Roles {
         }
         s
     }
+}
 
-    /// The `w:pPr` content of a style's properties `pp` (tabs, then
-    /// spacing, ind and jc), all of them written.
-    fn style_ppr(&self, pp: &Props) -> (String, String) {
-        let mut tabs = String::new();
-        if let Some(t) = pp.get("~tabs") {
-            for (kind, leader, pos) in parse_tabs(t) {
-                let leader = if leader == "none" {
-                    String::new()
-                } else {
-                    format!(" w:leader=\"{leader}\"")
-                };
-                let _ = write!(
-                    tabs,
-                    "<w:tab w:val=\"{kind}\"{leader} w:pos=\"{}\"/>",
-                    twips(pos)
-                );
-            }
-            if !tabs.is_empty() {
-                tabs = format!("<w:tabs>{tabs}</w:tabs>");
-            }
-        }
-        let mut rest = String::new();
-        let mut spacing = String::new();
-        if let Some(v) = pp.get("fo:margin-top").and_then(|v| restyle::length(v)) {
-            let _ = write!(spacing, " w:before=\"{}\"", twips(v));
-        }
-        if let Some(v) = pp.get("~line") {
-            spacing.push_str(&line_attrs(v));
-        }
-        if !spacing.is_empty() {
-            let _ = write!(rest, "<w:spacing{spacing}/>");
-        }
-        let mut ind = String::new();
-        let len = |k: &str| pp.get(k).and_then(|v| restyle::length(v));
-        if let Some(v) = len("fo:margin-left") {
-            let _ = write!(ind, " w:left=\"{}\"", twips(v));
-        }
-        if let Some(v) = len("fo:margin-right") {
-            let _ = write!(ind, " w:right=\"{}\"", twips(v));
-        }
-        if let Some(v) = len("fo:text-indent") {
-            if v < 0.0 {
-                let _ = write!(ind, " w:hanging=\"{}\"", twips(-v));
-            } else {
-                let _ = write!(ind, " w:firstLine=\"{}\"", twips(v));
-            }
-        }
-        if !ind.is_empty() {
-            let _ = write!(rest, "<w:ind{ind}/>");
-        }
-        if let Some(a) = pp.get("fo:text-align") {
-            let _ = write!(rest, "<w:jc w:val=\"{}\"/>", jc(a));
-        }
-        (tabs, rest)
+/// Tab stops as `w:tab` elements.
+fn tab_stops(tabs: &[TabStop]) -> String {
+    let mut out = String::new();
+    for t in tabs {
+        let kind = match t.kind {
+            TabKind::Left => "left",
+            TabKind::Center => "center",
+            TabKind::Right => "right",
+        };
+        let leader = match t.leader {
+            Leader::Line => " w:leader=\"underscore\"",
+            Leader::Dots => " w:leader=\"dot\"",
+            Leader::None => "",
+        };
+        let _ = write!(
+            out,
+            "<w:tab w:val=\"{kind}\"{leader} w:pos=\"{}\"/>",
+            twips(t.position)
+        );
     }
+    out
+}
+
+/// `w:tabs` of the tab stops `tabs`; nothing without them.
+fn tabs_element(tabs: String) -> String {
+    if tabs.is_empty() {
+        return tabs;
+    }
+    format!("<w:tabs>{tabs}</w:tabs>")
+}
+
+/// `w:spacing`, `w:ind` and `w:jc` of the properties `props`.
+fn spacing_ind_jc(props: &Props) -> String {
+    let mut out = String::new();
+    let len = |k: Key| props.get(&k).and_then(Value::length);
+    let mut spacing = String::new();
+    if let Some(v) = len(Key::Above) {
+        let _ = write!(spacing, " w:before=\"{}\"", twips(v));
+    }
+    match props.get(&Key::Line) {
+        Some(Value::Line(Some((v, at_least)))) => {
+            let rule = if *at_least { "atLeast" } else { "exact" };
+            let _ = write!(spacing, " w:line=\"{}\" w:lineRule=\"{rule}\"", twips(*v));
+        }
+        Some(_) => spacing.push_str(" w:line=\"240\" w:lineRule=\"auto\""),
+        None => {}
+    }
+    if !spacing.is_empty() {
+        let _ = write!(out, "<w:spacing{spacing}/>");
+    }
+    let mut ind = String::new();
+    if let Some(v) = len(Key::Left) {
+        let _ = write!(ind, " w:left=\"{}\"", twips(v));
+    }
+    if let Some(v) = len(Key::Right) {
+        let _ = write!(ind, " w:right=\"{}\"", twips(v));
+    }
+    if let Some(v) = len(Key::Indent) {
+        let _ = if v < 0.0 {
+            write!(ind, " w:hanging=\"{}\"", twips(-v))
+        } else {
+            write!(ind, " w:firstLine=\"{}\"", twips(v))
+        };
+    }
+    if !ind.is_empty() {
+        let _ = write!(out, "<w:ind{ind}/>");
+    }
+    if let Some(a) = props.get(&Key::Align) {
+        let _ = write!(out, "<w:jc w:val=\"{}\"/>", jc(a.word()));
+    }
+    out
 }
 
 /// A style's run properties (EG_RPrBase's order: rFonts, b, i, color,
 /// sz, szCs).
 fn style_rpr(tp: &Props) -> String {
     let mut p = String::new();
-    if let Some(f) = tp.get("style:font-name") {
+    let word = |k: Key| tp.get(&k).map(Value::word);
+    if let Some(f) = word(Key::Font) {
         let f = escape(f);
         let _ = write!(
             p,
             "<w:rFonts w:ascii=\"{f}\" w:hAnsi=\"{f}\" w:cs=\"{f}\"/>"
         );
     }
-    match tp.get("fo:font-weight").map(String::as_str) {
+    match word(Key::Weight) {
         Some("bold") => p.push_str("<w:b/>"),
         Some(_) => p.push_str("<w:b w:val=\"0\"/>"),
         None => {}
     }
-    match tp.get("fo:font-style").map(String::as_str) {
+    match word(Key::Slant) {
         Some("italic") => p.push_str("<w:i/>"),
         Some(_) => p.push_str("<w:i w:val=\"0\"/>"),
         None => {}
     }
-    if let Some(c) = tp.get("fo:color") {
+    if let Some(c) = word(Key::Color) {
         let _ = write!(p, "<w:color w:val=\"{}\"/>", color(c));
     }
-    if let Some(z) = tp.get("fo:font-size").and_then(|v| restyle::length(v)) {
+    if let Some(z) = tp.get(&Key::Size).and_then(Value::length) {
         let hp = half_points(z).max(2);
         let _ = write!(p, "<w:sz w:val=\"{hp}\"/><w:szCs w:val=\"{hp}\"/>");
     }
     p
 }
 
-/// The attributes of `w:spacing` for a line height (`~line`).
-fn line_attrs(v: &str) -> String {
-    match v.split_once('=') {
-        Some(("fo:line-height", h)) if h.ends_with('%') => {
-            " w:line=\"240\" w:lineRule=\"auto\"".to_owned()
-        }
-        Some((k, h)) => {
-            let rule = if k == "style:line-height-at-least" {
-                "atLeast"
-            } else {
-                "exact"
-            };
-            format!(
-                " w:line=\"{}\" w:lineRule=\"{rule}\"",
-                twips(restyle::length(h).unwrap_or(12.0))
-            )
-        }
-        None => String::new(),
-    }
-}
-
 /// `w:jc`'s value of an alignment.
 fn jc(align: &str) -> &'static str {
     match align {
         "center" => "center",
-        "end" | "right" => "right",
+        "end" => "right",
         "justify" => "both",
         _ => "left",
     }
 }
 
-/// The tab stops of a `~tabs` property: kind, leader and position.
-fn parse_tabs(t: &str) -> Vec<(String, String, f64)> {
-    let attr = |s: &str, name: &str| {
-        s.split(&format!("{name}=\""))
-            .nth(1)
-            .and_then(|r| r.split('"').next())
-            .map(str::to_owned)
-    };
-    t.split("<style:tab-stop")
-        .skip(1)
-        .map(|s| {
-            (
-                attr(s, "kind").unwrap_or_else(|| "left".to_owned()),
-                attr(s, "leader").unwrap_or_else(|| "none".to_owned()),
-                attr(s, "style:position")
-                    .and_then(|p| restyle::length(&p))
-                    .unwrap_or(0.0),
-            )
-        })
-        .collect()
-}
-
-/// The text properties most of the characters of `members`' runs have.
-fn text_mode(members: &[&Seen]) -> Props {
-    let mut weights: Vec<(Props, usize)> = Vec::new();
-    for p in members {
-        for (r, n) in &p.runs {
-            match weights.iter_mut().find(|(k, _)| {
-                k.len() == r.len()
-                    && k.iter()
-                        .all(|(a, v)| r.get(a).is_some_and(|w| same(a, v, w)))
-            }) {
-                Some((_, m)) => *m += n,
-                None => weights.push((r.clone(), *n)),
-            }
-        }
-    }
-    weights
-        .into_iter()
-        .max_by_key(|(_, n)| *n)
-        .map(|(k, _)| k)
-        .unwrap_or_default()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::roles::{margins, para_props};
+    use retex_flow::{Align, Line, ParaStyle};
 
     #[test]
     fn roles_and_their_word_styles() {
@@ -973,10 +649,9 @@ mod tests {
     #[test]
     fn runs_against_their_style() {
         let body = |indent: f64| ParaStyle {
-            parent: "Standard".to_owned(),
-            align: "justify".to_owned(),
+            align: Align::Justify,
             indent,
-            line: Some(12.0),
+            line: Some(Line::Exactly(12.0)),
             ..ParaStyle::default()
         };
         let text = |family: &str, italic: bool| TextStyle {
@@ -989,7 +664,7 @@ mod tests {
         let seen = vec![
             Seen {
                 style: "BodyTextFirstIndent",
-                para: para_props(&body(15.0), Some((0.0, 0.0, 15.0)), 0.0),
+                para: para_props(&body(15.0), Some(margins(&body(15.0))), 0.0),
                 runs: vec![
                     (text_props(&text("LM Roman 10", false)), 100),
                     (text_props(&text("LM Mono 10", false)), 5),
@@ -997,11 +672,11 @@ mod tests {
             },
             Seen {
                 style: "BodyText",
-                para: para_props(&body(0.0), Some((0.0, 0.0, 0.0)), 0.0),
+                para: para_props(&body(0.0), Some(margins(&body(0.0))), 0.0),
                 runs: vec![(text_props(&text("LM Roman 10", false)), 50)],
             },
         ];
-        let roles = Roles::new(&seen, Some("LM Roman 10"), 10.0);
+        let roles = WordStyles::new(&seen, Some("LM Roman 10"), 10.0);
         // Body Text has the alignment and line height, First Indent the
         // indent only.
         let styles = roles.styles();
@@ -1013,9 +688,9 @@ mod tests {
         assert!(styles.contains("w:styleId=\"HTMLCode\"><w:name w:val=\"HTML Code\"/><w:basedOn w:val=\"DefaultParagraphFont\"/><w:uiPriority w:val=\"99\"/><w:unhideWhenUsed/><w:rPr><w:rFonts w:ascii=\"LM Mono 10\""), "{styles}");
         // A paragraph like its style's has nothing of its own; runs in
         // italics are Emphasis, in the typewriter font HTML Code.
-        let own = roles.para_own(
+        let own = roles.roles.para_own(
             "BodyTextFirstIndent",
-            &para_props(&body(15.0), Some((0.0, 0.0, 15.0)), 0.0),
+            &para_props(&body(15.0), Some(margins(&body(15.0))), 0.0),
         );
         assert!(own.is_empty(), "{own:?}");
         assert_eq!(

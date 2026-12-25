@@ -14,12 +14,10 @@ Python package.
 ## The shared front end
 
 `crates/retex-odf` analyses the PDF and the structure marks of a build
-(`collect.rs`, `para.rs`) and writes an ODT document (`odt.rs`). The HTML
-and Markdown writers read that document back into a typed model,
-`flow::Flow` (`flow.rs`: blocks, lines, text and paragraph styles,
-lists, tables, notes, pictures, fonts), so that one analysis serves the
-three formats. DOCX is a fourth writer of `Flow`:
-`docx::write(&flow::read(odt::build(pdf, opts)))`.
+(`collect.rs`, `para.rs`) and gives a typed model of the text, a `Flow`
+(`build.rs`), so that one analysis serves the five formats of text. DOCX
+is one of its writers (`docx.rs`), beside ODT, HTML, EPUB and Markdown.
+The model is specified in `docs/design/flow.md`.
 
 Presentations have a model of their own, `slides::Deck` (`slides.rs`,
 see *The slide model* below), which `odp.rs` writes and a PPTX writer
@@ -128,8 +126,7 @@ of the SVG pictures are drawn by the PPTX writer, not kept in the model.
   (`flow::plain`), the size of an image bullet, the space after a drop
   cap, and whether a paragraph starts a right-hand page.
 * Three faults of the shared front end that phase 1 found, fixed where
-  they arose (`docs/design/odf.md`): `flow.rs` reads a table's own rows
-  (a nested tabular's were rows of the outer table too); a numbered
+  they arose (`docs/design/odf.md`): the model has a table's own rows (a nested tabular's were rows of the outer table too); a numbered
   list whose numbers start again is a new list (two `enumerate`s in a
   row were one list in the ODT); hyperref's anchors between paragraphs
   start the next paragraph (a heading's anchor was in the line of the
@@ -138,8 +135,7 @@ of the SVG pictures are drawn by the PPTX writer, not kept in the model.
 ## The DOCX writer
 
 * **Styles** (`styles.xml`, `wordstyles.rs`): the roles of the ODT's
-  named styles (`docs/design/odf.md`, *Named styles*, the same
-  function `restyle::role`) as Word's built-in styles, by the ids and
+  named styles (`docs/design/odf.md`, *Named styles*, the same roles of the model) as Word's built-in styles, by the ids and
   names Word gives them: `BodyText` (`Body Text`),
   `BodyTextFirstIndent`, `Quote`, `ListBullet` and `ListNumber` (`2`
   to `5` for deeper levels), `Caption` (`caption`), `TOCHeading`,
@@ -483,7 +479,7 @@ table of contents; an article in two columns with a `figure*`;
   pictures by `w:position`, as Word does, where LibreOffice does not.
 * What both readers showed the same, and came from the shared front
   end: two `enumerate` lists in a row were one list (the ODT's); a
-  nested tabular's rows were also rows of the outer table (`flow.rs`).
+  nested tabular's rows were also rows of the outer table.
   Both are fixed (phase 2).
 
 ### Results of phase 2

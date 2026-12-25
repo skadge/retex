@@ -15,6 +15,7 @@ const NOT_TEX: &[(&str, &str)] = &[
     ("adoc", "AsciiDoc"),
     ("html", "HTML"),
     ("htm", "HTML"),
+    ("epub", "EPUB"),
     ("pdf", "PDF"),
     ("docx", "Word"),
     ("doc", "Word"),

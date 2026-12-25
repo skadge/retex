@@ -88,9 +88,9 @@ fn html_headings_columns_lists_footnotes_figures_tables_and_fonts() {
     assert!(html.contains("<div class=\"footnote\" id=\"fn1\">"));
     assert!(html.contains("The footnote text."));
     assert!(html.contains("<a href=\"https://example.org\">"));
-    // Formulas and figures are SVG in the page, with their own ids.
-    assert!(html.contains("<span class=\"pic\" role=\"img\" aria-label=\"ab\""));
-    assert!(html.contains("<path id=\"i1-f"));
+    // Formulas are MathML, drawn figures SVG in the page.
+    assert!(html.contains("<mfrac><mi>a</mi><mi>b</mi></mfrac></math>"));
+    assert!(html.contains("<span class=\"pic\""));
     assert!(!html.contains("<?xml"));
     // Floats are figures with their captions; references link to labels.
     assert!(html.contains("<figure>"));
@@ -278,7 +278,7 @@ fn typeset_in(dir: &std::path::Path, args: &[&str]) {
     );
 }
 
-fn fresh_dir(name: &str) -> PathBuf {
+pub fn fresh_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("retex-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir
@@ -307,8 +307,8 @@ fn html_files_beside_the_page() {
         .expect("a font");
     assert!(!font.starts_with("data:") && !font.contains('/'), "{css}");
     assert!(dir.join("article_files").join(font).is_file(), "{font}");
-    // Formulas stay in the page.
-    assert!(html.contains("<span class=\"pic\" role=\"img\" aria-label=\"ab\""));
+    // Formulas and drawings stay in the page.
+    assert!(html.contains("<mfrac><mi>a</mi>") && html.contains("<svg"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -392,34 +392,90 @@ fn html_pictures_as_images() {
         html.contains("<img class=\"pic\" src=\"data:image/png;base64,"),
         "{html}"
     );
-    assert!(html.contains("alt=\"ab\""), "{html}");
+    // Formulas are not pictures.
+    assert!(html.contains("<mfrac><mi>a</mi>"), "{html}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Typesets document `tex` (named `name`) as HTML: the page.
-fn html_of(name: &str, tex: &str) -> String {
+pub fn html_of(name: &str, tex: &str) -> String {
+    text_of(name, tex, "html", "html")
+}
+
+/// The document (extension `ext`) of format `format` of LaTeX document
+/// `tex`.
+pub fn text_of(name: &str, tex: &str, format: &str, ext: &str) -> String {
     let dir = fresh_dir(name);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join(format!("{name}.tex")), tex).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_retex"))
         .args([
             "-interaction=nonstopmode",
-            "--output-format=html",
+            &format!("--output-format={format}"),
             &format!("{name}.tex"),
         ])
         .env("RETEX_CACHE", dir.join("cache"))
         .current_dir(&dir)
         .output()
         .unwrap();
-    let html = std::fs::read_to_string(dir.join(format!("{name}.html"))).unwrap_or_else(|_| {
+    let text = std::fs::read_to_string(dir.join(format!("{name}.{ext}"))).unwrap_or_else(|_| {
         panic!(
-            "no HTML:\n{}{}",
+            "no {format}:\n{}{}",
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
         )
     });
     let _ = std::fs::remove_dir_all(&dir);
-    html
+    text
+}
+
+/// Formulas are MathML: in the text and displayed, in a heading, in
+/// colour; those whose structure retex does not know stay drawn.
+#[test]
+fn html_formulas_are_mathml() {
+    let tex = r"\documentclass{article}
+\usepackage{xcolor}
+\newcommand\half[1]{\frac{#1}{2}}
+\begin{document}
+\section{About $x_1$}
+Text $\half{a}+n^2$, {\color{red}$\sqrt{b}$} and $y$ here.
+\[\sum_{i=1}^n i\]
+\begin{equation}c=d\end{equation}
+\[\left(\begin{array}{c|c}1&2\\3&4\end{array}\right)\]
+\end{document}
+";
+    let html = html_of("htmlmath", tex);
+    let ns = "xmlns=\"http://www.w3.org/1998/Math/MathML\"";
+    let body = html.split("<main>").nth(1).unwrap().replace(ns, "NS");
+    // The heading keeps its formula.
+    let heading = body.split("</h2>").next().unwrap();
+    assert!(
+        heading.contains("<msub><mi>x</mi><mn>1</mn></msub></math>"),
+        "{body}"
+    );
+    // The spaces around a formula stay, and a macro is what it stands for.
+    assert!(
+        body.contains(
+            "<mfrac><mi>a</mi><mn>2</mn></mfrac><mo>+</mo><msup><mi>n</mi><mn>2</mn></msup></math>"
+        ),
+        "{body}"
+    );
+    assert!(
+        body.contains("color:#ff0000;\" NS><msqrt><mi>b</mi></msqrt></math>"),
+        "{body}"
+    );
+    assert!(body.contains("<math NS><mi>y</mi></math><span"), "{body}");
+    assert!(
+        body.contains("<math NS display=\"block\"><munderover>"),
+        "{body}"
+    );
+    // The number of an equation beside it.
+    assert!(body.contains("<mi>d</mi></math></span><span"), "{body}");
+    // An array with a rule: drawn, with its text.
+    assert_eq!(body.matches("<svg").count(), 1, "{body}");
+    // The ODT and Markdown outputs are as they were: no trace of the
+    // formula's mark.
+    assert!(!html.contains("retex-formula"), "{html}");
 }
 
 /// tcolorbox's boxes of text: their paragraphs in a frame of CSS (the
@@ -451,7 +507,7 @@ After.
         html.contains("<div class=\"box\" style=\"border-top:"),
         "{html}"
     );
-    assert!(html.contains("solid #FF0000;") && html.contains("background:#FFFFE5;"));
+    assert!(html.contains("solid #ff0000;") && html.contains("background:#ffffe5;"));
     assert!(html.contains("<div class=\"box-title\""), "{html}");
     assert!(html.contains(";background:#808080\">"), "{html}");
     assert!(html.contains("Inside the box.</span></p>"), "{html}");

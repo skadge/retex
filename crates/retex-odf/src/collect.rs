@@ -25,9 +25,11 @@ pub struct Run {
     /// Whether the run is text in the slide (not drawn in a picture).
     pub taken: bool,
     /// Whether a line of a paragraph ends after the run, and whether at a
-    /// hyphenation (its hyphen is not text).
+    /// hyphenation (its hyphen is not text) or in a word without one (a
+    /// URL's).
     pub eol: bool,
     pub hyphen: bool,
+    pub join: bool,
     /// Whether the run's lowercase letters are small capitals (see
     /// [`glyph_forms`]).
     pub small_caps: bool,
@@ -48,6 +50,8 @@ pub struct Node {
     /// Whether a line of a paragraph ends after the sequence (a formula
     /// drawn as a picture).
     pub eol: bool,
+    /// The alternative text that the document gives for an image in it.
+    pub alt: Option<String>,
 }
 
 #[derive(Debug)]
@@ -67,6 +71,8 @@ pub struct Picture {
     /// The image file's data and extension.
     pub data: Vec<u8>,
     pub ext: &'static str,
+    /// The alternative text that the document gives.
+    pub alt: Option<String>,
 }
 
 impl Node {
@@ -89,15 +95,16 @@ impl Node {
 
     /// Notes that a line of a paragraph ends after the node's content:
     /// on its last run, or on its last sequence drawn as a picture.
-    fn end_line(&mut self, hyphen: bool) {
+    fn end_line(&mut self, how: &str) {
         match self.items.last_mut() {
             Some(Item::Run(r)) => {
                 r.eol = true;
-                r.hyphen = hyphen;
+                r.hyphen = how == "hyphen";
+                r.join = how == "join";
             }
             Some(Item::Node(n)) => {
                 n.eol |= CAPTURED.contains(&n.role.as_str());
-                n.end_line(hyphen);
+                n.end_line(how);
             }
             _ => {}
         }
@@ -178,6 +185,10 @@ pub struct PageData {
     pub annotations: Vec<retex_svg::Annotation>,
     /// beamer's notes of the slide.
     pub notes: Vec<String>,
+    /// Whether LaTeX sets it in two columns (`twocolumn`).
+    pub two_column: bool,
+    /// The page's number, as it is printed.
+    pub number: Option<String>,
     /// LaTeX's text block (`[x, y, width, height]`), and the language
     /// (`\languagename`).
     pub text_block: Option<[f64; 4]>,
@@ -255,6 +266,8 @@ pub struct Collector {
     /// their own (for what they draw outside pictures: rules, boxes),
     /// tabulars are tables.
     text: bool,
+    /// The alternative text given for the next image.
+    alt: Option<String>,
 }
 
 impl Collector {
@@ -265,6 +278,7 @@ impl Collector {
             pictures,
             size: (0.0, 0.0),
             text,
+            alt: None,
         }
     }
 
@@ -320,6 +334,7 @@ impl Hooks for Collector {
         };
         let captured = CAPTURED.contains(&role.as_str())
             || (self.text && (role == "float" || role == "table"));
+        let alt = (role == "picture").then(|| self.alt.take()).flatten();
         self.stack.push(Node {
             id,
             role,
@@ -328,6 +343,7 @@ impl Hooks for Collector {
             end: at,
             items: Vec::new(),
             eol: false,
+            alt,
         });
         captured
     }
@@ -355,9 +371,19 @@ impl Hooks for Collector {
             }
             return;
         }
-        if let Some(r @ ("eol" | "hyphen")) = mark.prop("R") {
+        // The alternative text of the image that follows.
+        if mark.prop("R") == Some("alt") {
+            let alt = Some(mark.prop("K").unwrap_or_default().to_owned());
+            // (In a picture, such as an image in an `\fbox`: its own.)
+            match self.stack.iter_mut().find(|n| n.role == "picture") {
+                Some(n) => n.alt = n.alt.take().or(alt),
+                None => self.alt = alt,
+            }
+            return;
+        }
+        if let Some(r @ ("eol" | "hyphen" | "join")) = mark.prop("R") {
             if let Some(top) = self.stack.last_mut() {
-                top.end_line(r == "hyphen");
+                top.end_line(r);
             }
             return;
         }
@@ -377,6 +403,8 @@ impl Hooks for Collector {
         ) {
             page.text_block = Some([at.0 + x, at.1 + y, w, h]);
             page.language = mark.prop("Lang").map(str::to_owned);
+            page.two_column = mark.prop("Two").is_some();
+            page.number = mark.prop("Page").map(str::to_owned);
             page.forced = num("Nat");
         }
         if let (Some(f), Some(page)) = (num("Frame"), self.pages.last_mut()) {
@@ -412,6 +440,7 @@ impl Hooks for Collector {
             height: image.height,
             data,
             ext,
+            alt: self.alt.take(),
         }));
         true
     }
@@ -456,6 +485,7 @@ impl Hooks for Collector {
                 taken,
                 eol: false,
                 hyphen: false,
+                join: false,
                 small_caps: false,
             }));
         }
@@ -608,6 +638,7 @@ pub fn glyph_forms(node: &mut Node, fonts: &mut Fonts) {
                 x1: if last { r.x1 } else { r.char_x[b] },
                 eol: r.eol && last,
                 hyphen: r.hyphen && last,
+                join: r.join && last,
                 small_caps: piece_kinds[j] == Form::SmallCap,
                 size,
                 y,

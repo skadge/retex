@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
+use retex_flow::{Align, Border, Case, Font, Generic, NumberFormat, TextStyle, fixed_pitch};
 use retex_font::font::OpenTypeFont;
 
 /// A font as the document's styles use it.
@@ -194,19 +195,52 @@ impl<'a> Fonts<'a> {
         out
     }
 
-    /// The `style:font-face` declarations.
-    pub fn decls(&self) -> String {
-        let mut out = String::new();
+    /// The fonts as declared: once each, those with files first where a
+    /// name has both.
+    pub fn declared(&self) -> Vec<Font> {
         let mut names: Vec<&String> = self.faces.keys().collect();
         names.sort();
-        let mut declared: Vec<&str> = Vec::new();
+        let mut out: Vec<Font> = Vec::new();
         for ps in names {
             let f = &self.faces[ps];
-            if declared.contains(&f.decl.as_str()) && f.file.is_none() {
+            if f.file.is_none() && out.iter().any(|d| d.family == f.decl) {
                 continue;
             }
-            let src = match &f.file {
-                Some((path, _)) => format!(
+            // What kind it is, for the font that replaces it where it is
+            // not embedded.
+            let name = f.family.to_ascii_lowercase();
+            let is = |words: &[&str]| words.iter().any(|k| name.contains(k));
+            let generic = if is(&["sans", "helvet", "arial", "cmss"]) {
+                Generic::SansSerif
+            } else {
+                Generic::Serif
+            };
+            out.push(Font {
+                family: f.decl.clone(),
+                bold: f.bold,
+                italic: f.italic,
+                generic,
+                fixed: fixed_pitch(&f.decl) || fixed_pitch(&f.family),
+                resource: f.file.as_ref().map(|(path, _)| path.clone()),
+            });
+        }
+        out
+    }
+
+    /// The `style:font-face` declarations.
+    pub fn decls(&self) -> String {
+        font_decls(&self.declared())
+    }
+}
+
+/// The `style:font-face` declarations of `fonts`.
+pub fn font_decls(fonts: &[Font]) -> String {
+    let mut out = String::new();
+    for f in fonts {
+        let (generic, src) = match &f.resource {
+            Some(path) => (
+                "",
+                format!(
                     "<svg:font-face-src><svg:font-face-uri xlink:href=\"{}\" xlink:type=\"simple\"><svg:font-face-format svg:string=\"{}\"/></svg:font-face-uri></svg:font-face-src>",
                     escape(path),
                     if path.ends_with(".otf") {
@@ -215,41 +249,27 @@ impl<'a> Fonts<'a> {
                         "truetype"
                     }
                 ),
-                None => String::new(),
-            };
-            // A font that is not embedded: what kind it is, for the font
-            // that replaces it.
-            let generic = if f.file.is_some() {
-                String::new()
-            } else {
-                let name = f.family.to_ascii_lowercase();
-                let kind = if ["mono", "courier", "typewriter", "cmtt"]
-                    .iter()
-                    .any(|k| name.contains(k))
-                {
-                    "modern\" style:font-pitch=\"fixed"
-                } else if ["sans", "helvet", "arial", "cmss"]
-                    .iter()
-                    .any(|k| name.contains(k))
-                {
-                    "swiss"
-                } else {
-                    "roman"
-                };
-                format!(" style:font-family-generic=\"{kind}\"")
-            };
-            let _ = writeln!(
-                out,
-                "<style:font-face style:name=\"{0}\" svg:font-family=\"&apos;{1}&apos;\" svg:font-weight=\"{2}\" svg:font-style=\"{3}\"{generic}>{src}</style:font-face>",
-                escape(&f.decl),
-                escape(&f.family),
-                if f.bold { "bold" } else { "normal" },
-                if f.italic { "italic" } else { "normal" },
-            );
-            declared.push(&f.decl);
-        }
-        out
+            ),
+            None => (
+                match f.generic {
+                    _ if f.fixed => {
+                        " style:font-family-generic=\"modern\" style:font-pitch=\"fixed\""
+                    }
+                    Generic::SansSerif => " style:font-family-generic=\"swiss\"",
+                    Generic::Serif => " style:font-family-generic=\"roman\"",
+                },
+                String::new(),
+            ),
+        };
+        let _ = writeln!(
+            out,
+            "<style:font-face style:name=\"{0}\" svg:font-family=\"&apos;{0}&apos;\" svg:font-weight=\"{1}\" svg:font-style=\"{2}\"{generic}>{src}</style:font-face>",
+            escape(&f.family),
+            if f.bold { "bold" } else { "normal" },
+            if f.italic { "italic" } else { "normal" },
+        );
     }
+    out
 }
 
 /// Whether a font is one of Computer Modern's or the AMS's Type 1 fonts
@@ -392,23 +412,146 @@ pub fn text_props(
     raise: f64,
     small_caps: bool,
 ) -> String {
+    text_xml(&text_style(face, size, color, raise, small_caps))
+}
+
+/// The style of text in `face` at `size`, raised by `raise` points; its
+/// lowercase letters as small capitals.
+pub fn text_style(
+    face: &FontFace,
+    size: f64,
+    color: [f64; 3],
+    raise: f64,
+    small_caps: bool,
+) -> TextStyle {
+    TextStyle {
+        family: Some(face.decl.clone()),
+        size: Some(thousandth(size)),
+        color: Some(hex(color)),
+        bold: face.bold,
+        italic: face.italic,
+        small_caps,
+        // (Not -0.)
+        raise: (raise / size.max(1e-6) * 100.0).round() / 100.0 + 0.0,
+        ..TextStyle::default()
+    }
+}
+
+/// The style of the raised number of a footnote whose font is not known:
+/// that of the text around it.
+pub fn superior() -> TextStyle {
+    TextStyle {
+        raise: 0.33,
+        ..TextStyle::default()
+    }
+}
+
+/// A text style as ODF's text properties.
+pub fn text_xml(s: &TextStyle) -> String {
+    let Some(family) = &s.family else {
+        let extras = text_extras(s);
+        return if extras.is_empty() {
+            extras
+        } else {
+            format!("<style:text-properties{extras}/>")
+        };
+    };
     let mut props = format!(
         "<style:text-properties style:font-name=\"{}\" fo:font-size=\"{}\" fo:color=\"{}\" fo:font-weight=\"{}\" fo:font-style=\"{}\"",
-        escape(&face.decl),
-        pt(size),
-        hex(color),
-        if face.bold { "bold" } else { "normal" },
-        if face.italic { "italic" } else { "normal" },
+        escape(family),
+        pt(s.size.unwrap_or(10.0)),
+        s.color.as_deref().unwrap_or("#000000"),
+        if s.bold { "bold" } else { "normal" },
+        if s.italic { "italic" } else { "normal" },
     );
-    let percent = (raise / size.max(1e-6) * 100.0).round();
-    if percent != 0.0 {
-        let _ = write!(props, " style:text-position=\"{percent}% 100%\"");
-    }
-    if small_caps {
-        props.push_str(" fo:font-variant=\"small-caps\"");
-    }
+    props.push_str(&text_extras(s));
     props.push_str("/>");
     props
+}
+
+/// The properties of a text style beyond its font, size, colour, weight
+/// and shape, as attributes.
+pub fn text_extras(s: &TextStyle) -> String {
+    if s.family.is_none() {
+        return if s.raise > 0.0 {
+            " style:text-position=\"super 58%\"".to_owned()
+        } else {
+            String::new()
+        };
+    }
+    let mut props = String::new();
+    if s.raise != 0.0 {
+        let _ = write!(
+            props,
+            " style:text-position=\"{}% 100%\"",
+            (s.raise * 100.0).round()
+        );
+    }
+    if s.small_caps {
+        props.push_str(" fo:font-variant=\"small-caps\"");
+    }
+    if s.underline {
+        props.push_str(" style:text-underline-style=\"solid\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\"");
+    }
+    if let Some(Border {
+        width,
+        color,
+        padding,
+    }) = &s.border
+    {
+        let _ = write!(
+            props,
+            " loext:border=\"{} solid {color}\" loext:padding=\"{}\"",
+            pt(*width),
+            pt(*padding)
+        );
+    }
+    if let Some(case) = s.case {
+        let case = match case {
+            Case::Upper => "uppercase",
+            Case::Lower => "lowercase",
+        };
+        let _ = write!(props, " fo:text-transform=\"{case}\"");
+    }
+    props
+}
+
+/// The number format of ODF's code `code` (`1`, `a`, `A`, `i`, `I`).
+pub fn number_format(code: &str) -> NumberFormat {
+    match code {
+        "i" => NumberFormat::LowerRoman,
+        "I" => NumberFormat::UpperRoman,
+        "a" => NumberFormat::LowerAlpha,
+        "A" => NumberFormat::UpperAlpha,
+        _ => NumberFormat::Arabic,
+    }
+}
+
+/// The name of an alignment in ODF and CSS.
+pub fn align_name(align: Align) -> &'static str {
+    match align {
+        Align::Start => "start",
+        Align::Center => "center",
+        Align::End => "end",
+        Align::Justify => "justify",
+    }
+}
+
+/// ODF's code of a number format.
+pub fn format_code(format: NumberFormat) -> &'static str {
+    match format {
+        NumberFormat::Arabic => "1",
+        NumberFormat::LowerRoman => "i",
+        NumberFormat::UpperRoman => "I",
+        NumberFormat::LowerAlpha => "a",
+        NumberFormat::UpperAlpha => "A",
+    }
+}
+
+/// A length to a thousandth of a point, the precision of the documents.
+pub fn thousandth(v: f64) -> f64 {
+    // (As the decimals written, whatever the rounding of a half; not -0.)
+    format!("{v:.3}").parse::<f64>().unwrap_or(0.0) + 0.0
 }
 
 /// A length in points.

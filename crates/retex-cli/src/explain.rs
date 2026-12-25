@@ -868,6 +868,7 @@ fn rewrite(d: &mut Diagnostic, headline: impl Into<String>) {
 #[cfg(test)]
 mod tests {
     use super::commands::add_package_fix;
+    #[cfg(unix)]
     use super::files::find_in_project;
     use super::fonts::fontspec_missing;
     use super::math::command_call;

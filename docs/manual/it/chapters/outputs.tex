@@ -516,7 +516,9 @@ didascalie, note a piè di pagina alla fine con collegamenti nei due
 sensi, riferimenti collegati alle loro etichette; il testo nei font e
 nelle dimensioni del documento, con l'allineamento, i rientri e gli spazi
 di \TeX; il testo a due colonne in due colonne (una sugli schermi
-stretti); formule, figure TikZ e figure PDF come SVG nella pagina, le
+stretti); le formule come MathML, che il browser compone con un proprio
+carattere matematico (le matrici con filetti e le formule in alcuni
+font a 8 bit come SVG); figure TikZ e figure PDF come SVG nella pagina, le
 immagini come dati. Un riquadro \pkg{tcolorbox} di testo tra due
 paragrafi è testo in una cornice disegnata dal CSS (filetti, sfondo e
 titolo), e le righe verbatim sono testo preformattato; un riquadro di
@@ -573,6 +575,27 @@ suoi capitoli.
 note a piè di pagina di GitHub): enfasi, enfasi forte e codice ricavati
 dai font, collegamenti, note a piè di pagina, tabelle con barre verticali
 e le figure come file PNG in \file{<job>_files/}.
+
+\subsection{EPUB}
+\index{EPUB}
+
+\opt{--output-format=epub} scrive una pubblicazione EPUB~3, per i lettori
+di libri elettronici e i programmi che leggono questo formato. È
+sperimentale, e ha il testo, i font, le figure e il MathML dell'output
+HTML. Il lettore compone le pagine, perciò il testo è su una colonna e
+non conserva le distanze fra le righe di \TeX. C'è un file per capitolo
+(per sezione in una classe senza capitoli). L'indice è ricavato dai
+titoli e sostituisce l'indice generale del documento; gli elenchi delle
+figure e delle tabelle restano nel testo. Un elenco di pagine indica dove
+iniziano quelle del PDF. Le note a piè di pagina sono alla fine del
+capitolo, e i lettori che le riconoscono possono mostrarle sul posto. Un
+collegamento a un file accanto al documento diventa testo.
+
+Il titolo, gli autori, l'argomento e le parole chiave sono quelli del PDF
+(\texttt{pdftitle}, \texttt{pdfauthor}, \texttt{pdfsubject} e
+\texttt{pdfkeywords} di \pkg{hyperref}). La pubblicazione dichiara che le
+sue figure hanno un testo alternativo solo se tutte lo hanno;
+\texttt{alt=} di \cs{includegraphics} dà quello di un'immagine.
 
 \subsection{Documenti Word}
 \index{DOCX}\index{Word}

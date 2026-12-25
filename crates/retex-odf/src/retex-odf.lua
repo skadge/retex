@@ -10,7 +10,7 @@
 --                of the last line's box, both at their positions (the
 --                literals move the origin to the current point); the
 --                ends of the other lines /ODF <</R (eol)>> DP, or
---                (hyphen) after a hyphenation;
+--                (hyphen) after a hyphenation, (join) in a \url;
 --   headings     /H level /N number in the mark of a heading's paragraph
 --                (\@startsection's with a skip after; chapter heads, of
 --                level 0 and one number for their paragraphs; titlesec's,
@@ -23,7 +23,8 @@
 --                /ODF <</R (ref) /K (key)>> BDC around \ref;
 --   mathematics  R (math): inline, only characters (kept as text);
 --                (mathc): inline, built (fractions, roots, stacked
---                scripts); (mathd): displayed;
+--                scripts); (mathd): displayed; with /F (transcription)
+--                (retex-math.lua);
 --   tabulars     (mathc) with /Table 1, or (table) for those that hold
 --                paragraphs; their rows /ODF <</R (row) /T t /B b>> BDC
 --                and cells /ODF <</R (cell) /S span /L l /Rr r>> BDC;
@@ -108,6 +109,14 @@ local function alignment()
   return "j"
 end
 
+-- The characters of \url (in mathematics, but no formula): lines break
+-- between them without a space.
+local url = luatexbase.new_attribute("retexodf@url")
+
+function retexodf.url()
+  tex.setattribute(url, 1)
+end
+
 luatexbase.add_to_callback("post_linebreak_filter", function(head)
   local first, last
   for n in node.traverse_id(HLIST, head) do
@@ -148,15 +157,16 @@ luatexbase.add_to_callback("post_linebreak_filter", function(head)
     last.head = e
   end
   -- The ends of the lines but the last, (hyphen) where a line is broken
-  -- at a hyphenation (not after a hyphen of the text).
+  -- at a hyphenation (not after a hyphen of the text), (join) in a \url.
   for n in node.traverse_id(HLIST, head) do
     local d = n ~= last and n.head and node.tail(n.head)
     while d and (d.id == GLUE or d.id == PENALTY or d.id == KERN or d.id == WHATSIT) do
       d = d.prev
     end
     if d then
-      local hyphen = d.id == DISC and d.subtype ~= AUTOMATIC
-      node.insert_after(n.head, d, literal(hyphen and "/ODF <</R (hyphen)>> DP" or "/ODF <</R (eol)>> DP"))
+      local role = d.id == DISC and d.subtype ~= AUTOMATIC and "hyphen"
+        or d.id == node.id("glyph") and node.has_attribute(d, url) and "join" or "eol"
+      node.insert_after(n.head, d, literal("/ODF <</R (" .. role .. ")>> DP"))
     end
   end
   if not retexodf.keep then
@@ -530,7 +540,56 @@ local function mark_tabular(head)
   return head, true
 end
 
+-- What a cell holds: a formula, only text, or nothing.
+local function cell_kind(h)
+  local kind
+  for n in node.traverse(h) do
+    if n.id == WHATSIT and n.subtype == LITERAL and n.data
+        and n.data:find("^/ODF <</R %(math") then
+      return "formula"
+    elseif n.id == GLYPH then
+      kind = "text"
+    elseif (n.id == HLIST or n.id == VLIST) and n.head then
+      local k = cell_kind(n.head)
+      if k == "formula" then
+        return k
+      end
+      kind = kind or k
+    end
+  end
+  return kind
+end
+
+-- Whether the displayed list `head` is one row with a formula and, at its
+-- end, a text: amsmath's split in an equation, and the number.
+local function numbered(head)
+  local rows, cells = 0, {}
+  for v in node.traverse(head) do
+    if v.id == GLYPH or v.id == RULE or v.id == HLIST and v.head and cell_kind(v.head) then
+      return false
+    elseif v.id == VLIST then
+      for r in node.traverse(v.head) do
+        if r.id == HLIST then
+          if r.subtype ~= ALIGNMENT then
+            return false
+          end
+          rows = rows + 1
+          for c in node.traverse(r.head) do
+            if c.id == HLIST then
+              cells[#cells + 1] = c.head and cell_kind(c.head)
+            end
+          end
+        end
+      end
+    end
+  end
+  return rows == 1 and #cells > 1 and cells[1] == "formula" and cells[#cells] == "text"
+end
+
 luatexbase.add_to_callback("post_mlist_to_hlist_filter", function(head, display)
+  -- The formula's transcription (retex-math.lua).
+  local formula = retexodf.formula
+  retexodf.formula = nil
   if not head then
     return head
   end
@@ -547,11 +606,16 @@ luatexbase.add_to_callback("post_mlist_to_hlist_filter", function(head, display)
   if holds_text(head) then
     return head
   end
+  -- Nor an alignment that sets the number beside the formula.
+  if retexodf.text and display == "display" and numbered(head) then
+    return head
+  end
   local role = display == "display" and "mathd" or (built(head) and "mathc" or "math")
   if role == "mathc" and underline(head) then
     role = "uline"
   end
-  head = node.insert_before(head, head, literal("/ODF <</R (" .. role .. ")>> BDC"))
+  formula = formula and role ~= "uline" and not token.get_macro("retexodf@inurl") and " /F (" .. formula .. ")" or ""
+  head = node.insert_before(head, head, literal("/ODF <</R (" .. role .. ")" .. formula .. ">> BDC"))
   node.insert_after(head, node.tail(head), literal("EMC"))
   return head
 end, "retexodf.math")
@@ -601,9 +665,10 @@ local function number_lists(head, state)
   end
 end
 
--- Whether LaTeX's document is two-sided (\if@twoside is \iftrue).
-local function two_sided()
-  local t, yes = token.create("if@twoside"), token.create("iftrue")
+-- Whether a switch of LaTeX is on: \if@twoside (a two-sided document),
+-- \if@twocolumn.
+local function switch(name)
+  local t, yes = token.create(name), token.create("iftrue")
   return t.cmdname == yes.cmdname and t.mode == yes.mode
 end
 
@@ -699,6 +764,11 @@ local function mark_rules(box)
   end
 end
 
+-- `text` in a string of a mark.
+local function escaped(text)
+  return (text:gsub("[\\()]", function(c) return "\\" .. c end))
+end
+
 luatexbase.add_to_callback("pre_shipout_filter", function(box)
   if box.head then
     number_lists(box.head, { n = 0 })
@@ -717,7 +787,7 @@ luatexbase.add_to_callback("pre_shipout_filter", function(box)
     local left = box.width - width
     local defined = pcall(function() return tex.dimen["oddsidemargin"] end)
     local margin = dimen("oddsidemargin")
-    if two_sided() and tex.count[0] % 2 == 0 then
+    if switch("if@twoside") and tex.count[0] % 2 == 0 then
       margin = dimen("evensidemargin")
     end
     if defined and left > margin + 65536 then
@@ -726,6 +796,12 @@ luatexbase.add_to_callback("pre_shipout_filter", function(box)
     local forced = ""
     if tex.outputpenalty <= -10000 then
       forced = " /Nat " .. num(natural)
+    end
+    if retexodf.text and switch("if@twocolumn") then
+      forced = forced .. " /Two 1"
+    end
+    if retexodf.page then
+      forced = forced .. string.format(" /Page (%s)", escaped(retexodf.page))
     end
     local p = literal(string.format("/ODF <</TL %s /TT %s /TW %s /TH %s /Lang (%s)%s>> DP",
       num(left), num(dimen("topmargin") + dimen("headheight") + dimen("headsep")),
@@ -813,8 +889,7 @@ end
 -- A mark of role `role` with key `key` (a label's, a float's type):
 -- `kind` BDC (a sequence) or DP (a point).
 function retexodf.keyed(role, key, kind)
-  local k = key:gsub("[\\()]", function(c) return "\\" .. c end)
-  node.write(literal(string.format("/ODF <</R (%s) /K (%s)>> %s", role, k, kind)))
+  node.write(literal(string.format("/ODF <</R (%s) /K (%s)>> %s", role, escaped(key), kind)))
 end
 
 -- A chunk of longtable number `id` in box 0 (its rows, set in the
@@ -1158,7 +1233,39 @@ local tex_code = [[
       \fi}%
   \fi
   \let\retexodf@label\label
-  \def\label##1{\retexodf@k{label}{##1}{DP}\retexodf@label{##1}}%
+  \def\label##1{\retexodf@k{label}{##1}{DP}\ifmmode\retexodf@eqanchor\fi\retexodf@label{##1}}%
+  % (amsmath keeps LaTeX's \label for the labels of its displays; their
+  % names may be in braces.)
+  \ifdefined\ltx@label
+    \let\retexodf@ltxlabel\ltx@label
+    \def\ltx@label##1{\retexodf@ltxkey##1\@nil\retexodf@eqanchor\retexodf@ltxlabel{##1}}%
+    \def\retexodf@ltxkey##1\@nil{\retexodf@k{label}{##1}{DP}}%
+  \fi
+  % The number of each page as it is printed (retexodf.page).
+  \ifdefined\AddToHook
+    \AddToHook{shipout/before}{\protected@edef\retexodf@name{\thepage}%
+      \directlua{retexodf.page = "\luaescapestring{\detokenize\expandafter{\retexodf@name}}"}}%
+  \fi
+  % The alternative text of an image (graphicx's key alt), before it; an
+  % artifact has none.
+  \ifdefined\KV@Gin@alt
+    \let\retexodf@ginalt\KV@Gin@alt
+    \def\KV@Gin@alt##1{\protected@edef\retexodf@name{%
+        \ifcsname text_purify:n\endcsname\csname text_purify:n\expandafter\endcsname
+        \else\expandafter\@firstofone\fi{##1}}%
+      \retexodf@k{alt}{\retexodf@name}{DP}\retexodf@ginalt{##1}}%
+  \fi
+  \ifdefined\KV@Gin@artifact
+    \let\retexodf@ginartifact\KV@Gin@artifact
+    \def\KV@Gin@artifact##1{\retexodf@ginartifact{##1}%
+      \lowercase{\ifx\relax##1\relax\else\def\retexodf@name{##1}}\def\@tempa{true}%
+        \ifx\retexodf@name\@tempa\retexodf@k{alt}{}{DP}\fi\fi}%
+  \fi
+  % \url sets its text in mathematics: it is no formula.
+  \ifdefined\Url@FormatString
+    \let\retexodf@urlformat\Url@FormatString
+    \def\Url@FormatString{\let\retexodf@inurl\@empty\directlua{retexodf.url()}\retexodf@urlformat}%
+  \fi
   \let\retexodf@ref\ref
   \protected\def\ref{\@ifstar{\retexodf@refs*}{\retexodf@refs{}}}%
   \def\retexodf@refs##1##2{\retexodf@k{ref}{##2}{BDC}\retexodf@ref##1{##2}\retexodf@e}%
@@ -1184,6 +1291,11 @@ local tex_code = [[
       \retexodf@ttlselect{##1}{##2}{##3}{##4}%
       \directlua{retexodf.ttl_end()}}%
   \fi}%
+% The anchor of a numbered equation, at its label (hyperref's own is in the
+% formula, where \retexodf@anchor leaves it out).
+\def\retexodf@eqanchor{\@ifpackageloaded{hyperref}{%
+  \ifdefined\@currentHref\ifx\@currentHref\@empty\else
+    \retexodf@k{anchor}{\@currentHref}{DP}\fi\fi}{}}%
 % hyperref's links that are not \ref's: the entries of the tables of
 % contents (\contentsline's fourth argument is the anchor of the heading;
 % its title is the link, in its paragraph), \pageref, \hyperref[label]{text}
@@ -1211,6 +1323,14 @@ local tex_code = [[
   \protected\def\hyperref{\@ifnextchar[\retexodf@hyperrefopt\retexodf@hyperrefcs}%
   \def\retexodf@hyperrefopt[##1]##2{\protected@edef\retexodf@name{##1}%
     \retexodf@hyperrefcs[{##1}]{\retexodf@k{ref}{\retexodf@name}{BDC}##2\retexodf@e}}%
+  % Every other internal link (\autoref, \nameref, LaTeX's own \cite,
+  % cleveref's and glossaries' links); (link) gives way to the (ref) of a
+  % \ref or of one of the above, around it or in it.
+  \ifdefined\hyper@link
+    \let\retexodf@hyperlink@\hyper@link
+    \def\hyper@link##1##2##3{\protected@edef\retexodf@dest{##2}%
+      \retexodf@hyperlink@{##1}{##2}{\retexodf@k{link}{\retexodf@dest}{BDC}##3\retexodf@e}}%
+  \fi
   \let\retexodf@hyperlink\hyperlink
   \def\hyperlink##1##2{\protected@edef\retexodf@name{##1}%
     \retexodf@hyperlink{##1}{\retexodf@k{ref}{\retexodf@name}{BDC}##2\retexodf@e}}%

@@ -442,7 +442,7 @@ fn heading_anchors_and_lists_in_a_row() {
 /// The content of the ODT that retex makes of document `tex`, in a
 /// directory of its own named after `name`, its styles resolved (see
 /// [`resolved`]).
-fn odt_content(name: &str, tex: &str) -> String {
+pub fn odt_content(name: &str, tex: &str) -> String {
     odt_xml(name, tex).0
 }
 
@@ -1855,11 +1855,11 @@ A picture.
     };
     let inside = style_of(">Inside the box.<");
     assert!(
-        inside.contains("fo:border-left=\"1.417pt solid #FF0000\""),
+        inside.contains("fo:border-left=\"1.417pt solid #ff0000\""),
         "{inside}"
     );
     assert!(
-        inside.contains("fo:background-color=\"#FFFFE5\""),
+        inside.contains("fo:background-color=\"#ffffe5\""),
         "{inside}"
     );
     assert!(inside.contains("fo:padding-left=\"14.173pt\""), "{inside}");

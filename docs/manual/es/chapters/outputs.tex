@@ -515,7 +515,9 @@ sus leyendas, las notas al pie al final, enlazadas en ambos sentidos, y
 las referencias enlazadas a sus etiquetas; el texto en las fuentes y los
 tamaños del documento, con la alineación, las sangrías y los espacios de
 \TeX; el texto a dos columnas en dos columnas (una en las pantallas
-estrechas); las fórmulas, las figuras de TikZ y las figuras PDF como SVG
+estrechas); las fórmulas como MathML, que el navegador compone con un
+tipo matemático propio (las matrices con filetes y las fórmulas en
+algunas fuentes de 8 bits, como SVG); las figuras de TikZ y las figuras PDF como SVG
 en la página, y las imágenes como datos. Un recuadro de texto de
 \pkg{tcolorbox} entre párrafos es texto en un marco dibujado con CSS
 (sus filetes, su fondo y su título), y las líneas literales son texto
@@ -573,6 +575,28 @@ de sus capítulos.
 las notas al pie de GitHub): énfasis, énfasis fuerte y código según las
 fuentes, enlaces, notas al pie, tablas con barras verticales, y las
 figuras como archivos PNG en \file{<job>_files/}.
+
+\subsection{EPUB}
+\index{EPUB}
+
+\opt{--output-format=epub} escribe una publicación EPUB~3, para los
+lectores de libros electrónicos y los programas que leen este formato. Es
+experimental, y tiene el texto, las fuentes, las figuras y el MathML de
+la salida HTML. El lector compone las páginas, de modo que el texto está
+en una columna y no conserva las distancias entre las líneas de \TeX. Hay
+un archivo por capítulo (por sección en una clase sin capítulos). El
+índice se obtiene de los títulos y sustituye al índice general del
+documento; las listas de figuras y de tablas siguen en el texto. Una
+lista de páginas indica dónde empiezan las del PDF. Las notas al pie
+están al final del capítulo, y los lectores que las reconocen pueden
+mostrarlas en su lugar. Un enlace a un archivo situado junto al documento
+queda como texto.
+
+El título, los autores, el tema y las palabras clave son los del PDF
+(\texttt{pdftitle}, \texttt{pdfauthor}, \texttt{pdfsubject} y
+\texttt{pdfkeywords} de \pkg{hyperref}). La publicación declara que sus
+figuras tienen texto alternativo solo si todas lo tienen; \texttt{alt=}
+de \cs{includegraphics} da el de una imagen.
 
 \subsection{Documentos de Word}
 \index{DOCX}\index{Word}

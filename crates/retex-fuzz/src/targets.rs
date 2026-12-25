@@ -395,15 +395,16 @@ fn pdf_out(data: &[u8]) {
         slide_per_page: data.len() % 12 >= 6,
     };
     // One more converter per input (each one interprets every page).
-    match data.len() % 6 {
+    match data.len() % 7 {
         0 => drop(retex_svg::convert_pages(&file, &mut Hooks)),
         1 => drop(retex_odf::html(&file, &opts)),
         2 => drop(retex_odf::markdown(&file, &opts, "media")),
         3 => drop(retex_odf::odt(&file, &opts)),
         4 => drop(retex_odf::odp(&file, &opts)),
+        6 => drop(retex_odf::epub(&file, &opts, "job")),
         _ => {}
     }
-    if data.len() % 6 == 5
+    if data.len() % 7 == 5
         && let Some((cmyk, rgb)) = profiles()
     {
         // X-1a flattens transparency at a low resolution (the default

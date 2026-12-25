@@ -2196,8 +2196,8 @@ impl Document {
     }
 
     /// The document as an OpenDocument text document (`.odt`), its text
-    /// flowing. The first conversion to ODT, ODP, HTML, Markdown, DOCX or
-    /// PPTX builds the document again, with the marks of its structure,
+    /// flowing. The first conversion to ODT, ODP, HTML, EPUB, Markdown,
+    /// DOCX or PPTX builds the document again, with the marks of its structure,
     /// in this process and with the options and source of the first
     /// build (for a [`Worker`](crate::Worker)'s document, from the
     /// project's files on disk, without its overlay and sandbox).
@@ -2233,6 +2233,12 @@ impl Document {
     pub fn to_html(&self) -> Result<String, Error> {
         let data = self.convert(OutputFormat::Html, "")?.0;
         Ok(String::from_utf8_lossy(&data).into_owned())
+    }
+
+    /// The document as an EPUB publication (`.epub`), its text flowing, a
+    /// file per chapter or section and formulas in MathML (experimental).
+    pub fn to_epub(&self) -> Result<Vec<u8>, Error> {
+        Ok(self.convert(OutputFormat::Epub, "")?.0)
     }
 
     /// The document as Markdown, its pictures referred to as

@@ -1,0 +1,181 @@
+% An article in two columns, for the other output formats of retex:
+%
+%   retex --output-format=odt symmetry.tex
+%   retex --output-format=html symmetry.tex
+%
+% A picture, a TikZ drawing, a matrix, cases and aligned equations, a
+% table, lists, footnotes, cross-references and a bibliography.
+% siphonophore.jpg is a part of cc0-litho1.jpg (../hero), a public-domain
+% (CC0) scan of a plate after Haeckel's Kunstformen der Natur.
+\documentclass[10pt,twocolumn]{article}
+\usepackage[a4paper,margin=18mm,columnsep=7mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{fontspec}
+\setmainfont{Libertinus Serif}
+\setsansfont{Libertinus Sans}
+\usepackage[english]{babel}
+\usepackage{microtype,booktabs,graphicx,tikz,titlesec}
+\definecolor{accent}{HTML}{1F5FA8}
+\titleformat{\section}{\large\sffamily\bfseries\color{accent}}{\thesection}{.6em}{}
+\usepackage[font=small,labelfont={bf,color=accent}]{caption}
+\usepackage[colorlinks,allcolors=accent,
+  pdftitle={Measuring Radial Symmetry},pdfauthor={A. Sample},
+  pdfkeywords={symmetry, rotation, image analysis}]{hyperref}
+
+\title{\sffamily\bfseries\color{accent}Measuring Radial Symmetry}
+\author{A.~Sample\\\small Retex Laboratory, Somewhere}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+  \noindent The plates of nineteenth-century naturalists arrange living
+  forms around an axis. This note recalls how a rotation acts on a
+  picture, defines a score that is $1$ for a picture with $n$ equal
+  sectors, and relates the score to the Fourier series of the picture on
+  a circle.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Haeckel's \emph{Kunstformen der Natur}~\cite{haeckel} shows medusae,
+radiolarians and siphonophores as ornaments. The colony of
+\autoref{fig:plate} is drawn from below, with an eight-pointed star at
+its centre.\footnote{A siphonophore looks like one animal but is a colony
+of many, each with its own function.} The outer branches repeat the
+eight directions of the star without being copies of each other, so that
+the symmetry of the whole is a matter of degree.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=.8\columnwidth,
+    alt={Coloured lithograph of a siphonophore seen from below, with an
+    eight-pointed star at its centre and branching blue tentacles}]
+    {siphonophore.jpg}
+  \caption{A siphonophore, from a plate after Ernst Haeckel (1904).}
+  \label{fig:plate}
+\end{figure}
+
+\section{Rotations}
+\label{sec:rotations}
+
+A rotation by the angle $\theta$ about the centre of the picture moves
+the point $(x, y)$ to
+\begin{equation}
+  \begin{pmatrix} x' \\ y' \end{pmatrix}
+  =
+  \begin{pmatrix}
+    \cos\theta & -\sin\theta \\
+    \sin\theta & \cos\theta
+  \end{pmatrix}
+  \begin{pmatrix} x \\ y \end{pmatrix}.
+  \label{eq:rotation}
+\end{equation}
+We write $R_\theta f$ for the picture $f$ after this rotation. The
+picture has $n$-fold symmetry if $R_{2\pi/n} f = f$. The rotations that
+leave it unchanged then form a cyclic group of $n$ elements, drawn in
+\autoref{fig:group} for $n = 8$.
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[scale=1.35]
+    \draw[gray!50] (0,0) circle (1);
+    \foreach \k in {0,...,7} {
+      \draw[accent!60] (0,0) -- (45*\k:1);
+      \draw[accent,thick] (45*\k:1) -- (45*\k+22.5:.55) -- (45*\k+45:1);
+      \fill[accent] (45*\k:1) circle (1.4pt);
+    }
+    \draw[->,thick,orange!80!black] (0:1.25) arc (0:45:1.25);
+    \node[font=\small,text=orange!80!black] at (22.5:1.5) {$\frac{2\pi}{8}$};
+  \end{tikzpicture}
+  \caption{The eight rotations of an eight-pointed star.}
+  \label{fig:group}
+\end{figure}
+
+\section{A score}
+\label{sec:score}
+
+The correlation of the picture with its rotated copy, normalised by the
+energy of the picture, is
+\begin{equation}
+  S_n(f) = \frac{1}{n-1} \sum_{k=1}^{n-1}
+    \frac{\langle f, R_{2\pi k/n} f\rangle}{\langle f, f\rangle}.
+  \label{eq:score}
+\end{equation}
+It is at most $1$, by the Cauchy--Schwarz inequality, and reaches this
+value only for a picture with $n$-fold symmetry. On a circle of radius
+$r$, the picture is a function of the angle with the Fourier
+coefficients $c_m(r)$, and a rotation changes only their phase:
+\begin{align}
+  f(r, \varphi) &= \sum_{m \in \mathbb{Z}} c_m(r)\, e^{im\varphi},
+  \label{eq:fourier}\\
+  (R_\theta f)(r, \varphi) &= \sum_{m \in \mathbb{Z}}
+    c_m(r)\, e^{-im\theta} e^{im\varphi}.
+\end{align}
+The mean of the phases over the group keeps the multiples of $n$ and
+removes the other terms:
+\begin{equation}
+  \frac{1}{n} \sum_{k=0}^{n-1} e^{-2\pi i m k/n} =
+  \begin{cases}
+    1 & \text{if } n \mid m,\\
+    0 & \text{otherwise.}
+  \end{cases}
+  \label{eq:phases}
+\end{equation}
+The score is therefore the share of the energy in the harmonics $0$,
+$\pm n$, $\pm 2n$ and so on, up to an affine change of scale.
+
+\section{Computation}
+\label{sec:computation}
+
+The score of a scanned plate is computed in three steps.
+\begin{enumerate}
+  \item Find the centre, as the point with the highest score in a
+    neighbourhood of the centre of mass.
+  \item Resample the picture on circles around the centre, with the
+    angles of \autoref{tab:angles} among the samples.
+  \item Sum the products of \autoref{eq:score} over the circles, each
+    weighted by its radius.
+\end{enumerate}
+
+\begin{table}[t]
+  \centering
+  \caption{The smallest rotation of each group and the entries of its
+    matrix.}
+  \label{tab:angles}
+  \begin{tabular}{cccc}
+    \toprule
+    $n$ & $2\pi/n$ & $\cos(2\pi/n)$ & $\sin(2\pi/n)$ \\
+    \midrule
+    4 & 90° & 0.000 & 1.000 \\
+    5 & 72° & 0.309 & 0.951 \\
+    6 & 60° & 0.500 & 0.866 \\
+    8 & 45° & 0.707 & 0.707 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The first step matters most, since an error in the centre mixes the
+harmonics of \autoref{eq:fourier}. Two properties of the picture lower
+the score without a defect of symmetry:
+\begin{itemize}
+  \item the paper has a colour of its own, which should be subtracted
+    before the sums;
+  \item the light of the drawing comes from one side.
+\end{itemize}
+
+\section{Conclusion}
+
+A score of symmetry needs one matrix, one sum and a good estimate of the
+centre. The Fourier series explains its value: only the harmonics
+divisible by $n$ survive a mean over the rotations~\cite{weyl}.
+
+\begin{thebibliography}{9}
+  \bibitem{haeckel} E.~Haeckel. \emph{Kunstformen der Natur}.
+    Bibliographisches Institut, Leipzig, 1904.
+  \bibitem{weyl} H.~Weyl. \emph{Symmetry}. Princeton University Press,
+    Princeton, 1952.
+\end{thebibliography}
+\end{document}

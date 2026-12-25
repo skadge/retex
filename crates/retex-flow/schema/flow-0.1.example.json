@@ -1,0 +1,278 @@
+{
+  "flow": "0.1",
+  "metadata": {"title": "A title", "authors": ["Ada B."], "keywords": [], "language": "en-US"},
+  "page": {
+    "width": 612,
+    "height": 792,
+    "text_left": 133.768,
+    "text_width": 344.464,
+    "margin_top": 124.802,
+    "margin_bottom": 116.198,
+    "mirrored": false
+  },
+  "blocks": [
+    {
+      "type": "para",
+      "role": "title",
+      "style": 0,
+      "content": [{"type": "text", "text": "A title", "style": 0}],
+      "start": {"right": false}
+    },
+    {
+      "type": "heading",
+      "level": 1,
+      "style": 0,
+      "label": {
+        "words": "",
+        "number": "1",
+        "content": [{"type": "text", "text": "1", "style": 0}, {"type": "tab"}]
+      },
+      "content": [
+        {"type": "anchor", "name": "section.1"},
+        {"type": "text", "text": "One", "style": 0}
+      ]
+    },
+    {
+      "type": "para",
+      "role": "body",
+      "style": 0,
+      "content": [
+        {"type": "page", "number": "1"},
+        {"type": "text", "text": "Text", "style": 0},
+        {
+          "type": "note",
+          "label": "1",
+          "automatic": true,
+          "blocks": [
+            {
+              "type": "para",
+              "role": "note",
+              "style": 0,
+              "content": [{"type": "text", "text": "A note.", "style": 0}]
+            }
+          ]
+        },
+        {"type": "text", "text": " and ", "style": 0},
+        {
+          "type": "formula",
+          "display": false,
+          "block": false,
+          "size": 10,
+          "math": {
+            "type": "row",
+            "content": [
+              {"type": "atom", "class": "identifier", "text": "a", "variant": "italic"},
+              {"type": "atom", "class": "binary", "text": "+"},
+              {
+                "type": "fraction",
+                "num": {"type": "atom", "class": "identifier", "text": "b", "variant": "italic"},
+                "denom": {"type": "atom", "class": "identifier", "text": "c", "variant": "italic"},
+                "rule": true
+              }
+            ]
+          },
+          "shown": [
+            {
+              "type": "picture",
+              "resource": "Pictures/formula1.svg",
+              "width": 31,
+              "height": 21,
+              "above": 14.5,
+              "kind": {"type": "formula", "display": false},
+              "alt": "a plus b over c"
+            }
+          ]
+        },
+        {
+          "type": "link",
+          "target": {"type": "anchor", "name": "section.1"},
+          "content": [{"type": "text", "text": "1", "style": 0}]
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "style": 0,
+      "depth": 1,
+      "items": [
+        {
+          "blocks": [
+            {
+              "type": "para",
+              "role": "body",
+              "style": 0,
+              "content": [{"type": "text", "text": "first", "style": 0}]
+            }
+          ]
+        },
+        {
+          "value": 7,
+          "blocks": [
+            {
+              "type": "para",
+              "role": "body",
+              "style": 0,
+              "content": [{"type": "text", "text": "seventh", "style": 0}]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "kind": {"type": "float", "kind": "table"},
+      "blocks": [
+        {
+          "type": "para",
+          "role": {"type": "caption", "sequence": "Table"},
+          "style": 0,
+          "content": [
+            {"type": "text", "text": "Table ", "style": 0},
+            {
+              "type": "field",
+              "field": {"type": "sequence", "name": "Table", "format": "arabic"},
+              "value": [{"type": "text", "text": "1", "style": 0}]
+            }
+          ]
+        },
+        {
+          "type": "table",
+          "purpose": "data",
+          "columns": [60, 60],
+          "position": {"type": "centred"},
+          "above": 3,
+          "below": 3,
+          "keep": true,
+          "header_rows": 1,
+          "rows": [
+            {
+              "height": 12,
+              "cells": [
+                {
+                  "columns": 1,
+                  "rows": 1,
+                  "rules": [
+                    {"type": "single", "width": 0.8},
+                    {"type": "double"},
+                    {"type": "none"},
+                    {"type": "none"}
+                  ],
+                  "padding": [5, 5],
+                  "align": "top",
+                  "blocks": [
+                    {
+                      "type": "para",
+                      "role": "body",
+                      "style": 0,
+                      "content": [{"type": "text", "text": "a", "style": 0}]
+                    }
+                  ]
+                },
+                {
+                  "columns": 1,
+                  "rows": 1,
+                  "rules": [
+                    {"type": "single", "width": 0.8},
+                    {"type": "double"},
+                    {"type": "none"},
+                    {"type": "none"}
+                  ],
+                  "padding": [5, 5],
+                  "align": "top",
+                  "blocks": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "masters": [
+    {
+      "name": "Standard",
+      "right": false,
+      "format": "arabic",
+      "margin_top": 124.802,
+      "margin_bottom": 80,
+      "footer": {
+        "height": 36,
+        "gap": 12,
+        "blocks": [
+          {
+            "type": "para",
+            "role": "foot",
+            "style": 0,
+            "content": [
+              {
+                "type": "field",
+                "field": {"type": "page_number"},
+                "value": [{"type": "text", "text": "1", "style": 0}]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "notes": {},
+  "text_styles": [
+    {
+      "family": "Latin Modern Roman",
+      "size": 9.963,
+      "color": "#000000",
+      "bold": false,
+      "italic": false,
+      "small_caps": false,
+      "underline": false,
+      "raise": 0
+    }
+  ],
+  "para_styles": [
+    {
+      "align": "justify",
+      "margin_top": 0,
+      "margin_left": 0,
+      "margin_right": 0,
+      "indent": 14.944,
+      "line": {"type": "exactly", "value": 11.955},
+      "keep": false,
+      "tabs": []
+    }
+  ],
+  "list_styles": [
+    {
+      "levels": [
+        {
+          "label": {
+            "type": "number",
+            "format": "arabic",
+            "prefix": "",
+            "suffix": ".",
+            "start": 1
+          },
+          "before": 12.7,
+          "width": 12.2,
+          "scale": 1
+        }
+      ]
+    }
+  ],
+  "fonts": [
+    {
+      "family": "Latin Modern Roman",
+      "bold": false,
+      "italic": false,
+      "generic": "serif",
+      "fixed": false
+    }
+  ],
+  "resources": {
+    "Pictures/formula1.svg": {
+      "media_type": "image/svg+xml",
+      "size": 1234,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "warnings": []
+}

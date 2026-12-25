@@ -538,7 +538,10 @@ avec des liens dans les deux sens, et les références liées à leurs
 étiquettes. Le texte est composé dans les polices et les tailles du
 document, avec l'alignement, les retraits et les espaces de \TeX{}, le
 texte sur deux colonnes sur deux colonnes (une seule sur les écrans
-étroits). Les formules, les figures TikZ et les figures PDF sont en SVG
+étroits). Les formules sont en MathML, que le navigateur compose avec une
+police mathématique qui lui est propre (les tableaux mathématiques à filets et les
+formules dans certaines polices de 8 bits sont en SVG). Les figures TikZ et les
+figures PDF sont en SVG
 dans la page, et les images sont intégrées comme données. Une boîte
 \pkg{tcolorbox} contenant du texte entre deux paragraphes devient du
 texte dans un cadre dessiné en CSS (ses filets, son fond et son titre),
@@ -599,6 +602,28 @@ et les notes de bas de page de GitHub). L'emphase, l'emphase forte et le
 code sont déduits des polices, et la sortie comprend les liens, les notes
 de bas de page, les tableaux à barres verticales et les figures sous
 forme de fichiers PNG dans \file{<job>_files/}.
+
+\subsection{EPUB}
+\index{EPUB}
+
+\opt{--output-format=epub} écrit une publication EPUB~3, pour les liseuses
+et les logiciels qui lisent ce format. Cette sortie est expérimentale.
+Elle a le texte, les polices, les figures et le MathML de la sortie HTML.
+La liseuse compose les pages, si bien que le texte est sur une colonne et
+ne garde pas les interlignes de \TeX{}. Il y a un fichier par chapitre
+(par section dans une classe sans chapitres). Le sommaire est établi à
+partir des titres et remplace la table des matières du document, tandis
+que les listes de figures et de tableaux restent dans le texte. Une liste
+de pages indique où commencent celles du PDF. Les notes de bas de page
+sont à la fin du chapitre, et les liseuses qui les reconnaissent peuvent
+les montrer sur place. Un lien vers un fichier placé à côté du document
+devient du texte.
+
+Le titre, les auteurs, le sujet et les mots-clés sont ceux du PDF
+(\texttt{pdftitle}, \texttt{pdfauthor}, \texttt{pdfsubject} et
+\texttt{pdfkeywords} de \pkg{hyperref}). La publication ne déclare que ses
+figures ont un texte alternatif que si toutes en ont un. L'option
+\texttt{alt=} de \cs{includegraphics} donne celui d'une image.
 
 \subsection{Documents Word}
 \index{DOCX}\index{Word}

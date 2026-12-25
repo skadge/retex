@@ -2,6 +2,75 @@
 
 ## Unreleased
 
+* `--output-format=epub` (experimental) writes an EPUB 3.3 publication:
+  a file per chapter, or per section in a document without chapters, the
+  contents from the headings, the list of the pages of the PDF, footnotes
+  that reading systems can show in place, and formulas as MathML. The
+  text flows in one column in the document's fonts. In Rust and Python it
+  is `Document::to_epub`, and `save` in Python takes the extension
+  `.epub`.
+* `--output-format=html` writes formulas as MathML, from the structure
+  TeX gives them after the expansion of macros. They can be searched,
+  copied and read by screen readers, and browsers set them with a
+  mathematical font of their own. The formulas can be in the fonts of
+  Computer Modern, Latin Modern, the AMS, `newtxmath`, `newpxmath`,
+  `mathptmx`, `mathpazo`, `txfonts`, `pxfonts`, `fourier`, `eulervm`,
+  `mathdesign`, `cmbright` or in an OpenType font. Those in other fonts,
+  arrays with rules or with cells that span columns, horizontal braces and
+  boxed formulas are SVG pictures as before.
+* ODT, DOCX, HTML and Markdown: all of `hyperref`'s internal links are
+  links. Those of `\autoref`, `\nameref`, `\cref`, the glossaries and
+  LaTeX's own `\cite` were plain text. The text of `\url` is a link again
+  in HTML, where it was a formula, and an address broken over two lines
+  no longer gets a space there.
+* ODT: the fonts that only formulas use, which are pictures, are no
+  longer embedded.
+* ODT: a table of contents or a list of figures where the number of
+  columns changes, as after the title of a two-column article, no longer
+  gives a file that cannot be opened.
+* HTML and DOCX: the bold and italic fonts of a family are declared as
+  such whatever the names of their files. With `mathptmx`, for example,
+  they were all declared as the regular font, and the DOCX file had only
+  that one.
+* Markdown: verbatim lines are one fenced block of code with their
+  indentation, and quotations are block quotes. Each line was a paragraph
+  before, without its indentation.
+* ODT, DOCX and Markdown: the headings that a package such as `titlesec`
+  sets itself are headings, found by the table of contents. Only HTML had
+  them.
+* ODT: the lines of a title that TeX sets apart are one title, and the
+  heading of the abstract has a style of its own. HTML: boxes in a box
+  are in it, and the heading of the abstract is in its section.
+* ODT, DOCX, HTML and Markdown: links to the numbered equations of
+  `amsmath`, and to a label alone in its paragraph, lead to them. The
+  reference was a link to a place that the file did not have. A reference
+  to an undefined label is text, not a link.
+* ODT, DOCX and Markdown: text in a font such as Junicode is not taken
+  for typewriter text because of the `code` in its name.
+* HTML: `\mathbf` keeps its bold in MathML when it uses an OpenType text
+  font.
+* ODT, DOCX, HTML and Markdown: list items keep the numbers of TeX after
+  `\setcounter`. An item numbered 7 in the PDF was numbered 3 when it was
+  the third.
+* ODT, DOCX, HTML and Markdown: images have the alternative text given by
+  `alt=` of `\includegraphics`.
+* ODT, DOCX and HTML: the authors, the subject and the keywords of the
+  PDF (hyperref's `pdfauthor`, for example) are in the metadata of the
+  document. A document without `\maketitle` has the title of the PDF, as
+  in HTML before.
+* ODT: the second column of a `twocolumn` document no longer hides
+  lines in LibreOffice. The columns are filled one after the other, as in
+  the PDF; those of `multicols` are of equal height as before.
+* ODT, DOCX, HTML and Markdown: the space before a formula in a tightly
+  set line is kept.
+* ODT, DOCX, HTML and Markdown: the rows of `align` whose equations have
+  anchors (with `hyperref`) keep their parts and their number on one line.
+* ODT, DOCX and HTML: the space between a float and the text around it is
+  measured from the float. It was missing, or up to four lines high.
+* Two runs of retex at the same time that write ODT, DOCX, HTML or
+  another of these formats no longer lose the tables and other structure
+  of a document: one could read the support code in the cache while the
+  other was writing it.
 * The manifest of the bundle `core` (retex-data 2026.2.0) gives the
   licence of every file. Three packages for which TeX Live gives none,
   `hyphen-base`, `hyphen-english` and `latexconfig`, are recorded file

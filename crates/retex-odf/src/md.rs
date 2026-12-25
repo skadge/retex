@@ -1,4 +1,4 @@
-//! The Markdown front end: the flowing document (`flow.rs`) as
+//! The Markdown front end: the flowing document ([`retex_flow::Flow`]) as
 //! CommonMark with GitHub's extensions (tables, footnotes). Headings are
 //! headings (the title the first level), lists lists, tables pipe
 //! tables, footnotes footnotes; bold, italic and typewriter text are
@@ -12,8 +12,12 @@ use std::fmt::Write as _;
 
 use resvg::{tiny_skia, usvg};
 
-use crate::flow::{Block, Cell, Flow, Inline, Label, plain};
-use crate::html::esc;
+use crate::headings::line_text;
+use crate::markup::esc;
+use retex_flow::{
+    Block, Flow, Group, GroupKind, Heading, Inline, Label, List, Para, Picture, Resource, Role,
+    Table, plain,
+};
 
 /// Pictures are drawn at this many pixels per CSS pixel.
 const SCALE: f32 = 2.0;
@@ -31,7 +35,7 @@ pub fn write(flow: &Flow, media: &str) -> Markdown {
     let titled = flow
         .blocks
         .iter()
-        .any(|b| matches!(b, Block::Para(s, _) if flow.para_styles[*s].parent == "Title"));
+        .any(|b| matches!(b, Block::Para(p) if p.role == Role::Title));
     let mut m = Md {
         flow,
         media: media.trim_end_matches('/').to_owned(),
@@ -41,7 +45,7 @@ pub fn write(flow: &Flow, media: &str) -> Markdown {
         shift: usize::from(titled),
         title_seen: false,
     };
-    let mut text = m.blocks(&flow.joined_blocks());
+    let mut text = m.blocks(&flow.blocks);
     for (k, body) in m.notes.iter().enumerate() {
         let mut lines = body.trim_end().lines();
         let _ = write!(text, "\n[^{}]: {}", k + 1, lines.next().unwrap_or(""));
@@ -59,6 +63,31 @@ pub fn write(flow: &Flow, media: &str) -> Markdown {
         text,
         files: m.files,
     }
+}
+
+/// Verbatim lines as a fenced block of code.
+fn code(blocks: &[Block]) -> String {
+    let text = |i: &Inline| match i {
+        Inline::Tab => "  ".to_owned(),
+        i => line_text(std::slice::from_ref(i)),
+    };
+    let lines: Vec<String> = blocks
+        .iter()
+        .map(|b| match b {
+            Block::Para(p) => p.content.iter().map(text).collect::<String>(),
+            _ => String::new(),
+        })
+        .map(|l| l.trim_end().replace('\u{a0}', " "))
+        .collect();
+    // A fence longer than those in the text.
+    let ticks = lines
+        .iter()
+        .flat_map(|l| l.split(|c| c != '`'))
+        .map(str::len)
+        .max()
+        .unwrap_or(0);
+    let fence = "`".repeat((ticks + 1).max(3));
+    format!("{fence}\n{}\n{fence}", lines.join("\n"))
 }
 
 struct Md<'a> {
@@ -107,9 +136,10 @@ impl Md<'_> {
 
     fn block(&mut self, b: &Block) -> String {
         match b {
-            Block::Para(s, l) => {
-                let parent = self.flow.para_styles[*s].parent.as_str();
-                if parent == "Title" {
+            Block::Para(Para {
+                role, content: l, ..
+            }) => {
+                if *role == Role::Title {
                     let t = self.inlines(l, false).replace("\\\n", " ");
                     if self.title_seen {
                         return t;
@@ -121,34 +151,49 @@ impl Md<'_> {
                 let text = self.inlines(l, true);
                 guard_start(text.trim())
             }
-            Block::Heading(level, _, l) => {
+            Block::Heading(Heading {
+                level, content: l, ..
+            }) => {
                 let level = (level + self.shift).clamp(1, 6);
                 let t = self.inlines(l, false).replace("\\\n", " ");
                 format!("{} {}", "#".repeat(level), t.trim())
             }
-            Block::List(labels, items, _) => self.list(labels, items),
-            Block::Table { widths, rows, .. } => self.table(widths.len(), rows),
-            Block::Columns(_, _, blocks) => self.blocks(blocks),
+            Block::List(l) => self.list(l),
+            Block::Table(t) => self.table(t),
+            Block::Group(Group { kind, blocks }) => match kind {
+                GroupKind::Quotation => {
+                    let text = self.blocks(blocks);
+                    let quoted = text.trim_end().lines().map(|l| match l {
+                        "" => ">".to_owned(),
+                        l => format!("> {l}"),
+                    });
+                    quoted.collect::<Vec<_>>().join("\n")
+                }
+                GroupKind::Code => code(blocks),
+                _ => self.blocks(blocks),
+            },
         }
     }
 
-    fn list(&mut self, labels: &[Label], items: &[Vec<Block>]) -> String {
+    fn list(&mut self, list: &List) -> String {
         let mut out = String::new();
-        let (ordered, mut n) = match labels.first() {
+        let (ordered, mut n) = match self.flow.levels(list).first().map(|l| &l.label) {
             Some(Label::Number { start, .. }) => (true, *start),
             _ => (false, 1),
         };
-        let tight = items
-            .iter()
-            .all(|i| i.len() <= 1 || i.iter().skip(1).all(|b| matches!(b, Block::List(..))));
-        for item in items {
+        let tight = list.items.iter().all(|i| {
+            let rest = i.blocks.iter().skip(1);
+            rest.into_iter().all(|b| matches!(b, Block::List(..)))
+        });
+        for item in &list.items {
+            n = item.value.unwrap_or(n);
             let marker = if ordered {
                 format!("{n}. ")
             } else {
                 "- ".to_owned()
             };
             n += 1;
-            let body = self.blocks(item);
+            let body = self.blocks(&item.blocks);
             let body = if tight {
                 body.replace("\n\n", "\n")
             } else {
@@ -173,18 +218,19 @@ impl Md<'_> {
         out
     }
 
-    fn table(&mut self, columns: usize, rows: &[Vec<Cell>]) -> String {
+    fn table(&mut self, table: &Table) -> String {
+        let rows = &table.rows;
         let n = rows
             .iter()
-            .map(|r| r.iter().map(|c| c.span).sum::<usize>())
+            .map(|r| r.cells.iter().map(|c| c.columns).sum::<usize>())
             .max()
             .unwrap_or(0)
-            .max(columns)
+            .max(table.columns.len())
             .max(1);
         let mut out = String::new();
         for (k, row) in rows.iter().enumerate() {
             let mut cells: Vec<String> = Vec::new();
-            for c in row {
+            for c in &row.cells {
                 let text = self.blocks(&c.blocks);
                 let text = text
                     .trim()
@@ -193,7 +239,7 @@ impl Md<'_> {
                     .replace('\n', " ")
                     .replace('|', "\\|");
                 cells.push(text);
-                for _ in 1..c.span {
+                for _ in 1..c.columns {
                     cells.push(String::new());
                 }
             }
@@ -215,7 +261,7 @@ impl Md<'_> {
         let only_picture = l.iter().filter(|i| !matches!(i, Inline::Anchor(_))).count() == 1
             && matches!(
                 l.iter().find(|i| !matches!(i, Inline::Anchor(_))),
-                Some(Inline::Picture { .. })
+                Some(Inline::Picture(_))
             );
         for i in l {
             match i {
@@ -225,7 +271,7 @@ impl Md<'_> {
                         text: t.clone(),
                         bold: emphasis && st.strong(),
                         italic: emphasis && st.emphasis(),
-                        code: st.mono(),
+                        code: self.flow.fixed(*s),
                         raise: if st.raise > 0.05 {
                             1
                         } else if st.raise < -0.05 {
@@ -238,30 +284,27 @@ impl Md<'_> {
                 other => {
                     flush(&mut pieces, &mut out);
                     match other {
-                        Inline::Link(href, inner) => {
+                        Inline::Link(to, inner) => {
+                            let href = to.href();
                             let inner = self.inlines(inner, emphasis);
                             let href = if href.contains([' ', '(', ')']) {
                                 format!("<{href}>")
                             } else {
-                                href.clone()
+                                href.into_owned()
                             };
                             let _ = write!(out, "[{}]({href})", inner.trim());
                         }
-                        Inline::Picture {
-                            file,
-                            width,
-                            height,
-                            alt,
-                            ..
-                        } => out.push_str(&self.picture(file, *width, *height, alt, only_picture)),
-                        Inline::Note(_, blocks) => {
-                            let body = self.blocks(blocks);
+                        Inline::Picture(p) => out.push_str(&self.picture(p, only_picture)),
+                        Inline::Page(_) => {}
+                        Inline::Note(n) => {
+                            let body = self.blocks(&n.blocks);
                             self.notes.push(body);
                             let _ = write!(out, "[^{}]", self.notes.len());
                         }
                         Inline::Anchor(name) => {
                             let _ = write!(out, "<a id=\"{}\"></a>", esc(name));
                         }
+                        Inline::Formula(_) => {} // (shown: `with_shown_formulas`)
                         Inline::Break => out.push_str("\\\n"),
                         Inline::Tab => out.push(' '),
                         Inline::Field(_, inner) => out.push_str(&self.inlines(inner, emphasis)),
@@ -275,22 +318,27 @@ impl Md<'_> {
     }
 
     /// A picture: a PNG file of an SVG one, an image's file.
-    fn picture(&mut self, file: &str, w: f64, h: f64, alt: &str, alone: bool) -> String {
-        let alt = alt.split_whitespace().collect::<Vec<_>>().join(" ");
+    fn picture(&mut self, p: &Picture, alone: bool) -> String {
+        let (file, w, h) = (p.resource.as_str(), p.width, p.height);
+        let alt = p.text().split_whitespace().collect::<Vec<_>>().join(" ");
         // A formula of one letter: the letter.
         let mut letters = alt.chars();
         if let (Some(c), None) = (letters.next(), letters.next())
             && c.is_alphabetic()
             && self
                 .flow
-                .files
+                .resources
                 .get(file)
-                .is_some_and(|f| f.0 == "image/svg+xml")
+                .is_some_and(|r| r.media_type == "image/svg+xml")
         {
             return format!("*{c}*");
         }
         if !self.written.contains_key(file) {
-            let Some((mime, data)) = self.flow.files.get(file) else {
+            let Some(Resource {
+                media_type: mime,
+                data,
+            }) = self.flow.resources.get(file)
+            else {
                 return md_escape(&alt);
             };
             let n = self.files.len() + 1;
