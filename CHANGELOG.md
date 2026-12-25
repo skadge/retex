@@ -25,6 +25,12 @@
 * ODT: the lines of a title that TeX sets apart are one title, and the
   heading of the abstract has a style of its own. HTML: boxes in a box
   are in it, and the heading of the abstract is in its section.
+* ODT, DOCX, HTML and Markdown: links to the numbered equations of
+  `amsmath`, and to a label alone in its paragraph, lead to them. The
+  reference was a link to a place that the file did not have. A reference
+  to an undefined label is text, not a link.
+* ODT, DOCX and Markdown: text in a font such as Junicode is not taken
+  for typewriter text because of the `code` in its name.
 * Two runs of retex at the same time that write ODT, DOCX, HTML or
   another of these formats no longer lose the tables and other structure
   of a document: one could read the support code in the cache while the

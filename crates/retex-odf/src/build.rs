@@ -31,7 +31,7 @@ use crate::groups::group;
 use crate::headings::recover_headings;
 use crate::inlines::{
     PLAIN, append, clean, count_notes, each_line, indent as indent_line, pictures_only, prepend,
-    push, push_text, sequence_of, strip_label, unique_anchors,
+    push, push_text, resolve_links, sequence_of, strip_label, unique_anchors,
 };
 use crate::para::{
     Grid, GridSlot, Hole, Para, Part, TEXT_NESTED, alt, background, hundredth, lines, link_pieces,
@@ -1044,6 +1044,8 @@ impl<'a> Builder<'a> {
                     // text outside paragraphs (a cell's, a displayed
                     // alignment's), pictures in cells: in its lines.
                     if matches!(n.role.as_str(), "math" | "mathc") {
+                        // (An equation's label is in its number.)
+                        self.wait_for_text(n);
                         let to = if self.open.is_some() {
                             &mut self.rest
                         } else {
@@ -1141,6 +1143,7 @@ impl<'a> Builder<'a> {
             return;
         }
         let Some(p) = Para::new(node, &parts, None, &ctx.page.regions) else {
+            self.wait_for_text(node);
             // Pictures only (a figure's): a paragraph of them.
             if parts.iter().any(|p| matches!(p, Part::Hole(_))) {
                 let content = inline(&parts, None, false, ctx, store);
@@ -2039,6 +2042,7 @@ impl<'a> Builder<'a> {
                 c.content.insert(0, Inline::Tab);
                 c.content.push(Inline::Tab);
                 append(&mut c.content, content.line);
+                c.content.append(&mut self.pending);
                 c.text.push(' ');
                 c.text.push_str(&content.text);
                 c.align = Align::Start;
@@ -2230,6 +2234,7 @@ impl<'a> Builder<'a> {
             }
             line.retain(|i| !matches!(i, Inline::Text(t, _) if t.is_empty()));
         });
+        resolve_links(&mut out);
         let optional = &self.anchors - &self.labels;
         unique_anchors(&mut out, &optional);
         count_notes(&mut out);
@@ -2247,6 +2252,14 @@ impl<'a> Builder<'a> {
         }
         .insert(name.clone());
         Inline::Anchor(name)
+    }
+
+    /// Puts the anchors of the labels in `node`, which is no paragraph of
+    /// text, in the next one.
+    fn wait_for_text(&mut self, node: &Node) {
+        let mut anchors = Vec::new();
+        self.anchors_of(node, &mut anchors);
+        self.pending.append(&mut anchors);
     }
 
     /// The anchors of the labels in paragraph `node` (not in what TeX put

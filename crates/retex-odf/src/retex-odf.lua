@@ -1164,6 +1164,13 @@ local tex_code = [[
   \fi
   \let\retexodf@label\label
   \def\label##1{\retexodf@k{label}{##1}{DP}\retexodf@label{##1}}%
+  % (amsmath keeps LaTeX's \label for the labels of its displays; their
+  % names may be in braces.)
+  \ifdefined\ltx@label
+    \let\retexodf@ltxlabel\ltx@label
+    \def\ltx@label##1{\retexodf@ltxkey##1\@nil\retexodf@ltxlabel{##1}}%
+    \def\retexodf@ltxkey##1\@nil{\retexodf@k{label}{##1}{DP}}%
+  \fi
   \let\retexodf@ref\ref
   \protected\def\ref{\@ifstar{\retexodf@refs*}{\retexodf@refs{}}}%
   \def\retexodf@refs##1##2{\retexodf@k{ref}{##2}{BDC}\retexodf@ref##1{##2}\retexodf@e}%

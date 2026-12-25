@@ -136,3 +136,29 @@ fn html_box_in_a_box() {
     assert_eq!(open("After"), open("Before"));
     assert!(open("Inner") > open("After") && open("After") > open("Outside"));
 }
+
+/// The labels of numbered equations are places that links go to: those of
+/// amsmath's displays, and one alone in its paragraph. A reference to a
+/// label that is not there is text.
+#[test]
+fn labels_of_equations() {
+    let html = html_of(
+        "eqlabels",
+        "\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\nText.\n\
+         \\begin{equation}\\label{one} a=b \\end{equation}\n\
+         \\begin{align} c&=d \\label{two}\\\\ e&=f \\label{three} \\end{align}\n\
+         \\begin{subequations}\\label{all}\n\
+         \\begin{multline} g\\\\ h \\label{four} \\end{multline}\n\\end{subequations}\n\
+         See \\eqref{one}, \\eqref{two}, \\eqref{three}, \\eqref{four}, \\ref{all}, \
+         \\ref{none}.\n\\end{document}\n",
+    );
+    for name in ["one", "two", "three", "four", "all"] {
+        assert_eq!(
+            html.matches(&format!("<a id=\"{name}\">")).count(),
+            1,
+            "{name}"
+        );
+        assert!(html.contains(&format!("href=\"#{name}\"")), "{name}");
+    }
+    assert!(!html.contains("#none"));
+}
