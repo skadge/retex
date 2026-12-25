@@ -29,8 +29,8 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
 use crate::flow::{
-    Block, Cell, Field, Flow, Frame, HeadFoot, Indent, Inline, Label, Master, ParaStyle, Rule,
-    TabKind, TextStyle,
+    Block, Cell, Field, Flow, Frame, Group, GroupKind, HeadFoot, Heading, Inline, Label, List,
+    ListLevel, Master, Para, ParaStyle, Position, Row, Rule, TabKind, Table, TextStyle,
 };
 use crate::opc::units::{color, eighths, emu, half_points, twips};
 use crate::opc::{Package, XML_HEAD, ctype, rel};
@@ -229,7 +229,10 @@ impl Docx<'_> {
             };
             let (master, number) = page.map_or((None, None), |(m, n)| (Some(m), n));
             match b {
-                Block::Columns(n, gap, inner) => {
+                Block::Group(Group {
+                    kind: GroupKind::Columns { count: n, gap },
+                    blocks: inner,
+                }) => {
                     sections.push(Sect {
                         cols: *n,
                         gap: *gap,
@@ -332,13 +335,17 @@ impl Docx<'_> {
     /// at.
     fn page_start(&self, b: &Block) -> Option<(String, Option<u32>)> {
         match b {
-            Block::Para(_, l) | Block::Heading(_, _, l) => l.iter().find_map(|i| match i {
-                Inline::Field(Field::PageStart { master, number }, _) => {
-                    Some((master.clone(), *number))
-                }
-                _ => None,
-            }),
-            Block::Columns(_, _, inner) => inner.first().and_then(|b| self.page_start(b)),
+            Block::Para(Para { content: l, .. }) | Block::Heading(Heading { content: l, .. }) => {
+                l.iter().find_map(|i| match i {
+                    Inline::Field(Field::PageStart { master, number }, _) => {
+                        Some((master.clone(), *number))
+                    }
+                    _ => None,
+                })
+            }
+            Block::Group(Group { blocks: inner, .. }) => {
+                inner.first().and_then(|b| self.page_start(b))
+            }
             _ => None,
         }
     }
@@ -395,8 +402,12 @@ impl Docx<'_> {
     /// Whether block `b` starts a right-hand page.
     fn right_page(&self, b: &Block) -> bool {
         match b {
-            Block::Para(s, _) | Block::Heading(_, s, _) => self.flow.para_styles[*s].right_page,
-            Block::Columns(_, _, inner) => inner.first().is_some_and(|b| self.right_page(b)),
+            Block::Para(Para { style: s, .. }) | Block::Heading(Heading { style: s, .. }) => {
+                self.flow.para_styles[*s].right_page
+            }
+            Block::Group(Group { blocks: inner, .. }) => {
+                inner.first().is_some_and(|b| self.right_page(b))
+            }
             _ => false,
         }
     }
@@ -519,7 +530,9 @@ impl Docx<'_> {
                 self.next.style = Some("TOCHeading");
             }
             // A centred paragraph before the abstract's: its heading.
-            if let (Block::Para(s, _), Some(Block::Para(t, _))) = (b, blocks.get(k + 1)) {
+            if let (Block::Para(Para { style: s, .. }), Some(Block::Para(Para { style: t, .. }))) =
+                (b, blocks.get(k + 1))
+            {
                 let (st, next) = (&self.flow.para_styles[*s], &self.flow.para_styles[*t]);
                 if st.parent == "Standard" && st.align == "center" && next.parent == "Abstract" {
                     self.next.style = Some("AbstractHeading");
@@ -535,7 +548,10 @@ impl Docx<'_> {
                 self.next.tail = Some("<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>".to_owned());
             }
             match b {
-                Block::Para(s, l) if last && sect.is_some() => self.para(
+                Block::Para(Para {
+                    style: s,
+                    content: l,
+                }) if last && sect.is_some() => self.para(
                     out,
                     *s,
                     l,
@@ -544,7 +560,11 @@ impl Docx<'_> {
                         ..Extra::default()
                     },
                 ),
-                Block::Heading(level, s, l) if last && sect.is_some() => self.para(
+                Block::Heading(Heading {
+                    level,
+                    style: s,
+                    content: l,
+                }) if last && sect.is_some() => self.para(
                     out,
                     *s,
                     l,
@@ -569,8 +589,15 @@ impl Docx<'_> {
 
     fn block(&mut self, out: &mut String, b: &Block) {
         match b {
-            Block::Para(s, l) => self.para(out, *s, l, Extra::default()),
-            Block::Heading(level, s, l) => self.para(
+            Block::Para(Para {
+                style: s,
+                content: l,
+            }) => self.para(out, *s, l, Extra::default()),
+            Block::Heading(Heading {
+                level,
+                style: s,
+                content: l,
+            }) => self.para(
                 out,
                 *s,
                 l,
@@ -579,26 +606,20 @@ impl Docx<'_> {
                     ..Extra::default()
                 },
             ),
-            Block::List(labels, items, indents) => {
-                let num = self.numbering(labels, indents);
-                self.list(out, num, 0, items, indents, labels);
+            Block::List(l) => {
+                let levels = self.flow.levels(l);
+                let num = self.numbering(levels);
+                self.list(out, num, 0, l, levels);
             }
-            Block::Table {
-                widths,
-                margin,
-                header_rows,
-                heights,
-                rows,
-                ..
-            } => {
+            Block::Table(t) => {
                 // Two tables in a row would be one.
                 if out.ends_with("</w:tbl>") {
                     out.push_str(SPACER);
                 }
-                self.table(out, widths, *margin, *header_rows, heights, rows);
+                self.table(out, t);
             }
             // Columns in a cell or a list: their text in one column.
-            Block::Columns(_, _, inner) => {
+            Block::Group(Group { blocks: inner, .. }) => {
                 for b in inner {
                     self.block(out, b);
                 }
@@ -606,26 +627,39 @@ impl Docx<'_> {
         }
     }
 
-    /// The items of a list at `level` of list `num` (`indents`: its
-    /// levels' from this one).
+    /// The items of `list`, at `level` of numbering `num`, whose levels
+    /// are `levels`.
     fn list(
         &mut self,
         out: &mut String,
         num: usize,
         level: usize,
-        items: &[Vec<Block>],
-        indents: &[Indent],
-        labels: &[Label],
+        list: &List,
+        levels: &[ListLevel],
     ) {
-        let (left, _) = level_indent(indents.first().copied(), level);
-        let numbered = matches!(labels.get(level), Some(Label::Number { .. }));
-        for item in items {
+        let (left, _) = level_indent(levels.get(level), level);
+        let numbered = matches!(
+            levels.get(level),
+            Some(ListLevel {
+                label: Label::Number { .. },
+                ..
+            })
+        );
+        for item in &list.items {
             let mut labelled = false;
-            for b in item {
+            for b in &item.blocks {
                 match b {
-                    Block::Para(s, l) | Block::Heading(_, s, l) => {
+                    Block::Para(Para {
+                        style: s,
+                        content: l,
+                    })
+                    | Block::Heading(Heading {
+                        style: s,
+                        content: l,
+                        ..
+                    }) => {
                         let style = match b {
-                            Block::Heading(level, _, _) => Some(heading(*level)),
+                            Block::Heading(Heading { level, .. }) => Some(heading(*level)),
                             _ => None,
                         };
                         let first = !labelled;
@@ -643,16 +677,7 @@ impl Docx<'_> {
                             },
                         );
                     }
-                    Block::List(_, inner, _) => {
-                        self.list(
-                            out,
-                            num,
-                            level + 1,
-                            inner,
-                            indents.get(1..).unwrap_or(&[]),
-                            labels,
-                        );
-                    }
+                    Block::List(inner) => self.list(out, num, level + 1, inner, levels),
                     b => self.block(out, b),
                 }
             }
@@ -661,7 +686,7 @@ impl Docx<'_> {
 
     /// A list's numbering: an abstract definition of its levels and a
     /// list (`w:num`) of its own, so that it counts from its own start.
-    fn numbering(&mut self, labels: &[Label], indents: &[Indent]) -> usize {
+    fn numbering(&mut self, levels: &[ListLevel]) -> usize {
         self.nums += 1;
         let id = self.nums;
         let _ = write!(
@@ -669,9 +694,9 @@ impl Docx<'_> {
             "<w:abstractNum w:abstractNumId=\"{id}\"><w:multiLevelType w:val=\"multilevel\"/>"
         );
         for level in 0..9 {
-            let (left, hanging) = level_indent(indents.get(level).copied(), level);
+            let (left, hanging) = level_indent(levels.get(level), level);
             let mut pic = None;
-            let (start, fmt, text) = match labels.get(level) {
+            let (start, fmt, text) = match levels.get(level).map(|l| &l.label) {
                 Some(Label::Number {
                     format,
                     prefix,
@@ -1043,7 +1068,7 @@ impl Docx<'_> {
         if self.part == FOOTNOTES {
             // A note in a note: its text where it is.
             for b in blocks {
-                if let Block::Para(_, l) = b {
+                if let Block::Para(Para { content: l, .. }) = b {
                     self.inlines(out, l);
                 }
             }
@@ -1105,7 +1130,10 @@ impl Docx<'_> {
         let mut lead = Some(own_mark);
         for b in blocks {
             match b {
-                Block::Para(s, l) if lead.is_some() => self.para(
+                Block::Para(Para {
+                    style: s,
+                    content: l,
+                }) if lead.is_some() => self.para(
                     &mut text,
                     *s,
                     l,
@@ -1115,7 +1143,10 @@ impl Docx<'_> {
                         ..Extra::default()
                     },
                 ),
-                Block::Para(s, l) => self.para(
+                Block::Para(Para {
+                    style: s,
+                    content: l,
+                }) => self.para(
                     &mut text,
                     *s,
                     l,
@@ -1238,23 +1269,16 @@ impl Docx<'_> {
 
     /// A table: its grid, its rows and cells, the cells a cell spans
     /// down continued (`w:vMerge`).
-    fn table(
-        &mut self,
-        out: &mut String,
-        widths: &[f64],
-        margin: Option<f64>,
-        header_rows: usize,
-        heights: &[Option<f64>],
-        rows: &[Vec<Cell>],
-    ) {
+    fn table(&mut self, out: &mut String, table: &Table) {
+        let rows = &table.rows;
         let columns = rows
             .iter()
-            .map(|r| r.iter().map(|c| c.span.max(1)).sum::<usize>())
+            .map(|r| r.cells.iter().map(|c| c.columns.max(1)).sum::<usize>())
             .max()
             .unwrap_or(0)
-            .max(widths.len())
+            .max(table.columns.len())
             .max(1);
-        let mut widths = widths.to_vec();
+        let mut widths = table.columns.clone();
         widths.resize(columns, 36.0);
         let grid = place(rows, columns);
         // Columns of one line of text (no padding): a point more, for
@@ -1274,9 +1298,9 @@ impl Docx<'_> {
         // in this order.
         out.push_str("<w:tbl><w:tblPr>");
         let _ = write!(out, "<w:tblW w:w=\"{}\" w:type=\"dxa\"/>", twips(total));
-        match margin {
-            None => out.push_str("<w:jc w:val=\"center\"/>"),
-            Some(m) => {
+        match table.position {
+            Position::Centred => out.push_str("<w:jc w:val=\"center\"/>"),
+            Position::Left(m) => {
                 let _ = write!(out, "<w:tblInd w:w=\"{}\" w:type=\"dxa\"/>", twips(m));
             }
         }
@@ -1296,14 +1320,14 @@ impl Docx<'_> {
             out.push_str("<w:tr>");
             // CT_TrPr is a choice: any order.
             let mut trpr = String::new();
-            if let Some(Some(h)) = heights.get(r) {
+            if let Some(h) = rows[r].height {
                 let _ = write!(
                     trpr,
                     "<w:trHeight w:val=\"{}\" w:hRule=\"atLeast\"/>",
-                    twips(*h)
+                    twips(h)
                 );
             }
-            if r < header_rows {
+            if r < table.header_rows {
                 trpr.push_str("<w:tblHeader/>");
             }
             if !trpr.is_empty() {
@@ -1345,17 +1369,17 @@ impl Docx<'_> {
             ("bottom", p.rules[1]),
             ("right", p.rules[3]),
         ] {
-            if r.double {
+            if r == Rule::Double {
                 let _ = write!(
                     borders,
                     "<w:{side} w:val=\"double\" w:sz=\"{}\" w:space=\"0\" w:color=\"000000\"/>",
-                    eighths(r.width.max(0.4))
+                    eighths(0.4)
                 );
-            } else if r.width > 0.0 {
+            } else if let Rule::Single(w) = r {
                 let _ = write!(
                     borders,
                     "<w:{side} w:val=\"single\" w:sz=\"{}\" w:space=\"0\" w:color=\"000000\"/>",
-                    eighths(r.width)
+                    eighths(w)
                 );
             } else {
                 let _ = write!(borders, "<w:{side} w:val=\"nil\"/>");
@@ -1631,11 +1655,10 @@ struct Placed<'c> {
 
 /// The rule of the two that shows more: a double one, or the thicker.
 fn stronger(a: Rule, b: Rule) -> Rule {
-    match (a.double, b.double) {
-        (true, false) => a,
-        (false, true) => b,
-        _ if b.width > a.width => b,
-        _ => a,
+    match (a, b) {
+        (Rule::Double, _) | (_, Rule::None) => a,
+        (Rule::Single(v), Rule::Single(w)) if v >= w => a,
+        _ => b,
     }
 }
 
@@ -1643,7 +1666,7 @@ fn stronger(a: Rule, b: Rule) -> Rule {
 /// cells spanning down from the rows above, continued), and their rules,
 /// on a side two cells share the stronger of theirs for both (readers
 /// choose between them in different ways).
-fn place(rows: &[Vec<Cell>], columns: usize) -> Vec<Vec<Placed<'_>>> {
+fn place(rows: &[Row], columns: usize) -> Vec<Vec<Placed<'_>>> {
     let mut grid: Vec<Vec<Placed>> = Vec::with_capacity(rows.len());
     // The cells spanning down into the rows below: their column, the
     // rows left (this one's included), the cell.
@@ -1651,16 +1674,16 @@ fn place(rows: &[Vec<Cell>], columns: usize) -> Vec<Vec<Placed<'_>>> {
     for row in rows {
         let mut placed = Vec::new();
         let mut col = 0;
-        let mut cells = row.iter();
+        let mut cells = row.cells.iter();
         loop {
             if let Some(&(_, left, cell)) = down.iter().find(|d| d.0 == col) {
-                let span = cell.span.max(1);
-                let mut rules = rules_of(cell);
+                let span = cell.columns.max(1);
+                let mut rules = cell.rules;
                 // Its top rule at its first row, its bottom one at its
                 // last.
-                rules[0] = Rule::default();
+                rules[0] = Rule::None;
                 if left > 1 {
-                    rules[1] = Rule::default();
+                    rules[1] = Rule::None;
                 }
                 placed.push(Placed {
                     col,
@@ -1680,17 +1703,17 @@ fn place(rows: &[Vec<Cell>], columns: usize) -> Vec<Vec<Placed<'_>>> {
                         span: 1,
                         cell: &EMPTY_CELL,
                         merge: Merge::None,
-                        rules: [Rule::default(); 4],
+                        rules: [Rule::None; 4],
                     });
                     col += 1;
                     continue;
                 }
                 break;
             };
-            let span = cell.span.max(1);
-            let mut rules = rules_of(cell);
+            let span = cell.columns.max(1);
+            let mut rules = cell.rules;
             let merge = if cell.rows > 1 {
-                rules[1] = Rule::default();
+                rules[1] = Rule::None;
                 down.push((col, cell.rows, cell));
                 Merge::Restart
             } else {
@@ -1716,10 +1739,10 @@ fn place(rows: &[Vec<Cell>], columns: usize) -> Vec<Vec<Placed<'_>>> {
             .filter(|p| !ends(p))
             .map(|p| p.rules[1])
             .collect();
-        if !others.is_empty() && others.iter().all(|r| r.width > 0.0 || r.double) {
-            let rule = others.iter().copied().fold(Rule::default(), stronger);
+        if !others.is_empty() && others.iter().all(|r| *r != Rule::None) {
+            let rule = others.iter().copied().fold(Rule::None, stronger);
             for p in placed.iter_mut() {
-                if ends(p) && p.rules[1].width <= 0.0 && !p.rules[1].double {
+                if ends(p) && p.rules[1] == Rule::None {
                     p.rules[1] = rule;
                 }
             }
@@ -1757,27 +1780,10 @@ fn place(rows: &[Vec<Cell>], columns: usize) -> Vec<Vec<Placed<'_>>> {
     grid
 }
 
-/// A cell's rules: top, bottom, left, right.
-fn rules_of(cell: &Cell) -> [Rule; 4] {
-    let mut rules = cell.rule_widths;
-    for (k, on) in cell.rules.iter().enumerate() {
-        if !*on {
-            rules[k] = Rule::default();
-        } else if rules[k].width <= 0.0 {
-            rules[k].width = 0.4;
-        }
-    }
-    rules
-}
-
 static EMPTY_CELL: Cell = Cell {
-    span: 1,
+    columns: 1,
     rows: 1,
-    rules: [false; 4],
-    rule_widths: [Rule {
-        width: 0.0,
-        double: false,
-    }; 4],
+    rules: [Rule::None; 4],
     background: None,
     padding: (0.0, 0.0),
     blocks: Vec::new(),
@@ -1822,7 +1828,7 @@ struct ContentsField {
 /// entries' styles (`Contents N`, `Figure Index 1`, `Table Index 1`).
 fn contents_fields(flow: &Flow, blocks: &[&Block]) -> Vec<ContentsField> {
     let kind = |b: &Block| match b {
-        Block::Para(s, _) => {
+        Block::Para(Para { style: s, .. }) => {
             let p = flow.para_styles[*s].parent.as_str();
             if let Some(l) = p
                 .strip_prefix("Contents_20_")
@@ -1910,10 +1916,10 @@ fn box_borders(f: &Frame) -> String {
 }
 
 /// A list level's left margin and the hanging width of its labels.
-fn level_indent(indent: Option<Indent>, level: usize) -> (f64, f64) {
-    match indent {
-        Some(i) if i.label > 0.0 || i.before > 0.0 => {
-            let label = if i.label > 0.0 { i.label } else { 18.0 };
+fn level_indent(at: Option<&ListLevel>, level: usize) -> (f64, f64) {
+    match at {
+        Some(i) if i.width > 0.0 || i.before > 0.0 => {
+            let label = if i.width > 0.0 { i.width } else { 18.0 };
             (i.before + label, label)
         }
         _ => (18.0 * (level as f64 + 1.0), 18.0),
@@ -2095,10 +2101,12 @@ fn split_drop(l: &[Inline], length: usize) -> Option<(Vec<Inline>, Vec<Inline>)>
 /// The size of the first text of `blocks`.
 fn first_size(flow: &Flow, blocks: &[Block]) -> Option<f64> {
     blocks.iter().find_map(|b| match b {
-        Block::Para(_, l) | Block::Heading(_, _, l) => l.iter().find_map(|i| match i {
-            Inline::Text(_, s) => flow.text_styles[*s].size,
-            _ => None,
-        }),
+        Block::Para(Para { content: l, .. }) | Block::Heading(Heading { content: l, .. }) => {
+            l.iter().find_map(|i| match i {
+                Inline::Text(_, s) => flow.text_styles[*s].size,
+                _ => None,
+            })
+        }
         _ => None,
     })
 }
@@ -2108,13 +2116,17 @@ fn main_family(flow: &Flow) -> Option<String> {
     fn count(blocks: &[Block], f: &Flow, chars: &mut HashMap<String, usize>) {
         for b in blocks {
             match b {
-                Block::Para(_, l) | Block::Heading(_, _, l) => line(l, f, chars),
-                Block::List(_, items, _) => items.iter().for_each(|i| count(i, f, chars)),
-                Block::Table { rows, .. } => rows
+                Block::Para(Para { content: l, .. })
+                | Block::Heading(Heading { content: l, .. }) => line(l, f, chars),
+                Block::List(List { items, .. }) => {
+                    items.iter().for_each(|i| count(&i.blocks, f, chars))
+                }
+                Block::Table(t) => t
+                    .rows
                     .iter()
-                    .flatten()
+                    .flat_map(|r| &r.cells)
                     .for_each(|c| count(&c.blocks, f, chars)),
-                Block::Columns(_, _, b) => count(b, f, chars),
+                Block::Group(Group { blocks: b, .. }) => count(b, f, chars),
             }
         }
     }
@@ -2196,6 +2208,7 @@ mod tests {
             masters: Vec::new(),
             text_styles: Vec::new(),
             para_styles: Vec::new(),
+            list_styles: Vec::new(),
             fonts: Vec::new(),
             note_suffix: None,
             mirrored: false,

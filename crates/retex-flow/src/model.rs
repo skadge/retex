@@ -69,7 +69,7 @@ impl TextStyle {
 /// A tab stop: whether it is right-aligned or centred, whether dots (or
 /// a rule, `solid`) lead to it, and where it is (points from the
 /// paragraph's left margin, as ODF measures them).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TabStop {
     pub kind: TabKind,
     pub leader: bool,
@@ -85,7 +85,7 @@ pub enum TabKind {
 }
 
 /// The style of a paragraph.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ParaStyle {
     /// The common style it derives from: its role (`Standard`, `Title`,
     /// `Heading_20_1`, `Caption`, ...).
@@ -152,24 +152,36 @@ pub enum Label {
     Image(String, (f64, f64)),
 }
 
-/// Where a list level puts its labels: the space before the label and
-/// the label's width (the item's text starts after both), in points.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Indent {
-    pub before: f64,
-    pub label: f64,
+/// The style of a list: its levels, the outermost first.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ListStyle {
+    pub levels: Vec<ListLevel>,
 }
 
-/// A rule beside a cell: its thickness in points, and whether it is
-/// double (LaTeX's `\hline\hline`, two rules of `\arrayrulewidth`).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Rule {
+/// How a level of a list labels its items, and where: the space before
+/// the label and the label's width (the item's text starts after both),
+/// in points.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ListLevel {
+    pub label: Label,
+    pub before: f64,
     pub width: f64,
-    pub double: bool,
+}
+
+/// A rule beside a cell.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Rule {
+    #[default]
+    None,
+    /// A rule of this thickness in points.
+    Single(f64),
+    /// LaTeX's double rules (`\hline\hline`): two of `\arrayrulewidth`,
+    /// `\doublerulesep` apart.
+    Double,
 }
 
 /// A font file the document uses.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Font {
     pub family: String,
     pub bold: bool,
@@ -179,7 +191,7 @@ pub struct Font {
 }
 
 /// Something in a line.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Inline {
     Text(String, usize),
     /// A link to a URL or (`#name`) an anchor.
@@ -206,7 +218,7 @@ pub enum Inline {
 }
 
 /// A formula: its structure, and what shows it without.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Formula {
     pub math: Math,
     /// Whether TeX set it on a line of its own.
@@ -280,13 +292,18 @@ fn strip_page_starts(blocks: &mut [Block]) {
     }
     for b in blocks {
         match b {
-            Block::Para(_, l) | Block::Heading(_, _, l) => line(l),
-            Block::List(_, items, _) => items.iter_mut().for_each(|i| strip_page_starts(i)),
-            Block::Table { rows, .. } => rows
+            Block::Para(Para { content: l, .. }) | Block::Heading(Heading { content: l, .. }) => {
+                line(l)
+            }
+            Block::List(List { items, .. }) => items
                 .iter_mut()
-                .flatten()
+                .for_each(|i| strip_page_starts(&mut i.blocks)),
+            Block::Table(t) => t
+                .rows
+                .iter_mut()
+                .flat_map(|r| &mut r.cells)
                 .for_each(|c| strip_page_starts(&mut c.blocks)),
-            Block::Columns(_, _, inner) => strip_page_starts(inner),
+            Block::Group(Group { blocks: inner, .. }) => strip_page_starts(inner),
         }
     }
 }
@@ -311,13 +328,18 @@ fn show_formulas(blocks: &mut [Block]) {
     }
     for b in blocks {
         match b {
-            Block::Para(_, l) | Block::Heading(_, _, l) => line(l),
-            Block::List(_, items, _) => items.iter_mut().for_each(|i| show_formulas(i)),
-            Block::Table { rows, .. } => rows
+            Block::Para(Para { content: l, .. }) | Block::Heading(Heading { content: l, .. }) => {
+                line(l)
+            }
+            Block::List(List { items, .. }) => {
+                items.iter_mut().for_each(|i| show_formulas(&mut i.blocks))
+            }
+            Block::Table(t) => t
+                .rows
                 .iter_mut()
-                .flatten()
+                .flat_map(|r| &mut r.cells)
                 .for_each(|c| show_formulas(&mut c.blocks)),
-            Block::Columns(_, _, inner) => show_formulas(inner),
+            Block::Group(Group { blocks: inner, .. }) => show_formulas(inner),
         }
     }
 }
@@ -338,49 +360,128 @@ pub fn plain(l: &[Inline]) -> Vec<Inline> {
     out
 }
 
-/// A cell of a table: the columns it spans, its rules (top, bottom,
-/// left, right) and its content.
-#[derive(Clone, Debug)]
+/// The index of a paragraph's style in [`Flow::para_styles`].
+pub type ParaId = usize;
+
+/// The index of a list's style in [`Flow::list_styles`].
+pub type ListId = usize;
+
+/// A part of the document.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Block {
+    Para(Para),
+    Heading(Heading),
+    List(List),
+    Table(Table),
+    Group(Group),
+}
+
+/// A paragraph.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Para {
+    pub style: ParaId,
+    pub content: Vec<Inline>,
+}
+
+/// A heading.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Heading {
+    /// Its level in the outline, 1 for the top.
+    pub level: usize,
+    pub style: ParaId,
+    pub content: Vec<Inline>,
+}
+
+/// A list, or a list in an item of another.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct List {
+    pub style: ListId,
+    /// The level of the style that labels its items: 1 for a list that is
+    /// in no other.
+    pub depth: usize,
+    pub items: Vec<Item>,
+}
+
+/// An item of a list: its paragraphs and the lists in it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Item {
+    pub blocks: Vec<Block>,
+}
+
+/// A table.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Table {
+    /// Its columns' widths in points.
+    pub columns: Vec<f64>,
+    pub position: Position,
+    /// Whether it is kept with the next paragraph (a float's part).
+    pub keep: bool,
+    /// The rows repeated at the top of each page (a longtable's head),
+    /// the first ones of `rows`.
+    pub header_rows: usize,
+    pub rows: Vec<Row>,
+}
+
+/// Where a table is in its column.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Position {
+    #[default]
+    Centred,
+    /// At this distance from the column's left edge, in points.
+    Left(f64),
+}
+
+/// A row of a table: its cells but those that a cell spanning columns or
+/// rows covers.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Row {
+    /// Its least height in points (TeX's strut), if set.
+    pub height: Option<f64>,
+    pub cells: Vec<Cell>,
+}
+
+/// A cell of a table.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Cell {
-    pub span: usize,
-    /// The rows it spans.
+    /// The columns and the rows it spans.
+    pub columns: usize,
     pub rows: usize,
-    pub rules: [bool; 4],
-    /// The rules' thickness, in the same order (0 where there is none).
-    pub rule_widths: [Rule; 4],
-    /// Its background (`#rrggbb`, colortbl's), and its padding left and
-    /// right in points.
+    /// Its rules: top, bottom, left, right.
+    pub rules: [Rule; 4],
+    /// Its background (`#rrggbb`, colortbl's).
     pub background: Option<String>,
+    /// The space between its edges and its content, left and right, in
+    /// points.
     pub padding: (f64, f64),
     pub blocks: Vec<Block>,
 }
 
-/// A part of the document.
-#[derive(Clone, Debug)]
-pub enum Block {
-    /// A paragraph: its style, its content.
-    Para(usize, Vec<Inline>),
-    /// A heading: its level (1 for the top), style and content.
-    Heading(usize, usize, Vec<Inline>),
-    /// A list: the labels of its levels (the first is its own), its
-    /// items, and where each level puts its labels.
-    List(Vec<Label>, Vec<Vec<Block>>, Vec<Indent>),
-    /// A table: its columns' widths, where it is (centred, or its left
-    /// margin) and its rows.
-    Table {
-        widths: Vec<f64>,
-        margin: Option<f64>,
-        keep: bool,
-        /// The rows repeated at the top of each page (a longtable's head),
-        /// the first ones of `rows`.
-        header_rows: usize,
-        /// Each row's least height in points (TeX's strut), if set.
-        heights: Vec<Option<f64>>,
-        rows: Vec<Vec<Cell>>,
-    },
-    /// Text in columns: their number, the space between them, the
-    /// content.
-    Columns(usize, f64, Vec<Block>),
+impl Default for Cell {
+    fn default() -> Cell {
+        Cell {
+            columns: 1,
+            rows: 1,
+            rules: [Rule::None; 4],
+            background: None,
+            padding: (0.0, 0.0),
+            blocks: Vec::new(),
+        }
+    }
+}
+
+/// Blocks that belong together. A writer without an equivalent for a kind
+/// writes the blocks as if the group were absent.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Group {
+    pub kind: GroupKind,
+    pub blocks: Vec<Block>,
+}
+
+/// What the blocks of a [`Group`] are.
+#[derive(Clone, Debug, PartialEq)]
+pub enum GroupKind {
+    /// Text in `count` columns, `gap` points apart.
+    Columns { count: usize, gap: f64 },
 }
 
 /// The flowing document.
@@ -401,6 +502,7 @@ pub struct Flow {
     pub masters: Vec<Master>,
     pub text_styles: Vec<TextStyle>,
     pub para_styles: Vec<ParaStyle>,
+    pub list_styles: Vec<ListStyle>,
     pub fonts: Vec<Font>,
     /// What follows the footnotes' numbers in the notes, where they are
     /// not raised (babel-french's `1. `).
@@ -414,6 +516,14 @@ pub struct Flow {
 }
 
 impl Flow {
+    /// The levels of the style of `list` from its own on.
+    pub fn levels(&self, list: &List) -> &[ListLevel] {
+        self.list_styles
+            .get(list.style)
+            .and_then(|s| s.levels.get(list.depth.saturating_sub(1)..))
+            .unwrap_or(&[])
+    }
+
     /// The document with its formulas as TeX set them.
     pub fn with_shown_formulas(mut self) -> Flow {
         show_formulas(&mut self.blocks);
@@ -431,11 +541,10 @@ impl Flow {
     /// The blocks, the lines of the title one paragraph, with the starts
     /// of master pages ([`Field::PageStart`]).
     pub fn joined_blocks_with_pages(&self) -> Vec<Block> {
-        let title =
-            |b: &Block| matches!(b, Block::Para(s, _) if self.para_styles[*s].parent == "Title");
+        let title = |b: &Block| matches!(b, Block::Para(Para { style: s, .. }) if self.para_styles[*s].parent == "Title");
         // The size of a paragraph's first text.
         let size = |b: &Block| match b {
-            Block::Para(_, l) => l.iter().find_map(|i| match i {
+            Block::Para(Para { content: l, .. }) => l.iter().find_map(|i| match i {
                 Inline::Text(_, s) => self.text_styles[*s].size,
                 _ => None,
             }),
@@ -447,7 +556,7 @@ impl Flow {
             // marked as one.
             let more = |prev: &Block| {
                 title(b)
-                    || matches!(b, Block::Para(s, _) if self.para_styles[*s].parent == "Standard"
+                    || matches!(b, Block::Para(Para { style: s, .. }) if self.para_styles[*s].parent == "Standard"
                         && self.para_styles[*s].align == "center")
                         && size(b).is_some()
                         && size(b) == size(prev)
@@ -455,7 +564,10 @@ impl Flow {
             if let Some(prev) = out.last_mut()
                 && title(prev)
                 && more(prev)
-                && let (Block::Para(_, l), Block::Para(_, more)) = (prev, b)
+                && let (
+                    Block::Para(Para { content: l, .. }),
+                    Block::Para(Para { content: more, .. }),
+                ) = (prev, b)
             {
                 l.push(Inline::Break);
                 l.extend(more.iter().cloned());
@@ -472,13 +584,17 @@ impl Flow {
         fn count(blocks: &[Block], f: &Flow, chars: &mut HashMap<i64, usize>) {
             for b in blocks {
                 match b {
-                    Block::Para(_, l) | Block::Heading(_, _, l) => line(l, f, chars),
-                    Block::List(_, items, _) => items.iter().for_each(|i| count(i, f, chars)),
-                    Block::Table { rows, .. } => rows
+                    Block::Para(Para { content: l, .. })
+                    | Block::Heading(Heading { content: l, .. }) => line(l, f, chars),
+                    Block::List(List { items, .. }) => {
+                        items.iter().for_each(|i| count(&i.blocks, f, chars))
+                    }
+                    Block::Table(t) => t
+                        .rows
                         .iter()
-                        .flatten()
+                        .flat_map(|r| &r.cells)
                         .for_each(|c| count(&c.blocks, f, chars)),
-                    Block::Columns(_, _, b) => count(b, f, chars),
+                    Block::Group(Group { blocks: b, .. }) => count(b, f, chars),
                 }
             }
         }

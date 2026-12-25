@@ -1,7 +1,7 @@
 //! The headings of a document whose support code did not mark them (set
 //! by a package such as titlesec), found by its table of contents.
 
-use crate::flow::{Block, Inline, plain};
+use crate::flow::{Block, Group, Heading, Inline, Para, plain};
 
 /// LaTeX's level of the sectioning unit of a hyperref anchor
 /// (`section.2`, `subsection.3.1`, `section*.4`): -1 for parts, 0 for
@@ -34,7 +34,7 @@ fn para_places(blocks: &[Block]) -> Vec<(usize, Option<usize>)> {
     for (k, b) in blocks.iter().enumerate() {
         match b {
             Block::Para(..) => out.push((k, None)),
-            Block::Columns(_, _, inner) => out.extend(
+            Block::Group(Group { blocks: inner, .. }) => out.extend(
                 inner
                     .iter()
                     .enumerate()
@@ -49,14 +49,14 @@ fn para_places(blocks: &[Block]) -> Vec<(usize, Option<usize>)> {
 
 fn place_mut(blocks: &mut [Block], at: (usize, Option<usize>)) -> &mut Block {
     match (at.1, &mut blocks[at.0]) {
-        (Some(j), Block::Columns(_, _, inner)) => &mut inner[j],
+        (Some(j), Block::Group(Group { blocks: inner, .. })) => &mut inner[j],
         (_, b) => b,
     }
 }
 
 fn place(blocks: &[Block], at: (usize, Option<usize>)) -> &Block {
     match (at.1, &blocks[at.0]) {
-        (Some(j), Block::Columns(_, _, inner)) => &inner[j],
+        (Some(j), Block::Group(Group { blocks: inner, .. })) => &inner[j],
         (_, b) => b,
     }
 }
@@ -92,7 +92,7 @@ pub fn recover_headings(mut blocks: Vec<Block>) -> Vec<Block> {
     fn has_heading(blocks: &[Block]) -> bool {
         blocks.iter().any(|b| match b {
             Block::Heading(..) => true,
-            Block::Columns(_, _, inner) => has_heading(inner),
+            Block::Group(Group { blocks: inner, .. }) => has_heading(inner),
             _ => false,
         })
     }
@@ -103,7 +103,7 @@ pub fn recover_headings(mut blocks: Vec<Block>) -> Vec<Block> {
     let lines: Vec<&[Inline]> = places
         .iter()
         .map(|&p| match place(&blocks, p) {
-            Block::Para(_, l) => l.as_slice(),
+            Block::Para(Para { content: l, .. }) => l.as_slice(),
             _ => &[],
         })
         .collect();
@@ -170,7 +170,7 @@ pub fn recover_headings(mut blocks: Vec<Block>) -> Vec<Block> {
         // The anchor moved to the heading.
         if !has {
             for &p in &places {
-                if let Block::Para(_, line) = place_mut(&mut blocks, p) {
+                if let Block::Para(Para { content: line, .. }) = place_mut(&mut blocks, p) {
                     line.retain(|i| !matches!(i, Inline::Anchor(a) if a == name));
                 }
             }
@@ -186,14 +186,18 @@ pub fn recover_headings(mut blocks: Vec<Block>) -> Vec<Block> {
         let rest = if more {
             gone[next] = true;
             match place(&blocks, places[next]) {
-                Block::Para(_, l) => l.clone(),
+                Block::Para(Para { content: l, .. }) => l.clone(),
                 _ => Vec::new(),
             }
         } else {
             Vec::new()
         };
         let b = place_mut(&mut blocks, places[k]);
-        if let Block::Para(s, line) = b {
+        if let Block::Para(Para {
+            style: s,
+            content: line,
+        }) = b
+        {
             let mut line = std::mem::take(line);
             if !has {
                 line.insert(0, Inline::Anchor(name.clone()));
@@ -202,7 +206,11 @@ pub fn recover_headings(mut blocks: Vec<Block>) -> Vec<Block> {
                 line.push(Inline::Break);
                 line.extend(rest);
             }
-            *b = Block::Heading(level(*l), *s, line);
+            *b = Block::Heading(Heading {
+                level: level(*l),
+                style: *s,
+                content: line,
+            });
         }
     }
     // The paragraphs joined to headings go.
@@ -213,7 +221,7 @@ pub fn recover_headings(mut blocks: Vec<Block>) -> Vec<Block> {
                     blocks.remove(i);
                 }
                 (i, Some(j)) => {
-                    if let Block::Columns(_, _, inner) = &mut blocks[i] {
+                    if let Block::Group(Group { blocks: inner, .. }) = &mut blocks[i] {
                         inner.remove(j);
                     }
                 }

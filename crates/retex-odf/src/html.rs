@@ -18,7 +18,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
 use crate::flow::{
-    Block, Field, Flow, Formula, Frame, Inline, Label, ParaStyle, TabKind, TextStyle, plain,
+    Block, Field, Flow, Formula, Frame, Group, GroupKind, Heading, Inline, Label, List, Para,
+    ParaStyle, Position, Rule, TabKind, Table, TextStyle, plain,
 };
 use crate::headings::{is_part, line_text, recover_headings, unit_level};
 
@@ -190,8 +191,10 @@ fn split(h: &Html, blocks: Vec<Block>, how: Split) -> Vec<Vec<Block>> {
         blocks
             .iter()
             .filter_map(|b| match b {
-                Block::Heading(level, _, l) if !is_part(l) => Some(*level),
-                Block::Columns(_, _, inner) => least(inner),
+                Block::Heading(Heading {
+                    level, content: l, ..
+                }) if !is_part(l) => Some(*level),
+                Block::Group(Group { blocks: inner, .. }) => least(inner),
                 _ => None,
             })
             .min()
@@ -204,34 +207,44 @@ fn split(h: &Html, blocks: Vec<Block>, how: Split) -> Vec<Vec<Block>> {
     let Some(first) = least(&blocks) else {
         return vec![blocks];
     };
-    let at = |b: &Block| matches!(b, Block::Heading(level, ..) if *level <= first + below);
+    let at =
+        |b: &Block| matches!(b, Block::Heading(Heading { level, .. }) if *level <= first + below);
     // Text in columns is cut at those headings too.
+    let columns = |count, gap, blocks| {
+        Block::Group(Group {
+            kind: GroupKind::Columns { count, gap },
+            blocks,
+        })
+    };
     let mut flat: Vec<Block> = Vec::with_capacity(blocks.len());
     for b in blocks {
         match b {
-            Block::Columns(n, gap, inner) if inner.iter().any(at) => {
+            Block::Group(Group {
+                kind: GroupKind::Columns { count: n, gap },
+                blocks: inner,
+            }) if inner.iter().any(at) => {
                 let mut part: Vec<Block> = Vec::new();
                 for b in inner {
                     if at(&b) && !part.is_empty() {
-                        flat.push(Block::Columns(n, gap, std::mem::take(&mut part)));
+                        flat.push(columns(n, gap, std::mem::take(&mut part)));
                     }
                     part.push(b);
                 }
                 if !part.is_empty() {
-                    flat.push(Block::Columns(n, gap, part));
+                    flat.push(columns(n, gap, part));
                 }
             }
             b => flat.push(b),
         }
     }
     let starts = |b: &Block| match b {
-        Block::Columns(_, _, inner) => inner.first().is_some_and(at),
+        Block::Group(Group { blocks: inner, .. }) => inner.first().is_some_and(at),
         b => at(b),
     };
     // A line of a table of contents: a link to a sectioning unit's
     // anchor first.
     let contents_line = |b: &Block| match b {
-        Block::Para(_, l) => matches!(
+        Block::Para(Para { content: l, .. }) => matches!(
             l.iter().find(|i| !matches!(i, Inline::Anchor(_))),
             Some(Inline::Link(href, _)) if href.strip_prefix('#').and_then(unit_level).is_some()
         ),
@@ -276,13 +289,24 @@ fn page_tops(flow: &Flow, mut blocks: Vec<Block>) -> Vec<Block> {
     fn walk(blocks: &mut [Block], f: &mut dyn FnMut(&mut usize, &mut Vec<Inline>)) {
         for b in blocks {
             match b {
-                Block::Para(s, l) | Block::Heading(_, s, l) => f(s, l),
-                Block::List(_, items, _) => items.iter_mut().for_each(|i| walk(i, f)),
-                Block::Table { rows, .. } => rows
+                Block::Para(Para {
+                    style: s,
+                    content: l,
+                })
+                | Block::Heading(Heading {
+                    style: s,
+                    content: l,
+                    ..
+                }) => f(s, l),
+                Block::List(List { items, .. }) => {
+                    items.iter_mut().for_each(|i| walk(&mut i.blocks, f))
+                }
+                Block::Table(t) => t
+                    .rows
                     .iter_mut()
-                    .flatten()
+                    .flat_map(|r| &mut r.cells)
                     .for_each(|c| walk(&mut c.blocks, f)),
-                Block::Columns(_, _, inner) => walk(inner, f),
+                Block::Group(Group { blocks: inner, .. }) => walk(inner, f),
             }
         }
     }
@@ -421,7 +445,7 @@ fn link_pages(body: &str, k: usize, owner: &HashMap<String, usize>, names: &[Str
 }
 
 /// A heading: its level, id and text (in HTML and plain).
-struct Heading {
+struct PageHeading {
     level: usize,
     id: String,
     html: String,
@@ -433,7 +457,7 @@ struct Heading {
 fn navigation(
     k: usize,
     names: &[String],
-    headings: &[Vec<Heading>],
+    headings: &[Vec<PageHeading>],
     title: &str,
 ) -> (String, String, String) {
     let label = |p: usize| -> String {
@@ -451,7 +475,7 @@ fn navigation(
             && k > 0
             && let Some(top) = headings[k].first().map(|h| h.level)
         {
-            let subs: Vec<&Heading> = headings[k]
+            let subs: Vec<&PageHeading> = headings[k]
                 .iter()
                 .skip(1)
                 .filter(|h| h.level == top + 1)
@@ -545,7 +569,7 @@ struct Html<'a> {
     /// The headings written so far.
     heading_no: usize,
     /// The headings of the page being written.
-    headings: Vec<Heading>,
+    headings: Vec<PageHeading>,
     /// Whether the blocks being written are in a box.
     in_box: bool,
     /// The characters of the text written, by font family (`""`: all).
@@ -649,7 +673,7 @@ impl Html<'_> {
     /// Whether a block is a paragraph of one picture as wide as most of
     /// the text (with anchors).
     fn picture_alone(&self, b: &Block) -> bool {
-        let Block::Para(_, l) = b else {
+        let Block::Para(Para { content: l, .. }) = b else {
             return false;
         };
         let mut pictures = l.iter().filter(|i| !matches!(i, Inline::Anchor(_)));
@@ -662,7 +686,7 @@ impl Html<'_> {
     /// Whether a block is a paragraph of one SVG picture that draws
     /// rules only (unfilled paths: frames).
     fn rules_only(&self, b: &Block) -> bool {
-        let Block::Para(_, l) = b else {
+        let Block::Para(Para { content: l, .. }) = b else {
             return false;
         };
         let mut pictures = l.iter().filter(|i| !matches!(i, Inline::Anchor(_)));
@@ -691,7 +715,7 @@ impl Html<'_> {
     /// Whether a block is a paragraph of pictures (and spaces between
     /// them) only.
     fn only_pictures(&self, b: &Block) -> bool {
-        let Block::Para(_, l) = b else {
+        let Block::Para(Para { content: l, .. }) = b else {
             return false;
         };
         l.iter().any(|i| matches!(i, Inline::Picture { .. }))
@@ -704,7 +728,7 @@ impl Html<'_> {
 
     /// Whether a block is a paragraph of anchors only.
     fn only_anchors(&self, b: &Block) -> bool {
-        matches!(b, Block::Para(_, l) if !l.is_empty()
+        matches!(b, Block::Para(Para { content: l, .. }) if !l.is_empty()
             && l.iter().all(|i| matches!(i, Inline::Anchor(_))))
     }
 
@@ -722,7 +746,7 @@ impl Html<'_> {
 
     fn para_role(&self, b: &Block) -> Option<Role> {
         match b {
-            Block::Para(s, _) => Some(role(&self.flow.para_styles[*s])),
+            Block::Para(Para { style: s, .. }) => Some(role(&self.flow.para_styles[*s])),
             _ => None,
         }
     }
@@ -730,8 +754,10 @@ impl Html<'_> {
     /// Whether a block is kept with the next (a float's part).
     fn keep(&self, b: &Block) -> bool {
         match b {
-            Block::Para(s, _) | Block::Heading(_, s, _) => self.flow.para_styles[*s].keep,
-            Block::Table { keep, .. } => *keep,
+            Block::Para(Para { style: s, .. }) | Block::Heading(Heading { style: s, .. }) => {
+                self.flow.para_styles[*s].keep
+            }
+            Block::Table(t) => t.keep,
             _ => false,
         }
     }
@@ -782,7 +808,10 @@ impl Html<'_> {
                         out.push_str(&html.replacen(" class=\"", " class=\"framed ", 1));
                         continue;
                     }
-                    if let Block::Para(s, l) = b
+                    if let Block::Para(Para {
+                        style: s,
+                        content: l,
+                    }) = b
                         && role(&self.flow.para_styles[*s]) == Role::Caption
                     {
                         let class = self.para_class(*s);
@@ -856,7 +885,11 @@ impl Html<'_> {
                 let mut class = String::new();
                 let mut size = None;
                 for b in &blocks[k..k + n] {
-                    if let Block::Para(s, l) = b {
+                    if let Block::Para(Para {
+                        style: s,
+                        content: l,
+                    }) = b
+                    {
                         if class.is_empty() {
                             class = self.para_class(*s);
                         }
@@ -900,7 +933,7 @@ impl Html<'_> {
             // counts part of the picture again.
             if k > 0
                 && self.picture_alone(&blocks[k - 1])
-                && let Block::Para(s, _) = &blocks[k]
+                && let Block::Para(Para { style: s, .. }) = &blocks[k]
                 && self.flow.para_styles[*s].margin_top > 0.8 * self.base
             {
                 let top = format!(
@@ -918,15 +951,19 @@ impl Html<'_> {
     /// The frame of the box a block is in (its first paragraph's).
     fn frame_of(&self, b: &Block) -> Option<Frame> {
         match b {
-            Block::Para(s, _) | Block::Heading(_, s, _) => self.flow.para_styles[*s].frame.clone(),
-            Block::List(_, items, _) => items.first()?.first().and_then(|b| self.frame_of(b)),
+            Block::Para(Para { style: s, .. }) | Block::Heading(Heading { style: s, .. }) => {
+                self.flow.para_styles[*s].frame.clone()
+            }
+            Block::List(List { items, .. }) => {
+                items.first()?.blocks.first().and_then(|b| self.frame_of(b))
+            }
             _ => None,
         }
     }
 
     /// Whether a block is a verbatim line.
     fn is_pre(&self, b: &Block) -> bool {
-        matches!(b, Block::Para(s, l) if !l.is_empty()
+        matches!(b, Block::Para(Para { style: s, content: l }) if !l.is_empty()
             && self.flow.para_styles[*s].parent == "Preformatted_20_Text")
     }
 
@@ -966,7 +1003,9 @@ impl Html<'_> {
             let _ = write!(style, "background:{b};");
         }
         // The space above the box: its first paragraph's.
-        if let Some(Block::Para(s, _) | Block::Heading(_, s, _)) = blocks.first() {
+        if let Some(Block::Para(Para { style: s, .. }) | Block::Heading(Heading { style: s, .. })) =
+            blocks.first()
+        {
             let top = self.flow.para_styles[*s].margin_top.min(2.4 * self.base);
             if top > 0.0 {
                 let _ = write!(style, "margin-top:{};", self.rem(top));
@@ -1031,7 +1070,10 @@ impl Html<'_> {
 
     fn block(&mut self, b: &Block) -> String {
         match b {
-            Block::Para(s, l) => {
+            Block::Para(Para {
+                style: s,
+                content: l,
+            }) => {
                 if l.is_empty() {
                     return String::new();
                 }
@@ -1068,7 +1110,11 @@ impl Html<'_> {
                 };
                 format!("<{tag} class=\"{class}\">{content}</{tag}>\n")
             }
-            Block::Heading(level, s, l) => {
+            Block::Heading(Heading {
+                level,
+                style: s,
+                content: l,
+            }) => {
                 let class = self.para_class(*s);
                 let content = self.inlines(l);
                 let mut id = String::new();
@@ -1111,7 +1157,7 @@ impl Html<'_> {
                         })
                         .collect();
                     let html = self.inlines(&bare);
-                    self.headings.push(Heading {
+                    self.headings.push(PageHeading {
                         level: *level,
                         id: name,
                         html,
@@ -1122,16 +1168,12 @@ impl Html<'_> {
                 let level = (*level + 1).min(6);
                 format!("<h{level}{id} class=\"{class}\">{content}</h{level}>\n")
             }
-            Block::List(labels, items, _) => self.list(labels, items),
-            Block::Table {
-                widths,
-                margin,
-                header_rows,
-                heights,
-                rows,
-                ..
-            } => self.table(widths, *margin, *header_rows, heights, rows),
-            Block::Columns(n, gap, blocks) => {
+            Block::List(l) => self.list(l),
+            Block::Table(t) => self.table(t),
+            Block::Group(Group {
+                kind: GroupKind::Columns { count: n, gap },
+                blocks,
+            }) => {
                 let inner = self.blocks(blocks, false);
                 format!(
                     "<div class=\"cols\" style=\"column-count:{n};column-gap:{}\">\n{inner}</div>\n",
@@ -1338,10 +1380,12 @@ impl Html<'_> {
         format!("<span class=\"pic\" role=\"img\"{label} style=\"{style}\">{svg}</span>")
     }
 
-    fn list(&mut self, labels: &[Label], items: &[Vec<Block>]) -> String {
-        let label = labels
+    fn list(&mut self, list: &List) -> String {
+        let label = self
+            .flow
+            .levels(list)
             .first()
-            .cloned()
+            .map(|l| l.label.clone())
             .unwrap_or(Label::Bullet("\u{2022}".into()));
         let (tag, class, start) = self.list_class(&label);
         let start = match start {
@@ -1349,9 +1393,9 @@ impl Html<'_> {
             _ => String::new(),
         };
         let mut out = format!("<{tag} class=\"{class}\"{start}>\n");
-        for item in items {
+        for item in &list.items {
             out.push_str("<li>");
-            out.push_str(self.blocks(item, false).trim_end());
+            out.push_str(self.blocks(&item.blocks, false).trim_end());
             out.push_str("</li>\n");
         }
         let _ = writeln!(out, "</{tag}>");
@@ -1427,22 +1471,16 @@ impl Html<'_> {
         (tag, class, start)
     }
 
-    fn table(
-        &mut self,
-        widths: &[f64],
-        margin: Option<f64>,
-        header_rows: usize,
-        heights: &[Option<f64>],
-        rows: &[Vec<crate::flow::Cell>],
-    ) -> String {
-        let place = match margin {
-            Some(m) => format!("margin-left:{}", self.rem(m)),
-            None => "margin-left:auto;margin-right:auto".to_owned(),
+    /// A table, its columns as wide as their cells (in the browser's
+    /// fonts).
+    fn table(&mut self, table: &Table) -> String {
+        let rows = &table.rows;
+        let place = match table.position {
+            Position::Left(m) => format!("margin-left:{}", self.rem(m)),
+            Position::Centred => "margin-left:auto;margin-right:auto".to_owned(),
         };
-        // The columns as wide as their cells (in the browser's fonts).
-        let _ = widths;
         let mut out = format!("<table style=\"{place}\">\n");
-        let header_rows = header_rows.min(rows.len());
+        let header_rows = table.header_rows.min(rows.len());
         for (k, row) in rows.iter().enumerate() {
             // A longtable's head: repeated on each page when printed.
             if k == 0 && header_rows > 0 {
@@ -1452,15 +1490,15 @@ impl Html<'_> {
                 out.push_str("<tbody>\n");
             }
             // A row's height in a table is its least height.
-            match heights.get(k).copied().flatten() {
+            match row.height {
                 Some(h) => {
                     let _ = write!(out, "<tr style=\"height:{}\">", self.rem(h));
                 }
                 None => out.push_str("<tr>"),
             }
-            for c in row {
-                let mut span = if c.span > 1 {
-                    format!(" colspan=\"{}\"", c.span)
+            for c in &row.cells {
+                let mut span = if c.columns > 1 {
+                    format!(" colspan=\"{}\"", c.columns)
                 } else {
                     String::new()
                 };
@@ -1468,8 +1506,8 @@ impl Html<'_> {
                     let _ = write!(span, " rowspan=\"{}\"", c.rows);
                 }
                 let mut style = String::new();
-                for (on, side) in c.rules.iter().zip(["top", "bottom", "left", "right"]) {
-                    if *on {
+                for (rule, side) in c.rules.iter().zip(["top", "bottom", "left", "right"]) {
+                    if *rule != Rule::None {
                         let _ = write!(style, "border-{side}:1px solid;");
                     }
                 }

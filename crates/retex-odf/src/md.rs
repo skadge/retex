@@ -12,7 +12,7 @@ use std::fmt::Write as _;
 
 use resvg::{tiny_skia, usvg};
 
-use crate::flow::{Block, Cell, Flow, Inline, Label, plain};
+use crate::flow::{Block, Flow, Group, Heading, Inline, Label, List, Para, Table, plain};
 use crate::html::esc;
 
 /// Pictures are drawn at this many pixels per CSS pixel.
@@ -31,7 +31,7 @@ pub fn write(flow: &Flow, media: &str) -> Markdown {
     let titled = flow
         .blocks
         .iter()
-        .any(|b| matches!(b, Block::Para(s, _) if flow.para_styles[*s].parent == "Title"));
+        .any(|b| matches!(b, Block::Para(Para { style: s, .. }) if flow.para_styles[*s].parent == "Title"));
     let mut m = Md {
         flow,
         media: media.trim_end_matches('/').to_owned(),
@@ -107,7 +107,10 @@ impl Md<'_> {
 
     fn block(&mut self, b: &Block) -> String {
         match b {
-            Block::Para(s, l) => {
+            Block::Para(Para {
+                style: s,
+                content: l,
+            }) => {
                 let parent = self.flow.para_styles[*s].parent.as_str();
                 if parent == "Title" {
                     let t = self.inlines(l, false).replace("\\\n", " ");
@@ -121,27 +124,29 @@ impl Md<'_> {
                 let text = self.inlines(l, true);
                 guard_start(text.trim())
             }
-            Block::Heading(level, _, l) => {
+            Block::Heading(Heading {
+                level, content: l, ..
+            }) => {
                 let level = (level + self.shift).clamp(1, 6);
                 let t = self.inlines(l, false).replace("\\\n", " ");
                 format!("{} {}", "#".repeat(level), t.trim())
             }
-            Block::List(labels, items, _) => self.list(labels, items),
-            Block::Table { widths, rows, .. } => self.table(widths.len(), rows),
-            Block::Columns(_, _, blocks) => self.blocks(blocks),
+            Block::List(l) => self.list(l),
+            Block::Table(t) => self.table(t),
+            Block::Group(Group { blocks, .. }) => self.blocks(blocks),
         }
     }
 
-    fn list(&mut self, labels: &[Label], items: &[Vec<Block>]) -> String {
+    fn list(&mut self, list: &List) -> String {
         let mut out = String::new();
-        let (ordered, mut n) = match labels.first() {
+        let (ordered, mut n) = match self.flow.levels(list).first().map(|l| &l.label) {
             Some(Label::Number { start, .. }) => (true, *start),
             _ => (false, 1),
         };
-        let tight = items
-            .iter()
-            .all(|i| i.len() <= 1 || i.iter().skip(1).all(|b| matches!(b, Block::List(..))));
-        for item in items {
+        let items = || list.items.iter().map(|i| &i.blocks);
+        let tight =
+            items().all(|i| i.len() <= 1 || i.iter().skip(1).all(|b| matches!(b, Block::List(..))));
+        for item in items() {
             let marker = if ordered {
                 format!("{n}. ")
             } else {
@@ -173,18 +178,19 @@ impl Md<'_> {
         out
     }
 
-    fn table(&mut self, columns: usize, rows: &[Vec<Cell>]) -> String {
+    fn table(&mut self, table: &Table) -> String {
+        let rows = &table.rows;
         let n = rows
             .iter()
-            .map(|r| r.iter().map(|c| c.span).sum::<usize>())
+            .map(|r| r.cells.iter().map(|c| c.columns).sum::<usize>())
             .max()
             .unwrap_or(0)
-            .max(columns)
+            .max(table.columns.len())
             .max(1);
         let mut out = String::new();
         for (k, row) in rows.iter().enumerate() {
             let mut cells: Vec<String> = Vec::new();
-            for c in row {
+            for c in &row.cells {
                 let text = self.blocks(&c.blocks);
                 let text = text
                     .trim()
@@ -193,7 +199,7 @@ impl Md<'_> {
                     .replace('\n', " ")
                     .replace('|', "\\|");
                 cells.push(text);
-                for _ in 1..c.span {
+                for _ in 1..c.columns {
                     cells.push(String::new());
                 }
             }
