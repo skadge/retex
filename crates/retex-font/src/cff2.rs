@@ -26,6 +26,7 @@ use crate::cff::dict::{Dict, op, write_int5};
 use crate::cff::{Index, parse_fd_select, write_index};
 use crate::reader::Reader;
 use crate::variations::ItemVariationStore;
+use crate::work::Work;
 
 /// The operand of `op` as an offset or an index.
 fn dict_offset(d: &Dict, op: u16) -> Option<usize> {
@@ -71,6 +72,7 @@ struct Instancer<'a, 'b> {
     stems: usize,
     out: Vec<u8>,
     depth: u8,
+    work: &'b mut Work,
 }
 
 fn write_operand(out: &mut Vec<u8>, v: i32) {
@@ -107,7 +109,7 @@ impl Instancer<'_, '_> {
         if self.depth > 10 {
             return Err(Error::Malformed("CFF2 subroutines nested too deep"));
         }
-        crate::reader::charge(cs.len())?;
+        self.work.charge(cs.len())?;
         let mut i = 0;
         while i < cs.len() {
             let b0 = cs[i];
@@ -163,6 +165,7 @@ impl Instancer<'_, '_> {
                     let n = self.stack.pop().ok_or(Error::Malformed("blend"))?.max(0.0) as usize;
                     let sc = self.scalars()?.to_vec();
                     let k = sc.len();
+                    self.work.charge(k)?;
                     let total = n * (k + 1);
                     if self.stack.len() < total {
                         return Err(Error::Malformed("blend operands"));
@@ -276,6 +279,7 @@ pub fn to_cff(
         Some(o) if fds.len() > 1 => parse_fd_select(data, o, n)?,
         _ => vec![0; n],
     };
+    let mut work = Work::font();
     let mut glyphs = Vec::with_capacity(n);
     for (g, cs) in charstrings.iter().enumerate() {
         let private = privates
@@ -293,6 +297,7 @@ pub fn to_cff(
             stems: 0,
             out: Vec::new(),
             depth: 0,
+            work: &mut work,
         };
         ins.run(cs)?;
         ins.flush();
@@ -449,9 +454,38 @@ mod tests {
             stems: 0,
             out: Vec::new(),
             depth: 0,
+            work: &mut Work::glyph(),
         };
         ins.run(&cs).unwrap();
         assert_eq!(ins.out, vec![139 + 12, 139 - 4, 21]);
+    }
+
+    /// Subroutine k calls subroutine k + 1 twenty times, up to subroutine 9.
+    #[test]
+    fn nested_subroutines_are_limited() {
+        let subrs: Vec<Vec<u8>> = (0..9u8).map(|k| [33 + k, 29].repeat(20)).collect();
+        let subrs: Vec<&[u8]> = subrs.iter().map(Vec::as_slice).chain([&[][..]]).collect();
+        let private = Private {
+            subrs: Vec::new(),
+            vsindex: 0,
+        };
+        let mut work = Work::glyph();
+        let mut ins = Instancer {
+            global: &subrs,
+            private: &private,
+            store: None,
+            coords: &[],
+            rounding: Rounding::HalfAway,
+            vsindex: 0,
+            scalars: None,
+            stack: Vec::new(),
+            stems: 0,
+            out: Vec::new(),
+            depth: 0,
+            work: &mut work,
+        };
+        assert!(ins.run(&[32 + 7, 29]).is_ok());
+        assert!(ins.run(&[32, 29]).is_err());
     }
 
     /// The font matrix of the Top DICT, written with real numbers, is kept

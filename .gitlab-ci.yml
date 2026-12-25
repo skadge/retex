@@ -431,8 +431,7 @@ bundle:
       # they cannot be fetched, retex bundle names the ones it lacks.
       PREVIOUS=$(git ls-remote --tags --refs origin 'retex-data-*' | sed 's|.*refs/tags/||' |
         grep -vxF "$CI_COMMIT_TAG" | sort -V | tail -n 1)
-      # Without the job's token, which gets a 404 there; the project is public.
-      if curl --fail --silent --show-error --location \
+      if curl --fail --silent --show-error --location --header "JOB-TOKEN: $CI_JOB_TOKEN" \
         --output /tmp/previous.zip \
         "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/jobs/artifacts/$PREVIOUS/download?job=bundle"
       then

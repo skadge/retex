@@ -13,6 +13,7 @@
 
 use super::Index;
 use crate::Error;
+use crate::work::Work;
 
 /// Receives outline commands. Coordinates are in font units.
 pub trait OutlineSink {
@@ -286,6 +287,7 @@ struct Interp<'a, 's, S: OutlineSink + ?Sized> {
     open: bool,
     done: bool,
     seed: u32,
+    work: Work,
 }
 
 /// Interprets `charstring`, sending its outline to `sink`. Returns the
@@ -310,6 +312,7 @@ pub fn interpret<S: OutlineSink + ?Sized>(
         open: false,
         done: false,
         seed: 1,
+        work: Work::glyph(),
     };
     it.run(charstring, 0)?;
     Ok(it.width.unwrap_or(ctx.default_width_x))
@@ -389,6 +392,7 @@ impl<S: OutlineSink + ?Sized> Interp<'_, '_, S> {
         if depth > MAX_DEPTH {
             return Err(Error::Malformed("charstring subroutine nesting too deep"));
         }
+        self.work.charge(code.len())?;
         let mut i = 0;
         while i < code.len() && !self.done {
             let b0 = code[i];
@@ -806,6 +810,25 @@ mod tests {
         assert_eq!(w, 500.0);
         assert_eq!(b.control, Some([0.0, 0.0, 100.0, 100.0]));
         assert_eq!(b.exact, Some([0.0, 0.0, 100.0, 75.0]));
+    }
+
+    /// Subroutine k calls subroutine k + 1 twenty times, up to subroutine 9.
+    #[test]
+    fn nested_subroutines_are_limited() {
+        let subrs: Vec<Vec<u8>> = (0..9u8).map(|k| [33 + k, 10].repeat(20)).collect();
+        let subrs: Vec<&[u8]> = subrs.iter().map(Vec::as_slice).chain([&[11][..]]).collect();
+        let mut data = Vec::new();
+        crate::cff::write_index(&mut data, &subrs);
+        let ctx = Context {
+            data: &data,
+            global_subrs: &Index::default(),
+            local_subrs: &Index::parse(&data, 0).unwrap(),
+            default_width_x: 0.0,
+            nominal_width_x: 0.0,
+        };
+        // The last levels alone are within the limit.
+        assert!(interpret(&ctx, &[32 + 7, 10, 14], &mut NullSink).is_ok());
+        assert!(interpret(&ctx, &[32, 10, 14], &mut NullSink).is_err());
     }
 
     #[test]
