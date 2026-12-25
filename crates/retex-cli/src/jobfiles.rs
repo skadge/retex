@@ -90,6 +90,16 @@ pub(crate) fn normalize(p: &std::path::Path) -> std::path::PathBuf {
     out
 }
 
+/// Writes file `path` of the cache under another name, then gives it its
+/// own: another retex that reads it meanwhile never finds a part of it.
+fn write_whole(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })
+}
+
 /// `--output-format=odp` or `odt`: the code that loads retex-odf's
 /// support code (it marks the document's structure for the conversion).
 pub(crate) fn odf_prelude(args: &Args) -> Option<String> {
@@ -104,7 +114,7 @@ pub(crate) fn odf_prelude(args: &Args) -> Option<String> {
     std::fs::create_dir_all(&dir).ok()?;
     let path = dir.join(format!("retex-odf-{}.lua", env!("CARGO_PKG_VERSION")));
     if std::fs::read_to_string(&path).ok().as_deref() != Some(retex_odf::SUPPORT) {
-        std::fs::write(&path, retex_odf::SUPPORT).ok()?;
+        write_whole(&path, retex_odf::SUPPORT).ok()?;
     }
     let p = path.to_string_lossy().replace('\\', "/");
     if p.contains(['"', '%', '#', '{', '}', '\\']) {
@@ -245,6 +255,33 @@ mod first_line_tests {
             super::first_line_with(&words(&["\\input", "a\\b"]), true),
             "\\input a\\b"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Runs at the same time read the support code whole, whichever of
+    /// them writes it.
+    #[test]
+    fn files_of_the_cache_are_whole() {
+        let dir = std::env::temp_dir().join(format!("retex-whole-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("support.lua");
+        let texts = ["a".repeat(300_000), "b".repeat(200_000)];
+        super::write_whole(&path, &texts[0]).unwrap();
+        let done = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                for k in 0..200 {
+                    super::write_whole(&path, &texts[k % 2]).unwrap();
+                }
+                done.store(true, std::sync::atomic::Ordering::Relaxed);
+            });
+            while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                // (On Windows, a file being replaced may not open.)
+                if let Ok(text) = std::fs::read_to_string(&path) {
+                    assert!(texts.contains(&text), "{} bytes", text.len());
+                }
+            }
+        });
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

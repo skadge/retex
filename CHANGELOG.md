@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+* Two runs of retex at the same time that write ODT, DOCX, HTML or
+  another of these formats no longer lose the tables and other structure
+  of a document: one could read the support code in the cache while the
+  other was writing it.
 * The manifest of the bundle `core` (retex-data 2026.2.0) gives the
   licence of every file. Three packages for which TeX Live gives none,
   `hyphen-base`, `hyphen-english` and `latexconfig`, are recorded file
