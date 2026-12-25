@@ -68,6 +68,7 @@ mod unicode_tables;
 pub mod variations;
 pub mod vf;
 pub mod vmetrics;
+pub mod work;
 
 pub use added::{AddedFeature, AddedLookup, ChainRule};
 pub use font::OpenTypeFont;

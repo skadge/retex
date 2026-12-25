@@ -5,6 +5,7 @@ use std::fmt::Write as _;
 
 use retex_font::cff::charstring::OutlineSink;
 use retex_font::glyf::{Components, SimpleGlyph, loca_offsets};
+use retex_font::work::Work;
 use retex_pdf_reader::matrix;
 
 /// Path data being built, in glyph units.
@@ -330,7 +331,11 @@ pub fn type1_outline(
 ) -> String {
     let mut st = T1State::default();
     let mut p = PathData::default();
-    st.run(cs, subrs, glyphs, &mut p, 0);
+    let mut work = Work::glyph();
+    st.run(cs, subrs, glyphs, &mut p, 0, &mut work);
+    if work.exceeded() {
+        return String::new();
+    }
     p.finish()
 }
 
@@ -353,8 +358,9 @@ impl T1State {
         glyphs: &std::collections::HashMap<String, Vec<u8>>,
         p: &mut PathData,
         depth: u32,
+        work: &mut Work,
     ) {
-        if depth > 10 {
+        if depth > 10 || work.charge(cs.len()).is_err() {
             return;
         }
         let mut i = 0;
@@ -384,9 +390,9 @@ impl T1State {
                 12 => {
                     let w = cs.get(i).copied().unwrap_or(0);
                     i += 1;
-                    self.escape(w, subrs, glyphs, p, depth);
+                    self.escape(w, subrs, glyphs, p, depth, work);
                 }
-                _ => self.op(v, subrs, glyphs, p, depth),
+                _ => self.op(v, subrs, glyphs, p, depth, work),
             }
         }
     }
@@ -425,8 +431,14 @@ impl T1State {
         glyphs: &std::collections::HashMap<String, Vec<u8>>,
         p: &mut PathData,
         depth: u32,
+        work: &mut Work,
     ) {
-        let args = self.stack.clone();
+        // callsubr and return keep the stack; the others clear it.
+        let args = if matches!(v, 10 | 11) {
+            Vec::new()
+        } else {
+            std::mem::take(&mut self.stack)
+        };
         let a = |k: usize| args.get(k).copied().unwrap_or(0.0);
         match v {
             13 => {
@@ -476,8 +488,7 @@ impl T1State {
                 // callsubr
                 let n = self.stack.pop().unwrap_or(0.0) as usize;
                 if let Some(s) = subrs.get(n) {
-                    let s = s.clone();
-                    self.run(&s, subrs, glyphs, p, depth + 1);
+                    self.run(s, subrs, glyphs, p, depth + 1, work);
                 }
                 return;
             }
@@ -498,6 +509,7 @@ impl T1State {
         glyphs: &std::collections::HashMap<String, Vec<u8>>,
         p: &mut PathData,
         depth: u32,
+        work: &mut Work,
     ) {
         match w {
             7 => {
@@ -565,14 +577,12 @@ impl T1State {
                 let name = |c: f64| retex_font::type1::standard_encoding_name(c as usize);
                 if let Some(base) = name(bchar).and_then(|n| glyphs.get(n)) {
                     let mut st = T1State::default();
-                    let base = base.clone();
-                    st.run(&base, subrs, glyphs, p, depth + 1);
+                    st.run(base, subrs, glyphs, p, depth + 1, work);
                 }
                 if let Some(acc) = name(achar).and_then(|n| glyphs.get(n)) {
                     let mut sub = PathData::default();
                     let mut st = T1State::default();
-                    let acc = acc.clone();
-                    st.run(&acc, subrs, glyphs, &mut sub, depth + 1);
+                    st.run(acc, subrs, glyphs, &mut sub, depth + 1, work);
                     // The accent's origin goes to (sbx + adx - asb, ady).
                     let shifted = shift_path(&sub.finish(), self.sbx + adx - asb, ady);
                     p.close();
@@ -677,6 +687,17 @@ mod tests {
         cs.push(14);
         let d = type1_outline(&cs, &[], &Default::default());
         assert_eq!(d, "M50 100L150 100Z");
+    }
+
+    /// Subroutine k calls subroutine k + 1 twenty times, up to subroutine 9.
+    #[test]
+    fn nested_type1_subroutines_are_limited() {
+        let mut subrs: Vec<Vec<u8>> = (0..9u8).map(|k| [140 + k, 10].repeat(20)).collect();
+        // 1 1 rlineto
+        subrs.push(vec![140, 140, 5]);
+        let draw = |n: u8| type1_outline(&[139 + n, 10, 14], &subrs, &Default::default());
+        assert_eq!(draw(7).matches('L').count(), 400);
+        assert_eq!(draw(0), "");
     }
 
     #[test]

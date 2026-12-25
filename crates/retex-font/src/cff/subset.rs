@@ -41,6 +41,7 @@ use super::charstring::subr_bias;
 use super::dict::{Dict, Operand, op};
 use super::{Cff, Index, PrivateDict, write_index};
 use crate::Error;
+use crate::work::Work;
 
 /// A CID-keyed CFF subset.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,6 +99,7 @@ struct Flattener<'a> {
     nstems: usize,
     last_num: usize,
     out: Vec<u8>,
+    work: &'a mut Work,
 }
 
 impl Flattener<'_> {
@@ -107,6 +109,7 @@ impl Flattener<'_> {
         if depth > 10 {
             return Err(Error::Malformed("charstring subroutine nesting too deep"));
         }
+        self.work.charge(code.len())?;
         let mut i = 0;
         while i < code.len() {
             let b0 = code[i];
@@ -206,7 +209,7 @@ impl Flattener<'_> {
 }
 
 /// Inlines all subroutine calls of glyph `gid`'s charstring.
-pub fn flatten_charstring(cff: &Cff, gid: u16) -> Result<Vec<u8>, Error> {
+fn flatten_charstring(cff: &Cff, gid: u16, work: &mut Work) -> Result<Vec<u8>, Error> {
     let cs = cff
         .charstring(gid)
         .ok_or(Error::Malformed("no such glyph"))?;
@@ -218,6 +221,7 @@ pub fn flatten_charstring(cff: &Cff, gid: u16) -> Result<Vec<u8>, Error> {
         nstems: 0,
         last_num: usize::MAX,
         out: Vec::with_capacity(cs.len() * 2),
+        work,
     };
     let ended = f.run(cs, 0)?;
     if !ended {
@@ -335,9 +339,10 @@ fn write_cid(
     let font_matrix = || matrix.clone().unwrap_or_else(unit_font_matrix);
 
     // Charstrings, with subroutines inlined.
+    let mut work = Work::font();
     let mut charstrings = Vec::with_capacity(gids.len());
     for &g in &gids {
-        charstrings.push(flatten_charstring(cff, g)?);
+        charstrings.push(flatten_charstring(cff, g, &mut work)?);
     }
 
     // FDSelect: CID-keyed fonts keep all their Font DICTs and the original
@@ -589,5 +594,33 @@ mod tests {
         assert_eq!(t.len(), 6);
         assert!(t.bytes().all(|b| b.is_ascii_uppercase()));
         assert_ne!(t, subset_tag("LMRoman10-Regular", &[0, 47, 51]));
+    }
+
+    /// Subroutine k calls subroutine k + 1 twenty times, up to subroutine 9.
+    #[test]
+    fn nested_subroutines_are_limited() {
+        let subrs: Vec<Vec<u8>> = (0..9u8).map(|k| [33 + k, 29].repeat(20)).collect();
+        let subrs: Vec<&[u8]> = subrs.iter().map(Vec::as_slice).chain([&[11][..]]).collect();
+        let mut data = Vec::new();
+        write_index(&mut data, &subrs);
+        let at = data.len();
+        write_index(&mut data, &[&[32, 29, 14], &[32 + 7, 29, 14]]);
+        let cff = Cff {
+            global_subrs: Index::parse(&data, 0).unwrap(),
+            charstrings: Index::parse(&data, at).unwrap(),
+            data,
+            name: String::new(),
+            top: Dict::default(),
+            strings: Index::default(),
+            charset: Vec::new(),
+            is_cid: false,
+            private: PrivateDict::default(),
+            fd_array: Vec::new(),
+            fd_select: Vec::new(),
+            control_boxes: Vec::new(),
+        };
+        let mut work = Work::glyph();
+        assert_eq!(flatten_charstring(&cff, 1, &mut work).unwrap(), [14]);
+        assert!(flatten_charstring(&cff, 0, &mut work).is_err());
     }
 }
