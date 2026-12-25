@@ -148,7 +148,11 @@ impl TrueType {
     /// The outline of glyph `gid`, in font units.
     pub fn outline(&self, gid: u16) -> String {
         let mut p = PathData::default();
-        self.draw(gid, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], &mut p, 0);
+        let mut work = Work::glyph();
+        self.draw(gid, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], &mut p, 0, &mut work);
+        if work.exceeded() {
+            return String::new();
+        }
         p.finish()
     }
 
@@ -165,11 +169,19 @@ impl TrueType {
         self.data.get(off + a..off + b)
     }
 
-    fn draw(&self, gid: u16, m: [f64; 6], out: &mut PathData, depth: u32) -> Option<()> {
+    fn draw(
+        &self,
+        gid: u16,
+        m: [f64; 6],
+        out: &mut PathData,
+        depth: u32,
+        work: &mut Work,
+    ) -> Option<()> {
         if depth > 8 {
             return None;
         }
         let g = self.glyph(gid)?;
+        work.charge(g.len()).ok()?;
         if let Some(components) = Components::of(g) {
             for c in components {
                 let c = c.ok()?;
@@ -177,11 +189,12 @@ impl TrueType {
                 // Point matching is rare and drawn unshifted.
                 let (dx, dy) = c.offset().unwrap_or((0, 0));
                 let local = [a, b, cc, d, f64::from(dx), f64::from(dy)];
-                self.draw(c.glyph, matrix::concat(local, m), out, depth + 1);
+                self.draw(c.glyph, matrix::concat(local, m), out, depth + 1, work);
             }
             return Some(());
         }
         let g = SimpleGlyph::parse(g).ok()?;
+        work.charge(g.points.len()).ok()?;
         let mut start = 0;
         for &end in &g.ends {
             // Ends that decrease leave points without coordinates.
@@ -649,6 +662,39 @@ mod tests {
             &mut p,
         );
         assert_eq!(p.finish(), "M0 0C6.67 0 10 3.33 10 10L0 0Z");
+    }
+
+    /// Glyph k uses glyph k + 1 twenty times, up to glyph 8, a triangle.
+    #[test]
+    fn nested_components_are_limited() {
+        let header = |contours: i16| {
+            let mut g = contours.to_be_bytes().to_vec();
+            g.extend([0; 8]);
+            g
+        };
+        let (mut data, mut loca) = (Vec::new(), vec![0]);
+        for next in 1..9u8 {
+            data.extend(header(-1));
+            for more in (0..20u8).rev() {
+                let flags = if more > 0 { 0x22 } else { 2 };
+                data.extend([0, flags, 0, next, 0, 0]);
+            }
+            loca.push(data.len());
+        }
+        // Three points: end point 2, no instructions, flags (on the
+        // curve, positive bytes), coordinates.
+        data.extend(header(1));
+        data.extend([0, 2, 0, 0, 0x37, 0x37, 0x37, 1, 1, 1, 1, 0, 1]);
+        loca.push(data.len());
+        let tt = TrueType {
+            loca,
+            glyf: (0, data.len()),
+            data,
+            upem: 1000.0,
+            cmaps: Vec::new(),
+        };
+        assert_eq!(tt.outline(6).matches('M').count(), 400);
+        assert_eq!(tt.outline(0), "");
     }
 
     /// A glyph whose contours end at the points 9 and 0: only one point

@@ -56,6 +56,7 @@ use crate::Error;
 use crate::glyf::{Components, REPEAT, SimpleGlyph, loca_offsets};
 use crate::reader::Reader;
 use crate::sfnt::{TableDirectory, Tag};
+use crate::work::Work;
 
 /// The tables kept in the subset, in tag order.
 const KEPT_TABLES: [&str; 12] = [
@@ -153,8 +154,9 @@ pub fn subset_glyf(data: &[u8], index: u32, used: &BTreeSet<u16>) -> Result<Glyf
     if rewritten_glyphs(&dir) {
         // Each glyph of the subset is the decomposed glyph with the same
         // index in the original font (see the module documentation).
+        let mut work = Work::font();
         for &n in &occupied {
-            out_glyphs.insert(n, rewrite_glyph(&glyph_data, n, num_glyphs)?);
+            out_glyphs.insert(n, rewrite_glyph(&glyph_data, n, num_glyphs, &mut work)?);
         }
     }
     let count = occupied.iter().next_back().map_or(1, |&m| m as usize + 1);
@@ -264,11 +266,13 @@ fn decode_outline<'a>(
     g: u16,
     num_glyphs: u16,
     depth: u8,
+    work: &mut Work,
 ) -> Result<SimpleGlyph<'a>, Error> {
     if depth > 16 || g >= num_glyphs {
         return Err(Error::Malformed("composite glyph nesting"));
     }
     let data = glyph_data(g);
+    work.charge(data.len())?;
     let mut out = SimpleGlyph::default();
     if data.len() < 10 {
         return Ok(out);
@@ -278,7 +282,8 @@ fn decode_outline<'a>(
     };
     for c in components {
         let c = c?;
-        let mut part = decode_outline(glyph_data, c.glyph, num_glyphs, depth + 1)?;
+        let mut part = decode_outline(glyph_data, c.glyph, num_glyphs, depth + 1, work)?;
+        work.charge(part.points.len())?;
         let m = c.matrix();
         let scaled = |[xx, xy, yx, yy]: [f64; 4], x: i32, y: i32| {
             let (x, y) = (f64::from(x), f64::from(y));
@@ -321,8 +326,9 @@ fn rewrite_glyph<'a>(
     glyph_data: &impl Fn(u16) -> &'a [u8],
     g: u16,
     num_glyphs: u16,
+    work: &mut Work,
 ) -> Result<Vec<u8>, Error> {
-    let o = decode_outline(glyph_data, g, num_glyphs, 0)?;
+    let o = decode_outline(glyph_data, g, num_glyphs, 0, work)?;
     let mut out = Vec::new();
     out.extend_from_slice(&(o.ends.len() as i16).to_be_bytes());
     // The bounding box stored in the original glyph (for Lexend Bold's
@@ -446,6 +452,25 @@ mod tests {
                 ("post", &post),
             ],
         )
+    }
+
+    /// Glyph k uses glyph k + 1 twenty times, up to glyph 12.
+    #[test]
+    fn nested_components_are_limited() {
+        let glyphs: Vec<Vec<u8>> = (1..13u8)
+            .map(|next| {
+                let mut g = vec![0xff, 0xff, 0, 0, 0, 0, 0, 5, 0, 5];
+                for more in (0..20u8).rev() {
+                    let flags = if more > 0 { 0x22 } else { 2 };
+                    g.extend([0, flags, 0, next, 0, 0]);
+                }
+                g
+            })
+            .collect();
+        let data = |g: u16| glyphs.get(usize::from(g)).map_or(&[][..], Vec::as_slice);
+        let mut work = Work::glyph();
+        assert!(decode_outline(&data, 10, 13, 0, &mut work).is_ok());
+        assert!(decode_outline(&data, 0, 13, 0, &mut work).is_err());
     }
 
     #[test]

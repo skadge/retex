@@ -62,9 +62,9 @@
   `/lenIV` is out of range is embedded whole; making its subset could take
   gigabytes of memory.
 * The work done for a glyph, and for the glyphs of a font, is limited. A
-  font made with deeply nested subroutines (Type 1, CFF and CFF2) could
-  keep retex busy for years. The limits are ten times or more what the
-  most complex fonts of TeX Live need.
+  font made with deeply nested subroutines (Type 1, CFF and CFF2) or
+  composite glyphs (TrueType) could keep retex busy for years. The limits
+  are ten times or more what the most complex fonts of TeX Live need.
 
 ## 2.11.1 (2026-12-23)
 

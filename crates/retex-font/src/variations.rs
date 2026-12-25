@@ -18,6 +18,7 @@ use crate::Error;
 use crate::glyf::{Glyph, SimpleGlyph, loca_offsets};
 use crate::reader::Reader;
 use crate::sfnt::{TableDirectory, Tag};
+use crate::work::Work;
 
 /// An axis of `fvar`.
 #[derive(Debug, Clone, PartialEq)]
@@ -777,47 +778,57 @@ enum Exact {
     Composite(Vec<Option<(usize, f64, f64)>>),
 }
 
-/// The points of glyph `g` moved by `at`, appended (with their on-curve
-/// flags and contour ends); false if it cannot be made one outline.
+/// An outline: its points, their on-curve flags and the contour ends.
+#[derive(Default)]
+struct Outline {
+    points: Vec<(f64, f64)>,
+    on: Vec<bool>,
+    ends: Vec<usize>,
+}
+
+/// The outline of glyph `g` moved by `at`, appended to `out`; false if it cannot be made one outline.
 fn flatten(
     exact: &[Exact],
     g: usize,
     at: (f64, f64),
     depth: u8,
-    pts: &mut Vec<(f64, f64)>,
-    on: &mut Vec<bool>,
-    ends: &mut Vec<usize>,
-) -> bool {
+    out: &mut Outline,
+    work: &mut Work,
+) -> Result<bool, Error> {
     if depth > 8 {
-        return false;
+        return Ok(false);
     }
-    match exact.get(g) {
+    work.charge(0)?;
+    Ok(match exact.get(g) {
         Some(Exact::Empty) => true,
         Some(Exact::Simple {
             points,
             on: o,
             ends: e,
         }) => {
-            let base = pts.len();
-            pts.extend(points.iter().map(|&(x, y)| (x + at.0, y + at.1)));
-            on.extend_from_slice(o);
-            ends.extend(e.iter().map(|&k| k + base));
+            // In bytes: the points of all glyphs are kept in memory.
+            work.charge(size_of_val(points.as_slice()))?;
+            let base = out.points.len();
+            out.points
+                .extend(points.iter().map(|&(x, y)| (x + at.0, y + at.1)));
+            out.on.extend_from_slice(o);
+            out.ends.extend(e.iter().map(|&k| k + base));
             true
         }
-        Some(Exact::Composite(components)) => components.iter().all(|c| match c {
-            Some((gid, dx, dy)) => flatten(
-                exact,
-                *gid,
-                (at.0 + dx, at.1 + dy),
-                depth + 1,
-                pts,
-                on,
-                ends,
-            ),
-            None => false,
-        }),
+        Some(Exact::Composite(components)) => {
+            for c in components {
+                let Some((gid, dx, dy)) = c else {
+                    return Ok(false);
+                };
+                let at = (at.0 + dx, at.1 + dy);
+                if !flatten(exact, *gid, at, depth + 1, out, work)? {
+                    return Ok(false);
+                }
+            }
+            true
+        }
         None => false,
-    }
+    })
 }
 
 /// The table of `data`'s directory.
@@ -1147,15 +1158,16 @@ pub fn instance(
     // luaotfload's boxes of the glyphs, for the TeX font (see
     // `luaotfload_box`).
     let mut lua_boxes: Vec<Option<[i16; 4]>> = Vec::new();
+    let mut work = Work::font();
     if !spec_geometry {
         for (g, e) in exact.iter().enumerate() {
             lua_boxes.push(match e {
                 Exact::Empty => None,
                 Exact::Simple { points, on, ends } => luaotfload_box(points, on, ends),
                 Exact::Composite(_) => {
-                    let (mut pts, mut on, mut ends) = (Vec::new(), Vec::new(), Vec::new());
-                    if flatten(&exact, g, (0.0, 0.0), 0, &mut pts, &mut on, &mut ends) {
-                        luaotfload_box(&pts, &on, &ends)
+                    let mut o = Outline::default();
+                    if flatten(&exact, g, (0.0, 0.0), 0, &mut o, &mut work)? {
+                        luaotfload_box(&o.points, &o.on, &o.ends)
                     } else {
                         None
                     }
@@ -1166,43 +1178,51 @@ pub fn instance(
             if !matches!(exact.get(g), Some(Exact::Composite(_))) {
                 continue;
             }
-            let mut pts = Vec::new();
-            let mut on = Vec::new();
-            let mut ends = Vec::new();
-            if !flatten(&exact, g, (0.0, 0.0), 0, &mut pts, &mut on, &mut ends) {
+            let mut o = Outline::default();
+            if !flatten(&exact, g, (0.0, 0.0), 0, &mut o, &mut work)? {
                 continue;
             }
             let (mut px, mut py) = (0.0, 0.0);
             let (mut ix, mut iy) = (0.0f64, 0.0f64);
-            let points = pts
+            let points = o
+                .points
                 .iter()
-                .zip(&on)
-                .map(|(&(fx, fy), &o)| {
+                .zip(&o.on)
+                .map(|(&(fx, fy), &on)| {
                     if round_each {
-                        return ((fx + 0.5).floor() as i32, (fy + 0.5).floor() as i32, o);
+                        return ((fx + 0.5).floor() as i32, (fy + 0.5).floor() as i32, on);
                     }
                     ix += (fx - px).round();
                     iy += (fy - py).round();
                     (px, py) = (fx, fy);
-                    (ix as i32, iy as i32, o)
+                    (ix as i32, iy as i32, on)
                 })
                 .collect();
             *glyph = Glyph::Simple(SimpleGlyph {
                 points,
-                ends,
+                ends: o.ends,
                 instructions: &[],
             });
         }
     }
     // Bounding boxes (composites from their components' points).
     let mut boxes: Vec<Option<[i32; 4]>> = vec![None; glyphs.len()];
-    fn points_of(glyphs: &[Glyph], g: usize, depth: u8, out: &mut Vec<(f64, f64)>, m: [f64; 6]) {
+    fn points_of(
+        glyphs: &[Glyph],
+        g: usize,
+        depth: u8,
+        out: &mut Vec<(f64, f64)>,
+        m: [f64; 6],
+        work: &mut Work,
+    ) -> Result<(), Error> {
         if depth > 16 || g >= glyphs.len() {
-            return;
+            return Ok(());
         }
+        work.charge(0)?;
         match &glyphs[g] {
             Glyph::Empty => {}
             Glyph::Simple(s) => {
+                work.charge(s.points.len())?;
                 for &(x, y, _) in &s.points {
                     let (x, y) = (f64::from(x), f64::from(y));
                     out.push((m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]));
@@ -1230,14 +1250,29 @@ pub fn instance(
                         m[0] * dx + m[2] * dy + m[4],
                         m[1] * dx + m[3] * dy + m[5],
                     ];
-                    points_of(glyphs, usize::from(component.glyph), depth + 1, out, mm);
+                    points_of(
+                        glyphs,
+                        usize::from(component.glyph),
+                        depth + 1,
+                        out,
+                        mm,
+                        work,
+                    )?;
                 }
             }
         }
+        Ok(())
     }
     for (g, b) in boxes.iter_mut().enumerate() {
         let mut pts = Vec::new();
-        points_of(&glyphs, g, 0, &mut pts, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+        points_of(
+            &glyphs,
+            g,
+            0,
+            &mut pts,
+            [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+            &mut work,
+        )?;
         if !pts.is_empty() {
             let mut bb = [i32::MAX, i32::MAX, i32::MIN, i32::MIN];
             for (x, y) in pts {
@@ -2100,6 +2135,22 @@ mod tests {
         assert_eq!(tuple_scalar(&[0.5, 1.0], &[1.0, 0.0]), 0.5);
         assert_eq!(region_scalar(&[0.25], &[0.5], &[0.0], &[1.0]), 0.5);
         assert_eq!(region_scalar(&[0.75], &[0.5], &[0.0], &[1.0]), 0.5);
+    }
+
+    /// Glyph k uses glyph k + 1 twenty times, up to glyph 8.
+    #[test]
+    fn nested_components_are_limited() {
+        let mut exact: Vec<Exact> = (1..9)
+            .map(|next| Exact::Composite(vec![Some((next, 0.0, 0.0)); 20]))
+            .collect();
+        exact.push(Exact::Empty);
+        let mut work = Work::glyph();
+        let mut run = |g| {
+            let mut o = Outline::default();
+            flatten(&exact, g, (0.0, 0.0), 0, &mut o, &mut work)
+        };
+        assert!(run(6).unwrap());
+        assert!(run(0).is_err());
     }
 
     #[test]
