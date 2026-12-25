@@ -4,6 +4,8 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use crate::cff::std_strings::STANDARD_STRINGS;
+
 /// A Type 1 font program.
 #[derive(Clone, Debug)]
 pub struct Type1 {
@@ -23,18 +25,48 @@ pub struct Type1 {
     pub builtin: Vec<Option<String>>,
 }
 
-/// Decrypts eexec data (key 55665).
-pub fn eexec_decrypt(data: &[u8]) -> Vec<u8> {
-    let mut r: u16 = 55665;
+/// The key of the eexec-encrypted part.
+const EEXEC_KEY: u16 = 55665;
+
+/// The key of charstrings.
+const CHARSTRING_KEY: u16 = 4330;
+
+/// The key for the byte after the encrypted byte `c`.
+fn next_key(key: u16, c: u8) -> u16 {
+    u16::from(c)
+        .wrapping_add(key)
+        .wrapping_mul(52845)
+        .wrapping_add(22719)
+}
+
+fn decrypt(data: &[u8], mut key: u16) -> Vec<u8> {
     data.iter()
         .map(|&c| {
-            let p = c ^ (r >> 8) as u8;
-            r = (u16::from(c).wrapping_add(r))
-                .wrapping_mul(52845)
-                .wrapping_add(22719);
+            let p = c ^ (key >> 8) as u8;
+            key = next_key(key, c);
             p
         })
         .collect()
+}
+
+fn encrypt(plain: impl Iterator<Item = u8>, mut key: u16) -> Vec<u8> {
+    plain
+        .map(|p| {
+            let c = p ^ (key >> 8) as u8;
+            key = next_key(key, c);
+            c
+        })
+        .collect()
+}
+
+/// Decrypts the eexec-encrypted part of a font.
+pub fn eexec_decrypt(data: &[u8]) -> Vec<u8> {
+    decrypt(data, EEXEC_KEY)
+}
+
+/// The inverse of [`eexec_decrypt`].
+pub fn eexec_encrypt(plain: &[u8]) -> Vec<u8> {
+    encrypt(plain.iter().copied(), EEXEC_KEY)
 }
 
 fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
@@ -135,7 +167,7 @@ impl Type1 {
         let mut builtin = vec![None; 256];
         if text.contains("/Encoding StandardEncoding") {
             for (c, slot) in builtin.iter_mut().enumerate() {
-                *slot = standard_encoding(c).map(str::to_owned);
+                *slot = standard_encoding_name(c).map(str::to_owned);
             }
         } else {
             let mut rest = &text[..];
@@ -186,61 +218,17 @@ fn encoding_entry(s: &str) -> Option<(usize, &str)> {
     rest.trim_start().starts_with("put").then_some((code, name))
 }
 
-/// Encrypts eexec data (key 55665), the inverse of [`eexec_decrypt`].
-pub fn eexec_encrypt(plain: &[u8]) -> Vec<u8> {
-    let mut r: u16 = 55665;
-    plain
-        .iter()
-        .map(|&p| {
-            let c = p ^ (r >> 8) as u8;
-            r = (u16::from(c).wrapping_add(r))
-                .wrapping_mul(52845)
-                .wrapping_add(22719);
-            c
-        })
-        .collect()
-}
-
-/// Decrypts a charstring (key 4330) and drops its `lenIV` leading bytes.
-fn charstring_decrypt(data: &[u8], len_iv: usize) -> Vec<u8> {
-    let mut r: u16 = 4330;
-    let plain: Vec<u8> = data
-        .iter()
-        .map(|&c| {
-            let p = c ^ (r >> 8) as u8;
-            r = (u16::from(c).wrapping_add(r))
-                .wrapping_mul(52845)
-                .wrapping_add(22719);
-            p
-        })
-        .collect();
-    plain.get(len_iv..).map(<[u8]>::to_vec).unwrap_or_default()
-}
-
 /// The accent and base characters of a `seac` charstring (codes in the
 /// standard encoding), if it is one.
 fn seac_components(cs: &[u8]) -> Option<(usize, usize)> {
     let mut stack: Vec<i32> = Vec::new();
     let mut i = 0;
     while i < cs.len() {
-        let v = cs[i];
-        match v {
-            32..=246 => {
-                stack.push(i32::from(v) - 139);
-                i += 1;
-            }
-            247..=250 => {
-                stack.push((i32::from(v) - 247) * 256 + i32::from(*cs.get(i + 1)?) + 108);
-                i += 2;
-            }
-            251..=254 => {
-                stack.push(-(i32::from(v) - 251) * 256 - i32::from(*cs.get(i + 1)?) - 108);
-                i += 2;
-            }
-            255 => {
-                let b = cs.get(i + 1..i + 5)?;
-                stack.push(i32::from_be_bytes([b[0], b[1], b[2], b[3]]));
-                i += 5;
+        match cs[i] {
+            32.. => {
+                let (v, len) = cs_number(cs, i)?;
+                stack.push(v);
+                i += len;
             }
             12 => {
                 if cs.get(i + 1) == Some(&6) && stack.len() >= 5 {
@@ -259,171 +247,26 @@ fn seac_components(cs: &[u8]) -> Option<(usize, usize)> {
     None
 }
 
-/// The standard encoding's names for codes 32–255 (from the PostScript
-/// Language Reference, appendix E), as used by `seac`.
-/// The glyph name of `code` in Adobe's StandardEncoding.
-pub fn standard_encoding_name(code: usize) -> Option<&'static str> {
-    standard_encoding(code)
-}
+/// The codes above 126 of the standard encoding.
+const STANDARD_HIGH_CODES: [u8; 54] = [
+    161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 177, 178, 179, 180,
+    182, 183, 184, 185, 186, 187, 188, 189, 191, 193, 194, 195, 196, 197, 198, 199, 200, 202, 203,
+    205, 206, 207, 208, 225, 227, 232, 233, 234, 235, 241, 245, 248, 249, 250, 251,
+];
 
-fn standard_encoding(code: usize) -> Option<&'static str> {
-    const LOW: [&str; 95] = [
-        "space",
-        "exclam",
-        "quotedbl",
-        "numbersign",
-        "dollar",
-        "percent",
-        "ampersand",
-        "quoteright",
-        "parenleft",
-        "parenright",
-        "asterisk",
-        "plus",
-        "comma",
-        "hyphen",
-        "period",
-        "slash",
-        "zero",
-        "one",
-        "two",
-        "three",
-        "four",
-        "five",
-        "six",
-        "seven",
-        "eight",
-        "nine",
-        "colon",
-        "semicolon",
-        "less",
-        "equal",
-        "greater",
-        "question",
-        "at",
-        "A",
-        "B",
-        "C",
-        "D",
-        "E",
-        "F",
-        "G",
-        "H",
-        "I",
-        "J",
-        "K",
-        "L",
-        "M",
-        "N",
-        "O",
-        "P",
-        "Q",
-        "R",
-        "S",
-        "T",
-        "U",
-        "V",
-        "W",
-        "X",
-        "Y",
-        "Z",
-        "bracketleft",
-        "backslash",
-        "bracketright",
-        "asciicircum",
-        "underscore",
-        "quoteleft",
-        "a",
-        "b",
-        "c",
-        "d",
-        "e",
-        "f",
-        "g",
-        "h",
-        "i",
-        "j",
-        "k",
-        "l",
-        "m",
-        "n",
-        "o",
-        "p",
-        "q",
-        "r",
-        "s",
-        "t",
-        "u",
-        "v",
-        "w",
-        "x",
-        "y",
-        "z",
-        "braceleft",
-        "bar",
-        "braceright",
-        "asciitilde",
-    ];
-    const HIGH: [(usize, &str); 54] = [
-        (161, "exclamdown"),
-        (162, "cent"),
-        (163, "sterling"),
-        (164, "fraction"),
-        (165, "yen"),
-        (166, "florin"),
-        (167, "section"),
-        (168, "currency"),
-        (169, "quotesingle"),
-        (170, "quotedblleft"),
-        (171, "guillemotleft"),
-        (172, "guilsinglleft"),
-        (173, "guilsinglright"),
-        (174, "fi"),
-        (175, "fl"),
-        (177, "endash"),
-        (178, "dagger"),
-        (179, "daggerdbl"),
-        (180, "periodcentered"),
-        (182, "paragraph"),
-        (183, "bullet"),
-        (184, "quotesinglbase"),
-        (185, "quotedblbase"),
-        (186, "quotedblright"),
-        (187, "guillemotright"),
-        (188, "ellipsis"),
-        (189, "perthousand"),
-        (191, "questiondown"),
-        (193, "grave"),
-        (194, "acute"),
-        (195, "circumflex"),
-        (196, "tilde"),
-        (197, "macron"),
-        (198, "breve"),
-        (199, "dotaccent"),
-        (200, "dieresis"),
-        (202, "ring"),
-        (203, "cedilla"),
-        (205, "hungarumlaut"),
-        (206, "ogonek"),
-        (207, "caron"),
-        (208, "emdash"),
-        (225, "AE"),
-        (227, "ordfeminine"),
-        (232, "Lslash"),
-        (233, "Oslash"),
-        (234, "OE"),
-        (235, "ordmasculine"),
-        (241, "ae"),
-        (245, "dotlessi"),
-        (248, "lslash"),
-        (249, "oslash"),
-        (250, "oe"),
-        (251, "germandbls"),
-    ];
-    match code {
-        32..=126 => Some(LOW[code - 32]),
-        _ => HIGH.iter().find(|(c, _)| *c == code).map(|(_, n)| *n),
-    }
+/// The glyph name of `code` in Adobe's StandardEncoding (PostScript
+/// Language Reference, appendix E), which `seac` uses. The first standard
+/// strings of CFF are these names in the order of their codes.
+pub fn standard_encoding_name(code: usize) -> Option<&'static str> {
+    let sid = match code {
+        32..=126 => code - 31,
+        _ => {
+            96 + STANDARD_HIGH_CODES
+                .iter()
+                .position(|&c| usize::from(c) == code)?
+        }
+    };
+    Some(STANDARD_STRINGS[sid])
 }
 
 // Subsetting, as LuaTeX does it (observed byte for byte on the font
@@ -685,14 +528,32 @@ fn glyph_prefix(pre: &[u8]) -> Option<&str> {
     (!s.is_empty() && !s.contains(char::is_whitespace)).then_some(s)
 }
 
-/// Decrypts a charstring with `len_iv` leading bytes (none and no
-/// encryption if negative).
+/// The `/lenIV` of a private dictionary: the number of leading bytes of
+/// its charstrings (negative if they are not encrypted).
+fn len_iv(priv_: &[u8]) -> i32 {
+    token_after(&String::from_utf8_lossy(priv_), "/lenIV")
+        .and_then(|v| v.split_whitespace().next()?.parse().ok())
+        .unwrap_or(4)
+}
+
+/// Decrypts a charstring and drops its `len_iv` leading bytes.
 fn charstring_plain(data: &[u8], len_iv: i32) -> Vec<u8> {
-    if len_iv < 0 {
-        data.to_vec()
-    } else {
-        charstring_decrypt(data, len_iv as usize)
-    }
+    let Ok(n) = usize::try_from(len_iv) else {
+        return data.to_vec();
+    };
+    decrypt(data, CHARSTRING_KEY)
+        .get(n..)
+        .map(<[u8]>::to_vec)
+        .unwrap_or_default()
+}
+
+/// The inverse of [`charstring_plain`], with zeros as leading bytes.
+fn charstring_encrypt(plain: &[u8], len_iv: i32) -> Vec<u8> {
+    let Ok(n) = usize::try_from(len_iv) else {
+        return plain.to_vec();
+    };
+    let lead = std::iter::repeat_n(0, n);
+    encrypt(lead.chain(plain.iter().copied()), CHARSTRING_KEY)
 }
 
 /// Reads a charstring number at `cs[i]`: its value and length.
@@ -762,12 +623,7 @@ fn called_subrs(cs: &[u8]) -> Vec<usize> {
 /// a subset keeping glyphs `keep`.
 fn subset_private(priv_: &[u8], keep: &BTreeSet<String>) -> Option<Vec<u8>> {
     let items = private_items(priv_)?;
-    let len_iv = {
-        let t = String::from_utf8_lossy(priv_);
-        token_after(&t, "/lenIV")
-            .and_then(|v| v.split_whitespace().next()?.parse::<i32>().ok())
-            .unwrap_or(4)
-    };
+    let len_iv = len_iv(priv_);
     if len_iv > MAX_LEN_IV {
         return None;
     }
@@ -800,11 +656,7 @@ fn subset_private(priv_: &[u8], keep: &BTreeSet<String>) -> Option<Vec<u8>> {
         todo.extend(called_subrs(&charstring_plain(data, len_iv)));
     }
     let nsub = used.last().map_or(0, |&m| m + 1);
-    let ret = if len_iv >= 0 {
-        charstring_encrypt(&[11], len_iv as usize)
-    } else {
-        vec![11]
-    };
+    let ret = charstring_encrypt(&[11], len_iv);
     let mut out: Vec<Vec<u8>> = Vec::new();
     let mut in_subrs = false;
     for it in &items {
@@ -892,12 +744,7 @@ impl Type1 {
         let Some(items) = private_items(priv_) else {
             return (glyphs, subrs);
         };
-        let len_iv = {
-            let t = String::from_utf8_lossy(priv_);
-            token_after(&t, "/lenIV")
-                .and_then(|v| v.split_whitespace().next()?.parse::<i32>().ok())
-                .unwrap_or(4)
-        };
+        let len_iv = len_iv(priv_);
         for it in &items {
             let Some((_, data, _)) = it.bin else {
                 continue;
@@ -929,19 +776,14 @@ impl Type1 {
         let Some(items) = private_items(priv_) else {
             return out;
         };
-        let len_iv = {
-            let t = String::from_utf8_lossy(priv_);
-            token_after(&t, "/lenIV")
-                .and_then(|v| v.split_whitespace().next()?.parse::<i32>().ok())
-                .unwrap_or(4)
-        };
+        let len_iv = len_iv(priv_);
         for it in &items {
             if let (Some(g), Some((_, data, _))) = (glyph_prefix(it.pre), it.bin)
                 && names.contains(g)
                 && let Some((a, b)) = seac_components(&charstring_plain(data, len_iv))
             {
                 for c in [a, b] {
-                    if let Some(n) = standard_encoding(c) {
+                    if let Some(n) = standard_encoding_name(c) {
                         out.insert(n.to_owned());
                     }
                 }
@@ -966,21 +808,6 @@ impl Type1 {
         sub.clear = subset_clear(&self.clear, tagged, keep);
         Some(sub)
     }
-}
-
-/// Encrypts a charstring (key 4330) with `len_iv` leading zero bytes.
-fn charstring_encrypt(plain: &[u8], len_iv: usize) -> Vec<u8> {
-    let mut r: u16 = 4330;
-    std::iter::repeat_n(0u8, len_iv)
-        .chain(plain.iter().copied())
-        .map(|p| {
-            let c = p ^ (r >> 8) as u8;
-            r = (u16::from(c).wrapping_add(r))
-                .wrapping_mul(52845)
-                .wrapping_add(22719);
-            c
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -1017,6 +844,14 @@ mod tests {
             "0 1 255 {1 index exch /.notdef put} for\ndup 72 /H put\ndup 101 /e put\n\
              dup 108 /l put\ndup 111 /o put\nreadonly def\n"
         ));
+    }
+
+    #[test]
+    fn standard_encoding() {
+        let names = [31, 32, 126, 127, 161, 176, 200, 251, 252].map(standard_encoding_name);
+        assert_eq!(names[..4], [None, Some("space"), Some("asciitilde"), None]);
+        assert_eq!(names[4..6], [Some("exclamdown"), None]);
+        assert_eq!(names[6..], [Some("dieresis"), Some("germandbls"), None]);
     }
 
     #[test]
