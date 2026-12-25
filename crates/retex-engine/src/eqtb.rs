@@ -515,6 +515,20 @@ impl Eqtb {
         }
     }
 
+    /// Whether `get_next` reads `tok` from a token list on its fast path:
+    /// no parameter, alignment character, outer macro or `\noexpand`
+    /// marker.
+    #[inline]
+    pub(crate) fn is_plain_token(&self, tok: crate::token::Token) -> bool {
+        if tok.is_cs() {
+            let cmd = self.meaning(tok.cs_id()).cmd;
+            cmd < Cmd::TabMark || (cmd > Cmd::CarRet && !cmd.is_outer_or_special())
+        } else {
+            let cmd = tok.cmd();
+            cmd > Cmd::CarRet || cmd < Cmd::MathShift
+        }
+    }
+
     /// The integer parameter with index `i`.
     #[inline]
     pub fn int(&self, i: u32) -> i32 {

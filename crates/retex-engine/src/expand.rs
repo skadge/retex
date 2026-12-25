@@ -643,7 +643,11 @@ impl Engine {
                     }
                     continue;
                 }
+                let long = self.long_state == Cmd::LongCall;
                 'cont: loop {
+                    if s == Some(r) && !is_match_or_end(tokens[r]) {
+                        m += self.copy_delimited_tokens(tokens[r], par_token, long);
+                    }
                     self.get_token();
                     if self.cur_tok == tokens[r] {
                         r += 1;
@@ -722,6 +726,7 @@ impl Engine {
                             unbalance = 1;
                             loop {
                                 self.runaway_list.push(self.cur_tok);
+                                self.copy_group_tokens(&mut unbalance, par_token, long);
                                 self.get_token();
                                 if self.cur_tok == par_token && self.long_state != Cmd::LongCall {
                                     self.report_runaway_argument();
@@ -828,6 +833,61 @@ impl Engine {
         self.begin_macro(tokens, r + 1, self.input.warning_index, param_start);
         self.input.scanner_status = save_scanner_status;
         self.input.warning_index = save_warning_index;
+    }
+
+    /// Copies to `runaway_list` the tokens of a delimited argument that the
+    /// current token list has before `delim` (the first token of the
+    /// delimiter), a brace, or a token that `get_next` does not read on its
+    /// fast path. Returns their number.
+    fn copy_delimited_tokens(&mut self, delim: Token, par_token: Token, long: bool) -> i32 {
+        let Some(Level::Tokens(t)) = self.input.stack.last_mut() else {
+            return 0;
+        };
+        let rest = t.list.get(t.loc..).unwrap_or_default();
+        let n = rest
+            .iter()
+            .position(|&tok| {
+                tok == delim
+                    || (tok == par_token && !long)
+                    || is_brace(tok)
+                    || !self.eqtb.is_plain_token(tok)
+            })
+            .unwrap_or(rest.len());
+        self.runaway_list.extend_from_slice(&rest[..n]);
+        t.loc += n;
+        n as i32
+    }
+
+    /// Copies to `runaway_list` the tokens of a group in an argument, as
+    /// [`copy_delimited_tokens`](Self::copy_delimited_tokens) does, up to
+    /// the brace that ends the group. `unbalance` counts the braces.
+    fn copy_group_tokens(&mut self, unbalance: &mut i32, par_token: Token, long: bool) {
+        let Some(Level::Tokens(t)) = self.input.stack.last_mut() else {
+            return;
+        };
+        let rest = t.list.get(t.loc..).unwrap_or_default();
+        let before = *unbalance;
+        let n = rest
+            .iter()
+            .position(|&tok| {
+                if (tok == par_token && !long) || !self.eqtb.is_plain_token(tok) {
+                    return true;
+                }
+                if is_brace(tok) {
+                    if is_left_brace(tok) {
+                        *unbalance += 1;
+                    } else if *unbalance == 1 {
+                        return true;
+                    } else {
+                        *unbalance -= 1;
+                    }
+                }
+                false
+            })
+            .unwrap_or(rest.len());
+        self.input.align_state += *unbalance - before;
+        self.runaway_list.extend_from_slice(&rest[..n]);
+        t.loc += n;
     }
 
     /// Reports a runaway argument ("Paragraph ended before …").

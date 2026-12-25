@@ -3,7 +3,11 @@
 ## Unreleased
 
 * Each run checks the installed fonts with a fifth of the file system
-  calls it made before (30 ms less per run with TeX Live 2025's fonts).
+  calls it made before (30 ms less per run with TeX Live 2025's fonts),
+  and does so in a second thread while the format loads (another 30 ms).
+  "Hello World" takes 0.12 s, from 0.18 s.
+* Macro arguments are read several tokens at a time (2 to 3% less time on
+  most documents).
 
 ## 2.12.1 (2026-12-25)
 
