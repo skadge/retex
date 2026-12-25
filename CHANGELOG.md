@@ -31,6 +31,13 @@
   to an undefined label is text, not a link.
 * ODT, DOCX and Markdown: text in a font such as Junicode is not taken
   for typewriter text because of the `code` in its name.
+* HTML: matrices, `cases`, `aligned`, `split`, `gathered` and `\substack`
+  are MathML. So are formulas in the classic fonts of `newtxmath`,
+  `newpxmath`, `mathptmx`, `mathpazo`, `txfonts`, `pxfonts`, `fourier`,
+  `eulervm`, `mathdesign` and `cmbright`. They were pictures before.
+  Arrays with rules or with cells that span columns remain pictures.
+* HTML: `\mathbf` keeps its bold in MathML when it uses an OpenType text
+  font.
 * ODT, DOCX, HTML and Markdown: list items keep the numbers of TeX after
   `\setcounter`. An item numbered 7 in the PDF was numbered 3 when it was
   the third.

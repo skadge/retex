@@ -97,6 +97,70 @@ fn constructions_of_amsmath() {
     );
 }
 
+/// As the support code writes `pmatrix`, `cases` and `aligned`.
+#[test]
+fn matrices_and_alignments() {
+    let cell = |side: &str, s: &str| format!("k{side}{{_mT{{{s}}}_}}");
+    let x = "n0{ccmmi10:120}{}{}";
+    let end = "n0{}{}{}";
+    let matrix = format!(
+        "Tn9{{d1{{ccmr10:40}}s-500n12{{t{{o{{{}{}}}o{{{}}}o{{}}}}}}{{}}{{}}s-500d3{{ccmr10:41}}}}{{}}{{}}",
+        cell("c", x),
+        cell("r", &format!("{x}{end}")),
+        cell("c", x),
+    );
+    assert_eq!(
+        ml(&matrix),
+        "<mrow><mo form=\"prefix\" stretchy=\"true\" fence=\"true\">(</mo><mrow><mtable>\
+         <mtr><mtd><mi>x</mi></mtd><mtd style=\"text-align:right\"><mi>x</mi></mtd></mtr>\
+         <mtr><mtd><mi>x</mi></mtd><mtd style=\"text-align:right\"></mtd></mtr></mtable></mrow>\
+         <mo form=\"postfix\" stretchy=\"true\" fence=\"true\">)</mo></mrow>"
+    );
+    // The columns of aligned equations touch.
+    let aligned = format!(
+        "Dn12{{t{{o{{kr{{mD{{{x}}}}}kl{{mD{{n0{{{end}n5{{ccmr10:61}}{{}}{{}}{x}}}{{}}{{}}}}}}kr{{mD{{n0{{s-1000}}{{}}{{}}}}}}}}}}}}{{}}{{}}"
+    );
+    assert_eq!(
+        ml(&aligned),
+        "<mtable displaystyle=\"true\"><mtr>\
+         <mtd style=\"text-align:right;padding-right:0\"><mi>x</mi></mtd>\
+         <mtd style=\"text-align:left;padding-left:0\"><mo>=</mo><mi>x</mi></mtd></mtr></mtable>"
+    );
+    // Symbols on each other.
+    let over = |a: &str, b: &str| {
+        format!(
+            "Tn5{{b{{y{{o{{kl{{mT{{n0{{{a}}}{{}}{{}}}}}}}}o{{kl{{mT{{n5{{{b}}}{{}}{{}}}}}}}}}}}}}}{{}}{{}}"
+        )
+    };
+    assert_eq!(ml(&over("ccmmi10:61", "ccmsy10:50")), "<mo>∉</mo>");
+    assert_eq!(ml(&over("ccmsy10:24", "ccmr10:61")), "<mo>≅</mo>");
+    assert_eq!(Math::read(&over("ccmmi10:97", "ccmmi10:98")), None);
+    // Cells without rows, rows without cells, nothing in them.
+    for s in [
+        "Tkc{}",
+        "To{kc{}}",
+        "Tt{kc{}}",
+        "Tt{o{b{}}}",
+        "Tt{o{kx{}}}",
+        "Tt{o{kc{}}}",
+        "Tt{}",
+    ] {
+        assert_eq!(Math::read(s), None, "{s}");
+    }
+}
+
+#[test]
+fn dots_in_pieces() {
+    let three = |c: &str| format!("Tn9{{{}}}{{}}{{}}", format!("n8{{{c}}}{{}}{{}}").repeat(3));
+    let dots = |c| format!("<mo lspace=\"0\" rspace=\"0\" stretchy=\"false\">{c}</mo>");
+    assert_eq!(ml(&three("ccmmi10:58")), dots('…'));
+    assert_eq!(ml(&three("ccmsy10:1")), dots('⋯'));
+    assert_eq!(
+        ml("Tn9{s56n0{b{u46}h700}{}{}s111n0{b{u46}h400}{}{}s111n0{b{u46}h100}{}{}s56}{}{}"),
+        dots('⋱')
+    );
+}
+
 #[test]
 fn roots_and_text() {
     assert_eq!(
@@ -169,6 +233,19 @@ fn styled_letters_and_back() {
     let tfm = |n: &str, c| unicode(&Glyph::Tfm(n.into(), c));
     assert_eq!(tfm("msbm7", 82), Some(('R', Blackboard)));
     assert_eq!(tfm("cmsy10", 76), Some(('L', Script)));
+    // Characters beyond the classic layouts, and other than there.
+    assert_eq!(tfm("ntxsy", 207), Some(('+', Upright)));
+    assert_eq!(tfm("ntxmi7", 97), Some(('a', Italic)));
+    assert_eq!(tfm("ntxmia", 97), Some(('a', Fraktur)));
+    assert_eq!(tfm("ntxsym", 170), Some(('∵', Upright)));
+    assert_eq!(tfm("ntxsym", 118), Some(('⪷', Upright)));
+    assert_eq!(tfm("futr8t", 9), Some(('\u{304}', Upright)));
+    assert_eq!(tfm("futr8t", 200), None);
+    // The letters of a bold text font, but not those of a math font.
+    let open = |c, v| unicode(&Glyph::Unicode(c, v));
+    assert_eq!(open('v' as u32, Bold), Some(('v', Bold)));
+    assert_eq!(open('𝒙' as u32, Bold), Some(('x', BoldItalic)));
+    assert_eq!(open('+' as u32, Bold), Some(('+', Upright)));
 }
 
 #[test]
@@ -180,4 +257,6 @@ fn letters_of_a_formula() {
     assert!(is_symbol("CMSY10", 54) && !is_symbol("CMSY10", 76));
     assert!(is_symbol("LMMathSymbols10-Regular", 54));
     assert!(!is_symbol("CMR10", 12) && !is_symbol("Other", 54));
+    assert!(is_symbol("txsys", 104) && !is_symbol("txsys", 76));
+    assert!(is_symbol("MathDesign-CH-Regular-Symbol-10", 104) && is_symbol("StandardSymL", 106));
 }

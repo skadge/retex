@@ -531,6 +531,52 @@ local function mark_tabular(head)
   return head, true
 end
 
+-- What a cell holds: a formula, only text, or nothing.
+local function cell_kind(h)
+  local kind
+  for n in node.traverse(h) do
+    if n.id == WHATSIT and n.subtype == LITERAL and n.data
+        and n.data:find("^/ODF <</R %(math") then
+      return "formula"
+    elseif n.id == GLYPH then
+      kind = "text"
+    elseif (n.id == HLIST or n.id == VLIST) and n.head then
+      local k = cell_kind(n.head)
+      if k == "formula" then
+        return k
+      end
+      kind = kind or k
+    end
+  end
+  return kind
+end
+
+-- Whether the displayed list `head` is one row with a formula and, at its
+-- end, a text: amsmath's split in an equation, and the number.
+local function numbered(head)
+  local rows, cells = 0, {}
+  for v in node.traverse(head) do
+    if v.id == GLYPH or v.id == RULE or v.id == HLIST and v.head and cell_kind(v.head) then
+      return false
+    elseif v.id == VLIST then
+      for r in node.traverse(v.head) do
+        if r.id == HLIST then
+          if r.subtype ~= ALIGNMENT then
+            return false
+          end
+          rows = rows + 1
+          for c in node.traverse(r.head) do
+            if c.id == HLIST then
+              cells[#cells + 1] = c.head and cell_kind(c.head)
+            end
+          end
+        end
+      end
+    end
+  end
+  return rows == 1 and #cells > 1 and cells[1] == "formula" and cells[#cells] == "text"
+end
+
 luatexbase.add_to_callback("post_mlist_to_hlist_filter", function(head, display)
   -- The formula's transcription (retex-math.lua).
   local formula = retexodf.formula
@@ -549,6 +595,10 @@ luatexbase.add_to_callback("post_mlist_to_hlist_filter", function(head, display)
   end
   -- Formulas; not lists that hold text (paragraphs, a title page's parts).
   if holds_text(head) then
+    return head
+  end
+  -- Nor an alignment that sets the number beside the formula.
+  if retexodf.text and display == "display" and numbered(head) then
     return head
   end
   local role = display == "display" and "mathd" or (built(head) and "mathc" or "math")

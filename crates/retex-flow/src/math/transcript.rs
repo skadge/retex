@@ -6,7 +6,7 @@
 //! | Element | Meaning |
 //! |---|---|
 //! | `cNAME:N` | character N of the TFM font NAME |
-//! | `uN` | the Unicode character N, of an OpenType font |
+//! | `uN` | the Unicode character N, of an OpenType font; `uBN`, `uIN`, `uXN`: of a bold, italic or bold italic text font |
 //! | `nK{nucleus}{sub}{sup}` | a noad of LuaTeX's subtype K; the operators with `\displaylimits` have the subtype for their style, `\limits` or `\nolimits` |
 //! | `f0{num}{denom}{left}{right}`, `f1…` | a fraction without and with a rule, its delimiters |
 //! | `rK{nucleus}{sub}{sup}{left}{degree}` | a radical of subtype K |
@@ -15,24 +15,49 @@
 //! | `sN` | a space of N thousandths of an em |
 //! | `b{…}` | a horizontal box: characters, `_` for a space between them, boxes |
 //! | `mD{list}`, `mT{list}` | a formula in a box |
+//! | `t{o{kS{…}…}…}` | an alignment: rows (`o`) of cells (`k`), whose content is as in a box, at the side S: `l`, `c` or `r` |
+//! | `y{…}` | an alignment whose rows are on each other (`\\ooalign`) |
+//! | `hN` | after a box with a period: raised by N thousandths of an em |
 //! | `?` | something that has no transcription |
 //!
 //! The support code has decided between the four versions of a
 //! `\mathchoice`: they are not in the transcription.
 
+use super::{Side, Variant};
+
 /// An element of a transcription.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Raw {
     Char(Glyph),
-    Noad { kind: u8, fields: [Vec<Raw>; 3] },
-    Fraction { rule: bool, fields: [Vec<Raw>; 4] },
-    Radical { kind: u8, fields: [Vec<Raw>; 5] },
+    Noad {
+        kind: u8,
+        fields: [Vec<Raw>; 3],
+    },
+    Fraction {
+        rule: bool,
+        fields: [Vec<Raw>; 4],
+    },
+    Radical {
+        kind: u8,
+        fields: [Vec<Raw>; 5],
+    },
     Accent([Vec<Raw>; 6]),
-    Fence { kind: u8, delimiter: Vec<Raw> },
+    Fence {
+        kind: u8,
+        delimiter: Vec<Raw>,
+    },
     Space(i64),
     Box(Vec<Raw>),
     Blank,
-    Formula(Vec<Raw>),
+    /// A formula, and whether it is in display style.
+    Formula(bool, Vec<Raw>),
+    /// An alignment's rows, and a row's cells.
+    Table(Vec<Raw>),
+    /// The same, whose rows are on each other.
+    Overlay(Vec<Raw>),
+    Row(Vec<Raw>),
+    Cell(Side, Vec<Raw>),
+    Raised(i64),
     Unknown,
 }
 
@@ -40,7 +65,7 @@ pub enum Raw {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Glyph {
     Tfm(String, u32),
-    Unicode(u32),
+    Unicode(u32, Variant),
 }
 
 /// Lists in lists, at most (a damaged file's have no end).
@@ -127,7 +152,18 @@ impl Parser<'_> {
                     let code = self.number()?.try_into().ok()?;
                     Raw::Char(Glyph::Tfm(name.to_owned(), code))
                 }
-                b'u' => Raw::Char(Glyph::Unicode(self.number()?.try_into().ok()?)),
+                b'u' => {
+                    let variant = match self.rest.as_bytes().first()? {
+                        b'B' => Variant::Bold,
+                        b'I' => Variant::Italic,
+                        b'X' => Variant::BoldItalic,
+                        _ => Variant::Upright,
+                    };
+                    if variant != Variant::Upright {
+                        self.byte();
+                    }
+                    Raw::Char(Glyph::Unicode(self.number()?.try_into().ok()?, variant))
+                }
                 b'n' => Raw::Noad {
                     kind: self.kind()?,
                     fields: self.fields()?,
@@ -149,9 +185,22 @@ impl Parser<'_> {
                 b'b' => Raw::Box(self.braces()?),
                 b'_' => Raw::Blank,
                 b'm' => {
-                    self.style()?;
-                    Raw::Formula(self.braces()?)
+                    let display = self.style()?;
+                    Raw::Formula(display, self.braces()?)
                 }
+                b't' => Raw::Table(self.braces()?),
+                b'y' => Raw::Overlay(self.braces()?),
+                b'o' => Raw::Row(self.braces()?),
+                b'k' => {
+                    let side = match self.byte()? {
+                        b'l' => Side::Left,
+                        b'c' => Side::Center,
+                        b'r' => Side::Right,
+                        _ => return None,
+                    };
+                    Raw::Cell(side, self.braces()?)
+                }
+                b'h' => Raw::Raised(self.number()?),
                 b'?' => Raw::Unknown,
                 _ => return None,
             });

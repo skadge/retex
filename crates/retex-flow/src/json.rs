@@ -5,7 +5,7 @@ use std::fmt::{Debug, Write};
 
 use sha2::{Digest, Sha256};
 
-use crate::math::Node;
+use crate::math::{Node, Side};
 use crate::model::*;
 
 /// The version of the schema.
@@ -490,6 +490,27 @@ fn node(n: &Node) -> Json {
                 ("open", text(open)),
                 ("close", text(close)),
                 ("content", node(content)),
+            ],
+        ),
+        Node::Table {
+            columns,
+            rows,
+            display,
+        } => form(
+            "table",
+            [
+                (
+                    "columns",
+                    array(columns, |c| {
+                        text(match c {
+                            Side::Left => "left",
+                            Side::Center => "center",
+                            Side::Right => "right",
+                        })
+                    }),
+                ),
+                ("rows", array(rows, |r| array(r, node))),
+                ("display", Json::Bool(*display)),
             ],
         ),
         Node::Text(t) => form("text", [("text", text(t))]),

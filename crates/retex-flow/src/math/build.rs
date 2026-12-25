@@ -2,7 +2,7 @@
 
 use super::encodings::{HOOK_LEFT, HOOK_RIGHT, MAPS, NOT, unicode};
 use super::transcript::{Glyph, Raw};
-use super::{Atom, Class, Node, Variant};
+use super::{Atom, Class, Node, Side, Variant};
 
 /// LuaTeX's subtypes of noads.
 mod noad {
@@ -48,6 +48,7 @@ fn holds_atom(n: &Node) -> bool {
         Node::Root { radicand, .. } => holds_atom(radicand),
         Node::Accent { base, .. } => holds_atom(base),
         Node::Fence { content, .. } => holds_atom(content),
+        Node::Table { rows, .. } => rows.iter().flatten().any(holds_atom),
         Node::Text(_) | Node::Space(_) => false,
     }
 }
@@ -108,6 +109,9 @@ fn parts(list: &[Raw]) -> Option<Vec<Node>> {
     if let Some(root) = plain_root(list) {
         return Some(vec![root]);
     }
+    if let Some(dots) = raised_dots(list).or_else(|| dots(list)) {
+        return Some(vec![atom(Class::Symbol, dots, Variant::Upright)]);
+    }
     let mut out = Vec::new();
     for r in list {
         match r {
@@ -155,11 +159,159 @@ fn parts(list: &[Raw]) -> Option<Vec<Node>> {
             Raw::Fence { .. } | Raw::Unknown | Raw::Blank => return None,
             Raw::Space(w) => out.push(Node::Space(*w as f64 / 1000.0)),
             Raw::Box(l) => out.push(text_box(l)?),
-            Raw::Formula(l) => out.push(row(l)?),
+            Raw::Formula(_, l) => out.push(row(l)?),
+            Raw::Table(rows) => out.push(table(rows)?),
+            Raw::Overlay(rows) => out.push(overlay(rows)?),
+            Raw::Row(_) | Raw::Cell(..) => return None,
+            Raw::Raised(_) => {}
         }
     }
     out.retain(|n| !matches!(n, Node::Row(l) if l.is_empty()));
     Some(joined(enclosed(compose(out)?)))
+}
+
+/// `\ddots`: three periods in boxes, each raised less (or more) than the
+/// one before.
+fn raised_dots(list: &[Raw]) -> Option<char> {
+    let mut heights = Vec::new();
+    for r in list {
+        match r {
+            Raw::Space(_) => {}
+            Raw::Noad { fields, .. } => match fields {
+                [n, sub, sup] if sub.is_empty() && sup.is_empty() => match n.as_slice() {
+                    [Raw::Box(l), Raw::Raised(h)] if matches!(l.as_slice(), [Raw::Char(g)] if unicode(g)?.0 == '.') =>
+                    {
+                        heights.push(*h);
+                    }
+                    _ => return None,
+                },
+                _ => return None,
+            },
+            _ => return None,
+        }
+    }
+    match heights.as_slice() {
+        [a, b, c] if a > b && b > c => Some('⋱'),
+        [a, b, c] if a < b && b < c => Some('⋰'),
+        _ => None,
+    }
+}
+
+/// `\ldots` and `\cdots`: three periods or centred dots as punctuation.
+fn dots(list: &[Raw]) -> Option<char> {
+    let mut found = Vec::new();
+    for r in list {
+        match r {
+            Raw::Noad {
+                kind: noad::PUNCT,
+                fields: [n, sub, sup],
+            } if sub.is_empty() && sup.is_empty() => match n.as_slice() {
+                [Raw::Char(g)] => found.push(unicode(g)?.0),
+                _ => return None,
+            },
+            _ => return None,
+        }
+    }
+    match found.as_slice() {
+        ['.', '.', '.'] => Some('…'),
+        ['⋅', '⋅', '⋅'] => Some('⋯'),
+        _ => None,
+    }
+}
+
+/// An alignment. The side of a column is that of its first cell with
+/// content.
+fn table(rows: &[Raw]) -> Option<Node> {
+    let mut out: Vec<Vec<Node>> = Vec::new();
+    let mut columns: Vec<Option<Side>> = Vec::new();
+    let mut formulas = 0;
+    let mut displayed = 0;
+    for r in rows {
+        let Raw::Row(cells) = r else {
+            return None;
+        };
+        let mut line = Vec::new();
+        for (k, c) in cells.iter().enumerate() {
+            let Raw::Cell(side, l) = c else {
+                return None;
+            };
+            for r in l {
+                if let Raw::Formula(display, _) = r {
+                    formulas += 1;
+                    displayed += usize::from(*display);
+                }
+            }
+            let n = trimmed(l)?;
+            if columns.len() == k {
+                columns.push(None);
+            }
+            if !n.is_empty() {
+                columns[k].get_or_insert(*side);
+            }
+            line.push(n);
+        }
+        out.push(line);
+    }
+    // (amsmath's rows end with an empty line: `\\\\` before the end.)
+    while out.last().is_some_and(|r| r.iter().all(Node::is_empty)) {
+        out.pop();
+    }
+    let used = out
+        .iter()
+        .filter_map(|r| r.iter().rposition(|n| !n.is_empty()))
+        .max()?;
+    columns.truncate(used + 1);
+    for r in &mut out {
+        r.resize(used + 1, Node::Row(Vec::new()));
+    }
+    Some(Node::Table {
+        columns: columns
+            .into_iter()
+            .map(|s| s.unwrap_or(Side::Center))
+            .collect(),
+        rows: out,
+        display: formulas > 0 && displayed == formulas,
+    })
+}
+
+/// Two symbols on each other, if they are together a symbol of Unicode:
+/// LaTeX's `\notin` and `\cong`.
+fn overlay(rows: &[Raw]) -> Option<Node> {
+    let Node::Table { rows, .. } = table(rows)? else {
+        return None;
+    };
+    let mut symbols = Vec::new();
+    for r in &rows {
+        match r.as_slice() {
+            [Node::Atom(a)] => symbols.push(a.text.as_str()),
+            _ => return None,
+        }
+    }
+    let c = match symbols.as_slice() {
+        ["/", c] => negated(c.chars().next()?)?,
+        ["∼", "="] => '≅',
+        _ => return None,
+    };
+    Some(atom(Class::Relation, c, Variant::Upright))
+}
+
+/// The content of a cell without the spaces at its ends.
+fn trimmed(l: &[Raw]) -> Option<Node> {
+    let shown = |r: &Raw| !matches!(r, Raw::Blank);
+    let first = l.iter().position(shown).unwrap_or(l.len());
+    let last = l.iter().rposition(shown).map_or(first, |k| k + 1);
+    let mut n = text_box(&l[first..last])?;
+    if let Node::Row(parts) = &mut n {
+        while parts.last().is_some_and(Node::is_empty) {
+            parts.pop();
+        }
+        let empty = parts.iter().take_while(|n| n.is_empty()).count();
+        parts.drain(..empty);
+        if parts.len() == 1 {
+            return parts.pop();
+        }
+    }
+    Some(n)
 }
 
 /// amsmath's binomials: a fraction without a rule between two
@@ -426,14 +578,19 @@ fn text_box(l: &[Raw]) -> Option<Node> {
                     out.push(n);
                 }
             },
-            Raw::Formula(f) => {
-                let n = row(f)?;
+            Raw::Table(_) | Raw::Overlay(_) | Raw::Formula(..) => {
+                let n = match r {
+                    Raw::Overlay(rows) => overlay(rows)?,
+                    Raw::Table(rows) => table(rows)?,
+                    Raw::Formula(_, f) => row(f)?,
+                    _ => return None,
+                };
                 if !n.is_empty() {
                     flush(&mut text, &mut out);
                     out.push(n);
                 }
             }
-            Raw::Space(_) => {}
+            Raw::Space(_) | Raw::Raised(_) => {}
             _ => return None,
         }
     }

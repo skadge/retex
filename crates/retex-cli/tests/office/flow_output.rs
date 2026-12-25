@@ -312,3 +312,41 @@ fn pages_where_they_start() {
         [("i", true), ("ii", true), ("1", true), ("2", false)]
     );
 }
+
+/// Matrices, `cases` and aligned equations as MathML, with the number of
+/// the equation outside them; a formula in the fonts of `newtxmath`.
+#[test]
+fn matrices_in_mathml() {
+    let tex = "\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\
+               \\[ \\begin{pmatrix} a & b \\\\ c & \\ddots \\end{pmatrix} \\]\n\
+               \\[ x = \\begin{cases} 1 & \\text{if } y\\\\ 0 & z\\end{cases} \\]\n\
+               \\begin{equation}\\begin{split} a &= b\\\\ &= c\\end{split}\\end{equation}\n\
+               $\\notin$ \\[ \\begin{array}{c|c} q & r\\end{array} \\]\n\\end{document}\n";
+    let html = html_of("matrices", tex);
+    let row = |a: &str, b: &str| format!("<mtr><mtd>{a}</mtd><mtd>{b}</mtd></mtr>");
+    let dots = "<mo lspace=\"0\" rspace=\"0\" stretchy=\"false\">⋱</mo>";
+    let rows = row("<mi>a</mi>", "<mi>b</mi>") + &row("<mi>c</mi>", dots);
+    assert!(html.contains(&format!("<mtable>{rows}</mtable>")), "{html}");
+    assert!(html.contains("<mtext>if\u{a0}</mtext><mi>y</mi></mtd>"));
+    assert!(html.contains("<mo>∉</mo>"));
+    let split = html.find("<mtable displaystyle=\"true\">").unwrap();
+    let end = split + html[split..].find("</math>").unwrap();
+    assert_eq!(html[split..end].matches("<mtr>").count(), 2);
+    assert!(!html[split..end].contains("(1)") && html[end..].contains(">(1)</span>"));
+    // A rule between columns: a picture.
+    assert_eq!(html.matches("</mtable>").count(), 3);
+    let tex = "\\documentclass{article}\n\\usepackage{newtxtext,newtxmath}\n\
+               \\begin{document}\n$(a+\\Gamma)=\\sqrt{2}\\ne\\sum x$\n\\end{document}\n";
+    let html = html_of("newtx", tex);
+    let math = html.split("<math ").nth(1).unwrap();
+    for part in [
+        "<mo>+</mo>",
+        "Γ</mi>",
+        "<mo>=</mo>",
+        "<msqrt><mn>2</mn></msqrt>",
+        "<mo>≠</mo>",
+        "<mo>∑</mo>",
+    ] {
+        assert!(math.contains(part), "{part}: {math}");
+    }
+}

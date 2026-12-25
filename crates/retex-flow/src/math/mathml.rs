@@ -4,7 +4,7 @@
 use std::fmt::Write as _;
 
 use super::encodings::styled;
-use super::{Atom, Class, Math, Node, Variant};
+use super::{Atom, Class, Math, Node, Side, Variant};
 
 pub fn write(m: &Math, block: bool) -> String {
     let attribute = if block {
@@ -182,6 +182,11 @@ fn node(n: &Node, out: &mut String) {
             delimiter(close, "postfix", out);
             out.push_str("</mrow>");
         }
+        Node::Table {
+            columns,
+            rows,
+            display,
+        } => table(columns, rows, *display, out),
         Node::Text(t) => {
             // MathML drops the spaces at the ends.
             let inner = t.trim_matches(' ');
@@ -202,6 +207,49 @@ fn node(n: &Node, out: &mut String) {
             }
         }
     }
+}
+
+/// An alignment. MathML Core has no attributes for the sides of columns
+/// and the space between them: they are styles.
+fn table(columns: &[Side], rows: &[Vec<Node>], display: bool, out: &mut String) {
+    out.push_str(if display {
+        "<mtable displaystyle=\"true\">"
+    } else {
+        "<mtable>"
+    });
+    // The right and the left of a relation.
+    let touch = |k: usize| {
+        display && columns.get(k) == Some(&Side::Right) && columns.get(k + 1) == Some(&Side::Left)
+    };
+    for r in rows {
+        out.push_str("<mtr>");
+        for (k, n) in r.iter().enumerate() {
+            let mut style = Vec::new();
+            match columns.get(k) {
+                Some(Side::Left) => style.push("text-align:left"),
+                Some(Side::Right) => style.push("text-align:right"),
+                _ => {}
+            }
+            if touch(k) {
+                style.push("padding-right:0");
+            }
+            if k > 0 && touch(k - 1) {
+                style.push("padding-left:0");
+            }
+            if style.is_empty() {
+                out.push_str("<mtd>");
+            } else {
+                let _ = write!(out, "<mtd style=\"{}\">", style.join(";"));
+            }
+            match n {
+                Node::Row(l) => row(l, out),
+                n => node(n, out),
+            }
+            out.push_str("</mtd>");
+        }
+        out.push_str("</mtr>");
+    }
+    out.push_str("</mtable>");
 }
 
 /// An atom; `limits`: with scripts above and below it, in all styles.

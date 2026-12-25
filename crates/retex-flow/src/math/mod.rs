@@ -12,7 +12,7 @@ mod encodings;
 mod mathml;
 mod transcript;
 
-pub use encodings::unstyled;
+pub use encodings::{is_symbol, unstyled};
 
 /// A formula.
 #[derive(Clone, Debug, PartialEq)]
@@ -77,10 +77,31 @@ pub enum Node {
         /// What is between them.
         content: Box<Node>,
     },
+    /// A matrix, `cases`, aligned equations.
+    Table {
+        /// The side of each column's cells.
+        columns: Vec<Side>,
+        /// The rows, each with a cell for each column.
+        rows: Vec<Vec<Node>>,
+        /// Whether the cells are in display style: aligned equations, whose
+        /// columns at the right and the left of a relation touch.
+        display: bool,
+    },
     /// Text (`\text`).
     Text(String),
     /// A space, in ems.
     Space(f64),
+}
+
+/// Where the cells of a column are set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    /// At its left.
+    Left,
+    /// In its middle.
+    Center,
+    /// At its right.
+    Right,
 }
 
 /// A symbol, a number or a name.
@@ -157,27 +178,14 @@ impl Math {
     /// to compare them with those the PDF draws.
     pub fn letters(&self) -> Vec<char> {
         let mut out = Vec::new();
-        self.root.each_text(&mut |t| out.extend(letters(t)));
+        // (`\Re` and `\Im` are symbols, as in `is_symbol`.)
+        self.root.each_text(&mut |t| {
+            let t: String = t.chars().filter(|c| !matches!(c, 'ℜ' | 'ℑ')).collect();
+            out.extend(letters(&t));
+        });
         out.sort_unstable();
         out
     }
-}
-
-/// Whether character `code` of the classic math font `font` (`CMSY10`) is
-/// a symbol, not a letter or digit: a PDF file may give it the text of its
-/// code (`6` for the slash of `\not`).
-pub fn is_symbol(font: &str, code: u32) -> bool {
-    // (Latin Modern's fonts have other names in a PDF file.)
-    let tfm = [
-        ("LMMathSymbols", "lmsy"),
-        ("LMMathExtension", "lmex"),
-        ("LMMathItalic", "lmmi"),
-    ]
-    .iter()
-    .find(|n| font.starts_with(n.0))
-    .map_or(font, |n| n.1);
-    encodings::unicode(&transcript::Glyph::Tfm(tfm.to_owned(), code))
-        .is_some_and(|(c, _)| letters(c.encode_utf8(&mut [0; 4])).next().is_none())
 }
 
 /// The ASCII letters and digits of `text`, styled ones included.
@@ -221,6 +229,7 @@ impl Node {
             }
             Node::Accent { base, .. } => base.each_text(f),
             Node::Fence { content, .. } => content.each_text(f),
+            Node::Table { rows, .. } => rows.iter().flatten().for_each(|n| n.each_text(f)),
             Node::Space(_) => {}
         }
     }

@@ -441,7 +441,7 @@ fn html_formulas_are_mathml() {
 Text $\half{a}+n^2$, {\color{red}$\sqrt{b}$} and $y$ here.
 \[\sum_{i=1}^n i\]
 \begin{equation}c=d\end{equation}
-\[\left(\begin{array}{cc}1&2\\3&4\end{array}\right)\]
+\[\left(\begin{array}{c|c}1&2\\3&4\end{array}\right)\]
 \end{document}
 ";
     let html = html_of("htmlmath", tex);
@@ -471,7 +471,7 @@ Text $\half{a}+n^2$, {\color{red}$\sqrt{b}$} and $y$ here.
     );
     // The number of an equation beside it.
     assert!(body.contains("<mi>d</mi></math></span><span"), "{body}");
-    // An array: drawn, with its text.
+    // An array with a rule: drawn, with its text.
     assert_eq!(body.matches("<svg").count(), 1, "{body}");
     // The ODT and Markdown outputs are as they were: no trace of the
     // formula's mark.

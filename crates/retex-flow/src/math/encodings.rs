@@ -41,6 +41,9 @@ const OT1: &str = "ΓΔΘΛΞΠΣΥΦΨΩ\u{fb00}\u{fb01}\u{fb02}\u{fb03}\u{fb04
 @ABCDEFGHIJKLMNOPQRSTUVWXYZ[“]\u{302}\u{307}\
 ‘abcdefghijklmnopqrstuvwxyz–—\u{30b}\u{303}\u{308}";
 
+/// The accents of T1 (`fourier`'s text font).
+const T1: &str = "\u{300}\u{301}\u{302}\u{303}\u{308}\u{30b}\u{30a}\u{30c}\u{306}\u{304}\u{307}";
+
 /// AMS symbols A (msam).
 const MSA: &str = "⊡⊞⊠□■⋅◊⧫↻↺⇌⇋⊟⊩⊪⊨↠↞⇇⇉⇈⇊↾⇂↿⇃↣↢⇆⇄↰↱\
 ⇝↭↫↬≗≿≳⪆⊸∴∵≑≜≾≲⪅⪕⪖⋞⋟≼≦⩽≶‵\0≓≒≽≧⩾≷\
@@ -57,9 +60,12 @@ const MSB: &str = "≨≩≰≱≮≯⊀⊁≨≩\0\0⪇⪈\0\0⋨⋩⋦⋧\0\0�
 /// The character of `g`, without its style, and its alphabet.
 pub fn unicode(g: &Glyph) -> Option<(char, Variant)> {
     let (name, code) = match g {
-        Glyph::Unicode(u) => {
+        Glyph::Unicode(u, font) => {
             let c = char::from_u32(*u)?;
-            return (!c.is_control()).then(|| unstyled(c));
+            return (!c.is_control()).then(|| match unstyled(c) {
+                (c, Variant::Upright) if c.is_alphanumeric() => (c, *font),
+                styled => styled,
+            });
         }
         Glyph::Tfm(name, code) => (name.to_ascii_lowercase(), *code),
     };
@@ -79,40 +85,335 @@ pub fn unicode(g: &Glyph) -> Option<(char, Variant)> {
         let letter = c.is_alphabetic() && !matches!(c, 'ℜ' | 'ℑ' | 'ℵ' | '℘');
         (c, if letter { v } else { Variant::Upright })
     };
-    Some(match family {
-        "cmmi" | "lmmi" => of(at(OML)?, Variant::Italic),
-        "cmmib" | "lmmib" => of(at(OML)?, Variant::BoldItalic),
-        "cmsy" | "lmsy" => of(at(OMS)?, Variant::Script),
-        "cmbsy" | "lmbsy" => of(at(OMS)?, Variant::BoldScript),
-        "cmex" | "lmex" => (at(OMX)?, Variant::Upright),
-        "msam" => (at(MSA)?, Variant::Upright),
-        "msbm" => match at(MSB)? {
-            c if c.is_ascii_uppercase() => (c, Variant::Blackboard),
-            '𝕜' => ('k', Variant::Blackboard),
-            c => (c, Variant::Upright),
-        },
-        "eufm" => letters(Variant::Fraktur)?,
-        "eufb" => letters(Variant::BoldFraktur)?,
-        "eusm" | "rsfs" => letters(Variant::Script)?,
-        "eusb" => letters(Variant::BoldScript)?,
-        _ => (at(OT1)?, text_variant(family)?),
+    let named = |names: &str| names.split(' ').any(|n| n == family);
+    if let Some((_, extra)) = EXTRA.iter().find(|f| named(f.0))
+        && let Some(&(_, c)) = extra.iter().find(|e| u32::from(e.0) == code)
+    {
+        return Some((c, Variant::Upright));
+    }
+    if let Some(&(layout, _, v)) = FONTS.iter().find(|f| named(f.1)) {
+        return Some(match layout {
+            Layout::Oml => of(at(OML)?, v),
+            Layout::Oms => of(at(OMS)?, v),
+            Layout::Omx => (at(OMX)?, Variant::Upright),
+            Layout::Ot1 => (at(OT1)?, v),
+            Layout::T1 => (at(T1).or_else(|| at(OT1).filter(char::is_ascii))?, v),
+            Layout::Msa => (at(MSA)?, v),
+            Layout::Msb if code >= 128 => (MSA.chars().nth(code as usize - 128)?, v),
+            Layout::Msb => match at(MSB)? {
+                c if c.is_ascii_uppercase() => (c, Variant::Blackboard),
+                '𝕜' => ('k', Variant::Blackboard),
+                c => (c, v),
+            },
+            Layout::Letters => letters(v)?,
+        });
+    }
+    None
+}
+
+/// Whether character `code` of the font with the PostScript name `font` is
+/// a symbol, not a letter or digit. The PDF's text of the symbols is not
+/// always right: it may be the character with the symbol's code.
+pub fn is_symbol(font: &str, code: u32) -> bool {
+    // Fonts of symbols only, whatever their layout.
+    let all = [
+        "LMMathExtension",
+        "EUEX",
+        "txex",
+        "pxex",
+        "Fourier-Math-Extension",
+        "PazoMath",
+        "StandardSym",
+    ];
+    if all.iter().any(|n| font.starts_with(n)) && !font.contains("Blackboard") {
+        return true;
+    }
+    // The names of the fonts with a TFM file of another name.
+    let tfm = [
+        ("LMMathSymbols", "lmsy"),
+        ("LMMathItalic", "lmmi"),
+        ("HFBRSY", "cmbrsy"),
+        ("HFBRMI", "cmbrmi"),
+        ("HFBR", "cmbr"),
+        ("EURM", "zeurm"),
+        ("txsys", "txsy"),
+        ("pxsys", "pxsy"),
+        ("Fourier-Math-Symbols", "futsy"),
+    ];
+    // (`MathDesign-CH-Regular-Symbol-10`.)
+    let design = [
+        ("-Symbol-", "cmsy"),
+        ("-Extension-", "cmex"),
+        ("-MathItalic-", "cmmi"),
+        ("-OT1-", "cmr"),
+    ];
+    let tfm = tfm.iter().find(|n| font.starts_with(n.0)).or_else(|| {
+        design
+            .iter()
+            .find(|n| font.starts_with("MathDesign-") && font.contains(n.0))
+    });
+    let name = tfm.map_or(font, |n| n.1).to_owned();
+    unicode(&Glyph::Tfm(name, code)).is_some_and(|(c, _)| {
+        matches!(c, 'ℜ' | 'ℑ') || super::letters(c.encode_utf8(&mut [0; 4])).next().is_none()
     })
 }
 
-/// The alphabet of an OT1 text font.
-fn text_variant(family: &str) -> Option<Variant> {
-    Some(match family {
-        "cmr" | "rm-lmr" => Variant::Upright,
-        "cmbx" | "cmb" | "rm-lmbx" => Variant::Bold,
-        "cmti" | "rm-lmri" => Variant::Italic,
-        "cmbxti" | "rm-lmbxi" => Variant::BoldItalic,
-        "cmss" | "rm-lmss" => Variant::SansSerif,
-        "cmssbx" | "rm-lmssbx" => Variant::BoldSansSerif,
-        "cmssi" | "rm-lmsso" => Variant::SansSerifItalic,
-        "cmtt" | "rm-lmtt" => Variant::Monospace,
-        _ => return None,
-    })
+/// The layout of a font's first 128 characters.
+#[derive(Clone, Copy)]
+enum Layout {
+    Oml,
+    Oms,
+    Omx,
+    Ot1,
+    /// T1's accents, and ASCII.
+    T1,
+    Msa,
+    /// Then the AMS symbols A, from character 128.
+    Msb,
+    /// Only letters.
+    Letters,
 }
+
+/// The fonts with the classic layouts, by their names without a size, and
+/// the alphabet of their letters: Computer Modern and Latin Modern, and
+/// the fonts of cmbright, concmath, eulervm, mathptmx, mathpazo, txfonts,
+/// newtxmath, pxfonts, newpxmath, mathdesign, fourier, anttor, iwona and
+/// kurier. (Euler's upright letters are those of variables.)
+const FONTS: &[(Layout, &str, Variant)] = &[
+    (
+        Layout::Oml,
+        "cmmi lmmi futmii xccmi cmbrmi zeurm zptmcm7m zplmr7m txmi ntxmi pxmi zplmi mdbchri7m mdputri7m mi-anttri mi-iwonari mi-kurierri",
+        Variant::Italic,
+    ),
+    (
+        Layout::Oml,
+        "cmmib lmmib futmiib cmbrmb zeurb zplmb7m txbmi ntxbmi pxbmi zplbmi mdbchbi7m mdputbi7m mi-anttbi mi-iwonabi mi-kurierbi",
+        Variant::BoldItalic,
+    ),
+    (
+        Layout::Oms,
+        "cmsy lmsy futsy xccsy cmbrsy zeusm zptmcm7y zplmr7y txsy ntxsy pxsy zplsy mdbchr7y mdputr7y sy-anttrz sy-iwonarz sy-kurierrz",
+        Variant::Script,
+    ),
+    (
+        Layout::Oms,
+        "cmbsy lmbsy zeusb zplmb7y txbsy ntxbsy pxbsy zplbsy mdbchb7y mdputb7y sy-anttbz sy-iwonabz sy-kurierbz",
+        Variant::BoldScript,
+    ),
+    (
+        Layout::Omx,
+        "cmex lmex fourier-mex xccex zeuex zptmcm7v zplmr7v txex txbex ntxexx ntxbexx pxex pxbex zplexx zplbexx mdbchr7v mdbchb7v mdputr7v mdputb7v ex-anttr ex-anttb ex-iwonar ex-iwonab ex-kurierr ex-kurierb",
+        Variant::Upright,
+    ),
+    (
+        Layout::Ot1,
+        "cmr rm-lmr ccr cmbr mdbchr7m mdputr7m zptmcm7t zplmr7t ptmr7t pplr7t txr ntx-regular-tlf-ot pxr mdbchr7t mdputr7t rm-anttr rm-iwonar rm-kurierr",
+        Variant::Upright,
+    ),
+    (
+        Layout::Ot1,
+        "cmbx cmb cmbrbx rm-lmbx zplmb7t ptmb7t pplb7t txb ntx-bold-tlf-ot pxb rm-lmb mdbchb7t mdputb7t rm-anttb rm-iwonab rm-kurierb",
+        Variant::Bold,
+    ),
+    (
+        Layout::Ot1,
+        "cmti rm-lmri ccti cmbrsl ptmri7t pplri7t txi ntx-italic-tlf-ot pxi mdbchri7t mdputri7t rm-iwonari rm-kurierri",
+        Variant::Italic,
+    ),
+    (Layout::Ot1, "cmbxti rm-lmbxi", Variant::BoldItalic),
+    (Layout::Ot1, "cmss rm-lmss txss", Variant::SansSerif),
+    (Layout::Ot1, "cmssbx rm-lmssbx", Variant::BoldSansSerif),
+    (Layout::Ot1, "cmssi rm-lmsso", Variant::SansSerifItalic),
+    (Layout::Ot1, "cmtt rm-lmtt cmtl txtt", Variant::Monospace),
+    (Layout::Oml, "futmi", Variant::Upright),
+    (Layout::T1, "futr8t", Variant::Upright),
+    (Layout::T1, "futb8t", Variant::Bold),
+    (Layout::T1, "futri8t", Variant::Italic),
+    (Layout::Msa, "msam txsya pxsya", Variant::Upright),
+    (
+        Layout::Msb,
+        "msbm cmbrbs txsyb pxsyb ntxsym zplsym",
+        Variant::Upright,
+    ),
+    (
+        Layout::Letters,
+        "eufm ntxmia zplmia txmia pxmia",
+        Variant::Fraktur,
+    ),
+    (Layout::Letters, "eufb", Variant::BoldFraktur),
+    (Layout::Letters, "eusm rsfs", Variant::Script),
+    (Layout::Letters, "eusb", Variant::BoldScript),
+    (
+        Layout::Letters,
+        "fplmbb fourier-bb mdbchrma",
+        Variant::Blackboard,
+    ),
+];
+
+/// The characters of fonts beyond their layout, or other than there: what
+/// the packages declare for the names of `unicode-math`.
+const EXTRA: &[(&str, &[(u8, char)])] = &[
+    (
+        "ntxsy ntxbsy zplsy zplbsy",
+        &[
+            (154, '∄'),
+            (156, '∅'),
+            (157, '/'),
+            (158, '\u{300}'),
+            (159, '\u{301}'),
+            (160, '\u{302}'),
+            (161, '\u{303}'),
+            (162, '\u{304}'),
+            (163, '\u{306}'),
+            (164, '\u{307}'),
+            (165, '\u{308}'),
+            (166, '\u{30a}'),
+            (167, '\u{30c}'),
+            (174, '\u{20d7}'),
+            (185, '('),
+            (186, ')'),
+            (187, '['),
+            (188, ']'),
+            (207, '+'),
+            (218, '⧠'),
+        ],
+    ),
+    (
+        "zeusm zeusb",
+        &[
+            (168, '('),
+            (169, ')'),
+            (171, '+'),
+            (186, ':'),
+            (189, '='),
+            (219, '['),
+            (221, ']'),
+        ],
+    ),
+    (
+        "futsy futsyb",
+        &[
+            (128, '+'),
+            (129, '='),
+            (130, '<'),
+            (131, '>'),
+            (132, '⩽'),
+            (133, '⩾'),
+            (136, '⊨'),
+            (137, '◀'),
+            (138, '▶'),
+            (141, '∥'),
+            (142, '∦'),
+            (144, '⊭'),
+            (145, '⊺'),
+            (146, 'ℏ'),
+            (147, '∄'),
+            (148, '∁'),
+            (155, '∉'),
+            (157, 'ℏ'),
+            (159, '⫋'),
+            (160, '⇉'),
+            (161, '⇇'),
+            (163, '↶'),
+            (164, '↷'),
+        ],
+    ),
+    ("zeurm zeurb", &[(128, 'ℏ')]),
+    ("zeuex", &[(153, '∞')]),
+    (
+        "ntxexx ntxbexx zplexx zplbexx",
+        &[
+            (175, '∫'),
+            (178, '∮'),
+            (195, '⨆'),
+            (199, '⨀'),
+            (201, '⨁'),
+            (203, '⨂'),
+            (205, '∑'),
+            (206, '∏'),
+            (208, '⋃'),
+            (209, '⋂'),
+            (210, '⨄'),
+            (211, '⋀'),
+            (212, '⋁'),
+            (221, '∐'),
+        ],
+    ),
+    (
+        "ntxmia ntxbmia zplmia zplbmia",
+        &[
+            (0, 'Γ'),
+            (1, 'Δ'),
+            (2, 'Θ'),
+            (3, 'Λ'),
+            (4, 'Ξ'),
+            (5, 'Π'),
+            (6, 'Σ'),
+            (7, 'Υ'),
+            (8, 'Φ'),
+            (9, 'Ψ'),
+            (10, 'Ω'),
+            (54, '⊄'),
+            (55, '⊅'),
+            (56, '∉'),
+            (57, '∌'),
+            (58, '≔'),
+            (59, '≕'),
+            (60, '≠'),
+            (61, '='),
+            (91, 'ℏ'),
+            (92, 'ℏ'),
+            (94, 'Ƶ'),
+            (95, 'Å'),
+        ],
+    ),
+    (
+        "txsyc txbsyc pxsyc pxbsyc ntxsyc ntxbsyc zplsyc zplbsyc",
+        &[
+            (17, '≐'),
+            (18, '⟜'),
+            (25, '⊫'),
+            (27, '≅'),
+            (28, '⪳'),
+            (29, '⪴'),
+            (32, '≴'),
+            (33, '≵'),
+            (36, '⋠'),
+            (37, '⋡'),
+            (38, '≹'),
+            (39, '≸'),
+            (44, '≠'),
+            (45, '≭'),
+            (46, '≢'),
+            (47, '≁'),
+            (48, '≉'),
+            (49, '⊄'),
+            (50, '⊅'),
+            (59, '≄'),
+            (60, '∉'),
+            (64, '⋢'),
+            (65, '⋣'),
+            (90, '⨝'),
+            (102, '⇜'),
+            (105, '⧆'),
+            (106, '⧅'),
+            (107, '◫'),
+            (112, '♧'),
+            (113, '♦'),
+            (114, '♥'),
+            (115, '♤'),
+            (116, '⇗'),
+            (117, '⇘'),
+            (118, '⇖'),
+            (119, '⇙'),
+        ],
+    ),
+    (
+        "ntxsym zplsym",
+        &[(30, '⟋'), (31, '⟍'), (118, '⪷'), (119, '⪸'), (124, 'ℸ')],
+    ),
+    ("txsyb pxsyb", &[(118, '⪷'), (119, '⪸')]),
+];
 
 /// The Latin alphabets of Unicode's mathematical letters: 52 letters each
 /// from U+1D400.

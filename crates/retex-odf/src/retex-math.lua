@@ -16,6 +16,14 @@ do
   local HBOX, VBOX, LINE = node.id("hlist"), node.id("vlist"), node.id("rule")
   local SKIP, SHIFT, WHAT = node.id("glue"), node.id("kern"), node.id("whatsit")
   local BREAK, PDF = node.id("disc"), node.subtype("pdf_literal")
+  local ROW, CELL
+  for k, v in pairs(node.subtypes("hlist")) do
+    if v == "alignment" then
+      ROW = k
+    elseif v == "cell" then
+      CELL = k
+    end
+  end
   -- The skips and kerns in mu.
   local MU = 99
   -- LuaTeX's value of a thickness that is the font's.
@@ -33,6 +41,21 @@ do
     return names[f]
   end
 
+  -- The style of an OpenType text font (`\\mathbf` with fontspec): B, I, X
+  -- (bold italic) or nothing. The letters of a math font have their own.
+  local styles = {}
+  local function text_style(f)
+    if not styles[f] then
+      local t = font.getfont(f) or {}
+      local n = (t.psname or t.fullname or t.name or ""):lower()
+      local bold = n:find("bold", 1, true)
+      local italic = n:find("italic", 1, true) or n:find("oblique", 1, true)
+      styles[f] = (t.MathConstants or not (bold or italic)) and ""
+        or bold and (italic and "X" or "B") or "I"
+    end
+    return styles[f]
+  end
+
   local function family(fam, style)
     return node.family_font(fam, math.max(style - 1, 0))
   end
@@ -42,7 +65,7 @@ do
     if n then
       return "c" .. n .. ":" .. c
     elseif c < 0xE000 or (c > 0xF8FF and c < 0xF0000) then
-      return "u" .. c
+      return "u" .. text_style(f) .. c
     end
     -- A glyph without a character of its own: its text.
     local t = font.getfont(f)
@@ -51,10 +74,19 @@ do
     if type(t) ~= "string" or #t ~= 4 then
       return UNKNOWN
     end
-    return "u" .. tonumber(t, 16)
+    return "u" .. text_style(f) .. tonumber(t, 16)
   end
 
-  local list, box
+  local list, box, content
+
+  -- A period in a box, raised or not (`\ddots`), with its height.
+  local function field_box(n)
+    local s = box(n)
+    if n and n.shift ~= 0 and (s:find("^b{u46}$") or s:find("^b{c[%w_%-]+:%d+}$")) then
+      s = s .. "h" .. math.floor(-n.shift / tex.sp("1em") * 1000 + 0.5)
+    end
+    return s
+  end
 
   local function mu(w)
     return "s" .. math.floor(w / 65536 / 18 * 1000 + 0.5)
@@ -76,7 +108,7 @@ do
     elseif n.id == SUB_LIST then
       return "{" .. list(n.list, style) .. "}"
     elseif n.id == SUB_BOX then
-      return "{" .. box(n.list) .. "}"
+      return "{" .. field_box(n.list) .. "}"
     end
     return "{?}"
   end
@@ -146,7 +178,7 @@ do
   end
 
   -- What a horizontal list holds.
-  local function content(head)
+  function content(head)
     local out = {}
     local em = tex.sp("1em")
     -- The marks open: in a formula with a transcription, whose list is
@@ -196,8 +228,65 @@ do
     return table.concat(out)
   end
 
+  -- Whether glue `n` fills the cell of an alignment.
+  local function fills(n)
+    return n.id == SKIP and n.stretch > 0 and n.stretch_order > 0
+  end
+
+  -- A cell of an alignment: its side and its content.
+  local function cell(c)
+    local first, last, started = false, false, false
+    for n in node.traverse(c.head) do
+      if fills(n) then
+        if started then
+          last = true
+        else
+          first = true
+        end
+      elseif n.id == GLYPH or n.id == WHAT or ((n.id == HBOX or n.id == VBOX) and box(n) ~= "") then
+        started, last = true, false
+      end
+    end
+    local side = first and (last and "c" or "r") or "l"
+    return "k" .. (started and side or "c") .. "{" .. content(c.head) .. "}"
+  end
+
+  -- The rows and cells of alignment `n`, a vertical list: nothing known if
+  -- there are rules between the rows, or a cell spans columns (it is wider
+  -- than the others of its column).
+  local function rows(n)
+    local out, widths = {}, {}
+    local over = false
+    for r in node.traverse(n.head) do
+      -- (The \lineskip or \baselineskip between the rows of \ooalign.)
+      over = over or r.id == SKIP and (r.subtype == 1 or r.subtype == 2) and r.width < 0
+      if r.id == LINE then
+        if visible(r) then
+          return UNKNOWN
+        end
+      elseif r.id == HBOX and r.subtype == ROW then
+        local cells = {}
+        for c in node.traverse(r.head) do
+          if c.id == HBOX and c.subtype == CELL then
+            local k = #cells + 1
+            if math.abs((widths[k] or c.width) - c.width) > 10 then
+              return UNKNOWN
+            end
+            widths[k] = c.width
+            cells[k] = cell(c)
+          end
+        end
+        out[#out + 1] = "o{" .. table.concat(cells) .. "}"
+      elseif (r.id == HBOX or r.id == VBOX) and box(r) ~= "" then
+        return UNKNOWN
+      end
+    end
+    return (over and "y{" or "t{") .. table.concat(out) .. "}"
+  end
+
   -- Box `n`: nothing if it shows nothing. A vertical list is only known
-  -- if it is one box (a \vcenter, a \raisebox).
+  -- if it is one box (a \vcenter, a \raisebox), an alignment, or three
+  -- periods (`\vdots`).
   function box(n)
     if not n then
       return ""
@@ -208,6 +297,20 @@ do
     elseif n.id == HBOX then
       local s = content(n.head)
       return s == "" and "" or "b{" .. s .. "}"
+    end
+    local dots = 0
+    for m in node.traverse(n.head) do
+      if m.id == HBOX and m.subtype == ROW then
+        return rows(n)
+      elseif m.id == HBOX and m.head and m.head.id == GLYPH and m.head.char == 46
+          and not m.head.next then
+        dots = dots + 1
+      elseif m.id ~= SKIP and m.id ~= SHIFT then
+        dots = dots + 4
+      end
+    end
+    if dots == 3 then
+      return "b{u8942}"
     end
     local s = ""
     for m in node.traverse(n.head) do

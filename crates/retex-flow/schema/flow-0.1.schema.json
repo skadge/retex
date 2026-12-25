@@ -905,9 +905,10 @@
             "rows": {
               "type": "array",
               "items": {"type": "array", "items": {"$ref": "#/$defs/math"}}
-            }
+            },
+            "display": {"type": "boolean"}
           },
-          "required": ["type", "columns", "rows"],
+          "required": ["type", "columns", "rows", "display"],
           "additionalProperties": false
         },
         {
