@@ -1,6 +1,6 @@
 # The Flow document model
 
-Status: design, version 0. The model exists in part in
+Status: design, version 0.1. The model exists in part in
 `crates/retex-odf/src/flow.rs`. This document describes the complete
 model, marks what does not exist yet, and sets out the steps from one to
 the other. Once these steps are done, the marks and the part *Migration*
@@ -73,7 +73,7 @@ output has it. The first three rows were checked on a test document.
 | Alternative text of images (`alt=` of `\includegraphics`) | HTML has `alt=""` |
 | Author and title of the PDF's metadata (`pdfauthor`, `pdftitle`) | a document without `\maketitle` has no title |
 | Whether a picture is a formula, a drawing or an image | all are pictures |
-| Source of a formula | no MathML can be written |
+| Structure of a formula | no MathML can be written |
 | Language of a part of the text | only the document's language is known |
 | Pages of the PDF, by number | no list of pages can be written |
 
@@ -437,20 +437,18 @@ Links are not nested. The content of a note has no notes.
 | `above` | present | how far the top is above the baseline |
 | `kind` | new | `Image`, `Drawing`, `Formula { display }` or `Rule` |
 | `alt` | present | the alternative text |
-| `math` | new | Presentation MathML of a formula, where it is known |
+| `math` | new | the structure of a formula, where it is known (*Formulas*) |
 
 For a formula the alternative text is today the text of its glyphs in
 the order of the page (`a +bc` for $a+\frac{b}{c}$). The builder should
 prefer, in this order, the alternative text that the document gives
-(`alt=` of `\includegraphics`, `/Alt` of a tagged PDF), the TeX source of
-a formula, and the text of the glyphs. A `Rule` is decoration and has an
-empty alternative text. An `Image` or `Drawing` without a text has none,
+(`alt=` of `\includegraphics`, `/Alt` of a tagged PDF), a text made from
+the structure of a formula, and the text of the glyphs. A `Rule` is
+decoration and has an empty alternative text. An `Image` or `Drawing` without a text has none,
 which differs from an empty one, so that a writer can report it.
 
-A picture always has its resource, also when it has `math`. A writer
-without MathML uses the picture. MathML cannot be found in the PDF. It
-depends on the support code marking the formulas with their source or
-their MathML, which is outside the first version of the model.
+A picture always has its resource, also when it has `math`. A writer that
+does not use the structure shows the picture.
 
 ### Notes
 
@@ -569,10 +567,122 @@ The tests and the fuzz targets call it on each `Flow` they build. A
 damaged PDF may give an incomplete `Flow`, which must still be valid. The
 writers may rely on validity, but must not panic without it.
 
-For tests, a `Flow` can be written as JSON, with the resources replaced by
-their media types, sizes and digests. This form has the version of the
-model (`"flow": 0`). It is meant for comparing two models and is not an
-exchange format (*Open questions*).
+## JSON form
+
+A `Flow` can be written as JSON (new). The form is internal. It serves the
+tests, which compare two models, and no option of retex writes it. It is
+defined by a schema from the beginning, so that it can be made public
+later without a change of form.
+
+The schema is `crates/retex-odf/schema/flow-0.1.schema.json` (JSON Schema,
+draft 2020-12), with a document that conforms to it in
+`flow-0.1.example.json`. Where this document and the schema differ, one of
+them has an error, and the change that corrects it must name both.
+
+- **Version.** The member `flow` holds the version of the schema, for
+  example `"0.1"`. A version is a major and a minor number.
+- **Names.** Members have the names of the fields in this document, in
+  lower case with underscores. A value with several forms is an object
+  whose `type` names the form.
+- **Absence.** An optional field without a value is left out. `null` does
+  not occur.
+- **Resources** are given by media type, size and SHA-256 digest, without
+  their data.
+- **Strictness.** The schema refuses members it does not define. The rules
+  of *Validity* that relate several parts (indices, anchors, columns of
+  tables) are not in the schema.
+
+The version changes as follows.
+
+| Change | Before 1.0 | From 1.0 |
+|---|---|---|
+| a new optional field, a new kind of group | minor number | minor number |
+| a field removed, renamed or made required, a new meaning, a new form of another value | minor number | major number |
+
+A new version is a new pair of files. The schema of a version that is in a
+release of retex must not be edited. From 1.0, a reader must refuse a
+document of another major version. It must accept a later minor version of
+its own major version, ignore the fields it does not know, and treat
+unknown groups as transparent. Version 1.0 is reached when the form is
+made public.
+
+## Formulas
+
+All of this part is new. A formula is recorded as TeX's math list, after
+the expansion of macros and before TeX turns the list into boxes. The
+document's own macros and those of packages need no particular treatment
+then, which a converter of LaTeX source would have to give them.
+
+### Route
+
+1. The support code reads each math list in
+   `pre_mlist_to_hlist_filter` and transcribes it, without interpreting
+   it, into the mark of the formula. Characters are written as their font
+   and code. The marks themselves (`math`, `mathc`, `mathd`) are made in
+   `post_mlist_to_hlist_filter`, as today.
+2. The builder parses the transcription into the tree below. It maps
+   characters to Unicode with the tables that `retex-svg` uses for text,
+   for classic and OpenType fonts.
+3. The writers convert the tree. HTML and EPUB make Presentation MathML.
+   The same tree can later give the formulas of DOCX (`m:oMath`) and the
+   formula objects of ODT.
+
+The interpretation is thus in Rust, where it can be tested on
+transcriptions without a TeX run, and the support code stays small.
+
+The converter is written from the LuaTeX manual and the MathML
+specification, under the rules of `CONTRIBUTING.md` on provenance. The
+`luamml` package of TeX Live makes MathML by a similar route for
+documents that load `unicode-math` and are tagged. Its output, stored in
+the PDF, can be compared with that of retex. Its code is not consulted.
+
+### Tree
+
+| Node | Content |
+|---|---|
+| `Row` | nodes in sequence |
+| `Atom { class, text, variant }` | an identifier, number, operator, relation or punctuation, by TeX's class of the noad; `variant` is the alphabet (bold, script, blackboard) |
+| `Script { base, sub, sup, limits }` | sub- and superscripts, beside the base or above and below it |
+| `Fraction { num, denom, rule }` | the thickness of the rule, zero for binomials |
+| `Root { radicand, degree }` | |
+| `Accent { base, mark, below }` | |
+| `Fence { open, close, content }` | delimiters that TeX sized |
+| `Text(inlines)` | the text of `\text` or of a box |
+| `Table { rows, columns }` | a matrix, `cases`, an alignment |
+| `Space(width)` | |
+
+Consecutive digits form one number, and letters set as a word (operator
+names) form one identifier.
+
+### Cases that need care
+
+These were observed in the math lists of small documents.
+
+- `\text` and `\operatorname` give a `choice` noad with a version for each
+  of TeX's four styles. The binomial of amsmath and the degree of a root
+  have also been typeset four times when the formula is complete. The
+  style in effect decides which version belongs to the formula. The others
+  must not be recorded, nor the formulas they contain.
+- A matrix reaches the outer formula as a finished box
+  (`sub_box`), and its cells were formulas of their own. The boxes of rows
+  and cells must be recognised and the transcriptions of the cells joined.
+- amsmath typesets displayed alignments twice, the first time to measure
+  them. The numbers of equations are part of the line, not of the formula.
+- Some symbols are composed of several characters (`\not=`, long arrows).
+  They need a table of the known compositions.
+
+### Incomplete structures
+
+A formula that contains anything the converter does not know, or a
+character without a known Unicode value, has no `math`. A partial tree
+must not be recorded. The builder also compares the characters of the
+tree with the glyphs that the formula draws in the PDF. If they differ,
+other than in the pieces of delimiters and roots, the tree is discarded.
+The formula is then a picture, as today, and the number of these formulas
+is a warning.
+
+Diagrams (`tikz-cd`, `xy`) are not formulas in this sense and remain
+pictures.
 
 ## The writers
 
@@ -589,7 +699,7 @@ exchange format (*Open questions*).
 | `Box` | paragraph borders | paragraph borders | `div` | transparent | `aside` or `div` |
 | `Contents` | index | field | `nav` | transparent | navigation document |
 | `Note` | `text:note` | footnote | end of page, links both ways | `[^n]` | end of file, links both ways |
-| Formula | picture | picture | SVG | PNG | MathML with a picture, or SVG |
+| Formula | picture | picture | MathML or SVG | PNG | MathML or SVG |
 | `Field` | field | field | value | value | value |
 | `PageStart`, masters | page styles | sections | none | none | none |
 | `Page` | none | none | none | none | page list |
@@ -616,7 +726,7 @@ Most of the additions above serve several writers. EPUB depends on these.
 | optional list of pages, whose links point into the content | `Page` |
 | text that the reading system lays out | roles and groups, without page geometry |
 | accessibility metadata, alternative texts | `alt`, the `kind` of a picture, the `purpose` of a table |
-| MathML restricted to Presentation MathML | `math` |
+| MathML restricted to Presentation MathML | `math`, from which the writer makes it |
 
 An EPUB reader chooses the size of the page and the text, and the user
 often chooses the font. The writer therefore depends on roles where the
@@ -706,7 +816,8 @@ makes them possible, each in a commit of its own with a test.
    of the ODT.
 2. **The model of this document** in `flow.rs`. `flow::read` fills it as
    far as the ODT document allows, the new fields stay empty, and the
-   writers use the new types. `Flow::check` and the JSON form are added.
+   writers use the new types. `Flow::check` and the JSON form are added, and
+   the tests validate each JSON document they write against the schema.
 3. **Direct construction.** The analysis produces blocks and inlines
    instead of XML in `Chunk::xml`, and `flow::build` returns a `Flow`. The
    old route remains, and a test compares the JSON forms of the two on
@@ -722,10 +833,17 @@ makes them possible, each in a commit of its own with a test.
    whose headings are not marked.
 7. **Data that no output has today**: values of items, alternative texts,
    metadata, kinds of pictures.
-8. **EPUB**, after the division of `html.rs`.
+8. **Formulas**, in stages that can each be merged: the transcription and
+   the tree for ordinary formulas with OpenType and Computer Modern fonts;
+   matrices and alignments; the other classic mathematical fonts. The
+   HTML writer is the first to use them.
+9. **EPUB**, after the division of `html.rs`.
 
 Steps 1 to 5 remove the parsing of XML from the route of every format.
-Steps 6 and 7 are independent of each other, and EPUB needs both.
+Steps 6 and 7 are independent of each other, and EPUB needs both. The
+transcription and the tree of step 8 depend on no other step and can be
+developed beside them. EPUB can be written before step 8 is complete, with
+pictures for the formulas that have no structure.
 
 ### Risks
 
@@ -750,17 +868,18 @@ Steps 6 and 7 are independent of each other, and EPUB needs both.
 
 ## Open questions
 
-1. **Exchange format.** The JSON form could become public, for example to
-   let other programs read the structure of a document. It would then need
-   a stable version and compatibility rules. The proposal is to keep it
-   internal until the model has been used by an EPUB writer.
+1. **Public JSON form.** The form stays internal for now. It remains to be
+   decided when it becomes public, and whether the resources are then in
+   the document or beside it.
 2. **Crate.** The model and its functions could be a crate of their own
    (`retex-flow`), which the writers depend on. The proposal is a module of
    `retex-odf` until step 5 is done.
-3. **Source of formulas.** MathML is the main gain that EPUB and HTML could
-   have over the present HTML output. It needs a decision on how the
-   support code obtains it, and on what happens with formulas that have no
-   MathML.
+3. **MathML in HTML.** Browsers set MathML with a font of their own or of
+   the page, so that a formula no longer looks as in the PDF, but can be
+   read by assistive technology, copied and scaled with the text. The
+   proposal is an option of the HTML output, with SVG as the default until
+   the converter covers the test documents, and MathML as the default for
+   EPUB.
 4. **Baselines in EPUB.** The style sheet described above drops TeX's
    vertical spacing. An option to keep it would make the EPUB closer to the
    PDF, and less adaptable to small screens.
@@ -777,6 +896,8 @@ Steps 6 and 7 are independent of each other, and EPUB needs both.
   of `epub:type`). <https://www.w3.org/TR/epub-ssv-11/>
 - W3C, *Digital Publishing WAI-ARIA Module 1.1*, Recommendation.
   <https://www.w3.org/TR/dpub-aria-1.1/>
+- W3C, *MathML Core* and *Mathematical Markup Language (MathML)*.
+- *LuaTeX Reference Manual*, on math nodes and callbacks.
 - OASIS, *Open Document Format for Office Applications Version 1.3*.
 - ECMA-376, *Office Open XML File Formats*.
 - IETF, BCP 47, *Tags for Identifying Languages*.

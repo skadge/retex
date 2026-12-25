@@ -1,0 +1,900 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:retex:flow:0.1",
+  "title": "The Flow document model of retex, version 0.1",
+  "description": "Internal. See docs/design/flow.md. An optional field without a value is absent, never null.",
+  "type": "object",
+  "properties": {
+    "flow": {"description": "The version of the schema.", "const": "0.1"},
+    "metadata": {"$ref": "#/$defs/metadata"},
+    "page": {"$ref": "#/$defs/page"},
+    "blocks": {"type": "array", "items": {"$ref": "#/$defs/block"}},
+    "masters": {"type": "array", "items": {"$ref": "#/$defs/master"}},
+    "notes": {
+      "type": "object",
+      "properties": {"style": {"type": "integer", "minimum": 0}, "suffix": {"type": "string"}},
+      "required": [],
+      "additionalProperties": false
+    },
+    "text_styles": {"type": "array", "items": {"$ref": "#/$defs/text_style"}},
+    "para_styles": {"type": "array", "items": {"$ref": "#/$defs/para_style"}},
+    "list_styles": {"type": "array", "items": {"$ref": "#/$defs/list_style"}},
+    "fonts": {"type": "array", "items": {"$ref": "#/$defs/font"}},
+    "resources": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/resource_name"},
+      "additionalProperties": {"$ref": "#/$defs/resource"}
+    },
+    "warnings": {"type": "array", "items": {"type": "string"}}
+  },
+  "required": [
+    "flow",
+    "metadata",
+    "page",
+    "blocks",
+    "masters",
+    "notes",
+    "text_styles",
+    "para_styles",
+    "list_styles",
+    "fonts",
+    "resources",
+    "warnings"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "length": {"description": "PostScript points, rounded to a thousandth.", "type": "number"},
+    "size": {"description": "A length that is not negative.", "type": "number", "minimum": 0},
+    "color": {"type": "string", "pattern": "^#[0-9a-f]{6}$"},
+    "resource_name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
+      "not": {"pattern": "\\.(/|$)"}
+    },
+    "number_format": {"enum": ["arabic", "lower_roman", "upper_roman", "lower_alpha", "upper_alpha"]},
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "authors": {"type": "array", "items": {"type": "string"}},
+        "keywords": {"type": "array", "items": {"type": "string"}},
+        "title": {"type": "string"},
+        "date": {"type": "string", "pattern": "^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$"},
+        "language": {"description": "A BCP 47 tag.", "type": "string"},
+        "subject": {"type": "string"},
+        "identifier": {"type": "string"}
+      },
+      "required": ["authors", "keywords"],
+      "additionalProperties": false
+    },
+    "page": {
+      "type": "object",
+      "properties": {
+        "width": {"$ref": "#/$defs/size"},
+        "height": {"$ref": "#/$defs/size"},
+        "text_left": {"$ref": "#/$defs/length"},
+        "text_width": {"$ref": "#/$defs/size"},
+        "margin_top": {"$ref": "#/$defs/length"},
+        "margin_bottom": {"$ref": "#/$defs/length"},
+        "mirrored": {"type": "boolean"}
+      },
+      "required": [
+        "width",
+        "height",
+        "text_left",
+        "text_width",
+        "margin_top",
+        "margin_bottom",
+        "mirrored"
+      ],
+      "additionalProperties": false
+    },
+    "block": {
+      "oneOf": [
+        {"$ref": "#/$defs/para"},
+        {"$ref": "#/$defs/heading"},
+        {"$ref": "#/$defs/list"},
+        {"$ref": "#/$defs/table"},
+        {"$ref": "#/$defs/group"}
+      ]
+    },
+    "role": {
+      "oneOf": [
+        {
+          "enum": [
+            "body",
+            "title",
+            "subtitle",
+            "author",
+            "date",
+            "abstract_heading",
+            "abstract",
+            "quotation",
+            "equation",
+            "code",
+            "note",
+            "head",
+            "foot"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {"type": {"const": "caption"}, "sequence": {"type": "string"}},
+          "required": ["type"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {"const": "contents_entry"},
+            "level": {"type": "integer", "minimum": 1}
+          },
+          "required": ["type", "level"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "page_start": {
+      "type": "object",
+      "properties": {
+        "right": {"type": "boolean"},
+        "master": {"type": "string"},
+        "number": {"type": "integer", "minimum": 0}
+      },
+      "required": ["right"],
+      "additionalProperties": false
+    },
+    "para": {
+      "type": "object",
+      "properties": {
+        "type": {"const": "para"},
+        "role": {"$ref": "#/$defs/role"},
+        "style": {"type": "integer", "minimum": 0},
+        "content": {"type": "array", "items": {"$ref": "#/$defs/inline"}},
+        "start": {"$ref": "#/$defs/page_start"}
+      },
+      "required": ["type", "role", "style", "content"],
+      "additionalProperties": false
+    },
+    "heading": {
+      "type": "object",
+      "properties": {
+        "type": {"const": "heading"},
+        "level": {"type": "integer", "minimum": 1, "maximum": 10},
+        "style": {"type": "integer", "minimum": 0},
+        "content": {"type": "array", "items": {"$ref": "#/$defs/inline"}},
+        "label": {
+          "type": "object",
+          "properties": {
+            "words": {"type": "string"},
+            "number": {"type": "string"},
+            "content": {"type": "array", "items": {"$ref": "#/$defs/inline"}}
+          },
+          "required": ["words", "number", "content"],
+          "additionalProperties": false
+        },
+        "start": {"$ref": "#/$defs/page_start"}
+      },
+      "required": ["type", "level", "style", "content"],
+      "additionalProperties": false
+    },
+    "list": {
+      "type": "object",
+      "properties": {
+        "type": {"const": "list"},
+        "style": {"type": "integer", "minimum": 0},
+        "depth": {"type": "integer", "minimum": 1},
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "blocks": {"type": "array", "items": {"$ref": "#/$defs/block"}},
+              "value": {"type": "integer", "minimum": 0}
+            },
+            "required": ["blocks"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["type", "style", "depth", "items"],
+      "additionalProperties": false
+    },
+    "rule": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {"type": {"const": "none"}},
+          "required": ["type"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"type": {"const": "single"}, "width": {"$ref": "#/$defs/size"}},
+          "required": ["type", "width"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"type": {"const": "double"}},
+          "required": ["type"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "cell": {
+      "type": "object",
+      "properties": {
+        "columns": {"type": "integer", "minimum": 1},
+        "rows": {"type": "integer", "minimum": 1},
+        "rules": {
+          "description": "Top, bottom, left, right.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/rule"},
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "padding": {
+          "description": "Left, right.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/size"},
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "align": {"enum": ["top", "middle"]},
+        "blocks": {"type": "array", "items": {"$ref": "#/$defs/block"}},
+        "background": {"$ref": "#/$defs/color"}
+      },
+      "required": ["columns", "rows", "rules", "padding", "align", "blocks"],
+      "additionalProperties": false
+    },
+    "table": {
+      "type": "object",
+      "properties": {
+        "type": {"const": "table"},
+        "purpose": {"enum": ["data", "layout"]},
+        "columns": {"type": "array", "items": {"$ref": "#/$defs/size"}},
+        "position": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {"type": {"const": "centred"}},
+              "required": ["type"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {"type": {"const": "left"}, "margin": {"$ref": "#/$defs/length"}},
+              "required": ["type", "margin"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "above": {"$ref": "#/$defs/size"},
+        "below": {"$ref": "#/$defs/size"},
+        "keep": {"type": "boolean"},
+        "header_rows": {"type": "integer", "minimum": 0},
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "cells": {"type": "array", "items": {"$ref": "#/$defs/cell"}},
+              "height": {"$ref": "#/$defs/size"}
+            },
+            "required": ["cells"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "type",
+        "purpose",
+        "columns",
+        "position",
+        "above",
+        "below",
+        "keep",
+        "header_rows",
+        "rows"
+      ],
+      "additionalProperties": false
+    },
+    "frame": {
+      "type": "object",
+      "properties": {
+        "margin": {
+          "description": "Between the text around the box and the box: left, right.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/size"},
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "rules": {
+          "description": "Thickness: top, bottom, left, right.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/size"},
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "padding": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/size"},
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "title_padding": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/size"},
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "rule_color": {"$ref": "#/$defs/color"},
+        "background": {"$ref": "#/$defs/color"},
+        "title_background": {"$ref": "#/$defs/color"}
+      },
+      "required": ["margin", "rules", "padding", "title_padding"],
+      "additionalProperties": false
+    },
+    "group_kind": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {"const": "columns"},
+            "count": {"type": "integer", "minimum": 2},
+            "gap": {"$ref": "#/$defs/size"}
+          },
+          "required": ["type", "count", "gap"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"type": {"const": "float"}, "kind": {"type": "string"}},
+          "required": ["type", "kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"type": {"const": "box"}, "frame": {"$ref": "#/$defs/frame"}},
+          "required": ["type", "frame"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"type": {"const": "box_title"}},
+          "required": ["type"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {"const": "contents"},
+            "kind": {"enum": ["headings", "figures", "tables"]}
+          },
+          "required": ["type", "kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"type": {"const": "abstract"}},
+          "required": ["type"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"type": {"const": "quotation"}},
+          "required": ["type"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"type": {"const": "code"}},
+          "required": ["type"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "group": {
+      "type": "object",
+      "properties": {
+        "type": {"const": "group"},
+        "kind": {"$ref": "#/$defs/group_kind"},
+        "blocks": {"type": "array", "items": {"$ref": "#/$defs/block"}}
+      },
+      "required": ["type", "kind", "blocks"],
+      "additionalProperties": false
+    },
+    "inline": {
+      "oneOf": [
+        {"$ref": "#/$defs/text"},
+        {"$ref": "#/$defs/link"},
+        {"$ref": "#/$defs/picture"},
+        {"$ref": "#/$defs/footnote"},
+        {"$ref": "#/$defs/anchor"},
+        {"$ref": "#/$defs/page_mark"},
+        {"$ref": "#/$defs/field"},
+        {
+          "type": "object",
+          "properties": {"type": {"const": "tab"}},
+          "required": ["type"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"type": {"const": "break"}},
+          "required": ["type"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "text": {
+      "type": "object",
+      "properties": {
+        "type": {"const": "text"},
+        "text": {"type": "string"},
+        "style": {"type": "integer", "minimum": 0}
+      },
+      "required": ["type", "text", "style"],
+      "additionalProperties": false
+    },
+    "link": {
+      "type": "object",
+      "properties": {
+        "type": {"const": "link"},
+        "target": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {"type": {"const": "uri"}, "uri": {"type": "string"}},
+              "required": ["type", "uri"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {"type": {"const": "anchor"}, "name": {"type": "string"}},
+              "required": ["type", "name"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "content": {"type": "array", "items": {"$ref": "#/$defs/inline"}}
+      },
+      "required": ["type", "target", "content"],
+      "additionalProperties": false
+    },
+    "picture": {
+      "type": "object",
+      "properties": {
+        "type": {"const": "picture"},
+        "resource": {"$ref": "#/$defs/resource_name"},
+        "width": {"$ref": "#/$defs/size"},
+        "height": {"$ref": "#/$defs/size"},
+        "above": {"$ref": "#/$defs/length"},
+        "kind": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {"type": {"const": "image"}},
+              "required": ["type"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {"type": {"const": "drawing"}},
+              "required": ["type"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {"type": {"const": "formula"}, "display": {"type": "boolean"}},
+              "required": ["type", "display"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {"type": {"const": "rule"}},
+              "required": ["type"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "alt": {
+          "description": "Absent: the document gives none. Empty: decoration.",
+          "type": "string"
+        },
+        "math": {"$ref": "#/$defs/math"}
+      },
+      "required": ["type", "resource", "width", "height", "above", "kind"],
+      "additionalProperties": false
+    },
+    "footnote": {
+      "type": "object",
+      "properties": {
+        "type": {"const": "note"},
+        "label": {"type": "string"},
+        "automatic": {"type": "boolean"},
+        "blocks": {"type": "array", "items": {"$ref": "#/$defs/block"}}
+      },
+      "required": ["type", "label", "automatic", "blocks"],
+      "additionalProperties": false
+    },
+    "anchor": {
+      "type": "object",
+      "properties": {"type": {"const": "anchor"}, "name": {"type": "string"}},
+      "required": ["type", "name"],
+      "additionalProperties": false
+    },
+    "page_mark": {
+      "description": "A page of the PDF starts here.",
+      "type": "object",
+      "properties": {"type": {"const": "page"}, "number": {"type": "string"}},
+      "required": ["type", "number"],
+      "additionalProperties": false
+    },
+    "field": {
+      "type": "object",
+      "properties": {
+        "type": {"const": "field"},
+        "field": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {"const": "sequence"},
+                "name": {"type": "string"},
+                "format": {"$ref": "#/$defs/number_format"}
+              },
+              "required": ["type", "name", "format"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {"type": {"const": "page_number"}},
+              "required": ["type"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {"const": "chapter"},
+                "level": {"type": "integer", "minimum": 1},
+                "part": {"enum": ["title", "number", "label"]}
+              },
+              "required": ["type", "level", "part"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "value": {"type": "array", "items": {"$ref": "#/$defs/inline"}}
+      },
+      "required": ["type", "field", "value"],
+      "additionalProperties": false
+    },
+    "text_style": {
+      "type": "object",
+      "properties": {
+        "bold": {"type": "boolean"},
+        "italic": {"type": "boolean"},
+        "small_caps": {"type": "boolean"},
+        "underline": {"type": "boolean"},
+        "raise": {
+          "description": "A fraction of the size, rounded to a hundredth.",
+          "type": "number"
+        },
+        "family": {"type": "string"},
+        "size": {"$ref": "#/$defs/size"},
+        "color": {"$ref": "#/$defs/color"},
+        "case": {"enum": ["upper", "lower"]},
+        "border": {
+          "type": "object",
+          "properties": {
+            "width": {"$ref": "#/$defs/size"},
+            "color": {"$ref": "#/$defs/color"},
+            "padding": {"$ref": "#/$defs/size"}
+          },
+          "required": ["width", "color", "padding"],
+          "additionalProperties": false
+        },
+        "language": {"type": "string"}
+      },
+      "required": ["bold", "italic", "small_caps", "underline", "raise"],
+      "additionalProperties": false
+    },
+    "para_style": {
+      "type": "object",
+      "properties": {
+        "align": {"enum": ["start", "center", "end", "justify"]},
+        "margin_top": {"$ref": "#/$defs/length"},
+        "margin_left": {"$ref": "#/$defs/length"},
+        "margin_right": {"$ref": "#/$defs/length"},
+        "indent": {"$ref": "#/$defs/length"},
+        "keep": {"type": "boolean"},
+        "tabs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {"enum": ["left", "center", "right"]},
+              "position": {"$ref": "#/$defs/length"},
+              "leader": {"enum": ["none", "dots", "line"]}
+            },
+            "required": ["kind", "position", "leader"],
+            "additionalProperties": false
+          }
+        },
+        "line": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {"type": {"const": "exactly"}, "value": {"$ref": "#/$defs/size"}},
+              "required": ["type", "value"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {"type": {"const": "at_least"}, "value": {"$ref": "#/$defs/size"}},
+              "required": ["type", "value"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "drop": {
+          "type": "object",
+          "properties": {
+            "lines": {"type": "integer", "minimum": 1},
+            "characters": {"type": "integer", "minimum": 1},
+            "distance": {"$ref": "#/$defs/length"}
+          },
+          "required": ["lines", "characters", "distance"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["align", "margin_top", "margin_left", "margin_right", "indent", "keep", "tabs"],
+      "additionalProperties": false
+    },
+    "list_style": {
+      "type": "object",
+      "properties": {
+        "levels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {"const": "number"},
+                      "format": {"$ref": "#/$defs/number_format"},
+                      "prefix": {"type": "string"},
+                      "suffix": {"type": "string"},
+                      "start": {"type": "integer", "minimum": 0}
+                    },
+                    "required": ["type", "format", "prefix", "suffix", "start"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {"type": {"const": "bullet"}, "text": {"type": "string"}},
+                    "required": ["type", "text"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {"const": "image"},
+                      "resource": {"$ref": "#/$defs/resource_name"},
+                      "width": {"$ref": "#/$defs/size"},
+                      "height": {"$ref": "#/$defs/size"}
+                    },
+                    "required": ["type", "resource", "width", "height"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "before": {"$ref": "#/$defs/size"},
+              "width": {"$ref": "#/$defs/size"},
+              "family": {"type": "string"},
+              "color": {"$ref": "#/$defs/color"},
+              "scale": {"type": "number", "minimum": 0}
+            },
+            "required": ["label", "before", "width"],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        }
+      },
+      "required": ["levels"],
+      "additionalProperties": false
+    },
+    "master": {
+      "type": "object",
+      "properties": {
+        "name": {"type": "string"},
+        "right": {"type": "boolean"},
+        "format": {"$ref": "#/$defs/number_format"},
+        "margin_top": {"$ref": "#/$defs/length"},
+        "margin_bottom": {"$ref": "#/$defs/length"},
+        "next": {"type": "string"},
+        "header": {
+          "type": "object",
+          "properties": {
+            "blocks": {"type": "array", "items": {"$ref": "#/$defs/block"}},
+            "height": {"$ref": "#/$defs/size"},
+            "left": {"type": "array", "items": {"$ref": "#/$defs/block"}}
+          },
+          "required": ["blocks", "height"],
+          "additionalProperties": false
+        },
+        "footer": {
+          "type": "object",
+          "properties": {
+            "blocks": {"type": "array", "items": {"$ref": "#/$defs/block"}},
+            "height": {"$ref": "#/$defs/size"},
+            "left": {"type": "array", "items": {"$ref": "#/$defs/block"}}
+          },
+          "required": ["blocks", "height"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["name", "right", "format", "margin_top", "margin_bottom"],
+      "additionalProperties": false
+    },
+    "font": {
+      "type": "object",
+      "properties": {
+        "family": {"type": "string"},
+        "bold": {"type": "boolean"},
+        "italic": {"type": "boolean"},
+        "generic": {"enum": ["serif", "sans_serif"]},
+        "fixed": {"type": "boolean"},
+        "resource": {"$ref": "#/$defs/resource_name"}
+      },
+      "required": ["family", "bold", "italic", "generic", "fixed"],
+      "additionalProperties": false
+    },
+    "resource": {
+      "description": "A resource without its data.",
+      "type": "object",
+      "properties": {
+        "media_type": {"enum": ["image/png", "image/jpeg", "image/svg+xml", "font/otf", "font/ttf"]},
+        "size": {"type": "integer", "minimum": 0},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      },
+      "required": ["media_type", "size", "sha256"],
+      "additionalProperties": false
+    },
+    "math": {
+      "description": "A formula's tree.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {"const": "row"},
+            "content": {"type": "array", "items": {"$ref": "#/$defs/math"}}
+          },
+          "required": ["type", "content"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {"const": "atom"},
+            "class": {
+              "enum": [
+                "identifier",
+                "number",
+                "operator",
+                "large_operator",
+                "relation",
+                "opening",
+                "closing",
+                "punctuation"
+              ]
+            },
+            "text": {"type": "string"},
+            "variant": {
+              "enum": [
+                "upright",
+                "bold",
+                "italic",
+                "bold_italic",
+                "script",
+                "fraktur",
+                "blackboard",
+                "sans_serif",
+                "monospace"
+              ]
+            }
+          },
+          "required": ["type", "class", "text"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {"const": "script"},
+            "base": {"$ref": "#/$defs/math"},
+            "limits": {"type": "boolean"},
+            "sub": {"$ref": "#/$defs/math"},
+            "sup": {"$ref": "#/$defs/math"}
+          },
+          "required": ["type", "base", "limits"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {"const": "fraction"},
+            "num": {"$ref": "#/$defs/math"},
+            "denom": {"$ref": "#/$defs/math"},
+            "rule": {"$ref": "#/$defs/size"}
+          },
+          "required": ["type", "num", "denom", "rule"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {"const": "root"},
+            "radicand": {"$ref": "#/$defs/math"},
+            "degree": {"$ref": "#/$defs/math"}
+          },
+          "required": ["type", "radicand"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {"const": "accent"},
+            "base": {"$ref": "#/$defs/math"},
+            "mark": {"type": "string"},
+            "below": {"type": "boolean"}
+          },
+          "required": ["type", "base", "mark", "below"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {"const": "fence"},
+            "open": {"type": "string"},
+            "close": {"type": "string"},
+            "content": {"$ref": "#/$defs/math"}
+          },
+          "required": ["type", "open", "close", "content"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {"const": "text"},
+            "content": {"type": "array", "items": {"$ref": "#/$defs/inline"}}
+          },
+          "required": ["type", "content"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {"const": "table"},
+            "columns": {"type": "array", "items": {"enum": ["left", "center", "right"]}},
+            "rows": {
+              "type": "array",
+              "items": {"type": "array", "items": {"$ref": "#/$defs/math"}}
+            }
+          },
+          "required": ["type", "columns", "rows"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"type": {"const": "space"}, "width": {"$ref": "#/$defs/length"}},
+          "required": ["type", "width"],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}
