@@ -228,6 +228,9 @@ fn atom(a: &Atom, limits: bool, out: &mut String) {
                 _ => element("mi", "", &text, out),
             }
         }
+        Class::Operator if is_name(a) && a.text.len() == 1 && a.variant == Variant::Italic => {
+            element("mi", "", &a.text, out);
+        }
         Class::Operator if is_name(a) => {
             let normal = if a.text.len() == 1 {
                 " mathvariant=\"normal\""

@@ -163,6 +163,23 @@ impl Math {
     }
 }
 
+/// Whether character `code` of the classic math font `font` (`CMSY10`) is
+/// a symbol, not a letter or digit: a PDF file may give it the text of its
+/// code (`6` for the slash of `\not`).
+pub fn is_symbol(font: &str, code: u32) -> bool {
+    // (Latin Modern's fonts have other names in a PDF file.)
+    let tfm = [
+        ("LMMathSymbols", "lmsy"),
+        ("LMMathExtension", "lmex"),
+        ("LMMathItalic", "lmmi"),
+    ]
+    .iter()
+    .find(|n| font.starts_with(n.0))
+    .map_or(font, |n| n.1);
+    encodings::unicode(&transcript::Glyph::Tfm(tfm.to_owned(), code))
+        .is_some_and(|(c, _)| letters(c.encode_utf8(&mut [0; 4])).next().is_none())
+}
+
 /// The ASCII letters and digits of `text`, styled ones included.
 pub fn letters(text: &str) -> impl Iterator<Item = char> {
     text.chars()

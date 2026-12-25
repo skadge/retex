@@ -10,6 +10,7 @@ use std::collections::HashMap;
 
 use roxmltree::Node;
 
+use crate::formulas::FORMULA;
 use crate::odt::Built;
 
 const TEXT: &str = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
@@ -380,6 +381,7 @@ pub fn read(built: Built) -> Flow {
         text_index: HashMap::new(),
         para_index: HashMap::new(),
         notes: 0,
+        formulas: built.formulas,
     };
     if let Ok(doc) = roxmltree::Document::parse(&built.styles) {
         styles.read(doc.root());
@@ -467,6 +469,7 @@ struct Reader {
     text_index: HashMap<String, usize>,
     para_index: HashMap<String, usize>,
     notes: usize,
+    formulas: Vec<Formula>,
 }
 
 impl Reader {
@@ -760,6 +763,36 @@ impl Reader {
         }
     }
 
+    /// Adds what shows formula `k` (a span or a picture of it): to the
+    /// formula, if it has begun, with what is between them.
+    fn formula(
+        &self,
+        k: &str,
+        mut shown: Vec<Inline>,
+        last: &mut Option<(String, usize)>,
+        out: &mut Vec<Inline>,
+    ) {
+        let Some(f) = k.parse::<usize>().ok().and_then(|k| self.formulas.get(k)) else {
+            out.append(&mut shown);
+            return;
+        };
+        if let Some((name, at)) = last
+            && name == k
+            && out[*at + 1..]
+                .iter()
+                .all(|i| matches!(i, Inline::Tab | Inline::Break))
+        {
+            let between = out.split_off(*at + 1);
+            if let Some(Inline::Formula(f)) = out.last_mut() {
+                f.shown.extend(between);
+                f.shown.append(&mut shown);
+            }
+            return;
+        }
+        *last = Some((k.to_owned(), out.len()));
+        out.push(Inline::Formula(Box::new(Formula { shown, ..f.clone() })));
+    }
+
     /// The content of `node` (in style `style`, a span's).
     fn inlines(
         &mut self,
@@ -769,6 +802,7 @@ impl Reader {
         flow: &mut Flow,
     ) -> Vec<Inline> {
         let mut out = Vec::new();
+        let mut last = None;
         for n in node.children() {
             if n.is_text() {
                 let t = n.text().unwrap_or("");
@@ -785,6 +819,11 @@ impl Reader {
             match (n.tag_name().namespace(), name) {
                 (Some(TEXT), "span") => {
                     let s = attr(n, TEXT, "style-name").or(style);
+                    if let Some(k) = n.attribute(FORMULA) {
+                        let shown = self.inlines(n, s, styles, flow);
+                        self.formula(k, shown, &mut last, &mut out);
+                        continue;
+                    }
                     out.extend(self.inlines(n, s, styles, flow));
                 }
                 (Some(TEXT), "s") => {
@@ -864,13 +903,17 @@ impl Reader {
                         .and_then(|t| t.text())
                         .unwrap_or("")
                         .to_owned();
-                    out.push(Inline::Picture {
+                    let picture = Inline::Picture {
                         file: file.to_owned(),
                         width: len("width"),
                         height: len("height"),
                         above: -len("y"),
                         alt,
-                    });
+                    };
+                    match n.attribute(FORMULA) {
+                        Some(k) => self.formula(k, vec![picture], &mut last, &mut out),
+                        None => out.push(picture),
+                    }
                 }
                 _ => out.extend(self.inlines(n, style, styles, flow)),
             }

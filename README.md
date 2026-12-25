@@ -97,7 +97,7 @@ documentation, and MetaPost's public-domain source, which retex ports. See the m
   presentations from the same analysis (also experimental, not yet
   tried in Word and PowerPoint themselves).
 * `--output-format=html` writes the document as a web page whose text
-  reflows on any screen, with its formulas and figures as SVG, and
+  reflows on any screen, with its formulas as MathML and its figures as SVG, and
   `--output-format=markdown` as Markdown with its pictures beside it.
   For a website, `--html-split=chapter` writes a page per chapter, with
   links between them, and `--html-assets=files` puts the fonts and

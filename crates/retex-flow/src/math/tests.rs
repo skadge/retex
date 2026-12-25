@@ -49,6 +49,54 @@ fn composed_symbols() {
     assert_eq!(Math::read("Tn5{ccmsy10:55}{}{}"), None);
 }
 
+/// As the support code writes `\bigl(`, `\longrightarrow` and `\binom`.
+#[test]
+fn symbols_in_groups_and_boxes() {
+    let big = |c: u8| format!("b{{mT{{n9{{d1{{ccmr10:{c}}}n12{{}}{{}}{{}}d3{{}}}}{{}}{{}}}}}}");
+    assert_eq!(
+        ml(&format!(
+            "Tn6{{{}}}{{}}{{}}n0{{ccmmi10:97}}{{}}{{}}",
+            big(40)
+        )),
+        "<mo form=\"prefix\" stretchy=\"false\">(</mo><mi>a</mi>"
+    );
+    assert_eq!(
+        ml(
+            "Tn5{n0{}{}{}n0{b{mT{n0{n4{ccmsy10:0}{}{}}{}{}}}}{}{}}{}{}n5{s-167}{}{}n5{ccmsy10:33}{}{}"
+        ),
+        "<mo>⟶</mo>"
+    );
+    let binom = format!(
+        "Tn0{{n0{{{}}}{{}}{{}}s-120n0{{f0{{ccmmi7:110}}{{ccmmi7:107}}{{}}{{}}}}{{}}{{}}s-120n0{{{}}}{{}}{{}}}}{{}}{{}}",
+        big(40),
+        big(41)
+    );
+    let m = Math::read(&binom).unwrap();
+    assert!(
+        matches!(&m.root, Node::Fence { open, close, .. } if open == "(" && close == ")"),
+        "{m:?}"
+    );
+}
+
+/// amsmath's `\xrightarrow`, `\underset` and accents on accents.
+#[test]
+fn constructions_of_amsmath() {
+    assert_eq!(
+        ml(
+            "Tn5{n2{n5{n0{}{}{}n0{b{mD{n0{n4{ccmsy10:0}{}{}}{}{}}}}{}{}}{}{}s-389s0s-389n5{ccmsy10:33}{}{}}{}{ccmmi7:97}}{}{}"
+        ),
+        "<mover><mo movablelimits=\"false\">⟶</mo><mi>a</mi></mover>"
+    );
+    assert_eq!(
+        ml("Tn0{n2{s0n0{ccmmi10:99}{}{}}{ccmmi7:98}{}}{}{}"),
+        "<munder><mi>c</mi><mi>b</mi></munder>"
+    );
+    assert_eq!(
+        Math::read("Ta{s56}{}{}{ccmmi10:126}{}{}n0{ccmmi10:120}{}{}"),
+        None
+    );
+}
+
 #[test]
 fn roots_and_text() {
     assert_eq!(
@@ -129,4 +177,7 @@ fn letters_of_a_formula() {
     let mut drawn: Vec<char> = letters("𝟐𝒙\u{fb01}").collect();
     drawn.sort_unstable();
     assert_eq!(m.letters(), drawn);
+    assert!(is_symbol("CMSY10", 54) && !is_symbol("CMSY10", 76));
+    assert!(is_symbol("LMMathSymbols10-Regular", 54));
+    assert!(!is_symbol("CMR10", 12) && !is_symbol("Other", 54));
 }

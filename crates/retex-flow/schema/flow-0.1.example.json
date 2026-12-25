@@ -54,26 +54,33 @@
         },
         {"type": "text", "text": " and ", "style": 0},
         {
-          "type": "picture",
-          "resource": "Pictures/formula1.svg",
-          "width": 31,
-          "height": 21,
-          "above": 14.5,
-          "kind": {"type": "formula", "display": false},
-          "alt": "a plus b over c",
+          "type": "formula",
+          "block": false,
+          "size": 10,
           "math": {
             "type": "row",
             "content": [
-              {"type": "atom", "class": "identifier", "text": "a"},
-              {"type": "atom", "class": "operator", "text": "+"},
+              {"type": "atom", "class": "identifier", "text": "a", "variant": "italic"},
+              {"type": "atom", "class": "binary", "text": "+"},
               {
                 "type": "fraction",
-                "num": {"type": "atom", "class": "identifier", "text": "b"},
-                "denom": {"type": "atom", "class": "identifier", "text": "c"},
-                "rule": 0.4
+                "num": {"type": "atom", "class": "identifier", "text": "b", "variant": "italic"},
+                "denom": {"type": "atom", "class": "identifier", "text": "c", "variant": "italic"},
+                "rule": true
               }
             ]
-          }
+          },
+          "shown": [
+            {
+              "type": "picture",
+              "resource": "Pictures/formula1.svg",
+              "width": 31,
+              "height": 21,
+              "above": 14.5,
+              "kind": {"type": "formula", "display": false},
+              "alt": "a plus b over c"
+            }
+          ]
         },
         {
           "type": "link",

@@ -977,6 +977,7 @@ impl Docx<'_> {
                         escape(&b)
                     );
                 }
+                Inline::Formula(_) => {} // (shown: `with_shown_formulas`)
                 Inline::Break => out.push_str("<w:r><w:br/></w:r>"),
                 Inline::Tab => out.push_str("<w:r><w:tab/></w:r>"),
                 Inline::Field(Field::PageStart { .. }, _) => {}

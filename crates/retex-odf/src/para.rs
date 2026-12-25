@@ -4,6 +4,8 @@
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
+use retex_flow::Formula;
+
 use crate::collect::{CAPTURED, Item, Node, Picture, Run};
 use crate::styles::{Fonts, StyleSet, escape, pt, text_content};
 
@@ -261,6 +263,11 @@ pub struct Styles<'a> {
     /// Whether tables of contents are indexes (`text:table-of-content`:
     /// the ODT document, not the readers of `flow`).
     pub indexes: bool,
+    /// The formulas whose structure is known, for the readers of `flow`
+    /// (nothing shown in them yet), and which each one of the pages is
+    /// (page and sequence).
+    pub formulas: Vec<Formula>,
+    pub formula_of: HashMap<(usize, usize), Option<usize>>,
 }
 
 impl<'a> Styles<'a> {
@@ -290,6 +297,8 @@ impl<'a> Styles<'a> {
             media: HashMap::new(),
             last_id: 0,
             indexes: false,
+            formulas: Vec::new(),
+            formula_of: HashMap::new(),
         }
     }
 

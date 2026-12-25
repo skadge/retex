@@ -29,7 +29,7 @@ so that the conversion also knows where each mark is:
 | paragraphs | `post_linebreak_filter`: the first and last line boxes | `p`, with `\hsize`, alignment (from `\leftskip`/`\rightskip`), `\@totalleftmargin`, `\baselineskip`; the ends of the other lines, those at a hyphenation apart (`eol`, `hyphen`) |
 | headings | `\@startsection`'s level, set at `\@sect`/`\@ssect` when the heading is displayed; the chapter heads; titlesec's, around `\ttl@select` (which typesets each of its headings), the level from the command's name (`part` -1, `chapter` 0, `section` 1, ...) or hyperref's `\toclevel@` | `/H` level and `/N` number in the heading paragraph's mark (one number for the paragraphs of a chapter head or of a titlesec heading) |
 | list labels | LaTeX's `\@item` (beamer's items end there too) | `label` |
-| formulas | `post_mlist_to_hlist_filter` | `math` (characters only), `mathc` (built: fractions, roots, stacked scripts), `mathd` (displayed) |
+| formulas | `post_mlist_to_hlist_filter` | `math` (characters only), `mathc` (built: fractions, roots, stacked scripts), `mathd` (displayed), each with `/F`, the math list before it is boxes, if all its parts are known (`retex-math.lua`) |
 | tabulars | the same filter, in a `tabular` environment (LaTeX before 2026-06-01 sets tabulars in mathematics); from 2026-06-01, the box `\endtabular` built; LuaTeX's alignment rows and cells | `mathc` with `/Table`, or `table` when they hold paragraphs; `row` (rules above and below, their thickness, the row's height), `cell` (columns spanned, rules beside, `\tabcolsep`, colortbl's background) |
 | longtable's rows | `\LT@echunk`'s box of rows; the head's and foot's boxes at `\LT@get@widths`; `\LT@makecaption` | each row a `table` with `/LT` (the table's number) and `/Hd` or `/Ft`, which the conversion joins; `caption` |
 | tabularray's tables | its macros that put a row, a cell, and build a table (boxes, no alignment) | `table`, `row`, `cell` (spans and rules from its data; the cells a cell spans not marked) |
@@ -429,9 +429,11 @@ output improves them.
   than the text block. Lists keep their labels (`::marker` with LaTeX's
   number format, a bullet's character); a formula with its number at the
   right (tab stops) is a grid, a table of contents' line a flex row with
-  its dotted leader. Pictures (formulas, TikZ pictures, PDF figures) are
-  SVG in the page (their ids prefixed with the picture's number), images
-  data URLs; tables are auto-sized, TeX's rules their cells' borders.
+  its dotted leader. A formula whose structure is known (`flow.md`,
+  *Formulas*) is Presentation MathML, in the size of the text around it.
+  Pictures (the other formulas, TikZ pictures, PDF figures) are SVG in
+  the page (their ids prefixed with the picture's number), images data
+  URLs; tables are auto-sized, TeX's rules their cells' borders.
   A font keeps its tables and glyph ids (`cmap`, `GSUB` and `GPOS` for
   the browser's shaping), but only the outlines of the glyphs of the
   characters of the text in its family (all the text for the body's

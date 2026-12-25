@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* `--output-format=html` writes formulas as MathML, from the structure
+  TeX gives them after the expansion of macros. They can be searched,
+  copied and read by screen readers, and browsers set them with a
+  mathematical font of their own. Matrices of several rows, `cases`,
+  `aligned`, `split`, horizontal braces and boxed formulas, and formulas in 8-bit mathematical fonts other than Computer Modern, Latin
+  Modern and the AMS fonts, are SVG pictures as before.
 * Two runs of retex at the same time that write ODT, DOCX, HTML or
   another of these formats no longer lose the tables and other structure
   of a document: one could read the support code in the cache while the

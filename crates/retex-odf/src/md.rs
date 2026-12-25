@@ -262,6 +262,7 @@ impl Md<'_> {
                         Inline::Anchor(name) => {
                             let _ = write!(out, "<a id=\"{}\"></a>", esc(name));
                         }
+                        Inline::Formula(_) => {} // (shown: `with_shown_formulas`)
                         Inline::Break => out.push_str("\\\n"),
                         Inline::Tab => out.push(' '),
                         Inline::Field(_, inner) => out.push_str(&self.inlines(inner, emphasis)),

@@ -473,8 +473,13 @@ the title page as the header, lists, tables, floats as figures with their
 captions, footnotes at the end linked both ways, references linked to
 their labels; the text in the document's fonts and sizes, with
 \TeX's alignment, indents and spaces; two-column text in two columns
-(one on narrow screens); formulas, TikZ pictures and PDF figures as SVG
-in the page, images as data. A \pkg{tcolorbox} box of text between
+(one on narrow screens); formulas as MathML, which browsers set with a
+mathematical font of their own, so that their appearance differs from the
+PDF's; TikZ pictures and PDF figures as SVG in the page, images as data.
+Matrices of several rows, \texttt{cases}, \texttt{aligned},
+\texttt{split}, horizontal braces and boxed formulas are SVG pictures, as
+are formulas in mathematical fonts of 8-bit encodings other than Computer Modern, Latin
+Modern and those of \pkg{amssymb}. A \pkg{tcolorbox} box of text between
 paragraphs is text in a frame drawn by CSS (its rules, background and
 title), and verbatim lines are preformatted text; a box of a fixed
 height, or one set in a line, stays a picture. The lines of a table of contents link to

@@ -2,6 +2,8 @@
 
 use std::collections::HashMap;
 
+use crate::math::Math;
+
 /// The style of a run of text.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TextStyle {
@@ -193,12 +195,28 @@ pub enum Inline {
     },
     /// A footnote: its label and text.
     Note(String, Vec<Block>),
+    /// A formula whose structure is known.
+    Formula(Box<Formula>),
     Anchor(String),
     Break,
     Tab,
     /// A field and its current value (the HTML and Markdown writers show
     /// the value; see [`plain`]).
     Field(Field, Vec<Inline>),
+}
+
+/// A formula: its structure, and what shows it without.
+#[derive(Clone, Debug)]
+pub struct Formula {
+    pub math: Math,
+    /// Whether TeX set it on a line of its own.
+    pub block: bool,
+    /// The size of its text in points, and its colour (`#rrggbb`) if it is
+    /// in one, not black.
+    pub size: f64,
+    pub color: Option<String>,
+    /// The formula as TeX set it: text in its styles, or a picture.
+    pub shown: Vec<Inline>,
 }
 
 /// What a field computes.
@@ -269,6 +287,37 @@ fn strip_page_starts(blocks: &mut [Block]) {
                 .flatten()
                 .for_each(|c| strip_page_starts(&mut c.blocks)),
             Block::Columns(_, _, inner) => strip_page_starts(inner),
+        }
+    }
+}
+
+/// `blocks` with each formula as TeX set it, for the formats without a
+/// notation for its structure.
+fn show_formulas(blocks: &mut [Block]) {
+    fn line(l: &mut Vec<Inline>) {
+        for mut i in std::mem::take(l) {
+            match &mut i {
+                Inline::Formula(f) => {
+                    line(&mut f.shown);
+                    l.append(&mut f.shown);
+                    continue;
+                }
+                Inline::Link(_, inner) | Inline::Field(_, inner) => line(inner),
+                Inline::Note(_, blocks) => show_formulas(blocks),
+                _ => {}
+            }
+            l.push(i);
+        }
+    }
+    for b in blocks {
+        match b {
+            Block::Para(_, l) | Block::Heading(_, _, l) => line(l),
+            Block::List(_, items, _) => items.iter_mut().for_each(|i| show_formulas(i)),
+            Block::Table { rows, .. } => rows
+                .iter_mut()
+                .flatten()
+                .for_each(|c| show_formulas(&mut c.blocks)),
+            Block::Columns(_, _, inner) => show_formulas(inner),
         }
     }
 }
@@ -365,6 +414,12 @@ pub struct Flow {
 }
 
 impl Flow {
+    /// The document with its formulas as TeX set them.
+    pub fn with_shown_formulas(mut self) -> Flow {
+        show_formulas(&mut self.blocks);
+        self
+    }
+
     /// The blocks, the lines of the title (paragraphs of their own) one
     /// paragraph, without the starts of master pages.
     pub fn joined_blocks(&self) -> Vec<Block> {
@@ -437,6 +492,7 @@ impl Flow {
                         }
                     }
                     Inline::Link(_, l) | Inline::Field(_, l) => line(l, f, chars),
+                    Inline::Formula(m) => line(&m.shown, f, chars),
                     _ => {}
                 }
             }

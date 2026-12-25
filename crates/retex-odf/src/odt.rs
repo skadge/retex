@@ -18,9 +18,11 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
+use retex_flow::Formula;
 use retex_pdf_reader::PdfFile;
 
 use crate::collect::{CAPTURED, Collector, Item, Node, PageData, Probe, Run, glyph_forms};
+use crate::formulas::{FORMULA, formula_of};
 use crate::package::{NS, XML_HEAD, package};
 use crate::para::{
     Block, Grid, Hole, Nesting, Para, Part, Styles, TEXT_NESTED, alt, background, borders, lines,
@@ -368,6 +370,8 @@ struct Ctx<'p> {
     refs: HashMap<*const Run, String>,
     /// The runs that `\underline` underlines.
     underlined: HashSet<*const Run>,
+    /// The formula of each of its runs (see [`formula_of`]).
+    formulas: HashMap<*const Run, usize>,
     /// The runs in the frame of an `\fbox`: its rules' thickness and the
     /// space between them and the text.
     framed: HashMap<*const Run, (f64, f64, usize)>,
@@ -485,6 +489,8 @@ pub struct Built {
     pub files: Vec<(String, &'static str, Vec<u8>)>,
     pub title: Option<String>,
     pub warnings: Vec<String>,
+    /// The formulas that the content refers to by [`crate::formulas::FORMULA`].
+    pub formulas: Vec<Formula>,
 }
 
 /// Converts every page of `pdf`.
@@ -580,6 +586,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
             float: None,
             refs: HashMap::new(),
             underlined: HashSet::new(),
+            formulas: HashMap::new(),
             framed: HashMap::new(),
             code: None,
         };
@@ -600,6 +607,13 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
                 let frame = (n.num("W").unwrap_or(0.4), n.num("S").unwrap_or(3.0), n.id);
                 for r in n.runs() {
                     ctx.framed.insert(r as *const Run, frame);
+                }
+            }
+            if n.role == "math"
+                && let Some(k) = formula_of(n, k + 1, &mut styles)
+            {
+                for r in n.runs() {
+                    ctx.formulas.insert(r as *const Run, k);
                 }
             }
             if n.role == "uline" {
@@ -783,6 +797,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
         content,
         styles: styles_xml,
         files,
+        formulas: std::mem::take(&mut styles.formulas),
         title: (!title.is_empty()).then_some(title),
         warnings,
     }
@@ -2496,6 +2511,9 @@ impl Content {
                 escape(k)
             );
         }
+        if let Some(k) = ctx.formulas.get(&(r as *const Run)) {
+            xml = format!("<text:span {FORMULA}=\"{k}\">{xml}</text:span>");
+        }
         self.xml.push_str(&xml);
         self.text.push_str(&text);
         if after {
@@ -2973,7 +2991,10 @@ fn region_frame(
     let base = baseline
         .filter(|y| rule || (*y > b[1] && *y <= b[3]))
         .unwrap_or(b[3]);
-    let xml = char_frame(&name, Some("image/svg+xml"), b, base, &alt(n));
+    let mut xml = char_frame(&name, Some("image/svg+xml"), b, base, &alt(n));
+    if let Some(k) = formula_of(n, ctx.num, styles) {
+        xml.insert_str("<draw:frame".len(), &format!(" {FORMULA}=\"{k}\""));
+    }
     styles.files.push((name, "image/svg+xml", data));
     Some((xml, b))
 }

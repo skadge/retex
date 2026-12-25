@@ -23,7 +23,8 @@
 --                /ODF <</R (ref) /K (key)>> BDC around \ref;
 --   mathematics  R (math): inline, only characters (kept as text);
 --                (mathc): inline, built (fractions, roots, stacked
---                scripts); (mathd): displayed;
+--                scripts); (mathd): displayed; with /F (transcription)
+--                (retex-math.lua);
 --   tabulars     (mathc) with /Table 1, or (table) for those that hold
 --                paragraphs; their rows /ODF <</R (row) /T t /B b>> BDC
 --                and cells /ODF <</R (cell) /S span /L l /Rr r>> BDC;
@@ -531,6 +532,9 @@ local function mark_tabular(head)
 end
 
 luatexbase.add_to_callback("post_mlist_to_hlist_filter", function(head, display)
+  -- The formula's transcription (retex-math.lua).
+  local formula = retexodf.formula
+  retexodf.formula = nil
   if not head then
     return head
   end
@@ -551,7 +555,8 @@ luatexbase.add_to_callback("post_mlist_to_hlist_filter", function(head, display)
   if role == "mathc" and underline(head) then
     role = "uline"
   end
-  head = node.insert_before(head, head, literal("/ODF <</R (" .. role .. ")>> BDC"))
+  formula = formula and role ~= "uline" and " /F (" .. formula .. ")" or ""
+  head = node.insert_before(head, head, literal("/ODF <</R (" .. role .. ")" .. formula .. ">> BDC"))
   node.insert_after(head, node.tail(head), literal("EMC"))
   return head
 end, "retexodf.math")

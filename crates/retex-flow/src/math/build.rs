@@ -60,7 +60,8 @@ fn atom(class: Class, text: impl Into<String>, variant: Variant) -> Node {
     })
 }
 
-/// The node of `list`: its only part, or a row.
+/// The node of `list`: its only part, or a row. Empty groups (`{}`)
+/// are left out.
 fn row(list: &[Raw]) -> Option<Node> {
     let mut parts = parts(list)?;
     Some(if parts.len() == 1 {
@@ -157,7 +158,42 @@ fn parts(list: &[Raw]) -> Option<Vec<Node>> {
             Raw::Formula(l) => out.push(row(l)?),
         }
     }
-    Some(joined(compose(out)?))
+    out.retain(|n| !matches!(n, Node::Row(l) if l.is_empty()));
+    Some(joined(enclosed(compose(out)?)))
+}
+
+/// amsmath's binomials: a fraction without a rule between two
+/// delimiters, and spaces that bring them nearer.
+fn enclosed(mut l: Vec<Node>) -> Vec<Node> {
+    if let [
+        Node::Atom(open),
+        Node::Space(_),
+        Node::Fraction { rule: false, .. },
+        Node::Space(_),
+        Node::Atom(close),
+    ] = l.as_slice()
+        && open.class == Class::Opening
+        && close.class == Class::Closing
+    {
+        let (open, close) = (open.text.clone(), close.text.clone());
+        return vec![Node::Fence {
+            open,
+            close,
+            content: Box::new(l.swap_remove(2)),
+        }];
+    }
+    l
+}
+
+/// The class of the delimiter `d` where TeX does not say it (`\big(`).
+fn delimiter_class(d: &str) -> Class {
+    if d.contains(['(', '[', '{', '⟨', '⌊', '⌈']) {
+        Class::Opening
+    } else if d.contains([')', ']', '}', '⟩', '⌋', '⌉']) {
+        Class::Closing
+    } else {
+        Class::Symbol
+    }
 }
 
 /// Plain TeX's `\root … \of`, which LaTeX's `\sqrt[…]` uses: the degree
@@ -253,21 +289,26 @@ fn symbol(kind: u8, g: &Glyph) -> Option<Node> {
 /// of the noad where it is one symbol (`\mathbin{…}`) or a function's
 /// name (`\mathop{…}`).
 fn classed(kind: u8, n: Node) -> Node {
-    if matches!(kind, noad::ORD | noad::INNER | noad::VCENTER) {
-        return n;
-    }
+    let plain = matches!(kind, noad::ORD | noad::INNER | noad::VCENTER);
     match n {
-        Node::Atom(a) => {
-            let class = class_of(kind, ' ');
-            Node::Atom(Atom { class, ..a })
-        }
         // `\big(`: a delimiter without content in a box.
         Node::Fence {
             open,
             close,
             content,
         } if content.is_empty() && (open.is_empty() || close.is_empty()) => {
-            atom(class_of(kind, ' '), open + &close, Variant::Upright)
+            let text = open + &close;
+            let class = if plain {
+                delimiter_class(&text)
+            } else {
+                class_of(kind, ' ')
+            };
+            atom(class, text, Variant::Upright)
+        }
+        n if plain => n,
+        Node::Atom(a) => {
+            let class = class_of(kind, ' ');
+            Node::Atom(Atom { class, ..a })
         }
         // An operator's name with spaces or a kern around it.
         Node::Row(mut l) => {
@@ -318,6 +359,11 @@ fn accent([nucleus, sub, sup, top, bottom, overlay]: &[Vec<Raw>; 6]) -> Option<N
             [Raw::Char(g)] => spacing(unicode(g)?.0)?,
             _ => return None,
         };
+        // amsmath's accents on accents: they are on a space, and what they
+        // belong to follows them.
+        if n.is_empty() {
+            return None;
+        }
         n = Node::Accent {
             base: Box::new(n),
             mark,
@@ -415,8 +461,13 @@ fn compose(l: Vec<Node>) -> Option<Vec<Node>> {
     for n in l {
         let c = single(&n);
         // The piece before, over a negative space (`\joinrel`).
-        let joined = matches!(out.last(), Some(Node::Space(w)) if *w < 0.0);
-        let at = out.len().checked_sub(1 + usize::from(joined));
+        let near = out.iter().rposition(|n| !matches!(n, Node::Space(_)));
+        let gap: f64 = out[near.map_or(0, |k| k + 1)..]
+            .iter()
+            .map(|n| if let Node::Space(w) = n { *w } else { 0.0 })
+            .sum();
+        let joined = gap < 0.0;
+        let at = near.filter(|k| joined || k + 1 == out.len());
         let before = at.and_then(|k| single(&out[k]));
         let whole = match (before, c) {
             (Some(NOT), Some(c)) => match negated(c) {

@@ -17,7 +17,9 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
-use crate::flow::{Block, Field, Flow, Frame, Inline, Label, ParaStyle, TabKind, TextStyle, plain};
+use crate::flow::{
+    Block, Field, Flow, Formula, Frame, Inline, Label, ParaStyle, TabKind, TextStyle, plain,
+};
 
 /// The size of most of the text, in CSS pixels.
 const TEXT_PX: f64 = 18.0;
@@ -79,6 +81,7 @@ pub fn write_files(flow: &Flow, opts: &HtmlOptions, stem: &str) -> Vec<(String, 
         lists: HashMap::new(),
         list_css: String::new(),
         used_text: vec![false; flow.text_styles.len()],
+        used_math: false,
         used_para: vec![false; flow.para_styles.len()],
         assets: Assets {
             dir: files.then(|| format!("{stem}_files")),
@@ -428,6 +431,7 @@ fn line_text(l: &[Inline]) -> String {
         match i {
             Inline::Text(t, _) => s.push_str(t),
             Inline::Link(_, inner) => s.push_str(&line_text(inner)),
+            Inline::Formula(f) => s.push_str(&line_text(&f.shown)),
             _ => {}
         }
     }
@@ -749,6 +753,8 @@ struct Html<'a> {
     lists: HashMap<String, String>,
     list_css: String,
     used_text: Vec<bool>,
+    /// Whether a formula is MathML.
+    used_math: bool,
     used_para: Vec<bool>,
     assets: Assets,
     /// SVG pictures larger than this are drawn as images.
@@ -833,6 +839,10 @@ impl Html<'_> {
     fn text_of(&self, l: &[Inline]) -> String {
         let pieces: Vec<(&str, f64)> = l
             .iter()
+            .flat_map(|i| match i {
+                Inline::Formula(f) => f.shown.as_slice(),
+                i => std::slice::from_ref(i),
+            })
             .filter_map(|i| match i {
                 Inline::Text(t, s) => Some((t.as_str(), self.flow.text_styles[*s].raise)),
                 _ => None,
@@ -1312,7 +1322,12 @@ impl Html<'_> {
                             Inline::Break => vec![Inline::Text(" ".to_owned(), style)],
                             i => vec![i],
                         })
-                        .filter(|i| matches!(i, Inline::Text(..) | Inline::Picture { .. }))
+                        .filter(|i| {
+                            matches!(
+                                i,
+                                Inline::Text(..) | Inline::Picture { .. } | Inline::Formula(_)
+                            )
+                        })
                         .collect();
                     let html = self.inlines(&bare);
                     self.headings.push(Heading {
@@ -1412,6 +1427,11 @@ impl Html<'_> {
                 a.pop();
             }
         }
+        // The size of the text around the formulas.
+        let size = l.iter().find_map(|i| match i {
+            Inline::Text(t, s) if !t.trim().is_empty() => self.flow.text_styles[*s].size,
+            _ => None,
+        });
         for i in &l {
             match i {
                 Inline::Text(t, s) => {
@@ -1445,6 +1465,7 @@ impl Html<'_> {
                         esc(label)
                     );
                 }
+                Inline::Formula(f) => out.push_str(&self.formula(f, size)),
                 Inline::Anchor(name) => {
                     let _ = write!(out, "<a id=\"{}\"></a>", esc(name));
                 }
@@ -1454,6 +1475,31 @@ impl Html<'_> {
             }
         }
         out
+    }
+
+    /// A formula as MathML, in the size of the text around it, `around`
+    /// (its own where there is none), with the spaces at its ends.
+    fn formula(&mut self, f: &Formula, around: Option<f64>) -> String {
+        self.used_math = true;
+        let text = line_text(&f.shown);
+        let mut style = String::new();
+        let size = around.unwrap_or(f.size);
+        if (size - self.base).abs() > 0.05 * self.base {
+            let _ = write!(style, "font-size:{};", self.rem(size));
+        }
+        if let Some(c) = &f.color {
+            let _ = write!(style, "color:{c};");
+        }
+        let mut math = f.math.mathml(f.block);
+        if !style.is_empty() {
+            math.insert_str("<math".len(), &format!(" style=\"{style}\""));
+        }
+        let space = |yes: bool| if yes { " " } else { "" };
+        format!(
+            "{}{math}{}",
+            space(text.starts_with(' ')),
+            space(text.ends_with(' '))
+        )
     }
 
     /// A picture in a line: SVG in the page, an image as a data URL.
@@ -1836,6 +1882,9 @@ impl Html<'_> {
                  @media print {{nav.contents,.pager{{display:none}} body.paged{{padding:0}}}}\n",
                 body_font,
             );
+        }
+        if self.used_math {
+            css.push_str("math{text-indent:0;hyphens:manual;-webkit-hyphens:manual}\n");
         }
         let mut narrow = String::new();
         for (k, s) in f.para_styles.iter().enumerate() {

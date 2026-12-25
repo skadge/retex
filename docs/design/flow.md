@@ -75,7 +75,7 @@ output has it. The first three rows were checked on a test document.
 | Alternative text of images (`alt=` of `\includegraphics`) | HTML has `alt=""` |
 | Author and title of the PDF's metadata (`pdfauthor`, `pdftitle`) | no output names the authors in its metadata; without `\maketitle` only HTML has the title |
 | Whether a picture is a formula, a drawing or an image | all are pictures |
-| Structure of a formula | no MathML can be written |
+| Structure of matrices and aligned formulas | HTML has pictures of them |
 | Language of a part of the text | only the document's language is known |
 | Pages of the PDF, by number | no list of pages can be written |
 
@@ -407,6 +407,7 @@ pub enum Inline {
     Text(String, TextId),
     Link(Target, Vec<Inline>),
     Picture(Picture),
+    Formula(Formula),
     Note(Note),
     Anchor(String),
     Page(String),
@@ -421,6 +422,7 @@ pub enum Inline {
 | `Text` | present | a run in one style; two consecutive runs have different styles |
 | `Link` | changed | `Target` is `Uri(text)` or `Anchor(name)`; a text with `#` today |
 | `Picture` | present | see below |
+| `Formula` | present | a formula whose structure is known, see below |
 | `Note` | present | a footnote, at the place of its mark |
 | `Anchor` | present | a place that links go to |
 | `Page` | new | a page of the PDF starts here; its printed number |
@@ -439,18 +441,29 @@ Links are not nested. The content of a note has no notes.
 | `above` | present | how far the top is above the baseline |
 | `kind` | new | `Image`, `Drawing`, `Formula { display }` or `Rule` |
 | `alt` | present | the alternative text |
-| `math` | new | the structure of a formula, where it is known (*Formulas*) |
 
 For a formula the alternative text is today the text of its glyphs in the
-order of the page (`a +bc` for $a+\frac{b}{c}$). The builder should prefer,
-in this order, the alternative text that the document gives (`alt=` of
-`\includegraphics`, `/Alt` of a tagged PDF), a text made from the structure
-of a formula, and the text of the glyphs. A `Rule` is decoration and has an
+order of the page (`a +bc` for $a+\frac{b}{c}$). The builder should prefer
+the alternative text that the document gives (`alt=` of `\includegraphics`,
+`/Alt` of a tagged PDF), then a text made from the structure of a formula,
+and use the text of the glyphs last. A `Rule` is decoration and has an
 empty alternative text. An `Image` or `Drawing` without a text has none,
 which differs from an empty one, so that a writer can report it.
 
-A picture always has its resource, also when it has `math`. A writer that
-does not use the structure shows the picture.
+### Formulas in a line
+
+| Field | Mark | Meaning |
+|---|---|---|
+| `math` | present | the structure of the formula (*Formulas*) |
+| `block` | present | whether TeX set it on a line of its own |
+| `size` | present | the size of its text |
+| `color` | present | its colour, if it is in one that is not black |
+| `shown` | present | the formula as TeX set it: text in its styles, or a picture |
+
+A writer that does not use the structure writes `shown`
+(`Flow::with_shown_formulas` puts it in the place of each formula). A
+formula without a known structure is no `Formula`: its characters are in
+the line as `Text`, or it is a `Picture` of kind `Formula`.
 
 ### Notes
 
@@ -610,7 +623,9 @@ made public.
 
 ## Formulas
 
-All of this part is new. A formula is recorded as TeX's math list, after
+Ordinary formulas are present. Matrices and alignments (`Table` below) and
+the classic mathematical fonts other than Computer Modern, Latin Modern and
+the AMS fonts are new. A formula is recorded as TeX's math list, after
 the expansion of macros and before TeX turns the list into boxes. The
 document's own macros and those of packages need no particular treatment
 then, which a converter of LaTeX source would have to give them.
@@ -619,18 +634,24 @@ then, which a converter of LaTeX source would have to give them.
 
 1. The support code reads each math list in
    `pre_mlist_to_hlist_filter` and transcribes it, without interpreting
-   it, into the mark of the formula. Characters are written as their font
-   and code. The marks themselves (`math`, `mathc`, `mathd`) are made in
+   it, into the mark of the formula (`retex-math.lua`; the notation is
+   documented in `math/transcript.rs`). Characters are written as their
+   font and code. The marks themselves (`math`, `mathc`, `mathd`) are made in
    `post_mlist_to_hlist_filter`, as today.
 2. The builder parses the transcription into the tree below. It maps
-   characters to Unicode with the tables that `retex-svg` uses for text,
-   for classic and OpenType fonts.
+   characters of classic fonts to Unicode with tables of its own
+   (`math/encodings.rs`). They were compared with the 281 symbols that
+   LaTeX and `amssymb` define by a code and that `unicode-math` names.
 3. The writers convert the tree. HTML and EPUB make Presentation MathML.
    Browsers set it with a mathematical font of their own, so that a
    formula does not look exactly as in the PDF. In exchange it can be read
    by assistive technology, searched, copied and scaled with the text. For
    these two formats the structure of the formula has priority over its
-   appearance, and there is no option for pictures.
+   appearance, and there is no option for pictures. One difference was
+   observed: Chromium with Latin Modern Math does not stretch the bar of
+   `\overline{ab}` over both letters, and Firefox does.
+   The sizes given by `\bigl` and its variants are not recorded, so that
+   these delimiters have the size of the text.
    The same tree can later give the formulas of DOCX (`m:oMath`) and the
    formula objects of ODT.
 
@@ -648,15 +669,15 @@ the PDF, can be compared with that of retex. Its code is not consulted.
 | Node | Content |
 |---|---|
 | `Row` | nodes in sequence |
-| `Atom { class, text, variant }` | an identifier, number, operator, relation or punctuation, by TeX's class of the noad; `variant` is the alphabet (bold, script, blackboard) |
+| `Atom { class, text, variant }` | a symbol, a number or a name. `class` is `Identifier`, `Number`, `Symbol`, `Binary`, `Relation`, `Operator`, `Opening`, `Closing` or `Punctuation`, from TeX's class of the noad; `variant` is the alphabet (bold, script, blackboard and others) |
 | `Script { base, sub, sup, limits }` | sub- and superscripts, beside the base or above and below it |
-| `Fraction { num, denom, rule }` | the thickness of the rule, zero for binomials |
+| `Fraction { num, denom, rule }` | `rule` tells whether there is one; binomials have none |
 | `Root { radicand, degree }` | |
 | `Accent { base, mark, below }` | |
 | `Fence { open, close, content }` | delimiters that TeX sized |
-| `Text(inlines)` | the text of `\text` or of a box |
-| `Table { rows, columns }` | a matrix, `cases`, an alignment |
-| `Space(width)` | |
+| `Text(text)` | the text of `\text` or of a box, without its styles |
+| `Table { rows, columns }` | (new) a matrix, `cases`, an alignment |
+| `Space(width)` | in ems |
 
 Consecutive digits form one number, and letters set as a word (operator
 names) form one identifier.
@@ -682,11 +703,12 @@ These were observed in the math lists of small documents.
 
 A formula that contains anything the converter does not know, or a
 character without a known Unicode value, has no `math`. A partial tree
-must not be recorded. The builder also compares the characters of the
-tree with the glyphs that the formula draws in the PDF. If they differ,
-other than in the pieces of delimiters and roots, the tree is discarded.
-The formula is then a picture, as today, and the number of these formulas
-is a warning.
+must not be recorded. The builder also compares the letters and digits of
+the tree with those that the formula draws in the PDF. If they differ, the
+tree is discarded. Other symbols are not compared, because delimiters and
+roots are drawn in pieces and the PDF gives some symbols a wrong text. The
+formula is then text or a picture, as without a structure. A warning with
+the number of these formulas is new.
 
 Diagrams (`tikz-cd`, `xy`) are not formulas in this sense and remain
 pictures.
@@ -841,8 +863,9 @@ makes them possible, each in a commit of its own with a test.
 7. **Data that no output has today**: values of items, alternative texts,
    metadata, kinds of pictures.
 8. **Formulas**, in stages that can each be merged: the transcription and
-   the tree for ordinary formulas with OpenType and Computer Modern fonts;
-   matrices and alignments; the other classic mathematical fonts. The
+   the tree for ordinary formulas with OpenType and Computer Modern fonts
+   (present, handed over through an attribute in the ODT XML that step 4
+   removes); matrices and alignments; the other classic mathematical fonts. The
    HTML writer is the first to use them.
 9. **EPUB**, after the division of `html.rs`.
 

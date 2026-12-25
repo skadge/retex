@@ -20,6 +20,7 @@
 mod collect;
 mod docx;
 mod flow;
+mod formulas;
 mod html;
 mod master;
 mod md;
@@ -47,7 +48,10 @@ pub use zip::unzip;
 
 /// The Lua code that marks a document's structure for the conversion,
 /// to run before the document (see the file's comments).
-pub const SUPPORT: &str = include_str!("retex-odf.lua");
+pub const SUPPORT: &str = concat!(
+    include_str!("retex-odf.lua"),
+    include_str!("retex-math.lua")
+);
 
 /// How to convert.
 pub struct Options<'a> {
@@ -135,7 +139,7 @@ fn info_title(pdf: &PdfFile) -> Option<String> {
 /// Converts the pages of `pdf` to the flowing text of a DOCX document
 /// (Office Open XML, as Word reads it).
 pub fn docx(pdf: &PdfFile, opts: &Options) -> Converted {
-    let f = flow::read(odt::build(pdf, opts));
+    let f = flow::read(odt::build(pdf, opts)).with_shown_formulas();
     Converted {
         data: docx::write(&f),
         warnings: f.warnings,
@@ -155,7 +159,7 @@ pub struct Markdown {
 /// Converts the pages of `pdf` to the flowing text of a Markdown
 /// document, whose pictures are files in directory `media`.
 pub fn markdown(pdf: &PdfFile, opts: &Options, media: &str) -> Markdown {
-    let f = flow::read(odt::build(pdf, opts));
+    let f = flow::read(odt::build(pdf, opts)).with_shown_formulas();
     let m = md::write(&f, media);
     Markdown {
         text: m.text,

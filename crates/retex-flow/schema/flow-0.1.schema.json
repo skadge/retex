@@ -409,6 +409,7 @@
         {"$ref": "#/$defs/text"},
         {"$ref": "#/$defs/link"},
         {"$ref": "#/$defs/picture"},
+        {"$ref": "#/$defs/formula"},
         {"$ref": "#/$defs/footnote"},
         {"$ref": "#/$defs/anchor"},
         {"$ref": "#/$defs/page_mark"},
@@ -501,10 +502,22 @@
         "alt": {
           "description": "Absent: the document gives none. Empty: decoration.",
           "type": "string"
-        },
-        "math": {"$ref": "#/$defs/math"}
+        }
       },
       "required": ["type", "resource", "width", "height", "above", "kind"],
+      "additionalProperties": false
+    },
+    "formula": {
+      "type": "object",
+      "properties": {
+        "type": {"const": "formula"},
+        "math": {"$ref": "#/$defs/math"},
+        "block": {"type": "boolean"},
+        "size": {"$ref": "#/$defs/size"},
+        "color": {"$ref": "#/$defs/color"},
+        "shown": {"type": "array", "items": {"$ref": "#/$defs/inline"}}
+      },
+      "required": ["type", "math", "block", "size", "shown"],
       "additionalProperties": false
     },
     "footnote": {
@@ -785,9 +798,10 @@
               "enum": [
                 "identifier",
                 "number",
-                "operator",
-                "large_operator",
+                "symbol",
+                "binary",
                 "relation",
+                "operator",
                 "opening",
                 "closing",
                 "punctuation"
@@ -801,9 +815,14 @@
                 "italic",
                 "bold_italic",
                 "script",
+                "bold_script",
                 "fraktur",
+                "bold_fraktur",
                 "blackboard",
                 "sans_serif",
+                "bold_sans_serif",
+                "sans_serif_italic",
+                "sans_serif_bold_italic",
                 "monospace"
               ]
             }
@@ -829,7 +848,7 @@
             "type": {"const": "fraction"},
             "num": {"$ref": "#/$defs/math"},
             "denom": {"$ref": "#/$defs/math"},
-            "rule": {"$ref": "#/$defs/size"}
+            "rule": {"type": "boolean"}
           },
           "required": ["type", "num", "denom", "rule"],
           "additionalProperties": false
@@ -870,9 +889,9 @@
           "type": "object",
           "properties": {
             "type": {"const": "text"},
-            "content": {"type": "array", "items": {"$ref": "#/$defs/inline"}}
+            "text": {"type": "string"}
           },
-          "required": ["type", "content"],
+          "required": ["type", "text"],
           "additionalProperties": false
         },
         {
@@ -890,7 +909,7 @@
         },
         {
           "type": "object",
-          "properties": {"type": {"const": "space"}, "width": {"$ref": "#/$defs/length"}},
+          "properties": {"type": {"const": "space"}, "width": {"description": "In ems.", "type": "number"}},
           "required": ["type", "width"],
           "additionalProperties": false
         }
