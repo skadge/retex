@@ -258,3 +258,23 @@ fn epub_authors_and_margins() {
     assert!(text.contains("<table style=\"margin-left:57."), "{text}");
     assert!(css.contains("margin-left:4") && css.contains("%"), "{css}");
 }
+
+/// Sizes are relative to the text around them, once.
+#[test]
+fn epub_sizes_in_em() {
+    let (css, text) = css_and_text(
+        "epubem",
+        "\\documentclass{article}\\begin{document}\\section{Title}\n\
+         Text that is longer than the code is.\\footnote{A note.}\n\n\
+         {\\small\\begin{verbatim}\nsmall code\n\\end{verbatim}}\n\\end{document}\n",
+    );
+    assert!(
+        !css.contains("rem") && !text.contains("rem;"),
+        "{css}\n{text}"
+    );
+    assert!(css.contains("font-size:1.4"), "{css}");
+    let pre = &text[text.find("<pre").unwrap()..];
+    let pre = &pre[..pre.find('>').unwrap()];
+    assert!(!pre.contains("font-size"), "{pre}");
+    assert!(css.contains(".footnotes{margin-top:2em}"), "{css}");
+}

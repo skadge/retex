@@ -398,18 +398,18 @@ fn style_sheet(h: &mut Markup) -> String {
     css.push_str(
         "p,h1,h2,h3,h4,h5,h6,figure,figcaption,table,ul,ol,blockquote{margin:0;text-indent:0;font-size:inherit;font-weight:inherit}\n\
          h1,h2,h3,h4,h5,h6{break-after:avoid;page-break-after:avoid;hyphens:none}\n\
-         header{margin-bottom:1rem}\n\
+         header{margin-bottom:1em}\n\
          a{color:inherit;text-decoration-color:#7a8cbf}\n\
          ul,ol{padding-left:2em}\n\
-         figure{break-inside:avoid;page-break-inside:avoid;margin:0.6rem 0}\n\
+         figure{break-inside:avoid;page-break-inside:avoid;margin:0.6em 0}\n\
          .box{break-inside:avoid;page-break-inside:avoid}\n\
          .box-title>:first-child,.box-body>:first-child{margin-top:0}\n\
          pre{margin:0;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;text-indent:0;hyphens:none}\n\
          .framed .pic{outline:1px solid;outline-offset:3px}\n\
          .pic{display:inline-block;max-width:100%;height:auto;line-height:0;text-indent:0}\n\
          .pic>svg{display:block;width:100%;height:100%;overflow:visible}\n\
-         table{border-collapse:collapse;margin-top:0.3rem;margin-bottom:0.3rem}\n\
-         td{padding:0.1rem 0.45rem;vertical-align:top;text-align:left}\n\
+         table{border-collapse:collapse;margin-top:0.3em;margin-bottom:0.3em}\n\
+         td{padding:0.1em 0.45em;vertical-align:top;text-align:left}\n\
          .eq{display:table;width:100%;text-indent:0}\n\
          .eq>span{display:table-cell;vertical-align:middle}\n\
          .eq>:first-child{width:12%}\n\
@@ -422,9 +422,9 @@ fn style_sheet(h: &mut Markup) -> String {
          .tabs>.line{border-bottom-style:solid}\n\
          .tab{display:inline-block;width:1.5em}\n\
          .fnref{line-height:0}\n\
-         .footnotes{margin-top:2rem;font-size:0.9rem}\n\
-         .footnotes hr{width:30%;margin:0 0 0.5rem;border:0;border-top:1px solid}\n\
-         .footnote{margin-bottom:0.3rem}\n\
+         .footnotes{margin-top:2em}\n\
+         .footnotes hr{width:30%;margin:0 0 0.5em;border:0;border-top:1px solid}\n\
+         .footnote{margin-bottom:0.3em}\n\
          .footnote .back{text-decoration:none;margin-right:0.3em}\n\
          math{text-indent:0;hyphens:none}\n",
     );

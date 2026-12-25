@@ -702,7 +702,13 @@ impl Markup<'_> {
         if s == "0" || s == "-0" {
             "0".to_owned()
         } else {
-            format!("{s}rem")
+            // (Some reading systems set the size of the text on `body`,
+            // which `rem` does not follow.)
+            let unit = match self.syntax {
+                Syntax::Epub => "em",
+                _ => "rem",
+            };
+            format!("{s}{unit}")
         }
     }
 
@@ -850,7 +856,11 @@ impl Markup<'_> {
         // The lines' spacing from their text's size.
         let size = sizes.into_iter().max_by_key(|s| s.1);
         let style = size.map_or(String::new(), |(v, _)| {
-            format!(" style=\"font-size:{};line-height:1.3\"", self.rem(v))
+            match self.syntax {
+                // (Sizes in `em` would be parts of it.)
+                Syntax::Epub => format!(" style=\"line-height:{:.2}\"", 1.3 * v / self.base),
+                _ => format!(" style=\"font-size:{};line-height:1.3\"", self.rem(v)),
+            }
         });
         format!("<pre class=\"{class}\"{style}>{}</pre>\n", lines.join("\n"))
     }
@@ -1125,6 +1135,14 @@ impl Markup<'_> {
         Some(format!(
             "<span style=\"width:{width}\"></span><span>{row}</span><span>{number}</span>"
         ))
+    }
+
+    /// A length in points in a text of size `size`.
+    pub fn inside(&self, v: f64, size: f64) -> String {
+        match self.syntax {
+            Syntax::Epub => self.rem(v * self.base / size.max(1.0)),
+            _ => self.rem(v),
+        }
     }
 
     /// A margin of `v` points: a wide one as a part of the page's width,

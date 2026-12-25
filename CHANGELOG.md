@@ -62,6 +62,9 @@
 * Wide left margins in HTML and EPUB are a part of the width of the page,
   and a table at the right edge stays there: on a narrow page the text ran
   over the edge. The cells of a column start at the same place.
+* Lengths in the style sheet of an EPUB are relative to the text around
+  them, not to the document. In reading systems that set the size of the
+  text on `body`, headings stayed as they were.
 * Words that TeX set close together in a tight line are no longer joined in
   the text formats.
 
