@@ -4,10 +4,11 @@
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use retex_flow::Formula;
+pub use retex_flow::Rule;
+use retex_flow::{Label, LabelText};
 
 use crate::collect::{CAPTURED, Item, Node, Picture, Run};
-use crate::styles::{Fonts, StyleSet, escape, pt, text_content};
+use crate::styles::{Fonts, StyleSet, escape, hex, pt, text_content, thousandth};
 
 /// What a page's tree holds, in order.
 pub enum Block<'a> {
@@ -247,12 +248,7 @@ pub struct Styles<'a> {
     pub columns: StyleSet,
     pub rows: StyleSet,
     pub cells: StyleSet,
-    /// The image files, by content (shared by slides).
-    pub images: HashMap<Vec<u8>, String>,
-    /// The files to add to the package.
-    pub files: Vec<(String, &'static str, Vec<u8>)>,
-    /// The links of the page being laid out: boxes and targets.
-    pub links: Vec<([f64; 4], String)>,
+    pub files: Files,
     /// Reads a file of the document (a movie's).
     pub read_file: &'a dyn Fn(&str) -> Option<Vec<u8>>,
     /// The media files, by path.
@@ -260,14 +256,6 @@ pub struct Styles<'a> {
     /// The last number given to an `xml:id`: ids are unique in the
     /// document, not only on their slide.
     pub last_id: usize,
-    /// Whether tables of contents are indexes (`text:table-of-content`:
-    /// the ODT document, not the readers of `flow`).
-    pub indexes: bool,
-    /// The formulas whose structure is known, for the readers of `flow`
-    /// (nothing shown in them yet), and which each one of the pages is
-    /// (page and sequence).
-    pub formulas: Vec<Formula>,
-    pub formula_of: HashMap<(usize, usize), Option<usize>>,
 }
 
 impl<'a> Styles<'a> {
@@ -290,15 +278,10 @@ impl<'a> Styles<'a> {
             columns: StyleSet::new("table-column", "TbC"),
             rows: StyleSet::new("table-row", "TbR"),
             cells: StyleSet::new("table-cell", "TbX"),
-            images: HashMap::new(),
-            files: Vec::new(),
-            links: Vec::new(),
+            files: Files::default(),
             read_file,
             media: HashMap::new(),
             last_id: 0,
-            indexes: false,
-            formulas: Vec::new(),
-            formula_of: HashMap::new(),
         }
     }
 
@@ -313,7 +296,7 @@ impl<'a> Styles<'a> {
                 let base = path.rsplit(['/', '\\']).next().unwrap_or(path);
                 let name = format!("Media/{}-{}", self.media.len() + 1, base);
                 let mime = media_type(path).unwrap_or("application/octet-stream");
-                self.files.push((name.clone(), mime, data));
+                self.files.list.push((name.clone(), mime, data));
                 name
             }
             None => path.to_owned(),
@@ -331,11 +314,21 @@ impl<'a> Styles<'a> {
         let base = path.rsplit(['/', '\\']).next().unwrap_or(path);
         let name = format!("Media/{}-{}", self.media.len() + 1, base);
         let mime = media_type(path).unwrap_or("application/octet-stream");
-        self.files.push((name.clone(), mime, data.to_vec()));
+        self.files.list.push((name.clone(), mime, data.to_vec()));
         self.media.insert(path.to_owned(), name.clone());
         name
     }
+}
 
+/// The files of a document's package: name, media type and data.
+#[derive(Default)]
+pub struct Files {
+    pub list: Vec<(String, &'static str, Vec<u8>)>,
+    /// The names of the image files, by content (one for the same image).
+    images: HashMap<Vec<u8>, String>,
+}
+
+impl Files {
     /// The name in the package of an image file.
     pub fn picture(&mut self, data: &[u8], ext: &'static str) -> String {
         if let Some(n) = self.images.get(data) {
@@ -347,7 +340,7 @@ impl<'a> Styles<'a> {
         } else {
             "image/jpeg"
         };
-        self.files.push((name.clone(), mime, data.to_vec()));
+        self.list.push((name.clone(), mime, data.to_vec()));
         self.images.insert(data.to_vec(), name.clone());
         name
     }
@@ -369,23 +362,6 @@ pub fn alt(n: &Node) -> String {
         }
         out.push_str(&r.text);
         prev = Some(r);
-    }
-    out
-}
-
-/// Text `text` of run `r` (`prefix` more characters before the run's,
-/// spaces) in spans of style `style`, in pieces in and out of the boxes
-/// of `links`.
-pub fn linked(
-    r: &Run,
-    text: &str,
-    prefix: isize,
-    style: &str,
-    links: &[([f64; 4], String)],
-) -> String {
-    let mut out = String::new();
-    for (piece, href) in link_pieces(r, text, prefix, links) {
-        piece_xml(&mut out, &piece, href.map(String::as_str), style);
     }
     out
 }
@@ -625,52 +601,91 @@ impl<'a> Para<'a> {
     }
 }
 
-/// A list level's style for its first label.
-pub fn list_level(
-    level: usize,
-    label: &[&Run],
-    indent: f64,
-    width: f64,
-    text_size: f64,
-    styles: &mut Styles,
-) -> String {
-    let text: String = label.iter().map(|r| r.text.as_str()).collect::<String>();
-    let text = text.trim();
-    let props = format!(
-        "<style:list-level-properties text:space-before=\"{}\" text:min-label-width=\"{}\"/>",
-        pt(indent.max(0.0)),
-        pt(width.max(0.0))
+/// The style of a level of a list, from its first label.
+pub fn list_level(level: &ListLevel, fonts: &mut Fonts) -> retex_flow::ListLevel {
+    match level {
+        ListLevel::Image {
+            name,
+            bullet: b,
+            space_before,
+            min_label_width,
+        } => retex_flow::ListLevel {
+            label: Label::Image(
+                name.clone(),
+                (thousandth(b[2] - b[0]), thousandth(b[3] - b[1])),
+            ),
+            before: thousandth(*space_before),
+            width: thousandth(*min_label_width),
+            text: None,
+        },
+        ListLevel::Label {
+            label,
+            indent,
+            width,
+            size,
+        } => {
+            let text: String = label.iter().map(|r| r.text.as_str()).collect::<String>();
+            let text = text.trim();
+            let bullet = |c: Option<char>| Label::Bullet(c.unwrap_or('\u{2022}').to_string());
+            retex_flow::ListLevel {
+                label: match numbering(text) {
+                    _ if label.is_empty() => bullet(None),
+                    Some(n) => Label::Number {
+                        format: n.format.to_owned(),
+                        prefix: n.prefix.to_owned(),
+                        suffix: n.suffix.to_owned(),
+                        start: n.start,
+                    },
+                    None => bullet(text.chars().next()),
+                },
+                before: thousandth(indent.max(0.0)),
+                width: thousandth(width.max(0.0)),
+                text: label.first().map(|run| LabelText {
+                    family: fonts.get(&run.font).decl.clone(),
+                    color: hex(run.color),
+                    scale: (run.size / size.max(1e-6) * 100.0).round() / 100.0,
+                }),
+            }
+        }
+    }
+}
+
+/// A level of a list as ODF, `d` its number from 1.
+pub fn level_xml(d: usize, level: &retex_flow::ListLevel) -> String {
+    let place = format!(
+        "text:space-before=\"{}\" text:min-label-width=\"{}\"",
+        pt(level.before),
+        pt(level.width)
     );
-    let Some(run) = label.first() else {
-        return format!(
-            "<text:list-level-style-bullet text:level=\"{level}\" text:bullet-char=\"\u{2022}\">{props}</text:list-level-style-bullet>"
-        );
-    };
-    let face = styles.fonts.get(&run.font);
-    let tprops = format!(
-        "<style:text-properties style:font-name=\"{}\" fo:color=\"{}\" fo:font-size=\"{}%\"/>",
-        escape(&face.decl),
-        crate::styles::hex(run.color),
-        (run.size / text_size.max(1e-6) * 100.0).round()
-    );
-    match numbering(text) {
-        Some(Numbering {
-            format: f,
-            start,
+    let props = format!("<style:list-level-properties {place}/>");
+    let text = level.text.as_ref().map_or(String::new(), |t| {
+        format!(
+            "<style:text-properties style:font-name=\"{}\" fo:color=\"{}\" fo:font-size=\"{}%\"/>",
+            escape(&t.family),
+            t.color,
+            (t.scale * 100.0).round()
+        )
+    });
+    match &level.label {
+        Label::Image(name, (w, h)) => format!(
+            "<text:list-level-style-image text:level=\"{d}\" xlink:href=\"{name}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"><style:list-level-properties {place} fo:width=\"{}\" fo:height=\"{}\" style:vertical-pos=\"middle\" style:vertical-rel=\"line\"/></text:list-level-style-image>",
+            pt(*w),
+            pt(*h)
+        ),
+        Label::Number {
+            format,
             prefix,
             suffix,
-        }) => format!(
-            "<text:list-level-style-number text:level=\"{level}\" style:num-format=\"{f}\" style:num-prefix=\"{}\" style:num-suffix=\"{}\" text:start-value=\"{start}\">{props}{tprops}</text:list-level-style-number>",
+            start,
+        } => format!(
+            "<text:list-level-style-number text:level=\"{d}\" style:num-format=\"{format}\" style:num-prefix=\"{}\" style:num-suffix=\"{}\" text:start-value=\"{start}\">{props}{text}</text:list-level-style-number>",
             escape(prefix),
             escape(suffix)
         ),
-        None => {
-            let c = text.chars().next().unwrap_or('\u{2022}');
-            format!(
-                "<text:list-level-style-bullet text:level=\"{level}\" text:bullet-char=\"{}\">{props}{tprops}</text:list-level-style-bullet>",
-                escape(&c.to_string())
-            )
-        }
+        Label::Bullet(c) => format!(
+            "<text:list-level-style-bullet text:level=\"{d}\" text:bullet-char=\"{}\">{props}{text}</text:list-level-style-bullet>",
+            escape(c)
+        ),
     }
 }
 
@@ -836,23 +851,6 @@ pub fn media_type(path: &str) -> Option<&'static str> {
     })
 }
 
-/// The lists of paragraphs (each with the left edge its list's indents
-/// are from; `None`: what is not a paragraph, which ends a list): the
-/// list of each, a new one where a top-level label changes kind (an
-/// itemize after an enumerate), and each list's style (`None` for what
-/// is outside lists).
-pub fn lists(
-    paras: &[Option<(&Para, f64)>],
-    styles: &mut Styles,
-) -> (Vec<usize>, Vec<Option<String>>) {
-    let (segment, levels) = list_levels(paras);
-    let list_styles = levels
-        .iter()
-        .map(|l| l.as_ref().map(|l| list_style(l, styles)))
-        .collect();
-    (segment, list_styles)
-}
-
 /// A level of a list, from its first label.
 #[derive(Clone)]
 pub enum ListLevel<'a> {
@@ -879,38 +877,19 @@ pub enum ListLevel<'a> {
 /// The style of a list (its levels' styles, `text:list-style`'s
 /// content), by name.
 pub fn list_style(levels: &[ListLevel], styles: &mut Styles) -> String {
-    let mut xml = String::new();
-    for (k, level) in levels.iter().enumerate() {
-        let d = k + 1;
-        match level {
-            ListLevel::Image {
-                name,
-                bullet: b,
-                space_before,
-                min_label_width,
-            } => {
-                let _ = write!(
-                    xml,
-                    "<text:list-level-style-image text:level=\"{d}\" xlink:href=\"{name}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"><style:list-level-properties text:space-before=\"{}\" text:min-label-width=\"{}\" fo:width=\"{}\" fo:height=\"{}\" style:vertical-pos=\"middle\" style:vertical-rel=\"line\"/></text:list-level-style-image>",
-                    pt(*space_before),
-                    pt(*min_label_width),
-                    pt(b[2] - b[0]),
-                    pt(b[3] - b[1])
-                );
-            }
-            ListLevel::Label {
-                label,
-                indent,
-                width,
-                size,
-            } => xml.push_str(&list_level(d, label, *indent, *width, *size, styles)),
-        }
-    }
+    let xml = levels
+        .iter()
+        .enumerate()
+        .map(|(k, l)| level_xml(k + 1, &list_level(l, &mut styles.fonts)))
+        .collect();
     styles.lists.get(xml)
 }
 
-/// The lists of paragraphs, as [`lists`], with the levels of each list
-/// (`None` for what is outside lists).
+/// The lists of paragraphs (each with the left edge its list's indents
+/// are from; `None`: what is not a paragraph, which ends a list): the
+/// list of each, a new one where a top-level label changes kind (an
+/// itemize after an enumerate), and each list's levels (`None` for what
+/// is outside lists).
 pub fn list_levels<'a>(
     paras: &[Option<(&Para<'a>, f64)>],
 ) -> (Vec<usize>, Vec<Option<Vec<ListLevel<'a>>>>) {
@@ -1004,7 +983,7 @@ pub fn list_levels<'a>(
 /// The lists open around the paragraphs being written.
 #[derive(Default)]
 pub struct Nesting {
-    /// The list (see [`lists`]) and how many levels are open.
+    /// The list (see [`list_levels`]) and how many levels are open.
     current: Option<usize>,
     open: usize,
 }
@@ -1135,35 +1114,6 @@ impl<'a> Grid<'a> {
         (j, span(c).max(covers + 1).min(n - j))
     }
 
-    /// The rows as `table:table-row`s, `cell` giving the style and content
-    /// of a cell of a row, its box's right edge from its columns.
-    pub fn rows_xml(
-        &self,
-        mut cell: impl FnMut(&'a Node, &'a Node, f64) -> (String, String),
-    ) -> String {
-        let mut xml = String::new();
-        for slots in self.layout() {
-            xml.push_str("<table:table-row>");
-            for slot in slots {
-                let GridSlot::Cell {
-                    row,
-                    cell: c,
-                    right,
-                    columns,
-                    rows,
-                } = slot
-                else {
-                    xml.push_str(slot_xml(&slot));
-                    continue;
-                };
-                let (style, body) = cell(row, c, right);
-                xml.push_str(&cell_xml(&style, columns, rows, &body));
-            }
-            xml.push_str("</table:table-row>\n");
-        }
-        xml
-    }
-
     /// The rows, a slot for each column: the cells, the columns before
     /// and after them left empty, those covered by a cell that spans
     /// columns or rows.
@@ -1288,15 +1238,6 @@ pub const EMPTY_CELL: &str =
     "<table:table-cell office:value-type=\"string\"><text:p/></table:table-cell>";
 pub const COVERED_CELL: &str = "<table:covered-table-cell/>";
 
-/// The XML of an empty or covered slot (nothing for a cell).
-fn slot_xml(slot: &GridSlot) -> &'static str {
-    match slot {
-        GridSlot::Empty => EMPTY_CELL,
-        GridSlot::Covered => COVERED_CELL,
-        GridSlot::Cell { .. } => "",
-    }
-}
-
 /// A `table:table-cell` of style `style` spanning `columns` and `rows`
 /// (the covered cells after it are slots of their own), `body` its
 /// paragraphs.
@@ -1347,32 +1288,11 @@ pub fn padding(c: &Node, width: f64) -> (f64, f64) {
     if l + r < width { (l, r) } else { (0.0, 0.0) }
 }
 
-/// The background of cell `c` (colortbl's colours) as a property.
-pub fn background(c: &Node) -> String {
-    match c.mark.prop("Bg") {
-        Some(h) if h.len() == 6 && h.chars().all(|ch| ch.is_ascii_hexdigit()) => {
-            format!(" fo:background-color=\"#{}\"", h.to_ascii_lowercase())
-        }
-        _ => String::new(),
-    }
-}
-
-/// The borders of cell `c` of row `row`: TeX's rules, the row's above
-/// and below it or the cell's own (\cline's), a double border for two
-/// rules side by side (`||`, `\hline\hline`).
-pub fn borders(row: &Node, c: &Node) -> String {
-    borders_xml(&rules(row, c))
-}
-
-/// A rule beside a table's cell.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Rule {
-    None,
-    /// A rule of this thickness.
-    Single(f64),
-    /// LaTeX's double rules: two of \arrayrulewidth, \doublerulesep
-    /// apart.
-    Double,
+/// The background of cell `c` (colortbl's colours), `#rrggbb`.
+pub fn background(c: &Node) -> Option<String> {
+    let h = c.mark.prop("Bg")?;
+    (h.len() == 6 && h.chars().all(|ch| ch.is_ascii_hexdigit()))
+        .then(|| format!("#{}", h.to_ascii_lowercase()))
 }
 
 /// The rules around a table's cell.
@@ -1424,7 +1344,7 @@ pub fn borders_xml(rules: &Rules) -> String {
     for (side, rule) in sides {
         let border = match rule {
             Rule::Double => "2.8pt double #000000".to_owned(),
-            Rule::Single(w) => format!("{}pt solid #000000", (w * 100.0).round() / 100.0),
+            Rule::Single(w) => format!("{}pt solid #000000", hundredth(w)),
             Rule::None => "none".to_owned(),
         };
         let _ = write!(out, " fo:border-{side}=\"{border}\"");
@@ -1435,4 +1355,9 @@ pub fn borders_xml(rules: &Rules) -> String {
         }
     }
     out
+}
+
+/// A rule's thickness to a hundredth of a point.
+pub fn hundredth(w: f64) -> f64 {
+    (w * 100.0).round() / 100.0
 }

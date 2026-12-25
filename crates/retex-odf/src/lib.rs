@@ -13,20 +13,22 @@
 //! ends share: the paragraphs, their lines, lists and spans (`para`), the
 //! fonts and automatic styles (`styles`), the pictures cut out of a page
 //! (`picture`) and the package (`package`). The ODP and PPTX writers
-//! share a model of the slides (`slides`); the HTML, Markdown and DOCX
-//! writers read the text document back (`flow`). DOCX and PPTX are Office
+//! share a model of the slides (`slides`); the text document is a
+//! [`retex_flow::Flow`] (`build`), which the ODT (`odt`), HTML, Markdown
+//! and DOCX writers read. DOCX and PPTX are Office
 //! Open XML packages (`opc`).
 
 mod build;
 mod collect;
 mod docx;
-mod flow;
 mod formulas;
 mod headings;
 mod html;
+mod inlines;
 mod master;
 mod md;
 mod odp;
+mod odt;
 #[allow(dead_code)] // what the DOCX writer does not use
 mod opc;
 mod package;
@@ -36,6 +38,7 @@ mod pptx;
 mod restyle;
 mod running;
 mod slides;
+mod store;
 mod styles;
 mod svgpng;
 mod webfont;
@@ -87,7 +90,11 @@ pub fn pptx(pdf: &PdfFile, opts: &Options) -> Converted {
 
 /// Converts the pages of `pdf` to the flowing text of an ODT document.
 pub fn odt(pdf: &PdfFile, opts: &Options) -> Converted {
-    build::convert(pdf, opts)
+    let f = build::build(pdf, opts, true);
+    Converted {
+        data: odt::write(&f),
+        warnings: f.warnings,
+    }
 }
 
 /// Converts the pages of `pdf` to the flowing text of an HTML document
@@ -113,7 +120,7 @@ pub struct HtmlFiles {
 /// as `html` says: one file, or pages `<stem>.html`, `<stem>-1.html`, ...
 /// and the files beside them in `<stem>_files/`.
 pub fn html_files(pdf: &PdfFile, opts: &Options, html: &HtmlOptions, stem: &str) -> HtmlFiles {
-    let mut f = flow::read(build::build(pdf, opts));
+    let mut f = build::build(pdf, opts, false);
     if f.title.is_none() {
         f.title = info_title(pdf);
     }
@@ -140,7 +147,7 @@ fn info_title(pdf: &PdfFile) -> Option<String> {
 /// Converts the pages of `pdf` to the flowing text of a DOCX document
 /// (Office Open XML, as Word reads it).
 pub fn docx(pdf: &PdfFile, opts: &Options) -> Converted {
-    let f = flow::read(build::build(pdf, opts)).with_shown_formulas();
+    let f = build::build(pdf, opts, false).with_shown_formulas();
     Converted {
         data: docx::write(&f),
         warnings: f.warnings,
@@ -160,7 +167,7 @@ pub struct Markdown {
 /// Converts the pages of `pdf` to the flowing text of a Markdown
 /// document, whose pictures are files in directory `media`.
 pub fn markdown(pdf: &PdfFile, opts: &Options, media: &str) -> Markdown {
-    let f = flow::read(build::build(pdf, opts)).with_shown_formulas();
+    let f = build::build(pdf, opts, false).with_shown_formulas();
     let m = md::write(&f, media);
     Markdown {
         text: m.text,

@@ -1,4 +1,4 @@
-//! The DOCX front end: the flowing document (`flow.rs`) as an Office Open
+//! The DOCX front end: the flowing document ([`retex_flow::Flow`]) as an Office Open
 //! XML word-processing document (ECMA-376 Part 1, WordprocessingML,
 //! transitional, as Word writes it).
 //!
@@ -28,16 +28,17 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
-use crate::flow::{
-    Block, Cell, Field, Flow, Frame, Group, GroupKind, HeadFoot, Heading, Inline, Label, List,
-    ListLevel, Master, Para, ParaStyle, Position, Row, Rule, TabKind, Table, TextStyle,
-};
 use crate::opc::units::{color, eighths, emu, half_points, twips};
 use crate::opc::{Package, XML_HEAD, ctype, rel};
 use crate::restyle::{self, Place};
 use crate::styles::escape;
 use crate::svgpng::{SVG_EXT, svg_png};
 use crate::wordstyles::{self, Roles, Seen, heading};
+use retex_flow::{
+    Block, Cell, Field, Flow, Frame, Group, GroupKind, HeadFoot, Heading, Inline, Label, List,
+    ListLevel, Master, Para, ParaStyle, Position, Resource, Row, Rule, TabKind, Table, TextStyle,
+    VerticalAlign,
+};
 
 const DOCUMENT: &str = "word/document.xml";
 const FOOTNOTES: &str = "word/footnotes.xml";
@@ -58,7 +59,7 @@ const SPACER: &str = "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line
 
 /// Writes `flow` as a DOCX package.
 pub fn write(flow: &Flow) -> Vec<u8> {
-    let blocks = flow.joined_blocks_with_pages();
+    let blocks = flow.joined_blocks();
     // A first pass sees the paragraphs (their styles' roles, properties
     // and runs), from which the roles' styles are made; the second
     // writes the document.
@@ -191,6 +192,8 @@ struct Sect<'b> {
 /// What a paragraph has besides its style.
 #[derive(Default)]
 struct Extra<'s> {
+    /// Whether a page of another master page, or number, starts with it.
+    starts: bool,
     /// The paragraph style (`Heading1`, `Caption`, ...), if not `Normal`.
     style: Option<&'static str>,
     /// A list item's label: the list's number and the level.
@@ -335,13 +338,8 @@ impl Docx<'_> {
     /// at.
     fn page_start(&self, b: &Block) -> Option<(String, Option<u32>)> {
         match b {
-            Block::Para(Para { content: l, .. }) | Block::Heading(Heading { content: l, .. }) => {
-                l.iter().find_map(|i| match i {
-                    Inline::Field(Field::PageStart { master, number }, _) => {
-                        Some((master.clone(), *number))
-                    }
-                    _ => None,
-                })
+            Block::Para(Para { start, .. }) | Block::Heading(Heading { start, .. }) => {
+                start.as_ref().map(|s| (s.master.clone(), s.number))
             }
             Block::Group(Group { blocks: inner, .. }) => {
                 inner.first().and_then(|b| self.page_start(b))
@@ -551,12 +549,15 @@ impl Docx<'_> {
                 Block::Para(Para {
                     style: s,
                     content: l,
+                    start,
+                    ..
                 }) if last && sect.is_some() => self.para(
                     out,
                     *s,
                     l,
                     Extra {
                         sect,
+                        starts: start.is_some(),
                         ..Extra::default()
                     },
                 ),
@@ -564,6 +565,8 @@ impl Docx<'_> {
                     level,
                     style: s,
                     content: l,
+                    start,
+                    ..
                 }) if last && sect.is_some() => self.para(
                     out,
                     *s,
@@ -571,6 +574,7 @@ impl Docx<'_> {
                     Extra {
                         style: Some(heading(*level)),
                         sect,
+                        starts: start.is_some(),
                         ..Extra::default()
                     },
                 ),
@@ -592,17 +596,30 @@ impl Docx<'_> {
             Block::Para(Para {
                 style: s,
                 content: l,
-            }) => self.para(out, *s, l, Extra::default()),
+                start,
+                ..
+            }) => self.para(
+                out,
+                *s,
+                l,
+                Extra {
+                    starts: start.is_some(),
+                    ..Extra::default()
+                },
+            ),
             Block::Heading(Heading {
                 level,
                 style: s,
                 content: l,
+                start,
+                ..
             }) => self.para(
                 out,
                 *s,
                 l,
                 Extra {
                     style: Some(heading(*level)),
+                    starts: start.is_some(),
                     ..Extra::default()
                 },
             ),
@@ -652,10 +669,13 @@ impl Docx<'_> {
                     Block::Para(Para {
                         style: s,
                         content: l,
+                        start,
+                        ..
                     })
                     | Block::Heading(Heading {
                         style: s,
                         content: l,
+                        start,
                         ..
                     }) => {
                         let style = match b {
@@ -673,6 +693,7 @@ impl Docx<'_> {
                                 num: first.then_some((num, level.min(8))),
                                 list_left: Some(left),
                                 list: Some((numbered, level + 1)),
+                                starts: start.is_some(),
                                 ..Extra::default()
                             },
                         );
@@ -810,10 +831,7 @@ impl Docx<'_> {
         }
         // A right-hand page's paragraph starts its section, which starts
         // the page.
-        let starts_page = l
-            .iter()
-            .any(|i| matches!(i, Inline::Field(Field::PageStart { .. }, _)));
-        if st.page_break && !((st.right_page || starts_page) && self.part == DOCUMENT) {
+        if st.page_break && !((st.right_page || extra.starts) && self.part == DOCUMENT) {
             p.push_str("<w:pageBreakBefore/>");
         }
         if let Some((num, level)) = extra.num {
@@ -991,7 +1009,7 @@ impl Docx<'_> {
                     above,
                     alt,
                 } => self.picture(out, file, *width, *height, *above, alt),
-                Inline::Note(label, blocks) => self.note(out, label, blocks),
+                Inline::Note(n) => self.note(out, &n.label, &n.blocks),
                 Inline::Anchor(name) => {
                     let b = self.bookmark(name);
                     self.bookmark_id += 1;
@@ -1005,7 +1023,6 @@ impl Docx<'_> {
                 Inline::Formula(_) => {} // (shown: `with_shown_formulas`)
                 Inline::Break => out.push_str("<w:r><w:br/></w:r>"),
                 Inline::Tab => out.push_str("<w:r><w:tab/></w:r>"),
-                Inline::Field(Field::PageStart { .. }, _) => {}
                 Inline::Field(field, inner) => {
                     // A complex field (Part 1, 17.16.18): its instruction,
                     // then its value as the reader last computed it.
@@ -1106,7 +1123,7 @@ impl Docx<'_> {
         });
         // (Not raised, and followed by the configuration's suffix, where
         // the notes set their numbers in their text: babel-french's `1. `.)
-        let (style, after) = match &self.flow.note_suffix {
+        let (style, after) = match &self.flow.notes.suffix {
             Some(s) => ("<w:vertAlign w:val=\"baseline\"/>", s.as_str()),
             None => ("<w:rStyle w:val=\"FootnoteReference\"/>", " "),
         };
@@ -1133,6 +1150,7 @@ impl Docx<'_> {
                 Block::Para(Para {
                     style: s,
                     content: l,
+                    ..
                 }) if lead.is_some() => self.para(
                     &mut text,
                     *s,
@@ -1146,6 +1164,7 @@ impl Docx<'_> {
                 Block::Para(Para {
                     style: s,
                     content: l,
+                    ..
                 }) => self.para(
                     &mut text,
                     *s,
@@ -1238,7 +1257,7 @@ impl Docx<'_> {
         if let Some(m) = self.media.get(file) {
             return Some(m.clone());
         }
-        let (mime, data) = self.flow.files.get(file)?;
+        let Resource { mime, data } = self.flow.resources.get(file)?;
         let n = self.media.len() + 1;
         let m = match *mime {
             "image/svg+xml" => {
@@ -1417,7 +1436,7 @@ impl Docx<'_> {
             blocks.last(),
             Some(Block::Para(..) | Block::Heading(..) | Block::List(..))
         ) {
-            out.push_str("<w:p/>");
+            out.push_str("<w:p><w:pPr><w:pStyle w:val=\"TableContents\"/></w:pPr></w:p>");
         }
         out.push_str("</w:tc>");
     }
@@ -1529,12 +1548,13 @@ impl Docx<'_> {
             // pitch, sig, embedRegular, embedBold, embedItalic,
             // embedBoldItalic, in this order.
             let _ = write!(xml, "<w:font w:name=\"{}\">", escape(family));
-            let files: Vec<&crate::flow::Font> =
+            let files: Vec<&retex_flow::Font> =
                 f.fonts.iter().filter(|x| x.family == family).collect();
             let cff = files.iter().any(|x| {
-                f.files
-                    .get(&x.file)
-                    .is_some_and(|(_, d)| d.starts_with(b"OTTO"))
+                x.resource
+                    .as_ref()
+                    .and_then(|r| f.resources.get(r))
+                    .is_some_and(|r| r.data.starts_with(b"OTTO"))
             });
             if cff {
                 xml.push_str("<w:notTrueType/>");
@@ -1548,7 +1568,9 @@ impl Docx<'_> {
                 let Some(font) = files.iter().find(|x| x.bold == bold && x.italic == italic) else {
                     continue;
                 };
-                let Some((_, data)) = f.files.get(&font.file) else {
+                let Some(Resource { data, .. }) =
+                    font.resource.as_ref().and_then(|r| f.resources.get(r))
+                else {
                     continue;
                 };
                 n += 1;
@@ -1786,6 +1808,7 @@ static EMPTY_CELL: Cell = Cell {
     rules: [Rule::None; 4],
     background: None,
     padding: (0.0, 0.0),
+    align: VerticalAlign::Top,
     blocks: Vec::new(),
 };
 
@@ -1809,8 +1832,7 @@ fn instruction(field: &Field) -> String {
             format!("SEQ {name} \\* {format}")
         }
         Field::Page => "PAGE".to_owned(),
-        Field::Chapter { level } => format!("STYLEREF \"heading {}\"", (*level).clamp(1, 9)),
-        Field::PageStart { .. } => String::new(),
+        Field::Chapter { level, .. } => format!("STYLEREF \"heading {}\"", (*level).clamp(1, 9)),
     }
 }
 
@@ -2210,9 +2232,9 @@ mod tests {
             para_styles: Vec::new(),
             list_styles: Vec::new(),
             fonts: Vec::new(),
-            note_suffix: None,
+            notes: retex_flow::NoteNumbers::default(),
             mirrored: false,
-            files: HashMap::new(),
+            resources: std::collections::BTreeMap::new(),
             warnings: Vec::new(),
         }
     }

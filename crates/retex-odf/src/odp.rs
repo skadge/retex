@@ -60,7 +60,7 @@ fn write(deck: &slides::Deck, styles: &mut Styles) -> Vec<u8> {
         }
         body.push_str("</draw:page>\n");
     }
-    files.append(&mut styles.files);
+    files.append(&mut styles.files.list);
     files.extend(styles.fonts.files());
     let decls = styles.fonts.decls();
     let auto_styles = format!(
@@ -267,7 +267,7 @@ fn shape_xml(shape: &Shape, attrs: &str, styles: &mut Styles) -> String {
             escape(alt)
         ),
         Shape::Image(i) => {
-            let name = styles.picture(&i.data, i.ext);
+            let name = styles.files.picture(&i.data, i.ext);
             format!(
                 "<draw:frame {attrs} draw:style-name=\"grPic\" draw:layer=\"layout\" svg:x=\"{}\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\"><draw:image xlink:href=\"{name}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/></draw:frame>\n",
                 pt(i.x),

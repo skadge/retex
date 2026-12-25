@@ -22,9 +22,15 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
+use retex_flow::{
+    Block, Field, HeadFoot, HeadingPart, Inline, Master, PageStart, Para, ParaStyle, TabKind,
+    TabStop, TextStyle,
+};
+
 use crate::collect::Run;
-use crate::para::Styles;
-use crate::styles::{StyleSet, escape, pt, text_content, text_props};
+use crate::inlines::{PLAIN, push_text};
+use crate::store::Store;
+use crate::styles::{text_style, thousandth};
 
 /// A run of text above or below a page's text block, or a picture (see
 /// [`HeadPicture`]).
@@ -102,13 +108,10 @@ pub struct Start {
 /// What the running heads and feet are made of.
 pub struct Pages<'a> {
     pub outside: &'a [Outside<'a>],
-    /// The number of pages, their size and text block (of the first).
+    /// The number of pages, their height and text block (of the first).
     pub count: usize,
-    pub size: (f64, f64),
+    pub height: f64,
     pub block: [f64; 4],
-    /// Whether the even pages' margins are the odd pages' mirrored (a
-    /// two-sided document whose inner and outer margins differ).
-    pub mirrored: bool,
     pub headings: &'a [Heading],
     /// The pages that start a chapter.
     pub openers: &'a HashSet<usize>,
@@ -457,70 +460,50 @@ fn choose(
     })
 }
 
-/// The automatic styles of the headers' and footers' paragraphs and
-/// spans (in the styles' file).
-struct AutoStyles {
-    para: StyleSet,
-    text: StyleSet,
-}
-
-/// The graphic style of the pictures in heads and feet.
-const PIC_STYLE: &str = "MGr1";
-
-/// Text `s` of a part of a head or foot with the pictures of its markers
-/// (see [`HeadPicture`]): pictures anchored as characters, on the
+/// Adds text `s` of a part of a head or foot to `line`, in style `style`,
+/// with the pictures of its markers (see [`HeadPicture`]), on the
 /// baseline. A picture's file is added to the package the first time.
 fn with_pictures(
+    line: &mut Vec<Inline>,
     s: &str,
+    style: usize,
     pictures: &mut HashMap<String, HeadPicture>,
-    styles: &mut Styles,
-) -> String {
-    let mut out = String::new();
+    store: &mut Store,
+) {
     let mut rest = s;
     while let Some(i) = rest.find(PIC_START)
         && let Some(j) = rest[i..].find(PIC_END)
     {
-        out.push_str(&text_content(&rest[..i]));
+        push_text(line, &rest[..i], style);
         let end = i + j + PIC_END.len_utf8();
         if let Some(p) = pictures.get_mut(&rest[i..end]) {
             if let Some(data) = p.data.take() {
-                styles.files.push((p.name.clone(), p.mime, data));
+                store.files.list.push((p.name.clone(), p.mime, data));
             }
-            let title = if p.alt.is_empty() {
-                String::new()
-            } else {
-                format!("<svg:title>{}</svg:title>", escape(&p.alt))
-            };
-            let _ = write!(
-                out,
-                "<draw:frame draw:style-name=\"{PIC_STYLE}\" text:anchor-type=\"as-char\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\" draw:z-index=\"0\"><draw:image xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\" draw:mime-type=\"{}\"/>{title}</draw:frame>",
-                pt(p.b[1] - p.b[3]),
-                pt(p.b[2] - p.b[0]),
-                pt(p.b[3] - p.b[1]),
-                escape(&p.name),
-                p.mime
-            );
+            line.push(Inline::Picture {
+                file: p.name.clone(),
+                width: thousandth(p.b[2] - p.b[0]),
+                height: thousandth(p.b[3] - p.b[1]),
+                above: -thousandth(p.b[1] - p.b[3]),
+                alt: crate::inlines::clean(&p.alt),
+            });
         }
         rest = &rest[end..];
     }
-    out.push_str(&text_content(rest));
-    out
+    push_text(line, rest, style);
 }
 
 /// The paragraph of a header or footer: the parts of `line` (its page
-/// numbers only, or all), in the common style `parent` whose text has
-/// properties `base`; `pictures`: the pictures by marker.
-#[allow(clippy::too_many_arguments)]
+/// numbers only, or all), in the common style `parent`; `pictures`: the
+/// pictures by marker.
 fn paragraph(
     line: &PageLine,
     numbers_only: bool,
     parent: &str,
-    base: &str,
     width: f64,
-    styles: &mut Styles,
-    auto: &mut AutoStyles,
+    store: &mut Store,
     pictures: &mut HashMap<String, HeadPicture>,
-) -> String {
+) -> Vec<Block> {
     let mut pieces: Vec<&Piece> = line
         .pieces
         .iter()
@@ -529,30 +512,43 @@ fn paragraph(
     pieces.sort_by_key(|p| p.place);
     // One part: aligned where it is; more: tabs to the centre and the
     // right edge.
-    let props = match pieces.as_slice() {
-        [p] => format!(
-            "<style:paragraph-properties fo:text-align=\"{}\"/>",
+    let tab = |kind, position| TabStop {
+        kind,
+        leader: false,
+        solid: false,
+        position: thousandth(position),
+    };
+    let (align, tabs) = match pieces.as_slice() {
+        [p] => (
             match p.place {
                 Place::Left => "start",
                 Place::Centre => "center",
                 Place::Right => "end",
-            }
+            },
+            Vec::new(),
         ),
-        _ => format!(
-            "<style:paragraph-properties fo:text-align=\"start\"><style:tab-stops><style:tab-stop style:position=\"{}\" style:type=\"center\"/><style:tab-stop style:position=\"{}\" style:type=\"right\"/></style:tab-stops></style:paragraph-properties>",
-            pt(width / 2.0),
-            pt(width)
+        _ => (
+            "start",
+            vec![
+                tab(TabKind::Center, width / 2.0),
+                tab(TabKind::Right, width),
+            ],
         ),
     };
-    let name = auto.para.get_child_on(parent, None, props);
-    let mut content = String::new();
+    let para_style = store.para.get(ParaStyle {
+        parent: parent.to_owned(),
+        align: align.to_owned(),
+        tabs,
+        ..ParaStyle::default()
+    });
+    let mut content = Vec::new();
     let mut at = match pieces.as_slice() {
         [p] => p.place,
         _ => Place::Left,
     };
     for p in &pieces {
         while at < p.place {
-            content.push_str("<text:tab/>");
+            content.push(Inline::Tab);
             at = if at == Place::Left {
                 Place::Centre
             } else {
@@ -560,66 +556,57 @@ fn paragraph(
             };
         }
         let r = p.run;
-        // A picture, alone: no span.
+        // A picture, alone.
         if r.font.is_empty() && !p.number {
-            content.push_str(&with_pictures(&p.text, pictures, styles));
+            with_pictures(&mut content, &p.text, PLAIN, pictures, store);
             continue;
         }
-        let face = styles.fonts.get(&r.font);
-        let mut props = text_props(face, r.size, r.color, 0.0, r.small_caps);
-        let body = if p.number {
-            format!(
-                "<text:page-number text:select-page=\"current\">{}</text:page-number>",
-                escape(&p.text)
-            )
-        } else {
-            // Text, and chapter fields between FIELDs.
-            let mut body = String::new();
-            let mut shown = p.shown.iter();
-            for (k, s) in p.text.split(FIELD).enumerate() {
-                if k % 2 == 0 {
-                    body.push_str(&with_pictures(s, pictures, styles));
-                    continue;
-                }
-                let display = match s.chars().next() {
-                    Some('N') => "number",
-                    Some('P') => "plain-number",
-                    _ => "name",
-                };
-                let _ = write!(
-                    body,
-                    "<text:chapter text:display=\"{display}\" text:outline-level=\"{}\">{}</text:chapter>",
-                    &s[1..],
-                    escape(shown.next().map_or("", |s| s.as_str()))
-                );
-            }
-            body
-        };
-        if let Some(case) = p.case {
-            props.truncate(props.len() - 2);
-            let _ = write!(props, " fo:text-transform=\"{case}\"/>");
+        let face = store.fonts.get(&r.font);
+        let style = store.text.get(TextStyle {
+            case: p.case.map(str::to_owned),
+            ..text_style(face, r.size, r.color, 0.0, r.small_caps)
+        });
+        if p.number {
+            let mut shown = Vec::new();
+            push_text(&mut shown, &p.text, style);
+            content.push(Inline::Field(Field::Page, shown));
+            continue;
         }
-        if props == base {
-            content.push_str(&body);
-        } else {
-            let style = auto.text.get(props);
-            let _ = write!(
-                content,
-                "<text:span text:style-name=\"{style}\">{body}</text:span>"
-            );
+        // Text, and chapter fields between FIELDs.
+        let mut shown = p.shown.iter();
+        for (k, s) in p.text.split(FIELD).enumerate() {
+            if k % 2 == 0 {
+                with_pictures(&mut content, s, style, pictures, store);
+                continue;
+            }
+            let part = match s.chars().next() {
+                Some('N') => HeadingPart::Label,
+                Some('P') => HeadingPart::Number,
+                _ => HeadingPart::Title,
+            };
+            let mut value = Vec::new();
+            push_text(&mut value, shown.next().map_or("", |s| s.as_str()), style);
+            let level = s[1..].parse().unwrap_or(1);
+            content.push(Inline::Field(Field::Chapter { level, part }, value));
         }
     }
-    format!("<text:p text:style-name=\"{name}\">{content}</text:p>")
+    vec![Block::Para(Para {
+        style: para_style,
+        start: None,
+        content,
+    })]
 }
 
 /// A header or footer of a master page: what it shows on the right-hand
-/// pages (all, if not on the left) and on the left-hand pages, its XML,
+/// pages (all, if not on the left) and on the left-hand pages, both as
+/// paragraphs,
 /// its height above and below the baseline, and its baseline's distance
 /// from the text block.
 struct Element {
     right: Choice,
     left: Option<Choice>,
-    xml: String,
+    blocks: Vec<Block>,
+    left_blocks: Option<Vec<Block>>,
     ascent: f64,
     descent: f64,
     dy: f64,
@@ -643,12 +630,7 @@ impl Element {
 
 /// What the headers and footers are built with.
 struct Builder<'s, 'f> {
-    styles: &'s mut Styles<'f>,
-    auto: AutoStyles,
-    /// The common paragraph styles (`Header`, `Footer`), and the text
-    /// properties of each (the first element's).
-    common: String,
-    base: [Option<String>; 2],
+    store: &'s mut Store<'f>,
     width: f64,
     /// The pictures of heads and feet, by marker.
     pictures: HashMap<String, HeadPicture>,
@@ -733,59 +715,18 @@ impl Builder<'_, '_> {
                 self.pictures.get(&m).map(|p| p.b[3] - p.b[1])
             })
             .fold(0.9 * size, f64::max);
-        let (name, element) = if head {
-            ("Header", "header")
-        } else {
-            ("Footer", "footer")
-        };
-        let base = match &self.base[usize::from(!head)] {
-            Some(b) => b.clone(),
-            None => {
-                let base = if first.font.is_empty() {
-                    String::new()
-                } else {
-                    let face = self.styles.fonts.get(&first.font);
-                    text_props(face, first.size, first.color, 0.0, first.small_caps)
-                };
-                let _ = writeln!(
-                    self.common,
-                    "<style:style style:name=\"{name}\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"extra\">{base}</style:style>"
-                );
-                self.base[usize::from(!head)] = Some(base.clone());
-                base
-            }
-        };
-        let (w, styles, auto, pics) = (
-            self.width,
-            &mut *self.styles,
-            &mut self.auto,
-            &mut self.pictures,
-        );
-        let mut xml = format!(
-            "<style:{element}>{}</style:{element}>",
-            paragraph(line, right.1, name, &base, w, styles, auto, pics)
-        );
-        if let Some(left) = &left {
+        let name = if head { "Header" } else { "Footer" };
+        let (w, store, pics) = (self.width, &mut *self.store, &mut self.pictures);
+        let blocks = paragraph(line, right.1, name, w, store, pics);
+        let left_blocks = left.as_ref().map(|left| {
             let lefts = matching(left, Some(false));
-            let _ = write!(
-                xml,
-                "<style:{element}-left>{}</style:{element}-left>",
-                paragraph(
-                    lefts[lefts.len() / 2],
-                    left.1,
-                    name,
-                    &base,
-                    w,
-                    styles,
-                    auto,
-                    pics
-                )
-            );
-        }
+            paragraph(lefts[lefts.len() / 2], left.1, name, w, store, pics)
+        });
         Some(Element {
             right,
             left,
-            xml,
+            blocks,
+            left_blocks,
             ascent,
             descent: 0.3 * size,
             dy,
@@ -808,9 +749,9 @@ enum Kind {
 /// they are in is numbered by the outline numbering (has a label).
 type Group = (char, bool);
 
-/// A master page: what it is for, its group of pages, whether it is for
+/// The pages of a master page: what they are, their group, whether it is for
 /// right-hand pages, its name, header and footer.
-struct Master {
+struct Pattern {
     kind: Kind,
     group: Group,
     right: bool,
@@ -819,17 +760,12 @@ struct Master {
     foot: Option<usize>,
 }
 
-/// The headers and footers of the document.
-pub struct HeadFoot {
-    /// The common paragraph styles of their text, the automatic styles of
-    /// their paragraphs and spans and the page layouts (in the styles'
-    /// file), and the master pages.
-    pub style: String,
-    pub auto: String,
-    pub masters: String,
+/// The master pages of the document.
+pub struct Masters {
+    pub masters: Vec<Master>,
     /// For each paragraph that starts a page (see [`Pages::starts`]), the
     /// master page and page number it starts, if it starts one.
-    pub assign: Vec<Option<(String, Option<u32>)>>,
+    pub assign: Vec<Option<PageStart>>,
 }
 
 /// A master page's style name, of display name `display`.
@@ -839,7 +775,7 @@ fn style_name(display: &str) -> String {
 
 /// The headers and footers of the master pages, the master pages and
 /// what paragraphs start them (see the module's documentation).
-pub fn heads_and_feet(doc: &Pages, styles: &mut Styles) -> HeadFoot {
+pub fn heads_and_feet(doc: &Pages, store: &mut Store) -> Masters {
     let count = doc.count.max(1);
     // Each page's head and foot lines, their headings' fields.
     let mut lines: [Vec<(usize, PageLine)>; 2] = [Vec::new(), Vec::new()];
@@ -930,13 +866,7 @@ pub fn heads_and_feet(doc: &Pages, styles: &mut Styles) -> HeadFoot {
             .map(|i| &lines[k][i].1)
     };
     let mut b = Builder {
-        styles,
-        auto: AutoStyles {
-            para: StyleSet::new("paragraph", "MP"),
-            text: StyleSet::new("text", "MT"),
-        },
-        common: String::new(),
-        base: [None, None],
+        store,
         width: doc.block[2],
         pictures: HashMap::new(),
     };
@@ -972,13 +902,13 @@ pub fn heads_and_feet(doc: &Pages, styles: &mut Styles) -> HeadFoot {
     groups.sort_by_key(|g| std::cmp::Reverse(group[1..].iter().filter(|h| *h == g).count()));
     let main_group = groups.first().copied().unwrap_or(('1', false));
     let opener = |p: usize| doc.openers.contains(&p);
-    let mut masters: Vec<Master> = Vec::new();
+    let mut masters: Vec<Pattern> = Vec::new();
     for &f in &groups {
         // The pages of the group (but those that start chapters).
         let on = |p: usize| group[p] == f && !opener(p);
         let head = element(&mut b, &mut elements, &on, true);
         let foot = element(&mut b, &mut elements, &on, false);
-        masters.push(Master {
+        masters.push(Pattern {
             kind: Kind::Main,
             group: f,
             right: false,
@@ -987,13 +917,13 @@ pub fn heads_and_feet(doc: &Pages, styles: &mut Styles) -> HeadFoot {
             foot,
         });
     }
-    let main_of = |masters: &[Master], f: Group| {
+    let main_of = |masters: &[Pattern], f: Group| {
         masters
             .iter()
             .position(|m| m.kind == Kind::Main && m.group == f)
             .unwrap_or(0)
     };
-    let fits = |elements: &[Element], m: &Master, p: usize| {
+    let fits = |elements: &[Element], m: &Pattern, p: usize| {
         Element::fits(m.head.map(|k| &elements[k]), line_of(0, p), odd(p))
             && Element::fits(m.foot.map(|k| &elements[k]), line_of(1, p), odd(p))
     };
@@ -1007,7 +937,7 @@ pub fn heads_and_feet(doc: &Pages, styles: &mut Styles) -> HeadFoot {
         }
         let head = element(&mut b, &mut elements, &on, true);
         let foot = element(&mut b, &mut elements, &on, false);
-        masters.push(Master {
+        masters.push(Pattern {
             kind: Kind::Chapter,
             group: f,
             right: false,
@@ -1020,7 +950,7 @@ pub fn heads_and_feet(doc: &Pages, styles: &mut Styles) -> HeadFoot {
     if count > 1 && !opener(1) && !fits(&elements, &masters[main_of(&masters, group[1])], 1) {
         let head = element(&mut b, &mut elements, &|p| p == 1, true);
         let foot = element(&mut b, &mut elements, &|p| p == 1, false);
-        masters.push(Master {
+        masters.push(Pattern {
             kind: Kind::First,
             group: group[1],
             right: false,
@@ -1058,7 +988,7 @@ pub fn heads_and_feet(doc: &Pages, styles: &mut Styles) -> HeadFoot {
     // The master page of each page; the paragraphs that start pages
     // start theirs where Writer would not (after the last's), or where
     // the numbers restart.
-    let desired = |masters: &[Master], p: usize| -> usize {
+    let desired = |masters: &[Pattern], p: usize| -> usize {
         let f = group.get(p).copied().unwrap_or(main_group);
         let find = |k: Kind| masters.iter().position(|m| m.kind == k && m.group == f);
         if opener(p)
@@ -1073,7 +1003,7 @@ pub fn heads_and_feet(doc: &Pages, styles: &mut Styles) -> HeadFoot {
         }
         main_of(masters, f)
     };
-    let next = |masters: &[Master], m: usize| match masters[m].kind {
+    let next = |masters: &[Pattern], m: usize| match masters[m].kind {
         Kind::Main if !masters[m].right => m,
         _ => main_of(masters, masters[m].group),
     };
@@ -1100,7 +1030,7 @@ pub fn heads_and_feet(doc: &Pages, styles: &mut Styles) -> HeadFoot {
                     } else {
                         format!("Right {}", m.name)
                     };
-                    masters.push(Master {
+                    masters.push(Pattern {
                         kind: m.kind,
                         group: m.group,
                         right: true,
@@ -1130,125 +1060,55 @@ pub fn heads_and_feet(doc: &Pages, styles: &mut Styles) -> HeadFoot {
         cur = Some(want);
         last_page = s.page;
     }
-    // The page layouts (one per distinct one) and the master pages.
-    let (w, h) = doc.size;
+    let h = doc.height;
     let block = doc.block;
-    let mut layouts: Vec<String> = Vec::new();
-    let mut out = HeadFoot {
-        style: String::new(),
-        auto: String::new(),
-        masters: String::new(),
-        assign: assign
-            .into_iter()
-            .map(|a| a.map(|(m, n)| (style_name(&masters[m].name), n)))
-            .collect(),
-    };
     let mut order: Vec<usize> = (0..masters.len()).filter(|&m| used[m]).collect();
     order.sort_by_key(|&m| m != standard);
+    let mut out = Vec::new();
     for m in order {
         let master = &masters[m];
         let (mut top, mut bottom) = (block[1], h - block[1] - block[3]);
-        let mut extra = String::new();
-        for (k, e) in [master.head, master.foot].into_iter().enumerate() {
-            let Some(e) = e.map(|k| &elements[k]) else {
-                continue;
-            };
-            let head = k == 0;
-            // The head or foot: from its line to the text block; the
-            // page's margin beyond it.
-            let line_h = e.ascent + e.descent;
-            let (space, edge) = if head {
-                ((e.dy - e.descent).max(0.0), block[1] - e.dy - e.ascent)
-            } else {
-                (
-                    (e.dy - e.ascent).max(0.0),
-                    h - (block[1] + block[3] + e.dy + e.descent),
-                )
-            };
-            let (element, gap) = if head {
-                ("header", "fo:margin-bottom")
-            } else {
-                ("footer", "fo:margin-top")
-            };
-            let _ = write!(
-                extra,
-                "<style:{element}-style><style:header-footer-properties fo:min-height=\"{}\" {gap}=\"{}\"/></style:{element}-style>",
-                pt(line_h),
-                pt(space)
-            );
-            if head {
-                top = edge;
-            } else {
-                bottom = edge;
-            }
-        }
-        let props = format!(
-            "<style:page-layout-properties fo:page-width=\"{}\" fo:page-height=\"{}\" fo:margin-top=\"{}\" fo:margin-bottom=\"{}\" fo:margin-left=\"{}\" fo:margin-right=\"{}\"{} style:print-orientation=\"{}\"/>{extra}",
-            pt(w),
-            pt(h),
-            pt(top.max(0.0)),
-            pt(bottom.max(0.0)),
-            pt(block[0].max(0.0)),
-            pt((w - block[0] - block[2]).max(0.0)),
-            if master.group.0 == '1' {
-                String::new()
-            } else {
-                format!(" style:num-format=\"{}\"", master.group.0)
-            },
-            if w > h { "landscape" } else { "portrait" },
-        );
-        // (Mirrored: the left margin is the inner one, the right on even
-        // pages.)
-        let usage = if master.right {
-            " style:page-usage=\"right\""
-        } else if doc.mirrored {
-            " style:page-usage=\"mirrored\""
-        } else {
-            ""
-        };
-        let layout = format!("{usage}>{props}");
-        let k = match layouts.iter().position(|l| *l == layout) {
-            Some(k) => k,
-            None => {
-                let _ = writeln!(
-                    out.auto,
-                    "<style:page-layout style:name=\"pm{}\"{layout}</style:page-layout>",
-                    layouts.len() + 1
-                );
-                layouts.push(layout);
-                layouts.len() - 1
+        // The head or foot: from its line to the text block; the page's
+        // margin beyond it.
+        let part = |e: &Element, space: f64| {
+            let gap = thousandth(space.max(0.0));
+            HeadFoot {
+                blocks: e.blocks.clone(),
+                left: e.left_blocks.clone(),
+                height: thousandth(e.ascent + e.descent) + gap,
+                gap,
             }
         };
-        let name = style_name(&master.name);
-        let display = if name == master.name {
-            String::new()
-        } else {
-            format!(" style:display-name=\"{}\"", escape(&master.name))
-        };
+        let header = master.head.map(|k| &elements[k]).map(|e| {
+            top = block[1] - e.dy - e.ascent;
+            part(e, e.dy - e.descent)
+        });
+        let footer = master.foot.map(|k| &elements[k]).map(|e| {
+            bottom = h - (block[1] + block[3] + e.dy + e.descent);
+            part(e, e.dy - e.ascent)
+        });
         let n = next(&masters, m);
-        let next = if n == m {
-            String::new()
-        } else {
-            format!(
-                " style:next-style-name=\"{}\"",
-                style_name(&masters[n].name)
-            )
-        };
-        let _ = writeln!(
-            out.masters,
-            "<style:master-page style:name=\"{name}\"{display} style:page-layout-name=\"pm{}\"{next}>{}{}</style:master-page>",
-            k + 1,
-            master.head.map_or("", |k| &elements[k].xml),
-            master.foot.map_or("", |k| &elements[k].xml),
-        );
+        out.push(Master {
+            name: style_name(&master.name),
+            next: (n != m).then(|| style_name(&masters[n].name)),
+            right: master.right,
+            format: master.group.0.to_string(),
+            margin_top: thousandth(top.max(0.0)),
+            margin_bottom: thousandth(bottom.max(0.0)),
+            header,
+            footer,
+        });
     }
-    out.style = b.common;
-    if !b.pictures.is_empty() {
-        let _ = writeln!(
-            out.auto,
-            "<style:style style:name=\"{PIC_STYLE}\" style:family=\"graphic\"><style:graphic-properties style:vertical-pos=\"from-top\" style:vertical-rel=\"baseline\" fo:padding=\"0pt\" fo:border=\"none\" draw:stroke=\"none\" draw:fill=\"none\"/></style:style>"
-        );
+    Masters {
+        masters: out,
+        assign: assign
+            .into_iter()
+            .map(|a| {
+                a.map(|(m, number)| PageStart {
+                    master: style_name(&masters[m].name),
+                    number,
+                })
+            })
+            .collect(),
     }
-    out.auto = b.auto.para.xml + &b.auto.text.xml + &out.auto;
-    out
 }

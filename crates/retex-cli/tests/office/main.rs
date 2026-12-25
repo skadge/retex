@@ -4,6 +4,7 @@
 mod common;
 
 mod docx_output;
+mod flow_output;
 mod html_output;
 mod odp_output;
 mod odt_output;

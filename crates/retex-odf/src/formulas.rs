@@ -1,24 +1,16 @@
-//! The formulas of the pages whose structure is known, for the readers of
-//! [`crate::flow`].
+//! The formulas of the pages whose structure is known.
 
 use retex_flow::Formula;
 use retex_flow::math::{Math, is_symbol, letters};
 
 use crate::collect::Node;
-use crate::para::Styles;
-
-/// The attribute that tells [`crate::flow`] which of [`crate::build::Built::formulas`]
-/// a span or a picture belongs to. Not in the ODT output.
-pub const FORMULA: &str = "retex-formula";
+use crate::store::Store;
 
 /// The formula of sequence `n` on page `page`: its number in
-/// [`Styles::formulas`], if its structure is known and has the letters
+/// [`Store::formulas`], if its structure is known and has the letters
 /// that the page shows.
-pub fn formula_of(n: &Node, page: usize, styles: &mut Styles) -> Option<usize> {
-    if styles.indexes {
-        return None;
-    }
-    if let Some(k) = styles.formula_of.get(&(page, n.id)) {
+pub fn formula_of(n: &Node, page: usize, store: &mut Store) -> Option<usize> {
+    if let Some(k) = store.formula_of.get(&(page, n.id)) {
         return *k;
     }
     let runs = n.runs();
@@ -39,9 +31,11 @@ pub fn formula_of(n: &Node, page: usize, styles: &mut Styles) -> Option<usize> {
         drawn.sort_unstable();
         (drawn == math.letters()).then_some(math)
     };
+    let number = store.formulas.len();
     let k = read().map(|math| {
         let color = runs.first().map(|r| crate::styles::hex(r.color));
-        styles.formulas.push(Formula {
+        store.formulas.push(Formula {
+            number,
             math,
             block: n.role == "mathd",
             size: runs.iter().map(|r| r.size).fold(0.0, f64::max),
@@ -50,8 +44,8 @@ pub fn formula_of(n: &Node, page: usize, styles: &mut Styles) -> Option<usize> {
             }),
             shown: Vec::new(),
         });
-        styles.formulas.len() - 1
+        number
     });
-    styles.formula_of.insert((page, n.id), k);
+    store.formula_of.insert((page, n.id), k);
     k
 }

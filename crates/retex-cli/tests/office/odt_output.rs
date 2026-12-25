@@ -442,7 +442,7 @@ fn heading_anchors_and_lists_in_a_row() {
 /// The content of the ODT that retex makes of document `tex`, in a
 /// directory of its own named after `name`, its styles resolved (see
 /// [`resolved`]).
-fn odt_content(name: &str, tex: &str) -> String {
+pub fn odt_content(name: &str, tex: &str) -> String {
     odt_xml(name, tex).0
 }
 

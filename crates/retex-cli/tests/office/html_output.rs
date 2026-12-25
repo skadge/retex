@@ -398,7 +398,7 @@ fn html_pictures_as_images() {
 }
 
 /// Typesets document `tex` (named `name`) as HTML: the page.
-fn html_of(name: &str, tex: &str) -> String {
+pub fn html_of(name: &str, tex: &str) -> String {
     let dir = fresh_dir(name);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join(format!("{name}.tex")), tex).unwrap();

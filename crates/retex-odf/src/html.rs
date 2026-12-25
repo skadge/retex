@@ -1,4 +1,4 @@
-//! The HTML front end: the flowing document (`flow.rs`) as one HTML
+//! The HTML front end: the flowing document ([`retex_flow::Flow`]) as one HTML
 //! file. Headings are headings, the title, authors and abstract the
 //! document's header, lists lists, tables tables, floats figures with
 //! their captions, footnotes notes at the end with links both ways,
@@ -17,11 +17,11 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
-use crate::flow::{
-    Block, Field, Flow, Formula, Frame, Group, GroupKind, Heading, Inline, Label, List, Para,
-    ParaStyle, Position, Rule, TabKind, Table, TextStyle, plain,
-};
 use crate::headings::{is_part, line_text, recover_headings, unit_level};
+use retex_flow::{
+    Block, Flow, Formula, Frame, Group, GroupKind, Heading, Inline, Label, List, Para, ParaStyle,
+    Position, Resource, Rule, TabKind, Table, TextStyle, plain,
+};
 
 /// The size of most of the text, in CSS pixels.
 const TEXT_PX: f64 = 18.0;
@@ -97,7 +97,7 @@ pub fn write_files(flow: &Flow, opts: &HtmlOptions, stem: &str) -> Vec<(String, 
         in_box: false,
         chars: HashMap::new(),
     };
-    let blocks = recover_headings(page_tops(flow, flow.joined_blocks_with_pages()));
+    let blocks = recover_headings(page_tops(flow, flow.joined_blocks()));
     let pages = split(&h, blocks, opts.split);
     let paged = pages.len() > 1;
     h.heading_ids = paged;
@@ -275,29 +275,18 @@ fn split(h: &Html, blocks: Vec<Block>, how: Split) -> Vec<Vec<Block>> {
     pages
 }
 
-/// `blocks` without the starts of the PDF's pages, the space above the
+/// `blocks`, the space above the
 /// paragraphs at their tops (which TeX drops) that of paragraphs of the
 /// same style elsewhere: a paragraph style without space above, used
 /// only at the tops of pages or much less than the same style with
 /// space above (a table of contents' line at the top of a page),
 /// becomes that style.
 fn page_tops(flow: &Flow, mut blocks: Vec<Block>) -> Vec<Block> {
-    fn starts_page(l: &[Inline]) -> bool {
-        l.iter()
-            .any(|i| matches!(i, Inline::Field(Field::PageStart { .. }, _)))
-    }
-    fn walk(blocks: &mut [Block], f: &mut dyn FnMut(&mut usize, &mut Vec<Inline>)) {
+    fn walk(blocks: &mut [Block], f: &mut dyn FnMut(&mut usize, bool)) {
         for b in blocks {
             match b {
-                Block::Para(Para {
-                    style: s,
-                    content: l,
-                })
-                | Block::Heading(Heading {
-                    style: s,
-                    content: l,
-                    ..
-                }) => f(s, l),
+                Block::Para(Para { style, start, .. })
+                | Block::Heading(Heading { style, start, .. }) => f(style, start.is_some()),
                 Block::List(List { items, .. }) => {
                     items.iter_mut().for_each(|i| walk(&mut i.blocks, f))
                 }
@@ -312,9 +301,9 @@ fn page_tops(flow: &Flow, mut blocks: Vec<Block>) -> Vec<Block> {
     }
     let n = flow.para_styles.len();
     let (mut uses, mut tops) = (vec![0usize; n], vec![0usize; n]);
-    walk(&mut blocks, &mut |s, l| {
+    walk(&mut blocks, &mut |s, starts| {
         uses[*s] += 1;
-        if starts_page(l) {
+        if starts {
             tops[*s] += 1;
         }
     });
@@ -359,10 +348,7 @@ fn page_tops(flow: &Flow, mut blocks: Vec<Block>) -> Vec<Block> {
             to[s] = t;
         }
     }
-    walk(&mut blocks, &mut |s, l| {
-        *s = to[*s];
-        l.retain(|i| !matches!(i, Inline::Field(Field::PageStart { .. }, _)));
-    });
+    walk(&mut blocks, &mut |s, _| *s = to[*s]);
     blocks
 }
 
@@ -693,7 +679,11 @@ impl Html<'_> {
         let (Some(Inline::Picture { file, .. }), None) = (pictures.next(), pictures.next()) else {
             return false;
         };
-        let Some(("image/svg+xml", data)) = self.flow.files.get(file).map(|(m, d)| (*m, d)) else {
+        let Some(Resource {
+            mime: "image/svg+xml",
+            data,
+        }) = self.flow.resources.get(file)
+        else {
             return false;
         };
         let svg = String::from_utf8_lossy(data);
@@ -811,6 +801,7 @@ impl Html<'_> {
                     if let Block::Para(Para {
                         style: s,
                         content: l,
+                        ..
                     }) = b
                         && role(&self.flow.para_styles[*s]) == Role::Caption
                     {
@@ -888,6 +879,7 @@ impl Html<'_> {
                     if let Block::Para(Para {
                         style: s,
                         content: l,
+                        ..
                     }) = b
                     {
                         if class.is_empty() {
@@ -963,7 +955,7 @@ impl Html<'_> {
 
     /// Whether a block is a verbatim line.
     fn is_pre(&self, b: &Block) -> bool {
-        matches!(b, Block::Para(Para { style: s, content: l }) if !l.is_empty()
+        matches!(b, Block::Para(Para { style: s, content: l, .. }) if !l.is_empty()
             && self.flow.para_styles[*s].parent == "Preformatted_20_Text")
     }
 
@@ -1073,6 +1065,7 @@ impl Html<'_> {
             Block::Para(Para {
                 style: s,
                 content: l,
+                ..
             }) => {
                 if l.is_empty() {
                     return String::new();
@@ -1114,6 +1107,7 @@ impl Html<'_> {
                 level,
                 style: s,
                 content: l,
+                ..
             }) => {
                 let class = self.para_class(*s);
                 let content = self.inlines(l);
@@ -1169,6 +1163,10 @@ impl Html<'_> {
                 format!("<h{level}{id} class=\"{class}\">{content}</h{level}>\n")
             }
             Block::List(l) => self.list(l),
+            Block::Group(Group {
+                kind: GroupKind::Contents(_),
+                blocks,
+            }) => self.blocks(blocks, false),
             Block::Table(t) => self.table(t),
             Block::Group(Group {
                 kind: GroupKind::Columns { count: n, gap },
@@ -1278,14 +1276,14 @@ impl Html<'_> {
                     above,
                     alt,
                 } => out.push_str(&self.picture(file, *width, *height, *above, alt)),
-                Inline::Note(label, blocks) => {
-                    let body = self.blocks(blocks, false);
-                    self.notes.push((label.clone(), body));
+                Inline::Note(n) => {
+                    let body = self.blocks(&n.blocks, false);
+                    self.notes.push((n.label.clone(), body));
                     let k = self.notes.len();
                     let _ = write!(
                         out,
                         "<sup class=\"fnref\"><a href=\"#fn{k}\" id=\"fnref{k}\">{}</a></sup>",
-                        esc(label)
+                        esc(&n.label)
                     );
                 }
                 Inline::Formula(f) => out.push_str(&self.formula(f, size)),
@@ -1327,7 +1325,7 @@ impl Html<'_> {
 
     /// A picture in a line: SVG in the page, an image as a data URL.
     fn picture(&mut self, file: &str, w: f64, h: f64, above: f64, alt: &str) -> String {
-        let Some((mime, data)) = self.flow.files.get(file) else {
+        let Some(Resource { mime, data }) = self.flow.resources.get(file) else {
             return esc(alt);
         };
         let style = format!(
@@ -1435,9 +1433,9 @@ impl Html<'_> {
             Label::Image(file, _) => {
                 let flow = self.flow;
                 let url = flow
-                    .files
+                    .resources
                     .get(file)
-                    .map(|(m, d)| self.assets.url(file, m, d))
+                    .map(|r| self.assets.url(file, r.mime, &r.data))
                     .unwrap_or_default();
                 // The style sheet is in the files' directory.
                 let url = match &self.assets.dir {
@@ -1565,7 +1563,11 @@ impl Html<'_> {
         // The characters of the lists' labels.
         let labels: BTreeSet<char> = self.list_css.chars().collect();
         for font in &f.fonts {
-            let Some((_, data)) = f.files.get(&font.file) else {
+            let Some((file, Resource { data, .. })) = font
+                .resource
+                .as_ref()
+                .and_then(|r| f.resources.get_key_value(r))
+            else {
                 continue;
             };
             if !used.contains(&font.family.as_str()) {
@@ -1585,16 +1587,11 @@ impl Html<'_> {
                 .and_then(|d| crate::webfont::woff(&d));
             let (name, mime, format, data) = match &woff {
                 Some(w) => {
-                    let stem = font
-                        .file
-                        .rsplit_once('.')
-                        .map_or(font.file.as_str(), |s| s.0);
+                    let stem = file.rsplit_once('.').map_or(file.as_str(), |s| s.0);
                     (format!("{stem}.woff"), "font/woff", "woff", w)
                 }
-                None if font.file.ends_with(".otf") => {
-                    (font.file.clone(), "font/otf", "opentype", data)
-                }
-                None => (font.file.clone(), "font/ttf", "truetype", data),
+                None if file.ends_with(".otf") => (file.clone(), "font/otf", "opentype", data),
+                None => (file.clone(), "font/ttf", "truetype", data),
             };
             let url = self.assets.url(&name, mime, data);
             // The style sheet is in the files' directory.

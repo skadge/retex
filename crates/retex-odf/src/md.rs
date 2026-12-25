@@ -1,4 +1,4 @@
-//! The Markdown front end: the flowing document (`flow.rs`) as
+//! The Markdown front end: the flowing document ([`retex_flow::Flow`]) as
 //! CommonMark with GitHub's extensions (tables, footnotes). Headings are
 //! headings (the title the first level), lists lists, tables pipe
 //! tables, footnotes footnotes; bold, italic and typewriter text are
@@ -12,8 +12,8 @@ use std::fmt::Write as _;
 
 use resvg::{tiny_skia, usvg};
 
-use crate::flow::{Block, Flow, Group, Heading, Inline, Label, List, Para, Table, plain};
 use crate::html::esc;
+use retex_flow::{Block, Flow, Group, Heading, Inline, Label, List, Para, Resource, Table, plain};
 
 /// Pictures are drawn at this many pixels per CSS pixel.
 const SCALE: f32 = 2.0;
@@ -110,6 +110,7 @@ impl Md<'_> {
             Block::Para(Para {
                 style: s,
                 content: l,
+                ..
             }) => {
                 let parent = self.flow.para_styles[*s].parent.as_str();
                 if parent == "Title" {
@@ -260,8 +261,8 @@ impl Md<'_> {
                             alt,
                             ..
                         } => out.push_str(&self.picture(file, *width, *height, alt, only_picture)),
-                        Inline::Note(_, blocks) => {
-                            let body = self.blocks(blocks);
+                        Inline::Note(n) => {
+                            let body = self.blocks(&n.blocks);
                             self.notes.push(body);
                             let _ = write!(out, "[^{}]", self.notes.len());
                         }
@@ -290,14 +291,14 @@ impl Md<'_> {
             && c.is_alphabetic()
             && self
                 .flow
-                .files
+                .resources
                 .get(file)
-                .is_some_and(|f| f.0 == "image/svg+xml")
+                .is_some_and(|r| r.mime == "image/svg+xml")
         {
             return format!("*{c}*");
         }
         if !self.written.contains_key(file) {
-            let Some((mime, data)) = self.flow.files.get(file) else {
+            let Some(Resource { mime, data }) = self.flow.resources.get(file) else {
                 return md_escape(&alt);
             };
             let n = self.files.len() + 1;

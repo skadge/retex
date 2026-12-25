@@ -18,10 +18,10 @@
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use crate::flow::{ParaStyle, TabKind, TextStyle};
 use crate::opc::units::{color, half_points, twips};
 use crate::restyle::{self, Props, default_of, mode, same};
 use crate::styles::{escape, pt};
+use retex_flow::{ParaStyle, TabKind, TextStyle};
 
 /// A style of `styles.xml`: id, name, type (`paragraph`, `character`),
 /// the style it is based on, the next paragraph's, whether it is the

@@ -1,48 +1,55 @@
-//! The text front end: the pages of a PDF file as the flowing text of an
-//! ODT document.
+//! The text front end: the pages of a PDF file as flowing text, a
+//! [`Flow`].
 //!
 //! The paragraphs TeX set become paragraphs of the document in reading
 //! order (the order of the content streams, which is TeX's: a column
-//! after the other), their lines joined for Writer to break again, the
+//! after the other), their lines joined for the reader's program to break again, the
 //! hyphens of hyphenations dropped. Headings (marked by the support code
-//! at `\@startsection` and the chapter heads) become `text:h` with
-//! outline levels; the title, authors and date of `\maketitle`
+//! at `\@startsection` and the chapter heads) are headings with
+//! their levels; the title, authors and date of `\maketitle`
 //! paragraphs of their styles. Formulas and pictures that are not text
-//! become pictures in the lines (anchored as characters), displayed ones
+//! become pictures in the lines , displayed ones
 //! paragraphs of their own. What is outside LaTeX's text block (running
 //! heads and feet) is the master page's header and footer, where most
-//! pages have it (`running`). Two-column text is a section of two
+//! pages have it (`running`). Two-column text is a group of two
 //! columns.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
-use std::fmt::Write as _;
 
-use retex_flow::Formula;
+use retex_flow::{
+    Block, Cell, ContentsKind, Field, Flow, Formula, Frame, Group, GroupKind, Heading,
+    HeadingLabel, Inline, Item, List, ListId, ListStyle, Note, NoteNumbers, PageStart, ParaStyle,
+    Position, Purpose, Resource, Row, Rule, TabKind, TabStop, Table, TextId, TextStyle,
+    VerticalAlign,
+};
 use retex_pdf_reader::PdfFile;
 
-use crate::collect::{CAPTURED, Collector, Item, Node, PageData, Probe, Run, glyph_forms};
-use crate::formulas::{FORMULA, formula_of};
-use crate::package::{NS, XML_HEAD, package};
+use crate::Options;
+use crate::collect::{CAPTURED, Collector, Node, PageData, Probe, Run, glyph_forms};
+use crate::formulas::formula_of;
+use crate::inlines::{
+    PLAIN, append, clean, each_line, indent as indent_line, pictures_only, prepend, push,
+    push_text, strip_label, unique_anchors,
+};
 use crate::para::{
-    Block, Grid, Hole, Nesting, Para, Part, Styles, TEXT_NESTED, alt, background, borders, lines,
-    linked, lists, padding, para_parts,
+    Grid, GridSlot, Hole, Para, Part, TEXT_NESTED, alt, background, hundredth, lines, link_pieces,
+    list_level, list_levels, padding, para_parts, rules,
 };
 use crate::picture::{cut_group, draws, region_picture};
 use crate::restyle;
 use crate::running::{
-    HeadPicture, Heading, Outside, Pages, Start, heads_and_feet, is_page_number, picture_run,
+    HeadPicture, Outside, Pages, Start, heads_and_feet, is_page_number, picture_run,
 };
-use crate::styles::{Fonts, escape, pt, text_content, text_props};
-use crate::{Converted, Options};
-
-const MIME: &str = "application/vnd.oasis.opendocument.text";
+use crate::store::Store;
+use crate::styles::{Fonts, hex, superior, text_style, thousandth};
+use crate::{collect, para, running};
 
 /// What a paragraph is.
 #[derive(Clone, Copy, PartialEq)]
 enum Role {
     Body,
-    /// A table (its XML).
+    /// A table.
     Table,
     /// A heading: its LaTeX level (0 for chapters) and its number (the
     /// paragraphs of a chapter head share it).
@@ -116,11 +123,12 @@ struct Chunk<'a> {
     space: f64,
     line: f64,
     /// The space above it in TeX's page, not limited to a few lines (a
-    /// `\vfill`'s), and the top of its first line (see [`Flow::space`]).
+    /// `\vfill`'s), and the top of its first line (see [`Builder::space`]).
     stretch: f64,
     y0: Option<f64>,
-    /// Its content, and its text.
-    xml: String,
+    /// Its content (a table's is `table`), and its text.
+    content: Vec<Inline>,
+    table: Option<Table>,
     text: String,
     /// Its drop cap (see [`Content`]).
     drop: Option<(usize, usize, f64)>,
@@ -144,9 +152,8 @@ struct Chunk<'a> {
     /// The page it is on; the master page and the page number it starts,
     /// if it starts one.
     page: usize,
-    master: Option<String>,
-    page_number: Option<u32>,
-    /// The box it is in ([`Flow::frames`]), and whether it is the box's
+    start: Option<PageStart>,
+    /// The box it is in ([`Builder::frames`]), and whether it is the box's
     /// title.
     frame: Option<(usize, bool)>,
 }
@@ -202,46 +209,42 @@ impl BoxFrame {
         )
     }
 
-    /// The paragraph properties of a paragraph in it (`title`: of its
-    /// title; `first`, `last`: whether it starts or ends the box): its
-    /// rules, the space between them and the text, its background.
-    fn props(&self, title: bool, first: bool, last: bool) -> String {
+    /// The frame of a paragraph in it (`title`: of its title; `first`,
+    /// `last`: whether it starts or ends the box): its rules, the space
+    /// between them and the text, its background; none if nothing is
+    /// drawn.
+    fn of_para(&self, title: bool, first: bool, last: bool) -> Option<Frame> {
         let pad = if title {
             &self.title_padding
         } else {
             &self.padding
         };
         let color = self.rule_color.as_deref().unwrap_or("000000");
-        let rule = |w: f64| {
-            if w > 0.0 {
-                format!("{} solid #{color}", pt(w))
-            } else {
-                "none".to_owned()
-            }
-        };
         let back = if title { &self.title_back } else { &self.back };
-        let mut out = format!(
-            " fo:border-top=\"{}\" fo:border-bottom=\"{}\" fo:border-left=\"{}\" fo:border-right=\"{}\" fo:padding-top=\"{}\" fo:padding-bottom=\"{}\" fo:padding-left=\"{}\" fo:padding-right=\"{}\"",
-            rule(self.rules[0]),
-            rule(self.rules[1]),
-            rule(self.rules[2]),
-            rule(self.rules[3]),
-            pt(if first || title { pad[0] } else { 0.0 }),
-            pt(if last || title { pad[1] } else { 0.0 }),
-            pt(pad[2]),
-            pt(pad[3]),
-        );
-        if let Some(b) = back {
-            let _ = write!(out, " fo:background-color=\"#{b}\"");
-        }
-        if last {
-            out.push_str(" style:join-border=\"false\"");
-        }
-        out
+        let frame = Frame {
+            rules: self
+                .rules
+                .map(|w| (w > 0.0).then(|| (thousandth(w), format!("#{color}")))),
+            padding: [
+                if first || title { pad[0] } else { 0.0 },
+                if last || title { pad[1] } else { 0.0 },
+                pad[2],
+                pad[3],
+            ]
+            .map(thousandth),
+            background: back.as_ref().map(|b| format!("#{b}")),
+            last,
+        };
+        (frame.rules.iter().any(Option::is_some) || frame.background.is_some()).then_some(frame)
     }
 }
 
 impl Chunk<'_> {
+    /// Whether it shows nothing.
+    fn blank(&self) -> bool {
+        self.content.is_empty() && self.table.is_none()
+    }
+
     fn new(left: f64, role: Role, content: Content, cols: usize) -> Self {
         Chunk {
             para: None,
@@ -255,7 +258,8 @@ impl Chunk<'_> {
             line: 0.0,
             stretch: 0.0,
             y0: None,
-            xml: content.xml,
+            content: content.line,
+            table: None,
             text: content.text,
             drop: content.drop,
             tall: content.tall,
@@ -268,8 +272,7 @@ impl Chunk<'_> {
             center_tab: None,
             cols,
             page: 0,
-            master: None,
-            page_number: None,
+            start: None,
             frame: None,
         }
     }
@@ -281,43 +284,6 @@ struct Columns {
     count: usize,
     width: f64,
     gap: f64,
-}
-
-/// A footnote's mark in the text: its label, and its XML if it has no
-/// text.
-struct NoteMark {
-    label: String,
-    xml: String,
-}
-
-/// XML `xml` without label `label` at the start of its text, and the
-/// punctuation and spaces after it (`1. `, `1) `).
-fn strip_label(xml: &str, label: &str) -> String {
-    let mut i = 0;
-    while i < xml.len() {
-        if xml[i..].starts_with('<') {
-            match xml[i..].find('>') {
-                Some(e) => i += e + 1,
-                None => break,
-            }
-            continue;
-        }
-        let Some(after) = xml[i..].strip_prefix(label) else {
-            break;
-        };
-        let after = after.trim_start_matches(['.', ')']);
-        let after = after.trim_start_matches(|c: char| c.is_whitespace());
-        let after = after
-            .strip_prefix("<text:s/>")
-            .or_else(|| {
-                after
-                    .strip_prefix("<text:s text:c=\"")
-                    .and_then(|a| a.split_once("\"/>").map(|x| x.1))
-            })
-            .unwrap_or(after);
-        return format!("{}{after}", &xml[..i]);
-    }
-    xml.to_owned()
 }
 
 /// The label of a footnote's mark of text `text`: its superior figures
@@ -334,11 +300,6 @@ fn mark_label(text: &str) -> String {
             _ => c,
         })
         .collect()
-}
-
-/// Where footnote `k` goes, until the footnotes are known.
-fn note_mark(k: usize) -> String {
-    format!("\u{1}{k}\u{1}")
 }
 
 /// What the conversion of a page knows.
@@ -358,7 +319,7 @@ struct Ctx<'p> {
     note_of_node: HashMap<usize, usize>,
     note_label: HashMap<usize, String>,
     in_note: bool,
-    marks: Vec<NoteMark>,
+    marks: Vec<String>,
     marks_before: usize,
     last_mark: Option<usize>,
     /// The box of the table cell being converted.
@@ -394,45 +355,31 @@ struct Longtable {
     /// The longtable's number, and the chunk of its table.
     id: String,
     chunk: usize,
-    /// Its start tag, the widths of its columns.
-    open: String,
+    /// The table, without its rows, and the widths of its columns.
+    table: Table,
     widths: Vec<f64>,
-    /// Its rows: of the head (repeated on each page by Writer), the body,
-    /// the foot; whether there are rows of the body.
-    head: String,
-    rows: String,
-    foot: String,
+    /// Its rows: of the head (repeated on each page), the body, the foot;
+    /// whether there are rows of the body.
+    head: Vec<Row>,
+    rows: Vec<Row>,
+    foot: Vec<Row>,
     body: bool,
 }
 
 impl Longtable {
     /// The table.
-    fn xml(&self, styles: &mut Styles) -> String {
-        let mut xml = self.open.clone();
-        for w in &self.widths {
-            let style = styles.columns.get(format!(
-                "<style:table-column-properties style:column-width=\"{}\"/>",
-                pt(*w)
-            ));
-            let _ = write!(xml, "<table:table-column table:style-name=\"{style}\"/>");
+    fn table(&self) -> Table {
+        Table {
+            columns: self.widths.iter().map(|w| thousandth(*w)).collect(),
+            header_rows: self.head.len(),
+            rows: [&self.head[..], &self.rows, &self.foot].concat(),
+            ..self.table.clone()
         }
-        xml.push('\n');
-        if !self.head.is_empty() {
-            let _ = writeln!(
-                xml,
-                "<table:table-header-rows>{}</table:table-header-rows>",
-                self.head.trim_end()
-            );
-        }
-        xml.push_str(&self.rows);
-        xml.push_str(&self.foot);
-        xml.push_str("</table:table>");
-        xml
     }
 }
 
 /// The document being built.
-struct Flow<'a> {
+struct Builder<'a> {
     chunks: Vec<Chunk<'a>>,
     columns: Columns,
     /// The paragraph a page break interrupted (its chunk), and its
@@ -447,24 +394,24 @@ struct Flow<'a> {
     gap: f64,
     /// Bookmarks met before the first paragraph (the first page's,
     /// hyperref's page.1), for it.
-    pending: String,
+    pending: Vec<Inline>,
+    /// The names of hyperref's anchors, kept only where a link goes, and
+    /// of the labels.
+    anchors: HashSet<String>,
+    labels: HashSet<String>,
     /// Whether the pages before were empty (nothing in the text block),
     /// and whether the page they lead to is a right-hand (odd) one.
     blank: bool,
     right_page: bool,
     /// The footnotes' marks and texts.
-    marks: Vec<NoteMark>,
-    notes: HashMap<usize, String>,
-    /// The text properties of the notes' numbers where the notes set
+    marks: Vec<String>,
+    notes: HashMap<usize, Vec<Block>>,
+    /// The style of the notes' numbers where the notes set
     /// them in their text (babel-french's `1. Text`), full size.
-    own_numbers: Option<String>,
-    /// The text properties of the raised marks in the notes: their font,
+    own_numbers: Option<TextStyle>,
+    /// The style of the raised marks in the notes: their font,
     /// size and raise in TeX's first note.
-    raised_numbers: Option<String>,
-    /// The names of the sequences of floats' captions' numbers.
-    sequences: Vec<String>,
-    /// The tables so far.
-    tables: usize,
+    raised_numbers: Option<TextStyle>,
     /// The longtable being converted (its rows are tables of their own).
     longtable: Option<Longtable>,
     /// The text above and below the pages' text blocks.
@@ -474,44 +421,18 @@ struct Flow<'a> {
     /// The page being converted.
     page: usize,
     /// The space above the next paragraph in TeX's page and the top of
-    /// its first line (see [`Flow::space`]).
+    /// its first line (see [`Builder::space`]).
     stretch: Option<f64>,
     y0: Option<f64>,
     /// The boxes of text.
     frames: Vec<BoxFrame>,
 }
 
-/// An ODT document before it is packaged: its content and styles, the
-/// files they use (name, media type and data), its title.
-pub struct Built {
-    pub content: String,
-    pub styles: String,
-    pub files: Vec<(String, &'static str, Vec<u8>)>,
-    pub title: Option<String>,
-    pub warnings: Vec<String>,
-    /// The formulas that the content refers to by [`crate::formulas::FORMULA`].
-    pub formulas: Vec<Formula>,
-}
-
-/// Converts every page of `pdf`.
-pub fn convert(pdf: &PdfFile, opts: &Options) -> Converted {
-    let b = build_doc(pdf, opts, true);
-    Converted {
-        data: package(MIME, &b.content, &b.styles, &b.files, b.title.as_deref()),
-        warnings: b.warnings,
-    }
-}
-
-/// Converts every page of `pdf`, without packaging the document, for
-/// the readers of [`crate::flow`]: chapter heads keep their labels
-/// (`Chapter 1`) as text.
-pub fn build(pdf: &PdfFile, opts: &Options) -> Built {
-    build_doc(pdf, opts, false)
-}
-
-/// Converts every page of `pdf`, without packaging the document; with
-/// `numbered`, the labels of chapter heads are the outline numbering's.
-fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
+/// Converts every page of `pdf` to a document. With `numbered`, the labels
+/// of the chapters' heads (`Chapter 1`) are apart from their text, for an
+/// outline numbering to show them, and tables of contents and lists of
+/// floats are groups; without, both are text.
+pub fn build(pdf: &PdfFile, opts: &Options, numbered: bool) -> Flow {
     // Two passes: which formulas are pictures, then the pages.
     let mut probe = Probe::new(Fonts::new(opts.find_font));
     let _ = retex_svg::convert_pages(pdf, &mut probe);
@@ -521,8 +442,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
     for page in &mut c.pages {
         glyph_forms(&mut page.root, &mut probe.fonts);
     }
-    let mut styles = Styles::new(probe.fonts, opts.read_file);
-    styles.indexes = numbered;
+    let mut store = Store::new(probe.fonts);
     let empty = PageData::default();
     let block = |k: usize, p: &retex_svg::Page| {
         c.pages
@@ -530,9 +450,11 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
             .and_then(|d| d.text_block)
             .unwrap_or([0.0, 0.0, p.width, p.height])
     };
-    let mut flow = Flow {
+    let mut flow = Builder {
         chunks: Vec::new(),
-        pending: String::new(),
+        pending: Vec::new(),
+        anchors: HashSet::new(),
+        labels: HashSet::new(),
         columns: columns(&c.pages),
         open: None,
         rest: Vec::new(),
@@ -545,8 +467,6 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
         notes: HashMap::new(),
         own_numbers: None,
         raised_numbers: None,
-        sequences: Vec::new(),
-        tables: 0,
         longtable: None,
         done: HashSet::new(),
         outside: Vec::new(),
@@ -563,7 +483,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
             data.root.dump(0, &mut d);
             eprintln!("--- page {} {:?}\n{d}", k + 1, data.text_block);
         }
-        styles.links = data
+        store.links = data
             .annotations
             .iter()
             .filter_map(|a| Some((a.rect, a.uri.clone()?)))
@@ -610,7 +530,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
                 }
             }
             if n.role == "math"
-                && let Some(k) = formula_of(n, k + 1, &mut styles)
+                && let Some(k) = formula_of(n, k + 1, &mut store)
             {
                 for r in n.runs() {
                     ctx.formulas.insert(r as *const Run, k);
@@ -638,9 +558,9 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
         flow.right_page = std::mem::take(&mut flow.blank) && k % 2 == 0;
         let before = flow.chunks.len();
         let mut loose = Vec::new();
-        flow.walk(&data.root, &mut ctx, &mut loose, &mut styles);
-        flow.loose(&mut loose, &mut ctx, &mut styles);
-        flow.end_rest(true, &mut ctx, &mut styles);
+        flow.walk(&data.root, &mut ctx, &mut loose, &mut store);
+        flow.loose(&mut loose, &mut ctx, &mut store);
+        flow.end_rest(true, &mut ctx, &mut store);
         flow.marks.append(&mut ctx.marks);
         flow.right_page = false;
         if let Some(t) = tops.last_mut() {
@@ -674,7 +594,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
     // The page an empty paragraph would start starts with the next.
     for k in 1..flow.chunks.len() {
         let c = &flow.chunks[k - 1];
-        if c.xml.trim().is_empty() {
+        if c.blank() {
             let (page_break, right_page) = (c.page_break, c.right_page);
             flow.chunks[k].page_break |= page_break;
             flow.chunks[k].right_page |= right_page;
@@ -682,7 +602,7 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
     }
     let top = flow.top();
     let labels = if numbered && top == 0 {
-        chapter_labels(&flow.chunks, &mut styles)
+        chapter_labels(&flow.chunks)
     } else {
         None
     };
@@ -705,44 +625,18 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
         &Pages {
             outside: &flow.outside,
             count: pages.len(),
-            size: (w, h),
+            height: h,
             block: b,
-            mirrored,
             headings: &starts.headings,
             openers: &starts.openers,
             starts: &starts.starts,
         },
-        &mut styles,
+        &mut store,
     );
-    if numbered {
-        for (k, a) in starts.chunks.iter().zip(foot.assign) {
-            if let Some((master, number)) = a {
-                flow.chunks[*k].master = Some(master);
-                flow.chunks[*k].page_number = number;
-            }
-        }
-    } else {
-        // For the readers of `flow`: the right-hand pages only (DOCX's
-        // sections that start on odd pages).
-        for c in flow.chunks.iter_mut().filter(|c| c.right_page) {
-            c.master = Some("Right_20_Page".to_owned());
-        }
-        // The master pages and page numbers the paragraphs start, as
-        // bookmarks that `flow` reads (DOCX's sections; the paragraphs'
-        // styles stay those of the HTML and Markdown output).
-        for (n, (k, a)) in starts.chunks.iter().zip(foot.assign).enumerate() {
-            if let Some((master, number)) = a
-                && flow.chunks[*k].role != Role::Table
-            {
-                let mark = format!(
-                    "{PAGE_START}{n}:{master}:{}",
-                    number.map_or(String::new(), |v| v.to_string())
-                );
-                flow.chunks[*k].xml.insert_str(0, &bookmark(&mark, false));
-            }
-        }
+    for (k, a) in starts.chunks.iter().zip(foot.assign) {
+        flow.chunks[*k].start = a;
     }
-    let body = unique_bookmarks(&flow.body(&mut styles, labels.as_ref()));
+    let blocks = flow.body(&mut store, labels.as_ref(), numbered);
     let title = flow
         .chunks
         .iter()
@@ -750,57 +644,50 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
         .map(|c| c.text.trim())
         .collect::<Vec<_>>()
         .join(" ");
-    let mut files = std::mem::take(&mut styles.files);
-    files.extend(styles.fonts.files());
-    let decls = styles.fonts.decls();
-    let content = format!(
-        "{XML_HEAD}<office:document-content {NS} office:version=\"1.3\">\n\
-         <office:font-face-decls>\n{decls}</office:font-face-decls>\n\
-         <office:automatic-styles>\n\
-         <style:style style:name=\"grChar\" style:family=\"graphic\"><style:graphic-properties style:vertical-pos=\"from-top\" style:vertical-rel=\"baseline\" fo:padding=\"0pt\" fo:border=\"none\" draw:stroke=\"none\" draw:fill=\"none\"/></style:style>\n\
-         {}{}{}{}{}{}</office:automatic-styles>\n\
-         <office:body><office:text>\n{}{body}</office:text></office:body>\n\
-         </office:document-content>\n",
-        styles.graphic.xml,
-        styles.text.xml,
-        styles.para.xml,
-        styles.lists.xml,
-        flow.section_styles(),
-        styles.table_styles(),
-        sequence_decls(&flow.sequences),
-    );
-    let styles_xml = format!(
-        "{XML_HEAD}<office:document-styles {NS} office:version=\"1.3\">\n\
-         <office:font-face-decls>\n{decls}</office:font-face-decls>\n\
-         <office:styles>\n{}{STYLES}{}{}{}{}</office:styles>\n\
-         <office:automatic-styles>\n{}</office:automatic-styles>\n\
-         <office:master-styles>\n{}</office:master-styles>\n\
-         </office:document-styles>\n",
-        language(c.pages.iter().find_map(|p| p.language.as_deref())),
-        note_styles(flow.own_numbers.as_deref(), flow.raised_numbers.as_deref()),
-        labels.as_ref().map_or("", |l| l.style.as_str()),
-        outline_style(labels.as_ref()),
-        foot.style,
-        foot.auto,
-        foot.masters,
-    );
-    // The ODT: the roles' named styles, with the formatting most of
-    // their paragraphs and runs share (the readers of `flow` get the
-    // paragraphs' own styles).
-    let (content, styles_xml) = if numbered {
-        restyle::apply(&content, &styles_xml)
-    } else {
-        let common = restyle::common_styles(&HashMap::new());
-        (content, styles_xml.replace(restyle::COMMON, &common))
-    };
-    Built {
-        content,
-        styles: styles_xml,
-        files,
-        formulas: std::mem::take(&mut styles.formulas),
-        title: (!title.is_empty()).then_some(title),
-        warnings,
+    let mut resources = std::collections::BTreeMap::new();
+    for (name, mime, data) in store.files.list.into_iter().chain(store.fonts.files()) {
+        resources.insert(name, Resource { mime, data });
     }
+    let (w, h) = (thousandth(w), thousandth(h));
+    let text_left = thousandth(b[0].max(0.0));
+    let text_right = thousandth((pages.first().map_or(w, |p| p.width) - b[0] - b[2]).max(0.0));
+    // From the page's edges to the text: with the first pages' head and
+    // foot.
+    let margin = |m: Option<f64>, part: Option<&retex_flow::HeadFoot>| {
+        m.unwrap_or(72.0) + part.map_or(0.0, |p| p.height)
+    };
+    let main = foot.masters.first();
+    let mut out = Flow {
+        title: (!title.is_empty()).then_some(title),
+        lang: language(c.pages.iter().find_map(|p| p.language.as_deref())).map(str::to_owned),
+        page_width: w,
+        page_height: h,
+        text_left,
+        text_width: (w - text_left - text_right).max(72.0),
+        margin_top: margin(
+            main.map(|m| m.margin_top),
+            main.and_then(|m| m.header.as_ref()),
+        ),
+        margin_bottom: margin(
+            main.map(|m| m.margin_bottom),
+            main.and_then(|m| m.footer.as_ref()),
+        ),
+        blocks,
+        masters: foot.masters,
+        text_styles: store.text.items,
+        para_styles: store.para.items,
+        list_styles: store.lists.items,
+        fonts: store.fonts.declared(),
+        notes: NoteNumbers {
+            suffix: flow.own_numbers.is_some().then(|| ". ".to_owned()),
+            style: flow.own_numbers.or(flow.raised_numbers),
+        },
+        mirrored,
+        resources,
+        warnings,
+    };
+    out.number_styles();
+    out
 }
 
 /// A paragraph of rules only between two paragraphs of the same chapter
@@ -808,43 +695,13 @@ fn build_doc(pdf: &PdfFile, opts: &Options, numbered: bool) -> Built {
 /// between the label ("Chapter 1") and the title, and the head is then
 /// one heading (#59), not two.
 fn chapter_head_rules(chunks: &mut [Chunk]) {
-    // Between the rules: only tabs and spaces.
-    let blank = |s: &str| {
-        let mut s = s.trim();
-        while let Some(t) = s.strip_prefix('<') {
-            let Some(end) = t.find("/>") else {
-                return false;
-            };
-            if !(t.starts_with("text:tab") || t.starts_with("text:s ") || t.starts_with("text:s/"))
-            {
-                return false;
-            }
-            s = t[end + 2..].trim_start();
-        }
-        s.is_empty()
-    };
-    let rules_only = |c: &Chunk| {
-        let mut rest = c.xml.as_str();
-        let mut any = false;
-        while let Some(i) = rest.find("<draw:frame") {
-            if !blank(&rest[..i]) {
-                return false;
-            }
-            let Some(j) = rest[i..].find("</draw:frame>") else {
-                return false;
-            };
-            rest = &rest[i + j + "</draw:frame>".len()..];
-            any = true;
-        }
-        any && blank(rest)
-    };
     for k in 1..chunks.len().saturating_sub(1) {
         if let (Role::Heading(l, n), Role::Heading(m, o)) = (chunks[k - 1].role, chunks[k + 1].role)
             && (l, n) == (m, o)
             && !matches!(chunks[k].role, Role::Heading(..))
             && chunks[k - 1].page == chunks[k].page
             && chunks[k + 1].page == chunks[k].page
-            && rules_only(&chunks[k])
+            && pictures_only(&chunks[k].content)
         {
             chunks[k].role = Role::Heading(l, n);
         }
@@ -1010,7 +867,7 @@ fn columns(pages: &[PageData]) -> Columns {
     }
 }
 
-impl<'a> Flow<'a> {
+impl<'a> Builder<'a> {
     /// The paragraphs, pictures and loose text of `node`, in order;
     /// `loose`: the runs (and formulas) outside paragraphs so far.
     fn walk(
@@ -1018,11 +875,11 @@ impl<'a> Flow<'a> {
         node: &'a Node,
         ctx: &mut Ctx,
         loose: &mut Vec<Part<'a>>,
-        styles: &mut Styles,
+        store: &mut Store,
     ) {
         for item in &node.items {
             match item {
-                Item::Run(r) if r.taken => {
+                collect::Item::Run(r) if r.taken => {
                     // The rest of a paragraph a page break interrupted.
                     if self.open.is_some() && ctx.class.is_none() && ctx.in_block(r.y) {
                         self.rest.push(Part::Run(r));
@@ -1030,8 +887,8 @@ impl<'a> Flow<'a> {
                         loose.push(Part::Run(r));
                     }
                 }
-                Item::Run(_) => {}
-                Item::Image(i) => {
+                collect::Item::Run(_) => {}
+                collect::Item::Image(i) => {
                     if self.open.is_some() {
                         self.rest.push(Part::Hole(Hole::Image(i)));
                         continue;
@@ -1040,74 +897,74 @@ impl<'a> Flow<'a> {
                         loose.push(Part::Hole(Hole::Image(i)));
                         continue;
                     }
-                    self.loose(loose, ctx, styles);
+                    self.loose(loose, ctx, store);
                     let b = [i.x, i.y, i.x + i.width, i.y + i.height];
-                    let xml = image_frame(i, i.y + i.height, styles);
-                    self.picture(b, xml, String::new(), ctx);
+                    let picture = image_frame(i, i.y + i.height, store);
+                    self.picture(b, picture, String::new(), ctx);
                 }
-                Item::Node(n) if n.role == "p" => {
-                    self.loose(loose, ctx, styles);
+                collect::Item::Node(n) if n.role == "p" => {
+                    self.loose(loose, ctx, store);
                     // (Not a part of a head or foot, fancyhdr's, before the
                     // rest of a paragraph a page break interrupted.)
                     if n.start == (0.0, 0.0) || ctx.in_block(n.start.1) {
-                        self.end_rest(false, ctx, styles);
+                        self.end_rest(false, ctx, store);
                     }
-                    self.paragraph(n, ctx, styles);
+                    self.paragraph(n, ctx, store);
                 }
-                Item::Node(n) if n.role == "fn" && !ctx.in_note => {
-                    self.loose(loose, ctx, styles);
-                    self.footnote(n, ctx, styles);
+                collect::Item::Node(n) if n.role == "fn" && !ctx.in_note => {
+                    self.loose(loose, ctx, store);
+                    self.footnote(n, ctx, store);
                 }
-                Item::Node(n) if n.role == "float" => {
-                    self.loose(loose, ctx, styles);
-                    self.float(n, ctx, styles);
+                collect::Item::Node(n) if n.role == "float" => {
+                    self.loose(loose, ctx, store);
+                    self.float(n, ctx, store);
                 }
-                Item::Node(n) if n.role == "table" => {
-                    self.loose(loose, ctx, styles);
-                    self.end_rest(false, ctx, styles);
-                    self.table(n, ctx, styles);
+                collect::Item::Node(n) if n.role == "table" => {
+                    self.loose(loose, ctx, store);
+                    self.end_rest(false, ctx, store);
+                    self.table(n, ctx, store);
                 }
-                Item::Node(n) if n.role == "bookmark" => {
-                    self.loose(loose, ctx, styles);
+                collect::Item::Node(n) if n.role == "bookmark" => {
+                    self.loose(loose, ctx, store);
                     if let Some(k) = n.mark.prop("K") {
                         // A label ends what it labels; hyperref's anchors
                         // (a heading's) start what follows. Neither goes
                         // between paragraphs, after a table.
                         let anchor = n.mark.prop("R") == Some("anchor");
-                        let b = bookmark(k, anchor);
+                        let b = self.anchor(k, anchor);
                         match self.chunks.last_mut() {
-                            Some(c) if !anchor && c.role != Role::Table => c.xml.push_str(&b),
-                            _ => self.pending.push_str(&b),
+                            Some(c) if !anchor && c.role != Role::Table => c.content.push(b),
+                            _ => self.pending.push(b),
                         }
                     }
                 }
-                Item::Node(n) if n.role == "box" => {
-                    self.loose(loose, ctx, styles);
-                    self.end_rest(false, ctx, styles);
-                    self.text_box(n, ctx, styles);
+                collect::Item::Node(n) if n.role == "box" => {
+                    self.loose(loose, ctx, store);
+                    self.end_rest(false, ctx, store);
+                    self.text_box(n, ctx, store);
                 }
-                Item::Node(n) if n.role == "boxtitle" => {
-                    self.loose(loose, ctx, styles);
+                collect::Item::Node(n) if n.role == "boxtitle" => {
+                    self.loose(loose, ctx, store);
                     let before = self.chunks.len();
-                    self.walk(n, ctx, loose, styles);
-                    self.loose(loose, ctx, styles);
+                    self.walk(n, ctx, loose, store);
+                    self.loose(loose, ctx, store);
                     for c in &mut self.chunks[before..] {
                         if c.frame.is_none() {
                             c.frame = Some((usize::MAX, true));
                         }
                     }
                 }
-                Item::Node(n) if n.role == "code" => {
+                collect::Item::Node(n) if n.role == "code" => {
                     // A verbatim line: a paragraph of its own.
-                    self.loose(loose, ctx, styles);
+                    self.loose(loose, ctx, store);
                     let (class, code) = (ctx.class, ctx.code);
                     ctx.class = Some(PRE);
                     ctx.code = Some(n.start.0 + n.num("X").unwrap_or(0.0));
-                    self.walk(n, ctx, loose, styles);
-                    self.loose(loose, ctx, styles);
+                    self.walk(n, ctx, loose, store);
+                    self.loose(loose, ctx, store);
                     (ctx.class, ctx.code) = (class, code);
                 }
-                Item::Node(n) if CAPTURED.contains(&n.role.as_str()) => {
+                collect::Item::Node(n) if CAPTURED.contains(&n.role.as_str()) => {
                     // Formulas in the rest of an interrupted paragraph, in
                     // text outside paragraphs (a cell's, a displayed
                     // alignment's), pictures in cells: in its lines.
@@ -1124,8 +981,8 @@ impl<'a> Flow<'a> {
                         loose.push(Part::Hole(Hole::Region(n)));
                         continue;
                     }
-                    self.loose(loose, ctx, styles);
-                    self.end_rest(false, ctx, styles);
+                    self.loose(loose, ctx, store);
+                    self.end_rest(false, ctx, store);
                     if n.role == "navigation" {
                         continue;
                     }
@@ -1139,19 +996,19 @@ impl<'a> Flow<'a> {
                     }
                     // On the formula's baseline (a number on it after it).
                     let base = (n.start != (0.0, 0.0)).then_some(n.start.1);
-                    if let Some((xml, b)) = region_frame(n, base, ctx, styles) {
-                        self.picture(b, xml, alt(n), ctx);
+                    if let Some((picture, b)) = region_frame(n, base, ctx, store) {
+                        self.picture(b, picture, alt(n), ctx);
                     }
                 }
-                Item::Node(n) => {
+                collect::Item::Node(n) => {
                     let class = ctx.class;
                     if let Some(c) = class_of(&n.role) {
-                        self.loose(loose, ctx, styles);
+                        self.loose(loose, ctx, store);
                         ctx.class = Some(c);
                     }
-                    self.walk(n, ctx, loose, styles);
+                    self.walk(n, ctx, loose, store);
                     if ctx.class != class {
-                        self.loose(loose, ctx, styles);
+                        self.loose(loose, ctx, store);
                         ctx.class = class;
                     }
                 }
@@ -1160,7 +1017,7 @@ impl<'a> Flow<'a> {
     }
 
     /// The paragraph of sequence `node`.
-    fn paragraph(&mut self, node: &'a Node, ctx: &mut Ctx, styles: &mut Styles) {
+    fn paragraph(&mut self, node: &'a Node, ctx: &mut Ctx, store: &mut Store) {
         if !self.done.insert((ctx.num, node.id)) {
             return;
         }
@@ -1180,7 +1037,7 @@ impl<'a> Flow<'a> {
                 }
                 _ => true,
             });
-            self.loose(&mut foot, ctx, styles);
+            self.loose(&mut foot, ctx, store);
         }
         // A paragraph above or below the text block (fancyhdr's parts of
         // a head or foot): the head's or foot's text and pictures.
@@ -1200,18 +1057,18 @@ impl<'a> Flow<'a> {
         {
             parts.retain(|p| match p {
                 Part::Hole(h) => {
-                    self.head_picture(h, ctx, styles);
+                    self.head_picture(h, ctx, store);
                     false
                 }
                 _ => true,
             });
-            self.loose(&mut parts, ctx, styles);
+            self.loose(&mut parts, ctx, store);
             return;
         }
         let Some(p) = Para::new(node, &parts, None, &ctx.page.regions) else {
             // Pictures only (a figure's): a paragraph of them.
             if parts.iter().any(|p| matches!(p, Part::Hole(_))) {
-                let content = inline(&parts, None, false, ctx, styles);
+                let content = inline(&parts, None, false, ctx, store);
                 let width = node.num("W").unwrap_or(ctx.block[2]);
                 let left = node.start.0 - node.num("M").unwrap_or(0.0);
                 let first = content.first_x;
@@ -1244,11 +1101,11 @@ impl<'a> Flow<'a> {
             if !parts
                 .iter()
                 .any(|p| matches!(p, Part::Run(_) | Part::Hole(_)))
-                && self.side_by_side(node, &inner, ctx, styles)
+                && self.side_by_side(node, &inner, ctx, store)
             {
                 return;
             }
-            self.inner(inner, ctx, styles);
+            self.inner(inner, ctx, store);
             return;
         };
         let mut p = p;
@@ -1256,16 +1113,18 @@ impl<'a> Flow<'a> {
         if let (Some((id, _)), true) = (p.label_pic, p.label.is_empty())
             && let Some((name, data, b)) = region_picture(&mut ctx.svg, ctx.page, ctx.num, id)
         {
-            styles.files.push((name.clone(), "image/svg+xml", data));
+            store.files.list.push((name.clone(), "image/svg+xml", data));
             p.bullet = Some((name, b));
         }
-        let mut content = inline(&parts, Some(&p), false, ctx, styles);
+        let mut content = inline(&parts, Some(&p), false, ctx, store);
         // A line of LaTeX's verbatim: its indent as spaces.
         let code = node.mark.prop("C").is_some();
         if code {
             lead_spaces(&mut content, &parts, p.lines[0].x0() - p.l);
         }
-        content.xml.insert_str(0, &bookmarks(node));
+        let mut anchors = Vec::new();
+        self.anchors_of(node, &mut anchors);
+        prepend(&mut content.line, anchors);
         let role = match (node.num("H"), node.num("N")) {
             (Some(h), Some(n)) => Role::Heading(h as i64, n as i64),
             _ if code => Role::Class(PRE),
@@ -1324,7 +1183,7 @@ impl<'a> Flow<'a> {
         if open {
             self.open = Some(self.chunks.len() - 1);
         }
-        self.inner(inner, ctx, styles);
+        self.inner(inner, ctx, store);
     }
 
     /// The boxes of paragraphs side by side in a line of paragraph
@@ -1335,9 +1194,9 @@ impl<'a> Flow<'a> {
     fn side_by_side(
         &mut self,
         node: &'a Node,
-        inner: &[Block<'a>],
+        inner: &[para::Block<'a>],
         ctx: &mut Ctx,
-        styles: &mut Styles,
+        store: &mut Store,
     ) -> bool {
         // The boxes: their paragraphs (of a vertical list, or within its
         // edges: a caption's), left and right edges, first and last
@@ -1351,7 +1210,7 @@ impl<'a> Flow<'a> {
         let mut boxes: Vec<SideBox> = Vec::new();
         for b in inner {
             match b {
-                Block::Para { node: n, .. } => {
+                para::Block::Para { node: n, .. } => {
                     let (Some(v), Some(w)) = (n.num("V"), n.num("W")) else {
                         return false;
                     };
@@ -1373,7 +1232,7 @@ impl<'a> Flow<'a> {
                         }),
                     }
                 }
-                Block::Region(_) | Block::Image(_) => {}
+                para::Block::Region(_) | para::Block::Image(_) => {}
                 _ => return false,
             }
         }
@@ -1418,21 +1277,22 @@ impl<'a> Flow<'a> {
             std::mem::take(&mut self.rest),
         );
         let top = boxes.iter().all(|b| (b.y.0 - first).abs() < 1.0);
-        let cell_style = styles.cells.get(format!(
-            "<style:table-cell-properties fo:padding=\"0pt\" fo:border=\"none\" style:vertical-align=\"{}\"/>",
-            if top { "top" } else { "middle" }
-        ));
-        let mut row = String::from("<table:table-row>");
+        let align = if top {
+            VerticalAlign::Top
+        } else {
+            VerticalAlign::Middle
+        };
+        let mut cells = Vec::new();
         for (k, b) in boxes.iter().enumerate() {
             if k > 0 {
-                let _ = write!(
-                    row,
-                    "<table:table-cell table:style-name=\"{cell_style}\" office:value-type=\"string\"><text:p/></table:table-cell>"
-                );
+                cells.push(Cell {
+                    align,
+                    ..Cell::default()
+                });
             }
             let cell = ctx.cell.replace(b.x);
             for n in &b.paras {
-                self.paragraph(n, ctx, styles);
+                self.paragraph(n, ctx, store);
             }
             ctx.cell = cell;
             let mut chunks = std::mem::take(&mut self.chunks);
@@ -1442,54 +1302,33 @@ impl<'a> Flow<'a> {
             for ch in &mut chunks {
                 (ch.cols, ch.page_break, ch.right_page) = (1, false, false);
             }
-            let body = render(&mut chunks, 1, styles, None, &self.frames);
+            let blocks = render(&mut chunks, 1, store, None, &self.frames, 0.0, false);
             self.last = None;
-            let _ = write!(
-                row,
-                "<table:table-cell table:style-name=\"{cell_style}\" office:value-type=\"string\">{}</table:table-cell>",
-                if body.trim().is_empty() {
-                    "<text:p/>"
-                } else {
-                    body.trim_end()
-                }
-            );
+            cells.push(Cell {
+                align,
+                blocks,
+                ..Cell::default()
+            });
         }
-        row.push_str("</table:table-row>");
         (self.chunks, self.open, self.last, self.rest) = saved;
-        let style = styles.tables.get(format!(
-            "<style:table-properties style:width=\"{}\" table:align=\"left\" fo:margin-left=\"{}\" fo:margin-top=\"{}\" fo:margin-bottom=\"0pt\"{}/>",
-            pt(width),
-            pt((x0 - left).max(0.0)),
-            pt(space),
-            if ctx.float.is_some() {
-                " fo:keep-with-next=\"always\""
-            } else {
-                ""
-            }
-        ));
-        self.tables += 1;
-        let mut xml = format!(
-            "<table:table table:name=\"Table{}\" table:style-name=\"{style}\">",
-            self.tables
-        );
-        for w in &widths {
-            let style = styles.columns.get(format!(
-                "<style:table-column-properties style:column-width=\"{}\"/>",
-                pt(*w)
-            ));
-            let _ = write!(xml, "<table:table-column table:style-name=\"{style}\"/>");
-        }
-        xml.push_str(&row);
-        xml.push_str("</table:table>");
         let mut c = Chunk::new(
             left,
             Role::Table,
-            Content {
-                xml,
-                ..Content::default()
-            },
+            Content::default(),
             self.cols_of(x0, x0 + width, ctx),
         );
+        c.table = Some(Table {
+            purpose: Purpose::Layout,
+            columns: widths.iter().map(|w| thousandth(*w)).collect(),
+            position: Position::Left(thousandth((x0 - left).max(0.0))),
+            above: thousandth(space),
+            keep: ctx.float.is_some(),
+            rows: vec![Row {
+                height: None,
+                cells,
+            }],
+            ..Table::default()
+        });
         c.right = left + col;
         self.push(c);
         let last = boxes.iter().map(|b| b.y.1).fold(f64::MIN, f64::max);
@@ -1499,18 +1338,18 @@ impl<'a> Flow<'a> {
 
     /// What is in a paragraph's lines that is not its text: paragraphs
     /// in boxes, what TeX put in it from elsewhere.
-    fn inner(&mut self, inner: Vec<Block<'a>>, ctx: &mut Ctx, styles: &mut Styles) {
+    fn inner(&mut self, inner: Vec<para::Block<'a>>, ctx: &mut Ctx, store: &mut Store) {
         for b in inner {
             match b {
-                Block::Para { node, .. } => self.paragraph(node, ctx, styles),
-                Block::Nested(n) if n.role == "fn" => self.footnote(n, ctx, styles),
-                Block::Nested(n) if n.role == "float" => self.float(n, ctx, styles),
-                Block::Nested(n) if n.role == "table" => self.table(n, ctx, styles),
-                Block::Nested(n) if n.role == "box" => self.text_box(n, ctx, styles),
-                Block::Nested(n) => {
+                para::Block::Para { node, .. } => self.paragraph(node, ctx, store),
+                para::Block::Nested(n) if n.role == "fn" => self.footnote(n, ctx, store),
+                para::Block::Nested(n) if n.role == "float" => self.float(n, ctx, store),
+                para::Block::Nested(n) if n.role == "table" => self.table(n, ctx, store),
+                para::Block::Nested(n) if n.role == "box" => self.text_box(n, ctx, store),
+                para::Block::Nested(n) => {
                     let mut loose = Vec::new();
-                    self.walk(n, ctx, &mut loose, styles);
-                    self.loose(&mut loose, ctx, styles);
+                    self.walk(n, ctx, &mut loose, store);
+                    self.loose(&mut loose, ctx, store);
                 }
                 _ => {}
             }
@@ -1519,7 +1358,7 @@ impl<'a> Flow<'a> {
 
     /// A box of text (tcolorbox's, sequence `node`): its paragraphs, in
     /// its frame ([`BoxFrame`]), their margins from the box's text.
-    fn text_box(&mut self, node: &'a Node, ctx: &mut Ctx, styles: &mut Styles) {
+    fn text_box(&mut self, node: &'a Node, ctx: &mut Ctx, store: &mut Store) {
         let (left, width) = self.column_of(
             node.start.0,
             node.start.0 + node.num("W").unwrap_or(0.0),
@@ -1532,8 +1371,8 @@ impl<'a> Flow<'a> {
         let top = node.start.1 - node.num("H").unwrap_or(0.0);
         let before = self.chunks.len();
         let mut loose = Vec::new();
-        self.walk(node, ctx, &mut loose, styles);
-        self.loose(&mut loose, ctx, styles);
+        self.walk(node, ctx, &mut loose, store);
+        self.loose(&mut loose, ctx, store);
         let k = self.frames.len();
         let mut first = true;
         for c in &mut self.chunks[before..] {
@@ -1571,7 +1410,7 @@ impl<'a> Flow<'a> {
     }
 
     /// The text of a footnote: its paragraphs, apart.
-    fn footnote(&mut self, node: &'a Node, ctx: &mut Ctx, styles: &mut Styles) {
+    fn footnote(&mut self, node: &'a Node, ctx: &mut Ctx, store: &mut Store) {
         // Its mark: the first in the text with the label of the mark in
         // it, not taken yet.
         let mut label = None;
@@ -1597,10 +1436,10 @@ impl<'a> Flow<'a> {
             .position(|(k, m)| {
                 !self.notes.contains_key(&k)
                     && match &label {
-                        Some(l) => m.label == *l,
+                        Some(l) => m == l,
                         None => {
-                            !m.label.is_empty()
-                                && text.strip_prefix(m.label.as_str()).is_some_and(|t| {
+                            !m.is_empty()
+                                && text.strip_prefix(m.as_str()).is_some_and(|t| {
                                     thanks
                                         || t.starts_with(|c: char| {
                                             c == '.' || c == ')' || c.is_whitespace()
@@ -1617,8 +1456,8 @@ impl<'a> Flow<'a> {
             let mut loose = Vec::new();
             let class = ctx.class.replace("Footnote");
             ctx.in_note = true;
-            self.walk(node, ctx, &mut loose, styles);
-            self.loose(&mut loose, ctx, styles);
+            self.walk(node, ctx, &mut loose, store);
+            self.loose(&mut loose, ctx, store);
             (ctx.in_note, ctx.class) = (false, class);
             if open.is_some() {
                 (self.open, self.last, self.rest) = (open, last, rest);
@@ -1630,8 +1469,8 @@ impl<'a> Flow<'a> {
         let rest = std::mem::take(&mut self.rest);
         ctx.in_note = true;
         let mut loose = Vec::new();
-        self.walk(node, ctx, &mut loose, styles);
-        self.loose(&mut loose, ctx, styles);
+        self.walk(node, ctx, &mut loose, store);
+        self.loose(&mut loose, ctx, store);
         ctx.in_note = false;
         let mut note = std::mem::replace(&mut self.chunks, chunks);
         (self.open, self.last, self.rest) = (open, last, rest);
@@ -1642,7 +1481,7 @@ impl<'a> Flow<'a> {
             (c.margin_left, c.space, c.cols) = (0.0, 0.0, 1);
         }
         if !unlabelled && self.raised_numbers.is_none() {
-            self.raised_numbers = raised_mark(node, styles);
+            self.raised_numbers = raised_mark(node, store);
         }
         if unlabelled
             && let Some(c) = note.first_mut()
@@ -1650,35 +1489,30 @@ impl<'a> Flow<'a> {
         {
             // The number is the note's citation, full size and followed by
             // a full stop, where the text's number is (indented).
-            c.xml = strip_label(&c.xml, &l.label);
+            strip_label(&mut c.content, l);
             if !thanks
                 && self.own_numbers.is_none()
                 && let Some(r) = node.runs().into_iter().find(|r| r.taken)
             {
-                let face = styles.fonts.get(&r.font);
-                self.own_numbers = Some(text_props(face, r.size, r.color, 0.0, false));
+                let face = store.fonts.get(&r.font);
+                self.own_numbers = Some(text_style(face, r.size, r.color, 0.0, false));
             }
         }
-        let xml = render(&mut note, 1, styles, None, &self.frames);
-        self.notes.insert(mark, xml.trim_end().to_owned());
+        let blocks = render(&mut note, 1, store, None, &self.frames, 0.0, false);
+        self.notes.insert(mark, blocks);
     }
 
     /// A float: its paragraphs (what it draws outside pictures a picture
     /// first) in a frame of its own.
-    fn float(&mut self, node: &'a Node, ctx: &mut Ctx, styles: &mut Styles) {
+    fn float(&mut self, node: &'a Node, ctx: &mut Ctx, store: &mut Store) {
         let chunks = std::mem::take(&mut self.chunks);
         let (open, last) = (self.open.take(), self.last.take());
         let rest = std::mem::take(&mut self.rest);
         let kind = node.mark.prop("K").unwrap_or("figure");
-        let mut name: String = kind.chars().take(1).flat_map(char::to_uppercase).collect();
-        name.extend(kind.chars().skip(1));
-        if !self.sequences.contains(&name) {
-            self.sequences.push(name);
-        }
         let float = ctx.float.replace(kind.to_owned());
         let mut loose = Vec::new();
-        self.walk(node, ctx, &mut loose, styles);
-        self.loose(&mut loose, ctx, styles);
+        self.walk(node, ctx, &mut loose, store);
+        self.loose(&mut loose, ctx, store);
         ctx.float = float;
         let mut inner = std::mem::replace(&mut self.chunks, chunks);
         (self.open, self.last, self.rest) = (open, last, rest);
@@ -1691,13 +1525,13 @@ impl<'a> Flow<'a> {
         if let Some((name, data, b)) = region_picture(&mut ctx.svg, ctx.page, ctx.num, node.id)
             && draws(&String::from_utf8_lossy(&data))
         {
-            let xml = char_frame(&name, Some("image/svg+xml"), b, b[3], "");
-            styles.files.push((name, "image/svg+xml", data));
+            let picture = picture_of(name.clone(), b, b[3], "");
+            store.files.list.push((name, "image/svg+xml", data));
             let mut c = Chunk::new(
                 0.0,
                 Role::Body,
                 Content {
-                    xml,
+                    line: vec![picture],
                     ..Content::default()
                 },
                 1,
@@ -1730,7 +1564,7 @@ impl<'a> Flow<'a> {
     }
 
     /// A tabular: a table, its columns from its cells' boxes.
-    fn table(&mut self, node: &'a Node, ctx: &mut Ctx, styles: &mut Styles) {
+    fn table(&mut self, node: &'a Node, ctx: &mut Ctx, store: &mut Store) {
         // Its rules are its cells' borders: what it draws outside pictures
         // is left out (not in a float's picture). A table in a box in a
         // paragraph's line (a minipage) is met twice: converted once.
@@ -1757,8 +1591,8 @@ impl<'a> Flow<'a> {
             for (_, cells) in &grid.rows {
                 for c in cells {
                     let mut loose = Vec::new();
-                    self.walk(c, ctx, &mut loose, styles);
-                    self.loose(&mut loose, ctx, styles);
+                    self.walk(c, ctx, &mut loose, store);
+                    self.loose(&mut loose, ctx, store);
                 }
             }
             let _ = cut_group(&mut ctx.svg, node.id);
@@ -1782,8 +1616,8 @@ impl<'a> Flow<'a> {
                     for (_, cells) in &grid.rows {
                         for c in cells {
                             let mut loose = Vec::new();
-                            self.walk(c, ctx, &mut loose, styles);
-                            self.loose(&mut loose, ctx, styles);
+                            self.walk(c, ctx, &mut loose, store);
+                            self.loose(&mut loose, ctx, store);
                         }
                     }
                     ctx.float = float;
@@ -1815,68 +1649,32 @@ impl<'a> Flow<'a> {
             self.last.take(),
             std::mem::take(&mut self.rest),
         );
-        let xml = grid.rows_xml(|row, c, right| {
-            // Paragraphs (p, m, b, X columns) between the cell's paddings
-            // (\tabcolsep), as wide as TeX's. Text that is not in
-            // paragraphs keeps the cell's width, placed by its alignment
-            // and margins (Writer's words may be a little wider than
-            // TeX's, and would be broken).
-            let mut para = false;
-            c.each_node(&mut |n| para |= n.role == "p");
-            let (pl, pr) = if para {
-                padding(c, right - c.start.0)
-            } else {
-                (0.0, 0.0)
-            };
-            // (tabularray's cells start at their content, `XL` after the
-            // column's edge.)
-            let xl = c.num("XL").unwrap_or(0.0).max(0.0);
-            let cell = ctx.cell.replace((c.start.0 - xl + pl, right - xl - pr));
-            let mut loose = Vec::new();
-            self.walk(c, ctx, &mut loose, styles);
-            self.loose(&mut loose, ctx, styles);
-            ctx.cell = cell;
-            let mut chunks = std::mem::take(&mut self.chunks);
-            for ch in &mut chunks {
-                (ch.space, ch.cols, ch.page_break, ch.right_page) = (0.0, 1, false, false);
-            }
-            let body = render(&mut chunks, 1, styles, None, &self.frames);
-            self.last = None;
-            let style = styles.cells.get(format!(
-                "<style:table-cell-properties fo:padding-top=\"0pt\" fo:padding-bottom=\"0pt\" fo:padding-left=\"{}\" fo:padding-right=\"{}\"{}{}{}/>",
-                pt(pl),
-                pt(pr),
-                background(c),
-                borders(row, c),
-                // \multirow centres its content in the rows.
-                if c.num("V").is_some_and(|v| v > 1.0) {
-                    " style:vertical-align=\"middle\""
-                } else {
-                    ""
+        let mut rows = Vec::new();
+        for (slots, (r, _)) in grid.layout().into_iter().zip(&grid.rows) {
+            let mut cells = Vec::new();
+            for slot in slots {
+                match slot {
+                    GridSlot::Empty => cells.push(Cell::default()),
+                    GridSlot::Covered => {}
+                    GridSlot::Cell {
+                        row,
+                        cell,
+                        right,
+                        columns,
+                        rows,
+                    } => cells.push(Cell {
+                        columns,
+                        rows,
+                        ..self.cell(row, cell, right, ctx, store)
+                    }),
                 }
-            ));
-            (style, body)
-        });
+            }
+            // At least as tall as TeX's (its strut, `\\[2pt]`).
+            let height = r.num("H").filter(|h| *h > 1.0).map(thousandth);
+            rows.push(Row { height, cells });
+        }
         (self.chunks, self.open, self.last, self.rest) = saved;
         let _ = cut_group(&mut ctx.svg, node.id);
-        // The rows at least as tall as TeX's (its strut, `\\[2pt]`).
-        let mut rows = String::new();
-        for (k, part) in xml.split("<table:table-row>").enumerate() {
-            if k > 0 {
-                match grid.rows.get(k - 1).and_then(|(r, _)| r.num("H")) {
-                    Some(h) if h > 1.0 => {
-                        let style = styles.rows.get(format!(
-                            "<style:table-row-properties style:min-row-height=\"{}\"/>",
-                            pt(h)
-                        ));
-                        let _ = write!(rows, "<table:table-row table:style-name=\"{style}\">");
-                    }
-                    _ => rows.push_str("<table:table-row>"),
-                }
-            }
-            rows.push_str(part);
-        }
-        let xml = rows;
         // A longtable's rows after its first: in its table.
         if let Some(id) = &lt
             && let Some(t) = self.longtable.as_mut()
@@ -1884,18 +1682,17 @@ impl<'a> Flow<'a> {
             && t.chunk < self.chunks.len()
         {
             if node.num("Hd").is_some() {
-                t.head.push_str(&xml);
+                t.head.append(&mut rows);
             } else if node.num("Ft").is_some() {
-                t.foot.push_str(&xml);
+                t.foot.append(&mut rows);
             } else {
                 // The foot of a page the table goes on after.
                 t.foot.clear();
                 t.body = true;
-                t.rows.push_str(&xml);
+                t.rows.append(&mut rows);
             }
-            let xml = t.xml(styles);
             let c = &mut self.chunks[t.chunk];
-            c.xml = xml;
+            c.table = Some(t.table());
             self.last = Some((node.end.1.max(node.start.1), c.left));
             return;
         }
@@ -1911,53 +1708,99 @@ impl<'a> Flow<'a> {
             .unwrap_or(node.start.0);
         let (left, col) = self.column_of(x0, x0 + width, ctx);
         let (l, r) = (x0 - left, left + col - x0 - width);
-        let align = if (l - r).abs() < 3.0 {
-            "table:align=\"center\"".to_owned()
+        let position = if (l - r).abs() < 3.0 {
+            Position::Centred
         } else {
-            format!("table:align=\"left\" fo:margin-left=\"{}\"", pt(l.max(0.0)))
+            Position::Left(thousandth(l.max(0.0)))
         };
-        let style = styles.tables.get(format!(
-            "<style:table-properties style:width=\"{}\" {align} fo:margin-top=\"3pt\" fo:margin-bottom=\"3pt\"{}/>",
-            pt(width),
-            if ctx.float.is_some() {
-                " fo:keep-with-next=\"always\""
-            } else {
-                ""
-            }
-        ));
-        self.tables += 1;
         let mut table = Longtable {
             id: lt.clone().unwrap_or_default(),
             chunk: self.chunks.len(),
-            open: format!(
-                "<table:table table:name=\"Table{}\" table:style-name=\"{style}\">",
-                self.tables
-            ),
+            table: Table {
+                position,
+                above: 3.0,
+                below: 3.0,
+                keep: ctx.float.is_some(),
+                ..Table::default()
+            },
             widths,
             ..Longtable::default()
         };
         if node.num("Hd").is_some() {
-            table.head = xml;
+            table.head = rows;
         } else if node.num("Ft").is_some() {
-            table.foot = xml;
+            table.foot = rows;
         } else {
             table.body = true;
-            table.rows = xml;
+            table.rows = rows;
         }
         let mut c = Chunk::new(
             left,
             Role::Table,
-            Content {
-                xml: table.xml(styles),
-                ..Content::default()
-            },
+            Content::default(),
             self.cols_of(x0, x0 + width, ctx),
         );
+        c.table = Some(table.table());
         c.right = left + col;
         self.push(c);
         self.last = Some((node.end.1.max(node.start.1), left));
         if lt.is_some() {
             self.longtable = Some(table);
+        }
+    }
+
+    /// Cell `c` of row `row` of a table, its box's right edge from its
+    /// columns `right`; the columns and rows it spans left to the caller.
+    fn cell(
+        &mut self,
+        row: &Node,
+        c: &'a Node,
+        right: f64,
+        ctx: &mut Ctx,
+        store: &mut Store,
+    ) -> Cell {
+        // Paragraphs (p, m, b, X columns) between the cell's paddings
+        // (\tabcolsep), as wide as TeX's. Text that is not in
+        // paragraphs keeps the cell's width, placed by its alignment
+        // and margins (Writer's words may be a little wider than
+        // TeX's, and would be broken).
+        let mut para = false;
+        c.each_node(&mut |n| para |= n.role == "p");
+        let (pl, pr) = if para {
+            padding(c, right - c.start.0)
+        } else {
+            (0.0, 0.0)
+        };
+        // (tabularray's cells start at their content, `XL` after the
+        // column's edge.)
+        let xl = c.num("XL").unwrap_or(0.0).max(0.0);
+        let cell = ctx.cell.replace((c.start.0 - xl + pl, right - xl - pr));
+        let mut loose = Vec::new();
+        self.walk(c, ctx, &mut loose, store);
+        self.loose(&mut loose, ctx, store);
+        ctx.cell = cell;
+        let mut chunks = std::mem::take(&mut self.chunks);
+        for ch in &mut chunks {
+            (ch.space, ch.cols, ch.page_break, ch.right_page) = (0.0, 1, false, false);
+        }
+        let blocks = render(&mut chunks, 1, store, None, &self.frames, 0.0, false);
+        self.last = None;
+        let r = rules(row, c);
+        Cell {
+            rules: [r.top, r.bottom, r.left, r.right].map(|r| match r {
+                Rule::Single(w) => Rule::Single(hundredth(w)),
+                r => r,
+            }),
+            background: background(c),
+            padding: (thousandth(pl), thousandth(pr)),
+            // \multirow centres its content in the rows.
+            align: if c.num("V").is_some_and(|v| v > 1.0) {
+                VerticalAlign::Middle
+            } else {
+                VerticalAlign::Top
+            },
+            blocks,
+            ..Cell::default()
         }
     }
 
@@ -1983,7 +1826,7 @@ impl<'a> Flow<'a> {
 
     /// Ends the continuation of an interrupted paragraph; at the end of a
     /// page (`page_end`), it goes on if its last line does not end it.
-    fn end_rest(&mut self, page_end: bool, ctx: &mut Ctx, styles: &mut Styles) {
+    fn end_rest(&mut self, page_end: bool, ctx: &mut Ctx, store: &mut Store) {
         let Some(k) = self.open.take() else {
             return;
         };
@@ -1998,9 +1841,9 @@ impl<'a> Flow<'a> {
         if rest.is_empty() {
             return;
         }
-        let content = inline(&rest, None, false, ctx, styles);
+        let content = inline(&rest, None, false, ctx, store);
         let c = &mut self.chunks[k];
-        c.xml.push_str(&content.xml);
+        append(&mut c.content, content.line);
         c.text.push_str(&content.text);
         let last = lines(&rest).last().map(|l| l.y());
         if let Some(y) = last {
@@ -2011,7 +1854,7 @@ impl<'a> Flow<'a> {
     /// The runs outside paragraphs (and the formulas in their lines): a
     /// paragraph a line, those in the text block only (not running heads
     /// and feet).
-    fn loose(&mut self, loose: &mut Vec<Part<'a>>, ctx: &mut Ctx, styles: &mut Styles) {
+    fn loose(&mut self, loose: &mut Vec<Part<'a>>, ctx: &mut Ctx, store: &mut Store) {
         let boxes: Vec<Option<[f64; 4]>> = loose
             .iter()
             .map(|p| match p {
@@ -2083,7 +1926,7 @@ impl<'a> Flow<'a> {
                 })
                 .unwrap_or(10.0);
             let parts: Vec<Part> = line.into_iter().map(|(p, _)| p).collect();
-            let mut content = inline(&parts, None, true, ctx, styles);
+            let mut content = inline(&parts, None, true, ctx, store);
             let (left, width) = self.column_of(x0, x1, ctx);
             // A verbatim line: its indent as spaces, from where its text
             // starts.
@@ -2108,7 +1951,9 @@ impl<'a> Flow<'a> {
                 && x0 > b[2]
                 && ctx.cell.is_none()
             {
-                c.xml = format!("<text:tab/>{}<text:tab/>{}", c.xml, content.xml);
+                c.content.insert(0, Inline::Tab);
+                c.content.push(Inline::Tab);
+                append(&mut c.content, content.line);
                 c.text.push(' ');
                 c.text.push_str(&content.text);
                 c.align = "start";
@@ -2142,10 +1987,10 @@ impl<'a> Flow<'a> {
 
     /// A picture above or below the text block (fancyhdr's
     /// `\includegraphics`): a picture of the head or foot.
-    fn head_picture(&mut self, h: &Hole, ctx: &mut Ctx, styles: &mut Styles) {
+    fn head_picture(&mut self, h: &Hole, ctx: &mut Ctx, store: &mut Store) {
         let (name, mime, data, b, text) = match h {
             Hole::Image(i) => (
-                styles.picture(&i.data, i.ext),
+                store.files.picture(&i.data, i.ext),
                 if i.ext == "png" {
                     "image/png"
                 } else {
@@ -2194,13 +2039,13 @@ impl<'a> Flow<'a> {
 
     /// A picture of box `b` (an image, a displayed formula, a TikZ
     /// picture) in a paragraph of its own.
-    fn picture(&mut self, b: [f64; 4], xml: String, text: String, ctx: &Ctx) {
+    fn picture(&mut self, b: [f64; 4], picture: Inline, text: String, ctx: &Ctx) {
         let (left, width) = self.column_of(b[0], b[2], ctx);
         let mut c = Chunk::new(
             left,
             ctx.class.map_or(Role::Body, Role::Class),
             Content {
-                xml,
+                line: vec![picture],
                 text,
                 ..Content::default()
             },
@@ -2226,7 +2071,7 @@ impl<'a> Flow<'a> {
         c.right_page = std::mem::take(&mut self.right_page) && c.page_break;
         // The bookmarks waiting: in the next paragraph, not a table.
         if c.role != Role::Table {
-            c.xml.insert_str(0, &std::mem::take(&mut self.pending));
+            prepend(&mut c.content, std::mem::take(&mut self.pending));
         }
         c.page = self.page;
         c.stretch = self.stretch.take().unwrap_or(0.0);
@@ -2279,41 +2124,70 @@ impl<'a> Flow<'a> {
     }
 
     /// The document's body; `labels`: the chapter heads whose labels are
-    /// the outline numbering's.
-    fn body(&mut self, styles: &mut Styles, labels: Option<&ChapterLabels>) -> String {
+    /// apart from their text; `contents`: whether tables of contents are
+    /// groups.
+    fn body(
+        &mut self,
+        store: &mut Store,
+        labels: Option<&ChapterLabels>,
+        contents: bool,
+    ) -> Vec<Block> {
         let top = self.top();
-        let mut out = render(&mut self.chunks, top, styles, labels, &self.frames);
-        // The footnotes in their places.
-        for (k, mark) in self.marks.iter().enumerate() {
-            let note = match self.notes.get(&k) {
-                Some(body) => {
-                    let label = if mark.label.parse::<usize>().is_ok() {
-                        String::new()
-                    } else {
-                        format!(" text:label=\"{}\"", escape(&mark.label))
-                    };
-                    format!(
-                        "<text:note text:id=\"ftn{k}\" text:note-class=\"footnote\"><text:note-citation{label}>{}</text:note-citation><text:note-body>{body}</text:note-body></text:note>",
-                        escape(&mark.label)
-                    )
+        let gap = thousandth(self.columns.gap);
+        let mut out = render(
+            &mut self.chunks,
+            top,
+            store,
+            labels,
+            &self.frames,
+            gap,
+            contents,
+        );
+        // The footnotes in their places; a mark without one: raised text.
+        let raised = store.text.get(superior());
+        each_line(&mut out, &mut |line| {
+            for i in line.iter_mut() {
+                if let Inline::Note(n) = i {
+                    match self.notes.remove(&n.number) {
+                        Some(blocks) => n.blocks = blocks,
+                        None => *i = Inline::Text(std::mem::take(&mut n.label), raised),
+                    }
                 }
-                None => mark.xml.clone(),
-            };
-            out = out.replacen(&note_mark(k), &note, 1);
-        }
+            }
+            line.retain(|i| !matches!(i, Inline::Text(t, _) if t.is_empty()));
+        });
+        let optional = &self.anchors - &self.labels;
+        unique_anchors(&mut out, &optional);
         out
     }
 
-    /// The styles of the sections of columns.
-    fn section_styles(&self) -> String {
-        if self.columns.count < 2 {
-            return String::new();
+    /// The anchor of name `k`: a label's, or one of hyperref's (`anchor`),
+    /// kept only if a link goes there.
+    fn anchor(&mut self, k: &str, anchor: bool) -> Inline {
+        let name = clean(k);
+        if anchor {
+            &mut self.anchors
+        } else {
+            &mut self.labels
         }
-        let n = self.columns.count;
-        format!(
-            "<style:style style:name=\"Sect{n}\" style:family=\"section\"><style:section-properties text:dont-balance-text-columns=\"false\"><style:columns fo:column-count=\"{n}\" fo:column-gap=\"{}\"/></style:section-properties></style:style>\n",
-            pt(self.columns.gap)
-        )
+        .insert(name.clone());
+        Inline::Anchor(name)
+    }
+
+    /// The anchors of the labels in paragraph `node` (not in what TeX put
+    /// in it from elsewhere).
+    fn anchors_of(&mut self, node: &Node, out: &mut Vec<Inline>) {
+        for i in &node.items {
+            if let collect::Item::Node(n) = i {
+                if n.role == "bookmark"
+                    && let Some(k) = n.mark.prop("K")
+                {
+                    out.push(self.anchor(k, n.mark.prop("R") == Some("anchor")));
+                } else if !TEXT_NESTED.contains(&n.role.as_str()) {
+                    self.anchors_of(n, out);
+                }
+            }
+        }
     }
 }
 
@@ -2332,10 +2206,18 @@ struct Prev {
     frame: Option<usize>,
 }
 
+/// What separates two pieces of a paragraph's content.
+enum Gap {
+    None,
+    Space,
+    Tab,
+    Break,
+}
+
 /// A paragraph's content being written.
 #[derive(Default)]
 struct Content {
-    xml: String,
+    line: Vec<Inline>,
     text: String,
     prev: Option<Prev>,
     /// A drop cap: its lines, characters and the space after it, and its
@@ -2356,33 +2238,27 @@ impl Content {
     /// What separates a piece on line `line` starting at `x0` (of size
     /// `size`) from the previous one: nothing, a space, a tab (`tabs`,
     /// for wide spaces) or a line break (a box's lines in a line).
-    fn separate(
-        &mut self,
-        line: Option<(usize, f64)>,
-        x0: f64,
-        size: f64,
-        tabs: bool,
-    ) -> &'static str {
+    fn separate(&mut self, line: Option<(usize, f64)>, x0: f64, size: f64, tabs: bool) -> Gap {
         let Some(p) = &self.prev else {
-            return "";
+            return Gap::None;
         };
         if p.eol {
-            return "";
+            return Gap::None;
         }
         // Another line (not runs far apart on a baseline).
         if let (Some(a), Some(b)) = (line, p.line)
             && a.0 != b.0
             && ((a.1 - b.1).abs() > 0.5 * size.max(p.size) || x0 < p.x1 - 0.5 * size.max(p.size))
         {
-            return "<text:line-break/>";
+            return Gap::Break;
         }
         let gap = (x0 - p.x1) / size.max(p.size).max(1e-6);
         if gap > 2.0 || (tabs && gap > 1.0) {
-            "<text:tab/>"
+            Gap::Tab
         } else if gap > 0.15 && !p.space {
-            " "
+            Gap::Space
         } else {
-            ""
+            Gap::None
         }
     }
 
@@ -2393,7 +2269,7 @@ impl Content {
         line: Option<(usize, f64)>,
         tabs: bool,
         ctx: &Ctx,
-        styles: &mut Styles,
+        store: &mut Store,
     ) {
         // A space for a wide skip in the run: the parts apart.
         let chars: Vec<char> = r.text.chars().collect();
@@ -2411,8 +2287,8 @@ impl Content {
                 hyphen: r.hyphen && b == chars.len(),
                 ..r.clone()
             };
-            self.run(&part(0, i), line, tabs, ctx, styles);
-            self.run(&part(i + 1, chars.len()), line, tabs, ctx, styles);
+            self.run(&part(0, i), line, tabs, ctx, store);
+            self.run(&part(i + 1, chars.len()), line, tabs, ctx, store);
             return;
         }
         // Leaders of dots (a table of contents'): a tab's.
@@ -2425,20 +2301,19 @@ impl Content {
         // The characters added before the run's (a space), or taken.
         let mut prefix = 0isize;
         match self.separate(line, r.x0, r.size, tabs) {
-            " " if !text.starts_with(' ') => {
+            Gap::Space if !text.starts_with(' ') => {
                 text.insert(0, ' ');
                 prefix = 1;
             }
-            " " => {}
-            s => {
-                if s == "<text:tab/>" {
-                    self.tabs
-                        .push((r.x0, r.x1, std::mem::take(&mut self.leader)));
-                }
-                self.xml.push_str(s);
+            Gap::Space | Gap::None => {}
+            Gap::Tab => {
+                self.tabs
+                    .push((r.x0, r.x1, std::mem::take(&mut self.leader)));
+                self.line.push(Inline::Tab);
             }
+            Gap::Break => self.line.push(Inline::Break),
         }
-        if self.xml.is_empty() {
+        if self.line.is_empty() {
             let t = text.trim_start();
             prefix -= (text.len() - t.len()) as isize;
             text = t.to_owned();
@@ -2452,35 +2327,21 @@ impl Content {
         } else if r.eol && !text.ends_with(' ') {
             text.push(' ');
         }
-        let face = styles.fonts.get(&r.font);
+        let face = store.fonts.get(&r.font);
         let (size, raise) = match self.dropped {
             Some((d, size)) if std::ptr::eq(d, r) => (size, 0.0),
             _ => (r.size, line.map_or(0.0, |l| l.1 - r.y)),
         };
-        let mut props = text_props(face, size, r.color, raise, r.small_caps);
-        if ctx.underlined.contains(&(r as *const Run)) {
-            props.insert_str(
-                props.len() - 2,
-                " style:text-underline-style=\"solid\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\"",
-            );
-        }
-        // An `\fbox`'s frame: a character border (LibreOffice's extension
-        // of ODF's text properties), in the text's colour; its line at
-        // least TeX's baselines apart, which Writer then widens for the
+        let mut style = text_style(face, size, r.color, raise, r.small_caps);
+        style.underline = ctx.underlined.contains(&(r as *const Run));
+        // An `\fbox`'s frame: a border of the text, in its colour; its line
+        // at least TeX's baselines apart, which Writer then widens for the
         // frame, as TeX does.
         if let Some(&(w, s, _)) = ctx.framed.get(&(r as *const Run)) {
             self.tall = self.tall.max(size + 2.0 * (w + s));
-            props.insert_str(
-                props.len() - 2,
-                &format!(
-                    " loext:border=\"{} solid {}\" loext:padding=\"{}\"",
-                    pt(w),
-                    crate::styles::hex(r.color),
-                    pt(s)
-                ),
-            );
+            style.border = Some((thousandth(w), hex(r.color), thousandth(s)));
         }
-        let style = styles.text.get(props);
+        let style = store.text.get(style);
         let link = ctx.refs.get(&(r as *const Run));
         // A reference's link, and an `\fbox`'s frame, start after the
         // space before it (not the spaces between the frame's words).
@@ -2488,7 +2349,7 @@ impl Content {
         let framed = frame.is_some();
         let opens = framed && self.prev.as_ref().is_none_or(|p| p.frame != frame);
         if (link.is_some() || opens) && prefix > 0 && text.starts_with(' ') {
-            self.xml.push_str("<text:s/>");
+            push_text(&mut self.line, " ", PLAIN);
             self.text.push(' ');
             text.remove(0);
             prefix -= 1;
@@ -2498,26 +2359,23 @@ impl Content {
         if after {
             text.pop();
         }
-        let mut xml = match ctx.float.as_deref() {
+        let mut shown = match ctx.float.as_deref() {
             // A caption's number: a sequence's value.
             Some(float) if ctx.numbers.contains(&(r as *const Run)) => {
-                sequence(r, &text, prefix, float, &style, ctx, styles)
+                sequence(r, &text, prefix, float, style, &store.links)
             }
-            _ => linked(r, &text, prefix, &style, &styles.links),
+            _ => linked(r, &text, prefix, style, &store.links),
         };
         if let Some(k) = link {
-            xml = format!(
-                "<text:a xlink:type=\"simple\" xlink:href=\"#{}\">{xml}</text:a>",
-                escape(k)
-            );
+            shown = vec![Inline::Link(format!("#{}", clean(k)), shown)];
         }
-        if let Some(k) = ctx.formulas.get(&(r as *const Run)) {
-            xml = format!("<text:span {FORMULA}=\"{k}\">{xml}</text:span>");
+        if let Some(&k) = ctx.formulas.get(&(r as *const Run)) {
+            shown = vec![shown_formula(k, shown, store)];
         }
-        self.xml.push_str(&xml);
+        append(&mut self.line, shown);
         self.text.push_str(&text);
         if after {
-            self.xml.push_str("<text:s/>");
+            push_text(&mut self.line, " ", PLAIN);
             self.text.push(' ');
             text.push(' ');
         }
@@ -2533,19 +2391,17 @@ impl Content {
 
     /// The mark of footnote `id` (its sequence), ending at `x1`: where the
     /// footnote goes (nothing in a footnote's text).
-    fn note(&mut self, id: usize, x1: f64, ctx: &mut Ctx, styles: &mut Styles) {
+    fn note(&mut self, id: usize, x1: f64, ctx: &mut Ctx) {
         if !ctx.in_note && ctx.last_mark != Some(id) {
             let k = ctx.marks_before + ctx.marks.len();
-            self.xml.push_str(&note_mark(k));
             let label = ctx.note_label.get(&id).cloned().unwrap_or_default();
-            let style = styles
-                .text
-                .get("<style:text-properties style:text-position=\"super 58%\"/>".into());
-            let xml = format!(
-                "<text:span text:style-name=\"{style}\">{}</text:span>",
-                escape(&label)
-            );
-            ctx.marks.push(NoteMark { label, xml });
+            // (Its text once the footnotes are known.)
+            self.line.push(Inline::Note(Note {
+                number: k,
+                label: clean(&label),
+                blocks: Vec::new(),
+            }));
+            ctx.marks.push(label);
         }
         ctx.last_mark = Some(id);
         if let Some(p) = &mut self.prev {
@@ -2554,25 +2410,26 @@ impl Content {
     }
 
     /// A picture (its frame) of box `b` on line `line`.
-    fn picture(&mut self, xml: &str, b: [f64; 4], line: Option<(usize, f64)>, eol: bool) {
+    fn picture(&mut self, picture: Inline, b: [f64; 4], line: Option<(usize, f64)>, eol: bool) {
         let size = (b[3] - b[1]).max(1.0);
         self.tall = self.tall.max(size);
-        if self.prev.is_none() && self.xml.is_empty() {
+        if self.prev.is_none() && self.line.is_empty() {
             self.first_x = Some(b[0]);
         }
         // The space before it measured in the text's sizes, not the
         // picture's (a stretched skip between pictures is a tab).
         let em = size.min(10.0);
         match self.separate(line, b[0], em, false) {
-            " " => self.xml.push_str("<text:s/>"),
-            "<text:tab/>" => {
+            Gap::None => {}
+            Gap::Space => push_text(&mut self.line, " ", PLAIN),
+            Gap::Tab => {
                 self.tabs
                     .push((b[0], b[2], std::mem::take(&mut self.leader)));
-                self.xml.push_str("<text:tab/>");
+                self.line.push(Inline::Tab);
             }
-            s => self.xml.push_str(s),
+            Gap::Break => self.line.push(Inline::Break),
         }
-        self.xml.push_str(xml);
+        push(&mut self.line, picture);
         self.prev = Some(Prev {
             line,
             x1: b[2],
@@ -2582,7 +2439,7 @@ impl Content {
             frame: None,
         });
         if eol {
-            self.xml.push_str("<text:s/>");
+            push_text(&mut self.line, " ", PLAIN);
         }
     }
 }
@@ -2697,7 +2554,7 @@ fn rules_on_text(parts: &[Part], ctx: &Ctx) -> HashSet<usize> {
 }
 
 /// The content of the parts of a paragraph (`para`: the paragraph they
-/// are of, whose label is left out), as XML and as text: lines joined,
+/// are of, whose label is left out), and its text: lines joined,
 /// the hyphens of hyphenations dropped, the lines of boxes in a line
 /// broken, pictures in the lines; `tabs`: wide spaces are tabs (text
 /// outside paragraphs).
@@ -2706,7 +2563,7 @@ fn inline(
     para: Option<&Para>,
     tabs: bool,
     ctx: &mut Ctx,
-    styles: &mut Styles,
+    store: &mut Store,
 ) -> Content {
     let ls = lines(parts);
     let mut line_of: HashMap<*const Run, (usize, f64)> = HashMap::new();
@@ -2761,7 +2618,7 @@ fn inline(
     for part in parts {
         match part {
             Part::Run(r) if ctx.note_of_run.contains_key(&(*r as *const Run)) => {
-                c.note(ctx.note_of_run[&(*r as *const Run)], r.x1, ctx, styles);
+                c.note(ctx.note_of_run[&(*r as *const Run)], r.x1, ctx);
             }
             Part::Run(r) if dots.contains(&(*r as *const Run)) => c.leader = Leader::Dots,
             Part::Run(r) if !label.contains(&(*r as *const Run)) => {
@@ -2770,7 +2627,7 @@ fn inline(
                     line_of.get(&(*r as *const Run)).copied(),
                     tabs,
                     ctx,
-                    styles,
+                    store,
                 );
             }
             Part::Run(_) => {}
@@ -2778,7 +2635,7 @@ fn inline(
             Part::Label(n) => {
                 if para.is_some_and(|p| p.label.is_empty() && p.label_pic.is_none()) {
                     for r in n.runs().into_iter().filter(|r| r.taken) {
-                        c.run(r, first, tabs, ctx, styles);
+                        c.run(r, first, tabs, ctx, store);
                     }
                 }
             }
@@ -2789,7 +2646,7 @@ fn inline(
                     .iter()
                     .find(|r| r.0 == n.id)
                     .map_or(0.0, |r| r.1[2]);
-                c.note(ctx.note_of_node[&n.id], x1, ctx, styles);
+                c.note(ctx.note_of_node[&n.id], x1, ctx);
             }
             Part::Hole(h) => {
                 if label_pic.is_some() && h.region() == label_pic
@@ -2803,12 +2660,12 @@ fn inline(
                     c.leader = Leader::Line;
                     continue;
                 }
-                let (xml, b, eol, line) = match h {
+                let (picture, b, eol, line) = match h {
                     Hole::Image(i) => {
                         let b = [i.x, i.y, i.x + i.width, i.y + i.height];
                         let line = line_at(b);
                         let base = line.map_or(b[3], |l| l.1);
-                        (image_frame(i, base, styles), b, false, line)
+                        (image_frame(i, base, store), b, false, line)
                     }
                     Hole::Math(n) | Hole::Region(n) => {
                         let Some(b) = ctx
@@ -2831,13 +2688,14 @@ fn inline(
                                 (a.1 - n.start.1).abs().total_cmp(&(c.1 - n.start.1).abs())
                             })
                             .or_else(|| line_at(b));
-                        let Some((xml, b)) = region_frame(n, line.map(|l| l.1), ctx, styles) else {
+                        let Some((picture, b)) = region_frame(n, line.map(|l| l.1), ctx, store)
+                        else {
                             continue;
                         };
-                        (xml, b, n.eol, line)
+                        (picture, b, n.eol, line)
                     }
                 };
-                c.picture(&xml, b, line, eol);
+                c.picture(picture, b, line, eol);
                 c.text.push_str(&match h {
                     Hole::Math(n) | Hole::Region(n) => alt(n),
                     Hole::Image(_) => String::new(),
@@ -2856,10 +2714,9 @@ fn sequence(
     text: &str,
     prefix: isize,
     float: &str,
-    style: &str,
-    ctx: &Ctx,
-    styles: &mut Styles,
-) -> String {
+    style: TextId,
+    links: &[([f64; 4], String)],
+) -> Vec<Inline> {
     let chars: Vec<char> = text.chars().collect();
     // The last word: arabic or roman.
     let end = chars
@@ -2878,38 +2735,56 @@ fn sequence(
     } else if !num.is_empty() && num.chars().all(|c| "ivxlc".contains(c)) {
         "i"
     } else {
-        return linked(r, text, prefix, style, &styles.links);
+        return linked(r, text, prefix, style, links);
     };
     // Numbers of chapters' floats (`2.1`) are left alone.
     if start > 0 && chars[start - 1] == '.' {
-        return linked(r, text, prefix, style, &styles.links);
+        return linked(r, text, prefix, style, links);
     }
     let mut name: String = float.chars().take(1).flat_map(char::to_uppercase).collect();
     name.extend(float.chars().skip(1));
     let before: String = chars[..start].iter().collect();
     let after: String = chars[end..].iter().collect();
-    let mut out = String::new();
-    if !before.is_empty() {
-        out.push_str(&linked(r, &before, prefix, style, &styles.links));
-    }
-    let _ = write!(
-        out,
-        "<text:span text:style-name=\"{style}\"><text:sequence text:ref-name=\"ref{name}{}_{}\" text:name=\"{name}\" text:formula=\"ooow:{name}+1\" style:num-format=\"{format}\">{num}</text:sequence></text:span>",
-        ctx.num,
-        r.x0.round() as i64
-    );
-    if !after.is_empty() {
-        let _ = write!(
-            out,
-            "<text:span text:style-name=\"{style}\">{}</text:span>",
-            text_content(&after)
-        );
+    let mut out = linked(r, &before, prefix, style, links);
+    let name = clean(&name);
+    let format = format.to_owned();
+    out.push(Inline::Field(
+        Field::Seq { name, format },
+        vec![Inline::Text(num, style)],
+    ));
+    push_text(&mut out, &after, style);
+    out
+}
+
+/// Text `text` of run `r` (`prefix` more characters before the run's,
+/// spaces) in style `style`, in pieces in and out of the boxes of `links`.
+fn linked(
+    r: &Run,
+    text: &str,
+    prefix: isize,
+    style: TextId,
+    links: &[([f64; 4], String)],
+) -> Vec<Inline> {
+    let mut out = Vec::new();
+    for (piece, href) in link_pieces(r, text, prefix, links) {
+        let mut shown = Vec::new();
+        push_text(&mut shown, &piece, style);
+        match href {
+            Some(href) => out.push(Inline::Link(clean(href), shown)),
+            None => out.append(&mut shown),
+        }
     }
     out
 }
 
-/// A picture anchored as a character: file `name` (of media type `mime`
-/// if not an image file's), its box `b` and the baseline of its line.
+/// Formula `k` of the document, shown as `shown`.
+fn shown_formula(k: usize, shown: Vec<Inline>, store: &Store) -> Inline {
+    Inline::Formula(Box::new(Formula {
+        shown,
+        ..store.formulas[k].clone()
+    }))
+}
+
 /// Spaces at the start of `content` (a verbatim line's) for the space
 /// `indent` before its text, in characters of the line's first run.
 fn lead_spaces(content: &mut Content, parts: &[Part], indent: f64) {
@@ -2922,45 +2797,28 @@ fn lead_spaces(content: &mut Content, parts: &[Part], indent: f64) {
     let n = (indent / width.max(0.1)).round();
     if n >= 1.0 {
         let n = n as usize;
-        // In the first span (the line's font).
-        let at = if content.xml.starts_with("<text:span ") {
-            content.xml.find('>').map_or(0, |e| e + 1)
-        } else {
-            0
-        };
-        content
-            .xml
-            .insert_str(at, &format!("<text:s text:c=\"{n}\"/>"));
+        indent_line(&mut content.line, n);
         content.text.insert_str(0, &" ".repeat(n));
     }
 }
 
-fn char_frame(name: &str, mime: Option<&str>, b: [f64; 4], baseline: f64, alt: &str) -> String {
-    let mime = mime.map_or(String::new(), |m| format!(" draw:mime-type=\"{m}\""));
-    let title = if alt.is_empty() {
-        String::new()
-    } else {
-        format!("<svg:title>{}</svg:title>", escape(alt))
-    };
-    format!(
-        "<draw:frame draw:style-name=\"grChar\" text:anchor-type=\"as-char\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\" draw:z-index=\"0\"><draw:image xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"{mime}/>{title}</draw:frame>",
-        pt(b[1] - baseline),
-        pt(b[2] - b[0]),
-        pt(b[3] - b[1]),
-        escape(name)
-    )
+/// The picture of file `file` and box `b` in a line of baseline
+/// `baseline`.
+fn picture_of(file: String, b: [f64; 4], baseline: f64, alt: &str) -> Inline {
+    Inline::Picture {
+        file,
+        width: thousandth(b[2] - b[0]),
+        height: thousandth(b[3] - b[1]),
+        above: -thousandth(b[1] - baseline),
+        alt: clean(alt),
+    }
 }
 
 /// An image in a line of baseline `baseline`.
-fn image_frame(i: &crate::collect::Picture, baseline: f64, styles: &mut Styles) -> String {
-    let name = styles.picture(&i.data, i.ext);
-    char_frame(
-        &name,
-        None,
-        [i.x, i.y, i.x + i.width, i.y + i.height],
-        baseline,
-        "",
-    )
+fn image_frame(i: &crate::collect::Picture, baseline: f64, store: &mut Store) -> Inline {
+    let name = store.files.picture(&i.data, i.ext);
+    let b = [i.x, i.y, i.x + i.width, i.y + i.height];
+    picture_of(name, b, baseline, "")
 }
 
 /// The box of a picture in a line.
@@ -2982,8 +2840,8 @@ fn region_frame(
     n: &Node,
     baseline: Option<f64>,
     ctx: &mut Ctx,
-    styles: &mut Styles,
-) -> Option<(String, [f64; 4])> {
+    store: &mut Store,
+) -> Option<(Inline, [f64; 4])> {
     let (name, data, b) = region_picture(&mut ctx.svg, ctx.page, ctx.num, n.id)?;
     // A rule keeps its place above or below its line's baseline (`\rule`
     // raised by its first argument).
@@ -2991,12 +2849,12 @@ fn region_frame(
     let base = baseline
         .filter(|y| rule || (*y > b[1] && *y <= b[3]))
         .unwrap_or(b[3]);
-    let mut xml = char_frame(&name, Some("image/svg+xml"), b, base, &alt(n));
-    if let Some(k) = formula_of(n, ctx.num, styles) {
-        xml.insert_str("<draw:frame".len(), &format!(" {FORMULA}=\"{k}\""));
+    let mut picture = picture_of(name.clone(), b, base, &alt(n));
+    if let Some(k) = formula_of(n, ctx.num, store) {
+        picture = shown_formula(k, vec![picture], store);
     }
-    styles.files.push((name, "image/svg+xml", data));
-    Some((xml, b))
+    store.files.list.push((name, "image/svg+xml", data));
+    Some((picture, b))
 }
 
 /// A formula in text outside paragraphs: its text, and its picture if not
@@ -3012,88 +2870,6 @@ fn formula<'a>(n: &'a Node, to: &mut Vec<Part<'a>>) {
     to.push(Part::Hole(Hole::Math(n)));
 }
 
-/// Bookmarks for the labels in paragraph `node` (not in what TeX put in
-/// it from elsewhere).
-/// The bookmark of name `k`: a label's, or an anchor of hyperref's
-/// (marked for [`unique_bookmarks`], which keeps it only if a link goes
-/// there).
-fn bookmark(k: &str, anchor: bool) -> String {
-    let mark = if anchor { ANCHOR } else { "" };
-    format!("<text:bookmark text:name=\"{}\"{mark}/>", escape(k))
-}
-
-/// The bookmarks in `xml`.
-fn bookmarks_in(xml: &str) -> String {
-    let mut out = String::new();
-    for (i, _) in xml.match_indices("<text:bookmark ") {
-        if let Some(e) = xml[i..].find("/>") {
-            out.push_str(&xml[i..i + e + 2]);
-        }
-    }
-    out
-}
-
-/// The start of the name of a bookmark that tells [`crate::flow`] the
-/// master page and page number a paragraph starts (`retex-page:N:Master:12`).
-pub const PAGE_START: &str = "retex-page:";
-
-/// The mark of an anchor's bookmark until [`unique_bookmarks`].
-const ANCHOR: &str = " retex-anchor";
-
-/// `body` with each bookmark name once, at its first place (hyperref may
-/// set an anchor twice, and a name that is not unique is not a valid
-/// target), and hyperref's anchors only where a link goes: a list item,
-/// a page and an equation have one each.
-fn unique_bookmarks(body: &str) -> String {
-    const OPEN: &str = "<text:bookmark text:name=\"";
-    let targets: HashSet<&str> = body
-        .split("xlink:href=\"#")
-        .skip(1)
-        .filter_map(|s| s.split('"').next())
-        .collect();
-    let mut seen = HashSet::new();
-    let mut out = String::with_capacity(body.len());
-    let mut rest = body;
-    while let Some(i) = rest.find(OPEN) {
-        let after = &rest[i + OPEN.len()..];
-        let Some(end) = after.find('"') else {
-            break;
-        };
-        let name = &after[..end];
-        let tail = &after[end + 1..];
-        let (anchor, close) = match tail.strip_prefix(ANCHOR) {
-            Some(t) => (true, t),
-            None => (false, tail),
-        };
-        let Some(close) = close.strip_prefix("/>") else {
-            break;
-        };
-        out.push_str(&rest[..i]);
-        if (!anchor || targets.contains(name)) && seen.insert(name) {
-            let _ = write!(out, "{OPEN}{name}\"/>");
-        }
-        rest = close;
-    }
-    out.push_str(rest);
-    out
-}
-
-fn bookmarks(node: &Node) -> String {
-    let mut out = String::new();
-    for i in &node.items {
-        if let Item::Node(n) = i {
-            if n.role == "bookmark"
-                && let Some(k) = n.mark.prop("K")
-            {
-                out.push_str(&bookmark(k, n.mark.prop("R") == Some("anchor")));
-            } else if !TEXT_NESTED.contains(&n.role.as_str()) {
-                out.push_str(&bookmarks(n));
-            }
-        }
-    }
-    out
-}
-
 /// The style of the text of a role in `node` (a title page's part).
 fn class_in(node: &Node) -> Option<&'static str> {
     // Not the floats TeX put between the paragraph's lines (their
@@ -3103,105 +2879,44 @@ fn class_in(node: &Node) -> Option<&'static str> {
     }
     class_of(&node.role).or_else(|| {
         node.items.iter().find_map(|i| match i {
-            Item::Node(n) => class_in(n),
+            collect::Item::Node(n) => class_in(n),
             _ => None,
         })
     })
 }
 
-/// The default paragraph style: hyphenated in the document's language
-/// (LaTeX's, English if not given).
-fn language(name: Option<&str>) -> String {
-    let lang = match name.unwrap_or("english") {
-        "english" | "american" | "USenglish" | "usenglish" | "nohyphenation" => Some(("en", "US")),
-        "british" | "UKenglish" | "ukenglish" | "australian" | "canadian" => Some(("en", "GB")),
-        "german" | "ngerman" => Some(("de", "DE")),
-        "austrian" | "naustrian" => Some(("de", "AT")),
-        "swissgerman" | "nswissgerman" => Some(("de", "CH")),
-        "french" | "francais" => Some(("fr", "FR")),
-        "spanish" => Some(("es", "ES")),
-        "italian" => Some(("it", "IT")),
-        "dutch" => Some(("nl", "NL")),
-        "portuguese" | "portuges" => Some(("pt", "PT")),
-        "brazil" | "brazilian" => Some(("pt", "BR")),
-        "russian" => Some(("ru", "RU")),
-        "polish" => Some(("pl", "PL")),
-        "swedish" => Some(("sv", "SE")),
-        "danish" => Some(("da", "DK")),
-        "finnish" => Some(("fi", "FI")),
-        "czech" => Some(("cs", "CZ")),
-        _ => None,
-    };
-    let props = match lang {
-        Some((l, c)) => format!(
-            "<style:text-properties fo:language=\"{l}\" fo:country=\"{c}\" fo:hyphenate=\"true\" fo:hyphenation-remain-char-count=\"2\" fo:hyphenation-push-char-count=\"2\"/>"
-        ),
-        None => String::new(),
-    };
-    format!(
-        "<style:default-style style:family=\"paragraph\"><style:paragraph-properties style:writing-mode=\"page\"/>{props}</style:default-style>\n"
-    )
+/// The tag of the document's language, `name` LaTeX's name for it (English
+/// if not given).
+fn language(name: Option<&str>) -> Option<&'static str> {
+    Some(match name.unwrap_or("english") {
+        "english" | "american" | "USenglish" | "usenglish" | "nohyphenation" => "en-US",
+        "british" | "UKenglish" | "ukenglish" | "australian" | "canadian" => "en-GB",
+        "german" | "ngerman" => "de-DE",
+        "austrian" | "naustrian" => "de-AT",
+        "swissgerman" | "nswissgerman" => "de-CH",
+        "french" | "francais" => "fr-FR",
+        "spanish" => "es-ES",
+        "italian" => "it-IT",
+        "dutch" => "nl-NL",
+        "portuguese" | "portuges" => "pt-PT",
+        "brazil" | "brazilian" => "pt-BR",
+        "russian" => "ru-RU",
+        "polish" => "pl-PL",
+        "swedish" => "sv-SE",
+        "danish" => "da-DK",
+        "finnish" => "fi-FI",
+        "czech" => "cs-CZ",
+        _ => return None,
+    })
 }
-
-/// The sequences that number captions: Writer's and those of the
-/// document's floats.
-fn sequence_decls(floats: &[String]) -> String {
-    let mut names: Vec<String> = ["Illustration", "Table", "Text", "Drawing", "Figure"]
-        .iter()
-        .map(|s| (*s).to_owned())
-        .collect();
-    for f in floats {
-        if !names.contains(f) {
-            names.push(f.clone());
-        }
-    }
-    let mut s = String::from("<text:sequence-decls>");
-    for n in names {
-        let _ = write!(
-            s,
-            "<text:sequence-decl text:display-outline-level=\"0\" text:name=\"{}\"/>",
-            escape(&n)
-        );
-    }
-    s.push_str("</text:sequence-decls>\n");
-    s
-}
-
-/// The outline: headings without numbers of Writer's (their numbers are
-/// LaTeX's, in their text), but for chapters with `labels`: theirs (the
-/// label's words, the number, a new line).
-fn outline_style(labels: Option<&ChapterLabels>) -> String {
-    let mut s = String::from("<text:outline-style style:name=\"Outline\">");
-    if let Some(l) = labels {
-        // (Writer's line after the label: an extension of ODF.)
-        let _ = write!(
-            s,
-            "<text:outline-level-style text:level=\"1\" style:num-format=\"1\" style:num-prefix=\"{} \" text:style-name=\"{LABEL_STYLE}\"><style:list-level-properties text:list-level-position-and-space-mode=\"label-alignment\"><style:list-level-label-alignment xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\" text:label-followed-by=\"space\" loext:label-followed-by=\"newline\" fo:text-indent=\"0pt\" fo:margin-left=\"0pt\"/></style:list-level-properties></text:outline-level-style>",
-            escape(&l.prefix)
-        );
-    }
-    let from = if labels.is_some() { 2 } else { 1 };
-    for l in from..=10 {
-        let _ = write!(
-            s,
-            "<text:outline-level-style text:level=\"{l}\" style:num-format=\"\"/>"
-        );
-    }
-    s.push_str("</text:outline-style>\n");
-    s
-}
-
-/// The text style of the labels of chapter heads.
-const LABEL_STYLE: &str = "Chapter_20_Label";
 
 /// The chapter heads whose first paragraph is a label (`Chapter 1`,
 /// book's and report's) that the outline numbering shows: the label's
 /// words (`Chapter`), the heads (`n` of [`Role::Heading`]) and their
-/// numbers, the label's text style.
+/// numbers.
 struct ChapterLabels {
     prefix: String,
     heads: HashMap<i64, String>,
-    style: String,
 }
 
 /// The paragraphs of the headings: the chunks of each (the paragraphs of
@@ -3224,8 +2939,8 @@ fn heading_groups(chunks: &[Chunk]) -> Vec<(i64, i64, Vec<usize>)> {
 /// The labels of the chapter heads, if the numbered ones have the same
 /// words and are numbered from 1 (not appendices: their heads keep their
 /// labels as text).
-fn chapter_labels(chunks: &[Chunk], styles: &mut Styles) -> Option<ChapterLabels> {
-    let (mut prefix, mut heads, mut style) = (None::<String>, HashMap::new(), None);
+fn chapter_labels(chunks: &[Chunk]) -> Option<ChapterLabels> {
+    let (mut prefix, mut heads) = (None::<String>, HashMap::new());
     for (l, n, ks) in heading_groups(chunks) {
         if l != 0 || ks.len() < 2 {
             continue;
@@ -3246,24 +2961,10 @@ fn chapter_labels(chunks: &[Chunk], styles: &mut Styles) -> Option<ChapterLabels
         }
         prefix = Some(words.to_owned());
         heads.insert(n, number.to_owned());
-        if style.is_none()
-            && let Some(r) = first
-                .para
-                .as_ref()
-                .and_then(|p| p.lines.first())
-                .and_then(|l| l.runs.first())
-        {
-            let face = styles.fonts.get(&r.0.font);
-            style = Some(text_props(face, r.0.size, r.0.color, 0.0, r.0.small_caps));
-        }
     }
     Some(ChapterLabels {
         prefix: prefix?,
         heads,
-        style: format!(
-            "<style:style style:name=\"{LABEL_STYLE}\" style:display-name=\"Chapter Label\" style:family=\"text\">{}</style:style>\n",
-            style.unwrap_or_default()
-        ),
     })
 }
 
@@ -3271,7 +2972,7 @@ fn chapter_labels(chunks: &[Chunk], styles: &mut Styles) -> Option<ChapterLabels
 /// levels and texts), the pages a chapter starts, the paragraphs that
 /// start pages (and their chunks).
 struct PageStarts {
-    headings: Vec<Heading>,
+    headings: Vec<running::Heading>,
     openers: HashSet<usize>,
     starts: Vec<Start>,
     chunks: Vec<usize>,
@@ -3345,7 +3046,7 @@ fn page_starts(chunks: &[Chunk], top: i64, labels: Option<&ChapterLabels>) -> Pa
             }
             _ => name.clone(),
         };
-        out.headings.push(Heading {
+        out.headings.push(running::Heading {
             page,
             level,
             name,
@@ -3355,7 +3056,7 @@ fn page_starts(chunks: &[Chunk], top: i64, labels: Option<&ChapterLabels>) -> Pa
     }
     let mut last_page = 0;
     for (k, c) in chunks.iter().enumerate() {
-        if c.xml.trim().is_empty() || c.page == last_page {
+        if c.blank() || c.page == last_page {
             continue;
         }
         let chapter = matches!(c.role, Role::Heading(0, _));
@@ -3374,16 +3075,10 @@ fn page_starts(chunks: &[Chunk], top: i64, labels: Option<&ChapterLabels>) -> Pa
     out
 }
 
-/// The common styles: what the paragraphs' styles derive from (the
-/// paragraph and character styles of the roles, see [`restyle`]).
-const STYLES: &str = "<style:default-style style:family=\"graphic\"><style:graphic-properties draw:stroke=\"none\" draw:fill=\"none\"/></style:default-style>\n\
-<!--retex-common-styles-->\n\
-<style:style style:name=\"Footnote_20_anchor\" style:display-name=\"Footnote Anchor\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style>\n";
-
-/// The text properties of the raised mark of footnote text `node` (of
+/// The style of the raised mark of footnote text `node` (of
 /// LaTeX's `\@makefnmark`): its font, its size and its raise above the
 /// baseline of the text after it.
-fn raised_mark(node: &Node, styles: &mut Styles) -> Option<String> {
+fn raised_mark(node: &Node, store: &mut Store) -> Option<TextStyle> {
     let mut mark = None;
     node.each_node(&mut |n| {
         if mark.is_none() && n.role == "fnmark" {
@@ -3396,118 +3091,18 @@ fn raised_mark(node: &Node, styles: &mut Styles) -> Option<String> {
         .into_iter()
         .filter(|r| r.taken && r.size > m.size && r.x0 >= m.x0 && (r.y - m.y).abs() < r.size)
         .min_by(|a, b| a.x0.total_cmp(&b.x0))?;
-    let face = styles.fonts.get(&m.font);
-    Some(text_props(face, m.size, m.color, base.y - m.y, false))
+    let face = store.fonts.get(&m.font);
+    Some(text_style(face, m.size, m.color, base.y - m.y, false))
 }
 
-/// The style of the notes' numbers in the notes and their configuration:
-/// raised (`raised`: the font, size and raise of TeX's marks), or, where
-/// the notes set their numbers in their text (babel-french's `1. Text`),
-/// of text properties `own` and followed by a full stop and a space.
-fn note_styles(own: Option<&str>, raised: Option<&str>) -> String {
-    let (props, suffix) = match (own, raised) {
-        (Some(p), _) => (p, " style:num-suffix=\". \""),
-        (None, Some(p)) => (p, ""),
-        (None, None) => (
-            "<style:text-properties style:text-position=\"super 58%\"/>",
-            "",
-        ),
-    };
-    format!(
-        "<style:style style:name=\"Footnote_20_Symbol\" style:display-name=\"Footnote Symbol\" style:family=\"text\">{props}</style:style>\n\
-         <text:notes-configuration text:note-class=\"footnote\" text:citation-style-name=\"Footnote_20_Symbol\" text:citation-body-style-name=\"Footnote_20_anchor\" style:num-format=\"1\"{suffix} text:start-value=\"0\" text:footnotes-position=\"page\" text:start-numbering-at=\"document\"/>\n"
-    )
-}
-
-/// A table of contents, or a list of figures or tables, as an index
-/// (`text:table-of-content`, `text:illustration-index`,
-/// `text:table-index`): its kind (0, [`LOF`] or [`LOT`]), its title (the
-/// heading just before its entries, if one), its first and last entries
-/// (chunks), its name.
+/// A table of contents, or a list of figures or tables, in the chunks: its
+/// kind, its title (the heading just before its entries, if one), its
+/// first and last entries.
 struct Index {
-    kind: i64,
+    kind: ContentsKind,
     title: Option<usize>,
     first: usize,
     last: usize,
-    name: String,
-}
-
-impl Index {
-    fn element(&self) -> &'static str {
-        match self.kind {
-            LOF => "illustration-index",
-            LOT => "table-index",
-            _ => "table-of-content",
-        }
-    }
-
-    /// The paragraph style of its title.
-    fn heading(&self) -> &'static str {
-        match self.kind {
-            LOF => "Figure_20_Index_20_Heading",
-            LOT => "Table_20_Index_20_Heading",
-            _ => "Contents_20_Heading",
-        }
-    }
-
-    /// Its start, up to its body's: the source (the title, the template
-    /// of each level's entries: a link to the heading's text, a right tab
-    /// stop, dotted where TeX's are, the page number), for Writer to
-    /// update it.
-    fn open(&self, chunks: &[Chunk], outline: &dyn Fn(i64) -> usize) -> String {
-        let title = self.title.map_or(String::new(), |t| {
-            format!(
-                "<text:index-title-template text:style-name=\"{}\">{}</text:index-title-template>",
-                self.heading(),
-                escape(chunks[t].text.trim())
-            )
-        });
-        let entries = &chunks[self.first..=self.last];
-        let dots = |level: Option<usize>| {
-            entries.iter().any(|c| {
-                let at = match c.role {
-                    Role::Contents(l) => level.is_none_or(|v| v == outline(l)),
-                    _ => false,
-                };
-                at && c.tabs.iter().any(|t| t.2 == Leader::Dots)
-            })
-        };
-        let leader = |d: bool| if d { "." } else { " " };
-        let el = self.element();
-        let name = escape(&self.name);
-        if self.kind != 0 {
-            let seq = if self.kind == LOF { "Figure" } else { "Table" };
-            let style = if self.kind == LOF {
-                "Figure_20_Index_20_1"
-            } else {
-                "Table_20_Index_20_1"
-            };
-            return format!(
-                "<text:{el} text:name=\"{name}\" text:protected=\"true\"><text:{el}-source text:caption-sequence-name=\"{seq}\" text:caption-sequence-format=\"caption\">{title}<text:{el}-entry-template text:style-name=\"{style}\"><text:index-entry-text/><text:index-entry-tab-stop style:type=\"right\" style:leader-char=\"{}\"/><text:index-entry-page-number/></text:{el}-entry-template></text:{el}-source><text:index-body>\n",
-                leader(dots(None))
-            );
-        }
-        let max = entries
-            .iter()
-            .filter_map(|c| match c.role {
-                Role::Contents(l) => Some(outline(l)),
-                _ => None,
-            })
-            .max()
-            .unwrap_or(1);
-        let mut templates = String::new();
-        for level in 1..=max {
-            let _ = write!(
-                templates,
-                "<text:table-of-content-entry-template text:outline-level=\"{level}\" text:style-name=\"{}\"><text:index-entry-link-start/><text:index-entry-text/><text:index-entry-link-end/><text:index-entry-tab-stop style:type=\"right\" style:leader-char=\"{}\"/><text:index-entry-page-number/></text:table-of-content-entry-template>",
-                restyle::contents(level),
-                leader(dots(Some(level)))
-            );
-        }
-        format!(
-            "<text:{el} text:name=\"{name}\" text:protected=\"true\"><text:{el}-source text:outline-level=\"{max}\">{title}{templates}</text:{el}-source><text:index-body>\n"
-        )
-    }
 }
 
 /// The tables of contents and lists of figures and tables of `chunks`:
@@ -3515,73 +3110,143 @@ impl Index {
 /// same columns) as its title.
 fn indexes(chunks: &[Chunk]) -> Vec<Index> {
     let kind_of = |c: &Chunk| match c.role {
-        Role::Contents(l) if l == LOF || l == LOT => Some(l),
+        Role::Contents(LOF) => Some(ContentsKind::Figures),
+        Role::Contents(LOT) => Some(ContentsKind::Tables),
         Role::Contents(LOX) => None,
-        Role::Contents(_) => Some(0),
+        Role::Contents(_) => Some(ContentsKind::Headings),
         _ => None,
     };
     let mut out: Vec<Index> = Vec::new();
     let mut k = 0;
     while k < chunks.len() {
-        let Some(kind) = kind_of(&chunks[k]).filter(|_| !chunks[k].xml.trim().is_empty()) else {
+        let Some(kind) = kind_of(&chunks[k]).filter(|_| !chunks[k].blank()) else {
             k += 1;
             continue;
         };
         let (first, mut last) = (k, k);
-        let mut j = k + 1;
-        while j < chunks.len() {
-            let c = &chunks[j];
-            if kind_of(c) == Some(kind) && c.cols == chunks[first].cols {
-                if !c.xml.trim().is_empty() {
-                    last = j;
-                }
-            } else if !c.xml.trim().is_empty() {
+        for (j, c) in chunks.iter().enumerate().skip(k + 1) {
+            if c.blank() {
+                continue;
+            }
+            if kind_of(c) != Some(kind) || c.cols != chunks[first].cols {
                 break;
             }
-            j += 1;
+            last = j;
         }
-        let title = (0..first)
-            .rev()
-            .find(|&t| !chunks[t].xml.trim().is_empty())
-            .filter(|&t| {
-                matches!(chunks[t].role, Role::Heading(..))
-                    && chunks[t].cols == chunks[first].cols
-                    && out.last().is_none_or(|i| i.last < t)
-            });
-        let n = out.iter().filter(|i| i.kind == kind).count() + 1;
-        let name = match kind {
-            LOF => format!("Illustration Index{n}"),
-            LOT => format!("Table Index{n}"),
-            _ => format!("Table of Contents{n}"),
-        };
+        let title = (0..first).rev().find(|&t| !chunks[t].blank()).filter(|&t| {
+            matches!(chunks[t].role, Role::Heading(..))
+                && chunks[t].cols == chunks[first].cols
+                && out.last().is_none_or(|i| i.last < t)
+        });
         out.push(Index {
             kind,
             title,
             first,
             last,
-            name,
         });
         k = last + 1;
     }
     out
 }
 
-/// Paragraphs as XML, in lists and in sections of columns; `top`: the
-/// level of the top headings; `labels`: the chapter heads whose labels
-/// are the outline numbering's.
-fn render(
-    chunks: &mut [Chunk],
-    top: i64,
-    styles: &mut Styles,
-    labels: Option<&ChapterLabels>,
-    frames: &[BoxFrame],
-) -> String {
-    let outline = outline_levels(chunks, top);
-    // List depths: the number of the items' margins open up to a
-    // paragraph's (a paragraph in a margin without items, a quote's,
-    // is not in a list).
-    // (Each with the right margin of its item: a paragraph of another
-    // right margin, a quote's after a list's item, is not in the item.)
+/// The blocks being put in lists, tables of contents and columns.
+#[derive(Default)]
+struct Tree {
+    done: Vec<Block>,
+    /// The columns open: their number, the space between them, their
+    /// blocks.
+    columns: Option<(usize, f64, Vec<Block>)>,
+    /// The table of contents open.
+    contents: Option<(ContentsKind, Vec<Block>)>,
+    /// The list (see [`list_levels`]) and its levels open, the outermost
+    /// first.
+    segment: Option<usize>,
+    lists: Vec<List>,
+}
+
+impl Tree {
+    fn push(&mut self, b: Block) {
+        let to = if let Some(i) = self.lists.last_mut().and_then(|l| l.items.last_mut()) {
+            &mut i.blocks
+        } else if let Some((_, blocks)) = &mut self.contents {
+            blocks
+        } else if let Some((_, _, blocks)) = &mut self.columns {
+            blocks
+        } else {
+            &mut self.done
+        };
+        to.push(b);
+    }
+
+    /// Closes lists until `depth` are open.
+    fn close_lists(&mut self, depth: usize) {
+        while self.lists.len() > depth
+            && let Some(l) = self.lists.pop()
+        {
+            self.push(Block::List(l));
+        }
+    }
+
+    /// Opens and closes lists for a paragraph of list `segment`, of style
+    /// `style`, at depth `depth` (0: outside lists), a new item if it is
+    /// `labelled`.
+    fn list(&mut self, segment: usize, style: ListId, depth: usize, labelled: bool) {
+        if self.segment != Some(segment) {
+            self.close_lists(0);
+            self.segment = Some(segment);
+        }
+        self.close_lists(depth);
+        if self.lists.len() == depth
+            && labelled
+            && let Some(l) = self.lists.last_mut()
+        {
+            l.items.push(Item::default());
+        }
+        while self.lists.len() < depth {
+            self.lists.push(List {
+                style,
+                depth: self.lists.len() + 1,
+                items: vec![Item::default()],
+            });
+        }
+    }
+
+    fn close_contents(&mut self) {
+        self.close_lists(0);
+        if let Some((kind, blocks)) = self.contents.take() {
+            let kind = GroupKind::Contents(kind);
+            self.push(Block::Group(Group { kind, blocks }));
+        }
+    }
+
+    /// Goes on in `count` columns, `gap` apart.
+    fn columns(&mut self, count: usize, gap: f64) {
+        if self.columns.as_ref().map_or(1, |c| c.0) == count {
+            return;
+        }
+        self.close_contents();
+        if let Some((count, gap, blocks)) = self.columns.take() {
+            let kind = GroupKind::Columns { count, gap };
+            self.push(Block::Group(Group { kind, blocks }));
+        }
+        if count > 1 {
+            self.columns = Some((count, gap, Vec::new()));
+        }
+    }
+
+    fn finish(mut self) -> Vec<Block> {
+        self.close_contents();
+        self.columns(1, 0.0);
+        self.done
+    }
+}
+
+/// The depth in lists of each paragraph: the number of the items' margins
+/// open up to its own (a paragraph in a margin without items, a quote's,
+/// is not in a list).
+/// (Each with the right margin of its item: a paragraph of another right
+/// margin, a quote's after a list's item, is not in the item.)
+fn list_depths(chunks: &mut [Chunk]) {
     let mut open: Vec<(f64, f64)> = Vec::new();
     for c in chunks.iter_mut() {
         if matches!(c.role, Role::Heading(..)) {
@@ -3609,78 +3274,156 @@ fn render(
         }
         p.depth = open.len();
     }
-    let (segment, list_styles) = lists(
-        &chunks
-            .iter()
-            .map(|c| c.para.as_ref().map(|p| (p, c.left)))
-            .collect::<Vec<_>>(),
-        styles,
-    );
-    let indexes = if styles.indexes {
+}
+
+/// The tab stops of paragraph `c`, from its left margin `origin`.
+fn tab_stops(c: &Chunk, origin: f64) -> Vec<TabStop> {
+    if c.tabs.is_empty() {
+        return Vec::new();
+    }
+    let stop = |kind, leader, position: f64| TabStop {
+        kind,
+        leader: leader != Leader::None,
+        solid: leader == Leader::Line,
+        position: thousandth((position - origin).max(0.0)),
+    };
+    let centre = c.center_tab.map(|x| stop(TabKind::Center, Leader::None, x));
+    centre
+        .into_iter()
+        .chain(c.tabs.iter().map(|&(x0, x1, leader)| {
+            if x1 > c.right - c.margin_right - 1.0 {
+                stop(TabKind::Right, leader, x1)
+            } else {
+                stop(TabKind::Left, leader, x0)
+            }
+        }))
+        .collect()
+}
+
+/// The style of paragraph `k` of `chunks`, derived from the common style
+/// `parent`, in a list or not (`list`), the text before it on page
+/// `before`.
+fn para_style(
+    chunks: &[Chunk],
+    k: usize,
+    parent: String,
+    list: bool,
+    before: Option<usize>,
+    frames: &[BoxFrame],
+) -> ParaStyle {
+    let c = &chunks[k];
+    let (margin, indent) = if list {
+        (0.0, 0.0)
+    } else {
+        (c.margin_left, c.indent)
+    };
+    // A chapter's heading starts a page when it is the first paragraph of
+    // its TeX page: fncychap's styles set the chapter's head as several
+    // paragraphs (rules, "Chapter 1", the title), which share their page
+    // (#59).
+    let chapter = matches!(c.role, Role::Heading(0, _)) && k > 0 && before != Some(c.page);
+    // A box's paragraph: its rules, padding and background.
+    let frame_of = |k: usize| {
+        chunks
+            .get(k)
+            .and_then(|c| c.frame)
+            .filter(|f| f.0 < frames.len())
+            .map(|f| f.0)
+    };
+    let boxed = c
+        .frame
+        .and_then(|(f, title)| Some((f, title, frames.get(f)?)));
+    let outer = boxed.map_or((0.0, 0.0), |b| b.2.margin);
+    ParaStyle {
+        parent,
+        align: c.align.to_owned(),
+        margin_top: thousandth(c.space),
+        margin_left: thousandth(margin + outer.0),
+        margin_right: thousandth(c.margin_right + outer.1),
+        indent: thousandth(indent),
+        // TeX's baselines, but for lines with pictures taller than them.
+        line: (c.line > 0.0).then(|| thousandth(c.line)),
+        line_at_least: c.line > 0.0 && c.tall > 0.9 * c.line,
+        page_break: c.page_break || chapter,
+        keep: c.keep,
+        tabs: tab_stops(c, c.left + margin),
+        drop: c.drop.map(|d| (d.0, d.1)),
+        drop_distance: c.drop.map_or(0.0, |d| thousandth(d.2)),
+        right_page: c.right_page,
+        frame: boxed.and_then(|(f, title, frame)| {
+            frame.of_para(
+                title,
+                k == 0 || frame_of(k - 1) != Some(f),
+                frame_of(k + 1) != Some(f),
+            )
+        }),
+    }
+}
+
+/// The paragraphs as blocks, in lists and in columns, `gap` apart; `top`:
+/// the level of the top headings; `labels`: the chapter heads whose labels
+/// are apart from their text; `contents`: whether tables of contents are
+/// groups.
+fn render(
+    chunks: &mut [Chunk],
+    top: i64,
+    store: &mut Store,
+    labels: Option<&ChapterLabels>,
+    frames: &[BoxFrame],
+    gap: f64,
+    contents: bool,
+) -> Vec<Block> {
+    let outline = outline_levels(chunks, top);
+    list_depths(chunks);
+    let paras: Vec<_> = chunks
+        .iter()
+        .map(|c| c.para.as_ref().map(|p| (p, c.left)))
+        .collect();
+    let (segment, levels) = list_levels(&paras);
+    let list_styles: Vec<Option<ListId>> = levels
+        .iter()
+        .map(|levels| {
+            let levels = levels.as_ref()?;
+            let levels = levels.iter().map(|l| list_level(l, &mut store.fonts));
+            let levels = levels.collect();
+            Some(store.lists.get(ListStyle { levels }))
+        })
+        .collect();
+    let indexes = if contents {
         indexes(chunks)
     } else {
         Vec::new()
     };
-    let mut out = String::new();
-    let mut nesting = Nesting::default();
-    let mut cols = 1;
-    let mut sections = 0;
+    let mut out = Tree::default();
+    // The page of the text before (the chunks' content is moved out).
+    let mut before = None;
     let mut k = 0;
     while k < chunks.len() {
-        if let Some(ix) = indexes.iter().find(|i| i.first == k || i.title == Some(k))
-            && (ix.title == Some(k) || ix.title.is_none())
-        {
-            nesting.close(&mut out);
-            out.push_str(&ix.open(chunks, &outline));
-        }
-        let c = &chunks[k];
-        if c.xml.trim().is_empty() {
+        if chunks[k].blank() {
             // The page it would start starts with the next.
-            let (page_break, right_page) = (c.page_break, c.right_page);
-            let (master, number) = (c.master.clone(), c.page_number);
+            let (page_break, right_page) = (chunks[k].page_break, chunks[k].right_page);
             if let Some(next) = chunks.get_mut(k + 1) {
                 next.page_break |= page_break;
                 next.right_page |= right_page;
-                next.master = next.master.take().or(master);
-                next.page_number = next.page_number.or(number);
             }
             k += 1;
             continue;
         }
-        if c.cols != cols {
-            nesting.close(&mut out);
-            if cols > 1 {
-                out.push_str("</text:section>\n");
-            }
-            cols = c.cols;
-            if cols > 1 {
-                sections += 1;
-                let _ = writeln!(
-                    out,
-                    "<text:section text:style-name=\"Sect{cols}\" text:name=\"Columns{sections}\">"
-                );
-            }
+        out.columns(chunks[k].cols, gap);
+        if let Some(ix) = indexes.iter().find(|i| i.title.unwrap_or(i.first) == k) {
+            out.close_contents();
+            out.contents = Some((ix.kind, Vec::new()));
         }
-        if c.role == Role::Table {
-            nesting.close(&mut out);
-            out.push_str(&c.xml);
-            out.push('\n');
+        if let Some(t) = chunks[k].table.take() {
+            out.close_lists(0);
+            out.push(Block::Table(t));
+            before = Some(chunks[k].page);
             k += 1;
             continue;
         }
-        let list =
-            c.para.as_ref().is_some_and(|p| p.depth > 0) && list_styles[segment[k]].is_some();
-        let (margin, indent) = if list {
-            (0.0, 0.0)
-        } else {
-            (c.margin_left, c.indent)
-        };
+        let c = &chunks[k];
+        let list = list_styles[segment[k]].filter(|_| c.para.as_ref().is_some_and(|p| p.depth > 0));
         let parent = match c.role {
-            Role::Heading(..) if indexes.iter().any(|i| i.title == Some(k)) => indexes
-                .iter()
-                .find(|i| i.title == Some(k))
-                .map_or("", |i| i.heading())
-                .to_owned(),
             Role::Heading(l, _) => format!("Heading_20_{}", outline(l)),
             Role::Class(c) => c.to_owned(),
             Role::Contents(LOF) => "Figure_20_Index_20_1".to_owned(),
@@ -3689,180 +3432,63 @@ fn render(
             Role::Contents(l) => restyle::contents(outline(l)).to_owned(),
             Role::Body | Role::Table => "Standard".to_owned(),
         };
-        // TeX's baselines, but for lines with pictures taller than
-        // them.
-        let line = if c.line <= 0.0 {
-            String::new()
-        } else if c.tall > 0.9 * c.line {
-            format!(" style:line-height-at-least=\"{}\"", pt(c.line))
+        let style = para_style(chunks, k, parent, list.is_some(), before, frames);
+        let style = store.para.get(style);
+        before = Some(chunks[k].page);
+        let start = chunks[k].start.take();
+        let mut line = std::mem::take(&mut chunks[k].content);
+        if let Role::Heading(l, n) = chunks[k].role {
+            out.close_lists(0);
+            // A chapter's label apart from the text: its anchors stay.
+            let labels = labels.filter(|_| l == top);
+            let label = labels.and_then(|ls| {
+                let number = ls.heads.get(&n)?.clone();
+                let (anchors, mut content): (Vec<_>, Vec<_>) = std::mem::take(&mut line)
+                    .into_iter()
+                    .partition(|i| matches!(i, Inline::Anchor(_)));
+                line = anchors;
+                content.push(Inline::Break);
+                Some(HeadingLabel {
+                    words: ls.prefix.clone(),
+                    number,
+                    content,
+                })
+            });
+            // The paragraphs of a chapter head make one heading.
+            while let Some(next) = chunks.get_mut(k + 1)
+                && next.role == Role::Heading(l, n)
+            {
+                if label.is_none() || line.iter().any(|i| !matches!(i, Inline::Anchor(_))) {
+                    line.push(Inline::Break);
+                }
+                append(&mut line, std::mem::take(&mut next.content));
+                k += 1;
+            }
+            out.push(Block::Heading(Heading {
+                level: outline(l),
+                label,
+                style,
+                start,
+                content: line,
+            }));
         } else {
-            format!(" fo:line-height=\"{}\"", pt(c.line))
-        };
-        let mut tabs = String::new();
-        if !c.tabs.is_empty() {
-            let origin = c.left + margin;
-            tabs.push_str("<style:tab-stops>");
-            if let Some(x) = c.center_tab {
-                let _ = write!(
-                    tabs,
-                    "<style:tab-stop style:position=\"{}\" style:type=\"center\"/>",
-                    pt((x - origin).max(0.0))
-                );
-            }
-            for &(x0, x1, leader) in &c.tabs {
-                let (pos, ty) = if x1 > c.right - c.margin_right - 1.0 {
-                    (x1 - origin, " style:type=\"right\"")
-                } else {
-                    (x0 - origin, "")
-                };
-                let leader = match leader {
-                    Leader::None => "",
-                    Leader::Dots => " style:leader-style=\"dotted\" style:leader-text=\".\"",
-                    Leader::Line => " style:leader-style=\"solid\" style:leader-width=\"auto\"",
-                };
-                let _ = write!(
-                    tabs,
-                    "<style:tab-stop style:position=\"{}\"{ty}{leader}/>",
-                    pt(pos.max(0.0))
-                );
-            }
-            tabs.push_str("</style:tab-stops>");
+            let (depth, labelled) = match &chunks[k].para {
+                Some(p) if list.is_some() => {
+                    (p.depth, !p.label.is_empty() || p.label_pic.is_some())
+                }
+                _ => (0, false),
+            };
+            out.list(segment[k], list.unwrap_or(0), depth, labelled);
+            out.push(Block::Para(retex_flow::Para {
+                style,
+                start,
+                content: line,
+            }));
         }
-        // A chapter's heading starts a page when it is the first
-        // paragraph of its TeX page: fncychap's styles set the chapter's
-        // head as several paragraphs (rules, "Chapter 1", the title),
-        // which share their page (#59).
-        let first_on_page = chunks[..k]
-            .iter()
-            .rev()
-            .find(|p| !p.xml.trim().is_empty())
-            .is_none_or(|p| p.page != c.page);
-        let chapter = matches!(c.role, Role::Heading(0, _)) && k > 0 && first_on_page;
-        let mut page = if c.page_break || chapter {
-            " fo:break-before=\"page\""
-        } else {
-            ""
-        }
-        .to_owned();
-        if c.keep {
-            page.push_str(" fo:keep-with-next=\"always\"");
-        }
-        if let Some(n) = c.page_number {
-            let _ = write!(page, " style:page-number=\"{n}\"");
-        }
-        // A box's paragraph: its rules, padding and background.
-        let frame_of = |k: usize| {
-            chunks
-                .get(k)
-                .and_then(|c: &Chunk| c.frame)
-                .filter(|f| f.0 < frames.len())
-                .map(|f| f.0)
-        };
-        let boxed = match c.frame {
-            Some((f, title)) if f < frames.len() => frames[f].props(
-                title,
-                k == 0 || frame_of(k - 1) != Some(f),
-                frame_of(k + 1) != Some(f),
-            ),
-            _ => String::new(),
-        };
-        let drop = c.drop.map_or(String::new(), |(lines, length, distance)| {
-            format!(
-                "<style:drop-cap style:lines=\"{lines}\" style:length=\"{length}\" style:distance=\"{}\"/>",
-                pt(distance)
-            )
-        });
-        // The master page it starts (for a right-hand page, Writer adds an
-        // empty page before it where needed).
-        let style = styles.para.get_child_on(
-            &parent,
-            c.master.as_deref(),
-            format!(
-                "<style:paragraph-properties fo:margin-top=\"{}\" fo:margin-bottom=\"0pt\" fo:margin-left=\"{}\" fo:margin-right=\"{}\" fo:text-indent=\"{}\" fo:text-align=\"{}\"{line}{page}{boxed}>{tabs}{drop}</style:paragraph-properties>",
-                pt(c.space),
-                pt(margin + c.frame.and_then(|f| frames.get(f.0)).map_or(0.0, |f| f.margin.0)),
-                pt(c.margin_right + c.frame.and_then(|f| frames.get(f.0)).map_or(0.0, |f| f.margin.1)),
-                pt(indent),
-                c.align,
-            ),
-        );
-        match c.role {
-            Role::Heading(l, n) => {
-                nesting.close(&mut out);
-                let mut xml = c.xml.trim_end().to_owned();
-                // A chapter's label that the outline numbering shows: its
-                // bookmarks only; a chapter without one: no number.
-                let label = labels
-                    .filter(|_| l == top)
-                    .map(|ls| ls.heads.contains_key(&n));
-                if label == Some(true) {
-                    xml = bookmarks_in(&xml);
-                }
-                // The paragraphs of a chapter head make one heading.
-                while let Some(next) = chunks.get(k + 1)
-                    && next.role == Role::Heading(l, n)
-                {
-                    if !xml.is_empty() && !xml.ends_with("/>") || label != Some(true) {
-                        xml.push_str("<text:line-break/>");
-                    }
-                    xml.push_str(next.xml.trim_end());
-                    k += 1;
-                }
-                if indexes.iter().any(|i| i.title == Some(k)) {
-                    // A table of contents' heading: its index's title.
-                    let _ = writeln!(
-                        out,
-                        "<text:index-title text:name=\"{}_Head\"><text:p text:style-name=\"{style}\">{xml}</text:p></text:index-title>",
-                        indexes
-                            .iter()
-                            .find(|i| i.title == Some(k))
-                            .map_or("", |i| i.name.as_str())
-                    );
-                    k += 1;
-                    continue;
-                }
-                let _ = writeln!(
-                    out,
-                    "<text:h text:style-name=\"{style}\" text:outline-level=\"{}\"{}>{xml}</text:h>",
-                    outline(l),
-                    if label == Some(false) {
-                        " text:is-list-header=\"true\""
-                    } else {
-                        ""
-                    }
-                );
-            }
-            _ => {
-                let (d, labelled) = match &c.para {
-                    Some(p) if list => (p.depth, !p.label.is_empty() || p.label_pic.is_some()),
-                    _ => (0, false),
-                };
-                nesting.to(
-                    &mut out,
-                    segment[k],
-                    d,
-                    labelled,
-                    list_styles[segment[k]].as_deref(),
-                );
-                let _ = write!(
-                    out,
-                    "<text:p text:style-name=\"{style}\">{}</text:p>",
-                    c.xml.trim_end()
-                );
-                if d == 0 {
-                    out.push('\n');
-                }
-                if let Some(ix) = indexes.iter().find(|i| i.last == k) {
-                    nesting.close(&mut out);
-                    let _ = writeln!(out, "</text:index-body></text:{}>", ix.element());
-                }
-            }
+        if indexes.iter().any(|i| i.last == k) {
+            out.close_contents();
         }
         k += 1;
     }
-    nesting.close(&mut out);
-    if cols > 1 {
-        out.push_str("</text:section>\n");
-    }
-    out
+    out.finish()
 }

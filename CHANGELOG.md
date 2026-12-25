@@ -8,6 +8,13 @@
   mathematical font of their own. Matrices of several rows, `cases`,
   `aligned`, `split`, horizontal braces and boxed formulas, and formulas in 8-bit mathematical fonts other than Computer Modern, Latin
   Modern and the AMS fonts, are SVG pictures as before.
+* ODT: a table of contents or a list of figures where the number of
+  columns changes, as after the title of a two-column article, no longer
+  gives a file that cannot be opened.
+* HTML and DOCX: the bold and italic fonts of a family are declared as
+  such whatever the names of their files. With `mathptmx`, for example,
+  they were all declared as the regular font, and the DOCX file had only
+  that one.
 * Two runs of retex at the same time that write ODT, DOCX, HTML or
   another of these formats no longer lose the tables and other structure
   of a document: one could read the support code in the cache while the

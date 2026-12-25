@@ -1,7 +1,7 @@
 //! The headings of a document whose support code did not mark them (set
 //! by a package such as titlesec), found by its table of contents.
 
-use crate::flow::{Block, Group, Heading, Inline, Para, plain};
+use retex_flow::{Block, Group, Heading, Inline, Para, plain};
 
 /// LaTeX's level of the sectioning unit of a hyperref anchor
 /// (`section.2`, `subsection.3.1`, `section*.4`): -1 for parts, 0 for
@@ -196,6 +196,7 @@ pub fn recover_headings(mut blocks: Vec<Block>) -> Vec<Block> {
         if let Block::Para(Para {
             style: s,
             content: line,
+            start,
         }) = b
         {
             let mut line = std::mem::take(line);
@@ -210,6 +211,8 @@ pub fn recover_headings(mut blocks: Vec<Block>) -> Vec<Block> {
                 level: level(*l),
                 style: *s,
                 content: line,
+                label: None,
+                start: start.take(),
             });
         }
     }
