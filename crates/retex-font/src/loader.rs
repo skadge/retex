@@ -405,20 +405,37 @@ impl FontLoader {
                     // A font of its own, the same metrics and bytes.
                     Some((_, (f, b, _))) => (Arc::new((**f).clone()), b.clone()),
                     None => {
-                        let inst = crate::variations::instance(&data, index, &user, harf, false)?;
+                        // The TeX font from luaotfload's instance, the
+                        // outlines embedded with every point rounded on
+                        // its own.
+                        let outlines = || {
+                            crate::variations::instance(&data, index, &user, false, true)
+                                .map(|i| i.bytes)
+                        };
+                        let two = self.spec_outlines && !harf && !cff2;
+                        let (inst, rounded) = std::thread::scope(|s| {
+                            // At the same time as the other one (if there
+                            // are threads).
+                            let t = (two && !cfg!(target_family = "wasm"))
+                                .then(|| std::thread::Builder::new().spawn_scoped(s, outlines).ok())
+                                .flatten();
+                            let inst =
+                                crate::variations::instance(&data, index, &user, harf, false);
+                            let rounded = t
+                                .map(|t| t.join().unwrap_or_else(|p| std::panic::resume_unwind(p)));
+                            (inst, rounded)
+                        });
+                        let inst = inst?;
                         let mut parsed = OpenTypeFont::parse(&inst.bytes, 0)?;
                         parsed.fractional_advances = inst.fractional.map(Arc::new);
                         // Heights and depths from luaotfload's boxes.
                         if inst.boxes.is_some() {
                             parsed.glyf_bboxes = inst.boxes;
                         }
-                        // The TeX font from luaotfload's instance, the
-                        // outlines embedded with every point rounded on
-                        // its own.
-                        let b = if self.spec_outlines && !harf && !cff2 {
-                            crate::variations::instance(&data, index, &user, false, true)?.bytes
-                        } else {
-                            inst.bytes
+                        let b = match rounded {
+                            Some(b) => b?,
+                            None if two => outlines()?,
+                            None => inst.bytes,
                         };
                         (Arc::new(parsed), Arc::new(b))
                     }
@@ -618,6 +635,7 @@ impl FontLoader {
         [true, false].into_iter().find_map(|exact| {
             entries
                 .iter()
+                .filter(|e| maybe_named(&e.path, name))
                 .find(|e| is(e.path.file_name(), exact) || is(e.path.file_stem(), exact))
                 .map(|e| e.path.clone())
         })
@@ -641,7 +659,12 @@ impl FontLoader {
         };
         [true, false]
             .into_iter()
-            .find_map(|exact| entries.iter().find(|e| is(e, exact)))
+            .find_map(|exact| {
+                entries
+                    .iter()
+                    .filter(|e| maybe_named(&e.path, name))
+                    .find(|e| is(e, exact))
+            })
             .map(|e| e.path.clone())
     }
 
@@ -722,6 +745,21 @@ impl FontLoader {
         self.fonts.insert(key, loaded.clone());
         Ok(loaded)
     }
+}
+
+/// Whether the file name of `path`, in any case, is `name` or starts with
+/// `name` and a dot: a quick test before those that take paths apart, for
+/// the thousands of indexed fonts.
+fn maybe_named(path: &Path, name: &str) -> bool {
+    let path = path.as_os_str().as_encoded_bytes();
+    let start = path
+        .iter()
+        .rposition(|&b| std::path::is_separator(char::from(b)))
+        .map_or(0, |i| i + 1);
+    let file = &path[start..];
+    file.get(..name.len())
+        .is_some_and(|f| f.eq_ignore_ascii_case(name.as_bytes()))
+        && file.get(name.len()).is_none_or(|&b| b == b'.')
 }
 
 /// The directories the font name database indexes, in luaotfload's
