@@ -12,7 +12,7 @@ mod encodings;
 mod mathml;
 mod transcript;
 
-pub use encodings::{is_symbol, unstyled};
+pub use encodings::{is_symbol, symbol, unstyled};
 
 /// A formula.
 #[derive(Clone, Debug, PartialEq)]

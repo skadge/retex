@@ -87,13 +87,17 @@ impl Mark {
     }
 }
 
+/// In a [`TextRun`], a glyph whose character the file does not say.
+pub const UNKNOWN: char = '\u{ffff}';
+
 /// A run of text shown by one `Tj` or `TJ` (see [`Hooks::text`]).
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct TextRun<'a> {
     /// The text, with a space where a kern moves right by 0.15 em or more
     /// (interword spaces of a fifth of an em, shrunk in justified lines);
     /// in a font whose glyphs all have one width (a monospaced font), a
-    /// space per glyph width the kern moves.
+    /// space per glyph width the kern moves. A glyph whose character the
+    /// file does not say is [`UNKNOWN`] (fonts of one-byte codes only).
     pub text: String,
     /// Where each character of `text` starts, in points from the page's
     /// left edge.
@@ -2211,6 +2215,7 @@ impl Writer<'_> {
                         // The text layer: positions in the first glyph's
                         // units (one em), spread over a ligature's advance.
                         let t = font.text(code, len);
+                        let known = !t.is_empty();
                         let k = t.chars().count().max(1);
                         for (j, c) in t.chars().enumerate() {
                             xs.push(
@@ -2224,6 +2229,12 @@ impl Writer<'_> {
                             let f = w0 * j as f64 / k as f64;
                             let (x, _) = apply(self.flip, trm[4] + trm[0] * f, trm[5] + trm[1] * f);
                             char_x.push(x);
+                            codes.push(code);
+                        }
+                        // A glyph without a text, in a font of symbols.
+                        if !known && len == 1 {
+                            spaced.push(UNKNOWN);
+                            char_x.push(apply(self.flip, trm[4], trm[5]).0);
                             codes.push(code);
                         }
                         advance += adv;

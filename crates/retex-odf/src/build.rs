@@ -530,6 +530,9 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
         let more = if short.len() < text.len() { "..." } else { "" };
         format!("page {page}: turned or mirrored text is set upright: {short}{more}")
     }));
+    warnings.extend(c.unknown.iter().map(|font| {
+        format!("symbols of the font {font} are left out: their characters are not known")
+    }));
     c.finish_page();
     for (page, p) in c.pages.iter_mut().zip(&pages) {
         glyph_forms(&mut page.root, &mut probe.fonts);

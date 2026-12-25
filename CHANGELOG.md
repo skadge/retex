@@ -50,6 +50,11 @@
 * A picture environment, a \frame and the square at the end of a proof are
   one picture each in the text formats (their lines were a picture each, on
   lines of their own).
+* The symbols of TeX's fonts of mathematics and of pifont are the right
+  characters in the text formats and in the texts of the pictures of
+  formulas ("f : ℝ → ℝ", which was "f : R ! R"). A formula of one symbol
+  ($\Box$) was lost, and \ding{51} was a 3. A warning names the fonts with
+  symbols that cannot be converted.
 * Words that TeX set close together in a tight line are no longer joined in
   the text formats.
 

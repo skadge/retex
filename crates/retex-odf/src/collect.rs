@@ -1,8 +1,9 @@
 //! What the pages contain: their text and the structure marked by the
 //! support code, as a tree of marked-content sequences per page.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
+use retex_flow::math::symbol;
 use retex_svg::{Hooks, Mark, TextRun};
 
 use crate::bidi;
@@ -277,6 +278,8 @@ pub struct Collector {
     /// For the text front end: the text that is turned or mirrored on the
     /// page, and the number of its page.
     pub turned: Vec<(usize, String)>,
+    /// For the text front end: the fonts with glyphs of unknown characters.
+    pub unknown: BTreeSet<String>,
     /// Where the last run, if turned, ends on the page, and its place in
     /// the text.
     turned_end: Option<((f64, f64), (f64, f64))>,
@@ -292,6 +295,7 @@ impl Collector {
             text,
             alt: None,
             turned: Vec::new(),
+            unknown: BTreeSet::new(),
             turned_end: None,
         }
     }
@@ -315,6 +319,41 @@ impl Collector {
         if let Some(parent) = self.stack.last_mut() {
             parent.items.push(Item::Node(n));
         }
+    }
+}
+
+/// The character of a glyph whose character the file does not say.
+const UNKNOWN: char = retex_svg::UNKNOWN;
+
+impl Collector {
+    /// The text of `run`, its places and codes, with the characters of the
+    /// glyphs of fonts of symbols (for the text front end), without the
+    /// glyphs of unknown characters; none if nothing is left.
+    fn with_characters(&mut self, run: &TextRun) -> Option<(String, Vec<f64>, Vec<u32>)> {
+        // (Those in pictures are drawn.)
+        let drawn = |n: &Node| {
+            CAPTURED.contains(&n.role.as_str())
+                || DRAWN.contains(&n.role.as_str())
+                || self.pictures.contains(&n.id)
+        };
+        let lost = self.text && run.visible && !self.stack.iter().any(drawn);
+        let mut out = (String::new(), Vec::new(), Vec::new());
+        for ((c, x), code) in run.text.chars().zip(run.char_x).zip(run.codes) {
+            let c = match symbol(run.font, *code).filter(|_| self.text) {
+                Some(s) => s,
+                None if c == UNKNOWN => {
+                    if lost {
+                        self.unknown.insert(run.font.to_owned());
+                    }
+                    continue;
+                }
+                None => c,
+            };
+            out.0.push(c);
+            out.1.push(*x);
+            out.2.push(*code);
+        }
+        (!out.0.is_empty()).then_some(out)
     }
 }
 
@@ -460,6 +499,25 @@ impl Hooks for Collector {
     }
 
     fn text(&mut self, run: &TextRun) -> bool {
+        let known;
+        let run = if run.text.contains(UNKNOWN)
+            || self.text && run.codes.iter().any(|c| symbol(run.font, *c).is_some())
+        {
+            match self.with_characters(run) {
+                Some((text, char_x, codes)) => {
+                    known = (char_x, codes);
+                    &TextRun {
+                        text,
+                        char_x: &known.0,
+                        codes: &known.1,
+                        ..run.clone()
+                    }
+                }
+                None => return false,
+            }
+        } else {
+            run
+        };
         let level = (run.start.1 - run.end.1).abs() < 0.01;
         // Text from right to left goes to the left, and combining marks
         // take no space (see `bidi`).

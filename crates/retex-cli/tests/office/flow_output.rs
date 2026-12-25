@@ -620,3 +620,17 @@ fn drawings_as_wholes() {
     assert!(md.contains("So it is. □"), "{md}");
     assert!(md.contains("A framed word."), "{md}");
 }
+
+/// Symbols of fonts whose characters the PDF does not say.
+#[test]
+fn symbols_of_fonts() {
+    let tex = "\\documentclass{article}\\usepackage{amssymb,pifont}\\begin{document}\n\
+               A $\\Box$ and $\\blacksquare$, \\ding{51} and \\ding{172}.\n\n\
+               \\[ \\sum_{k\\in K} k \\leq 1 \\]\n\\end{document}\n";
+    let md = text_of("symbols", tex, "markdown", "md");
+    assert!(md.contains("A □ and ■, ✓ and ①."), "{md}");
+    assert!(
+        md.contains("∑") && md.contains("∈") && md.contains("≤"),
+        "{md}"
+    );
+}
