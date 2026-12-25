@@ -1328,8 +1328,8 @@ local tex_code = [[
   % \ref or of one of the above, around it or in it.
   \ifdefined\hyper@link
     \let\retexodf@hyperlink@\hyper@link
-    \def\hyper@link##1##2##3{\protected@edef\retexodf@name{##2}%
-      \retexodf@hyperlink@{##1}{##2}{\retexodf@k{link}{\retexodf@name}{BDC}##3\retexodf@e}}%
+    \def\hyper@link##1##2##3{\protected@edef\retexodf@dest{##2}%
+      \retexodf@hyperlink@{##1}{##2}{\retexodf@k{link}{\retexodf@dest}{BDC}##3\retexodf@e}}%
   \fi
   \let\retexodf@hyperlink\hyperlink
   \def\hyperlink##1##2{\protected@edef\retexodf@name{##1}%
