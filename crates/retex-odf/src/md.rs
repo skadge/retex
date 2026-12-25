@@ -303,7 +303,11 @@ impl Md<'_> {
                             } else {
                                 href.into_owned()
                             };
-                            let _ = write!(out, "[{}]({href})", inner.trim());
+                            // (Its spaces around it.)
+                            let text = inner.trim_start();
+                            out.push_str(&inner[..inner.len() - text.len()]);
+                            let _ = write!(out, "[{}]({href})", text.trim_end());
+                            out.push_str(&text[text.trim_end().len()..]);
                         }
                         Inline::Picture(p) => out.push_str(&self.picture(p, only_picture)),
                         Inline::Page(_) => {}

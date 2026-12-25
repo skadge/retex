@@ -78,6 +78,34 @@ pub fn append(line: &mut Vec<Inline>, more: Vec<Inline>) {
     }
 }
 
+/// Makes the last link of `line` one with the link before it, if both go to
+/// the same place and only a space is between them (a link broken at the
+/// end of a line has a rectangle on each).
+pub fn join_links(line: &mut Vec<Inline>) {
+    let link = |i: &Inline| matches!(i, Inline::Link(..));
+    let Some(last) = line.iter().rposition(link) else {
+        return;
+    };
+    let Some(first) = line[..last].iter().rposition(link) else {
+        return;
+    };
+    let space = |i: &Inline| matches!(i, Inline::Text(t, _) if t.trim().is_empty());
+    let same = match (&line[first], &line[last]) {
+        (Inline::Link(a, _), Inline::Link(b, _)) => a == b,
+        _ => false,
+    };
+    if !same || !line[first + 1..last].iter().all(space) {
+        return;
+    }
+    let mut more: Vec<Inline> = line.drain(first + 1..=last).collect();
+    if let Some(Inline::Link(_, inner)) = more.pop() {
+        more.extend(inner);
+    }
+    if let Inline::Link(_, inner) = &mut line[first] {
+        append(inner, more);
+    }
+}
+
 /// `line` with `first` before it.
 pub fn prepend(line: &mut Vec<Inline>, mut first: Vec<Inline>) {
     if !first.is_empty() {

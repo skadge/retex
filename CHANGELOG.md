@@ -55,6 +55,8 @@
   formulas ("f : ℝ → ℝ", which was "f : R ! R"). A formula of one symbol
   ($\Box$) was lost, and \ding{51} was a 3. A warning names the fonts with
   symbols that cannot be converted.
+* A link broken over lines of the page is one link in the text formats, and
+  an address (\url) has no spaces where TeX stretched or broke it.
 * Words that TeX set close together in a tight line are no longer joined in
   the text formats.
 

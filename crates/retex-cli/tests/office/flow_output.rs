@@ -634,3 +634,21 @@ fn symbols_of_fonts() {
         "{md}"
     );
 }
+
+/// A link broken over lines is one, and an address has no spaces.
+#[test]
+fn links_over_lines() {
+    let tex = "\\documentclass[twocolumn]{article}\\usepackage{microtype,hyperref}\n\
+               \\Urlmuskip=0mu plus 2mu\\relax\\begin{document}\n\
+               Some text \\url{https://example.org/some/project-with/a-long/name.html}, and\n\
+               \\href{https://example.org/other}{a link of several words over the lines}.\n\
+               \\end{document}\n";
+    let md = text_of("links", tex, "markdown", "md");
+    let (a, b) = (
+        "https://example.org/some/project-with/a-long/name.html",
+        "https://example.org/other",
+    );
+    assert!(md.contains(&format!("[`{a}`]({a})")), "{md}");
+    let words = format!("[a link of several words over the lines]({b}).");
+    assert!(md.contains(&words), "{md}");
+}

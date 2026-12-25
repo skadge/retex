@@ -165,9 +165,24 @@ luatexbase.add_to_callback("post_linebreak_filter", function(head)
   end
   -- The ends of the lines but the last, (hyphen) where a line is broken
   -- at a hyphenation (not after a hyphen of the text), (join) in a \url.
+  -- (The glue of a \url, which stretches, is no space.)
   for n in node.traverse_id(HLIST, head) do
+    for g in node.traverse_id(GLUE, n.head) do
+      local before, after = g.prev, g.next
+      while before and before.id ~= node.id("glyph") and before.id ~= GLUE do
+        before = before.prev
+      end
+      while after and after.id ~= node.id("glyph") and after.id ~= GLUE do
+        after = after.next
+      end
+      if before and after and before.id ~= GLUE and node.has_attribute(before, url)
+        and after.id ~= GLUE and node.has_attribute(after, url) then
+        g.stretch, g.shrink = 0, 0
+      end
+    end
     local d = n ~= last and n.head and node.tail(n.head)
-    while d and (d.id == GLUE or d.id == PENALTY or d.id == KERN or d.id == WHATSIT) do
+    while d and (d.id == GLUE or d.id == PENALTY or d.id == KERN or d.id == WHATSIT
+      or d.id == node.id("margin_kern")) do
       d = d.prev
     end
     if d then

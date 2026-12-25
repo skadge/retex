@@ -30,8 +30,8 @@ use crate::formulas::formula_of;
 use crate::groups::group;
 use crate::headings::recover_headings;
 use crate::inlines::{
-    PLAIN, append, clean, count_notes, indent as indent_line, pictures_only, prepend, push,
-    push_text, resolve_links, sequence_of, strip_label, unique_anchors,
+    PLAIN, append, clean, count_notes, indent as indent_line, join_links, pictures_only, prepend,
+    push, push_text, resolve_links, sequence_of, strip_label, unique_anchors,
 };
 use crate::para::{
     Grid, GridSlot, Hole, Para, Part, TEXT_NESTED, alt, background, hundredth, item_value, lines,
@@ -2668,7 +2668,11 @@ impl Content {
         if let Some(&k) = ctx.formulas.get(&(r as *const Run)) {
             shown = vec![shown_formula(k, shown, store)];
         }
+        let broken = self.prev.as_ref().is_some_and(|p| p.eol);
         append(&mut self.line, shown);
+        if broken {
+            join_links(&mut self.line);
+        }
         self.text.push_str(&text);
         if after {
             push_text(&mut self.line, " ", PLAIN);
