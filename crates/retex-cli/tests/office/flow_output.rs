@@ -582,3 +582,23 @@ fn grounds_of_beamer() {
     }
     assert!(!html.contains("<svg"), "{html}");
 }
+
+/// A listing is a block of code, its frame and background those of a box,
+/// its numbers and blank lines in the text.
+#[test]
+fn listings() {
+    let tex = "\\documentclass{article}\\usepackage{listings,xcolor}\\begin{document}\n\
+               \\begin{lstlisting}[basicstyle=\\ttfamily,numbers=left,frame=single,\
+               rulecolor=\\color{red},backgroundcolor=\\color{yellow}]\n\
+               def f(x):  # f\n    if x:\n\n        return\n\
+               \\end{lstlisting}\n\
+               \\begin{lstlisting}[basicstyle=\\ttfamily]\n\
+               first\n\n  third\n\\end{lstlisting}\n\\end{document}\n";
+    let md = text_of("listings", tex, "markdown", "md");
+    let numbered = "```\n 1  def f(x):  # f\n 2      if x:\n 3\n 4          return\n```\n";
+    assert!(md.contains(numbered), "{md}");
+    assert!(md.contains("```\nfirst\n\n  third\n```"), "{md}");
+    let html = html_of("listingsh", tex);
+    assert!(!html.contains("<svg"), "{html}");
+    assert!(html.contains("solid #ff0000") && html.contains("background:#ffff00"));
+}

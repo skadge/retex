@@ -132,8 +132,10 @@ luatexbase.add_to_callback("post_linebreak_filter", function(head)
   if retexodf.heading then
     heading = string.format(" /H %d /N %d", retexodf.heading, retexodf.headings)
   end
-  -- A line of LaTeX's verbatim (a paragraph of its own): /C 1.
-  local code = token.get_macro("retexodf@code") and " /C 1" or ""
+  -- A line of LaTeX's verbatim (a paragraph of its own): /C 1; of a
+  -- listing: /C and the width of its characters.
+  local code = token.get_macro("retexodf@code")
+  code = code and " /C " .. (code == "" and "1" or num(dimen("lst@width"))) or ""
   -- An entry of a table of contents (or of a list of figures): /T
   -- (type), \contentsline's first argument.
   if retexodf.toc then
@@ -1165,6 +1167,35 @@ function retexodf.rounded(width, back, title)
     .. "/Tl 4 /Tr 4 /Tt 4 /Tb 3 /Bg (%s) /Tg (%s)>> BDC", width * bp + 8, back, title)))
 end
 
+-- The colour set by the last \color, for retexodf.listing.
+local listing_color
+function retexodf.listing_color()
+  listing_color = current_color()
+end
+
+-- The mark of the frame of a listing (listings' lstlisting): `frame` holds
+-- the letters of its sides (or the shapes of frameshape), `d` its left
+-- edge from the column's, its width, its rules' thickness and the space
+-- between them and the text at the left, the right, the top and the
+-- bottom, in sp; `back` whether it has a background, the colour last set.
+function retexodf.listing(frame, d, back)
+  local rule = current_color()
+  local sides = frame:lower()
+  local function side(c)
+    return num((sides:find(c, 1, true) or sides:find("^[yn]+$")) and d[3] or 0)
+  end
+  local data = string.format("/ODF <</R (box) /X %s /W %s /Rl %s /Rr %s /Rt %s /Rb %s "
+    .. "/Pl %s /Pr %s /Pt %s /Pb %s", num(d[1]), num(d[2]), side("l"), side("r"), side("t"),
+    side("b"), num(d[4]), num(d[5]), num(d[6]), num(d[7]))
+  if rule then
+    data = data .. string.format(" /Fr (%s)", rule)
+  end
+  if back and listing_color then
+    data = data .. string.format(" /Bg (%s)", listing_color)
+  end
+  node.write(literal(data .. ">> BDC"))
+end
+
 local tex_code = [[
 \protected\def\retexodf@b#1{\pdfextension literal{/ODF <</R (#1)>> BDC}}%
 \protected\def\retexodf@e{\pdfextension literal{EMC}}%
@@ -1277,6 +1308,7 @@ local tex_code = [[
   \ifdefined\AddToHook\@ifpackageloaded{tcolorbox}{\retexodf@tcb}{}\fi
   \ifdefined\FV@ListProcessLine\retexodf@fancyvrb\fi
   \ifdefined\@verbatim\retexodf@verbatim\fi
+  \ifdefined\lst@AddToHook\retexodf@listings\fi
   \ifdefined\@frameb@x\retexodf@frameb@x\fi
   \ifdefined\XC@frameb@x\retexodf@xcframeb@x\fi
   \ifdefined\color@block\retexodf@colorblock\fi
@@ -1318,6 +1350,29 @@ local tex_code = [[
   \endgroup
   \retexodf@boxesrounded[#1]{\if\relax\detokenize{#2}\relax\else
     \retexodf@b{boxtitle}#2\par\retexodf@e\fi}}%
+% listings' displayed listings: their lines are those of a verbatim text,
+% in a (box) if they have a frame or a background, whose rules are not
+% pictures.
+\def\retexodf@listings{%
+  \lst@AddToHook{PreInit}{\let\retexodf@listingend\relax
+    \lst@ifdisplaystyle\lst@ifbox\else\retexodf@listing\fi\fi}%
+  \lst@AddToHook{DeInit}{\retexodf@listingend}}%
+\def\retexodf@listing{\def\retexodf@code{l}\retexodf@norule
+  \ifx\lst@frame\@empty\ifx\lst@bkgcolor\@empty\else\retexodf@listingbox\fi
+  \else\retexodf@listingbox\fi}%
+\def\retexodf@listingbox{\let\retexodf@listingend\retexodf@e
+  {\lst@bkgcolor\directlua{retexodf.listing_color()}}%
+  {\@tempdima\ifx\lst@frame\@empty\z@\else\dimexpr\lst@framerulewidth\relax\fi
+    \@tempdimb\dimexpr\lst@frametextsep\relax
+    \lst@rulecolor\directlua{retexodf.listing("\lst@frame", {%
+      \retexodf@sp{\@totalleftmargin-\lst@framexleftmargin-\@tempdima-\@tempdimb},
+      \retexodf@sp{\linewidth+\lst@framexleftmargin+\lst@framexrightmargin
+        +2\@tempdima+2\@tempdimb},
+      \retexodf@sp\@tempdima, \retexodf@sp{\@tempdimb+\lst@framexleftmargin},
+      \retexodf@sp{\@tempdimb+\lst@framexrightmargin},
+      \retexodf@sp{\@tempdimb+\lst@framextopmargin},
+      \retexodf@sp{\@tempdimb+\lst@framexbottommargin}},
+      \ifx\lst@bkgcolor\@empty false\else true\fi)}}}%
 \def\retexodf@verbatim{%
   \let\retexodf@atverbatim\@verbatim
   \def\@verbatim{\retexodf@atverbatim\def\retexodf@code{}}}%

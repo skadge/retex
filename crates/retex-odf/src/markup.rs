@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
+use crate::groups::blank_lines;
 use crate::headings::{is_part, line_text, unit_level};
 use retex_flow::{
     Block, Flow, Formula, Frame, Group, GroupKind, Heading, Inline, Label, Leader, List,
@@ -822,22 +823,30 @@ impl Markup<'_> {
     fn code(&mut self, blocks: &[Block]) -> String {
         let mut lines = Vec::with_capacity(blocks.len());
         let mut class = String::new();
-        let mut size = None;
-        for b in blocks {
+        // The size of most of the text (not that of the lines' numbers).
+        let mut sizes: Vec<(f64, usize)> = Vec::new();
+        let blank = blank_lines(blocks, &self.flow.para_styles, &self.flow.text_styles);
+        for (b, blank) in blocks.iter().zip(blank) {
             let Block::Para(p) = b else { continue };
             if class.is_empty() {
                 class = self.para_class(p.style, p.start.as_ref());
             }
-            size = size.or_else(|| {
-                p.content.iter().find_map(|i| match i {
-                    Inline::Text(_, t) => self.flow.text_styles[*t].size,
-                    _ => None,
-                })
-            });
+            for i in &p.content {
+                if let Inline::Text(t, s) = i {
+                    let size = self.flow.text_styles[*s].size.unwrap_or(self.base);
+                    let n = t.chars().filter(|c| !c.is_whitespace()).count();
+                    match sizes.iter_mut().find(|s| s.0 == size) {
+                        Some(s) => s.1 += n,
+                        None => sizes.push((size, n)),
+                    }
+                }
+            }
+            lines.extend(std::iter::repeat_n(String::new(), blank.unwrap_or(0)));
             lines.push(self.inlines(&p.content));
         }
         // The lines' spacing from their text's size.
-        let style = size.map_or(String::new(), |v| {
+        let size = sizes.into_iter().max_by_key(|s| s.1);
+        let style = size.map_or(String::new(), |(v, _)| {
             format!(" style=\"font-size:{};line-height:1.3\"", self.rem(v))
         });
         format!("<pre class=\"{class}\"{style}>{}</pre>\n", lines.join("\n"))
@@ -866,8 +875,12 @@ impl Markup<'_> {
             let _ = write!(style, "background:{b};");
         }
         // The space above the box: its first paragraph's.
+        let mut first = title.first().or(body.first());
+        while let Some(Block::Group(g)) = first {
+            first = g.blocks.first();
+        }
         if let Some(Block::Para(Para { style: s, .. }) | Block::Heading(Heading { style: s, .. })) =
-            title.first().or(body.first())
+            first
         {
             let top = self.flow.para_styles[*s].margin_top.min(2.4 * self.base);
             if top > 0.0 {

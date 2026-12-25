@@ -12,6 +12,7 @@ use std::fmt::Write as _;
 
 use resvg::{tiny_skia, usvg};
 
+use crate::groups::blank_lines;
 use crate::headings::line_text;
 use crate::markup::esc;
 use retex_flow::{
@@ -66,18 +67,23 @@ pub fn write(flow: &Flow, media: &str) -> Markdown {
 }
 
 /// Verbatim lines as a fenced block of code.
-fn code(blocks: &[Block]) -> String {
+fn code(blocks: &[Block], flow: &Flow) -> String {
+    let blank = blank_lines(blocks, &flow.para_styles, &flow.text_styles);
     let text = |i: &Inline| match i {
         Inline::Tab => "  ".to_owned(),
         i => line_text(std::slice::from_ref(i)),
     };
     let lines: Vec<String> = blocks
         .iter()
-        .map(|b| match b {
-            Block::Para(p) => p.content.iter().map(text).collect::<String>(),
+        .zip(blank)
+        .map(|(b, blank)| match b {
+            Block::Para(p) => {
+                let line = p.content.iter().map(text).collect::<String>();
+                "\n".repeat(blank.unwrap_or(0)) + line.trim_end()
+            }
             _ => String::new(),
         })
-        .map(|l| l.trim_end().replace('\u{a0}', " "))
+        .map(|l| l.replace('\u{a0}', " "))
         .collect();
     // A fence longer than those in the text.
     let ticks = lines
@@ -169,7 +175,7 @@ impl Md<'_> {
                     });
                     quoted.collect::<Vec<_>>().join("\n")
                 }
-                GroupKind::Code => code(blocks),
+                GroupKind::Code => code(blocks, self.flow),
                 _ => self.blocks(blocks),
             },
         }

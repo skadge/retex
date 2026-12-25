@@ -252,7 +252,7 @@ impl BoxFrame {
     fn of(n: &Node, left: f64, width: f64) -> BoxFrame {
         let v = |k: &str| n.num(k).unwrap_or(0.0).max(0.0);
         let color = |k: &str| mark_color(n, k);
-        let x0 = n.start.0;
+        let x0 = n.start.0 + n.num("X").unwrap_or(0.0);
         BoxFrame {
             outer: None,
             margin: ((x0 - left).max(0.0), (left + width - x0 - v("W")).max(0.0)),
@@ -419,6 +419,11 @@ struct Ctx<'p> {
     /// Where the text of the verbatim line being converted starts (its
     /// leading spaces are the space after it).
     code: Option<f64>,
+    /// The size of the verbatim line before.
+    code_size: f64,
+    /// The width of the characters of the verbatim line being converted
+    /// (0: another text).
+    mono: f64,
 }
 
 impl Ctx<'_> {
@@ -601,6 +606,8 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
             framed: HashMap::new(),
             light: HashSet::new(),
             code: None,
+            code_size: 0.0,
+            mono: 0.0,
         };
         tops.push((ctx.block[1], ctx.block[1] + ctx.block[3], None));
         data.root.each_node(&mut |n| {
@@ -749,7 +756,7 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
     }
     let blocks = flow.body(&mut store, labels.as_ref());
     let blocks = recover_headings(join_title(blocks, &store));
-    let blocks = group(blocks, &store.para.items);
+    let blocks = group(blocks, &store.para.items, &store.text.items);
     let title = flow
         .chunks
         .iter()
@@ -1171,6 +1178,11 @@ impl<'a> Builder<'a> {
                         loose.push(Part::Hole(Hole::Region(n)));
                         continue;
                     }
+                    // (The ground of an empty line of code.)
+                    if ctx.class == Some(PRE) && ctx.code.is_some() && n.mark.prop("Rule").is_some()
+                    {
+                        continue;
+                    }
                     self.loose(loose, ctx, store);
                     self.end_rest(false, ctx, store);
                     if n.role == "navigation" {
@@ -1313,12 +1325,13 @@ impl<'a> Builder<'a> {
             store.files.list.push((name.clone(), "image/svg+xml", data));
             p.bullet = Some((name, b));
         }
-        let mut content = inline(&parts, Some(&p), false, ctx, store);
-        // A line of LaTeX's verbatim: its indent as spaces.
+        // A line of LaTeX's verbatim or of a listing.
         let code = node.mark.prop("C").is_some();
-        if code {
-            lead_spaces(&mut content, &parts, p.lines[0].x0() - p.l);
-        }
+        let mut content = if code {
+            code_line(&parts, Some(&p), p.l, node.num("C"), ctx, store)
+        } else {
+            inline(&parts, Some(&p), false, ctx, store)
+        };
         let mut anchors = Vec::new();
         self.anchors_of(node, &mut anchors);
         prepend(&mut content.line, anchors);
@@ -1599,6 +1612,10 @@ impl<'a> Builder<'a> {
             // paragraph's in a box of its own are from their column).
             let x0 = c.left + c.margin_left;
             let x1 = c.right - c.margin_right;
+            // (In a box in a list's item, not in that list.)
+            if let Some(p) = &mut c.para {
+                p.margin = (p.margin - (l - c.left).max(0.0)).max(0.0);
+            }
             c.left = l;
             c.right = r;
             c.margin_left = (x0 - l).max(0.0);
@@ -2161,12 +2178,21 @@ impl<'a> Builder<'a> {
                 })
                 .unwrap_or(10.0);
             let parts: Vec<Part> = line.into_iter().map(|(p, _)| p).collect();
-            let mut content = inline(&parts, None, true, ctx, store);
             let (left, width) = self.column_of(x0, x1, ctx);
-            // A verbatim line: its indent as spaces, from where its text
-            // starts.
+            // A verbatim line.
             if let (Some(PRE), Some(start)) = (ctx.class, ctx.code) {
-                lead_spaces(&mut content, &parts, x0 - start);
+                let content = code_line(&parts, None, start, None, ctx, store);
+                let sizes = parts.iter().filter_map(|p| match p {
+                    Part::Run(r) => Some(r.size),
+                    _ => None,
+                });
+                let size = sizes.fold(0.0, f64::max);
+                // (A number alone is on a line as tall as the others.)
+                let size = match parts[..] {
+                    [Part::Run(r)] if r.x1 < start => size.max(ctx.code_size),
+                    _ => size,
+                };
+                ctx.code_size = size;
                 let mut c = Chunk::new(left, Role::Class(PRE), content, self.cols_of(x0, x1, ctx));
                 c.margin_left = (start - left).max(0.0);
                 c.space = self.space(y, size * 1.2, left);
@@ -2175,6 +2201,7 @@ impl<'a> Builder<'a> {
                 self.push(c);
                 continue;
             }
+            let content = inline(&parts, None, true, ctx, store);
             // A displayed formula's number: after it, at the column's right
             // edge, the formula centred.
             if self.last.is_some()
@@ -2542,7 +2569,17 @@ impl Content {
         let mut text = r.text.clone();
         // The characters added before the run's (a space), or taken.
         let mut prefix = 0isize;
+        let spaces = match &self.prev {
+            Some(p) if ctx.mono > 0.0 => ((r.x0 - p.x1) / ctx.mono).round().clamp(0.0, 200.0),
+            _ => 0.0,
+        };
         match self.separate(line, r.x0, r.size, tabs) {
+            // In a verbatim line, the spaces of the source.
+            Gap::Space | Gap::Tab | Gap::None if spaces >= 1.0 => {
+                text.insert_str(0, &"\u{a0}".repeat(spaces as usize - 1));
+                text.insert(0, ' ');
+                prefix = spaces as isize;
+            }
             Gap::Space if !text.starts_with(' ') => {
                 text.insert(0, ' ');
                 prefix = 1;
@@ -3043,21 +3080,56 @@ fn shown_formula(k: usize, shown: Vec<Inline>, store: &Store) -> Inline {
     }))
 }
 
-/// Spaces at the start of `content` (a verbatim line's) for the space
-/// `indent` before its text, in characters of the line's first run.
-fn lead_spaces(content: &mut Content, parts: &[Part], indent: f64) {
-    let Some(width) = parts.iter().find_map(|p| match p {
-        Part::Run(r) if !r.text.is_empty() => Some((r.x1 - r.x0) / r.text.chars().count() as f64),
-        _ => None,
-    }) else {
-        return;
+/// The content of a verbatim line, whose text starts at `start`: its
+/// number in the margin, if it has one, then its indent as spaces (of
+/// characters `width` wide, if that is known).
+fn code_line(
+    parts: &[Part],
+    para: Option<&Para>,
+    start: f64,
+    width: Option<f64>,
+    ctx: &mut Ctx,
+    store: &mut Store,
+) -> Content {
+    let (number, parts) = match parts {
+        [Part::Run(r), rest @ ..] if r.x0 < r.x1 && r.x1 < start => (Some(*r), rest),
+        _ => (None, parts),
     };
-    let n = (indent / width.max(0.1)).round();
-    if n >= 1.0 {
-        let n = n as usize;
-        indent_line(&mut content.line, n);
-        content.text.insert_str(0, &" ".repeat(n));
+    let first = parts.iter().find_map(|p| match p {
+        Part::Run(r) if !r.text.is_empty() => Some(*r),
+        _ => None,
+    });
+    // (LaTeX's verbatim gives no width: `/C 1`.)
+    let width = width.filter(|w| *w > 1.0).unwrap_or_else(|| {
+        let runs = parts.iter().filter_map(|p| match p {
+            Part::Run(r) => Some((r.x1 - r.x0, r.text.chars().count())),
+            _ => None,
+        });
+        let longest = runs.max_by_key(|r| r.1).filter(|r| r.1 > 0);
+        longest.map_or(5.0, |(w, n)| w / n as f64)
+    });
+    let width = width.max(0.1);
+    ctx.mono = width;
+    let mut content = inline(parts, para, false, ctx, store);
+    ctx.mono = 0.0;
+    let mut lead = String::new();
+    if let Some(r) = first {
+        let n = ((r.x0 - start) / width).round().clamp(0.0, 500.0) as usize;
+        if n > 0 {
+            lead = " ".repeat(n);
+            indent_line(&mut content.line, n);
+        }
     }
+    if let Some(r) = number {
+        let text = format!("{:>2}  ", r.text.trim());
+        let face = store.fonts.get(&r.font);
+        let style = text_style(face, r.size, r.color, 0.0, r.small_caps);
+        let style = store.text.get(style);
+        content.line.insert(0, Inline::Text(text.clone(), style));
+        lead.insert_str(0, &text);
+    }
+    content.text.insert_str(0, &lead);
+    content
 }
 
 /// The picture of resource `resource` and box `b`, which shows `kind`, in

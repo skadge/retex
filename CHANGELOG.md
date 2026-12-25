@@ -41,6 +41,12 @@
   was at the end of the chapter before.
 * The table of contents typeset by TeX is left out of an EPUB also with
   microtype. Only its title and its first entry were.
+* Listings of the listings package are blocks of code in the text formats:
+  their lines have the indent and the number of the source, and their frame
+  and background are those of a box of text. Each rule was a picture, and
+  numbered lines were at the right edge.
+* Blank lines and wide spaces in verbatim text are kept, and two
+  listings after each other are two blocks.
 * Words that TeX set close together in a tight line are no longer joined in
   the text formats.
 
