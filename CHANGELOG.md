@@ -25,6 +25,9 @@
   again in each pass, as the other native implementations do.
 * PDF/X-1a: a transparent rectangle drawn under a rotation is flattened
   whole. Most of it was missing from the page.
+* PDF/X-1a: transparent text that the operators `'` and `"` show on the
+  next line, or whose font size is restored by `Q`, is flattened where it
+  is. It was missing or cut off.
 * PDF/X: the palette of an indexed image that starts with the bytes
   `FE FF` is converted; it was read as UTF-16 text.
 * Error messages and hints read the rest of a line after `\%`, which was

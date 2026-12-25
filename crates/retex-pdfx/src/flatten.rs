@@ -16,6 +16,8 @@ use retex_pdf_reader::{Dict, Object, PdfFile};
 use crate::boxes::Rect;
 use crate::cmyk::Cmm;
 use crate::content::{self, Token};
+use crate::fonts::shown;
+use crate::state::{self, Interpreter, State};
 use crate::table::{Entry, Table, name, remove, set};
 use retex_pdf_reader::matrix::{IDENTITY, Matrix, apply, concat, invert, transform};
 
@@ -124,14 +126,6 @@ fn resources_transparent(t: &Table, res: Option<&Object>, depth: usize) -> bool 
     })
 }
 
-/// The graphics state the interpreter follows.
-#[derive(Clone)]
-struct State {
-    ctm: Matrix,
-    transparent: bool,
-    text_render: f64,
-}
-
 /// What [`flatten_page`] did.
 pub struct Flattened {
     /// The number of regions drawn as images.
@@ -155,27 +149,6 @@ pub fn flatten_page(
         .and_then(|r| t.dict(r))
         .cloned()
         .unwrap_or_default();
-    let xobjects: BTreeMap<Vec<u8>, u32> = resd
-        .get(b"XObject")
-        .and_then(|x| t.dict(x))
-        .map(|x| {
-            x.0.iter()
-                .filter_map(|(k, v)| match v {
-                    Object::Ref(n, _) => Some((k.clone(), *n)),
-                    _ => None,
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let gstates: BTreeMap<Vec<u8>, bool> = resd
-        .get(b"ExtGState")
-        .and_then(|g| t.dict(g))
-        .map(|g| {
-            g.0.iter()
-                .map(|(k, v)| (k.clone(), t.dict(v).is_some_and(|d| gs_transparent(t, d))))
-                .collect()
-        })
-        .unwrap_or_default();
     let media = page_rect(t, page, b"MediaBox").unwrap_or([0.0, 0.0, 612.0, 792.0]);
 
     // The page's content, whole.
@@ -190,197 +163,12 @@ pub fn flatten_page(
     }
     let tokens = content::parse(&data);
 
-    // Interpret it: the transparent operations and where they draw.
-    let mut state = State {
-        ctm: IDENTITY,
-        transparent: false,
-        text_render: 0.0,
-    };
-    let mut stack: Vec<State> = Vec::new();
-    let mut path: Option<Rect> = None;
-    let mut text_m = IDENTITY;
-    let mut line_m = IDENTITY;
-    let (mut font_size, mut leading) = (10.0, 0.0);
-    let mut regions: Vec<Rect> = Vec::new();
-    // Where the regions' images can go: after the last transparent
-    // object, at the top level of the content (no `q` open, no text
-    // object), with the transformation then.
-    let mut in_text = false;
-    let mut last_transparent = None;
-    let mut splits: Vec<(usize, Matrix)> = Vec::new();
-    // What to do with token i: dropped, or replaced.
-    let mut edits: BTreeMap<usize, Option<Vec<Token>>> = BTreeMap::new();
-    let mut operand_start = 0;
-    for (i, tok) in tokens.iter().enumerate() {
-        let op = match tok {
-            Token::Operand(_) => continue,
-            Token::InlineImage { .. } => {
-                if state.transparent {
-                    regions.push(transform(state.ctm, [0.0, 0.0, 1.0, 1.0]));
-                    edits.insert(i, None);
-                    last_transparent = Some(i);
-                }
-                operand_start = i + 1;
-                continue;
-            }
-            Token::Op(op) => op.as_slice(),
-        };
-        let operands = &tokens[operand_start..i];
-        let nums = content::numbers(operands).unwrap_or_default();
-        let found = regions.len();
-        let mut add_point = |x: f64, y: f64, ctm: &Matrix| {
-            let (x, y) = apply(*ctm, x, y);
-            let r = path.get_or_insert([x, y, x, y]);
-            r[0] = r[0].min(x);
-            r[1] = r[1].min(y);
-            r[2] = r[2].max(x);
-            r[3] = r[3].max(y);
-        };
-        match op {
-            b"q" => stack.push(state.clone()),
-            b"Q" => {
-                if let Some(s) = stack.pop() {
-                    state = s;
-                }
-            }
-            b"cm" if nums.len() == 6 => {
-                let m = [nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]];
-                state.ctm = concat(m, state.ctm);
-            }
-            b"gs" => {
-                if let Some(Token::Operand(Object::Name(n))) = operands.last()
-                    && gstates.get(n).copied().unwrap_or(false)
-                {
-                    state.transparent = true;
-                }
-            }
-            b"m" | b"l" if nums.len() == 2 => add_point(nums[0], nums[1], &state.ctm),
-            b"c" if nums.len() == 6 => {
-                for p in nums.chunks(2) {
-                    add_point(p[0], p[1], &state.ctm);
-                }
-            }
-            b"v" | b"y" if nums.len() == 4 => {
-                for p in nums.chunks(2) {
-                    add_point(p[0], p[1], &state.ctm);
-                }
-            }
-            b"re" if nums.len() == 4 => {
-                // The four corners: under a rotation, two opposite ones
-                // do not give the box.
-                for x in [nums[0], nums[0] + nums[2]] {
-                    for y in [nums[1], nums[1] + nums[3]] {
-                        add_point(x, y, &state.ctm);
-                    }
-                }
-            }
-            b"f" | b"F" | b"f*" | b"B" | b"B*" | b"b" | b"b*" | b"S" | b"s" => {
-                if state.transparent {
-                    if let Some(r) = path {
-                        regions.push(r);
-                    }
-                    edits.insert(i, Some(vec![Token::Op(b"n".to_vec())]));
-                }
-                path = None;
-            }
-            b"n" => path = None,
-            b"sh" => {
-                if state.transparent {
-                    regions.push(media);
-                    edits.insert(i, None);
-                    for k in operand_start..i {
-                        edits.insert(k, None);
-                    }
-                }
-            }
-            b"Do" => {
-                if let Some(Token::Operand(Object::Name(n))) = operands.last()
-                    && let Some(&x) = xobjects.get(n)
-                    && (state.transparent || xobject_transparent(t, x, 0))
-                {
-                    for r in xobject_regions(t, x) {
-                        regions.push(transform(state.ctm, r));
-                    }
-                    edits.insert(i, None);
-                    for k in operand_start..i {
-                        edits.insert(k, None);
-                    }
-                }
-            }
-            b"BT" => {
-                text_m = IDENTITY;
-                line_m = IDENTITY;
-                in_text = true;
-            }
-            b"ET" => in_text = false,
-            b"Tf" => {
-                if let Some(Token::Operand(o)) = operands.last()
-                    && let Some(s) = o.as_f64()
-                {
-                    font_size = s;
-                }
-            }
-            b"TL" if nums.len() == 1 => leading = nums[0],
-            b"Tr" if nums.len() == 1 => state.text_render = nums[0],
-            b"Tm" if nums.len() == 6 => {
-                text_m = [nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]];
-                line_m = text_m;
-            }
-            b"Td" | b"TD" if nums.len() == 2 => {
-                if op == b"TD" {
-                    leading = -nums[1];
-                }
-                line_m = concat([1.0, 0.0, 0.0, 1.0, nums[0], nums[1]], line_m);
-                text_m = line_m;
-            }
-            b"T*" => {
-                line_m = concat([1.0, 0.0, 0.0, 1.0, 0.0, -leading], line_m);
-                text_m = line_m;
-            }
-            b"Tj" | b"TJ" | b"'" | b"\"" => {
-                if state.transparent {
-                    // Where the text is, roughly: its glyph count times
-                    // the font size.
-                    let glyphs = operands
-                        .iter()
-                        .map(|o| match o {
-                            Token::Operand(Object::String(s)) => s.len() / 2,
-                            Token::Operand(Object::Array(a)) => a
-                                .iter()
-                                .map(|v| match v {
-                                    Object::String(s) => s.len() / 2,
-                                    _ => 0,
-                                })
-                                .sum(),
-                            _ => 0,
-                        })
-                        .sum::<usize>()
-                        .max(1);
-                    let w = glyphs as f64 * font_size;
-                    let m = concat(text_m, state.ctm);
-                    regions.push(transform(m, [-font_size, -font_size, w, 1.5 * font_size]));
-                    // Drawn invisibly: the text still moves on.
-                    let mut repl = vec![Token::Operand(Object::Int(3)), Token::Op(b"Tr".to_vec())];
-                    repl.extend(operands.iter().cloned());
-                    repl.push(Token::Op(op.to_vec()));
-                    repl.push(Token::Operand(Object::Real(state.text_render)));
-                    repl.push(Token::Op(b"Tr".to_vec()));
-                    for k in operand_start..i {
-                        edits.insert(k, None);
-                    }
-                    edits.insert(i, Some(repl));
-                }
-            }
-            _ => {}
-        }
-        if regions.len() != found || edits.contains_key(&i) {
-            last_transparent = Some(i);
-        }
-        if stack.is_empty() && !in_text {
-            splits.push((i, state.ctm));
-        }
-        operand_start = i + 1;
-    }
+    let Found {
+        regions,
+        mut edits,
+        last,
+        splits,
+    } = find(t, &resd, media, &tokens);
     if regions.is_empty() {
         return Ok(Flattened { regions: 0 });
     }
@@ -474,7 +262,7 @@ pub fn flatten_page(
     }
     // Text and drawings after the last transparent object are above it:
     // they stay as they are, over the images.
-    let split = last_transparent
+    let split = last
         .and_then(|l| splits.iter().find(|(i, _)| *i > l))
         .copied();
     let mut images = Vec::new();
@@ -531,6 +319,131 @@ pub fn flatten_page(
         remove(d, b"Group");
     }
     Ok(Flattened { regions })
+}
+
+/// The transparent objects of a page's content.
+struct Found {
+    /// Where they draw.
+    regions: Vec<Rect>,
+    /// What to do with token i: dropped, or replaced.
+    edits: BTreeMap<usize, Option<Vec<Token>>>,
+    /// The token of the last one.
+    last: Option<usize>,
+    /// The operators after which the regions' images can go, at the top
+    /// level of the content (no `q` open, no text object), and the
+    /// transformation then.
+    splits: Vec<(usize, Matrix)>,
+}
+
+/// Finds the transparent objects of a page's content `tokens`, drawn with
+/// resources `res` on a page of MediaBox `media`.
+fn find(t: &Table, res: &Dict, media: Rect, tokens: &[Token]) -> Found {
+    let res = Some(res);
+    // Whether what is drawn is transparent, besides the common state.
+    let mut it = Interpreter::new(State::new(false));
+    let mut in_text = false;
+    let mut found = Found {
+        regions: Vec::new(),
+        edits: BTreeMap::new(),
+        last: None,
+        splits: Vec::new(),
+    };
+    let mut operand_start = 0;
+    for (i, tok) in tokens.iter().enumerate() {
+        let op = match tok {
+            Token::Operand(_) => continue,
+            Token::InlineImage { .. } => {
+                if it.gs.own {
+                    let r = transform(it.gs.ctm, [0.0, 0.0, 1.0, 1.0]);
+                    found.regions.push(r);
+                    found.edits.insert(i, None);
+                    found.last = Some(i);
+                }
+                operand_start = i + 1;
+                continue;
+            }
+            Token::Op(op) => op.as_slice(),
+        };
+        let operands = &tokens[operand_start..i];
+        // The operator and its operands left out.
+        let left_out = (operand_start..=i).map(|k| (k, None));
+        operand_start = i + 1;
+        let nums = content::numbers(operands).unwrap_or_default();
+        it.step(t, res, op, operands, &nums);
+        let before = found.regions.len();
+        match op {
+            b"gs" => {
+                if state::ext_gstate(t, res, operands).is_some_and(|d| gs_transparent(t, d)) {
+                    it.gs.own = true;
+                }
+            }
+            b"sh" if it.gs.own => {
+                found.regions.push(media);
+                found.edits.extend(left_out);
+            }
+            b"Do" => {
+                if let Some(x) = state::xobject(t, res, operands)
+                    && (it.gs.own || xobject_transparent(t, x, 0))
+                {
+                    let ctm = it.gs.ctm;
+                    let regions = xobject_regions(t, x);
+                    found
+                        .regions
+                        .extend(regions.into_iter().map(|r| transform(ctm, r)));
+                    found.edits.extend(left_out);
+                }
+            }
+            b"BT" => in_text = true,
+            b"ET" => in_text = false,
+            b"Tj" | b"TJ" | b"'" | b"\"" => {
+                if it.gs.own {
+                    found.regions.push(text_region(&it, operands));
+                    // Drawn invisibly: the text still moves on.
+                    let render = |mode| [Token::Operand(mode), Token::Op(b"Tr".to_vec())];
+                    let mut invisible = render(Object::Int(3)).to_vec();
+                    invisible.extend(operands.iter().cloned());
+                    invisible.push(Token::Op(op.to_vec()));
+                    invisible.extend(render(Object::Int(it.gs.text.render)));
+                    found.edits.extend(left_out);
+                    found.edits.insert(i, Some(invisible));
+                }
+            }
+            _ => {
+                if let Some(paints) = state::painting(op) {
+                    let path = it.take_path();
+                    if it.gs.own && (paints.fills || paints.strokes) {
+                        found.regions.extend(path.bbox);
+                        found.edits.insert(i, Some(vec![Token::Op(b"n".to_vec())]));
+                    }
+                }
+            }
+        }
+        if found.regions.len() != before || found.edits.contains_key(&i) {
+            found.last = Some(i);
+        }
+        if it.top_level() && !in_text {
+            found.splits.push((i, it.gs.ctm));
+        }
+    }
+    found
+}
+
+/// The region of the text that `operands` show, roughly: its glyph count
+/// times the font size.
+fn text_region(it: &Interpreter<bool>, operands: &[Token]) -> Rect {
+    let glyphs = shown(operands)
+        .iter()
+        .map(|o| match o {
+            Object::String(s) => s.len() / 2,
+            _ => 0,
+        })
+        .sum::<usize>()
+        .max(1);
+    let size = it.gs.text.size;
+    transform(
+        concat(it.tm, it.gs.ctm),
+        [-size, -size, glyphs as f64 * size, 1.5 * size],
+    )
 }
 
 /// The regions XObject `n` draws in, in its user space: for an image
@@ -628,8 +541,8 @@ fn xobject_box(t: &Table, n: u32) -> Rect {
             ]
         })
         .unwrap_or([0.0, 0.0, 1.0, 1.0]);
-    match nums(b"Matrix").filter(|m| m.len() == 6) {
-        Some(m) => transform([m[0], m[1], m[2], m[3], m[4], m[5]], bbox),
+    match state::form_matrix(t, d) {
+        Some(m) => transform(m, bbox),
         None => bbox,
     }
 }
@@ -687,5 +600,53 @@ pub fn neutralize(t: &mut Table) {
             Entry::Plain(o) => walk(o),
             Entry::Stream { dict: d, .. } => dict(d),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The regions of the transparent text of `content`, in font F1 at
+    /// object 1, whose characters (from code 65) are 1000 and 200 wide.
+    fn regions(content: &str) -> Vec<[i64; 4]> {
+        let mut font = Dict::default();
+        set(&mut font, b"Type", name(b"Font"));
+        set(&mut font, b"Subtype", name(b"Type1"));
+        set(&mut font, b"FirstChar", Object::Int(65));
+        let widths = vec![Object::Int(1000), Object::Int(200)];
+        set(&mut font, b"Widths", Object::Array(widths));
+        let mut fonts = Dict::default();
+        set(&mut fonts, b"F1", Object::Ref(1, 0));
+        let mut half = Dict::default();
+        set(&mut half, b"ca", Object::Real(0.5));
+        let mut states = Dict::default();
+        set(&mut states, b"Half", Object::Dict(half));
+        let mut res = Dict::default();
+        set(&mut res, b"Font", Object::Dict(fonts));
+        set(&mut res, b"ExtGState", Object::Dict(states));
+        let t = Table {
+            objects: vec![None, Some(Entry::Plain(Object::Dict(font)))],
+            root: 1,
+            info: None,
+            id: None,
+        };
+        let tokens = content::parse(format!("/Half gs {content}").as_bytes());
+        find(&t, &res, [0.0, 0.0, 600.0, 800.0], &tokens)
+            .regions
+            .iter()
+            .map(|r| r.map(|v| v.round() as i64))
+            .collect()
+    }
+
+    #[test]
+    fn transparent_text_on_the_next_line_and_after_a_restored_state() {
+        // `'` shows its text a line further down.
+        let r = regions("BT /F1 10 Tf 12 TL 100 700 Td (A) Tj (A) ' ET");
+        assert_eq!((r[0][1], r[0][3]), (690, 715));
+        assert_eq!((r[1][1], r[1][3]), (678, 703));
+        // `Q` brings the font size back.
+        let r = regions("/F1 40 Tf q /F1 10 Tf Q BT 100 700 Td (A) Tj ET");
+        assert_eq!((r[0][1], r[0][3]), (660, 760));
     }
 }

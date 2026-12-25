@@ -168,6 +168,11 @@ impl<S: Clone> Interpreter<S> {
         }
     }
 
+    /// Whether no state is saved (no `q` is open).
+    pub fn top_level(&self) -> bool {
+        self.stack.is_empty()
+    }
+
     /// The path, which ends here.
     pub fn take_path(&mut self) -> Path {
         std::mem::replace(&mut self.path, Path::EMPTY)
