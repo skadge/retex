@@ -1,9 +1,9 @@
-retex (2.12.0-1) resolute; urgency=medium
+retex (2.12.1-1) resolute; urgency=medium
 
-  * New upstream release: EPUB output; formulas as MathML in HTML;
-    hyperref's internal links, two-column text and alternative texts in
-    the ODT, DOCX, HTML and Markdown outputs; fixes to PDF/X and to the
-    figure cache.
+  * New upstream release (2.12.0 had no package): EPUB output; formulas as
+    MathML in HTML; hyperref's internal links, two-column text and
+    alternative texts in the ODT, DOCX, HTML and Markdown outputs; fixes
+    to PDF/X and to the figure cache.
 
  -- Séverin Lemaignan <severin@guakamole.org>  Fri, 25 Dec 2026 18:30:00 +0100
 

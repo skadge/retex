@@ -1,9 +1,10 @@
 # Changelog
 
-## 2.12.0 (2026-12-25)
+## 2.12.1 (2026-12-25)
 
 EPUB output, formulas as MathML in HTML, and one model of the document
-behind the ODT, DOCX, HTML, EPUB and Markdown outputs.
+behind the ODT, DOCX, HTML, EPUB and Markdown outputs. Version 2.12.0
+was tagged but not released: its Ubuntu package was not built.
 
 Highlights since 2.11.1:
 

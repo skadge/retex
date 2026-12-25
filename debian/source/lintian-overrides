@@ -8,3 +8,6 @@ retex source: very-long-line-length-in-source-file *
 # their library interfaces) and of the browser editor, not examples for
 # the command-line program this package installs.
 retex source: package-does-not-install-examples [*]
+# retex's own HTML output, a sample of it; its source is symmetry.tex, in
+# the same directory.
+retex source: source-is-missing [samples/symmetry/symmetry.html]

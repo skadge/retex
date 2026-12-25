@@ -65,6 +65,9 @@ has said so for this release.
 - [ ] The gate documents and the samples against lualatex:
   `cargo xtask oracle 'tests/gate/**/*.tex'` and `cargo xtask oracle samples/`
   (CONTRIBUTING.md, *Oracle*); the corpus has no new failures.
+- [ ] The Debian source package passes Lintian as in the pipeline's "deb"
+  job (`dpkg-buildpackage -S -us -uc -d`, then `lintian`), above all
+  after files were added: a tag that is not overridden stops the release.
 - [ ] The manual builds with this retex (`retex docs/manual/retex-manual.tex`)
   without errors.
 
