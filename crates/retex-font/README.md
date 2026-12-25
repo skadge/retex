@@ -3,7 +3,7 @@
 OpenType and TFM font loading for retex. It replaces luaotfload with
 native code.
 
-It reads TFM and VF files, parses OpenType files (sfnt, `cmap`, CFF and
+It reads TFM and VF files, Type 1 fonts and the font map, parses OpenType files (sfnt, `cmap`, CFF and
 TrueType outlines, GSUB/GPOS, MATH),
 understands luaotfload's font request syntax (`[file]:+feature;`,
 `name:Family:mode=node`), builds the font metrics LuaTeX would see, applies

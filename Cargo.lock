@@ -1417,6 +1417,7 @@ dependencies = [
  "flate2",
  "jpeg-encoder",
  "png",
+ "retex-font",
  "retex-image",
  "retex-pdf-reader",
  "thiserror",
@@ -1462,7 +1463,6 @@ dependencies = [
  "flate2",
  "png",
  "retex-font",
- "retex-pdf",
  "retex-pdf-reader",
 ]
 

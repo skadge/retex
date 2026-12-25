@@ -207,7 +207,7 @@ fn otf(data: &[u8]) {
 }
 
 fn type1(data: &[u8]) {
-    let Some(t) = retex_pdf::type1::Type1::parse(data) else {
+    let Some(t) = retex_font::type1::Type1::parse(data) else {
         return;
     };
     let keep: BTreeSet<String> = [".notdef", "a", "b", "fi", "space", "Aacute"]
@@ -259,10 +259,10 @@ fn hyph(data: &[u8]) {
 
 fn text(data: &[u8]) {
     let text = String::from_utf8_lossy(data);
-    let _ = retex_pdf::type1::FontMap::parse(&text);
-    let _ = retex_pdf::type1::parse_encoding(&text);
+    let _ = retex_font::fontmap::FontMap::parse(&text);
+    let _ = retex_font::fontmap::parse_encoding(&text);
     for line in text.lines() {
-        let _ = retex_pdf::type1::parse_map_line(line);
+        let _ = retex_font::fontmap::parse_map_line(line);
         let _ = FontRequest::parse(line);
     }
 }
