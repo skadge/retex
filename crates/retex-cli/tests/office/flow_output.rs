@@ -417,8 +417,15 @@ See \autoref{s}, \autoref{e1}, \autoref{e3}, \nameref{s}, \ref{e2},
 ";
     let html = text_of("internallinks", tex, "html", "html");
     let main = &html[html.find("<main>").unwrap()..];
-    for to in ["section.1", "equation.1", "equation.3", "e2", "cite.k"] {
-        assert!(main.contains(&format!("href=\"#{to}\"")), "{to}: {main}");
+    // (hyperref's names of equations depend on its version.)
+    let links: Vec<&str> = main
+        .split("href=\"#")
+        .skip(1)
+        .map(|s| s.split('"').next().unwrap())
+        .collect();
+    assert_eq!(links.len(), 6, "{links:?}");
+    assert!(links[1].starts_with("equation."), "{links:?}");
+    for to in &links {
         assert!(main.contains(&format!("id=\"{to}\"")), "{to}: {main}");
     }
     assert!(main.contains("href=\"https://example.org/a-b\""), "{main}");

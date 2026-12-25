@@ -95,9 +95,26 @@ pub(crate) fn normalize(p: &std::path::Path) -> std::path::PathBuf {
 fn write_whole(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     let tmp = path.with_extension(format!("tmp{}", std::process::id()));
     std::fs::write(&tmp, text)?;
-    std::fs::rename(&tmp, path).inspect_err(|_| {
-        let _ = std::fs::remove_file(&tmp);
-    })
+    // (Windows can refuse to replace a file while another process reads
+    // it, which takes a moment. The other may have written the same.)
+    let mut tries = 0;
+    loop {
+        match std::fs::rename(&tmp, path) {
+            Err(_) if std::fs::read(path).is_ok_and(|t| t == text.as_bytes()) => {
+                let _ = std::fs::remove_file(&tmp);
+                return Ok(());
+            }
+            Err(_) if tries < 100 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            r => {
+                return r.inspect_err(|_| {
+                    let _ = std::fs::remove_file(&tmp);
+                });
+            }
+        }
+    }
 }
 
 /// `--output-format=odp` or `odt`: the code that loads retex-odf's
@@ -269,18 +286,19 @@ mod first_line_tests {
         super::write_whole(&path, &texts[0]).unwrap();
         let done = std::sync::atomic::AtomicBool::new(false);
         std::thread::scope(|s| {
-            s.spawn(|| {
-                for k in 0..200 {
-                    super::write_whole(&path, &texts[k % 2]).unwrap();
-                }
+            let writer = s.spawn(|| {
+                let r = (0..200).try_for_each(|k| super::write_whole(&path, &texts[k % 2]));
                 done.store(true, std::sync::atomic::Ordering::Relaxed);
+                r
             });
             while !done.load(std::sync::atomic::Ordering::Relaxed) {
                 // (On Windows, a file being replaced may not open.)
                 if let Ok(text) = std::fs::read_to_string(&path) {
                     assert!(texts.contains(&text), "{} bytes", text.len());
                 }
+                std::thread::sleep(std::time::Duration::from_micros(200));
             }
+            writer.join().unwrap().unwrap();
         });
         let _ = std::fs::remove_dir_all(&dir);
     }
