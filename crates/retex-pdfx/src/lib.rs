@@ -18,6 +18,7 @@ mod cmyk;
 mod content;
 mod edges;
 mod flatten;
+mod fonts;
 mod meta;
 mod overprint;
 mod press;

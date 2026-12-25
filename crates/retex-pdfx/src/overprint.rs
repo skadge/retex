@@ -29,6 +29,7 @@ use retex_pdf_reader::{Dict, Object};
 
 use crate::cmyk::replace_stream;
 use crate::content::{self, Token};
+use crate::fonts::Fonts;
 use crate::state::{self, Interpreter, Overprint, State};
 use crate::table::{Entry, Table, name, set};
 use retex_pdf_reader::matrix::{IDENTITY, concat};
@@ -83,8 +84,7 @@ struct Pass<'a> {
     used: BTreeMap<u32, BTreeSet<Overprint>>,
     /// The forms already looked at.
     forms: BTreeSet<u32>,
-    /// Fonts' size scales.
-    fonts: BTreeMap<u32, f64>,
+    fonts: Fonts<'a>,
     /// The number of objects set to overprint.
     count: usize,
 }
@@ -98,7 +98,7 @@ pub fn black(t: &mut Table) -> usize {
         streams: BTreeMap::new(),
         used: BTreeMap::new(),
         forms: BTreeSet::new(),
-        fonts: BTreeMap::new(),
+        fonts: Fonts::new(t),
         count: 0,
     };
     for (n, page) in pass.t.pages() {
@@ -208,15 +208,6 @@ fn add_resource(t: &mut Table, owner: u32, key: &[u8], r: u32) {
 }
 
 impl Pass<'_> {
-    /// The scale of font object `n`'s glyphs against its size.
-    fn size_scale(&mut self, n: u32) -> f64 {
-        let t = self.t;
-        *self
-            .fonts
-            .entry(n)
-            .or_insert_with(|| crate::check::font_size_scale(t, n))
-    }
-
     /// Interprets (and rewrites) content stream `n`, drawn by `owner`
     /// (a page or a form) with resources `res`, from the state of `it`.
     fn stream(
@@ -340,7 +331,10 @@ impl Pass<'_> {
                     // are in 2048 units per em under a matrix of 1/1000
                     // (as LuaTeX embeds them) is set at half its size,
                     // which is what printers' preflight reads.
-                    let scale = gs.text.font.map_or(1.0, |f| self.size_scale(f));
+                    let scale = gs
+                        .text
+                        .font
+                        .map_or(1.0, |f| self.fonts.get(f).checked_scale());
                     let trm = concat(it.tm, gs.ctm);
                     let size =
                         gs.text.size.abs() * scale * (trm[2] * trm[2] + trm[3] * trm[3]).sqrt();
