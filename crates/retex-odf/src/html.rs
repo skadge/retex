@@ -224,9 +224,9 @@ fn split(h: &Html, blocks: Vec<Block>, how: Split) -> Vec<Vec<Block>> {
     let at =
         |b: &Block| matches!(b, Block::Heading(Heading { level, .. }) if *level <= first + below);
     // Text in columns is cut at those headings too.
-    let columns = |count, gap, blocks| {
+    let columns = |kind: &GroupKind, blocks| {
         Block::Group(Group {
-            kind: GroupKind::Columns { count, gap },
+            kind: kind.clone(),
             blocks,
         })
     };
@@ -234,18 +234,18 @@ fn split(h: &Html, blocks: Vec<Block>, how: Split) -> Vec<Vec<Block>> {
     for b in blocks {
         match b {
             Block::Group(Group {
-                kind: GroupKind::Columns { count: n, gap },
+                kind: kind @ GroupKind::Columns { .. },
                 blocks: inner,
             }) if inner.iter().any(at) => {
                 let mut part: Vec<Block> = Vec::new();
                 for b in inner {
                     if at(&b) && !part.is_empty() {
-                        flat.push(columns(n, gap, std::mem::take(&mut part)));
+                        flat.push(columns(&kind, std::mem::take(&mut part)));
                     }
                     part.push(b);
                 }
                 if !part.is_empty() {
-                    flat.push(columns(n, gap, part));
+                    flat.push(columns(&kind, part));
                 }
             }
             b => flat.push(b),
@@ -1025,7 +1025,7 @@ impl Html<'_> {
             Block::List(l) => self.list(l),
             Block::Table(t) => self.table(t),
             Block::Group(Group { kind, blocks }) => match kind {
-                GroupKind::Columns { count, gap } => {
+                GroupKind::Columns { count, gap, .. } => {
                     let inner = self.blocks(blocks, false);
                     format!(
                         "<div class=\"cols\" style=\"column-count:{count};column-gap:{}\">\n{inner}</div>\n",

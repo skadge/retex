@@ -341,9 +341,18 @@ fn table(t: &Table) -> Json {
 
 fn group_kind(k: &GroupKind) -> Json {
     match k {
-        GroupKind::Columns { count, gap } => {
-            form("columns", [("count", int(*count)), ("gap", number(*gap))])
-        }
+        GroupKind::Columns {
+            count,
+            gap,
+            balanced,
+        } => form(
+            "columns",
+            [
+                ("count", int(*count)),
+                ("gap", number(*gap)),
+                ("balanced", Json::Bool(*balanced)),
+            ],
+        ),
         GroupKind::Float(kind) => form("float", [("kind", text(kind))]),
         GroupKind::Box(f) => {
             let sides = |s: &[f64]| array(s, |v| number(*v));

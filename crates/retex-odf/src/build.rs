@@ -315,6 +315,8 @@ struct Columns {
     count: usize,
     width: f64,
     gap: f64,
+    /// Whether they are of equal height (`multicols`; not `twocolumn`).
+    balanced: bool,
 }
 
 /// The label of a footnote's mark of text `text`: its superior figures
@@ -419,6 +421,9 @@ struct Builder<'a> {
     rest: Vec<Part<'a>>,
     /// The last baseline on the page so far, and its column's left edge.
     last: Option<(f64, f64)>,
+    /// Where the last float ends, its column's left edge and its page: the
+    /// text after it may be under it.
+    float_end: Option<(f64, f64, usize)>,
     /// Whether the previous page ended early, and the widest space
     /// between paragraphs on the page so far.
     page_break: bool,
@@ -489,6 +494,7 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
         open: None,
         rest: Vec::new(),
         last: None,
+        float_end: None,
         page_break: false,
         gap: 0.0,
         blank: false,
@@ -961,12 +967,14 @@ fn columns(pages: &[PageData]) -> Columns {
             count: 2,
             width,
             gap: (text_width - 2.0 * width).max(0.0),
+            balanced: !pages.iter().any(|p| p.two_column),
         }
     } else {
         Columns {
             count: 1,
             width: 0.0,
             gap: 0.0,
+            balanced: true,
         }
     }
 }
@@ -1029,12 +1037,21 @@ impl<'a> Builder<'a> {
                     self.table(n, ctx, store);
                 }
                 collect::Item::Node(n) if n.role == "bookmark" => {
+                    // An equation's anchor, a line above it: in the line
+                    // that has started (its number follows).
+                    let anchor = n.mark.prop("R") == Some("anchor");
+                    let mut line = Vec::new();
+                    if anchor {
+                        let above = |p: &Part| baseline(p).is_none_or(|y| y <= n.start.1);
+                        let k = loose.iter().rposition(above);
+                        line = loose.split_off(k.map_or(0, |k| k + 1));
+                    }
                     self.loose(loose, ctx, store);
+                    loose.append(&mut line);
                     if let Some(k) = n.mark.prop("K") {
                         // A label ends what it labels; hyperref's anchors
                         // (a heading's) start what follows. Neither goes
                         // between paragraphs, after a table.
-                        let anchor = n.mark.prop("R") == Some("anchor");
                         let b = self.anchor(k, anchor);
                         match self.chunks.last_mut() {
                             Some(c) if !anchor && c.role != Role::Table => c.content.push(b),
@@ -1409,7 +1426,7 @@ impl<'a> Builder<'a> {
             for ch in &mut chunks {
                 (ch.cols, ch.page_break, ch.right_page) = (1, false, false);
             }
-            let blocks = render(&mut chunks, 1, store, None, &self.frames, 0.0);
+            let blocks = render(&mut chunks, 1, store, None, &self.frames, (0.0, true));
             self.last = None;
             cells.push(Cell {
                 align,
@@ -1614,7 +1631,7 @@ impl<'a> Builder<'a> {
                 self.own_numbers = Some(text_style(face, r.size, r.color, 0.0, false));
             }
         }
-        let blocks = render(&mut note, 1, store, None, &self.frames, 0.0);
+        let blocks = render(&mut note, 1, store, None, &self.frames, (0.0, true));
         self.notes.insert(mark, blocks);
     }
 
@@ -1631,6 +1648,7 @@ impl<'a> Builder<'a> {
         self.loose(&mut loose, ctx, store);
         ctx.float = float;
         let mut inner = std::mem::replace(&mut self.chunks, chunks);
+        self.float_end = (node.end != (0.0, 0.0)).then_some((node.end.1, node.start.0, self.page));
         (self.open, self.last, self.rest) = (open, last, rest);
         let bbox = ctx
             .page
@@ -1676,6 +1694,11 @@ impl<'a> Builder<'a> {
             }
             c.cols = cols;
             c.keep = k + 1 < n;
+            // Apart from the text before it, which is elsewhere in the PDF
+            // file.
+            if k == 0 && c.space == 0.0 && !self.chunks.is_empty() {
+                c.space = FLOAT_SPACE;
+            }
             self.push(c);
         }
     }
@@ -1900,7 +1923,7 @@ impl<'a> Builder<'a> {
         for ch in &mut chunks {
             (ch.space, ch.cols, ch.page_break, ch.right_page) = (0.0, 1, false, false);
         }
-        let blocks = render(&mut chunks, 1, store, None, &self.frames, 0.0);
+        let blocks = render(&mut chunks, 1, store, None, &self.frames, (0.0, true));
         self.last = None;
         let r = rules(row, c);
         Cell {
@@ -1930,7 +1953,20 @@ impl<'a> Builder<'a> {
             self.gap = self.gap.max(y - last);
         }
         self.y0 = Some(y - b);
-        match self.last {
+        let last = match (self.last, self.float_end) {
+            // The float is between the text before and this one, or at the
+            // top of the column.
+            (last, Some((end, l, page)))
+                if page == self.page
+                    && y > end
+                    && (l - left).abs() < 1.0
+                    && last.is_none_or(|(y, l)| (l - left).abs() >= 1.0 || y < end) =>
+            {
+                Some((end, l))
+            }
+            (last, _) => last,
+        };
+        match last {
             // At most a few lines (not `\vfill`'s).
             Some((last, l)) if (l - left).abs() < 1.0 && y > last => {
                 let space = (y - last - b).max(0.0);
@@ -2092,7 +2128,8 @@ impl<'a> Builder<'a> {
             let (l, r) = (x0 - left, left + width - x1);
             if (l - r).abs() < 2.0 && l > 3.0 {
                 c.align = Align::Center;
-            } else if r < l - 2.0 && (ctx.cell.is_some() || r < 3.0) {
+            } else if r < l - 2.0 && (ctx.cell.is_some() || (r < 3.0 && c.tabs.is_empty())) {
+                // (Not a row of an alignment, its number at the edge.)
                 c.align = Align::End;
                 c.margin_right = r.max(0.0);
             } else {
@@ -2252,8 +2289,8 @@ impl<'a> Builder<'a> {
     /// apart from their text.
     fn body(&mut self, store: &mut Store, labels: Option<&ChapterLabels>) -> Vec<Block> {
         let top = self.top();
-        let gap = thousandth(self.columns.gap);
-        let mut out = render(&mut self.chunks, top, store, labels, &self.frames, gap);
+        let columns = (thousandth(self.columns.gap), self.columns.balanced);
+        let mut out = render(&mut self.chunks, top, store, labels, &self.frames, columns);
         // The footnotes in their places; a mark without one: raised text.
         let raised = store.text.get(superior());
         each_line(&mut out, &mut |line| {
@@ -2731,7 +2768,7 @@ fn inline(
         ));
         c.dropped = Some((r0 as *const Run, r1.size));
     }
-    for part in parts {
+    for (k, part) in parts.iter().enumerate() {
         match part {
             Part::Run(r) if ctx.note_of_run.contains_key(&(*r as *const Run)) => {
                 c.note(ctx.note_of_run[&(*r as *const Run)], r.x1, ctx);
@@ -2804,10 +2841,22 @@ fn inline(
                                 (a.1 - n.start.1).abs().total_cmp(&(c.1 - n.start.1).abs())
                             })
                             .or_else(|| line_at(b));
-                        let Some((picture, b)) = region_frame(n, line.map(|l| l.1), ctx, store)
-                        else {
+                        let base = line.map(|l| l.1).or_else(|| baseline(part));
+                        let Some((picture, mut b)) = region_frame(n, base, ctx, store) else {
                             continue;
                         };
+                        // The space between text and a formula is from where
+                        // TeX starts and ends it, not from its ink.
+                        if baseline(part).is_some() && n.end.0 > n.start.0 {
+                            // (Not in one: `mathc` goes on after `&`.)
+                            let before = k.checked_sub(1).map(|k| &parts[k]);
+                            if n.role == "math" && matches!(before, Some(Part::Run(_))) {
+                                b[0] = n.start.0;
+                            }
+                            if matches!(parts.get(k + 1), Some(Part::Run(_))) {
+                                b[2] = n.end.0;
+                            }
+                        }
                         (picture, b, n.eol, line)
                     }
                 };
@@ -2928,6 +2977,19 @@ fn picture_of(resource: String, b: [f64; 4], baseline: f64, kind: PictureKind) -
         above: -thousandth(b[1] - baseline),
         kind,
         alt: None,
+    }
+}
+
+/// The space above a float, that of LaTeX's classes for one in the text
+/// (`\intextsep` at 10 points).
+const FLOAT_SPACE: f64 = 12.0;
+
+/// The baseline of a run, or of a formula, where TeX starts it.
+fn baseline(p: &Part) -> Option<f64> {
+    match p {
+        Part::Run(r) => Some(r.y),
+        Part::Hole(Hole::Math(n)) if n.start != (0.0, 0.0) => Some(n.start.1),
+        _ => None,
     }
 }
 
@@ -3307,6 +3369,8 @@ struct Tree {
     /// The columns open: their number, the space between them, their
     /// blocks.
     columns: Option<(usize, f64, Vec<Block>)>,
+    /// Whether columns are of equal height (`multicols`).
+    balanced: bool,
     /// The boxes open, the outermost first.
     boxes: Vec<OpenBox>,
     /// The table of contents open.
@@ -3442,7 +3506,11 @@ impl Tree {
         self.boxes(&InBoxes::default());
         self.close_contents();
         if let Some((count, gap, blocks)) = self.columns.take() {
-            let kind = GroupKind::Columns { count, gap };
+            let kind = GroupKind::Columns {
+                count,
+                gap,
+                balanced: self.balanced,
+            };
             self.push(Block::Group(Group { kind, blocks }));
         }
         if count > 1 {
@@ -3607,7 +3675,8 @@ fn role_of(
     }
 }
 
-/// The paragraphs as blocks, in lists and in columns, `gap` apart; `top`:
+/// The paragraphs as blocks, in lists and in columns, `gap` apart and of
+/// equal height (`balanced`); `top`:
 /// the level of the top headings; `labels`: the chapter heads whose labels
 /// are apart from their text.
 fn render(
@@ -3616,7 +3685,7 @@ fn render(
     store: &mut Store,
     labels: Option<&ChapterLabels>,
     frames: &[BoxFrame],
-    gap: f64,
+    (gap, balanced): (f64, bool),
 ) -> Vec<Block> {
     let outline = outline_levels(chunks, top);
     list_depths(chunks);
@@ -3635,7 +3704,10 @@ fn render(
         })
         .collect();
     let indexes = indexes(chunks);
-    let mut out = Tree::default();
+    let mut out = Tree {
+        balanced,
+        ..Tree::default()
+    };
     // The page of the text before (the chunks' content is moved out).
     let mut before = None;
     let mut k = 0;

@@ -338,7 +338,7 @@ impl<'a> Check<'a> {
     fn group(&mut self, g: &'a Group) {
         let saved = self.place;
         match &g.kind {
-            GroupKind::Columns { count, gap } => {
+            GroupKind::Columns { count, gap, .. } => {
                 self.size("the space between columns", *gap);
                 if *count < 2 {
                     self.error(format!("a group has {count} columns"));

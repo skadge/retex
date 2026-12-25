@@ -764,7 +764,13 @@ pub struct Group {
 #[derive(Clone, Debug, PartialEq)]
 pub enum GroupKind {
     /// Text in `count` columns, `gap` points apart.
-    Columns { count: usize, gap: f64 },
+    Columns {
+        count: usize,
+        gap: f64,
+        /// Whether the columns are of equal height where the group ends
+        /// (`multicols`), not filled one after the other (`twocolumn`).
+        balanced: bool,
+    },
     /// The parts of a float of a type (`figure`, `table`, a type of the
     /// document's own, `float` if it is not known), its captions included.
     Float(String),

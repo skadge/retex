@@ -5,10 +5,12 @@
 * `--output-format=html` writes formulas as MathML, from the structure
   TeX gives them after the expansion of macros. They can be searched,
   copied and read by screen readers, and browsers set them with a
-  mathematical font of their own. Matrices of several rows, `cases`,
-  `aligned`, `split`, horizontal braces and boxed formulas, and formulas in 8-bit
-  mathematical fonts other than Computer Modern, Latin Modern and the AMS
-  fonts, are SVG pictures as before.
+  mathematical font of their own. The formulas can be in the fonts of
+  Computer Modern, Latin Modern, the AMS, `newtxmath`, `newpxmath`,
+  `mathptmx`, `mathpazo`, `txfonts`, `pxfonts`, `fourier`, `eulervm`,
+  `mathdesign`, `cmbright` or in an OpenType font. Those in other fonts,
+  and arrays with rules or with cells that span columns, are SVG pictures
+  as before.
 * ODT: a table of contents or a list of figures where the number of
   columns changes, as after the title of a two-column article, no longer
   gives a file that cannot be opened.
@@ -31,11 +33,6 @@
   to an undefined label is text, not a link.
 * ODT, DOCX and Markdown: text in a font such as Junicode is not taken
   for typewriter text because of the `code` in its name.
-* HTML: matrices, `cases`, `aligned`, `split`, `gathered` and `\substack`
-  are MathML. So are formulas in the classic fonts of `newtxmath`,
-  `newpxmath`, `mathptmx`, `mathpazo`, `txfonts`, `pxfonts`, `fourier`,
-  `eulervm`, `mathdesign` and `cmbright`. They were pictures before.
-  Arrays with rules or with cells that span columns remain pictures.
 * HTML: `\mathbf` keeps its bold in MathML when it uses an OpenType text
   font.
 * ODT, DOCX, HTML and Markdown: list items keep the numbers of TeX after
@@ -47,6 +44,15 @@
   PDF (hyperref's `pdfauthor`, for example) are in the metadata of the
   document. A document without `\maketitle` has the title of the PDF, as
   in HTML before.
+* ODT: the second column of a `twocolumn` document no longer hides
+  lines in LibreOffice. The columns are filled one after the other, as in
+  the PDF; those of `multicols` are of equal height as before.
+* ODT, DOCX, HTML and Markdown: the space before a formula in a tightly
+  set line is kept.
+* ODT, DOCX, HTML and Markdown: the rows of `align` whose equations have
+  anchors (with `hyperref`) keep their parts and their number on one line.
+* ODT, DOCX and HTML: the space between a float and the text around it is
+  measured from the float. It was missing, or up to four lines high.
 * Two runs of retex at the same time that write ODT, DOCX, HTML or
   another of these formats no longer lose the tables and other structure
   of a document: one could read the support code in the cache while the

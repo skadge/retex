@@ -303,7 +303,7 @@ impl Docx<'_> {
             let (master, number) = page.map_or((None, None), |(m, n)| (Some(m), n));
             match b {
                 Block::Group(Group {
-                    kind: GroupKind::Columns { count: n, gap },
+                    kind: GroupKind::Columns { count: n, gap, .. },
                     blocks: inner,
                 }) => {
                     sections.push(Sect {

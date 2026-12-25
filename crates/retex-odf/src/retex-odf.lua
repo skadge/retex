@@ -656,9 +656,10 @@ local function number_lists(head, state)
   end
 end
 
--- Whether LaTeX's document is two-sided (\if@twoside is \iftrue).
-local function two_sided()
-  local t, yes = token.create("if@twoside"), token.create("iftrue")
+-- Whether a switch of LaTeX is on: \if@twoside (a two-sided document),
+-- \if@twocolumn.
+local function switch(name)
+  local t, yes = token.create(name), token.create("iftrue")
   return t.cmdname == yes.cmdname and t.mode == yes.mode
 end
 
@@ -777,7 +778,7 @@ luatexbase.add_to_callback("pre_shipout_filter", function(box)
     local left = box.width - width
     local defined = pcall(function() return tex.dimen["oddsidemargin"] end)
     local margin = dimen("oddsidemargin")
-    if two_sided() and tex.count[0] % 2 == 0 then
+    if switch("if@twoside") and tex.count[0] % 2 == 0 then
       margin = dimen("evensidemargin")
     end
     if defined and left > margin + 65536 then
@@ -786,6 +787,9 @@ luatexbase.add_to_callback("pre_shipout_filter", function(box)
     local forced = ""
     if tex.outputpenalty <= -10000 then
       forced = " /Nat " .. num(natural)
+    end
+    if retexodf.text and switch("if@twocolumn") then
+      forced = forced .. " /Two 1"
     end
     if retexodf.page then
       forced = forced .. string.format(" /Page (%s)", escaped(retexodf.page))

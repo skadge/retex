@@ -182,6 +182,8 @@ pub struct PageData {
     pub annotations: Vec<retex_svg::Annotation>,
     /// beamer's notes of the slide.
     pub notes: Vec<String>,
+    /// Whether LaTeX sets it in two columns (`twocolumn`).
+    pub two_column: bool,
     /// The page's number, as it is printed.
     pub number: Option<String>,
     /// LaTeX's text block (`[x, y, width, height]`), and the language
@@ -398,6 +400,7 @@ impl Hooks for Collector {
         ) {
             page.text_block = Some([at.0 + x, at.1 + y, w, h]);
             page.language = mark.prop("Lang").map(str::to_owned);
+            page.two_column = mark.prop("Two").is_some();
             page.number = mark.prop("Page").map(str::to_owned);
             page.forced = num("Nat");
         }

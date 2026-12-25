@@ -477,7 +477,11 @@ impl<'f> Writer<'f> {
                 }
                 Block::Table(t) => self.table(out, t),
                 Block::Group(Group { kind, blocks }) => match kind {
-                    GroupKind::Columns { count, gap } => self.section(out, *count, *gap, blocks),
+                    GroupKind::Columns {
+                        count,
+                        gap,
+                        balanced,
+                    } => self.section(out, (*count, *balanced), *gap, blocks),
                     GroupKind::Contents(kind) => self.index(out, *kind, blocks),
                     // (The others are not in a flat document.)
                     _ => self.blocks(out, blocks),
@@ -563,12 +567,20 @@ impl<'f> Writer<'f> {
         out.push_str("</text:list>");
     }
 
-    /// The text of `blocks` in `count` columns.
-    fn section(&mut self, out: &mut String, count: usize, gap: f64, blocks: &[Block]) {
+    /// The text of `blocks` in `count` columns, of equal height if
+    /// `balanced`.
+    fn section(
+        &mut self,
+        out: &mut String,
+        (count, balanced): (usize, bool),
+        gap: f64,
+        blocks: &[Block],
+    ) {
         if self.section_styles.insert(count) {
             let _ = writeln!(
                 self.sections,
-                "<style:style style:name=\"Sect{count}\" style:family=\"section\"><style:section-properties text:dont-balance-text-columns=\"false\"><style:columns fo:column-count=\"{count}\" fo:column-gap=\"{}\"/></style:section-properties></style:style>",
+                "<style:style style:name=\"Sect{count}\" style:family=\"section\"><style:section-properties text:dont-balance-text-columns=\"{}\"><style:columns fo:column-count=\"{count}\" fo:column-gap=\"{}\"/></style:section-properties></style:style>",
+                !balanced,
                 pt(gap)
             );
         }

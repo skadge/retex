@@ -350,3 +350,49 @@ fn matrices_in_mathml() {
         assert!(math.contains(part), "{part}: {math}");
     }
 }
+
+/// Two columns: `twocolumn`'s are filled one after the other, `multicols`'
+/// are of equal height. A tight space before a formula stays, the rows of
+/// an alignment are one line each with their numbers, and the text after a
+/// float is apart from it.
+#[test]
+fn columns_floats_and_alignments() {
+    let two = r"\documentclass[twocolumn]{article}
+\usepackage{amsmath,hyperref}
+\begin{document}
+\begin{figure}[t]\centering\rule{3cm}{1cm}\caption{A rule}\end{figure}
+\section{Head}
+The picture has\hskip 1.7pt$n$-fold symmetry.
+\begin{align}
+a &= b+c+d \label{eq:one}\\
+a+b+c &= d\\
+r &= \frac12
+\end{align}
+See \ref{eq:one}.
+\end{document}
+";
+    let json = model("flowtwo", two);
+    assert!(json.contains("\"balanced\":false"), "{json}");
+    let html = html_of("htmltwo", two);
+    let html = html.split_once("<main>").unwrap().1;
+    let md = text_of("mdtwo", two, "md", "md");
+    assert!(md.contains("picture has *n*-fold"), "{md}");
+    let row = |n: &str| {
+        let end = html.find(n).unwrap_or_else(|| panic!("{n}: {html}"));
+        let start = html[..end].rfind("<p").unwrap();
+        html[start..end].matches("<math").count()
+    };
+    assert_eq!((row("(1)"), row("(2)"), row("(3)")), (2, 2, 2), "{html}");
+    let multi = r"\documentclass{article}
+\usepackage{multicol}
+\begin{document}
+\begin{multicols}{2}
+Some words of the first column, which go on for several lines so that the
+text is in both columns, of the same height at the end of the page, where
+the text ends with these words.
+\end{multicols}
+\end{document}
+";
+    let json = model("flowmulti", multi);
+    assert!(json.contains("\"balanced\":true"), "{json}");
+}

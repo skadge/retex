@@ -342,9 +342,10 @@
           "properties": {
             "type": {"const": "columns"},
             "count": {"type": "integer", "minimum": 2},
-            "gap": {"$ref": "#/$defs/size"}
+            "gap": {"$ref": "#/$defs/size"},
+            "balanced": {"type": "boolean"}
           },
-          "required": ["type", "count", "gap"],
+          "required": ["type", "count", "gap", "balanced"],
           "additionalProperties": false
         },
         {

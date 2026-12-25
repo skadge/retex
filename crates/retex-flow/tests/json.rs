@@ -208,6 +208,7 @@ fn everything() -> Flow {
         GroupKind::Columns {
             count: 2,
             gap: 10.0,
+            balanced: true,
         },
         GroupKind::Float("figure".to_owned()),
         GroupKind::Abstract,
