@@ -8,6 +8,7 @@
 //! footnotes and anchors. `docs/design/flow.md` describes it, and the
 //! model it is to become. The crate knows no file format.
 
+pub mod math;
 #[allow(missing_docs)] // the fields as described with their types
 mod model;
 
