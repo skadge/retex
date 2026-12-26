@@ -1,0 +1,6 @@
+ restricted system commands enabled.
+**image-unknown.tex
+(./image-unknown.tex
+! error:  (file image-unknown.tex) (pdf backend): internal error: unknown image 
+type
+!  ==> Fatal error occurred, no output PDF file produced!

@@ -268,11 +268,21 @@ impl Engine {
                 self.luatex_fatal(&category, &msg);
             }
             (_, Some(Err(e))) => {
-                self.image_error(&name, &e.to_string());
+                // Observed: by the suffix, not by the content.
+                let known = [".pdf", ".png", ".jpg", ".jpeg", ".jp2", ".jbig2", ".jb2"]
+                    .iter()
+                    .any(|s| name.to_lowercase().ends_with(s));
+                let why = if known {
+                    "reading image file failed"
+                } else {
+                    "internal error: unknown image type"
+                };
+                self.image_unreadable(&name, why, &e.to_string());
                 return None;
             }
             _ => {
-                self.image_error(&name, "file not found");
+                let why = format!("cannot find image file '{name}'");
+                self.image_unreadable(&name, &why, "file not found");
                 return None;
             }
         };
@@ -383,6 +393,19 @@ impl Engine {
             }
         }
         true
+    }
+
+    /// An image that cannot be read stops LuaTeX when it writes a PDF file,
+    /// and is ignored otherwise. retex goes on after an error message,
+    /// unless it stands in for LuaTeX (`--compat`): packages may loop on
+    /// what no LuaTeX goes on to (pdfpages does, on a file of unknown
+    /// length). `why` is LuaTeX's reason, `error` retex's.
+    fn image_unreadable(&mut self, name: &str, why: &str, error: &str) {
+        if self.diagnostics.is_some() || self.pdftex {
+            self.image_error(name, error);
+        } else if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) > 0 {
+            self.pdf_fatal_in(&format!("file {name}) (pdf backend"), why);
+        }
     }
 
     fn image_error(&mut self, name: &str, why: &str) {

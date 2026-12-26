@@ -1,0 +1,5 @@
+ restricted system commands enabled.
+**image-missing.tex
+(./image-missing.tex
+! error:  (file nosuch.png) (pdf backend): cannot find image file 'nosuch.png'
+!  ==> Fatal error occurred, no output PDF file produced!

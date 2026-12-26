@@ -28,6 +28,8 @@
   its features and kerns.
 * `\directlua name {...}` and `\latelua name {...}` give the chunk its name in
   Lua's messages (spelling), and errors in `\latelua` name it.
+* With `--compat`, an image file that is missing or that cannot be read stops
+  the run, as in lualatex (pdfpages looped on a file of unknown length).
 * The `mode` of a macro's token identifies the definition, and `token.new`
   makes a token of the macro from it.
 * The brace of `\underbrace` below a narrow formula is centred with
