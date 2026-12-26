@@ -1,6 +1,27 @@
 # Changelog
 
-## Unreleased
+## 2.13.0 (2026-12-26)
+
+Two layouts for HTML and EPUB, with lighter pages, text formats closer to
+the source, and faster builds.
+
+Highlights since 2.12.1:
+
+* `--layout=simple` or `accurate` for HTML and EPUB, and `--css` for a
+  style sheet of one's own, also in the Rust and Python libraries. EPUB
+  files now have the simple layout by default; `--layout=accurate` gives
+  that of 2.12.1.
+* HTML and EPUB pages with few classes, `em` and `strong`, and a style
+  sheet without unused rules.
+* Spaces, no-break spaces, headings and small capitals in the text formats
+  (ODT, DOCX, HTML, EPUB, Markdown) come from TeX.
+* Right-to-left text, Indic scripts, listings and coloured boxes are kept in
+  the text formats.
+* Builds take 8 to 12% less time on most of the sample documents.
+* The WebAssembly module exports to HTML, EPUB, ODT and Markdown again
+  (#117).
+
+The changes in detail:
 
 * HTML, EPUB: `--layout=simple` writes the structure of the document with a
   short style sheet, in the reader's fonts and sizes and without drop
@@ -9,6 +30,9 @@
   accurate one, as before. `--css=FILE` adds a style sheet. In the library,
   `to_html_with` and `to_epub_with` take these options; in Python,
   `to_html` and `to_epub` have the arguments `layout` and `css`.
+* HTML, EPUB, ODT, DOCX: the rule above a framed listing in a float
+  (minted's `frame=lines`) has its own height; it had the height of the
+  listing, which left a gap above the code.
 * HTML, EPUB, ODT, DOCX: a paragraph with a drop capital (lettrine) is as
   wide as the others. It had a margin on the right as wide as the letter.
 * HTML, EPUB: lighter pages. The main text has no element of its own,

@@ -1,3 +1,12 @@
+retex (2.13.0-1) resolute; urgency=medium
+
+  * New upstream release: simple and accurate layouts for HTML and EPUB,
+    and style sheets of one's own; spaces, headings and small capitals of
+    the text formats from TeX; right-to-left text and Indic scripts in
+    them; faster builds; exports in the WebAssembly module (#117).
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Sat, 26 Dec 2026 18:00:00 +0100
+
 retex (2.12.1-1) resolute; urgency=medium
 
   * New upstream release (2.12.0 had no package): EPUB output; formulas as

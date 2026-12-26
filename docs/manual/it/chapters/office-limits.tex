@@ -129,10 +129,8 @@ pagina di righe brevi, immagini e spazi.
   \fbox{\includegraphics[width=0.47\linewidth]{office-slide-pdf.pdf}}\hfill
   \fbox{\includegraphics[width=0.47\linewidth]{office-slide-pptx.pdf}}
   \caption{Una diapositiva di \file{samples/slides} nel suo ultimo
-    stato: il PDF di retex (a sinistra) e l'esportazione in PDF del PPTX
-    fatta da LibreOffice (a destra), che mostra tutti insieme gli
-    overlay della diapositiva. Nella presentazione compaiono uno dopo
-    l'altro, come nel PDF.}
+    stato: il PDF di retex (a sinistra) e il PPTX scritto con
+    \opt{--overlays=slides}, come lo mostra LibreOffice (a destra).}
   \label{fig:office-slide}
 \end{figure}
 
@@ -153,9 +151,9 @@ pagina di righe brevi, immagini e spazi.
     nello stesso punto, mostrati a turno durante la presentazione; una
     vista che mostra tutti gli stati insieme, come quando il programma
     per ufficio esporta le diapositive in PDF, li disegna uno sopra
-    l'altro (\cref{fig:office-slide}). Con \opt{--overlays=slides}, ogni
+    l'altro. Con \opt{--overlays=slides}, ogni
     pagina di un frame è una diapositiva a sé, senza animazioni, come nel
-    PDF.
+    PDF (\cref{fig:office-slide}).
   \item Nelle presentazioni OpenDocument i font sono indicati per nome,
     non incorporati: su un computer che non li possiede, il testo viene
     mostrato in un altro font. Le presentazioni PowerPoint li

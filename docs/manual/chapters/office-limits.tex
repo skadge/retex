@@ -114,9 +114,8 @@ pictures and spaces are on the page.
   \fbox{\includegraphics[width=0.47\linewidth]{office-slide-pdf.pdf}}\hfill
   \fbox{\includegraphics[width=0.47\linewidth]{office-slide-pptx.pdf}}
   \caption{A slide of \file{samples/slides} in its last state: retex's
-    PDF (left), and LibreOffice's PDF export of the PPTX (right), which
-    shows the slide's overlays all at once. In the slide show they
-    appear one after the other, as in the PDF.}
+    PDF (left), and the PPTX that \opt{--overlays=slides} writes, as
+    LibreOffice shows it (right).}
   \label{fig:office-slide}
 \end{figure}
 
@@ -134,9 +133,9 @@ pictures and spaces are on the page.
     (\verb|\only<1>{…}\only<2>{…}|, \verb|\alert<2>|) are paragraphs at
     the same place, shown in turn during the slide show; a view that
     shows every state at once, as when the office program exports the
-    slides to PDF, draws them over each other
-    (\cref{fig:office-slide}). With \opt{--overlays=slides}, each page
-    of a frame is a slide of its own, without animations, as in the PDF.
+    slides to PDF, draws them over each other.
+    With \opt{--overlays=slides}, each page of a frame is a slide of its
+    own, without animations, as in the PDF (\cref{fig:office-slide}).
   \item In OpenDocument presentations the fonts are named, not
     embedded: on a computer without them, the text is shown in another
     font. PowerPoint presentations embed them whole (about 100 to

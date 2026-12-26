@@ -725,6 +725,26 @@ fn spaces_of_tex() {
     assert!(text.contains(want), "{text}");
 }
 
+/// The rules around a listing in a float are pictures of their own height,
+/// not of the float's.
+#[test]
+fn rules_of_a_listing_in_a_float() {
+    let tex = "\\documentclass{article}\\usepackage{fancyvrb}\\begin{document}\n\
+               Before.\\begin{figure}\n\\begin{Verbatim}[frame=lines]\n\
+               one\ntwo\nthree\nfour\n\\end{Verbatim}\n\
+               \\caption{Code.}\\end{figure}\\end{document}\n";
+    let html = html_of("floatrules", tex);
+    let heights: Vec<f64> = html
+        .split("viewBox=\"")
+        .skip(1)
+        .filter_map(|v| v.split('"').next()?.split(' ').nth(3)?.parse().ok())
+        .collect();
+    assert!(
+        heights.len() == 2 && heights.iter().all(|h| *h < 5.0),
+        "{heights:?}"
+    );
+}
+
 /// The thin space that French has before the mark of a footnote is not
 /// the space after it.
 #[test]

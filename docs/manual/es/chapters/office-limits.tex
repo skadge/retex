@@ -128,10 +128,9 @@ imágenes y los espacios.
   \fbox{\includegraphics[width=0.47\linewidth]{office-slide-pdf.pdf}}\hfill
   \fbox{\includegraphics[width=0.47\linewidth]{office-slide-pptx.pdf}}
   \caption{Una diapositiva de \file{samples/slides} en su último estado:
-    el PDF de retex (a la izquierda) y la exportación a PDF del PPTX
-    hecha por LibreOffice (a la derecha), que muestra a la vez todas las
-    superposiciones de la diapositiva. En la presentación aparecen una
-    tras otra, como en el PDF.}
+    el PDF de retex (a la izquierda) y el PPTX escrito con
+    \opt{--overlays=slides}, tal como lo muestra LibreOffice (a la
+    derecha).}
   \label{fig:office-slide}
 \end{figure}
 
@@ -152,10 +151,10 @@ imágenes y los espacios.
     párrafos situados en el mismo lugar, que se muestran por turnos
     durante la presentación; una vista que muestra todos los estados a
     la vez, como cuando el programa de ofimática exporta las
-    diapositivas a PDF, los dibuja superpuestos
-    (\cref{fig:office-slide}). Con \opt{--overlays=slides}, cada página
-    de un marco es una diapositiva propia, sin animaciones, como en el
-    PDF.
+    diapositivas a PDF, los dibuja superpuestos.
+    Con \opt{--overlays=slides}, cada página de un marco es una
+    diapositiva propia, sin animaciones, como en el PDF
+    (\cref{fig:office-slide}).
   \item En las presentaciones OpenDocument las fuentes se nombran, pero
     no se incrustan: en un ordenador que no las tiene, el texto se
     muestra en otra fuente. Las presentaciones de PowerPoint las

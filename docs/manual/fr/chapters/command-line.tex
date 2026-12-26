@@ -104,6 +104,17 @@ sont signalées puis écartées.
   bureautiques, HTML, EPUB et Markdown sont
   expérimentaux (\cref{sec:outputs} et annexe~\ref{sec:office-limits}).
 \end{option}
+\begin{option}{--layout=LAYOUT}
+  Avec \opt{-output-format=html} ou \texttt{epub}, \texttt{simple} conserve
+  la structure du document, avec une feuille de style courte, et laisse les
+  polices et les tailles au lecteur (par défaut pour l'EPUB) ;
+  \texttt{accurate} conserve les polices, les tailles, les espaces et les
+  couleurs du document (par défaut pour le HTML).
+\end{option}
+\begin{option}{--css=FILE}
+  Avec \opt{-output-format=html} ou \texttt{epub}, ajoute la feuille de
+  style \meta{FILE} après celle de retex.
+\end{option}
 \begin{option}{--html-assets=WHERE}[inline]
   Avec \opt{-output-format=html}, \texttt{files} écrit les polices, les
   images, les dessins volumineux et la feuille de style sous forme de

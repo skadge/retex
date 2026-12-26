@@ -559,6 +559,43 @@ tables destinées à la mise en forme par le navigateur sont conservées
 entières). Pour ce manuel, cela représente environ 0,7\,Mo au lieu de
 2,9\,Mo de fichiers de polices.
 
+Le HTML et l'EPUB ont deux mises en page. Avec \opt{--layout=accurate}, par
+défaut pour le HTML, le texte a les polices (incorporées), les tailles, les
+espaces et les couleurs du document. Avec \opt{--layout=simple}, par défaut
+pour l'EPUB, le fichier contient la structure (titres, paragraphes, listes,
+emphase, tableaux, figures) et une feuille de style courte, avec les polices
+et les tailles du lecteur ; les lettrines sont des lettres ordinaires.
+L'option \opt{--css=FILE} ajoute une feuille de style après celle de retex,
+par exemple une feuille commune aux livres d'une collection. Les fichiers
+auxquels elle fait référence ne sont pas copiés. Dans la mise en page simple,
+elle peut utiliser ces classes :
+\begin{itemize}
+\item \texttt{first}, un paragraphe sans alinéa, comme après un titre;
+  \texttt{continued}, un paragraphe qui se poursuit après une formule, une liste ou une figure;
+  \texttt{space-above}, un paragraphe après un espace plus grand;
+  \texttt{center} (avec \texttt{next}, un paragraphe centré après un autre)
+  et \texttt{right};
+\item \texttt{title}, \texttt{subtitle}, \texttt{author},
+  \texttt{date}, \texttt{abstract}, \texttt{abstract-title}
+  et \texttt{quotation};
+\item \texttt{small-caps}, \texttt{caption}, \texttt{equation},
+  \texttt{box}, \texttt{box-title}, \texttt{footnotes} et
+  \texttt{footnote};
+\item \texttt{rule-top}, \texttt{rule-bottom}, \texttt{rule-left}
+  et \texttt{rule-right}, les filets des lignes et des cellules d'un tableau.
+\end{itemize}
+Les \cref{fig:html-layouts,fig:epub-layouts} montrent les deux mises en page.
+
+\begin{figure}[tbp]
+  \centering
+  \fbox{\includegraphics[width=0.47\linewidth]{html-simple.png}}\hfill
+  \fbox{\includegraphics[width=0.47\linewidth]{html-accurate.png}}
+  \caption{Le début de \file{samples/symmetry}, un article sur deux
+    colonnes, en HTML dans un navigateur : \opt{--layout=simple} (à gauche)
+    et \opt{--layout=accurate} (à droite), par défaut pour le HTML.}
+  \label{fig:html-layouts}
+\end{figure}
+
 Trois options modifient l'écriture du HTML. La version HTML de ce
 manuel, sur le site web du projet, est écrite avec les deux premières.
 \begin{itemize}
@@ -608,7 +645,9 @@ forme de fichiers PNG dans \file{<job>_files/}.
 
 \opt{--output-format=epub} écrit une publication EPUB~3, pour les liseuses
 et les logiciels qui lisent ce format. Cette sortie est expérimentale.
-Elle a le texte, les polices, les figures et le MathML de la sortie HTML.
+Elle a le texte, les figures et le MathML de la sortie HTML, dans la mise en
+page simple sauf avec \opt{--layout=accurate} (\cref{fig:epub-layouts}), qui
+ajoute les polices.
 La liseuse compose les pages, si bien que le texte est sur une colonne et
 ne garde pas les interlignes de \TeX{}. Il y a un fichier par chapitre
 (par section dans une classe sans chapitres). Le sommaire est établi à
@@ -618,6 +657,17 @@ de pages indique où commencent celles du PDF. Les notes de bas de page
 sont à la fin du chapitre, et les liseuses qui les reconnaissent peuvent
 les montrer sur place. Un lien vers un fichier placé à côté du document
 devient du texte.
+
+\begin{figure}[tbp]
+  \centering
+  \fbox{\includegraphics[width=0.44\linewidth]{epub-simple.png}}\hfill
+  \fbox{\includegraphics[width=0.44\linewidth]{epub-accurate.png}}
+  \caption{La première page d'un chapitre en EPUB dans une application de
+    lecture : \opt{--layout=simple} (à gauche), par défaut pour l'EPUB, dans
+    la police de l'application, et \opt{--layout=accurate} (à droite), avec
+    les polices, les titres et la lettrine du document.}
+  \label{fig:epub-layouts}
+\end{figure}
 
 Le titre, les auteurs, le sujet et les mots-clés sont ceux du PDF
 (\texttt{pdftitle}, \texttt{pdfauthor}, \texttt{pdfsubject} et

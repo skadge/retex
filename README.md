@@ -110,6 +110,8 @@ documentation, and MetaPost's public-domain source, which retex ports. See the m
   reflows on any screen, with its formulas as MathML and its figures as
   SVG, `--output-format=epub` as an EPUB publication, and
   `--output-format=markdown` as Markdown with its pictures beside it.
+  HTML and EPUB come in the document's own look (`--layout=accurate`) or
+  as its structure with a short style sheet (`--layout=simple`).
   For a website, `--html-split=chapter` writes a page per chapter, with
   links between them, and `--html-assets=files` puts the fonts and
   pictures in files beside the pages; the
@@ -237,7 +239,7 @@ in the manual, "retex in editors".
 
 ## Status
 
-**Status:** 2.12.1. Large documents compile
+**Status:** 2.13.0. Large documents compile
 correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 MetaPost figures (luamplib),
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,

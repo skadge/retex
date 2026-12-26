@@ -534,6 +534,43 @@ der Glyphen, die der Text benötigt (ihre Tabellen für das Shaping im
 Browser bleiben vollständig); für dieses Handbuch sind das etwa
 0,7\,MB statt 2,9\,MB an Schriftdateien.
 
+HTML und EPUB haben zwei Layouts. Mit \opt{--layout=accurate}, dem
+Standard für HTML, hat der Text die Schriften (eingebettet), Größen,
+Abstände und Farben des Dokuments. Mit \opt{--layout=simple}, dem Standard
+für EPUB, enthält die Datei die Struktur (Überschriften, Absätze, Listen,
+Hervorhebungen, Tabellen, Abbildungen) und ein kurzes Stylesheet; Schriften
+und Größen sind die des Leseprogramms, und Initialen sind gewöhnliche
+Buchstaben. Die Option \opt{--css=FILE} fügt nach dem Stylesheet von retex
+ein weiteres hinzu, zum Beispiel eines für alle Bücher einer Reihe. Die
+Dateien, auf die es verweist, werden nicht kopiert. Im einfachen Layout kann
+es diese Klassen verwenden:
+\begin{itemize}
+\item \texttt{first}, ein Absatz ohne Einzug, etwa nach einer Überschrift;
+  \texttt{continued}, ein Absatz, der nach einer Formel, einer Liste oder einer Abbildung weitergeht;
+  \texttt{space-above}, ein Absatz nach einem größeren Abstand;
+  \texttt{center} (mit \texttt{next}, ein zentrierter Absatz nach einem anderen)
+  und \texttt{right};
+\item \texttt{title}, \texttt{subtitle}, \texttt{author},
+  \texttt{date}, \texttt{abstract}, \texttt{abstract-title}
+  und \texttt{quotation};
+\item \texttt{small-caps}, \texttt{caption}, \texttt{equation},
+  \texttt{box}, \texttt{box-title}, \texttt{footnotes} und
+  \texttt{footnote};
+\item \texttt{rule-top}, \texttt{rule-bottom}, \texttt{rule-left}
+  und \texttt{rule-right}, die Linien der Zeilen und Zellen einer Tabelle.
+\end{itemize}
+Beide Layouts zeigen die \cref{fig:html-layouts,fig:epub-layouts}.
+
+\begin{figure}[tbp]
+  \centering
+  \fbox{\includegraphics[width=0.47\linewidth]{html-simple.png}}\hfill
+  \fbox{\includegraphics[width=0.47\linewidth]{html-accurate.png}}
+  \caption{Der Anfang von \file{samples/symmetry}, eines Artikels in zwei
+    Spalten, als HTML in einem Browser: \opt{--layout=simple} (links) und
+    \opt{--layout=accurate} (rechts), der Standard für HTML.}
+  \label{fig:html-layouts}
+\end{figure}
+
 Drei Optionen ändern, wie das HTML geschrieben wird; die HTML-Fassung
 dieses Handbuchs auf der Website des Projekts ist mit den ersten beiden
 geschrieben.
@@ -581,8 +618,9 @@ PNG-Dateien in \file{<job>_files/}.
 
 \opt{--output-format=epub} schreibt eine EPUB-3-Publikation für
 E-Book-Lesegeräte und Programme, die dieses Format lesen. Die Ausgabe ist
-experimentell und enthält den Text, die Schriften, die Bilder und das
-MathML der HTML-Ausgabe. Das Lesegerät setzt die Seiten; der Text steht
+experimentell und enthält den Text, die Bilder und das MathML der
+HTML-Ausgabe, im einfachen Layout, sofern nicht \opt{--layout=accurate}
+angegeben ist (\cref{fig:epub-layouts}), das die Schriften hinzufügt. Das Lesegerät setzt die Seiten; der Text steht
 deshalb in einer Spalte und behält die Zeilenabstände von \TeX{} nicht.
 Jedes Kapitel ist eine Datei (jeder Abschnitt in einer Klasse ohne
 Kapitel). Das Inhaltsverzeichnis wird aus den Überschriften erzeugt und
@@ -591,6 +629,17 @@ im Text. Eine Seitenliste nennt die Stellen, an denen die Seiten des PDF
 beginnen. Fußnoten stehen am Ende des Kapitels, und Lesegeräte, die sie
 kennen, können sie an Ort und Stelle zeigen. Ein Link auf eine Datei
 neben dem Dokument wird zu einfachem Text.
+
+\begin{figure}[tbp]
+  \centering
+  \fbox{\includegraphics[width=0.44\linewidth]{epub-simple.png}}\hfill
+  \fbox{\includegraphics[width=0.44\linewidth]{epub-accurate.png}}
+  \caption{Die erste Seite eines Kapitels als EPUB in einem Leseprogramm:
+    \opt{--layout=simple} (links), der Standard für EPUB, in der Schrift des
+    Programms, und \opt{--layout=accurate} (rechts) mit den Schriften,
+    Überschriften und der Initiale des Dokuments.}
+  \label{fig:epub-layouts}
+\end{figure}
 
 Titel, Autoren, Thema und Schlagwörter sind die des PDF
 (\texttt{pdftitle}, \texttt{pdfauthor}, \texttt{pdfsubject} und

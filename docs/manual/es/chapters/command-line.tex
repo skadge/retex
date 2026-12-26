@@ -102,6 +102,17 @@ notifican y se omiten.
   \texttt{md} (Markdown y un directorio de imágenes). Los formatos de
   ofimática, HTML, EPUB y Markdown son experimentales (\cref{sec:outputs,sec:office-limits}).
 \end{option}
+\begin{option}{--layout=LAYOUT}
+  Con \opt{-output-format=html} o \texttt{epub}, \texttt{simple} conserva la
+  estructura del documento, con una hoja de estilo breve, y deja las fuentes
+  y los tamaños al lector (por omisión en EPUB); \texttt{accurate} conserva
+  las fuentes, los tamaños, los espacios y los colores del documento (por
+  omisión en HTML).
+\end{option}
+\begin{option}{--css=FILE}
+  Con \opt{-output-format=html} o \texttt{epub}, añade la hoja de estilo
+  \meta{FILE} después de la de retex.
+\end{option}
 \begin{option}{--html-assets=WHERE}[inline]
   Con \opt{-output-format=html}, \texttt{files} escribe las fuentes, las
   imágenes, las figuras más grandes y la hoja de estilo como archivos en

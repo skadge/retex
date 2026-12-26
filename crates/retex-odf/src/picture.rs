@@ -8,11 +8,102 @@ pub fn region_picture(
     num: usize,
     id: usize,
 ) -> Option<(String, Vec<u8>, [f64; 4])> {
-    let group = cut_group(svg, id)?;
-    let &(_, bbox) = page
-        .regions
+    let bbox = region_box(page, id)?;
+    boxed_picture(svg, page, num, id, bbox)
+}
+
+/// The box of marked-content sequence `id` on the page, if it draws.
+fn region_box(page: &retex_svg::Page, id: usize) -> Option<[f64; 4]> {
+    page.regions
         .iter()
-        .find(|r| r.0 == id && r.1[0] <= r.1[2])?;
+        .find(|r| r.0 == id && r.1[0] <= r.1[2])
+        .map(|r| r.1)
+}
+
+/// What a float draws outside its paragraphs, as [`region_picture`]; if
+/// that is rules only (the frame of a listing), in their own box, as the
+/// float's box also has the text between them.
+pub fn float_picture(
+    svg: &mut String,
+    page: &retex_svg::Page,
+    num: usize,
+    id: usize,
+) -> Option<(String, Vec<u8>, [f64; 4])> {
+    let whole = region_box(page, id)?;
+    let mut rest = svg.clone();
+    let group = cut_group(&mut rest, id)?;
+    let bbox = if only_rules(group.as_bytes()) {
+        rules_box(&group, page.flip).unwrap_or(whole)
+    } else {
+        whole
+    };
+    boxed_picture(svg, page, num, id, bbox)
+}
+
+/// The box of the straight lines of `group`, in the page's coordinates
+/// (`flip`); `None` if it draws anything else, or in a group with a
+/// transformation of its own.
+fn rules_box(group: &str, flip: [f64; 6]) -> Option<[f64; 4]> {
+    let attr = |tag: &str, name: &str| -> Option<String> {
+        let start = tag.find(&format!(" {name}=\""))? + name.len() + 3;
+        let value = tag.get(start..)?;
+        Some(value.split('"').next()?.to_owned())
+    };
+    let numbers = |s: &str| -> Option<Vec<f64>> {
+        s.split([' ', ',', 'M', 'L'])
+            .filter(|t| !t.is_empty())
+            .map(|t| t.parse::<f64>().ok())
+            .collect()
+    };
+    let to = |m: &[f64], x: f64, y: f64| (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]);
+    let nested = |g: &str| {
+        g.split('>')
+            .next()
+            .is_some_and(|t| t.contains("transform="))
+    };
+    if group.split("<g ").skip(1).any(nested) {
+        return None;
+    }
+    let mut b: Option<[f64; 4]> = None;
+    for path in group.split("<path").skip(1) {
+        let tag = path.split('>').next()?;
+        let points = numbers(&attr(tag, "d")?)?;
+        let matrix = match attr(tag, "transform") {
+            Some(t) => numbers(t.strip_prefix("matrix(")?.strip_suffix(')')?)?,
+            None => vec![1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+        };
+        if matrix.len() != 6 || points.len() % 2 != 0 {
+            return None;
+        }
+        let half = attr(tag, "stroke-width")
+            .and_then(|w| w.parse::<f64>().ok())
+            .unwrap_or(1.0)
+            / 2.0;
+        for q in points.chunks(2) {
+            let (x, y) = to(&matrix, q[0], q[1]);
+            let (x, y) = to(&flip, x, y);
+            let e = b.get_or_insert([x - half, y - half, x + half, y + half]);
+            *e = [
+                e[0].min(x - half),
+                e[1].min(y - half),
+                e[2].max(x + half),
+                e[3].max(y + half),
+            ];
+        }
+    }
+    b
+}
+
+/// The group of sequence `id`, cut from `svg`, as a picture of box `bbox`
+/// and a margin.
+fn boxed_picture(
+    svg: &mut String,
+    page: &retex_svg::Page,
+    num: usize,
+    id: usize,
+    bbox: [f64; 4],
+) -> Option<(String, Vec<u8>, [f64; 4])> {
+    let group = cut_group(svg, id)?;
     let name = format!("Pictures/s{num}-{id}.svg");
     let pad = 0.5;
     let (x, y, w, h) = (
@@ -182,4 +273,26 @@ pub fn only_rules(svg: &[u8]) -> bool {
         ]
         .iter()
         .any(|t| body.contains(t))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rules_box;
+
+    const FLIP: [f64; 6] = [1.0, 0.0, 0.0, -1.0, 0.0, 800.0];
+
+    #[test]
+    fn box_of_a_rule() {
+        let rule = "<path d=\"M0 0L200 0\" fill=\"none\" stroke-width=\"0.4\" \
+                    transform=\"matrix(1 0 0 1 50 700)\"/>";
+        let b = rules_box(rule, FLIP).unwrap();
+        for (x, y) in b.iter().zip([49.8, 99.8, 250.2, 100.2]) {
+            assert!((x - y).abs() < 1e-9, "{b:?}");
+        }
+        // Curves, and groups with a transformation, keep the float's box.
+        assert!(rules_box("<path d=\"M0 0C1 1 2 2 3 3\"/>", FLIP).is_none());
+        let group = format!("<g transform=\"matrix(2 0 0 2 0 0)\">{rule}</g>");
+        assert!(rules_box(&group, FLIP).is_none());
+        assert!(rules_box("", FLIP).is_none());
+    }
 }

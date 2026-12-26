@@ -131,10 +131,8 @@ des espaces dans la page.
   \fbox{\includegraphics[width=0.47\linewidth]{office-slide-pdf.pdf}}\hfill
   \fbox{\includegraphics[width=0.47\linewidth]{office-slide-pptx.pdf}}
   \caption{Une diapositive de \file{samples/slides} dans son état final:
-    le PDF de retex (à gauche) et l'export PDF du PPTX par LibreOffice (à
-    droite), qui montre toutes les étapes de la diapositive à la fois.
-    Pendant le diaporama, elles apparaissent l'une après l'autre, comme
-    dans le PDF.}
+    le PDF de retex (à gauche) et le PPTX écrit avec
+    \opt{--overlays=slides}, tel que LibreOffice l'affiche (à droite).}
   \label{fig:office-slide}
 \end{figure}
 
@@ -155,9 +153,10 @@ des espaces dans la page.
     (\verb|\only<1>{…}\only<2>{…}|, \verb|\alert<2>|) des paragraphes
     situés au même endroit, affichés tour à tour pendant le diaporama. Une vue qui montre tous
     les états à la fois, comme l'export PDF des diapositives par le
-    logiciel de bureautique, les superpose (\cref{fig:office-slide}).
+    logiciel de bureautique, les superpose.
     Avec \opt{--overlays=slides}, chaque page d'un cadre devient une
-    diapositive distincte, sans animations, comme dans le PDF.
+    diapositive distincte, sans animations, comme dans le PDF
+    (\cref{fig:office-slide}).
   \item Dans les présentations OpenDocument, les polices sont nommées et
     non incorporées. Sur un ordinateur qui ne les possède pas, le texte
     s'affiche dans une autre police. Les présentations PowerPoint les

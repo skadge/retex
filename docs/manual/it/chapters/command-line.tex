@@ -102,6 +102,17 @@ ignorate, e le opzioni sconosciute vengono segnalate e saltate.
   sono sperimentali
   (\cref{sec:outputs,sec:office-limits}).
 \end{option}
+\begin{option}{--layout=LAYOUT}
+  Con \opt{-output-format=html} o \texttt{epub}, \texttt{simple} conserva la
+  struttura del documento, con un breve foglio di stile, e lascia i font e i
+  corpi al lettore (predefinito per l'EPUB); \texttt{accurate} conserva i
+  font, i corpi, gli spazi e i colori del documento (predefinito per
+  l'HTML).
+\end{option}
+\begin{option}{--css=FILE}
+  Con \opt{-output-format=html} o \texttt{epub}, aggiunge il foglio di stile
+  \meta{FILE} dopo quello di retex.
+\end{option}
 \begin{option}{--html-assets=WHERE}[inline]
   Con \opt{-output-format=html}, \texttt{files} scrive i font, le
   immagini, le figure più grandi e il foglio di stile come file in

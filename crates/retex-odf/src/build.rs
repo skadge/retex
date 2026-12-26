@@ -37,7 +37,7 @@ use crate::para::{
     Grid, GridSlot, Hole, Para, Part, TEXT_NESTED, alt, background, hundredth, item_value, lines,
     link_pieces, list_level, list_levels, padding, para_parts, rules,
 };
-use crate::picture::{cut_group, draws, only_rules, region_picture};
+use crate::picture::{cut_group, draws, float_picture, only_rules, region_picture};
 use crate::running::{
     HeadPicture, Outside, Pages, Start, heads_and_feet, is_page_number, picture_run,
 };
@@ -1763,10 +1763,15 @@ impl<'a> Builder<'a> {
             .iter()
             .find(|r| r.0 == node.id && r.1[0] <= r.1[2])
             .map(|r| r.1);
-        if let Some((name, data, b)) = region_picture(&mut ctx.svg, ctx.page, ctx.num, node.id)
+        if let Some((name, data, b)) = float_picture(&mut ctx.svg, ctx.page, ctx.num, node.id)
             && draws(&String::from_utf8_lossy(&data))
         {
-            let picture = picture_of(name.clone(), b, b[3], PictureKind::Drawing);
+            let kind = kind_of(node, &data);
+            let picture = Picture {
+                // (Rules are decoration.)
+                alt: (kind == PictureKind::Rule).then(String::new),
+                ..picture_of(name.clone(), b, b[3], kind)
+            };
             let picture = Inline::Picture(picture);
             store.files.list.push((name, "image/svg+xml", data));
             let mut c = Chunk::new(

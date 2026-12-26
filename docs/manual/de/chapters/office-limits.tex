@@ -130,10 +130,9 @@ die Lage kurzer Zeilen, Bilder und Abstände auf der Seite.
   \fbox{\includegraphics[width=0.47\linewidth]{office-slide-pdf.pdf}}\hfill
   \fbox{\includegraphics[width=0.47\linewidth]{office-slide-pptx.pdf}}
   \caption{Eine Folie von \file{samples/slides} in ihrem letzten
-    Zustand: das PDF von retex (links) und der PDF-Export des PPTX
-    durch LibreOffice (rechts), der alle Overlays der Folie auf einmal
-    zeigt. In der Bildschirmpräsentation erscheinen sie wie im PDF
-    nacheinander.}
+    Zustand: das PDF von retex (links) und das mit
+    \opt{--overlays=slides} geschriebene PPTX, wie LibreOffice es zeigt
+    (rechts).}
   \label{fig:office-slide}
 \end{figure}
 
@@ -153,9 +152,9 @@ die Lage kurzer Zeilen, Bilder und Abstände auf der Seite.
     Absätze an derselben Stelle, die während der Bildschirmpräsentation
     nacheinander gezeigt werden; eine Ansicht, die alle Zustände
     gleichzeitig zeigt, etwa wenn das Office-Programm die Folien als PDF
-    exportiert, zeichnet sie übereinander (\cref{fig:office-slide}). Mit
+    exportiert, zeichnet sie übereinander. Mit
     \opt{--overlays=slides} ist jede Seite eines Frames eine eigene
-    Folie, ohne Animationen, wie im PDF.
+    Folie, ohne Animationen, wie im PDF (\cref{fig:office-slide}).
   \item In OpenDocument-Präsentationen werden die Schriften benannt,
     nicht eingebettet: Auf einem Rechner ohne diese Schriften erscheint
     der Text in einer anderen Schrift. PowerPoint-Präsentationen betten

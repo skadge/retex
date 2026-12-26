@@ -101,6 +101,17 @@ werden gemeldet und übersprungen.
   (eine EPUB-Publikation) oder \texttt{md} (Markdown und ein Verzeichnis
   mit Bildern). Die Office-Formate, HTML, EPUB und Markdown sind experimentell (\cref{sec:outputs,sec:office-limits}).
 \end{option}
+\begin{option}{--layout=LAYOUT}
+  Mit \opt{-output-format=html} oder \texttt{epub} behält \texttt{simple}
+  die Struktur des Dokuments mit einem kurzen Stylesheet bei und überlässt
+  Schriften und Größen dem Leseprogramm (Standard für EPUB);
+  \texttt{accurate} behält Schriften, Größen, Abstände und Farben des
+  Dokuments bei (Standard für HTML).
+\end{option}
+\begin{option}{--css=FILE}
+  Mit \opt{-output-format=html} oder \texttt{epub}: fügt das Stylesheet
+  \meta{FILE} nach dem von retex hinzu.
+\end{option}
 \begin{option}{--html-assets=WHERE}[inline]
   Mit \opt{-output-format=html} schreibt \texttt{files} die Schriften,
   Bilder, größeren Grafiken und das Stylesheet als Dateien in

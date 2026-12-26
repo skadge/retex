@@ -534,6 +534,42 @@ di cui il testo ha bisogno (le tabelle per lo shaping del browser sono
 conservate per intero); per questo manuale si tratta di circa 0,7\,MB al
 posto di 2,9\,MB di file di font.
 
+HTML ed EPUB hanno due layout. Con \opt{--layout=accurate}, predefinito per
+l'HTML, il testo ha i font (incorporati), i corpi, gli spazi e i colori del
+documento. Con \opt{--layout=simple}, predefinito per l'EPUB, il file
+contiene la struttura (titoli, paragrafi, elenchi, enfasi, tabelle, figure) e
+un breve foglio di stile, con i font e i corpi del lettore; i capilettera sono
+lettere comuni. L'opzione \opt{--css=FILE} aggiunge un foglio di stile dopo
+quello di retex, per esempio uno comune ai libri di una collana. I file a cui
+fa riferimento non vengono copiati. Nel layout semplice può usare queste
+classi:
+\begin{itemize}
+\item \texttt{first}, un paragrafo senza rientro, come dopo un titolo;
+  \texttt{continued}, uno che prosegue dopo una formula, un elenco o una figura;
+  \texttt{space-above}, uno dopo uno spazio più grande;
+  \texttt{center} (con \texttt{next}, un paragrafo centrato dopo un altro)
+  e \texttt{right};
+\item \texttt{title}, \texttt{subtitle}, \texttt{author},
+  \texttt{date}, \texttt{abstract}, \texttt{abstract-title}
+  e \texttt{quotation};
+\item \texttt{small-caps}, \texttt{caption}, \texttt{equation},
+  \texttt{box}, \texttt{box-title}, \texttt{footnotes} e
+  \texttt{footnote};
+\item \texttt{rule-top}, \texttt{rule-bottom}, \texttt{rule-left}
+  e \texttt{rule-right}, i filetti delle righe e delle celle di una tabella.
+\end{itemize}
+Le \cref{fig:html-layouts,fig:epub-layouts} mostrano i due layout.
+
+\begin{figure}[tbp]
+  \centering
+  \fbox{\includegraphics[width=0.47\linewidth]{html-simple.png}}\hfill
+  \fbox{\includegraphics[width=0.47\linewidth]{html-accurate.png}}
+  \caption{L'inizio di \file{samples/symmetry}, un articolo su due
+    colonne, come HTML in un browser: \opt{--layout=simple} (a sinistra) e
+    \opt{--layout=accurate} (a destra), predefinito per l'HTML.}
+  \label{fig:html-layouts}
+\end{figure}
+
 Tre opzioni cambiano il modo in cui viene scritto l'HTML; la versione
 HTML di questo manuale, sul sito del progetto, è scritta con le prime
 due.
@@ -581,8 +617,9 @@ e le figure come file PNG in \file{<job>_files/}.
 
 \opt{--output-format=epub} scrive una pubblicazione EPUB~3, per i lettori
 di libri elettronici e i programmi che leggono questo formato. È
-sperimentale, e ha il testo, i font, le figure e il MathML dell'output
-HTML. Il lettore compone le pagine, perciò il testo è su una colonna e
+sperimentale, e ha il testo, le figure e il MathML dell'output HTML, nel
+layout semplice a meno che si indichi \opt{--layout=accurate}
+(\cref{fig:epub-layouts}), che aggiunge i font. Il lettore compone le pagine, perciò il testo è su una colonna e
 non conserva le distanze fra le righe di \TeX. C'è un file per capitolo
 (per sezione in una classe senza capitoli). L'indice è ricavato dai
 titoli e sostituisce l'indice generale del documento; gli elenchi delle
@@ -590,6 +627,17 @@ figure e delle tabelle restano nel testo. Un elenco di pagine indica dove
 iniziano quelle del PDF. Le note a piè di pagina sono alla fine del
 capitolo, e i lettori che le riconoscono possono mostrarle sul posto. Un
 collegamento a un file accanto al documento diventa testo.
+
+\begin{figure}[tbp]
+  \centering
+  \fbox{\includegraphics[width=0.44\linewidth]{epub-simple.png}}\hfill
+  \fbox{\includegraphics[width=0.44\linewidth]{epub-accurate.png}}
+  \caption{La prima pagina di un capitolo come EPUB in un'applicazione di
+    lettura: \opt{--layout=simple} (a sinistra), predefinito per l'EPUB, nel
+    font dell'applicazione, e \opt{--layout=accurate} (a destra), con i font,
+    i titoli e il capolettera del documento.}
+  \label{fig:epub-layouts}
+\end{figure}
 
 Il titolo, gli autori, l'argomento e le parole chiave sono quelli del PDF
 (\texttt{pdftitle}, \texttt{pdfauthor}, \texttt{pdfsubject} e
