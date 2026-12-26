@@ -1394,6 +1394,7 @@ dependencies = [
  "retex-engine",
  "retex-font",
  "retex-hyph",
+ "retex-image",
  "retex-kpath",
  "retex-lpeg",
  "retex-mp",

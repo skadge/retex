@@ -19,7 +19,9 @@
 * Lua: the functions of lualibs that retex does not have itself (`dir`,
   `gzip`, `inspect`, `utilities.templates`, ...) come from the installed
   lualibs, which is loaded when one of them is first used.
-* Lua: the `pdfe` library, which reads PDF files (newpax, rpgicons).
+* Lua: the `pdfe` library, which reads PDF files (newpax, rpgicons), and the
+  `img` library, which includes images (luapstricks, luahttp, rpgicons).
+  Images with a `transform` are not supported.
 * The brace of `\underbrace` below a narrow formula is centred with
   Concrete Math (#118). A glyph of a CFF font whose advance is 0 in the
   `hmtx` table now has the width of its outline's description, which can be

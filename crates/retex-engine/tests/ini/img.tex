@@ -1,0 +1,49 @@
+% The img library, on a small PDF file.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\outputmode=1 \pdfvariable minorversion 7
+\def\lua{\begingroup\catcode`\%=12 \catcode`\#=12 \catcode`\\=12 \catcode`\^=12 \dolua}
+\def\dolua#1{\directlua{#1}\endgroup}
+\lua{
+local objs = {
+ "<< /Type /Catalog /Pages 2 0 R /Names 5 0 R /Lang (en-GB) >>",
+ "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 300] >>",
+ "<< /Type /Page /Parent 2 0 R /Contents 6 0 R /CropBox [10 20 150.5 250] >>",
+ "<< /Type /Page /Parent 2 0 R /Contents [6 0 R] /MediaBox [0 0 100 100] /Rotate 90 >>",
+ "<< /Int 7 /Real 2.75 /Bool true /No false /Null null /Name /Na#20me /Str (a\\(b\\)\\n) /Hex <616263> /Arr [1 -2.5 (s) /N 8 0 R 99 0 R] /Dict << /K (v) >> /Ref 8 0 R /RArr 7 0 R /RDict 1 0 R /RStream 6 0 R /Bad 99 0 R >>",
+ "<< /Length 13 /Filter /ASCIIHexDecode /X 7 0 R >>\nstream\n48656C6C6F21>\nendstream",
+ "[1 2 [3] << /A 1 >> 6 0 R]", "42", "<< /Title (T) >>" }
+local pdf, off = "%PDF-1.6\n", {}
+for i, o in ipairs(objs) do off[i] = string.len(pdf) pdf = pdf .. i .. " 0 obj\n" .. o .. "\nendobj\n" end
+local x = string.len(pdf)
+pdf = pdf .. "xref\n0 10\n0000000000 65535 f \n"
+for i = 1, 9 do pdf = pdf .. string.format("%010d 00000 n \n", off[i]) end
+pdf = pdf .. "trailer\n<< /Size 10 /Root 1 0 R /Info 9 0 R >>\nstartxref\n" .. x .. "\n%%EOF\n"
+local f = io.open("img-fixture.pdf", "wb") f:write(pdf) f:close()
+function show(name, i)
+ local r = {}
+ for _, k in ipairs{"filename", "page", "pages", "pagebox", "imagetype", "index", "objnum", "width", "height",
+  "depth", "xsize", "ysize", "rotation", "xres", "transform", "ref_count"} do
+  r[#r + 1] = k .. "=" .. tostring(i[k]) end
+ texio.write_nl("log", name .. ": " .. table.concat(r, " ") .. " " .. table.concat(i.bbox, ","))
+end
+texio.write_nl("log", table.concat(img.keys(), " ")) texio.write_nl("log", table.concat(img.boxes(), " "))
+texio.write_nl("log", table.concat(img.types(), " ", 0))
+name = "img-fixture.pdf"
+show("new", img.new()) local i = img.new{filename = name} show("new", i) img.scan(i) show("scan", i)
+show("crop", img.scan{filename = name, pagebox = "crop"}) show("page", img.scan{filename = name, page = 2})
+show("width", img.scan{filename = name, width = 6553600}) show("text", img.scan{filename = name, height = "3cm", depth = 65536})
+local c = img.copy(i) c.width = nil c.height = 500000 show("copy", c) show("original", i)
+local n = img.node(c) texio.write_nl("log", n.id .. " " .. n.subtype .. " " .. n.width .. " " .. n.height .. " " .. n.depth)
+show("copy", c) show("original", i) i.nosuch = 3
+local function set(i) for _, k in ipairs{"filename", "page", "pagebox", "attr", "colorspace", "keepopen", "width",
+ "transform", "index", "pages", "bbox"} do
+ local v = k == "page" and 2 or k == "pagebox" and "crop" or k == "attr" and "/A 1" or k == "keepopen" and true
+  or k == "filename" and name or k == "bbox" and {0, 0, 9, 9} or 0
+ texio.write_nl("log", k .. " " .. tostring((pcall(function() i[k] = v end)))) end end
+set(i) show("set", i) local o = img.scan{filename = name} set(o) show("set", o) show("twice", 2 * i)
+}
+\showboxdepth9 \showboxbreadth99
+\setbox0\hbox{\lua{show("write", img.write{filename = name, width = 3000000})
+ show("write", img.write{filename = name, page = 2, height = 3000000})}}\showbox0
+\end
