@@ -665,3 +665,25 @@ fn links_past_the_end_of_a_line() {
     let md = text_of("linkspast", &tex, "markdown", "md");
     assert!(md.contains(&format!("[`{url}`]({url})")), "{md}");
 }
+
+/// A box as wide as its column (beamer's blocks in columns) starts at the
+/// column's edge, as the text there.
+#[test]
+fn boxes_in_columns() {
+    for theme in ["default", "Warsaw"] {
+        let tex = format!(
+            "\\documentclass{{beamer}}\\usetheme{{{theme}}}\n\
+             \\setbeamercolor{{block title}}{{bg=blue,fg=white}}\n\
+             \\begin{{document}}\\begin{{frame}}{{F}}\\begin{{columns}}\n\
+             \\begin{{column}}{{.45\\textwidth}}Some text.\\end{{column}}\n\
+             \\begin{{column}}{{.45\\textwidth}}\\begin{{block}}{{A title}}Text.\\end{{block}}\n\
+             \\end{{column}}\\end{{columns}}\\end{{frame}}\\end{{document}}\n"
+        );
+        let html = html_of(&format!("boxcols{theme}"), &tex);
+        assert!(html.contains("class=\"box\""), "{html}");
+        for b in html.split("class=\"box\"").skip(1) {
+            let style = &b[..b.find('>').unwrap()];
+            assert!(!style.contains("margin-left"), "{theme}: {style}");
+        }
+    }
+}

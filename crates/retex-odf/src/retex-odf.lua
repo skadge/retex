@@ -1009,6 +1009,8 @@ function retexodf.tcb(upper, title, titled, d, back, frame, titleback)
   if t then
     color("Tg", titleback)
   end
+  -- The width of the text there, which the box may fill (in a column).
+  props[#props + 1] = "/Hs " .. num(tex.hsize)
   retexodf.box = "/ODF <</R (box) " .. table.concat(props, " ") .. ">> BDC"
   tex.sprint(luatexbase.registernumber("catcodetable@atletter"),
     "\\let\\retexodf@picbegin\\retexodf@boxbegin")
@@ -1142,8 +1144,8 @@ function retexodf.fbox(box, rule, sep)
   if role == "box" then
     local all = 2 * (rule + sep)
     local r, s = num(rule), num(sep)
-    node.write(literal(string.format("/ODF <</R (box) /W %s /H %s /D %s /Rl %s /Rr %s /Rt %s "
-      .. "/Rb %s /Pl %s /Pr %s /Pt %s /Pb %s%s>> BDC", num(b.width + all),
+    node.write(literal(string.format("/ODF <</R (box) /Hs %s /W %s /H %s /D %s /Rl %s /Rr %s /Rt %s "
+      .. "/Rb %s /Pl %s /Pr %s /Pt %s /Pb %s%s>> BDC", num(tex.hsize), num(b.width + all),
       num(b.height + b.depth + all), num(b.depth + rule + sep), r, r, r, r, s, s, s, s, color)))
     return
   end
@@ -1166,8 +1168,8 @@ function retexodf.ground(sep)
     data = data .. " /Rule 1"
   elseif role == "box" then
     local s = num(sep)
-    data = data .. string.format(" /Ground 1 /W %s /H %s /D %s /Pl %s /Pr %s /Pt %s /Pb %s /Bg (%s)",
-      num(b.width), num(b.height + b.depth), num(b.depth), s, s, s, s, color)
+    data = data .. string.format(" /Ground 1 /Hs %s /W %s /H %s /D %s /Pl %s /Pr %s /Pt %s /Pb %s /Bg (%s)",
+      num(tex.hsize), num(b.width), num(b.height + b.depth), num(b.depth), s, s, s, s, color)
   elseif role == "fbox" then
     data = data .. string.format(" /Ground 1 /W 0 /S %s /Bg (%s)", num(sep), color)
   end
@@ -1222,8 +1224,9 @@ end
 -- colours `back` and `title` (RRGGBB), as a tcolorbox's; /Skin 1: the
 -- pictures wider than it are its own.
 function retexodf.rounded(width, back, title)
-  node.write(literal(string.format("/ODF <</R (box) /Skin 1 /W %.3f /Pl 4 /Pr 4 /Pt 2 /Pb 4 "
-    .. "/Tl 4 /Tr 4 /Tt 4 /Tb 3 /Bg (%s) /Tg (%s)>> BDC", width * bp + 8, back, title)))
+  node.write(literal(string.format("/ODF <</R (box) /Skin 1 /Hs %.3f /W %.3f /Pl 4 /Pr 4 /Pt 2 /Pb 4 "
+    .. "/Tl 4 /Tr 4 /Tt 4 /Tb 3 /Bg (%s) /Tg (%s)>> BDC", tex.hsize * bp + 8,
+    width * bp + 8, back, title)))
 end
 
 -- The colour set by the last \color, for retexodf.listing.

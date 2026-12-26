@@ -1572,11 +1572,13 @@ impl<'a> Builder<'a> {
     /// A box of text (tcolorbox's, sequence `node`): its paragraphs, in
     /// its frame ([`BoxFrame`]), their margins from the box's text.
     fn text_box(&mut self, node: &'a Node, ctx: &mut Ctx, store: &mut Store) {
-        let (left, width) = self.column_of(
-            node.start.0,
-            node.start.0 + node.num("W").unwrap_or(0.0),
-            ctx,
-        );
+        let w = node.num("W").unwrap_or(0.0);
+        // At least as wide as the text there (in a column of beamer's, a minipage):
+        // from its edge, as the paragraphs around it.
+        let (left, width) = match node.num("Hs") {
+            Some(h) if h - w < 1.0 => (node.start.0, w),
+            _ => self.column_of(node.start.0, node.start.0 + w, ctx),
+        };
         let frame = BoxFrame::of(node, left, width);
         let (l, r) = frame.inner(left, width);
         // The space above: from the last baseline to the box's top.
