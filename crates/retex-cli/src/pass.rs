@@ -382,7 +382,7 @@ fn prepare_pass(
     // goes to the log, not to the terminal.
     if friendly
         && let Some(lua) = engine.lua.clone()
-        && let Err(e) = lua.run(&mut engine, "=[retex]", QUIET_EXECUTE.as_bytes())
+        && let Err(e) = lua.run(&mut engine, b"=[retex]", QUIET_EXECUTE.as_bytes())
     {
         eprintln!("retex: {e}");
     }
@@ -409,7 +409,7 @@ fn prepare_pass(
             }
         };
         if let Some(lua) = engine.lua.clone()
-            && let Err(e) = lua.run(&mut engine, file, &code)
+            && let Err(e) = lua.run(&mut engine, format!("=[{file}]").as_bytes(), &code)
         {
             report::fatal(&format!("{file}: {e}"));
             return Err(1);

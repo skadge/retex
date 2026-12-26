@@ -621,6 +621,37 @@ impl Kpathsea {
         None
     }
 
+    /// Every file matching `name` in the search path of `format`, or in
+    /// `path`, like `kpsewhich -all`.
+    pub fn find_all(&mut self, name: &str, format: FileFormat, path: Option<&str>) -> Vec<PathBuf> {
+        if path.is_none() && is_absolute_or_explicit_relative(name) {
+            return self.find_file(name, format).into_iter().collect();
+        }
+        let names = candidate_names(name, format);
+        let path = match path {
+            Some(p) => expand::brace_expand_path(&self.expand_vars(p)),
+            None => self.search_path(format).to_vec(),
+        };
+        let mut out: Vec<PathBuf> = Vec::new();
+        for elt in &path {
+            let dir = elt.strip_prefix("!!").unwrap_or(elt);
+            let mut found: Vec<PathBuf> = Vec::new();
+            if let Some(db) = self.dbs.iter().find(|db| db.covers(dir)) {
+                found.extend(names.iter().flat_map(|n| db.lookup_all(n, dir)));
+            }
+            if found.is_empty() {
+                found.extend(self.search_element(elt, &names));
+            }
+            for f in found {
+                if !out.contains(&f) {
+                    out.push(f);
+                }
+            }
+        }
+        out.iter().for_each(|f| record(f));
+        out
+    }
+
     /// Sets the hook asked when a lookup finds nothing in the search path
     /// (not for absolute or explicitly relative names).
     pub fn set_miss_hook(&mut self, hook: MissHook) {

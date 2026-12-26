@@ -1723,7 +1723,7 @@ impl Engine {
                     be.literal(mode, &bytes, x, y);
                 }
             }
-            Whatsit::LateLua { data, .. } => {
+            Whatsit::LateLua { data, name } => {
                 let code = match data {
                     crate::nodes::LateData::Bytes(b)
                     | crate::nodes::LateData::Lua { data: b, .. } => Ok(b.to_vec()),
@@ -1734,7 +1734,8 @@ impl Engine {
                     crate::nodes::LateData::Function { reference } => Err(reference),
                 };
                 self.with_page_stream(w, (x, y), |e| match code {
-                    Ok(code) => e.run_lua(&code),
+                    Ok(code) if name.is_empty() => e.run_lua(crate::misc::LATELUA, &code),
+                    Ok(code) => e.run_lua(&name, &code),
                     // Observed: a function is called with the whatsit;
                     // the nodes it inserts after it are output next.
                     Err(r) => {
@@ -1882,6 +1883,7 @@ impl Engine {
         self.ins_list(Rc::from(vec![Token::LEFT_BRACE]));
         let toks = self.scan_toks(false, true);
         self.get_token();
+        self.end_token_list();
         toks
     }
 

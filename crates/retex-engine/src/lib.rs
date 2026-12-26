@@ -147,9 +147,9 @@ pub enum RunSystem {
 /// (`Rc`), so nested calls (Lua → TeX → Lua) reach it too.
 pub trait LuaHost {
     /// Runs a chunk of Lua code for `\directlua` (or `\latelua`, etc.).
-    /// `name` is the chunk name. Text printed with `tex.print` must be
+    /// `name` is the chunk name, as Lua's `load` takes it. Text printed with `tex.print` must be
     /// pushed back into the engine's input by the host.
-    fn run(&self, engine: &mut Engine, name: &str, code: &[u8]) -> Result<(), String>;
+    fn run(&self, engine: &mut Engine, name: &[u8], code: &[u8]) -> Result<(), String>;
 
     /// Calls the registered Lua function `n` (`\luafunction n`) with its
     /// number, like [`run`](Self::run) runs a chunk; `None` if there is

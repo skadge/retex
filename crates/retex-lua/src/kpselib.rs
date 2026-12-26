@@ -1,7 +1,7 @@
 //! The `kpse` library (LuaTeX manual §10.7) and the `require` searcher that
 //! finds Lua modules through kpathsea.
 
-use mlua::{Lua, MultiValue, Table, Value};
+use mlua::{IntoLuaMulti, Lua, MultiValue, Table, Value};
 use retex_kpath::{Access, FileFormat};
 
 use crate::with_engine;
@@ -28,6 +28,81 @@ pub fn format_by_name(s: &str) -> Option<FileFormat> {
         "mp" => FileFormat::Mp,
         _ => return None,
     })
+}
+
+/// The format of a file called `name`, from its suffix; TeX's otherwise.
+fn format_of(name: &str) -> FileFormat {
+    const FORMATS: [FileFormat; 14] = [
+        FileFormat::Lua,
+        FileFormat::OpenType,
+        FileFormat::TrueType,
+        FileFormat::Type1,
+        FileFormat::Tfm,
+        FileFormat::Vf,
+        FileFormat::Map,
+        FileFormat::Enc,
+        FileFormat::Fmt,
+        FileFormat::Bib,
+        FileFormat::Bst,
+        FileFormat::Ist,
+        FileFormat::PsHeader,
+        FileFormat::Mp,
+    ];
+    let fits = |f: &&FileFormat| f.info().suffixes.iter().any(|s| name.ends_with(s));
+    FORMATS
+        .iter()
+        .find(fits)
+        .copied()
+        .unwrap_or(FileFormat::Tex)
+}
+
+/// `kpse.lookup(name, options)`: the files `kpsewhich` with these options
+/// finds. The options are `format` (otherwise it follows from the suffix),
+/// `path`, `all` and `subdir`, a directory or a list of them that the
+/// files must be in; the options about bitmap fonts have no effect.
+fn lookup(lua: &Lua, (name, options): (String, Option<mlua::Table>)) -> mlua::Result<MultiValue> {
+    let option = |key: &str| match &options {
+        Some(t) => t.get::<Value>(key),
+        None => Ok(Value::Nil),
+    };
+    let text = |v: &Value| v.as_string().map(|s| s.to_string_lossy());
+    let format = match text(&option("format")?) {
+        Some(f) => format_by_name(&f)
+            .ok_or_else(|| mlua::Error::runtime(format!("kpse.lookup: invalid option '{f}'")))?,
+        None => format_of(&name),
+    };
+    let path = text(&option("path")?);
+    let subdirs: Vec<String> = match option("subdir")? {
+        Value::Table(t) => t.sequence_values().collect::<mlua::Result<_>>()?,
+        v => text(&v).into_iter().collect(),
+    };
+    let all = option("all")?.as_boolean() == Some(true);
+    if path.is_none() && subdirs.is_empty() && !all {
+        return match find(lua, &name, format)? {
+            Some(p) => p.into_lua_multi(lua),
+            None => Value::Nil.into_lua_multi(lua),
+        };
+    }
+    let found = with_engine(lua, |e| {
+        e.kpse.as_ref().map_or(Vec::new(), |k| {
+            k.borrow_mut().find_all(&name, format, path.as_deref())
+        })
+    })?;
+    let mut found: Vec<String> = found
+        .iter()
+        .filter(|p| {
+            let dir = p.parent().unwrap_or(std::path::Path::new(""));
+            subdirs.is_empty() || subdirs.iter().any(|s| dir.ends_with(s))
+        })
+        .map(|p| retex_kpath::kpse_path(p))
+        .collect();
+    if !all {
+        found.truncate(1);
+    }
+    if found.is_empty() {
+        return Value::Nil.into_lua_multi(lua);
+    }
+    mlua::Variadic::from_iter(found).into_lua_multi(lua)
 }
 
 fn find(lua: &Lua, name: &str, fmt: FileFormat) -> mlua::Result<Option<String>> {
@@ -116,6 +191,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             }
         })?,
     )?;
+    t.set("lookup", lua.create_function(lookup)?)?;
     // The recorder (LuaTeX manual §10.7.2): a file a callback read is a
     // dependency of the job, for `--watch` and `-recorder`.
     t.set(

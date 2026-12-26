@@ -214,6 +214,39 @@ fn stream_bytes(file: &PdfFile, s: &Stream, decode: bool) -> Vec<u8> {
     file.stream_data(s).to_vec()
 }
 
+/// The decoded data of a stream or of an array of streams, for
+/// `pdfscanner`; the array may be a Lua table.
+pub(crate) fn content(v: &Value) -> Option<Vec<u8>> {
+    let join = |parts: Vec<Vec<u8>>| parts.join(&b'\n');
+    match v {
+        Value::Table(t) => t
+            .sequence_values::<Value>()
+            .map(|v| content(&v.ok()?))
+            .collect::<Option<_>>()
+            .map(join),
+        Value::UserData(u) => {
+            if let Ok(s) = u.borrow::<PdfStream>() {
+                return Some(stream_bytes(&s.0, &s.1, true));
+            }
+            if let Ok(r) = u.borrow::<Reference>() {
+                return r.0.get(r.1).and_then(|o| object_content(&r.0, &o));
+            }
+            let a = u.borrow::<Array>().ok()?;
+            let parts = a.1.iter().map(|o| object_content(&a.0, o));
+            parts.collect::<Option<_>>().map(join)
+        }
+        _ => None,
+    }
+}
+
+/// The decoded data of `o`, a stream or a reference to one.
+fn object_content(file: &PdfFile, o: &Object) -> Option<Vec<u8>> {
+    match &*file.resolve(o)? {
+        Object::Stream(s) => Some(stream_bytes(file, s, true)),
+        _ => None,
+    }
+}
+
 /// A string and its length, as the functions that read streams return.
 fn data_and_length(lua: &Lua, data: &[u8]) -> mlua::Result<MultiValue> {
     (lua.create_string(data)?, data.len() as i64).into_lua_multi(lua)

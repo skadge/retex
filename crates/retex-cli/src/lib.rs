@@ -175,7 +175,7 @@ fn run_lua_only(args: &Args) -> ExitCode {
     let Some(lua) = engine.lua.clone() else {
         return ExitCode::from(1);
     };
-    match lua.run(&mut engine, script, &code) {
+    match lua.run(&mut engine, format!("=[{script}]").as_bytes(), &code) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("retex: {e}");

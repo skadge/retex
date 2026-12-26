@@ -22,6 +22,14 @@
 * Lua: the `pdfe` library, which reads PDF files (newpax, rpgicons), and the
   `img` library, which includes images (luapstricks, luahttp, rpgicons).
   Images with a `transform` are not supported.
+* Lua: `pdfscanner.scan` (show-pdf-tags), `kpse.lookup` (markdown, l3build),
+  the `zip` library (odsfile) and `fontloader.open` for OpenType fonts
+  (texnegar), whose table has the glyphs and dimensions of the font, without
+  its features and kerns.
+* `\directlua name {...}` and `\latelua name {...}` give the chunk its name in
+  Lua's messages (spelling), and errors in `\latelua` name it.
+* The `mode` of a macro's token identifies the definition, and `token.new`
+  makes a token of the macro from it.
 * The brace of `\underbrace` below a narrow formula is centred with
   Concrete Math (#118). A glyph of a CFF font whose advance is 0 in the
   `hmtx` table now has the width of its outline's description, which can be

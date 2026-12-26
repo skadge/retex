@@ -1,0 +1,13 @@
+% Names of Lua chunks in \directlua and \latelua.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \directlua{tex.enableprimitives("",tex.extraprimitives())}
+\directlua   NAME {a}{texio.write_nl("cap") error("z")}
+\directlua   name \relax\relax{a}  \relax {texio.write_nl("rel") error("z")}
+\directlua 5 {error("five")}
+\directlua{lua.name[6]="six"}\directlua 6{error("six")}
+\setbox0\hbox{\latelua name {late}{error("y")}\latelua name {late} {texio.write_nl("q")}\latelua 3{error("3")}\latelua 6{}\latelua{}\latelua 0{}}
+\directlua{local n=tex.box[0].list while n do texio.write_nl(tostring(n.token).."|"..tostring(n.name).."|"..tostring(n.reg).."|"..tostring(n.string)) n=n.next end}
+\showboxdepth9\showboxbreadth99 \showbox0 \shipout\box0
+\directlua name {a\number3#}{x x}
+\directlua name {@file.lua}{x x}
+\directlua name{}{error("x")}
+\end

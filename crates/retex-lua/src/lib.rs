@@ -51,6 +51,7 @@ mod upattern;
 // sockets, which runtimes without network access (Node's WASI) lack.
 mod imglib;
 mod pdfelib;
+mod pdfscanner;
 #[cfg(not(target_family = "wasm"))]
 mod socketlib;
 mod statuslib;
@@ -58,6 +59,7 @@ mod texiolib;
 mod texlib;
 mod tokenlib;
 mod vflib;
+mod ziplib;
 mod zliblib;
 
 /// The scoped engine references lent to Lua, innermost last (app data:
@@ -370,6 +372,8 @@ impl LuaTexHost {
         vflib::install(&lua)?;
         zliblib::install(&lua)?;
         pdfelib::install(&lua)?;
+        pdfscanner::install(&lua)?;
+        ziplib::install(&lua)?;
         imglib::install(&lua)?;
         mimelib::install(&lua)?;
         retex_engine::timing::mark("create: Lua libraries");
@@ -674,8 +678,8 @@ fn live(engine: &Engine, p: retex_engine::nodes::NodeRef) -> retex_engine::nodes
 const READERS: &str = "retex.readers";
 
 impl LuaHost for LuaTexHost {
-    fn run(&self, engine: &mut Engine, name: &str, code: &[u8]) -> Result<(), String> {
-        let chunk_name = format!("=[{name}]");
+    fn run(&self, engine: &mut Engine, name: &[u8], code: &[u8]) -> Result<(), String> {
+        let chunk_name = String::from_utf8_lossy(name).into_owned();
         if code.len() > CHUNK_CACHE_CODE {
             return self.run_chunk(engine, |lua| {
                 lua.load(code).set_name(chunk_name.as_str()).exec()

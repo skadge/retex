@@ -1,6 +1,11 @@
-//! The `fontloader` library: only `fontloader.info`, which packages use to
-//! read a font's names (hyperxmp lists the document's fonts in the XMP
-//! metadata).
+//! The `fontloader` library: `info`, which packages use to read a font's
+//! names (hyperxmp lists the document's fonts in the XMP metadata), and
+//! `open`, which also gives the glyphs (texnegar).
+//!
+//! `open` returns a table, for OpenType fonts only: the names, the
+//! dimensions, `map` and `glyphs` with their names, characters, classes,
+//! widths and boxes. The features and the kerns are not in it. `to_table`
+//! returns the table as it is, and `close` has nothing to do.
 //!
 //! Field values follow LuaTeX 1.22 (black-box): for OpenType fonts,
 //! `fontname`, `familyname` and `fullname` are the English name-table
@@ -116,6 +121,89 @@ fn to_table(lua: &Lua, i: Info) -> mlua::Result<Table> {
     Ok(t)
 }
 
+/// The number of the first character of `map` for glyphs without one.
+const NO_CHARACTER: u32 = 0x1_0000;
+
+/// What `fontloader.open` returns for the font of `path`.
+fn open(lua: &Lua, path: &str, data: &[u8]) -> mlua::Result<Option<Table>> {
+    let Some(info) = opentype_info(data) else {
+        return Ok(None);
+    };
+    let Ok(font) = retex_font::font::OpenTypeFont::parse(data, 0) else {
+        return Ok(None);
+    };
+    let t = to_table(lua, info)?;
+    let upem = i64::from(font.units_per_em());
+    t.set("copyright", font.name(0))?;
+    t.set("origname", path)?;
+    if let Some(p) = &font.post {
+        // The middle of the line, where `post` has its top.
+        t.set(
+            "upos",
+            i32::from(p.underline_position) + i32::from(p.underline_thickness) / 2,
+        )?;
+        t.set("uwidth", p.underline_thickness)?;
+    }
+    let (ascent, descent) = font
+        .os2
+        .map_or((font.hhea.ascender, font.hhea.descender), |o| {
+            (o.typo_ascender, o.typo_descender)
+        });
+    t.set("ascent", ascent)?;
+    t.set("descent", -i64::from(descent))?;
+    let count = i64::from(font.num_glyphs);
+    // Observed: one more than there are.
+    t.set("glyphcnt", count + 1)?;
+    t.set("glyphmin", 0)?;
+    t.set("glyphmax", count - 1)?;
+
+    // The first character of each glyph is its `unicode`.
+    let mut unicode: Vec<Option<u32>> = vec![None; usize::from(font.num_glyphs)];
+    let map = lua.create_table()?;
+    for &(c, g) in &font.cmap.mappings {
+        map.set(c, g)?;
+        if let Some(u) = unicode.get_mut(usize::from(g))
+            && u.is_none_or(|u| c < u)
+        {
+            *u = Some(c);
+        }
+    }
+    let back = lua.create_table()?;
+    let glyphs = lua.create_table()?;
+    for (g, u) in (0..font.num_glyphs).zip(unicode) {
+        back.set(g, u.unwrap_or(NO_CHARACTER + u32::from(g)))?;
+        let glyph = lua.create_table()?;
+        glyph.set("name", font.glyph_name(g))?;
+        glyph.set("unicode", u.map_or(-1, i64::from))?;
+        glyph.set("width", font.advance(g))?;
+        glyph.set("vwidth", upem)?;
+        let bbox = font.glyph_bbox(g).ok().flatten().unwrap_or([0.0; 4]);
+        glyph.set(
+            "boundingbox",
+            lua.create_sequence_from(bbox.map(|x| x.round() as i64))?,
+        )?;
+        let class = font.gdef.as_ref().map_or(0, |d| d.glyph_class.get(g));
+        glyph.set(
+            "class",
+            match class {
+                1 => Some("base"),
+                2 => Some("ligature"),
+                3 => Some("mark"),
+                4 => Some("component"),
+                _ => None,
+            },
+        )?;
+        glyphs.set(g, glyph)?;
+    }
+    t.set("glyphs", glyphs)?;
+    let maps = lua.create_table()?;
+    maps.set("map", map)?;
+    maps.set("backmap", back)?;
+    maps.set("backmax", count)?;
+    t.set("map", maps)?;
+    Ok(Some(t))
+}
+
 /// Installs `fontloader`.
 pub fn install(lua: &Lua) -> mlua::Result<()> {
     let t = lua.create_table()?;
@@ -137,6 +225,28 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 Some(i) => Ok((Value::Table(to_table(lua, i)?), Value::Nil)),
                 None => fail("no font"),
             }
+        })?,
+    )?;
+    t.set(
+        "open",
+        lua.create_function(|lua, name: String| {
+            let path = std::path::Path::new(&name);
+            let data = crate::with_engine(lua, |e| e.read_file_recorded(path))?;
+            let font = match data {
+                Some(data) => open(lua, &name, &data)?,
+                None => None,
+            };
+            font.ok_or_else(|| mlua::Error::runtime(format!("font loading failed for {name}")))
+        })?,
+    )?;
+    t.set("to_table", lua.create_function(|_, t: Table| Ok(t))?)?;
+    t.set("close", lua.create_function(|_, _: Value| Ok(()))?)?;
+    t.set(
+        "fields",
+        lua.create_function(|_, t: Table| {
+            t.pairs::<Value, Value>()
+                .map(|p| p.map(|(k, _)| k))
+                .collect::<mlua::Result<Vec<Value>>>()
         })?,
     )?;
     lua.globals().set("fontloader", t)?;

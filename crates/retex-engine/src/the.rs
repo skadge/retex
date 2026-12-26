@@ -623,23 +623,10 @@ impl Engine {
                 str_toks(&escaped)
             }
             conv::DIRECTLUA => {
-                // A register number may come first, the Lua state of
-                // older LuaTeX: LuaTeX scans it and ignores it, after
-                // blanks and \relax (observed; texosquery has
-                // \directlua0{…}).
-                loop {
-                    self.get_x_token();
-                    if !matches!(self.cur_cmd, Cmd::Spacer | Cmd::Relax) {
-                        break;
-                    }
-                }
-                self.back_input();
-                if self.cur_cmd != Cmd::LeftBrace {
-                    self.scan_register_num();
-                }
+                let name = self.scan_lua_name();
                 let toks = self.scan_toks_expanded();
                 let code = self.lua_code(&toks);
-                self.run_lua(&code);
+                self.run_lua(name.as_deref().unwrap_or(crate::misc::DIRECTLUA), &code);
                 return;
             }
             conv::UNIFORM_DEVIATE => {

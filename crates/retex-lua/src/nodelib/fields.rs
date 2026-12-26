@@ -730,7 +730,7 @@ fn whatsit_field(e: &mut Engine, w: &retex_engine::nodes::Whatsit, key: &str) ->
     };
     match (w, key) {
         (Whatsit::Special { data }, "data") => R::S(data.to_vec()),
-        (Whatsit::LateLua { data, .. }, "data" | "string") => late(data),
+        (Whatsit::LateLua { data, .. }, "data" | "string" | "token") => late(data),
         (Whatsit::LateLua { name, .. }, "name") => R::S(name.clone()),
         (Whatsit::PdfLiteral { mode, .. }, "mode") => R::I((*mode).into()),
         (Whatsit::PdfLiteral { data, .. }, "data") => late(data),

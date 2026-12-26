@@ -20,7 +20,9 @@
       local v = token["get_" .. f](t)
       if not (v == t[f]) then out[\string#out + 1] = "MISMATCH" end
       if (f == "mode" or f == "index") and not exact[t.cmdname] then
-        if f == "index" then
+        if t.cmdname:find("call$") then
+          % Of a macro, `index` is nil for some memory locations.
+        elseif f == "index" then
           out[\string#out + 1] = "index " .. (v == nil and "nil" or "set")
         end
         if f == "index" and v and t.cmdname:find("^assign_") then
