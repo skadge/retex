@@ -620,7 +620,7 @@ fn resolved(content: &str, styles: &str) -> String {
 
 /// The content and the styles of the ODT that retex makes of document
 /// `tex`, in a directory of its own named after `name`.
-fn odt_xml(name: &str, tex: &str) -> (String, String) {
+pub fn odt_xml(name: &str, tex: &str) -> (String, String) {
     let dir = std::env::temp_dir().join(format!("retex-odt{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();

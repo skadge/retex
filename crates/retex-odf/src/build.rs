@@ -2270,6 +2270,9 @@ impl<'a> Builder<'a> {
                 [i.x, i.y, i.x + i.width, i.y + i.height],
                 format!("{}", i.data.len()),
             ),
+            // (The rules of running heads and feet stay out, and the grounds
+            // of beamer's empty footlines.)
+            Hole::Region(n) if n.mark.prop("Rule").is_some() => return,
             Hole::Math(n) | Hole::Region(n) => {
                 let Some((name, data, b)) = region_picture(&mut ctx.svg, ctx.page, ctx.num, n.id)
                 else {

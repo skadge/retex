@@ -5,7 +5,7 @@ use std::process::Command;
 
 use crate::docx_output::docx;
 use crate::html_output::{fresh_dir, html_of, text_of};
-use crate::odt_output::odt_content;
+use crate::odt_output::{odt_content, odt_xml};
 
 /// A table of contents where the number of columns changes: the section of
 /// columns and the index are one in the other (the elements overlapped,
@@ -686,4 +686,16 @@ fn boxes_in_columns() {
             assert!(!style.contains("margin-left"), "{theme}: {style}");
         }
     }
+}
+
+/// The grounds of a footline without text (no author, no title) are not
+/// pictures in the page's foot: they were black bars.
+#[test]
+fn grounds_of_empty_footlines() {
+    let tex = "\\documentclass{beamer}\\usetheme{Warsaw}\\begin{document}\n\
+               \\begin{frame}{F}Text.\\end{frame}\\end{document}\n";
+    let (_, styles) = odt_xml("footlines", tex);
+    let foot = styles.split("<style:footer>").nth(1).unwrap_or_default();
+    let foot = foot.split("</style:footer>").next().unwrap_or_default();
+    assert!(!foot.contains("draw:image"), "{foot}");
 }
