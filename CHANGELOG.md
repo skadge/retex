@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-* Builds take less time, with the same PDF files as before: 6 to 16% on
+* Builds take less time, with the same PDF files as before: 8 to 12% on
   most of the sample documents, and 44% on one with a large SVG drawing.
   * The conversion of an SVG file to PDF is kept in the cache, as decoded
     PNG files are, when it depends on the file alone (no text, no linked
