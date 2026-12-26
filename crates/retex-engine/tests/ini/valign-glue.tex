@@ -1,0 +1,15 @@
+% The glue of the entries of an alignment: LuaTeX truncates the ratio of a
+% \valign's rows to a whole number (fancyvrb's visible tab).
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\&=4
+\tracingonline=1 \showboxdepth=10 \showboxbreadth=100
+\def\r#1{\vrule width 1pt height #1pt }
+\setbox0\hbox{\valign{\vfil#\vfil\cr\r{10}\cr\r{7}\cr\r{4.5}\cr\r{9.1}\cr}}\showbox0
+\setbox0\hbox{\valign{#\vskip 0pt plus 2pt\cr\r{10}\cr\r{7}\cr\r{9}\cr}}\showbox0
+\setbox0\hbox{\valign to 8pt{#\vskip 0pt minus 1.5pt\cr\r{10}\cr\r{9}\cr\r{7}\cr}}\showbox0
+\setbox0\hbox{\valign to 8pt{#\vskip 0pt minus 1fil\cr\r{10}\cr\r{9}\cr\r{7}\cr}}\showbox0
+\setbox0\hbox{\valign{\vfil#\vfil&\vfill#\cr\r{10}&\r{3}\cr\r{7}&\r{1}\cr\omit\span\omit\vfil\r{3.5}\cr}}\showbox0
+\setbox0\hbox{\valign to 30pt{\vfil#\vfil\tabskip 1pt plus 1fil&#\vfil\cr\r{10}&\r{3}\cr\r{7}&\r{1.2}\cr}}\showbox0
+\def\r#1{\vrule width #1pt height 1pt }
+\setbox0\vbox{\halign{\hfil#\hfil\cr\r{10}\cr\r{7}\cr\r{4.5}\cr\r{9.1}\cr}}\showbox0
+\setbox0\vbox{\halign to 8pt{#\hskip 0pt minus 1.5pt\cr\r{10}\cr\r{9}\cr\r{7}\cr}}\showbox0
+\end

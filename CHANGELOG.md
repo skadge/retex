@@ -39,6 +39,15 @@
   scripts gets the `tlig` replacements, and keeps the characters missing from
   the font before `.notdef`; in `mode=harf`, `script=arab` applies to the Latin
   letters too.
+* luaotfload: Arabic text in `mode=node` is joined and its marks placed as in
+  lualatex in left-to-right text and in `\hbox dir TRT`; the shadda comes
+  before the vowels; in `mode=harf` a character missing from the font stands
+  before `.notdef`, so that TeX reports it.
+* The stretched glue of a `\valign`'s entries has a whole ratio, as in LuaTeX
+  (fancyvrb's visible tab).
+* Files are written in blocks of 4096 bytes, as LuaTeX writes them, which a
+  program run while a file is still open can notice (an index made from
+  `\write18` before the end of the document).
 * A run of several hyphens after a glyph of another language (`\verb|a|---b`)
   gives no break.
 * With `--compat`, an image file that is missing or that cannot be read stops

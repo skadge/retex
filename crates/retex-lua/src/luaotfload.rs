@@ -416,8 +416,8 @@ luaotfload.main = function()
     return head, last
   end
   local native_shape = native.node_processor
-  local function shape(head, groupcode)
-    local result = native_shape(head, groupcode)
+  local function shape(head, groupcode, size, packtype, direction)
+    local result = native_shape(head, groupcode, size, packtype, direction)
     if not any_letterspaced or result == false then
       return result
     end
@@ -439,7 +439,7 @@ luaotfload.main = function()
     elseif result ~= true then
       head = result
     end
-    result = shape(head, groupcode)
+    result = shape(head, groupcode, nil, nil, direction)
     if result == false then
       node.flush_list(head)
       return nil
@@ -783,7 +783,14 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     native.set(
         "node_processor",
-        lua.create_function(|lua, (head, _group): (Value, Value)| {
+        lua.create_function(|lua, args: mlua::MultiValue| {
+            // As the callbacks: head, group, size, packtype, direction.
+            let head = args.front().cloned().unwrap_or(Value::Nil);
+            let rtl = match args.get(4) {
+                Some(Value::String(s)) => s.as_bytes() == b"TRT",
+                Some(Value::Integer(d)) => *d == 1,
+                _ => false,
+            };
             let h = match &head {
                 Value::UserData(u) => u
                     .borrow::<crate::nodelib::LNode>()
@@ -792,7 +799,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 _ => None,
             };
             if let Some(h) = h {
-                let nh = with_engine(lua, |e| process_list(e, h))?;
+                let nh = with_engine(lua, |e| process_list(e, h, rtl))?;
                 for (n, l, r) in crate::otfnodes::take_injections() {
                     crate::nodelib::set_injections(lua, n, l, r)?;
                 }

@@ -230,8 +230,27 @@ impl HarfFace {
         self
     }
 
+    /// Whether the script of `text` (the font request's, else that of the
+    /// first letter) is one of the joining scripts.
+    fn is_joining(&self, text: &[u32]) -> bool {
+        match self.script {
+            Some(s) => ["Arab", "Syrc", "Thaa", "Nkoo"]
+                .iter()
+                .any(|t| t.parse() == Ok(s)),
+            None => text
+                .iter()
+                .filter_map(|&c| char::from_u32(c))
+                .find(|c| c.is_alphabetic())
+                .is_none_or(|c| joining_script(&[c as u32])),
+        }
+    }
+
     /// Shapes `text` (`rtl`: right to left) into items in logical order.
     pub fn shape(&self, tex: &TexFont, text: &[u32], rtl: bool) -> Vec<ShapedItem> {
+        // Observed: mode=node joins letters in the order of the text, also
+        // in a left-to-right paragraph.
+        let ltr_offsets = !rtl;
+        let rtl = rtl || (self.node_mode && self.is_joining(text));
         let shaper = ShaperFont::new(&self.font);
         let mut buf = Buffer::new();
         if self.tlig {
@@ -278,8 +297,27 @@ impl HarfFace {
                 .copied()
                 .unwrap_or(text.len())
         };
+        // The character that glyph `i` stands for: the k-th glyph of a
+        // cluster is its k-th character's (HarfBuzz puts a joiner or a mark
+        // in the cluster of the character before it).
+        let character = |i: usize| {
+            let c = clusters[i];
+            let before = if rtl {
+                &clusters[i + 1..]
+            } else {
+                &clusters[..i]
+            };
+            let k = before.iter().filter(|&&d| d == c).count();
+            let end = cluster_end(c).max(c + 1).min(text.len());
+            let mut chars = text.get(c..end).unwrap_or(&[]).to_vec();
+            if let Some(marks) = chars.get_mut(1..) {
+                crate::normalize::sort_marks(marks);
+            }
+            chars.get(k).or(chars.last()).copied().unwrap_or(0)
+        };
         let mut out = Vec::with_capacity(infos.len() * 2);
         let mut seen = std::collections::HashSet::new();
+        let mut base_width = 0;
         for i in order {
             let info = &infos[i];
             let pos = &positions[i];
@@ -292,13 +330,8 @@ impl HarfFace {
             if let Some(im) = &self.images
                 && !im.get(usize::from(gid)).copied().unwrap_or(false)
             {
-                // The k-th glyph of a cluster stands for its k-th
-                // character (HarfBuzz puts a joiner in the cluster of the
-                // character before it).
-                let k = clusters.iter().take(i).filter(|&&c| c == cluster).count();
-                let at = (cluster + k).min(cluster_end(cluster).max(cluster + 1) - 1);
                 out.push(ShapedItem::Glyph(ShapedGlyph {
-                    code: text.get(at).copied().unwrap_or(0),
+                    code: character(i),
                     glyph: None,
                     components: Vec::new(),
                     parts: Vec::new(),
@@ -310,12 +343,13 @@ impl HarfFace {
                 }));
                 continue;
             }
-            // Observed: in mode=node a character missing from the font stays,
-            // for TeX to report, before an unchanged .notdef.
+            // Observed: a character missing from the font stays, for TeX to
+            // report, before .notdef, whose width counts in mode=node even
+            // for a mark.
             let missing = self.node_mode && gid == 0;
-            if missing {
+            if gid == 0 {
                 out.push(ShapedItem::Glyph(ShapedGlyph {
-                    code: text.get(cluster).copied().unwrap_or(0),
+                    code: character(i),
                     glyph: None,
                     components: Vec::new(),
                     parts: Vec::new(),
@@ -339,6 +373,22 @@ impl HarfFace {
                 Vec::new()
             };
             let x = tex.scale(f64::from(pos.x_offset));
+            let x_offset = if !ltr_offsets {
+                -x
+            } else if !rtl {
+                x
+            } else if pos.x_advance == 0 {
+                // A mark: its offset counts from the far edge of its base.
+                if pos.x_offset == 0 || missing {
+                    0
+                } else {
+                    tex.scale(f64::from(pos.x_offset - base_width))
+                }
+            } else {
+                // The kern before the glyph has moved it.
+                base_width = pos.x_advance;
+                x - kern
+            };
             let glyph = ShapedItem::Glyph(ShapedGlyph {
                 code: tex
                     .code_of_glyph(gid)
@@ -346,7 +396,7 @@ impl HarfFace {
                 glyph: Some(gid),
                 components,
                 parts: Vec::new(),
-                x_offset: if rtl { -x } else { x },
+                x_offset,
                 y_offset: tex.scale(f64::from(pos.y_offset)),
                 cluster,
                 injection: None,

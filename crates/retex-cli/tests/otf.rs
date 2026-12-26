@@ -777,6 +777,22 @@ fn added_substitution_features() {
     );
 }
 
+/// Arabic text in node mode in both directions, and the marks and
+/// characters missing from a font in both modes (`otf-arabic.tex`), as
+/// lualatex shapes them (`otf-arabic.expected`).
+#[test]
+fn arabic_and_missing_marks() {
+    if !have_font("Amiri-Regular.ttf") {
+        eprintln!("Amiri-Regular.ttf not installed; skipped");
+        return;
+    }
+    let got = showboxes("otf-arabic", |l| l.starts_with("G "));
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-arabic.expected")).unwrap(),
+    );
+}
+
 /// Kerns of variable font instances in node mode (`otf-vfkern.tex`,
 /// Junicode VF and Pennstander VF): pair kerns vary with their device
 /// tables at coordinates without avar, deltas rounded halves away from

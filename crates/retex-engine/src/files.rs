@@ -1133,6 +1133,11 @@ impl Engine {
 /// Shared record of the contents written to files during a pass.
 pub(crate) type WrittenSink = std::rc::Rc<std::cell::RefCell<HashMap<PathBuf, Vec<u8>>>>;
 
+/// The size of the blocks files are written in. Observed: a program that
+/// reads a file still open (`\write18{makeindex ...}` before `\end`) gets
+/// LuaTeX's whole blocks of 4096 bytes.
+const WRITE_BLOCK: usize = 4096;
+
 /// A file writer that also records everything written, so that the pass
 /// driver can compare it with what the next pass reads.
 pub(crate) struct RecordingWriter {
@@ -1146,7 +1151,7 @@ impl RecordingWriter {
     pub fn new(f: std::fs::File, path: PathBuf, sink: WrittenSink) -> Self {
         sink.borrow_mut().insert(path.clone(), Vec::new());
         RecordingWriter {
-            inner: std::io::BufWriter::new(f),
+            inner: std::io::BufWriter::with_capacity(WRITE_BLOCK, f),
             path,
             sink,
         }
@@ -1159,7 +1164,7 @@ impl RecordingWriter {
     pub fn resume(f: std::fs::File, path: PathBuf, sink: WrittenSink) -> Self {
         sink.borrow_mut().entry(path.clone()).or_default();
         RecordingWriter {
-            inner: std::io::BufWriter::new(f),
+            inner: std::io::BufWriter::with_capacity(WRITE_BLOCK, f),
             path,
             sink,
         }
@@ -1168,10 +1173,16 @@ impl RecordingWriter {
 
 impl std::io::Write for RecordingWriter {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        if let Some(v) = self.sink.borrow_mut().get_mut(&self.path) {
-            v.extend_from_slice(buf);
+        // Each block is filled before it is written.
+        if self.inner.buffer().len() >= WRITE_BLOCK {
+            self.inner.flush()?;
         }
-        self.inner.write(buf)
+        let room = WRITE_BLOCK - self.inner.buffer().len();
+        let n = self.inner.write(&buf[..buf.len().min(room)])?;
+        if let Some(v) = self.sink.borrow_mut().get_mut(&self.path) {
+            v.extend_from_slice(&buf[..n]);
+        }
+        Ok(n)
     }
 
     fn flush(&mut self) -> std::io::Result<()> {

@@ -159,13 +159,14 @@ pub fn take_injections() -> Vec<(NodeRef, i32, i32)> {
 }
 
 /// Shapes all runs of unprocessed glyphs in the list starting at `head`
-/// (luaotfload's node mode). Returns the (possibly new) head of the list.
-pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
+/// (luaotfload's node mode); `rtl` tells whether the list is a right to left
+/// box's. Returns the (possibly new) head of the list.
+pub fn process_list(e: &mut Engine, head: NodeRef, rtl: bool) -> NodeRef {
     let mut head = head;
     let mut marks: HashMap<u32, bool> = HashMap::new();
-    // The text direction: the paragraph's (its local_par node), changed
-    // by direction nodes; right to left (TRT) shapes mode=harf text so.
-    let mut base_rtl = false;
+    // The text direction: the box's or the paragraph's (its local_par
+    // node), changed by direction nodes.
+    let mut base_rtl = rtl;
     let mut dirs: Vec<bool> = Vec::new();
     let mut p = head;
     while !p.is_null() {
@@ -266,7 +267,14 @@ pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
             }
             (NodeData::Disc { .. }, _) => {
                 let lists = disc_lists(e, p);
-                let new = lists.map(|l| if l.is_null() { l } else { process_list(e, l) });
+                let rtl = dirs.last().copied().unwrap_or(base_rtl);
+                let new = lists.map(|l| {
+                    if l.is_null() {
+                        l
+                    } else {
+                        process_list(e, l, rtl)
+                    }
+                });
                 set_disc_lists(e, p, new);
                 p = e.nodes.next(p);
             }
@@ -564,10 +572,16 @@ fn shape_text(
         rtl || retex_font::harf::needs_harfbuzz(text)
             || retex_font::harf::complex_script(&lf.request)
             || text.contains(&0x200D)
+            || text.iter().any(|&c| {
+                retex_font::normalize::combining_class(c) != 0 && lf.tex.char(c).is_none()
+            })
             || lf.file.bitmap_bboxes.is_some()
             || lf.instance.is_some()
     } else {
-        lf.request.mode == retex_font::Mode::Node && retex_font::harf::joining_script(text)
+        lf.request.mode == retex_font::Mode::Node
+            && text
+                .iter()
+                .any(|&c| retex_font::harf::joining_script(&[c]) && lf.tex.char(c).is_some())
     };
     if use_hb && let Some(h) = lf.harf() {
         return h.shape(&lf.tex, text, rtl);
@@ -1194,7 +1208,13 @@ fn shape_separately(
         }
         if let Some(&d) = run.discs.get(i) {
             let lists = disc_lists(e, d);
-            let new = lists.map(|l| if l.is_null() { l } else { process_list(e, l) });
+            let new = lists.map(|l| {
+                if l.is_null() {
+                    l
+                } else {
+                    process_list(e, l, false)
+                }
+            });
             set_disc_lists(e, d, new);
         }
     }

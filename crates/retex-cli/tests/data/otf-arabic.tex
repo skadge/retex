@@ -1,0 +1,44 @@
+% Arabic text in node mode, and the marks and characters missing from a
+% font in both modes (tests/otf.rs). otf-arabic.expected has the lines
+% `G ...` lualatex writes to its log for these boxes: the characters of
+% each box with their offsets, k and the size of its kerns.
+\documentclass{article}
+\usepackage{fontspec}
+\begin{document}
+\def\t#1{\setbox0\hbox#1\directlua{
+  local s = "G"
+  local function dump(head)
+    for n in node.traverse(head) do
+      if n.id == node.id"glyph" then
+        s = s .. string.format(" \csstring\%X(\csstring\%d,\csstring\%d)", n.char, n.xoffset, n.yoffset)
+      elseif n.id == node.id"kern" then
+        s = s .. " k" .. n.kern
+      elseif n.id == node.id"hlist" then
+        dump(n.head)
+      end
+    end
+  end
+  dump(tex.box[0].head)
+  texio.write_nl("log", s)
+  texio.write_nl("log", "")}}
+% Letters join and marks sit on their bases in either direction.
+\font\x="file:Amiri-Regular.ttf:mode=node;script=arab;" at 10pt \x
+\t{{^^^^0628^^^^0650^^^^0633^^^^0652^^^^0645^^^^0650}}
+\t{dir TRT{^^^^0628^^^^0650^^^^0633^^^^0652^^^^0645^^^^0650}}
+\t{dir TRT{^^^^0628^^^^0651^^^^064e^^^^0628}}
+\t{dir TRT{(ab)}}
+% Marks missing from the font: the shadda comes before the vowels.
+\font\x="file:lmroman10-regular.otf:mode=node;" at 10pt \x
+\t{{x^^^^064e^^^^0651}}
+\t{{x^^^^0651^^^^064b}}
+\t{{x^^^^0651^^^^0670}}
+\t{{x^^^^05bc^^^^05b7}}
+\t{{^^^^0628^^^^064e^^^^0651^^^^0628}}
+\t{dir TRT{^^^^0628^^^^064e^^^^0628}}
+% In harf mode a missing character stands before .notdef.
+\font\x="file:lmroman10-regular.otf:mode=harf;" at 10pt \x
+\t{{^^^^0628}}
+\t{{x^^^^0651}}
+\t{{"^^^^0628"}}
+\t{dir TRT{^^^^05d0^^^^05d1}}
+\end{document}

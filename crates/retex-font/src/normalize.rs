@@ -8,7 +8,8 @@
 //!    decomposition when every character of that decomposition is in the
 //!    font (`ṍ` → `o`, U+0303, U+0301); otherwise it is kept.
 //! 2. Runs of combining marks are put in canonical order (stable sort by
-//!    combining class), so `ẋ` + U+0323 becomes `x`, U+0323, U+0307.
+//!    combining class), so `ẋ` + U+0323 becomes `x`, U+0323, U+0307; but
+//!    the shadda (class 33) comes before the vowels (27 to 32).
 //! 3. Characters are composed canonically (the NFC composition algorithm),
 //!    but only into characters the font has: `e` + U+0301 becomes `é`;
 //!    `x` + U+0307 stays decomposed when the font has no `ẋ`.
@@ -89,6 +90,15 @@ pub fn normalize(text: &[u32], has: impl Fn(u32) -> bool) -> Vec<u32> {
     reorder_and_compose(out, has)
 }
 
+/// Puts combining marks in canonical order, except that (observed) the
+/// shadda comes before the Arabic vowels.
+pub(crate) fn sort_marks(marks: &mut [u32]) {
+    marks.sort_by_key(|&c| match combining_class(c) {
+        33 => 26,
+        class => class,
+    });
+}
+
 /// Steps 2 and 3 of [`normalize`]: canonical ordering of combining marks,
 /// then canonical composition into characters `has` accepts.
 fn reorder_and_compose(mut out: Vec<u32>, has: impl Fn(u32) -> bool) -> Vec<u32> {
@@ -103,7 +113,7 @@ fn reorder_and_compose(mut out: Vec<u32>, has: impl Fn(u32) -> bool) -> Vec<u32>
         while i < out.len() && combining_class(out[i]) != 0 {
             i += 1;
         }
-        out[start..i].sort_by_key(|&c| combining_class(c));
+        sort_marks(&mut out[start..i]);
     }
     // 3. Canonical composition into characters the font has.
     let mut result: Vec<u32> = Vec::with_capacity(out.len());
@@ -234,6 +244,11 @@ mod tests {
         let x = u32::from('x');
         let no_xdot = |c: u32| c != 0x1E8B;
         assert_eq!(normalize(&[0x1E8B, 0x323], no_xdot), [x, 0x323, 0x307]);
+        // The shadda comes before the vowels.
+        assert_eq!(
+            normalize(&[0x628, 0x64E, 0x651], all),
+            [0x628, 0x651, 0x64E]
+        );
         // Missing combining cedilla: the precomposed letter stays.
         let no_cedilla = |c: u32| c != 0x327 && c != 0x229;
         assert_eq!(normalize(&[0x229, 0x304], no_cedilla), [0x229, 0x304]);

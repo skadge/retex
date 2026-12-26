@@ -1,0 +1,854 @@
+ restricted system commands enabled.
+**valign-glue.tex
+(./valign-glue.tex
+Overfull \hbox (1.0pt too wide) in paragraph at lines 6--6
+[]|
+
+\hbox(10.0+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(10.0+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 6--6
+[]|
+
+\hbox(7.0+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(7.0+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 6--6
+[]|
+
+\hbox(4.5+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(4.5+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 6--6
+[]|
+
+\hbox(9.1+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(9.1+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\hbox(10.0+0.0)x0.0, direction TLT
+.\vbox(10.0+0.0)x0.0, direction TLT
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x0.0, direction TLT
+...\glue 0.0 plus 1.0fil
+...\glue(\parskip) 0.0
+...\hbox(10.0+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(10.0+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+..\glue(\tabskip) 0.0
+.\vbox(10.0+0.0)x0.0, direction TLT
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x0.0, glue set 1.0fil, direction TLT
+...\glue 0.0 plus 1.0fil
+...\glue(\parskip) 0.0
+...\hbox(7.0+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(7.0+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+..\glue(\tabskip) 0.0
+.\vbox(10.0+0.0)x0.0, direction TLT
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x0.0, glue set 2.0fil, direction TLT
+...\glue 0.0 plus 1.0fil
+...\glue(\parskip) 0.0
+...\hbox(4.5+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(4.5+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+..\glue(\tabskip) 0.0
+.\vbox(10.0+0.0)x0.0, direction TLT
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x0.0, direction TLT
+...\glue 0.0 plus 1.0fil
+...\glue(\parskip) 0.0
+...\hbox(9.1+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(9.1+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+..\glue(\tabskip) 0.0
+
+! OK.
+l.6 ...}\cr\r{7}\cr\r{4.5}\cr\r{9.1}\cr}}\showbox0
+                                                  
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 7--7
+[]|
+
+\hbox(10.0+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(10.0+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 7--7
+[]|
+
+\hbox(7.0+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(7.0+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 7--7
+[]|
+
+\hbox(9.0+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(9.0+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\hbox(10.0+0.0)x0.0, direction TLT
+.\vbox(10.0+0.0)x0.0, direction TLT
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x0.0, direction TLT
+...\hbox(10.0+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(10.0+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 2.0
+..\glue(\tabskip) 0.0
+.\vbox(10.0+0.0)x0.0, direction TLT
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x0.0, glue set 1.0, direction TLT
+...\hbox(7.0+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(7.0+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 2.0
+..\glue(\tabskip) 0.0
+.\vbox(10.0+0.0)x0.0, direction TLT
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x0.0, direction TLT
+...\hbox(9.0+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(9.0+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 2.0
+..\glue(\tabskip) 0.0
+
+! OK.
+l.7 ... 2pt\cr\r{10}\cr\r{7}\cr\r{9}\cr}}\showbox0
+                                                  
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 8--8
+[]|
+
+\hbox(10.0+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(10.0+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 8--8
+[]|
+
+\hbox(9.0+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(9.0+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 8--8
+[]|
+
+\hbox(7.0+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(7.0+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \vbox (2.0pt too high) in alignment at lines 8--8
+
+\vbox(8.0+0.0)x0.0, direction TLT
+.\glue(\tabskip) 0.0
+.\unsetbox(10.0+0.0)x0.0
+.\glue(\tabskip) 0.0
+
+> \box0=
+\hbox(8.0+0.0)x0.0, direction TLT
+.\vbox(8.0+0.0)x0.0, direction TLT
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x0.0, direction TLT
+...\hbox(10.0+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(10.0+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+...\glue 0.0 minus 1.5
+..\glue(\tabskip) 0.0
+.\vbox(8.0+0.0)x0.0, direction TLT
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x0.0, direction TLT
+...\hbox(9.0+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(9.0+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+...\glue 0.0 minus 1.5
+..\glue(\tabskip) 0.0
+.\vbox(8.0+0.0)x0.0, direction TLT
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x0.0, direction TLT
+...\hbox(7.0+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(7.0+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+...\glue 0.0 minus 1.5
+..\glue(\tabskip) 0.0
+
+! OK.
+l.8 ....5pt\cr\r{10}\cr\r{9}\cr\r{7}\cr}}\showbox0
+                                                  
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 9--9
+[]|
+
+\hbox(10.0+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(10.0+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 9--9
+[]|
+
+\hbox(9.0+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(9.0+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 9--9
+[]|
+
+\hbox(7.0+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(7.0+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \vbox (2.0pt too high) in alignment at lines 9--9
+
+\vbox(8.0+0.0)x0.0, direction TLT
+.\glue(\tabskip) 0.0
+.\unsetbox(10.0+0.0)x0.0
+.\glue(\tabskip) 0.0
+
+> \box0=
+\hbox(8.0+0.0)x0.0, direction TLT
+.\vbox(8.0+0.0)x0.0, direction TLT
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x0.0, direction TLT
+...\hbox(10.0+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(10.0+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+...\glue 0.0 minus 1.0fil
+..\glue(\tabskip) 0.0
+.\vbox(8.0+0.0)x0.0, direction TLT
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x0.0, direction TLT
+...\hbox(9.0+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(9.0+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+...\glue 0.0 minus 1.0fil
+..\glue(\tabskip) 0.0
+.\vbox(8.0+0.0)x0.0, direction TLT
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x0.0, direction TLT
+...\hbox(7.0+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(7.0+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+...\glue 0.0 minus 1.0fil
+..\glue(\tabskip) 0.0
+
+! OK.
+l.9 ...1fil\cr\r{10}\cr\r{9}\cr\r{7}\cr}}\showbox0
+                                                  
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 10--10
+[]|
+
+\hbox(10.0+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(10.0+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 10--10
+[]|
+
+\hbox(3.0+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(3.0+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 10--10
+[]|
+
+\hbox(7.0+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(7.0+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 10--10
+[]|
+
+\hbox(1.0+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(1.0+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 10--10
+[]|
+
+\hbox(3.5+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(3.5+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\hbox(13.0+0.0)x0.0, direction TLT
+.\vbox(13.0+0.0)x0.0, direction TLT
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x0.0, direction TLT
+...\glue 0.0 plus 1.0fil
+...\glue(\parskip) 0.0
+...\hbox(10.0+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(10.0+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+..\glue(\tabskip) 0.0
+..\vbox(3.0+0.0)x0.0, direction TLT
+...\glue 0.0 plus 1.0fill
+...\glue(\parskip) 0.0
+...\hbox(3.0+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(3.0+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+..\glue(\tabskip) 0.0
+.\vbox(13.0+0.0)x0.0, direction TLT
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x0.0, glue set 1.0fil, direction TLT
+...\glue 0.0 plus 1.0fil
+...\glue(\parskip) 0.0
+...\hbox(7.0+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(7.0+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+..\glue(\tabskip) 0.0
+..\vbox(3.0+0.0)x0.0, glue set 2.0fill, direction TLT
+...\glue 0.0 plus 1.0fill
+...\glue(\parskip) 0.0
+...\hbox(1.0+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(1.0+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+..\glue(\tabskip) 0.0
+.\vbox(13.0+0.0)x0.0, direction TLT
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x0.0, glue set 9.0fil, direction TLT
+...\glue 0.0 plus 1.0fil
+...\glue(\parskip) 0.0
+...\hbox(3.5+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(3.5+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+..\glue(\tabskip) 0.0
+..\vbox(3.0+0.0)x0.0, direction TLT
+..\glue(\tabskip) 0.0
+
+! OK.
+l.10 ...r\omit\span\omit\vfil\r{3.5}\cr}}\showbox0
+                                                  
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 11--11
+[]|
+
+\hbox(10.0+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(10.0+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 11--11
+[]|
+
+\hbox(3.0+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(3.0+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 11--11
+[]|
+
+\hbox(7.0+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(7.0+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+
+Overfull \hbox (1.0pt too wide) in paragraph at lines 11--11
+[]|
+
+\hbox(1.2+0.0)x0.0, direction TLT
+.\localpar
+..\localinterlinepenalty=0
+..\localbrokenpenalty=0
+..\localleftbox=null
+..\localrightbox=null
+.\hbox(0.0+0.0)x0.0, direction TLT
+.\rule(1.2+*)x1.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+
+> \box0=
+\hbox(30.0+0.0)x0.0, direction TLT
+.\vbox(30.0+0.0)x0.0, glue set 7.5fil, direction TLT
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x0.0, direction TLT
+...\glue 0.0 plus 1.0fil
+...\glue(\parskip) 0.0
+...\hbox(10.0+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(10.0+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+..\glue(\tabskip) 1.0 plus 1.0fil
+..\vbox(3.0+0.0)x0.0, direction TLT
+...\hbox(3.0+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(3.0+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+..\glue(\tabskip) 1.0 plus 1.0fil
+.\vbox(30.0+0.0)x0.0, glue set 7.5fil, direction TLT
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x0.0, glue set 1.0fil, direction TLT
+...\glue 0.0 plus 1.0fil
+...\glue(\parskip) 0.0
+...\hbox(7.0+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(7.0+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+..\glue(\tabskip) 1.0 plus 1.0fil
+..\vbox(3.0+0.0)x0.0, glue set 1.0fil, direction TLT
+...\hbox(1.2+0.0)x0.0, direction TLT
+....\localpar
+.....\localinterlinepenalty=0
+.....\localbrokenpenalty=0
+.....\localleftbox=null
+.....\localrightbox=null
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\rule(1.2+*)x1.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+..\glue(\tabskip) 1.0 plus 1.0fil
+
+! OK.
+l.11 ...\r{10}&\r{3}\cr\r{7}&\r{1.2}\cr}}\showbox0
+                                                  
+
+> \box0=
+\vbox(4.0+0.0)x10.0, direction TLT
+.\hbox(1.0+0.0)x10.0, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(1.0+0.0)x10.0, direction TLT
+...\glue 0.0 plus 1.0fil
+...\rule(1.0+*)x10.0
+...\glue 0.0 plus 1.0fil
+..\glue(\tabskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(1.0+0.0)x10.0, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(1.0+0.0)x10.0, glue set 1.5fil, direction TLT
+...\glue 0.0 plus 1.0fil
+...\rule(1.0+*)x7.0
+...\glue 0.0 plus 1.0fil
+..\glue(\tabskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(1.0+0.0)x10.0, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(1.0+0.0)x10.0, glue set 2.75fil, direction TLT
+...\glue 0.0 plus 1.0fil
+...\rule(1.0+*)x4.5
+...\glue 0.0 plus 1.0fil
+..\glue(\tabskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(1.0+0.0)x10.0, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(1.0+0.0)x10.0, glue set 0.45fil, direction TLT
+...\glue 0.0 plus 1.0fil
+...\rule(1.0+*)x9.1
+...\glue 0.0 plus 1.0fil
+..\glue(\tabskip) 0.0
+
+! OK.
+l.13 ...\cr\r{7}\cr\r{4.5}\cr\r{9.1}\cr}}\showbox0
+                                                  
+
+
+Overfull \hbox (2.0pt too wide) in alignment at lines 14--14
+[]
+
+\hbox(0.0+0.0)x8.0, direction TLT
+.\glue(\tabskip) 0.0
+.\unsetbox(0.0+0.0)x10.0
+.\glue(\tabskip) 0.0
+
+> \box0=
+\vbox(3.0+0.0)x8.0, direction TLT
+.\hbox(1.0+0.0)x8.0, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(1.0+0.0)x10.0, direction TLT
+...\rule(1.0+*)x10.0
+...\glue 0.0 minus 1.5
+..\glue(\tabskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(1.0+0.0)x8.0, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(1.0+0.0)x10.0, direction TLT
+...\rule(1.0+*)x9.0
+...\glue 0.0 minus 1.5
+..\glue(\tabskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(1.0+0.0)x8.0, direction TLT
+..\glue(\tabskip) 0.0
+..\hbox(1.0+0.0)x10.0, direction TLT
+...\rule(1.0+*)x7.0
+...\glue 0.0 minus 1.5
+..\glue(\tabskip) 0.0
+
+! OK.
+l.14 ...5pt\cr\r{10}\cr\r{9}\cr\r{7}\cr}}\showbox0
+                                                  
+
+)
+No pages of output.
+
