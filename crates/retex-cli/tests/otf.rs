@@ -439,6 +439,39 @@ fn lualibs_table_getn() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// lualibs is loaded, whole, by the first use of one of its names that
+/// retex does not define itself, and not before.
+#[test]
+fn lualibs_loaded_when_used() {
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-lualibs2", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("l.lua"),
+        r#"local function loaded() return tostring(package.loaded.lualibs ~= nil) end
+local before = loaded() .. tostring(table.nosuch) .. tostring(nosuch) .. loaded()
+local text = utilities.templates.replace("a %b% c", { b = "X" })
+texio.write_nl("log", "lualibs: " .. table.concat({ before, text, loaded(),
+  ("abc"):tohex(), type(dir.mkdirs), type(inspect), type(gzip.compress) }, "|"))
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("l.tex"),
+        "\\documentclass{article}\n\\begin{document}\n\\directlua{dofile('l.lua')}\n\\end{document}\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=lualatex", "-interaction=nonstopmode", "l.tex"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("l.log")).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    let expected = "lualibs: falsenilnilfalse|a X c|true|616263|function|function|function";
+    assert!(log.contains(expected), "{log}");
+}
+
 /// The rest of lualibs that packages call (luatexko, luadraw, luamml, …),
 /// with the results lualatex gives (observed), and LuaTeX's `sha2`.
 #[test]

@@ -16,6 +16,9 @@
   microtype uses it for `\DisableLigatures[...]` and `no ligatures={...}`
   with Type 1 fonts, which had no effect.
 * Boxes show a font made with `\copyfont` by its own name.
+* Lua: the functions of lualibs that retex does not have itself (`dir`,
+  `gzip`, `inspect`, `utilities.templates`, ...) come from the installed
+  lualibs, which is loaded when one of them is first used.
 * The brace of `\underbrace` below a narrow formula is centred with
   Concrete Math (#118). A glyph of a CFF font whose advance is 0 in the
   `hmtx` table now has the width of its outline's description, which can be
