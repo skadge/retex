@@ -117,6 +117,26 @@ impl Node {
         }
     }
 
+    /// Puts the space `c` after the node's last run, if text ends it.
+    fn end_word(&mut self, c: char) -> bool {
+        match self.items.last_mut() {
+            Some(Item::Run(r)) => {
+                if !r.text.ends_with(char::is_whitespace) {
+                    r.text.push(c);
+                    r.char_x.push(r.x1);
+                    r.codes.push(u32::MAX);
+                }
+                true
+            }
+            Some(Item::Node(n))
+                if !CAPTURED.contains(&n.role.as_str()) && !DRAWN.contains(&n.role.as_str()) =>
+            {
+                n.end_word(c)
+            }
+            _ => false,
+        }
+    }
+
     /// The numeric property `key` of the node's mark.
     pub fn num(&self, key: &str) -> Option<f64> {
         self.mark.prop(key)?.parse().ok()
@@ -283,6 +303,8 @@ pub struct Collector {
     /// Where the last run, if turned, ends on the page, and its place in
     /// the text.
     turned_end: Option<((f64, f64), (f64, f64))>,
+    /// A space that TeX has before the next run.
+    space: Option<char>,
 }
 
 impl Collector {
@@ -297,6 +319,7 @@ impl Collector {
             turned: Vec::new(),
             unknown: BTreeSet::new(),
             turned_end: None,
+            space: None,
         }
     }
 
@@ -437,6 +460,13 @@ impl Hooks for Collector {
         if let Some(r @ ("eol" | "hyphen" | "join")) = mark.prop("R") {
             if let Some(top) = self.stack.last_mut() {
                 top.end_line(r);
+            }
+            return;
+        }
+        if let Some(r @ ("space" | "nbsp")) = mark.prop("R") {
+            let c = if r == "space" { ' ' } else { '\u{a0}' };
+            if !self.stack.last_mut().is_some_and(|top| top.end_word(c)) {
+                self.space = Some(c);
             }
             return;
         }
@@ -588,12 +618,20 @@ impl Hooks for Collector {
             false => run.char_x.to_vec(),
         };
         let alpha = if taken { run.alpha.min(1.0) } else { 1.0 };
+        let (mut text, mut char_x, mut codes) = (run.text.clone(), char_x, run.codes.to_vec());
+        if let Some(c) = self.space.take()
+            && !text.starts_with(char::is_whitespace)
+        {
+            text.insert(0, c);
+            char_x.insert(0, x0);
+            codes.insert(0, u32::MAX);
+        }
         if let Some(top) = self.stack.last_mut() {
             top.items.push(Item::Run(Run {
-                text: run.text.clone(),
+                text,
                 char_x,
                 page_x: Vec::new(),
-                codes: run.codes.to_vec(),
+                codes,
                 x0,
                 x1,
                 y,

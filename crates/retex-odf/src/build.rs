@@ -2588,7 +2588,7 @@ impl Content {
                 text.insert(0, ' ');
                 prefix = spaces as isize;
             }
-            Gap::Space if !text.starts_with(' ') => {
+            Gap::Space if !text.starts_with([' ', '\u{a0}']) => {
                 text.insert(0, ' ');
                 prefix = 1;
             }
@@ -2673,7 +2673,9 @@ impl Content {
         if let Some(&k) = ctx.formulas.get(&(r as *const Run)) {
             shown = vec![shown_formula(k, shown, store)];
         }
-        let broken = self.prev.as_ref().is_some_and(|p| p.eol);
+        // (A link has a run for each line, and for what follows a space
+        // that is marked.)
+        let broken = self.prev.as_ref().is_some_and(|p| p.eol || p.space);
         append(&mut self.line, shown);
         if broken {
             join_links(&mut self.line);
@@ -2689,7 +2691,7 @@ impl Content {
             x1: r.x1,
             size: r.size,
             eol: r.eol,
-            space: text.ends_with(' '),
+            space: text.ends_with([' ', '\u{a0}']),
             frame,
         });
     }

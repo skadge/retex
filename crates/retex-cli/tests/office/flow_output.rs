@@ -699,3 +699,69 @@ fn grounds_of_empty_footlines() {
     let foot = foot.split("</style:footer>").next().unwrap_or_default();
     assert!(!foot.contains("draw:image"), "{foot}");
 }
+
+/// The spaces of a font whose spaces are narrow, and those where no line
+/// may break: they are TeX's, not wide gaps of the page.
+#[test]
+fn spaces_of_tex() {
+    let tex = "\\documentclass{article}\\usepackage[french]{babel}\n\
+               \\spaceskip=.1em plus .05em minus .02em\n\
+               \\begin{document}La nuit tombe : voil\u{e0} ! M.~Dupont dit oui, 10\\,km,\n\
+               \\textbf{en gras} et \\verb|a  b|.\n\\end{document}\n";
+    let html = html_of("texspaces", tex);
+    let body = &html[html.find("<body").unwrap()..];
+    let mut text = String::new();
+    let mut tag = false;
+    for c in body.chars() {
+        match c {
+            '<' => tag = true,
+            '>' => tag = false,
+            c if !tag => text.push(c),
+            _ => {}
+        }
+    }
+    let want =
+        "La nuit tombe\u{a0}: voil\u{e0}\u{a0}! M.\u{a0}Dupont dit oui, 10\u{a0}km, en gras et a";
+    assert!(text.contains(want), "{text}");
+}
+
+/// The headings of memoir and KOMA-Script, whose sectioning commands are
+/// not LaTeX's, at every level.
+#[test]
+fn headings_of_other_classes() {
+    for class in ["memoir", "scrbook", "scrartcl"] {
+        let tex = format!(
+            "\\documentclass{{{class}}}\\begin{{document}}\n\
+             \\section{{One}}Text.\\subsection{{Two}}Text.\\section*{{Three}}Text.\n\
+             \\paragraph{{Four}}Text.\\end{{document}}\n"
+        );
+        let md = text_of(&format!("heads{class}"), &tex, "markdown", "md");
+        let heads: Vec<&str> = md.lines().filter(|l| l.starts_with('#')).collect();
+        assert_eq!(heads.len(), 3, "{class}: {md}");
+        for (head, name) in heads.iter().zip(["One", "Two", "Three"]) {
+            assert!(head.ends_with(name), "{class}: {head}");
+        }
+    }
+}
+
+/// Small capitals are marked as such whether they are a font of their own
+/// (Latin Modern) or a feature, also one that Libertinus writes as
+/// sequences of one glyph.
+#[test]
+fn small_capitals_of_fonts() {
+    for package in ["", "\\usepackage{libertinus}"] {
+        let tex = format!(
+            "\\documentclass{{article}}{package}\\begin{{document}}\n\
+             Text \\textsc{{Small Capitals}} text.\\end{{document}}\n"
+        );
+        let html = html_of(&format!("smallcaps{}", package.len()), &tex);
+        let class = html.split("font-variant:small-caps").next().unwrap();
+        let class = &class[class.rfind("\n.").unwrap() + 2..];
+        let class = &class[..class.find('{').unwrap()];
+        let span = html
+            .split(&format!("<span class=\"{class}\">"))
+            .nth(1)
+            .unwrap_or_default();
+        assert!(span.trim_start().starts_with("Small Capitals"), "{html}");
+    }
+}

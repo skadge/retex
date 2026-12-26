@@ -25,6 +25,9 @@ pub struct FontFace {
     /// The advance of each glyph, in ems.
     advances: Vec<f32>,
     small_caps: HashSet<(u16, u16)>,
+    /// Whether the font's lowercase letters are small capitals (Latin
+    /// Modern Roman Caps).
+    capitals: bool,
     superiors: HashSet<(u16, u16)>,
     inferiors: HashSet<(u16, u16)>,
 }
@@ -69,6 +72,7 @@ impl FontFace {
                     .map(|g| (f64::from(f.hmtx.advances[g]) / upem) as f32)
                     .collect(),
                 small_caps,
+                capitals: is_capitals(ps_name),
                 superiors,
                 inferiors,
             };
@@ -86,6 +90,7 @@ impl FontFace {
             cmap: None,
             advances: Vec::new(),
             small_caps: HashSet::new(),
+            capitals: is_capitals(ps_name),
             superiors: HashSet::new(),
             inferiors: HashSet::new(),
         }
@@ -129,6 +134,13 @@ impl FontFace {
     }
 }
 
+/// Whether a font's name says that its lowercase letters are small
+/// capitals: `LMRomanCaps10-Regular`, `CMCSC10`, `Alegreya SC`.
+fn is_capitals(ps_name: &str) -> bool {
+    let name = ps_name.split('-').next().unwrap_or(ps_name);
+    name.contains("Caps") || name.ends_with("SC") || name.to_ascii_uppercase().starts_with("CMCSC")
+}
+
 /// The single substitutions of a font's features `tags` (`smcp` and
 /// `pcap`: the glyphs and their small, or petite, capitals).
 fn substitutions(f: &OpenTypeFont, tags: &[&[u8; 4]]) -> HashSet<(u16, u16)> {
@@ -155,6 +167,17 @@ fn substitutions(f: &OpenTypeFont, tags: &[&[u8; 4]]) -> HashSet<(u16, u16)> {
                     } => {
                         for (g, s) in coverage.glyphs().into_iter().zip(substitutes) {
                             out.insert((g, *s));
+                        }
+                    }
+                    // (Libertinus has its small capitals so.)
+                    GsubSubtable::Multiple {
+                        coverage,
+                        sequences,
+                    } => {
+                        for (g, s) in coverage.glyphs().into_iter().zip(sequences) {
+                            if let [s] = s[..] {
+                                out.insert((g, s));
+                            }
                         }
                     }
                     _ => {}
@@ -442,7 +465,7 @@ pub fn text_style(
         color: Some(hex(color)),
         bold: face.bold,
         italic: face.italic,
-        small_caps,
+        small_caps: small_caps || face.capitals,
         // (Not -0.)
         raise: (raise / size.max(1e-6) * 100.0).round() / 100.0 + 0.0,
         ..TextStyle::default()

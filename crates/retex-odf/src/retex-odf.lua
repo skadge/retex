@@ -11,6 +11,8 @@
 --                literals move the origin to the current point); the
 --                ends of the other lines /ODF <</R (eol)>> DP, or
 --                (hyphen) after a hyphenation, (join) in a \url;
+--   spaces       (text documents) /ODF <</R (space)>> DP at a space that
+--                is narrow, (nbsp) at one where no line may break;
 --   headings     /H level /N number in the mark of a heading's paragraph
 --                (\@startsection's with a skip after; chapter heads, of
 --                level 0 and one number for their paragraphs; titlesec's,
@@ -55,6 +57,7 @@
 retexodf = retexodf or {}
 
 local bp = 72 / 72.27 / 65536
+local math_abs = math.abs
 
 local function num(v)
   return string.format("%.3f", (v or 0) * bp)
@@ -791,10 +794,109 @@ local function escaped(text)
   return (text:gsub("[\\()]", function(c) return "\\" .. c end))
 end
 
+-- Whether font `id` is monospaced (the spaces of verbatim text, which
+-- LaTeX keeps from breaking, are ordinary ones and wide), and its size.
+local fonts = {}
+local function font_info(id)
+  local f = fonts[id]
+  if not f then
+    local d = font.getfont(id) or {}
+    local c = d.characters or {}
+    local i, m = c[0x69], c[0x6d]
+    f = { mono = i and m and i.width == m.width or false, size = d.size or 655360 }
+    fonts[id] = f
+  end
+  return f
+end
+
+local MATHNODE = node.id("math")
+local DIR = node.id("dir")
+local SPACE, XSPACE
+for k, v in pairs(node.subtypes("glue")) do
+  if v == "spaceskip" then
+    SPACE = k
+  elseif v == "xspaceskip" then
+    XSPACE = k
+  end
+end
+
+-- Marks the spaces between words that their width does not show (a
+-- narrow font's, in a tight line), /R (space), and those where no line
+-- may break (`~`, French punctuation, \,), /R (nbsp). The conversion takes
+-- the other wide gaps for spaces. Text from right to left is ordered by
+-- its places on the page.
+local function mark_spaces(parent, rtl)
+  -- The last glyph, the content before the current node, and whether a
+  -- penalty after it forbids a break.
+  local glyph, before, tied
+  rtl = rtl or parent.dir == "TRT"
+  local math = false
+  local n = parent.head
+  while n do
+    local id, following = n.id, n.next
+    if id == GLYPH then
+      glyph, before, tied = n, n, false
+    elseif id == HLIST or id == VLIST then
+      if n.head then
+        mark_spaces(n, rtl)
+        before = n
+      end
+      tied = false
+    elseif id == MATHNODE then
+      math = n.subtype == 0
+      before, tied = n, false
+    elseif id == DISC or id == RULE then
+      before, tied = n, false
+    elseif id == DIR then
+      if tostring(n.dir):find("TRT") then
+        rtl = true
+      end
+    elseif id == PENALTY then
+      tied = n.penalty >= 10000
+    elseif (id == GLUE or id == KERN) and parent.id == HLIST and glyph and before
+      and not rtl and not math then
+      local f = font_info(glyph.font)
+      local mark
+      if id == KERN then
+        -- \, (\thinspace, a sixth of an em)
+        if n.subtype == 1 and math_abs(n.kern - f.size / 6) < f.size / 100 then
+          mark = "nbsp"
+        end
+      elseif n.width > 0 and n.subtype <= XSPACE
+        and not (node.has_attribute(glyph, url) and before == glyph) then
+        local width = node.effective_glue(n, parent)
+        -- (\textbf and its like put the space before them back as a skip.)
+        local word = n.subtype == SPACE or n.subtype == XSPACE
+          or n.width > f.size / 12 and n.width < f.size and n.stretch > 0 and n.shrink > 0
+        if tied and width < f.size and (word or width > f.size / 20) then
+          mark = "nbsp"
+        elseif word and width < f.size / 5 then
+          mark = "space"
+        end
+      end
+      if mark and not f.mono then
+        -- Text goes on after it.
+        local after = following
+        while after and (after.id == WHATSIT or after.id == PENALTY or after.id == KERN) do
+          after = after.next
+        end
+        if after and after.id ~= GLUE then
+          node.insert_before(parent.head, n, literal("/ODF <</R (" .. mark .. ")>> DP"))
+        end
+      end
+      if id == GLUE then
+        tied = false
+      end
+    end
+    n = following
+  end
+end
+
 luatexbase.add_to_callback("pre_shipout_filter", function(box)
   if box.head then
     number_lists(box.head, { n = 0 })
     if retexodf.text then
+      mark_spaces(box, false)
       mark_rules(box)
     end
   end
@@ -1486,6 +1588,26 @@ local tex_code = [[
     \def\@ssect##1##2##3{\@tempskipa##3\relax
       \ifdim\@tempskipa>\z@\retexodf@heading\retexodf@level\fi
       \retexodf@ssect{##1}{##2}{##3}}%
+    % (memoir's \@startsection has its own \@sect, KOMA-Script all of
+    % its own.)
+    \ifdefined\M@sect
+      \let\retexodf@msect\M@sect
+      \def\M@sect##1##2##3##4##5{\@tempskipa##5\relax
+        \ifdim\@tempskipa>\z@\retexodf@heading{##2}\fi
+        \retexodf@msect{##1}{##2}{##3}{##4}{##5}}%
+    \fi
+    \ifdefined\scr@startsection
+      \let\retexodf@scrstart\scr@startsection
+      \def\scr@startsection##1##2{\def\retexodf@level{\numexpr##2\relax}%
+        \retexodf@scrstart{##1}{##2}}%
+      \let\retexodf@scrsect\scr@sect
+      \def\scr@sect##1##2{\retexodf@scrhead{##2}\retexodf@scrsect{##1}{##2}}%
+      \let\retexodf@scrssect\scr@ssect
+      \def\scr@ssect{\retexodf@scrhead\retexodf@level\retexodf@scrssect}%
+      \def\retexodf@scrhead##1{%
+        \expandafter\ifx\csname if@startsection@runin\expandafter\endcsname
+          \csname iftrue\endcsname\else\retexodf@heading{##1}\fi}%
+    \fi
     \let\retexodf@xsect\@xsect
     \def\@xsect{\directlua{retexodf.heading = nil}\retexodf@xsect}%
   \fi

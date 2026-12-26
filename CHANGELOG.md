@@ -81,6 +81,16 @@
   text on `body`, headings stayed as they were.
 * Words that TeX set close together in a tight line are no longer joined in
   the text formats.
+* The spaces of the text formats are TeX's. They were found by their width
+  on the page, and words were joined in fonts with narrow spaces such as EB
+  Garamond (every space of a line could be lost). Spaces where no line may
+  break (`~`, `\,`, French punctuation) are no-break spaces.
+* The headings of memoir and of the KOMA-Script classes are headings in the
+  text formats at every level. Only the chapters were.
+* Small capitals are marked as such in the text formats also with Latin
+  Modern, whose small capitals are a font of their own, and with Libertinus.
+* Pieces of text of one style that follow each other are one piece in the
+  text formats, which makes the files smaller.
 
 ## 2.12.1 (2026-12-25)
 
