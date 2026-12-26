@@ -1398,6 +1398,7 @@ dependencies = [
  "retex-lpeg",
  "retex-mp",
  "retex-pdf",
+ "retex-pdf-reader",
  "sha2",
 ]
 

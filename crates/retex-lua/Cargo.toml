@@ -24,6 +24,7 @@ all = { level = "warn", priority = -1 }
 retex-engine.workspace = true
 retex-kpath.workspace = true
 retex-pdf.workspace = true
+retex-pdf-reader.workspace = true
 retex-font.workspace = true
 retex-hyph.workspace = true
 retex-lpeg.workspace = true

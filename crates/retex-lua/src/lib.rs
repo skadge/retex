@@ -49,6 +49,7 @@ mod siolib;
 mod upattern;
 // Not in the browser build: std::net makes the module import WASI
 // sockets, which runtimes without network access (Node's WASI) lack.
+mod pdfelib;
 #[cfg(not(target_family = "wasm"))]
 mod socketlib;
 mod statuslib;
@@ -367,6 +368,7 @@ impl LuaTexHost {
         pdflib::install(&lua)?;
         vflib::install(&lua)?;
         zliblib::install(&lua)?;
+        pdfelib::install(&lua)?;
         mimelib::install(&lua)?;
         retex_engine::timing::mark("create: Lua libraries");
         retex_lpeg::install(&lua)?;
