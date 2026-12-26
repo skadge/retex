@@ -11,6 +11,11 @@
   their expansion in the natural width of a new box around the line
   (`\hbox{\unhbox...}`, as algpseudocodex does), and the kerns inside
   discretionaries expand too, as in LuaTeX.
+* `\tagcode` takes away a character's ligatures and kerns (-1), its larger
+  characters (-2) or its extensible recipe (-4), as in LuaTeX and pdfTeX.
+  microtype uses it for `\DisableLigatures[...]` and `no ligatures={...}`
+  with Type 1 fonts, which had no effect.
+* Boxes show a font made with `\copyfont` by its own name.
 * The brace of `\underbrace` below a narrow formula is centred with
   Concrete Math (#118). A glyph of a CFF font whose advance is 0 in the
   `hmtx` table now has the width of its outline's description, which can be

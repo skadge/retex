@@ -1,7 +1,20 @@
-\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+% \tagcode takes tags away: the ligatures and kerns with the characters
+% after a character (odd), its larger characters (2), its extensible recipe (4).
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\^=7
 \directlua{tex.enableprimitives("", tex.extraprimitives())}
-\font\tenrm=cmr10 \font\tenex=cmex10
-\message{[\the\tagcode\tenrm`. \the\tagcode\tenrm`f \the\tagcode\tenrm`A \the\tagcode\tenrm`- \the\tagcode\tenrm`| \the\tagcode\tenex0 \the\tagcode\tenex"10 \the\tagcode\tenex"3C \the\tagcode\tenrm 200]}
-\tagcode\tenrm`A=5 \message{[\the\tagcode\tenrm`A]}
-\message{[\the\efcode\tenrm`A]}
+\showboxbreadth100 \showboxdepth100 \tracingonline1 \hbadness10000
+\font\x=cmex10 \font\y=cmsy10 \font\z=cmr10
+\textfont3\x \scriptfont3\x \scriptscriptfont3\x \textfont2\y \scriptfont2\y
+\scriptscriptfont2\y \textfont0\z \scriptfont0\z \scriptscriptfont0\z
+\def\r#1{\the\tagcode#1`f,\the\tagcode#1`A,\the\tagcode#1`x,\the\tagcode#1200 }
+\def\t#1{\copyfont\a\z \message{\r\a}{\tagcode\a`f=#1 \tagcode\a`A=#1 \tagcode\a200=#1 }%
+  \tagcode\a`f=0 \setbox0\hbox{\a fi if AV VA}\showbox0
+  \letterspacefont\b\a0 \setbox0\hbox{\b fi AV}\showbox0
+  \message{#1: \r\a\r\b
+    \directlua{local c=font.fonts[font.id('a')].characters tex.print((c[102].ligatures and 'lig' or '')..(c[65].kerns and 'kern' or ''))}}}
+\t{-1}\t0\t1\t{-2}\t{-3}\t{-8}
+\def\d#1{\setbox0\hbox{$\left\delimiter"028300 \vcenter{\hrule height#1}\right.$}\showbox0 }
+\def\m#1#2{\copyfont\w\x \textfont3\w \scriptfont3\w \scriptscriptfont3\w \tagcode\w#1=#2
+  \message{#1:#2 \the\tagcode\w0,\the\tagcode\w16,\the\tagcode\w48}\d{20pt}\d{90pt}}
+\m00 \m0{-2}\m{16}{-6}\m{48}{-2}\m{48}{-4}\m0{-5}
 \end

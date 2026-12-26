@@ -1051,6 +1051,7 @@ impl Engine {
                     codes.insert(r.u32()?, r.i32()?);
                 }
             }
+            fi.drop_lig_kern();
             fi.ignore_ligatures = r.i32()?;
             if r.u()? != 0 {
                 fi.expansion = Some(crate::expansion::FontExpansion {

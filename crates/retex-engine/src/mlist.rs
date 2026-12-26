@@ -584,7 +584,12 @@ impl Engine {
         if let Some(t) = self.tfm_of(f)
             && let Some(ci) = t.char_info(c)
         {
-            return (ci.tag, u32::from(ci.remainder));
+            let dropped = self.font(f).dropped_tags(c);
+            return match ci.tag {
+                2 if dropped & 2 != 0 => (0, 0),
+                3 if dropped & 4 != 0 => (0, 0),
+                tag => (tag, u32::from(ci.remainder)),
+            };
         }
         if let Some(m) = self.math_char(f, c) {
             if let Some(n) = m.next {
