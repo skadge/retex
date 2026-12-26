@@ -3,7 +3,7 @@
 
 \subsection{Artikel und Projektanträge}
 
-Gemessen auf einem Rechner (8 Kerne, \TeX{} Live 2025, gefüllte
+Gemessen auf einem Rechner mit 8 Kernen (\TeX{} Live 2025, gefüllte
 Schrift-Caches). Ein Durchlauf: der Median von fünf Läufen, mit
 vorhandenen Hilfsdateien. Vollständiger Build: aus einem leeren
 Verzeichnis, lualatex mit BibTeX oder biber und zwei weiteren
@@ -65,27 +65,27 @@ unbelasteten Rechner.)
 
 Das Korpus aus \cref{sec:corpus} liefert neuere Zahlen für die größten
 davon und für das Handbuch von ProfCollege (619 Seiten MetaPost und
-TikZ, über luamplib): vollständige Builds, gemessen am 21.\,11.\,2026
-mit retex 2.0.0-beta.4, jeweils drei Dokumente gleichzeitig auf
-demselben Rechner, für beide Programme also langsamer als in der
-Tabelle oben.
+TikZ, über luamplib): vollständige Builds, gemessen am 26.\,12.\,2026
+mit retex 2.14.0, jeweils sechs Dokumente gleichzeitig auf einem anderen
+Rechner (24 Kerne), für beide Programme. Mit den Tabellen oben sind sie
+nicht vergleichbar.
 \begin{center}
 \small
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
 Dokument & Seiten & lualatex & retex & Beschleunigung\\
 \midrule
-ProfCollege-Handbuch & 619 & 1295\,s & 756\,s & 1,71×\\
-pgf/TikZ-Handbuch & 1323 & 918\,s & 442\,s & 2,08×\\
-tabularray-Handbuch & 222 & 259\,s & 74\,s & 3,50×\\
-chemfig-Handbuch & 93 & 240\,s & 192\,s & 1,25×\\
+ProfCollege-Handbuch & 619 & 1051\,s & 616\,s & 1,71×\\
+pgf/TikZ-Handbuch & 1323 & 662\,s & 295\,s & 2,24×\\
+tabularray-Handbuch & 222 & 193\,s & 53\,s & 3,67×\\
+chemfig-Handbuch & 93 & 184\,s & 134\,s & 1,37×\\
 \bottomrule
 \end{tabular}
 \end{center}
 Bei den 647 für lualatex geschriebenen Dokumenten des Korpus ist ein
-vollständiger Build im Median 2,5-mal schneller als mit lualatex, und
-zusammen werden sie 1,95-mal schneller gebaut (4294\,s gegenüber
-8356\,s). Mehr als die Hälfte eines ProfCollege-Durchlaufs entfällt auf
+vollständiger Build im Median 2,7-mal schneller als mit lualatex, und
+zusammen werden sie 2,0-mal schneller gebaut (3243\,s gegenüber
+6597\,s). Mehr als die Hälfte eines ProfCollege-Durchlaufs entfällt auf
 Lua (überwiegend die Arbeit von luamplib rund um den MetaPost-Interpreter,
 der selbst wenig Zeit braucht), pgf und xint; nativer Code für xint und
 für die Anbindung von luamplib sind die nächsten Schritte.

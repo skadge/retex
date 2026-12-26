@@ -135,20 +135,21 @@ are written for lualatex, and 111 for pdflatex, which retex then runs
 in `--compat=pdflatex`. Each is built with the reference engine and
 with retex, and their pages are compared as images.
 
-![retex on the test corpus: 640 of 647 documents identical to lualatex's, 52 of 111 to pdflatex's; the speed-up of a full build over lualatex, median 2.5×](docs/corpus.svg)
+![retex on the test corpus: 646 of 647 documents identical to lualatex's, 52 of 111 to pdflatex's; the speed-up of a full build over lualatex, median 2.7×](docs/corpus.svg)
 
-* 640 of the 647 documents written for lualatex (99%) have every page
-  identical to lualatex's; the other 7 differ on a few pages, mostly by
-  a fraction of a point (one pixel of antialiasing, a glyph shifted in
-  a figure).
+* 646 of the 647 documents written for lualatex have every page identical
+  to lualatex's. ProfCollege's manual differs on one page of 619, where a
+  figure uses a colour that the package does not define.
 * retex writes a PDF for every document, with the same number of pages,
   and none crashes or times out.
-* A full build is a median 2.5× faster than lualatex's, and the 647
-  documents build 1.95× faster (4294 s against 8356 s, three documents
-  at a time on 8 cores).
+* A full build is a median 2.7× faster than lualatex's, and the 647
+  documents build 2.0× faster (3243 s against 6597 s, six documents at a
+  time on 24 cores).
 * The pdflatex mode is newer: 52 of the 111 documents written for
   pdflatex are identical to pdflatex's on every page, as are 86% of
-  their pages.
+  their pages. A full build is a median 1.4× faster than pdflatex's.
+
+These figures are of 2026-12-26, with retex 2.14.0 and TeX Live 2025.
 
 `cargo xtask corpus run` runs it (see the manual, "How retex is tested"); the
 results of each document are in `bench/corpus-baseline.json`, and
@@ -239,7 +240,7 @@ in the manual, "retex in editors".
 
 ## Status
 
-**Status:** 2.13.0. Large documents compile
+**Status:** 2.14.0. Large documents compile
 correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 MetaPost figures (luamplib),
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,

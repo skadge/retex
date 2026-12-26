@@ -3,8 +3,8 @@
 
 \subsection{Artículos y propuestas}
 
-Medido en una sola máquina (8 núcleos, \TeX{} Live 2025, cachés de
-fuentes ya calientes). Una pasada: la mediana de cinco ejecuciones, con
+Medido en una máquina de 8 núcleos (\TeX{} Live 2025, cachés de fuentes
+ya calientes). Una pasada: la mediana de cinco ejecuciones, con
 los archivos auxiliares presentes. Compilación completa: desde un
 directorio limpio, lualatex con BibTeX o biber y dos ejecuciones más de
 lualatex, frente a un único \verb|retex doc.tex|.
@@ -64,25 +64,25 @@ máquina sin otra carga.)
 El corpus de la \cref{sec:corpus} da cifras más recientes para los más
 grandes de ellos, y para el manual de ProfCollege (619 páginas de
 MetaPost y TikZ, mediante luamplib): compilaciones completas medidas el
-21 de noviembre de 2026 con retex 2.0.0-beta.4, tres documentos a la vez
-en la misma máquina, y por tanto más lentas que en la tabla anterior
-para ambos programas.
+26 de diciembre de 2026 con retex 2.14.0, seis documentos a la vez en
+otra máquina (24 núcleos), con ambos programas. No son comparables con
+las tablas anteriores.
 \begin{center}
 \small
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
 documento & páginas & lualatex & retex & aceleración\\
 \midrule
-manual de ProfCollege & 619 & 1295\,s & 756\,s & 1,71×\\
-manual de pgf/TikZ & 1323 & 918\,s & 442\,s & 2,08×\\
-manual de tabularray & 222 & 259\,s & 74\,s & 3,50×\\
-manual de chemfig & 93 & 240\,s & 192\,s & 1,25×\\
+manual de ProfCollege & 619 & 1051\,s & 616\,s & 1,71×\\
+manual de pgf/TikZ & 1323 & 662\,s & 295\,s & 2,24×\\
+manual de tabularray & 222 & 193\,s & 53\,s & 3,67×\\
+manual de chemfig & 93 & 184\,s & 134\,s & 1,37×\\
 \bottomrule
 \end{tabular}
 \end{center}
 En los 647 documentos del corpus escritos para lualatex, una compilación
-completa es, en mediana, 2,5 veces más rápida que con lualatex, y el
-conjunto se compila 1,95 veces más deprisa (4294\,s frente a 8356\,s).
+completa es, en mediana, 2,7 veces más rápida que con lualatex, y el
+conjunto se compila 2,0 veces más deprisa (3243\,s frente a 6597\,s).
 Más de la mitad de una pasada de ProfCollege se va en Lua (sobre todo
 en el trabajo de luamplib en torno al intérprete de MetaPost, que por sí
 mismo tarda poco), pgf y xint; los siguientes pasos son código nativo

@@ -164,7 +164,7 @@ añadidas en modo base (\texttt{Renderer=Basic}); retex solo las aplica
 en modo nodo.
 
 Una característica también puede ser una función Lua que modifica la tabla de
-la fuente, entregada a \texttt{fonts.constructors.features.otf.register} como
+la fuente, entregada a \texttt{fonts.\allowbreak constructors.\allowbreak features.\allowbreak otf.\allowbreak register} como
 \emph{manipulator}, como hace \pkg{luatexko} para la escritura vertical y la
 puntuación comprimida. retex vuelve a leer las dimensiones, la protrusión, los
 factores de expansión y los caracteres virtuales de la tabla. Las
@@ -277,10 +277,10 @@ pdf\TeX, por lo que el propio Lua\TeX{} supera pocas.
 Además de los conjuntos de pruebas, retex se compara con lualatex sobre
 un corpus de documentos reales (\cref{sec:corpus}): 638 artículos de
 arXiv, 115 manuales de paquetes de CTAN y cinco documentos de GitHub. En
-640 de los 647 escritos para lualatex, todas las páginas son idénticas
-a las de lualatex a 150\,ppp; los demás difieren en unas pocas páginas,
-casi siempre en una fracción de punto (un píxel de suavizado, un glifo
-desplazado en una figura). retex escribe un PDF para cada uno de ellos,
+646 de los 647 escritos para lualatex, todas las páginas son idénticas
+a las de lualatex a 150\,ppp con retex 2.14.0. El manual de
+\pkg{ProfCollege} difiere en una página de 619, en la que una figura usa
+un color que el paquete no define. retex escribe un PDF para cada uno de ellos,
 con el mismo número de páginas.
 
 \subsection{\TeX{} Live 2026}
@@ -437,8 +437,9 @@ escritos para lualatex (\texttt{--all}). El 21 de noviembre de 2026, 350
 de ellos eran idénticos en todas las páginas (44 de los 111 escritos
 para pdf\TeX), y el 83\,\% de todas las páginas eran idénticas; tras
 otras correcciones de ese mismo día, 52 de los 111 escritos para
-pdf\TeX{} eran idénticos, y el 86\,\% de sus páginas. La mayoría de las
-demás páginas difieren en una milésima de punto en una posición, lo que
+pdf\TeX{} eran idénticos, y el 86\,\% de sus páginas. El 26 de diciembre de
+2026, con retex 2.14.0, las cifras de estos 111 eran las mismas. La mayoría
+de las demás páginas difieren en una milésima de punto en una posición, lo que
 cambia el suavizado de un glifo. Una compilación completa fue, en
 mediana, 1,4 veces más rápida que la de pdflatex. Los archivos PDF no
 son idénticos byte a byte: los objetos se disponen como los dispone

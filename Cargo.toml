@@ -4,7 +4,7 @@ members = ["crates/*", "xtask"]
 
 [workspace.package]
 description = "A TeX engine written in Rust: a drop-in replacement for lualatex, with pixel-identical PDF output, automatic multi-pass compilation (BibTeX and biber included) and readable error messages"
-version = "2.13.0"
+version = "2.14.0"
 edition = "2024"
 rust-version = "1.88"
 license = "CC0-1.0"
@@ -15,29 +15,29 @@ keywords = ["tex", "latex", "luatex", "typesetting", "pdf"]
 categories = ["text-processing", "command-line-utilities"]
 
 [workspace.dependencies]
-retex-arith = { path = "crates/retex-arith", version = "2.13.0" }
-retex-kpath = { path = "crates/retex-kpath", version = "2.13.0" }
-retex-font = { path = "crates/retex-font", version = "2.13.0" }
-retex-hyph = { path = "crates/retex-hyph", version = "2.13.0" }
-retex-index = { path = "crates/retex-index", version = "2.13.0" }
-retex-highlight = { path = "crates/retex-highlight", version = "2.13.0" }
-retex-engine = { path = "crates/retex-engine", version = "2.13.0" }
-retex-lua = { path = "crates/retex-lua", version = "2.13.0" }
-retex-pdf = { path = "crates/retex-pdf", version = "2.13.0" }
-retex-lpeg = { path = "crates/retex-lpeg", version = "2.13.0" }
-retex-image = { path = "crates/retex-image", version = "2.13.0" }
-retex-pdf-reader = { path = "crates/retex-pdf-reader", version = "2.13.0" }
-retex-svg = { path = "crates/retex-svg", version = "2.13.0" }
-retex-flow = { path = "crates/retex-flow", version = "2.13.0" }
-retex-odf = { path = "crates/retex-odf", version = "2.13.0" }
-retex-bib = { path = "crates/retex-bib", version = "2.13.0" }
-retex-diag = { path = "crates/retex-diag", version = "2.13.0" }
-retex-lsp = { path = "crates/retex-lsp", version = "2.13.0" }
-retex-mp = { path = "crates/retex-mp", version = "2.13.0" }
-retex-pdfx = { path = "crates/retex-pdfx", version = "2.13.0" }
-retex-texlive = { path = "crates/retex-texlive", version = "2.13.0" }
-retex-synctex = { path = "crates/retex-synctex", version = "2.13.0" }
-retex-fragments = { path = "crates/retex-fragments", version = "2.13.0" }
+retex-arith = { path = "crates/retex-arith", version = "2.14.0" }
+retex-kpath = { path = "crates/retex-kpath", version = "2.14.0" }
+retex-font = { path = "crates/retex-font", version = "2.14.0" }
+retex-hyph = { path = "crates/retex-hyph", version = "2.14.0" }
+retex-index = { path = "crates/retex-index", version = "2.14.0" }
+retex-highlight = { path = "crates/retex-highlight", version = "2.14.0" }
+retex-engine = { path = "crates/retex-engine", version = "2.14.0" }
+retex-lua = { path = "crates/retex-lua", version = "2.14.0" }
+retex-pdf = { path = "crates/retex-pdf", version = "2.14.0" }
+retex-lpeg = { path = "crates/retex-lpeg", version = "2.14.0" }
+retex-image = { path = "crates/retex-image", version = "2.14.0" }
+retex-pdf-reader = { path = "crates/retex-pdf-reader", version = "2.14.0" }
+retex-svg = { path = "crates/retex-svg", version = "2.14.0" }
+retex-flow = { path = "crates/retex-flow", version = "2.14.0" }
+retex-odf = { path = "crates/retex-odf", version = "2.14.0" }
+retex-bib = { path = "crates/retex-bib", version = "2.14.0" }
+retex-diag = { path = "crates/retex-diag", version = "2.14.0" }
+retex-lsp = { path = "crates/retex-lsp", version = "2.14.0" }
+retex-mp = { path = "crates/retex-mp", version = "2.14.0" }
+retex-pdfx = { path = "crates/retex-pdfx", version = "2.14.0" }
+retex-texlive = { path = "crates/retex-texlive", version = "2.14.0" }
+retex-synctex = { path = "crates/retex-synctex", version = "2.14.0" }
+retex-fragments = { path = "crates/retex-fragments", version = "2.14.0" }
 thiserror = "2.0"
 usvg = { version = "0.48.1", default-features = false, features = ["text", "svgz"] }
 flate2 = "1.1"

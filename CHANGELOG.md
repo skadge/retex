@@ -1,6 +1,25 @@
 # Changelog
 
-## Unreleased
+## 2.14.0 (2026-12-26)
+
+Pages closer to lualatex's, and the Lua libraries and font features that
+LuaLaTeX packages use.
+
+Highlights since 2.13.0:
+
+* 646 of the 647 documents of the test corpus written for lualatex are
+  identical to lualatex's on every page (640 before). The other one differs
+  on one page of 619, in a figure whose colour is not defined.
+* The Lua libraries `pdfe`, `img`, `pdfscanner` and `zip`, and the functions
+  of lualibs: newpax, rpgicons, show-pdf-tags and odsfile work.
+* Font features defined in Lua, with which luatexko works, vertical writing
+  included.
+* Arabic text in `mode=node` is joined and its marks placed as in lualatex.
+* The brace of `\underbrace` below a narrow formula is centred with
+  Concrete Math (#118).
+* Fonts requested by family name are more often those of luaotfload.
+
+The changes in detail:
 
 * PDF: a cropped page of a PDF file included with a scale is placed where
   LuaTeX places it; its translation could be 0.001 bp off, its scale one
@@ -77,8 +96,7 @@
 * Fonts requested by family name: the slanted font of a family is its italic
   if it has no other (AlgolRevived, Punk Nova), and a bold italic that the
   family lacks is its regular font, as in luaotfload, where retex took the
-  oblique (Latin Modern Roman Caps).
-  A family of italics alone is found in every style (CMU Classical Serif),
+  oblique (Latin Modern Roman Caps). A family of italics alone is found in every style (CMU Classical Serif),
   and `Theano Didot` is no longer the bold font.
 
 ## 2.13.0 (2026-12-26)

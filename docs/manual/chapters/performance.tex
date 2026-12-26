@@ -3,7 +3,7 @@
 
 \subsection{Papers and proposals}
 
-Measured on one machine (8 cores, \TeX{} Live 2025, warm font caches).
+Measured on a machine with 8 cores (\TeX{} Live 2025, warm font caches).
 One pass: the median of five runs, with the auxiliary files present.
 Full build: from a clean directory, lualatex with BibTeX or biber and two
 more lualatex runs, against a single \verb|retex doc.tex|.
@@ -59,25 +59,26 @@ metropolis beamer demo & 33 & 3.6\,s & 1.9\,s & 11.2\,s & 4.0\,s\\
 
 The corpus of \cref{sec:corpus} gives newer figures for the largest of
 them, and for ProfCollege's manual (619 pages of MetaPost and TikZ,
-through luamplib): full builds measured on 2026-11-21 with retex
-2.0.0-beta.4, three documents at a time on the same machine, so slower
-than the table above for both programs.
+through luamplib): full builds measured on
+2026-12-26 with retex 2.14.0, six documents at a time on another machine
+(24 cores), with both programs. They cannot be compared with the tables
+above.
 \begin{center}
 \small
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
 document & pages & lualatex & retex & speed-up\\
 \midrule
-ProfCollege manual & 619 & 1295\,s & 756\,s & 1.71×\\
-pgf/TikZ manual & 1323 & 918\,s & 442\,s & 2.08×\\
-tabularray manual & 222 & 259\,s & 74\,s & 3.50×\\
-chemfig manual & 93 & 240\,s & 192\,s & 1.25×\\
+ProfCollege manual & 619 & 1051\,s & 616\,s & 1.71×\\
+pgf/TikZ manual & 1323 & 662\,s & 295\,s & 2.24×\\
+tabularray manual & 222 & 193\,s & 53\,s & 3.67×\\
+chemfig manual & 93 & 184\,s & 134\,s & 1.37×\\
 \bottomrule
 \end{tabular}
 \end{center}
 On the 647 documents of the corpus written for lualatex, a full build is
-a median 2.5 times faster than lualatex's, and they build together 1.95
-times faster (4294\,s against 8356\,s). More than half of a ProfCollege pass goes to
+a median 2.7 times faster than lualatex's, and they build together 2.0
+times faster (3243\,s against 6597\,s). More than half of a ProfCollege pass goes to
 Lua (mostly luamplib's work around the MetaPost interpreter, which takes
 little itself), pgf and xint; native code for xint and for luamplib's
 glue are the next steps.

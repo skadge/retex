@@ -88,7 +88,7 @@ def main():
                f'retex on {total} documents that lualatex compiles</text>')
     y += 22
     out.append(f'<text class="t2" x="{PAD}" y="{y}" font-size="13">'
-               f'{identical_all} ({100 * identical_all / total:.0f}%) have every page identical '
+               f'{identical_all} ({100 * identical_all / total:.3g}%) have every page identical '
                f'to lualatex\'s, compared as 150 dpi images</text>')
 
     # Panel 1: stacked bars by source.
@@ -139,7 +139,7 @@ def main():
     y += 18
     out.append(f'<text class="t2" x="{PAD}" y="{y}" font-size="12">'
                f'documents per range, median {med:.1f}×: lualatex rerun as LaTeX asks, '
-               f'against one retex run (three documents at a time on 8 cores)</text>')
+               f'against one retex run (six documents at a time on 24 cores)</text>')
     hist = [0] * len(BINS)
     for s in speedups:
         i = max(k for k, lo in enumerate(BINS) if s >= lo)

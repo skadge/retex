@@ -161,7 +161,7 @@ Base-Modus an (\texttt{Renderer=Basic}); retex wendet sie nur im
 Node-Modus an.
 
 Ein Feature kann auch eine Lua-Funktion sein, die die Tabelle der Schrift
-ändert und die \texttt{fonts.constructors.features.otf.register} als
+ändert und die \texttt{fonts.\allowbreak constructors.\allowbreak features.\allowbreak otf.\allowbreak register} als
 \emph{manipulator} erhält, wie bei \pkg{luatexko} für vertikalen Satz und
 verengte Interpunktion. retex liest die Maße, den Randausgleich, die
 Dehnungsfaktoren und die virtuellen Zeichen aus der Tabelle zurück. Die
@@ -277,11 +277,11 @@ daher besteht Lua\TeX{} selbst nur wenige davon.
 
 Über die Testsuiten hinaus wird retex auf einem Korpus realer Dokumente
 mit lualatex verglichen (\cref{sec:corpus}): 638 arXiv-Artikel, 115
-Handbücher von CTAN-Paketen und fünf Dokumente von GitHub. Bei 640 der
-647 für lualatex geschriebenen Dokumente ist jede Seite bei 150\,dpi mit
-der von lualatex identisch; die übrigen unterscheiden sich auf wenigen
-Seiten, meist um den Bruchteil eines Punkts (ein Pixel Kantenglättung,
-eine verschobene Glyphe in einer Abbildung). retex schreibt für jedes
+Handbücher von CTAN-Paketen und fünf Dokumente von GitHub. Mit retex 2.14.0
+ist bei 646 der 647 für lualatex geschriebenen Dokumente jede Seite bei
+150\,dpi mit der von lualatex identisch. Das Handbuch von
+\pkg{ProfCollege} unterscheidet sich auf einer von 619 Seiten, wo eine
+Abbildung eine Farbe verwendet, die das Paket nicht definiert. retex schreibt für jedes
 davon ein PDF mit derselben Seitenzahl.
 
 \subsection{\TeX{} Live 2026}
@@ -440,7 +440,8 @@ pdflatex identisch sind; das elfte, mit der Schriftexpansion von
 identisch (44 der 111 für pdf\TeX{} geschriebenen), und 83\,\% aller
 Seiten waren identisch; nach späteren Korrekturen am selben Tag waren
 52 der 111 für pdf\TeX{} geschriebenen identisch und 86\,\% ihrer
-Seiten. Die meisten übrigen Seiten weichen in einer Position um ein
+Seiten. Am 2026-12-26, mit retex 2.14.0, waren die Zahlen dieser
+111 Dokumente dieselben. Die meisten übrigen Seiten weichen in einer Position um ein
 Tausendstel Punkt ab, was die Kantenglättung einer Glyphe ändert. Ein
 vollständiger Build war im Median 1,4-mal so schnell wie der von
 pdflatex. Die PDF-Dateien sind nicht Byte für Byte identisch, da retex

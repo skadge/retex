@@ -1,6 +1,6 @@
 {
   "dpi": 150,
-  "engine_version": "retex 2.0.0-beta.4 (TeX Live 2025, LaTeX 2025-11-01; LuaTeX 1.22 compatible)",
+  "engine_version": "retex 2.14.0 (TeX Live 2025, LaTeX 2025-11-01; LuaTeX 1.22 compatible)",
   "entries": {
     "0711.2834v1": {
       "pages_differing": 0,
@@ -515,8 +515,8 @@
       "status": "identical"
     },
     "1310.4058v1": {
-      "pages_differing": 1,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "1310.5407v1": {
       "pages_differing": 0,
@@ -1203,8 +1203,8 @@
       "status": "identical"
     },
     "1902.06211v1": {
-      "pages_differing": 1,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "1902.07597v2": {
       "pages_differing": 0,
@@ -1615,8 +1615,8 @@
       "status": "differs"
     },
     "2105.07067v1": {
-      "pages_differing": 2,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "2106.03494v1": {
       "pages_differing": 0,
@@ -2167,7 +2167,7 @@
       "status": "identical"
     },
     "2405.04973v2": {
-      "pages_differing": 5,
+      "pages_differing": 6,
       "status": "differs"
     },
     "2405.13224v2": {
@@ -2439,8 +2439,8 @@
       "status": "identical"
     },
     "2510.12053v1": {
-      "pages_differing": 1,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "2510.12252v2": {
       "pages_differing": 0,
@@ -2555,8 +2555,8 @@
       "status": "identical"
     },
     "algpseudocodex": {
-      "pages_differing": 1,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "amsclass-dtx": {
       "pages_differing": 0,
@@ -2847,8 +2847,8 @@
       "status": "identical"
     },
     "microtype": {
-      "pages_differing": 7,
-      "status": "differs"
+      "pages_differing": 0,
+      "status": "identical"
     },
     "moderncv": {
       "pages_differing": 0,
@@ -3035,5 +3035,5 @@
       "status": "identical"
     }
   },
-  "reference": "This is LuaHBTeX, Version 1.22.0 (TeX Live 2025/Debian) /var/lib/texmf/ls-R@1794436656 /usr/share/texmf/ls-R@1794436488 /usr/share/texlive/texmf-dist/ls-R@1794436488"
+  "reference": "This is LuaHBTeX, Version 1.22.0 (TeX Live 2025)"
 }

@@ -1,3 +1,12 @@
+retex (2.14.0-1) resolute; urgency=medium
+
+  * New upstream release: pages closer to lualatex's; the Lua libraries
+    pdfe, img, pdfscanner and zip, the functions of lualibs, and font
+    features defined in Lua (luatexko); Arabic text without HarfBuzz;
+    braces and accents of OpenType math fonts (#118).
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Sat, 26 Dec 2026 23:30:00 +0100
+
 retex (2.13.0-1) resolute; urgency=medium
 
   * New upstream release: simple and accurate layouts for HTML and EPUB,

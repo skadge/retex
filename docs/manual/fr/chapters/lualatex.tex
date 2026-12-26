@@ -166,7 +166,7 @@ ajoutées en mode \emph{base} (\texttt{Renderer=Basic}); retex ne les
 applique qu'en mode \emph{node}.
 
 Une fonctionnalité peut aussi être une fonction Lua qui modifie la table de
-la police, donnée à \texttt{fonts.constructors.features.otf.register} comme
+la police, donnée à \texttt{fonts.\allowbreak constructors.\allowbreak features.\allowbreak otf.\allowbreak register} comme
 \emph{manipulator}, ce que fait \pkg{luatexko} pour l'écriture verticale et
 la ponctuation resserrée. retex relit les dimensions, la protrusion, les
 facteurs d'expansion et les caractères virtuels de la table. Les
@@ -280,11 +280,11 @@ lui-même en réussit peu.
 
 Au-delà des suites de tests, retex est comparé à lualatex sur un corpus
 de documents réels (\cref{sec:corpus}) qui comprend 638 articles d'arXiv,
-115 manuels d'extensions du CTAN et cinq documents de GitHub. Sur 640 des
-647 documents écrits pour lualatex, chaque page est identique à celle de
-lualatex à 150\,dpi. Les autres diffèrent sur quelques pages, le plus
-souvent d'une fraction de point (un pixel d'anticrénelage, un glyphe
-décalé dans une figure). retex produit un PDF pour chacun d'eux, avec le
+115 manuels d'extensions du CTAN et cinq documents de GitHub. Avec
+retex 2.14.0, chaque page est identique à celle de lualatex à 150\,dpi
+pour 646 des 647 documents écrits pour lualatex. Le manuel de
+\pkg{ProfCollege} diffère sur une page parmi 619, où une figure utilise
+une couleur que l'extension ne définit pas. retex produit un PDF pour chacun d'eux, avec le
 même nombre de pages.
 
 \subsection{\TeX{} Live 2026}
@@ -444,7 +444,8 @@ compris ceux écrits pour lualatex (\texttt{--all}). Le 2026-11-21, 350
 d'entre eux étaient identiques sur toutes les pages (44 des 111 écrits
 pour pdf\TeX), et 83\,\% de l'ensemble des pages étaient identiques.
 Après d'autres corrections le même jour, 52 des 111 documents écrits pour
-pdf\TeX{} étaient identiques, ainsi que 86\,\% de leurs pages. La plupart
+pdf\TeX{} étaient identiques, ainsi que 86\,\% de leurs pages. Le 2026-12-26, avec
+retex 2.14.0, les chiffres de ces 111 documents étaient les mêmes. La plupart
 des autres pages diffèrent d'un millième de point dans une position, ce
 qui modifie l'anticrénelage d'un glyphe. Une compilation complète était
 en médiane 1,4 fois plus rapide que celle de pdflatex. Les fichiers PDF

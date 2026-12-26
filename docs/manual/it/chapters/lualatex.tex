@@ -159,7 +159,7 @@ modalità base (\texttt{Renderer=Basic}); retex le applica solo in
 modalità node.
 
 Una funzionalità può anche essere una funzione Lua che modifica la tabella del
-font, passata a \texttt{fonts.constructors.features.otf.register} come
+font, passata a \texttt{fonts.\allowbreak constructors.\allowbreak features.\allowbreak otf.\allowbreak register} come
 \emph{manipulator}, come fa \pkg{luatexko} per la scrittura verticale e la
 punteggiatura compressa. retex rilegge le dimensioni, la protrusione, i
 fattori di espansione e i caratteri virtuali della tabella. Le funzionalità
@@ -271,11 +271,11 @@ Lua\TeX{} stesso ne supera pochi.
 
 Oltre alle suite di test, retex viene confrontato con lualatex su un
 corpus di documenti reali (\cref{sec:corpus}): 638 articoli di arXiv,
-115 manuali di pacchetti CTAN e cinque documenti di GitHub. Su 640 dei
-647 scritti per lualatex, ogni pagina è identica a quella di lualatex a
-150\,dpi; gli altri differiscono in poche pagine, per lo più di una
-frazione di punto (un pixel di antialiasing, un glifo spostato in una
-figura). retex scrive un PDF per ciascuno di essi, con lo stesso numero
+115 manuali di pacchetti CTAN e cinque documenti di GitHub. Con retex
+2.14.0, per 646 dei 647 scritti per lualatex ogni pagina è identica a
+quella di lualatex a 150\,dpi. Il manuale di \pkg{ProfCollege} differisce
+in una pagina su 619, dove una figura usa un colore che il pacchetto non
+definisce. retex scrive un PDF per ciascuno di essi, con lo stesso numero
 di pagine.
 
 \subsection{\TeX{} Live 2026}
@@ -432,7 +432,8 @@ per lualatex (\texttt{--all}). Il 2026-11-21, 350 di essi erano identici
 in ogni pagina (44 dei 111 scritti per pdf\TeX), e l'83\,\% di tutte le
 pagine era identico; dopo correzioni successive dello stesso giorno, 52
 dei 111 scritti per pdf\TeX{} erano identici, e l'86\,\% delle loro
-pagine. La maggior parte delle altre pagine differisce di un millesimo di
+pagine. Il 2026-12-26, con retex 2.14.0, le cifre di questi 111
+erano le stesse. La maggior parte delle altre pagine differisce di un millesimo di
 punto in una posizione, il che cambia l'antialiasing di un glifo. Una
 compilazione completa è stata in mediana 1,4 volte più rapida di quella
 di pdflatex. I file PDF non sono identici byte per byte: gli oggetti sono
