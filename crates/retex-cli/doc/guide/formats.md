@@ -80,8 +80,13 @@ on its page. What the SVG conversion leaves out is not drawn either.
 (Office Open XML text, experimental), [`Document::to_odp`]
 (OpenDocument presentation, a slide per page), [`Document::to_pptx`]
 (Office Open XML presentation, a slide per beamer frame, experimental),
-[`Document::to_html`] (one HTML file with its fonts and pictures) and
+[`Document::to_html`] (one HTML file with its fonts and pictures),
+[`Document::to_epub`] (an EPUB publication, experimental) and
 [`Document::to_markdown`] convert a document whose text flows again.
+[`Document::to_html_with`] and [`Document::to_epub_with`] take
+[`WebOptions`](crate::WebOptions): the layout, `Accurate` (the document's
+fonts, sizes and spaces, the default of HTML) or `Simple` (the structure
+with a short style sheet, the default of EPUB), and a style sheet to add.
 
 These formats need marks of the document's structure in the PDF
 (headings, paragraphs, lists), which a normal build does not write. The
@@ -171,6 +176,9 @@ for d in doc.accessibility_checks() {
 [`Document::to_odp`]: crate::Document::to_odp
 [`Document::to_pptx`]: crate::Document::to_pptx
 [`Document::to_html`]: crate::Document::to_html
+[`Document::to_html_with`]: crate::Document::to_html_with
+[`Document::to_epub`]: crate::Document::to_epub
+[`Document::to_epub_with`]: crate::Document::to_epub_with
 [`Document::to_markdown`]: crate::Document::to_markdown
 [`Document::print_checks`]: crate::Document::print_checks
 [`Document::pdfx_rules`]: crate::Document::pdfx_rules

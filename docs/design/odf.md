@@ -399,6 +399,13 @@ analysis (`build.rs`) gives the model of `docs/design/flow.md`, which the
 ODT, DOCX, HTML, EPUB and Markdown writers read. The EPUB output is
 described there.
 
+- **Layouts** (`Layout`, `--layout`). `Accurate` has one class per
+  look of a paragraph, named after its role (`body`, `heading-1`,
+  `caption-2`), which also carries the style of its text. `Simple` has
+  classes only where a paragraph differs from the others, and a fixed style
+  sheet (`webstyle.rs`). In both, the main text has no element, emphasis is
+  `em` and `strong` (`webtext.rs`), and `pruned` removes the rules whose
+  elements and classes are in no page.
 - **HTML** is one file by default. The title page's paragraphs are the `header`
   (the title an `h1`, headings `h2` and below), floats `figure`s (their
   parts kept together, with a caption: `figcaption`), the abstract a

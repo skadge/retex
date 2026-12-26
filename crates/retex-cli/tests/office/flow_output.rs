@@ -501,7 +501,7 @@ fn right_to_left_paragraphs() {
     assert!(md.contains(line), "{md}");
     assert!(md.contains("1. ראשון\n2. שני"), "{md}");
     let html = html_of("rtlparah", &tex);
-    assert!(html.contains(" dir=\"rtl\"><span "), "{html}");
+    assert!(html.contains(" dir=\"rtl\">פסקה"), "{html}");
     assert!(
         html.contains("<ol ") && html.contains(" dir=\"rtl\">\n<li>"),
         "{html}"
@@ -551,9 +551,9 @@ fn grounds_of_boxes() {
                \\end{document}\n";
     let html = html_of("groundsh", tex);
     for s in [
-        "background-color:#000000;",
+        "background-color:#000000",
         "border:0.075rem solid #ff0000;",
-        "background-color:#ffff00;",
+        "background-color:#ffff00",
         "background:#0000ff",
     ] {
         assert!(html.contains(s), "{s}: {html}");
@@ -770,13 +770,11 @@ fn small_capitals_of_fonts() {
              Text \\textsc{{Small Capitals}} text.\\end{{document}}\n"
         );
         let html = html_of(&format!("smallcaps{}", package.len()), &tex);
-        let class = html.split("font-variant:small-caps").next().unwrap();
-        let class = &class[class.rfind("\n.").unwrap() + 2..];
-        let class = &class[..class.find('{').unwrap()];
-        let span = html
-            .split(&format!("<span class=\"{class}\">"))
-            .nth(1)
-            .unwrap_or_default();
-        assert!(span.trim_start().starts_with("Small Capitals"), "{html}");
+        // (With a font of its own, a class of its own.)
+        let (_, caps) = html
+            .split_once("Text <span class=\"small-caps")
+            .expect(&html);
+        assert!(caps.contains("\">Small Capitals</span> text."), "{html}");
+        assert!(html.contains("font-variant:small-caps}"), "{html}");
     }
 }

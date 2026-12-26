@@ -113,7 +113,7 @@ fn odf_output(args: &Args, r: &mut PassResult) {
         format,
         &doc_dir,
         &media,
-        &args.html,
+        (&args.html, &args.epub),
         &stem,
         args.overlay_slides,
     );
@@ -203,7 +203,8 @@ fn remove_html_pages(dir: &std::path::Path, stem: &str) {
 type Converted = (Vec<u8>, Vec<(String, Vec<u8>)>, Vec<String>);
 
 /// `pdf`, typeset with retex-odf's support code, converted to `format`
-/// (Markdown's pictures in directory `media`, HTML as `html` says, its
+/// (Markdown's pictures in directory `media`, HTML and EPUB as `html` and
+/// `epub` say, HTML's
 /// files named after `stem`); the files it refers to are read from
 /// `doc_dir`; presentations with a slide per page with
 /// `slide_per_page` (`--overlays=slides`).
@@ -212,7 +213,7 @@ pub(crate) fn convert_odf(
     format: cmdline::OutputFormat,
     doc_dir: &std::path::Path,
     media: &str,
-    html: &retex_odf::HtmlOptions,
+    (html, epub): (&retex_odf::HtmlOptions, &retex_odf::EpubOptions),
     stem: &str,
     slide_per_page: bool,
 ) -> Converted {
@@ -262,7 +263,7 @@ pub(crate) fn convert_odf(
             let c = match f {
                 cmdline::OutputFormat::Odp => retex_odf::odp(pdf, &opts),
                 cmdline::OutputFormat::Docx => retex_odf::docx(pdf, &opts),
-                cmdline::OutputFormat::Epub => retex_odf::epub(pdf, &opts, stem),
+                cmdline::OutputFormat::Epub => retex_odf::epub(pdf, &opts, epub, stem),
                 cmdline::OutputFormat::Pptx => retex_odf::pptx(pdf, &opts),
                 _ => retex_odf::odt(pdf, &opts),
             };

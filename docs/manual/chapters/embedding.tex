@@ -254,7 +254,9 @@ for e in doc.errors() {
 The options are those of the Python package, as builder methods.
 A \verb|Document| has the outputs, \verb|pdf|, \verb|to_svg|,
 \verb|to_odt|, \verb|to_odp|, \verb|to_html|, \verb|to_epub| and
-\verb|to_markdown|;
+\verb|to_markdown|
+(\verb|to_html_with| and \verb|to_epub_with| take \verb|WebOptions|, the
+layout and a style sheet);
 the images of the pages, \verb|render(page, dpi)| (an \verb|Image| of
 RGBA pixels), \verb|render_with(page, &RenderOptions)|,
 \verb|render_all| and \verb|to_png(page, dpi)|; and what the build

@@ -15,8 +15,10 @@ use sha2::{Digest, Sha256};
 
 use crate::headings::line_text;
 use crate::markup::{
-    Markup, PageHeading, Split, Syntax, esc, link_pages, no_start, owners, page_tops, split,
+    LIST_CSS, Layout, Markup, PageHeading, Split, Syntax, esc, link_pages, no_start, owners,
+    page_tops, split,
 };
+use crate::webstyle::pruned;
 use crate::zip::Zip;
 
 /// SVG pictures larger than this (in bytes) are images.
@@ -25,15 +27,39 @@ const RASTER_ABOVE: usize = 500_000;
 /// The directory of the fonts, pictures and style sheet, beside the text.
 const MEDIA: &str = "media";
 
-/// Writes `flow` as an EPUB publication, of a job named `job`, made at
-/// `modified` (UTC, `2026-12-25T10:00:00Z`): its data, and what the reader
+/// How to write the EPUB publication.
+#[derive(Clone, Debug)]
+pub struct EpubOptions {
+    /// How much of the look of the document it keeps.
+    pub layout: Layout,
+    /// A style sheet after the writer's own.
+    pub css: Option<String>,
+}
+
+impl Default for EpubOptions {
+    fn default() -> Self {
+        EpubOptions {
+            layout: Layout::Simple,
+            css: None,
+        }
+    }
+}
+
+/// Writes `flow` as an EPUB publication as `opts` says, of a job named
+/// `job`, made at `modified` (UTC, `2026-12-25T10:00:00Z`): its data, and what the reader
 /// should know.
-pub fn write(flow: &Flow, job: &str, modified: &str) -> (Vec<u8>, Vec<String>) {
+pub fn write(flow: &Flow, opts: &EpubOptions, job: &str, modified: &str) -> (Vec<u8>, Vec<String>) {
     let mut warnings = Vec::new();
     let mut blocks = Vec::new();
     reflowed(page_tops(flow, flow.blocks.clone()), &mut blocks);
     no_start(&mut blocks);
-    let mut h = Markup::new(flow, Syntax::Epub, Some(MEDIA.to_owned()), RASTER_ABOVE);
+    let mut h = Markup::new(
+        flow,
+        Syntax::Epub,
+        opts.layout,
+        Some(MEDIA.to_owned()),
+        RASTER_ABOVE,
+    );
     h.heading_ids = true;
     each_line(&mut blocks, &mut |l| {
         let anchors = l.iter().filter_map(|i| match i {
@@ -72,12 +98,17 @@ pub fn write(flow: &Flow, job: &str, modified: &str) -> (Vec<u8>, Vec<String>) {
         .collect();
     let owner = owners(&bodies);
 
-    let css = style_sheet(&mut h);
+    let pages: Vec<&str> = bodies.iter().map(String::as_str).collect();
+    let css = style_sheet(&mut h, &pages);
     let mut files = vec![(format!("{MEDIA}/style.css"), css.into_bytes())];
+    if let Some(own) = &opts.css {
+        files.push((format!("{MEDIA}/custom.css"), own.clone().into_bytes()));
+    }
     files.append(&mut h.assets.files);
     let page = Page {
         title: &title,
         lang: &lang,
+        custom: opts.css.is_some(),
     };
     let mut manifest = String::new();
     let mut spine = String::new();
@@ -179,18 +210,27 @@ fn title_of(blocks: &[Block]) -> Option<String> {
 struct Page<'a> {
     title: &'a str,
     lang: &'a str,
+    /// Whether there is a style sheet of the user's.
+    custom: bool,
 }
 
 impl Page<'_> {
     /// A document of content `body`; `chapter`: its heading.
     fn xhtml(&self, chapter: Option<&str>, body: &str) -> String {
         let (title, lang) = (esc(chapter.unwrap_or(self.title)), esc(self.lang));
+        let link = |file: &str| {
+            format!("<link rel=\"stylesheet\" type=\"text/css\" href=\"{MEDIA}/{file}\"/>\n")
+        };
+        let mut links = link("style.css");
+        if self.custom {
+            links.push_str(&link("custom.css"));
+        }
         format!(
             "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE html>\n\
              <html xmlns=\"http://www.w3.org/1999/xhtml\" \
              xmlns:epub=\"http://www.idpf.org/2007/ops\" lang=\"{lang}\" xml:lang=\"{lang}\">\n\
              <head>\n<title>{title}</title>\n\
-             <link rel=\"stylesheet\" type=\"text/css\" href=\"{MEDIA}/style.css\"/>\n</head>\n\
+             {links}</head>\n\
              <body>\n{body}</body>\n</html>\n"
         )
     }
@@ -391,9 +431,15 @@ fn right_to_left(flow: &Flow) -> bool {
 /// paragraphs, and it may not know flexible boxes: numbered equations are
 /// rows of a table, and what follows a tab to the right edge floats there
 /// (which flexible boxes ignore).
-fn style_sheet(h: &mut Markup) -> String {
+fn style_sheet(h: &mut Markup, pages: &[&str]) -> String {
+    let mut fonts = String::new();
     let mut css = String::new();
-    h.font_faces(&mut css);
+    if h.layout == Layout::Simple {
+        css = h.simple_sheet();
+        css.push_str(LIST_CSS);
+        return pruned(&css, pages);
+    }
+    h.font_faces(&mut fonts);
     let _ = writeln!(css, "body{{font-family:{}}}", h.body_font());
     css.push_str(
         "p,h1,h2,h3,h4,h5,h6,figure,figcaption,table,ul,ol,blockquote{margin:0;text-indent:0;font-size:inherit;font-weight:inherit}\n\
@@ -430,7 +476,6 @@ fn style_sheet(h: &mut Markup) -> String {
     );
     h.para_styles(&mut css, false);
     h.text_styles(&mut css);
-    css.push_str(crate::markup::LABEL_CSS);
-    css.push_str(&h.list_css);
-    css
+    css.push_str(LIST_CSS);
+    fonts + &pruned(&css, pages)
 }

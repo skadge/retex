@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+* HTML, EPUB: `--layout=simple` writes the structure of the document with a
+  short style sheet, in the reader's fonts and sizes and without drop
+  capitals; `--layout=accurate` keeps the document's fonts, sizes, spaces and
+  colours. EPUB files now have the simple layout by default, HTML files the
+  accurate one, as before. `--css=FILE` adds a style sheet. In the library,
+  `to_html_with` and `to_epub_with` take these options; in Python,
+  `to_html` and `to_epub` have the arguments `layout` and `css`.
+* HTML, EPUB, ODT, DOCX: a paragraph with a drop capital (lettrine) is as
+  wide as the others. It had a margin on the right as wide as the letter.
+* HTML, EPUB: lighter pages. The main text has no element of its own,
+  emphasis is `em` and `strong`, classes have names (`heading-1`,
+  `small-caps`) in place of numbers, and the style sheet has only the rules
+  that the pages use. The chapters of an EPUB file start at `h1`.
 * Builds take less time, with the same PDF files as before: 8 to 12% on
   most of the sample documents, and 44% on one with a large SVG drawing.
   * The conversion of an SVG file to PDF is kept in the cache, as decoded

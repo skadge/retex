@@ -19,13 +19,18 @@ use std::fmt::Write as _;
 use retex_flow::Flow;
 
 use crate::markup::{
-    Markup, PageHeading, Split, Syntax, TEXT_PX, esc, link_pages, no_start, owners, page_tops,
-    split,
+    LIST_CSS, Layout, Markup, PageHeading, Split, Syntax, TEXT_PX, esc, link_pages, no_start,
+    owners, page_tops, split,
 };
+use crate::webstyle::pruned;
 
 /// How to write the HTML document.
 #[derive(Clone, Debug)]
 pub struct HtmlOptions {
+    /// How much of the look of the document it keeps.
+    pub layout: Layout,
+    /// A style sheet after the writer's own.
+    pub css: Option<String>,
     /// Where the document is split into pages.
     pub split: Split,
     /// The fonts, images, pictures and style sheet as files in
@@ -39,6 +44,8 @@ pub struct HtmlOptions {
 impl Default for HtmlOptions {
     fn default() -> Self {
         HtmlOptions {
+            layout: Layout::Accurate,
+            css: None,
             split: Split::None,
             files: false,
             raster_above: 500_000,
@@ -52,7 +59,7 @@ impl Default for HtmlOptions {
 pub fn write_files(flow: &Flow, opts: &HtmlOptions, stem: &str) -> Vec<(String, Vec<u8>)> {
     let files = opts.files || opts.split != Split::None;
     let dir = files.then(|| format!("{stem}_files"));
-    let mut h = Markup::new(flow, Syntax::Html, dir, opts.raster_above);
+    let mut h = Markup::new(flow, Syntax::Html, opts.layout, dir, opts.raster_above);
     let mut blocks = page_tops(flow, flow.blocks.clone());
     no_start(&mut blocks);
     let pages = split(&h, blocks, opts.split);
@@ -94,8 +101,18 @@ pub fn write_files(flow: &Flow, opts: &HtmlOptions, stem: &str) -> Vec<(String, 
         Default::default()
     };
     let meta = meta_html(&flow.metadata);
-    let css = style_sheet(&mut h, paged);
-    let style = match &h.assets.dir {
+    // (With the navigation, for the rules that the pages need.)
+    let mut pages: Vec<&str> = bodies.iter().map(String::as_str).collect();
+    let (side, top, bottom) = match paged {
+        true => navigation(1, &names, &headings, &title),
+        false => Default::default(),
+    };
+    pages.extend([side.as_str(), &top, &bottom]);
+    if paged {
+        pages.push("<body class=\"paged\">");
+    }
+    let css = style_sheet(&mut h, paged, &pages);
+    let mut style = match &h.assets.dir {
         Some(dir) => {
             h.assets
                 .files
@@ -104,7 +121,22 @@ pub fn write_files(flow: &Flow, opts: &HtmlOptions, stem: &str) -> Vec<(String, 
         }
         None => format!("<style>\n{css}</style>\n"),
     };
-    let mut out = Vec::with_capacity(pages.len() + h.assets.files.len());
+    // The user's style sheet, apart from the other.
+    if let Some(own) = &opts.css {
+        match &h.assets.dir {
+            Some(dir) => {
+                let file = format!("{dir}/custom.css");
+                let _ = writeln!(style, "<link rel=\"stylesheet\" href=\"{file}\">");
+                h.assets.files.push((file, own.clone().into_bytes()));
+            }
+            // (Its text cannot end the element.)
+            None => {
+                let own = own.replace("</", "<\\/");
+                let _ = writeln!(style, "<style>\n{}\n</style>", own.trim_end());
+            }
+        }
+    }
+    let mut out = Vec::with_capacity(names.len() + h.assets.files.len());
     for (k, body) in bodies.into_iter().enumerate() {
         let (body, page_title, (side, top, bottom)) = if paged {
             let page_title = match headings[k].first() {
@@ -209,10 +241,19 @@ fn navigation(
 }
 
 /// The style sheet: the fonts, the page, the styles of the paragraphs and
-/// text used; `paged`: of pages with links between them.
-fn style_sheet(h: &mut Markup, paged: bool) -> String {
+/// text used in `pages`; `paged`: of pages with links between them.
+fn style_sheet(h: &mut Markup, paged: bool, pages: &[&str]) -> String {
+    let mut fonts = String::new();
     let mut css = String::new();
-    h.font_faces(&mut css);
+    if h.layout == Layout::Simple {
+        css = h.simple_sheet();
+        if paged {
+            css.push_str(&paged_css(h));
+        }
+        css.push_str(LIST_CSS);
+        return pruned(&css, pages);
+    }
+    h.font_faces(&mut fonts);
     let f = h.flow;
     let width = h.rem(f.page.text_width);
     // Screens narrower than the text block.
@@ -259,12 +300,35 @@ fn style_sheet(h: &mut Markup, paged: bool) -> String {
         body_font, narrow_px,
     );
     if paged {
-        // The contents beside the text where the screen is wide
-        // enough for both.
-        let wide = (f.page.text_width / h.base + 2.0 + 16.0) * TEXT_PX;
-        let _ = write!(
-            css,
-            "nav.contents{{display:none;font-size:0.8rem;line-height:1.3;text-align:left;font-family:{}}}\n\
+        css.push_str(&paged_css(h));
+    }
+    if h.used_math {
+        css.push_str("math{text-indent:0;hyphens:manual;-webkit-hyphens:manual}\n");
+    }
+    let narrow = h.para_styles(&mut css, true);
+    // Wide and short pictures alone in their paragraphs (boxes of
+    // code) keep their size and scroll.
+    let _ = writeln!(
+        css,
+        "@media (max-width:{narrow_px}) {{\n{narrow}.wide{{overflow-x:auto;overflow-y:hidden}}\n.wide>.pic{{max-width:none}}\n}}"
+    );
+    h.text_styles(&mut css);
+    css.push_str(LIST_CSS);
+    fonts + &pruned(&css, pages)
+}
+
+/// The rules of the navigation between pages.
+fn paged_css(h: &Markup) -> String {
+    let f = h.flow;
+    let font = match h.layout {
+        Layout::Simple => "inherit".to_owned(),
+        _ => h.body_font(),
+    };
+    // The contents beside the text where the screen is wide
+    // enough for both.
+    let wide = (f.page.text_width / h.base + 2.0 + 16.0) * TEXT_PX;
+    format!(
+        "nav.contents{{display:none;font-size:0.8rem;line-height:1.3;text-align:left;font-family:{}}}\n\
              nav.contents ul{{list-style:none;margin:0;padding:0}}\n\
              nav.contents ul ul{{padding-left:1em;margin:0.3rem 0 0.5rem}}\n\
              nav.contents li{{margin:0.3rem 0}}\n\
@@ -282,21 +346,6 @@ fn style_sheet(h: &mut Markup, paged: bool) -> String {
              nav.contents{{display:block;position:fixed;top:0;left:0;bottom:0;width:13.5rem;overflow-y:auto;padding:2.5rem 1rem 2rem 1.5rem;border-right:1px solid #ddd;background:#f7f7f5}}}}\n\
              .pager.top~h2.pb:first-of-type,.pager.top~h3.pb:first-of-type{{padding-top:0}}\n\
              @media print {{nav.contents,.pager{{display:none}} body.paged{{padding:0}}}}\n",
-            body_font,
-        );
-    }
-    if h.used_math {
-        css.push_str("math{text-indent:0;hyphens:manual;-webkit-hyphens:manual}\n");
-    }
-    let narrow = h.para_styles(&mut css, true);
-    // Wide and short pictures alone in their paragraphs (boxes of
-    // code) keep their size and scroll.
-    let _ = writeln!(
-        css,
-        "@media (max-width:{narrow_px}) {{\n{narrow}.wide{{overflow-x:auto;overflow-y:hidden}}\n.wide>.pic{{max-width:none}}\n}}"
-    );
-    h.text_styles(&mut css);
-    css.push_str(crate::markup::LABEL_CSS);
-    css.push_str(&h.list_css);
-    css
+        font,
+    )
 }

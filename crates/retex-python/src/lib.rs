@@ -375,17 +375,38 @@ impl PyDocument {
         Ok(PyBytes::new(py, &data))
     }
 
-    /// One HTML file (fonts, pictures and images in it).
-    fn to_html(&self, py: Python<'_>) -> PyResult<String> {
+    /// One HTML file (fonts, pictures and images in it). `layout`:
+    /// "accurate" (the default), the document's fonts, sizes and spaces, or
+    /// "simple", the structure with a short style sheet; `css`: the text of
+    /// a style sheet to add after it.
+    #[pyo3(signature = (*, layout=None, css=None))]
+    fn to_html(
+        &self,
+        py: Python<'_>,
+        layout: Option<&str>,
+        css: Option<String>,
+    ) -> PyResult<String> {
         let d = Arc::clone(&self.inner);
-        py.detach(move || d.to_html()).map_err(|e| error(py, e))
+        let options = web_options(layout, css)?;
+        py.detach(move || d.to_html_with(&options))
+            .map_err(|e| error(py, e))
     }
 
     /// An EPUB publication (experimental): a file per chapter or section,
-    /// the formulas in MathML.
-    fn to_epub<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+    /// the formulas in MathML. `layout` and `css` as for `to_html`, but
+    /// "simple" is the default.
+    #[pyo3(signature = (*, layout=None, css=None))]
+    fn to_epub<'py>(
+        &self,
+        py: Python<'py>,
+        layout: Option<&str>,
+        css: Option<String>,
+    ) -> PyResult<Bound<'py, PyBytes>> {
         let d = Arc::clone(&self.inner);
-        let data = py.detach(move || d.to_epub()).map_err(|e| error(py, e))?;
+        let options = web_options(layout, css)?;
+        let data = py
+            .detach(move || d.to_epub_with(&options))
+            .map_err(|e| error(py, e))?;
         Ok(PyBytes::new(py, &data))
     }
 
@@ -434,8 +455,8 @@ impl PyDocument {
             "odp" => write(&path, self.to_odp(py)?.as_bytes()),
             "docx" => write(&path, self.to_docx(py)?.as_bytes()),
             "pptx" => write(&path, self.to_pptx(py)?.as_bytes()),
-            "epub" => write(&path, self.to_epub(py)?.as_bytes()),
-            "html" | "htm" => write(&path, self.to_html(py)?.as_bytes()),
+            "epub" => write(&path, self.to_epub(py, None, None)?.as_bytes()),
+            "html" | "htm" => write(&path, self.to_html(py, None, None)?.as_bytes()),
             "md" => {
                 let stem = path
                     .file_stem()
@@ -715,4 +736,23 @@ fn _retex(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("RetexError", m.py().get_type::<RetexError>())?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())
+}
+
+/// The options of `to_html` and `to_epub`.
+fn web_options(layout: Option<&str>, css: Option<String>) -> PyResult<retex::WebOptions> {
+    let mut options = retex::WebOptions::new();
+    options = match layout {
+        None => options,
+        Some("simple") => options.layout(retex::Layout::Simple),
+        Some("accurate") => options.layout(retex::Layout::Accurate),
+        Some(other) => {
+            return Err(PyValueError::new_err(format!(
+                "layout is \"simple\" or \"accurate\", not {other:?}"
+            )));
+        }
+    };
+    Ok(match css {
+        Some(css) => options.css(css),
+        None => options,
+    })
 }

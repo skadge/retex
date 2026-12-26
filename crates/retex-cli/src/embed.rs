@@ -616,6 +616,66 @@ impl SvgOptions {
     }
 }
 
+/// How much of a document's look HTML and EPUB keep.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layout {
+    /// The structure, with a short style sheet: the reader's fonts and
+    /// sizes, no drop capitals, few classes, named after their purpose.
+    Simple,
+    /// The document's fonts, sizes, spaces and colours.
+    Accurate,
+}
+
+/// How [`Document::to_html_with`] and [`Document::to_epub_with`] write a
+/// document.
+///
+/// ```
+/// let options = retex::WebOptions::new()
+///     .layout(retex::Layout::Simple)
+///     .css("p { line-height: 1.5 }");
+/// # let _ = options;
+/// ```
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WebOptions {
+    layout: Option<Layout>,
+    css: Option<String>,
+}
+
+impl WebOptions {
+    /// The default options: [`Layout::Accurate`] for HTML,
+    /// [`Layout::Simple`] for EPUB, no other style sheet.
+    pub fn new() -> WebOptions {
+        WebOptions::default()
+    }
+
+    /// How much of the document's look is kept.
+    pub fn layout(mut self, layout: Layout) -> WebOptions {
+        self.layout = Some(layout);
+        self
+    }
+
+    /// The text of a style sheet to add after retex's own.
+    pub fn css(mut self, css: impl Into<String>) -> WebOptions {
+        self.css = Some(css.into());
+        self
+    }
+
+    /// The options of the two writers.
+    fn writers(&self) -> (retex_odf::HtmlOptions, retex_odf::EpubOptions) {
+        let mut html = retex_odf::HtmlOptions::default();
+        let mut epub = retex_odf::EpubOptions::default();
+        if let Some(layout) = self.layout {
+            let layout = match layout {
+                Layout::Simple => retex_odf::Layout::Simple,
+                Layout::Accurate => retex_odf::Layout::Accurate,
+            };
+            (html.layout, epub.layout) = (layout, layout);
+        }
+        (html.css, epub.css) = (self.css.clone(), self.css.clone());
+        (html, epub)
+    }
+}
+
 /// How [`Document::render_with`] draws a page: at what resolution, on
 /// what background, cropped or not.
 ///
@@ -2231,14 +2291,24 @@ impl Document {
 
     /// The document as one HTML file (fonts, pictures and images in it).
     pub fn to_html(&self) -> Result<String, Error> {
-        let data = self.convert(OutputFormat::Html, "")?.0;
+        self.to_html_with(&WebOptions::new())
+    }
+
+    /// The same as `options` say.
+    pub fn to_html_with(&self, options: &WebOptions) -> Result<String, Error> {
+        let data = self.convert_web(OutputFormat::Html, "", options)?.0;
         Ok(String::from_utf8_lossy(&data).into_owned())
     }
 
     /// The document as an EPUB publication (`.epub`), its text flowing, a
     /// file per chapter or section and formulas in MathML (experimental).
     pub fn to_epub(&self) -> Result<Vec<u8>, Error> {
-        Ok(self.convert(OutputFormat::Epub, "")?.0)
+        self.to_epub_with(&WebOptions::new())
+    }
+
+    /// The same as `options` say.
+    pub fn to_epub_with(&self, options: &WebOptions) -> Result<Vec<u8>, Error> {
+        Ok(self.convert_web(OutputFormat::Epub, "", options)?.0)
     }
 
     /// The document as Markdown, its pictures referred to as
@@ -2253,6 +2323,16 @@ impl Document {
 
     /// The marked PDF converted to `format`.
     fn convert(&self, format: OutputFormat, media: &str) -> Result<(Vec<u8>, Files), Error> {
+        self.convert_web(format, media, &WebOptions::new())
+    }
+
+    /// The same, HTML and EPUB as `web` says.
+    fn convert_web(
+        &self,
+        format: OutputFormat,
+        media: &str,
+        web: &WebOptions,
+    ) -> Result<(Vec<u8>, Files), Error> {
         let marked = self
             .marked
             .get_or_init(|| {
@@ -2266,9 +2346,10 @@ impl Document {
             (_, Source::File(p)) => p.parent().map(Path::to_path_buf).unwrap_or_default(),
             _ => PathBuf::new(),
         };
-        let html = retex_odf::HtmlOptions::default();
+        let (html, epub) = web.writers();
+        let web = (&html, &epub);
         let (data, files, _warnings) =
-            crate::convert::convert_odf(&pdf, format, &doc_dir, media, &html, "document", false);
+            crate::convert::convert_odf(&pdf, format, &doc_dir, media, web, "document", false);
         Ok((data, files))
     }
 }

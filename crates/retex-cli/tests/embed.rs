@@ -43,6 +43,19 @@ fn compiles_text_to_every_format() {
     assert!(odt.starts_with(b"PK"));
     let html = doc.to_html().expect("html");
     assert!(html.contains("embedded world"), "{html:.400}");
+    assert!(html.contains("@font-face"));
+    let options = retex::WebOptions::new()
+        .layout(retex::Layout::Simple)
+        .css("p{color:green}");
+    let html = doc.to_html_with(&options).expect("html");
+    assert!(!html.contains("@font-face") && html.contains("<style>\np{color:green}"));
+    let fonts = |epub: Vec<u8>| {
+        let files = retex_odf::unzip(&epub).expect("epub");
+        files.iter().any(|(name, _)| name.ends_with(".woff"))
+    };
+    let options = retex::WebOptions::new().layout(retex::Layout::Accurate);
+    assert!(!fonts(doc.to_epub().expect("epub")));
+    assert!(fonts(doc.to_epub_with(&options).expect("epub")));
     let md = doc.to_markdown("media").expect("markdown");
     assert!(md.text.contains("# "), "{}", md.text);
     assert!(

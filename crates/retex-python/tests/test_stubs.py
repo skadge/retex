@@ -172,9 +172,11 @@ class Stubs(unittest.TestCase):
                 except (TypeError, ValueError):
                     continue  # no text signature
                 runtime = [p for p in sig.parameters if p != "self"]
-                stubbed = [a.arg for a in node.args.args if a.arg != "self"]
+                kwonly = node.args.kwonlyargs
+                stubbed = [a.arg for a in node.args.args + kwonly if a.arg != "self"]
                 self.assertEqual(runtime, stubbed, "%s.%s" % (cls_name, name))
-                for p, d in zip(reversed(node.args.args), reversed(node.args.defaults)):
+                given = list(zip(reversed(node.args.args), reversed(node.args.defaults)))
+                for p, d in given + list(zip(kwonly, node.args.kw_defaults)):
                     self.assertEqual(sig.parameters[p.arg].default, ast.literal_eval(d), "%s.%s" % (cls_name, name))
 
     def test_keyword_arguments(self):

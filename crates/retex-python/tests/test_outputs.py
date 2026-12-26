@@ -148,6 +148,22 @@ class OpenDocument(unittest.TestCase):
             self.assertIn(words, text)
         self.assertEqual(data, self.doc.to_epub())
 
+    def test_layout_and_css(self):
+        def files(data):
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                return z.namelist()
+
+        fonts = lambda data: any(n.endswith(".woff") for n in files(data))
+        self.assertFalse(fonts(self.doc.to_epub()))
+        self.assertTrue(fonts(self.doc.to_epub(layout="accurate")))
+        self.assertIn("EPUB/media/custom.css", files(self.doc.to_epub(css="p{color:green}")))
+        self.assertIn("@font-face", self.doc.to_html())
+        simple = self.doc.to_html(layout="simple", css="p{color:green}")
+        self.assertNotIn("@font-face", simple)
+        self.assertIn("p{color:green}", simple)
+        with self.assertRaises(ValueError):
+            self.doc.to_html(layout="exact")
+
 
 class Html(unittest.TestCase):
     @classmethod

@@ -76,13 +76,13 @@ fn html_headings_columns_lists_footnotes_figures_tables_and_fonts() {
     assert!(html.starts_with("<!DOCTYPE html>"));
     assert!(html.contains("<title>The Title</title>"), "{html}");
     // The title page in the header, the title the first heading.
-    assert!(html.contains("<header>\n<h1 class=\"p0\">"), "{html}");
-    assert!(html.contains("An Author</span></p>"));
-    assert!(html.contains("1 Introduction</span></h2>"));
-    assert!(html.contains("1.1 Details</span></h3>"));
+    assert!(html.contains("<header>\n<h1 class=\"title\">"), "{html}");
+    assert!(html.contains("An Author</p>"));
+    assert!(html.contains("1 Introduction</h2>"));
+    assert!(html.contains("1.1 Details</h3>"));
     // Two columns.
     assert!(html.contains("<div class=\"cols\" style=\"column-count:2;"));
-    assert!(html.contains("<ol class=\"l0\">") && html.contains("<li><p"));
+    assert!(html.contains("<ol>") && html.contains("<li><p"));
     // The footnote at the end, linked both ways.
     assert!(html.contains("<a href=\"#fn1\" id=\"fnref1\">1</a></sup>"));
     assert!(html.contains("<div class=\"footnote\" id=\"fn1\">"));
@@ -94,7 +94,7 @@ fn html_headings_columns_lists_footnotes_figures_tables_and_fonts() {
     assert!(!html.contains("<?xml"));
     // Floats are figures with their captions; references link to labels.
     assert!(html.contains("<figure>"));
-    assert!(html.contains("A black box.</span><a id=\"fig\"></a></figcaption>"));
+    assert!(html.contains("A black box.<a id=\"fig\"></a></figcaption>"));
     assert!(html.contains("<a href=\"#fig\">"));
     assert!(html.contains("<table") && html.contains("border-top:1px solid"));
     // The fonts are in the page, as WOFF.
@@ -103,8 +103,10 @@ fn html_headings_columns_lists_footnotes_figures_tables_and_fonts() {
         html.contains("src:url(data:font/woff;base64,d09GR") && html.contains("format(\"woff\")"),
         "{html}"
     );
-    assert!(html.contains("font-weight:bold;"));
-    assert!(html.contains("font-style:italic;"));
+    assert!(html.contains("some <strong>bold</strong>, <em>emphasised</em> and"));
+    // The main text has no element, and the style sheet no rule that the
+    // page does not need.
+    assert!(!html.contains("<blockquote") && !html.contains("blockquote"));
 }
 
 #[test]
@@ -183,7 +185,7 @@ three & four \\
     );
     let html = std::fs::read_to_string(dir.join("t.html")).unwrap();
     assert!(html.contains("background-color:#ffcc00"), "{html}");
-    assert!(html.contains("padding-left:"), "{html}");
+    assert!(html.contains("td{padding:"), "{html}");
     assert!(html.contains("<tr style=\"height:"), "{html}");
     let head = html.find("<thead>").expect("a table head");
     let body = html.find("<tbody>").expect("a table body");
@@ -353,8 +355,8 @@ fn html_split_into_pages() {
         first.contains("<header>") && !intro.contains("<header>"),
         "{first}"
     );
-    assert!(intro.contains("1 Introduction</span></h2>"), "{intro}");
-    assert!(details.contains("1.1 Details</span></h3>"), "{details}");
+    assert!(intro.contains("1 Introduction</h2>"), "{intro}");
+    assert!(details.contains("1.1 Details</h3>"), "{details}");
     assert!(
         intro.contains("<title>1 Introduction \u{b7} The Title</title>"),
         "{intro}"
@@ -464,7 +466,7 @@ Text $\half{a}+n^2$, {\color{red}$\sqrt{b}$} and $y$ here.
         body.contains("color:#ff0000;\" NS><msqrt><mi>b</mi></msqrt></math>"),
         "{body}"
     );
-    assert!(body.contains("<math NS><mi>y</mi></math><span"), "{body}");
+    assert!(body.contains("<math NS><mi>y</mi></math> here."), "{body}");
     assert!(
         body.contains("<math NS display=\"block\"><munderover>"),
         "{body}"
@@ -510,12 +512,12 @@ After.
     assert!(html.contains("solid #ff0000;") && html.contains("background:#ffffe5;"));
     assert!(html.contains("<div class=\"box-title\""), "{html}");
     assert!(html.contains(";background:#808080\">"), "{html}");
-    assert!(html.contains("Inside the box.</span></p>"), "{html}");
+    assert!(html.contains("Inside the box.</p>"), "{html}");
     // The verbatim lines: one `pre`, the indent spaces.
     let pre = html.split("<pre ").nth(1).expect("a pre");
-    assert!(pre.contains("$ retex doc.tex</span>\n"), "{pre}");
-    assert!(pre.contains(">  indented</span></pre>"), "{pre}");
-    assert!(html.contains("plain</span></pre>"), "{html}");
+    assert!(pre.contains("$ retex doc.tex\n"), "{pre}");
+    assert!(pre.contains("\n  indented</pre>"), "{pre}");
+    assert!(html.contains("plain</pre>"), "{html}");
 }
 
 /// Issue #52: the text of an `\fbox` is a span with a CSS border.
@@ -578,9 +580,9 @@ Second.
     );
     let read = |p: &str| std::fs::read_to_string(dir.join(p)).unwrap();
     let first = read("doc.html");
-    assert!(first.contains(">Contents</span></h2>"), "{first}");
-    assert!(read("doc-1.html").contains("One</span></h2>"));
-    assert!(read("doc-2.html").contains("Two</span></h2>"));
+    assert!(first.contains(">Contents</h2>"), "{first}");
+    assert!(read("doc-1.html").contains("One</h2>"));
+    assert!(read("doc-2.html").contains("Two</h2>"));
     assert!(!dir.join("doc-3.html").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -613,7 +615,7 @@ fn html_rules_are_pictures() {
         "\\documentclass{article}\n\\begin{document}\n\
          Foo \\rule{5cm}{0.4pt} Bar\n\\end{document}\n",
     );
-    let line = &html[html.find(">Foo").unwrap()..];
+    let line = &html[html.find("Foo").unwrap()..];
     let line = &line[..line.find("Bar").unwrap()];
     assert!(line.contains("<svg"), "{line}");
 }

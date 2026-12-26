@@ -183,6 +183,13 @@ pub struct Args {
     /// `--html-split`, `--html-assets` and `--html-raster-above`: how
     /// the HTML output is written.
     pub html: retex_odf::HtmlOptions,
+    /// How the EPUB output is written.
+    pub epub: retex_odf::EpubOptions,
+    /// `--layout`: how much of the document's look the HTML and EPUB output
+    /// keep (each has its own default).
+    pub layout: Option<retex_odf::Layout>,
+    /// `--css`: the file of a style sheet for the HTML and EPUB output.
+    pub css: Option<String>,
     /// `--overlays=slides`: in ODP and PPTX output, a slide per page of a
     /// beamer frame instead of one slide and its animations.
     pub overlay_slides: bool,
@@ -339,6 +346,8 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("output-directory", Arg::Required),
     ("prelude", Arg::Required),
     ("output-format", Arg::Required),
+    ("layout", Arg::Required),
+    ("css", Arg::Required),
     ("html-split", Arg::Required),
     ("html-assets", Arg::Required),
     ("html-raster-above", Arg::Required),
@@ -520,7 +529,32 @@ pub fn parse_args(raw: impl Iterator<Item = String>) -> Result<Args, String> {
             break;
         }
     }
+    web_options(&mut a)?;
     Ok(a)
+}
+
+/// `--layout` and `--css`, for the formats that have them.
+fn web_options(a: &mut Args) -> Result<(), String> {
+    let given = [("--layout", a.layout.is_some()), ("--css", a.css.is_some())];
+    let Some((option, _)) = given.into_iter().find(|(_, given)| *given) else {
+        return Ok(());
+    };
+    if !matches!(
+        a.output_format,
+        Some(OutputFormat::Html | OutputFormat::Epub)
+    ) {
+        return Err(format!(
+            "{option} is for the HTML and EPUB output (--output-format=html or epub)"
+        ));
+    }
+    if let Some(layout) = a.layout {
+        (a.html.layout, a.epub.layout) = (layout, layout);
+    }
+    if let Some(file) = &a.css {
+        let css = std::fs::read_to_string(file).map_err(|e| format!("--css: {file}: {e}"))?;
+        (a.html.css, a.epub.css) = (Some(css.clone()), Some(css));
+    }
+    Ok(())
 }
 
 /// The PDF/X variant of output format `f` (`pdf-x4` gives `x4`).
@@ -759,6 +793,16 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
                 }
             })
         }
+        "layout" => {
+            a.layout = Some(match v().as_str() {
+                "simple" => retex_odf::Layout::Simple,
+                "accurate" => retex_odf::Layout::Accurate,
+                other => {
+                    return Err(format!("--layout takes simple or accurate, not {other:?}"));
+                }
+            })
+        }
+        "css" => a.css = value,
         "html-split" => {
             a.html.split = match v().as_str() {
                 "none" => retex_odf::HtmlSplit::None,
@@ -1035,5 +1079,23 @@ mod tests {
         assert!(parse(&["--overlays=slides", "-output-format=pptx", "t.tex"]).overlay_slides);
         assert!(!parse(&["--overlays=animations", "t.tex"]).overlay_slides);
         assert!(parse_args(["--overlays=pages".to_owned()].into_iter()).is_err());
+    }
+
+    #[test]
+    fn layout_options() {
+        use retex_odf::Layout;
+        let a = parse(&["-output-format=html", "t.tex"]);
+        assert_eq!(a.html.layout, Layout::Accurate);
+        assert_eq!(a.epub.layout, Layout::Simple);
+        let a = parse(&["--layout=accurate", "-output-format=epub", "t.tex"]);
+        assert_eq!(a.epub.layout, Layout::Accurate);
+        for bad in [
+            &["--layout=simple", "t.tex"][..],
+            &["--layout=simple", "-output-format=odt", "t.tex"],
+            &["--layout=exact", "-output-format=html", "t.tex"],
+            &["--css=/nonexistent.css", "-output-format=html", "t.tex"],
+        ] {
+            assert!(parse_args(bad.iter().map(|s| (*s).to_owned())).is_err());
+        }
     }
 }

@@ -8,11 +8,24 @@ use crate::html_output::fresh_dir;
 /// The files of the EPUB publication of document `tex`, by name, and the
 /// name of the first.
 fn epub(name: &str, tex: &str) -> (BTreeMap<String, Vec<u8>>, String) {
+    epub_with(name, tex, &[], "")
+}
+
+/// The same with options `args`, and a style sheet `own.css` beside it.
+fn epub_with(
+    name: &str,
+    tex: &str,
+    args: &[&str],
+    own: &str,
+) -> (BTreeMap<String, Vec<u8>>, String) {
     let dir = fresh_dir(name);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("a.tex"), tex).unwrap();
+    std::fs::write(dir.join("own.css"), own).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_retex"))
-        .args(["-interaction=nonstopmode", "--output-format=epub", "a.tex"])
+        .args(["-interaction=nonstopmode", "--output-format=epub"])
+        .args(args)
+        .arg("a.tex")
         .env("RETEX_CACHE", dir.join("cache"))
         .env("SOURCE_DATE_EPOCH", "1700000000")
         .current_dir(&dir)
@@ -132,9 +145,14 @@ fn epub_without_headings() {
     );
 }
 
-/// The style sheet of the publication of document `tex`, and its text.
+/// The style sheet of the publication of document `tex` in the accurate
+/// layout, and its text.
 fn css_and_text(name: &str, tex: &str) -> (String, String) {
-    let (files, _) = epub(name, tex);
+    web_of(&epub_with(name, tex, &["--layout=accurate"], "").0)
+}
+
+/// The style sheet and the text in the `files` of a publication.
+fn web_of(files: &BTreeMap<String, Vec<u8>>) -> (String, String) {
     let text = files
         .iter()
         .filter(|(name, _)| name.starts_with("EPUB/text-"))
@@ -152,7 +170,7 @@ fn epub_paragraphs_without_indent() {
         "epubindent",
         "\\documentclass{article}\n\\begin{document}\n\\begin{itemize}\\item One\\end{itemize}\n\\end{document}\n",
     );
-    let reset = css.lines().find(|l| l.starts_with("p,h1,")).unwrap();
+    let reset = css.lines().find(|l| l.starts_with("p,ul")).expect(&css);
     assert!(reset.contains("text-indent:0"), "{css}");
 }
 
@@ -253,7 +271,8 @@ fn epub_authors_and_margins() {
     for name in ["Ann One", "Bob Two", "Cy Three"] {
         assert!(authors.contains(name), "{text}");
     }
-    assert_eq!(authors.matches(" author\"").count(), 4, "{text}"); // (the date)
+    let of = |class: &str| authors.matches(&format!("<p class=\"{class}")).count();
+    assert_eq!((of("author"), of("date")), (3, 1), "{text}");
     assert!(text.contains("margin-left:auto;margin-right:0"), "{text}");
     assert!(text.contains("<table style=\"margin-left:57."), "{text}");
     assert!(css.contains("margin-left:4") && css.contains("%"), "{css}");
@@ -277,4 +296,81 @@ fn epub_sizes_in_em() {
     let pre = &pre[..pre.find('>').unwrap()];
     assert!(!pre.contains("font-size"), "{pre}");
     assert!(css.contains(".footnotes{margin-top:2em}"), "{css}");
+}
+
+const BOOK: &str = "\\documentclass{book}\\usepackage{lettrine,xcolor}\\begin{document}\n\
+    \\chapter{One}\n\\lettrine{W}{hen} the night falls, \\emph{all} is \\textbf{dark} and\n\
+    \\textcolor{red}{red}, \\texttt{code}, \\textsc{Small} and 2\\textsuperscript{nd}.\n\n\
+    Another paragraph with a note\\footnote{The note.}.\n\n\\bigskip\\noindent After a break.\n\
+    \\section{Sub}\nFirst.\n\n\\begin{center}Middle\\end{center}\n\n\
+    \\begin{itemize}\\item Item\\end{itemize}\n\n\
+    \\begin{tabular}{lr}\\hline a&b\\\\ longer&cells\\\\\\hline\\end{tabular}\n\\end{document}\n";
+
+/// The simple layout, an EPUB's own: the structure, no fonts, sizes,
+/// colours or drop capitals, and few classes, named after what they are.
+#[test]
+fn epub_simple_layout() {
+    let (files, _) = epub("epubsimple", BOOK);
+    assert!(!files.keys().any(|k| k.ends_with(".woff")), "{files:?}");
+    let (css, text) = web_of(&files);
+    for part in [
+        "<h1 id=\"h1\">Chapter 1",
+        "<h2 id=\"h2\">1.1 Sub</h2>",
+        "<p class=\"first\">W<span class=\"small-caps\">hen</span> the night falls, <em>all</em> is <strong>dark</strong>",
+        " and red, <code>code</code>, <span class=\"small-caps\">Small</span> and 2<sup>nd</sup>.",
+        "<p>Another paragraph with a note<sup",
+        "<p class=\"space-above\">After a break.</p>",
+        "<p class=\"first\">First.</p>",
+        "<p class=\"center\">Middle</p>",
+        "<li>Item</li>",
+        "<tr class=\"rule-top\"><td>a</td><td class=\"right\">b</td>",
+    ] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+    assert!(!text.contains("style=\""), "{text}");
+    for no in [
+        "font-family",
+        "first-letter",
+        "color",
+        "figure",
+        ".equation",
+    ] {
+        assert!(!css.contains(no), "{no}: {css}");
+    }
+    // Each class of the style sheet is in the text.
+    for class in css
+        .split('.')
+        .skip(1)
+        .filter_map(|c| c.split(['{', ',', '>', ' ']).next())
+    {
+        if class.starts_with(|c: char| c.is_ascii_alphabetic()) {
+            assert!(text.contains(class), "{class}: {css}");
+        }
+    }
+}
+
+/// The accurate layout has the document's fonts and look; a style sheet of
+/// the user's comes after the writer's.
+#[test]
+fn epub_accurate_layout_and_css() {
+    let own = "p{color:green}\n";
+    let (files, _) = epub_with(
+        "epubaccurate",
+        BOOK,
+        &["--layout=accurate", "--css=own.css"],
+        own,
+    );
+    let (css, text) = web_of(&files);
+    assert!(
+        css.contains("font-family") && css.contains("::first-letter"),
+        "{css}"
+    );
+    // The paragraph with the drop capital is as wide as the others.
+    let body = css.lines().find(|l| l.starts_with(".body{")).expect(&css);
+    assert!(!body.contains("margin-right"), "{css}");
+    assert!(css.contains("{color:#ff0000}"), "{css}");
+    assert!(files.keys().any(|k| k.ends_with(".woff")));
+    assert_eq!(files["EPUB/media/custom.css"], own.as_bytes());
+    let at = |s: &str| text.find(s).unwrap_or_else(|| panic!("{s}: {text}"));
+    assert!(at("media/style.css") < at("media/custom.css"), "{text}");
 }

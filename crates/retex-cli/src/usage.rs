@@ -71,6 +71,11 @@ Build:
                          pdf-x4, pdf-x1a (a PDF/X for the press), pdf-ua
                          (an accessible PDF, as --accessible); pdf,pdf-x4:
                          the PDF and the PDF/X (<job>.pdf-x4.pdf) at once
+  --layout=simple|accurate  html, epub: the structure with a short style
+                         sheet, in the reader's fonts (simple, the default
+                         of epub), or the document's fonts, sizes and
+                         spaces (accurate, the default of html)
+  --css=FILE             html, epub: a style sheet after retex's own
   --html-assets=files    HTML: fonts, images and pictures as files in
                          <job>_files/ (default: inline, in the page)
   --html-split=chapter   HTML: a page per chapter (section: per section

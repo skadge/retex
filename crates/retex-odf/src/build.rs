@@ -1351,7 +1351,12 @@ impl<'a> Builder<'a> {
             },
         };
         let width = node.num("W").unwrap_or(ctx.block[2]);
-        let left = p.l - p.margin;
+        // (Beside a drop capital, the paragraph starts after it.)
+        let l = match content.drop {
+            Some(_) => p.l.min(p.lines[0].x0()),
+            None => p.l,
+        };
+        let left = l - p.margin;
         let b = node.num("B").unwrap_or(0.0);
         let align = align_of(node);
         let mut c = Chunk::new(
@@ -1365,9 +1370,9 @@ impl<'a> Builder<'a> {
             },
         );
         c.align = if code { Align::Start } else { align };
-        c.margin_left = p.l - left;
+        c.margin_left = l - left;
         if matches!(align, Align::Justify | Align::Start) && !code {
-            c.indent = p.lines[0].x0() - p.l;
+            c.indent = p.lines[0].x0() - l;
         }
         // The right edge of the box: from the paragraph's end mark, or for
         // a justified paragraph a page break interrupts (no end mark on

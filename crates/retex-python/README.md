@@ -29,9 +29,15 @@ odt = doc.to_odt()        # bytes
 docx = doc.to_docx()      # bytes (experimental)
 pptx = doc.to_pptx()      # bytes (experimental; a beamer deck's slides)
 html = doc.to_html()      # str: one file, fonts and pictures in it
+epub = doc.to_epub()      # bytes (experimental)
 md = doc.to_markdown()    # str
 doc.save("hello.pdf")     # or .svg, .odt, .odp, .html, .epub, .md, .docx, .pptx
 ```
+
+`to_html` and `to_epub` take `layout="accurate"` (the document's fonts,
+sizes and spaces, the default of `to_html`) or `layout="simple"` (the
+structure with a short style sheet, the default of `to_epub`), and `css=`,
+the text of a style sheet to add.
 
 A build runs every pass the document needs, BibTeX, biber and makeindex
 included. What it reported is in `doc.diagnostics`, `doc.errors` and

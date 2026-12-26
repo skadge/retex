@@ -52,14 +52,16 @@ mod svgpng;
 mod tree;
 mod webfont;
 mod webstyle;
+mod webtext;
 mod wordnumbering;
 mod wordstyles;
 mod zip;
 
 use retex_pdf_reader::PdfFile;
 
+pub use epub::EpubOptions;
 pub use html::HtmlOptions;
-pub use markup::Split as HtmlSplit;
+pub use markup::{Layout, Split as HtmlSplit};
 pub use zip::unzip;
 
 /// The Lua code that marks a document's structure for the conversion,
@@ -155,11 +157,12 @@ pub fn docx(pdf: &PdfFile, opts: &Options) -> Converted {
 }
 
 /// Converts the pages of `pdf` to the flowing text of an EPUB
-/// publication; `job`: the name of a document without a title.
-pub fn epub(pdf: &PdfFile, opts: &Options, job: &str) -> Converted {
+/// publication, as `epub` says; `job`: the name of a document without a
+/// title.
+pub fn epub(pdf: &PdfFile, opts: &Options, epub: &EpubOptions, job: &str) -> Converted {
     let mut f = build::build(pdf, opts).with_shown_labels();
     let mut warnings = std::mem::take(&mut f.warnings);
-    let (data, more) = epub::write(&f, job, &metadata::modified(pdf));
+    let (data, more) = epub::write(&f, epub, job, &metadata::modified(pdf));
     warnings.extend(more);
     Converted { data, warnings }
 }
