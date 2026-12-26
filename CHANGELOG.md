@@ -29,6 +29,10 @@
     several threads.
   * Shaping no longer searches coverage tables twice for glyphs that they
     lack.
+* WebAssembly: the exports to HTML, EPUB, ODT, Markdown and the other
+  formats that use retex's Lua support code no longer end with an internal
+  error ("no pids on this platform") when the cache is empty (#117). The
+  module's conformance test now makes such exports.
 * EPUB: the paragraphs without an indent have none in reading systems
   whose own style sheet indents paragraphs (list items, table cells and
   centred lines were shifted).

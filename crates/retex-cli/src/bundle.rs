@@ -214,7 +214,7 @@ fn bundle(o: &Options) -> Result<(), String> {
     let out = o.out.clone().unwrap_or_else(|| PathBuf::from("."));
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
     let out = std::fs::canonicalize(&out).map_err(|e| format!("{}: {e}", out.display()))?;
-    let work = out.join(format!(".retex-bundle-{}", std::process::id()));
+    let work = out.join(format!(".retex-bundle-{}", retex_kpath::process_id()));
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
     let result = bundle_in(

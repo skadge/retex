@@ -35,6 +35,10 @@ const HOSTS = {
   },
 };
 
+/// Output formats that run retex's Lua support code, and the extensions
+/// of their files.
+const EXPORTS = [['html', 'html'], ['epub', 'epub'], ['odt', 'odt'], ['markdown', 'md']];
+
 /// The exit codes of `retex_resume` (ABI.md).
 const STALE = 75;
 const RERUN = 76;
@@ -266,6 +270,22 @@ for (const [name, spec] of Object.entries(HOSTS)) {
   r = await host.build('doc.tex');
   checkBuilt(host, `${name} another pass`, r, [pt(400), pt(400)]);
   check(`${name} another pass: resume exits ${RERUN}, then 0`, JSON.stringify(r.resumes) === `[${RERUN},0]`, JSON.stringify(r.resumes));
+}
+
+// The exports, each in a host of its own: the module writes its support
+// code into the empty cache (#117). That code is written for LaTeX, which
+// the stub tree lacks, so the build reports errors (exit status 1); it
+// must still finish and write its file.
+for (const [format, ext] of EXPORTS) {
+  const name = `${format} from an empty cache`;
+  const host = new Host(HOSTS.demo);
+  host.write('snap.ini', FORMAT);
+  await host.run(['-ini', '-interaction=nonstopmode', 'snap.ini']);
+  host.write('doc.tex', document(100));
+  const r = await host.run([...host.args, `--output-format=${format}`, '-fmt=snap', 'doc.tex']);
+  const finished = records(r.stdout)?.at(-1)?.type === 'finished';
+  check(`${name}: finished`, finished && (r.code === 0 || r.code === 1), `${r.code}\n${r.stderr}`);
+  check(`${name}: doc.${ext} written`, host.read(`doc.${ext}`)?.length > 0);
 }
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed');

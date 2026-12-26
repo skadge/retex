@@ -93,7 +93,7 @@ pub(crate) fn normalize(p: &std::path::Path) -> std::path::PathBuf {
 /// Writes file `path` of the cache under another name, then gives it its
 /// own: another retex that reads it meanwhile never finds a part of it.
 fn write_whole(path: &std::path::Path, text: &str) -> std::io::Result<()> {
-    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+    let tmp = path.with_extension(format!("tmp{}", retex_kpath::process_id()));
     std::fs::write(&tmp, text)?;
     // (Windows can refuse to replace a file while another process reads
     // it, which takes a moment. The other may have written the same.)
