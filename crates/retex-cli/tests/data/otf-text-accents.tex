@@ -1,0 +1,23 @@
+% Accents of an OpenType math font on characters of text fonts, alone and
+% at the end of a list, and an accent of a text font on a character of the
+% math font (tests/otf.rs): otf-text-accents.expected is lualatex's
+% \showbox output.
+\documentclass{article}
+\usepackage{unicode-math}
+\setmathfont{LibertinusMath-Regular.otf}
+\begin{document}
+\showboxdepth=20 \showboxbreadth=200
+\font\cmr=cmr10
+\newfam\cmrfam \everymath{\textfont\cmrfam=\cmr}
+\def\X{\Umathchar 0 \cmrfam `x}
+\setbox1\hbox{$\tilde{\mathbf{x}}$}\showbox1
+\setbox1\hbox{$\tilde{\mathbf{x}}_i$}\showbox1
+\setbox1\hbox{$\vec{\mathbf{x}}$}\showbox1
+\setbox1\hbox{$\tilde{\X}$}\showbox1
+\setbox1\hbox{$\tilde{y\X}$}\showbox1
+\setbox1\hbox{$\tilde{\X y}$}\showbox1
+\setbox1\hbox{$\tilde{\hbox{x}}$}\showbox1
+\setbox1\hbox{$\underbrace{\X}$}\showbox1
+\setbox1\hbox{$\underbrace{y\X}$}\showbox1
+\setbox1\hbox{$\Umathaccent 0 \cmrfam "7E {y}$}\showbox1
+\end{document}

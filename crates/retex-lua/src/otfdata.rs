@@ -345,7 +345,7 @@ pub(crate) fn descriptions(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
             us if us.len() > 1 => d.set("unicode", us.to_vec())?,
             _ => d.set("unicode", code)?,
         }
-        d.set("width", file.advance(g as u16))?;
+        d.set("width", lf.tex.advance(g as u16))?;
         if let Some(b) = bboxes[g] {
             let b = b.map(|v| v.round() as i64);
             if b[3] > 0 {

@@ -11,6 +11,13 @@
   their expansion in the natural width of a new box around the line
   (`\hbox{\unhbox...}`, as algpseudocodex does), and the kerns inside
   discretionaries expand too, as in LuaTeX.
+* The brace of `\underbrace` below a narrow formula is centred with
+  Concrete Math (#118). A glyph of a CFF font whose advance is 0 in the
+  `hmtx` table now has the width of its outline's description, which can be
+  negative, as in LuaTeX.
+* An accent of an OpenType math font on a character of a text font
+  (`\tilde{\mathbf{x}}` with unicode-math) is placed as LuaTeX places it. It
+  was up to 0.16 em too far to the left with Libertinus Math.
 
 ## 2.13.0 (2026-12-26)
 

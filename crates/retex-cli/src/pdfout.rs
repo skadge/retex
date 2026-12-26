@@ -515,9 +515,9 @@ fn font_spec(lf: &LoadedFont) -> FontSpec {
         .request
         .number_option("extend")
         .is_some_and(|e| e > 0.0 && e != 1.0);
-    let width10 = |advance: u16, width: i32| -> i32 {
+    let width10 = |advance: i32, width: i32| -> i32 {
         if units_per_em == 1000 && !extended {
-            return i32::from(advance) * 10;
+            return advance.saturating_mul(10);
         }
         let thousandths10 = round_div(i64::from(width) * 10_000, size);
         round_div(thousandths10 * i64::from(units_per_em), 1000) as i32
@@ -533,8 +533,8 @@ fn font_spec(lf: &LoadedFont) -> FontSpec {
         glyphs.insert(
             m.glyph,
             GlyphInfo {
-                width10: width10(file.advance(m.glyph), m.width),
-                advance: i32::from(file.advance(m.glyph)),
+                width10: width10(lf.tex.advance(m.glyph), m.width),
+                advance: lf.tex.advance(m.glyph),
                 unicode: text,
             },
         );
@@ -583,7 +583,7 @@ fn font_spec(lf: &LoadedFont) -> FontSpec {
                 .map(|m| m.glyph)
                 .or_else(|| file.cmap.glyph('.' as u32))
                 .map_or(0, |g| {
-                    (f64::from(scale(i32::from(file.advance(g)))) / 3.0).round() as i32
+                    (f64::from(scale(lf.tex.advance(g))) / 3.0).round() as i32
                 }),
         },
         glyphs,

@@ -226,6 +226,9 @@ pub struct TsState {
     pub(crate) just_box: NodeRef,
     /// The state of `mlist_to_hlist`.
     pub math: crate::mlist::MathState,
+    /// The font of the last math character fetched (TeX's `cur_f`, §722),
+    /// in sublists too.
+    pub(crate) math_last_font: u32,
 }
 
 impl std::fmt::Debug for TsState {

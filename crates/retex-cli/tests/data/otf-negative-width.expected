@@ -1,0 +1,68 @@
+> \box1=
+\hbox(4.64+9.97299)x5.43, direction TLT
+.\mathon
+.\vbox(4.64+9.97299)x5.43, direction TLT
+..\hbox(4.64+3.55)x5.43, direction TLT
+...\vbox(4.69+3.5)x5.43, shifted 0.05, direction TLT
+....\hbox(4.64+0.05)x5.43, direction TLT
+.....\hbox(0.0+0.0)x0.0, direction TLT
+.....\TU/Concrete-Math.otf(1)/m/n/10 𝑎
+....\hbox(0.0+3.5)x0.0, shifted 5.715, direction TLT
+.....\TU/Concrete-Math.otf(1)/m/n/10 ⏟
+..\kern1.67 (font)
+..\hbox(4.676+0.077)x5.43, glue set 0.874fil, direction TLT
+...\glue 0.0 plus 1.0fil minus 1.0fil
+...\TU/Concrete-Math.otf(1)/m/n/7 0
+...\glue 0.0 plus 1.0fil minus 1.0fil
+..\kern0.0 (font)
+.\mathoff
+> \box1=
+\hbox(4.64+10.333)x11.15999, direction TLT
+.\mathon
+.\vbox(4.64+10.333)x11.15999, direction TLT
+..\hbox(4.64+3.91)x11.15999, direction TLT
+...\vbox(4.69+3.86)x11.15999, shifted 0.05, direction TLT
+....\hbox(4.64+0.05)x11.15999, direction TLT
+.....\hbox(0.0+0.0)x0.0, direction TLT
+.....\TU/Concrete-Math.otf(1)/m/n/10 𝑎
+.....\kern0.3 (italic)
+.....\TU/Concrete-Math.otf(1)/m/n/10 𝑎
+....\hbox(0.0+3.86)x0.0, shifted 0.08, direction TLT
+.....\TU/Concrete-Math.otf(1)/m/n/10 
+..\kern1.67 (font)
+..\hbox(4.676+0.077)x11.15999, glue set 3.739fil, direction TLT
+...\glue 0.0 plus 1.0fil minus 1.0fil
+...\TU/Concrete-Math.otf(1)/m/n/7 0
+...\glue 0.0 plus 1.0fil minus 1.0fil
+..\kern0.0 (font)
+.\mathoff
+> \box1=
+\hbox(7.95999+0.05)x5.43, direction TLT
+.\mathon
+.\vbox(7.95999+0.05)x5.43, direction TLT
+..\vbox(7.95999+0.05)x5.43, direction TLT
+...\hbox(7.9+0.0)x0.0, shifted 5.715, direction TLT
+....\TU/Concrete-Math.otf(1)/m/n/10 ⏞
+...\kern-4.58 (font)
+...\hbox(4.64+0.05)x5.43, direction TLT
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\TU/Concrete-Math.otf(1)/m/n/10 𝑎
+.\mathoff
+> \box1=
+\hbox(4.64+2.44)x5.43, direction TLT
+.\mathon
+.\vbox(4.64+2.44)x5.43, direction TLT
+..\hbox(4.64+2.44)x5.43, direction TLT
+...\vbox(4.69+2.39)x5.43, shifted 0.05, direction TLT
+....\hbox(4.64+0.05)x5.43, direction TLT
+.....\hbox(0.0+0.0)x0.0, direction TLT
+.....\TU/Concrete-Math.otf(1)/m/n/10 𝑎
+....\hbox(0.0+2.39)x0.0, shifted 5.415, direction TLT
+.....\TU/Concrete-Math.otf(1)/m/n/10 ⏝
+.\mathoff
+> \box1=
+\hbox(7.9+3.5)x-12.0, direction TLT
+.\mathon
+.\TU/Concrete-Math.otf(1)/m/n/10 ⏟
+.\TU/Concrete-Math.otf(1)/m/n/10 ⏞
+.\mathoff
