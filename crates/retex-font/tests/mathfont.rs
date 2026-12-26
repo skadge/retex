@@ -271,3 +271,30 @@ fn base_mode_kerns() {
     assert_eq!(kern(&caps, 'A', 0x76), Some(-55705.6));
     assert!(load("node;").unwrap().is_empty());
 }
+
+/// An advance of 0 in `hmtx` gives way to the charstring's width, except in
+/// mode=harf: the brace of `\underbrace` in Concrete Math is -600 units
+/// wide, the superior m of Antykwa Torunska 618 (issue #118). In versions
+/// of the fonts with other advances in `hmtx`, the glyph is skipped.
+#[test]
+fn widths_of_charstrings_where_hmtx_has_none() {
+    let math = "script=math;language=dflt;";
+    for (file, features, code, width) in [
+        ("Concrete-Math.otf", math, 0x23DF, -393216),
+        ("Concrete-Math.otf", math, 0x23DD, -353894), // -353894.4
+        ("Concrete-Math.otf", math, 0x302, 0),
+        ("AntykwaTorunska-Regular.otf", "", 0xF6EF, 405012), // 405012.48
+    ] {
+        for (mode, width) in [("harf", 0), ("node", width), ("base", width)] {
+            let Some(f) = load(file, &format!("mode={mode};{features}"), 655360) else {
+                break;
+            };
+            let m = f.char(code).expect("character");
+            if mode == "harf" && m.width != 0 {
+                eprintln!("{file}: U+{code:04X} has an advance in hmtx; skipping");
+                break;
+            }
+            assert_eq!(m.width, width, "{file} U+{code:04X} mode={mode}");
+        }
+    }
+}

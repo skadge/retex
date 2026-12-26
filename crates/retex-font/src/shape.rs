@@ -393,7 +393,6 @@ pub(crate) struct Slot {
 }
 
 pub(crate) struct Run<'a> {
-    font: &'a OpenTypeFont,
     tex: &'a TexFont,
     gdef: Option<&'a Gdef>,
     pub(crate) slots: Vec<Slot>,
@@ -614,7 +613,6 @@ impl Shaper {
             unkeyed: false,
         };
         let mut run = Run {
-            font,
             tex,
             gdef: font.gdef.as_ref(),
             slots: vec![slot(left, 0), slot(right, 1)],
@@ -750,7 +748,7 @@ impl Shaper {
                 // A space glyph whose advance a kern cancels.
                 let g = tex.glyph(0x20);
                 let mut sl = slot(0x20, g, i);
-                sl.kern = -g.map_or(0, |g| i32::from(font.advance(g)));
+                sl.kern = -g.map_or(0, |g| tex.advance(g));
                 sl.keeps_kern = true;
                 slots.push(sl);
                 continue;
@@ -768,7 +766,6 @@ impl Shaper {
         }
         let n = slots.len();
         let mut run = Run {
-            font,
             tex,
             gdef: font.gdef.as_ref(),
             slots,
@@ -1737,7 +1734,7 @@ impl Run<'_> {
         let mut advance = 0i32;
         for k in b..m {
             if let Some(g) = self.slots[k].glyph {
-                advance += i32::from(self.font.advance(g));
+                advance += self.tex.advance(g);
             }
             advance += self.slots[k].kern;
         }

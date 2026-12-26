@@ -850,6 +850,38 @@ fn assemblies_at_least_their_smallest_size() {
     );
 }
 
+/// Compares the boxes that `tests/data/<name>.tex` shows with lualatex's
+/// (`<name>.expected`); skipped without `font`.
+fn compare_boxes(name: &str, font: &str) {
+    if !have_font(font) {
+        eprintln!("{font} not installed; skipped");
+        return;
+    }
+    let got = showboxes(name, |l| {
+        ["..", ".\\", "> \\box", "\\hbox"]
+            .iter()
+            .any(|p| l.starts_with(p))
+    });
+    let expected = std::fs::read_to_string(data(&format!("{name}.expected"))).unwrap();
+    compare(&got, &expected);
+}
+
+/// Glyphs with a negative advance, which only their charstrings have: the
+/// brace of `\underbrace` below one character in Concrete Math (issue
+/// #118).
+#[test]
+fn negative_widths_of_charstrings() {
+    compare_boxes("otf-negative-width", "Concrete-Math.otf");
+}
+
+/// Accents are placed by their attachment points only when the last
+/// character of the nucleus is of an OpenType math font: not
+/// `\tilde{\mathbf{x}}` with a text font for `\mathbf`.
+#[test]
+fn accents_on_text_fonts() {
+    compare_boxes("otf-text-accents", "LibertinusMath-Regular.otf");
+}
+
 /// OpenType math kerns between a character and its sub- and superscripts
 /// (`MathKernInfo`), with fonts whose kerns are single values (Erewhon,
 /// Garamond) or depend on the height (STIX Two, IBM Plex), as lualatex's

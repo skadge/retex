@@ -1,0 +1,15 @@
+% Glyphs whose advance is 0 in `hmtx` and negative in their charstrings
+% (the braces of Concrete Math, issue #118), as accents of one character
+% and by themselves (tests/otf.rs): otf-negative-width.expected is
+% lualatex's \showbox output.
+\documentclass{article}
+\usepackage{unicode-math}
+\setmathfont{Concrete-Math.otf}
+\begin{document}
+\showboxdepth=20 \showboxbreadth=200
+\setbox1\hbox{$\displaystyle\underbrace{a}_{0}$}\showbox1
+\setbox1\hbox{$\displaystyle\underbrace{aa}_{0}$}\showbox1
+\setbox1\hbox{$\overbrace{a}$}\showbox1
+\setbox1\hbox{$\underparen{a}$}\showbox1
+\setbox1\hbox{$\mathord{⏟}\mathord{⏞}$}\showbox1
+\end{document}

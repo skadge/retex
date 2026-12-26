@@ -96,8 +96,9 @@ fn load_shapes(lua: &Lua, path: &str) -> mlua::Result<Value> {
         if let Some(c) = unicode[usize::from(gid)] {
             g.set("unicode", c)?;
         }
-        if font.cff.is_some() || font.advance(gid) != 0 {
-            g.set("width", font.advance(gid))?;
+        let advance = font.charstring_advance(gid);
+        if font.cff.is_some() || advance != 0.0 {
+            g.set("width", number(advance))?;
         }
         let bbox = font.glyph_bbox(gid).ok().flatten().unwrap_or([0.0; 4]);
         g.set("boundingbox", lua.create_sequence_from(bbox.map(number))?)?;
