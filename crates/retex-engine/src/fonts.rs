@@ -200,6 +200,10 @@ pub struct FontInfo {
     /// character's glyph is [`CharMetrics::index`] whatever the font file
     /// says.
     pub amended: bool,
+    /// The width that spaces between glyphs keep when the shaper gives it to
+    /// them, if it is not that of the space's glyph (`hb.space`, which
+    /// luatexko sets).
+    pub shaped_space: Option<i32>,
 }
 
 /// The drawing instructions of a virtual font at the size it was loaded
@@ -441,6 +445,7 @@ impl FontInfo {
             vertical: false,
             frozen: false,
             amended: false,
+            shaped_space: None,
         }
     }
 }
@@ -1038,6 +1043,7 @@ impl Engine {
             vertical: false,
             frozen: false,
             amended: false,
+            shaped_space: None,
         })
     }
 

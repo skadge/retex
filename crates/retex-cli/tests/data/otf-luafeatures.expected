@@ -1,0 +1,21 @@
+Q node zfoo boolean true 655360
+Q node afoo string bar 655360
+Q node mfoo boolean true 655360
+Q mode=node;+zfoo;afoo=bar;: 10.0pt 50 0 10001000
+Q base zfoo number 2 655360
+Q mode=base;zfoo=2;-afoo;-mfoo: 10.0pt 50 0 10001000
+Q plug zfoo number 0.5 655360
+Q plug afoo boolean true 655360
+Q plug mfoo boolean true 655360
+Q mode=harf;zfoo=0.5;afoo=yes;: 10.0pt 50 0 10001000
+Q mode=node;-mfoo: 5.56pt 00 0 10001000
+Q mode=node;-mfoo;protrusion=default: 5.56pt 0278 333 10001000
+Q mode=node;-mfoo;+protrusion;+expansion: 5.56pt 00 0 10001000
+Q mode=base;-mfoo;protrusion=default;expansion=default: 5.56pt 0278 333 7001000
+Q mode=harf;-mfoo;protrusion=default;expansion=default: 5.56pt 00 0 10001000
+Q plug mfoo boolean true 655360
+Q 1576 1616 1587 97 98 1604 1575
+Q 47.41998pt
+Q plug mfoo boolean true 655360
+Q 2325 2381 2359 3585 3635
+Q 25.54pt

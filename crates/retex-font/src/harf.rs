@@ -129,7 +129,7 @@ pub fn joining_script(text: &[u32]) -> bool {
 /// compatibility ligatures.
 pub fn needs_harfbuzz(text: &[u32]) -> bool {
     text.iter().any(|&c| {
-        matches!(c, 0x0590..=0x1CFF | 0xA800..=0xABFF | 0xD7B0..=0xD7FF | 0xFB1D..=0xFDFF
+        matches!(c, 0x0590..=0x1CFF | 0x302E..=0x302F | 0xA800..=0xABFF | 0xD7B0..=0xD7FF | 0xFB1D..=0xFDFF
             | 0xFE70..=0xFEFF | 0x10800..=0x10FFF | 0x11000..=0x11FFF)
     })
 }
@@ -185,6 +185,12 @@ impl HarfFace {
             features.push(Feature::new(Tag::new(&t), value, ..));
         }
         let script = request.script.as_deref().and_then(script_of);
+        // Observed: contextual alternates are off in Hangul unless asked
+        // for (Noto Serif CJK would widen the spaces).
+        let calt = Tag::new(b"calt");
+        if request.script.as_deref() == Some("hang") && features.iter().all(|f| f.tag != calt) {
+            features.push(Feature::new(calt, 0, ..));
+        }
         // The OpenType language system as given, and the first Indic
         // shaping tags (`deva`, not `dev2`) as given, so that HarfBuzz
         // shapes such text the way of those tags (observed with
@@ -234,15 +240,57 @@ impl HarfFace {
     /// first letter) is one of the joining scripts.
     fn is_joining(&self, text: &[u32]) -> bool {
         match self.script {
-            Some(s) => ["Arab", "Syrc", "Thaa", "Nkoo"]
-                .iter()
-                .any(|t| t.parse() == Ok(s)),
+            Some(_) => self.has_script(&["Arab", "Syrc", "Thaa", "Nkoo"]),
             None => text
                 .iter()
                 .filter_map(|&c| char::from_u32(c))
                 .find(|c| c.is_alphabetic())
                 .is_none_or(|c| joining_script(&[c as u32])),
         }
+    }
+
+    /// Whether the script of the font request is one of `tags`.
+    fn has_script(&self, tags: &[&str]) -> bool {
+        self.script
+            .is_some_and(|s| tags.iter().any(|t| t.parse() == Ok(s)))
+    }
+
+    /// Sets the script of `buf`: the font request's. Observed: in
+    /// mode=harf, a request without a script gets HarfBuzz's default shaper,
+    /// whatever the text.
+    fn set_script(&self, buf: &mut Buffer) {
+        match self.script {
+            None if self.node_mode => buf.guess_segment_properties(),
+            s => buf.set_script(s.or(Script::from_iso15924_tag(Tag::new(b"Zyyy")))),
+        }
+    }
+
+    /// The width of the space between `before` and `after`, where a feature
+    /// can replace its glyph (observed in Noto Serif CJK next to old Hangul:
+    /// 0.31 em for 0.25 em).
+    pub fn space_width(&self, tex: &TexFont, before: &[u32], after: &[u32]) -> Option<i32> {
+        let shaper = ShaperFont::new(&self.font);
+        let mut buf = Buffer::new();
+        for (i, &c) in before.iter().chain(&[0x20]).chain(after).enumerate() {
+            buf.push(c, i as u32);
+        }
+        self.set_script(&mut buf);
+        buf.set_direction(Direction::LeftToRight);
+        if let Some(l) = &self.language {
+            buf.set_language(Some(l.clone()));
+        }
+        buf.set_cluster_level(harfrust::ClusterLevel::MonotoneCharacters);
+        let options = ShapeOptions::new().features(&self.features);
+        if harfrust::shape(&shaper, &mut buf, options).is_err() {
+            return None;
+        }
+        let glyph = buf
+            .glyph_infos()
+            .iter()
+            .find(|i| i.cluster as usize == before.len())
+            .map(|i| i.glyph_id)?;
+        let width = shaper.glyph_h_advance(harfrust::GlyphId::new(glyph));
+        Some(tex.scale(f64::from(width)))
     }
 
     /// Shapes `text` (`rtl`: right to left) into items in logical order.
@@ -262,10 +310,7 @@ impl HarfFace {
                 buf.push(c, i as u32);
             }
         }
-        match self.script {
-            Some(s) => buf.set_script(Some(s)),
-            None => buf.guess_segment_properties(),
-        }
+        self.set_script(&mut buf);
         buf.set_direction(if rtl {
             Direction::RightToLeft
         } else {
@@ -285,7 +330,10 @@ impl HarfFace {
         if rtl {
             order.reverse();
         }
-        let clusters = sara_am_clusters(text, infos.iter().map(|i| i.cluster as usize).collect());
+        let mut clusters: Vec<usize> = infos.iter().map(|i| i.cluster as usize).collect();
+        if self.has_script(&["Thai", "Laoo"]) {
+            clusters = sara_am_clusters(text, clusters);
+        }
         // The text of each cluster, for the first glyph of a ligature.
         let mut starts: Vec<usize> = clusters.clone();
         starts.sort_unstable();

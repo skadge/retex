@@ -158,6 +158,15 @@ lualatex applica le legature aggiunte e le sostituzioni singole anche in
 modalità base (\texttt{Renderer=Basic}); retex le applica solo in
 modalità node.
 
+Una funzionalità può anche essere una funzione Lua che modifica la tabella del
+font, passata a \texttt{fonts.constructors.features.otf.register} come
+\emph{manipulator}, come fa \pkg{luatexko} per la scrittura verticale e la
+punteggiatura compressa. retex rilegge le dimensioni, la protrusione, i
+fattori di espansione e i caratteri virtuali della tabella. Le funzionalità
+\texttt{protrusion=default} ed \texttt{expansion=default} di luaotfload
+agiscono nelle modalità node e base. Gli oggetti Lua di HarfBuzz
+(\texttt{hb.shared.font}) non esistono in retex.
+
 \subsection{Callback Lua}
 \label{sec:lua-callbacks}
 \index{callback}

@@ -165,6 +165,15 @@ lualatex applique aussi les ligatures et les substitutions simples
 ajoutées en mode \emph{base} (\texttt{Renderer=Basic}); retex ne les
 applique qu'en mode \emph{node}.
 
+Une fonctionnalité peut aussi être une fonction Lua qui modifie la table de
+la police, donnée à \texttt{fonts.constructors.features.otf.register} comme
+\emph{manipulator}, ce que fait \pkg{luatexko} pour l'écriture verticale et
+la ponctuation resserrée. retex relit les dimensions, la protrusion, les
+facteurs d'expansion et les caractères virtuels de la table. Les
+fonctionnalités \texttt{protrusion=default} et \texttt{expansion=default} de
+luaotfload agissent dans les modes \emph{node} et \emph{base}. Les objets Lua
+de HarfBuzz (\texttt{hb.shared.font}) n'existent pas dans retex.
+
 \subsection{Fonctions de rappel Lua}
 \label{sec:lua-callbacks}
 \index{fonctions de rappel}

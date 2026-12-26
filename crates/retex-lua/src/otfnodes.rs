@@ -237,6 +237,7 @@ pub fn process_list(e: &mut Engine, head: NodeRef, rtl: bool) -> NodeRef {
                 } else {
                     (Vec::new(), Vec::new(), marks, rtl)
                 };
+                let space = contextual_space(e, &lf, font, &run, q);
                 let new_first = if run.discs.is_empty() {
                     shape_plain(e, &lf, &run.segs[0], &ctx)
                 } else {
@@ -244,6 +245,7 @@ pub fn process_list(e: &mut Engine, head: NodeRef, rtl: bool) -> NodeRef {
                 };
                 if lf.request.mode != retex_font::Mode::Base {
                     space_kerns(e, &lf, font, new_first, q);
+                    widen_space(e, q, space);
                 }
                 if lf.request.mode == retex_font::Mode::Harf && lf.file.bitmap_bboxes.is_some() {
                     unimaged_to_null_font(e, &lf, font, new_first, q);
@@ -389,6 +391,52 @@ fn space_kerns(e: &mut Engine, lf: &LoadedFont, font: u32, first: NodeRef, after
             add(e, after, k);
         }
     }
+}
+
+/// Adds `change` to the width of the glue `glue` next to a run, if it has
+/// one (see [`space_kerns`]).
+fn widen_space(e: &mut Engine, glue: NodeRef, change: i32) {
+    if change != 0
+        && let NodeData::Glue { spec, .. } = &mut e.nodes.get_mut(glue).data
+        && spec.width > 0
+    {
+        spec.width += change;
+    }
+}
+
+/// How much wider the space at `after`, right after `run`, is than the
+/// font's in mode=harf (see `HarfFace::space_width`).
+fn contextual_space(e: &Engine, lf: &LoadedFont, font: u32, run: &DiscRun, after: NodeRef) -> i32 {
+    if lf.request.mode != retex_font::Mode::Harf || after.is_null() || e.nodes.id(after) != id::GLUE
+    {
+        return 0;
+    }
+    let seg = run.segs.last().map_or(&[][..], Vec::as_slice);
+    let before: Vec<u32> = seg[seg.len().saturating_sub(CONTEXT_LEN)..]
+        .iter()
+        .map(|&p| chr(e, p))
+        .collect();
+    let next = context(e, e.nodes.next(after), font, true);
+    let checked =
+        |t: &[u32]| needs_harfbuzz(lf, t) || t.iter().any(|c| (0xAC00..=0xD7A3).contains(c));
+    if !checked(&before) && !checked(&next) {
+        return 0;
+    }
+    let Some(nominal) = e.font(font).shaped_space.or_else(|| {
+        let g = lf.tex.glyph(0x20)?;
+        Some(lf.tex.glyph_metrics(g).width)
+    }) else {
+        return 0;
+    };
+    lf.harf()
+        .and_then(|h| h.space_width(&lf.tex, &before, &next))
+        .map_or(0, |w| w - nominal)
+}
+
+/// Whether the script of `text`, or the one the request of `lf` names, needs
+/// HarfBuzz.
+fn needs_harfbuzz(lf: &LoadedFont, text: &[u32]) -> bool {
+    retex_font::harf::needs_harfbuzz(text) || retex_font::harf::complex_script(&lf.request)
 }
 
 /// Builds nodes for shaped `items`; `src[i]` is the original glyph node of
@@ -569,8 +617,7 @@ fn shape_text(
         // an image (see `HarfFace::shape`).
         // So does an instance of a variable font (HarfBuzz varies its
         // positioning, see `retex_font::variations`).
-        rtl || retex_font::harf::needs_harfbuzz(text)
-            || retex_font::harf::complex_script(&lf.request)
+        rtl || needs_harfbuzz(lf, text)
             || text.contains(&0x200D)
             || text.iter().any(|&c| {
                 retex_font::normalize::combining_class(c) != 0 && lf.tex.char(c).is_none()

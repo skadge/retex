@@ -6,6 +6,7 @@ use mlua::{Lua, Table, Value};
 use retex_engine::Engine;
 use retex_engine::fonts::{FontInfo, FontKind, LEFT_BOUNDARY};
 
+use crate::fonttable::CODE_FIELDS;
 use crate::{create_function_plain_errors, with_engine};
 
 /// The registry table of the font tables kept by id.
@@ -291,6 +292,12 @@ fn characters_table(lua: &Lua, s: CharsSnap, copy: bool) -> mlua::Result<Table> 
         if !copy || m.index != c {
             ct.set("index", m.index)?;
         }
+        let defaults = [0, 0, 1000];
+        for ((codes, key), default) in s.codes.iter().zip(CODE_FIELDS).zip(defaults) {
+            if let Some(&v) = codes.get(&c).filter(|&&v| v != default) {
+                ct.set(key, v)?;
+            }
+        }
         if let Some(prog) = s.lig_kern.get(&c) {
             set_lig_kern(lua, &ct, prog, s.right_boundary)?;
         }
@@ -402,6 +409,8 @@ struct CharsSnap {
     lig_kern: retex_engine::fonts::LigKernMap,
     right_boundary: Option<u32>,
     math_chars: Option<std::rc::Rc<HashMap<u32, retex_engine::fonts::MathCharInfo>>>,
+    /// `\lpcode`, `\rpcode` and `\efcode`.
+    codes: [HashMap<u32, i32, retex_engine::hash::FastHash>; 3],
 }
 
 impl CharsSnap {
@@ -411,6 +420,7 @@ impl CharsSnap {
             chars: fi.chars.iter().map(|(c, m)| (*c, *m)).collect(),
             lig_kern: fi.lig_kern.clone(),
             right_boundary: fi.right_boundary,
+            codes: [0, 1, 2].map(|i| fi.char_codes[i].clone()),
             math_chars: fi
                 .math_chars
                 .clone()

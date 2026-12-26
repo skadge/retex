@@ -115,6 +115,7 @@ fonts.hashes.characters = fonts.hashes.characters or font_hash(function(id)
   if native.font_parameters(id) then return font.getfont(id).characters end
 end)
 fonts.hashes.quads = fonts.hashes.quads or {}
+local apply_lua_features = native.load_features(native)
 -- `fonts.handlers.otf.addfeature{ name = …, type = …, data = … }` (or
 -- `addfeature(name, spec)`): features of the types `kern`,
 -- `substitution`, `alternate`, `multiple`, `ligature` and
@@ -425,6 +426,13 @@ luaotfload.main = function()
     if not h then return result end
     return (letterspace_list(h, nil))
   end
+  -- The fontloader's own handler, which shapes a list (luatexko).
+  nodes = nodes or {}
+  nodes.simple_font_handler = nodes.simple_font_handler or function(head, ...)
+    local result = head and shape(head, ...)
+    if result == true or not result then return head end
+    return result
+  end
   local dispatch = shape
   local call_callback = lb.call_callback
   local function with_shaping_filters(head, groupcode, _, _, direction)
@@ -492,6 +500,7 @@ luaotfload.main = function()
   local function define_font(name, size, id)
     local f = native.define_font(name, size, id)
     if type(f) == "number" and type(name) == "string" then
+      apply_lua_features(name, f)
       local factor = tonumber(name:match("[:;]kernfactor=([-%d.]+)") or "")
       local percent = tonumber(name:match("[:;]letterspace=([-%d.]+)") or "")
       factor = factor or (percent and percent / 100)
@@ -662,6 +671,9 @@ luaotfload.main = function()
 end
 return luaotfload
 "#;
+
+/// The font features defined in Lua.
+const FEATURES_LUA: &str = include_str!("../data/fontfeatures.lua");
 
 /// lualibs' `utf` table: the functions packages call, with the behaviour
 /// observed in lualatex (`utf.byte` and `utf.sub` count characters as
@@ -875,6 +887,31 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     // `fonts.handlers.otf.addfeature`: the feature's name and its
     // specification (`type`, `data`, and `lookups` for chained
     // substitutions). Returns false for a type retex does not support.
+    native.set(
+        "load_features",
+        lua.create_function(|lua, native: mlua::Table| {
+            lua.load(FEATURES_LUA)
+                .set_name("=luaotfload-features")
+                .call::<mlua::Function>(native)
+        })?,
+    )?;
+    native.set(
+        "update_font",
+        lua.create_function(|lua, (t, f, space): (mlua::Table, u32, Option<f64>)| {
+            crate::fonttable::update_font(lua, &t, f)?;
+            with_engine(lua, |e| {
+                e.fonts.fonts[f as usize].shaped_space = space.map(|x| x.round() as i32);
+            })
+        })?,
+    )?;
+    // The width HarfBuzz gives to a space alone in font `f`.
+    native.set(
+        "harf_space",
+        lua.create_function(|lua, f: u32| {
+            let lf = with_engine(lua, |e| loaded_font(e, f))?;
+            Ok(lf.and_then(|lf| lf.harf()?.space_width(&lf.tex, &[], &[])))
+        })?,
+    )?;
     native.set(
         "add_feature",
         lua.create_function(|lua, (name, spec): (String, mlua::Table)| {
@@ -1434,6 +1471,7 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
             vertical: false,
             frozen: false,
             amended: false,
+            shaped_space: None,
             math_chars: {
                 let mc = tex.math_chars(&font.file);
                 (!mc.is_empty()).then(|| Rc::new(convert_math_chars(mc)))

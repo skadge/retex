@@ -793,6 +793,24 @@ fn arabic_and_missing_marks() {
     );
 }
 
+/// Font features defined in Lua, luaotfload's `protrusion` and `expansion`,
+/// and `mode=harf` without a script (`otf-luafeatures.tex`), as lualatex
+/// applies them (`otf-luafeatures.expected`).
+#[test]
+fn features_defined_in_lua() {
+    for f in ["Amiri-Regular.ttf", "FreeSerif.otf"] {
+        if !have_font(f) {
+            eprintln!("{f} not installed; skipped");
+            return;
+        }
+    }
+    let got = showboxes("otf-luafeatures", |l| l.starts_with("Q "));
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-luafeatures.expected")).unwrap(),
+    );
+}
+
 /// Kerns of variable font instances in node mode (`otf-vfkern.tex`,
 /// Junicode VF and Pennstander VF): pair kerns vary with their device
 /// tables at coordinates without avar, deltas rounded halves away from

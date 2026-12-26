@@ -48,6 +48,17 @@
 * Files are written in blocks of 4096 bytes, as LuaTeX writes them, which a
   program run while a file is still open can notice (an index made from
   `\write18` before the end of the document).
+* luaotfload: font features defined in Lua
+  (`fonts.constructors.features.otf.register`), `protrusion=default` and
+  `expansion=default`, and `nodes.simple_font_handler`. luatexko works with
+  them, vertical writing included.
+* luaotfload: a `mode=harf` font asked for without a script is shaped by
+  HarfBuzz's default rules, and a space takes the width of the glyph that a
+  feature puts there (Noto Serif CJK next to old Hangul).
+* Lua: `font.define` reads `left_protruding`, `right_protruding` and
+  `expansion_factor`, which `font.getcopy` gives; a virtual character whose
+  packet names the character itself has its glyph; the lengths of packets are
+  rounded as in LuaTeX.
 * A run of several hyphens after a glyph of another language (`\verb|a|---b`)
   gives no break.
 * With `--compat`, an image file that is missing or that cannot be read stops
