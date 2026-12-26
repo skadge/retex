@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+* PDF: a cropped page of a PDF file included with a scale is placed where
+  LuaTeX places it; its translation could be 0.001 bp off, its scale one
+  millionth.
+
 ## 2.13.0 (2026-12-26)
 
 Two layouts for HTML and EPUB, with lighter pages, text formats closer to
