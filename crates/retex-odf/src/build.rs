@@ -2714,6 +2714,8 @@ impl Content {
         ctx.last_mark = Some(id);
         if let Some(p) = &mut self.prev {
             p.x1 = p.x1.max(x1);
+            // (A space before the mark is not one after it.)
+            p.space = false;
         }
     }
 

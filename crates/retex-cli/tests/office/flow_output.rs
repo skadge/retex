@@ -725,6 +725,21 @@ fn spaces_of_tex() {
     assert!(text.contains(want), "{text}");
 }
 
+/// The thin space that French has before the mark of a footnote is not
+/// the space after it.
+#[test]
+fn space_after_a_footnote_mark() {
+    let tex = "\\documentclass{article}\\usepackage[french]{babel}\\begin{document}\n\
+               Une note\\footnote{Texte.} et la suite.\\end{document}\n";
+    let html = html_of("notespace", tex);
+    let after = html.split("</a></sup>").nth(1).unwrap_or_default();
+    let text = after
+        .split('>')
+        .find(|t| !t.starts_with('<'))
+        .unwrap_or_default();
+    assert!(text.starts_with(" et la suite"), "{after}");
+}
+
 /// The headings of memoir and KOMA-Script, whose sectioning commands are
 /// not LaTeX's, at every level.
 #[test]
