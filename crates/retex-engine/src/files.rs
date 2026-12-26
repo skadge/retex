@@ -74,6 +74,8 @@ pub struct FileState {
     pub private_output_dir: bool,
     /// Files read during this pass, in order of first access.
     pub read_log: Vec<FileRecord>,
+    /// The paths in `read_log`.
+    read_paths: std::collections::HashSet<PathBuf>,
     /// Content of files written during this pass, by path.
     pub written: HashMap<PathBuf, Vec<u8>>,
     /// The output file given by the `find_output_file` callback.
@@ -99,6 +101,7 @@ impl Default for FileState {
             output_dir: None,
             private_output_dir: false,
             read_log: Vec::new(),
+            read_paths: std::collections::HashSet::new(),
             written: HashMap::new(),
             output_file: None,
             command_line: Vec::new(),
@@ -110,6 +113,12 @@ impl Default for FileState {
 }
 
 impl FileState {
+    /// Adds a file to the log of the files read.
+    fn log_read(&mut self, path: PathBuf, hash: Option<u64>) {
+        self.read_paths.insert(path.clone());
+        self.read_log.push(FileRecord { path, hash });
+    }
+
     /// Whether `\read` stream `n` is open.
     pub(crate) fn read_open(&self, n: u32) -> bool {
         !matches!(
@@ -155,11 +164,9 @@ impl Engine {
     /// Reads a whole file, recording it for the pass driver.
     pub fn read_file_recorded(&mut self, path: &Path) -> Option<Vec<u8>> {
         let data = std::fs::read(path).ok();
-        if !self.files.read_log.iter().any(|r| r.path == path) && !self.written_this_pass(path) {
-            self.files.read_log.push(FileRecord {
-                path: path.to_path_buf(),
-                hash: data.as_deref().map(content_hash),
-            });
+        if !self.files.read_paths.contains(path) && !self.written_this_pass(path) {
+            self.files
+                .log_read(path.to_path_buf(), data.as_deref().map(content_hash));
         }
         data
     }
@@ -176,13 +183,13 @@ impl Engine {
             }
             None => return,
         };
-        if self.files.read_log.iter().any(|r| r.path == path) || self.written_this_pass(&path) {
+        if self.files.read_paths.contains(&path) || self.written_this_pass(&path) {
             return;
         }
         let hash = found
             .and_then(|p| std::fs::read(p).ok())
             .map(|d| content_hash(&d));
-        self.files.read_log.push(FileRecord { path, hash });
+        self.files.log_read(path, hash);
     }
 
     /// Where a job file `name` that was not found would appear: in the
@@ -199,11 +206,8 @@ impl Engine {
     /// LaTeX tests for with `\filesize`).
     pub fn record_absent_file(&mut self, name: &str) {
         let p = self.absent_path(name);
-        if !self.files.read_log.iter().any(|r| r.path == p) {
-            self.files.read_log.push(FileRecord {
-                path: p,
-                hash: None,
-            });
+        if !self.files.read_paths.contains(&p) {
+            self.files.log_read(p, None);
         }
     }
 

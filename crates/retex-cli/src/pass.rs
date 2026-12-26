@@ -272,6 +272,16 @@ fn prepare_pass(
         engine.progress_hook = Some(on_progress);
     }
     retex_engine::timing::mark("pass: engine and Lua created");
+    // The first OpenType font needs the index of the installed fonts: it
+    // is read while the format loads.
+    if !args.ini
+        && !args.pdftex
+        && let Some(k) = &engine.kpse
+    {
+        let mut k = k.borrow_mut();
+        let dirs = retex_font::loader::name_dirs(&mut k);
+        retex_font::names::NameDatabase::prepare_shared(dirs, k.cache_dir());
+    }
     if !args.ini {
         // The pdfTeX identity's format is pdflatex's (`pdflatex.ini`).
         let name = args

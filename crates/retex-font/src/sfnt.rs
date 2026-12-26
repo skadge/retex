@@ -113,8 +113,10 @@ impl TableDirectory {
                 let start = t.offset as usize;
                 let end = start
                     .checked_add(t.length as usize)
-                    .ok_or(Error::Truncated)?;
-                data.get(start..end).map(Some).ok_or(Error::Truncated)
+                    .ok_or_else(crate::reader::truncated)?;
+                data.get(start..end)
+                    .map(Some)
+                    .ok_or_else(crate::reader::truncated)
             }
         }
     }

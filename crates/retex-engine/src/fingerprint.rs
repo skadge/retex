@@ -142,7 +142,8 @@ impl Engine {
         let e = &self.eqtb;
         let tables = e
             .catcode_tables
-            .values()
+            .iter()
+            .map(|(_, t)| t)
             .chain([&e.lc, &e.uc, &e.sf, &e.math, &e.del]);
         for t in tables {
             for p in t.pages().iter().flatten() {

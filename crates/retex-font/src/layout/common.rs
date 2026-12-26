@@ -12,8 +12,14 @@ use crate::sfnt::Tag;
 pub enum Coverage {
     /// Format 1: a sorted glyph list; the index is the position.
     List(Vec<u16>),
-    /// Format 2: `(start, end, start coverage index)` ranges.
+    /// Format 2: `(start, end, start coverage index)` ranges, in order and
+    /// apart.
     Ranges(Vec<(u16, u16, u16)>),
+    /// Format 1, in a font that does not sort the list (as the
+    /// specification asks).
+    UnsortedList(Vec<u16>),
+    /// Format 2, in a font whose ranges are out of order or overlap.
+    UnsortedRanges(Vec<(u16, u16, u16)>),
 }
 
 impl Default for Coverage {
@@ -35,7 +41,11 @@ impl Coverage {
                 for _ in 0..n {
                     v.push(r.u16()?);
                 }
-                Ok(Coverage::List(v))
+                Ok(if v.is_sorted() {
+                    Coverage::List(v)
+                } else {
+                    Coverage::UnsortedList(v)
+                })
             }
             2 => {
                 let mut v = Vec::with_capacity(n);
@@ -43,7 +53,13 @@ impl Coverage {
                 for _ in 0..n {
                     v.push((r.u16()?, r.u16()?, r.u16()?));
                 }
-                Ok(Coverage::Ranges(v))
+                let sorted =
+                    v.iter().all(|&(s, e, _)| s <= e) && v.windows(2).all(|w| w[0].1 < w[1].0);
+                Ok(if sorted {
+                    Coverage::Ranges(v)
+                } else {
+                    Coverage::UnsortedRanges(v)
+                })
             }
             _ => Err(Error::Malformed("unknown coverage format")),
         }
@@ -52,12 +68,19 @@ impl Coverage {
     /// The coverage index of glyph `g`, if covered.
     pub fn get(&self, g: u16) -> Option<u16> {
         match self {
-            Coverage::List(v) => match v.binary_search(&g) {
+            Coverage::List(v) => v.binary_search(&g).ok().map(|i| i as u16),
+            Coverage::Ranges(v) => {
+                let i = v.partition_point(|&(_, end, _)| end < g);
+                match v.get(i) {
+                    Some(&(s, _, idx)) if s <= g => Some(idx.wrapping_add(g - s)),
+                    _ => None,
+                }
+            }
+            Coverage::UnsortedList(v) => match v.binary_search(&g) {
                 Ok(i) => Some(i as u16),
-                // Tolerate unsorted lists.
                 Err(_) => v.iter().position(|&x| x == g).map(|i| i as u16),
             },
-            Coverage::Ranges(v) => {
+            Coverage::UnsortedRanges(v) => {
                 let i = v.partition_point(|&(_, end, _)| end < g);
                 match v.get(i) {
                     Some(&(s, e, idx)) if s <= g && g <= e => Some(idx.wrapping_add(g - s)),
@@ -73,8 +96,8 @@ impl Coverage {
     /// All covered glyphs, in coverage-index order.
     pub fn glyphs(&self) -> Vec<u16> {
         match self {
-            Coverage::List(v) => v.clone(),
-            Coverage::Ranges(v) => {
+            Coverage::List(v) | Coverage::UnsortedList(v) => v.clone(),
+            Coverage::Ranges(v) | Coverage::UnsortedRanges(v) => {
                 let mut out = Vec::new();
                 for &(s, e, _) in v {
                     // A malformed table could list overlapping ranges
@@ -510,7 +533,7 @@ fn parse_lookup<S>(
             let _format = e.u16()?;
             let k = e.u16()?;
             let o = e.u32()? as usize;
-            (k, off.checked_add(o).ok_or(Error::Truncated)?)
+            (k, off.checked_add(o).ok_or_else(crate::reader::truncated)?)
         } else {
             (kind, off)
         };
@@ -832,5 +855,46 @@ impl Gdef {
             mark_attach_class: ClassDef::parse(data, mac)?,
             mark_sets,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Sorted or not, a coverage table finds what a search from its start
+    /// finds.
+    #[test]
+    fn coverage_of_sorted_and_unsorted_tables() {
+        let table = |format: u16, n: usize, words: &[u16]| -> Coverage {
+            let words = [&[format, n as u16], words].concat();
+            let data: Vec<u8> = words.iter().flat_map(|w| w.to_be_bytes()).collect();
+            Coverage::parse(&data, 0).unwrap()
+        };
+        for list in [&[2u16, 5, 9][..], &[9, 2, 5], &[]] {
+            let c = table(1, list.len(), list);
+            for g in 0..12 {
+                let want = list.iter().position(|&x| x == g).map(|i| i as u16);
+                assert_eq!(c.get(g), want, "{list:?} {g}");
+            }
+        }
+        for ranges in [
+            &[[2u16, 4, 0], [6, 6, 3], [8, 9, 4]][..],
+            &[[8, 9, 0], [2, 4, 2]],
+            &[[6, 3, 0], [2, 4, 5]],
+        ] {
+            let c = table(2, ranges.len(), &ranges.concat());
+            for g in 0..12 {
+                let want = ranges
+                    .iter()
+                    .find(|r| r[0] <= g && g <= r[1])
+                    .map(|r| r[2] + g - r[0]);
+                assert_eq!(c.get(g), want, "{ranges:?} {g}");
+            }
+        }
+        assert!(matches!(table(1, 2, &[1, 2]), Coverage::List(_)));
+        assert!(matches!(table(1, 2, &[2, 1]), Coverage::UnsortedList(_)));
+        let overlap = table(2, 2, &[1, 5, 0, 5, 8, 5]);
+        assert!(matches!(overlap, Coverage::UnsortedRanges(_)));
     }
 }

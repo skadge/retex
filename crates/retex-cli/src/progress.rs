@@ -361,9 +361,11 @@ pub fn hold(pause: bool) -> impl Drop {
 }
 
 /// Stops the spinner's thread (before a fork), clearing the line and
-/// summing the downloads up.
+/// summing the downloads up. Waits for the index of the fonts, read in a
+/// thread too.
 #[cfg_attr(not(unix), allow(dead_code))]
 pub fn suspend() {
+    retex_font::names::NameDatabase::finish_preparing();
     STOP.store(true, Ordering::Relaxed);
     let handle = THREAD.lock().unwrap_or_else(|e| e.into_inner()).take();
     match handle {

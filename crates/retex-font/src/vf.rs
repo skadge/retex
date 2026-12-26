@@ -140,7 +140,7 @@ struct Bytes<'a> {
 
 impl Bytes<'_> {
     fn u8(&mut self) -> Result<u8, Error> {
-        let b = *self.d.get(self.at).ok_or(Error::Truncated)?;
+        let b = *self.d.get(self.at).ok_or_else(crate::reader::truncated)?;
         self.at += 1;
         Ok(b)
     }
@@ -162,8 +162,14 @@ impl Bytes<'_> {
     }
 
     fn take(&mut self, n: usize) -> Result<&[u8], Error> {
-        let end = self.at.checked_add(n).ok_or(Error::Truncated)?;
-        let s = self.d.get(self.at..end).ok_or(Error::Truncated)?;
+        let end = self
+            .at
+            .checked_add(n)
+            .ok_or_else(crate::reader::truncated)?;
+        let s = self
+            .d
+            .get(self.at..end)
+            .ok_or_else(crate::reader::truncated)?;
         self.at = end;
         Ok(s)
     }

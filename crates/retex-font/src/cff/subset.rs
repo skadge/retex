@@ -117,19 +117,23 @@ impl Flattener<'_> {
             let (len, val) = match b0 {
                 32..=246 => (1, Some(f64::from(i32::from(b0) - 139))),
                 247..=250 => {
-                    let b1 = i32::from(*code.get(i + 1).ok_or(Error::Truncated)?);
+                    let b1 = i32::from(*code.get(i + 1).ok_or_else(crate::reader::truncated)?);
                     (2, Some(f64::from((i32::from(b0) - 247) * 256 + b1 + 108)))
                 }
                 251..=254 => {
-                    let b1 = i32::from(*code.get(i + 1).ok_or(Error::Truncated)?);
+                    let b1 = i32::from(*code.get(i + 1).ok_or_else(crate::reader::truncated)?);
                     (2, Some(f64::from(-(i32::from(b0) - 251) * 256 - b1 - 108)))
                 }
                 28 => {
-                    let b = code.get(i + 1..i + 3).ok_or(Error::Truncated)?;
+                    let b = code
+                        .get(i + 1..i + 3)
+                        .ok_or_else(crate::reader::truncated)?;
                     (3, Some(f64::from(i16::from_be_bytes([b[0], b[1]]))))
                 }
                 255 => {
-                    let b = code.get(i + 1..i + 5).ok_or(Error::Truncated)?;
+                    let b = code
+                        .get(i + 1..i + 5)
+                        .ok_or_else(crate::reader::truncated)?;
                     let v = i32::from_be_bytes([b[0], b[1], b[2], b[3]]);
                     (5, Some(f64::from(v) / 65536.0))
                 }
@@ -183,12 +187,12 @@ impl Flattener<'_> {
                     self.stack.clear();
                     self.out.push(b0);
                     let n = self.nstems.div_ceil(8);
-                    let mask = code.get(i..i + n).ok_or(Error::Truncated)?;
+                    let mask = code.get(i..i + n).ok_or_else(crate::reader::truncated)?;
                     self.out.extend_from_slice(mask);
                     i += n;
                 }
                 12 => {
-                    let b1 = *code.get(i).ok_or(Error::Truncated)?;
+                    let b1 = *code.get(i).ok_or_else(crate::reader::truncated)?;
                     i += 1;
                     if !(34..=37).contains(&b1) {
                         // Arithmetic and storage operators would require

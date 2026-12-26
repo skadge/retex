@@ -288,7 +288,7 @@ impl<'a> ItemVariationStore<'a> {
     /// The scalars at `coords` of the regions of item variation data
     /// `outer`, in its order (for CFF2's `blend`).
     pub(crate) fn scalars(&self, outer: usize, coords: &[f64]) -> Result<Vec<f64>, Error> {
-        let off = *self.outer.get(outer).ok_or(Error::Truncated)?;
+        let off = *self.outer.get(outer).ok_or_else(crate::reader::truncated)?;
         let mut r = Reader::at(self.data, off)?;
         r.skip(4)?;
         let count = usize::from(r.u16()?);
@@ -304,7 +304,7 @@ impl<'a> ItemVariationStore<'a> {
     }
 
     fn try_delta(&self, outer: usize, inner: usize, coords: &[f64]) -> Result<f64, Error> {
-        let off = *self.outer.get(outer).ok_or(Error::Truncated)?;
+        let off = *self.outer.get(outer).ok_or_else(crate::reader::truncated)?;
         let mut r = Reader::at(self.data, off)?;
         let item_count = usize::from(r.u16()?);
         let word_count_raw = r.u16()?;
@@ -661,7 +661,10 @@ impl<'a> Gvar<'a> {
         }
         let start = self.array_off + a;
         let end = self.array_off + b;
-        self.data.get(start..end).map(Some).ok_or(Error::Truncated)
+        self.data
+            .get(start..end)
+            .map(Some)
+            .ok_or_else(crate::reader::truncated)
     }
 }
 
@@ -856,6 +859,16 @@ pub struct InstanceFont {
     pub boxes: Option<Vec<Option<[i16; 4]>>>,
 }
 
+/// A glyph of an instance, as [`instance`] makes it.
+struct InstanceGlyph<'a> {
+    glyph: Glyph<'a>,
+    advance: u16,
+    /// The advance with its fraction.
+    fractional: f64,
+    /// Its outline before rounding, for luaotfload's composites.
+    exact: Option<Exact>,
+}
+
 /// The static font (a TrueType font file) of font `index` of `data` at
 /// the user coordinates `user` (one per `fvar` axis). Its advance widths
 /// are luaotfload's (`HVAR` at the location normalized without `avar`),
@@ -965,15 +978,8 @@ pub fn instance(
         }
         None => None,
     };
-    // Instance every glyph: points (and phantom points) with deltas.
-    let mut glyphs = Vec::with_capacity(usize::from(num_glyphs));
-    let mut advances = Vec::with_capacity(usize::from(num_glyphs));
-    let mut fractional: Vec<f64> = Vec::with_capacity(usize::from(num_glyphs));
-    // luaotfload's composites (not `spec`): the exact points of the simple
-    // glyphs and the exact offsets of the composites' components, from
-    // which a composite becomes one outline, rounded as a whole (below).
-    let mut exact: Vec<Exact> = Vec::with_capacity(usize::from(num_glyphs));
-    for gid in 0..num_glyphs {
+    // The instance of a glyph: its points (and phantom points) with deltas.
+    let instance_glyph = |gid: u16| -> Result<InstanceGlyph<'_>, Error> {
         let g = usize::from(gid);
         let gdata = glyf
             .get(offsets[g]..offsets[g + 1].max(offsets[g]))
@@ -1019,6 +1025,8 @@ pub fn instance(
             }
         }
         let n = base.len();
+        let mut fractional = None;
+        let mut exact = None;
         // The advance: HVAR's delta if the font has HVAR, at the location
         // normalized without avar (observed: luaotfload's widths of
         // Josefin Sans at weight 400 and EB Garamond at 550 and 700; the
@@ -1047,38 +1055,36 @@ pub fn instance(
             // Pennstander VF at weight 900, `egrave` 1092 units wide where
             // `e` is 1123 and the phantom points of both give 1123).
             None => {
-                let exact = if matches!(decoded, Glyph::Composite(..)) {
+                let width = if matches!(decoded, Glyph::Composite(..)) {
                     adv
                 } else {
                     adv + deltas[n + 1].0 - deltas[n].0
                 };
-                fractional.push(exact);
-                exact.round()
+                fractional = Some(width);
+                width.round()
             }
         };
-        if fractional.len() < advances.len() + 1 {
-            fractional.push(advance);
-        }
-        advances.push(advance.max(0.0) as u16);
         if !spec_geometry {
             match &decoded {
-                Glyph::Composite(components, _) => exact.push(Exact::Composite(
-                    components
-                        .iter()
-                        .map(|c| {
-                            // Only offsets, without scaling, are flattened.
-                            // luaotfload keeps the offsets of the font: the
-                            // composite's own deltas are not applied
-                            // (observed: EB Garamond VF at weight 450, `i`
-                            // and the accented capitals, whose accents
-                            // move only with their own outlines).
-                            let (dx, dy) = c.offset().filter(|_| c.matrix().is_none())?;
-                            Some((usize::from(c.glyph), f64::from(dx), f64::from(dy)))
-                        })
-                        .collect(),
-                )),
+                Glyph::Composite(components, _) => {
+                    exact = Some(Exact::Composite(
+                        components
+                            .iter()
+                            .map(|c| {
+                                // Only offsets, without scaling, are flattened.
+                                // luaotfload keeps the offsets of the font: the
+                                // composite's own deltas are not applied
+                                // (observed: EB Garamond VF at weight 450, `i`
+                                // and the accented capitals, whose accents
+                                // move only with their own outlines).
+                                let (dx, dy) = c.offset().filter(|_| c.matrix().is_none())?;
+                                Some((usize::from(c.glyph), f64::from(dx), f64::from(dy)))
+                            })
+                            .collect(),
+                    ))
+                }
                 Glyph::Simple(_) => {}
-                Glyph::Empty => exact.push(Exact::Empty),
+                Glyph::Empty => exact = Some(Exact::Empty),
             }
         }
         let inst = match decoded {
@@ -1104,7 +1110,7 @@ pub fn instance(
                     }
                 }
                 if !spec_geometry {
-                    exact.push(Exact::Simple {
+                    exact = Some(Exact::Simple {
                         points: acc.clone(),
                         on: points.iter().map(|p| p.2).collect(),
                         ends: ends.clone(),
@@ -1147,7 +1153,25 @@ pub fn instance(
                 Glyph::Composite(components, instructions)
             }
         };
-        glyphs.push(inst);
+        Ok(InstanceGlyph {
+            glyph: inst,
+            advance: advance.max(0.0) as u16,
+            fractional: fractional.unwrap_or(advance),
+            exact,
+        })
+    };
+    let mut glyphs = Vec::with_capacity(usize::from(num_glyphs));
+    let mut advances = Vec::with_capacity(usize::from(num_glyphs));
+    let mut fractional: Vec<f64> = Vec::with_capacity(usize::from(num_glyphs));
+    // luaotfload's composites (not `spec`): the exact points of the simple
+    // glyphs and the exact offsets of the composites' components, from
+    // which a composite becomes one outline, rounded as a whole (below).
+    let mut exact: Vec<Exact> = Vec::with_capacity(usize::from(num_glyphs));
+    for g in crate::threads::for_glyphs(num_glyphs, instance_glyph)? {
+        glyphs.push(g.glyph);
+        advances.push(g.advance);
+        fractional.push(g.fractional);
+        exact.extend(g.exact);
     }
     // luaotfload makes a composite one outline: its components' points
     // (each component instanced) moved by their offsets, then rounded as

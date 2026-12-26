@@ -1687,45 +1687,52 @@ impl Engine {
         let Some(crate::input::Level::Tokens(t)) = self.input.stack.last_mut() else {
             return None;
         };
-        while let Some(&tok) = t.list.get(t.loc) {
-            if tok.is_cs() {
-                let m = self.eqtb.meaning(tok.cs_id());
-                let plain = if m.cmd <= Cmd::MAX_COMMAND {
-                    // (A control sequence `\let` to `#`, or `\alignmark`, is a
-                    // parameter character in a definition.)
-                    !(Cmd::TabMark..=Cmd::MacParam).contains(&m.cmd)
-                } else if m.cmd.is_outer_or_special() {
+        let rest = t.list.get(t.loc..).unwrap_or_default();
+        let mut end = None;
+        // The tokens to copy, all together.
+        let n = rest
+            .iter()
+            .position(|&tok| {
+                if tok.is_cs() {
+                    let m = self.eqtb.meaning(tok.cs_id());
+                    let plain = if m.cmd <= Cmd::MAX_COMMAND {
+                        // (A control sequence `\let` to `#`, or `\alignmark`,
+                        // is a parameter character in a definition.)
+                        !(Cmd::TabMark..=Cmd::MacParam).contains(&m.cmd)
+                    } else if m.cmd.is_outer_or_special() {
+                        false
+                    } else if xpand {
+                        m.cmd >= Cmd::Call && m.mac.as_ref().is_some_and(|m| m.protected)
+                    } else {
+                        true
+                    };
+                    return !plain;
+                }
+                // The codes as numbers: most tokens are above these.
+                let cmd = tok.cmd_code();
+                if cmd > Cmd::MacParam as u32 {
                     false
-                } else if xpand {
-                    m.cmd >= Cmd::Call && m.mac.as_ref().is_some_and(|m| m.protected)
+                } else if cmd == Cmd::LeftBrace as u32 {
+                    self.input.align_state += 1;
+                    *unbalance += 1;
+                    false
+                } else if cmd == Cmd::RightBrace as u32 {
+                    self.input.align_state -= 1;
+                    *unbalance -= 1;
+                    if *unbalance == 0 {
+                        end = Some(tok);
+                    }
+                    *unbalance == 0
                 } else {
-                    true
-                };
-                if !plain {
-                    return None;
+                    cmd == Cmd::TabMark as u32
+                        || cmd == Cmd::CarRet as u32
+                        || cmd == Cmd::MacParam as u32
                 }
-            } else {
-                match tok.cmd() {
-                    Cmd::LeftBrace => {
-                        self.input.align_state += 1;
-                        *unbalance += 1;
-                    }
-                    Cmd::RightBrace => {
-                        self.input.align_state -= 1;
-                        *unbalance -= 1;
-                        if *unbalance == 0 {
-                            t.loc += 1;
-                            return Some(tok);
-                        }
-                    }
-                    Cmd::TabMark | Cmd::CarRet | Cmd::MacParam => return None,
-                    _ => {}
-                }
-            }
-            out.push(tok);
-            t.loc += 1;
-        }
-        None
+            })
+            .unwrap_or(rest.len());
+        out.extend_from_slice(&rest[..n]);
+        t.loc += n + usize::from(end.is_some());
+        end
     }
 
     /// Scans a balanced text (`scan_toks`). For macro definitions

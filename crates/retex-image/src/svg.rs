@@ -37,6 +37,12 @@ use usvg::{BlendMode, FillRule, Group, ImageKind, Node, Paint, SpreadMethod, Tra
 
 use crate::Error;
 
+mod cache;
+mod number;
+
+pub use cache::{set_cache_dir, to_pdf_cached};
+use number::{n, push_n};
+
 /// Finds the files of a font family (all its members; the best match for
 /// the weight and style is chosen among them) for SVG text.
 pub type FontFinder = dyn Fn(&str) -> Vec<PathBuf> + Send + Sync;
@@ -874,38 +880,6 @@ impl Pdf {
     }
 }
 
-/// A number as PDF writes it: at most four decimals, no trailing zeros.
-fn n(v: f32) -> String {
-    if !v.is_finite() {
-        return "0".into();
-    }
-    // From 2^24 on, single precision has no fractions; the exact digits
-    // of a huge number take long to compute, its shortest form does not.
-    if v.abs() >= 1e7 {
-        return format!("{v}");
-    }
-    // In ten-thousandths, exactly (a single-precision number times 10^4 is
-    // exact in double precision), rounded half to even: the digits
-    // `{:.4}` writes, without its slow exact formatting.
-    let x = (f64::from(v) * 10000.0).round_ties_even() as i64;
-    if x == 0 {
-        return "0".into();
-    }
-    let a = x.unsigned_abs();
-    let mut s = String::with_capacity(12);
-    if x < 0 {
-        s.push('-');
-    }
-    let _ = write!(s, "{}", a / 10000);
-    let f = a % 10000;
-    if f != 0 {
-        let frac = format!("{f:04}");
-        s.push('.');
-        s.push_str(frac.trim_end_matches('0'));
-    }
-    s
-}
-
 /// [`n`] as it was written before: the reference of its test.
 #[cfg(test)]
 fn n_exact(v: f32) -> String {
@@ -1019,16 +993,27 @@ impl Canvas {
         self.op(&format!("/X{i} Do"));
     }
 
+    /// Path operator `op` with the coordinates of `points`.
+    fn segment(&mut self, points: &[tsp::Point], op: &str) {
+        for a in points {
+            push_n(&mut self.ops, a.x);
+            self.ops.push(' ');
+            push_n(&mut self.ops, a.y);
+            self.ops.push(' ');
+        }
+        self.op(op);
+    }
+
     fn path(&mut self, p: &tsp::Path) {
         let mut last = tsp::Point::zero();
         for seg in p.segments() {
             match seg {
                 PathSegment::MoveTo(a) => {
-                    let _ = writeln!(self.ops, "{} {} m", n(a.x), n(a.y));
+                    self.segment(&[a], "m");
                     last = a;
                 }
                 PathSegment::LineTo(a) => {
-                    let _ = writeln!(self.ops, "{} {} l", n(a.x), n(a.y));
+                    self.segment(&[a], "l");
                     last = a;
                 }
                 PathSegment::QuadTo(b, a) => {
@@ -1039,32 +1024,14 @@ impl Canvas {
                         last.y + (b.y - last.y) * k,
                     );
                     let c2 = tsp::Point::from_xy(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k);
-                    let _ = writeln!(
-                        self.ops,
-                        "{} {} {} {} {} {} c",
-                        n(c1.x),
-                        n(c1.y),
-                        n(c2.x),
-                        n(c2.y),
-                        n(a.x),
-                        n(a.y)
-                    );
+                    self.segment(&[c1, c2, a], "c");
                     last = a;
                 }
                 PathSegment::CubicTo(b, c, a) => {
-                    let _ = writeln!(
-                        self.ops,
-                        "{} {} {} {} {} {} c",
-                        n(b.x),
-                        n(b.y),
-                        n(c.x),
-                        n(c.y),
-                        n(a.x),
-                        n(a.y)
-                    );
+                    self.segment(&[b, c, a], "c");
                     last = a;
                 }
-                PathSegment::Close => self.ops.push_str("h\n"),
+                PathSegment::Close => self.op("h"),
             }
         }
     }

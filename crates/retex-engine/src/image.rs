@@ -698,7 +698,8 @@ impl Engine {
 }
 
 impl Engine {
-    /// Before the first image: SVG text finds its fonts by family name in
+    /// Before the first image: conversions of SVG files are kept in
+    /// retex's cache, and SVG text finds its fonts by family name in
     /// the font name database (the one of luaotfload's `name:` lookups,
     /// scanned when first needed).
     fn set_svg_font_finder(&mut self) {
@@ -712,6 +713,13 @@ impl Engine {
         let mut k = k.borrow_mut();
         let dirs = retex_font::loader::name_dirs(&mut k);
         let cache = k.cache_dir().map(std::path::Path::to_path_buf);
+        // With the decoded images, beside the file name databases.
+        retex_image::svg::set_cache_dir(
+            cache
+                .as_deref()
+                .and_then(std::path::Path::parent)
+                .map(|d| d.join("images")),
+        );
         retex_image::svg::set_font_finder(std::sync::Arc::new(move |family| {
             retex_font::names::NameDatabase::shared(dirs.clone(), cache.as_deref())
                 .family_files(family)

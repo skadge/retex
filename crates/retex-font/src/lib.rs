@@ -63,6 +63,7 @@ pub mod sfnt;
 pub mod shape;
 pub mod texfont;
 pub mod tfm;
+mod threads;
 pub mod type1;
 mod unicode_tables;
 pub mod variations;

@@ -1093,6 +1093,12 @@ impl Run<'_> {
 
     /// Whether glyph `g` is skipped by a lookup with `flag`.
     fn skipped(&self, g: Option<u16>, flag: u16, mark_set: Option<u16>) -> bool {
+        // Most lookups skip nothing.
+        const SKIPS: u16 =
+            IGNORE_BASE_GLYPHS | IGNORE_LIGATURES | IGNORE_MARKS | MARK_ATTACHMENT_TYPE;
+        if flag & SKIPS == 0 && mark_set.is_none() {
+            return false;
+        }
         let Some(g) = g else { return false };
         let Some(gdef) = self.gdef else { return false };
         let class = gdef.glyph_class.get(g);

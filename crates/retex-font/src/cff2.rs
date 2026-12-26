@@ -116,25 +116,25 @@ impl Instancer<'_, '_> {
             i += 1;
             match b0 {
                 28 => {
-                    let b = cs.get(i..i + 2).ok_or(Error::Truncated)?;
+                    let b = cs.get(i..i + 2).ok_or_else(crate::reader::truncated)?;
                     self.stack.push(f64::from(i16::from_be_bytes([b[0], b[1]])));
                     i += 2;
                 }
                 32..=246 => self.stack.push(f64::from(i32::from(b0) - 139)),
                 247..=250 => {
-                    let b1 = i32::from(*cs.get(i).ok_or(Error::Truncated)?);
+                    let b1 = i32::from(*cs.get(i).ok_or_else(crate::reader::truncated)?);
                     self.stack
                         .push(f64::from((i32::from(b0) - 247) * 256 + b1 + 108));
                     i += 1;
                 }
                 251..=254 => {
-                    let b1 = i32::from(*cs.get(i).ok_or(Error::Truncated)?);
+                    let b1 = i32::from(*cs.get(i).ok_or_else(crate::reader::truncated)?);
                     self.stack
                         .push(f64::from(-(i32::from(b0) - 251) * 256 - b1 - 108));
                     i += 1;
                 }
                 255 => {
-                    let b = cs.get(i..i + 4).ok_or(Error::Truncated)?;
+                    let b = cs.get(i..i + 4).ok_or_else(crate::reader::truncated)?;
                     let v = i32::from_be_bytes([b[0], b[1], b[2], b[3]]);
                     self.stack.push(f64::from(v) / 65536.0);
                     i += 4;
@@ -193,12 +193,12 @@ impl Instancer<'_, '_> {
                     self.flush();
                     self.out.push(b0);
                     let len = self.stems.div_ceil(8);
-                    let mask = cs.get(i..i + len).ok_or(Error::Truncated)?;
+                    let mask = cs.get(i..i + len).ok_or_else(crate::reader::truncated)?;
                     self.out.extend_from_slice(mask);
                     i += len;
                 }
                 12 => {
-                    let b1 = *cs.get(i).ok_or(Error::Truncated)?;
+                    let b1 = *cs.get(i).ok_or_else(crate::reader::truncated)?;
                     i += 1;
                     self.flush();
                     self.out.extend_from_slice(&[12, b1]);
@@ -238,7 +238,7 @@ pub fn to_cff(
     let top_len = usize::from(r.u16()?);
     let top = Dict::parse_cff2(
         data.get(header_size..header_size + top_len)
-            .ok_or(Error::Truncated)?,
+            .ok_or_else(crate::reader::truncated)?,
     )?;
     let global = Index::parse_cff2(data, header_size + top_len)?.objects(data);
     let cs_off =
@@ -263,7 +263,9 @@ pub fn to_cff(
             Some([s, o]) => (s.as_i32().max(0) as usize, o.as_i32().max(0) as usize),
             _ => (0, 0),
         };
-        let pdata = data.get(off..off + size).ok_or(Error::Truncated)?;
+        let pdata = data
+            .get(off..off + size)
+            .ok_or_else(crate::reader::truncated)?;
         let p = Dict::parse_cff2(pdata)?;
         let subrs = match dict_offset(&p, op::SUBRS) {
             Some(s) if size > 0 => Index::parse_cff2(data, off + s)?.objects(data),

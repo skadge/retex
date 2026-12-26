@@ -207,6 +207,70 @@ pub struct CodeTable {
     default: fn(u32) -> i64,
 }
 
+/// The catcode tables by number. Those with a small number, as LaTeX
+/// allocates them, are found without hashing: every character read is
+/// looked up in one.
+#[derive(Clone, Debug, Default)]
+pub struct CatcodeTables {
+    low: Vec<Option<(u32, CodeTable)>>,
+    high: std::collections::BTreeMap<u32, CodeTable>,
+}
+
+impl CatcodeTables {
+    /// Tables from this number on are in `high`.
+    const LOW: u32 = 1024;
+
+    /// Table `n`.
+    #[inline]
+    pub fn get(&self, n: &u32) -> Option<&CodeTable> {
+        match self.low.get(*n as usize) {
+            Some(t) => t.as_ref().map(|(_, t)| t),
+            None => self.high.get(n),
+        }
+    }
+
+    /// Table `n`, to change it.
+    pub fn get_mut(&mut self, n: &u32) -> Option<&mut CodeTable> {
+        match self.low.get_mut(*n as usize) {
+            Some(t) => t.as_mut().map(|(_, t)| t),
+            None => self.high.get_mut(n),
+        }
+    }
+
+    /// Whether there is a table `n`.
+    pub fn contains_key(&self, n: &u32) -> bool {
+        self.get(n).is_some()
+    }
+
+    /// Makes `table` table `n`.
+    pub fn insert(&mut self, n: u32, table: CodeTable) {
+        if n >= Self::LOW {
+            self.high.insert(n, table);
+            return;
+        }
+        let i = n as usize;
+        if self.low.len() <= i {
+            self.low.resize_with(i + 1, || None);
+        }
+        self.low[i] = Some((n, table));
+    }
+
+    /// Removes all tables.
+    pub fn clear(&mut self) {
+        self.low.clear();
+        self.high.clear();
+    }
+
+    /// The tables with their numbers, in order.
+    pub fn iter(&self) -> impl Iterator<Item = (&u32, &CodeTable)> {
+        self.low
+            .iter()
+            .flatten()
+            .map(|(n, t)| (n, t))
+            .chain(&self.high)
+    }
+}
+
 /// Characters per page.
 const PAGE: usize = 256;
 /// One page of a code table.
@@ -412,7 +476,7 @@ pub struct Eqtb {
     /// e-TeX penalty arrays (`\interlinepenalties`, …).
     pub(crate) etex_shape: Vec<Slot<Option<Rc<[i32]>>>>,
     /// Catcode tables, indexed by table number.
-    pub catcode_tables: HashMap<u32, CodeTable, crate::hash::FastHash>,
+    pub catcode_tables: CatcodeTables,
     /// `\lccode`.
     pub lc: CodeTable,
     /// `\uccode`.
@@ -424,7 +488,7 @@ pub struct Eqtb {
     /// `\delcode`.
     pub del: CodeTable,
     /// `\Umath…` parameters: `param * 8 + style`.
-    pub math_param: HashMap<u32, Slot<i32>>,
+    pub math_param: HashMap<u32, Slot<i32>, crate::hash::FastHash>,
     /// `\localleftbox`, `\localrightbox`.
     pub(crate) local_box: [Slot<NodeRef>; 2],
     /// Direction parameters (`\pagedir` …, as numbers 0–3).
@@ -453,7 +517,7 @@ impl Eqtb {
         int_par[ip::ESCAPECHAR as usize].val = '\\' as i32;
         int_par[crate::backend::MAJOR_VERSION as usize].val = 1;
         int_par[ip::ENDLINECHAR as usize].val = 13;
-        let mut catcode_tables: HashMap<u32, CodeTable, crate::hash::FastHash> = HashMap::default();
+        let mut catcode_tables = CatcodeTables::default();
         catcode_tables.insert(0, CodeTable::new(initex_catcode));
         Eqtb {
             cs: Vec::new(),
@@ -481,7 +545,7 @@ impl Eqtb {
             sf: CodeTable::new(crate::codes::initex_sfcode),
             math: CodeTable::new(crate::codes::initex_mathcode),
             del: CodeTable::new(crate::codes::initex_delcode),
-            math_param: HashMap::new(),
+            math_param: HashMap::default(),
             local_box: [Slot::new(NodeRef::NULL), Slot::new(NodeRef::NULL)],
             dir_par: std::array::from_fn(|_| Slot::new(0)),
             local_count: [Slot::new(0), Slot::new(0)],
@@ -512,6 +576,20 @@ impl Eqtb {
         match self.cs.get(cs.0 as usize) {
             Some(slot) => &slot.val,
             None => &Meaning::UNDEFINED,
+        }
+    }
+
+    /// Whether `get_next` reads `tok` from a token list on its fast path:
+    /// no parameter, alignment character, outer macro or `\noexpand`
+    /// marker.
+    #[inline]
+    pub(crate) fn is_plain_token(&self, tok: crate::token::Token) -> bool {
+        if tok.is_cs() {
+            let cmd = self.meaning(tok.cs_id()).cmd;
+            cmd < Cmd::TabMark || (cmd > Cmd::CarRet && !cmd.is_outer_or_special())
+        } else {
+            let cmd = tok.cmd_code();
+            cmd > Cmd::CarRet as u32 || cmd < Cmd::MathShift as u32
         }
     }
 
@@ -553,6 +631,7 @@ impl Eqtb {
 
     /// The category code of `c` in table `table`. Missing tables read as
     /// IniTeX defaults.
+    #[inline]
     pub fn catcode_in(&self, table: u32, c: u32) -> u8 {
         match self.catcode_tables.get(&table) {
             Some(t) => t.get(c) as u8,
@@ -739,10 +818,13 @@ impl Eqtb {
                 }
             }
             Loc::Cat { table, ch } => {
-                self.catcode_tables
-                    .entry(table)
-                    .or_insert_with(|| CodeTable::new(initex_catcode))
-                    .set(ch, int(&val), level);
+                if !self.catcode_tables.contains_key(&table) {
+                    self.catcode_tables
+                        .insert(table, CodeTable::new(initex_catcode));
+                }
+                if let Some(t) = self.catcode_tables.get_mut(&table) {
+                    t.set(ch, int(&val), level);
+                }
             }
             Loc::Code(kind, ch) => self.code_table_mut(kind).set(ch, int(&val), level),
             Loc::MathParam(i) => {

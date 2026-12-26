@@ -84,7 +84,7 @@ use std::collections::{BTreeSet, HashMap};
 use crate::Error;
 use crate::md5::md5;
 use crate::object::{ObjRef, write_hex16, write_name};
-use crate::writer::PdfWriter;
+use crate::writer::{Deflating, PdfWriter};
 
 /// How a font program is embedded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -326,13 +326,15 @@ pub fn to_unicode_cmap(
 }
 
 /// Writes all objects of a font except the `Type0` number allocation,
-/// which happened at first use (`type0`).
+/// which happened at first use (`type0`). `compressed`: the data of
+/// `program`, being compressed ([`PdfWriter::start_compressing`]).
 pub(crate) fn write_font<W: std::io::Write>(
     w: &mut PdfWriter<W>,
     type0: ObjRef,
     spec: &FontSpec,
     used: &BTreeSet<u16>,
     program: &FontProgram,
+    compressed: Option<Deflating>,
     omit_cidset: bool,
 ) -> Result<(), Error> {
     let truetype = match spec.kind {
@@ -364,7 +366,10 @@ pub(crate) fn write_font<W: std::io::Write>(
     } else {
         b"/Subtype /CIDFontType0C"
     };
-    w.write_stream(file_ref, file_attr, &program.data, true)?;
+    match compressed {
+        Some(d) => w.write_stream_compressed(file_ref, file_attr, &d.wait()?)?,
+        None => w.write_stream(file_ref, file_attr, &program.data, true)?,
+    }
 
     let d = &spec.descriptor;
     let mut fd = b"<< /Type /FontDescriptor /FontName ".to_vec();

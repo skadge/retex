@@ -162,7 +162,7 @@ pub struct FontInfo {
     /// Per-character `\lpcode`, `\rpcode`, `\efcode`, `\tagcode` (by
     /// modifier, less 2), and pdfTeX's `\knbscode`, `\stbscode`,
     /// `\shbscode`, `\knbccode`, `\knaccode` (modifiers 7 to 11).
-    pub char_codes: [HashMap<u32, i32>; 10],
+    pub char_codes: [HashMap<u32, i32, crate::hash::FastHash>; 10],
     /// `\ignoreligaturesinfont` and other per-font integers.
     pub ignore_ligatures: i32,
     /// Host data (shaping, embedding).
