@@ -1,0 +1,75 @@
+0 - hlist: depth dir direction glue_order glue_set glue_sign head height list shift subtype width
+1 - vlist: depth dir direction glue_order glue_set glue_sign head height list shift subtype width
+2 - rule: depth dir direction height index left right subtype width
+3 - ins: cost depth head height list shrink shrink_order stretch stretch_order subtype width
+4 - mark: class mark subtype
+5 - adjust: head list subtype
+6 - boundary: subtype value
+7 - disc: penalty post pre replace subtype
+8 0 whatsit/open: area ext name stream subtype
+8 1 whatsit/write: data stream subtype
+8 2 whatsit/close: stream subtype
+8 3 whatsit/special: data subtype
+8 4 whatsit/late_special: data subtype
+8 7 whatsit/save_pos: subtype
+8 8 whatsit/late_lua: data name string subtype token
+8 9 whatsit/user_defined: subtype type user_id value
+8 16 whatsit/pdf_literal: data mode string subtype token
+8 17 whatsit/pdf_late_literal: data mode string subtype token
+8 18 whatsit/pdf_refobj: objnum subtype
+8 19 whatsit/pdf_annot: data depth height objnum subtype width
+8 20 whatsit/pdf_start_link: action depth height link_attr objnum subtype width
+8 21 whatsit/pdf_end_link: subtype
+8 22 whatsit/pdf_dest: depth dest_id dest_type height named_id objnum subtype width xyz_zoom
+8 23 whatsit/pdf_action: action_id action_type data file named_id new_window struct_id subtype
+8 24 whatsit/pdf_thread: depth height named_id subtype thread_attr thread_id width
+8 25 whatsit/pdf_start_thread: depth height named_id subtype thread_attr thread_id width
+8 26 whatsit/pdf_end_thread: subtype
+8 27 whatsit/pdf_thread_data: *
+8 28 whatsit/pdf_link_data: *
+8 29 whatsit/pdf_colorstack: command data stack subtype
+8 30 whatsit/pdf_setmatrix: data subtype
+8 31 whatsit/pdf_save: subtype
+8 32 whatsit/pdf_restore: subtype
+8 33 whatsit/pdf_link_state: subtype value
+9 - local_par: box_left box_left_width box_right box_right_width dir direction pen_broken pen_inter
+10 - dir: dir direction level
+11 - math: shrink shrink_order stretch stretch_order subtype surround width
+12 - glue: leader shrink shrink_order stretch stretch_order subtype width
+13 - kern: expansion_factor kern subtype
+14 - penalty: penalty subtype
+15 - unset: count depth dir direction glue_order glue_sign head height list shrink stretch subtype width
+16 - style: *
+17 - choice: display script scriptscript subtype text
+18 - noad: nucleus options sub subtype sup
+19 - radical: degree left nucleus options sub subtype sup width
+20 - fraction: denom fam left middle num options right subtype width
+21 - accent: accent bot_accent fraction nucleus overlay_accent sub subtype sup top_accent
+22 - fence: class delim depth height italic options subtype
+23 - math_char: char fam subtype
+24 - sub_box: head list subtype
+25 - sub_mlist: head list subtype
+26 - math_text_char: char fam subtype
+27 - delim: large_char large_fam small_char small_fam subtype
+28 - margin_kern: glyph kern subtype width
+29 - glyph: char components data depth expansion_factor font height lang left right subtype uchyph width xoffset yoffset
+30 - align_record: *
+31 - pseudo_file: *
+32 - pseudo_line: *
+33 - page_insert: best_ins_ptr last_ins_ptr subtype
+34 - split_insert: best_ins_ptr broken_ins broken_ptr last_ins_ptr subtype
+35 - expr_stack: *
+36 - nested_list: *
+37 - span: *
+38 - attribute: number subtype value
+39 - glue_spec: shrink shrink_order stretch stretch_order width
+40 - attribute_list: subtype
+41 - temp: *
+42 - align_stack: *
+43 - movement_stack: *
+44 - if_stack: *
+45 - unhyphenated: *
+46 - hyphenated: *
+47 - delta: *
+48 - passive: *
+49 - shape: *

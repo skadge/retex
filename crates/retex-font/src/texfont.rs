@@ -33,7 +33,8 @@
 //!   (`post` `isFixedPitch` set, or PANOSE proportion 9); `\fontdimen5`
 //!   (x-height) is the `OS/2` `sxHeight`, or the height of `x` when that
 //!   is zero; `\fontdimen6` (quad) is the em (the size); `\fontdimen7`
-//!   (extra space) is a third of the space, or zero when monospaced.
+//!   (extra space) is a third of the space, or zero when monospaced
+//!   (except in `mode=harf`).
 //!   Fractions are taken before rounding.
 //! * **`\fontdimen8`** is the cap height (`OS/2` `sCapHeight`), as with
 //!   XeTeX; so OpenType fonts have 8 parameters.
@@ -550,6 +551,12 @@ impl TexFont {
         let mono = font.post.as_ref().is_some_and(|p| p.is_fixed_pitch)
             || font.os2.is_some_and(|o| o.panose_proportion == 9);
         let flex = if mono { 0.0 } else { 1.0 };
+        // Observed: in mode=harf only the stretch and shrink are zero.
+        let extra = if request.mode == crate::request::Mode::Harf {
+            1.0
+        } else {
+            flex
+        };
         let mut params = vec![
             round_sp(slant * 65536.0),
             round_sp(space * extend),
@@ -561,7 +568,7 @@ impl TexFont {
             } else {
                 round_sp(f64::from(upem) * f * extend)
             },
-            round_sp(flex * space / 3.0 * extend),
+            round_sp(extra * space / 3.0 * extend),
             scale(f64::from(cap_height)),
         ];
         let loader_params = [
@@ -572,7 +579,7 @@ impl TexFont {
             flex * space / 3.0 * extend,
             x_height_units * f,
             f64::from(upem) * f * extend,
-            flex * space / 3.0 * extend,
+            extra * space / 3.0 * extend,
             f64::from(cap_height) * f,
             f64::from(ascender) * f,
             -f64::from(font.os2.map_or(0, |o| o.typo_descender)) * f,

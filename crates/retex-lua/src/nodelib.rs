@@ -9,6 +9,7 @@ mod accessors;
 mod checks;
 mod fields;
 mod library;
+mod settable;
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -21,6 +22,7 @@ use crate::with_engine;
 use checks::{ARGUMENT_COUNT_CHECKS, require_nodes};
 use fields::{get_field, set_field};
 use library::install_common;
+use settable::check_settable;
 
 /// Node type information parsed from LuaTeX's API dump.
 struct TypeInfo {
@@ -92,10 +94,6 @@ impl UserData for LNode {
         m.add_meta_method(MetaMethod::Index, |lua, this, key: String| {
             get_field(lua, NodeRef(this.0), &key)
         });
-        m.add_meta_method(
-            MetaMethod::NewIndex,
-            |lua, this, (key, v): (String, Value)| set_field(lua, NodeRef(this.0), &key, v),
-        );
         m.add_meta_method(MetaMethod::Eq, |_, this, other: mlua::AnyUserData| {
             Ok(other
                 .borrow::<LNode>()
@@ -301,6 +299,18 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             None => Ok(Value::Nil),
         })?,
     )?;
+    // An error of an assignment is a plain string with its position, which
+    // mlua's own metamethods do not give.
+    let assign = crate::create_function_caller_errors(
+        lua,
+        |lua, (this, key, v): (mlua::UserDataRef<LNode>, String, Value)| {
+            let p = NodeRef(this.0);
+            check_settable(lua, p, &key)?;
+            set_field(lua, p, &key, v)
+        },
+    )?;
+    lua.load("local node, assign = ... debug.getmetatable(node).__newindex = assign")
+        .call::<()>((lua.create_userdata(LNode(0))?, assign))?;
     install_properties(lua, &node, &direct)?;
     require_nodes(lua, &node)?;
     node.set("direct", direct)?;

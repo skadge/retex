@@ -504,9 +504,14 @@ fn install_fields(lua: &Lua, t: &Table, direct: bool) -> mlua::Result<()> {
     )?;
     t.set(
         "setfield",
-        lua.create_function(|lua, (v, f, x): (Value, String, Value)| match to_ref(&v) {
-            Some(p) => set_field(lua, p, &f, x),
-            None => Ok(()),
+        crate::create_function_caller_errors(lua, |lua, (v, f, x): (Value, String, Value)| {
+            match to_ref(&v) {
+                Some(p) => {
+                    super::check_settable(lua, p, &f)?;
+                    set_field(lua, p, &f, x)
+                }
+                None => Ok(()),
+            }
         })?,
     )?;
     // Direct-style accessors (also accepted by node.* in LuaTeX).

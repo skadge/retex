@@ -416,14 +416,11 @@ fn build(
                 data.xoffset = g.x_offset;
                 data.yoffset = g.y_offset;
                 data.components = NodeRef::NULL;
-                // Observed: in base mode, where TeX's own ligaturing and
-                // kerning run, glyphs lose the character bit and ligatures
-                // are marked as such (box displays show "(ligature …)").
-                let mut subtype = if base {
-                    PROTECTED
-                } else {
-                    glyph_sub::CHARACTER | PROTECTED
-                };
+                // Observed: shaped glyphs lose the character bit in every
+                // mode; in base mode, where TeX's own ligaturing runs,
+                // ligatures are marked as such (box displays show
+                // "(ligature …)").
+                let mut subtype = PROTECTED;
                 if !g.components.is_empty() {
                     let mut ch = NodeRef::NULL;
                     let mut tail = NodeRef::NULL;
@@ -642,10 +639,7 @@ fn shape_plain(e: &mut Engine, lf: &Arc<LoadedFont>, run: &[NodeRef], ctx: &Cont
     if unchanged {
         for &n in run {
             let node = e.nodes.get_mut(n);
-            if base {
-                node.subtype &= !glyph_sub::CHARACTER;
-            }
-            node.subtype |= PROTECTED;
+            node.subtype = (node.subtype & !glyph_sub::CHARACTER) | PROTECTED;
         }
         let spans = otfactual::mark(e, lf, &items, run, &chars, true);
         if spans.is_empty() {

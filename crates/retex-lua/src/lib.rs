@@ -246,7 +246,9 @@ where
                            end
                          end
                        end
-                       set(nil)
+                       local mt = package.loaded.node
+                         and debug.getmetatable(package.loaded.node.new(0))
+                       set(mt and mt.__newindex == fn and '__newindex' or nil)
                      end",
                 )
                 .set_name("=[retex]")
@@ -1379,6 +1381,7 @@ fn luatex_traceback(s: &str) -> String {
         if l == "\t[C]: in function 'error'" && next_is_wrapper {
             let name = LAST_WRAPPED_ERROR.with(|c| c.borrow().clone());
             out.push(match name {
+                Some(n) if n.starts_with("__") => format!("\t[C]: in metamethod '{n}'"),
                 Some(n) => format!("\t[C]: in function '{n}'"),
                 None => "\t[C]: in ?".to_string(),
             });

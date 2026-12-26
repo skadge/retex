@@ -214,7 +214,9 @@ impl Engine {
                     if let Some(at) = self.ts.adjust_tail {
                         // Transfer node p to the adjustment list.
                         self.nodes.set_next(q, next);
-                        if !next.is_null() {
+                        // Observed: the `prev` of the node after an insert
+                        // or a mark still names the node that has left.
+                        if !next.is_null() && self.nodes.id(p) == id::ADJUST {
                             self.nodes.set_prev(next, q);
                         }
                         let is_pre = self.nodes.id(p) == id::ADJUST && self.nodes.subtype(p) == 1;
@@ -490,7 +492,8 @@ impl Engine {
     /// glue set as in a box with `glue_set`, `sign` (1 stretching, 2
     /// shrinking) and `order` (`node.dimensions` with glue settings).
     /// Observed: the glue widths are rounded as TeX outputs a box
-    /// (§625), from the running total of the stretch or shrink.
+    /// (§625), from the running total of the stretch or shrink, but in
+    /// single precision.
     pub fn set_dimensions(
         &self,
         mut p: NodeRef,
@@ -500,23 +503,23 @@ impl Engine {
         order: i32,
     ) -> (i32, i32, i32) {
         let (mut w, mut h, mut d) = (0i64, 0i32, 0i32);
-        let (mut cur_glue, mut cur_g) = (0f64, 0i64);
+        let (mut cur_glue, mut cur_g) = (0f32, 0i64);
         while !p.is_null() && p != stop {
             if let NodeData::Glue { spec, .. } = self.nodes.data(p) {
                 let mut wd = i64::from(spec.width) - cur_g;
                 let set = match sign {
                     1 if i32::from(spec.stretch_order) == order => {
-                        cur_glue += f64::from(spec.stretch);
+                        cur_glue += spec.stretch as f32;
                         true
                     }
                     2 if i32::from(spec.shrink_order) == order => {
-                        cur_glue -= f64::from(spec.shrink);
+                        cur_glue -= spec.shrink as f32;
                         true
                     }
                     _ => false,
                 };
                 if set {
-                    cur_g = (glue_set * cur_glue).clamp(-1e9, 1e9).round() as i64;
+                    cur_g = (glue_set as f32 * cur_glue).clamp(-1e9, 1e9).round() as i64;
                 }
                 wd += cur_g;
                 w += wd;

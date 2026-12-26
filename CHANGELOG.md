@@ -28,6 +28,12 @@
   its features and kerns.
 * `\directlua name {...}` and `\latelua name {...}` give the chunk its name in
   Lua's messages (spelling), and errors in `\latelua` name it.
+* Lua: setting a field that a node does not have is an error, as in LuaTeX;
+  `node.dimensions` with a glue set works in single precision; the node after
+  an insert or a mark that left its line keeps its `prev`; shaped glyphs lose
+  the character bit of their subtype.
+* luaotfload: monospaced fonts have an extra space in `mode=harf`, and `kpse:`
+  requests find a font whose name differs in case.
 * With `--compat`, an image file that is missing or that cannot be read stops
   the run, as in lualatex (pdfpages looped on a file of unknown length).
 * The `mode` of a macro's token identifies the definition, and `token.new`
