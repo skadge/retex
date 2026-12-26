@@ -312,7 +312,10 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     code.drain(..end);
                 }
                 let chunk_name = format!("@{path}");
-                let f = lua.load(code).set_name(chunk_name).into_function()?;
+                let f = lua
+                    .load(&*crate::names::ascii_names(&code))
+                    .set_name(chunk_name)
+                    .into_function()?;
                 Ok(MultiValue::from_iter([
                     Value::Function(f),
                     Value::String(lua.create_string(&path)?),

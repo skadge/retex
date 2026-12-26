@@ -67,6 +67,8 @@ pub struct NameEntry {
     pub weight: u16,
     /// Whether the font is italic or oblique (`OS/2` or subfamily name).
     pub italic: bool,
+    /// Whether the subfamily name says that it is slanted.
+    pub slanted: bool,
 }
 
 /// An index of installed fonts.
@@ -91,8 +93,8 @@ fn style_of(subfamily: &str) -> Option<Style> {
     match s.trim_start_matches(|c: char| c.is_ascii_digit()) {
         "" | "regular" | "book" | "normal" | "roman" => Some(Style::Regular),
         "bold" => Some(Style::Bold),
-        "italic" | "oblique" => Some(Style::Italic),
-        "bolditalic" | "boldoblique" => Some(Style::BoldItalic),
+        "italic" | "oblique" | "slanted" => Some(Style::Italic),
+        "bolditalic" | "boldoblique" | "boldslanted" => Some(Style::BoldItalic),
         _ => None,
     }
 }
@@ -165,6 +167,12 @@ impl NameEntry {
         };
         let families: Vec<String> = family.iter().map(|f| normalize(f)).collect();
         let sub = sub.unwrap_or_default();
+        // The bold Theano fonts are `Regular` in one name, `Bold` in the
+        // other.
+        let style = match (style_of(&sub), get(2).and_then(|s| style_of(&s))) {
+            (Some(Style::Regular), Some(Style::Bold)) => Some(Style::Bold),
+            (style, _) => style,
+        };
         let size = dir
             .table(data, Tag::new("GPOS"))
             .ok()
@@ -175,11 +183,13 @@ impl NameEntry {
             .and_then(|t| t.get(4..6))
             .map_or(0, |b| u16::from_be_bytes([b[0], b[1]]));
         let lower = sub.to_lowercase();
+        let slanted = lower.contains("slanted");
         let italic = os2
             .and_then(|t| t.get(62..64))
             .is_some_and(|b| b[1] & 1 != 0)
             || lower.contains("italic")
-            || lower.contains("oblique");
+            || lower.contains("oblique")
+            || slanted;
         Some(NameEntry {
             path: path.to_path_buf(),
             index,
@@ -192,10 +202,11 @@ impl NameEntry {
                     .map(|s| s.to_string_lossy().into_owned())
                     .unwrap_or_default(),
             ),
-            style: style_of(&sub),
+            style,
             size,
             weight,
             italic,
+            slanted,
         })
     }
 }
@@ -279,7 +290,7 @@ fn font_files(dirs: &[PathBuf]) -> Vec<PathBuf> {
 // modification time (ns), the number of its fonts (0 if it is none) and
 // their entries, each with the font's number in the file.
 
-const CACHE_MAGIC: &[u8; 8] = b"RTXNAME3";
+const CACHE_MAGIC: &[u8; 8] = b"RTXNAME4";
 
 /// Size and modification time of a font file.
 type Stamp = (u64, u64);
@@ -331,7 +342,7 @@ fn write_cache(path: &Path, records: &[(PathBuf, Stamp, Vec<NameEntry>)]) {
                 None => out.push(0),
             }
             out.extend_from_slice(&e.weight.to_le_bytes());
-            out.push(u8::from(e.italic));
+            out.push(u8::from(e.italic) | u8::from(e.slanted) << 1);
         }
     }
     if let Some(dir) = path.parent() {
@@ -398,7 +409,7 @@ fn read_cache(b: &[u8]) -> Option<CacheMap> {
                 }
             };
             let weight = u16::from_le_bytes(take(&mut r, 2)?.try_into().ok()?);
-            let italic = take(&mut r, 1)?[0] != 0;
+            let slant = take(&mut r, 1)?[0];
             entries.push(NameEntry {
                 path: path.clone(),
                 index,
@@ -409,7 +420,8 @@ fn read_cache(b: &[u8]) -> Option<CacheMap> {
                 style,
                 size,
                 weight,
-                italic,
+                italic: slant & 1 != 0,
+                slanted: slant & 2 != 0,
             });
         }
         map.insert(path, (stamp, entries));
@@ -485,7 +497,7 @@ fn cache_file(dirs: &[PathBuf], cache_dir: &Path) -> PathBuf {
         .collect();
     // The file of each format version is its own (versions of retex that
     // share a cache directory do not rewrite each other's).
-    cache_dir.join(format!("fontnames3-{:016x}.idx", fnv(&key)))
+    cache_dir.join(format!("fontnames4-{:016x}.idx", fnv(&key)))
 }
 
 /// The databases of [`NameDatabase::shared`], by directories.
@@ -666,6 +678,13 @@ impl NameDatabase {
             .iter()
             .filter(|e| e.families.contains(&n) && e.style == Some(style))
             .collect();
+        // A slanted font is the italic of a family without one (AlgolRevived).
+        // Where there are both, luaotfload takes either: in copies of TeX
+        // Gyre PagellaX under other file names, the later one in the
+        // directory's order on the disk. Here it is always the italic.
+        if cands.iter().any(|e| !e.slanted) {
+            cands.retain(|e| !e.slanted);
+        }
         if cands.is_empty() {
             // "Family Style" written out, e.g. "TeX Gyre Pagella Bold".
             cands = self
@@ -677,6 +696,8 @@ impl NameDatabase {
                             n.starts_with(f.as_str())
                                 && e.style.is_some()
                                 && style_of(&n[f.len()..]) == e.style
+                                // Latin Modern Roman Slanted is a family.
+                                && !n.ends_with("slanted")
                                 && !n[f.len()..].is_empty()
                                 && e.style != Some(Style::Regular)
                         })
@@ -705,7 +726,13 @@ impl NameDatabase {
             // member of the requested slant nearest to the weight
             // (observed in luaotfload: Medium for the regular style,
             // MediumOblique for the italic).
+            // For the bold italic, only a font heavier than the regular that
+            // is not another plain style (observed: the regular of Latin
+            // Modern Roman Caps, which has an oblique).
             let slanted = matches!(style, Style::Italic | Style::BoldItalic);
+            let fits = |e: &NameEntry| {
+                style != Style::BoldItalic || (e.style.is_none() && e.weight >= 500)
+            };
             let target: i32 = if matches!(style, Style::Bold | Style::BoldItalic) {
                 700
             } else {
@@ -715,16 +742,25 @@ impl NameDatabase {
                 .entries
                 .iter()
                 .filter(|e| e.families.contains(&n) && e.italic == slanted && e.weight > 0)
+                .filter(|e| fits(e))
                 .min_by_key(|e| ((i32::from(e.weight) - target).abs(), e.weight))
             {
                 return Some(e);
             }
             // A family without the requested style falls back to its
             // regular member (e.g. "Latin Modern Math/B").
-            if style != Style::Regular {
-                return self.lookup(name, Style::Regular, size);
+            if style != Style::Regular
+                && let Some(e) = self.lookup(name, Style::Regular, size)
+            {
+                return Some(e);
             }
-            return None;
+            // A family of italics alone (CMU Classical Serif): the nearest
+            // weight.
+            return self
+                .entries
+                .iter()
+                .filter(|e| e.families.contains(&n))
+                .min_by_key(|e| ((i32::from(e.weight) - target).abs(), e.weight));
         }
         // The `size` feature counts in decipoints of PostScript points
         // (1/720 in), while TeX sizes are in TeX points (1/72.27 in).
@@ -878,6 +914,7 @@ mod tests {
             size,
             weight: 0,
             italic: false,
+            slanted: path.contains("Slanted"),
         }
     }
 
@@ -934,6 +971,49 @@ mod tests {
             find(Style::BoldItalic),
             Some("FrankRuehlCLM-BoldOblique.ttf".into())
         );
+    }
+
+    #[test]
+    fn slanted_fonts_and_missing_bold_italics() {
+        let it = Some(Style::Italic);
+        let face = |path: &str, family, weight, italic| NameEntry {
+            weight,
+            italic,
+            ..entry(
+                path,
+                family,
+                if italic { it } else { Some(Style::Regular) },
+                None,
+            )
+        };
+        let db = NameDatabase {
+            entries: vec![
+                face("Algol-Slanted", "Algol", 400, true),
+                face("Algol", "Algol", 400, false),
+                face("X-Slanted", "X", 400, true),
+                face("X-Italic", "X", 400, true),
+                face("caps-oblique", "Caps", 400, true),
+                face("caps-regular", "Caps", 400, false),
+                face("cmu-italic", "Classical", 500, true),
+                face("lm-italic", "Latin Modern", 400, true),
+                face("lm-slanted", "Latin Modern Slanted", 400, false),
+            ],
+        };
+        let find = |n, style| path(db.lookup(n, style, 0)).map(Path::to_path_buf);
+        assert_eq!(style_of("Slanted"), it);
+        assert_eq!(style_of("BoldSlanted"), Some(Style::BoldItalic));
+        let italic = |n| find(n, Style::Italic);
+        assert_eq!(italic("Algol"), Some("Algol-Slanted".into()));
+        assert_eq!(italic("X"), Some("X-Italic".into()));
+        // Not the oblique, which is not bold.
+        let bi = find("Caps", Style::BoldItalic);
+        assert_eq!(bi, Some("caps-regular".into()));
+        // The only font of its family stands for all styles.
+        for style in [Style::Regular, Style::Bold, Style::BoldItalic] {
+            assert_eq!(find("Classical", style), Some("cmu-italic".into()));
+        }
+        // A family's name, not the slanted style of `Latin Modern`.
+        assert_eq!(italic("Latin Modern Slanted"), Some("lm-slanted".into()));
     }
 
     #[test]

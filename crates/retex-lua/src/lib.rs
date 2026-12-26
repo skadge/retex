@@ -36,6 +36,7 @@ mod lualib;
 pub mod luaotfload;
 mod mimelib;
 mod mplib;
+mod names;
 mod nestlib;
 pub mod nodelib;
 mod otfactual;
@@ -684,7 +685,9 @@ impl LuaHost for LuaTexHost {
         let chunk_name = String::from_utf8_lossy(name).into_owned();
         if code.len() > CHUNK_CACHE_CODE {
             return self.run_chunk(engine, |lua| {
-                lua.load(code).set_name(chunk_name.as_str()).exec()
+                lua.load(&*names::ascii_names(code))
+                    .set_name(chunk_name.as_str())
+                    .exec()
             });
         }
         let key = (chunk_name, code.to_vec());
@@ -694,7 +697,13 @@ impl LuaHost for LuaTexHost {
             None => {
                 // A chunk that does not compile reports its error as it
                 // runs (it is not kept).
-                match self.lua.load(code).set_name(key.0.as_str()).into_function() {
+                let code = names::ascii_names(code);
+                match self
+                    .lua
+                    .load(&*code)
+                    .set_name(key.0.as_str())
+                    .into_function()
+                {
                     Ok(f) => {
                         let mut chunks = self.chunks.borrow_mut();
                         if chunks.len() >= CHUNK_CACHE_SIZE {

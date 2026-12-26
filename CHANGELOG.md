@@ -72,6 +72,14 @@
 * An accent of an OpenType math font on a character of a text font
   (`\tilde{\mathbf{x}}` with unicode-math) is placed as LuaTeX places it. It
   was up to 0.16 em too far to the left with Libertinus Math.
+* Lua: names may have bytes from 0x80 on, as in LuaTeX (luaquotes writes
+  `{ “ = 0x22 }`).
+* Fonts requested by family name: the slanted font of a family is its italic
+  if it has no other (AlgolRevived, Punk Nova), and a bold italic that the
+  family lacks is its regular font, as in luaotfload, where retex took the
+  oblique (Latin Modern Roman Caps).
+  A family of italics alone is found in every style (CMU Classical Serif),
+  and `Theano Didot` is no longer the bold font.
 
 ## 2.13.0 (2026-12-26)
 
