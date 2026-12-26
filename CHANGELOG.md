@@ -47,18 +47,18 @@
   numbered lines were at the right edge.
 * Blank lines and wide spaces in verbatim text are kept, and two
   listings after each other are two blocks.
-* A picture environment, a \frame and the square at the end of a proof are
+* A picture environment, a `\frame` and the square at the end of a proof are
   one picture each in the text formats (their lines were a picture each, on
   lines of their own).
 * The symbols of TeX's fonts of mathematics and of pifont are the right
   characters in the text formats and in the texts of the pictures of
   formulas ("f : ℝ → ℝ", which was "f : R ! R"). A formula of one symbol
-  ($\Box$) was lost, and \ding{51} was a 3. A warning names the fonts with
+  (`$\Box$`) was lost, and `\ding{51}` was a 3. A warning names the fonts with
   symbols that cannot be converted.
 * A link broken over lines of the page is one link in the text formats, and
-  an address (\url) has no spaces where TeX stretched or broke it.
+  an address (`\url`) has no spaces where TeX stretched or broke it.
 * The authors of a title are all text of the title in the text formats, each
-  from a line of its own. Those after the first \and were tables.
+  from a line of its own. Those after the first `\and` were tables.
 * Wide left margins in HTML and EPUB are a part of the width of the page,
   and a table at the right edge stays there: on a narrow page the text ran
   over the edge. The cells of a column start at the same place.
