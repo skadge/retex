@@ -10,6 +10,11 @@
 \message{[\the\fontcharwd\a`A|\the\fontcharwd\b`A|\the\fontcharwd\c`A]}
 \message{[\the\fontcharht\b`A|\the\fontcharic\b`f|\the\fontdimen2\b|\the\fontdimen6\b]}
 \letterspacefont\d=\a 100 \message{[\ifx\b\d same\else different\fi]}
+% The extra width is twice its rounded half (from 31457.28sp: 31458sp).
+\font\e=cmr10 at 8pt \letterspacefont\g=\e 60 \letterspacefont\h=\e 7
+\letterspacefont\i=\e -30 \letterspacefont\j=\e 121
+\message{[\number\fontcharwd\e`A|\number\fontcharwd\g`A|\number\fontcharwd\h`A|%
+\number\fontcharwd\i`A|\number\fontcharwd\j`A]}
 \showboxdepth=10 \showboxbreadth=100 \tracingonline=1
 \setbox0\hbox{\a A\b AV fi\c AV\u AB\a A}\showbox0
 \shipout\box0

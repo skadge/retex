@@ -5,6 +5,8 @@
 * PDF: a cropped page of a PDF file included with a scale is placed where
   LuaTeX places it; its translation could be 0.001 bp off, its scale one
   millionth.
+* `\letterspacefont` (microtype's letterspacing of TFM fonts): characters
+  have LuaTeX's widths, which could be one scaled point off.
 
 ## 2.13.0 (2026-12-26)
 

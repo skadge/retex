@@ -1263,10 +1263,12 @@ impl Engine {
         // 1.22: the move is half the extra width scaled once more as a
         // TFM fix_word (times the size over 16pt), so 1.25pt for 4pt at
         // 10pt; kerns, ligatures, other dimensions and parameters are
-        // those of `f`; the name is `f`'s with `+100ls` (`-50ls`).
-        let quad = i64::from(self.quad(f));
-        let extra = (quad * amount / 1000) as i32;
-        let half = quad * amount / 2000;
+        // those of `f`; the name is `f`'s with `+100ls` (`-50ls`). The
+        // extra width is twice its half, which is rounded to the nearest
+        // scaled point.
+        let twice = i64::from(self.quad(f)) * amount;
+        let half = (twice + 1000 * twice.signum()) / 2000;
+        let extra = (2 * half) as i32;
         let base = &self.fonts.fonts[f as usize];
         let shift = ((half * i64::from(base.size)) >> 20) as i32;
         let mut ls = base.clone();
