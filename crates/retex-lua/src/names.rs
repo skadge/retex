@@ -20,9 +20,10 @@ enum Token {
     Other,
 }
 
-/// `code` with its names in ASCII (borrowed if they are already).
+/// `code` with its names in ASCII (borrowed if they are already, or if the
+/// code is compiled: such chunks begin with the escape character).
 pub(crate) fn ascii_names(code: &[u8]) -> Cow<'_, [u8]> {
-    if code.is_ascii() {
+    if code.is_ascii() || code.first() == Some(&0x1b) {
         return Cow::Borrowed(code);
     }
     let mut out = Vec::new();
@@ -201,6 +202,12 @@ mod tests {
             let same = matches!(ascii_names(code.as_bytes()), Cow::Borrowed(_));
             assert!(same || code == "[=é", "{code}");
         }
+    }
+
+    #[test]
+    fn compiled_code_stays() {
+        let code = b"\x1bLuaS\x00\x19\x93\r\n\x1a\n\x04\x08 \xc3\xa9";
+        assert!(matches!(ascii_names(code), Cow::Borrowed(c) if c == code));
     }
 
     #[test]
