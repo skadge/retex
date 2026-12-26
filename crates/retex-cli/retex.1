@@ -737,6 +737,27 @@ option of graphicx, given before the document).
 The PDF is written; images are not read, which makes the build faster
 and the PDF smaller.
 .TP
+.BR \-\-layout= { simple , accurate }
+With
+.B \-output\-format=html
+or
+.BR epub ,
+.B simple
+keeps the structure of the document with a short style sheet, in the
+reader's fonts and sizes (the default for EPUB);
+.B accurate
+keeps the document's fonts, sizes, spaces and colours (the default for
+HTML).
+.TP
+.BI \-\-css= file
+With
+.B \-output\-format=html
+or
+.BR epub ,
+add the style sheet
+.I file
+after retex's own.
+.TP
 .BR \-\-html\-assets= { inline , files }
 With
 .BR \-output\-format=html ,

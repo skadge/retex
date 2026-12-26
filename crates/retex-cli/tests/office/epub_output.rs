@@ -341,7 +341,7 @@ fn epub_simple_layout() {
     for class in css
         .split('.')
         .skip(1)
-        .filter_map(|c| c.split(['{', ',', '>', ' ']).next())
+        .filter_map(|c| c.split(['{', ',', '>', '+', ' ']).next())
     {
         if class.starts_with(|c: char| c.is_ascii_alphabetic()) {
             assert!(text.contains(class), "{class}: {css}");

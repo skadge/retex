@@ -52,6 +52,7 @@ mod svgpng;
 mod tree;
 mod webfont;
 mod webstyle;
+mod webtable;
 mod webtext;
 mod wordnumbering;
 mod wordstyles;

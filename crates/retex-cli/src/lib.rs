@@ -60,6 +60,7 @@ mod texlive;
 mod tools;
 mod usage;
 mod watch;
+mod weboptions;
 mod worker;
 mod worker_client;
 
@@ -74,9 +75,10 @@ pub use retex_fragments as fragments;
 
 pub use embed::{
     CancelToken, Check, CheckSection, CheckStatus, Diagnostic, Document, Error, Fix, Identity,
-    Image, Layout, Markdown, Outcome, Outputs, PdfX, PdfxRule, PrintCheck, Progress, RenderOptions,
-    Retex, Severity, ShellEscape, SvgOptions, WebOptions, clean, render_pdf,
+    Image, Markdown, Outcome, Outputs, PdfX, PdfxRule, PrintCheck, Progress, RenderOptions, Retex,
+    Severity, ShellEscape, SvgOptions, clean, render_pdf,
 };
+pub use weboptions::{Layout, WebOptions};
 pub use worker_client::{
     BuildCanceller, BuildHandle, BuildRequest, Confinement, DEFAULT_FRAGMENTS_TIMEOUT, Downloads,
     Fragment, FragmentMode, Sandbox, Typeset, Worker, WorkerConfig,
