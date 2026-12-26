@@ -16,6 +16,71 @@
     several threads.
   * Shaping no longer searches coverage tables twice for glyphs that they
     lack.
+* EPUB: the paragraphs without an indent have none in reading systems
+  whose own style sheet indents paragraphs (list items, table cells and
+  centred lines were shifted).
+* EPUB: the numbers of equations, also those of `align`, are at the right
+  edge in reading systems without flexible boxes. They were on the line
+  below, or followed the formula without a space.
+* HTML, EPUB: the labels of lists other than `1.` and a disc (`(a)`, `[1]`,
+  a dash, a picture) are text, or a picture, in the page. Several reading
+  systems and browsers showed `1.` or a disc for them.
+* Labels of several words that start with a number or a single letter
+  (`\item[A longer term]`, `\item[2.12.1 (2026)]`, `1.1`) keep their text in
+  every format. They became a number (`A.`, `2.`).
+* A list in an item has its own kind of label where the item before has a
+  list of another kind (a dash after `2.`), in every format.
+* Text from right to left (Arabic, Hebrew) is converted to ODT, DOCX, HTML,
+  EPUB and Markdown, in the order in which it is read, its paragraphs and
+  words marked with their direction. It was left out without a message, and
+  the words around it were joined.
+* The text of Indic scripts (Devanagari, Bengali, Tamil) is that of the
+  source in every format. Vowel signs were in the order of the glyphs, and
+  some syllables were replaced with U+FFFD.
+* Turned, mirrored and transparent text outside pictures (`\rotatebox`,
+  `\reflectbox`, a `sidewaystable`) is kept as upright text in the text
+  formats, with a message for what was turned. It was left out.
+* The grounds of `\colorbox` and `\fcolorbox` and the colour of the latter's
+  frame are kept in ODT, DOCX, HTML and EPUB. White text on a dark ground
+  could not be read. A `\parbox` or a `minipage` in `\fbox` or `\colorbox` is
+  a box of text.
+* The titles of beamer's frames and its blocks have their background in the
+  text formats, and a light title on a shaded bar is dark.
+* The drawings in HTML and EPUB pages have their size as attributes: a
+  reader that ignores the style sheet showed each rule as large as a page.
+* A drawing of lines only before another drawing is no longer replaced with
+  a frame around the latter in HTML and EPUB.
+* `\part` is a heading in the text formats, in the outline and in the
+  navigation of an EPUB, and it starts a file of the EPUB. Its title page
+  was at the end of the chapter before.
+* The table of contents typeset by TeX is left out of an EPUB also with
+  microtype. Only its title and its first entry were.
+* Listings of the listings package are blocks of code in the text formats:
+  their lines have the indent and the number of the source, and their frame
+  and background are those of a box of text. Each rule was a picture, and
+  numbered lines were at the right edge.
+* Blank lines and wide spaces in verbatim text are kept, and two
+  listings after each other are two blocks.
+* A picture environment, a `\frame` and the square at the end of a proof are
+  one picture each in the text formats (their lines were a picture each, on
+  lines of their own).
+* The symbols of TeX's fonts of mathematics and of pifont are the right
+  characters in the text formats and in the texts of the pictures of
+  formulas ("f : ℝ → ℝ", which was "f : R ! R"). A formula of one symbol
+  (`$\Box$`) was lost, and `\ding{51}` was a 3. A warning names the fonts with
+  symbols that cannot be converted.
+* A link broken over lines of the page is one link in the text formats, and
+  an address (`\url`) has no spaces where TeX stretched or broke it.
+* The authors of a title are all text of the title in the text formats, each
+  from a line of its own. Those after the first `\and` were tables.
+* Wide left margins in HTML and EPUB are a part of the width of the page,
+  and a table at the right edge stays there: on a narrow page the text ran
+  over the edge. The cells of a column start at the same place.
+* Lengths in the style sheet of an EPUB are relative to the text around
+  them, not to the document. In reading systems that set the size of the
+  text on `body`, headings stayed as they were.
+* Words that TeX set close together in a tight line are no longer joined in
+  the text formats.
 
 ## 2.12.1 (2026-12-25)
 

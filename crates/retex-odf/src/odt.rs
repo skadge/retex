@@ -423,6 +423,8 @@ struct Writer<'f> {
     text: StyleSet,
     para: StyleSet,
     lists: StyleSet,
+    /// The style of the list being written.
+    list_around: Option<ListId>,
     tables: StyleSet,
     columns: StyleSet,
     rows: StyleSet,
@@ -461,6 +463,7 @@ impl<'f> Writer<'f> {
             text: StyleSet::new("text", "T"),
             para: StyleSet::new("paragraph", "P"),
             lists: StyleSet::new_list("L"),
+            list_around: None,
             tables: StyleSet::new("table", "Tb"),
             columns: StyleSet::new("table-column", "TbC"),
             rows: StyleSet::new("table-row", "TbR"),
@@ -558,8 +561,10 @@ impl<'f> Writer<'f> {
 
     fn list(&mut self, out: &mut String, l: &List) {
         out.push_str("<text:list");
-        // (A list in an item has the style of the list around it.)
-        if l.depth <= 1 {
+        // (A list in an item has the style of the list around it, unless
+        // its items are labelled otherwise.)
+        let around = self.list_around.replace(l.style);
+        if l.depth <= 1 || around != Some(l.style) {
             let name = match self.named.and_then(|n| n.lists.get(&l.style)) {
                 Some(name) => (*name).to_owned(),
                 None => {
@@ -581,6 +586,7 @@ impl<'f> Writer<'f> {
             out.push_str("</text:list-item>");
         }
         out.push_str("</text:list>");
+        self.list_around = around;
     }
 
     /// The text of `blocks` in `count` columns, of equal height if
@@ -1016,6 +1022,9 @@ fn para_extras(
     }
     if let Some(n) = start.and_then(|p| p.number) {
         let _ = write!(attrs, " style:page-number=\"{n}\"");
+    }
+    if s.rtl {
+        attrs.push_str(" style:writing-mode=\"rl-tb\"");
     }
     if let Some(f) = frame {
         attrs.push_str(&frame_xml(f));

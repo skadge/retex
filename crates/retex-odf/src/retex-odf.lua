@@ -123,7 +123,8 @@ luatexbase.add_to_callback("post_linebreak_filter", function(head)
     first = first or n
     last = n
   end
-  if not first then
+  -- (A paragraph of microtype's \leftprotrusion, which measures a letter.)
+  if not first or token.get_macro("retexodf@measure") then
     return true
   end
   local env = token.get_macro("@currenvir") or ""
@@ -131,13 +132,19 @@ luatexbase.add_to_callback("post_linebreak_filter", function(head)
   if retexodf.heading then
     heading = string.format(" /H %d /N %d", retexodf.heading, retexodf.headings)
   end
-  -- A line of LaTeX's verbatim (a paragraph of its own): /C 1.
-  local code = token.get_macro("retexodf@code") and " /C 1" or ""
+  -- A line of LaTeX's verbatim (a paragraph of its own): /C 1; of a
+  -- listing: /C and the width of its characters.
+  local code = token.get_macro("retexodf@code")
+  code = code and " /C " .. (code == "" and "1" or num(dimen("lst@width"))) or ""
   -- An entry of a table of contents (or of a list of figures): /T
   -- (type), \contentsline's first argument.
   if retexodf.toc then
     code = code .. string.format(" /T (%s)", (retexodf.toc:gsub("[()\\]", "")))
     retexodf.toc = nil
+  end
+  -- A paragraph from right to left: /Dir.
+  if first.dir == "TRT" or first.direction == 1 then
+    code = code .. " /Dir (R)"
   end
   local props = string.format(
     "/ODF <</R (p) /W %s /A (%s) /D %d /M %s /I %s /B %s /E (%s)%s%s>> BDC",
@@ -158,9 +165,24 @@ luatexbase.add_to_callback("post_linebreak_filter", function(head)
   end
   -- The ends of the lines but the last, (hyphen) where a line is broken
   -- at a hyphenation (not after a hyphen of the text), (join) in a \url.
+  -- (The glue of a \url, which stretches, is no space.)
   for n in node.traverse_id(HLIST, head) do
+    for g in node.traverse_id(GLUE, n.head) do
+      local before, after = g.prev, g.next
+      while before and before.id ~= node.id("glyph") and before.id ~= GLUE do
+        before = before.prev
+      end
+      while after and after.id ~= node.id("glyph") and after.id ~= GLUE do
+        after = after.next
+      end
+      if before and after and before.id ~= GLUE and node.has_attribute(before, url)
+        and after.id ~= GLUE and node.has_attribute(after, url) then
+        g.stretch, g.shrink = 0, 0
+      end
+    end
     local d = n ~= last and n.head and node.tail(n.head)
-    while d and (d.id == GLUE or d.id == PENALTY or d.id == KERN or d.id == WHATSIT) do
+    while d and (d.id == GLUE or d.id == PENALTY or d.id == KERN or d.id == WHATSIT
+      or d.id == node.id("margin_kern")) do
       d = d.prev
     end
     if d then
@@ -987,12 +1009,14 @@ function retexodf.tcb(upper, title, titled, d, back, frame, titleback)
   if t then
     color("Tg", titleback)
   end
+  -- The width of the text there, which the box may fill (in a column).
+  props[#props + 1] = "/Hs " .. num(tex.hsize)
   retexodf.box = "/ODF <</R (box) " .. table.concat(props, " ") .. ">> BDC"
   tex.sprint(luatexbase.registernumber("catcodetable@atletter"),
     "\\let\\retexodf@picbegin\\retexodf@boxbegin")
 end
 
--- A heading of titlesec's, sectioning command `name` (its hyperref
+-- A part's heading, or one of titlesec's, sectioning command `name` (its hyperref
 -- level `toclevel`, if any): the paragraphs typeset until
 -- retexodf.ttl_end are its (a part's number and title are two). In a
 -- chapter head already marked, nothing.
@@ -1012,6 +1036,13 @@ function retexodf.ttl_begin(name, toclevel)
   retexodf.ttl = true
 end
 
+-- Whether \part ends with \secdef: \retexodf@haspart is defined.
+function retexodf.has_parts()
+  if (token.get_macro("part") or ""):find("\\secdef *\\@part") then
+    token.set_macro("retexodf@haspart", "")
+  end
+end
+
 function retexodf.ttl_end()
   if retexodf.ttl then
     retexodf.keep, retexodf.heading, retexodf.ttl = nil, nil, nil
@@ -1026,28 +1057,205 @@ function retexodf.boxbegin()
   end
 end
 
--- Whether a list holds glyphs.
-local function holds_glyphs(h)
+-- Whether a list holds glyphs, or (`rules`) rules, images among them,
+-- but struts.
+local function holds_glyphs(h, rules)
   for n in node.traverse(h) do
-    if n.id == GLYPH or ((n.id == HLIST or n.id == VLIST) and n.head and holds_glyphs(n.head)) then
+    if n.id == GLYPH or (rules and n.id == RULE and n.width ~= 0)
+        or ((n.id == HLIST or n.id == VLIST) and n.head and holds_glyphs(n.head, rules)) then
       return true
     end
   end
   return false
 end
 
+-- The current colour as RRGGBB, if it is grey, RGB or CMYK.
+local function current_color()
+  local c = token.get_macro("current@color") or ""
+  -- (xcolor's: \xcolor@{}{<operators>}{<model>}{<values>}.)
+  c = c:match("^\\xcolor@%s*{.-}{(.-)}") or c
+  local v = {}
+  for n, op in c:gmatch("(%S+)%s*(%a*)") do
+    if tonumber(n) then
+      v[#v + 1] = tonumber(n)
+    end
+    if op == "g" and #v == 1 then
+      v = { v[1], v[1], v[1] }
+      break
+    elseif op == "rg" and #v == 3 then
+      break
+    elseif op == "k" and #v == 4 then
+      local k = 1 - v[4]
+      v = { (1 - v[1]) * k, (1 - v[2]) * k, (1 - v[3]) * k }
+      break
+    elseif op ~= "" or not tonumber(n) then
+      return nil
+    end
+  end
+  if #v ~= 3 then
+    return nil
+  end
+  for i, x in ipairs(v) do
+    v[i] = math.floor(math.min(math.max(x, 0), 1) * 255 + 0.5)
+  end
+  return string.format("%02X%02X%02X", v[1], v[2], v[3])
+end
+
+-- The first mark with a ground /Bg among the nodes from `h`.
+local function find_ground(h)
+  for n in node.traverse(h) do
+    if n.id == WHATSIT and n.subtype == LITERAL and n.data
+        and n.data:find("^/ODF <</R %(f?box%).*/Ground 1") then
+      return n
+    end
+    local inner = (n.id == HLIST or n.id == VLIST) and n.head and find_ground(n.head)
+    if inner then
+      return inner
+    end
+  end
+end
+
 -- The mark of \fbox's (and \framebox's) frame around box `box`, of rules
 -- `rule` thick at `sep` from it (text documents only): (fbox) around
 -- text, (picture) around what holds no text (\includegraphics), whose
--- picture then has the frame, (framed) around paragraphs (a \parbox),
--- which the conversion leaves as they are.
+-- picture then has the frame, (box) around paragraphs (a \parbox), as a
+-- tcolorbox's. The frame of \fcolorbox is added to the mark of its ground
+-- (retexodf.ground).
 function retexodf.fbox(box, rule, sep)
   local b = tex.getbox(box)
+  local color = current_color()
+  color = color and string.format(" /Fr (%s)", color) or ""
+  local ground = b and b.head and find_ground(b.head)
+  if ground then
+    ground.data = ground.data:gsub(" /Ground 1", ""):gsub("/W (%S+)", function(w)
+      if ground.data:find("(fbox)", 1, true) then
+        return "/W " .. num(rule) .. color
+      end
+      local r = num(rule)
+      return string.format("/W %.3f /Rl %s /Rr %s /Rt %s /Rb %s%s", w + 2 * r, r, r, r, r, color)
+    end, 1)
+    node.write(literal("/ODF <</R (framed)>> BDC"))
+    return
+  end
   local role = "picture"
   if b and b.head and holds_glyphs(b.head) then
-    role = holds_text(b.head) and "framed" or "fbox"
+    role = holds_text(b.head) and "box" or "fbox"
   end
-  node.write(literal(string.format("/ODF <</R (%s) /W %s /S %s>> BDC", role, num(rule), num(sep))))
+  if role == "box" then
+    local all = 2 * (rule + sep)
+    local r, s = num(rule), num(sep)
+    node.write(literal(string.format("/ODF <</R (box) /Hs %s /W %s /H %s /D %s /Rl %s /Rr %s /Rt %s "
+      .. "/Rb %s /Pl %s /Pr %s /Pt %s /Pb %s%s>> BDC", num(tex.hsize), num(b.width + all),
+      num(b.height + b.depth + all), num(b.depth + rule + sep), r, r, r, r, s, s, s, s, color)))
+    return
+  end
+  node.write(literal(string.format("/ODF <</R (%s) /W %s /S %s%s>> BDC", role, num(rule), num(sep),
+    color)))
+end
+
+-- The mark of \colorbox's (and \fcolorbox's) box 0, its text at `sep`
+-- from its edges, on a ground of the current colour, as above.
+function retexodf.ground(sep)
+  local b = tex.getbox(0)
+  local color = current_color()
+  local role = "framed"
+  if b and b.head and color then
+    role = not holds_glyphs(b.head) and "picture" or holds_text(b.head) and "box" or "fbox"
+  end
+  local data = string.format("/ODF <</R (%s)", role)
+  if role == "picture" and not holds_glyphs(b.head, true) then
+    -- (Nothing on it: a rule.)
+    data = data .. " /Rule 1"
+  elseif role == "box" then
+    local s = num(sep)
+    data = data .. string.format(" /Ground 1 /Hs %s /W %s /H %s /D %s /Pl %s /Pr %s /Pt %s /Pb %s /Bg (%s)",
+      num(tex.hsize), num(b.width), num(b.height + b.depth), num(b.depth), s, s, s, s, color)
+  elseif role == "fbox" then
+    data = data .. string.format(" /Ground 1 /W 0 /S %s /Bg (%s)", num(sep), color)
+  end
+  node.write(literal(data .. ">> BDC"))
+end
+
+-- Whether what `head` starts draws something besides text: rules, lines
+-- of LaTeX's fonts for them, paths, images.
+local function holds_drawing(head)
+  for n, id, sub in node.traverse(head) do
+    if id == node.id("rule") then
+      if n.width ~= 0 and (n.height ~= 0 or n.depth ~= 0) then
+        return true
+      end
+    elseif id == node.id("glyph") then
+      local f = font.getfont(n.font)
+      if f and f.name and (f.name:find("^line") or f.name:find("^lcircle")) then
+        return true
+      end
+    elseif id == node.id("whatsit") then
+      if sub == node.subtype("pdf_literal") and not tostring(n.data):find("^/ODF")
+        and tostring(n.data) ~= "EMC" then
+        return true
+      end
+    elseif (id == HLIST or id == VLIST) and holds_drawing(n.head) then
+      return true
+    end
+  end
+  return false
+end
+
+-- After a picture environment: its mark says (framed), nothing, if it
+-- holds text only (epigraph's, some letterheads).
+function retexodf.drawing()
+  local n = tex.nest.top.tail
+  local box
+  while n do
+    if n.id == HLIST then
+      box = box or n
+    elseif n.id == node.id("whatsit") and n.subtype == node.subtype("pdf_literal")
+      and n.data == "/ODF <</R (picture)>> BDC" then
+      if box and box.head and holds_glyphs(box.head) and not holds_drawing(box.head) then
+        n.data = "/ODF <</R (framed)>> BDC"
+      end
+      return
+    end
+    n = n.prev
+  end
+end
+
+-- The mark of beamer's rounded box (beamerboxesrounded) `width` wide, its
+-- colours `back` and `title` (RRGGBB), as a tcolorbox's; /Skin 1: the
+-- pictures wider than it are its own.
+function retexodf.rounded(width, back, title)
+  node.write(literal(string.format("/ODF <</R (box) /Skin 1 /Hs %.3f /W %.3f /Pl 4 /Pr 4 /Pt 2 /Pb 4 "
+    .. "/Tl 4 /Tr 4 /Tt 4 /Tb 3 /Bg (%s) /Tg (%s)>> BDC", tex.hsize * bp + 8,
+    width * bp + 8, back, title)))
+end
+
+-- The colour set by the last \color, for retexodf.listing.
+local listing_color
+function retexodf.listing_color()
+  listing_color = current_color()
+end
+
+-- The mark of the frame of a listing (listings' lstlisting): `frame` holds
+-- the letters of its sides (or the shapes of frameshape), `d` its left
+-- edge from the column's, its width, its rules' thickness and the space
+-- between them and the text at the left, the right, the top and the
+-- bottom, in sp; `back` whether it has a background, the colour last set.
+function retexodf.listing(frame, d, back)
+  local rule = current_color()
+  local sides = frame:lower()
+  local function side(c)
+    return num((sides:find(c, 1, true) or sides:find("^[yn]+$")) and d[3] or 0)
+  end
+  local data = string.format("/ODF <</R (box) /X %s /W %s /Rl %s /Rr %s /Rt %s /Rb %s "
+    .. "/Pl %s /Pr %s /Pt %s /Pb %s", num(d[1]), num(d[2]), side("l"), side("r"), side("t"),
+    side("b"), num(d[4]), num(d[5]), num(d[6]), num(d[7]))
+  if rule then
+    data = data .. string.format(" /Fr (%s)", rule)
+  end
+  if back and listing_color then
+    data = data .. string.format(" /Bg (%s)", listing_color)
+  end
+  node.write(literal(data .. ">> BDC"))
 end
 
 local tex_code = [[
@@ -1153,7 +1361,8 @@ local tex_code = [[
   \def\FV@ListProcessLine##1{\hbox{\pdfextension literal{/ODF <</R (code) /X
     \retexodf@inbp{\leftmargin}>> BDC}\retexodf@fvline{##1}\retexodf@e}}}%
 % What only the text documents mark: tcolorbox's boxes, verbatim lines,
-% the frames of \fbox and \framebox (and of xcolor's \fcolorbox); the
+% the frames of \fbox and \framebox (and of xcolor's \fcolorbox), the
+% grounds of \colorbox; the
 % rules that the output routine makes (running heads and feet, the
 % footnotes' rule, what is drawn at shipout: geometry's showframe) are
 % left out of the rules marked at shipout.
@@ -1161,10 +1370,23 @@ local tex_code = [[
   \ifdefined\AddToHook\@ifpackageloaded{tcolorbox}{\retexodf@tcb}{}\fi
   \ifdefined\FV@ListProcessLine\retexodf@fancyvrb\fi
   \ifdefined\@verbatim\retexodf@verbatim\fi
+  \ifdefined\lst@AddToHook\retexodf@listings\fi
   \ifdefined\@frameb@x\retexodf@frameb@x\fi
   \ifdefined\XC@frameb@x\retexodf@xcframeb@x\fi
+  \ifdefined\color@block\retexodf@colorblock\fi
+  \ifdefined\framelatex\else\let\frame\retexodf@frame\fi
+  \ifdefined\openbox\retexodf@openbox\fi
+  \AddToHook{env/picture/before}{\leavevmode\retexodf@b{picture}}%
+  \AddToHook{env/picture/after}{\directlua{retexodf.drawing()}\retexodf@e}%
+  \ifdefined\beamerboxesrounded\retexodf@roundedboxes\fi
   \output\expandafter{\expandafter\retexodf@norule\the\output}}%
 \protected\def\retexodf@norule{\directlua{retexodf.norule()}}%
+% LaTeX's \frame, of four rules: \fbox's.
+\protected\long\def\retexodf@frame#1{{\fboxsep\z@\fboxrule\@wholewidth\fbox{#1}}}%
+% The box at the end of amsthm's proofs, of four rules: one picture.
+\def\retexodf@openbox{%
+  \let\retexodf@obox\openbox
+  \def\openbox{\leavevmode\retexodf@b{picture}\retexodf@k{alt}{□}{DP}\retexodf@obox\retexodf@e}}%
 \def\retexodf@frameb@x{%
   \let\retexodf@framebx\@frameb@x
   \def\@frameb@x##1{\directlua{retexodf.fbox(\number\@tempboxa, \number\fboxrule,
@@ -1173,6 +1395,56 @@ local tex_code = [[
   \let\retexodf@xcframebx\XC@frameb@x
   \def\XC@frameb@x##1{\directlua{retexodf.fbox(\number\@tempboxa, \number\fboxrule,
     \number\fboxsep)}\retexodf@xcframebx{##1}\retexodf@e}}%
+% The ground of \colorbox and \fcolorbox (\color@b@x), drawn in a group
+% that ends after their text.
+\def\retexodf@colorblock{%
+  \let\retexodf@colorb@x\color@b@x
+  \let\retexodf@block\color@block
+  \long\def\color@b@x##1##2##3{\leavevmode\begingroup
+    \edef\retexodf@sep{\number\fboxsep}%
+    \def\color@block{\directlua{retexodf.ground(\retexodf@sep)}\aftergroup\retexodf@e
+      \retexodf@block}%
+    \retexodf@colorb@x{##1}{##2}{\let\color@block\retexodf@block##3}\endgroup}}%
+% beamer's rounded boxes (blocks): marked (box), their titles (boxtitle).
+\def\retexodf@roundedboxes{%
+  \let\retexodf@boxesrounded\beamerboxesrounded
+  \let\retexodf@endboxesrounded\endbeamerboxesrounded
+  \def\beamerboxesrounded{\@ifnextchar[\retexodf@rounded{\retexodf@rounded[]}}%
+  \def\endbeamerboxesrounded{\retexodf@endboxesrounded\retexodf@e}}%
+\def\retexodf@rounded[#1]#2{%
+  \begingroup
+    \setkeys{beamerboxes}{upper=block title,lower=block body,width=\textwidth,shadow=false}%
+    \setkeys{beamerboxes}{#1}%
+    {\usebeamercolor{\bmb@upper}\retexodf@hex{bg}\retexodf@cback
+      \global\let\retexodf@ctitle\retexodf@cback}%
+    \usebeamercolor{\bmb@lower}\retexodf@hex{bg}\retexodf@cback
+    \directlua{retexodf.rounded(\retexodf@sp\bmb@width, "\retexodf@cback", "\retexodf@ctitle")}%
+  \endgroup
+  \retexodf@boxesrounded[#1]{\if\relax\detokenize{#2}\relax\else
+    \retexodf@b{boxtitle}#2\par\retexodf@e\fi}}%
+% listings' displayed listings: their lines are those of a verbatim text,
+% in a (box) if they have a frame or a background, whose rules are not
+% pictures.
+\def\retexodf@listings{%
+  \lst@AddToHook{PreInit}{\let\retexodf@listingend\relax
+    \lst@ifdisplaystyle\lst@ifbox\else\retexodf@listing\fi\fi}%
+  \lst@AddToHook{DeInit}{\retexodf@listingend}}%
+\def\retexodf@listing{\def\retexodf@code{l}\retexodf@norule
+  \ifx\lst@frame\@empty\ifx\lst@bkgcolor\@empty\else\retexodf@listingbox\fi
+  \else\retexodf@listingbox\fi}%
+\def\retexodf@listingbox{\let\retexodf@listingend\retexodf@e
+  {\lst@bkgcolor\directlua{retexodf.listing_color()}}%
+  {\@tempdima\ifx\lst@frame\@empty\z@\else\dimexpr\lst@framerulewidth\relax\fi
+    \@tempdimb\dimexpr\lst@frametextsep\relax
+    \lst@rulecolor\directlua{retexodf.listing("\lst@frame", {%
+      \retexodf@sp{\@totalleftmargin-\lst@framexleftmargin-\@tempdima-\@tempdimb},
+      \retexodf@sp{\linewidth+\lst@framexleftmargin+\lst@framexrightmargin
+        +2\@tempdima+2\@tempdimb},
+      \retexodf@sp\@tempdima, \retexodf@sp{\@tempdimb+\lst@framexleftmargin},
+      \retexodf@sp{\@tempdimb+\lst@framexrightmargin},
+      \retexodf@sp{\@tempdimb+\lst@framextopmargin},
+      \retexodf@sp{\@tempdimb+\lst@framexbottommargin}},
+      \ifx\lst@bkgcolor\@empty false\else true\fi)}}}%
 \def\retexodf@verbatim{%
   \let\retexodf@atverbatim\@verbatim
   \def\@verbatim{\retexodf@atverbatim\def\retexodf@code{}}}%
@@ -1183,12 +1455,19 @@ local tex_code = [[
 \def\retexodf@titled#1{\@ifclassloaded{#1}{\def\retexodf@title{#1}}{}}%
 \def\retexodf@heading#1{\directlua{retexodf.heading = \number#1
   retexodf.headings = (retexodf.headings or 0) + 1}}%
+% LaTeX's \and, between the tabulars of two authors: each has a mark
+% and starts a line.
+\def\retexodf@and{\end{tabular}\hskip 1em \@plus.17fil%
+  \begin{tabular}[t]{c}}%
 \def\retexodf@latex{%
   \retexodf@titled{article}\retexodf@titled{report}\retexodf@titled{book}%
   \retexodf@titled{IEEEtran}\retexodf@titled{scrartcl}\retexodf@titled{scrreprt}%
   \retexodf@titled{scrbook}%
   \ifx\retexodf@title\@empty\else
     \let\retexodf@maketitle\maketitle
+    \expandafter\ifx\csname and \endcsname\retexodf@and
+      \def\and{\retexodf@e\end{tabular}\\%
+        \begin{tabular}[t]{c}\retexodf@b{author}}\fi
     \def\maketitle{\retexodf@wrap\@title{doctitle}\retexodf@wrap\@author{author}%
       \retexodf@wrap\@date{date}\retexodf@maketitle}%
   \fi
@@ -1275,11 +1554,33 @@ local tex_code = [[
     \def\contentsline##1{\directlua{retexodf.toc = "\luaescapestring{##1}"}%
       \retexodf@tocline{##1}}%
   \fi
+  \@ifpackageloaded{titlesec}{}{\retexodf@parts}%
+  \ifdefined\MT@prot@hook
+    \let\retexodf@prothook\MT@prot@hook
+    \def\MT@prot@hook{\retexodf@prothook\def\retexodf@measure{}}%
+  \fi
   \ifdefined\@makechapterhead
     \retexodf@chapter\@makechapterhead
     \retexodf@chapter\@makeschapterhead
   \fi
   \@ifpackageloaded{titlesec}{\retexodf@titlesec}{}}%
+% \part and \part* of LaTeX's classes: what \secdef's commands typeset, to
+% \@endpart or \@afterheading (\@part itself is patched by languages).
+\def\retexodf@parts{%
+  \directlua{retexodf.has_parts()}%
+  \ifdefined\retexodf@haspart
+    \let\retexodf@part@cs\part
+    \def\part{\let\secdef\retexodf@partdef\retexodf@part@cs}%
+    \ifdefined\@endpart
+      \let\retexodf@endpart\@endpart
+      \def\@endpart{\directlua{retexodf.ttl_end()}\retexodf@endpart}%
+    \else
+      \let\retexodf@afterheading\@afterheading
+      \def\@afterheading{\directlua{retexodf.ttl_end()}\retexodf@afterheading}%
+    \fi
+  \fi}%
+\let\retexodf@secdef\secdef
+\def\retexodf@partdef{\let\secdef\retexodf@secdef\directlua{retexodf.ttl_begin("part")}\secdef}%
 % titlesec's headings (it replaces \@sect and the chapter heads): what
 % \ttl@select typesets, for each sectioning command, is the heading.
 \def\retexodf@titlesec{%

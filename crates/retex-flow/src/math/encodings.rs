@@ -111,6 +111,56 @@ pub fn unicode(g: &Glyph) -> Option<(char, Variant)> {
     None
 }
 
+/// The character of glyph `code` of a font of symbols with the PostScript
+/// name `font`, of which a PDF file does not say the character, or the one
+/// with the glyph's code: of TeX's fonts of mathematics (but the letters and
+/// digits of ASCII) and Zapf's dingbats (pifont's `\ding`).
+pub fn symbol(font: &str, code: u32) -> Option<char> {
+    if matches!(font, "Dingbats" | "ZapfDingbats") {
+        return dingbat(code);
+    }
+    let name = font.to_ascii_lowercase();
+    let known = ["msam", "msbm", "cmsy", "cmbsy", "cmmi", "cmex"];
+    if !known.iter().any(|k| name.starts_with(k)) {
+        return None;
+    }
+    let (c, v) = unicode(&Glyph::Tfm(name, code))?;
+    match v {
+        Variant::Blackboard => Some(styled(c, v)),
+        _ => Some(c).filter(|c| !c.is_ascii()),
+    }
+}
+
+/// The character of glyph `code` of Zapf's dingbats: Unicode has them in
+/// the order of the font, but for those it had elsewhere.
+fn dingbat(code: u32) -> Option<char> {
+    let c = match code {
+        0x25 => 0x260e,
+        0x2a => 0x261b,
+        0x2b => 0x261e,
+        0x48 => 0x2605,
+        0x6c => 0x25cf,
+        0x6e => 0x25a0,
+        0x73 => 0x25b2,
+        0x74 => 0x25bc,
+        0x75 => 0x25c6,
+        0x77 => 0x25d7,
+        0x21..=0x7e => 0x2701 + (code - 0x21),
+        0xa8 => 0x2663,
+        0xa9 => 0x2666,
+        0xaa => 0x2665,
+        0xab => 0x2660,
+        0xac..=0xb5 => 0x2460 + (code - 0xac),
+        0xd5 => 0x2192,
+        0xd6 => 0x2194,
+        0xd7 => 0x2195,
+        0xf0 => return None,
+        0xa1..=0xfe => 0x2761 + (code - 0xa1),
+        _ => return None,
+    };
+    char::from_u32(c)
+}
+
 /// Whether character `code` of the font with the PostScript name `font` is
 /// a symbol, not a letter or digit. The PDF's text of the symbols is not
 /// always right: it may be the character with the symbol's code.

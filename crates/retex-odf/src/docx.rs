@@ -763,7 +763,17 @@ impl Docx<'_> {
                             },
                         );
                     }
-                    Block::List(inner) => self.list(out, num, level + 1, inner, levels),
+                    Block::List(inner) if inner.style == list.style => {
+                        self.list(out, num, level + 1, inner, levels);
+                    }
+                    // (Labelled otherwise: a numbering of its own.)
+                    Block::List(inner) => {
+                        let flow = self.flow;
+                        let own = flow.list_styles.get(inner.style);
+                        let own = own.map_or(levels, |s| &s.levels[..]);
+                        let num = self.numbering(own);
+                        self.list(out, num, level + 1, inner, own);
+                    }
                     b => self.block(out, b),
                 }
             }
@@ -830,7 +840,7 @@ impl Docx<'_> {
             ))
         });
         // CT_PPrBase: pStyle, keepNext, pageBreakBefore, numPr, pBdr, shd,
-        // tabs, spacing, ind, jc; then (CT_PPr) sectPr. In this order.
+        // tabs, bidi, spacing, ind, jc; then (CT_PPr) sectPr. In this order.
         let mut p = String::new();
         if style != "Normal" {
             let _ = write!(p, "<w:pStyle w:val=\"{style}\"/>");
@@ -895,6 +905,9 @@ impl Docx<'_> {
         let own = self.styles.roles.para_own(style, &props);
         let (tabs, rest) = self.styles.ppr(style, &own);
         p.push_str(&tabs);
+        if st.rtl {
+            p.push_str("<w:bidi/>");
+        }
         p.push_str(&rest);
         if let Some(sect) = extra.sect {
             p.push_str(sect);
@@ -1969,16 +1982,28 @@ fn run_props(s: &TextStyle) -> String {
     if s.underline {
         p.push_str("<w:u w:val=\"single\"/>");
     }
-    // An `\fbox`'s frame: the run's border (eighths of a point thick, the
+    // An `\fbox`'s frame, a `\colorbox`'s ground: the run's border (eighths of a point thick, the
     // space in points).
     if let Some(b) = &s.border {
-        let _ = write!(
-            p,
-            "<w:bdr w:val=\"single\" w:sz=\"{}\" w:space=\"{}\" w:color=\"{}\"/>",
-            ((b.width * 8.0).round() as i64).clamp(2, 96),
-            (b.padding.round() as i64).clamp(0, 31),
-            color(&b.color)
-        );
+        if b.width > 0.0 {
+            let _ = write!(
+                p,
+                "<w:bdr w:val=\"single\" w:sz=\"{}\" w:space=\"{}\" w:color=\"{}\"/>",
+                ((b.width * 8.0).round() as i64).clamp(2, 96),
+                (b.padding.round() as i64).clamp(0, 31),
+                color(&b.color)
+            );
+        }
+        if let Some(back) = &b.background {
+            let back = color(back);
+            let _ = write!(
+                p,
+                "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"{back}\"/>"
+            );
+        }
+    }
+    if s.rtl {
+        p.push_str("<w:rtl/>");
     }
     if p.is_empty() {
         p

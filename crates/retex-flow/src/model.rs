@@ -26,6 +26,8 @@ pub struct TextStyle {
     pub case: Option<Case>,
     /// The frame of an `\fbox` around the text.
     pub border: Option<Border>,
+    /// Whether the text is written from right to left (Hebrew, Arabic).
+    pub rtl: bool,
 }
 
 /// A case of letters.
@@ -35,13 +37,15 @@ pub enum Case {
     Lower,
 }
 
-/// A frame around text in a line: its rules' thickness, their colour
-/// (`#rrggbb`), the space between them and the text; lengths in points.
+/// A frame around text in a line: its rules' thickness (0: none), their
+/// colour (`#rrggbb`), the space between them and the text, the colour
+/// behind the text; lengths in points.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Border {
     pub width: f64,
     pub color: String,
     pub padding: f64,
+    pub background: Option<String>,
 }
 
 impl TextStyle {
@@ -114,6 +118,10 @@ pub struct ParaStyle {
     pub keep: bool,
     pub tabs: Vec<TabStop>,
     pub drop: Option<Drop>,
+    /// Whether its lines run from right to left. They start at the right
+    /// then: `margin_left`, `indent` and the places of the tabs are from
+    /// there.
+    pub rtl: bool,
 }
 
 /// How the lines of a paragraph are aligned.
@@ -181,6 +189,61 @@ pub enum NumberFormat {
     UpperRoman,
     LowerAlpha,
     UpperAlpha,
+}
+
+impl NumberFormat {
+    /// `n` in this format: `4`, `iv`, `IV`, `d`, `D` (after `z`, `aa`).
+    pub fn text(self, n: u32) -> String {
+        match self {
+            NumberFormat::Arabic => n.to_string(),
+            NumberFormat::LowerRoman => roman(n),
+            NumberFormat::UpperRoman => roman(n).to_ascii_uppercase(),
+            NumberFormat::LowerAlpha | NumberFormat::UpperAlpha => {
+                let first = if self == NumberFormat::LowerAlpha {
+                    b'a'
+                } else {
+                    b'A'
+                };
+                let mut letters = Vec::new();
+                let mut n = n;
+                while n > 0 {
+                    n -= 1;
+                    letters.push(char::from(first + (n % 26) as u8));
+                    n /= 26;
+                }
+                letters.iter().rev().collect()
+            }
+        }
+    }
+}
+
+/// `n` as a roman number in lower case; in digits where it has none.
+fn roman(mut n: u32) -> String {
+    if n == 0 || n > 9999 {
+        return n.to_string();
+    }
+    let mut out = String::new();
+    for (value, digits) in [
+        (1000, "m"),
+        (900, "cm"),
+        (500, "d"),
+        (400, "cd"),
+        (100, "c"),
+        (90, "xc"),
+        (50, "l"),
+        (40, "xl"),
+        (10, "x"),
+        (9, "ix"),
+        (5, "v"),
+        (4, "iv"),
+        (1, "i"),
+    ] {
+        while n >= value {
+            out.push_str(digits);
+            n -= value;
+        }
+    }
+    out
 }
 
 /// How a list level labels its items.

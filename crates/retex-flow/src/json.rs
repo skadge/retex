@@ -1,4 +1,4 @@
-//! The JSON form of a [`Flow`] (`schema/flow-0.1.schema.json`), which the
+//! The JSON form of a [`Flow`] (`schema/flow-0.2.schema.json`), which the
 //! tests compare and validate.
 
 use std::fmt::{Debug, Write};
@@ -9,7 +9,7 @@ use crate::math::{Node, Side};
 use crate::model::*;
 
 /// The version of the schema.
-const VERSION: &str = "0.1";
+const VERSION: &str = "0.2";
 
 impl Flow {
     /// The document as JSON, its resources without their data. Styles that
@@ -527,6 +527,15 @@ fn node(n: &Node) -> Json {
     }
 }
 
+/// A property that few have: absent unless it is `true`.
+fn set(value: bool) -> Json {
+    if value {
+        Json::Bool(true)
+    } else {
+        Json::Absent
+    }
+}
+
 fn text_style(s: &TextStyle) -> Json {
     object([
         ("family", optional(&s.family)),
@@ -545,9 +554,11 @@ fn text_style(s: &TextStyle) -> Json {
                     ("width", number(b.width)),
                     ("color", text(&b.color)),
                     ("padding", number(b.padding)),
+                    ("background", optional(&b.background)),
                 ])
             }),
         ),
+        ("rtl", set(s.rtl)),
     ])
 }
 
@@ -583,6 +594,7 @@ fn para_style(s: &ParaStyle) -> Json {
         ("keep", Json::Bool(s.keep)),
         ("tabs", array(&s.tabs, tab)),
         ("drop", drop),
+        ("rtl", set(s.rtl)),
     ])
 }
 

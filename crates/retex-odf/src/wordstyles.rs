@@ -387,7 +387,8 @@ impl WordStyles {
             char_style = Some("Hyperlink");
         }
         // EG_RPrBase: rStyle, rFonts, b, i, caps, smallCaps, color,
-        // position, sz, szCs, u, bdr, in this order.
+        // position, sz, szCs, u, bdr, rtl, in this order; bCs and iCs (for
+        // right-to-left text) after b and i.
         let mut p = String::new();
         if let Some(c) = char_style {
             let _ = write!(p, "<w:rStyle w:val=\"{c}\"/>");
@@ -405,6 +406,9 @@ impl WordStyles {
             } else {
                 "<w:b w:val=\"0\"/>"
             });
+            if s.rtl && s.bold {
+                p.push_str("<w:bCs/>");
+            }
         }
         if italic {
             p.push_str(if s.italic {
@@ -412,6 +416,9 @@ impl WordStyles {
             } else {
                 "<w:i w:val=\"0\"/>"
             });
+            if s.rtl && s.italic {
+                p.push_str("<w:iCs/>");
+            }
         }
         if s.case == Some(Case::Upper) {
             p.push_str("<w:caps/>");
@@ -438,13 +445,25 @@ impl WordStyles {
             p.push_str("<w:u w:val=\"single\"/>");
         }
         if let Some(b) = &s.border {
-            let _ = write!(
-                p,
-                "<w:bdr w:val=\"single\" w:sz=\"{}\" w:space=\"{}\" w:color=\"{}\"/>",
-                ((b.width * 8.0).round() as i64).clamp(2, 96),
-                (b.padding.round() as i64).clamp(0, 31),
-                color(&b.color)
-            );
+            if b.width > 0.0 {
+                let _ = write!(
+                    p,
+                    "<w:bdr w:val=\"single\" w:sz=\"{}\" w:space=\"{}\" w:color=\"{}\"/>",
+                    ((b.width * 8.0).round() as i64).clamp(2, 96),
+                    (b.padding.round() as i64).clamp(0, 31),
+                    color(&b.color)
+                );
+            }
+            if let Some(back) = &b.background {
+                let back = color(back);
+                let _ = write!(
+                    p,
+                    "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"{back}\"/>"
+                );
+            }
+        }
+        if s.rtl {
+            p.push_str("<w:rtl/>");
         }
         if p.is_empty() {
             p

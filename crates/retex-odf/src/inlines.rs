@@ -23,11 +23,28 @@ pub fn push_text(line: &mut Vec<Inline>, text: &str, style: TextId) {
     }
 }
 
+/// Whether the shape of letter `c` can depend on the letters beside it
+/// (the scripts from Hebrew to Mongolian).
+fn joins(c: char) -> bool {
+    matches!(c, '\u{590}'..='\u{109f}' | '\u{1780}'..='\u{18af}')
+}
+
 /// Adds `i` to `line`: a space without a style to one before it, what
 /// shows a formula to the formula, if it has begun, with the tabs and
 /// line breaks between.
 pub fn push(line: &mut Vec<Inline>, mut i: Inline) {
     match &mut i {
+        // A word of a script whose letters join, in several runs: what
+        // draws it shapes a text at a time.
+        Inline::Text(t, s)
+            if t.starts_with(joins)
+                && matches!(line.last(), Some(Inline::Text(b, z)) if z == s && b.ends_with(joins)) =>
+        {
+            if let Some(Inline::Text(before, _)) = line.last_mut() {
+                before.push_str(t);
+            }
+            return;
+        }
         Inline::Text(t, PLAIN) => {
             if let Some(Inline::Text(before, PLAIN)) = line.last_mut() {
                 before.push_str(t);
@@ -58,6 +75,34 @@ pub fn push(line: &mut Vec<Inline>, mut i: Inline) {
 pub fn append(line: &mut Vec<Inline>, more: Vec<Inline>) {
     for i in more {
         push(line, i);
+    }
+}
+
+/// Makes the last link of `line` one with the link before it, if both go to
+/// the same place and only a space is between them (a link broken at the
+/// end of a line has a rectangle on each).
+pub fn join_links(line: &mut Vec<Inline>) {
+    let link = |i: &Inline| matches!(i, Inline::Link(..));
+    let Some(last) = line.iter().rposition(link) else {
+        return;
+    };
+    let Some(first) = line[..last].iter().rposition(link) else {
+        return;
+    };
+    let space = |i: &Inline| matches!(i, Inline::Text(t, _) if t.trim().is_empty());
+    let same = match (&line[first], &line[last]) {
+        (Inline::Link(a, _), Inline::Link(b, _)) => a == b,
+        _ => false,
+    };
+    if !same || !line[first + 1..last].iter().all(space) {
+        return;
+    }
+    let mut more: Vec<Inline> = line.drain(first + 1..=last).collect();
+    if let Some(Inline::Link(_, inner)) = more.pop() {
+        more.extend(inner);
+    }
+    if let Inline::Link(_, inner) = &mut line[first] {
+        append(inner, more);
     }
 }
 

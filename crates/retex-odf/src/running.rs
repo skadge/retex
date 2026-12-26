@@ -83,6 +83,8 @@ pub fn picture_run(p: &HeadPicture, key: &str) -> Run {
         hyphen: false,
         join: false,
         small_caps: false,
+        page_x: Vec::new(),
+        rtl: false,
     }
 }
 

@@ -296,6 +296,7 @@ fn style_sheet(h: &mut Markup, paged: bool) -> String {
         "@media (max-width:{narrow_px}) {{\n{narrow}.wide{{overflow-x:auto;overflow-y:hidden}}\n.wide>.pic{{max-width:none}}\n}}"
     );
     h.text_styles(&mut css);
+    css.push_str(crate::markup::LABEL_CSS);
     css.push_str(&h.list_css);
     css
 }

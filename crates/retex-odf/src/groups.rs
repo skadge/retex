@@ -1,14 +1,16 @@
 //! The groups of a document's blocks: floats, the abstract, quotations and
 //! code.
 
-use retex_flow::{Align, Block, Group, GroupKind, Heading, Inline, List, Para, ParaStyle, Role};
+use retex_flow::{
+    Align, Block, Group, GroupKind, Heading, Inline, List, Para, ParaStyle, Role, TextStyle,
+};
 
 /// `blocks` with those that belong together in groups, `styles` the styles
-/// of their paragraphs.
-pub fn group(blocks: Vec<Block>, styles: &[ParaStyle]) -> Vec<Block> {
+/// of their paragraphs, `texts` those of the text.
+pub fn group(blocks: Vec<Block>, styles: &[ParaStyle], texts: &[TextStyle]) -> Vec<Block> {
     let mut blocks = blocks;
     for b in &mut blocks {
-        inner(b, styles);
+        inner(b, styles, texts);
     }
     abstract_heading(&mut blocks, styles);
     let mut out = Vec::with_capacity(blocks.len());
@@ -47,16 +49,85 @@ pub fn group(blocks: Vec<Block>, styles: &[ParaStyle]) -> Vec<Block> {
             }
         }
     }
-    out
+    out.into_iter()
+        .flat_map(|b| match b {
+            Block::Group(g) if g.kind == GroupKind::Code => listings(g.blocks, styles, texts),
+            b => vec![b],
+        })
+        .collect()
+}
+
+/// The groups of the lines of code `lines`: a listing each.
+fn listings(lines: Vec<Block>, styles: &[ParaStyle], texts: &[TextStyle]) -> Vec<Block> {
+    let gaps = blank_lines(&lines, styles, texts);
+    let mut out: Vec<Vec<Block>> = Vec::new();
+    for (line, gap) in lines.into_iter().zip(gaps) {
+        match out.last_mut() {
+            Some(l) if gap.is_some() => l.push(line),
+            _ => out.push(vec![line]),
+        }
+    }
+    let kind = GroupKind::Code;
+    out.into_iter()
+        .map(|blocks| {
+            Block::Group(Group {
+                kind: kind.clone(),
+                blocks,
+            })
+        })
+        .collect()
+}
+
+/// The blank lines above each of the lines of code `lines`, from the space
+/// there; none where it is not that of lines (another listing). The first
+/// has no space.
+pub fn blank_lines(
+    lines: &[Block],
+    styles: &[ParaStyle],
+    texts: &[TextStyle],
+) -> Vec<Option<usize>> {
+    // The space above a line, and the size of its text.
+    let of = |b: &Block| {
+        let Block::Para(p) = b else {
+            return (0.0, 0.0);
+        };
+        let size = p.content.iter().filter_map(|i| match i {
+            Inline::Text(_, s) => texts.get(*s)?.size,
+            _ => None,
+        });
+        let space = styles.get(p.style).map_or(0.0, |s| s.margin_top);
+        (space, size.fold(0.0, f64::max))
+    };
+    let lines: Vec<(f64, f64)> = lines.iter().map(of).collect();
+    let size = lines.iter().map(|l| l.1).fold(1.0, f64::max);
+    // The lines may all be further apart than their size asks for.
+    let mut spaces: Vec<f64> = lines.iter().skip(1).map(|l| l.0).collect();
+    spaces.sort_by(f64::total_cmp);
+    let usual = spaces.get(spaces.len() / 2).copied();
+    let usual = usual.filter(|s| *s < 0.7 * size).unwrap_or(0.0);
+    let line = 1.2 * size + usual;
+    lines
+        .iter()
+        .enumerate()
+        .map(|(k, l)| {
+            let extra = if k == 0 {
+                0.0
+            } else {
+                ((l.0 - usual) / line).max(0.0)
+            };
+            let whole = extra.round();
+            ((extra - whole).abs() < 0.15).then_some(whole.clamp(0.0, 20.0) as usize)
+        })
+        .collect()
 }
 
 /// Groups the blocks in `b`: of a list's items, a table's cells, a group,
 /// the notes of a line.
-fn inner(b: &mut Block, styles: &[ParaStyle]) {
-    let go = |blocks: &mut Vec<Block>| *blocks = group(std::mem::take(blocks), styles);
+fn inner(b: &mut Block, styles: &[ParaStyle], texts: &[TextStyle]) {
+    let go = |blocks: &mut Vec<Block>| *blocks = group(std::mem::take(blocks), styles, texts);
     match b {
         Block::Para(Para { content, .. }) | Block::Heading(Heading { content, .. }) => {
-            notes(content, styles);
+            notes(content, styles, texts);
         }
         Block::List(List { items, .. }) => items.iter_mut().for_each(|i| go(&mut i.blocks)),
         Block::Table(t) => {
@@ -69,11 +140,11 @@ fn inner(b: &mut Block, styles: &[ParaStyle]) {
     }
 }
 
-fn notes(line: &mut [Inline], styles: &[ParaStyle]) {
+fn notes(line: &mut [Inline], styles: &[ParaStyle], texts: &[TextStyle]) {
     for i in line {
         match i {
-            Inline::Note(n) => n.blocks = group(std::mem::take(&mut n.blocks), styles),
-            Inline::Link(_, l) | Inline::Field(_, l) => notes(l, styles),
+            Inline::Note(n) => n.blocks = group(std::mem::take(&mut n.blocks), styles, texts),
+            Inline::Link(_, l) | Inline::Field(_, l) => notes(l, styles, texts),
             _ => {}
         }
     }

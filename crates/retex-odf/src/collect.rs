@@ -1,10 +1,12 @@
 //! What the pages contain: their text and the structure marked by the
 //! support code, as a tree of marked-content sequences per page.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
+use retex_flow::math::symbol;
 use retex_svg::{Hooks, Mark, TextRun};
 
+use crate::bidi;
 use crate::styles::Fonts;
 
 /// A run of text on a page.
@@ -13,6 +15,9 @@ pub struct Run {
     pub text: String,
     /// Where each character starts.
     pub char_x: Vec<f64>,
+    /// Where the middle of each character is on the page, if the run is
+    /// not where its characters are (see [`crate::bidi`]).
+    pub page_x: Vec<f64>,
     /// The character code of each character (see [`TextRun::codes`]).
     pub codes: Vec<u32>,
     pub x0: f64,
@@ -33,6 +38,8 @@ pub struct Run {
     /// Whether the run's lowercase letters are small capitals (see
     /// [`glyph_forms`]).
     pub small_caps: bool,
+    /// Whether it is written from right to left.
+    pub rtl: bool,
 }
 
 /// A marked-content sequence.
@@ -268,6 +275,14 @@ pub struct Collector {
     text: bool,
     /// The alternative text given for the next image.
     alt: Option<String>,
+    /// For the text front end: the text that is turned or mirrored on the
+    /// page, and the number of its page.
+    pub turned: Vec<(usize, String)>,
+    /// For the text front end: the fonts with glyphs of unknown characters.
+    pub unknown: BTreeSet<String>,
+    /// Where the last run, if turned, ends on the page, and its place in
+    /// the text.
+    turned_end: Option<((f64, f64), (f64, f64))>,
 }
 
 impl Collector {
@@ -279,6 +294,9 @@ impl Collector {
             size: (0.0, 0.0),
             text,
             alt: None,
+            turned: Vec::new(),
+            unknown: BTreeSet::new(),
+            turned_end: None,
         }
     }
 
@@ -301,6 +319,41 @@ impl Collector {
         if let Some(parent) = self.stack.last_mut() {
             parent.items.push(Item::Node(n));
         }
+    }
+}
+
+/// The character of a glyph whose character the file does not say.
+const UNKNOWN: char = retex_svg::UNKNOWN;
+
+impl Collector {
+    /// The text of `run`, its places and codes, with the characters of the
+    /// glyphs of fonts of symbols (for the text front end), without the
+    /// glyphs of unknown characters; none if nothing is left.
+    fn with_characters(&mut self, run: &TextRun) -> Option<(String, Vec<f64>, Vec<u32>)> {
+        // (Those in pictures are drawn.)
+        let drawn = |n: &Node| {
+            CAPTURED.contains(&n.role.as_str())
+                || DRAWN.contains(&n.role.as_str())
+                || self.pictures.contains(&n.id)
+        };
+        let lost = self.text && run.visible && !self.stack.iter().any(drawn);
+        let mut out = (String::new(), Vec::new(), Vec::new());
+        for ((c, x), code) in run.text.chars().zip(run.char_x).zip(run.codes) {
+            let c = match symbol(run.font, *code).filter(|_| self.text) {
+                Some(s) => s,
+                None if c == UNKNOWN => {
+                    if lost {
+                        self.unknown.insert(run.font.to_owned());
+                    }
+                    continue;
+                }
+                None => c,
+            };
+            out.0.push(c);
+            out.1.push(*x);
+            out.2.push(*code);
+        }
+        (!out.0.is_empty()).then_some(out)
     }
 }
 
@@ -446,7 +499,35 @@ impl Hooks for Collector {
     }
 
     fn text(&mut self, run: &TextRun) -> bool {
-        let upright = (run.start.1 - run.end.1).abs() < 0.01 && run.end.0 > run.start.0;
+        let known;
+        let run = if run.text.contains(UNKNOWN)
+            || self.text && run.codes.iter().any(|c| symbol(run.font, *c).is_some())
+        {
+            match self.with_characters(run) {
+                Some((text, char_x, codes)) => {
+                    known = (char_x, codes);
+                    &TextRun {
+                        text,
+                        char_x: &known.0,
+                        codes: &known.1,
+                        ..run.clone()
+                    }
+                }
+                None => return false,
+            }
+        } else {
+            run
+        };
+        let level = (run.start.1 - run.end.1).abs() < 0.01;
+        // Text from right to left goes to the left, and combining marks
+        // take no space (see `bidi`).
+        let given = |n: &Node| n.role.is_empty() && n.mark.prop("ActualText").is_some();
+        let shaped = self.text
+            && (run.text.chars().any(bidi::is_rtl)
+                || self.stack.iter().any(bidi::from_right) && bidi::goes_left(run.char_x)
+                || run.text.chars().next().is_some_and(bidi::is_mark)
+                || self.stack.last().is_some_and(given));
+        let upright = level && (run.end.0 > run.start.0 || shaped);
         let drawn = self.stack.iter().any(|n| DRAWN.contains(&n.role.as_str()));
         // Mathematics stays text only in fonts that can be embedded.
         let picture = self
@@ -459,11 +540,16 @@ impl Hooks for Collector {
         let (w, h) = self.size;
         let on_page =
             run.start.0 < w && run.end.0 > 0.0 && run.start.1 > 0.0 && run.start.1 < h + run.size;
-        // Upright, opaque text only: the rest stays in the picture.
+        // Upright, opaque text only: the rest stays in the picture. There is
+        // none for the text front end: turned text is upright there, and
+        // transparent text has the colour it has on white.
+        let captured =
+            |n: &Node| CAPTURED.contains(&n.role.as_str()) || DRAWN.contains(&n.role.as_str());
+        let flows = self.text && !self.stack.iter().any(captured);
         let taken = on_page
             && run.visible
-            && upright
-            && run.alpha >= 1.0
+            && (upright || flows)
+            && (run.alpha >= 1.0 || flows && run.alpha > 0.0)
             && !run.text.trim().is_empty()
             && !drawn
             && !picture;
@@ -471,22 +557,55 @@ impl Hooks for Collector {
         if !on_page {
             return true;
         }
+        if taken && !upright {
+            let page = self.pages.len();
+            match self.turned.last_mut() {
+                Some((p, t)) if *p == page => {
+                    t.push(' ');
+                    t.push_str(run.text.trim());
+                }
+                _ => self.turned.push((page, run.text.trim().to_owned())),
+            }
+        }
+        // Turned text takes no width in its line; what goes on where it ends
+        // on the page goes on there.
+        let (x0, x1, y) = if taken && !upright {
+            let (mut x, mut y) = (run.start.0.min(run.end.0), run.start.1);
+            if let Some((end, before)) = self.turned_end {
+                let far = (run.start.0 - end.0).hypot(run.start.1 - end.1);
+                if far < run.size {
+                    (x, y) = (before.0 + far, before.1);
+                }
+            }
+            self.turned_end = Some((run.end, (x, y)));
+            (x, x, y)
+        } else {
+            self.turned_end = None;
+            (run.start.0, run.end.0, run.start.1)
+        };
+        let char_x = match taken && !upright {
+            true => vec![x0; run.char_x.len()],
+            false => run.char_x.to_vec(),
+        };
+        let alpha = if taken { run.alpha.min(1.0) } else { 1.0 };
         if let Some(top) = self.stack.last_mut() {
             top.items.push(Item::Run(Run {
                 text: run.text.clone(),
-                char_x: run.char_x.to_vec(),
+                char_x,
+                page_x: Vec::new(),
                 codes: run.codes.to_vec(),
-                x0: run.start.0,
-                x1: run.end.0,
-                y: run.start.1,
+                x0,
+                x1,
+                y,
                 size: run.size,
                 font: run.font.to_owned(),
-                color: run.color,
+                color: run.color.map(|c| 1.0 - alpha * (1.0 - c)),
                 taken,
                 eol: false,
                 hyphen: false,
                 join: false,
                 small_caps: false,
+                rtl: false,
             }));
         }
         taken

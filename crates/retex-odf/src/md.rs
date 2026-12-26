@@ -12,6 +12,7 @@ use std::fmt::Write as _;
 
 use resvg::{tiny_skia, usvg};
 
+use crate::groups::blank_lines;
 use crate::headings::line_text;
 use crate::markup::esc;
 use retex_flow::{
@@ -66,18 +67,23 @@ pub fn write(flow: &Flow, media: &str) -> Markdown {
 }
 
 /// Verbatim lines as a fenced block of code.
-fn code(blocks: &[Block]) -> String {
+fn code(blocks: &[Block], flow: &Flow) -> String {
+    let blank = blank_lines(blocks, &flow.para_styles, &flow.text_styles);
     let text = |i: &Inline| match i {
         Inline::Tab => "  ".to_owned(),
         i => line_text(std::slice::from_ref(i)),
     };
     let lines: Vec<String> = blocks
         .iter()
-        .map(|b| match b {
-            Block::Para(p) => p.content.iter().map(text).collect::<String>(),
+        .zip(blank)
+        .map(|(b, blank)| match b {
+            Block::Para(p) => {
+                let line = p.content.iter().map(text).collect::<String>();
+                "\n".repeat(blank.unwrap_or(0)) + line.trim_end()
+            }
             _ => String::new(),
         })
-        .map(|l| l.trim_end().replace('\u{a0}', " "))
+        .map(|l| l.replace('\u{a0}', " "))
         .collect();
     // A fence longer than those in the text.
     let ticks = lines
@@ -169,7 +175,7 @@ impl Md<'_> {
                     });
                     quoted.collect::<Vec<_>>().join("\n")
                 }
-                GroupKind::Code => code(blocks),
+                GroupKind::Code => code(blocks, self.flow),
                 _ => self.blocks(blocks),
             },
         }
@@ -180,6 +186,11 @@ impl Md<'_> {
         let (ordered, mut n) = match self.flow.levels(list).first().map(|l| &l.label) {
             Some(Label::Number { start, .. }) => (true, *start),
             _ => (false, 1),
+        };
+        // (A letter as a bullet, `\item[x]`, is text.)
+        let letter = match self.flow.levels(list).first().map(|l| &l.label) {
+            Some(Label::Bullet(b)) if b.chars().all(char::is_alphanumeric) => format!("{b} "),
+            _ => String::new(),
         };
         let tight = list.items.iter().all(|i| {
             let rest = i.blocks.iter().skip(1);
@@ -193,7 +204,7 @@ impl Md<'_> {
                 "- ".to_owned()
             };
             n += 1;
-            let body = self.blocks(&item.blocks);
+            let body = letter.clone() + &self.blocks(&item.blocks);
             let body = if tight {
                 body.replace("\n\n", "\n")
             } else {
@@ -292,7 +303,11 @@ impl Md<'_> {
                             } else {
                                 href.into_owned()
                             };
-                            let _ = write!(out, "[{}]({href})", inner.trim());
+                            // (Its spaces around it.)
+                            let text = inner.trim_start();
+                            out.push_str(&inner[..inner.len() - text.len()]);
+                            let _ = write!(out, "[{}]({href})", text.trim_end());
+                            out.push_str(&text[text.trim_end().len()..]);
                         }
                         Inline::Picture(p) => out.push_str(&self.picture(p, only_picture)),
                         Inline::Page(_) => {}
@@ -321,17 +336,20 @@ impl Md<'_> {
     fn picture(&mut self, p: &Picture, alone: bool) -> String {
         let (file, w, h) = (p.resource.as_str(), p.width, p.height);
         let alt = p.text().split_whitespace().collect::<Vec<_>>().join(" ");
-        // A formula of one letter: the letter.
+        // A formula of one letter: the letter; a drawn symbol: the symbol.
         let mut letters = alt.chars();
         if let (Some(c), None) = (letters.next(), letters.next())
-            && c.is_alphabetic()
+            && (c.is_alphabetic() || !c.is_ascii() && !c.is_control())
             && self
                 .flow
                 .resources
                 .get(file)
                 .is_some_and(|r| r.media_type == "image/svg+xml")
         {
-            return format!("*{c}*");
+            return match c.is_alphabetic() {
+                true => format!("*{c}*"),
+                false => c.to_string(),
+            };
         }
         if !self.written.contains_key(file) {
             let Some(Resource {

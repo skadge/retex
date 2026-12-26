@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
+use crate::groups::blank_lines;
 use crate::headings::{is_part, line_text, unit_level};
 use retex_flow::{
     Block, Flow, Formula, Frame, Group, GroupKind, Heading, Inline, Label, Leader, List,
@@ -396,6 +397,12 @@ pub struct Markup<'a> {
     /// The class of each list's labels.
     pub lists: HashMap<String, String>,
     pub list_css: String,
+    /// Whether the blocks of a table's cell are being written.
+    cell: bool,
+    /// The label of the item being written, until a paragraph has it.
+    item_label: Option<String>,
+    /// Whether the paragraph being written runs from right to left.
+    right_to_left: bool,
     pub used_text: Vec<bool>,
     /// Whether a formula is MathML.
     pub used_math: bool,
@@ -422,6 +429,55 @@ pub enum Syntax {
     Epub,
 }
 
+/// The rules for the labels of items that are text, at the start of the
+/// items' first paragraphs, in the lists' margin (of 2em).
+pub const LABEL_CSS: &str = "li>p.li{text-indent:-2em}\n\
+    .lb{display:inline-block;min-width:1.5em;padding-right:0.5em;text-indent:0;text-align:right;white-space:nowrap;font-weight:normal;font-style:normal}\n\
+    ul[dir=rtl],ol[dir=rtl]{padding-left:0;padding-right:2em}\n\
+    [dir=rtl]>.lb{padding-right:0;padding-left:0.5em;text-align:left}\n";
+
+/// The label of number `n` of a list labelled `label` as text, where not
+/// every reader draws it as the label of a list: a number with other marks
+/// than a full stop after it (`(a)`, `[1]`), a bullet that is no disc. The
+/// reading systems without `::marker` or a string as `list-style-type`
+/// would show another.
+fn text_label(label: &Label, n: u32) -> Option<String> {
+    match label {
+        Label::Number { prefix, suffix, .. } if prefix.is_empty() && suffix == "." => None,
+        Label::Number {
+            format,
+            prefix,
+            suffix,
+            ..
+        } => Some(format!("{prefix}{}{suffix}", format.text(n))),
+        Label::Bullet(b) if b == "\u{2022}" => None,
+        Label::Bullet(b) => Some(b.clone()),
+        Label::Image(..) => None,
+    }
+}
+
+/// The mathematical italic letter for letter `c`, Latin or Greek.
+fn italic(c: char) -> Option<char> {
+    let n = u32::from(c);
+    let at = match c {
+        'h' => 0x210e,
+        'A'..='Z' => 0x1d434 + n - u32::from('A'),
+        'a'..='z' => 0x1d44e + n - u32::from('a'),
+        '\u{391}'..='\u{3a9}' => 0x1d6e2 + n - 0x391,
+        '\u{3b1}'..='\u{3c9}' => 0x1d6fc + n - 0x3b1,
+        _ => return None,
+    };
+    char::from_u32(at)
+}
+
+/// The first number of a list with `label`s.
+fn start_of(label: &Label) -> u32 {
+    match label {
+        Label::Number { start, .. } => *start,
+        _ => 1,
+    }
+}
+
 impl<'a> Markup<'a> {
     /// To write `flow`, its files in directory `dir` (in the page without
     /// one), its SVG pictures of more than `raster_above` bytes as images.
@@ -443,6 +499,9 @@ impl<'a> Markup<'a> {
             pictures: 0,
             lists: HashMap::new(),
             list_css: String::new(),
+            cell: false,
+            item_label: None,
+            right_to_left: false,
             used_text: vec![false; flow.text_styles.len()],
             used_math: false,
             used_para: vec![false; flow.para_styles.len()],
@@ -600,28 +659,30 @@ impl Markup<'_> {
         )
     }
 
-    /// Whether a block is a paragraph of one SVG picture that draws
-    /// rules only (unfilled paths: frames).
-    fn rules_only(&self, b: &Block) -> bool {
-        let Block::Para(Para { content: l, .. }) = b else {
+    /// Whether block `rules` is a paragraph of one picture of rules only
+    /// (unfilled paths) around the pictures, and nothing else, of block
+    /// `b`: a frame.
+    fn frames(&self, rules: &Block, b: &Block) -> bool {
+        let (Block::Para(rules), Block::Para(b)) = (rules, b) else {
             return false;
         };
-        let mut pictures = l.iter().filter(|i| !matches!(i, Inline::Anchor(_)));
-        matches!(
-            (pictures.next(), pictures.next()),
-            (Some(Inline::Picture(p)), None) if p.kind == PictureKind::Rule
-        )
-    }
-
-    /// Whether a block is a paragraph of pictures (and spaces between
-    /// them) only.
-    fn only_pictures(&self, b: &Block) -> bool {
-        let Block::Para(Para { content: l, .. }) = b else {
+        let mut l = rules
+            .content
+            .iter()
+            .filter(|i| !matches!(i, Inline::Anchor(_)));
+        let (Some(Inline::Picture(frame)), None) = (l.next(), l.next()) else {
             return false;
         };
-        l.iter().any(|i| matches!(i, Inline::Picture(_)))
-            && l.iter().all(|i| match i {
-                Inline::Picture(_) | Inline::Anchor(_) | Inline::Tab => true,
+        // (Wider and taller by their space from the pictures.)
+        let around = |p: &Picture| {
+            let (w, h) = (frame.width - p.width, frame.height - p.height);
+            w > -0.5 && h > -0.5 && h < 3.0 * self.base
+        };
+        frame.kind == PictureKind::Rule
+            && b.content.iter().any(|i| matches!(i, Inline::Picture(_)))
+            && b.content.iter().all(|i| match i {
+                Inline::Picture(p) => around(p),
+                Inline::Anchor(_) | Inline::Tab => true,
                 Inline::Text(t, _) => t.trim().is_empty(),
                 _ => false,
             })
@@ -641,7 +702,13 @@ impl Markup<'_> {
         if s == "0" || s == "-0" {
             "0".to_owned()
         } else {
-            format!("{s}rem")
+            // (Some reading systems set the size of the text on `body`,
+            // which `rem` does not follow.)
+            let unit = match self.syntax {
+                Syntax::Epub => "em",
+                _ => "rem",
+            };
+            format!("{s}{unit}")
         }
     }
 
@@ -679,10 +746,7 @@ impl Markup<'_> {
             // Frames (`\fbox`) drawn around pictures: a picture of rules
             // only before a paragraph of pictures, which the conversion
             // cut out of it. The pictures get a border instead.
-            if k + 1 < blocks.len()
-                && self.rules_only(&blocks[k])
-                && self.only_pictures(&blocks[k + 1])
-            {
+            if k + 1 < blocks.len() && self.frames(&blocks[k], &blocks[k + 1]) {
                 let html = self.block(&blocks[k + 1]);
                 out.push_str(&html.replacen(" class=\"", " class=\"framed ", 1));
                 k += 2;
@@ -725,7 +789,7 @@ impl Markup<'_> {
         let mut framed = false;
         for (j, b) in blocks.iter().enumerate() {
             // Frames around the pictures of the next paragraph.
-            if self.rules_only(b) && blocks.get(j + 1).is_some_and(|n| self.only_pictures(n)) {
+            if blocks.get(j + 1).is_some_and(|n| self.frames(b, n)) {
                 framed = true;
                 continue;
             }
@@ -742,8 +806,9 @@ impl Markup<'_> {
             }) = b
             {
                 let class = self.para_class(*s, start.as_ref());
+                let dir = self.dir(*s);
                 let content = self.paragraph_content(*s, l);
-                let _ = writeln!(out, "<{tag} class=\"{class}\">{content}</{tag}>");
+                let _ = writeln!(out, "<{tag} class=\"{class}\"{dir}>{content}</{tag}>");
             } else {
                 out.push_str(&self.block(b));
             }
@@ -767,23 +832,35 @@ impl Markup<'_> {
     fn code(&mut self, blocks: &[Block]) -> String {
         let mut lines = Vec::with_capacity(blocks.len());
         let mut class = String::new();
-        let mut size = None;
-        for b in blocks {
+        // The size of most of the text (not that of the lines' numbers).
+        let mut sizes: Vec<(f64, usize)> = Vec::new();
+        let blank = blank_lines(blocks, &self.flow.para_styles, &self.flow.text_styles);
+        for (b, blank) in blocks.iter().zip(blank) {
             let Block::Para(p) = b else { continue };
             if class.is_empty() {
                 class = self.para_class(p.style, p.start.as_ref());
             }
-            size = size.or_else(|| {
-                p.content.iter().find_map(|i| match i {
-                    Inline::Text(_, t) => self.flow.text_styles[*t].size,
-                    _ => None,
-                })
-            });
+            for i in &p.content {
+                if let Inline::Text(t, s) = i {
+                    let size = self.flow.text_styles[*s].size.unwrap_or(self.base);
+                    let n = t.chars().filter(|c| !c.is_whitespace()).count();
+                    match sizes.iter_mut().find(|s| s.0 == size) {
+                        Some(s) => s.1 += n,
+                        None => sizes.push((size, n)),
+                    }
+                }
+            }
+            lines.extend(std::iter::repeat_n(String::new(), blank.unwrap_or(0)));
             lines.push(self.inlines(&p.content));
         }
         // The lines' spacing from their text's size.
-        let style = size.map_or(String::new(), |v| {
-            format!(" style=\"font-size:{};line-height:1.3\"", self.rem(v))
+        let size = sizes.into_iter().max_by_key(|s| s.1);
+        let style = size.map_or(String::new(), |(v, _)| {
+            match self.syntax {
+                // (Sizes in `em` would be parts of it.)
+                Syntax::Epub => format!(" style=\"line-height:{:.2}\"", 1.3 * v / self.base),
+                _ => format!(" style=\"font-size:{};line-height:1.3\"", self.rem(v)),
+            }
         });
         format!("<pre class=\"{class}\"{style}>{}</pre>\n", lines.join("\n"))
     }
@@ -811,8 +888,12 @@ impl Markup<'_> {
             let _ = write!(style, "background:{b};");
         }
         // The space above the box: its first paragraph's.
+        let mut first = title.first().or(body.first());
+        while let Some(Block::Group(g)) = first {
+            first = g.blocks.first();
+        }
         if let Some(Block::Para(Para { style: s, .. }) | Block::Heading(Heading { style: s, .. })) =
-            title.first().or(body.first())
+            first
         {
             let top = self.flow.para_styles[*s].margin_top.min(2.4 * self.base);
             if top > 0.0 {
@@ -886,6 +967,7 @@ impl Markup<'_> {
                     _ => "p",
                 };
                 let mut class = self.para_class(*s, start.as_ref());
+                let dir = self.dir(*s);
                 match role {
                     Role::Subtitle => class.push_str(" subtitle"),
                     Role::Author | Role::Date => class.push_str(" author"),
@@ -902,14 +984,38 @@ impl Markup<'_> {
                 {
                     class.push_str(" wide");
                 }
-                let content = if tabbed {
+                let mut style = match st.margin_left {
+                    // The cell has a padding of its own.
+                    m if self.cell && m > 0.0 && !st.rtl => {
+                        format!(" style=\"margin-left:{}\"", self.rem((m - 6.0).max(0.0)))
+                    }
+                    _ => String::new(),
+                };
+                let label = self.item_label.take();
+                let content = if tabbed && let Some(row) = self.equation_row(*s, l) {
+                    // (The first cell has the margin.)
+                    class.push_str(" eq row");
+                    " style=\"margin-left:0\"".clone_into(&mut style);
+                    row
+                } else if tabbed {
                     let (extra, content) = self.tabbed(*s, l);
                     class.push_str(extra);
                     content
                 } else {
                     self.paragraph_content(*s, l)
                 };
-                format!("<{tag} class=\"{class}\">{pages}{content}</{tag}>\n")
+                match label {
+                    // (The parts of a line with tabs are boxes in it.)
+                    Some(label) if tabbed => format!(
+                        "<p class=\"li\"{dir}>{label}</p>\n<{tag} class=\"{class}\"{dir}{style}>{pages}{content}</{tag}>\n"
+                    ),
+                    Some(label) => format!(
+                        "<{tag} class=\"{class} li\"{dir}{style}>{pages}{label}{content}</{tag}>\n"
+                    ),
+                    None => {
+                        format!("<{tag} class=\"{class}\"{dir}{style}>{pages}{content}</{tag}>\n")
+                    }
+                }
             }
             Block::Heading(Heading {
                 level,
@@ -919,6 +1025,7 @@ impl Markup<'_> {
                 ..
             }) => {
                 let class = self.para_class(*s, start.as_ref());
+                let dir = self.dir(*s);
                 let content = self.inlines(l);
                 let mut id = String::new();
                 if self.heading_ids {
@@ -969,7 +1076,7 @@ impl Markup<'_> {
                 }
                 // The document's title is the first level.
                 let level = (*level + 1).min(6);
-                format!("<h{level}{id} class=\"{class}\">{content}</h{level}>\n")
+                format!("<h{level}{id} class=\"{class}\"{dir}>{content}</h{level}>\n")
             }
             Block::List(l) => self.list(l),
             Block::Table(t) => self.table(t),
@@ -1001,6 +1108,56 @@ impl Markup<'_> {
     /// A paragraph's content (its drop cap).
     fn paragraph_content(&mut self, _s: usize, l: &[Inline]) -> String {
         self.inlines(l)
+    }
+
+    /// EPUB: a line of formulas and its number at the right edge (a row of
+    /// `align`), of paragraph style `s`: three cells, the first as wide as
+    /// the line's margin, a part of the page's width.
+    fn equation_row(&mut self, s: usize, l: &[Inline]) -> Option<String> {
+        let style = &self.flow.para_styles[s];
+        let (Syntax::Epub, [stop]) = (self.syntax, style.tabs.as_slice()) else {
+            return None;
+        };
+        let at = l.iter().position(|i| matches!(i, Inline::Tab))?;
+        let (row, number) = (&l[..at], &l[at + 1..]);
+        let formulas = row.iter().any(|i| matches!(i, Inline::Formula(_)))
+            && row.iter().all(|i| match i {
+                Inline::Formula(_) | Inline::Anchor(_) => true,
+                Inline::Text(t, _) => t.trim().is_empty(),
+                _ => false,
+            });
+        if stop.kind != TabKind::Right || !formulas || number.contains(&Inline::Tab) {
+            return None;
+        }
+        let width = self.percent(style.margin_left.max(0.0));
+        let row = self.inlines(row);
+        let number = self.inlines(number);
+        Some(format!(
+            "<span style=\"width:{width}\"></span><span>{row}</span><span>{number}</span>"
+        ))
+    }
+
+    /// A length in points in a text of size `size`.
+    pub fn inside(&self, v: f64, size: f64) -> String {
+        match self.syntax {
+            Syntax::Epub => self.rem(v * self.base / size.max(1.0)),
+            _ => self.rem(v),
+        }
+    }
+
+    /// A margin of `v` points: a wide one as a part of the page's width,
+    /// which may be narrow.
+    pub fn place(&self, v: f64) -> String {
+        match v > 4.0 * self.base {
+            true => self.percent(v),
+            false => self.rem(v),
+        }
+    }
+
+    /// A length in points as a part of the width of the text.
+    pub fn percent(&self, v: f64) -> String {
+        let r = 100.0 * v / self.flow.page.text_width.max(1.0);
+        format!("{:.1}%", r.min(100.0))
     }
 
     /// A paragraph with tabs: a displayed formula and its number, a
@@ -1070,7 +1227,30 @@ impl Markup<'_> {
             Inline::Text(t, s) if !t.trim().is_empty() => self.flow.text_styles[*s].size,
             _ => None,
         });
-        for i in &l {
+        // Text from right to left in a paragraph that does not run so: one
+        // sequence for all that follows each other, which keeps its order.
+        let rtl = |i: &Inline| match i {
+            Inline::Text(t, s) if !t.trim().is_empty() => Some(self.flow.text_styles[*s].rtl),
+            Inline::Text(..) | Inline::Anchor(_) | Inline::Page(_) => None,
+            Inline::Link(_, l) => l.iter().find_map(|i| match i {
+                Inline::Text(_, s) => Some(self.flow.text_styles[*s].rtl),
+                _ => None,
+            }),
+            _ => Some(false),
+        };
+        let kinds: Vec<Option<bool>> = match self.right_to_left {
+            true => vec![Some(false); l.len()],
+            false => l.iter().map(rtl).collect(),
+        };
+        // Up to where the open sequence goes.
+        let mut open: Option<usize> = None;
+        for (k, i) in l.iter().enumerate() {
+            if open.is_none() && kinds[k] == Some(true) {
+                let rest = kinds[k..].iter().take_while(|k| **k != Some(false));
+                let run = &kinds[k..k + rest.count()];
+                open = run.iter().rposition(|r| *r == Some(true)).map(|n| k + n);
+                out.push_str("<span dir=\"rtl\">");
+            }
             match i {
                 Inline::Text(t, s) => {
                     self.used_text[*s] = true;
@@ -1083,7 +1263,10 @@ impl Markup<'_> {
                     let _ = write!(out, "<span class=\"t{s}\">{}</span>", esc(t));
                 }
                 Inline::Link(to, inner) => {
+                    // (The sequence is around the link.)
+                    let saved = std::mem::replace(&mut self.right_to_left, true);
                     let inner = self.inlines(inner);
+                    self.right_to_left = saved;
                     match self.reference(to) {
                         Some(to) => {
                             let _ = write!(out, "<a href=\"{}\">{inner}</a>", esc(&to));
@@ -1093,7 +1276,9 @@ impl Markup<'_> {
                 }
                 Inline::Picture(p) => out.push_str(&self.picture(p)),
                 Inline::Note(n) => {
+                    let saved = self.right_to_left;
                     let body = self.blocks(&n.blocks, false);
+                    self.right_to_left = saved;
                     self.notes.push((n.label.clone(), body));
                     let k = self.notes.len();
                     let role = match self.syntax {
@@ -1115,8 +1300,21 @@ impl Markup<'_> {
                 Inline::Tab => out.push_str("<span class=\"tab\"></span>"),
                 Inline::Field(_, inner) => out.push_str(&self.inlines(inner)),
             }
+            if open == Some(k) {
+                out.push_str("</span>");
+                open = None;
+            }
         }
         out
+    }
+
+    /// The direction of paragraph style `s`, as an attribute.
+    fn dir(&mut self, s: usize) -> &'static str {
+        self.right_to_left = self.flow.para_styles[s].rtl;
+        match self.right_to_left {
+            true => " dir=\"rtl\"",
+            false => "",
+        }
     }
 
     /// A formula as MathML, in the size of the text around it, `around`
@@ -1133,6 +1331,11 @@ impl Markup<'_> {
             let _ = write!(style, "color:{c};");
         }
         let mut math = f.math.mathml(f.block);
+        // (The browser takes single letters for the mathematical italic
+        // ones, which the font of the text may have.)
+        let chars = math.chars().flat_map(|c| [Some(c), italic(c)]);
+        let all = self.chars.entry(String::new()).or_default();
+        all.extend(chars.flatten());
         if !style.is_empty() {
             math.insert_str("<math".len(), &format!(" style=\"{style}\""));
         }
@@ -1200,7 +1403,7 @@ impl Markup<'_> {
             return img(&self.assets.url(file, mime, data));
         }
         self.pictures += 1;
-        let svg = inline_svg(data, self.pictures);
+        let svg = inline_svg(data, self.pictures, (w, h), self.base);
         let label = if alt.is_empty() {
             String::new()
         } else {
@@ -1221,30 +1424,74 @@ impl Markup<'_> {
             Some(s) if s != 1 => format!(" start=\"{s}\""),
             _ => String::new(),
         };
-        let mut out = format!("<{tag} class=\"{class}\"{start}>\n");
+        // (The labels are where the items' lines start.)
+        let first = list.items.first().and_then(|i| i.blocks.first());
+        let dir = match first {
+            Some(Block::Para(p)) => self.dir(p.style),
+            _ => "",
+        };
+        let mut out = format!("<{tag} class=\"{class}\"{start}{dir}>\n");
+        let mut number = start_of(&label);
         for item in &list.items {
+            number = item.value.unwrap_or(number);
             match item.value {
                 Some(v) if tag == "ol" || self.syntax == Syntax::Html => {
                     let _ = write!(out, "<li value=\"{v}\">");
                 }
                 _ => out.push_str("<li>"),
             }
-            out.push_str(self.blocks(&item.blocks, false).trim_end());
+            // (The label of an item that starts with a list, of the outer
+            // one, is before it.)
+            let mut before = self.item_label.take().unwrap_or_default();
+            let shown = match &label {
+                // In the middle of the lower case letters.
+                Label::Image(file, (w, h)) => Some(self.picture(&Picture {
+                    resource: file.clone(),
+                    width: *w,
+                    height: *h,
+                    above: h / 2.0 + 0.22 * self.base,
+                    kind: PictureKind::Rule,
+                    alt: Some(String::new()),
+                })),
+                _ => text_label(&label, number).map(|text| {
+                    let all = self.chars.entry(String::new()).or_default();
+                    all.extend(text.chars());
+                    esc(&text)
+                }),
+            };
+            self.item_label = shown.map(|s| format!("<span class=\"lb\">{s}</span>"));
+            if !matches!(item.blocks.first(), Some(Block::Para(_))) {
+                before.extend(self.item_label.take());
+            }
+            if !before.is_empty() {
+                let _ = writeln!(out, "<p class=\"li\">{before}</p>");
+            }
+            let content = self.blocks(&item.blocks, false);
+            // (A paragraph without content does not take the label.)
+            if let Some(label) = self.item_label.take() {
+                let _ = writeln!(out, "<p class=\"li\">{label}</p>");
+            }
+            out.push_str(content.trim_end());
             out.push_str("</li>\n");
+            number = number.saturating_add(1);
         }
         let _ = writeln!(out, "</{tag}>");
         out
     }
 
-    /// The element, class and first number of a list with `label`s.
+    /// The element, class and first number of a list with `label`s. The
+    /// labels every reader draws in the same way (`1.`, a disc) are the
+    /// list's, the others are text (see [`text_label`]).
     fn list_class(&mut self, label: &Label) -> (&'static str, String, Option<u32>) {
         let (tag, key, css, start) = match label {
-            Label::Number {
-                format,
-                prefix,
-                suffix,
-                start,
-            } => {
+            _ if text_label(label, 1).is_some() => {
+                let (tag, start) = match label {
+                    Label::Number { start, .. } => ("ol", Some(*start)),
+                    _ => ("ul", None),
+                };
+                (tag, "text".to_owned(), "list-style:none".to_owned(), start)
+            }
+            Label::Number { format, start, .. } => {
                 let style = match format {
                     NumberFormat::LowerAlpha => "lower-alpha",
                     NumberFormat::UpperAlpha => "upper-alpha",
@@ -1252,40 +1499,17 @@ impl Markup<'_> {
                     NumberFormat::UpperRoman => "upper-roman",
                     NumberFormat::Arabic => "decimal",
                 };
-                let key = format!("n{style}|{prefix}|{suffix}");
-                let css = format!(
-                    "list-style-type:{style}}}\n.CLASS>li::marker{{content:\"{}\" counter(list-item, {style}) \"{}\\a0\\a0\"",
-                    css_str(prefix),
-                    css_str(suffix)
-                );
-                ("ol", key, css, Some(*start))
+                let css = format!("list-style-type:{style}");
+                ("ol", format!("n{style}"), css, Some(*start))
             }
-            Label::Bullet(c) => (
-                "ul",
-                format!("b{c}"),
-                format!("list-style-type:\"{}\\a0\\a0\"", css_str(c)),
-                None,
-            ),
-            Label::Image(file, _) => {
-                let flow = self.flow;
-                let url = flow
-                    .resources
-                    .get(file)
-                    .map(|r| self.assets.url(file, r.media_type, &r.data))
-                    .unwrap_or_default();
-                // The style sheet is in the files' directory.
-                let url = match &self.assets.dir {
-                    Some(dir) => url
-                        .strip_prefix(&format!("{dir}/"))
-                        .map_or(url.clone(), str::to_owned),
-                    None => url,
-                };
-                (
-                    "ul",
-                    format!("i{file}"),
-                    format!("list-style-image:url(\"{url}\")"),
-                    None,
-                )
+            Label::Bullet(_) => {
+                let css = "list-style-type:disc".to_owned();
+                ("ul", "disc".to_owned(), css, None)
+            }
+            // (Its pictures are in the items, see [`Markup::list`].)
+            Label::Image(..) => {
+                let css = "list-style:none".to_owned();
+                ("ul", "text".to_owned(), css, None)
             }
         };
         let n = self.lists.len();
@@ -1294,11 +1518,7 @@ impl Markup<'_> {
             .entry(key)
             .or_insert_with(|| {
                 let class = format!("l{n}");
-                let _ = writeln!(
-                    self.list_css,
-                    ".{class}{{{}}}",
-                    css.replace("CLASS", &class)
-                );
+                let _ = writeln!(self.list_css, ".{class}{{{css}}}");
                 class
             })
             .clone();
@@ -1310,7 +1530,14 @@ impl Markup<'_> {
     fn table(&mut self, table: &Table) -> String {
         let rows = &table.rows;
         let place = match table.position {
-            Position::Left(m) => format!("margin-left:{}", self.rem(m)),
+            // At the column's right edge.
+            Position::Left(m)
+                if m > 2.0 * self.base
+                    && m + table.columns.iter().sum::<f64>() > self.flow.page.text_width - 2.0 =>
+            {
+                "margin-left:auto;margin-right:0".to_owned()
+            }
+            Position::Left(m) => format!("margin-left:{}", self.place(m)),
             Position::Centred => "margin-left:auto;margin-right:auto".to_owned(),
         };
         let role = match self.syntax {
@@ -1365,7 +1592,9 @@ impl Markup<'_> {
                 } else {
                     format!(" style=\"{style}\"")
                 };
+                let outer = std::mem::replace(&mut self.cell, c.padding == (0.0, 0.0));
                 let body = self.blocks(&c.blocks, false);
+                self.cell = outer;
                 let _ = write!(out, "<td{span}{style}>{}</td>", body.trim_end());
             }
             out.push_str("</tr>\n");
@@ -1381,9 +1610,10 @@ impl Markup<'_> {
     }
 }
 
-/// An SVG picture to put in the page: its size its box's, its ids its
-/// own (prefixed with the picture's number).
-fn inline_svg(data: &[u8], k: usize) -> String {
+/// An SVG picture to put in the page: its size `w` by `h` points in a text
+/// of size `base`, for readers that take no style sheet (with one, it is
+/// its box's), its ids its own (prefixed with the picture's number).
+fn inline_svg(data: &[u8], k: usize, (w, h): (f64, f64), base: f64) -> String {
     let s = String::from_utf8_lossy(data);
     let Some(start) = s.find("<svg") else {
         return String::new();
@@ -1391,12 +1621,15 @@ fn inline_svg(data: &[u8], k: usize) -> String {
     let s = &s[start..];
     let end = s.find('>').unwrap_or(s.len());
     let mut root = s[..end].to_owned();
-    for a in ["width", "height"] {
+    for (a, v) in [("width", w), ("height", h)] {
         let key = format!(" {a}=\"");
         if let Some(p) = root.find(&key) {
             let v0 = p + key.len();
             if let Some(len) = root[v0..].find('"') {
-                root.replace_range(v0..v0 + len, "100%");
+                root.replace_range(
+                    v0..v0 + len,
+                    &format!("{:.1}", (v / base * TEXT_PX).max(0.1)),
+                );
             }
         }
     }

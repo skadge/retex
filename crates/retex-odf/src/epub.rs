@@ -117,7 +117,13 @@ pub fn write(flow: &Flow, job: &str, modified: &str) -> (Vec<u8>, Vec<String>) {
     let package = format!(
         "{package}<manifest>\n\
          <item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>\n\
-         {manifest}</manifest>\n<spine>\n{spine}</spine>\n</package>\n"
+         {manifest}</manifest>\n<spine{}>\n{spine}</spine>\n</package>\n",
+        if right_to_left(flow) {
+            // (The next page is on the left.)
+            " page-progression-direction=\"rtl\""
+        } else {
+            ""
+        }
     );
 
     let mut z = Zip::default();
@@ -360,45 +366,71 @@ fn media_type(name: &str) -> &'static str {
     }
 }
 
+/// Whether most of the document's paragraphs run from right to left.
+fn right_to_left(flow: &Flow) -> bool {
+    fn count(blocks: &[Block], flow: &Flow, n: &mut (usize, usize)) {
+        for b in blocks {
+            match b {
+                Block::Para(Para { style, .. }) => match flow.para_styles[*style].rtl {
+                    true => n.1 += 1,
+                    false => n.0 += 1,
+                },
+                Block::List(l) => l.items.iter().for_each(|i| count(&i.blocks, flow, n)),
+                Block::Group(g) => count(&g.blocks, flow, n),
+                Block::Heading(_) | Block::Table(_) => {}
+            }
+        }
+    }
+    let mut n = (0, 0);
+    count(&flow.blocks, flow, &mut n);
+    n.1 > n.0
+}
+
 /// The style sheet. The size of the text, its width and the distances of
-/// the lines are the reading system's.
+/// the lines are the reading system's. Its own style sheet may indent
+/// paragraphs, and it may not know flexible boxes: numbered equations are
+/// rows of a table, and what follows a tab to the right edge floats there
+/// (which flexible boxes ignore).
 fn style_sheet(h: &mut Markup) -> String {
     let mut css = String::new();
     h.font_faces(&mut css);
     let _ = writeln!(css, "body{{font-family:{}}}", h.body_font());
     css.push_str(
-        "p,h1,h2,h3,h4,h5,h6,figure,figcaption,table,ul,ol,blockquote{margin:0;font-size:inherit;font-weight:inherit}\n\
+        "p,h1,h2,h3,h4,h5,h6,figure,figcaption,table,ul,ol,blockquote{margin:0;text-indent:0;font-size:inherit;font-weight:inherit}\n\
          h1,h2,h3,h4,h5,h6{break-after:avoid;page-break-after:avoid;hyphens:none}\n\
-         header{margin-bottom:1rem}\n\
+         header{margin-bottom:1em}\n\
          a{color:inherit;text-decoration-color:#7a8cbf}\n\
          ul,ol{padding-left:2em}\n\
-         figure{break-inside:avoid;page-break-inside:avoid;margin:0.6rem 0}\n\
+         figure{break-inside:avoid;page-break-inside:avoid;margin:0.6em 0}\n\
          .box{break-inside:avoid;page-break-inside:avoid}\n\
          .box-title>:first-child,.box-body>:first-child{margin-top:0}\n\
          pre{margin:0;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;text-indent:0;hyphens:none}\n\
          .framed .pic{outline:1px solid;outline-offset:3px}\n\
          .pic{display:inline-block;max-width:100%;height:auto;line-height:0;text-indent:0}\n\
          .pic>svg{display:block;width:100%;height:100%;overflow:visible}\n\
-         table{border-collapse:collapse;margin-top:0.3rem;margin-bottom:0.3rem}\n\
-         td{padding:0.1rem 0.45rem;vertical-align:top;text-align:left}\n\
-         .eq{display:flex;align-items:center;text-indent:0}\n\
-         .eq>:first-child{flex:1 1 0}\n\
-         .eq>:nth-child(2){flex:0 1 auto;min-width:0}\n\
-         .eq>:last-child{flex:1 0 0;text-align:right;white-space:nowrap;padding-left:0.5em}\n\
+         table{border-collapse:collapse;margin-top:0.3em;margin-bottom:0.3em}\n\
+         td{padding:0.1em 0.45em;vertical-align:top;text-align:left}\n\
+         .eq{display:table;width:100%;text-indent:0}\n\
+         .eq>span{display:table-cell;vertical-align:middle}\n\
+         .eq>:first-child{width:12%}\n\
+         .eq>:last-child{width:12%;text-align:right;white-space:nowrap;padding-left:0.5em}\n\
+         .row>:last-child{width:auto}\n\
          .tabs{display:flex;align-items:baseline;text-indent:0}\n\
          .tabs>.fill{flex:1;min-width:1em}\n\
+         .tabs>.fill+span{float:right}\n\
          .tabs>.leader{border-bottom:1px dotted;margin:0 0.3em}\n\
          .tabs>.line{border-bottom-style:solid}\n\
          .tab{display:inline-block;width:1.5em}\n\
          .fnref{line-height:0}\n\
-         .footnotes{margin-top:2rem;font-size:0.9rem}\n\
-         .footnotes hr{width:30%;margin:0 0 0.5rem;border:0;border-top:1px solid}\n\
-         .footnote{margin-bottom:0.3rem}\n\
+         .footnotes{margin-top:2em}\n\
+         .footnotes hr{width:30%;margin:0 0 0.5em;border:0;border-top:1px solid}\n\
+         .footnote{margin-bottom:0.3em}\n\
          .footnote .back{text-decoration:none;margin-right:0.3em}\n\
          math{text-indent:0;hyphens:none}\n",
     );
     h.para_styles(&mut css, false);
     h.text_styles(&mut css);
+    css.push_str(crate::markup::LABEL_CSS);
     css.push_str(&h.list_css);
     css
 }

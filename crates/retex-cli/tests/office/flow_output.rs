@@ -5,7 +5,7 @@ use std::process::Command;
 
 use crate::docx_output::docx;
 use crate::html_output::{fresh_dir, html_of, text_of};
-use crate::odt_output::odt_content;
+use crate::odt_output::{odt_content, odt_xml};
 
 /// A table of contents where the number of columns changes: the section of
 /// columns and the index are one in the other (the elements overlapped,
@@ -440,4 +440,262 @@ See \autoref{s}, \autoref{e1}, \autoref{e3}, \nameref{s}, \ref{e2},
         "https://example.org/a-b",
         "{link}"
     );
+}
+
+/// A document of Hebrew, Arabic and Hindi with fonts of TeX Live.
+fn scripts(main: &str, body: &str) -> String {
+    format!(
+        "\\documentclass{{article}}\n\\usepackage[bidi=basic]{{babel}}\n\
+         \\babelprovide[import]{{english}}\n\\babelprovide[import]{{hebrew}}\n\
+         \\babelprovide[import]{{arabic}}\n\\babelprovide[import]{{hindi}}\n\
+         \\babelprovide[main]{{{main}}}\n\
+         \\babelfont{{rm}}{{FreeSerif.otf}}\n\
+         \\babelfont[arabic]{{rm}}[Renderer=HarfBuzz]{{DejaVuSans.ttf}}\n\
+         \\babelfont[hindi]{{rm}}[Renderer=HarfBuzz]{{FreeSerif.otf}}\n\
+         \\begin{{document}}\n{body}\n\\end{{document}}\n"
+    )
+}
+
+/// Right-to-left words in a left-to-right paragraph are in the order in
+/// which they are read, apart from the words around them, and marked in
+/// each format.
+#[test]
+fn right_to_left_words() {
+    let tex = scripts(
+        "english",
+        "Before \\foreignlanguage{hebrew}{שלום עולם 12 טוב}, and \
+         \\foreignlanguage{arabic}{السلام عليكم} after.",
+    );
+    let text = "Before שלום עולם 12 טוב, and السلام عليكم after.";
+    let md = text_of("rtlwords", &tex, "markdown", "md");
+    assert!(md.contains(text), "{md}");
+    let html = html_of("rtlwordsh", &tex);
+    assert!(html.contains("<span dir=\"rtl\">"), "{html}");
+    assert!(!html.contains(" dir=\"rtl\"><span dir="), "{html}");
+    let docx = docx("rtlwordsd", &tex, &[]);
+    let docx = String::from_utf8_lossy(&docx["word/document.xml"]).into_owned();
+    assert!(
+        docx.contains("<w:rtl/>") && !docx.contains("<w:bidi/>"),
+        "{docx}"
+    );
+    let odt = odt_content("rtlwordso", &tex);
+    assert!(
+        odt.contains("style:font-name-complex=\"FreeSerif\""),
+        "{odt}"
+    );
+    assert!(!odt.contains("rl-tb"), "{odt}");
+}
+
+/// A right-to-left paragraph: its direction, the order of what is in it,
+/// and the labels of a list.
+#[test]
+fn right_to_left_paragraphs() {
+    let tex = scripts(
+        "hebrew",
+        "פסקה עם מילה אחרת וגם \\foreignlanguage{english}{two words} \
+         ומספר 42 (בסוף).\n\n\
+         \\begin{enumerate}\\item ראשון\\item שני\\end{enumerate}",
+    );
+    let md = text_of("rtlpara", &tex, "markdown", "md");
+    let line = "פסקה עם מילה אחרת וגם two words ומספר 42 (בסוף).";
+    assert!(md.contains(line), "{md}");
+    assert!(md.contains("1. ראשון\n2. שני"), "{md}");
+    let html = html_of("rtlparah", &tex);
+    assert!(html.contains(" dir=\"rtl\"><span "), "{html}");
+    assert!(
+        html.contains("<ol ") && html.contains(" dir=\"rtl\">\n<li>"),
+        "{html}"
+    );
+    let docx = docx("rtlparad", &tex, &[]);
+    let docx = String::from_utf8_lossy(&docx["word/document.xml"]).into_owned();
+    assert!(docx.contains("<w:bidi/>"), "{docx}");
+    let odt = odt_content("rtlparao", &tex);
+    assert!(odt.contains("style:writing-mode=\"rl-tb\""), "{odt}");
+}
+
+/// Syllables whose glyphs are not in the order of their letters have the
+/// letters of the source.
+#[test]
+fn indic_text() {
+    let words = "नमस्ते दुनिया, क्षत्रिय, हिन्दी, र्क्ष, कृष्ण, प्रार्थना";
+    let tex = scripts("english", &format!("\\foreignlanguage{{hindi}}{{{words}}}"));
+    let md = text_of("indic", &tex, "markdown", "md");
+    assert!(md.contains(words), "{md}");
+}
+
+/// Turned, mirrored and transparent text is kept.
+#[test]
+fn turned_text_is_kept() {
+    let md = text_of(
+        "turned",
+        "\\documentclass{article}\\usepackage{graphicx,transparent}\\begin{document}\n\
+         Before \\rotatebox{90}{turned words} and \\reflectbox{mirrored} and \
+         {\\transparent{0.5}pale words} after.\n\\end{document}\n",
+        "markdown",
+        "md",
+    );
+    let text = "Before turned words and mirrored and pale words after.";
+    assert!(md.contains(text), "{md}");
+}
+
+/// `\colorbox` and `\fcolorbox` have their ground and frame, in a line and
+/// around paragraphs.
+#[test]
+fn grounds_of_boxes() {
+    let tex = "\\documentclass{article}\\usepackage{xcolor}\\begin{document}\n\
+               A \\colorbox{black}{\\textcolor{white}{light words}} and\n\
+               \\fcolorbox{red}{yellow}{framed words} here.\n\n\
+               \\noindent\\colorbox{blue}{\\parbox{5cm}{A paragraph on blue, of two\n\
+               lines or so.}}\n\n\
+               \\noindent\\fcolorbox{green}{yellow}{\\parbox{5cm}{In a frame.}}\n\
+               \\end{document}\n";
+    let html = html_of("groundsh", tex);
+    for s in [
+        "background-color:#000000;",
+        "border:0.075rem solid #ff0000;",
+        "background-color:#ffff00;",
+        "background:#0000ff",
+    ] {
+        assert!(html.contains(s), "{s}: {html}");
+    }
+    let green = html.matches("solid #00ff00").count();
+    assert_eq!(green, 4, "{html}");
+    assert!(!html.contains("<svg"), "{html}");
+    let odt = odt_content("groundso", tex);
+    assert!(odt.contains("fo:background-color=\"#000000\""), "{odt}");
+    let docx = docx("groundsd", tex, &[]);
+    let docx = String::from_utf8_lossy(&docx["word/document.xml"]).into_owned();
+    assert!(docx.contains("w:fill=\"000000\""), "{docx}");
+}
+
+/// The title of a beamer frame and that of a block are on their grounds.
+#[test]
+fn grounds_of_beamer() {
+    let html = html_of(
+        "beamergrounds",
+        "\\documentclass{beamer}\\usetheme{Madrid}\\begin{document}\n\
+         \\begin{frame}{Frame title}\\begin{block}{Block title}Its text.\\end{block}\n\
+         \\end{frame}\\end{document}\n",
+    );
+    for ground in ["#3333b3", "#e9e9f3", "#262686"] {
+        assert!(html.contains(&format!("background:{ground}")), "{html}");
+    }
+    assert!(!html.contains("<svg"), "{html}");
+}
+
+/// A listing is a block of code, its frame and background those of a box,
+/// its numbers and blank lines in the text.
+#[test]
+fn listings() {
+    let tex = "\\documentclass{article}\\usepackage{listings,xcolor}\\begin{document}\n\
+               \\begin{lstlisting}[basicstyle=\\ttfamily,numbers=left,frame=single,\
+               rulecolor=\\color{red},backgroundcolor=\\color{yellow}]\n\
+               def f(x):  # f\n    if x:\n\n        return\n\
+               \\end{lstlisting}\n\
+               \\begin{lstlisting}[basicstyle=\\ttfamily]\n\
+               first\n\n  third\n\\end{lstlisting}\n\\end{document}\n";
+    let md = text_of("listings", tex, "markdown", "md");
+    let numbered = "```\n 1  def f(x):  # f\n 2      if x:\n 3\n 4          return\n```\n";
+    assert!(md.contains(numbered), "{md}");
+    assert!(md.contains("```\nfirst\n\n  third\n```"), "{md}");
+    let html = html_of("listingsh", tex);
+    assert!(!html.contains("<svg"), "{html}");
+    assert!(html.contains("solid #ff0000") && html.contains("background:#ffff00"));
+}
+
+/// Drawings of LaTeX's own are one picture each.
+#[test]
+fn drawings_as_wholes() {
+    let tex = "\\documentclass{article}\\usepackage{amsthm}\\begin{document}\n\
+               \\setlength{\\unitlength}{1cm}\\noindent\n\
+               \\begin{picture}(4,2)\\put(0,0){\\framebox(4,2){In it}}\
+               \\put(0,0){\\line(2,1){4}}\\put(3,1){\\circle{0.5}}\\end{picture}\n\n\
+               \\begin{proof}So it is.\\end{proof}\n\
+               A \\frame{framed} word.\n\\end{document}\n";
+    let html = html_of("drawings", tex);
+    assert_eq!(html.matches("<svg").count(), 2, "{html}");
+    assert!(html.contains("aria-label=\"□\""), "{html}");
+    assert!(html.contains("solid"), "{html}");
+    let md = text_of("drawingsm", tex, "markdown", "md");
+    assert!(md.contains("So it is. □"), "{md}");
+    assert!(md.contains("A framed word."), "{md}");
+}
+
+/// Symbols of fonts whose characters the PDF does not say.
+#[test]
+fn symbols_of_fonts() {
+    let tex = "\\documentclass{article}\\usepackage{amssymb,pifont}\\begin{document}\n\
+               A $\\Box$ and $\\blacksquare$, \\ding{51} and \\ding{172}.\n\n\
+               \\[ \\sum_{k\\in K} k \\leq 1 \\]\n\\end{document}\n";
+    let md = text_of("symbols", tex, "markdown", "md");
+    assert!(md.contains("A □ and ■, ✓ and ①."), "{md}");
+    assert!(
+        md.contains("∑") && md.contains("∈") && md.contains("≤"),
+        "{md}"
+    );
+}
+
+/// A link broken over lines is one, and an address has no spaces.
+#[test]
+fn links_over_lines() {
+    let tex = "\\documentclass[twocolumn]{article}\\usepackage{microtype,hyperref}\n\
+               \\Urlmuskip=0mu plus 2mu\\relax\\begin{document}\n\
+               Some text \\url{https://example.org/some/project-with/a-long/name.html}, and\n\
+               \\href{https://example.org/other}{a link of several words over the lines}.\n\
+               \\end{document}\n";
+    let md = text_of("links", tex, "markdown", "md");
+    let (a, b) = (
+        "https://example.org/some/project-with/a-long/name.html",
+        "https://example.org/other",
+    );
+    assert!(md.contains(&format!("[`{a}`]({a})")), "{md}");
+    let words = format!("[a link of several words over the lines]({b}).");
+    assert!(md.contains(&words), "{md}");
+}
+
+/// The part of an address past the end of its line, outside the box of the
+/// link in the PDF, is in the link.
+#[test]
+fn links_past_the_end_of_a_line() {
+    let url = "https://example.org/a/very/long/path/that/does/not/fit/in/a/narrow/page.html";
+    let tex = format!(
+        "\\documentclass[11pt]{{article}}\\usepackage{{hyperref}}\\setlength\\textwidth{{285pt}}\n\
+         \\begin{{document}}\\noindent\\url{{{url}}}\n\\end{{document}}\n"
+    );
+    let md = text_of("linkspast", &tex, "markdown", "md");
+    assert!(md.contains(&format!("[`{url}`]({url})")), "{md}");
+}
+
+/// A box as wide as its column (beamer's blocks in columns) starts at the
+/// column's edge, as the text there.
+#[test]
+fn boxes_in_columns() {
+    for theme in ["default", "Warsaw"] {
+        let tex = format!(
+            "\\documentclass{{beamer}}\\usetheme{{{theme}}}\n\
+             \\setbeamercolor{{block title}}{{bg=blue,fg=white}}\n\
+             \\begin{{document}}\\begin{{frame}}{{F}}\\begin{{columns}}\n\
+             \\begin{{column}}{{.45\\textwidth}}Some text.\\end{{column}}\n\
+             \\begin{{column}}{{.45\\textwidth}}\\begin{{block}}{{A title}}Text.\\end{{block}}\n\
+             \\end{{column}}\\end{{columns}}\\end{{frame}}\\end{{document}}\n"
+        );
+        let html = html_of(&format!("boxcols{theme}"), &tex);
+        assert!(html.contains("class=\"box\""), "{html}");
+        for b in html.split("class=\"box\"").skip(1) {
+            let style = &b[..b.find('>').unwrap()];
+            assert!(!style.contains("margin-left"), "{theme}: {style}");
+        }
+    }
+}
+
+/// The grounds of a footline without text (no author, no title) are not
+/// pictures in the page's foot: they were black bars.
+#[test]
+fn grounds_of_empty_footlines() {
+    let tex = "\\documentclass{beamer}\\usetheme{Warsaw}\\begin{document}\n\
+               \\begin{frame}{F}Text.\\end{frame}\\end{document}\n";
+    let (_, styles) = odt_xml("footlines", tex);
+    let foot = styles.split("<style:footer>").nth(1).unwrap_or_default();
+    let foot = foot.split("</style:footer>").next().unwrap_or_default();
+    assert!(!foot.contains("draw:image"), "{foot}");
 }

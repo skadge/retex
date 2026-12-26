@@ -17,11 +17,10 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use retex_flow::{
-    Align, Block, Border, Cell, ContentsKind, Drop, Field, Flow, Formula, Frame, Group, GroupKind,
-    Heading, HeadingLabel, Inline, Item, Label, Leader, Line, List, ListId, ListStyle, Metadata,
-    Note, NoteNumbers, Page, PageStart, ParaStyle, Picture, PictureKind, Position, Purpose,
-    Resource, Row, Rule, TabKind, TabStop, Table, Target, TextId, TextStyle, VerticalAlign,
-    each_line,
+    Align, Block, Border, Cell, ContentsKind, Drop, Field, Flow, Formula, Frame, Heading,
+    HeadingLabel, Inline, Label, Leader, Line, ListId, ListStyle, Metadata, Note, NoteNumbers,
+    Page, PageStart, ParaStyle, Picture, PictureKind, Position, Purpose, Resource, Row, Rule,
+    TabKind, TabStop, Table, Target, TextId, TextStyle, VerticalAlign, each_line,
 };
 use retex_pdf_reader::PdfFile;
 
@@ -31,8 +30,8 @@ use crate::formulas::formula_of;
 use crate::groups::group;
 use crate::headings::recover_headings;
 use crate::inlines::{
-    PLAIN, append, clean, count_notes, indent as indent_line, pictures_only, prepend, push,
-    push_text, resolve_links, sequence_of, strip_label, unique_anchors,
+    PLAIN, append, clean, count_notes, indent as indent_line, join_links, pictures_only, prepend,
+    push, push_text, resolve_links, sequence_of, strip_label, unique_anchors,
 };
 use crate::para::{
     Grid, GridSlot, Hole, Para, Part, TEXT_NESTED, alt, background, hundredth, item_value, lines,
@@ -44,7 +43,8 @@ use crate::running::{
 };
 use crate::store::Store;
 use crate::styles::{Fonts, hex, number_format, superior, text_style, thousandth};
-use crate::{collect, para, running};
+use crate::tree::{InBoxes, Tree};
+use crate::{bidi, collect, para, running};
 
 /// What a paragraph is.
 #[derive(Clone, Copy, PartialEq)]
@@ -165,10 +165,73 @@ struct Chunk<'a> {
 /// The paragraph style of verbatim lines.
 const PRE: &str = "Preformatted_20_Text";
 
-/// A box of text (tcolorbox's) its paragraphs are in: the space between
+/// The colour `key` (`RRGGBB`) of the mark of `n`, as `#rrggbb`.
+fn mark_color(n: &Node, key: &str) -> Option<String> {
+    n.mark
+        .prop(key)
+        .filter(|c| c.len() == 6 && c.chars().all(|c| c.is_ascii_hexdigit()))
+        .map(|c| format!("#{}", c.to_lowercase()))
+}
+
+/// The light text of a page drawn over a picture outside boxes (a frame
+/// title on beamer's shaded bar), which would not be readable where the
+/// picture is apart from it.
+fn light_on_pictures(root: &Node, ctx: &Ctx) -> HashSet<*const Run> {
+    fn find<'a>(n: &'a Node, ctx: &Ctx, runs: &mut Vec<&'a Run>, boxes: &mut Vec<[f64; 4]>) {
+        for i in &n.items {
+            match i {
+                collect::Item::Run(r) if r.taken => runs.push(r),
+                collect::Item::Node(n) if n.role == "picture" => {
+                    boxes.extend(hole_box(&Hole::Region(n), ctx));
+                }
+                collect::Item::Node(n) if !matches!(n.role.as_str(), "box" | "fbox") => {
+                    find(n, ctx, runs, boxes);
+                }
+                _ => {}
+            }
+        }
+    }
+    let (mut runs, mut boxes) = (Vec::new(), Vec::new());
+    find(root, ctx, &mut runs, &mut boxes);
+    let over = |r: &Run| {
+        boxes.iter().any(|b| {
+            b[0] < r.x0 + 1.0 && b[2] > r.x1 - 1.0 && b[1] < r.y - 0.5 * r.size && b[3] > r.y - 1.0
+        })
+    };
+    runs.into_iter()
+        .filter(|r| r.color.iter().all(|c| *c > 0.6) && over(r))
+        .map(|r| r as *const Run)
+        .collect()
+}
+
+/// The frame of an `\fbox` or the ground of a `\colorbox` (sequence `id`)
+/// around text in a line: its rules' thickness, the space between them
+/// and the text, their colour if it is known, the colour of the ground.
+#[derive(Clone)]
+struct Framed {
+    id: usize,
+    width: f64,
+    space: f64,
+    color: Option<String>,
+    back: Option<String>,
+}
+
+impl Framed {
+    fn of(n: &Node) -> Framed {
+        Framed {
+            id: n.id,
+            width: n.num("W").unwrap_or(0.4),
+            space: n.num("S").unwrap_or(3.0),
+            color: mark_color(n, "Fr"),
+            back: mark_color(n, "Bg"),
+        }
+    }
+}
+
+/// A box of text (tcolorbox's, or `\fbox`'s and `\colorbox`'s) its paragraphs are in: the space between
 /// its edges and its column's (left, right), its rules' thickness and
 /// the space between them and the text (top, bottom, left, right; the
-/// title's), its colours (`RRGGBB`: the interior, the rules, the
+/// title's), its colours (`#rrggbb`: the interior, the rules, the
 /// title's background).
 #[derive(Clone, Debug, Default)]
 struct BoxFrame {
@@ -188,13 +251,8 @@ impl BoxFrame {
     /// `width` wide.
     fn of(n: &Node, left: f64, width: f64) -> BoxFrame {
         let v = |k: &str| n.num(k).unwrap_or(0.0).max(0.0);
-        let color = |k: &str| {
-            n.mark
-                .prop(k)
-                .filter(|c| c.len() == 6 && c.chars().all(|c| c.is_ascii_hexdigit()))
-                .map(str::to_owned)
-        };
-        let x0 = n.start.0;
+        let color = |k: &str| mark_color(n, k);
+        let x0 = n.start.0 + n.num("X").unwrap_or(0.0);
         BoxFrame {
             outer: None,
             margin: ((x0 - left).max(0.0), (left + width - x0 - v("W")).max(0.0)),
@@ -223,29 +281,16 @@ impl BoxFrame {
 
     /// The frame in the document, `margin` from the text around it.
     fn frame(&self, margin: (f64, f64)) -> Frame {
-        let color = |c: &Option<String>| c.as_ref().map(|c| format!("#{}", c.to_lowercase()));
         Frame {
             margin: [thousandth(margin.0), thousandth(margin.1)],
             rules: self.rules.map(thousandth),
             padding: self.padding.map(thousandth),
             title_padding: self.title_padding.map(thousandth),
-            rule_color: color(&self.rule_color),
-            background: color(&self.back),
-            title_background: color(&self.title_back),
+            rule_color: self.rule_color.clone(),
+            background: self.back.clone(),
+            title_background: self.title_back.clone(),
         }
     }
-}
-
-/// The boxes that a paragraph is in, the outermost first.
-#[derive(Default)]
-struct InBoxes {
-    /// Those that draw something: their index and frame.
-    drawn: Vec<(usize, Frame)>,
-    /// The margins of the paragraph besides its own, from those that do
-    /// not.
-    margin: (f64, f64),
-    /// Whether it is in the title of the innermost.
-    title: bool,
 }
 
 /// The boxes among `frames` that `c` is in.
@@ -366,12 +411,19 @@ struct Ctx<'p> {
     underlined: HashSet<*const Run>,
     /// The formula of each of its runs (see [`formula_of`]).
     formulas: HashMap<*const Run, usize>,
-    /// The runs in the frame of an `\fbox`: its rules' thickness and the
-    /// space between them and the text.
-    framed: HashMap<*const Run, (f64, f64, usize)>,
+    /// The runs in the frame of an `\fbox`, on the ground of a
+    /// `\colorbox`.
+    framed: HashMap<*const Run, Framed>,
+    /// The light text over a picture (see [`light_on_pictures`]).
+    light: HashSet<*const Run>,
     /// Where the text of the verbatim line being converted starts (its
     /// leading spaces are the space after it).
     code: Option<f64>,
+    /// The size of the verbatim line before.
+    code_size: f64,
+    /// The width of the characters of the verbatim line being converted
+    /// (0: another text).
+    mono: f64,
 }
 
 impl Ctx<'_> {
@@ -472,10 +524,20 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
     let mut probe = Probe::new(Fonts::new(opts.find_font));
     let _ = retex_svg::convert_pages(pdf, &mut probe);
     let mut c = Collector::new(probe.pictures, true);
-    let (pages, warnings) = retex_svg::convert_pages(pdf, &mut c);
+    let (pages, mut warnings) = retex_svg::convert_pages(pdf, &mut c);
+    warnings.extend(c.turned.iter().map(|(page, text)| {
+        let short: String = text.chars().take(40).collect();
+        let more = if short.len() < text.len() { "..." } else { "" };
+        format!("page {page}: turned or mirrored text is set upright: {short}{more}")
+    }));
+    warnings.extend(c.unknown.iter().map(|font| {
+        format!("symbols of the font {font} are left out: their characters are not known")
+    }));
     c.finish_page();
-    for page in &mut c.pages {
+    for (page, p) in c.pages.iter_mut().zip(&pages) {
         glyph_forms(&mut page.root, &mut probe.fonts);
+        let block = page.text_block.unwrap_or([0.0, 0.0, p.width, p.height]);
+        bidi::logical(&mut page.root, &mut probe.fonts, block);
     }
     let mut store = Store::new(probe.fonts);
     let empty = PageData::default();
@@ -545,7 +607,10 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
             underlined: HashSet::new(),
             formulas: HashMap::new(),
             framed: HashMap::new(),
+            light: HashSet::new(),
             code: None,
+            code_size: 0.0,
+            mono: 0.0,
         };
         tops.push((ctx.block[1], ctx.block[1] + ctx.block[3], None));
         data.root.each_node(&mut |n| {
@@ -572,9 +637,9 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
                 }
             }
             if n.role == "fbox" {
-                let frame = (n.num("W").unwrap_or(0.4), n.num("S").unwrap_or(3.0), n.id);
+                let frame = Framed::of(n);
                 for r in n.runs() {
-                    ctx.framed.insert(r as *const Run, frame);
+                    ctx.framed.insert(r as *const Run, frame.clone());
                 }
             }
             if n.role == "math"
@@ -598,6 +663,7 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
                 ctx.note_label.insert(n.id, mark_label(&alt(n)));
             }
         });
+        ctx.light = light_on_pictures(&data.root, &ctx);
         flow.last = None;
         flow.gap = 0.0;
         flow.page = k + 1;
@@ -693,7 +759,7 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
     }
     let blocks = flow.body(&mut store, labels.as_ref());
     let blocks = recover_headings(join_title(blocks, &store));
-    let blocks = group(blocks, &store.para.items);
+    let blocks = group(blocks, &store.para.items, &store.text.items);
     let title = flow
         .chunks
         .iter()
@@ -1115,9 +1181,20 @@ impl<'a> Builder<'a> {
                         loose.push(Part::Hole(Hole::Region(n)));
                         continue;
                     }
+                    // (The ground of an empty line of code.)
+                    if ctx.class == Some(PRE) && ctx.code.is_some() && n.mark.prop("Rule").is_some()
+                    {
+                        continue;
+                    }
                     self.loose(loose, ctx, store);
                     self.end_rest(false, ctx, store);
                     if n.role == "navigation" {
+                        continue;
+                    }
+                    // What draws a box marked `/Skin` is wider than it.
+                    if let Some(w) = node.num("Skin").and(node.num("W"))
+                        && hole_box(&Hole::Region(n), ctx).is_some_and(|b| b[2] - b[0] > w - 1.5)
+                    {
                         continue;
                     }
                     // The rules of running heads and feet stay out.
@@ -1251,12 +1328,13 @@ impl<'a> Builder<'a> {
             store.files.list.push((name.clone(), "image/svg+xml", data));
             p.bullet = Some((name, b));
         }
-        let mut content = inline(&parts, Some(&p), false, ctx, store);
-        // A line of LaTeX's verbatim: its indent as spaces.
+        // A line of LaTeX's verbatim or of a listing.
         let code = node.mark.prop("C").is_some();
-        if code {
-            lead_spaces(&mut content, &parts, p.lines[0].x0() - p.l);
-        }
+        let mut content = if code {
+            code_line(&parts, Some(&p), p.l, node.num("C"), ctx, store)
+        } else {
+            inline(&parts, Some(&p), false, ctx, store)
+        };
         let mut anchors = Vec::new();
         self.anchors_of(node, &mut anchors);
         prepend(&mut content.line, anchors);
@@ -1494,16 +1572,25 @@ impl<'a> Builder<'a> {
     /// A box of text (tcolorbox's, sequence `node`): its paragraphs, in
     /// its frame ([`BoxFrame`]), their margins from the box's text.
     fn text_box(&mut self, node: &'a Node, ctx: &mut Ctx, store: &mut Store) {
-        let (left, width) = self.column_of(
-            node.start.0,
-            node.start.0 + node.num("W").unwrap_or(0.0),
-            ctx,
-        );
+        let w = node.num("W").unwrap_or(0.0);
+        // At least as wide as the text there (in a column of beamer's, a minipage):
+        // from its edge, as the paragraphs around it.
+        let (left, width) = match node.num("Hs") {
+            Some(h) if h - w < 1.0 => (node.start.0, w),
+            _ => self.column_of(node.start.0, node.start.0 + w, ctx),
+        };
         let frame = BoxFrame::of(node, left, width);
         let (l, r) = frame.inner(left, width);
         // The space above: from the last baseline to the box's top.
         let prev = self.last;
-        let top = node.start.1 - node.num("H").unwrap_or(0.0);
+        // (Without its height, a box between paragraphs, from top to foot.)
+        let (top, foot) = match node.num("H") {
+            Some(h) => {
+                let foot = node.start.1 + node.num("D").unwrap_or(0.0);
+                (foot - h, foot)
+            }
+            None => (node.start.1, node.end.1),
+        };
         let before = self.chunks.len();
         let mut loose = Vec::new();
         self.walk(node, ctx, &mut loose, store);
@@ -1530,6 +1617,10 @@ impl<'a> Builder<'a> {
             // paragraph's in a box of its own are from their column).
             let x0 = c.left + c.margin_left;
             let x1 = c.right - c.margin_right;
+            // (In a box in a list's item, not in that list.)
+            if let Some(p) = &mut c.para {
+                p.margin = (p.margin - (l - c.left).max(0.0)).max(0.0);
+            }
             c.left = l;
             c.right = r;
             c.margin_left = (x0 - l).max(0.0);
@@ -1549,7 +1640,7 @@ impl<'a> Builder<'a> {
         // What follows is spaced from the box's foot (as from a baseline
         // a line's ascent above it, which the next line's spacing counts).
         if node.start != (0.0, 0.0) && self.chunks.len() > before {
-            self.last = Some((node.start.1 - 4.0, left));
+            self.last = Some((foot - 4.0, left));
         }
     }
 
@@ -2092,12 +2183,21 @@ impl<'a> Builder<'a> {
                 })
                 .unwrap_or(10.0);
             let parts: Vec<Part> = line.into_iter().map(|(p, _)| p).collect();
-            let mut content = inline(&parts, None, true, ctx, store);
             let (left, width) = self.column_of(x0, x1, ctx);
-            // A verbatim line: its indent as spaces, from where its text
-            // starts.
+            // A verbatim line.
             if let (Some(PRE), Some(start)) = (ctx.class, ctx.code) {
-                lead_spaces(&mut content, &parts, x0 - start);
+                let content = code_line(&parts, None, start, None, ctx, store);
+                let sizes = parts.iter().filter_map(|p| match p {
+                    Part::Run(r) => Some(r.size),
+                    _ => None,
+                });
+                let size = sizes.fold(0.0, f64::max);
+                // (A number alone is on a line as tall as the others.)
+                let size = match parts[..] {
+                    [Part::Run(r)] if r.x1 < start => size.max(ctx.code_size),
+                    _ => size,
+                };
+                ctx.code_size = size;
                 let mut c = Chunk::new(left, Role::Class(PRE), content, self.cols_of(x0, x1, ctx));
                 c.margin_left = (start - left).max(0.0);
                 c.space = self.space(y, size * 1.2, left);
@@ -2106,6 +2206,7 @@ impl<'a> Builder<'a> {
                 self.push(c);
                 continue;
             }
+            let content = inline(&parts, None, true, ctx, store);
             // A displayed formula's number: after it, at the column's right
             // edge, the formula centred.
             if self.last.is_some()
@@ -2169,6 +2270,9 @@ impl<'a> Builder<'a> {
                 [i.x, i.y, i.x + i.width, i.y + i.height],
                 format!("{}", i.data.len()),
             ),
+            // (The rules of running heads and feet stay out, and the grounds
+            // of beamer's empty footlines.)
+            Hole::Region(n) if n.mark.prop("Rule").is_some() => return,
             Hole::Math(n) | Hole::Region(n) => {
                 let Some((name, data, b)) = region_picture(&mut ctx.svg, ctx.page, ctx.num, n.id)
                 else {
@@ -2426,7 +2530,7 @@ impl Content {
         let gap = (x0 - p.x1) / size.max(p.size).max(1e-6);
         if gap > 2.0 || (tabs && gap > 1.0) {
             Gap::Tab
-        } else if gap > 0.15 && !p.space {
+        } else if gap > 0.12 && !p.space {
             Gap::Space
         } else {
             Gap::None
@@ -2452,6 +2556,7 @@ impl Content {
             let part = |a: usize, b: usize| Run {
                 text: chars[a..b].iter().collect(),
                 char_x: r.char_x[a..b].to_vec(),
+                page_x: r.page_x.get(a..b).unwrap_or_default().to_vec(),
                 x0: r.char_x[a],
                 x1: r.char_x.get(b).copied().unwrap_or(r.x1),
                 eol: r.eol && b == chars.len(),
@@ -2472,7 +2577,17 @@ impl Content {
         let mut text = r.text.clone();
         // The characters added before the run's (a space), or taken.
         let mut prefix = 0isize;
+        let spaces = match &self.prev {
+            Some(p) if ctx.mono > 0.0 => ((r.x0 - p.x1) / ctx.mono).round().clamp(0.0, 200.0),
+            _ => 0.0,
+        };
         match self.separate(line, r.x0, r.size, tabs) {
+            // In a verbatim line, the spaces of the source.
+            Gap::Space | Gap::Tab | Gap::None if spaces >= 1.0 => {
+                text.insert_str(0, &"\u{a0}".repeat(spaces as usize - 1));
+                text.insert(0, ' ');
+                prefix = spaces as isize;
+            }
             Gap::Space if !text.starts_with(' ') => {
                 text.insert(0, ' ');
                 prefix = 1;
@@ -2504,34 +2619,44 @@ impl Content {
             Some((d, size)) if std::ptr::eq(d, r) => (size, 0.0),
             _ => (r.size, line.map_or(0.0, |l| l.1 - r.y)),
         };
-        let mut style = text_style(face, size, r.color, raise, r.small_caps);
+        let color = match ctx.light.contains(&(r as *const Run)) {
+            true => [0.0; 3],
+            false => r.color,
+        };
+        let mut style = text_style(face, size, color, raise, r.small_caps);
+        style.rtl = r.rtl;
         style.underline = ctx.underlined.contains(&(r as *const Run));
-        // An `\fbox`'s frame: a border of the text, in its colour; its line
-        // at least TeX's baselines apart, which Writer then widens for the
+        // An `\fbox`'s frame, a `\colorbox`'s ground: a border of the
+        // text; its line at least TeX's baselines apart, which Writer then widens for the
         // frame, as TeX does.
-        if let Some(&(w, s, _)) = ctx.framed.get(&(r as *const Run)) {
+        let frame = ctx.framed.get(&(r as *const Run)).cloned();
+        if let Some(f) = &frame {
+            let (w, s) = (f.width, f.space);
             self.tall = self.tall.max(size + 2.0 * (w + s));
             style.border = Some(Border {
                 width: thousandth(w),
-                color: hex(r.color),
+                color: f.color.clone().unwrap_or_else(|| hex(r.color)),
                 padding: thousandth(s),
+                background: f.back.clone(),
             });
         }
         let style = store.text.get(style);
         let link = ctx.refs.get(&(r as *const Run));
         // A reference's link, and an `\fbox`'s frame, start after the
         // space before it (not the spaces between the frame's words).
-        let frame = ctx.framed.get(&(r as *const Run)).map(|f| f.2);
+        let frame = frame.map(|f| f.id);
         let framed = frame.is_some();
         let opens = framed && self.prev.as_ref().is_none_or(|p| p.frame != frame);
-        if (link.is_some() || opens) && prefix > 0 && text.starts_with(' ') {
+        // (A space before right-to-left text is the text's around it.)
+        if (link.is_some() || opens || r.rtl) && prefix > 0 && text.starts_with(' ') {
             push_text(&mut self.line, " ", PLAIN);
             self.text.push(' ');
             text.remove(0);
             prefix -= 1;
         }
         // (The space after a framed line's end is outside the frame.)
-        let after = framed && r.eol && !r.hyphen && text.len() > 1 && text.ends_with(' ');
+        let after =
+            (framed || r.rtl) && r.eol && !r.hyphen && text.len() > 1 && text.ends_with(' ');
         if after {
             text.pop();
         }
@@ -2548,7 +2673,11 @@ impl Content {
         if let Some(&k) = ctx.formulas.get(&(r as *const Run)) {
             shown = vec![shown_formula(k, shown, store)];
         }
+        let broken = self.prev.as_ref().is_some_and(|p| p.eol);
         append(&mut self.line, shown);
+        if broken {
+            join_links(&mut self.line);
+        }
         self.text.push_str(&text);
         if after {
             push_text(&mut self.line, " ", PLAIN);
@@ -2963,21 +3092,56 @@ fn shown_formula(k: usize, shown: Vec<Inline>, store: &Store) -> Inline {
     }))
 }
 
-/// Spaces at the start of `content` (a verbatim line's) for the space
-/// `indent` before its text, in characters of the line's first run.
-fn lead_spaces(content: &mut Content, parts: &[Part], indent: f64) {
-    let Some(width) = parts.iter().find_map(|p| match p {
-        Part::Run(r) if !r.text.is_empty() => Some((r.x1 - r.x0) / r.text.chars().count() as f64),
-        _ => None,
-    }) else {
-        return;
+/// The content of a verbatim line, whose text starts at `start`: its
+/// number in the margin, if it has one, then its indent as spaces (of
+/// characters `width` wide, if that is known).
+fn code_line(
+    parts: &[Part],
+    para: Option<&Para>,
+    start: f64,
+    width: Option<f64>,
+    ctx: &mut Ctx,
+    store: &mut Store,
+) -> Content {
+    let (number, parts) = match parts {
+        [Part::Run(r), rest @ ..] if r.x0 < r.x1 && r.x1 < start => (Some(*r), rest),
+        _ => (None, parts),
     };
-    let n = (indent / width.max(0.1)).round();
-    if n >= 1.0 {
-        let n = n as usize;
-        indent_line(&mut content.line, n);
-        content.text.insert_str(0, &" ".repeat(n));
+    let first = parts.iter().find_map(|p| match p {
+        Part::Run(r) if !r.text.is_empty() => Some(*r),
+        _ => None,
+    });
+    // (LaTeX's verbatim gives no width: `/C 1`.)
+    let width = width.filter(|w| *w > 1.0).unwrap_or_else(|| {
+        let runs = parts.iter().filter_map(|p| match p {
+            Part::Run(r) => Some((r.x1 - r.x0, r.text.chars().count())),
+            _ => None,
+        });
+        let longest = runs.max_by_key(|r| r.1).filter(|r| r.1 > 0);
+        longest.map_or(5.0, |(w, n)| w / n as f64)
+    });
+    let width = width.max(0.1);
+    ctx.mono = width;
+    let mut content = inline(parts, para, false, ctx, store);
+    ctx.mono = 0.0;
+    let mut lead = String::new();
+    if let Some(r) = first {
+        let n = ((r.x0 - start) / width).round().clamp(0.0, 500.0) as usize;
+        if n > 0 {
+            lead = " ".repeat(n);
+            indent_line(&mut content.line, n);
+        }
     }
+    if let Some(r) = number {
+        let text = format!("{:>2}  ", r.text.trim());
+        let face = store.fonts.get(&r.font);
+        let style = text_style(face, r.size, r.color, 0.0, r.small_caps);
+        let style = store.text.get(style);
+        content.line.insert(0, Inline::Text(text.clone(), style));
+        lead.insert_str(0, &text);
+    }
+    content.text.insert_str(0, &lead);
+    content
 }
 
 /// The picture of resource `resource` and box `b`, which shows `kind`, in
@@ -3058,7 +3222,7 @@ fn region_frame(
         .unwrap_or(b[3]);
     let kind = kind_of(n, &data);
     let text = match kind {
-        PictureKind::Rule => String::new(),
+        PictureKind::Rule if n.alt.is_none() => String::new(),
         _ => clean(&n.alt.clone().unwrap_or_else(|| alt(n))),
     };
     let mut picture = Inline::Picture(Picture {
@@ -3365,180 +3529,6 @@ fn indexes(chunks: &[Chunk]) -> Vec<Index> {
     out
 }
 
-/// A box being filled: its index, its frame, its title's blocks, whether
-/// what follows is the title's, its blocks.
-struct OpenBox {
-    id: usize,
-    frame: Frame,
-    title: Vec<Block>,
-    in_title: bool,
-    blocks: Vec<Block>,
-}
-
-/// The blocks being put in lists, tables of contents, boxes and columns.
-#[derive(Default)]
-struct Tree {
-    done: Vec<Block>,
-    /// The columns open: their number, the space between them, their
-    /// blocks.
-    columns: Option<(usize, f64, Vec<Block>)>,
-    /// Whether columns are of equal height (`multicols`).
-    balanced: bool,
-    /// The boxes open, the outermost first.
-    boxes: Vec<OpenBox>,
-    /// The table of contents open.
-    contents: Option<(ContentsKind, Vec<Block>)>,
-    /// The list (see [`list_levels`]) and its levels open, the outermost
-    /// first.
-    segment: Option<usize>,
-    lists: Vec<List>,
-}
-
-impl Tree {
-    fn push(&mut self, b: Block) {
-        let to = if let Some(i) = self.lists.last_mut().and_then(|l| l.items.last_mut()) {
-            &mut i.blocks
-        } else if let Some((_, blocks)) = &mut self.contents {
-            blocks
-        } else if let Some(b) = self.boxes.last_mut() {
-            if b.in_title {
-                &mut b.title
-            } else {
-                &mut b.blocks
-            }
-        } else if let Some((_, _, blocks)) = &mut self.columns {
-            blocks
-        } else {
-            &mut self.done
-        };
-        to.push(b);
-    }
-
-    /// Closes lists until `depth` are open.
-    fn close_lists(&mut self, depth: usize) {
-        while self.lists.len() > depth
-            && let Some(l) = self.lists.pop()
-        {
-            self.push(Block::List(l));
-        }
-    }
-
-    /// Opens and closes lists for a paragraph of list `segment`, of style
-    /// `style`, at depth `depth` (0: outside lists), a new item if it is
-    /// `labelled` (`value`: the number of its label).
-    fn list(
-        &mut self,
-        segment: usize,
-        style: ListId,
-        depth: usize,
-        labelled: bool,
-        value: Option<u32>,
-    ) {
-        if self.segment != Some(segment) {
-            self.close_lists(0);
-            self.segment = Some(segment);
-        }
-        self.close_lists(depth);
-        if self.lists.len() == depth
-            && labelled
-            && let Some(l) = self.lists.last_mut()
-        {
-            l.items.push(Item {
-                value,
-                ..Item::default()
-            });
-        }
-        while self.lists.len() < depth {
-            self.lists.push(List {
-                style,
-                depth: self.lists.len() + 1,
-                items: vec![Item::default()],
-            });
-            if self.lists.len() == depth
-                && let Some(i) = self.lists.last_mut().and_then(|l| l.items.last_mut())
-            {
-                i.value = value;
-            }
-        }
-    }
-
-    fn close_contents(&mut self) {
-        self.close_lists(0);
-        if let Some((kind, blocks)) = self.contents.take() {
-            let kind = GroupKind::Contents(kind);
-            self.push(Block::Group(Group { kind, blocks }));
-        }
-    }
-
-    /// Goes on in the boxes `to`.
-    fn boxes(&mut self, to: &InBoxes) {
-        let open = self.boxes.iter().map(|b| b.id);
-        let same = open.zip(&to.drawn).take_while(|(a, b)| *a == b.0).count();
-        let title = |b: &OpenBox| b.in_title;
-        if same == self.boxes.len()
-            && same == to.drawn.len()
-            && self.boxes.last().is_none_or(|b| title(b) == to.title)
-        {
-            return;
-        }
-        self.close_contents();
-        while self.boxes.len() > same
-            && let Some(mut b) = self.boxes.pop()
-        {
-            if !b.title.is_empty() {
-                let title = Block::Group(Group {
-                    kind: GroupKind::BoxTitle,
-                    blocks: b.title,
-                });
-                b.blocks.insert(0, title);
-            }
-            self.push(Block::Group(Group {
-                kind: GroupKind::Box(b.frame),
-                blocks: b.blocks,
-            }));
-        }
-        for (id, frame) in to.drawn.iter().skip(same) {
-            self.boxes.push(OpenBox {
-                id: *id,
-                frame: frame.clone(),
-                title: Vec::new(),
-                in_title: false,
-                blocks: Vec::new(),
-            });
-        }
-        if let Some(b) = self.boxes.last_mut() {
-            b.in_title = to.title;
-        }
-    }
-
-    /// Goes on in `count` columns, `gap` apart.
-    fn columns(&mut self, count: usize, gap: f64) {
-        if self.columns.as_ref().map_or(1, |c| c.0) == count {
-            return;
-        }
-        self.boxes(&InBoxes::default());
-        self.close_contents();
-        if let Some((count, gap, blocks)) = self.columns.take() {
-            let kind = GroupKind::Columns {
-                count,
-                gap,
-                balanced: self.balanced,
-            };
-            self.push(Block::Group(Group { kind, blocks }));
-        }
-        if count > 1 {
-            self.columns = Some((count, gap, Vec::new()));
-        }
-    }
-
-    fn finish(mut self) -> Vec<Block> {
-        self.boxes(&InBoxes::default());
-        self.close_contents();
-        self.columns(1, 0.0);
-        self.done
-    }
-}
-
 /// Leaves the numbers of the list items of `blocks` only where they are
 /// not the ones that counting gives: after a jump (`\setcounter`).
 fn jumps(blocks: &mut [Block], styles: &[ListStyle]) {
@@ -3632,7 +3622,13 @@ fn para_style(c: &Chunk, list: bool, outer: (f64, f64)) -> ParaStyle {
     } else {
         (c.margin_left, c.indent)
     };
+    // As TeX sets it; without a mark (in a cell), as its text reads.
+    let rtl = match &c.para {
+        Some(p) => bidi::from_right(p.node) || p.node.role != "p" && bidi::reads_rtl(&c.text),
+        None => bidi::reads_rtl(&c.text),
+    };
     ParaStyle {
+        rtl,
         align: c.align,
         margin_top: thousandth(c.space),
         margin_left: thousandth(margin + outer.0),
@@ -3717,10 +3713,8 @@ fn render(
         })
         .collect();
     let indexes = indexes(chunks);
-    let mut out = Tree {
-        balanced,
-        ..Tree::default()
-    };
+    let mut out = Tree::default();
+    out.balanced = balanced;
     // The page of the text before (the chunks' content is moved out).
     let mut before = None;
     let mut k = 0;
@@ -3813,6 +3807,14 @@ fn render(
                     (p.depth, !p.label.is_empty() || p.label_pic.is_some())
                 }
                 _ => (0, false),
+            };
+            let list = match (&chunks[k].para, list) {
+                (Some(p), Some(l)) if labelled => {
+                    let level = list_level(&p.level(chunks[k].left), &mut store.fonts);
+                    let label = (p.label.as_slice(), level);
+                    Some(out.item_style(segment[k], l, depth, label, &mut store.lists))
+                }
+                _ => list,
             };
             let value = list.filter(|_| labelled).and_then(|l| {
                 let level = store.lists.items.get(l)?.levels.get(depth - 1)?;
