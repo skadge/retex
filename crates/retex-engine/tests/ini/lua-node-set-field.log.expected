@@ -1,0 +1,49 @@
+ restricted system commands enabled.
+**lua-node-set-field.tex
+(./lua-node-set-field.tex
+nil 0[\directlua]:1: You cannot set field width in a node of type kern
+stack traceback:
+	[C]: in metamethod '__newindex'
+	[\directlua]:1: in main chunk.
+l.11 \directlua{n.width = 5}
+                            
+The lua interpreter ran into a problem, so the
+remainder of this lua chunk will be ignored.
+
+[\directlua]:1: You cannot set field penalty in a node of type kern
+stack traceback:
+	[C]: in function 'node.setfield'
+	[\directlua]:1: in main chunk.
+l.12 \directlua{node.setfield(n, "penalty", 5)}
+                                               
+The lua interpreter ran into a problem, so the
+remainder of this lua chunk will be ignored.
+
+7
+penalty width false cost false stretch false penalty true nosuch false
+disc width false cost false stretch false penalty true nosuch false
+ins width true cost true stretch true penalty false nosuch false
+glue width true cost false stretch true penalty false nosuch false
+style width true cost true stretch true penalty true nosuch true
+13 ins false 6553600
+13 mark false 6553600
+15 penalty true 1128677
+9 glue true 1128677
+Loose \hbox (badness 25) detected at line 35
+ | | | | | | | | | | | |
+
+\hbox(0.0+0.0)x39.60226, glue set 0.62794, direction TLT []
+
+ 0 215281
+ 216281 431562
+ 432562 647844
+ 648844 864125
+ 865125 1080406
+ 1081406 1296687
+ 1297687 1512968
+ 1513968 1729249
+ 1730249 1945531
+ 1946531 2161812
+ 2162812 2378093
+ 2379093 2594374 [0])
+Output written on lua-node-set-field.dvi (1 page, 192 bytes).

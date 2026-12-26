@@ -159,13 +159,14 @@ pub fn take_injections() -> Vec<(NodeRef, i32, i32)> {
 }
 
 /// Shapes all runs of unprocessed glyphs in the list starting at `head`
-/// (luaotfload's node mode). Returns the (possibly new) head of the list.
-pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
+/// (luaotfload's node mode); `rtl` tells whether the list is a right to left
+/// box's. Returns the (possibly new) head of the list.
+pub fn process_list(e: &mut Engine, head: NodeRef, rtl: bool) -> NodeRef {
     let mut head = head;
     let mut marks: HashMap<u32, bool> = HashMap::new();
-    // The text direction: the paragraph's (its local_par node), changed
-    // by direction nodes; right to left (TRT) shapes mode=harf text so.
-    let mut base_rtl = false;
+    // The text direction: the box's or the paragraph's (its local_par
+    // node), changed by direction nodes.
+    let mut base_rtl = rtl;
     let mut dirs: Vec<bool> = Vec::new();
     let mut p = head;
     while !p.is_null() {
@@ -236,6 +237,7 @@ pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
                 } else {
                     (Vec::new(), Vec::new(), marks, rtl)
                 };
+                let space = contextual_space(e, &lf, font, &run, q);
                 let new_first = if run.discs.is_empty() {
                     shape_plain(e, &lf, &run.segs[0], &ctx)
                 } else {
@@ -243,6 +245,7 @@ pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
                 };
                 if lf.request.mode != retex_font::Mode::Base {
                     space_kerns(e, &lf, font, new_first, q);
+                    widen_space(e, q, space);
                 }
                 if lf.request.mode == retex_font::Mode::Harf && lf.file.bitmap_bboxes.is_some() {
                     unimaged_to_null_font(e, &lf, font, new_first, q);
@@ -266,7 +269,14 @@ pub fn process_list(e: &mut Engine, head: NodeRef) -> NodeRef {
             }
             (NodeData::Disc { .. }, _) => {
                 let lists = disc_lists(e, p);
-                let new = lists.map(|l| if l.is_null() { l } else { process_list(e, l) });
+                let rtl = dirs.last().copied().unwrap_or(base_rtl);
+                let new = lists.map(|l| {
+                    if l.is_null() {
+                        l
+                    } else {
+                        process_list(e, l, rtl)
+                    }
+                });
                 set_disc_lists(e, p, new);
                 p = e.nodes.next(p);
             }
@@ -383,6 +393,52 @@ fn space_kerns(e: &mut Engine, lf: &LoadedFont, font: u32, first: NodeRef, after
     }
 }
 
+/// Adds `change` to the width of the glue `glue` next to a run, if it has
+/// one (see [`space_kerns`]).
+fn widen_space(e: &mut Engine, glue: NodeRef, change: i32) {
+    if change != 0
+        && let NodeData::Glue { spec, .. } = &mut e.nodes.get_mut(glue).data
+        && spec.width > 0
+    {
+        spec.width += change;
+    }
+}
+
+/// How much wider the space at `after`, right after `run`, is than the
+/// font's in mode=harf (see `HarfFace::space_width`).
+fn contextual_space(e: &Engine, lf: &LoadedFont, font: u32, run: &DiscRun, after: NodeRef) -> i32 {
+    if lf.request.mode != retex_font::Mode::Harf || after.is_null() || e.nodes.id(after) != id::GLUE
+    {
+        return 0;
+    }
+    let seg = run.segs.last().map_or(&[][..], Vec::as_slice);
+    let before: Vec<u32> = seg[seg.len().saturating_sub(CONTEXT_LEN)..]
+        .iter()
+        .map(|&p| chr(e, p))
+        .collect();
+    let next = context(e, e.nodes.next(after), font, true);
+    let checked =
+        |t: &[u32]| needs_harfbuzz(lf, t) || t.iter().any(|c| (0xAC00..=0xD7A3).contains(c));
+    if !checked(&before) && !checked(&next) {
+        return 0;
+    }
+    let Some(nominal) = e.font(font).shaped_space.or_else(|| {
+        let g = lf.tex.glyph(0x20)?;
+        Some(lf.tex.glyph_metrics(g).width)
+    }) else {
+        return 0;
+    };
+    lf.harf()
+        .and_then(|h| h.space_width(&lf.tex, &before, &next))
+        .map_or(0, |w| w - nominal)
+}
+
+/// Whether the script of `text`, or the one the request of `lf` names, needs
+/// HarfBuzz.
+fn needs_harfbuzz(lf: &LoadedFont, text: &[u32]) -> bool {
+    retex_font::harf::needs_harfbuzz(text) || retex_font::harf::complex_script(&lf.request)
+}
+
 /// Builds nodes for shaped `items`; `src[i]` is the original glyph node of
 /// input character `i`, whose data and attributes the new glyph inherits.
 ///
@@ -396,8 +452,9 @@ fn build(
     items: &[ShapedItem],
     src: &[NodeRef],
     reused: &mut HashSet<NodeRef>,
-    base: bool,
+    mode: retex_font::Mode,
 ) -> Vec<NodeRef> {
+    let base = mode == retex_font::Mode::Base;
     let mut out = Vec::with_capacity(items.len());
     let Some(&last_src) = src.last() else {
         return out;
@@ -416,14 +473,11 @@ fn build(
                 data.xoffset = g.x_offset;
                 data.yoffset = g.y_offset;
                 data.components = NodeRef::NULL;
-                // Observed: in base mode, where TeX's own ligaturing and
-                // kerning run, glyphs lose the character bit and ligatures
-                // are marked as such (box displays show "(ligature …)").
-                let mut subtype = if base {
-                    PROTECTED
-                } else {
-                    glyph_sub::CHARACTER | PROTECTED
-                };
+                // Observed: shaped glyphs lose the character bit in every
+                // mode; in base mode, where TeX's own ligaturing runs,
+                // ligatures are marked as such (box displays show
+                // "(ligature …)").
+                let mut subtype = PROTECTED;
                 if !g.components.is_empty() {
                     let mut ch = NodeRef::NULL;
                     let mut tail = NodeRef::NULL;
@@ -443,7 +497,10 @@ fn build(
                     // In node mode luaotfload keeps the components but does
                     // not mark the glyph as a ligature (observed subtype
                     // 256), so box displays show no "(ligature …)".
-                    subtype = if base {
+                    // Observed: `tlig`'s are marked in mode=harf too.
+                    let tlig = mode == retex_font::Mode::Harf
+                        && retex_font::shape::is_tlig_ligature(g.code);
+                    subtype = if base || tlig {
                         PROTECTED | glyph_sub::LIGATURE
                     } else {
                         PROTECTED
@@ -560,12 +617,18 @@ fn shape_text(
         // an image (see `HarfFace::shape`).
         // So does an instance of a variable font (HarfBuzz varies its
         // positioning, see `retex_font::variations`).
-        rtl || retex_font::harf::needs_harfbuzz(text)
+        rtl || needs_harfbuzz(lf, text)
             || text.contains(&0x200D)
+            || text.iter().any(|&c| {
+                retex_font::normalize::combining_class(c) != 0 && lf.tex.char(c).is_none()
+            })
             || lf.file.bitmap_bboxes.is_some()
             || lf.instance.is_some()
     } else {
-        lf.request.mode == retex_font::Mode::Node && retex_font::harf::joining_script(text)
+        lf.request.mode == retex_font::Mode::Node
+            && text
+                .iter()
+                .any(|&c| retex_font::harf::joining_script(&[c]) && lf.tex.char(c).is_some())
     };
     if use_hb && let Some(h) = lf.harf() {
         return h.shape(&lf.tex, text, rtl);
@@ -637,15 +700,12 @@ fn shape_plain(e: &mut Engine, lf: &Arc<LoadedFont>, run: &[NodeRef], ctx: &Cont
         });
     let first = run[0];
     let last = *run.last().expect("non-empty run");
-    let base = lf.request.mode == retex_font::Mode::Base;
+    let mode = lf.request.mode;
     let (prev, next) = (e.nodes.get(first).prev, e.nodes.next(last));
     if unchanged {
         for &n in run {
             let node = e.nodes.get_mut(n);
-            if base {
-                node.subtype &= !glyph_sub::CHARACTER;
-            }
-            node.subtype |= PROTECTED;
+            node.subtype = (node.subtype & !glyph_sub::CHARACTER) | PROTECTED;
         }
         let spans = otfactual::mark(e, lf, &items, run, &chars, true);
         if spans.is_empty() {
@@ -655,7 +715,7 @@ fn shape_plain(e: &mut Engine, lf: &Arc<LoadedFont>, run: &[NodeRef], ctx: &Cont
         return splice(e, prev, next, &new);
     }
     let mut reused = HashSet::new();
-    let new = build(e, &items, run, &mut reused, base);
+    let new = build(e, &items, run, &mut reused, mode);
     let spans = otfactual::mark(e, lf, &items, &new, &chars, true);
     let new = otfactual::insert_spans(e, new, 0, &spans);
     let new_first = splice(e, prev, next, &new);
@@ -680,7 +740,8 @@ fn shape_disc_run(
     ctx: &Context,
 ) -> Option<NodeRef> {
     let k = run.discs.len();
-    let base = lf.request.mode == retex_font::Mode::Base;
+    let mode = lf.request.mode;
+    let base = mode == retex_font::Mode::Base;
     let harf = lf.request.mode == retex_font::request::Mode::Harf;
     // The run's neighbours, before its glyphs move into new lists.
     let first = run.segs[0].first().copied().unwrap_or(run.discs[0]);
@@ -967,7 +1028,7 @@ fn shape_disc_run(
     let mut reused = HashSet::new();
     let mut unodes = vec![NodeRef::NULL; n];
     let mut built = |e: &mut Engine, lo: usize, hi: usize, reused: &mut HashSet<NodeRef>| {
-        let nodes = build(e, &u[lo..hi], &usrc, reused, base);
+        let nodes = build(e, &u[lo..hi], &usrc, reused, mode);
         unodes[lo..hi].copy_from_slice(&nodes);
         nodes
     };
@@ -982,8 +1043,8 @@ fn shape_disc_run(
     let mut pos = 0usize;
     for pc in &pieces {
         let before = built(e, pos, pc.lo, &mut reused);
-        let pre = build(e, &pc.pre.0, &pc.pre.1, &mut reused, base);
-        let post = build(e, &pc.post.0, &pc.post.1, &mut reused, base);
+        let pre = build(e, &pc.pre.0, &pc.pre.1, &mut reused, mode);
+        let post = build(e, &pc.post.0, &pc.post.1, &mut reused, mode);
         let rep = built(e, pc.rep_lo, pc.hi, &mut reused);
         parts.push(Built {
             at: pos,
@@ -1194,7 +1255,13 @@ fn shape_separately(
         }
         if let Some(&d) = run.discs.get(i) {
             let lists = disc_lists(e, d);
-            let new = lists.map(|l| if l.is_null() { l } else { process_list(e, l) });
+            let new = lists.map(|l| {
+                if l.is_null() {
+                    l
+                } else {
+                    process_list(e, l, false)
+                }
+            });
             set_disc_lists(e, d, new);
         }
     }

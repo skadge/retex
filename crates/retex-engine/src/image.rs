@@ -63,10 +63,27 @@ pub struct ImageResource {
     pub source: Option<(String, u32)>,
 }
 
+/// An image file found, and what it says about itself.
+#[derive(Clone, Debug)]
+pub struct FoundImage {
+    /// The file as found.
+    pub path: PathBuf,
+    /// The name as given.
+    pub name: String,
+    /// What the file says about itself.
+    pub info: Info,
+    /// The page (PDF), 1-based.
+    pub page: u32,
+    /// The page box (PDF).
+    pub page_box: PageBox,
+    /// Natural size: width, height.
+    pub natural: (i32, i32),
+}
+
 /// The bits per colour component of an image file, as pdfTeX's
 /// `\pdflastximagecolordepth` reports them: a PNG's bit depth, a JPEG's
 /// sample precision, 1 for JBIG2, 0 for other files (PDF).
-pub(crate) fn color_depth(path: &std::path::Path) -> i32 {
+pub fn color_depth(path: &std::path::Path) -> i32 {
     let Ok(data) = std::fs::read(path) else {
         return 0;
     };
@@ -114,7 +131,7 @@ fn scale(a: i32, b: i32, c: i32) -> i32 {
 }
 
 /// Completes `d` from the natural size `(w0, h0)`.
-fn complete(d: Dims, (w0, h0): (i32, i32)) -> (i32, i32, i32) {
+pub fn complete(d: Dims, (w0, h0): (i32, i32)) -> (i32, i32, i32) {
     let depth = d.depth.unwrap_or(0);
     match (d.width, d.height, d.depth) {
         (None, None, None) => (w0, h0, 0),
@@ -190,8 +207,21 @@ impl Engine {
         let toks = self.scan_toks_expanded();
         let name_bytes =
             self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX));
-        let name = String::from_utf8_lossy(&name_bytes).into_owned();
-        let arg = [crate::CallbackArg::Str(name_bytes.clone())];
+        if let Some(found) = self.find_image(&name_bytes, page, page_box) {
+            self.add_image(found, dims, attr, immediate);
+        }
+    }
+
+    /// Finds image file `name_bytes` and reads what it says about itself
+    /// (with LuaTeX's warnings); an error and `None` if that fails.
+    pub fn find_image(
+        &mut self,
+        name_bytes: &[u8],
+        page: u32,
+        page_box: PageBox,
+    ) -> Option<FoundImage> {
+        let name = String::from_utf8_lossy(name_bytes).into_owned();
+        let arg = [crate::CallbackArg::Str(name_bytes.to_vec())];
         let found = match self.file_callback(Callback::FindImageFile, &arg) {
             None => self.find_input_file(&name, retex_kpath::FileFormat::Tex),
             Some(given) => given
@@ -238,16 +268,26 @@ impl Engine {
                 self.luatex_fatal(&category, &msg);
             }
             (_, Some(Err(e))) => {
-                self.image_error(&name, &e.to_string());
-                return;
+                // Observed: by the suffix, not by the content.
+                let known = [".pdf", ".png", ".jpg", ".jpeg", ".jp2", ".jbig2", ".jb2"]
+                    .iter()
+                    .any(|s| name.to_lowercase().ends_with(s));
+                let why = if known {
+                    "reading image file failed"
+                } else {
+                    "internal error: unknown image type"
+                };
+                self.image_unreadable(&name, why, &e.to_string());
+                return None;
             }
             _ => {
-                self.image_error(&name, "file not found");
-                return;
+                let why = format!("cannot find image file '{name}'");
+                self.image_unreadable(&name, &why, "file not found");
+                return None;
             }
         };
         if !self.image_version_check(&name, &info) {
-            return;
+            return None;
         }
         for (cat, msg) in &info.warnings {
             self.luatex_warning(&format!("file {name}) ({cat}"), msg);
@@ -269,6 +309,33 @@ impl Engine {
         }
 
         let natural = retex_image::natural_size(&info);
+        Some(FoundImage {
+            path,
+            name,
+            info,
+            page,
+            page_box,
+            natural,
+        })
+    }
+
+    /// Makes `found` an image resource and returns its index. A size not in
+    /// `dims` follows from the others.
+    pub fn add_image(
+        &mut self,
+        found: FoundImage,
+        dims: Dims,
+        attr: Vec<u8>,
+        immediate: bool,
+    ) -> i32 {
+        let FoundImage {
+            path,
+            name,
+            info,
+            page,
+            page_box,
+            natural,
+        } = found;
         let size = complete(dims, natural);
         let obj = self.pdf_alloc_obj(crate::pdfext::ObjKind::Ximage);
         self.last_image_pages = info.pages as i32;
@@ -287,11 +354,22 @@ impl Engine {
             source,
         });
         self.last_image_index = obj;
-        if immediate && let Some(mut be) = self.backend.take() {
-            be.write_image(self, obj as u32);
+        if immediate {
+            self.write_image_now(obj as u32);
+        }
+        obj
+    }
+
+    /// Writes image `n` to the PDF file, if it is not there yet.
+    pub fn write_image_now(&mut self, n: u32) {
+        if self.image(n).is_none_or(|i| i.written) {
+            return;
+        }
+        if let Some(mut be) = self.backend.take() {
+            be.write_image(self, n);
             self.backend = Some(be);
-            self.mark_image_written(obj as u32);
-            self.print_image_name(obj as u32);
+            self.mark_image_written(n);
+            self.print_image_name(n);
             self.pdf.stream_written = true;
         }
     }
@@ -315,6 +393,19 @@ impl Engine {
             }
         }
         true
+    }
+
+    /// An image that cannot be read stops LuaTeX when it writes a PDF file,
+    /// and is ignored otherwise. retex goes on after an error message,
+    /// unless it stands in for LuaTeX (`--compat`): packages may loop on
+    /// what no LuaTeX goes on to (pdfpages does, on a file of unknown
+    /// length). `why` is LuaTeX's reason, `error` retex's.
+    fn image_unreadable(&mut self, name: &str, why: &str, error: &str) {
+        if self.diagnostics.is_some() || self.pdftex {
+            self.image_error(name, error);
+        } else if self.eqtb.int(crate::primitives_gen::assign_int::OUTPUTMODE) > 0 {
+            self.pdf_fatal_in(&format!("file {name}) (pdf backend"), why);
+        }
     }
 
     fn image_error(&mut self, name: &str, why: &str) {
@@ -344,6 +435,13 @@ impl Engine {
         } else {
             complete(dims, img.natural)
         };
+        let p = self.image_node(n, (w, h, d));
+        self.tail_append(p);
+    }
+
+    /// A node that places image resource `n` with width, height and depth
+    /// `size`.
+    pub fn image_node(&mut self, n: i32, (w, h, d): (i32, i32, i32)) -> NodeRef {
         let p = self.nodes.new_rule(w, h, d);
         self.nodes.get_mut(p).subtype = IMAGE_RULE;
         if self.eqtb.attrs_in_use {
@@ -353,7 +451,7 @@ impl Engine {
         if let crate::nodes::NodeData::Rule { index, .. } = &mut self.nodes.get_mut(p).data {
             *index = n;
         }
-        self.tail_append(p);
+        p
     }
 
     /// Whether node `p` is an image.

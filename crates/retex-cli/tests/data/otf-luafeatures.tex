@@ -1,0 +1,40 @@
+% Font features defined in Lua (tests/otf.rs): the manipulators that
+% fonts.constructors.features.otf.register takes, luaotfload's protrusion
+% and expansion, and mode=harf without a script. otf-luafeatures.expected
+% has the lines `Q ...` lualatex writes to its log.
+\documentclass{article}
+\usepackage{fontspec}
+\begin{document}
+\directlua{
+  local function m(mode) return function(t, name, value)
+    texio.write_nl("log", "Q " .. mode .. " " .. name .. " " .. type(value) .. " "
+      .. tostring(value) .. " " .. t.size)
+    t.characters[97].left_protruding = 5
+    t.characters[98].commands = {{"down", 65536}, {"char", 98}}
+    t.characters[98].width = 655360
+  end end
+  for _, n in ipairs{"zfoo", "afoo", "mfoo"} do
+    fonts.constructors.features.otf.register{name = n, description = "x",
+      default = n == "mfoo", manipulators = {base = m"base", node = m"node", plug = m"plug"}}
+  end}
+\def\t#1{\font\x="file:lmroman10-regular.otf:#1" at 10pt
+  \setbox0\hbox{\x b}\immediate\write-1{Q #1: \the\wd0
+    \space\the\lpcode\x`\a \space\the\rpcode\x`\. \space\the\rpcode\x`\-
+    \space\the\efcode\x`\a \space\the\efcode\x`\i}}
+\t{mode=node;+zfoo;afoo=bar;}
+\t{mode=base;zfoo=2;-afoo;-mfoo}
+\t{mode=harf;zfoo=0.5;afoo=yes;}
+\t{mode=node;-mfoo}
+\t{mode=node;-mfoo;protrusion=default}
+\t{mode=node;-mfoo;+protrusion;+expansion}
+\t{mode=base;-mfoo;protrusion=default;expansion=default}
+\t{mode=harf;-mfoo;protrusion=default;expansion=default}
+\def\g#1#2{\font\x="#1:mode=harf" at 10pt \setbox0\hbox{\x #2}\directlua{
+  local s = "Q"
+  for n in node.traverse_id(node.id"glyph", tex.box[0].head) do
+    s = s .. " " .. n.char
+  end
+  texio.write_nl("log", s)}\immediate\write-1{Q \the\wd0}}
+\g{[Amiri-Regular.ttf]}{^^^^0628^^^^0650^^^^0633 ab ^^^^0644^^^^0627}
+\g{[FreeSerif.otf]}{^^^^0915^^^^094d^^^^0937 ^^^^0e01^^^^0e33}
+\end{document}

@@ -1,0 +1,6 @@
+% So does a file that is no image.
+\catcode`\{=1 \catcode`\}=2 \directlua{tex.enableprimitives("", tex.extraprimitives())}
+\outputmode=1
+\saveimageresource{image-unknown.tex}
+\message{not reached}
+\end

@@ -147,6 +147,15 @@ serve the roman and the italic of a family.
 lualatex also applies added ligatures and single substitutions in base
 mode (\texttt{Renderer=Basic}); retex applies them in node mode only.
 
+A feature can also be a Lua function that changes the font's table, given
+to \texttt{fonts.constructors.features.otf.register} as a
+\emph{manipulator}, as \pkg{luatexko} does for vertical writing and
+compressed punctuation. retex reads back the dimensions, the protrusion, the
+expansion factors and the virtual characters of the table. luaotfload's own
+\texttt{protrusion=default} and \texttt{expansion=default} work in the node
+and base modes. HarfBuzz's Lua objects (\texttt{hb.shared.font}) do not
+exist in retex.
+
 \subsection{Lua callbacks}
 \label{sec:lua-callbacks}
 \index{callbacks}

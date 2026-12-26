@@ -200,6 +200,10 @@ pub struct FontInfo {
     /// character's glyph is [`CharMetrics::index`] whatever the font file
     /// says.
     pub amended: bool,
+    /// The width that spaces between glyphs keep when the shaper gives it to
+    /// them, if it is not that of the space's glyph (`hb.space`, which
+    /// luatexko sets).
+    pub shaped_space: Option<i32>,
 }
 
 /// The drawing instructions of a virtual font at the size it was loaded
@@ -397,6 +401,24 @@ impl Default for FontInfo {
 }
 
 impl FontInfo {
+    /// The tags `\tagcode` took from character `c`: 1 for its lig/kern
+    /// program, 2 for its next larger character, 4 for its extensible
+    /// recipe.
+    pub(crate) fn dropped_tags(&self, c: u32) -> i32 {
+        let codes = &self.char_codes[(TAG_CODE - 2) as usize];
+        codes.get(&c).copied().unwrap_or(0)
+    }
+
+    /// Removes the lig/kern programs `\tagcode` dropped, once those of the
+    /// TFM file are read again (a format file).
+    pub(crate) fn drop_lig_kern(&mut self) {
+        for (c, bits) in &self.char_codes[(TAG_CODE - 2) as usize] {
+            if bits & 1 != 0 {
+                self.lig_kern.remove(c);
+            }
+        }
+    }
+
     /// The null font: no characters, seven zero parameters.
     pub fn null() -> Self {
         FontInfo {
@@ -423,6 +445,7 @@ impl FontInfo {
             vertical: false,
             frozen: false,
             amended: false,
+            shaped_space: None,
         }
     }
 }
@@ -693,12 +716,17 @@ impl Engine {
                         .tfm_of(f)
                         .and_then(|t| t.char_info(c).map(|ci| ci.tag))
                         .unwrap_or(0);
-                    return match tag {
+                    let flag = match tag {
                         1 => 1,
                         2 => 2,
                         3 => 4,
                         _ => 0,
                     };
+                    // A dropped list or extensible tag reads 0; that of a
+                    // dropped lig/kern program does so in pdfTeX only.
+                    let dropped = self.font(f).dropped_tags(c);
+                    let hidden = dropped & if self.pdftex { 7 } else { 6 };
+                    return flag & !hidden;
                 }
                 self.font(f).char_codes[(n - 2) as usize]
                     .get(&c)
@@ -746,8 +774,29 @@ impl Engine {
         } else {
             v
         };
-        if let Some(fi) = self.fonts.fonts.get_mut(f as usize) {
+        if n == TAG_CODE {
+            self.drop_tags(f, c, v);
+        } else if let Some(fi) = self.fonts.fonts.get_mut(f as usize) {
             fi.char_codes[(n - 2) as usize].insert(c, v);
+        }
+    }
+
+    /// `\tagcode` of character `c` set to `v`, which takes tags away for
+    /// good, whatever the group (observed): of -`v`, at most 7, the bit 1
+    /// drops the character's ligatures and kerns with the characters after
+    /// it (microtype's `\DisableLigatures`), 2 its next larger character
+    /// and 4 its extensible recipe. Positive values do nothing.
+    fn drop_tags(&mut self, f: u32, c: u32, v: i32) {
+        let bits = -v.clamp(-7, 0);
+        if bits == 0 || self.fonts.char_metrics(f, c).is_none() {
+            return;
+        }
+        let Some(fi) = self.fonts.fonts.get_mut(f as usize) else {
+            return;
+        };
+        *fi.char_codes[(TAG_CODE - 2) as usize].entry(c).or_insert(0) |= bits;
+        if bits & 1 != 0 && fi.lig_kern.remove(&c).is_some() {
+            self.fonts.invalidate_dense(f);
         }
     }
 
@@ -994,6 +1043,7 @@ impl Engine {
             vertical: false,
             frozen: false,
             amended: false,
+            shaped_space: None,
         })
     }
 
@@ -1229,8 +1279,8 @@ impl Engine {
             let Some(ci) = tfm.char_info(c) else { continue };
             let mut m = MathCharInfo::default();
             match ci.tag {
-                2 => m.next = Some(ci.remainder.into()),
-                3 => {
+                2 if info.dropped_tags(c) & 2 == 0 => m.next = Some(ci.remainder.into()),
+                3 if info.dropped_tags(c) & 4 == 0 => {
                     if let Some(r) = tfm.exten.get(usize::from(ci.remainder)) {
                         m.vert = Some(ExtPart::from_recipe(r.map(u32::from)));
                     }
@@ -1263,12 +1313,14 @@ impl Engine {
         // 1.22: the move is half the extra width scaled once more as a
         // TFM fix_word (times the size over 16pt), so 1.25pt for 4pt at
         // 10pt; kerns, ligatures, other dimensions and parameters are
-        // those of `f`; the name is `f`'s with `+100ls` (`-50ls`).
-        let quad = i64::from(self.quad(f));
-        let extra = (quad * amount / 1000) as i32;
-        let half = quad * amount / 2000;
+        // those of `f`; the name is `f`'s with `+100ls` (`-50ls`). The
+        // extra width is twice its half, which is rounded to the nearest
+        // scaled point.
+        let twice = i64::from(self.quad(f)) * amount;
+        let half = (twice + 1000 * twice.signum()) / 2000;
+        let extra = (2 * half) as i32;
         let base = &self.fonts.fonts[f as usize];
-        let shift = ((half * i64::from(base.size)) >> 20) as i32;
+        let shift = retex_font::tfm::FixScaler::new(base.size).scale(half as i32);
         let mut ls = base.clone();
         let sign = if amount < 0 { "" } else { "+" };
         ls.name
@@ -1286,8 +1338,13 @@ impl Engine {
             fonts: vec![f],
             packets,
         }));
-        self.fonts.fonts.push(ls);
-        // Boxes show the font by the control sequence it was made with.
+        self.define_made_font(u, ls, global);
+    }
+
+    /// Adds `font`, made of another one, and defines `u` as its selector.
+    /// Boxes show the font by that control sequence.
+    fn define_made_font(&mut self, u: CsId, font: FontInfo, global: bool) {
+        self.fonts.fonts.push(font);
         let name = self.hash.name(u).to_vec();
         let id = self.hash.new_frozen(&name);
         self.eqtb.ensure_cs(id);
@@ -1308,14 +1365,7 @@ impl Engine {
         self.scan_font_ident();
         let f = self.cur_val as usize;
         let copy = self.fonts.fonts[f].clone();
-        self.fonts.fonts.push(copy);
-        self.fonts.id_cs.push(self.cs.frozen_null_font);
-        let nf = self.fonts.fonts.len() as u32 - 1;
-        self.define(
-            global,
-            Loc::Cs(u),
-            Val::Meaning(Meaning::prim(Cmd::SetFont, nf)),
-        );
+        self.define_made_font(u, copy, global);
     }
 }
 
@@ -1368,6 +1418,8 @@ pub(crate) fn lig_kern_table(tfm: &retex_font::tfm::Tfm, kerns: &[i32]) -> LigKe
     map
 }
 
+/// The `assign_font_int` modifier of `\tagcode`.
+const TAG_CODE: u32 = 5;
 /// The `assign_font_int` modifiers of pdfTeX's spacing codes (pdfTeX
 /// identity only): `\knbscode`, `\stbscode`, `\shbscode`, `\knbccode`,
 /// `\knaccode`.

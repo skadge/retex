@@ -160,6 +160,15 @@ lualatex wendet hinzugefügte Ligaturen und einfache Ersetzungen auch im
 Base-Modus an (\texttt{Renderer=Basic}); retex wendet sie nur im
 Node-Modus an.
 
+Ein Feature kann auch eine Lua-Funktion sein, die die Tabelle der Schrift
+ändert und die \texttt{fonts.constructors.features.otf.register} als
+\emph{manipulator} erhält, wie bei \pkg{luatexko} für vertikalen Satz und
+verengte Interpunktion. retex liest die Maße, den Randausgleich, die
+Dehnungsfaktoren und die virtuellen Zeichen aus der Tabelle zurück. Die
+luaotfload-Features \texttt{protrusion=default} und
+\texttt{expansion=default} wirken im Node- und im Base-Modus. Die Lua-Objekte
+von HarfBuzz (\texttt{hb.shared.font}) gibt es in retex nicht.
+
 \subsection{Lua-Callbacks}
 \label{sec:lua-callbacks}
 \index{Callbacks}

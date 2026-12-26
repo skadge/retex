@@ -1,0 +1,108 @@
+> \box1=
+\hbox(6.78001+0.0)x6.07, direction TLT
+.\mathon
+.\vbox(6.78001+0.0)x6.07, direction TLT
+..\hbox(6.74+0.0)x0.0, shifted 6.07, direction TLT
+...\TU/LibertinusMath-Regular.otf(1)/m/n/10 ̃
+..\kern-4.4 (font)
+..\hbox(4.44+0.0)x6.07, direction TLT
+...\TU/lmr/bx/n/10 x
+.\mathoff
+> \box1=
+\hbox(6.74+2.18001)x7.5398, direction TLT
+.\mathon
+.\vbox(6.74+2.18001)x7.5398, direction TLT
+..\hbox(6.74+0.0)x0.0, shifted 5.2778, direction TLT
+...\TU/LibertinusMath-Regular.otf(1)/m/n/10 ̃
+..\kern-4.30554 (font)
+..\hbox(4.30554+2.18001)x7.5398, direction TLT
+...\cmr x
+...\hbox(4.944+0.08)x2.262, shifted 2.1, direction TLT
+....\TU/LibertinusMath-Regular.otf(1)/m/n/8 𝑖
+.\mathoff
+> \box1=
+\hbox(7.74+0.0)x5.2778, direction TLT
+.\mathon
+.\vbox(7.74+0.0)x5.2778, direction TLT
+..\hbox(7.74+0.0)x0.0, shifted 0.53891, direction TLT
+...\TU/LibertinusMath-Regular.otf(1)/m/n/10 ⃗
+..\kern-4.30554 (font)
+..\hbox(4.30554+0.0)x5.2778, direction TLT
+...\cmr x
+.\mathoff
+> \box1=
+\hbox(6.74+0.0)x5.2778, direction TLT
+.\mathon
+.\vbox(6.74+0.0)x5.2778, direction TLT
+..\hbox(6.74+0.0)x0.0, shifted 5.2778, direction TLT
+...\TU/LibertinusMath-Regular.otf(1)/m/n/10 ̃
+..\kern-4.30554 (font)
+..\hbox(4.30554+0.0)x5.2778, direction TLT
+...\cmr x
+.\mathoff
+> \box1=
+\hbox(6.74+2.34)x9.7178, direction TLT
+.\mathon
+.\vbox(6.74+2.34)x9.7178, direction TLT
+..\hbox(6.74+0.0)x0.0, shifted 9.71782, direction TLT
+...\TU/LibertinusMath-Regular.otf(1)/m/n/10 ̃
+..\kern-4.39 (font)
+..\hbox(4.39+2.34)x9.7178, direction TLT
+...\TU/LibertinusMath-Regular.otf(1)/m/n/10 𝑦
+...\cmr x
+.\mathoff
+> \box1=
+\hbox(6.74+2.34)x9.7178, direction TLT
+.\mathon
+.\vbox(6.74+2.34)x9.7178, direction TLT
+..\hbox(6.74+0.0)x0.0, shifted 6.2389, direction TLT
+...\TU/LibertinusMath-Regular.otf(1)/m/n/10 ̃
+..\kern-4.39 (font)
+..\hbox(4.39+2.34)x9.7178, direction TLT
+...\cmr x
+...\TU/LibertinusMath-Regular.otf(1)/m/n/10 𝑦
+.\mathoff
+> \box1=
+\hbox(6.74+0.0)x5.28, direction TLT
+.\mathon
+.\vbox(6.74+0.0)x5.28, direction TLT
+..\hbox(6.74+0.0)x0.0, shifted 4.02, direction TLT
+...\TU/LibertinusMath-Regular.otf(1)/m/n/10 ̃
+..\kern-4.31 (font)
+..\hbox(4.31+0.0)x5.28, direction TLT
+...\TU/lmr/m/n/10 x
+.\mathoff
+> \box1=
+\hbox(4.30554+3.1)x5.2778, direction TLT
+.\mathon
+.\vbox(4.30554+3.1)x5.2778, direction TLT
+..\vbox(4.30554+3.1)x5.2778, direction TLT
+...\hbox(4.30554+0.0)x5.2778, direction TLT
+....\hbox(0.0+0.0)x0.0, direction TLT
+....\cmr x
+...\hbox(0.0+3.1)x0.0, shifted -0.46107, direction TLT
+....\TU/LibertinusMath-Regular.otf(1)/m/n/10 ⏟
+.\mathoff
+> \box1=
+\hbox(4.39+5.44)x9.7178, direction TLT
+.\mathon
+.\vbox(4.39+5.44)x9.7178, direction TLT
+..\hbox(4.39+5.44)x9.7178, direction TLT
+...\vbox(6.73+3.1)x9.7178, shifted 2.34, direction TLT
+....\hbox(4.39+2.34)x9.7178, direction TLT
+.....\hbox(0.0+0.0)x0.0, direction TLT
+.....\TU/LibertinusMath-Regular.otf(1)/m/n/10 𝑦
+.....\cmr x
+....\hbox(0.0+3.1)x0.0, shifted 1.75893, direction TLT
+.....\TU/LibertinusMath-Regular.otf(1)/m/n/10 ⏟
+.\mathoff
+> \box1=
+\hbox(6.76305+2.34)x4.44, direction TLT
+.\mathon
+.\vbox(6.76305+2.34)x4.44, direction TLT
+..\hbox(6.67859+0.0)x0.0, shifted 0.57999, direction TLT
+...\cmr ~
+..\kern-4.30554 (font)
+..\hbox(4.39+2.34)x4.44, direction TLT
+...\TU/LibertinusMath-Regular.otf(1)/m/n/10 𝑦
+.\mathoff

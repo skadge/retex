@@ -758,6 +758,7 @@ impl Engine {
                 expansion: _,
                 vf: _,
                 amended: _,
+                shaped_space: _,
                 // Follow from the font file: the name and the size.
                 design_size: _,
                 checksum: _,
@@ -782,6 +783,7 @@ impl Engine {
             for v in [f.hyphen_char, f.skew_char, f.ignore_ligatures] {
                 h.i(v.into());
             }
+            h.i(f.shaped_space.map_or(-1, i64::from));
             let e = f.expansion.unwrap_or_default();
             for v in [e.stretch, e.shrink, e.step] {
                 h.i(v.into());

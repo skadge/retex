@@ -568,14 +568,22 @@ impl FontLoader {
             // system's `FontAwesome.otf` before the TeX tree's), then a file
             // kpathsea finds (in the document's directory, say).
             // `kpse:` and `path:` requests are kpathsea's and the file
-            // system's alone (observed: `kpse:FontAwesome.otf` is the TeX
-            // tree's).
+            // system's first (observed: `kpse:FontAwesome.otf` is the TeX
+            // tree's), then the index's, whatever the case of the name
+            // (observed: `kpse:amiri-regular.ttf` is `Amiri-Regular.ttf`).
             FontSource::File(n)
                 if ["kpse:", "path:"]
                     .iter()
                     .any(|p| request.raw.trim_start().starts_with(p)) =>
             {
-                self.find_file(n).map(in_file).ok_or_else(not_found)
+                let harf = request.mode == crate::request::Mode::Harf;
+                self.find_file(n)
+                    .or_else(|| {
+                        // Observed: not in mode=harf.
+                        (!harf).then(|| self.find_bare_indexed_file(n)).flatten()
+                    })
+                    .map(in_file)
+                    .ok_or_else(not_found)
             }
             FontSource::File(n) => match self.find_bare_indexed_file(n) {
                 Some(p) => Ok(in_file(p)),

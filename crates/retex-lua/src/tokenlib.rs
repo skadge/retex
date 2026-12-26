@@ -52,6 +52,24 @@ fn token_meaning(e: &Engine, t: Token) -> (Cmd, u32, Option<Rc<Macro>>) {
     }
 }
 
+/// The number of a macro's definition (`token.mode`).
+fn macro_number(m: &Rc<Macro>) -> i64 {
+    ((Rc::as_ptr(m).addr() >> 3) & 0x7FFF_FFFF) as i64
+}
+
+/// A control sequence that means the macro of command `cmd` with number
+/// `n`.
+fn macro_token(e: &Engine, n: i64, cmd: Cmd) -> Option<Token> {
+    e.hash
+        .iter_named()
+        .map(|(_, cs)| cs)
+        .find(|cs| {
+            let m = e.eqtb.meaning(*cs);
+            m.cmd == cmd && m.mac.as_ref().is_some_and(|m| macro_number(m) == n)
+        })
+        .map(Token::cs)
+}
+
 fn token_field(lua: &Lua, t: Token, key: &str) -> mlua::Result<Value> {
     enum R {
         I(i64),
@@ -64,7 +82,12 @@ fn token_field(lua: &Lua, t: Token, key: &str) -> mlua::Result<Value> {
         match key {
             "command" => R::I(i64::from(cmd as u8)),
             "cmdname" => R::S(cmd.name().as_bytes().to_vec()),
-            "mode" => R::I(i64::from(chr)),
+            // Of a macro, where its definition is: a number that only the
+            // tokens with the same definition share.
+            "mode" => match &mac {
+                Some(m) => R::I(macro_number(m)),
+                None => R::I(i64::from(chr)),
+            },
             // Observed in LuaTeX: the register number for registers made
             // with \countdef and friends, nil for the internal parameters
             // of the same commands, for the code tables and for modifiers
@@ -84,6 +107,7 @@ fn token_field(lua: &Lua, t: Token, key: &str) -> mlua::Result<Value> {
                     }
                 }
                 Cmd::DefCharCode | Cmd::DefDelCode | Cmd::DefFamily => R::Nil,
+                _ if mac.is_some() => R::Nil,
                 _ if chr > 0x10_FFFF => R::Nil,
                 _ => R::I(i64::from(chr)),
             },
@@ -259,6 +283,13 @@ fn install_tokens(lua: &Lua, t: &Table) -> mlua::Result<()> {
                 .and_then(|i| Cmd::ALL.get(i))
                 .copied()
                 .unwrap_or(Cmd::OtherChar);
+            let is_macro = matches!(
+                cmd,
+                Cmd::Call | Cmd::LongCall | Cmd::OuterCall | Cmd::LongOuterCall
+            );
+            if is_macro && let Some(t) = with_engine(lua, |e| macro_token(e, chr, cmd))? {
+                return wrap(lua, t);
+            }
             wrap(lua, Token::char(cmd, valid_char(chr)))
         })?,
     )?;

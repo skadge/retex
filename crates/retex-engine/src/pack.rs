@@ -145,8 +145,12 @@ impl Engine {
         }
     }
 
-    /// Packs the hlist `p` into an hbox (`hpack`).
+    /// Packs the hlist `p` into an hbox (`hpack`). Observed: a kern counts
+    /// without its expansion amount (an expanded line in a new `\hbox`,
+    /// `node.hpack`), except in the packaging of the line itself; the
+    /// widths of `node.dimensions` and the page have it.
     pub fn hpack(&mut self, p: NodeRef, spec: PackSpec) -> NodeRef {
+        let expanded = std::mem::take(&mut self.pack_expanded);
         self.fonts.sync_dense();
         self.last_badness = 0;
         let r = self.new_null_box_node(true);
@@ -210,7 +214,9 @@ impl Engine {
                     if let Some(at) = self.ts.adjust_tail {
                         // Transfer node p to the adjustment list.
                         self.nodes.set_next(q, next);
-                        if !next.is_null() {
+                        // Observed: the `prev` of the node after an insert
+                        // or a mark still names the node that has left.
+                        if !next.is_null() && self.nodes.id(p) == id::ADJUST {
                             self.nodes.set_prev(next, q);
                         }
                         let is_pre = self.nodes.id(p) == id::ADJUST && self.nodes.subtype(p) == 1;
@@ -258,7 +264,7 @@ impl Engine {
                 NodeData::Kern {
                     kern,
                     expansion_factor,
-                } => x += *kern + *expansion_factor,
+                } => x += *kern + if expanded { *expansion_factor } else { 0 },
                 NodeData::MarginKern { width, .. } => x += *width,
                 NodeData::Math { surround, glue } => {
                     if glue.width != 0 || glue.stretch != 0 || glue.shrink != 0 {
@@ -274,7 +280,7 @@ impl Engine {
                     let mut s = *replace;
                     while !s.is_null() {
                         self.check_lost_char(s);
-                        let (w, sh, sd) = self.simple_dimensions(s);
+                        let (w, sh, sd) = self.simple_dimensions(s, expanded);
                         x += w;
                         if sh > h {
                             h = sh;
@@ -486,7 +492,8 @@ impl Engine {
     /// glue set as in a box with `glue_set`, `sign` (1 stretching, 2
     /// shrinking) and `order` (`node.dimensions` with glue settings).
     /// Observed: the glue widths are rounded as TeX outputs a box
-    /// (§625), from the running total of the stretch or shrink.
+    /// (§625), from the running total of the stretch or shrink, but in
+    /// single precision.
     pub fn set_dimensions(
         &self,
         mut p: NodeRef,
@@ -496,23 +503,23 @@ impl Engine {
         order: i32,
     ) -> (i32, i32, i32) {
         let (mut w, mut h, mut d) = (0i64, 0i32, 0i32);
-        let (mut cur_glue, mut cur_g) = (0f64, 0i64);
+        let (mut cur_glue, mut cur_g) = (0f32, 0i64);
         while !p.is_null() && p != stop {
             if let NodeData::Glue { spec, .. } = self.nodes.data(p) {
                 let mut wd = i64::from(spec.width) - cur_g;
                 let set = match sign {
                     1 if i32::from(spec.stretch_order) == order => {
-                        cur_glue += f64::from(spec.stretch);
+                        cur_glue += spec.stretch as f32;
                         true
                     }
                     2 if i32::from(spec.shrink_order) == order => {
-                        cur_glue -= f64::from(spec.shrink);
+                        cur_glue -= spec.shrink as f32;
                         true
                     }
                     _ => false,
                 };
                 if set {
-                    cur_g = (glue_set * cur_glue).clamp(-1e9, 1e9).round() as i64;
+                    cur_g = (glue_set as f32 * cur_glue).clamp(-1e9, 1e9).round() as i64;
                 }
                 wd += cur_g;
                 w += wd;
@@ -527,8 +534,9 @@ impl Engine {
         (w as i32, h, d)
     }
 
-    /// Width, height and depth of a node in a discretionary text.
-    fn simple_dimensions(&self, p: NodeRef) -> (i32, i32, i32) {
+    /// Width, height and depth of a node in a discretionary text; of a
+    /// kern, with its expansion amount if `expanded`.
+    fn simple_dimensions(&self, p: NodeRef, expanded: bool) -> (i32, i32, i32) {
         match self.nodes.data(p) {
             NodeData::Glyph(_) => self.glyph_dimensions(p),
             NodeData::Box(b) => (b.width, b.height - b.shift, b.depth + b.shift),
@@ -541,7 +549,7 @@ impl Engine {
             NodeData::Kern {
                 kern,
                 expansion_factor,
-            } => (*kern + *expansion_factor, 0, 0),
+            } => (*kern + if expanded { *expansion_factor } else { 0 }, 0, 0),
             _ => (0, 0, 0),
         }
     }

@@ -628,3 +628,113 @@ end
 define(files, "readcardinaltable", table_of(cardinal))
 define(files, "readintegertable", table_of(function(f, b) return signed(cardinal(f, b), 8 * b) end))
 define(files, "readbytetable", function(f, n) return { bytes(f, n) } end)
+
+-- The rest of lualibs: the first use of one of its names that is not
+-- defined above loads the installed lualibs, whole, as lualatex has it
+-- from the start (its names as listed by lualibs 2.76). Documents that do
+-- not use it do not wait for it.
+do
+  local names = {
+    { "_G", [[
+      boolean combine config dimen dir functions gzip inspect logs lualibs
+      modules number optionalrequire set setinspector statistics trackers
+      xzip]] },
+    { "table", [[
+      allkeys are_equal collapsed collapsedhash combine compact derive
+      deserialize drop fastserialize filtered getmetatablekey hashed
+      identical is_simple_table load loweredkeys makeweak ordered
+      orderedhash reverse_hash save setmetatableindices setmetatablekey
+      sorted sortedhashonly sortedindexonly sparse strip tocsv tohandle
+      toxml twowaymapper unnest values]] },
+    { "string", [[
+      autodouble autosingle booleanstring checkedsplit collapsespaces
+      containsws escapedquotes formatter formatters itself longtostring
+      nspaces optionalquoted quote replacenewlines splitup texnewlines
+      tformat toHEX tobytes todec todimen tohex toutf tracedchar tracedchars
+      unescapedquotes unquote utfpadd utfpadding valid wordsplitter]] },
+    { "lpeg", [[
+      UP UR US afterprefix anywhere append balancer beforesuffix
+      checkedsplit containsws counter endstripper finder firstofsplit
+      frontstripper instringchecker is_lpeg keeper oneof patterns print
+      replacer secondofsplit setutfcasers split splitat splitter splitters
+      stripper times tsplitat tsplitter utfchartabletopattern utfreplacer]] },
+    { "io", [[
+      ask bytes characters copydata fileseparator loadchunk loadlines
+      newreader noflines pathseparator readnumber readstring]] },
+    { "os", [[
+      __getenv__ __setenv__ binsuffix binsuffixes bits converttime env
+      fulltime isleapyear launch libsuffix localtime newline nofdays now
+      pipeto platform resultof runtime setexitcode sleep timezone today uuid
+      validdate weekday where which]] },
+    { "lfs", [[
+      isfound mkdirs modification walkdir]] },
+    { "math", [[
+      initialseed]] },
+    { "md5", [[
+      dec]] },
+    { "number", [[
+      basepoints bytetodecimal compactfloat decimaltobyte dimenfactors
+      formatted formattedfloat idiv maxdimen nubasepoints nupoints percent
+      points signed sparseexponent splitdimen to16dot16 tobasepoints
+      tobitstring tocentimeters tociceros todidots todimen toediths
+      toevenhex toinches tomillimeters tonumberf tonumberg topicas topoints
+      toscaled toscaledpoints totoves valid]] },
+    { "file", [[
+      checksum collapse_path copy expandname is_rootbased_path joinpath
+      loadchecksum nametotable needs_updating needsupdating reslash
+      robustname savechecksum size split_path splitbase strip suffixes
+      suffixesonly syncmtimes withinbase]] },
+    { "url", [[
+      addscheme barepath construct decode encode filename hashed hasscheme
+      query split toquery unescape unescapeget]] },
+    { "set", [[
+      contains create tolist tonumber totable]] },
+    { "utf", [[
+      chrlen count filetype is_valid length magic remapper replacer split
+      splitlines subtituter tocodes toeight toentities totable toutf32string
+      ustring utf16_to_utf8_be utf16_to_utf8_be_t utf16_to_utf8_le
+      utf16_to_utf8_le_t utf16_to_utf8_t utf32_to_utf8_be utf32_to_utf8_be_t
+      utf32_to_utf8_le utf32_to_utf8_le_t utf32_to_utf8_t utf8_to_utf16
+      utf8_to_utf16_be utf8_to_utf16_le utf8_to_utf8_t xstring]] },
+    { "utilities", [[
+      debugger json lua stacker streams strings tables templates zipfiles]] },
+    { "utilities.parsers", [[
+      add_settings_to_array arguments_to_table array_to_string csvsplitter
+      getparameters groupedsplitat hash_to_string hashes iterator
+      keq_to_hash listitem make_settings_to_hash_pattern mergehashes
+      options_to_array options_to_hash patterns process_stripped_settings
+      rfc4180splitter runtime settings_to_array_obey_fences
+      settings_to_array_with_repeat settings_to_hash_colon_too
+      settings_to_hash_strict settings_to_hash_tolerant settings_to_numbers
+      settings_to_set simple_hash_to_string splitmethod splitthousands
+      stepper stripped_settings_to_array totime unittotex unittoxml]] },
+    { "utilities.files", [[
+      readcardinal readinteger writebyte writecardinal2 writecardinal4
+      writestring]] },
+  }
+  local hooked = {}
+  local function load_lualibs()
+    for t in next, hooked do
+      if getmetatable(t) == hooked[t] then setmetatable(t, nil) end
+    end
+    hooked = {}
+    if not package.loaded["lualibs"] then pcall(require, "lualibs") end
+  end
+  for _, entry in ipairs(names) do
+    local t = _G
+    for part in entry[1]:gmatch("[^._]+") do
+      if entry[1] ~= "_G" then t = type(t) == "table" and rawget(t, part) or nil end
+    end
+    if type(t) == "table" and not getmetatable(t) then
+      local pending = {}
+      for name in entry[2]:gmatch("%S+") do pending[name] = true end
+      hooked[t] = { __index = function(self, name)
+        if pending[name] then
+          load_lualibs()
+          return rawget(self, name)
+        end
+      end }
+      setmetatable(t, hooked[t])
+    end
+  end
+end

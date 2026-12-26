@@ -319,19 +319,31 @@ impl Engine {
                     // its font kerns, between the glyphs around them in
                     // TeX82's list (observed: the `a`-`v` kern of `fa-vor`,
                     // not the one of `hea-v-en`, where the `v` is in the
-                    // second discretionary).
+                    // second discretionary); LuaTeX counts those between
+                    // two glyphs of the replacement text, not one at its
+                    // ends.
                     let (_, _, r) = self.nodes.disc_lists(p);
                     let mut q = r;
                     while !q.is_null() {
-                        if let NodeData::Glyph(g) = self.nodes.data_mut(q) {
-                            g.expansion_factor = 0;
-                            let f = g.font;
-                            any |= self.font_expansion(f).is_some();
+                        match self.nodes.data_mut(q) {
+                            NodeData::Glyph(g) => {
+                                g.expansion_factor = 0;
+                                let f = g.font;
+                                any |= self.font_expansion(f).is_some();
+                            }
+                            NodeData::Kern {
+                                expansion_factor, ..
+                            } => *expansion_factor = 0,
+                            _ => {}
                         }
                         q = self.nodes.next(q);
                     }
-                    let after = self.tex82_next(next, hyphenated);
-                    fs.add(self.list_font_stretch_between(r, prev, after, kerns && self.pdftex));
+                    let (before, after) = if self.pdftex {
+                        (prev, self.tex82_next(next, hyphenated))
+                    } else {
+                        (NodeRef::NULL, NodeRef::NULL)
+                    };
+                    fs.add(self.list_font_stretch_between(r, before, after, kerns));
                     nat += i64::from(self.list_natural_width(r));
                 }
                 _ => {
@@ -377,31 +389,45 @@ impl Engine {
             match self.nodes.id(p) {
                 id::GLYPH => self.set_glyph_expansion(p, r, x > 0),
                 id::DISC => {
-                    let (_, _, rl) = self.nodes.disc_lists(p);
-                    let mut q = rl;
-                    while !q.is_null() {
-                        if self.nodes.id(q) == id::GLYPH {
-                            self.set_glyph_expansion(q, r, x > 0);
+                    // The glyphs of all three texts, and the kerns of the
+                    // one that is typeset (observed).
+                    let (pre, post, replace) = self.nodes.disc_lists(p);
+                    for (list, kerns) in [(pre, false), (post, false), (replace, expand_kerns)] {
+                        let mut before = NodeRef::NULL;
+                        let mut q = list;
+                        while !q.is_null() {
+                            let after = self.nodes.next(q);
+                            match self.nodes.id(q) {
+                                id::GLYPH => self.set_glyph_expansion(q, r, x > 0),
+                                id::KERN if kerns => {
+                                    self.set_kern_expansion(before, q, after, x > 0);
+                                }
+                                _ => {}
+                            }
+                            before = q;
+                            q = after;
                         }
-                        q = self.nodes.next(q);
                     }
                 }
-                id::KERN if expand_kerns => {
-                    let s = self.kern_font_stretch(prev, p, next);
-                    let amount = if x > 0 { s.stretch } else { s.shrink };
-                    if let NodeData::Kern {
-                        expansion_factor, ..
-                    } = self.nodes.data_mut(p)
-                    {
-                        *expansion_factor = amount;
-                    }
-                }
+                id::KERN if expand_kerns => self.set_kern_expansion(prev, p, next, x > 0),
                 _ => {}
             }
             prev = p;
             p = next;
         }
         false
+    }
+
+    /// Sets the expansion amount of kern `k` between nodes `prev` and
+    /// `next`: its full stretch or shrink.
+    fn set_kern_expansion(&mut self, prev: NodeRef, k: NodeRef, next: NodeRef, stretching: bool) {
+        let s = self.kern_font_stretch(prev, k, next);
+        if let NodeData::Kern {
+            expansion_factor, ..
+        } = self.nodes.data_mut(k)
+        {
+            *expansion_factor = if stretching { s.stretch } else { s.shrink };
+        }
     }
 
     /// Sets the expansion factor of glyph `p` for the ratio `r`

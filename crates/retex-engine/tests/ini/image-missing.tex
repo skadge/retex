@@ -1,0 +1,6 @@
+% A missing image stops LuaTeX.
+\catcode`\{=1 \catcode`\}=2 \directlua{tex.enableprimitives("", tex.extraprimitives())}
+\outputmode=1
+\saveimageresource{nosuch.png}
+\message{not reached}
+\end

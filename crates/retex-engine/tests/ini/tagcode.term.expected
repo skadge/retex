@@ -1,4 +1,490 @@
  restricted system commands enabled.
-(./tagcode.tex [01110224-1] [1] [1000])
+(./tagcode.tex 1,1,0,-1
+> \box0=
+\hbox(6.94444+0.0)x50.55563, direction TLT
+.\a f
+.\a i
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\a i
+.\a f
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\a A
+.\a V
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\a V
+.\kern-1.11113 (font)
+.\a A
+
+! OK.
+\t ...0 \setbox 0\hbox {\a fi if AV VA}\showbox 0 
+                                                  \letterspacefont \b \a 0 \...
+
+l.15 \t{-1}
+           \t0\t1\t{-2}\t{-3}\t{-8}
+> \box0=
+\hbox(6.94444+0.0)x24.16672, direction TLT
+.\b f
+.\b i
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\b A
+.\b V
+
+! OK.
+\t ...\b \a 0 \setbox 0\hbox {\b fi AV}\showbox 0 
+                                                  \message {#1: \r \a \r \b ...
+
+l.15 \t{-1}
+           \t0\t1\t{-2}\t{-3}\t{-8}
+-1: 1,1,0,-11,1,0,-1 1,1,0,-1
+> \box0=
+\hbox(6.94444+0.0)x49.16672, direction TLT
+.\a ^^L (ligature fi)
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\a i
+.\a f
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\a A
+.\kern-1.11113 (font)
+.\a V
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\a V
+.\kern-1.11113 (font)
+.\a A
+
+! OK.
+\t ...0 \setbox 0\hbox {\a fi if AV VA}\showbox 0 
+                                                  \letterspacefont \b \a 0 \...
+
+l.15 \t{-1}\t0
+              \t1\t{-2}\t{-3}\t{-8}
+> \box0=
+\hbox(6.94444+0.0)x22.7778, direction TLT
+.\b ^^L (ligature fi)
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\b A
+.\kern-1.11113 (font)
+.\b V
+
+! OK.
+\t ...\b \a 0 \setbox 0\hbox {\b fi AV}\showbox 0 
+                                                  \message {#1: \r \a \r \b ...
+
+l.15 \t{-1}\t0
+              \t1\t{-2}\t{-3}\t{-8}
+0: 1,1,0,-11,1,0,-1ligkern 1,1,0,-1
+> \box0=
+\hbox(6.94444+0.0)x49.16672, direction TLT
+.\a ^^L (ligature fi)
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\a i
+.\a f
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\a A
+.\kern-1.11113 (font)
+.\a V
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\a V
+.\kern-1.11113 (font)
+.\a A
+
+! OK.
+\t ...0 \setbox 0\hbox {\a fi if AV VA}\showbox 0 
+                                                  \letterspacefont \b \a 0 \...
+
+l.15 \t{-1}\t0\t1
+                 \t{-2}\t{-3}\t{-8}
+> \box0=
+\hbox(6.94444+0.0)x22.7778, direction TLT
+.\b ^^L (ligature fi)
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\b A
+.\kern-1.11113 (font)
+.\b V
+
+! OK.
+\t ...\b \a 0 \setbox 0\hbox {\b fi AV}\showbox 0 
+                                                  \message {#1: \r \a \r \b ...
+
+l.15 \t{-1}\t0\t1
+                 \t{-2}\t{-3}\t{-8}
+1: 1,1,0,-11,1,0,-1ligkern 1,1,0,-1
+> \box0=
+\hbox(6.94444+0.0)x49.16672, direction TLT
+.\a ^^L (ligature fi)
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\a i
+.\a f
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\a A
+.\kern-1.11113 (font)
+.\a V
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\a V
+.\kern-1.11113 (font)
+.\a A
+
+! OK.
+\t ...0 \setbox 0\hbox {\a fi if AV VA}\showbox 0 
+                                                  \letterspacefont \b \a 0 \...
+
+l.15 \t{-1}\t0\t1\t{-2}
+                       \t{-3}\t{-8}
+> \box0=
+\hbox(6.94444+0.0)x22.7778, direction TLT
+.\b ^^L (ligature fi)
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\b A
+.\kern-1.11113 (font)
+.\b V
+
+! OK.
+\t ...\b \a 0 \setbox 0\hbox {\b fi AV}\showbox 0 
+                                                  \message {#1: \r \a \r \b ...
+
+l.15 \t{-1}\t0\t1\t{-2}
+                       \t{-3}\t{-8}
+-2: 1,1,0,-11,1,0,-1ligkern 1,1,0,-1
+> \box0=
+\hbox(6.94444+0.0)x50.55563, direction TLT
+.\a f
+.\a i
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\a i
+.\a f
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\a A
+.\a V
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\a V
+.\kern-1.11113 (font)
+.\a A
+
+! OK.
+\t ...0 \setbox 0\hbox {\a fi if AV VA}\showbox 0 
+                                                  \letterspacefont \b \a 0 \...
+
+l.15 \t{-1}\t0\t1\t{-2}\t{-3}
+                             \t{-8}
+> \box0=
+\hbox(6.94444+0.0)x24.16672, direction TLT
+.\b f
+.\b i
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\b A
+.\b V
+
+! OK.
+\t ...\b \a 0 \setbox 0\hbox {\b fi AV}\showbox 0 
+                                                  \message {#1: \r \a \r \b ...
+
+l.15 \t{-1}\t0\t1\t{-2}\t{-3}
+                             \t{-8}
+-3: 1,1,0,-11,1,0,-1 1,1,0,-1
+> \box0=
+\hbox(6.94444+0.0)x50.55563, direction TLT
+.\a f
+.\a i
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\a i
+.\a f
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\a A
+.\a V
+.\glue(\spaceskip) 3.33333 plus 1.66498 minus 1.11221
+.\a V
+.\kern-1.11113 (font)
+.\a A
+
+! OK.
+\t ...0 \setbox 0\hbox {\a fi if AV VA}\showbox 0 
+                                                  \letterspacefont \b \a 0 \...
+
+l.15 \t{-1}\t0\t1\t{-2}\t{-3}\t{-8}
+                                   
+> \box0=
+\hbox(6.94444+0.0)x24.16672, direction TLT
+.\b f
+.\b i
+.\glue(\spaceskip) 3.33333 plus 1.66666 minus 1.11111
+.\b A
+.\b V
+
+! OK.
+\t ...\b \a 0 \setbox 0\hbox {\b fi AV}\showbox 0 
+                                                  \message {#1: \r \a \r \b ...
+
+l.15 \t{-1}\t0\t1\t{-2}\t{-3}\t{-8}
+                                   
+-8: 1,1,0,-11,1,0,-1 0:0 2,2,4
+> \box0=
+\hbox(14.5001+9.50012)x7.36115, direction TLT
+.\mathon
+.\hbox(14.5001+9.50012)x7.36115, direction TLT
+..\hbox(0.39998+23.60025)x7.36115, shifted -14.10013, direction TLT
+...\w ^^R
+..\vbox(12.5+7.5)x0.0, direction TLT
+...\rule(20.0+0.0)x*
+..\hbox(0.0+0.0)x0.0, direction TLT
+.\mathoff
+
+! OK.
+\d ...enter {\hrule height#1}\right .$}\showbox 0 
+                                                  
+...
+l.19 \m00
+          \m0{-2}\m{16}{-6}\m{48}{-2}\m{48}{-4}\m0{-5}
+> \box0=
+\hbox(47.50044+42.50044)x8.75002, direction TLT
+.\mathon
+.\hbox(47.50044+42.50044)x8.75002, direction TLT
+..\vbox(90.00089+0.0)x8.75002, shifted 42.50044, direction TLT
+...\hbox(0.39998+17.60019)x8.75002, direction TLT
+....\w 0
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.39998+17.60019)x8.75002, direction TLT
+....\w @
+..\vbox(47.5+42.5)x0.0, direction TLT
+...\rule(90.0+0.0)x*
+..\hbox(0.0+0.0)x0.0, direction TLT
+.\mathoff
+
+! OK.
+\d ...enter {\hrule height#1}\right .$}\showbox 0 
+                                                  
+l.19 \m00
+          \m0{-2}\m{16}{-6}\m{48}{-2}\m{48}{-4}\m0{-5}
+0:-2 0,2,4
+> \box0=
+\hbox(12.5+7.5)x4.58336, direction TLT
+.\mathon
+.\hbox(12.5+7.5)x4.58336, direction TLT
+..\hbox(0.39998+11.60013)x4.58336, shifted -8.10007, direction TLT
+...\w 
+
+..\vbox(12.5+7.5)x0.0, direction TLT
+...\rule(20.0+0.0)x*
+..\hbox(0.0+0.0)x0.0, direction TLT
+.\mathoff
+
+! OK.
+\d ...enter {\hrule height#1}\right .$}\showbox 0 
+                                                  
+...
+l.19 \m00 \m0{-2}
+                 \m{16}{-6}\m{48}{-2}\m{48}{-4}\m0{-5}
+> \box0=
+\hbox(47.5+42.5)x4.58336, direction TLT
+.\mathon
+.\hbox(47.5+42.5)x4.58336, direction TLT
+..\hbox(0.39998+11.60013)x4.58336, shifted -8.10007, direction TLT
+...\w 
+
+..\vbox(47.5+42.5)x0.0, direction TLT
+...\rule(90.0+0.0)x*
+..\hbox(0.0+0.0)x0.0, direction TLT
+.\mathoff
+
+! OK.
+\d ...enter {\hrule height#1}\right .$}\showbox 0 
+                                                  
+l.19 \m00 \m0{-2}
+                 \m{16}{-6}\m{48}{-2}\m{48}{-4}\m0{-5}
+16:-6 2,0,4
+> \box0=
+\hbox(12.5+7.5)x5.97223, direction TLT
+.\mathon
+.\hbox(12.5+7.5)x5.97223, direction TLT
+..\hbox(0.39998+17.60019)x5.97223, shifted -11.1001, direction TLT
+...\w ^^P
+..\vbox(12.5+7.5)x0.0, direction TLT
+...\rule(20.0+0.0)x*
+..\hbox(0.0+0.0)x0.0, direction TLT
+.\mathoff
+
+! OK.
+\d ...enter {\hrule height#1}\right .$}\showbox 0 
+                                                  
+...
+l.19 \m00 \m0{-2}\m{16}{-6}
+                           \m{48}{-2}\m{48}{-4}\m0{-5}
+> \box0=
+\hbox(47.5+42.5)x5.97223, direction TLT
+.\mathon
+.\hbox(47.5+42.5)x5.97223, direction TLT
+..\hbox(0.39998+17.60019)x5.97223, shifted -11.1001, direction TLT
+...\w ^^P
+..\vbox(47.5+42.5)x0.0, direction TLT
+...\rule(90.0+0.0)x*
+..\hbox(0.0+0.0)x0.0, direction TLT
+.\mathoff
+
+! OK.
+\d ...enter {\hrule height#1}\right .$}\showbox 0 
+                                                  
+l.19 \m00 \m0{-2}\m{16}{-6}
+                           \m{48}{-2}\m{48}{-4}\m0{-5}
+48:-2 2,2,4
+> \box0=
+\hbox(14.5001+9.50012)x7.36115, direction TLT
+.\mathon
+.\hbox(14.5001+9.50012)x7.36115, direction TLT
+..\hbox(0.39998+23.60025)x7.36115, shifted -14.10013, direction TLT
+...\w ^^R
+..\vbox(12.5+7.5)x0.0, direction TLT
+...\rule(20.0+0.0)x*
+..\hbox(0.0+0.0)x0.0, direction TLT
+.\mathoff
+
+! OK.
+\d ...enter {\hrule height#1}\right .$}\showbox 0 
+                                                  
+...
+l.19 \m00 \m0{-2}\m{16}{-6}\m{48}{-2}
+                                     \m{48}{-4}\m0{-5}
+> \box0=
+\hbox(47.50044+42.50044)x8.75002, direction TLT
+.\mathon
+.\hbox(47.50044+42.50044)x8.75002, direction TLT
+..\vbox(90.00089+0.0)x8.75002, shifted 42.50044, direction TLT
+...\hbox(0.39998+17.60019)x8.75002, direction TLT
+....\w 0
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.39998+17.60019)x8.75002, direction TLT
+....\w @
+..\vbox(47.5+42.5)x0.0, direction TLT
+...\rule(90.0+0.0)x*
+..\hbox(0.0+0.0)x0.0, direction TLT
+.\mathoff
+
+! OK.
+\d ...enter {\hrule height#1}\right .$}\showbox 0 
+                                                  
+l.19 \m00 \m0{-2}\m{16}{-6}\m{48}{-2}
+                                     \m{48}{-4}\m0{-5}
+48:-4 2,2,0
+> \box0=
+\hbox(14.5001+9.50012)x7.36115, direction TLT
+.\mathon
+.\hbox(14.5001+9.50012)x7.36115, direction TLT
+..\hbox(0.39998+23.60025)x7.36115, shifted -14.10013, direction TLT
+...\w ^^R
+..\vbox(12.5+7.5)x0.0, direction TLT
+...\rule(20.0+0.0)x*
+..\hbox(0.0+0.0)x0.0, direction TLT
+.\mathoff
+
+! OK.
+\d ...enter {\hrule height#1}\right .$}\showbox 0 
+                                                  
+...
+l.19 \m00 \m0{-2}\m{16}{-6}\m{48}{-2}\m{48}{-4}
+                                               \m0{-5}
+> \box0=
+\hbox(47.5+42.5)x7.91669, direction TLT
+.\mathon
+.\hbox(47.5+42.5)x7.91669, direction TLT
+..\hbox(0.39998+29.60031)x7.91669, shifted -17.10016, direction TLT
+...\w  
+..\vbox(47.5+42.5)x0.0, direction TLT
+...\rule(90.0+0.0)x*
+..\hbox(0.0+0.0)x0.0, direction TLT
+.\mathoff
+
+! OK.
+\d ...enter {\hrule height#1}\right .$}\showbox 0 
+                                                  
+l.19 \m00 \m0{-2}\m{16}{-6}\m{48}{-2}\m{48}{-4}
+                                               \m0{-5}
+0:-5 2,2,4
+> \box0=
+\hbox(14.5001+9.50012)x7.36115, direction TLT
+.\mathon
+.\hbox(14.5001+9.50012)x7.36115, direction TLT
+..\hbox(0.39998+23.60025)x7.36115, shifted -14.10013, direction TLT
+...\w ^^R
+..\vbox(12.5+7.5)x0.0, direction TLT
+...\rule(20.0+0.0)x*
+..\hbox(0.0+0.0)x0.0, direction TLT
+.\mathoff
+
+! OK.
+\d ...enter {\hrule height#1}\right .$}\showbox 0 
+                                                  
+...
+l.19 ...0{-2}\m{16}{-6}\m{48}{-2}\m{48}{-4}\m0{-5}
+                                                  
+> \box0=
+\hbox(47.50044+42.50044)x8.75002, direction TLT
+.\mathon
+.\hbox(47.50044+42.50044)x8.75002, direction TLT
+..\vbox(90.00089+0.0)x8.75002, shifted 42.50044, direction TLT
+...\hbox(0.39998+17.60019)x8.75002, direction TLT
+....\w 0
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.0+6.00006)x8.75002, direction TLT
+....\w B
+...\hbox(0.39998+17.60019)x8.75002, direction TLT
+....\w @
+..\vbox(47.5+42.5)x0.0, direction TLT
+...\rule(90.0+0.0)x*
+..\hbox(0.0+0.0)x0.0, direction TLT
+.\mathoff
+
+! OK.
+\d ...enter {\hrule height#1}\right .$}\showbox 0 
+                                                  
+l.19 ...0{-2}\m{16}{-6}\m{48}{-2}\m{48}{-4}\m0{-5}
+                                                  
+)
+(see the transcript file for additional information)
 No pages of output.
 Transcript written on tagcode.log.

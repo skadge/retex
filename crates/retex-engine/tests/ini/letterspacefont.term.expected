@@ -1,7 +1,7 @@
  restricted system commands enabled.
 (./letterspacefont.tex [cmr10+100ls|cmr10-50ls|cmtt10+400ls at 12.0pt]
 [7.50002pt|8.50002pt|7.00002pt] [6.83331pt|0.77779pt|3.33333pt|10.00002pt]
-[different]
+[different] [393217|424675|396887|377489|456655]
 > \box0=
 \hbox(7.33333+0.0)x76.34651, direction TLT
 .\a A
@@ -18,7 +18,7 @@
 .\a A
 
 ! OK.
-l.14 ...\hbox{\a A\b AV fi\c AV\u AB\a A}\showbox0
+l.19 ...\hbox{\a A\b AV fi\c AV\u AB\a A}\showbox0
                                                   
 [0])
 (see the transcript file for additional information)

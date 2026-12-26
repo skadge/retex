@@ -954,6 +954,9 @@ impl Engine {
                 cb.glue_order = rsto;
                 cb.glue_set = if rst == 0 {
                     0.0
+                } else if !hmode && !self.pdftex {
+                    // Observed: LuaTeX truncates this ratio.
+                    f64::from((t - natural) / rst)
                 } else {
                     crate::nodes::glue_ratio(t - natural, rst, self.pdftex)
                 };

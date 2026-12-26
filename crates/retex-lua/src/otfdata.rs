@@ -71,7 +71,10 @@ fn feature_value(lua: &Lua, v: &retex_font::FeatureValue) -> mlua::Result<Value>
             "false" | "no" => Value::Boolean(false),
             _ => match s.parse::<i64>() {
                 Ok(n) => Value::Integer(n),
-                Err(_) => Value::String(lua.create_string(s)?),
+                Err(_) => match s.parse::<f64>() {
+                    Ok(x) if x.is_finite() => Value::Number(x),
+                    _ => Value::String(lua.create_string(s)?),
+                },
             },
         },
     })
@@ -116,9 +119,15 @@ fn shared_features(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
     }
     t.set("language", language)?;
     t.set("script", script)?;
-    t.set("mode", mode)?;
+    // Observed in mode=harf.
+    if mode == "harf" {
+        t.set("mode", "plug")?;
+        t.set("features", "harf")?;
+    } else {
+        t.set("mode", mode)?;
+    }
     for (k, v) in &lf.request.features {
-        t.set(k.as_str(), feature_value(lua, v)?)?;
+        t.set(k.to_lowercase(), feature_value(lua, v)?)?;
     }
     Ok(t)
 }
@@ -345,7 +354,7 @@ pub(crate) fn descriptions(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
             us if us.len() > 1 => d.set("unicode", us.to_vec())?,
             _ => d.set("unicode", code)?,
         }
-        d.set("width", file.advance(g as u16))?;
+        d.set("width", lf.tex.advance(g as u16))?;
         if let Some(b) = bboxes[g] {
             let b = b.map(|v| v.round() as i64);
             if b[3] > 0 {

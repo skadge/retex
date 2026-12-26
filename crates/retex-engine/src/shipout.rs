@@ -545,6 +545,12 @@ impl Engine {
             }
             return;
         }
+        self.out_real_glyph(w, font, chr, h, v, ef);
+    }
+
+    /// Outputs the glyph of character `chr` of `font` itself, whether or
+    /// not it has a packet.
+    fn out_real_glyph(&mut self, w: &mut Walker, font: u32, chr: u32, h: i32, v: i32, ef: i32) {
         if !self.pdf.map_note_done
             && w.backend.is_some()
             && self.font(font).chars.contains_key(&chr)
@@ -592,7 +598,12 @@ impl Engine {
                 }
                 let f = st.font;
                 if f != 0 && self.font(f).chars.contains_key(c) {
-                    self.out_glyph_at_depth(w, f, *c, st.h, st.v, st.ef, st.depth + 1);
+                    if (f, *c) == (st.vfont, st.chr) {
+                        // Observed: a packet's own character is the glyph.
+                        self.out_real_glyph(w, f, *c, st.h, st.v, st.ef);
+                    } else {
+                        self.out_glyph_at_depth(w, f, *c, st.h, st.v, st.ef, st.depth + 1);
+                    }
                     st.h = st.h.wrapping_add(crate::expansion::expanded_width(
                         self.font_char_dimen(f, *c, 0),
                         st.ef,
@@ -1723,7 +1734,7 @@ impl Engine {
                     be.literal(mode, &bytes, x, y);
                 }
             }
-            Whatsit::LateLua { data, .. } => {
+            Whatsit::LateLua { data, name } => {
                 let code = match data {
                     crate::nodes::LateData::Bytes(b)
                     | crate::nodes::LateData::Lua { data: b, .. } => Ok(b.to_vec()),
@@ -1734,7 +1745,8 @@ impl Engine {
                     crate::nodes::LateData::Function { reference } => Err(reference),
                 };
                 self.with_page_stream(w, (x, y), |e| match code {
-                    Ok(code) => e.run_lua(&code),
+                    Ok(code) if name.is_empty() => e.run_lua(crate::misc::LATELUA, &code),
+                    Ok(code) => e.run_lua(&name, &code),
                     // Observed: a function is called with the whatsit;
                     // the nodes it inserts after it are output next.
                     Err(r) => {
@@ -1882,6 +1894,7 @@ impl Engine {
         self.ins_list(Rc::from(vec![Token::LEFT_BRACE]));
         let toks = self.scan_toks(false, true);
         self.get_token();
+        self.end_token_list();
         toks
     }
 

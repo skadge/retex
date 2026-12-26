@@ -389,10 +389,15 @@ pub fn write_real(out: &mut Vec<u8>, v: f64) {
 /// The `cm` matrix that draws a form with box `bbox` (normalized, in bp)
 /// and page rotation `rotate` into a box `width` × `height` bp whose
 /// lower-left corner is the origin, as LuaTeX computes it. Translate by the
-/// box position to place it.
+/// box position to place it. The box's corner and size are in whole scaled
+/// points before they are scaled (observed: where the translation of a
+/// scaled box far from the page's origin rounds up or down).
 pub fn form_matrix(bbox: [f64; 4], rotate: u32, width: f64, height: f64) -> [f64; 6] {
-    let [llx, lly, urx, ury] = bbox;
-    let (w, h) = (urx - llx, ury - lly);
+    const SP_PER_BP: f64 = crate::num::BP_DEN as f64 / 7200.0;
+    let whole = |v: f64| (v * SP_PER_BP).round() / SP_PER_BP;
+    let (llx, lly) = (whole(bbox[0]), whole(bbox[1]));
+    let (w, h) = (whole(bbox[2] - bbox[0]), whole(bbox[3] - bbox[1]));
+    let (urx, ury) = (llx + w, lly + h);
     let q = |a: f64, b: f64| if b == 0.0 { 0.0 } else { a / b };
     match rotate {
         90 => {

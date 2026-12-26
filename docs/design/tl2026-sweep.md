@@ -98,35 +98,38 @@ Byte-identical to what TeX Live's makeindex writes; `lualatex`,
 The same with BibTeX: translation-europecv's four CV templates
 ("`\item` outside a list" from their `.bbl`, as with `bibtex`).
 
-## For 1.8
+## The list for 1.8, after 2.13.0
 
-- **lualibs.** lualatex loads lualibs with luaotfload; retex adds its
-  functions one by one (`table.copy`, `table.swapped`, `table.getn`,
-  `utf`). Packages call others: `utilities` (luatexko), `table.append`
-  (luadraw), `templates` (odsfile), … Loading lualibs itself, lazily on
-  the first missing name, would close the group.
-- **`unicode.utf8.find/match/gmatch/gsub`** (slnunicode patterns):
-  selnolig, cstypo, impnattypo, lua-check-hyphen, uninormalize,
-  lua-typo (~15 documents).
-- **Lua identifiers with bytes ≥ 0x80**: LuaTeX's Lua accepts them
-  (`{ “ = 0x22 }`, luaquotes, ukbill); retex's vendored Lua 5.3 needs
-  `LUA_UCID`, which mlua's `vendored` build does not set.
-- **Missing libraries and functions** (complete list from comparing
-  `luatex -ini` with retex: `lua-api-missing-in-retex.txt` next to the
-  results): `pdfe` (newpax, rpgicons), `font.setfont` (typewriter),
-  `fontloader.open` (mfb-oldstyle, intexgral), `img` and `pdfscanner`
-  as globals, `tex.*` synctex and box-resource functions, …
-- **luatexja/ctex "attempt to double-free whatsit node"**:
-  circledtext, chinesechess, joinbox, pascaltriangle, suanpan-l3.
-- **`token.create(name).mode` of a macro** is 0 in retex (a reference to
-  the macro in LuaTeX), so a token made from it is not the macro.
-- **minted's `rangeregex`** (minted's own manual).
-- **sf298**: "Missing number" at shipout (totpages + afterpage +
-  geometry); not reduced yet.
-- ~~Accessibility checks of documents that tag themselves~~: not a
-  problem. Their "no title" error came after the document's real first
-  error (tagpdf's `ex-AF-file`, babel-french's `frenchb3`, both fixed
-  since); on its own it is reported but the build succeeds (exit 0),
-  and `--compat` does not run the checks at all.
-- **Timeouts**: 22 documents lualatex compiles in less than 600 s
-  (circuitikz and datatool manuals, spath3, tocloft, zref, …).
+48 documents of 32 packages, all those named below included, were run once
+with each engine of TeX Live 2025 and compared page by page. The groups
+found by this sweep, and what became of them:
+
+- **Fixed**: the functions of lualibs (loaded when first used), the
+  patterns of `unicode.utf8`, the libraries `pdfe`, `img`, `pdfscanner`
+  and `zip`, `font.setfont`, `fontloader.open`, `kpse.lookup`, the "attempt
+  to double-free" of luatexja and ctex, `token.create(name).mode`, sf298,
+  Lua names with bytes from 0x80 on (rewritten before the code is
+  compiled, `crates/retex-lua/src/names.rs`), and the timeouts
+  (circuitikz, datatool, spath3, tocloft, zref).
+- **luatexko** defines its font features in Lua. Its three test documents
+  are identical; six of the eleven pages of its manual differ, where fonts
+  that are not installed print `.notdef`.
+- **typewriter** draws random numbers without a seed: lualatex's own runs
+  differ.
+- **chinesechess** and **selnolig.dtx** stop with the same error in both.
+- **luaquotes** (2 pages of 21) and **ukbill** (2 of 20) differ where the
+  italic of TeX Gyre PagellaX is requested by family name: lualatex takes
+  the slanted font of the family, retex the italic. In lualatex the choice
+  depends on the order of the files on the disk (observed with copies of
+  the fonts under other names), and is not reproduced.
+  Of the 1015 font families of TeX Live, each requested in four styles,
+  82 of 4060 requests give another font than in lualatex, most of them in
+  families with several fonts for the style.
+- **Open**: minted's `rangeregex`; the `initializers` and `processors` of
+  font features defined in Lua; the objects of the HarfBuzz library
+  (`luaharfbuzz`).
+- Accessibility checks of documents that tag themselves were not a
+  problem. Their "no title" error came after the document's first real
+  error (tagpdf's `ex-AF-file`, babel-french's `frenchb3`, both fixed);
+  on its own it is reported but the build succeeds, and `--compat` does
+  not run the checks.

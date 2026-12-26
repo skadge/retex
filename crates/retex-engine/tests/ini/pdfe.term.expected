@@ -1,0 +1,41 @@
+ restricted system commands enabled.
+(./pdfe.tex
+warning  (pdfe lib): no valid pdf mem stream
+
+warning  (pdfe lib): lua <pdfe document> expected
+
+warning  (pdfe lib): lua <pdfe document> expected
+
+warning  (pdfe lib): lua <pdfe document> expected
+
+warning  (pdfe lib): lua <pdfe document> expected
+
+warning  (pdfe lib): lua <pdfe document> expected
+
+warning  (pdfe lib): lua <pdfe document> expected
+
+warning  (pdfe lib): lua <pdfe document> expected
+
+warning  (pdfe lib): lua <pdfe document> expected
+
+warning  (pdfe lib): lua <pdfe document> expected
+
+warning  (pdfe lib): lua <pdfe document> expected
+
+warning  (pdfe lib): lua <pdfe dictionary> expected
+
+warning  (pdfe lib): lua <pdfe dictionary> expected
+
+warning  (pdfe lib): lua <pdfe dictionary> expected
+
+warning  (pdfe lib): lua <pdfe dictionary> expected
+
+warning  (pdfe lib): lua <pdfe dictionary> expected
+
+warning  (pdfe lib): lua <pdfe dictionary> expected
+
+warning  (pdfe lib): lua <pdfe dictionary> expected
+)
+(see the transcript file for additional information)
+No pages of output.
+Transcript written on pdfe.log.

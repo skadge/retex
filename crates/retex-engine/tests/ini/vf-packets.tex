@@ -1,0 +1,39 @@
+% Virtual characters of a font from Lua: a packet with the character
+% itself has its glyph, and lengths are kept in units of 2^-20 of the
+% font's size, rounded down.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", {"lpcode", "rpcode", "efcode"})}
+\directlua{
+ local function ship(f, chars)
+   local h, t
+   for _, c in ipairs(chars) do
+     local g = node.new("glyph") g.font = f g.char = c
+     if h then t.next = g else h = g end
+     t = g
+   end
+   tex.box[0] = node.hpack(h) tex.shipout(0)
+ end
+ local f = font.read_tfm("cmr10", 655360)
+ f.characters[65].commands = {{"push"}, {"down", 65536}, {"char", 65}, {"pop"}, {"char", 66}}
+ f.characters[67].commands = {{"char", 65}}
+ f.characters[68].commands = {{"font", 1}, {"char", 68}, {"char", 65}}
+ ship(font.define(f), {65, 67, 68, 69})
+ for _, size in ipairs{655360, 786432, 700000, 33554432} do
+   f = font.read_tfm("cmr10", size)
+   local chars = {}
+   for i, v in ipairs{65536, -65536, 12345, -12345, 100000, -1, 1, 655360, 700003, 33.6, -33.6} do
+     chars[i] = 64 + i
+     f.characters[64 + i].commands = {{"right", v}, {"down", v * 3},
+       {"rule", math.abs(v) * 5, math.abs(v) * 7}, {"char", 64 + i}}
+   end
+   ship(font.define(f), chars)
+ end
+ f = font.read_tfm("cmr10", 655360)
+ local a = f.characters[65]
+ a.left_protruding, a.right_protruding, a.expansion_factor = 12, 34.6, 500
+ token.set_macro("F", tostring(font.define(f)), "global")}
+\directlua{font.current(\F)}
+\immediate\write16{\the\lpcode\font65/\the\rpcode\font65/\the\efcode\font65/\the\efcode\font66 }
+\directlua{local a = font.getcopy(\F).characters[65]
+ texio.write_nl(a.left_protruding .. " " .. a.right_protruding .. " " .. a.expansion_factor)}
+\end

@@ -222,3 +222,16 @@ fn placement_matrices() {
     let m = form_matrix(p.bbox(PageBox::Crop), 180, 165.0, 275.0);
     assert!(close(m, [-1.0, 0.0, 0.0, -1.0, 180.0, 300.0]), "{m:?}");
 }
+
+/// The scale and the offset of a cropped page follow from its corner and
+/// size in whole scaled points: the values that LuaTeX 1.22 writes.
+#[test]
+fn scale_of_a_cropped_page_as_luatex() {
+    let bp = |pt: f64| (pt * 65536.0).round() / 65_781.76;
+    let of = |bbox| form_matrix(bbox, 0, bp(71.3), bp(33.1));
+    let micro = |v: f64| (v * 1e6).round() as i64;
+    let m = of([51.0228, 700.4567, 90.1, 712.3]);
+    assert_eq!((micro(m[0]), micro(m[3])), (1_817_777, 2_784_389));
+    let m = of([10.5, 1999.99, 60.25, 2010.01]);
+    assert_eq!((micro(m[0]), micro(m[3])), (1_427_811, 3_291_054));
+}

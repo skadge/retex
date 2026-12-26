@@ -1,0 +1,59 @@
+% The pdfe library, on a small PDF file made in memory.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\def\lua{\begingroup\catcode`\%=12 \catcode`\#=12 \catcode`\\=12 \catcode`\^=12 \dolua}
+\def\dolua#1{\directlua{#1}\endgroup}
+\lua{
+local objs = {
+ "<< /Type /Catalog /Pages 2 0 R /Names 5 0 R /Lang (en-GB) >>",
+ "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 300] >>",
+ "<< /Type /Page /Parent 2 0 R /Contents 6 0 R /CropBox [10 20 150.5 250] >>",
+ "<< /Type /Page /Parent 2 0 R /Contents [6 0 R] /MediaBox [0 0 100 100] /Rotate 90 >>",
+ "<< /Int 7 /Real 2.75 /Bool true /No false /Null null /Name /Na#20me /Str (a\\(b\\)\\n) /Hex <616263> /Arr [1 -2.5 (s) /N 8 0 R 99 0 R] /Dict << /K (v) >> /Ref 8 0 R /RArr 7 0 R /RDict 1 0 R /RStream 6 0 R /Bad 99 0 R >>",
+ "<< /Length 13 /Filter /ASCIIHexDecode /X 7 0 R >>\nstream\n48656C6C6F21>\nendstream",
+ "[1 2 [3] << /A 1 >> 6 0 R]", "42", "<< /Title (T) >>" }
+local pdf, off = "%PDF-1.6\n", {}
+for i, o in ipairs(objs) do off[i] = string.len(pdf) pdf = pdf .. i .. " 0 obj\n" .. o .. "\nendobj\n" end
+local x = string.len(pdf)
+pdf = pdf .. "xref\n0 10\n0000000000 65535 f \n"
+for i = 1, 9 do pdf = pdf .. string.format("%010d 00000 n \n", off[i]) end
+pdf = pdf .. "trailer\n<< /Size 10 /Root 1 0 R /Info 9 0 R >>\nstartxref\n" .. x .. "\n%%EOF\n"
+local function show(v, d)
+ if type(v) == "userdata" then return "<" .. tostring(pdfe.type(v)) .. ">" end
+ if type(v) == "string" then return string.format("%q", v) end
+ if type(v) ~= "table" then return tostring(v) end
+ local k = {} for a in pairs(v) do k[#k + 1] = a end
+ table.sort(k, function(a, b) return tostring(a) < tostring(b) end)
+ for i, a in ipairs(k) do k[i] = tostring(a) .. "=" .. show(v[a]) end
+ return "{" .. table.concat(k, ",") .. "}"
+end
+local function put(name, ...)
+ local r = table.pack(...)
+ for i = 1, r.n do r[i] = show(r[i]) end
+ texio.write_nl("log", name .. ": " .. table.concat(r, " "))
+end
+local d = pdfe.new(pdf, string.len(pdf))
+put("bad", pdfe.new("junk", 4)) put("type", pdfe.type(d)) put("type", pdfe.type(1))
+for _, f in ipairs{"getstatus", "getversion", "getnofobjects", "getnofpages", "getsize", "getcatalog",
+ "gettrailer", "getinfo", "pagestotable", "getpages"} do put(f, pdfe[f](d)) put(f, pdfe[f]()) end
+for i = 0, 3 do put("page" .. i, pdfe.getpage(d, i)) end
+for i = 1, 2 do for _, b in ipairs{"MediaBox", "CropBox", "TrimBox"} do
+ put(b .. i, pdfe.getbox(pdfe.getpage(d, i), b)) end end
+local e = d.Catalog.Names local a = pdfe.getarray(e, "Arr")
+put("table", pdfe.dictionarytotable(e)) put("array", pdfe.arraytotable(a)) put("size", #e, #a, #e.RStream)
+for _, g in ipairs{"getstring", "getinteger", "getnumber", "getboolean", "getname", "getdictionary",
+ "getarray", "getstream", "getfromdictionary"} do
+ for _, k in ipairs{"Int", "Real", "Bool", "No", "Null", "Name", "Str", "Hex", "Arr", "Dict", "Ref", "RArr",
+  "RDict", "RStream", "Bad", "None"} do put(g .. " " .. k, pdfe[g](e, k)) end
+ for i = 0, 6 do put(g .. " " .. i, pdfe[g](a, i)) end end
+for i = 0, 16 do put("from " .. i, pdfe.getfromdictionary(e, i)) put("from " .. i, pdfe.getfromarray(a, i)) end
+for _, k in ipairs{"Str", "Hex"} do put(k, pdfe.getstring(e, k, true)) put(k, pdfe.getstring(e, k, false)) end
+for _, k in ipairs{"Ref", "RStream", "Bad"} do local _, r = pdfe.getfromdictionary(e, k) put(k, pdfe.getfromreference(r)) end
+put("index", e.Int, e.Str, e.Dict, e.Ref, e.RDict, e.None, e[1], a[1], a[2], a[5], a[6], a[0], d.Info, d.Trailer, d.Pages, d.X)
+local s = pdfe.getstream(e, "RStream")
+put("whole", pdfe.readwholestream(s, true)) put("whole", pdfe.readwholestream(s, false)) put("whole", pdfe.readwholestream(s))
+put("open", pdfe.openstream(s, true)) put("read", pdfe.readfromstream(s)) put("read", pdfe.readfromstream(s))
+put("close", pdfe.closestream(s)) put("call", s(true)) put("from", pdfe.getfromstream(s, "X")) put("from", pdfe.getfromstream(s, 1))
+put("index", s.X, s.Length, s.Filter, s.None) put("unencrypt", pdfe.unencrypt(d, "a", "b")) put("close", pdfe.close(d))
+}
+\end

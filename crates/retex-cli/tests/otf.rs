@@ -439,6 +439,39 @@ fn lualibs_table_getn() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// lualibs is loaded, whole, by the first use of one of its names that
+/// retex does not define itself, and not before.
+#[test]
+fn lualibs_loaded_when_used() {
+    let dir = std::env::temp_dir().join(format!("retex-otf-{}-lualibs2", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("l.lua"),
+        r#"local function loaded() return tostring(package.loaded.lualibs ~= nil) end
+local before = loaded() .. tostring(table.nosuch) .. tostring(nosuch) .. loaded()
+local text = utilities.templates.replace("a %b% c", { b = "X" })
+texio.write_nl("log", "lualibs: " .. table.concat({ before, text, loaded(),
+  ("abc"):tohex(), type(dir.mkdirs), type(inspect), type(gzip.compress) }, "|"))
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("l.tex"),
+        "\\documentclass{article}\n\\begin{document}\n\\directlua{dofile('l.lua')}\n\\end{document}\n",
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["--compat=lualatex", "-interaction=nonstopmode", "l.tex"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let log = std::fs::read_to_string(dir.join("l.log")).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    let expected = "lualibs: falsenilnilfalse|a X c|true|616263|function|function|function";
+    assert!(log.contains(expected), "{log}");
+}
+
 /// The rest of lualibs that packages call (luatexko, luadraw, luamml, …),
 /// with the results lualatex gives (observed), and LuaTeX's `sha2`.
 #[test]
@@ -744,6 +777,40 @@ fn added_substitution_features() {
     );
 }
 
+/// Arabic text in node mode in both directions, and the marks and
+/// characters missing from a font in both modes (`otf-arabic.tex`), as
+/// lualatex shapes them (`otf-arabic.expected`).
+#[test]
+fn arabic_and_missing_marks() {
+    if !have_font("Amiri-Regular.ttf") {
+        eprintln!("Amiri-Regular.ttf not installed; skipped");
+        return;
+    }
+    let got = showboxes("otf-arabic", |l| l.starts_with("G "));
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-arabic.expected")).unwrap(),
+    );
+}
+
+/// Font features defined in Lua, luaotfload's `protrusion` and `expansion`,
+/// and `mode=harf` without a script (`otf-luafeatures.tex`), as lualatex
+/// applies them (`otf-luafeatures.expected`).
+#[test]
+fn features_defined_in_lua() {
+    for f in ["Amiri-Regular.ttf", "FreeSerif.otf"] {
+        if !have_font(f) {
+            eprintln!("{f} not installed; skipped");
+            return;
+        }
+    }
+    let got = showboxes("otf-luafeatures", |l| l.starts_with("Q "));
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-luafeatures.expected")).unwrap(),
+    );
+}
+
 /// Kerns of variable font instances in node mode (`otf-vfkern.tex`,
 /// Junicode VF and Pennstander VF): pair kerns vary with their device
 /// tables at coordinates without avar, deltas rounded halves away from
@@ -848,6 +915,38 @@ fn assemblies_at_least_their_smallest_size() {
         &got,
         &std::fs::read_to_string(data("otf-assembly.expected")).unwrap(),
     );
+}
+
+/// Compares the boxes that `tests/data/<name>.tex` shows with lualatex's
+/// (`<name>.expected`); skipped without `font`.
+fn compare_boxes(name: &str, font: &str) {
+    if !have_font(font) {
+        eprintln!("{font} not installed; skipped");
+        return;
+    }
+    let got = showboxes(name, |l| {
+        ["..", ".\\", "> \\box", "\\hbox"]
+            .iter()
+            .any(|p| l.starts_with(p))
+    });
+    let expected = std::fs::read_to_string(data(&format!("{name}.expected"))).unwrap();
+    compare(&got, &expected);
+}
+
+/// Glyphs with a negative advance, which only their charstrings have: the
+/// brace of `\underbrace` below one character in Concrete Math (issue
+/// #118).
+#[test]
+fn negative_widths_of_charstrings() {
+    compare_boxes("otf-negative-width", "Concrete-Math.otf");
+}
+
+/// Accents are placed by their attachment points only when the last
+/// character of the nucleus is of an OpenType math font: not
+/// `\tilde{\mathbf{x}}` with a text font for `\mathbf`.
+#[test]
+fn accents_on_text_fonts() {
+    compare_boxes("otf-text-accents", "LibertinusMath-Regular.otf");
 }
 
 /// OpenType math kerns between a character and its sub- and superscripts

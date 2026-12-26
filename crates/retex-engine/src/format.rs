@@ -474,6 +474,7 @@ impl Engine {
                 math_chars: _,
                 vertical: _,
                 amended: _,
+                shaped_space: _,
             } = fi;
             fonts.bytes(&fi.name);
             fonts.i(fi.size.into());
@@ -1051,6 +1052,7 @@ impl Engine {
                     codes.insert(r.u32()?, r.i32()?);
                 }
             }
+            fi.drop_lig_kern();
             fi.ignore_ligatures = r.i32()?;
             if r.u()? != 0 {
                 fi.expansion = Some(crate::expansion::FontExpansion {

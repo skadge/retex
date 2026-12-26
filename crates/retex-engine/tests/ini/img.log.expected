@@ -1,0 +1,96 @@
+ restricted system commands enabled.
+**img.tex
+(./img.tex
+attribute_list bbox colordepth colorspace depth filename filepath height imagety
+pe index keepopen objnum pagebox page pages ref_count rotation stream transform 
+visiblefilename width xres xsize yres ysize
+none media crop bleed trim art
+none pdf png jpg jp2 jbig2 stream memstream
+new: filename=nil page=1 pages=0 pagebox=media imagetype=nil index=-1 objnum=nil
+ width=nil height=nil depth=nil xsize=0 ysize=0 rotation=0 xres=0 transform=0 re
+f_count=1 0,0,0,0
+new: filename=img-fixture.pdf page=1 pages=0 pagebox=media imagetype=nil index=-
+1 objnum=nil width=nil height=nil depth=nil xsize=0 ysize=0 rotation=0 xres=0 tr
+ansform=0 ref_count=1 0,0,0,0
+scan: filename=img-fixture.pdf page=1 pages=2 pagebox=media imagetype=pdf index=
+-1 objnum=nil width=13156352 height=19734528 depth=0 xsize=13156352 ysize=197345
+28 rotation=0 xres=0 transform=0 ref_count=1 0,0,13156352,19734528
+crop: filename=img-fixture.pdf page=1 pages=2 pagebox=crop imagetype=pdf index=-
+1 objnum=nil width=9242337 height=15129805 depth=0 xsize=9242337 ysize=15129805 
+rotation=0 xres=0 transform=0 ref_count=1 657818,1315635,9900155,16445440
+page: filename=img-fixture.pdf page=2 pages=2 pagebox=media imagetype=pdf index=
+-1 objnum=nil width=6578176 height=6578176 depth=0 xsize=6578176 ysize=6578176 r
+otation=3 xres=0 transform=0 ref_count=1 0,0,6578176,6578176
+width: filename=img-fixture.pdf page=1 pages=2 pagebox=media imagetype=pdf index
+=-1 objnum=nil width=6553600 height=9830400 depth=0 xsize=13156352 ysize=1973452
+8 rotation=0 xres=0 transform=0 ref_count=1 0,0,13156352,19734528
+text: filename=img-fixture.pdf page=1 pages=2 pagebox=media imagetype=pdf index=
+-1 objnum=nil width=3773050 height=5594039 depth=65536 xsize=13156352 ysize=1973
+4528 rotation=0 xres=0 transform=0 ref_count=1 0,0,13156352,19734528
+copy: filename=img-fixture.pdf page=1 pages=2 pagebox=media imagetype=pdf index=
+-1 objnum=nil width=nil height=500000 depth=0 xsize=13156352 ysize=19734528 rota
+tion=0 xres=0 transform=0 ref_count=2 0,0,13156352,19734528
+original: filename=img-fixture.pdf page=1 pages=2 pagebox=media imagetype=pdf in
+dex=-1 objnum=nil width=13156352 height=19734528 depth=0 xsize=13156352 ysize=19
+734528 rotation=0 xres=0 transform=0 ref_count=2 0,0,13156352,19734528
+2 2 333333 500000 0
+copy: filename=img-fixture.pdf page=1 pages=2 pagebox=media imagetype=pdf index=
+1 objnum=1 width=333333 height=500000 depth=0 xsize=13156352 ysize=19734528 rota
+tion=0 xres=0 transform=0 ref_count=2 0,0,13156352,19734528
+original: filename=img-fixture.pdf page=1 pages=2 pagebox=media imagetype=pdf in
+dex=1 objnum=1 width=13156352 height=19734528 depth=0 xsize=13156352 ysize=19734
+528 rotation=0 xres=0 transform=0 ref_count=2 0,0,13156352,19734528
+filename false
+page false
+pagebox false
+attr false
+colorspace false
+keepopen false
+width true
+transform true
+index true
+pages true
+bbox false
+set: filename=img-fixture.pdf page=1 pages=2 pagebox=media imagetype=pdf index=1
+ objnum=1 width=0 height=19734528 depth=0 xsize=13156352 ysize=19734528 rotation
+=0 xres=0 transform=0 ref_count=2 0,0,13156352,19734528
+filename false
+page false
+pagebox false
+attr false
+colorspace false
+keepopen false
+width true
+transform true
+index true
+pages true
+bbox false
+set: filename=img-fixture.pdf page=1 pages=2 pagebox=media imagetype=pdf index=-
+1 objnum=nil width=0 height=19734528 depth=0 xsize=13156352 ysize=19734528 rotat
+ion=0 xres=0 transform=0 ref_count=1 0,0,13156352,19734528
+twice: filename=img-fixture.pdf page=1 pages=2 pagebox=media imagetype=pdf index
+=1 objnum=1 width=0 height=39469056 depth=0 xsize=13156352 ysize=19734528 rotati
+on=0 xres=0 transform=0 ref_count=3 0,0,13156352,19734528
+write: filename=img-fixture.pdf page=1 pages=2 pagebox=media imagetype=pdf index
+=2 objnum=2 width=3000000 height=4500000 depth=0 xsize=13156352 ysize=19734528 r
+otation=0 xres=0 transform=0 ref_count=1 0,0,13156352,19734528
+write: filename=img-fixture.pdf page=2 pages=2 pagebox=media imagetype=pdf index
+=3 objnum=3 width=3000000 height=3000000 depth=0 xsize=6578176 ysize=6578176 rot
+ation=3 xres=0 transform=0 ref_count=1 0,0,6578176,6578176
+> \box0=
+\hbox(68.66455+0.0)x91.55273, direction TLT
+.\image(68.66455+0.0)x45.77637
+.\image(45.77637+0.0)x45.77637
+
+
+! OK.
+l.48 ...e, page = 2, height = 3000000})}}\showbox0
+                                                  
+
+)
+warning  (pdf backend): no pages of output.
+
+PDF statistics: 3 PDF objects out of 1000 (max. 8388607)
+ 0 named destinations out of 1000 (max. 131072)
+ 1 words of extra memory for PDF output out of 10000 (max. 100000000)
+

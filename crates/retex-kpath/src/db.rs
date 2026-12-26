@@ -212,6 +212,22 @@ impl LsR {
     /// Finds `name` (which may contain directory components) in a directory
     /// matching the path element `elt`.
     pub fn lookup(&self, name: &str, elt: &str) -> Option<PathBuf> {
+        self.each(name, elt, &mut |_| false)
+    }
+
+    /// All the files [`lookup`](Self::lookup) finds the first of.
+    pub fn lookup_all(&self, name: &str, elt: &str) -> Vec<PathBuf> {
+        let mut out = Vec::new();
+        self.each(name, elt, &mut |p| {
+            out.push(p.to_owned());
+            true
+        });
+        out
+    }
+
+    /// Gives `more` the files called `name` in the directories matching
+    /// `elt`, and returns the one after which it wants no more.
+    fn each(&self, name: &str, elt: &str, more: &mut dyn FnMut(&Path) -> bool) -> Option<PathBuf> {
         let (subdir, base) = match name.rfind('/') {
             Some(i) => (&name[..=i], &name[i + 1..]),
             None => ("", name),
@@ -240,7 +256,10 @@ impl LsR {
                     .strip_suffix(subdir)
                     .is_some_and(|parent| elt_matches(elt, parent))
                 {
-                    return Some(PathBuf::from(format!("{dir}{base}")));
+                    let found = PathBuf::from(format!("{dir}{base}"));
+                    if !more(&found) {
+                        return Some(found);
+                    }
                 }
             }
             i += 1;

@@ -43,6 +43,11 @@ fn j_is_terminal(j: i32, open: bool) -> bool {
     j >= 0 && !((0..=127).contains(&j) && open)
 }
 
+/// The name of `\directlua`'s chunks.
+pub(crate) const DIRECTLUA: &[u8] = b"=[\\directlua]";
+/// The name of `\latelua`'s chunks.
+pub(crate) const LATELUA: &[u8] = b"=[\\latelua]";
+
 impl Engine {
     /// Records a LaTeX/package warning written to the terminal (default
     /// output mode).
@@ -528,10 +533,11 @@ impl Engine {
             3 => self.append_ext_whatsit(crate::nodes::Whatsit::SavePos),
             4 | 5 => {
                 // \latelua: a whatsit executed at shipout.
+                let name = self.scan_lua_name().unwrap_or_default();
                 let data = self.scan_general_text();
                 self.append_ext_whatsit(crate::nodes::Whatsit::LateLua {
                     data: crate::nodes::LateData::Tokens(data),
-                    name: Vec::new(),
+                    name,
                 });
             }
             6 => {
@@ -685,8 +691,34 @@ impl Engine {
         self.print_to_string(|e| e.show_token_list(toks, 0, toks.len(), i64::MAX))
     }
 
-    /// Runs Lua code for `\directlua`.
-    pub(crate) fn run_lua(&mut self, code: &[u8]) {
+    /// What may precede the code of `\directlua` and `\latelua`, after
+    /// blanks and `\relax`: `name {…}`, the name of the chunk in Lua's
+    /// messages, or a register number, the Lua state of older LuaTeX, which
+    /// is ignored (observed; texosquery has `\directlua0{…}`).
+    pub(crate) fn scan_lua_name(&mut self) -> Option<Vec<u8>> {
+        loop {
+            self.get_x_token();
+            if !matches!(self.cur_cmd, Cmd::Spacer | Cmd::Relax) {
+                break;
+            }
+        }
+        self.back_input();
+        if self.cur_cmd == Cmd::LeftBrace {
+            return None;
+        }
+        if self.scan_keyword("name") {
+            let toks = self.scan_toks_expanded();
+            return Some(
+                self.print_to_string(|e| e.show_token_list(&toks, 0, toks.len(), i64::MAX)),
+            );
+        }
+        self.scan_register_num();
+        None
+    }
+
+    /// Runs Lua code for `\directlua` or `\latelua`; `name` is the chunk's
+    /// name for Lua.
+    pub(crate) fn run_lua(&mut self, name: &[u8], code: &[u8]) {
         let Some(host) = self.lua.clone() else {
             self.print_err("retex: \\directlua needs the Lua interpreter");
             self.help(&[]);
@@ -695,7 +727,7 @@ impl Engine {
         };
         self.figures.taint("Lua code");
         let t0 = std::time::Instant::now();
-        let r = host.run(self, "\\directlua", code);
+        let r = host.run(self, name, code);
         crate::timing::LUA.with(|a| a.add(t0));
         if crate::timing::enabled() && t0.elapsed().as_millis() >= 5 {
             let head = String::from_utf8_lossy(&code[..code.len().min(70)]).replace('\n', " ");
@@ -767,7 +799,7 @@ impl Engine {
         // making millions of calls (expl3's intarrays, l3regex). Observed:
         // a slot holding no function is ignored.
         let Some(host) = self.lua.clone() else {
-            return self.run_lua(b"");
+            return self.run_lua(DIRECTLUA, b"");
         };
         self.figure_lua_function();
         let t0 = std::time::Instant::now();
@@ -781,7 +813,7 @@ impl Engine {
     /// Calls stored Lua bytecode (`\luabytecode n`).
     pub(crate) fn call_lua_bytecode(&mut self, n: i32) {
         let code = format!("return lua.bytecode[{n}]()");
-        self.run_lua(code.as_bytes());
+        self.run_lua(DIRECTLUA, code.as_bytes());
     }
 
     /// Expandable Lua calls defined by `\luadef`.

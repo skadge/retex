@@ -105,6 +105,10 @@ pub(super) fn get_field(lua: &Lua, p: NodeRef, key: &str) -> mlua::Result<Value>
     {
         return Ok(Value::Nil);
     }
+    // Observed: the `width` of a kern is only for getwidth and setwidth.
+    if key == "width" && with_engine(lua, |e| e.nodes.id(p))? == id::KERN {
+        return Ok(Value::Nil);
+    }
     get_field_impl(lua, p, key, false)
 }
 
@@ -245,9 +249,14 @@ pub(super) fn get_field_impl(
                 cost,
                 depth,
                 height,
+                spec,
                 head,
-                ..
             } => match key {
+                "width" => R::I(spec.width.into()),
+                "stretch" => R::I(spec.stretch.into()),
+                "shrink" => R::I(spec.shrink.into()),
+                "stretch_order" => R::I(spec.stretch_order.into()),
+                "shrink_order" => R::I(spec.shrink_order.into()),
                 "cost" => R::I((*cost).into()),
                 "depth" => R::I((*depth).into()),
                 "height" => R::I((*height).into()),
@@ -637,7 +646,25 @@ pub(super) fn set_field(lua: &Lua, p: NodeRef, key: &str, v: Value) -> mlua::Res
                 "large_char" => *large_char = i as u32,
                 _ => {}
             },
-            NodeData::Ins { head, .. } | NodeData::Adjust { head } => {
+            NodeData::Ins {
+                cost,
+                depth,
+                height,
+                spec,
+                head,
+            } => match key {
+                "cost" => *cost = i as i32,
+                "depth" => *depth = i as i32,
+                "height" => *height = i as i32,
+                "width" => spec.width = i as i32,
+                "stretch" => spec.stretch = i as i32,
+                "shrink" => spec.shrink = i as i32,
+                "stretch_order" => spec.stretch_order = i as u8,
+                "shrink_order" => spec.shrink_order = i as u8,
+                "head" | "list" => *head = r,
+                _ => {}
+            },
+            NodeData::Adjust { head } => {
                 if key == "head" || key == "list" {
                     *head = r;
                 }
@@ -730,7 +757,7 @@ fn whatsit_field(e: &mut Engine, w: &retex_engine::nodes::Whatsit, key: &str) ->
     };
     match (w, key) {
         (Whatsit::Special { data }, "data") => R::S(data.to_vec()),
-        (Whatsit::LateLua { data, .. }, "data" | "string") => late(data),
+        (Whatsit::LateLua { data, .. }, "data" | "string" | "token") => late(data),
         (Whatsit::LateLua { name, .. }, "name") => R::S(name.clone()),
         (Whatsit::PdfLiteral { mode, .. }, "mode") => R::I((*mode).into()),
         (Whatsit::PdfLiteral { data, .. }, "data") => late(data),

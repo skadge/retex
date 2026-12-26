@@ -1923,6 +1923,7 @@ impl Engine {
                 }
                 b
             } else {
+                self.pack_expanded = adjust_spacing;
                 self.hpack(line, PackSpec::Exactly(cur_width))
             };
             // pdfTeX mode: once the line is packed (its warnings show

@@ -115,6 +115,7 @@ fonts.hashes.characters = fonts.hashes.characters or font_hash(function(id)
   if native.font_parameters(id) then return font.getfont(id).characters end
 end)
 fonts.hashes.quads = fonts.hashes.quads or {}
+local apply_lua_features = native.load_features(native)
 -- `fonts.handlers.otf.addfeature{ name = …, type = …, data = … }` (or
 -- `addfeature(name, spec)`): features of the types `kern`,
 -- `substitution`, `alternate`, `multiple`, `ligature` and
@@ -416,14 +417,21 @@ luaotfload.main = function()
     return head, last
   end
   local native_shape = native.node_processor
-  local function shape(head, groupcode)
-    local result = native_shape(head, groupcode)
+  local function shape(head, groupcode, size, packtype, direction)
+    local result = native_shape(head, groupcode, size, packtype, direction)
     if not any_letterspaced or result == false then
       return result
     end
     local h = result == true and head or result
     if not h then return result end
     return (letterspace_list(h, nil))
+  end
+  -- The fontloader's own handler, which shapes a list (luatexko).
+  nodes = nodes or {}
+  nodes.simple_font_handler = nodes.simple_font_handler or function(head, ...)
+    local result = head and shape(head, ...)
+    if result == true or not result then return head end
+    return result
   end
   local dispatch = shape
   local call_callback = lb.call_callback
@@ -439,7 +447,7 @@ luaotfload.main = function()
     elseif result ~= true then
       head = result
     end
-    result = shape(head, groupcode)
+    result = shape(head, groupcode, nil, nil, direction)
     if result == false then
       node.flush_list(head)
       return nil
@@ -492,6 +500,7 @@ luaotfload.main = function()
   local function define_font(name, size, id)
     local f = native.define_font(name, size, id)
     if type(f) == "number" and type(name) == "string" then
+      apply_lua_features(name, f)
       local factor = tonumber(name:match("[:;]kernfactor=([-%d.]+)") or "")
       local percent = tonumber(name:match("[:;]letterspace=([-%d.]+)") or "")
       factor = factor or (percent and percent / 100)
@@ -663,6 +672,9 @@ end
 return luaotfload
 "#;
 
+/// The font features defined in Lua.
+const FEATURES_LUA: &str = include_str!("../data/fontfeatures.lua");
+
 /// lualibs' `utf` table: the functions packages call, with the behaviour
 /// observed in lualatex (`utf.byte` and `utf.sub` count characters as
 /// `string.byte` and `string.sub` count bytes; `utf.len` and `utf.byte`
@@ -783,7 +795,14 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     native.set(
         "node_processor",
-        lua.create_function(|lua, (head, _group): (Value, Value)| {
+        lua.create_function(|lua, args: mlua::MultiValue| {
+            // As the callbacks: head, group, size, packtype, direction.
+            let head = args.front().cloned().unwrap_or(Value::Nil);
+            let rtl = match args.get(4) {
+                Some(Value::String(s)) => s.as_bytes() == b"TRT",
+                Some(Value::Integer(d)) => *d == 1,
+                _ => false,
+            };
             let h = match &head {
                 Value::UserData(u) => u
                     .borrow::<crate::nodelib::LNode>()
@@ -792,7 +811,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 _ => None,
             };
             if let Some(h) = h {
-                let nh = with_engine(lua, |e| process_list(e, h))?;
+                let nh = with_engine(lua, |e| process_list(e, h, rtl))?;
                 for (n, l, r) in crate::otfnodes::take_injections() {
                     crate::nodelib::set_injections(lua, n, l, r)?;
                 }
@@ -868,6 +887,31 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     // `fonts.handlers.otf.addfeature`: the feature's name and its
     // specification (`type`, `data`, and `lookups` for chained
     // substitutions). Returns false for a type retex does not support.
+    native.set(
+        "load_features",
+        lua.create_function(|lua, native: mlua::Table| {
+            lua.load(FEATURES_LUA)
+                .set_name("=luaotfload-features")
+                .call::<mlua::Function>(native)
+        })?,
+    )?;
+    native.set(
+        "update_font",
+        lua.create_function(|lua, (t, f, space): (mlua::Table, u32, Option<f64>)| {
+            crate::fonttable::update_font(lua, &t, f)?;
+            with_engine(lua, |e| {
+                e.fonts.fonts[f as usize].shaped_space = space.map(|x| x.round() as i32);
+            })
+        })?,
+    )?;
+    // The width HarfBuzz gives to a space alone in font `f`.
+    native.set(
+        "harf_space",
+        lua.create_function(|lua, f: u32| {
+            let lf = with_engine(lua, |e| loaded_font(e, f))?;
+            Ok(lf.and_then(|lf| lf.harf()?.space_width(&lf.tex, &[], &[])))
+        })?,
+    )?;
     native.set(
         "add_feature",
         lua.create_function(|lua, (name, spec): (String, mlua::Table)| {
@@ -1427,6 +1471,7 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
             vertical: false,
             frozen: false,
             amended: false,
+            shaped_space: None,
             math_chars: {
                 let mc = tex.math_chars(&font.file);
                 (!mc.is_empty()).then(|| Rc::new(convert_math_chars(mc)))

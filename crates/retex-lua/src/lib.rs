@@ -36,6 +36,7 @@ mod lualib;
 pub mod luaotfload;
 mod mimelib;
 mod mplib;
+mod names;
 mod nestlib;
 pub mod nodelib;
 mod otfactual;
@@ -49,6 +50,9 @@ mod siolib;
 mod upattern;
 // Not in the browser build: std::net makes the module import WASI
 // sockets, which runtimes without network access (Node's WASI) lack.
+mod imglib;
+mod pdfelib;
+mod pdfscanner;
 #[cfg(not(target_family = "wasm"))]
 mod socketlib;
 mod statuslib;
@@ -56,6 +60,7 @@ mod texiolib;
 mod texlib;
 mod tokenlib;
 mod vflib;
+mod ziplib;
 mod zliblib;
 
 /// The scoped engine references lent to Lua, innermost last (app data:
@@ -242,7 +247,9 @@ where
                            end
                          end
                        end
-                       set(nil)
+                       local mt = package.loaded.node
+                         and debug.getmetatable(package.loaded.node.new(0))
+                       set(mt and mt.__newindex == fn and '__newindex' or nil)
                      end",
                 )
                 .set_name("=[retex]")
@@ -367,6 +374,10 @@ impl LuaTexHost {
         pdflib::install(&lua)?;
         vflib::install(&lua)?;
         zliblib::install(&lua)?;
+        pdfelib::install(&lua)?;
+        pdfscanner::install(&lua)?;
+        ziplib::install(&lua)?;
+        imglib::install(&lua)?;
         mimelib::install(&lua)?;
         retex_engine::timing::mark("create: Lua libraries");
         retex_lpeg::install(&lua)?;
@@ -670,11 +681,13 @@ fn live(engine: &Engine, p: retex_engine::nodes::NodeRef) -> retex_engine::nodes
 const READERS: &str = "retex.readers";
 
 impl LuaHost for LuaTexHost {
-    fn run(&self, engine: &mut Engine, name: &str, code: &[u8]) -> Result<(), String> {
-        let chunk_name = format!("=[{name}]");
+    fn run(&self, engine: &mut Engine, name: &[u8], code: &[u8]) -> Result<(), String> {
+        let chunk_name = String::from_utf8_lossy(name).into_owned();
         if code.len() > CHUNK_CACHE_CODE {
             return self.run_chunk(engine, |lua| {
-                lua.load(code).set_name(chunk_name.as_str()).exec()
+                lua.load(&*names::ascii_names(code))
+                    .set_name(chunk_name.as_str())
+                    .exec()
             });
         }
         let key = (chunk_name, code.to_vec());
@@ -684,7 +697,13 @@ impl LuaHost for LuaTexHost {
             None => {
                 // A chunk that does not compile reports its error as it
                 // runs (it is not kept).
-                match self.lua.load(code).set_name(key.0.as_str()).into_function() {
+                let code = names::ascii_names(code);
+                match self
+                    .lua
+                    .load(&*code)
+                    .set_name(key.0.as_str())
+                    .into_function()
+                {
                     Ok(f) => {
                         let mut chunks = self.chunks.borrow_mut();
                         if chunks.len() >= CHUNK_CACHE_SIZE {
@@ -1371,6 +1390,7 @@ fn luatex_traceback(s: &str) -> String {
         if l == "\t[C]: in function 'error'" && next_is_wrapper {
             let name = LAST_WRAPPED_ERROR.with(|c| c.borrow().clone());
             out.push(match name {
+                Some(n) if n.starts_with("__") => format!("\t[C]: in metamethod '{n}'"),
                 Some(n) => format!("\t[C]: in function '{n}'"),
                 None => "\t[C]: in ?".to_string(),
             });

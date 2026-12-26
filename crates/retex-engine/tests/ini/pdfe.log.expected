@@ -1,0 +1,330 @@
+ restricted system commands enabled.
+**pdfe.tex
+(./pdfe.tex
+warning  (pdfe lib): no valid pdf mem stream
+bad: 
+type: "pdfe"
+type: 
+getstatus: 0
+warning  (pdfe lib): lua <pdfe document> expected
+getstatus: 
+getversion: 1 6
+warning  (pdfe lib): lua <pdfe document> expected
+getversion: 
+getnofobjects: 9
+warning  (pdfe lib): lua <pdfe document> expected
+getnofobjects: 
+getnofpages: 2
+warning  (pdfe lib): lua <pdfe document> expected
+getnofpages: 
+getsize: 1059
+warning  (pdfe lib): lua <pdfe document> expected
+getsize: 
+getcatalog: <pdfe.dictionary>
+warning  (pdfe lib): lua <pdfe document> expected
+getcatalog: 
+gettrailer: <pdfe.dictionary>
+warning  (pdfe lib): lua <pdfe document> expected
+gettrailer: 
+getinfo: <pdfe.dictionary>
+warning  (pdfe lib): lua <pdfe document> expected
+getinfo: 
+pagestotable: {1={1=<pdfe.dictionary>,2=4,3=3},2={1=<pdfe.dictionary>,2=5,3=4}}
+warning  (pdfe lib): lua <pdfe document> expected
+pagestotable: 
+getpages: {1=<pdfe.dictionary>,2=<pdfe.dictionary>}
+warning  (pdfe lib): lua <pdfe document> expected
+getpages: 
+page0: 
+page1: <pdfe.dictionary>
+page2: <pdfe.dictionary>
+page3: 
+MediaBox1: {1=0.0,2=0.0,3=200.0,4=300.0}
+CropBox1: {1=10.0,2=20.0,3=150.5,4=250.0}
+TrimBox1: 
+MediaBox2: {1=0.0,2=0.0,3=100.0,4=100.0}
+CropBox2: 
+TrimBox2: 
+table: {Arr={1=7,2=<pdfe.array>,3=6},Bad={1=10,2=<pdfe.reference>,3=99},Bool={1=
+2,2=true},Dict={1=8,2=<pdfe.dictionary>,3=1},Hex={1=6,2="616263",3=true},Int={1=
+3,2=7},Name={1=5,2="Na me"},No={1=2,2=false},Null={1=1},RArr={1=10,2=<pdfe.refer
+ence>,3=7},RDict={1=10,2=<pdfe.reference>,3=1},RStream={1=10,2=<pdfe.reference>,
+3=6},Real={1=4,2=2.75},Ref={1=10,2=<pdfe.reference>,3=8},Str={1=6,2="a\\(b\\)\\n
+",3=false}}
+array: {1={1=3,2=1},2={1=4,2=-2.5},3={1=6,2="s",3=false},4={1=5,2="N"},5={1=10,2
+=<pdfe.reference>,3=8},6={1=10,2=<pdfe.reference>,3=99}}
+size: 15 6 3
+getstring Int: 
+getstring Real: 
+getstring Bool: 
+getstring No: 
+getstring Null: 
+getstring Name: 
+getstring Str: "a\\(b\\)\\n"
+getstring Hex: "616263"
+getstring Arr: 
+getstring Dict: 
+getstring Ref: 
+getstring RArr: 
+getstring RDict: 
+getstring RStream: 
+getstring Bad: 
+getstring None: 
+getstring 0: 
+getstring 1: 
+getstring 2: "s"
+getstring 3: 
+getstring 4: 
+getstring 5: 
+getstring 6: 
+getinteger Int: 7
+getinteger Real: 
+getinteger Bool: 
+getinteger No: 
+getinteger Null: 
+getinteger Name: 
+getinteger Str: 
+getinteger Hex: 
+getinteger Arr: 
+getinteger Dict: 
+getinteger Ref: 42
+getinteger RArr: 
+getinteger RDict: 
+getinteger RStream: 
+getinteger Bad: 
+getinteger None: 
+getinteger 0: 1
+getinteger 1: 
+getinteger 2: 
+getinteger 3: 
+getinteger 4: 42
+getinteger 5: 
+getinteger 6: 
+getnumber Int: 7.0
+getnumber Real: 2.75
+getnumber Bool: 
+getnumber No: 
+getnumber Null: 
+getnumber Name: 
+getnumber Str: 
+getnumber Hex: 
+getnumber Arr: 
+getnumber Dict: 
+getnumber Ref: 42.0
+getnumber RArr: 
+getnumber RDict: 
+getnumber RStream: 
+getnumber Bad: 
+getnumber None: 
+getnumber 0: 1.0
+getnumber 1: -2.5
+getnumber 2: 
+getnumber 3: 
+getnumber 4: 42.0
+getnumber 5: 
+getnumber 6: 
+getboolean Int: 
+getboolean Real: 
+getboolean Bool: true
+getboolean No: false
+getboolean Null: 
+getboolean Name: 
+getboolean Str: 
+getboolean Hex: 
+getboolean Arr: 
+getboolean Dict: 
+getboolean Ref: 
+getboolean RArr: 
+getboolean RDict: 
+getboolean RStream: 
+getboolean Bad: 
+getboolean None: 
+getboolean 0: 
+getboolean 1: 
+getboolean 2: 
+getboolean 3: 
+getboolean 4: 
+getboolean 5: 
+getboolean 6: 
+getname Int: 
+getname Real: 
+getname Bool: 
+getname No: 
+getname Null: 
+getname Name: "Na me"
+getname Str: 
+getname Hex: 
+getname Arr: 
+getname Dict: 
+getname Ref: 
+getname RArr: 
+getname RDict: 
+getname RStream: 
+getname Bad: 
+getname None: 
+getname 0: 
+getname 1: 
+getname 2: 
+getname 3: "N"
+getname 4: 
+getname 5: 
+getname 6: 
+getdictionary Int: 
+getdictionary Real: 
+getdictionary Bool: 
+getdictionary No: 
+getdictionary Null: 
+getdictionary Name: 
+getdictionary Str: 
+getdictionary Hex: 
+getdictionary Arr: 
+getdictionary Dict: <pdfe.dictionary>
+getdictionary Ref: 
+getdictionary RArr: 
+getdictionary RDict: <pdfe.dictionary>
+getdictionary RStream: 
+getdictionary Bad: 
+getdictionary None: 
+getdictionary 0: 
+getdictionary 1: 
+getdictionary 2: 
+getdictionary 3: 
+getdictionary 4: 
+getdictionary 5: 
+getdictionary 6: 
+getarray Int: 
+getarray Real: 
+getarray Bool: 
+getarray No: 
+getarray Null: 
+getarray Name: 
+getarray Str: 
+getarray Hex: 
+getarray Arr: <pdfe.array>
+getarray Dict: 
+getarray Ref: 
+getarray RArr: <pdfe.array>
+getarray RDict: 
+getarray RStream: 
+getarray Bad: 
+getarray None: 
+getarray 0: 
+getarray 1: 
+getarray 2: 
+getarray 3: 
+getarray 4: 
+getarray 5: 
+getarray 6: 
+getstream Int: 
+getstream Real: 
+getstream Bool: 
+getstream No: 
+getstream Null: 
+getstream Name: 
+getstream Str: 
+getstream Hex: 
+getstream Arr: 
+getstream Dict: 
+getstream Ref: 
+getstream RArr: 
+getstream RDict: 
+getstream RStream: <pdfe.stream> <pdfe.dictionary>
+getstream Bad: 
+getstream None: 
+getstream 0: 
+getstream 1: 
+getstream 2: 
+getstream 3: 
+getstream 4: 
+getstream 5: 
+getstream 6: 
+getfromdictionary Int: 3 7
+getfromdictionary Real: 4 2.75
+getfromdictionary Bool: 2 true
+getfromdictionary No: 2 false
+getfromdictionary Null: 1 nil
+getfromdictionary Name: 5 "Na me"
+getfromdictionary Str: 6 "a\\(b\\)\\n" false
+getfromdictionary Hex: 6 "616263" true
+getfromdictionary Arr: 7 <pdfe.array> 6
+getfromdictionary Dict: 8 <pdfe.dictionary> 1
+getfromdictionary Ref: 10 <pdfe.reference> 8
+getfromdictionary RArr: 10 <pdfe.reference> 7
+getfromdictionary RDict: 10 <pdfe.reference> 1
+getfromdictionary RStream: 10 <pdfe.reference> 6
+getfromdictionary Bad: 10 <pdfe.reference> 99
+getfromdictionary None: 
+warning  (pdfe lib): lua <pdfe dictionary> expected
+getfromdictionary 0: 
+warning  (pdfe lib): lua <pdfe dictionary> expected
+getfromdictionary 1: 
+warning  (pdfe lib): lua <pdfe dictionary> expected
+getfromdictionary 2: 
+warning  (pdfe lib): lua <pdfe dictionary> expected
+getfromdictionary 3: 
+warning  (pdfe lib): lua <pdfe dictionary> expected
+getfromdictionary 4: 
+warning  (pdfe lib): lua <pdfe dictionary> expected
+getfromdictionary 5: 
+warning  (pdfe lib): lua <pdfe dictionary> expected
+getfromdictionary 6: 
+from 0: 
+from 0: 
+from 1: "Int" 3 7
+from 1: 3 1
+from 2: "Real" 4 2.75
+from 2: 4 -2.5
+from 3: "Bool" 2 true
+from 3: 6 "s" false
+from 4: "No" 2 false
+from 4: 5 "N"
+from 5: "Null" 1 nil
+from 5: 10 <pdfe.reference> 8
+from 6: "Name" 5 "Na me"
+from 6: 10 <pdfe.reference> 99
+from 7: "Str" 6 "a\\(b\\)\\n" false
+from 7: 
+from 8: "Hex" 6 "616263" true
+from 8: 
+from 9: "Arr" 7 <pdfe.array> 6
+from 9: 
+from 10: "Dict" 8 <pdfe.dictionary> 1
+from 10: 
+from 11: "Ref" 10 <pdfe.reference> 8
+from 11: 
+from 12: "RArr" 10 <pdfe.reference> 7
+from 12: 
+from 13: "RDict" 10 <pdfe.reference> 1
+from 13: 
+from 14: "RStream" 10 <pdfe.reference> 6
+from 14: 
+from 15: "Bad" 10 <pdfe.reference> 99
+from 15: 
+from 16: 
+from 16: 
+Str: "a(b)\
+"
+Str: "a\\(b\\)\\n" false
+Hex: "abc"
+Hex: "616263" true
+Ref: 3 42
+RStream: 9 <pdfe.stream> <pdfe.dictionary> 3
+Bad: 
+index: 7 "a\\(b\\)\\n" <pdfe.dictionary> 42 <pdfe.dictionary> nil 7 1 -2.5 42 ni
+l nil <pdfe.dictionary> <pdfe.dictionary> {1=<pdfe.dictionary>,2=<pdfe.dictionar
+y>} nil
+whole: "Hello!" 6
+whole: "48656C6C6F21>" 13
+whole: "48656C6C6F21>" 13
+open: true
+read: "Hello!" 6
+read: "" 0
+close: 
+call: "Hello!" 6
+from: 10 <pdfe.reference> 7
+from: "Length" 3 13
+index: <pdfe.array> 13 "ASCIIHexDecode" nil
+unencrypt: 0
+close: )
+No pages of output.
+

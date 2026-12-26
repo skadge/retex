@@ -163,6 +163,15 @@ lualatex aplica también las ligaduras y las sustituciones simples
 añadidas en modo base (\texttt{Renderer=Basic}); retex solo las aplica
 en modo nodo.
 
+Una característica también puede ser una función Lua que modifica la tabla de
+la fuente, entregada a \texttt{fonts.constructors.features.otf.register} como
+\emph{manipulator}, como hace \pkg{luatexko} para la escritura vertical y la
+puntuación comprimida. retex vuelve a leer las dimensiones, la protrusión, los
+factores de expansión y los caracteres virtuales de la tabla. Las
+características \texttt{protrusion=default} y \texttt{expansion=default} de
+luaotfload funcionan en los modos nodo y base. Los objetos Lua de HarfBuzz
+(\texttt{hb.shared.font}) no existen en retex.
+
 \subsection{Funciones de retrollamada de Lua}
 \label{sec:lua-callbacks}
 \index{funciones de retrollamada}

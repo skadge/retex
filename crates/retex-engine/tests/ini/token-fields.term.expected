@@ -20,10 +20,10 @@ x: command=82 cmdname=char_given mode=65 index=65 csname=x active=false expanda
 ble=false protected=false
 y: command=83 cmdname=math_given mode=4660 index=4660 csname=y active=false exp
 andable=false protected=false
-p: command=147 cmdname=call index set csname=p active=false expandable=true pro
-tected=true
-q: command=147 cmdname=call index set csname=q active=false expandable=true pro
-tected=false
+p: command=147 cmdname=call csname=p active=false expandable=true protected=tru
+e
+q: command=147 cmdname=call csname=q active=false expandable=true protected=fal
+se
 r: command=0 cmdname=relax index nil csname=r active=false expandable=false pro
 tected=false
 relax: command=0 cmdname=relax index nil csname=relax active=false expandable=f
@@ -56,8 +56,8 @@ everypar: command=87 cmdname=assign_toks index nil csname=everypar active=false
  expandable=false protected=false
 baselineskip: command=91 cmdname=assign_glue index nil csname=baselineskip acti
 ve=false expandable=false protected=false
-active: command=147 cmdname=call index set csname=~ active=true expandable=true
- protected=false
+active: command=147 cmdname=call csname=~ active=true expandable=true protected
+=false
 a: command=11 cmdname=letter mode=97 index=97 csname=nil active=false expandabl
 e=false protected=false
 ##: command=6 cmdname=mac_param mode=1 index=1 csname=nil active=false expandab

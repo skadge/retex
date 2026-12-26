@@ -19,7 +19,8 @@
 //!   `---`) only the last one becomes such a discretionary, and only when
 //!   the run follows a glyph with a non-zero hyphenation code and is
 //!   followed by a glyph, and at most once between two glues; a kern also
-//!   prevents it until the next glue. So `a--b` becomes `a-{-||-}b`, while
+//!   prevents it until the next glue, as does a glyph of another language
+//!   just before the run. So `a--b` becomes `a-{-||-}b`, while
 //!   `16--19`, `1--a` and the second dash of `a--b--c` stay as they are
 //!   (observed with luatex);
 //! * ligatures form within the main list and within each list of a
@@ -266,6 +267,12 @@ impl Engine {
                     last = q;
                     len += 1;
                     q = self.nodes.next(q);
+                }
+                // Observed: after a glyph of another language (`\verb|a|---b`)
+                // no run of several hyphens is broken before the next glue.
+                let lang = |n| self.nodes.glyph(n).map(|g| g.lang);
+                if prev != head && lang(prev).is_some_and(|l| Some(l) != lang(p)) {
+                    armed = false;
                 }
                 let followed = !q.is_null() && self.nodes.is_glyph(q);
                 let convert =

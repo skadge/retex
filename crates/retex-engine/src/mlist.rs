@@ -125,6 +125,18 @@ pub struct MathState {
     pub(crate) op_kern: i32,
 }
 
+/// The shift of an accent `accent` wide centred on a nucleus `w` wide,
+/// without attachment points. LuaTeX places it so when the last character
+/// fetched, in general that of the nucleus, is not of an OpenType math
+/// font, whatever the font of the accent (observed). For a character
+/// nucleus it follows TeX82; otherwise it centres one unit to the right.
+/// An accent without width starts at the right of the nucleus (observed:
+/// the combining accents of OpenType fonts, drawn left of their origin).
+fn centred_accent_shift(w: i32, accent: i32, char_nucleus: bool) -> i32 {
+    let shift = if accent == 0 { w } else { half(w - accent) };
+    if char_nucleus { shift } else { shift + 1 }
+}
+
 /// The size belonging to a style.
 pub(crate) fn style_size(s: i32) -> u32 {
     if s < 4 { 0 } else { ((s - 2) / 2) as u32 }
@@ -473,6 +485,7 @@ impl Engine {
         };
         let size = self.ts.math.size;
         let f = self.fam_fnt(fam, size);
+        self.ts.math_last_font = f;
         if f == 0 {
             self.print_err("");
             self.print_size(size);
@@ -571,7 +584,12 @@ impl Engine {
         if let Some(t) = self.tfm_of(f)
             && let Some(ci) = t.char_info(c)
         {
-            return (ci.tag, u32::from(ci.remainder));
+            let dropped = self.font(f).dropped_tags(c);
+            return match ci.tag {
+                2 if dropped & 2 != 0 => (0, 0),
+                3 if dropped & 4 != 0 => (0, 0),
+                tag => (tag, u32::from(ci.remainder)),
+            };
         }
         if let Some(m) = self.math_char(f, c) {
             if let Some(n) = m.next {
@@ -1639,6 +1657,7 @@ impl Engine {
             char_nucleus = true;
         }
         let mut x = self.clean_box(nuc, st, list_sub::NUCLEUS);
+        let by_attachment = self.is_opentype_math_font(self.ts.math_last_font);
         let (w, mut h, d0) = self
             .nodes
             .box_data(x)
@@ -1719,7 +1738,7 @@ impl Engine {
                 .map_or((0, 0), |b| (b.height, b.depth));
             delta = half(yh + yd + h0 + d0) + (h - h0);
         }
-        let shift = if opentype {
+        let shift = if by_attachment {
             // Top accent attachments: that of a character nucleus (else
             // half its width) minus that of the accent (else half its
             // width).
@@ -1736,12 +1755,8 @@ impl Engine {
                 .filter(|_| !assembled)
                 .unwrap_or(half(yw));
             a - b
-        } else if char_nucleus {
-            // For a character nucleus LuaTeX follows TeX82; otherwise it
-            // centers one unit to the right (observed: half(w - wa) + 1).
-            s + half(w - yw)
         } else {
-            s + half(w - yw) + 1
+            s + centred_accent_shift(w, yw, char_nucleus)
         };
         if let Some(b) = self.nodes.box_data_mut(y) {
             b.shift = shift;
@@ -1825,6 +1840,8 @@ impl Engine {
         } else {
             self.clean_box(nuc, self.ts.math.style, list_sub::NUCLEUS)
         };
+        let last_font = nuc_char.map_or(self.ts.math_last_font, |(nf, _)| nf);
+        let by_attachment = self.is_opentype_math_font(last_font);
         let (bw, xh) = self
             .nodes
             .box_data(x)
@@ -1859,7 +1876,7 @@ impl Engine {
         let (y, assembled) = self.accent_char_box(f, c, tw, fixed);
         self.attr_restore(saved);
         let yw = self.nodes.box_data(y).map_or(0, |b| b.width);
-        let shift = if self.is_opentype_math_font(f) {
+        let shift = if by_attachment {
             let a = nuc_char
                 .filter(|_| self.noad_field(q, Field::Sup).is_null())
                 .and_then(|(nf, nc)| self.math_char(nf, nc).and_then(|m| m.top_accent))
@@ -1870,10 +1887,8 @@ impl Engine {
                 .filter(|_| !assembled)
                 .unwrap_or(half(yw));
             a - b
-        } else if nuc_char.is_some() {
-            half(w - yw)
         } else {
-            w / 2 - yw / 2 + 1
+            centred_accent_shift(w, yw, nuc_char.is_some())
         };
         if let Some(b) = self.nodes.box_data_mut(y) {
             b.shift = shift;

@@ -27,6 +27,11 @@ fn dimen(t: &Table, key: &str) -> mlua::Result<Option<i32>> {
 
 /// Builds a [`FontInfo`] from a Lua font table.
 pub fn font_from_table(t: &Table) -> mlua::Result<FontInfo> {
+    read_font(t, true)
+}
+
+/// [`font_from_table`], or without the characters.
+fn read_font(t: &Table, with_characters: bool) -> mlua::Result<FontInfo> {
     let mut info = FontInfo::null();
     info.name = t
         .get::<Option<mlua::String>>("name")?
@@ -76,7 +81,9 @@ pub fn font_from_table(t: &Table) -> mlua::Result<FontInfo> {
         }
     }
     info.params = params;
-    read_characters(t, &mut info)?;
+    if with_characters {
+        read_characters(t, &mut info)?;
+    }
     if let Some(mc) = t.get::<Option<Table>>("MathConstants")? {
         let mut m = retex_engine::fonts::MathConstants::new();
         for pair in mc.pairs::<String, f64>() {
@@ -137,6 +144,13 @@ fn read_characters(t: &Table, info: &mut FontInfo) -> mlua::Result<()> {
                     index: ct.get::<Option<u32>>("index")?.unwrap_or(c),
                 },
             );
+        }
+        // `\lpcode`, `\rpcode` and `\efcode`.
+        for (codes, key) in info.char_codes.iter_mut().zip(CODE_FIELDS) {
+            match dimen(&ct, key)? {
+                Some(v) => codes.insert(c, v),
+                None => codes.remove(&c),
+            };
         }
         // `ligatures[next] = { char, type }` and `kerns[next]`.
         let mut steps = Vec::new();
@@ -248,6 +262,44 @@ fn math_fields(ct: &Table) -> mlua::Result<MathCharInfo> {
     })
 }
 
+/// The fields of a character table with its `\lpcode`, `\rpcode` and
+/// `\efcode`, in the order of `FontInfo::char_codes`.
+pub(crate) const CODE_FIELDS: [&str; 3] =
+    ["left_protruding", "right_protruding", "expansion_factor"];
+
+/// Gives font `f` what a font feature defined in Lua changed in its table
+/// `t`: the characters' dimensions, protrusion and packets, the
+/// parameters and the expansion.
+pub(crate) fn update_font(lua: &Lua, t: &Table, f: u32) -> mlua::Result<()> {
+    // The characters are in the table once something has read them.
+    let touched = !t.raw_get::<Value>("characters")?.is_nil();
+    let new = read_font(t, touched)?;
+    crate::with_engine(lua, |e| {
+        let fi = &mut e.fonts.fonts[f as usize];
+        for (c, m) in &new.chars {
+            if let Some(old) = fi.chars.get_mut(c) {
+                *old = CharMetrics {
+                    index: old.index,
+                    ..*m
+                };
+            }
+        }
+        if touched {
+            fi.char_codes = new.char_codes;
+            fi.amended = true;
+        }
+        fi.expansion = new.expansion.or(fi.expansion);
+        for (old, v) in fi.params.iter_mut().zip(&new.params).skip(1) {
+            *old = *v;
+        }
+        e.fonts.invalidate_dense(f);
+    })?;
+    if touched {
+        attach_commands(lua, t, f)?;
+    }
+    Ok(())
+}
+
 /// `font.addcharacters(f, t)`: adds the characters of table `t` to font
 /// `f`, replacing those it has. A `fonts` table replaces the local fonts
 /// of its virtual characters (observed).
@@ -275,7 +327,7 @@ pub fn attach_commands(lua: &Lua, t: &Table, f: u32) -> mlua::Result<()> {
     };
     // A font that is virtual already (`font.addcharacters`) keeps its
     // other characters and, without a `fonts` table, its local fonts.
-    let old = crate::with_engine(lua, |e| e.font(f).vf.clone())?;
+    let (old, size) = crate::with_engine(lua, |e| (e.font(f).vf.clone(), e.font(f).size))?;
     let mut packets: HashMap<u32, Box<[PacketCommand]>, retex_engine::hash::FastHash> = old
         .as_ref()
         .map_or_else(HashMap::default, |v| v.packets.clone());
@@ -285,7 +337,7 @@ pub fn attach_commands(lua: &Lua, t: &Table, f: u32) -> mlua::Result<()> {
             continue;
         };
         if let Some(cmds) = ct.get::<Option<Table>>("commands")? {
-            packets.insert(c as u32, packet(lua, &cmds)?.into_boxed_slice());
+            packets.insert(c as u32, packet(lua, &cmds, size)?.into_boxed_slice());
             changed = true;
         } else {
             changed |= packets.remove(&(c as u32)).is_some();
@@ -344,8 +396,20 @@ fn local_font(lua: &Lua, entry: &Table, f: u32) -> mlua::Result<u32> {
     crate::with_engine(lua, |e| e.load_font(&name, size).unwrap_or(0))
 }
 
+/// Length `x` of a packet of a font of size `size`. Observed: LuaTeX keeps
+/// it as a fraction of the size in units of 2^-20, and rounds down both
+/// times (65536 in a font at 10pt becomes 65535). LuaTeX stops at lengths of
+/// 16 times the size; they are kept here.
+fn packet_length(x: i64, size: i32) -> i32 {
+    let z = i64::from(size);
+    if z <= 0 || x.abs() >= 16 * z {
+        return x as i32;
+    }
+    retex_font::tfm::FixScaler::new(size).scale((x << 20).div_euclid(z) as i32)
+}
+
 /// The packet of one character's `commands` table.
-fn packet(lua: &Lua, cmds: &Table) -> mlua::Result<Vec<PacketCommand>> {
+fn packet(lua: &Lua, cmds: &Table, size: i32) -> mlua::Result<Vec<PacketCommand>> {
     let num = |v: Option<&Value>| -> i64 {
         match v {
             Some(Value::Integer(n)) => *n,
@@ -353,6 +417,10 @@ fn packet(lua: &Lua, cmds: &Table) -> mlua::Result<Vec<PacketCommand>> {
             Some(v @ Value::String(_)) => lua.coerce_integer(v.clone()).ok().flatten().unwrap_or(0),
             _ => 0,
         }
+    };
+    let length = |v: Option<&Value>| match v {
+        Some(Value::Number(x)) => packet_length(x.round() as i64, size),
+        v => packet_length(num(v), size),
     };
     let bytes = |v: Option<&Value>| -> Option<Vec<u8>> {
         match v {
@@ -384,13 +452,13 @@ fn packet(lua: &Lua, cmds: &Table) -> mlua::Result<Vec<PacketCommand>> {
                 out.push(PacketCommand::Font(num(arg(1)).wrapping_sub(1) as usize));
                 out.push(PacketCommand::Char(num(arg(2)) as u32));
             }
-            b"right" => out.push(PacketCommand::Right(num(arg(1)) as i32)),
-            b"down" => out.push(PacketCommand::Down(num(arg(1)) as i32)),
+            b"right" => out.push(PacketCommand::Right(length(arg(1)))),
+            b"down" => out.push(PacketCommand::Down(length(arg(1)))),
             b"push" => out.push(PacketCommand::Push),
             b"pop" => out.push(PacketCommand::Pop),
             b"rule" => out.push(PacketCommand::Rule {
-                height: num(arg(1)) as i32,
-                width: num(arg(2)) as i32,
+                height: length(arg(1)),
+                width: length(arg(2)),
             }),
             b"special" => {
                 if let Some(s) = bytes(arg(1)) {

@@ -1,5 +1,86 @@
 # Changelog
 
+## Unreleased
+
+* PDF: a cropped page of a PDF file included with a scale is placed where
+  LuaTeX places it; its translation could be 0.001 bp off, its scale one
+  millionth.
+* `\letterspacefont` (microtype's letterspacing of TFM fonts): characters
+  have LuaTeX's widths and positions, which could be one scaled point off.
+* Font expansion (microtype): the kerns of an expanded line count without
+  their expansion in the natural width of a new box around the line
+  (`\hbox{\unhbox...}`, as algpseudocodex does), and the kerns inside
+  discretionaries expand too, as in LuaTeX.
+* `\tagcode` takes away a character's ligatures and kerns (-1), its larger
+  characters (-2) or its extensible recipe (-4), as in LuaTeX and pdfTeX.
+  microtype uses it for `\DisableLigatures[...]` and `no ligatures={...}`
+  with Type 1 fonts, which had no effect.
+* Boxes show a font made with `\copyfont` by its own name.
+* Lua: the functions of lualibs that retex does not have itself (`dir`,
+  `gzip`, `inspect`, `utilities.templates`, ...) come from the installed
+  lualibs, which is loaded when one of them is first used.
+* Lua: the `pdfe` library, which reads PDF files (newpax, rpgicons), and the
+  `img` library, which includes images (luapstricks, luahttp, rpgicons).
+  Images with a `transform` are not supported.
+* Lua: `pdfscanner.scan` (show-pdf-tags), `kpse.lookup` (markdown, l3build),
+  the `zip` library (odsfile) and `fontloader.open` for OpenType fonts
+  (texnegar), whose table has the glyphs and dimensions of the font, without
+  its features and kerns.
+* `\directlua name {...}` and `\latelua name {...}` give the chunk its name in
+  Lua's messages (spelling), and errors in `\latelua` name it.
+* Lua: setting a field that a node does not have is an error, as in LuaTeX;
+  `node.dimensions` with a glue set works in single precision; the node after
+  an insert or a mark that left its line keeps its `prev`; shaped glyphs lose
+  the character bit of their subtype.
+* luaotfload: monospaced fonts have an extra space in `mode=harf`, and `kpse:`
+  requests find a font whose name differs in case.
+* luaotfload: a font asked for by its full name with a style
+  (`EB Garamond 12 Italic/I`) is the font of that name; text in the joining
+  scripts gets the `tlig` replacements, and keeps the characters missing from
+  the font before `.notdef`; in `mode=harf`, `script=arab` applies to the Latin
+  letters too.
+* luaotfload: Arabic text in `mode=node` is joined and its marks placed as in
+  lualatex in left-to-right text and in `\hbox dir TRT`; the shadda comes
+  before the vowels; in `mode=harf` a character missing from the font stands
+  before `.notdef`, so that TeX reports it.
+* The stretched glue of a `\valign`'s entries has a whole ratio, as in LuaTeX
+  (fancyvrb's visible tab).
+* Files are written in blocks of 4096 bytes, as LuaTeX writes them, which a
+  program run while a file is still open can notice (an index made from
+  `\write18` before the end of the document).
+* luaotfload: font features defined in Lua
+  (`fonts.constructors.features.otf.register`), `protrusion=default` and
+  `expansion=default`, and `nodes.simple_font_handler`. luatexko works with
+  them, vertical writing included.
+* luaotfload: a `mode=harf` font asked for without a script is shaped by
+  HarfBuzz's default rules, and a space takes the width of the glyph that a
+  feature puts there (Noto Serif CJK next to old Hangul).
+* Lua: `font.define` reads `left_protruding`, `right_protruding` and
+  `expansion_factor`, which `font.getcopy` gives; a virtual character whose
+  packet names the character itself has its glyph; the lengths of packets are
+  rounded as in LuaTeX.
+* A run of several hyphens after a glyph of another language (`\verb|a|---b`)
+  gives no break.
+* With `--compat`, an image file that is missing or that cannot be read stops
+  the run, as in lualatex (pdfpages looped on a file of unknown length).
+* The `mode` of a macro's token identifies the definition, and `token.new`
+  makes a token of the macro from it.
+* The brace of `\underbrace` below a narrow formula is centred with
+  Concrete Math (#118). A glyph of a CFF font whose advance is 0 in the
+  `hmtx` table now has the width of its outline's description, which can be
+  negative, as in LuaTeX.
+* An accent of an OpenType math font on a character of a text font
+  (`\tilde{\mathbf{x}}` with unicode-math) is placed as LuaTeX places it. It
+  was up to 0.16 em too far to the left with Libertinus Math.
+* Lua: names may have bytes from 0x80 on, as in LuaTeX (luaquotes writes
+  `{ “ = 0x22 }`).
+* Fonts requested by family name: the slanted font of a family is its italic
+  if it has no other (AlgolRevived, Punk Nova), and a bold italic that the
+  family lacks is its regular font, as in luaotfload, where retex took the
+  oblique (Latin Modern Roman Caps).
+  A family of italics alone is found in every style (CMU Classical Serif),
+  and `Theano Didot` is no longer the bold font.
+
 ## 2.13.0 (2026-12-26)
 
 Two layouts for HTML and EPUB, with lighter pages, text formats closer to

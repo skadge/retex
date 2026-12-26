@@ -521,6 +521,14 @@ impl PdfFile {
         o
     }
 
+    /// The number of objects in use.
+    pub fn object_count(&self) -> usize {
+        let size = self.trailer.get(b"Size").and_then(Object::as_i64);
+        // A damaged file can claim any size: not more than its bytes.
+        let size = size.unwrap_or(0).clamp(0, self.data.len() as i64) as u32;
+        (0..size).filter(|&n| self.entry(n).is_some()).count()
+    }
+
     fn entry(&self, num: u32) -> Option<Entry> {
         self.sections
             .iter()

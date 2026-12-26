@@ -13,7 +13,9 @@
 //!   order (`.notdef`, glyph 0, gets U+F0000).
 //! * **Scaling.** With `f = size / unitsPerEm` (as `f64`), a value of `v`
 //!   font units becomes `round(v · f)`, rounding halves up.
-//! * **Width** is the advance width (`hmtx`).
+//! * **Width** is the advance width (`hmtx`). Where that is 0 in a CFF
+//!   font, it is the width in the glyph's charstring, which can be negative
+//!   ([`OpenTypeFont::charstring_advance`]), except in mode=harf.
 //! * **Height and depth** come from the glyph's bounding box: `max(yMax,
 //!   0)` and `max(−yMin, 0)`, with the box rounded to integers first
 //!   ([`round_bbox`]). For CFF outlines the box is the box of all
@@ -31,7 +33,8 @@
 //!   (`post` `isFixedPitch` set, or PANOSE proportion 9); `\fontdimen5`
 //!   (x-height) is the `OS/2` `sxHeight`, or the height of `x` when that
 //!   is zero; `\fontdimen6` (quad) is the em (the size); `\fontdimen7`
-//!   (extra space) is a third of the space, or zero when monospaced.
+//!   (extra space) is a third of the space, or zero when monospaced
+//!   (except in `mode=harf`).
 //!   Fractions are taken before rounding.
 //! * **`\fontdimen8`** is the cap height (`OS/2` `sCapHeight`), as with
 //!   XeTeX; so OpenType fonts have 8 parameters.
@@ -137,8 +140,8 @@ struct VerticalMetrics {
     cff: Option<Arc<Cff>>,
     /// `[height, depth, italic]` per glyph.
     cells: Vec<OnceLock<[i32; 3]>>,
-    /// Advance widths in font units (for the italic correction).
-    advances: Vec<u16>,
+    /// Advance widths in font units, without fractions.
+    advances: Vec<i32>,
     /// Scale factor from font units to scaled points.
     factor: f64,
     /// Whether italic corrections are computed.
@@ -407,13 +410,24 @@ impl TexFont {
             .number_option("extend")
             .filter(|e| *e > 0.0)
             .unwrap_or(1.0);
-        let widths: Vec<i32> = (0..n)
-            .map(|g| round_sp(font.advance_exact(g as u16) * f * extend))
-            .collect();
+        let advance = |g: u16| {
+            if harf {
+                font.advance_exact(g)
+            } else {
+                font.charstring_advance(g)
+            }
+        };
+        let exact: Vec<f64> = (0..n).map(|g| advance(g as u16)).collect();
+        let widths: Vec<i32> = exact.iter().map(|a| round_sp(a * f * extend)).collect();
         let vertical = VerticalMetrics {
             cff: font.cff.clone(),
             cells: (0..n).map(|_| OnceLock::new()).collect(),
-            advances: (0..n).map(|g| font.advance(g as u16)).collect(),
+            advances: (0..n)
+                .map(|g| match font.advance(g as u16) {
+                    0 => exact[g] as i32,
+                    a => i32::from(a),
+                })
+                .collect(),
             factor: f,
             italics,
             math_italics: font
@@ -512,7 +526,7 @@ impl TexFont {
         let space = font
             .cmap
             .glyph(0x20)
-            .map(|g| font.advance_exact(g))
+            .map(advance)
             .unwrap_or(f64::from(upem) / 2.0)
             * f;
         let x_height_units = x_height_units(
@@ -537,6 +551,12 @@ impl TexFont {
         let mono = font.post.as_ref().is_some_and(|p| p.is_fixed_pitch)
             || font.os2.is_some_and(|o| o.panose_proportion == 9);
         let flex = if mono { 0.0 } else { 1.0 };
+        // Observed: in mode=harf only the stretch and shrink are zero.
+        let extra = if request.mode == crate::request::Mode::Harf {
+            1.0
+        } else {
+            flex
+        };
         let mut params = vec![
             round_sp(slant * 65536.0),
             round_sp(space * extend),
@@ -548,7 +568,7 @@ impl TexFont {
             } else {
                 round_sp(f64::from(upem) * f * extend)
             },
-            round_sp(flex * space / 3.0 * extend),
+            round_sp(extra * space / 3.0 * extend),
             scale(f64::from(cap_height)),
         ];
         let loader_params = [
@@ -559,7 +579,7 @@ impl TexFont {
             flex * space / 3.0 * extend,
             x_height_units * f,
             f64::from(upem) * f * extend,
-            flex * space / 3.0 * extend,
+            extra * space / 3.0 * extend,
             f64::from(cap_height) * f,
             f64::from(ascender) * f,
             -f64::from(font.os2.map_or(0, |o| o.typo_descender)) * f,
@@ -660,6 +680,13 @@ impl TexFont {
             italic,
             glyph: g,
         }
+    }
+
+    /// The advance width of glyph `g` in font units (see the module's
+    /// documentation for how it can differ from `hmtx`'s).
+    pub fn advance(&self, g: u16) -> i32 {
+        let advances = &self.vertical.advances;
+        advances.get(usize::from(g)).copied().unwrap_or(0)
     }
 
     /// The metrics of character `code`.

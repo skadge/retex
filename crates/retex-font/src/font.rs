@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use crate::Error;
 use crate::cff::Cff;
+use crate::cff::charstring::NullSink;
 use crate::cmap::Cmap;
 use crate::layout::{Gdef, Gpos, Gsub, parse_gpos, parse_gsub};
 use crate::sfnt::{Head, Hhea, Hmtx, NameRecord, Os2, Post, TableDirectory, Tag};
@@ -175,6 +176,23 @@ impl OpenTypeFont {
             Some(&a) => a,
             None => f64::from(self.advance(gid)),
         }
+    }
+
+    /// The advance width of glyph `gid` that luaotfload gives a font
+    /// loaded in node or base mode: that of `hmtx` or, if it is 0 in a CFF
+    /// font, the width in the glyph's charstring, rounded to an integer.
+    /// It can be negative, which `hmtx` cannot express (observed: the
+    /// `\underbrace` of Concrete Math, 0 in `hmtx`, is -600 units wide).
+    pub fn charstring_advance(&self, gid: u16) -> f64 {
+        let advance = self.advance_exact(gid);
+        if advance != 0.0 {
+            return advance;
+        }
+        self.cff
+            .as_ref()
+            .and_then(|c| c.outline(gid, &mut NullSink).ok())
+            // The arithmetic of a malformed charstring has no such bounds.
+            .map_or(0.0, |w| (w + 0.5).floor().clamp(-65535.0, 65535.0))
     }
 
     /// The first `name` record with the given name id, preferring

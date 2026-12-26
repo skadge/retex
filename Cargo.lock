@@ -1394,10 +1394,12 @@ dependencies = [
  "retex-engine",
  "retex-font",
  "retex-hyph",
+ "retex-image",
  "retex-kpath",
  "retex-lpeg",
  "retex-mp",
  "retex-pdf",
+ "retex-pdf-reader",
  "sha2",
 ]
 
