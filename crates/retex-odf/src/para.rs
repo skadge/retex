@@ -406,13 +406,25 @@ pub fn link_pieces<'l, T: PartialEq>(
             .map(|(_, h)| h)
     };
     let chars: Vec<char> = text.chars().collect();
-    let mut out = Vec::new();
+    let mut out: Vec<(String, Option<&T>)> = Vec::new();
     let mut start = 0;
     while start < chars.len() {
         let link = link_at(start);
         let mut end = start + 1;
         while end < chars.len() && link_at(end) == link {
             end += 1;
+        }
+        // The end of a word past the end of its line, where TeX ends the
+        // box of the link it is in.
+        let rest = &chars[start..end];
+        if link.is_none()
+            && end == chars.len()
+            && r.join
+            && !rest.contains(&' ')
+            && let Some((word, Some(_))) = out.last_mut()
+        {
+            word.extend(rest);
+            break;
         }
         out.push((chars[start..end].iter().collect(), link));
         start = end;

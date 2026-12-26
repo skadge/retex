@@ -652,3 +652,16 @@ fn links_over_lines() {
     let words = format!("[a link of several words over the lines]({b}).");
     assert!(md.contains(&words), "{md}");
 }
+
+/// The part of an address past the end of its line, outside the box of the
+/// link in the PDF, is in the link.
+#[test]
+fn links_past_the_end_of_a_line() {
+    let url = "https://example.org/a/very/long/path/that/does/not/fit/in/a/narrow/page.html";
+    let tex = format!(
+        "\\documentclass[11pt]{{article}}\\usepackage{{hyperref}}\\setlength\\textwidth{{285pt}}\n\
+         \\begin{{document}}\\noindent\\url{{{url}}}\n\\end{{document}}\n"
+    );
+    let md = text_of("linkspast", &tex, "markdown", "md");
+    assert!(md.contains(&format!("[`{url}`]({url})")), "{md}");
+}
