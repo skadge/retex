@@ -1,0 +1,9 @@
+% \letterspacefont moves its characters by a TFM product, whose
+% truncations show at some sizes (observed in the positions of the DVI file).
+\catcode`\{=1 \catcode`\}=2
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\font\a=cmtt10 at 200.3pt \font\b=cmr10 at 13.7pt \font\c=cmr10 at 11.955pt
+\letterspacefont\d=\a 500 \letterspacefont\e=\a 7 \letterspacefont\f=\a -47
+\letterspacefont\g=\b 81 \letterspacefont\h=\c 121 \letterspacefont\i=\c -30
+\shipout\hbox{\d A\e A\f A\g A\h A\i A}
+\end

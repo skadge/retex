@@ -6,7 +6,7 @@
   LuaTeX places it; its translation could be 0.001 bp off, its scale one
   millionth.
 * `\letterspacefont` (microtype's letterspacing of TFM fonts): characters
-  have LuaTeX's widths, which could be one scaled point off.
+  have LuaTeX's widths and positions, which could be one scaled point off.
 * Font expansion (microtype): the kerns of an expanded line count without
   their expansion in the natural width of a new box around the line
   (`\hbox{\unhbox...}`, as algpseudocodex does), and the kerns inside

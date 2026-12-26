@@ -1270,7 +1270,7 @@ impl Engine {
         let half = (twice + 1000 * twice.signum()) / 2000;
         let extra = (2 * half) as i32;
         let base = &self.fonts.fonts[f as usize];
-        let shift = ((half * i64::from(base.size)) >> 20) as i32;
+        let shift = retex_font::tfm::FixScaler::new(base.size).scale(half as i32);
         let mut ls = base.clone();
         let sign = if amount < 0 { "" } else { "+" };
         ls.name
