@@ -396,8 +396,9 @@ fn build(
     items: &[ShapedItem],
     src: &[NodeRef],
     reused: &mut HashSet<NodeRef>,
-    base: bool,
+    mode: retex_font::Mode,
 ) -> Vec<NodeRef> {
+    let base = mode == retex_font::Mode::Base;
     let mut out = Vec::with_capacity(items.len());
     let Some(&last_src) = src.last() else {
         return out;
@@ -440,7 +441,10 @@ fn build(
                     // In node mode luaotfload keeps the components but does
                     // not mark the glyph as a ligature (observed subtype
                     // 256), so box displays show no "(ligature …)".
-                    subtype = if base {
+                    // Observed: `tlig`'s are marked in mode=harf too.
+                    let tlig = mode == retex_font::Mode::Harf
+                        && retex_font::shape::is_tlig_ligature(g.code);
+                    subtype = if base || tlig {
                         PROTECTED | glyph_sub::LIGATURE
                     } else {
                         PROTECTED
@@ -558,6 +562,7 @@ fn shape_text(
         // So does an instance of a variable font (HarfBuzz varies its
         // positioning, see `retex_font::variations`).
         rtl || retex_font::harf::needs_harfbuzz(text)
+            || retex_font::harf::complex_script(&lf.request)
             || text.contains(&0x200D)
             || lf.file.bitmap_bboxes.is_some()
             || lf.instance.is_some()
@@ -634,7 +639,7 @@ fn shape_plain(e: &mut Engine, lf: &Arc<LoadedFont>, run: &[NodeRef], ctx: &Cont
         });
     let first = run[0];
     let last = *run.last().expect("non-empty run");
-    let base = lf.request.mode == retex_font::Mode::Base;
+    let mode = lf.request.mode;
     let (prev, next) = (e.nodes.get(first).prev, e.nodes.next(last));
     if unchanged {
         for &n in run {
@@ -649,7 +654,7 @@ fn shape_plain(e: &mut Engine, lf: &Arc<LoadedFont>, run: &[NodeRef], ctx: &Cont
         return splice(e, prev, next, &new);
     }
     let mut reused = HashSet::new();
-    let new = build(e, &items, run, &mut reused, base);
+    let new = build(e, &items, run, &mut reused, mode);
     let spans = otfactual::mark(e, lf, &items, &new, &chars, true);
     let new = otfactual::insert_spans(e, new, 0, &spans);
     let new_first = splice(e, prev, next, &new);
@@ -674,7 +679,8 @@ fn shape_disc_run(
     ctx: &Context,
 ) -> Option<NodeRef> {
     let k = run.discs.len();
-    let base = lf.request.mode == retex_font::Mode::Base;
+    let mode = lf.request.mode;
+    let base = mode == retex_font::Mode::Base;
     let harf = lf.request.mode == retex_font::request::Mode::Harf;
     // The run's neighbours, before its glyphs move into new lists.
     let first = run.segs[0].first().copied().unwrap_or(run.discs[0]);
@@ -961,7 +967,7 @@ fn shape_disc_run(
     let mut reused = HashSet::new();
     let mut unodes = vec![NodeRef::NULL; n];
     let mut built = |e: &mut Engine, lo: usize, hi: usize, reused: &mut HashSet<NodeRef>| {
-        let nodes = build(e, &u[lo..hi], &usrc, reused, base);
+        let nodes = build(e, &u[lo..hi], &usrc, reused, mode);
         unodes[lo..hi].copy_from_slice(&nodes);
         nodes
     };
@@ -976,8 +982,8 @@ fn shape_disc_run(
     let mut pos = 0usize;
     for pc in &pieces {
         let before = built(e, pos, pc.lo, &mut reused);
-        let pre = build(e, &pc.pre.0, &pc.pre.1, &mut reused, base);
-        let post = build(e, &pc.post.0, &pc.post.1, &mut reused, base);
+        let pre = build(e, &pc.pre.0, &pc.pre.1, &mut reused, mode);
+        let post = build(e, &pc.post.0, &pc.post.1, &mut reused, mode);
         let rep = built(e, pc.rep_lo, pc.hi, &mut reused);
         parts.push(Built {
             at: pos,

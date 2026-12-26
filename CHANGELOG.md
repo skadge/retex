@@ -34,6 +34,13 @@
   the character bit of their subtype.
 * luaotfload: monospaced fonts have an extra space in `mode=harf`, and `kpse:`
   requests find a font whose name differs in case.
+* luaotfload: a font asked for by its full name with a style
+  (`EB Garamond 12 Italic/I`) is the font of that name; text in the joining
+  scripts gets the `tlig` replacements, and keeps the characters missing from
+  the font before `.notdef`; in `mode=harf`, `script=arab` applies to the Latin
+  letters too.
+* A run of several hyphens after a glyph of another language (`\verb|a|---b`)
+  gives no break.
 * With `--compat`, an image file that is missing or that cannot be read stops
   the run, as in lualatex (pdfpages looped on a file of unknown length).
 * The `mode` of a macro's token identifies the definition, and `token.new`

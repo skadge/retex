@@ -1,0 +1,16 @@
+% Hyphens after a glyph of another language.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \directlua{tex.enableprimitives("",tex.extraprimitives())}
+\font\x=cmr10 \x \font\y=cmr9 \showboxdepth9 \showboxbreadth99 \hyphenpenalty=50 \exhyphenpenalty=51
+\def\t#1{\setbox0\hbox{#1}\directlua{local function d(h) local t="" for n in node.traverse(h) do if n.id==node.id"glyph" then t=t..utf8.char(n.char) elseif n.id==node.id"disc" then t=t.."<"..n.subtype.." "..d(n.pre).."/"..d(n.post).."/"..d(n.replace)..">" else t=t.."." end end return t end texio.write_nl("H "..d(tex.box[0].head).."   ".."\luaescapestring{\detokenize{#1}}")}}
+\chardef\A=1 \chardef\N=9 \lefthyphenmin=2 \righthyphenmin=2
+\language=1
+\t{rt-right}\t{rt--right}\t{rt---right}\t{{\language=9 rt}-right}\t{{\language=9 rt}---right}\t{{\language=2 rt}-right}
+\t{rt{\language=9 -}right}\t{rt-{\language=9 right}}\t{rt--{\language=9 right}}\t{{\language=9 rt-right}}\t{{\language=2 rt-right}}\t{{\language=2 rt}--right}\t{rt-{\language=2 right}}
+\t{{\y rt}-right}\t{rt-{\y right}}\t{-right}\t{ -right}\t{rt-}\t{rt- a}\t{1-2}\t{1-right}\t{rt-2}\t{(-right}\t{{\language=9 1}-2}\t{{\language=9 1}-right}\t{{\language=9 1}--right}
+\t{{\language=9 rt-}right}\t{{\language=9 rt-}-right}\t{{\language=9 rt}right-foo}\t{{\language=9 rt}(-foo}\t{{\language=255 rt}-right}\t{{\language=255 rt}right}\t{{\language=9 rt}trtr-a}\t{{\language=2 rt}trtr-a}
+\t{{\lefthyphenmin=1 rt}-right}\t{{\uchyph=0 Rt}-right}\t{a-right}\t{abc{\lefthyphenmin=5 }-right}\t{{\language=9 rt\kern1pt}-right}\t{{\language=9 rt}{}-right}\t{{\language=9 rt}\relax-right}\t{{\language=9 r}\char116-right}
+\t{{\language=9 rt}\relax--right}\t{{\language=9 rt\kern1pt}--right}\t{{\language=9 rt\penalty0 }--right}\t{{\language=9 rt}(--right}\t{{\language=9 rt--}right}\t{{\language=9 rt-}--right}\t{{\language=9 rt--}-right}
+\t{rt{\language=9 --right}}\t{{\y rt}--right}\t{rt--{\y right}}\t{--right}\t{ --right}\t{rt--}\t{{\language=9 rt--right}}\t{{\language=9 rt--}{\language=2 right}}\t{{\language=9 rt }--right}
+\t{{\lefthyphenmin=1 rt}--right}\t{{\uchyph=0 rt}--right}\t{{\language=9 rt\-}--right}\t{{\language=9 \hbox{a}}--right}\t{{\language=9 rt}----right}\t{{\language=9 rt}-----right}\t{rt----right}\t{{\language=9 \y rt}--right}\t{r{\language=9 t}--right}
+\t{{\language=9 rt}--{\language=2 right}}\t{{\language=9 rt}trt--right}\t{{\language=9 rt}--}\t{{\language=9 rt}-- a}\t{{\language=9 rt}--right--right}\t{{\language=9 rt}-right--right}\t{{\language=9 rt}--right-right}\t{{\language=9 rt}\discretionary{}{}{}--right}
+\end

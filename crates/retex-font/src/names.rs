@@ -683,6 +683,11 @@ impl NameDatabase {
                 })
                 .collect();
         }
+        // Observed: `EB Garamond 12 Italic` with the style I is the font of
+        // that full name, not the italic of the family `EB Garamond`.
+        if cands.iter().any(|e| e.fullname == n) {
+            cands.retain(|e| e.fullname == n);
+        }
         if style == Style::Regular {
             // Of several regular members, the one whose weight class is
             // nearest to 400, the first of equal ones (observed with
@@ -761,7 +766,7 @@ mod tests {
     #[test]
     fn linked_files_are_listed_once() {
         use std::os::unix::fs::symlink;
-        let root = std::env::temp_dir().join(format!("retex-names-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("retex-names-links-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let (sys, tex) = (root.join("sys"), root.join("tex"));
         std::fs::create_dir_all(sys.join("sub")).unwrap();
@@ -874,6 +879,30 @@ mod tests {
             weight: 0,
             italic: false,
         }
+    }
+
+    #[test]
+    fn full_name_with_another_style() {
+        let face = |path: &str, family, full: &str, style| NameEntry {
+            fullname: normalize(full),
+            ..entry(path, family, Some(style), None)
+        };
+        let db = NameDatabase {
+            entries: vec![
+                face("It.otf", "EB Garamond", "EB Garamond Italic", Style::Italic),
+                face(
+                    "It12.ttf",
+                    "EB Garamond",
+                    "EB Garamond 12 Italic",
+                    Style::Italic,
+                ),
+            ],
+        };
+        let find = |n, style| path(db.lookup(n, style, 0)).map(Path::to_path_buf);
+        let it12 = Some("It12.ttf".into());
+        assert_eq!(find("EB Garamond 12 Italic", Style::Italic), it12);
+        assert_eq!(find("EB Garamond 12 Italic", Style::Regular), it12);
+        assert_eq!(find("EB Garamond", Style::Italic), Some("It.otf".into()));
     }
 
     #[test]

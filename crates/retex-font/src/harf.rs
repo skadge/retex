@@ -44,6 +44,10 @@ pub struct HarfFace {
     /// In a colour bitmap font (see [`crate::cbdt`]), which glyphs have an
     /// image.
     images: Option<Vec<bool>>,
+    /// Whether the request is for `mode=node`.
+    node_mode: bool,
+    /// Whether the synthetic feature `tlig` is on.
+    tlig: bool,
 }
 
 impl std::fmt::Debug for HarfFace {
@@ -130,6 +134,17 @@ pub fn needs_harfbuzz(text: &[u32]) -> bool {
     })
 }
 
+/// Whether the request names a script that is none of those of
+/// [`needs_harfbuzz`]'s exceptions: HarfBuzz then shapes all the text by
+/// the rules of that script (observed: with `script=arab`, Amiri's `fi` is
+/// no ligature in mode=harf).
+pub fn complex_script(request: &FontRequest) -> bool {
+    request
+        .script
+        .as_deref()
+        .is_some_and(|s| !matches!(s, "latn" | "grek" | "cyrl" | "dflt" | "DFLT" | "math"))
+}
+
 impl HarfFace {
     /// Reads font number `index` of the font file `data` for `request`,
     /// at the location `variations` (axis tags and user values) of a
@@ -203,6 +218,8 @@ impl HarfFace {
             script,
             language,
             images: None,
+            node_mode: request.mode == crate::request::Mode::Node,
+            tlig: crate::shape::feature_on(request, "tlig").is_some(),
         })
     }
 
@@ -217,8 +234,14 @@ impl HarfFace {
     pub fn shape(&self, tex: &TexFont, text: &[u32], rtl: bool) -> Vec<ShapedItem> {
         let shaper = ShaperFont::new(&self.font);
         let mut buf = Buffer::new();
-        for (i, &c) in text.iter().enumerate() {
-            buf.push(c, i as u32);
+        if self.tlig {
+            for (c, i) in crate::shape::tlig_text(text, |c| tex.char(c).is_some()) {
+                buf.push(c, i as u32);
+            }
+        } else {
+            for (i, &c) in text.iter().enumerate() {
+                buf.push(c, i as u32);
+            }
         }
         match self.script {
             Some(s) => buf.set_script(Some(s)),
@@ -287,8 +310,28 @@ impl HarfFace {
                 }));
                 continue;
             }
+            // Observed: in mode=node a character missing from the font stays,
+            // for TeX to report, before an unchanged .notdef.
+            let missing = self.node_mode && gid == 0;
+            if missing {
+                out.push(ShapedItem::Glyph(ShapedGlyph {
+                    code: text.get(cluster).copied().unwrap_or(0),
+                    glyph: None,
+                    components: Vec::new(),
+                    parts: Vec::new(),
+                    x_offset: 0,
+                    y_offset: 0,
+                    cluster,
+                    injection: None,
+                    unsafe_to_break: info.unsafe_to_break(),
+                }));
+            }
             let nominal = shaper.glyph_h_advance(harfrust::GlyphId::new(info.glyph_id));
-            let kern = tex.scale(f64::from(pos.x_advance - nominal));
+            let kern = if missing {
+                0
+            } else {
+                tex.scale(f64::from(pos.x_advance - nominal))
+            };
             let end = cluster_end(cluster).min(text.len());
             let components = if seen.insert(cluster) && end > cluster + 1 {
                 text[cluster..end].to_vec()
@@ -318,5 +361,36 @@ impl HarfFace {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shape::{is_tlig_ligature, tlig_text};
+
+    #[test]
+    fn tlig_keeps_the_positions_of_the_text() {
+        let text: Vec<u32> = "\"a---b--''".chars().map(u32::from).collect();
+        let expected = [
+            (0x201D, 0),
+            (u32::from('a'), 1),
+            (0x2014, 2),
+            (u32::from('b'), 5),
+            (0x2013, 6),
+            (0x201D, 8),
+        ];
+        assert_eq!(tlig_text(&text, |_| true), expected);
+        let same: Vec<(u32, usize)> = text.iter().copied().zip(0..).collect();
+        assert_eq!(tlig_text(&text, |_| false), same);
+        assert!(is_tlig_ligature(0x2014) && !is_tlig_ligature(u32::from('a')));
+    }
+
+    #[test]
+    fn scripts_shaped_by_harfbuzz() {
+        let complex = |r: &str| complex_script(&FontRequest::parse(r).unwrap());
+        assert!(complex("file:Amiri-Regular.ttf:mode=harf;script=arab"));
+        assert!(!complex("file:Amiri-Regular.ttf:mode=harf;script=latn"));
+        assert!(!complex("file:Amiri-Regular.ttf:mode=harf"));
     }
 }

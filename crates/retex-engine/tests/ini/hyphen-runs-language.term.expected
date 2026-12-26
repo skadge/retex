@@ -1,0 +1,79 @@
+ restricted system commands enabled.
+(./hyphen-runs-language.tex
+H rt<2 -//->righ.t rt-right
+H rt<2 {//{>righ.t rt--right
+H rt<2 |//|>righ.t rt---right
+H rt<2 -//->righ.t {\language =9 rt}-right
+H rt|righ.t {\language =9 rt}---right
+H rt<2 -//->righ.t {\language =2 rt}-right
+H rt<2 -//->righ.t rt{\language =9 -}right
+H rt<2 -//->righ.t rt-{\language =9 right}
+H rt<2 {//{>righ.t rt--{\language =9 right}
+H rt<2 -//->righ.t {\language =9 rt-right}
+H rt<2 -//->righ.t {\language =2 rt-right}
+H rt{righ.t {\language =2 rt}--right
+H rt<2 -//->righ.t rt-{\language =2 right}
+H rt<2 -//->righ.t {\y rt}-right
+H rt<2 -//->righ.t rt-{\y right}
+H <2 -//->righ.t -right
+H .<2 -//->righ.t  -right
+H rt- rt-
+H rt-.a rt- a
+H 1<2 -//->2 1-2
+H 1<2 -//->righ.t 1-right
+H rt<2 -//->2 rt-2
+H (<2 -//->righ.t (-right
+H 1<2 -//->2 {\language =9 1}-2
+H 1<2 -//->righ.t {\language =9 1}-right
+H 1{righ.t {\language =9 1}--right
+H rt<2 -//->righ.t {\language =9 rt-}right
+H rt<2 {//{>righ.t {\language =9 rt-}-right
+H rtrigh.t<2 -//->fo.o {\language =9 rt}right-foo
+H rt(<2 -//->fo.o {\language =9 rt}(-foo
+H rt<2 -//->righ.t {\language =255 rt}-right
+H rtrigh.t {\language =255 rt}right
+H rttrtr<2 -//->a {\language =9 rt}trtr-a
+H rttrtr<2 -//->a {\language =2 rt}trtr-a
+H rt<2 -//->righ.t {\lefthyphenmin =1 rt}-right
+H R.t<2 -//->righ.t {\uchyph =0 Rt}-right
+H a<2 -//->righ.t a-right
+H ab.c<2 -//->righ.t abc{\lefthyphenmin =5 }-right
+H rt.<2 -//->righ.t {\language =9 rt\kern 1pt}-right
+H rt<2 -//->righ.t {\language =9 rt}{}-right
+H rt<2 -//->righ.t {\language =9 rt}\relax -right
+H rt<2 -//->righ.t {\language =9 r}\char 116-right
+H rt{righ.t {\language =9 rt}\relax --right
+H rt.{righ.t {\language =9 rt\kern 1pt}--right
+H rt.{righ.t {\language =9 rt\penalty 0 }--right
+H rt({righ.t {\language =9 rt}(--right
+H rt<2 {//{>righ.t {\language =9 rt--}right
+H rt<2 |//|>righ.t {\language =9 rt-}--right
+H rt<2 |//|>righ.t {\language =9 rt--}-right
+H rt{righ.t rt{\language =9 --right}
+H rt<2 {//{>righ.t {\y rt}--right
+H rt<2 {//{>righ.t rt--{\y right}
+H {righ.t --right
+H .{righ.t  --right
+H rt{ rt--
+H rt<2 {//{>righ.t {\language =9 rt--right}
+H rt<2 {//{>righ.t {\language =9 rt--}{\language =2 right}
+H rt.{righ.t {\language =9 rt }--right
+H rt<2 {//{>righ.t {\lefthyphenmin =1 rt}--right
+H rt<2 {//{>righ.t {\uchyph =0 rt}--right
+H rt<1 -//>{righ.t {\language =9 rt\-}--right
+H .{righ.t {\language =9 \hbox {a}}--right
+H rt|-righ.t {\language =9 rt}----right
+H rt|{righ.t {\language =9 rt}-----right
+H rt|<2 -//->righ.t rt----right
+H rt{righ.t {\language =9 \y rt}--right
+H rt{righ.t r{\language =9 t}--right
+H rt{righ.t {\language =9 rt}--{\language =2 right}
+H rttrt<2 {//{>righ.t {\language =9 rt}trt--right
+H rt{ {\language =9 rt}--
+H rt{.a {\language =9 rt}-- a
+H rt{righ.t{righ.t {\language =9 rt}--right--right
+H rt<2 -//->righ.t{righ.t {\language =9 rt}-right--right
+H rt{righ.t<2 -//->righ.t {\language =9 rt}--right-right
+H rt<0 //>{righ.t {\language =9 rt}\discretionary {}{}{}--right)
+No pages of output.
+Transcript written on hyphen-runs-language.log.
