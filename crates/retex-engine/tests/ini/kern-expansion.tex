@@ -1,0 +1,18 @@
+% The expansion amounts of kerns count in the packaging of the line of the
+% paragraph, in node.dimensions and in \shipout, but not in the natural
+% width of a new box around the expanded line, nor in node.hpack.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\directlua{tex.enableprimitives("", tex.extraprimitives())}
+\font\x=cmr10 \expandglyphsinfont\x 20 20 5
+\hbadness=10000 \tolerance=9999 \pretolerance=-1 \parindent=0pt \hfuzz=100pt
+\exhyphenpenalty=10000 \hyphenpenalty=10000
+\topskip=10pt \vsize=500pt \maxdepth=4pt \tracingonline=1
+\def\t#1{\setbox1\vbox{\hsize=#1 \adjustspacing=2 \x
+  AVAVA VAVAV AVAVAVA\discretionary{}{}{AV}\par \global\setbox2\lastbox}%
+  \setbox4\hbox{\unhcopy2}\setbox5\hbox{\unhcopy4 \unhcopy2}%
+  \setbox6\hbox{\adjustspacing=2 \unhcopy2}%
+  \message{[#1: \the\wd2|\the\wd4|\the\wd5|\the\wd6|%
+  \directlua{tex.print(-2,node.dimensions(tex.box[2].list)..' '..
+    node.hpack(node.copy_list(tex.box[2].list)).width)}]}}
+\t{104pt}\t{130.5pt}\t{131.6pt}\t{133pt}\t{134pt}\t{150pt}
+\end

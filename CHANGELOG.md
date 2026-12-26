@@ -7,6 +7,10 @@
   millionth.
 * `\letterspacefont` (microtype's letterspacing of TFM fonts): characters
   have LuaTeX's widths, which could be one scaled point off.
+* Font expansion (microtype): the kerns of an expanded line count without
+  their expansion in the natural width of a new box around the line
+  (`\hbox{\unhbox...}`, as algpseudocodex does), and the kerns inside
+  discretionaries expand too, as in LuaTeX.
 
 ## 2.13.0 (2026-12-26)
 

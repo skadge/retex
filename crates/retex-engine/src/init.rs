@@ -206,6 +206,7 @@ impl Engine {
             last_badness: 0,
             single_mac_param: false,
             pack_dir: -1,
+            pack_expanded: false,
             pack_args: None,
             random_seed: 0,
             randoms: retex_arith::random::Randoms::new(0),

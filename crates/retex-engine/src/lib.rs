@@ -787,6 +787,9 @@ pub struct Engine {
     /// (from `dir`/`bdir` of a box specification), or -1. It is set before
     /// packing because over- and underfull box reports show it.
     pub pack_dir: i8,
+    /// The next `hpack` packages an expanded line of a paragraph: only
+    /// there do the expansion amounts of kerns count in a box's width.
+    pub(crate) pack_expanded: bool,
     /// What `hpack_filter` and `vpack_filter` get besides the list and
     /// the group, for a box being finished (see [`PackArgs`]).
     pub pack_args: Option<PackArgs>,

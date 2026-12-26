@@ -145,8 +145,12 @@ impl Engine {
         }
     }
 
-    /// Packs the hlist `p` into an hbox (`hpack`).
+    /// Packs the hlist `p` into an hbox (`hpack`). Observed: a kern counts
+    /// without its expansion amount (an expanded line in a new `\hbox`,
+    /// `node.hpack`), except in the packaging of the line itself; the
+    /// widths of `node.dimensions` and the page have it.
     pub fn hpack(&mut self, p: NodeRef, spec: PackSpec) -> NodeRef {
+        let expanded = std::mem::take(&mut self.pack_expanded);
         self.fonts.sync_dense();
         self.last_badness = 0;
         let r = self.new_null_box_node(true);
@@ -258,7 +262,7 @@ impl Engine {
                 NodeData::Kern {
                     kern,
                     expansion_factor,
-                } => x += *kern + *expansion_factor,
+                } => x += *kern + if expanded { *expansion_factor } else { 0 },
                 NodeData::MarginKern { width, .. } => x += *width,
                 NodeData::Math { surround, glue } => {
                     if glue.width != 0 || glue.stretch != 0 || glue.shrink != 0 {
@@ -274,7 +278,7 @@ impl Engine {
                     let mut s = *replace;
                     while !s.is_null() {
                         self.check_lost_char(s);
-                        let (w, sh, sd) = self.simple_dimensions(s);
+                        let (w, sh, sd) = self.simple_dimensions(s, expanded);
                         x += w;
                         if sh > h {
                             h = sh;
@@ -527,8 +531,9 @@ impl Engine {
         (w as i32, h, d)
     }
 
-    /// Width, height and depth of a node in a discretionary text.
-    fn simple_dimensions(&self, p: NodeRef) -> (i32, i32, i32) {
+    /// Width, height and depth of a node in a discretionary text; of a
+    /// kern, with its expansion amount if `expanded`.
+    fn simple_dimensions(&self, p: NodeRef, expanded: bool) -> (i32, i32, i32) {
         match self.nodes.data(p) {
             NodeData::Glyph(_) => self.glyph_dimensions(p),
             NodeData::Box(b) => (b.width, b.height - b.shift, b.depth + b.shift),
@@ -541,7 +546,7 @@ impl Engine {
             NodeData::Kern {
                 kern,
                 expansion_factor,
-            } => (*kern + *expansion_factor, 0, 0),
+            } => (*kern + if expanded { *expansion_factor } else { 0 }, 0, 0),
             _ => (0, 0, 0),
         }
     }
