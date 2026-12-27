@@ -230,7 +230,9 @@ TeX Live 2026: ~/.cache/retex/texlive/2026 (from --tl: retex's own tree)
   messaggio, \texttt{FILE:LINE:COLUMN: error: MESSAGE (HELP)}; anche
   \opt{-file-line-error} la seleziona. \texttt{json}: JSON Lines sullo
   standard output, un record per evento (\cref{sec:messages}); i messaggi
-  per le persone non vengono scritti.
+  per le persone non vengono scritti. Con un motore indicato
+  (\opt{--compat}) i record vengono scritti comunque, e la compilazione è
+  allora quella della modalità predefinita con quel motore.
 \end{option}
 \begin{option}{--symbols}
   Con \opt{--message-format=json}, scrive un record \texttt{symbols}

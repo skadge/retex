@@ -217,7 +217,8 @@ TeX Live 2026: ~/.cache/retex/texlive/2026 (from --tl: retex's own tree)
   \texttt{FILE:LINE:COLUMN: error: MESSAGE (HELP)}; \opt{-file-line-error}
   selects it too. \texttt{json}: JSON Lines on the standard output, one
   record per event (\cref{sec:messages}); the human messages are not
-  written.
+  written. With an engine named (\opt{--compat}) the records are written
+  too, and the build is then that of the default mode under that engine.
 \end{option}
 \begin{option}{--symbols}
   With \opt{--message-format=json}, write a \texttt{symbols} record before

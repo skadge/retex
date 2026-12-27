@@ -231,7 +231,9 @@ TeX Live 2026: ~/.cache/retex/texlive/2026 (from --tl: retex's own tree)
   \opt{-file-line-error} wählt diese Form ebenfalls. \texttt{json}: JSON
   Lines auf der Standardausgabe, ein Datensatz pro Ereignis
   (\cref{sec:messages}); die Meldungen für Menschen werden nicht
-  geschrieben.
+  geschrieben. Mit einer genannten Engine (\opt{--compat}) werden die
+  Datensätze ebenfalls geschrieben; der Build ist dann der des
+  Standardmodus mit dieser Engine.
 \end{option}
 \begin{option}{--symbols}
   Mit \opt{--message-format=json}: schreibt vor \texttt{finished} einen

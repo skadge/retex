@@ -240,7 +240,9 @@ TeX Live 2026: ~/.cache/retex/texlive/2026 (from --tl: retex's own tree)
   \opt{-file-line-error} le sélectionne aussi. \texttt{json} écrit des
   JSON Lines sur la sortie standard, un enregistrement par événement
   (\cref{sec:messages}), et les messages destinés à la lecture humaine
-  ne sont pas écrits.
+  ne sont pas écrits. Avec un moteur nommé (\opt{--compat}), les
+  enregistrements sont écrits aussi, et la compilation est alors celle du
+  mode par défaut avec ce moteur.
 \end{option}
 \begin{option}{--symbols}
   Avec \opt{--message-format=json}, écrit un enregistrement

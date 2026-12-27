@@ -61,6 +61,7 @@ which the module keeps accepting within an ABI version:
 | Argument | |
 |---|---|
 | `--message-format=json` | records on stdout, one JSON object per line (below) |
+| `--compat=lualatex`, `--compat=pdflatex` | the engine, whatever the document asks for; with `--message-format=json` the records are written as without it (from 2.14.2) |
 | `--symbols` | a `symbols` record with the document's labels, commands and environments |
 | `-synctex=-1` | an uncompressed `<job>.synctex` beside the PDF |
 | `--output-format=FORMAT` | another output (`html`, `md`, `odt`, `docx`, `pptx`, `svg`, ...) |

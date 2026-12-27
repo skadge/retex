@@ -444,8 +444,10 @@ fn run_main() -> ExitCode {
     // Default mode: a quiet terminal and readable diagnostics. Classic
     // invocations and --compat=lualatex show LuaTeX's exact output; a
     // worker's child keeps the default mode with an engine named, as
-    // builds in process do (#85).
-    let friendly = !(classic || (args.compat && !args.serve));
+    // builds in process do (#85), and so does a program that asks for
+    // records, which LuaTeX's output has none of (#120).
+    let records = args.message_format == Some(report::Format::Json);
+    let friendly = !classic && (!args.compat || args.serve || records);
     report::configure(report::Config {
         // `-file-line-error`, which editors' build recipes pass, asks
         // for `file:line:` messages.
