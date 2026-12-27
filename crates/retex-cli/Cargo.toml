@@ -83,6 +83,15 @@ landlock.workspace = true
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
 
+[package.metadata.binstall]
+pkg-url = "{ repo }/-/releases/{ version }/downloads/retex-{ target-arch }-{ os-name }.tar.gz"
+pkg-fmt = "tgz"
+bin-dir = "retex-{ version }-{ target-arch }-{ os-name }/{ bin }{ binary-ext }"
+
+[package.metadata.binstall.overrides.'cfg(target_os = "windows")']
+pkg-url = "{ repo }/-/releases/{ version }/downloads/retex-{ target-arch }-{ os-name }.zip"
+pkg-fmt = "zip"
+
 [dev-dependencies]
 flate2.workspace = true
 roxmltree.workspace = true
