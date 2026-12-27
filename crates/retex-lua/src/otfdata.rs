@@ -599,7 +599,7 @@ fn set_math_fields(
             e.set("start", scaled(p.start, copy || p.start == 0.0))?;
             e.set("end", scaled(p.end, copy || p.end == 0.0))?;
             e.set("advance", scaled(p.advance, copy))?;
-            set_extender(&e, p.extender, copy)?;
+            set_extender(&e, p.extender.into(), copy)?;
             list.push(e)?;
         }
         c.set(key, list)?;
@@ -619,9 +619,9 @@ fn set_math_fields(
 
 /// The `extender` field of an assembly part. Observed: luaotfload's
 /// tables have it (1) for extenders only, LuaTeX's copies always.
-pub(crate) fn set_extender(e: &Table, extender: bool, copy: bool) -> mlua::Result<()> {
-    if extender || copy {
-        e.set("extender", i32::from(extender))?;
+pub(crate) fn set_extender(e: &Table, extender: i32, copy: bool) -> mlua::Result<()> {
+    if extender != 0 || copy {
+        e.set("extender", extender)?;
     }
     Ok(())
 }

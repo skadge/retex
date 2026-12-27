@@ -291,8 +291,8 @@ pub struct ExtPart {
     pub end: i32,
     /// Full advance.
     pub advance: i32,
-    /// Whether the part is repeatable.
-    pub extender: bool,
+    /// Not 0 if the part is repeatable (the number is the font table's).
+    pub extender: i32,
 }
 
 impl ExtPart {
@@ -305,7 +305,7 @@ impl ExtPart {
             start: 0,
             end: 0,
             advance: 0,
-            extender,
+            extender: extender.into(),
         };
         let mut out = Vec::new();
         if bot != 0 {
@@ -324,11 +324,11 @@ impl ExtPart {
 
     /// The recipe [`from_recipe`](Self::from_recipe) makes `parts` of.
     pub(crate) fn to_recipe(parts: &[ExtPart]) -> [u32; 4] {
-        let rep = parts.iter().find(|p| p.extender).map_or(0, |p| p.code);
-        let first_rep = parts.iter().position(|p| p.extender);
-        let last_rep = parts.iter().rposition(|p| p.extender);
+        let rep = parts.iter().find(|p| p.extender != 0).map_or(0, |p| p.code);
+        let first_rep = parts.iter().position(|p| p.extender != 0);
+        let last_rep = parts.iter().rposition(|p| p.extender != 0);
         let (mut top, mut mid, mut bot) = (0, 0, 0);
-        for (i, p) in parts.iter().enumerate().filter(|(_, p)| !p.extender) {
+        for (i, p) in parts.iter().enumerate().filter(|(_, p)| p.extender == 0) {
             match (first_rep, last_rep) {
                 (Some(a), _) if i < a => bot = p.code,
                 (_, Some(b)) if i < b => mid = p.code,
@@ -983,11 +983,16 @@ impl Engine {
 
     /// LuaTeX's warning for a font from the `define_font` callback without
     /// characters (such as `dummy.tfm`, which syntonly loads).
-    pub fn check_lua_loaded_font(&mut self, f: u32) {
+    pub fn check_lua_loaded_font(&mut self, f: u32, table: bool) {
         let info = &self.fonts.fonts[f as usize];
         if info.chars.is_empty() {
+            let what = if table {
+                "characters"
+            } else {
+                "character table"
+            };
             let msg = format!(
-                "lua-loaded font '{f}' with name '{}' has no characters",
+                "lua-loaded font '{f}' with name '{}' has no {what}",
                 String::from_utf8_lossy(&info.name)
             );
             self.luatex_warning("font", &msg);

@@ -1,0 +1,69 @@
+\catcode`\{=1 \catcode`\}=2
+% Malformed arguments of tex.is<register>, tex.setmath and tex.getmath
+% (observed, #116). LuaTeX crashes on a number for the glue of a spacing
+% parameter: not tested.
+\directlua{tex.enableprimitives("", tex.extraprimitives())
+function call(tag, f, ...)
+  local r = table.pack(pcall(f, ...))
+  for i = 1, r.n do
+    local v = r[i]
+    if type(v) == "userdata" then
+      v = node.type(v.id) .. " " .. v.width .. " " .. v.stretch .. " "
+        .. v.shrink .. " " .. v.stretch_order .. " " .. v.shrink_order
+    end
+    r[i] = tostring(v)
+  end
+  texio.write_nl(tag .. " " .. table.concat(r, " "))
+end
+values = {true, "", "foo", 5, 5.5, "5", {}, -1, 70000, 1e10}
+}
+\directlua{
+for _, f in ipairs{"isattribute", "iscount", "isdimen", "isglue",
+    "ismuglue", "istoks", "isbox"} do
+  call(f .. " nil", tex[f], nil)
+  for i, v in ipairs(values) do
+    % the name in the message for 5.5 is one of isglue and isskip
+    if i ~= 5 or not f:find("glue") then call(f .. " " .. i, tex[f], v) end
+  end
+  call(f .. " two", tex[f], nil, 6)
+  call(f .. " from Lua", function() local x = tex[f](true) return x end)
+end
+call("isglue from Lua", function() local x = tex.isglue(5.5) return x end)
+}
+\directlua{
+local function axis(tag) call(tag .. " axis", tex.getmath, "axis", "text") end
+call("setmath nil prefix", tex.setmath, nil, "axis", "text", 100)
+axis("")
+call("setmath nil value", tex.setmath, "axis", "text", nil)
+for i, v in ipairs(values) do
+  call("setmath prefix " .. i, tex.setmath, v, "axis", "text", 100 + i)
+  axis(i)
+  call("setmath value " .. i, tex.setmath, "axis", "text", v)
+  axis(i)
+  call("setmath style " .. i, tex.setmath, "axis", v, 7)
+  call("setmath name " .. i, tex.setmath, v, "text", 7)
+  call("setmath prefixed style " .. i, tex.setmath, "global", "axis", v, 7)
+  call("getmath style " .. i, tex.getmath, "axis", v)
+  call("getmath name " .. i, tex.getmath, v, "text")
+end
+call("setmath", tex.setmath)
+call("setmath two", tex.setmath, "global", "axis")
+call("setmath no value", tex.setmath, "global", "axis", "text")
+call("setmath four", tex.setmath, "axis", "text", 5, 6)
+call("setmath five", tex.setmath, "global", "axis", "text", 5, 6)
+axis("")
+call("from Lua", function() tex.setmath("axis", "foo", 5) end)
+call("from Lua", function() tex.setmath("axis", "text", true) end)
+call("from Lua", function() local x = tex.getmath("axis", "foo") end)
+call("getmath one", tex.getmath, "axis")
+call("getmath three", tex.getmath, "axis", "text", 5)
+}
+\directlua{
+call("unset glue", tex.getmath, "ordordspacing", "display")
+local g = node.new("glue_spec")
+g.width, g.stretch, g.stretch_order, g.shrink = 1179648, 5, 2, 3
+call("glue", tex.setmath, "ordordspacing", "display", g)
+call("glue", tex.getmath, "ordordspacing", "display")
+}
+\message{\the\Umathordordspacing\displaystyle}
+\end

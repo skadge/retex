@@ -1,0 +1,97 @@
+\catcode`\{=1 \catcode`\}=2
+% Malformed values in font tables: in most fields what is no number, a
+% numeric string included, counts as absent; kerns are converted as Lua
+% does; entries of lists that are no tables are skipped or end the list
+% (observed, #116).
+\directlua{
+function out(s) texio.write_nl(s) end
+function ser(v)
+  if type(v) ~= "table" then return tostring(v) end
+  local ks = {}
+  for k in pairs(v) do table.insert(ks, k) end
+  table.sort(ks, function(a, b)
+    if type(a) == type(b) then return a < b end
+    return type(a) == "number"
+  end)
+  local r = {}
+  for _, k in ipairs(ks) do table.insert(r, k .. "=" .. ser(v[k])) end
+  return "{" .. table.concat(r, ",") .. "}"
+end
+count = 0
+function char(tag, c)
+  count = count + 1
+  c.width = c.width or 100
+  local ok, f = pcall(font.define, {name = "p" .. count, size = 655360,
+    characters = {[65] = c}})
+  if ok then f = ser(font.getcopy(f).characters[65]) end
+  out(tag .. " " .. f)
+end
+values = {"12", " 66 ", "abc", "0x42", 66, 66.7, -66.5, 2.5, -1, 0, true,
+  {}, 2^33}
+}
+\directlua{
+for i, v in ipairs(values) do
+  char("width " .. i, {width = v})
+  char("height " .. i, {height = v})
+  char("next " .. i, {next = v})
+  char("top_accent " .. i, {top_accent = v})
+  char("vert_italic " .. i, {vert_italic = v})
+  char("left_protruding " .. i, {left_protruding = v})
+  char("kern " .. i, {kerns = {[66] = v, [67] = -50}})
+  char("ligature char " .. i, {ligatures = {[66] = {char = v, type = 0}}})
+  char("ligature type " .. i, {ligatures = {[66] = {char = 68, type = v}}})
+  char("glyph " .. i, {vert_variants = {{glyph = v, advance = 3}}})
+  char("extender " .. i, {horiz_variants = {{glyph = 66, extender = v}}})
+  char("rep " .. i, {extensible = {top = 1, bot = 3, rep = v}})
+  char("mathkern height " .. i, {mathkern = {top_left =
+    {{height = v, kern = -5}, {height = 200, kern = 7}}}})
+  char("mathkern kern " .. i, {mathkern = {top_left =
+    {{height = 9, kern = v}, {height = 200, kern = 7}}}})
+end
+}
+% No tables where tables are expected.
+\directlua{
+for i, v in ipairs{"12", 66, true} do
+  char("kerns " .. i, {kerns = v})
+  char("ligatures " .. i, {ligatures = v})
+  char("ligature " .. i, {ligatures = {[66] = v, [67] = {char = 68}}})
+  char("mathkern " .. i, {mathkern = v})
+  char("corner " .. i, {mathkern = {top_left = v}})
+  char("mathkern entry " .. i, {mathkern = {top_left =
+    {{height = 1, kern = 2}, v, {height = 200, kern = 7}}}})
+  char("variants " .. i, {vert_variants = v})
+  char("first variant " .. i, {vert_variants = {v, {glyph = 66}}})
+  char("second variant " .. i, {vert_variants =
+    {{glyph = 65}, v, {glyph = 66}}})
+  char("extensible " .. i, {extensible = v})
+  char("commands " .. i, {commands = v})
+end
+char("mathkern without height", {mathkern = {top_left =
+  {{kern = 2}, {height = 200, kern = 7}}}})
+char("mathkern without kern", {mathkern = {top_left =
+  {{height = 1}, {height = 200, kern = 7}}}})
+char("ligature types", {ligatures = {[66] = {char = 1, type = "|=:|>>"},
+  [67] = {char = 2, type = "=:|"}, [68] = {char = 3, type = "foo"}}})
+char("keys", {kerns = {["66"] = 1, [66.5] = 2, [-1] = 3, [67] = 4}})
+char("empty extensible", {extensible = {}})
+char("no valid entry", {extensible = {}, kerns = {x = 1},
+  ligatures = {x = 1}})
+font.addcharacters(1, {characters = {[4660] = {kerns = {x = 1}}}})
+}
+\directlua{
+for i, v in ipairs(values) do
+  local ok, f = pcall(font.define, {name = "f" .. i, size = v, designsize = v,
+    parameters = {quad = v, v}, characters = {[65] = {width = 1}, [66] = v}})
+  local c = font.getcopy(f)
+  out("font " .. i .. " " .. c.size .. " " .. c.designsize .. " "
+    .. ser(c.parameters) .. " " .. ser(c.characters))
+end
+for i, v in ipairs{"abc", 5, true} do
+  out("tables " .. i .. " " .. tostring(pcall(font.define, {name = "t" .. i,
+    size = 655360, characters = v, parameters = v, MathConstants = v})))
+  out("constants " .. i .. " " .. tostring(pcall(font.define,
+    {name = "c" .. i, size = 655360, characters = {[65] = {width = 1}},
+     MathConstants = {AxisHeight = v}})))
+end
+}
+\end

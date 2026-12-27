@@ -232,11 +232,19 @@ where
             let f = lua
                 .load(format!(
                     "local f, setname = ...
+                     local getinfo = debug.getinfo
                      local wrapper
                      local function finish(ok, ...)
                        if ok then return ... end
-                       setname(wrapper)
-                       error((...), {level})
+                       local msg, name = ..., setname(wrapper)
+                       -- Observed: called by `pcall`, the function has
+                       -- its library's name in the message too.
+                       local caller = {level} == 2 and name and getinfo(2, 'S')
+                       if caller and caller.what == 'C' then
+                         msg = msg:gsub(\"^(bad argument #%d+ to ')[^']*'\",
+                           function(s) return s .. name .. \"'\" end)
+                       end
+                       error(msg, {level})
                      end
                      wrapper = function(...) return finish(f(...)) end
                      return wrapper"
@@ -261,7 +269,7 @@ where
                                local n = k .. '.' .. tostring(k2)
                                if k == '_G' then n = tostring(k2) end
                                set(n)
-                               return
+                               return n
                              end
                            end
                          end
@@ -985,9 +993,9 @@ impl LuaHost for LuaTexHost {
                     engine
                         .luatex_fatal("font", &format!("lua-loaded font '{next_id}' has no name!"));
                 }
-                let info = fonttable::font_from_table(&t).ok()?;
-                let f = engine.register_font(info);
-                engine.check_lua_loaded_font(f);
+                let f = fonttable::font_from_table(&self.lua, &t)
+                    .ok()?
+                    .register(engine);
                 if let Err(e) = self.lend(engine, |lua| fonttable::attach_commands(lua, &t, f)) {
                     engine.lua_error(&lua_error_message(&e));
                 }

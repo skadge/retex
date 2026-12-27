@@ -1273,7 +1273,7 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
             let first_new = e.fonts.fonts.len() as u32;
             let f = e.load_tfm_font(base.as_bytes(), size, name.as_bytes());
             if let Some(f) = f {
-                e.check_lua_loaded_font(f);
+                e.check_lua_loaded_font(f, true);
             }
             (first_new, f)
         })?;
@@ -1388,7 +1388,7 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
         let id = with_engine(lua, |e| {
             let f = e.load_tfm_font(plain.as_bytes(), size, name.as_bytes());
             if let Some(f) = f {
-                e.check_lua_loaded_font(f);
+                e.check_lua_loaded_font(f, true);
             }
             f
         })?;
@@ -1505,7 +1505,7 @@ fn convert_math_chars(
                     start: retex_font::texfont::round_sp(p.start),
                     end: retex_font::texfont::round_sp(p.end),
                     advance: retex_font::texfont::round_sp(p.advance),
-                    extender: p.extender,
+                    extender: p.extender.into(),
                 })
                 .collect::<Rc<[ExtPart]>>()
         })

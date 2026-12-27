@@ -10,6 +10,16 @@
 * Linux: a build that needs much memory no longer loses time when the
   machine's free memory is fragmented (up to a third of the time of a large
   document).
+* Font tables with malformed values are read as in LuaTeX instead of
+  raising an error (#116): in most fields a value that is no number, a
+  numeric string included, counts as absent; kerns are converted as Lua
+  does; invalid entries of `ligatures`, `mathkern` and the variants are
+  skipped or end the list. LuaTeX's warnings about them are written.
+* `tex.getmath` gives a `glue_spec` node for a spacing parameter, where it
+  gave five numbers, and `tex.setmath` takes the first of four arguments as
+  the prefix, whatever it is. These functions and `tex.isattribute`,
+  `tex.iscount`, ... check their arguments and report errors as LuaTeX
+  does (#116).
 
 ## 2.14.0 (2026-12-26)
 

@@ -274,7 +274,7 @@ pub(super) fn val_to_lua(lua: &Lua, v: Val) -> mlua::Result<Value> {
 }
 
 /// A new `glue_spec` node, as LuaTeX gives glue values (observed).
-fn glue_node(lua: &Lua, spec: Glue) -> mlua::Result<Value> {
+pub(super) fn glue_node(lua: &Lua, spec: Glue) -> mlua::Result<Value> {
     let n = with_engine(lua, |e| {
         e.nodes.alloc(
             retex_engine::nodes::id::GLUE_SPEC,
@@ -324,7 +324,7 @@ pub(super) fn split_global(args: MultiValue) -> (bool, Vec<Value>) {
 /// first is, `"global"` making the assignment global (observed:
 /// `tex.setattribute(nil, n, v)`, as luatexja calls it, and
 /// `tex.setcount("local", n, v)` are local assignments).
-fn split_prefix(args: MultiValue, n: usize) -> (bool, Vec<Value>) {
+pub(super) fn split_prefix(args: MultiValue, n: usize) -> (bool, Vec<Value>) {
     let mut v: Vec<Value> = args.into_iter().collect();
     if v.len() <= n {
         return (false, v);

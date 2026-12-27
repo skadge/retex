@@ -1,0 +1,384 @@
+ restricted system commands enabled.
+**lua-malformed-fonts.tex
+(./lua-malformed-fonts.tex
+width 1 {depth=0,height=0,width=0}
+height 1 {depth=0,height=0,width=100}
+next 1 {depth=0,height=0,width=100}
+top_accent 1 {depth=0,height=0,width=100}
+vert_italic 1 {depth=0,height=0,width=100}
+left_protruding 1 {depth=0,height=0,width=100}
+kern 1 {depth=0,height=0,kerns={66=12,67=-50},width=100}
+warning  (font): lua-loaded font p8 char U+41 has an invalid ligature field
+
+warning  (font): lua-loaded font p8 char U+41 has an invalid ligatures field
+ligature char 1 {depth=0,height=0,width=100}
+ligature type 1 {depth=0,height=0,ligatures={66={char=68,type=0}},width=100}
+glyph 1 {depth=0,height=0,vert_variants={1={advance=3,end=0,extender=0,glyph=0,s
+tart=0}},width=100}
+extender 1 {depth=0,height=0,horiz_variants={1={advance=0,end=0,extender=0,glyph
+=66,start=0}},width=100}
+rep 1 {depth=0,height=0,vert_variants={1={advance=0,end=0,extender=0,glyph=3,sta
+rt=0},2={advance=0,end=0,extender=0,glyph=1,start=0}},width=100}
+mathkern height 1 {depth=0,height=0,mathkern={top_left={1={height=200,kern=7}}},
+width=100}
+mathkern kern 1 {depth=0,height=0,mathkern={top_left={1={height=200,kern=7}}},wi
+dth=100}
+width 2 {depth=0,height=0,width=0}
+height 2 {depth=0,height=0,width=100}
+next 2 {depth=0,height=0,width=100}
+top_accent 2 {depth=0,height=0,width=100}
+vert_italic 2 {depth=0,height=0,width=100}
+left_protruding 2 {depth=0,height=0,width=100}
+kern 2 {depth=0,height=0,kerns={66=66,67=-50},width=100}
+warning  (font): lua-loaded font p22 char U+41 has an invalid ligature field
+
+warning  (font): lua-loaded font p22 char U+41 has an invalid ligatures field
+ligature char 2 {depth=0,height=0,width=100}
+ligature type 2 {depth=0,height=0,ligatures={66={char=68,type=0}},width=100}
+glyph 2 {depth=0,height=0,vert_variants={1={advance=3,end=0,extender=0,glyph=0,s
+tart=0}},width=100}
+extender 2 {depth=0,height=0,horiz_variants={1={advance=0,end=0,extender=0,glyph
+=66,start=0}},width=100}
+rep 2 {depth=0,height=0,vert_variants={1={advance=0,end=0,extender=0,glyph=3,sta
+rt=0},2={advance=0,end=0,extender=0,glyph=1,start=0}},width=100}
+mathkern height 2 {depth=0,height=0,mathkern={top_left={1={height=200,kern=7}}},
+width=100}
+mathkern kern 2 {depth=0,height=0,mathkern={top_left={1={height=200,kern=7}}},wi
+dth=100}
+width 3 {depth=0,height=0,width=0}
+height 3 {depth=0,height=0,width=100}
+next 3 {depth=0,height=0,width=100}
+top_accent 3 {depth=0,height=0,width=100}
+vert_italic 3 {depth=0,height=0,width=100}
+left_protruding 3 {depth=0,height=0,width=100}
+kern 3 {depth=0,height=0,kerns={66=0,67=-50},width=100}
+warning  (font): lua-loaded font p36 char U+41 has an invalid ligature field
+
+warning  (font): lua-loaded font p36 char U+41 has an invalid ligatures field
+ligature char 3 {depth=0,height=0,width=100}
+ligature type 3 {depth=0,height=0,ligatures={66={char=68,type=0}},width=100}
+glyph 3 {depth=0,height=0,vert_variants={1={advance=3,end=0,extender=0,glyph=0,s
+tart=0}},width=100}
+extender 3 {depth=0,height=0,horiz_variants={1={advance=0,end=0,extender=0,glyph
+=66,start=0}},width=100}
+rep 3 {depth=0,height=0,vert_variants={1={advance=0,end=0,extender=0,glyph=3,sta
+rt=0},2={advance=0,end=0,extender=0,glyph=1,start=0}},width=100}
+mathkern height 3 {depth=0,height=0,mathkern={top_left={1={height=200,kern=7}}},
+width=100}
+mathkern kern 3 {depth=0,height=0,mathkern={top_left={1={height=200,kern=7}}},wi
+dth=100}
+width 4 {depth=0,height=0,width=0}
+height 4 {depth=0,height=0,width=100}
+next 4 {depth=0,height=0,width=100}
+top_accent 4 {depth=0,height=0,width=100}
+vert_italic 4 {depth=0,height=0,width=100}
+left_protruding 4 {depth=0,height=0,width=100}
+kern 4 {depth=0,height=0,kerns={66=66,67=-50},width=100}
+warning  (font): lua-loaded font p50 char U+41 has an invalid ligature field
+
+warning  (font): lua-loaded font p50 char U+41 has an invalid ligatures field
+ligature char 4 {depth=0,height=0,width=100}
+ligature type 4 {depth=0,height=0,ligatures={66={char=68,type=0}},width=100}
+glyph 4 {depth=0,height=0,vert_variants={1={advance=3,end=0,extender=0,glyph=0,s
+tart=0}},width=100}
+extender 4 {depth=0,height=0,horiz_variants={1={advance=0,end=0,extender=0,glyph
+=66,start=0}},width=100}
+rep 4 {depth=0,height=0,vert_variants={1={advance=0,end=0,extender=0,glyph=3,sta
+rt=0},2={advance=0,end=0,extender=0,glyph=1,start=0}},width=100}
+mathkern height 4 {depth=0,height=0,mathkern={top_left={1={height=200,kern=7}}},
+width=100}
+mathkern kern 4 {depth=0,height=0,mathkern={top_left={1={height=200,kern=7}}},wi
+dth=100}
+width 5 {depth=0,height=0,width=66}
+height 5 {depth=0,height=66,width=100}
+next 5 {depth=0,height=0,next=66,width=100}
+top_accent 5 {depth=0,height=0,top_accent=66,width=100}
+vert_italic 5 {depth=0,height=0,vert_italic=66,width=100}
+left_protruding 5 {depth=0,height=0,left_protruding=66,width=100}
+kern 5 {depth=0,height=0,kerns={66=66,67=-50},width=100}
+ligature char 5 {depth=0,height=0,ligatures={66={char=66,type=0}},width=100}
+ligature type 5 {depth=0,height=0,ligatures={66={char=68,type=-62}},width=100}
+glyph 5 {depth=0,height=0,vert_variants={1={advance=3,end=0,extender=0,glyph=66,
+start=0}},width=100}
+extender 5 {depth=0,height=0,horiz_variants={1={advance=0,end=0,extender=66,glyp
+h=66,start=0}},width=100}
+rep 5 {depth=0,height=0,vert_variants={1={advance=0,end=0,extender=0,glyph=3,sta
+rt=0},2={advance=0,end=0,extender=1,glyph=66,start=0},3={advance=0,end=0,extende
+r=0,glyph=1,start=0}},width=100}
+mathkern height 5 {depth=0,height=0,mathkern={top_left={1={height=66,kern=-5},2=
+{height=200,kern=7}}},width=100}
+mathkern kern 5 {depth=0,height=0,mathkern={top_left={1={height=9,kern=66},2={he
+ight=200,kern=7}}},width=100}
+width 6 {depth=0,height=0,width=67}
+height 6 {depth=0,height=67,width=100}
+next 6 {depth=0,height=0,next=67,width=100}
+top_accent 6 {depth=0,height=0,top_accent=67,width=100}
+vert_italic 6 {depth=0,height=0,vert_italic=67,width=100}
+left_protruding 6 {depth=0,height=0,left_protruding=67,width=100}
+kern 6 {depth=0,height=0,kerns={66=67,67=-50},width=100}
+ligature char 6 {depth=0,height=0,ligatures={66={char=67,type=0}},width=100}
+ligature type 6 {depth=0,height=0,ligatures={66={char=68,type=0}},width=100}
+glyph 6 {depth=0,height=0,vert_variants={1={advance=3,end=0,extender=0,glyph=67,
+start=0}},width=100}
+extender 6 {depth=0,height=0,horiz_variants={1={advance=0,end=0,extender=67,glyp
+h=66,start=0}},width=100}
+rep 6 {depth=0,height=0,vert_variants={1={advance=0,end=0,extender=0,glyph=3,sta
+rt=0},2={advance=0,end=0,extender=1,glyph=67,start=0},3={advance=0,end=0,extende
+r=0,glyph=1,start=0}},width=100}
+mathkern height 6 {depth=0,height=0,mathkern={top_left={1={height=67,kern=-5},2=
+{height=200,kern=7}}},width=100}
+mathkern kern 6 {depth=0,height=0,mathkern={top_left={1={height=9,kern=67},2={he
+ight=200,kern=7}}},width=100}
+width 7 {depth=0,height=0,width=-66}
+height 7 {depth=0,height=-66,width=100}
+next 7 {depth=0,height=0,width=100}
+top_accent 7 {depth=0,height=0,top_accent=-66,width=100}
+vert_italic 7 {depth=0,height=0,vert_italic=-66,width=100}
+left_protruding 7 {depth=0,height=0,left_protruding=-66,width=100}
+kern 7 {depth=0,height=0,kerns={66=-66,67=-50},width=100}
+ligature char 7 {depth=0,height=0,ligatures={66={char=-66,type=0}},width=100}
+ligature type 7 {depth=0,height=0,ligatures={66={char=68,type=0}},width=100}
+glyph 7 {depth=0,height=0,vert_variants={1={advance=3,end=0,extender=0,glyph=-66
+,start=0}},width=100}
+extender 7 {depth=0,height=0,horiz_variants={1={advance=0,end=0,extender=-66,gly
+ph=66,start=0}},width=100}
+rep 7 {depth=0,height=0,vert_variants={1={advance=0,end=0,extender=0,glyph=3,sta
+rt=0},2={advance=0,end=0,extender=1,glyph=-66,start=0},3={advance=0,end=0,extend
+er=0,glyph=1,start=0}},width=100}
+mathkern height 7 {depth=0,height=0,mathkern={top_left={1={height=-66,kern=-5},2
+={height=200,kern=7}}},width=100}
+mathkern kern 7 {depth=0,height=0,mathkern={top_left={1={height=9,kern=-66},2={h
+eight=200,kern=7}}},width=100}
+width 8 {depth=0,height=0,width=3}
+height 8 {depth=0,height=3,width=100}
+next 8 {depth=0,height=0,next=3,width=100}
+top_accent 8 {depth=0,height=0,top_accent=3,width=100}
+vert_italic 8 {depth=0,height=0,vert_italic=3,width=100}
+left_protruding 8 {depth=0,height=0,left_protruding=3,width=100}
+kern 8 {depth=0,height=0,kerns={66=3,67=-50},width=100}
+ligature char 8 {depth=0,height=0,ligatures={66={char=3,type=0}},width=100}
+ligature type 8 {depth=0,height=0,ligatures={66={char=68,type=0}},width=100}
+glyph 8 {depth=0,height=0,vert_variants={1={advance=3,end=0,extender=0,glyph=3,s
+tart=0}},width=100}
+extender 8 {depth=0,height=0,horiz_variants={1={advance=0,end=0,extender=3,glyph
+=66,start=0}},width=100}
+rep 8 {depth=0,height=0,vert_variants={1={advance=0,end=0,extender=0,glyph=3,sta
+rt=0},2={advance=0,end=0,extender=1,glyph=3,start=0},3={advance=0,end=0,extender
+=0,glyph=1,start=0}},width=100}
+mathkern height 8 {depth=0,height=0,mathkern={top_left={1={height=3,kern=-5},2={
+height=200,kern=7}}},width=100}
+mathkern kern 8 {depth=0,height=0,mathkern={top_left={1={height=9,kern=3},2={hei
+ght=200,kern=7}}},width=100}
+width 9 {depth=0,height=0,width=-1}
+height 9 {depth=0,height=-1,width=100}
+next 9 {depth=0,height=0,width=100}
+top_accent 9 {depth=0,height=0,top_accent=-1,width=100}
+vert_italic 9 {depth=0,height=0,vert_italic=-1,width=100}
+left_protruding 9 {depth=0,height=0,left_protruding=-1,width=100}
+kern 9 {depth=0,height=0,kerns={66=-1,67=-50},width=100}
+warning  (font): lua-loaded font p120 char U+41 has an invalid ligature field
+
+warning  (font): lua-loaded font p120 char U+41 has an invalid ligatures field
+ligature char 9 {depth=0,height=0,width=100}
+ligature type 9 {depth=0,height=0,ligatures={66={char=68,type=-1}},width=100}
+glyph 9 {depth=0,height=0,vert_variants={1={advance=3,end=0,extender=0,glyph=-1,
+start=0}},width=100}
+extender 9 {depth=0,height=0,horiz_variants={1={advance=0,end=0,extender=-1,glyp
+h=66,start=0}},width=100}
+rep 9 {depth=0,height=0,vert_variants={1={advance=0,end=0,extender=0,glyph=3,sta
+rt=0},2={advance=0,end=0,extender=1,glyph=-1,start=0},3={advance=0,end=0,extende
+r=0,glyph=1,start=0}},width=100}
+mathkern height 9 {depth=0,height=0,mathkern={top_left={1={height=-1,kern=-5},2=
+{height=200,kern=7}}},width=100}
+mathkern kern 9 {depth=0,height=0,mathkern={top_left={1={height=9,kern=-1},2={he
+ight=200,kern=7}}},width=100}
+width 10 {depth=0,height=0,width=0}
+height 10 {depth=0,height=0,width=100}
+next 10 {depth=0,height=0,next=0,width=100}
+top_accent 10 {depth=0,height=0,width=100}
+vert_italic 10 {depth=0,height=0,width=100}
+left_protruding 10 {depth=0,height=0,width=100}
+kern 10 {depth=0,height=0,kerns={66=0,67=-50},width=100}
+ligature char 10 {depth=0,height=0,ligatures={66={char=0,type=0}},width=100}
+ligature type 10 {depth=0,height=0,ligatures={66={char=68,type=0}},width=100}
+glyph 10 {depth=0,height=0,vert_variants={1={advance=3,end=0,extender=0,glyph=0,
+start=0}},width=100}
+extender 10 {depth=0,height=0,horiz_variants={1={advance=0,end=0,extender=0,glyp
+h=66,start=0}},width=100}
+rep 10 {depth=0,height=0,vert_variants={1={advance=0,end=0,extender=0,glyph=3,st
+art=0},2={advance=0,end=0,extender=0,glyph=1,start=0}},width=100}
+mathkern height 10 {depth=0,height=0,mathkern={top_left={1={height=0,kern=-5},2=
+{height=200,kern=7}}},width=100}
+mathkern kern 10 {depth=0,height=0,mathkern={top_left={1={height=9,kern=0},2={he
+ight=200,kern=7}}},width=100}
+width 11 {depth=0,height=0,width=0}
+height 11 {depth=0,height=0,width=100}
+next 11 {depth=0,height=0,width=100}
+top_accent 11 {depth=0,height=0,width=100}
+vert_italic 11 {depth=0,height=0,width=100}
+left_protruding 11 {depth=0,height=0,width=100}
+kern 11 {depth=0,height=0,kerns={66=0,67=-50},width=100}
+warning  (font): lua-loaded font p148 char U+41 has an invalid ligature field
+
+warning  (font): lua-loaded font p148 char U+41 has an invalid ligatures field
+ligature char 11 {depth=0,height=0,width=100}
+ligature type 11 {depth=0,height=0,ligatures={66={char=68,type=0}},width=100}
+glyph 11 {depth=0,height=0,vert_variants={1={advance=3,end=0,extender=0,glyph=0,
+start=0}},width=100}
+extender 11 {depth=0,height=0,horiz_variants={1={advance=0,end=0,extender=0,glyp
+h=66,start=0}},width=100}
+rep 11 {depth=0,height=0,vert_variants={1={advance=0,end=0,extender=0,glyph=3,st
+art=0},2={advance=0,end=0,extender=0,glyph=1,start=0}},width=100}
+mathkern height 11 {depth=0,height=0,mathkern={top_left={1={height=200,kern=7}}}
+,width=100}
+mathkern kern 11 {depth=0,height=0,mathkern={top_left={1={height=200,kern=7}}},w
+idth=100}
+width 12 {depth=0,height=0,width=0}
+height 12 {depth=0,height=0,width=100}
+next 12 {depth=0,height=0,width=100}
+top_accent 12 {depth=0,height=0,width=100}
+vert_italic 12 {depth=0,height=0,width=100}
+left_protruding 12 {depth=0,height=0,width=100}
+kern 12 {depth=0,height=0,kerns={66=0,67=-50},width=100}
+warning  (font): lua-loaded font p162 char U+41 has an invalid ligature field
+
+warning  (font): lua-loaded font p162 char U+41 has an invalid ligatures field
+ligature char 12 {depth=0,height=0,width=100}
+ligature type 12 {depth=0,height=0,ligatures={66={char=68,type=0}},width=100}
+glyph 12 {depth=0,height=0,vert_variants={1={advance=3,end=0,extender=0,glyph=0,
+start=0}},width=100}
+extender 12 {depth=0,height=0,horiz_variants={1={advance=0,end=0,extender=0,glyp
+h=66,start=0}},width=100}
+rep 12 {depth=0,height=0,vert_variants={1={advance=0,end=0,extender=0,glyph=3,st
+art=0},2={advance=0,end=0,extender=0,glyph=1,start=0}},width=100}
+mathkern height 12 {depth=0,height=0,mathkern={top_left={1={height=200,kern=7}}}
+,width=100}
+mathkern kern 12 {depth=0,height=0,mathkern={top_left={1={height=200,kern=7}}},w
+idth=100}
+width 13 {depth=0,height=0,width=-2147483648}
+height 13 {depth=0,height=-2147483648,width=100}
+next 13 {depth=0,height=0,width=100}
+top_accent 13 {depth=0,height=0,width=100}
+vert_italic 13 {depth=0,height=0,vert_italic=-2147483648,width=100}
+left_protruding 13 {depth=0,height=0,left_protruding=-2147483648,width=100}
+kern 13 {depth=0,height=0,kerns={66=-2147483648,67=-50},width=100}
+ligature char 13 {depth=0,height=0,ligatures={66={char=-2147483648,type=0}},widt
+h=100}
+ligature type 13 {depth=0,height=0,ligatures={66={char=68,type=0}},width=100}
+glyph 13 {depth=0,height=0,vert_variants={1={advance=3,end=0,extender=0,glyph=-2
+147483648,start=0}},width=100}
+extender 13 {depth=0,height=0,horiz_variants={1={advance=0,end=0,extender=-21474
+83648,glyph=66,start=0}},width=100}
+rep 13 {depth=0,height=0,vert_variants={1={advance=0,end=0,extender=0,glyph=3,st
+art=0},2={advance=0,end=0,extender=1,glyph=-2147483648,start=0},3={advance=0,end
+=0,extender=0,glyph=1,start=0}},width=100}
+mathkern height 13 {depth=0,height=0,mathkern={top_left={1={height=200,kern=7}}}
+,width=100}
+mathkern kern 13 {depth=0,height=0,mathkern={top_left={1={height=200,kern=7}}},w
+idth=100}
+kerns 1 {depth=0,height=0,width=100}
+ligatures 1 {depth=0,height=0,width=100}
+warning  (font): lua-loaded font p185 char U+41 has an invalid ligature field
+ligature 1 {depth=0,height=0,ligatures={67={char=68,type=0}},width=100}
+mathkern 1 {depth=0,height=0,width=100}
+corner 1 {depth=0,height=0,width=100}
+mathkern entry 1 {depth=0,height=0,mathkern={top_left={1={height=1,kern=2},2={he
+ight=200,kern=7}}},width=100}
+variants 1 {depth=0,height=0,width=100}
+first variant 1 {depth=0,height=0,width=100}
+second variant 1 {depth=0,height=0,vert_variants={1={advance=0,end=0,extender=0,
+glyph=65,start=0}},width=100}
+extensible 1 {depth=0,height=0,width=100}
+commands 1 {depth=0,height=0,width=100}
+kerns 2 {depth=0,height=0,width=100}
+ligatures 2 {depth=0,height=0,width=100}
+warning  (font): lua-loaded font p196 char U+41 has an invalid ligature field
+ligature 2 {depth=0,height=0,ligatures={67={char=68,type=0}},width=100}
+mathkern 2 {depth=0,height=0,width=100}
+corner 2 {depth=0,height=0,width=100}
+mathkern entry 2 {depth=0,height=0,mathkern={top_left={1={height=1,kern=2},2={he
+ight=200,kern=7}}},width=100}
+variants 2 {depth=0,height=0,width=100}
+first variant 2 {depth=0,height=0,width=100}
+second variant 2 {depth=0,height=0,vert_variants={1={advance=0,end=0,extender=0,
+glyph=65,start=0}},width=100}
+extensible 2 {depth=0,height=0,width=100}
+commands 2 {depth=0,height=0,width=100}
+kerns 3 {depth=0,height=0,width=100}
+ligatures 3 {depth=0,height=0,width=100}
+warning  (font): lua-loaded font p207 char U+41 has an invalid ligature field
+ligature 3 {depth=0,height=0,ligatures={67={char=68,type=0}},width=100}
+mathkern 3 {depth=0,height=0,width=100}
+corner 3 {depth=0,height=0,width=100}
+mathkern entry 3 {depth=0,height=0,mathkern={top_left={1={height=1,kern=2},2={he
+ight=200,kern=7}}},width=100}
+variants 3 {depth=0,height=0,width=100}
+first variant 3 {depth=0,height=0,width=100}
+second variant 3 {depth=0,height=0,vert_variants={1={advance=0,end=0,extender=0,
+glyph=65,start=0}},width=100}
+extensible 3 {depth=0,height=0,width=100}
+commands 3 {depth=0,height=0,width=100}
+mathkern without height {depth=0,height=0,mathkern={top_left={1={height=200,kern
+=7}}},width=100}
+mathkern without kern {depth=0,height=0,mathkern={top_left={1={height=200,kern=7
+}}},width=100}
+ligature types {depth=0,height=0,ligatures={66={char=1,type=11},67={char=2,type=
+1},68={char=3,type=0}},width=100}
+warning  (font): lua-loaded font p219 char U+41 has an invalid kern field
+
+warning  (font): lua-loaded font p219 char U+41 has an invalid kern field
+keys {depth=0,height=0,kerns={0=2,67=4},width=100}
+warning  (font): lua-loaded font p220 char U+41 has an invalid extensible field
+empty extensible {depth=0,height=0,width=100}
+warning  (font): lua-loaded font p221 char U+41 has an invalid extensible field
+
+warning  (font): lua-loaded font p221 char U+41 has an invalid kern field
+
+warning  (font): lua-loaded font p221 char U+41 has an invalid kerns field
+
+warning  (font): lua-loaded font p221 char U+41 has an invalid ligature field
+
+warning  (font): lua-loaded font p221 char U+41 has an invalid ligatures field
+no valid entry {depth=0,height=0,width=100}
+warning  (font): lua-loaded font p1 char U+1234 has an invalid kern field
+
+warning  (font): lua-loaded font p1 char U+1234 has an invalid kerns field
+font 1 655360 655360 {extra_space=0,quad=0,slant=0,space=0,space_shrink=0,space_
+stretch=0,x_height=0} {65={depth=0,height=0,width=1}}
+font 2 655360 655360 {extra_space=0,quad=0,slant=0,space=0,space_shrink=0,space_
+stretch=0,x_height=0} {65={depth=0,height=0,width=1}}
+font 3 655360 655360 {extra_space=0,quad=0,slant=0,space=0,space_shrink=0,space_
+stretch=0,x_height=0} {65={depth=0,height=0,width=1}}
+font 4 655360 655360 {extra_space=0,quad=0,slant=0,space=0,space_shrink=0,space_
+stretch=0,x_height=0} {65={depth=0,height=0,width=1}}
+font 5 66 66 {extra_space=0,quad=66,slant=66,space=0,space_shrink=0,space_stretc
+h=0,x_height=0} {65={depth=0,height=0,width=1}}
+font 6 67 67 {extra_space=0,quad=67,slant=67,space=0,space_shrink=0,space_stretc
+h=0,x_height=0} {65={depth=0,height=0,width=1}}
+font 7 -66 -66 {extra_space=0,quad=-66,slant=-66,space=0,space_shrink=0,space_st
+retch=0,x_height=0} {65={depth=0,height=0,width=1}}
+font 8 3 3 {extra_space=0,quad=3,slant=3,space=0,space_shrink=0,space_stretch=0,
+x_height=0} {65={depth=0,height=0,width=1}}
+font 9 -1 -1 {extra_space=0,quad=-1,slant=-1,space=0,space_shrink=0,space_stretc
+h=0,x_height=0} {65={depth=0,height=0,width=1}}
+font 10 0 0 {extra_space=0,quad=0,slant=0,space=0,space_shrink=0,space_stretch=0
+,x_height=0} {65={depth=0,height=0,width=1}}
+font 11 655360 655360 {extra_space=0,quad=0,slant=0,space=0,space_shrink=0,space
+_stretch=0,x_height=0} {65={depth=0,height=0,width=1}}
+font 12 655360 655360 {extra_space=0,quad=0,slant=0,space=0,space_shrink=0,space
+_stretch=0,x_height=0} {65={depth=0,height=0,width=1},66={depth=0,height=0,width
+=0}}
+font 13 -2147483648 -2147483648 {extra_space=0,quad=-2147483648,slant=-214748364
+8,space=0,space_shrink=0,space_stretch=0,x_height=0} {65={depth=0,height=0,width
+=1}}
+warning  (font): lua-loaded font '235' with name 't1' has no character table
+tables 1 true
+constants 1 true
+warning  (font): lua-loaded font '237' with name 't2' has no character table
+tables 2 true
+constants 2 true
+warning  (font): lua-loaded font '239' with name 't3' has no character table
+tables 3 true
+constants 3 true)
+No pages of output.
+

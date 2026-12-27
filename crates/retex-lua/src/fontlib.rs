@@ -337,8 +337,9 @@ fn set_lig_kern(
             LigOp::Kern(k) => Value::Integer(k.into()),
             LigOp::Lig { op, chr } => {
                 let l = lua.create_table()?;
-                l.set("char", chr)?;
-                l.set("type", op)?;
+                l.set("char", chr as i32)?;
+                // Observed: seven bits, signed.
+                l.set("type", ((op << 1) as i8) >> 1)?;
                 Value::Table(l)
             }
         };
@@ -373,10 +374,10 @@ fn set_math_info(
     if let Some(n) = mi.next {
         ct.set("next", n)?;
     }
-    if let Some(t) = mi.top_accent {
+    if let Some(t) = mi.top_accent.filter(|&t| t != 0 || !copy) {
         ct.set("top_accent", t)?;
     }
-    if let Some(i) = mi.vert_italic {
+    if let Some(i) = mi.vert_italic.filter(|&i| i != 0 || !copy) {
         ct.set("vert_italic", i)?;
     }
     for (key, parts) in [("vert_variants", &mi.vert), ("horiz_variants", &mi.horiz)] {
@@ -384,7 +385,7 @@ fn set_math_info(
         let pt = lua.create_table()?;
         for p in ps.iter() {
             let e = lua.create_table()?;
-            e.set("glyph", p.code)?;
+            e.set("glyph", p.code as i32)?;
             e.set("start", p.start)?;
             e.set("end", p.end)?;
             e.set("advance", p.advance)?;
@@ -644,10 +645,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                     "that font has been accessed already, changing it is forbidden",
                 ));
             }
-            let info = crate::fonttable::font_from_table(&tbl)?;
+            let font = crate::fonttable::font_from_table(lua, &tbl)?;
             let ok = with_engine(lua, |e| {
                 e.nodes.lua_refs.font_defined(false);
-                e.set_font(f, info)
+                font.warn(e);
+                e.set_font(f, font.info)
             })?;
             if !ok {
                 return Err(mlua::Error::runtime("font.setfont: invalid font id"));
@@ -712,11 +714,11 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 mark_callback_font(lua, f)?;
                 return Ok(i64::from(f));
             }
-            let info = crate::fonttable::font_from_table(&tbl)?;
+            let font = crate::fonttable::font_from_table(lua, &tbl)?;
             // Observed: a font defined from Lua holds a Lua reference.
             let f = with_engine(lua, |e| {
                 e.nodes.lua_refs.font_defined(false);
-                e.register_font(info)
+                font.register(e)
             })?;
             crate::fonttable::attach_commands(lua, &tbl, f)?;
             keep_table(lua, f, &tbl)?;
