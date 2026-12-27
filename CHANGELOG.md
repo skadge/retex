@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.14.3 (2026-12-27)
 
 * Documents in Japanese (luatexja) and others that read luaotfload's font
   tables from Lua build faster: 12 s against 17 s for the manual of
