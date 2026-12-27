@@ -6,10 +6,10 @@
 //!
 //! [`LuaTexHost`] implements the engine's [`LuaHost`] trait. During a
 //! `\directlua` call the engine is lent to Lua as scoped userdata kept in
-//! a thread-local ([`LENT`]). Library functions borrow it
-//! from there, so no Lua object can outlive the borrow. Nested calls
-//! (Lua → TeX → Lua) install a fresh scoped reference and restore the
-//! previous one afterwards.
+//! a thread-local ([`LENT`]). Library functions borrow it from there, so
+//! no Lua object can outlive the borrow. Nested calls (Lua → TeX → Lua)
+//! install a fresh scoped reference and restore the previous one
+//! afterwards.
 //!
 //! The libraries follow the LuaTeX reference manual (chapter 10, "The TeX
 //! related libraries") and are checked against the behaviour of the
@@ -371,7 +371,7 @@ impl LuaTexHost {
         // mlua requires `unsafe` to load the debug library, which can break
         // Lua's own invariants but not Rust's memory safety outside Lua.
         #[allow(unsafe_code)]
-        let lua = unsafe {
+        let created = unsafe {
             Lua::unsafe_new_with(
                 mlua::StdLib::ALL,
                 // LuaTeX's fatal errors end the run inside `pcall` too.
@@ -383,7 +383,8 @@ impl LuaTexHost {
         // `lua_close` calls the finalisers and frees the memory in any
         // case, and a collection before it only takes time (0.5 s with a
         // gigabyte of font tables).
-        let lua = lua.clone();
+        let lua = created.clone();
+        drop(created);
         lua.set_app_data(PrintStack::default());
         retex_engine::timing::mark("create: Lua state");
         compat::install(&lua)?;

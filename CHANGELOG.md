@@ -3,8 +3,8 @@
 ## Unreleased
 
 * Documents in Japanese (luatexja) and others that read luaotfload's font
-  tables from Lua build faster: 11 s against 19 s for the manual of
-  luatexja-ruby, 13 s against 17 s for the documented source of ltjsclasses.
+  tables from Lua build faster: 12 s against 17 s for the manual of
+  luatexja-ruby, 13 s against 15 s for the documented source of ltjsclasses.
   The tables that luaotfload shares between the sizes of a font file are
   built once, and the font file is no longer read for each of them.
 * Linux: a build that needs much memory no longer loses time when the

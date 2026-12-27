@@ -312,16 +312,19 @@ step.
 
 ## Japanese documents (2026-12-27)
 
-The manual of luatexja-ruby (20 pages, one pass, warm caches) took 10.4 s
-against 7.3 s in lualatex. Medians of three runs on the same two cores:
+The manual of luatexja-ruby (20 pages, one pass, warm caches) took 8.1 s
+against 5.9 s in lualatex. Medians of five runs on the same two cores:
 
 | document (one pass) | before | after | lualatex |
 |---------------------|-------:|------:|---------:|
-| luatexja-ruby       | 10.4 s | 6.7 s | 7.3 s |
-| ltjclasses          |  4.8 s | 4.2 s | 4.3 s |
-| ltjsclasses         |  6.0 s | 4.6 s | 6.0 s |
+| luatexja-ruby       |  8.1 s | 5.9 s | 5.9 s |
+| ltjclasses          |  3.8 s | 3.2 s | 3.6 s |
+| ltjsclasses         |  5.1 s | 4.6 s | 4.5 s |
 
-- **Huge pages** (2 to 3 s of luatexja-ruby). mimalloc asks for transparent
+With the machine's memory more fragmented, luatexja-ruby took 10.4 s before
+and 6.7 s after (lualatex 7.3 s).
+
+- **Huge pages** (1 to 3 s of luatexja-ruby). mimalloc asks for transparent
   huge pages. On a machine whose free memory is fragmented the kernel tries
   to compact it at each fault: 0.9 to 1.5 s per gigabyte, against 0.27 s
   with pages of 4 KB. Small documents are 5 to 10% faster with huge pages,
