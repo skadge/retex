@@ -1,3 +1,9 @@
+retex (2.14.2-1) resolute; urgency=medium
+
+  * New upstream release: JSON records with an engine named (#120).
+
+ -- Séverin Lemaignan <severin@guakamole.org>  Sun, 27 Dec 2026 21:00:00 +0100
+
 retex (2.14.1-1) resolute; urgency=medium
 
   * New upstream release: citations of different authors with

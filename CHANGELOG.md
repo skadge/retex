@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.14.2 (2026-12-27)
+
+* `--message-format=json` writes its records with `--compat=lualatex` and
+  `--compat=pdflatex` too (#120). The build is then that of the default
+  mode under the engine named, so an image that cannot be read is reported
+  and the PDF is written; without records, `--compat=lualatex` stops there,
+  as lualatex does.
+
 ## 2.14.1 (2026-12-27)
 
 * Bibliographies with biblatex 3.19 (biber): different authors have

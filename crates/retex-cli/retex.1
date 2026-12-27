@@ -1,4 +1,4 @@
-.TH RETEX 1 "December 2026" "retex 2.14.1" "User Commands"
+.TH RETEX 1 "December 2026" "retex 2.14.2" "User Commands"
 .\"=====================================================================
 .if t .ds TX \fRT\\h'-0.1667m'\\v'0.20v'E\\v'-0.20v'\\h'-0.125m'X\fP
 .if n .ds TX TeX
@@ -582,6 +582,10 @@ warnings, log, and the version of the schema, 2, which is stable:
 later versions only add fields), and
 for the commands \fBprofile\fR and \fBexplain\fR.
 The human messages are not written.
+With an engine named
+.RB ( \-\-compat )
+the records are written too, and the build is that of the default mode
+under that engine.
 .TP
 .B \-\-symbols
 With
