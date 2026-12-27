@@ -52,6 +52,7 @@
 //! * **Design size** as seen by TeX is 0, so `\fontname` always ends with
 //!   ` at <size>`.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -1113,14 +1114,14 @@ fn build_tounicode(font: &OpenTypeFont, glyph_codes: &[u32]) -> HashMap<u32, Vec
     }
     // Other such characters: what their glyph names say (`f_f_i`,
     // `uni219F_slash`, `uni2032.st`), as for LuaTeX (observed).
-    let mut wanted: Vec<(&str, u32)> = Vec::new();
+    let mut wanted: Vec<(Cow<str>, u32)> = Vec::new();
     for (g, &c) in glyph_codes.iter().enumerate() {
         if ((PRIVATE_BASE..u32::MAX).contains(&c) || pua(c))
             && !out.contains_key(&c)
             && let Some(n) = font.glyph_name(g as u16)
             && let Some(base) = n.split('.').next().filter(|b| !b.is_empty())
         {
-            wanted.push((base, c));
+            wanted.push((expert_base(base), c));
         }
     }
     let parts: std::collections::HashSet<&str> =
@@ -1163,6 +1164,19 @@ fn build_tounicode(font: &OpenTypeFont, glyph_codes: &[u32]) -> HashMap<u32, Vec
         }
     }
     out
+}
+
+/// The glyph name without the endings of Adobe's expert fonts:
+/// `zerooldstyle` is `zero`, `Asmall` (a small capital) is `a`, as for
+/// LuaTeX (observed in 68 fonts; #119).
+fn expert_base(name: &str) -> Cow<'_, str> {
+    if let Some(b) = name.strip_suffix("oldstyle").filter(|b| !b.is_empty()) {
+        Cow::Borrowed(b)
+    } else if let Some(b) = name.strip_suffix("small").filter(|b| !b.is_empty()) {
+        Cow::Owned(b.to_ascii_lowercase())
+    } else {
+        Cow::Borrowed(name)
+    }
 }
 
 /// Ligatures of the compatibility blocks that extract as their letters.

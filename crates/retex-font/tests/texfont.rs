@@ -57,6 +57,23 @@ fn tounicode_of_ligatures_matches_luatex() {
         let tex = TexFont::new(&font, &req, path, 655360).expect("tex font");
         assert_eq!(tex.tounicode(0xF765), [0x45]);
     }
+    // The names of Adobe's expert fonts: CMU's old-style digits, encoded
+    // at U+F730 and on, are the digits (#119), and Overlock's small
+    // capitals the lower-case letters.
+    for (name, code, text) in [
+        ("cmunorm", 0xF730, 0x30),
+        ("cmunorm", 0xF739, 0x39),
+        ("Overlock-Regular-OTF", 0xF6F9, 0x142),
+        ("Overlock-Regular-OTF", 0xF721, 0x21),
+    ] {
+        if let Some(path) = common::find_font(&mut k, name) {
+            let data = std::fs::read(&path).unwrap();
+            let font = OpenTypeFont::parse(&data, 0).expect("parse");
+            let req = FontRequest::parse(&format!("[{name}]:+onum;")).expect("request");
+            let tex = TexFont::new(&font, &req, path, 655360).expect("tex font");
+            assert_eq!(tex.tounicode(code), [text], "{name} U+{code:04X}");
+        }
+    }
 }
 
 /// `tests/gate/m0.tex`: LaTeX typesets "Hello World" in
