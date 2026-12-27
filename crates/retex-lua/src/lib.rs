@@ -6,7 +6,7 @@
 //!
 //! [`LuaTexHost`] implements the engine's [`LuaHost`] trait. During a
 //! `\directlua` call the engine is lent to Lua as scoped userdata kept in
-//! the Lua state's app data ([`EngineSlot`]). Library functions borrow it
+//! a thread-local ([`LENT`]). Library functions borrow it
 //! from there, so no Lua object can outlive the borrow. Nested calls
 //! (Lua → TeX → Lua) install a fresh scoped reference and restore the
 //! previous one afterwards.
@@ -63,11 +63,30 @@ mod vflib;
 mod ziplib;
 mod zliblib;
 
-/// The scoped engine references lent to Lua, innermost last (app data:
-/// a type-indexed lookup, cheaper than a string-keyed registry entry for
-/// the millions of library calls of some documents).
-#[derive(Default)]
-pub(crate) struct EngineSlot(std::cell::RefCell<Vec<AnyUserData>>);
+thread_local! {
+    /// The scoped engine references lent to Lua on this thread, innermost
+    /// last. A thread-local is cheaper to reach than the Lua state's app
+    /// data, for the millions of library calls of some documents.
+    static LENT: std::cell::RefCell<Vec<AnyUserData>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Takes the innermost engine off [`LENT`] when dropped: also when a fatal
+/// error of LuaTeX's unwinds.
+struct Lent;
+
+impl Lent {
+    fn new(engine: AnyUserData) -> Self {
+        LENT.with_borrow_mut(|l| l.push(engine));
+        Lent
+    }
+}
+
+impl Drop for Lent {
+    fn drop(&mut self) {
+        let engine = LENT.with_borrow_mut(Vec::pop);
+        drop(engine);
+    }
+}
 
 /// Text printed by `tex.print` and friends and not yet read by TeX: one
 /// buffer per running `\directlua` chunk, above a base buffer for what
@@ -84,11 +103,11 @@ impl Default for PrintStack {
 }
 
 /// Runs `f` with the engine currently lent to Lua.
-pub(crate) fn with_engine<R>(lua: &Lua, f: impl FnOnce(&mut Engine) -> R) -> mlua::Result<R> {
+#[inline]
+pub(crate) fn with_engine<R>(_: &Lua, f: impl FnOnce(&mut Engine) -> R) -> mlua::Result<R> {
     // Cloned, as `f` may lend the engine again (Lua → TeX → Lua).
-    let ud = lua
-        .app_data_ref::<EngineSlot>()
-        .and_then(|s| s.0.borrow().last().cloned())
+    let ud = LENT
+        .with_borrow(|l| l.last().cloned())
         .ok_or_else(|| mlua::Error::runtime("no engine"))?;
     ud.borrow_mut_scoped::<Engine, R>(f)
         .map_err(|e| mlua::Error::runtime(format!("engine borrow: {e}")))
@@ -351,8 +370,13 @@ impl LuaTexHost {
                 mlua::LuaOptions::new().catch_rust_panics(false),
             )
         };
+        // mlua collects all garbage when this value is dropped, not when a
+        // clone is: done here, while there is none. At the end of a run
+        // `lua_close` calls the finalisers and frees the memory in any
+        // case, and a collection before it only takes time (0.5 s with a
+        // gigabyte of font tables).
+        let lua = lua.clone();
         lua.set_app_data(PrintStack::default());
-        lua.set_app_data(EngineSlot::default());
         retex_engine::timing::mark("create: Lua state");
         compat::install(&lua)?;
         texlib::install(&lua)?;
@@ -635,16 +659,8 @@ impl LuaTexHost {
         engine.work_begin(retex_engine::profile::Work::Lua);
         let r = lua.scope(|scope| {
             let ud = scope.create_any_userdata_ref_mut(&mut *engine)?;
-            let slot = lua.app_data_ref::<EngineSlot>();
-            if let Some(s) = &slot {
-                s.0.borrow_mut().push(ud);
-            }
-            drop(slot);
-            let r = f(lua);
-            if let Some(s) = lua.app_data_ref::<EngineSlot>() {
-                s.0.borrow_mut().pop();
-            }
-            r
+            let _lent = Lent::new(ud);
+            f(lua)
         });
         engine.work_end();
         r
