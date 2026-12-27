@@ -385,10 +385,12 @@ fn name_hash_string(b: &Biber, n: &names::Name) -> String {
     // The parts of the template, in the data model's order (observed:
     // family, suffix, given for biblatex-fiwi's prefix, family, suffix,
     // given, ...).
-    let tmpl = b.bcf.namehash.get("global").cloned().unwrap_or_default();
+    // biblatex 3.19 writes no template: every part counts then, as biber
+    // 2.19 hashes them.
+    let tmpl = b.bcf.namehash.get("global");
     let mut s = String::new();
     for part in b.bcf.datamodel.nameparts() {
-        if tmpl.iter().any(|p| p.name == part)
+        if tmpl.is_none_or(|t| t.iter().any(|p| p.name == part))
             && let Some(e) = n.parts.get(part)
         {
             s.push_str(&names::hash_text(e));
@@ -841,7 +843,9 @@ impl Biber<'_> {
             if let Some(fl) = full_field.as_deref().and_then(|f| e.names(f)) {
                 let fh = list_hash(self, fl, fl.names.len(), true);
                 out.push(("fullhash".to_owned(), fh));
-                out.push(("fullhashraw".to_owned(), raw_hash(self, fl)));
+                if !self.old_bbl() {
+                    out.push(("fullhashraw".to_owned(), raw_hash(self, fl)));
+                }
             }
             out.push((
                 "bibnamehash".to_owned(),
@@ -871,7 +875,9 @@ impl Biber<'_> {
                 ));
                 let fh = list_hash(self, l, l.names.len(), true);
                 out.push((format!("{f}fullhash"), fh));
-                out.push((format!("{f}fullhashraw"), raw_hash(self, l)));
+                if !self.old_bbl() {
+                    out.push((format!("{f}fullhashraw"), raw_hash(self, l)));
+                }
             }
         }
         labels.hashes = out;

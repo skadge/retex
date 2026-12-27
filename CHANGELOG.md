@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+* Bibliographies with biblatex 3.19 (biber): different authors have
+  different name hashes. They all had the same one, so `authoryear-comp`
+  printed `\parencite{knuth,lamport}` as "(Knuth 1997, 1994)". The `.bbl`
+  file is also in the format this biblatex reads, where the entries were
+  written twice.
+
 ## 2.14.0 (2026-12-26)
 
 Pages closer to lualatex's, and the Lua libraries and font features that

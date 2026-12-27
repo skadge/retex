@@ -305,6 +305,14 @@ pub(crate) struct SectionData {
 }
 
 impl<'a> Biber<'a> {
+    /// Whether the document's biblatex reads a `.bbl` format older than
+    /// 3.3 (biblatex 3.19 reads 3.2): without the full raw hashes, the
+    /// name hash templates and the fourth argument of `\entry`.
+    pub(crate) fn old_bbl(&self) -> bool {
+        let mut v = self.bbl_version.split('.').map(|n| n.parse().unwrap_or(0));
+        (v.next().unwrap_or(0), v.next().unwrap_or(0)) < (3u32, 3u32)
+    }
+
     /// A global option of biblatex.
     pub fn opt(&self, name: &str) -> Option<&bcf::OptVal> {
         self.bcf.global.get(name)
@@ -935,5 +943,75 @@ mod tests {
             "\\def\\blx@bblversion{3.2}\n\\def\\blx@bcfversion{3.10}\n",
         );
         assert_eq!(bbl_version(&files), "3.2");
+    }
+
+    /// A control file as biblatex 3.19 writes it: format 3.10, without a
+    /// name hash template.
+    const BCF_319: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<bcf:controlfile version="3.10" bltxversion="3.19" xmlns:bcf="https://sourceforge.net/projects/biblatex">
+  <bcf:options component="biblatex" type="global">
+    <bcf:option type="singlevalued"><bcf:key>sortingtemplatename</bcf:key><bcf:value>nyt</bcf:value></bcf:option>
+    <bcf:option type="singlevalued"><bcf:key>maxcitenames</bcf:key><bcf:value>3</bcf:value></bcf:option>
+    <bcf:option type="singlevalued"><bcf:key>mincitenames</bcf:key><bcf:value>1</bcf:value></bcf:option>
+    <bcf:option type="singlevalued"><bcf:key>maxbibnames</bcf:key><bcf:value>3</bcf:value></bcf:option>
+    <bcf:option type="singlevalued"><bcf:key>minbibnames</bcf:key><bcf:value>1</bcf:value></bcf:option>
+  </bcf:options>
+  <bcf:datamodel>
+    <bcf:constants>
+      <bcf:constant type="list" name="nameparts">family,given,prefix,suffix</bcf:constant>
+    </bcf:constants>
+    <bcf:entrytypes><bcf:entrytype>book</bcf:entrytype></bcf:entrytypes>
+    <bcf:fields>
+      <bcf:field fieldtype="list" datatype="name">author</bcf:field>
+      <bcf:field fieldtype="field" datatype="literal">title</bcf:field>
+    </bcf:fields>
+    <bcf:entryfields><bcf:field>author</bcf:field><bcf:field>title</bcf:field></bcf:entryfields>
+  </bcf:datamodel>
+  <bcf:bibdata section="0">
+    <bcf:datasource type="file" datatype="bibtex" glob="false">t.bib</bcf:datasource>
+  </bcf:bibdata>
+  <bcf:section number="0">
+    <bcf:citekey order="1">knuth</bcf:citekey>
+    <bcf:citekey order="2">lamport</bcf:citekey>
+  </bcf:section>
+  <bcf:datalist section="0" name="nyt/global//global/global" type="entry" sortingtemplatename="nyt" sortingnamekeytemplatename="global" labelprefix="" uniquenametemplatename="global" labelalphanametemplatename="global"></bcf:datalist>
+</bcf:controlfile>
+"#;
+
+    fn bbl(biblatex: &str, bcf: &str) -> String {
+        let mut files = MemFiles::new();
+        files.insert("biblatex.sty", biblatex);
+        files.insert("t.bcf", bcf);
+        files.insert(
+            "t.bib",
+            "@book{knuth, author={Donald E. Knuth}, title={A}}\n\
+             @book{lamport, author={Leslie Lamport}, title={B}}\n",
+        );
+        let out = run("t", &files, &Options::default()).unwrap();
+        String::from_utf8(out.bbl.unwrap()).unwrap()
+    }
+
+    /// Without a name hash template (biblatex 3.19) all the parts of a
+    /// name count. The hashes are those of biber 2.19: with one hash for
+    /// everyone, `\parencite{knuth,lamport}` gave one author's name for both.
+    #[test]
+    fn biblatex_3_19() {
+        let out = bbl("\\def\\blx@bblversion{3.2}\n", BCF_319);
+        assert!(out.contains("bbl format version 3.2 $"), "{out}");
+        for h in [
+            "\\strng{authorfullhash}{ec08e6f01da5f3814f28a70c89c64656}",
+            "\\strng{authorfullhash}{5d77435450d10a850a5b58577b9a456b}",
+        ] {
+            assert!(out.contains(h), "{h} not in:\n{out}");
+        }
+        // Format 3.2: `\entry` has three arguments, there are no raw
+        // hashes, and the document's data list is the default one.
+        assert!(out.contains("\\entry{knuth}{book}{}\n"), "{out}");
+        assert!(!out.contains("fullhashraw"), "{out}");
+        assert_eq!(out.matches("\\datalist[").count(), 1, "{out}");
+        // Format 3.3 has all three.
+        let new = bbl("\\def\\blx@bblversion{3.3}\n", BCF_319);
+        assert!(new.contains("\\entry{knuth}{book}{}{}\n"), "{new}");
+        assert!(new.contains("authorfullhashraw"), "{new}");
     }
 }

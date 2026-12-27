@@ -58,7 +58,13 @@ pub(crate) fn write(b: &Biber, sections: &mut [SectionData]) -> String {
             .map(|v| v.as_str().to_owned())
             .unwrap_or_else(|| "nty".into());
         lists.sort_by_key(|dl| dl.attrs.get("sortingtemplatename") == Some(&default_tmpl));
-        let default_name = format!("{default_tmpl}/global//global/global/global");
+        // The last part is the name hash template's, which format 3.2
+        // (biblatex 3.19) lacks.
+        let default_name = if b.old_bbl() {
+            format!("{default_tmpl}/global//global/global")
+        } else {
+            format!("{default_tmpl}/global//global/global/global")
+        };
         if !lists.iter().any(|dl| dl.name == default_name) {
             let tmpl = default_tmpl.clone();
             let mut dl = super::bcf::DataList {
@@ -192,10 +198,12 @@ fn entry(
     let mut opts: Vec<String> = e.options.iter().map(|(k, v)| format!("{k}={v}")).collect();
     opts.sort();
     out.push_str(&format!(
-        "    \\entry{{{}}}{{{}}}{{{}}}{{}}\n",
+        "    \\entry{{{}}}{{{}}}{{{}}}{}\n",
         e.key,
         e.ty,
-        opts.join(",")
+        opts.join(","),
+        // `\entry` has a fourth argument from format 3.3 on.
+        if b.old_bbl() { "" } else { "{}" }
     ));
     let l = &le.labels;
     let output_field = |f: &str| -> bool {
