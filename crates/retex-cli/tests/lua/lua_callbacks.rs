@@ -137,6 +137,44 @@ out:close()}
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// luaotfload's `resources` and `shared.rawdata` are one table for the
+/// node-mode fonts of a file, and the characters are each font's own.
+/// The values are lualatex's.
+#[test]
+fn font_tables_of_a_file() {
+    let doc = r#"\documentclass{article}
+\font\fa="[lmroman10-regular.otf]:mode=node;script=latn" at 10pt
+\font\fb="[lmroman10-regular.otf]:mode=node;script=latn;+smcp" at 12pt
+\font\fc="[lmroman10-bold.otf]:mode=node;script=latn" at 10pt
+\begin{document}
+\fa a\fb a\fc a
+\directlua{
+local out = io.open("out.txt", "w")
+local a = font.getfont(font.id("fa"))
+for _, n in ipairs{"fb", "fc"} do
+  local f = font.getfont(font.id(n))
+  local r, s = a.shared.rawdata, f.shared.rawdata
+  out:write(table.concat({n, tostring(f.resources == a.resources),
+    tostring(s.resources == f.resources), tostring(s == r),
+    tostring(s.descriptions == r.descriptions),
+    tostring(s.metadata == r.metadata),
+    tostring(f.characters == a.characters), s.metadata.fontname,
+    s.descriptions[65].width}, " "), string.char(10))
+end
+out:close()}
+\end{document}
+"#;
+    let (lines, dir) = run("shared", &[], doc);
+    assert_eq!(
+        lines,
+        [
+            "fb true true true true true false LMRoman10-Regular 750",
+            "fc false true false false false false LMRoman10-Bold 869",
+        ]
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `page_order_index` orders the pages and `find_output_file` names the PDF
 /// (#114). Expected: LuaHBTeX 1.24.
 #[test]
