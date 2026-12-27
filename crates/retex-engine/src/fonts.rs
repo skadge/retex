@@ -933,6 +933,9 @@ impl Engine {
     /// Loads a font through the `define_font` callback, or as a
     /// TFM font when no callback is set, and registers it.
     pub fn load_font(&mut self, name: &[u8], size: i32) -> Option<u32> {
+        if let Some(hook) = self.memory_hook {
+            hook();
+        }
         if let Some(h) = self.lua.clone()
             && h.has_callback(Callback::DefineFont)
         {

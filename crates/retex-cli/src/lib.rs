@@ -249,6 +249,7 @@ pub fn worker_entry() -> Option<ExitCode> {
 /// returns its exit status.
 pub fn cli_main() -> ExitCode {
     std::panic::set_hook(Box::new(panic_hook));
+    alloc::watch_huge_pages();
     let engine = std::thread::Builder::new()
         .name("main".to_owned())
         .stack_size(ENGINE_STACK)

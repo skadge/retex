@@ -256,6 +256,9 @@ impl Engine {
         self.work_begin(crate::profile::Work::Shipout);
         self.ship_out_inner(p);
         self.work_end();
+        if let Some(hook) = self.memory_hook {
+            hook();
+        }
     }
 
     fn ship_out_inner(&mut self, p: NodeRef) {

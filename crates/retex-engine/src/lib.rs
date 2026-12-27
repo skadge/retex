@@ -935,6 +935,9 @@ pub struct Engine {
     pub(crate) char_run_goes_on: bool,
     /// Called once, when `snapshot_cs` is expanded (see [`snapshot`]).
     pub snapshot_hook: Option<snapshot::Hook>,
+    /// Called before each font is loaded and at each page: where the host
+    /// looks after the process's memory.
+    pub memory_hook: Option<fn()>,
     /// Set by the host to stop the run at the next interrupt check
     /// (`Engine::check_interrupt`).
     pub cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
