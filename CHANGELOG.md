@@ -1,12 +1,18 @@
 # Changelog
 
-## Unreleased
+## 2.14.1 (2026-12-27)
 
 * Bibliographies with biblatex 3.19 (biber): different authors have
   different name hashes. They all had the same one, so `authoryear-comp`
   printed `\parencite{knuth,lamport}` as "(Knuth 1997, 1994)". The `.bbl`
   file is also in the format this biblatex reads, where the entries were
   written twice.
+* Text in the PDF: old-style digits and small capitals that a font names
+  as Adobe's expert fonts do (`zerooldstyle`, `Asmall`; the Computer Modern
+  Unicode fonts) are copied and searched as digits and letters, as with
+  lualatex (#119).
+* Manual: the timings were measured again, with retex 2.14.0 on a machine
+  with 24 cores and with papers from arXiv.
 
 ## 2.14.0 (2026-12-26)
 

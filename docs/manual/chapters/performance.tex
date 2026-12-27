@@ -1,40 +1,41 @@
 \section{Performance}
 \label{sec:performance}
 
-\subsection{Papers and proposals}
+\subsection{Papers}
 
-Measured on a machine with 8 cores (\TeX{} Live 2025, warm font caches).
+Measured on a machine with 24 cores (Intel Core Ultra 9 275HX,
+\TeX{} Live 2025, warm font caches), one program at a time.
 One pass: the median of five runs, with the auxiliary files present.
 Full build: from a clean directory, lualatex with BibTeX or biber and two
-more lualatex runs, against a single \verb|retex doc.tex|.
+more lualatex runs, against a single \verb|retex doc.tex|. The three papers
+are on arXiv, with their bibliography databases.
 \begin{center}
 \small
 \begin{tabularx}{\linewidth}{@{}Lrr@{}}
 \toprule
 document & lualatex & retex\\
 \midrule
-one-page article (\enquote{Hello world}), one pass & 0.62\,s & 0.16\,s\\
-3-page ACM article (acmart, BibTeX), one pass & 6.3\,s & 2.0\,s\\
-\quad the same, full build & 19.2\,s & 2.9\,s\\
-9-page ACM article (acmart, biblatex), one pass & 8.7\,s & 4.1\,s\\
-\quad the same, full build & 27.3\,s & 7.6\,s\\
-30-page project proposal (biblatex, TikZ, many packages), one pass &
-  7.7\,s & 4.1\,s\\
-\quad the same, full build & 25.8\,s & 8.3\,s\\
+one-page article (\enquote{Hello world}), one pass & 0.31\,s & 0.09\,s\\
+7-page ACM article (arXiv 2005.14256, BibTeX), one pass & 1.3\,s & 0.56\,s\\
+\quad the same, full build & 3.9\,s & 1.4\,s\\
+9-page ACM article (arXiv 2606.24506, BibTeX), one pass & 3.0\,s & 1.1\,s\\
+\quad the same, full build & 8.7\,s & 1.4\,s\\
+26-page article (arXiv 2403.02837, biblatex), one pass & 1.5\,s & 0.81\,s\\
+\quad the same, full build & 5.3\,s & 1.7\,s\\
 \bottomrule
 \end{tabularx}
 \end{center}
-Measured on 2026-11-21 with retex 2.0.0-beta.4 (full builds: the
-median of three runs). retex runs BibTeX and biber in process: the
-biblatex documents gain most, as biber takes 1.7 to 3.9\,s of each
-lualatex build. The bibliographies and the pages are identical to lualatex's.
+Measured on 2026-12-27 with retex 2.14.0 (full builds: the
+median of three runs). retex runs BibTeX and biber in process; biber
+takes 0.83\,s of the third paper's lualatex build.
 
 \subsection{Large manuals and presentations}
 
 Package manuals and presentations from CTAN, on the same machine, one
 document at a time. One pass: lualatex's third run against a second
 \verb|retex --compat=lualatex| run, both with the auxiliary files of a
-finished build. Full build: three lualatex runs against a single
+finished build. Full build: three lualatex runs, and
+BibTeX (metropolis) or makeindex (tikz-cd) after the first, against a single
 \verb|retex doc.tex| from a clean directory, which reruns until the
 auxiliary files settle. All of them give pages pixel-identical to
 lualatex's.
@@ -46,23 +47,23 @@ lualatex's.
 \cmidrule(lr){3-4}\cmidrule(l){5-6}
 document & pages & lualatex & retex & lualatex ×3 & retex\\
 \midrule
-pgf/TikZ manual & 1323 & 260\,s & 122\,s & 784\,s & 369\,s\\
-chemfig manual & 93 & 71\,s & 57\,s & 214\,s & 172\,s\\
-tabularray manual & 222 & 74\,s & 21\,s & 223\,s & 65\,s\\
-forest (\file{forest.dtx}) & 170 & 5.3\,s & 2.5\,s & 15.8\,s & 6.6\,s\\
-tikz-cd manual & 18 & 4.5\,s & 2.7\,s & 12.8\,s & 7.1\,s\\
-metropolis beamer demo & 33 & 3.6\,s & 1.9\,s & 11.2\,s & 4.0\,s\\
+pgf/TikZ manual & 1323 & 116\,s & 53.1\,s & 345\,s & 157\,s\\
+chemfig manual & 93 & 31.9\,s & 23.9\,s & 97.2\,s & 71.2\,s\\
+tabularray manual & 222 & 33.4\,s & 9.7\,s & 99.2\,s & 27.7\,s\\
+forest (\file{forest.dtx}) & 170 & 2.2\,s & 1.1\,s & 6.7\,s & 3.4\,s\\
+tikz-cd manual & 18 & 2.1\,s & 1.2\,s & 6.1\,s & 3.1\,s\\
+metropolis beamer demo & 33 & 1.7\,s & 0.81\,s & 5.1\,s & 1.8\,s\\
 \bottomrule
 \end{tabular}
 \end{center}
-(Measured on 2026-11-21 with retex 2.0.0-beta.4, on an idle machine.)
+(Measured on 2026-12-27 with retex 2.14.0, on an idle machine.)
 
-The corpus of \cref{sec:corpus} gives newer figures for the largest of
+The corpus of \cref{sec:corpus} gives other figures for the largest of
 them, and for ProfCollege's manual (619 pages of MetaPost and TikZ,
 through luamplib): full builds measured on
-2026-12-26 with retex 2.14.0, six documents at a time on another machine
-(24 cores), with both programs. They cannot be compared with the tables
-above.
+2026-12-26 with retex 2.14.0 on the same machine, six documents at a
+time and with a slower power setting, for both programs. The times are
+therefore longer than those above.
 \begin{center}
 \small
 \begin{tabular}{@{}lrrrr@{}}

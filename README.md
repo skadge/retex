@@ -13,10 +13,10 @@
 
 retex is a TeX engine written in Rust 'from scratch'. It is a clean-room
 reimplementation of `lualatex`. It reads the same LaTeX packages and fonts from
-an installed TeX Live tree and produces the same PDF. On the documents we test,
-the pages are pixel-identical to lualatex's at 300 dpi. It is faster, runs on
-its own as many passes as a document needs, and reports each error with what is
-wrong and how to fix it.
+an installed TeX Live tree and produces the same PDF. On 646 of the 647
+documents we test, every page is pixel-identical to lualatex's. It is faster,
+runs on its own as many passes as a document needs, and reports each error with
+what is wrong and how to fix it.
 
 **The user manual:** [PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf) or [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual.html) (installing, the command line, compatibility with lualatex, the other output formats, retex in editors and in programs). Also in French ([PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual-fr.pdf), [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual-fr.html)), German ([PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual-de.pdf), [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual-de.html)), Italian ([PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual-it.pdf), [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual-it.html)) and Spanish ([PDF](https://severin-lemaignan.gitlab.io/retex/retex-manual-es.pdf), [HTML](https://severin-lemaignan.gitlab.io/retex/retex-manual-es.html)).
 
@@ -57,8 +57,8 @@ documentation, and MetaPost's public-domain source, which retex ports. See the m
 ## Features
 
 * retex reads the LaTeX packages and fonts of your TeX Live installation,
-  and on the documents we test its pages are pixel-identical to
-  lualatex's at 300 dpi.
+  and on 646 of the 647 documents we test its pages are pixel-identical
+  to lualatex's.
 * One pass takes a third to a half of lualatex's time on most documents,
   and full builds are two to three times faster, because later passes
   resume after the preamble. A few numbers (more in
@@ -66,10 +66,12 @@ documentation, and MetaPost's public-domain source, which retex ports. See the m
 
   | document | lualatex | retex |
   |---|---|---|
-  | one-page article, one pass | 0.62 s | 0.16 s |
-  | 3-page ACM article with BibTeX, full build | 19.2 s | 2.9 s |
-  | 30-page proposal with biblatex, full build | 25.8 s | 8.3 s |
-  | the pgf/TikZ manual (1323 pages), one pass | 260 s | 122 s |
+  | one-page article, one pass | 0.31 s | 0.09 s |
+  | 9-page ACM article with BibTeX, full build | 8.7 s | 1.4 s |
+  | 26-page article with biblatex, full build | 5.3 s | 1.7 s |
+  | the pgf/TikZ manual (1323 pages), one pass | 116 s | 53.1 s |
+
+  (retex 2.14.0, TeX Live 2025, 24 cores, 2026-12-27.)
 
 * Each error and warning comes with its source
   line, its cause and, where it can, a fix ("did you mean `\textbf`?");
@@ -240,7 +242,7 @@ in the manual, "retex in editors".
 
 ## Status
 
-**Status:** 2.14.0. Large documents compile
+**Status:** 2.14.1. Large documents compile
 correctly: articles and reports, Beamer presentations, TikZ and pgfplots,
 MetaPost figures (luamplib),
 amsmath and unicode-math, fontspec with OpenType and TrueType fonts,

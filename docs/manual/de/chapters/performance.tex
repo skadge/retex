@@ -1,36 +1,34 @@
 \section{Geschwindigkeit}
 \label{sec:performance}
 
-\subsection{Artikel und Projektanträge}
+\subsection{Artikel}
 
-Gemessen auf einem Rechner mit 8 Kernen (\TeX{} Live 2025, gefüllte
-Schrift-Caches). Ein Durchlauf: der Median von fünf Läufen, mit
-vorhandenen Hilfsdateien. Vollständiger Build: aus einem leeren
-Verzeichnis, lualatex mit BibTeX oder biber und zwei weiteren
-lualatex-Läufen, gegenüber einem einzigen \verb|retex doc.tex|.
+Gemessen auf einem Rechner mit 24 Kernen (Intel Core Ultra 9 275HX,
+\TeX{} Live 2025, gefüllte Schrift-Caches), jeweils ein Programm zur Zeit.
+Ein Durchlauf: der Median von fünf Läufen, mit vorhandenen Hilfsdateien.
+Vollständiger Build: aus einem leeren Verzeichnis, lualatex mit BibTeX oder
+biber und zwei weiteren lualatex-Läufen, gegenüber einem einzigen
+\verb|retex doc.tex|. Die drei Artikel liegen mit ihren
+Literaturdatenbanken auf arXiv.
 \begin{center}
 \small
 \begin{tabularx}{\linewidth}{@{}Lrr@{}}
 \toprule
 Dokument & lualatex & retex\\
 \midrule
-einseitiger Artikel (\enquote{Hello world}), ein Durchlauf & 0,62\,s & 0,16\,s\\
-dreiseitiger ACM-Artikel (acmart, BibTeX), ein Durchlauf & 6,3\,s & 2,0\,s\\
-\quad derselbe, vollständiger Build & 19,2\,s & 2,9\,s\\
-neunseitiger ACM-Artikel (acmart, biblatex), ein Durchlauf & 8,7\,s & 4,1\,s\\
-\quad derselbe, vollständiger Build & 27,3\,s & 7,6\,s\\
-30-seitiger Projektantrag (biblatex, TikZ, viele Pakete), ein Durchlauf &
-  7,7\,s & 4,1\,s\\
-\quad derselbe, vollständiger Build & 25,8\,s & 8,3\,s\\
+einseitiger Artikel (\enquote{Hello world}), ein Durchlauf & 0,31\,s & 0,09\,s\\
+7-seitiger ACM-Artikel (arXiv 2005.14256, BibTeX), ein Durchlauf & 1,3\,s & 0,56\,s\\
+\quad derselbe, vollständiger Build & 3,9\,s & 1,4\,s\\
+9-seitiger ACM-Artikel (arXiv 2606.24506, BibTeX), ein Durchlauf & 3,0\,s & 1,1\,s\\
+\quad derselbe, vollständiger Build & 8,7\,s & 1,4\,s\\
+26-seitiger Artikel (arXiv 2403.02837, biblatex), ein Durchlauf & 1,5\,s & 0,81\,s\\
+\quad derselbe, vollständiger Build & 5,3\,s & 1,7\,s\\
 \bottomrule
 \end{tabularx}
 \end{center}
-Gemessen am 21.\,11.\,2026 mit retex 2.0.0-beta.4 (vollständige Builds:
-der Median von drei Läufen). retex führt BibTeX und biber im eigenen
-Prozess aus. Am meisten gewinnen daher die biblatex-Dokumente, da biber
-1,7 bis 3,9\,s jedes lualatex-Builds beansprucht. Die
-Literaturverzeichnisse und die Seiten sind mit denen von lualatex
-identisch.
+Gemessen am 27.\,12.\,2026 mit retex 2.14.0 (vollständige Builds: der
+Median von drei Läufen). retex führt BibTeX und biber im eigenen Prozess
+aus; biber beansprucht 0,83\,s des lualatex-Builds des dritten Artikels.
 
 \subsection{Umfangreiche Handbücher und Präsentationen}
 
@@ -38,7 +36,8 @@ Paket-Handbücher und Präsentationen von CTAN, auf demselben Rechner,
 jeweils ein Dokument zur Zeit. Ein Durchlauf: der dritte Lauf von
 lualatex gegenüber einem zweiten Lauf von
 \verb|retex --compat=lualatex|, beide mit den Hilfsdateien eines
-abgeschlossenen Builds. Vollständiger Build: drei lualatex-Läufe
+abgeschlossenen Builds. Vollständiger Build: drei lualatex-Läufe,
+mit BibTeX (metropolis) oder makeindex (tikz-cd) nach dem ersten,
 gegenüber einem einzigen \verb|retex doc.tex| aus einem leeren
 Verzeichnis, das so lange erneut setzt, bis die Hilfsdateien sich nicht
 mehr ändern. Alle ergeben Seiten, die pixelgenau mit denen von lualatex
@@ -51,24 +50,24 @@ mehr ändern. Alle ergeben Seiten, die pixelgenau mit denen von lualatex
 \cmidrule(lr){3-4}\cmidrule(l){5-6}
 Dokument & Seiten & lualatex & retex & lualatex ×3 & retex\\
 \midrule
-pgf/TikZ-Handbuch & 1323 & 260\,s & 122\,s & 784\,s & 369\,s\\
-chemfig-Handbuch & 93 & 71\,s & 57\,s & 214\,s & 172\,s\\
-tabularray-Handbuch & 222 & 74\,s & 21\,s & 223\,s & 65\,s\\
-forest (\file{forest.dtx}) & 170 & 5,3\,s & 2,5\,s & 15,8\,s & 6,6\,s\\
-tikz-cd-Handbuch & 18 & 4,5\,s & 2,7\,s & 12,8\,s & 7,1\,s\\
-metropolis-Beamer-Demo & 33 & 3,6\,s & 1,9\,s & 11,2\,s & 4,0\,s\\
+pgf/TikZ-Handbuch & 1323 & 116\,s & 53,1\,s & 345\,s & 157\,s\\
+chemfig-Handbuch & 93 & 31,9\,s & 23,9\,s & 97,2\,s & 71,2\,s\\
+tabularray-Handbuch & 222 & 33,4\,s & 9,7\,s & 99,2\,s & 27,7\,s\\
+forest (\file{forest.dtx}) & 170 & 2,2\,s & 1,1\,s & 6,7\,s & 3,4\,s\\
+tikz-cd-Handbuch & 18 & 2,1\,s & 1,2\,s & 6,1\,s & 3,1\,s\\
+metropolis-Beamer-Demo & 33 & 1,7\,s & 0,81\,s & 5,1\,s & 1,8\,s\\
 \bottomrule
 \end{tabular}
 \end{center}
-(Gemessen am 21.\,11.\,2026 mit retex 2.0.0-beta.4, auf einem
+(Gemessen am 27.\,12.\,2026 mit retex 2.14.0, auf einem
 unbelasteten Rechner.)
 
-Das Korpus aus \cref{sec:corpus} liefert neuere Zahlen für die größten
+Das Korpus aus \cref{sec:corpus} liefert weitere Zahlen für die größten
 davon und für das Handbuch von ProfCollege (619 Seiten MetaPost und
 TikZ, über luamplib): vollständige Builds, gemessen am 26.\,12.\,2026
-mit retex 2.14.0, jeweils sechs Dokumente gleichzeitig auf einem anderen
-Rechner (24 Kerne), für beide Programme. Mit den Tabellen oben sind sie
-nicht vergleichbar.
+mit retex 2.14.0, jeweils sechs Dokumente gleichzeitig auf demselben
+Rechner, mit einer langsameren Energieeinstellung, für beide Programme. Die
+Zeiten sind daher länger als oben.
 \begin{center}
 \small
 \begin{tabular}{@{}lrrrr@{}}

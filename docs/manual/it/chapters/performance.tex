@@ -1,38 +1,34 @@
 \section{Prestazioni}
 \label{sec:performance}
 
-\subsection{Articoli e proposte di progetto}
+\subsection{Articoli}
 
-Misure su una macchina con 8 core (\TeX{} Live 2025, cache dei font già
-popolate). Una passata: la mediana di cinque esecuzioni, con i file
-ausiliari presenti. Compilazione completa: da una directory pulita,
-lualatex con BibTeX o biber e altre due esecuzioni di lualatex, contro un
-solo \verb|retex doc.tex|.
+Misure su una macchina con 24 core (Intel Core Ultra 9 275HX,
+\TeX{} Live 2025, cache dei font già popolate), un programma alla volta.
+Una passata: la mediana di cinque esecuzioni, con i file ausiliari
+presenti. Compilazione completa: da una directory pulita, lualatex con
+BibTeX o biber e altre due esecuzioni di lualatex, contro un solo
+\verb|retex doc.tex|. I tre articoli sono su arXiv, con i loro database
+bibliografici.
 \begin{center}
 \small
 \begin{tabularx}{\linewidth}{@{}Lrr@{}}
 \toprule
 documento & lualatex & retex\\
 \midrule
-articolo di una pagina (\enquote{Hello world}), una passata & 0,62\,s &
-  0,16\,s\\
-articolo ACM di 3 pagine (acmart, BibTeX), una passata & 6,3\,s &
-  2,0\,s\\
-\quad lo stesso, compilazione completa & 19,2\,s & 2,9\,s\\
-articolo ACM di 9 pagine (acmart, biblatex), una passata & 8,7\,s &
-  4,1\,s\\
-\quad lo stesso, compilazione completa & 27,3\,s & 7,6\,s\\
-proposta di progetto di 30 pagine (biblatex, TikZ, molti pacchetti), una
-  passata & 7,7\,s & 4,1\,s\\
-\quad lo stesso, compilazione completa & 25,8\,s & 8,3\,s\\
+articolo di una pagina (\enquote{Hello world}), una passata & 0,31\,s & 0,09\,s\\
+articolo ACM di 7 pagine (arXiv 2005.14256, BibTeX), una passata & 1,3\,s & 0,56\,s\\
+\quad lo stesso, compilazione completa & 3,9\,s & 1,4\,s\\
+articolo ACM di 9 pagine (arXiv 2606.24506, BibTeX), una passata & 3,0\,s & 1,1\,s\\
+\quad lo stesso, compilazione completa & 8,7\,s & 1,4\,s\\
+articolo di 26 pagine (arXiv 2403.02837, biblatex), una passata & 1,5\,s & 0,81\,s\\
+\quad lo stesso, compilazione completa & 5,3\,s & 1,7\,s\\
 \bottomrule
 \end{tabularx}
 \end{center}
-Misure del 2026-11-21 con retex 2.0.0-beta.4 (compilazioni complete: la
-mediana di tre esecuzioni). retex esegue BibTeX e biber nel processo: i
-documenti con biblatex ne traggono il vantaggio maggiore, poiché biber
-occupa da 1,7 a 3,9\,s di ogni compilazione con lualatex. Le bibliografie
-e le pagine sono identiche a quelle di lualatex.
+Misure del 2026-12-27 con retex 2.14.0 (compilazioni complete: la
+mediana di tre esecuzioni). retex esegue BibTeX e biber nel processo;
+biber occupa 0,83\,s della compilazione del terzo articolo con lualatex.
 
 \subsection{Manuali e presentazioni di grandi dimensioni}
 
@@ -40,7 +36,8 @@ Manuali di pacchetti e presentazioni da CTAN, sulla stessa macchina, un
 documento alla volta. Una passata: la terza esecuzione di lualatex contro
 una seconda esecuzione di \verb|retex --compat=lualatex|, entrambe con i
 file ausiliari di una compilazione terminata. Compilazione completa: tre
-esecuzioni di lualatex contro un solo \verb|retex doc.tex| da una
+esecuzioni di lualatex, con BibTeX (metropolis) o makeindex (tikz-cd) dopo
+la prima, contro un solo \verb|retex doc.tex| da una
 directory pulita, che ripete la compilazione finché i file ausiliari non
 si stabilizzano. Tutti danno pagine identiche pixel per pixel a quelle di
 lualatex.
@@ -52,24 +49,24 @@ lualatex.
 \cmidrule(lr){3-4}\cmidrule(l){5-6}
 documento & pagine & lualatex & retex & lualatex ×3 & retex\\
 \midrule
-manuale di pgf/TikZ & 1323 & 260\,s & 122\,s & 784\,s & 369\,s\\
-manuale di chemfig & 93 & 71\,s & 57\,s & 214\,s & 172\,s\\
-manuale di tabularray & 222 & 74\,s & 21\,s & 223\,s & 65\,s\\
-forest (\file{forest.dtx}) & 170 & 5,3\,s & 2,5\,s & 15,8\,s & 6,6\,s\\
-manuale di tikz-cd & 18 & 4,5\,s & 2,7\,s & 12,8\,s & 7,1\,s\\
-demo beamer metropolis & 33 & 3,6\,s & 1,9\,s & 11,2\,s & 4,0\,s\\
+manuale di pgf/TikZ & 1323 & 116\,s & 53,1\,s & 345\,s & 157\,s\\
+manuale di chemfig & 93 & 31,9\,s & 23,9\,s & 97,2\,s & 71,2\,s\\
+manuale di tabularray & 222 & 33,4\,s & 9,7\,s & 99,2\,s & 27,7\,s\\
+forest (\file{forest.dtx}) & 170 & 2,2\,s & 1,1\,s & 6,7\,s & 3,4\,s\\
+manuale di tikz-cd & 18 & 2,1\,s & 1,2\,s & 6,1\,s & 3,1\,s\\
+demo beamer metropolis & 33 & 1,7\,s & 0,81\,s & 5,1\,s & 1,8\,s\\
 \bottomrule
 \end{tabular}
 \end{center}
-(Misure del 2026-11-21 con retex 2.0.0-beta.4, su una macchina
+(Misure del 2026-12-27 con retex 2.14.0, su una macchina
 inattiva.)
 
-Il corpus della \cref{sec:corpus} fornisce dati più recenti per il più
+Il corpus della \cref{sec:corpus} fornisce altri dati per il più
 grande di essi, e per il manuale di ProfCollege (619 pagine di MetaPost e
 TikZ, tramite luamplib): compilazioni complete misurate il 2026-12-26 con
-retex 2.14.0, sei documenti alla volta su un'altra macchina (24 core),
-per entrambi i programmi. Non sono confrontabili con le tabelle
-precedenti.
+retex 2.14.0, sei documenti alla volta sulla stessa macchina,
+con un'impostazione energetica più lenta, per entrambi i programmi. I tempi
+sono quindi più lunghi di quelli sopra.
 \begin{center}
 \small
 \begin{tabular}{@{}lrrrr@{}}
