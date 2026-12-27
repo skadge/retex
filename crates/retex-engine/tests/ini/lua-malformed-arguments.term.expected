@@ -1,0 +1,234 @@
+ restricted system commands enabled.
+(./lua-malformed-arguments.tex
+isattribute nil false argument must be a string or a number
+isattribute 1 false argument must be a string or a number
+isattribute 2 true false
+isattribute 3 true false
+isattribute 4 true 5
+isattribute 5 false bad argument #1 to 'tex.isattribute' (number has no integer
+ representation)
+isattribute 6 true false
+isattribute 7 false argument must be a string or a number
+isattribute 8 true false
+isattribute 9 true false
+isattribute 10 true false
+isattribute two true 6
+isattribute from Lua false [\directlua]:1: argument must be a string or a numbe
+r
+iscount nil false argument must be a string or a number
+iscount 1 false argument must be a string or a number
+iscount 2 true false
+iscount 3 true false
+iscount 4 true 5
+iscount 5 false bad argument #1 to 'tex.iscount' (number has no integer represe
+ntation)
+iscount 6 true false
+iscount 7 false argument must be a string or a number
+iscount 8 true false
+iscount 9 true false
+iscount 10 true false
+iscount two true 6
+iscount from Lua false [\directlua]:1: argument must be a string or a number
+isdimen nil false argument must be a string or a number
+isdimen 1 false argument must be a string or a number
+isdimen 2 true false
+isdimen 3 true false
+isdimen 4 true 5
+isdimen 5 false bad argument #1 to 'tex.isdimen' (number has no integer represe
+ntation)
+isdimen 6 true false
+isdimen 7 false argument must be a string or a number
+isdimen 8 true false
+isdimen 9 true false
+isdimen 10 true false
+isdimen two true 6
+isdimen from Lua false [\directlua]:1: argument must be a string or a number
+isglue nil false argument must be a string or a number
+isglue 1 false argument must be a string or a number
+isglue 2 true false
+isglue 3 true false
+isglue 4 true 5
+isglue 6 true false
+isglue 7 false argument must be a string or a number
+isglue 8 true false
+isglue 9 true false
+isglue 10 true false
+isglue two true 6
+isglue from Lua false [\directlua]:1: argument must be a string or a number
+ismuglue nil false argument must be a string or a number
+ismuglue 1 false argument must be a string or a number
+ismuglue 2 true false
+ismuglue 3 true false
+ismuglue 4 true 5
+ismuglue 6 true false
+ismuglue 7 false argument must be a string or a number
+ismuglue 8 true false
+ismuglue 9 true false
+ismuglue 10 true false
+ismuglue two true 6
+ismuglue from Lua false [\directlua]:1: argument must be a string or a number
+istoks nil false argument must be a string or a number
+istoks 1 false argument must be a string or a number
+istoks 2 true false
+istoks 3 true false
+istoks 4 true 5
+istoks 5 false bad argument #1 to 'tex.istoks' (number has no integer represent
+ation)
+istoks 6 true false
+istoks 7 false argument must be a string or a number
+istoks 8 true false
+istoks 9 true false
+istoks 10 true false
+istoks two true 6
+istoks from Lua false [\directlua]:1: argument must be a string or a number
+isbox nil true false
+isbox 1 true false
+isbox 2 true false
+isbox 3 true false
+isbox 4 true true
+isbox 5 true true
+isbox 6 true false
+isbox 7 true false
+isbox 8 true false
+isbox 9 true false
+isbox 10 true false
+isbox two true true
+isbox from Lua true false
+isglue from Lua false [\directlua]:1: bad argument #1 to 'isglue' (number has n
+o integer representation)
+setmath nil prefix true
+ axis true 100
+setmath nil value false argument must be a number
+setmath prefix 1 true
+1 axis true 101
+setmath value 1 false argument must be a number
+1 axis true 101
+setmath style 1 false bad argument #2 to 'tex.setmath' (string expected, got bo
+olean)
+setmath name 1 false bad argument #1 to 'tex.setmath' (string expected, got boo
+lean)
+setmath prefixed style 1 false bad argument #3 to 'tex.setmath' (string expecte
+d, got boolean)
+getmath style 1 false bad argument #2 to 'tex.getmath' (string expected, got bo
+olean)
+getmath name 1 false bad argument #1 to 'tex.getmath' (string expected, got boo
+lean)
+setmath prefix 2 true
+2 axis true 102
+setmath value 2 false argument must be a number
+2 axis true 102
+setmath style 2 false bad argument #2 to 'tex.setmath' (invalid option '')
+setmath name 2 false bad argument #1 to 'tex.setmath' (invalid option '')
+setmath prefixed style 2 false bad argument #3 to 'tex.setmath' (invalid option
+ '')
+getmath style 2 false bad argument #2 to 'tex.getmath' (invalid option '')
+getmath name 2 false bad argument #1 to 'tex.getmath' (invalid option '')
+setmath prefix 3 true
+3 axis true 103
+setmath value 3 false argument must be a number
+3 axis true 103
+setmath style 3 false bad argument #2 to 'tex.setmath' (invalid option 'foo')
+setmath name 3 false bad argument #1 to 'tex.setmath' (invalid option 'foo')
+setmath prefixed style 3 false bad argument #3 to 'tex.setmath' (invalid option
+ 'foo')
+getmath style 3 false bad argument #2 to 'tex.getmath' (invalid option 'foo')
+getmath name 3 false bad argument #1 to 'tex.getmath' (invalid option 'foo')
+setmath prefix 4 true
+4 axis true 104
+setmath value 4 true
+4 axis true 5
+setmath style 4 false bad argument #2 to 'tex.setmath' (invalid option '5')
+setmath name 4 false bad argument #1 to 'tex.setmath' (invalid option '5')
+setmath prefixed style 4 false bad argument #3 to 'tex.setmath' (invalid option
+ '5')
+getmath style 4 false bad argument #2 to 'tex.getmath' (invalid option '5')
+getmath name 4 false bad argument #1 to 'tex.getmath' (invalid option '5')
+setmath prefix 5 true
+5 axis true 105
+setmath value 5 true
+5 axis true 6
+setmath style 5 false bad argument #2 to 'tex.setmath' (invalid option '5.5')
+setmath name 5 false bad argument #1 to 'tex.setmath' (invalid option '5.5')
+setmath prefixed style 5 false bad argument #3 to 'tex.setmath' (invalid option
+ '5.5')
+getmath style 5 false bad argument #2 to 'tex.getmath' (invalid option '5.5')
+getmath name 5 false bad argument #1 to 'tex.getmath' (invalid option '5.5')
+setmath prefix 6 true
+6 axis true 106
+setmath value 6 false argument must be a number
+6 axis true 106
+setmath style 6 false bad argument #2 to 'tex.setmath' (invalid option '5')
+setmath name 6 false bad argument #1 to 'tex.setmath' (invalid option '5')
+setmath prefixed style 6 false bad argument #3 to 'tex.setmath' (invalid option
+ '5')
+getmath style 6 false bad argument #2 to 'tex.getmath' (invalid option '5')
+getmath name 6 false bad argument #1 to 'tex.getmath' (invalid option '5')
+setmath prefix 7 true
+7 axis true 107
+setmath value 7 false argument must be a number
+7 axis true 107
+setmath style 7 false bad argument #2 to 'tex.setmath' (string expected, got ta
+ble)
+setmath name 7 false bad argument #1 to 'tex.setmath' (string expected, got tab
+le)
+setmath prefixed style 7 false bad argument #3 to 'tex.setmath' (string expecte
+d, got table)
+getmath style 7 false bad argument #2 to 'tex.getmath' (string expected, got ta
+ble)
+getmath name 7 false bad argument #1 to 'tex.getmath' (string expected, got tab
+le)
+setmath prefix 8 true
+8 axis true 108
+setmath value 8 true
+8 axis true -1
+setmath style 8 false bad argument #2 to 'tex.setmath' (invalid option '-1')
+setmath name 8 false bad argument #1 to 'tex.setmath' (invalid option '-1')
+setmath prefixed style 8 false bad argument #3 to 'tex.setmath' (invalid option
+ '-1')
+getmath style 8 false bad argument #2 to 'tex.getmath' (invalid option '-1')
+getmath name 8 false bad argument #1 to 'tex.getmath' (invalid option '-1')
+setmath prefix 9 true
+9 axis true 109
+setmath value 9 true
+9 axis true 70000
+setmath style 9 false bad argument #2 to 'tex.setmath' (invalid option '70000')
+
+setmath name 9 false bad argument #1 to 'tex.setmath' (invalid option '70000')
+setmath prefixed style 9 false bad argument #3 to 'tex.setmath' (invalid option
+ '70000')
+getmath style 9 false bad argument #2 to 'tex.getmath' (invalid option '70000')
+
+getmath name 9 false bad argument #1 to 'tex.getmath' (invalid option '70000')
+setmath prefix 10 true
+10 axis true 110
+setmath value 10 true
+10 axis true -2147483648
+setmath style 10 false bad argument #2 to 'tex.setmath' (invalid option '100000
+00000.0')
+setmath name 10 false bad argument #1 to 'tex.setmath' (invalid option '1000000
+0000.0')
+setmath prefixed style 10 false bad argument #3 to 'tex.setmath' (invalid optio
+n '10000000000.0')
+getmath style 10 false bad argument #2 to 'tex.getmath' (invalid option '100000
+00000.0')
+getmath name 10 false bad argument #1 to 'tex.getmath' (invalid option '1000000
+0000.0')
+setmath true
+setmath two true
+setmath no value false bad argument #1 to 'tex.setmath' (invalid option 'global
+')
+setmath four false bad argument #2 to 'tex.setmath' (invalid option 'text')
+setmath five true
+ axis true -2147483648
+from Lua false [\directlua]:1: bad argument #2 to 'setmath' (invalid option 'fo
+o')
+from Lua false [\directlua]:1: argument must be a number
+from Lua false [\directlua]:1: bad argument #2 to 'getmath' (invalid option 'fo
+o')
+getmath one true nil
+getmath three true nil
+unset glue true nil
+glue true
+glue true glue_spec 1179648 5 3 2 0 18.0mu plus 0.00008fil minus 0.00005mu)
+No pages of output.
+Transcript written on lua-malformed-arguments.log.

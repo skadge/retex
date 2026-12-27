@@ -139,6 +139,7 @@ pub(crate) fn make_engine(
 ) -> Engine {
     let mut engine = Engine::new(opts, term);
     engine.set_luatex_version(texlive::luatex_version());
+    engine.memory_hook = crate::alloc::memory_hook();
     retex_engine::timing::mark("create: engine");
     let mut kopts = kpath_options(opts.pdftex);
     kopts.cache_dir = Some(cache_dir().join("kpse"));

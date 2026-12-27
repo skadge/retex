@@ -155,7 +155,7 @@ fn install_primitives(lua: &Lua, tex: &Table) -> mlua::Result<()> {
             val_to_lua(lua, Val::Node(list))
         })?,
     )?;
-    tex.set("setmath", create_function_plain_errors(lua, set_math)?)?;
+    tex.set("setmath", create_function_caller_errors(lua, set_math)?)?;
     // Observed: runs the page builder, without `buildpage_filter`.
     tex.set(
         "triggerbuildpage",
@@ -779,8 +779,10 @@ fn install_names(lua: &Lua, tex: &Table) -> mlua::Result<()> {
     ] {
         tex.set(
             name,
-            lua.create_function(move |lua, v: Option<Value>| {
+            create_function_caller_errors(lua, move |lua, args: MultiValue| {
                 let is_box = cmd == Cmd::CharGiven;
+                // Observed: the last argument counts.
+                let v = args.into_iter().next_back();
                 let number = match &v {
                     Some(Value::Integer(n)) => Some(*n),
                     Some(Value::Number(n)) if is_box || n.fract() == 0.0 => Some(*n as i64),
@@ -795,8 +797,14 @@ fn install_names(lua: &Lua, tex: &Table) -> mlua::Result<()> {
                 }
                 let s = match v {
                     Some(Value::String(s)) => s,
-                    None | Some(Value::Nil) => return Ok(Value::Boolean(false)),
+                    None => return Ok(Value::Boolean(false)),
                     _ if is_box => return Ok(Value::Boolean(false)),
+                    Some(Value::Number(_)) => {
+                        return Err(mlua::Error::runtime(format!(
+                            "bad argument #1 to '{name}' \
+                             (number has no integer representation)"
+                        )));
+                    }
                     _ => {
                         return Err(mlua::Error::runtime(
                             "argument must be a string or a number",

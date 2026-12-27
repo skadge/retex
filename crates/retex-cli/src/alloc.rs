@@ -8,6 +8,7 @@
 #![allow(unsafe_code)] // audited: see ARCHITECTURE.md
 
 use std::alloc::{GlobalAlloc, Layout};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 use libmimalloc_sys as mi;
 
@@ -59,6 +60,62 @@ unsafe impl GlobalAlloc for MiMalloc {
             } else {
                 mi::mi_realloc_aligned(ptr.cast(), new_size, layout.align()).cast()
             }
+        }
+    }
+}
+
+/// Whether the process is the `retex` program, whose memory settings are
+/// its own ([`watch_huge_pages`]).
+static WATCHED: AtomicBool = AtomicBool::new(false);
+
+/// Called when the program starts, not by the library: the setting
+/// changed by [`limit_huge_pages`] is one of the whole process.
+pub(crate) fn watch_huge_pages() {
+    WATCHED.store(true, Relaxed);
+}
+
+/// The engine's `memory_hook`.
+pub(crate) fn memory_hook() -> Option<fn()> {
+    (cfg!(target_os = "linux") && WATCHED.load(Relaxed)).then_some(limit_huge_pages as fn())
+}
+
+/// Turns transparent huge pages off for the process once they cost more
+/// than they save. mimalloc asks for them, and builds of small documents
+/// are 5 to 10% faster with them. When the machine's free memory is
+/// fragmented, the kernel first tries to make a huge page by moving
+/// others, which took 0.9 to 1.5 s for each gigabyte against 0.27 s with
+/// pages of 4 KB: a third of the time of a Japanese document with many
+/// fonts. The time spent in the kernel, for the memory the process has,
+/// tells the two cases apart.
+fn limit_huge_pages() {
+    #[cfg(target_os = "linux")]
+    {
+        /// Time in the kernel below which nothing is done.
+        const LEAST_MS: i64 = 250;
+        /// The most time in the kernel for each gigabyte of memory.
+        const MS_PER_GIB: i64 = 500;
+        if !WATCHED.load(Relaxed) {
+            return;
+        }
+        // SAFETY: `getrusage` fills the structure, of this frame, for
+        // which all zeros is a valid value.
+        let usage = unsafe {
+            let mut usage: libc::rusage = std::mem::zeroed();
+            if libc::getrusage(libc::RUSAGE_SELF, &raw mut usage) != 0 {
+                return;
+            }
+            usage
+        };
+        let kernel = usage.ru_stime.tv_sec * 1000 + usage.ru_stime.tv_usec / 1000;
+        let limit = usage.ru_maxrss.saturating_mul(MS_PER_GIB) >> 20;
+        if kernel > LEAST_MS.max(limit) {
+            WATCHED.store(false, Relaxed);
+            // SAFETY: a setting of the process, without pointers; memory
+            // it already has stays as it is.
+            unsafe {
+                libc::prctl(libc::PR_SET_THP_DISABLE, 1, 0, 0, 0);
+            }
+            retex_engine::timing::mark("huge pages turned off");
         }
     }
 }

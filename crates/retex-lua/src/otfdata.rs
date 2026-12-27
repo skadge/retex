@@ -192,27 +192,85 @@ pub(crate) fn shared(
     shared.set("features", features_proxy(lua, lf, f)?)?;
     shared.set("dynamics", lua.create_table()?)?;
     shared.set("processes", lua.create_table()?)?;
-    let rawdata = lua.create_table()?;
-    rawdata.set("metadata", metadata(lua, lf)?)?;
-    rawdata.set("resources", resources)?;
-    rawdata.set("format", "opentype")?;
-    rawdata.set("nofglyphs", lf.file.num_glyphs)?;
-    let meta = lua.create_table()?;
-    let lf2 = lf.clone();
-    meta.set(
-        "__index",
-        lua.create_function(move |lua, (t, k): (Table, Value)| {
-            if matches!(&k, Value::String(s) if s.as_bytes().as_ref() == b"descriptions") {
-                let d = descriptions(lua, &lf2)?;
-                t.raw_set(k, d.clone())?;
-                return Ok(Value::Table(d));
-            }
-            Ok(Value::Nil)
-        })?,
-    )?;
-    rawdata.set_metatable(Some(meta))?;
+    let rawdata = rawdata(lua, lf, resources)?;
     shared.set("rawdata", rawdata)?;
     Ok(shared)
+}
+
+/// `shared.rawdata`. Observed: the fonts of a file have the same table,
+/// whatever their size and features. (In base mode the `descriptions`
+/// are after the font's substitutions here: only the `metadata` and
+/// `resources` are shared.)
+fn rawdata(lua: &Lua, lf: &Arc<LoadedFont>, resources: Table) -> mlua::Result<Table> {
+    let build = |lua: &Lua| {
+        let rawdata = lua.create_table()?;
+        let metadata = of_file(lua, lf, "metadata", |lua| metadata(lua, lf))?;
+        rawdata.set("metadata", metadata)?;
+        rawdata.set("resources", resources)?;
+        rawdata.set("format", "opentype")?;
+        rawdata.set("nofglyphs", lf.file.num_glyphs)?;
+        let meta = lua.create_table()?;
+        let lf2 = lf.clone();
+        meta.set(
+            "__index",
+            lua.create_function(move |lua, (t, k): (Table, Value)| {
+                if matches!(&k, Value::String(s) if s.as_bytes().as_ref() == b"descriptions") {
+                    let d = descriptions(lua, &lf2)?;
+                    t.raw_set(k, d.clone())?;
+                    return Ok(Value::Table(d));
+                }
+                Ok(Value::Nil)
+            })?,
+        )?;
+        rawdata.set_metatable(Some(meta))?;
+        Ok(rawdata)
+    };
+    if lf.request.mode == retex_font::Mode::Base {
+        build(lua)
+    } else {
+        of_file(lua, lf, "rawdata", build)
+    }
+}
+
+/// Registry key of the tables shared by the fonts of a file.
+const FILES_KEY: &str = "retex.otfdata.files";
+
+/// The files with shared tables, kept so that their addresses, the keys
+/// of the tables, are not used again.
+#[derive(Default)]
+struct SharedFiles(Vec<Arc<retex_font::OpenTypeFont>>);
+
+/// The table `name` of the font file of `lf` (of the instance, for a
+/// variable font), made by `build` for the first of its fonts. Fonts in
+/// mode=harf, whose private codes differ, have tables of their own.
+fn of_file(
+    lua: &Lua,
+    lf: &LoadedFont,
+    name: &str,
+    build: impl FnOnce(&Lua) -> mlua::Result<Table>,
+) -> mlua::Result<Table> {
+    let harf = lf.request.mode == retex_font::Mode::Harf;
+    let key = format!("{name} {harf} {:p}", Arc::as_ptr(&lf.file));
+    let tables = match lua.named_registry_value::<Value>(FILES_KEY)? {
+        Value::Table(t) => t,
+        _ => {
+            let t = lua.create_table()?;
+            lua.set_named_registry_value(FILES_KEY, &t)?;
+            lua.set_app_data(SharedFiles::default());
+            t
+        }
+    };
+    if let Value::Table(t) = tables.raw_get(key.as_str())? {
+        return Ok(t);
+    }
+    let t = build(lua)?;
+    tables.raw_set(key, &t)?;
+    if let Some(mut files) = lua.app_data_mut::<SharedFiles>()
+        && !files.0.iter().any(|f| Arc::ptr_eq(f, &lf.file))
+    {
+        files.0.push(lf.file.clone());
+    }
+    Ok(t)
 }
 
 /// `shared.rawdata.metadata`: names and global metrics in font units.
@@ -400,24 +458,55 @@ pub(crate) fn characters(lua: &Lua, lf: &LoadedFont, copy: bool) -> mlua::Result
     let mut ligatures = lf.base_ligatures();
     let tlig = lf.shaper.tlig && lf.request.mode == retex_font::request::Mode::Base;
     let num = |x: f64| scaled(x, copy);
+    // One call for each character makes its table, at its final size: a
+    // CJK font has 20 000 characters or more, and luatexja reads the
+    // tables of every size.
+    let make: mlua::Function = lua
+        .load(
+            "return function(index, width, height, depth, italic, unicode, tounicode)
+               return { index = index, width = width, height = height, depth = depth,
+                 italic = italic, unicode = unicode, tounicode = tounicode }
+             end",
+        )
+        .set_name("=[retex]")
+        .call(())?;
     let t = lua.create_table_with_capacity(0, tex.num_chars())?;
+    let mut hex = String::new();
     for (code, m) in tex.chars() {
         let g = m.glyph as usize;
-        let c = lua.create_table()?;
-        c.set("index", g)?;
+        let mut metrics = [Value::Nil, Value::Nil, Value::Nil, Value::Nil];
         if g < n {
             let [w, h, d, i] = tex.unrounded_metrics(g as u16, bboxes[g]);
-            c.set("width", num(w))?;
-            c.set("height", num(h))?;
+            metrics[0] = num(w);
+            metrics[1] = num(h);
             if d > 0.0 || copy {
-                c.set("depth", num(d))?;
+                metrics[2] = num(d);
             }
             if i > 0.0 {
-                c.set("italic", num(i))?;
+                metrics[3] = num(i);
             }
         } else {
-            c.set("width", num(f64::from(m.width)))?;
+            metrics[0] = num(f64::from(m.width));
         }
+        // Observed: the characters that `tlig` replaces in base mode have
+        // the text of their glyphs.
+        let shown = match code {
+            0x22 | 0x27 | 0x60 if tlig => tex.code_of_glyph(m.glyph).unwrap_or(code),
+            _ => code,
+        };
+        let u = tex.tounicode(shown);
+        let unicode = match u.as_slice() {
+            _ if copy => Value::Nil,
+            [x] => Value::Integer((*x).into()),
+            // Observed: a private character whose glyph name says
+            // nothing has no `unicode`, except .notdef.
+            [] if g == 0 => Value::Integer(code.into()),
+            [] => Value::Nil,
+            xs => Value::Table(lua.create_sequence_from(xs.iter().copied())?),
+        };
+        utf16_hex(&u, &mut hex);
+        let [width, height, depth, italic] = metrics;
+        let c: Table = make.call((g, width, height, depth, italic, unicode, hex.as_str()))?;
         if let Some(mc) = math.get(&code) {
             set_math_fields(lua, &c, mc, copy)?;
         }
@@ -440,45 +529,36 @@ pub(crate) fn characters(lua: &Lua, lf: &LoadedFont, copy: bool) -> mlua::Result
             }
             c.set("ligatures", l)?;
         }
-        // Observed: the characters that `tlig` replaces in base mode have
-        // the text of their glyphs.
-        let shown = match code {
-            0x22 | 0x27 | 0x60 if tlig => tex.code_of_glyph(m.glyph).unwrap_or(code),
-            _ => code,
-        };
-        let u = tex.tounicode(shown);
-        if !copy {
-            match u.as_slice() {
-                [x] => c.set("unicode", *x)?,
-                // Observed: a private character whose glyph name says
-                // nothing has no `unicode`, except .notdef.
-                [] if g == 0 => c.set("unicode", code)?,
-                [] => {}
-                xs => c.set("unicode", xs.to_vec())?,
-            }
-        }
-        let mut hex = String::new();
-        for &x in &u {
-            if x > 0xFFFF {
-                let v = x - 0x10000;
-                hex.push_str(&format!(
-                    "{:04X}{:04X}",
-                    0xD800 + (v >> 10),
-                    0xDC00 + (v & 0x3FF)
-                ));
-            } else {
-                hex.push_str(&format!("{x:04X}"));
-            }
-        }
-        // Observed: private-use characters have U+FFFD.
-        let private = |x: u32| (0xE000..=0xF8FF).contains(&x) || x >= 0xF0000;
-        if hex.is_empty() || u.iter().all(|&x| private(x)) {
-            hex = "FFFD".into();
-        }
-        c.set("tounicode", hex)?;
         t.raw_set(code, c)?;
     }
     Ok(t)
+}
+
+/// Sets `hex` to the `tounicode` field of a character with text `text`:
+/// UTF-16 in hexadecimal. Observed: U+FFFD for no text and for private
+/// characters.
+fn utf16_hex(text: &[u32], hex: &mut String) {
+    let private = |x: u32| (0xE000..=0xF8FF).contains(&x) || x >= 0xF0000;
+    hex.clear();
+    if text.iter().all(|&x| private(x)) {
+        hex.push_str("FFFD");
+        return;
+    }
+    let mut unit = |v: u32| {
+        for shift in [12, 8, 4, 0] {
+            let digit = char::from_digit(v >> shift & 0xF, 16).unwrap_or('0');
+            hex.push(digit.to_ascii_uppercase());
+        }
+    };
+    for &x in text {
+        if x > 0xFFFF {
+            let v = x - 0x10000;
+            unit(0xD800 + (v >> 10));
+            unit(0xDC00 + (v & 0x3FF));
+        } else {
+            unit(x);
+        }
+    }
 }
 
 /// A dimension of a font table: unrounded as luaotfload keeps it, or
@@ -519,7 +599,7 @@ fn set_math_fields(
             e.set("start", scaled(p.start, copy || p.start == 0.0))?;
             e.set("end", scaled(p.end, copy || p.end == 0.0))?;
             e.set("advance", scaled(p.advance, copy))?;
-            set_extender(&e, p.extender, copy)?;
+            set_extender(&e, p.extender.into(), copy)?;
             list.push(e)?;
         }
         c.set(key, list)?;
@@ -539,9 +619,9 @@ fn set_math_fields(
 
 /// The `extender` field of an assembly part. Observed: luaotfload's
 /// tables have it (1) for extenders only, LuaTeX's copies always.
-pub(crate) fn set_extender(e: &Table, extender: bool, copy: bool) -> mlua::Result<()> {
-    if extender || copy {
-        e.set("extender", i32::from(extender))?;
+pub(crate) fn set_extender(e: &Table, extender: i32, copy: bool) -> mlua::Result<()> {
+    if extender != 0 || copy {
+        e.set("extender", extender)?;
     }
     Ok(())
 }
@@ -825,7 +905,12 @@ fn gpos_type(kind: u16) -> &'static str {
 /// `resources`: the CID ordering, the layout features and sequences, the
 /// glyphs with several characters (`duplicates`), the variation
 /// sequences (`variants`), the marks and the glyph names (`unicodes`).
+/// Observed: the fonts of a file have the same table.
 pub(crate) fn resources(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
+    of_file(lua, lf, "resources", |lua| build_resources(lua, lf))
+}
+
+fn build_resources(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
     let file = &lf.file;
     let code = |g: u16| lf.tex.code_of_glyph(g);
     // All the codes of each glyph: its characters (the duplicates

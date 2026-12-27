@@ -232,7 +232,9 @@ mechanism.
   as it ends other Unix programs. The library does not change it.
 
 * `retex-cli`, module `alloc`: the global allocator, calling mimalloc's
-  C functions (`libmimalloc-sys`).
+  C functions (`libmimalloc-sys`). On Linux, `getrusage` into a
+  structure of the calling frame and `prctl(PR_SET_THP_DISABLE)`, a
+  setting of the process without pointers, made by the program only.
 
 * `retex-lsp-wasm`, module `exports`: `no_mangle` on the three functions
   the browser's LSP worker calls. They take and return integers only.

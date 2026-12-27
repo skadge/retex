@@ -1,12 +1,10 @@
 //! The parameters by name (`tex.get`, `tex.set`), those of math included.
 
-use super::codes::lua_int;
-use super::registers::{Reg, lua_to_glue, lua_to_val, split_global, val_to_lua};
+use super::registers::{Reg, glue_node, lua_to_glue, lua_to_val, split_prefix, val_to_lua};
 use crate::with_engine;
 use mlua::{Lua, MultiValue, Value};
 use retex_engine::cmd::Cmd;
 use retex_engine::eqtb::{Loc, MU_GLUE_OFFSET, Val};
-use retex_engine::glue::Glue;
 
 /// Reads a parameter by primitive name.
 /// `all`: for glue, `Some(true)` gives the five fields, `Some(false)` the
@@ -231,90 +229,112 @@ pub(crate) const MATH_STYLE_NAMES: [&str; 8] = [
     "crampedscriptscript",
 ];
 
+/// The name of `v`'s type in Lua (mlua tells integers from floats).
+fn lua_type(v: &Value) -> &'static str {
+    match v {
+        Value::Integer(_) => "number",
+        v => v.type_name(),
+    }
+}
+
 /// The numbers of math parameter `name` (`\Umath<name>`) and style
-/// `style`, for function `f`, which names itself in the errors.
-fn math_param(f: &str, name: &str, style: &Value) -> mlua::Result<(u32, u32)> {
+/// `style`, for function `f`, whose argument number `first` is the name.
+fn math_param(
+    lua: &Lua,
+    f: &str,
+    first: usize,
+    name: &Value,
+    style: &Value,
+) -> mlua::Result<(u32, u32)> {
+    // A number is converted to a string (observed).
+    let option = |i: usize, v: &Value| {
+        let s = lua.coerce_string(v.clone())?.ok_or_else(|| {
+            mlua::Error::runtime(format!(
+                "bad argument #{i} to '{f}' (string expected, got {})",
+                lua_type(v)
+            ))
+        })?;
+        Ok::<_, mlua::Error>(s.to_string_lossy())
+    };
+    let invalid = |i: usize, v: &str| {
+        mlua::Error::runtime(format!("bad argument #{i} to '{f}' (invalid option '{v}')"))
+    };
+    let name = option(first, name)?;
     let param = format!("Umath{name}");
     let p = retex_engine::primitives_gen::PRIMITIVES
         .iter()
         .find(|p| p.cmd == Cmd::SetMathParam && p.name == param)
         .map(|p| p.chr)
-        .ok_or_else(|| {
-            mlua::Error::runtime(format!(
-                "bad argument #1 to '{f}' (invalid option '{name}')"
-            ))
-        })?;
-    let option = match style {
-        Value::String(s) => s.to_str()?.to_string(),
-        other => lua_int(other).to_string(),
-    };
+        .ok_or_else(|| invalid(first, &name))?;
+    let style = option(first + 1, style)?;
     let s = MATH_STYLE_NAMES
         .iter()
-        .position(|n| matches!(style, Value::String(_)) && *n == option)
-        .ok_or_else(|| {
-            mlua::Error::runtime(format!(
-                "bad argument #2 to '{f}' (invalid option '{option}')"
-            ))
-        })?;
+        .position(|n| *n == style)
+        .ok_or_else(|| invalid(first + 1, &style))?;
     Ok((p, s as u32))
 }
 
-/// `tex.setmath(["global",] name, style, value)`: sets `\Umath<name>` in
-/// style `style`. A spacing parameter takes a `glue_spec` node (observed),
-/// or the numbers `tex.getmath` gives: width, stretch, shrink and their
-/// orders. Without a value nothing happens (observed).
+/// `tex.setmath([prefix,] name, style, value)`: sets `\Umath<name>` in
+/// style `style`. The first of four arguments is the prefix, whatever it
+/// is, and `"global"` makes the assignment global; with fewer than three
+/// or more than four nothing happens (all observed). A spacing parameter
+/// takes a node with a glue specification. LuaTeX crashes on a number
+/// there; here it is the width.
 pub(super) fn set_math(lua: &Lua, args: MultiValue) -> mlua::Result<()> {
-    let (global, v) = split_global(args);
-    let [Value::String(name), style, value, more @ ..] = v.as_slice() else {
+    let first = args.len().saturating_sub(2);
+    let (global, v) = match args.len() {
+        3 => (false, args.into_iter().collect()),
+        4 => split_prefix(args, 3),
+        _ => return Ok(()),
+    };
+    let [name, style, value] = v.as_slice() else {
         return Ok(());
     };
-    let (p, s) = math_param("tex.setmath", &name.to_str()?, style)?;
-    let int = |v: &Value| match v {
-        Value::Integer(n) => Ok(*n as i32),
-        Value::Number(x) => Ok(x.round() as i32),
-        _ => Err(mlua::Error::runtime("argument must be a number")),
-    };
+    let (p, s) = math_param(lua, "setmath", first, name, style)?;
     if retex_engine::codes::math_param_is_glue(p) {
-        let mut g = match value {
-            Value::Integer(_) | Value::Number(_) => Glue::fixed(int(value)?),
-            node => lua_to_glue(lua, node)?,
+        let g = match value {
+            Value::Integer(_) | Value::Number(_) | Value::UserData(_) => lua_to_glue(lua, value)?,
+            other => {
+                return Err(mlua::Error::runtime(format!(
+                    "bad argument #{} to 'setmath' (glue_spec expected, got {})",
+                    first + 2,
+                    lua_type(other)
+                )));
+            }
         };
-        if !more.is_empty() {
-            let at = |i: usize| more.get(i).map_or(Ok(0), int);
-            (g.stretch, g.shrink) = (at(0)?, at(1)?);
-            g.stretch_order = at(2)?.clamp(0, 4) as u8;
-            g.shrink_order = at(3)?.clamp(0, 4) as u8;
-        }
         return with_engine(lua, |e| {
             let v = e.store_math_param_glue(g);
             e.define_math_param(global, p, s, v);
         });
     }
-    let v = int(value)?;
+    let v = match value {
+        Value::Integer(n) => *n as i32,
+        Value::Number(x) => crate::fonttable::rounded(*x),
+        _ => return Err(mlua::Error::runtime("argument must be a number")),
+    };
     // Observed: \globaldefs does not make the assignment global.
     with_engine(lua, |e| e.define_math_param(global, p, s, v))
 }
 
 /// `tex.getmath(name, style)`: the value of `\Umath<name>` in style
-/// `style` (a style name), as `\the` reads it; an unset spacing glue
-/// gives `nil`.
-pub(super) fn get_math(lua: &Lua, (name, style): (String, Value)) -> mlua::Result<MultiValue> {
-    let (m, s) = math_param("getmath", &name, &style)?;
+/// `style` (a style name), as `\the` reads it. A spacing parameter gives a
+/// `glue_spec` node, or `nil` if it is not set; so does a call without
+/// exactly two arguments (observed).
+pub(super) fn get_math(lua: &Lua, args: MultiValue) -> mlua::Result<Value> {
+    let args: Vec<Value> = args.into_iter().collect();
+    let [name, style] = args.as_slice() else {
+        return Ok(Value::Nil);
+    };
+    let (m, s) = math_param(lua, "getmath", 1, name, style)?;
     let (v, g) = with_engine(lua, |e| {
         let v = e.math_param_value(m, s);
         (v, e.math_param_glue(v))
     })?;
-    if retex_engine::codes::math_param_is_glue(m) {
-        if v == retex_engine::codes::UNDEFINED_MATH_PARAM {
-            return Ok(MultiValue::from_iter([Value::Nil]));
-        }
-        return Ok(MultiValue::from_iter([
-            Value::Integer(g.width.into()),
-            Value::Integer(g.stretch.into()),
-            Value::Integer(g.shrink.into()),
-            mlua::IntoLua::into_lua(g.stretch_order, lua)?,
-            mlua::IntoLua::into_lua(g.shrink_order, lua)?,
-        ]));
+    if !retex_engine::codes::math_param_is_glue(m) {
+        return Ok(Value::Integer(v.into()));
     }
-    Ok(MultiValue::from_iter([Value::Integer(v.into())]))
+    if v == retex_engine::codes::UNDEFINED_MATH_PARAM {
+        return Ok(Value::Nil);
+    }
+    glue_node(lua, g)
 }

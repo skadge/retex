@@ -272,6 +272,7 @@ impl Engine {
             pdftex_state: Default::default(),
             char_run_goes_on: false,
             snapshot_hook: None,
+            memory_hook: None,
             cancel: {
                 crate::set_thread_cancel(options.cancel.clone());
                 options.cancel.clone()

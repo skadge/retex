@@ -5,49 +5,147 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use mlua::{Lua, Table, Value};
+use retex_engine::Engine;
 use retex_engine::fonts::{
     CharMetrics, ExtPart, FontInfo, FontKind, LEFT_BOUNDARY, LigKernStep, LigOp, MathCharInfo,
     MathKern, PacketCommand, RIGHT_BOUNDARY, VirtualFont,
 };
 
+/// The integer nearest to `x`, halves rounded up; a number that does not
+/// fit gives the smallest one (observed for all numbers of font tables).
+pub(crate) fn rounded(x: f64) -> i32 {
+    exact_rounded(x).unwrap_or(i32::MIN)
+}
+
+/// [`rounded`], or nothing for a number that does not fit.
+fn exact_rounded(x: f64) -> Option<i32> {
+    let r = (x + 0.5).floor();
+    (f64::from(i32::MIN)..=f64::from(i32::MAX))
+        .contains(&r)
+        .then_some(r as i32)
+}
+
+/// `v` if it is a number. Observed: in the fields of a font table a
+/// string is not one, even `"12"`, and counts as no value, as all other
+/// types do.
+fn number(v: &Value) -> Option<f64> {
+    match v {
+        Value::Integer(n) => Some(*n as f64),
+        Value::Number(x) => Some(*x),
+        _ => None,
+    }
+}
+
 /// Field `key` of `t` as a number of scaled points: a float is rounded
 /// (observed), anything but a number is nothing.
 fn dimen(t: &Table, key: &str) -> mlua::Result<Option<i32>> {
+    Ok(number(&t.get::<Value>(key)?).map(rounded))
+}
+
+/// A kern or a math constant: Lua's conversion of strings applies, and
+/// what is no number is 0 (observed).
+fn coerced(lua: &Lua, v: Value) -> i32 {
+    lua.coerce_number(v).ok().flatten().map_or(0, rounded)
+}
+
+/// Field `key` of `t` as the number of a character: nothing if negative
+/// (observed).
+fn character(t: &Table, key: &str) -> mlua::Result<Option<u32>> {
+    Ok(dimen(t, key)?.and_then(|c| u32::try_from(c).ok()))
+}
+
+/// Field `key` of `t` if it is a table; other values count as none
+/// (observed).
+fn subtable(t: &Table, key: &str) -> mlua::Result<Option<Table>> {
     Ok(match t.get::<Value>(key)? {
-        Value::Integer(n) => Some(n as i32),
-        Value::Number(x) => Some(x.round() as i32),
-        Value::String(s) => s
-            .to_str()
-            .ok()
-            .and_then(|s| s.trim().parse::<f64>().ok())
-            .map(|x| x.round() as i32),
+        Value::Table(t) => Some(t),
         _ => None,
     })
 }
 
-/// Builds a [`FontInfo`] from a Lua font table.
-pub fn font_from_table(t: &Table) -> mlua::Result<FontInfo> {
-    read_font(t, true)
+/// The type of a ligature, by its number (7 bits are kept) or its name
+/// (observed).
+fn ligature_type(v: &Value) -> u8 {
+    const NAMES: [(&[u8], u8); 9] = [
+        (b"=:", 0),
+        (b"=:|", 1),
+        (b"|=:", 2),
+        (b"|=:|", 3),
+        (b"", 4),
+        (b"=:|>", 5),
+        (b"|=:>", 6),
+        (b"|=:|>", 7),
+        (b"|=:|>>", 11),
+    ];
+    match v {
+        Value::Integer(n) => (*n & 0x7F) as u8,
+        Value::String(s) => NAMES
+            .iter()
+            .find(|(n, _)| *n == s.as_bytes().as_ref())
+            .map_or(0, |&(_, op)| op),
+        _ => 0,
+    }
+}
+
+/// A font read from a Lua table.
+pub struct LuaFont {
+    pub info: FontInfo,
+    /// Whether the table has a table of `characters`.
+    pub has_characters: bool,
+    /// LuaTeX's warnings about fields that are ignored.
+    pub warnings: Vec<String>,
+}
+
+impl LuaFont {
+    /// Adds the font to the engine's and gives its number, with LuaTeX's
+    /// warnings.
+    pub fn register(self, e: &mut Engine) -> u32 {
+        self.warn(e);
+        let f = e.register_font(self.info);
+        e.check_lua_loaded_font(f, self.has_characters);
+        f
+    }
+
+    /// Writes the warnings about ignored fields.
+    pub fn warn(&self, e: &mut Engine) {
+        for w in &self.warnings {
+            e.luatex_warning("font", w);
+        }
+    }
+}
+
+/// Builds a font from a Lua font table.
+pub fn font_from_table(lua: &Lua, t: &Table) -> mlua::Result<LuaFont> {
+    let mut warnings = Vec::new();
+    let info = read_font(lua, t, true, &mut warnings)?;
+    let has_characters = subtable(t, "characters")?.is_some();
+    Ok(LuaFont {
+        info,
+        has_characters,
+        warnings,
+    })
 }
 
 /// [`font_from_table`], or without the characters.
-fn read_font(t: &Table, with_characters: bool) -> mlua::Result<FontInfo> {
+fn read_font(
+    lua: &Lua,
+    t: &Table,
+    with_characters: bool,
+    warnings: &mut Vec<String>,
+) -> mlua::Result<FontInfo> {
     let mut info = FontInfo::null();
-    info.name = t
-        .get::<Option<mlua::String>>("name")?
-        .map(|s| s.as_bytes().to_vec())
-        .unwrap_or_default();
+    if let Value::String(s) = t.get::<Value>("name")? {
+        info.name = s.as_bytes().to_vec();
+    }
     info.size = dimen(t, "size")?.unwrap_or(655360);
     // LuaTeX's default design size is 10pt, whatever the size.
     info.design_size = dimen(t, "designsize")?.unwrap_or(655360);
-    info.checksum = t.get::<Option<i64>>("checksum")?.unwrap_or(0) as u32;
+    info.checksum = number(&t.get::<Value>("checksum")?).map_or(0, |x| (x + 0.5) as i64 as u32);
     let mut params = vec![0; 8];
     // stretch, shrink and step replace a later \expandglyphsinfont.
-    if let (Some(st), Some(sh), Some(sp)) = (
-        t.get::<Option<i32>>("stretch")?,
-        t.get::<Option<i32>>("shrink")?,
-        t.get::<Option<i32>>("step")?,
-    ) && (st > 0 || sh > 0)
+    if let (Some(st), Some(sh), Some(sp)) =
+        (dimen(t, "stretch")?, dimen(t, "shrink")?, dimen(t, "step")?)
+        && (st > 0 || sh > 0)
         && sp > 0
     {
         info.expansion = Some(retex_engine::expansion::FontExpansion {
@@ -56,7 +154,7 @@ fn read_font(t: &Table, with_characters: bool) -> mlua::Result<FontInfo> {
             step: sp,
         });
     }
-    if let Some(p) = t.get::<Option<Table>>("parameters")? {
+    if let Some(p) = subtable(t, "parameters")? {
         let names = [
             "slant",
             "space",
@@ -69,26 +167,28 @@ fn read_font(t: &Table, with_characters: bool) -> mlua::Result<FontInfo> {
         for (i, n) in names.iter().enumerate() {
             if let Some(v) = dimen(&p, n)? {
                 params[i + 1] = v;
-            } else if let Some(v) = p.get::<Option<f64>>(i as i64 + 1)? {
-                params[i + 1] = v.round() as i32;
+            } else if let Some(v) = number(&p.get::<Value>(i as i64 + 1)?) {
+                params[i + 1] = rounded(v);
             }
         }
         // The dimensions after the seventh have numbers (cmex10's).
         let mut k = names.len() + 1;
-        while let Some(v) = p.get::<Option<f64>>(k)? {
-            params.push(v.round() as i32);
+        while let Some(v) = number(&p.get::<Value>(k)?) {
+            params.push(rounded(v));
             k += 1;
         }
     }
     info.params = params;
     if with_characters {
-        read_characters(t, &mut info)?;
+        read_characters(lua, t, &mut info, warnings)?;
     }
-    if let Some(mc) = t.get::<Option<Table>>("MathConstants")? {
+    if let Some(mc) = subtable(t, "MathConstants")? {
         let mut m = retex_engine::fonts::MathConstants::new();
-        for pair in mc.pairs::<String, f64>() {
+        for pair in mc.pairs::<Value, Value>() {
             let (k, v) = pair?;
-            m.insert(k, v.round() as i32);
+            if let Value::String(k) = k {
+                m.insert(k.to_string_lossy(), coerced(lua, v));
+            }
         }
         // `font.read_tfm` gives an empty table, which does not make a
         // font an OpenType math font.
@@ -96,29 +196,67 @@ fn read_font(t: &Table, with_characters: bool) -> mlua::Result<FontInfo> {
             info.math_constants = Some(std::rc::Rc::new(m));
         }
     }
-    info.hyphen_char = t.get::<Option<i32>>("hyphenchar")?.unwrap_or(i32::MIN);
+    // Observed: 0 for a value that is no number.
+    let special = |key: &str| -> mlua::Result<i32> {
+        Ok(match t.get::<Value>(key)? {
+            Value::Nil => i32::MIN,
+            v => number(&v).map_or(0, rounded),
+        })
+    };
+    info.hyphen_char = special("hyphenchar")?;
     info.vertical = is_vertical(t);
-    info.skew_char = t.get::<Option<i32>>("skewchar")?.unwrap_or(i32::MIN);
+    info.skew_char = special("skewchar")?;
     info.kind = FontKind::OpenType;
     Ok(info)
 }
 
 /// The code of a key of a `characters`, `kerns` or `ligatures` table: a
-/// character, or one of the boundaries, which have names.
+/// character, or one of the boundaries, which have names. Observed: the
+/// lower 32 bits of an integer count, and a float is 0.
 fn char_code(k: &Value) -> Option<u32> {
     match k {
-        Value::Integer(c) => u32::try_from(*c).ok(),
+        Value::Integer(c) => u32::try_from(*c as i32).ok(),
+        Value::Number(_) => Some(0),
         Value::String(s) if s.as_bytes() == b"left_boundary" => Some(LEFT_BOUNDARY),
         Value::String(s) if s.as_bytes() == b"right_boundary" => Some(RIGHT_BOUNDARY),
         _ => None,
     }
 }
 
+/// The ligature of table `v`; nothing if it is no table or has no
+/// character. Observed: -1, LuaTeX's mark of no character, is none.
+fn ligature(v: &Value) -> mlua::Result<Option<LigOp>> {
+    let Value::Table(t) = v else {
+        return Ok(None);
+    };
+    let Some(chr) = dimen(t, "char")?.filter(|&c| c != -1) else {
+        return Ok(None);
+    };
+    Ok(Some(LigOp::Lig {
+        op: ligature_type(&t.get::<Value>("type")?),
+        chr: chr as u32,
+    }))
+}
+
 /// Reads the `characters` of font table `t` into `info`, each replacing
 /// the character `info` has there, if any.
-fn read_characters(t: &Table, info: &mut FontInfo) -> mlua::Result<()> {
-    let Some(cs) = t.get::<Option<Table>>("characters")? else {
+fn read_characters(
+    lua: &Lua,
+    t: &Table,
+    info: &mut FontInfo,
+    warnings: &mut Vec<String>,
+) -> mlua::Result<()> {
+    let Some(cs) = subtable(t, "characters")? else {
         return Ok(());
+    };
+    let font = String::from_utf8_lossy(&info.name).into_owned();
+    // Observed: nothing for the left boundary.
+    let mut warn = |c: u32, field: &str| {
+        if c != LEFT_BOUNDARY {
+            warnings.push(format!(
+                "lua-loaded font {font} char U+{c:X} has an invalid {field} field"
+            ));
+        }
     };
     let mut math = info
         .math_chars
@@ -141,7 +279,7 @@ fn read_characters(t: &Table, info: &mut FontInfo) -> mlua::Result<()> {
                     height: dimen(&ct, "height")?.unwrap_or(0),
                     depth: dimen(&ct, "depth")?.unwrap_or(0),
                     italic: dimen(&ct, "italic")?.unwrap_or(0),
-                    index: ct.get::<Option<u32>>("index")?.unwrap_or(c),
+                    index: character(&ct, "index")?.unwrap_or(c),
                 },
             );
         }
@@ -152,32 +290,49 @@ fn read_characters(t: &Table, info: &mut FontInfo) -> mlua::Result<()> {
                 None => codes.remove(&c),
             };
         }
-        // `ligatures[next] = { char, type }` and `kerns[next]`.
+        let mc = math_fields(&ct)?;
+        // The warnings are in LuaTeX's order.
+        if mc.vert.is_none() && subtable(&ct, "extensible")?.is_some() {
+            warn(c, "extensible");
+        }
+        // `kerns[next]` and `ligatures[next] = { char, type }`.
         let mut steps = Vec::new();
-        if let Some(l) = ct.get::<Option<Table>>("ligatures")? {
-            for pair in l.pairs::<Value, Table>() {
-                let (next, lt) = pair?;
+        if let Some(k) = subtable(&ct, "kerns")? {
+            let mut entries = false;
+            for pair in k.pairs::<Value, Value>() {
+                let (next, amount) = pair?;
+                entries = true;
                 let Some(next) = char_code(&next) else {
+                    warn(c, "kern");
                     continue;
                 };
-                let chr = lt.get::<Option<u32>>("char")?.unwrap_or(0);
-                let op = lt.get::<Option<u8>>("type")?.unwrap_or(0);
                 steps.push(LigKernStep {
                     next,
-                    op: LigOp::Lig { op, chr },
+                    op: LigOp::Kern(coerced(lua, amount)),
                 });
             }
+            if entries && steps.is_empty() {
+                warn(c, "kerns");
+            }
         }
-        if let Some(k) = ct.get::<Option<Table>>("kerns")? {
-            for pair in k.pairs::<Value, f64>() {
-                let (next, amount) = pair?;
-                let Some(next) = char_code(&next) else {
+        if let Some(l) = subtable(&ct, "ligatures")? {
+            let mut entries = false;
+            let kerns = steps.len();
+            for pair in l.pairs::<Value, Value>() {
+                let (next, lt) = pair?;
+                entries = true;
+                let Some(op) = ligature(&lt)? else {
+                    warn(c, "ligature");
                     continue;
                 };
-                steps.push(LigKernStep {
-                    next,
-                    op: LigOp::Kern(amount.round() as i32),
-                });
+                let Some(next) = char_code(&next) else {
+                    warn(c, "ligature");
+                    continue;
+                };
+                steps.push(LigKernStep { next, op });
+            }
+            if entries && steps.len() == kerns {
+                warn(c, "ligatures");
             }
         }
         if steps.iter().any(|s| s.next == RIGHT_BOUNDARY) {
@@ -185,11 +340,11 @@ fn read_characters(t: &Table, info: &mut FontInfo) -> mlua::Result<()> {
         }
         info.lig_kern.remove(&c);
         if !steps.is_empty() {
-            steps.sort_by_key(|st| st.next);
+            // A ligature comes before a kern with the same character.
+            steps.sort_by_key(|st| (st.next, matches!(st.op, LigOp::Kern(_))));
             info.lig_kern.insert(c, steps.into_boxed_slice());
         }
         math.remove(&c);
-        let mc = math_fields(&ct)?;
         if mc != MathCharInfo::default() {
             math.insert(c, mc);
         }
@@ -204,46 +359,60 @@ fn read_characters(t: &Table, info: &mut FontInfo) -> mlua::Result<()> {
 /// vertical parts without connectors (observed in what `font.getcopy`
 /// gives back).
 fn math_fields(ct: &Table) -> mlua::Result<MathCharInfo> {
-    let table = |t: &Table, key: &str| match t.get::<Value>(key) {
-        Ok(Value::Table(t)) => Some(t),
-        _ => None,
-    };
+    // Observed: the list of parts ends at the first entry that is no
+    // table. The glyph and the extender are kept as they are, signed.
     let parts = |key: &str| -> mlua::Result<Option<Rc<[ExtPart]>>> {
-        let Some(list) = table(ct, key) else {
+        let Some(list) = subtable(ct, key)? else {
             return Ok(None);
         };
         let mut out = Vec::new();
-        for p in list.sequence_values::<Table>() {
-            let p = p?;
+        for p in list.sequence_values::<Value>() {
+            let Value::Table(p) = p? else {
+                break;
+            };
             out.push(ExtPart {
-                code: p.get::<Option<u32>>("glyph")?.unwrap_or(0),
+                code: dimen(&p, "glyph")?.unwrap_or(0) as u32,
                 start: dimen(&p, "start")?.unwrap_or(0),
                 end: dimen(&p, "end")?.unwrap_or(0),
                 advance: dimen(&p, "advance")?.unwrap_or(0),
-                extender: dimen(&p, "extender")?.unwrap_or(0) != 0,
+                extender: dimen(&p, "extender")?.unwrap_or(0),
             });
         }
         Ok((!out.is_empty()).then(|| out.into()))
     };
     let mut vert = parts("vert_variants")?;
     if vert.is_none()
-        && let Some(e) = table(ct, "extensible")
+        && let Some(e) = subtable(ct, "extensible")?
     {
-        let piece = |key: &str| e.get::<Option<u32>>(key).map(|c| c.unwrap_or(0));
+        let piece = |key: &str| dimen(&e, key).map(|c| c.unwrap_or(0) as u32);
         let recipe = [piece("top")?, piece("mid")?, piece("bot")?, piece("rep")?];
-        vert = Some(ExtPart::from_recipe(recipe));
+        // Observed: here, not in a TFM file, 0 is no repeated piece.
+        let kept: Vec<ExtPart> = ExtPart::from_recipe(recipe)
+            .iter()
+            .filter(|p| p.code != 0)
+            .copied()
+            .collect();
+        vert = (!kept.is_empty()).then(|| kept.into());
     }
     let mut kerns: retex_engine::fonts::MathKerns = Default::default();
-    if let Some(mk) = table(ct, "mathkern") {
+    if let Some(mk) = subtable(ct, "mathkern")? {
         for (slot, name) in kerns.iter_mut().zip(retex_font::math::KERN_CORNERS) {
-            let Some(list) = table(&mk, name) else {
+            let Some(list) = subtable(&mk, name)? else {
                 continue;
             };
             let mut k = MathKern::default();
-            for e in list.sequence_values::<Table>() {
-                let e = e?;
-                k.heights.push(dimen(&e, "height")?.unwrap_or(0));
-                k.values.push(dimen(&e, "kern")?.unwrap_or(0));
+            for e in list.sequence_values::<Value>() {
+                let Value::Table(e) = e? else {
+                    continue;
+                };
+                let field = |key: &str| -> mlua::Result<Option<i32>> {
+                    Ok(number(&e.get::<Value>(key)?).and_then(exact_rounded))
+                };
+                // Observed: an entry without one of the two is skipped.
+                if let (Some(height), Some(kern)) = (field("height")?, field("kern")?) {
+                    k.heights.push(height);
+                    k.values.push(kern);
+                }
             }
             // The last kern applies from the height before it up; its own
             // height changes nothing and is kept for `font.getcopy`.
@@ -253,8 +422,9 @@ fn math_fields(ct: &Table) -> mlua::Result<MathCharInfo> {
         }
     }
     Ok(MathCharInfo {
-        next: ct.get::<Option<u32>>("next")?,
-        top_accent: dimen(ct, "top_accent")?,
+        next: character(ct, "next")?,
+        // Observed: the smallest number is LuaTeX's mark of no accent.
+        top_accent: dimen(ct, "top_accent")?.filter(|&x| x != i32::MIN),
         vert,
         horiz: parts("horiz_variants")?,
         kerns: kerns.iter().any(Option::is_some).then(|| Rc::new(kerns)),
@@ -273,7 +443,7 @@ pub(crate) const CODE_FIELDS: [&str; 3] =
 pub(crate) fn update_font(lua: &Lua, t: &Table, f: u32) -> mlua::Result<()> {
     // The characters are in the table once something has read them.
     let touched = !t.raw_get::<Value>("characters")?.is_nil();
-    let new = read_font(t, touched)?;
+    let new = read_font(lua, t, touched, &mut Vec::new())?;
     crate::with_engine(lua, |e| {
         let fi = &mut e.fonts.fonts[f as usize];
         for (c, m) in &new.chars {
@@ -307,12 +477,16 @@ pub fn add_characters(lua: &Lua, t: &Table, f: u32) -> mlua::Result<()> {
     // The engine is lent to Lua: the font is changed in a copy, as
     // reading the table can run Lua code.
     let mut info = crate::with_engine(lua, |e| e.font(f).clone())?;
-    read_characters(t, &mut info)?;
+    let mut warnings = Vec::new();
+    read_characters(lua, t, &mut info, &mut warnings)?;
     info.amended = true;
     crate::with_engine(lua, |e| {
         let frozen = e.font(f).frozen;
         e.fonts.fonts[f as usize] = FontInfo { frozen, ..info };
         e.fonts.invalidate_dense(f);
+        for w in &warnings {
+            e.luatex_warning("font", w);
+        }
     })?;
     attach_commands(lua, t, f)
 }
@@ -322,7 +496,7 @@ pub fn add_characters(lua: &Lua, t: &Table, f: u32) -> mlua::Result<()> {
 /// the fonts of its `fonts` table (by default the font itself) and
 /// attaches the packets. Runs with the engine lent to Lua.
 pub fn attach_commands(lua: &Lua, t: &Table, f: u32) -> mlua::Result<()> {
-    let Some(cs) = t.get::<Option<Table>>("characters")? else {
+    let Some(cs) = subtable(t, "characters")? else {
         return Ok(());
     };
     // A font that is virtual already (`font.addcharacters`) keeps its
@@ -336,7 +510,7 @@ pub fn attach_commands(lua: &Lua, t: &Table, f: u32) -> mlua::Result<()> {
         let (Value::Integer(c), Value::Table(ct)) = pair? else {
             continue;
         };
-        if let Some(cmds) = ct.get::<Option<Table>>("commands")? {
+        if let Some(cmds) = subtable(&ct, "commands")? {
             packets.insert(c as u32, packet(lua, &cmds, size)?.into_boxed_slice());
             changed = true;
         } else {
@@ -347,7 +521,7 @@ pub fn attach_commands(lua: &Lua, t: &Table, f: u32) -> mlua::Result<()> {
         return Ok(());
     }
     let mut fonts = Vec::new();
-    match t.get::<Option<Table>>("fonts")? {
+    match subtable(t, "fonts")? {
         Some(ft) => {
             for entry in ft.sequence_values::<Value>() {
                 let Value::Table(entry) = entry? else {
@@ -372,18 +546,18 @@ pub fn attach_commands(lua: &Lua, t: &Table, f: u32) -> mlua::Result<()> {
 /// is loaded unless a font of that name and size is (as for the local
 /// fonts of VF files).
 fn local_font(lua: &Lua, entry: &Table, f: u32) -> mlua::Result<u32> {
-    if let Some(id) = entry.get::<Option<i64>>("id")? {
+    if let Some(id) = dimen(entry, "id")? {
         return crate::with_engine(lua, |e| match id {
             0 => f,
-            _ if e.font_exists(id as i32) => id as u32,
+            _ if e.font_exists(id) => id as u32,
             _ => 0,
         });
     }
-    let Some(name) = entry.get::<Option<mlua::String>>("name")? else {
+    let Value::String(name) = entry.get::<Value>("name")? else {
         return Ok(0);
     };
     let name = name.as_bytes().to_vec();
-    let size = entry.get::<Option<i32>>("size")?.unwrap_or(655360);
+    let size = dimen(entry, "size")?.unwrap_or(655360);
     let existing = crate::with_engine(lua, |e| {
         (1..e.fonts.fonts.len()).find(|&g| {
             let fi = &e.fonts.fonts[g];

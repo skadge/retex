@@ -901,7 +901,7 @@ impl Engine {
         let expand = |n: usize| -> Vec<crate::fonts::ExtPart> {
             let mut out = Vec::new();
             for p in parts.iter() {
-                let k = if p.extender { n } else { 1 };
+                let k = if p.extender != 0 { n } else { 1 };
                 for _ in 0..k {
                     out.push(*p);
                 }
@@ -929,7 +929,7 @@ impl Engine {
             }
             t as i32
         };
-        let has_extender = parts.iter().any(|p| p.extender);
+        let has_extender = parts.iter().any(|p| p.extender != 0);
         let mut n = 0;
         let mut seq = expand(n);
         while has_extender && largest(&seq) < i64::from(v) && n < 1000 {
@@ -1548,7 +1548,7 @@ impl Engine {
         let expand = |n: usize| -> Vec<crate::fonts::ExtPart> {
             let mut out = Vec::new();
             for p in parts.iter() {
-                let k = if p.extender { n } else { 1 };
+                let k = if p.extender != 0 { n } else { 1 };
                 for _ in 0..k {
                     out.push(*p);
                 }
@@ -1573,7 +1573,7 @@ impl Engine {
             }
             t as i32
         };
-        let has_extender = parts.iter().any(|p| p.extender);
+        let has_extender = parts.iter().any(|p| p.extender != 0);
         let mut n = 0;
         let mut seq = expand(n);
         while has_extender && largest(&seq) < i64::from(w) && n < 1000 {

@@ -310,6 +310,38 @@ but `sin` differs once in 1500: exact results need l3fp's own fixed-point
 algorithms (`l3fp-extended`, `l3fp-expo`, `l3fp-trig`) reproduced step by
 step.
 
+## Japanese documents (2026-12-27)
+
+The manual of luatexja-ruby (20 pages, one pass, warm caches) took 8.1 s
+against 5.9 s in lualatex. Medians of five runs on the same two cores:
+
+| document (one pass) | before | after | lualatex |
+|---------------------|-------:|------:|---------:|
+| luatexja-ruby       |  8.1 s | 5.9 s | 5.9 s |
+| ltjclasses          |  3.8 s | 3.2 s | 3.6 s |
+| ltjsclasses         |  5.1 s | 4.6 s | 4.5 s |
+
+With the machine's memory more fragmented, luatexja-ruby took 10.4 s before
+and 6.7 s after (lualatex 7.3 s).
+
+- **Huge pages** (1 to 3 s of luatexja-ruby). mimalloc asks for transparent
+  huge pages. On a machine whose free memory is fragmented the kernel tries
+  to compact it at each fault: 0.9 to 1.5 s per gigabyte, against 0.27 s
+  with pages of 4 KB. Small documents are 5 to 10% faster with huge pages,
+  so they stay on until the time spent in the kernel exceeds 0.5 s per
+  gigabyte (`alloc::limit_huge_pages`).
+- **Font tables** (1 s). luatexja reads the tables of each of its 70 or so
+  fonts. In luaotfload `resources` and `shared.rawdata` are one table for
+  all node-mode fonts of a file, and now are here (`otfdata::of_file`); the
+  file was read again for each font to find its vertical metrics. The
+  tables of the `characters` are made by one call each.
+- **End of the pass** (0.5 s). mlua collected all garbage before
+  `lua_close`, which frees everything and calls the finalisers itself.
+- **Calls into the engine**. These documents call the `node.direct`
+  functions about 10 million times in a pass. A call takes 60 to 70 ns,
+  against 10 to 15 ns in LuaTeX; about 10 ns were saved by keeping the
+  engine's reference in a thread-local. The rest is mlua's.
+
 ## Independent of the stages
 
 - **Lua calls**: register engine access once instead of creating an mlua
