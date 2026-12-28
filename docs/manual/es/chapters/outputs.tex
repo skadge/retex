@@ -380,7 +380,10 @@ listas son listas, las notas al pie notas, los \texttt{tabular} tablas;
 las fórmulas y las figuras de TikZ son imágenes en las líneas, y las
 fórmulas en display párrafos propios; los flotantes mantienen juntas
 sus imágenes y sus leyendas, numeradas por Writer; las etiquetas son
-marcadores y las referencias enlaces; el texto a dos columnas es texto
+marcadores; \cs{ref} y \cs{pageref} son campos de referencia cruzada de
+Writer cuando el número es el de una página, una nota al pie, un título,
+una leyenda, una ecuación, un teorema o un elemento de lista, y enlaces
+en los demás casos; el texto a dos columnas es texto
 a dos columnas; las minipáginas y las subfiguras situadas una junto a
 otra son las celdas de una tabla sin bordes; \cs{underline} subraya; la
 página es la del PDF, y sus márgenes, la caja de texto de \LaTeX,
@@ -667,7 +670,9 @@ Las imágenes conservan sus archivos PNG y JPEG; las fórmulas, las
 figuras de TikZ y las figuras PDF son imágenes SVG, con una imagen PNG
 de cada una para los programas que no leen SVG. Los enlaces son enlaces,
 y las etiquetas marcadores; los números de las leyendas son campos que
-cuentan figuras y tablas. El texto a dos columnas es una sección de dos
+cuentan figuras y tablas, y las referencias son campos como en ODT. Un
+procesador de textos actualiza estos campos cuando se le pide (con F9 en
+la mayoría, tras seleccionar todo el texto). El texto a dos columnas es una sección de dos
 columnas, y un capítulo que \LaTeX{} empieza en una página derecha
 empieza una sección en la siguiente página impar; la página es la del
 PDF, y sus márgenes, la caja de texto de \LaTeX. Las iniciales de

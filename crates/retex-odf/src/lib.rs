@@ -43,6 +43,7 @@ mod package;
 mod para;
 mod picture;
 mod pptx;
+mod references;
 mod roles;
 mod running;
 mod slides;

@@ -114,8 +114,14 @@ fn everything() -> Flow {
         number: 0,
         label: "1".to_owned(),
         automatic: true,
+        name: Some("ftn0".to_owned()),
         blocks: vec![para(Role::Note, vec![text("A note")])],
     });
+    let reference = |to: &str, what| {
+        let to = to.to_owned();
+        let field = Inline::Field(Field::Reference { to, what }, vec![text("1")]);
+        Inline::Link(Target::new("#here"), vec![field])
+    };
     let line = vec![
         Inline::Page("iv".to_owned()),
         Inline::Anchor("here".to_owned()),
@@ -123,6 +129,17 @@ fn everything() -> Flow {
         Inline::Tab,
         Inline::Break,
         Inline::Link(Target::new("#here"), vec![text("a link")]),
+        reference("here", Referred::Page),
+        reference("here:number", Referred::Number),
+        reference("ftn0", Referred::Note),
+        reference("ftn0", Referred::NotePage),
+        reference("here", Referred::Item),
+        Inline::Field(
+            Field::Number {
+                name: "here:number".to_owned(),
+            },
+            vec![text("1")],
+        ),
         Inline::Link(Target::new("https://example.org"), vec![]),
         picture(PictureKind::Image, Some("A picture")),
         picture(PictureKind::Drawing, None),
@@ -362,7 +379,7 @@ fn every_element_conforms_to_the_schema() {
 
 #[test]
 fn the_example_conforms_to_the_schema() {
-    let example = include_str!("../schema/flow-0.2.example.json");
+    let example = include_str!("../schema/flow-0.3.example.json");
     assert_eq!(schema::errors(example), [""; 0]);
 }
 
@@ -370,7 +387,7 @@ fn the_example_conforms_to_the_schema() {
 fn the_schema_refuses_what_it_does_not_define() {
     let json = everything().json();
     for (from, to, message) in [
-        ("\"flow\":\"0.2\"", "\"flow\":\"0.1\"", "is not \"0.2\""),
+        ("\"flow\":\"0.3\"", "\"flow\":\"0.1\"", "is not \"0.3\""),
         (
             "\"mirrored\":false",
             "\"mirror\":false",

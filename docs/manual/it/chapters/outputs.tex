@@ -381,7 +381,10 @@ autori e data hanno stili di paragrafo propri; gli elenchi sono elenchi,
 le note a piè di pagina note, i tabular tabelle; le formule e le figure
 TikZ sono immagini nelle righe, quelle in display paragrafi a sé; i
 float tengono insieme le immagini e le didascalie, numerate da Writer;
-le etichette sono segnalibri e i riferimenti collegamenti; il testo a
+le etichette sono segnalibri; \cs{ref} e \cs{pageref} sono campi di
+riferimento incrociato di Writer quando il numero è quello di una pagina,
+di una nota, di un titolo, di una didascalia, di un'equazione, di un
+teorema o di un elemento di elenco, e collegamenti negli altri casi; il testo a
 due colonne è a due colonne; minipage e sottofigure affiancate sono le
 celle di una tabella senza bordi; \cs{underline} sottolinea; la pagina è
 quella del PDF, i margini quelli del blocco di testo di \LaTeX,
@@ -664,7 +667,9 @@ ogni pagina. Le immagini mantengono i loro file PNG e JPEG; formule,
 figure TikZ e figure PDF sono immagini SVG, ciascuna con un'immagine PNG
 per i programmi che non leggono l'SVG. I collegamenti sono collegamenti,
 le etichette segnalibri; i numeri delle didascalie sono campi che contano
-figure e tabelle. Il testo a due colonne è una sezione a due colonne, e
+figure e tabelle, e i riferimenti sono campi come in ODT. Un elaboratore
+di testi aggiorna questi campi su richiesta (con F9 nella maggior parte
+dei casi, dopo aver selezionato tutto il testo). Il testo a due colonne è una sezione a due colonne, e
 un capitolo che \LaTeX{} fa iniziare su una pagina di destra apre una
 sezione sulla pagina dispari successiva; la pagina è quella del PDF, i
 margini quelli del blocco di testo di \LaTeX. I capilettera di

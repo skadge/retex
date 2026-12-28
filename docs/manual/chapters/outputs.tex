@@ -350,8 +350,10 @@ with outline levels; the title, authors and date have paragraph styles
 of their own; lists are lists, footnotes notes, tabulars tables; formulas
 and TikZ pictures are pictures in the lines, displayed ones paragraphs
 of their own; floats keep their pictures and captions together, the
-captions numbered by Writer; labels are bookmarks and references links;
-two-column text is two columns; minipages and subfigures side by side
+captions numbered by Writer; labels are bookmarks;
+\cs{ref} and \cs{pageref} are the cross-reference fields of Writer where
+the number is that of a page, a footnote, a heading, a caption, an
+equation, a theorem or a list item, and links elsewhere; two-column text is two columns; minipages and subfigures side by side
 are the cells of a table without borders; \cs{underline} underlines;
 the page is the PDF's, its margins \LaTeX's text block, mirrored in
 two-sided documents. The running heads and feet (of the standard page
@@ -619,7 +621,9 @@ symbols. Tabulars are tables, with their spans across columns and rows,
 repeated on each page. Images keep their PNG and JPEG files; formulas,
 TikZ pictures and PDF figures are SVG pictures, with a PNG image of each
 for programs that do not read SVG. Links are links, labels bookmarks;
-the numbers of captions are fields that count figures and tables.
+the numbers of captions are fields that count figures and tables, and
+references are fields as in ODT. A word processor updates such fields on
+request (with F9 in most of them, after the whole text is selected).
 Two-column text is a section of two columns, and a chapter that
 \LaTeX{} starts on a right-hand page starts a section on the next odd
 page; the page is the PDF's, its margins \LaTeX's text block.

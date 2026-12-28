@@ -1,7 +1,7 @@
 //! The formulas of the pages whose structure is known.
 
-use retex_flow::Formula;
 use retex_flow::math::{Math, is_symbol, letters};
+use retex_flow::{Formula, Inline};
 
 use crate::collect::Node;
 use crate::store::Store;
@@ -48,4 +48,12 @@ pub fn formula_of(n: &Node, page: usize, store: &mut Store) -> Option<usize> {
     });
     store.formula_of.insert((page, n.id), k);
     k
+}
+
+/// Formula `k` of the document, shown as `shown`.
+pub fn shown_formula(k: usize, shown: Vec<Inline>, store: &Store) -> Inline {
+    Inline::Formula(Box::new(Formula {
+        shown,
+        ..store.formulas[k].clone()
+    }))
 }

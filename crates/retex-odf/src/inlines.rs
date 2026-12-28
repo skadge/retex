@@ -5,6 +5,9 @@ use std::collections::HashSet;
 
 use retex_flow::{Block, Field, Inline, Target, TextId, TextStyle, each_line, fixed_pitch};
 
+use crate::collect::Run;
+use crate::para::link_pieces;
+
 /// The style of text without one (spaces between the styles' text).
 pub const PLAIN: TextId = 0;
 
@@ -324,6 +327,27 @@ pub fn sequence_of(line: &[Inline]) -> Option<&str> {
         Inline::Link(_, l) => sequence_of(l),
         _ => None,
     })
+}
+
+/// Text `text` of run `r` (`prefix` more characters before the run's,
+/// spaces) in style `style`, in pieces in and out of the boxes of `links`.
+pub fn linked(
+    r: &Run,
+    text: &str,
+    prefix: isize,
+    style: TextId,
+    links: &[([f64; 4], String)],
+) -> Vec<Inline> {
+    let mut out = Vec::new();
+    for (piece, href) in link_pieces(r, text, prefix, links) {
+        let mut shown = Vec::new();
+        push_text(&mut shown, &piece, style);
+        match href {
+            Some(href) => out.push(Inline::Link(Target::new(&clean(href)), shown)),
+            None => out.append(&mut shown),
+        }
+    }
+    out
 }
 
 #[cfg(test)]

@@ -381,8 +381,11 @@ Absatzvorlagen; Listen sind Listen, Fußnoten Fußnoten, Tabellen aus \env{tabul
 Tabellen. Formeln und TikZ-Bilder sind Bilder in den Zeilen, abgesetzte
 Formeln eigene Absätze; Gleitobjekte halten ihre Bilder und
 Bildunterschriften zusammen, wobei Writer die Bildunterschriften
-nummeriert. Labels sind Textmarken und Verweise Links; zweispaltiger
-Text hat zwei Spalten; nebeneinander stehende Minipages und
+nummeriert. Labels sind
+Textmarken; \cs{ref} und \cs{pageref} sind Querverweisfelder von Writer,
+wenn die Nummer die einer Seite, einer Fußnote, einer Überschrift, einer
+Bildunterschrift, einer Gleichung, eines Satzes oder eines Listenpunkts
+ist, und sonst Links; zweispaltiger Text hat zwei Spalten; nebeneinander stehende Minipages und
 Teilabbildungen sind die Zellen einer Tabelle ohne Rahmen;
 \cs{underline} unterstreicht. Die Seite ist die des PDF, ihre Ränder
 ergeben sich aus dem Satzspiegel von \LaTeX, in zweiseitigen Dokumenten
@@ -667,7 +670,9 @@ wiederholten Kopf von \pkg{longtable}. Bilder behalten ihre PNG- und
 JPEG-Dateien; Formeln, TikZ-Bilder und PDF-Abbildungen sind SVG-Bilder,
 jeweils mit einem PNG-Bild für Programme, die kein SVG lesen. Links
 sind Links, Labels Textmarken; die Nummern der Bildunterschriften sind
-Felder, die Abbildungen und Tabellen zählen. Zweispaltiger Text ist ein
+Felder, die Abbildungen und Tabellen zählen, und Verweise sind Felder
+wie in ODT. Eine Textverarbeitung aktualisiert solche Felder auf
+Anforderung (meist mit F9, nachdem der ganze Text markiert wurde). Zweispaltiger Text ist ein
 Abschnitt mit zwei Spalten, und ein Kapitel, das \LaTeX{} auf einer
 rechten Seite beginnt, beginnt einen Abschnitt auf der nächsten
 ungeraden Seite. Die Seite ist die des PDF, ihre Ränder ergeben sich

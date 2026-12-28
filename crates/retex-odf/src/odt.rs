@@ -18,13 +18,15 @@ use std::fmt::Write as _;
 use retex_flow::{
     Block, Cell, ContentsKind, Field, Flow, Font, Group, GroupKind, HeadFoot, Heading, HeadingPart,
     Inline, Label, Leader, List, ListId, ListStyle, Master, Note, NumberFormat, PageStart, Para,
-    ParaId, ParaStyle, Position, Purpose, Role, Table, Target, TextId, TextStyle, VerticalAlign,
+    ParaId, ParaStyle, Position, Purpose, Referred, Role, Table, Target, TextId, TextStyle,
+    VerticalAlign,
 };
 
 use crate::boxes::{Frames, ParaFrame, flat};
 use crate::odtstyles::{self, Place, common_styles, list_kind, para_xml, role_style, tabs_xml};
 use crate::package::{NS, XML_HEAD, package};
 use crate::para::{COVERED_CELL, Rules, borders_xml, level_xml};
+use crate::references::field_of;
 use crate::roles::{
     self, Key, Props, Roles, Seen, Value, margins, para_props, text_mode, text_props, typewriter,
 };
@@ -867,6 +869,7 @@ impl<'f> Writer<'f> {
         // The text since the last change of style.
         let mut open: Option<(Option<TextId>, String)> = None;
         for i in line {
+            let i = field_of(i);
             let piece = match i {
                 Inline::Text(t, s) => Some((Some(*s), text_content(t))),
                 Inline::Field(f, value) => Some((first_style(value), self.field(f, value))),
@@ -984,6 +987,35 @@ impl<'f> Writer<'f> {
                 format!(
                     "<text:sequence text:ref-name=\"ref{name}{}\" text:name=\"{name}\" text:formula=\"ooow:{name}+1\" style:num-format=\"{format}\">{text}</text:sequence>",
                     self.numbers
+                )
+            }
+            Field::Number { name } => {
+                let text = match value {
+                    [Inline::Field(f, value)] => self.field(f, value),
+                    _ => text,
+                };
+                let name = escape(name);
+                format!(
+                    "<text:bookmark-start text:name=\"{name}\"/>{text}<text:bookmark-end text:name=\"{name}\"/>"
+                )
+            }
+            Field::Reference { to, what } => {
+                // (Without a format: the number of the page, in the
+                // numerals of its style.)
+                let format = match what {
+                    Referred::Page | Referred::NotePage => "",
+                    Referred::Item => " text:reference-format=\"number\"",
+                    Referred::Number | Referred::Note => " text:reference-format=\"text\"",
+                };
+                let (element, class) = match what {
+                    Referred::Note | Referred::NotePage => {
+                        ("note-ref", " text:note-class=\"footnote\"")
+                    }
+                    _ => ("bookmark-ref", ""),
+                };
+                format!(
+                    "<text:{element}{class}{format} text:ref-name=\"{}\">{text}</text:{element}>",
+                    escape(to)
                 )
             }
             Field::PageNumber => {

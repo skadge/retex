@@ -14,6 +14,8 @@ impl Flow {
             flow: self,
             anchors: HashSet::new(),
             targets: BTreeSet::new(),
+            names: HashSet::new(),
+            repeated: BTreeSet::new(),
             levels: BTreeSet::new(),
             place: Place::default(),
             errors: Vec::new(),
@@ -44,6 +46,9 @@ struct Check<'a> {
     anchors: HashSet<&'a str>,
     /// The anchors that links go to, those of the heads and feet too.
     targets: BTreeSet<&'a str>,
+    /// The names of numbers and notes, and those that references repeat.
+    names: HashSet<&'a str>,
+    repeated: BTreeSet<&'a str>,
     levels: BTreeSet<usize>,
     place: Place,
     errors: Vec<String>,
@@ -204,6 +209,11 @@ impl<'a> Check<'a> {
         }
         if levels.last().is_some_and(|l| *l > 10) {
             self.error("a heading has a level above 10".to_owned());
+        }
+        for name in std::mem::take(&mut self.repeated) {
+            if !self.names.contains(name) {
+                self.error(format!("a reference repeats {name}, which has no place"));
+            }
         }
         let targets = std::mem::take(&mut self.targets);
         for name in targets {
@@ -415,6 +425,7 @@ impl<'a> Check<'a> {
                         self.error("a note is in a note".to_owned());
                     }
                     self.text("the label of a note", &n.label);
+                    self.names.extend(n.name.as_deref());
                     let saved = self.place;
                     self.place.note = true;
                     self.place.link = false;
@@ -434,8 +445,26 @@ impl<'a> Check<'a> {
                 }
                 Inline::Page(number) => self.text("the number of a page", number),
                 Inline::Field(f, value) => {
-                    if !self.place.head && !matches!(f, Field::Sequence { .. }) {
-                        self.error("a field of the heads is in the text".to_owned());
+                    match f {
+                        Field::Sequence { .. } => {}
+                        Field::Number { name } => {
+                            self.names.insert(name);
+                        }
+                        Field::Reference { to, what } => {
+                            if !self.place.link {
+                                self.error("a reference is in no link".to_owned());
+                            }
+                            match what {
+                                Referred::Page | Referred::Item => self.targets.insert(to),
+                                Referred::Number | Referred::Note | Referred::NotePage => {
+                                    self.repeated.insert(to)
+                                }
+                            };
+                        }
+                        Field::PageNumber | Field::Chapter { .. } if self.place.head => {}
+                        Field::PageNumber | Field::Chapter { .. } => {
+                            self.error("a field of the heads is in the text".to_owned());
+                        }
                     }
                     self.line(value);
                 }

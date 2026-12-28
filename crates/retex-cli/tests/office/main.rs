@@ -12,6 +12,7 @@ mod html_output;
 mod odp_output;
 mod odt_output;
 mod pptx_output;
+mod references;
 
 use std::collections::HashMap;
 

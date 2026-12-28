@@ -201,6 +201,10 @@ of the SVG pictures are drawn by the PPTX writer, not kept in the model.
   labels; labels are bookmarks, their names made of letters, digits
   and underscores, starting with a letter (`b_` before one that does
   not), at most 40 characters, made unique by a number.
+* **Cross-references**: `PAGEREF` for pages, `NOTEREF` for footnotes
+  (its bookmark is around the reference mark), `REF` for the bookmark
+  around a number, `REF ... \r` for a list item. A footnote with a mark of
+  the author's keeps a link, since `NOTEREF` gives the number.
 * **Sections**: a section ends with the paragraph whose `w:pPr` holds
   its `w:sectPr` (or with an empty paragraph of a point after a table);
   text in two columns is a continuous section of two columns, the rest

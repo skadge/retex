@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+* ODT and DOCX: cross-references are fields, which the word processor
+  computes again when the document changes: `\pageref`, and `\ref` to a
+  footnote, to an item of a list that is in no other, and to the number of
+  a heading, a caption, an equation or a theorem. The commands of hyperref
+  and cleveref that print these numbers have the same fields. References to
+  numbers that the text does not show in this form (a chapter's `1` under
+  the heading "Chapter 1", a subfigure's `1a`) are links as before.
+* ODT, DOCX, EPUB, HTML and Markdown: the label of a display of LaTeX's own
+  (`equation` without amsmath) is kept, so that references to it are links
+  or fields. A label before the text of a caption
+  (`\caption{\label{...}...}`) no longer ends its paragraph, and one
+  before the text of an item or a theorem is in this text and not at the
+  end of the previous paragraph.
+
 ## 2.14.4 (2026-12-28)
 
 * A document whose last build ended without errors is not built again

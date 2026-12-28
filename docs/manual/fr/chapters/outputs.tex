@@ -400,7 +400,10 @@ tableaux. Les formules et les figures TikZ sont des images dans les
 lignes, et celles qui sont hors texte forment des paragraphes distincts.
 Les flottants gardent ensemble leurs images et leurs légendes, ces
 dernières étant numérotées par Writer. Les étiquettes deviennent des
-signets et les références des liens. Le texte sur deux colonnes reste
+signets. \cs{ref} et \cs{pageref} deviennent des champs de renvoi de
+Writer lorsque le numéro est celui d'une page, d'une note de bas de page,
+d'un titre, d'une légende, d'une équation, d'un théorème ou d'un élément
+de liste, et des liens dans les autres cas. Le texte sur deux colonnes reste
 sur deux colonnes. Les minipages et les sous-figures placées côte à côte
 deviennent les cellules d'un tableau sans bordures, et \cs{underline}
 souligne. La page est celle du PDF, ses marges correspondent au bloc de
@@ -697,7 +700,9 @@ JPEG. Les formules, les figures TikZ et les figures PDF sont des images
 SVG, accompagnées chacune d'une image PNG pour les programmes qui ne
 lisent pas le SVG. Les liens sont des liens, les étiquettes des signets,
 et les numéros des légendes sont des champs qui comptent les figures et
-les tableaux. Le texte sur deux colonnes forme une section à deux
+les tableaux. Les références sont des champs comme en ODT. Un traitement
+de texte met à jour ces champs à la demande (avec F9 dans la plupart des
+cas, une fois tout le texte sélectionné). Le texte sur deux colonnes forme une section à deux
 colonnes, et un chapitre que \LaTeX{} commence sur une page de droite
 commence une section à la page impaire suivante. La page est celle du
 PDF, ses marges correspondent au bloc de texte de \LaTeX{}. Les

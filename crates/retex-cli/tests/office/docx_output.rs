@@ -428,7 +428,7 @@ fn article_headings_lists_footnotes_tables_pictures_and_links() {
     // The title page's parts and the headings have Word's built-in
     // styles, under the names Word knows them by.
     assert!(para_with(&document, ">The Title<").contains("<w:pStyle w:val=\"Title\"/>"));
-    assert!(para_with(&document, ">1 Introduction<").contains("<w:pStyle w:val=\"Heading1\"/>"));
+    assert!(para_with(&document, "> Introduction<").contains("<w:pStyle w:val=\"Heading1\"/>"));
     assert!(para_with(&document, ">1.1 Details<").contains("<w:pStyle w:val=\"Heading2\"/>"));
     assert!(styles.contains("<w:name w:val=\"heading 1\"/>"));
     assert!(styles.contains("<w:outlineLvl w:val=\"1\"/>"));
@@ -503,7 +503,7 @@ fn article_headings_lists_footnotes_tables_pictures_and_links() {
     assert!(rels.contains("Target=\"https://example.org/?a=1&amp;b=2\" TargetMode=\"External\""));
     assert!(document.contains("<w:bookmarkStart w:id=\""));
     assert!(document.contains("w:name=\"fig\""));
-    assert!(document.contains("<w:hyperlink w:anchor=\"fig\">"));
+    assert!(document.contains(" REF fig_number \\h "));
     // The page and its margins.
     assert!(document.contains("<w:pgSz w:w=\""));
     assert!(document.contains("<w:pgMar w:top=\""));

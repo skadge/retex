@@ -1,6 +1,6 @@
 # The Flow document model
 
-Version 0.2. This document specifies the model. Its types are in the crate
+Version 0.3. This document specifies the model. Its types are in the crate
 `retex-flow`, which has no dependency on a file format. The analysis that
 builds the model and the writers that read it are in `retex-odf`.
 
@@ -398,6 +398,7 @@ the line as `Text`, or it is a `Picture` of kind `Formula`.
 |---|---|
 | `label` | the mark as TeX printed it |
 | `automatic` | whether the label is the number that counting the notes gives |
+| `name` | the name that references use, if there are any |
 | `blocks` | the text, without the label |
 
 `NoteNumbers` of the document has the text style of the numbers in the
@@ -410,9 +411,21 @@ notes (`style`) and what follows them where they are not raised (`suffix`).
 | `Sequence { name, format }` | the next number of the captions of a type |
 | `PageNumber` | the number of the page |
 | `Chapter { level, part }` | of the heading in effect on the page, the title, the number or the label |
+| `Number { name }` | its text, a number of the document that references repeat |
+| `Reference { to, what }` | what a cross-reference repeats of the place `to` |
 
 `PageNumber` and `Chapter` occur only in the heads and feet of master
-pages.
+pages. `Number` and `Reference` occur only in the text, and a `Reference`
+must be in a link to the place it speaks of. A writer whose format has no
+such fields writes the text of both.
+
+| `what` | `to` is the name of | Value |
+|---|---|---|
+| `Page` | an anchor | the number of its page |
+| `Item` | an anchor | the number of its list item |
+| `Number` | a `Number` field | the text of the field |
+| `Note` | a note | its mark |
+| `NotePage` | a note | the number of the page of its mark |
 
 ## Styles
 
@@ -516,13 +529,13 @@ variable `RETEX_FLOW_JSON` names. It is
 defined by a schema from the beginning, so that it can be made public
 later without a change of form.
 
-The schema is `crates/retex-flow/schema/flow-0.2.schema.json` (JSON Schema,
+The schema is `crates/retex-flow/schema/flow-0.3.schema.json` (JSON Schema,
 draft 2020-12), with a document that conforms to it in
-`flow-0.2.example.json`. Where this document and the schema differ, one of
+`flow-0.3.example.json`. Where this document and the schema differ, one of
 them has an error, and the change that corrects it must name both.
 
 - **Version.** The member `flow` holds the version of the schema, for
-  example `"0.2"`. A version is a major and a minor number.
+  example `"0.3"`. A version is a major and a minor number.
 - **Names.** Members have the names of the fields in this document, in
   lower case with underscores. A value with several forms is an object
   whose `type` names the form.
@@ -550,6 +563,9 @@ made public.
 
 Version 0.2 adds `rtl` to the styles of text and paragraphs, and
 `background` to the border of text.
+
+Version 0.3 adds the fields `number` and `reference`, and `name` to the
+notes.
 
 ## Formulas
 

@@ -430,6 +430,8 @@ pub struct Note {
     pub label: String,
     /// Whether the mark is the number that counting the notes gives.
     pub automatic: bool,
+    /// Its name, if references go to it (see [`Field::Reference`]).
+    pub name: Option<String>,
     pub blocks: Vec<Block>,
 }
 
@@ -461,6 +463,28 @@ pub enum Field {
     /// A part of the heading of outline level `level` in effect on the
     /// page (a running head's chapter or section title).
     Chapter { level: usize, part: HeadingPart },
+    /// Nothing: its value is a part of the text (the number of a heading,
+    /// a caption, an equation) that references of this name repeat.
+    Number { name: String },
+    /// What a cross-reference says of the place `to`: an anchor for its
+    /// page, the name of a [`Field::Number`] or of a [`Note`] for its
+    /// number. In a link to the place, alone or after words (`section 1`).
+    Reference { to: String, what: Referred },
+}
+
+/// What a [`Field::Reference`] repeats.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Referred {
+    /// The number of the page of an anchor.
+    Page,
+    /// The number of the page of a footnote.
+    NotePage,
+    /// The number of the list item of an anchor.
+    Item,
+    /// The text of a [`Field::Number`].
+    Number,
+    /// The mark of a footnote.
+    Note,
 }
 
 /// The part of a heading that a running head shows (see

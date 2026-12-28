@@ -1,4 +1,4 @@
-//! The JSON form of a [`Flow`] (`schema/flow-0.2.schema.json`), which the
+//! The JSON form of a [`Flow`] (`schema/flow-0.3.schema.json`), which the
 //! tests compare and validate.
 
 use std::fmt::{Debug, Write};
@@ -9,7 +9,7 @@ use crate::math::{Node, Side};
 use crate::model::*;
 
 /// The version of the schema.
-const VERSION: &str = "0.2";
+const VERSION: &str = "0.3";
 
 impl Flow {
     /// The document as JSON, its resources without their data. Styles that
@@ -421,6 +421,7 @@ fn inline(i: &Inline) -> Json {
             [
                 ("label", text(&n.label)),
                 ("automatic", Json::Bool(n.automatic)),
+                ("name", optional(&n.name)),
                 ("blocks", array(&n.blocks, block)),
             ],
         ),
@@ -434,6 +435,10 @@ fn inline(i: &Inline) -> Json {
                 Field::PageNumber => form("page_number", []),
                 Field::Chapter { level, part } => {
                     form("chapter", [("level", int(*level)), ("part", word(part))])
+                }
+                Field::Number { name } => form("number", [("name", text(name))]),
+                Field::Reference { to, what } => {
+                    form("reference", [("to", text(to)), ("what", word(what))])
                 }
             };
             form("field", [("field", field), ("value", array(value, inline))])

@@ -40,8 +40,11 @@ use crate::wordstyles::{self, WordStyles, heading};
 use retex_flow::{
     Block, Case, Cell, ContentsKind, Drop, Field, Flow, Group, GroupKind, HeadFoot, Heading,
     HeadingPart, Inline, Label, Line, List, ListLevel, Master, Note, NumberFormat, PageStart, Para,
-    ParaStyle, Picture, Position, Resource, Role, Row, Rule, Table, TextStyle, VerticalAlign,
+    ParaStyle, Picture, Position, Referred, Resource, Role, Row, Rule, Table, TextStyle,
+    VerticalAlign,
 };
+
+use crate::references::{field_of, without_custom_notes};
 
 const DOCUMENT: &str = "word/document.xml";
 const FOOTNOTES: &str = "word/footnotes.xml";
@@ -66,6 +69,7 @@ pub fn write(mut flow: Flow) -> Vec<u8> {
     if flow.notes.style.take().is_some() {
         flow.number_styles();
     }
+    without_custom_notes(&mut flow);
     let (flow, frames) = &flat(flow);
     // A first pass sees the paragraphs (their styles' roles, properties
     // and runs), from which the roles' styles are made; the second
@@ -1005,8 +1009,13 @@ impl Docx<'_> {
                 continue;
             }
             flush(&mut run, out);
-            match i {
+            match field_of(i) {
                 Inline::Text(..) => {}
+                Inline::Field(Field::Number { name }, inner) => {
+                    let mut text = String::new();
+                    self.inlines(&mut text, inner);
+                    out.push_str(&self.bookmarked(name, &text));
+                }
                 Inline::Link(to, inner) => {
                     if let Some(name) = to.anchor() {
                         let b = self.bookmark(name);
@@ -1033,14 +1042,8 @@ impl Docx<'_> {
                 Inline::Picture(p) => self.picture(out, p),
                 Inline::Note(n) => self.note(out, n),
                 Inline::Anchor(name) => {
-                    let b = self.bookmark(name);
-                    self.bookmark_id += 1;
-                    let _ = write!(
-                        out,
-                        "<w:bookmarkStart w:id=\"{0}\" w:name=\"{1}\"/><w:bookmarkEnd w:id=\"{0}\"/>",
-                        self.bookmark_id,
-                        escape(&b)
-                    );
+                    let b = self.bookmarked(name, "");
+                    out.push_str(&b);
                 }
                 Inline::Formula(_) => {} // (shown: `with_shown_formulas`)
                 Inline::Page(_) => {}
@@ -1066,7 +1069,7 @@ impl Docx<'_> {
                         "<w:r>{rpr}<w:fldChar w:fldCharType=\"begin\"/></w:r>\
                          <w:r>{rpr}<w:instrText xml:space=\"preserve\"> {} </w:instrText></w:r>\
                          <w:r>{rpr}<w:fldChar w:fldCharType=\"separate\"/></w:r>",
-                        escape(&instruction(field))
+                        escape(&self.instruction(field))
                     );
                     self.inlines(out, inner);
                     let _ = write!(out, "<w:r>{rpr}<w:fldChar w:fldCharType=\"end\"/></w:r>");
@@ -1074,6 +1077,31 @@ impl Docx<'_> {
             }
         }
         flush(&mut run, out);
+    }
+
+    /// `runs` in the bookmark of anchor `name`.
+    fn bookmarked(&mut self, name: &str, runs: &str) -> String {
+        let b = escape(&self.bookmark(name));
+        self.bookmark_id += 1;
+        let id = self.bookmark_id;
+        format!(
+            "<w:bookmarkStart w:id=\"{id}\" w:name=\"{b}\"/>{runs}<w:bookmarkEnd w:id=\"{id}\"/>"
+        )
+    }
+
+    /// The instruction of field `f`; those of references go to their
+    /// places (`\h`), a number keeps the format of the text around it.
+    fn instruction(&mut self, f: &Field) -> String {
+        let Field::Reference { to, what } = f else {
+            return instruction(f);
+        };
+        let b = self.bookmark(to);
+        match what {
+            Referred::Item => format!("REF {b} \\r \\h"),
+            Referred::Page | Referred::NotePage => format!("PAGEREF {b} \\h"),
+            Referred::Number => format!("REF {b} \\h \\* MERGEFORMAT"),
+            Referred::Note => format!("NOTEREF {b} \\h"),
+        }
     }
 
     /// The bookmark of anchor `name`: Word's names are letters, digits
@@ -1134,7 +1162,10 @@ impl Docx<'_> {
                 escape(c)
             ),
         };
-        out.push_str(&reference);
+        match &note.name {
+            Some(name) => out.push_str(&self.bookmarked(name, &reference)),
+            None => out.push_str(&reference),
+        }
         // The mark in the note's text, in the size of the text.
         let size = first_size(self.flow, blocks).map_or(String::new(), |s| {
             let hp = half_points(s).max(2);
@@ -1868,6 +1899,8 @@ fn instruction(field: &Field) -> String {
             format!("SEQ {name} \\* {format}")
         }
         Field::PageNumber => "PAGE".to_owned(),
+        // (A bookmark, and `Docx::instruction`.)
+        Field::Number { .. } | Field::Reference { .. } => String::new(),
         Field::Chapter { level, .. } => format!("STYLEREF \"heading {}\"", (*level).clamp(1, 9)),
     }
 }

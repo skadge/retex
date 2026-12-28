@@ -25,7 +25,9 @@
 --                /ODF <</R (float) /K (type)>> BDC around floats,
 --                (caption) around captions, (capnum) around their
 --                numbers; /ODF <</R (label) /K (key)>> DP at \label,
---                /ODF <</R (ref) /K (key)>> BDC around \ref;
+--                /ODF <</R (ref) /K (key)>> BDC around \ref, (pageref) around
+--                \pageref; (pagerefs) around cleveref's \cpageref...,
+--                whose links are the pages';
 --   mathematics  R (math): inline, only characters (kept as text);
 --                (mathc): inline, built (fractions, roots, stacked
 --                scripts); (mathd): displayed; with /F (transcription)
@@ -1739,7 +1741,8 @@ local tex_code = [[
       \fi}%
   \fi
   \let\retexodf@label\label
-  \def\label##1{\retexodf@k{label}{##1}{DP}\ifmmode\retexodf@eqanchor\fi\retexodf@label{##1}}%
+  % (Before the text of an item or a theorem: in this text, as an anchor.)
+  \def\label##1{\retexodf@k{\ifvmode\if@inlabel anchor\else label\fi\else label\fi}{##1}{DP}\ifmmode\retexodf@eqanchor\fi\retexodf@label{##1}}%
   % (amsmath keeps LaTeX's \label for the labels of its displays; their
   % names may be in braces.)
   \ifdefined\ltx@label
@@ -1775,6 +1778,23 @@ local tex_code = [[
   \let\retexodf@ref\ref
   \protected\def\ref{\@ifstar{\retexodf@refs*}{\retexodf@refs{}}}%
   \def\retexodf@refs##1##2{\retexodf@k{ref}{##2}{BDC}\retexodf@ref##1{##2}\retexodf@e}%
+  \let\retexodf@pageref\pageref
+  \protected\def\pageref{\@ifstar{\retexodf@pagerefs*}{\retexodf@pagerefs{}}}%
+  \def\retexodf@pagerefs##1##2{\retexodf@k{pageref}{##2}{BDC}\retexodf@pageref##1{##2}\retexodf@e}%
+  \ifdefined\cpageref
+    \let\retexodf@cpageref\cpageref
+    \let\retexodf@Cpageref\Cpageref
+    \let\retexodf@labelcpageref\labelcpageref
+    \protected\def\cpageref{\@ifstar{\retexodf@cpagerefs{cpageref}*}{\retexodf@cpagerefs{cpageref}{}}}%
+    \protected\def\Cpageref{\@ifstar{\retexodf@cpagerefs{Cpageref}*}{\retexodf@cpagerefs{Cpageref}{}}}%
+    \protected\def\labelcpageref{\@ifstar{\retexodf@cpagerefs{labelcpageref}*}{\retexodf@cpagerefs{labelcpageref}{}}}%
+    \def\retexodf@cpagerefs##1##2##3{\retexodf@k{pagerefs}{}{BDC}\csname retexodf@##1\endcsname##2{##3}\retexodf@e}%
+    \let\retexodf@cpagerange\cpagerefrange
+    \let\retexodf@Cpagerange\Cpagerefrange
+    \protected\def\cpagerefrange{\@ifstar{\retexodf@cpageranges{cpagerange}*}{\retexodf@cpageranges{cpagerange}{}}}%
+    \protected\def\Cpagerefrange{\@ifstar{\retexodf@cpageranges{Cpagerange}*}{\retexodf@cpageranges{Cpagerange}{}}}%
+    \def\retexodf@cpageranges##1##2##3##4{\retexodf@k{pagerefs}{}{BDC}\csname retexodf@##1\endcsname##2{##3}{##4}\retexodf@e}%
+  \fi
   \@ifpackageloaded{hyperref}{\retexodf@hyperref}{}%
   \ifdefined\contentsline
     \let\retexodf@tocline\contentsline
@@ -1826,7 +1846,7 @@ local tex_code = [[
     \retexodf@k{anchor}{\@currentHref}{DP}\fi\fi}{}}%
 % hyperref's links that are not \ref's: the entries of the tables of
 % contents (\contentsline's fourth argument is the anchor of the heading;
-% its title is the link, in its paragraph), \pageref, \hyperref[label]{text}
+% its title is the link, in its paragraph), \hyperref[label]{text}
 % (to a label), and \hyperlink, through which the pages of an index go to
 % anchor page.N. Their targets are bookmarks:
 % hyperref's anchors (\hyper@anchorstart, \hyper@anchor: headings,
@@ -1844,9 +1864,6 @@ local tex_code = [[
   \def\hyper@anchorstart##1{\retexodf@anchor{##1}\retexodf@anchorstart{##1}}%
   \let\retexodf@anchor@\hyper@anchor
   \def\hyper@anchor##1{\retexodf@anchor{##1}\retexodf@anchor@{##1}}%
-  \let\retexodf@pageref\pageref
-  \protected\def\pageref{\@ifstar{\retexodf@pagerefs*}{\retexodf@pagerefs{}}}%
-  \def\retexodf@pagerefs##1##2{\retexodf@k{ref}{##2}{BDC}\retexodf@pageref##1{##2}\retexodf@e}%
   \let\retexodf@hyperrefcs\hyperref
   \protected\def\hyperref{\@ifnextchar[\retexodf@hyperrefopt\retexodf@hyperrefcs}%
   \def\retexodf@hyperrefopt[##1]##2{\protected@edef\retexodf@name{##1}%

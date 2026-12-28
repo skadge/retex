@@ -17,27 +17,29 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use retex_flow::{
-    Align, Block, Border, Cell, ContentsKind, Drop, Field, Flow, Formula, Frame, Heading,
-    HeadingLabel, Inline, Label, Leader, Line, ListId, ListStyle, Metadata, Note, NoteNumbers,
-    Page, PageStart, ParaStyle, Picture, PictureKind, Position, Purpose, Resource, Row, Rule,
-    TabKind, TabStop, Table, Target, TextId, TextStyle, VerticalAlign, each_line,
+    Align, Block, Border, Cell, ContentsKind, Drop, Field, Flow, Frame, Heading, HeadingLabel,
+    Inline, Label, Leader, Line, ListId, ListStyle, Metadata, Note, NoteNumbers, Page, PageStart,
+    ParaStyle, Picture, PictureKind, Position, Purpose, Resource, Row, Rule, TabKind, TabStop,
+    Table, TextId, TextStyle, VerticalAlign, each_line,
 };
 use retex_pdf_reader::PdfFile;
 
 use crate::Options;
 use crate::collect::{CAPTURED, Collector, Node, PageData, Probe, Run, glyph_forms};
-use crate::formulas::formula_of;
+use crate::formulas::{formula_of, shown_formula};
 use crate::groups::group;
 use crate::headings::recover_headings;
 use crate::inlines::{
-    PLAIN, append, clean, count_notes, indent as indent_line, join_links, pictures_only, prepend,
-    push, push_text, resolve_links, sequence_of, spaces_outside, strip_label, unique_anchors,
+    PLAIN, append, clean, count_notes, indent as indent_line, join_links, linked, pictures_only,
+    prepend, push, push_text, resolve_links, sequence_of, spaces_outside, strip_label,
+    unique_anchors,
 };
 use crate::para::{
     Grid, GridSlot, Hole, Para, Part, TEXT_NESTED, alt, background, hundredth, item_value, lines,
-    link_pieces, list_level, list_levels, padding, para_parts, rules,
+    list_level, list_levels, padding, para_parts, rules,
 };
 use crate::picture::{cut_group, draws, float_picture, only_rules, region_picture};
+use crate::references::{reference, references};
 use crate::running::{
     HeadPicture, Outside, Pages, Start, heads_and_feet, is_page_number, picture_run,
 };
@@ -406,7 +408,7 @@ struct Ctx<'p> {
     /// (`figure`, `table`); the label each run of a reference is to.
     numbers: HashSet<*const Run>,
     float: Option<String>,
-    refs: HashMap<*const Run, String>,
+    refs: HashMap<*const Run, (String, bool)>,
     /// The runs that `\underline` underlines.
     underlined: HashSet<*const Run>,
     /// The formula of each of its runs (see [`formula_of`]).
@@ -624,22 +626,26 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
                 ctx.numbers
                     .extend(n.runs().into_iter().map(|r| r as *const Run));
             }
-            if n.role == "ref"
-                && let Some(k) = n.mark.prop("K")
-            {
-                for r in n.runs() {
-                    ctx.refs.insert(r as *const Run, k.to_owned());
-                }
-            }
-            // (hyperref's own link, around or in the mark of a command, whose
-            // label is the place to go to.)
-            if n.role == "link"
+            if matches!(n.role.as_str(), "ref" | "pageref")
                 && let Some(k) = n.mark.prop("K")
             {
                 for r in n.runs() {
                     ctx.refs
-                        .entry(r as *const Run)
-                        .or_insert_with(|| k.to_owned());
+                        .insert(r as *const Run, (k.to_owned(), n.role == "pageref"));
+                }
+            }
+            // (hyperref's own link, around or in the mark of a command, whose
+            // label is the place to go to; pages that have their links.)
+            if matches!(n.role.as_str(), "link" | "pagerefs")
+                && let Some(k) = n.mark.prop("K")
+            {
+                for r in n.runs() {
+                    let page = n.role == "pagerefs";
+                    let new = || (String::new(), page);
+                    let of = ctx.refs.entry(r as *const Run).or_insert_with(new);
+                    if of.0.is_empty() {
+                        k.clone_into(&mut of.0);
+                    }
                 }
             }
             if n.role == "fbox" {
@@ -1123,6 +1129,15 @@ impl<'a> Builder<'a> {
                     // An equation's anchor, a line above it: in the line
                     // that has started (its number follows).
                     let anchor = n.mark.prop("R") == Some("anchor");
+                    // (A label in a caption, before its text: in its line.)
+                    let last = loose.last().and_then(baseline);
+                    if ctx.float.is_some() && last.is_some_and(|y| (y - n.start.1).abs() < 0.01) {
+                        if let Some(k) = n.mark.prop("K") {
+                            let b = self.anchor(k, anchor);
+                            self.pending.push(b);
+                        }
+                        continue;
+                    }
                     let mut line = Vec::new();
                     if anchor {
                         let above = |p: &Part| baseline(p).is_none_or(|y| y <= n.start.1);
@@ -1132,14 +1147,8 @@ impl<'a> Builder<'a> {
                     self.loose(loose, ctx, store);
                     loose.append(&mut line);
                     if let Some(k) = n.mark.prop("K") {
-                        // A label ends what it labels; hyperref's anchors
-                        // (a heading's) start what follows. Neither goes
-                        // between paragraphs, after a table.
                         let b = self.anchor(k, anchor);
-                        match self.chunks.last_mut() {
-                            Some(c) if !anchor && c.role != Role::Table => c.content.push(b),
-                            _ => self.pending.push(b),
-                        }
+                        self.label(b, anchor);
                     }
                 }
                 collect::Item::Node(n) if n.role == "box" => {
@@ -1216,6 +1225,10 @@ impl<'a> Builder<'a> {
                     if let Some((picture, b)) = region_frame(n, base, ctx, store) {
                         self.picture(b, picture, alt(n), ctx);
                     }
+                    // (The label of a displayed formula.)
+                    let mut anchors = Vec::new();
+                    self.anchors_of(n, &mut anchors);
+                    anchors.into_iter().for_each(|a| self.label(a, false));
                 }
                 collect::Item::Node(n) => {
                     let class = ctx.class;
@@ -2483,6 +2496,7 @@ impl<'a> Builder<'a> {
         unique_anchors(&mut out, &optional);
         count_notes(&mut out);
         jumps(&mut out, &store.lists.items);
+        references(&mut out, &store.lists.items);
         out
     }
 
@@ -2497,6 +2511,16 @@ impl<'a> Builder<'a> {
         }
         .insert(name.clone());
         Inline::Anchor(name)
+    }
+
+    /// Places anchor `a`, between paragraphs: a label ends what it labels,
+    /// hyperref's anchors (a heading's) start what follows. Neither goes
+    /// between paragraphs, after a table.
+    fn label(&mut self, a: Inline, hyperref: bool) {
+        match self.chunks.last_mut() {
+            Some(c) if !hyperref && c.role != Role::Table => c.content.push(a),
+            _ => self.pending.push(a),
+        }
     }
 
     /// Puts the anchors of the labels in `node`, which is no paragraph of
@@ -2725,8 +2749,8 @@ impl Content {
             }
             _ => linked(r, &text, prefix, style, &store.links),
         };
-        if let Some(k) = link {
-            shown = vec![Inline::Link(Target::Anchor(clean(k)), shown)];
+        if let Some((k, page)) = link {
+            shown = reference(k, *page, shown);
         }
         if let Some(&k) = ctx.formulas.get(&(r as *const Run)) {
             shown = vec![shown_formula(k, shown, store)];
@@ -2764,6 +2788,7 @@ impl Content {
             self.line.push(Inline::Note(Note {
                 number: k,
                 automatic: false,
+                name: None,
                 label: clean(&label),
                 blocks: Vec::new(),
             }));
@@ -3123,35 +3148,6 @@ fn sequence(
     ));
     push_text(&mut out, &after, style);
     out
-}
-
-/// Text `text` of run `r` (`prefix` more characters before the run's,
-/// spaces) in style `style`, in pieces in and out of the boxes of `links`.
-fn linked(
-    r: &Run,
-    text: &str,
-    prefix: isize,
-    style: TextId,
-    links: &[([f64; 4], String)],
-) -> Vec<Inline> {
-    let mut out = Vec::new();
-    for (piece, href) in link_pieces(r, text, prefix, links) {
-        let mut shown = Vec::new();
-        push_text(&mut shown, &piece, style);
-        match href {
-            Some(href) => out.push(Inline::Link(Target::new(&clean(href)), shown)),
-            None => out.append(&mut shown),
-        }
-    }
-    out
-}
-
-/// Formula `k` of the document, shown as `shown`.
-fn shown_formula(k: usize, shown: Vec<Inline>, store: &Store) -> Inline {
-    Inline::Formula(Box::new(Formula {
-        shown,
-        ..store.formulas[k].clone()
-    }))
 }
 
 /// The content of a verbatim line, whose text starts at `start`: its

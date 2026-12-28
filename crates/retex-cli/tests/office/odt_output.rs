@@ -155,7 +155,7 @@ fn article_flowing_text_headings_lists_footnotes_formulas_figures_and_tables() {
     assert!(picture.contains("<draw:image"), "{picture}");
     assert!(content.contains("fo:keep-with-next=\"always\""));
     assert!(
-        content.contains("xlink:href=\"#fig\">1</text:a>"),
+        content.contains("text:ref-name=\"fig:number\">1</text:bookmark-ref>"),
         "{content}"
     );
     // The tabular is a table: its columns, rows and cells, a cell
@@ -751,14 +751,14 @@ Foo & Bar & Baz \\
             assert!(!border(rows[2], "top") && !border(rows[2], "bottom"));
         }
         // The caption follows the second table, numbered by a sequence, its
-        // label a bookmark that the reference links to.
+        // label a bookmark, the number one that the reference repeats.
         let after = content.split("</table:table>").nth(2).unwrap();
         let caption = after.split("</text:p>").next().unwrap();
         assert!(caption.contains("text:name=\"Table\""), "{caption}");
         assert!(caption.contains("An interesting table"), "{caption}");
         assert!(caption.contains("<text:bookmark text:name=\"tab-passionnant\"/>"));
         assert!(
-            content.contains("xlink:href=\"#tab-passionnant\""),
+            content.contains("text:ref-name=\"tab-passionnant:number\""),
             "{content}"
         );
     }
@@ -986,19 +986,13 @@ fn hyperref_links_and_their_targets() {
     };
     let links: Vec<String> = values("xlink:href=\"#");
     let bookmarks = values("<text:bookmark text:name=\"");
-    for want in [
-        "section.1",
-        "section*.2",
-        "section.2",
-        "two",
-        "page.1",
-        "page.2",
-    ] {
+    for want in ["section.1", "section*.2", "section.2", "page.1", "page.2"] {
         assert!(
             links.iter().any(|l| l == want),
             "no link to {want}: {links:?}"
         );
     }
+    assert!(content.contains("text:ref-name=\"two\""), "{content}");
     for l in &links {
         assert!(bookmarks.contains(l), "no bookmark {l}: {bookmarks:?}");
     }

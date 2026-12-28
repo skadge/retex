@@ -237,7 +237,12 @@ paragraph, the notes, the links and the embedded video.
   they draw outside pictures (rules, boxes) as a picture first, their
   captions (`Caption` style) whose numbers are the values of a sequence
   of the float's type (`Figure`, `Table`), for Writer to number them.
-  Labels are bookmarks, references (`\ref`) links to them; hyperref's
+  Labels are bookmarks, references (`\ref`, `\pageref`) fields that
+  repeat a number (`references.rs`): the mark of a footnote
+  (`text:note-ref`), the page of a bookmark, the number of a list item, or
+  the text of a bookmark around the number of a heading, a caption, an
+  equation or a theorem (`text:bookmark-ref`). A reference whose text is
+  not at its label is a link to the bookmark; hyperref's
   anchors between paragraphs (a heading's) are bookmarks at the start
   of the next paragraph.
 - **Tables**: tabulars are `table:table`s, their columns from the cells,
@@ -373,8 +378,8 @@ in documents LibreOffice writes; `Equation`, `Author`, `Date`,
 - **Section numbers stay text** in the headings: LaTeX's numbers can be
   of any form (`\thesection` redefined, appendices' letters, numbers
   set by `\setcounter`, unnumbered headings among numbered ones), which
-  outline numbering represents only in part; references (`\ref`) are
-  text too, and would not follow a renumbering. The headings keep their
+  outline numbering represents only in part; references (`\ref`) repeat
+  this text, and follow it when it is edited. The headings keep their
   outline levels (the navigator lists them), and an updated table of
   contents shows the numbers with the titles. Chapter labels of books
   remain outline numbering (see *Headings* above).

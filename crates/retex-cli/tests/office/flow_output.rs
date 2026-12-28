@@ -800,7 +800,7 @@ fn small_capitals_of_fonts() {
 }
 
 /// The Markdown of `tex`.
-fn markdown(name: &str, tex: &str) -> String {
+pub fn markdown(name: &str, tex: &str) -> String {
     let dir = fresh_dir(&format!("flowmd-{name}"));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("a.tex"), tex).unwrap();
