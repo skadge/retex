@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+* `cargo binstall retex` installs the binary of the release without
+  compiling (!2, contributed by 777shuang).
+
 ## 2.14.3 (2026-12-27)
 
 * Documents in Japanese (luatexja) and others that read luaotfload's font

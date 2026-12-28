@@ -160,7 +160,8 @@ results of each document are in `bench/corpus-baseline.json`, and
 ## Getting started
 
 Install retex from a [release](https://gitlab.com/severin-lemaignan/retex/-/releases) or with
-`cargo install retex`. retex uses an installed TeX Live 2025 or 2026;
+`cargo install retex` (`cargo binstall retex` installs the release's
+binary without compiling). retex uses an installed TeX Live 2025 or 2026;
 without one, it downloads the TeX Live packages documents need into a
 tree of its own (details in the manual). Then:
 

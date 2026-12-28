@@ -181,7 +181,8 @@ resume after the preamble.
 
 `cargo install retex` installs the `retex` program, which takes
 lualatex's options and also runs the passes, BibTeX, biber and
-makeindex a document needs:
+makeindex a document needs. `cargo binstall retex` installs the binary of
+the release without compiling it (Linux, macOS and Windows).
 
 ```sh
 retex paper.tex                        # paper.pdf, references settled

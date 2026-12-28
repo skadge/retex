@@ -287,6 +287,8 @@ release:
     description: ./notes.md
     # The filepaths make the README's links to the latest release's files:
     # /-/releases/permalink/latest/downloads/<filepath>.
+    # cargo-binstall finds the archives by them, and the program by the
+    # archive's directory (crates/retex-cli/Cargo.toml).
     assets:
       links:
         - name: Linux (x86_64)

@@ -63,6 +63,12 @@ $ git clone https://gitlab.com/severin-lemaignan/retex.git
 $ cd retex
 $ cargo build --release
 \end{shell}
+Con \href{https://github.com/cargo-bins/cargo-binstall}{cargo-binstall}
+se instala el binario de la versión publicada sin compilar (Linux y Windows
+en x86-64, macOS); en las demás plataformas retex se compila como arriba:
+\begin{shell}
+$ cargo binstall retex
+\end{shell}
 El repositorio contiene también una página de manual,
 \file{crates/retex-cli/retex.1}.
 
