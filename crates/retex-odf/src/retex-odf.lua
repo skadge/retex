@@ -10,7 +10,8 @@
 --                of the last line's box, both at their positions (the
 --                literals move the origin to the current point); the
 --                ends of the other lines /ODF <</R (eol)>> DP, or
---                (hyphen) after a hyphenation, (join) in a \url;
+--                (hyphen) after a hyphenation, (join) where TeX has no
+--                space (in a \url, after the hyphen of a compound word);
 --   spaces       (text documents) /ODF <</R (space)>> DP at a space that
 --                is narrow, (nbsp) at one where no line may break;
 --   headings     /H level /N number in the mark of a heading's paragraph
@@ -19,7 +20,9 @@
 --                one number for the paragraphs of each);
 --   LaTeX        R (doctitle), (author), (date) around \maketitle's parts;
 --                (fn) around footnotes' texts, (fnmark) around their
---                marks; /ODF <</R (float) /K (type)>> BDC around floats,
+--                marks; the rest of a text split between pages or columns
+--                in marks of its own, with /Rest 1 (retexodf.balance);
+--                /ODF <</R (float) /K (type)>> BDC around floats,
 --                (caption) around captions, (capnum) around their
 --                numbers; /ODF <</R (label) /K (key)>> DP at \label,
 --                /ODF <</R (ref) /K (key)>> BDC around \ref;
@@ -120,6 +123,32 @@ function retexodf.url()
   tex.setattribute(url, 1)
 end
 
+-- Where a line may break without a space (after the hyphen of a compound
+-- word, at a \slash, an \allowbreak or an \hspace{0pt}): on the last glyph
+-- or discretionary before it. Not where a break is forced: lines apart.
+local tight = luatexbase.new_attribute("retexodf@tight")
+local GLYPH = node.id("glyph")
+
+luatexbase.add_to_callback("pre_linebreak_filter", function(head)
+  local last, breaks
+  for n in node.traverse(head) do
+    local id = n.id
+    if id == GLYPH or id == DISC then
+      if last and (breaks or last.id == DISC) then
+        node.set_attribute(last, tight, 1)
+      end
+      last, breaks = n, false
+    elseif id == GLUE and n.width == 0 and n.stretch_order == 0 then
+      breaks = true
+    elseif id == PENALTY and n.penalty > -10000 then
+      breaks = breaks or n.penalty < 10000
+    elseif id ~= KERN and id ~= WHATSIT then
+      last = nil
+    end
+  end
+  return true
+end, "retexodf.breaks")
+
 luatexbase.add_to_callback("post_linebreak_filter", function(head)
   local first, last
   for n in node.traverse_id(HLIST, head) do
@@ -167,7 +196,8 @@ luatexbase.add_to_callback("post_linebreak_filter", function(head)
     last.head = e
   end
   -- The ends of the lines but the last, (hyphen) where a line is broken
-  -- at a hyphenation (not after a hyphen of the text), (join) in a \url.
+  -- at a hyphenation (not after a hyphen of the text), (join) in a \url or
+  -- where TeX has no space.
   -- (The glue of a \url, which stretches, is no space.)
   for n in node.traverse_id(HLIST, head) do
     for g in node.traverse_id(GLUE, n.head) do
@@ -190,7 +220,8 @@ luatexbase.add_to_callback("post_linebreak_filter", function(head)
     end
     if d then
       local role = d.id == DISC and d.subtype ~= AUTOMATIC and "hyphen"
-        or d.id == node.id("glyph") and node.has_attribute(d, url) and "join" or "eol"
+        or d.id == GLYPH and node.has_attribute(d, url) and "join"
+        or node.has_attribute(d, tight) and "join" or "eol"
       node.insert_after(n.head, d, literal("/ODF <</R (" .. role .. ")>> DP"))
     end
   end
@@ -214,7 +245,6 @@ local function built(h)
 end
 
 local LITERAL = node.subtype("pdf_literal")
-local GLYPH = node.id("glyph")
 
 -- Whether a formula is only \underline's box: a vlist of a line of
 -- glyphs over a thin rule as wide as it (\underline{text}, set in
@@ -892,10 +922,83 @@ local function mark_spaces(parent, rtl)
   end
 end
 
+-- The texts of footnotes, by number: TeX splits a long one between pages
+-- (or columns), which leaves the marks open in it without their ends, and
+-- its rest without marks.
+local note = luatexbase.new_attribute("retexodf@note")
+local noted = 0
+-- The marks open where the note of each number was split.
+local split = {}
+
+function retexodf.note()
+  noted = noted + 1
+  tex.setattribute(note, noted)
+end
+
+function retexodf.endnote()
+  tex.setattribute(note, -0x7FFFFFFF)
+end
+
+-- Follows the marks in `n` and in its content: the beginnings of those
+-- open are in `open`.
+local function follow_marks(n, open)
+  if n.id == WHATSIT and n.subtype == LITERAL and n.data then
+    if n.data == "EMC" then
+      open[#open] = nil
+    elseif n.data:find(" BDC", 1, true) then
+      open[#open + 1] = n.data
+    end
+  elseif (n.id == HLIST or n.id == VLIST) and n.head then
+    for m in node.traverse(n.head) do
+      follow_marks(m, open)
+    end
+  end
+end
+
+-- Ends the marks open at the end of the part of a footnote's text in a
+-- page's list, and begins them again (with /Rest 1) before the rest.
+local function balance(parent)
+  local number, open, last
+  local function finish()
+    if number then
+      split[number] = #open > 0 and open or nil
+      for _ = 1, #open do
+        parent.head, last = node.insert_after(parent.head, last, literal("EMC"))
+      end
+    end
+    number = nil
+  end
+  local n = parent.head
+  while n do
+    local following = n.next
+    local a = parent.id == VLIST and node.has_attribute(n, note)
+    if a then
+      if a ~= number then
+        finish()
+        number, open = a, split[a] or {}
+        for _, data in ipairs(open) do
+          data = data:find("/Rest 1", 1, true) and data or data:gsub(">> BDC$", " /Rest 1>> BDC")
+          parent.head = node.insert_before(parent.head, n, literal(data))
+        end
+      end
+      follow_marks(n, open)
+      last = n
+    elseif n.id == HLIST or n.id == VLIST or n.id == RULE then
+      finish()
+      if n.head then
+        balance(n)
+      end
+    end
+    n = following
+  end
+  finish()
+end
+
 luatexbase.add_to_callback("pre_shipout_filter", function(box)
   if box.head then
     number_lists(box.head, { n = 0 })
     if retexodf.text then
+      balance(box)
       mark_spaces(box, false)
       mark_rules(box)
     end
@@ -1384,7 +1487,8 @@ local tex_code = [[
 \def\retexodf@thanks{%
   \ifx\@makefntext\retexodf@fntextwrapped\else
     \let\retexodf@thanksfntext\@makefntext
-    \long\def\@makefntext##1{\retexodf@k{fn}{thanks}{BDC}\retexodf@thanksfntext{##1}\par\retexodf@e}%
+    \long\def\@makefntext##1{\directlua{retexodf.note()}\retexodf@k{fn}{thanks}{BDC}%
+      \retexodf@thanksfntext{##1}\par\retexodf@e\directlua{retexodf.endnote()}}%
   \fi}%
 \def\retexodf@titlepage{%
   \begingroup
@@ -1613,7 +1717,8 @@ local tex_code = [[
   \fi
   \ifdefined\@makefntext
     \let\retexodf@makefntext\@makefntext
-    \long\def\@makefntext##1{\retexodf@b{fn}\retexodf@makefntext{##1}\par\retexodf@e}%
+    \long\def\@makefntext##1{\directlua{retexodf.note()}\retexodf@b{fn}%
+      \retexodf@makefntext{##1}\par\retexodf@e\directlua{retexodf.endnote()}}%
     \let\retexodf@fntextwrapped\@makefntext
     \let\retexodf@makefnmark\@makefnmark
     \def\@makefnmark{\retexodf@b{fnmark}\retexodf@makefnmark\retexodf@e}%

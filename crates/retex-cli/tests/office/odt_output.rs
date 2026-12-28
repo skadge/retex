@@ -1060,7 +1060,7 @@ fn issue_37_kpfonts_small_caps() {
         "\\documentclass{article}\n\\usepackage{kpfonts}\n\\begin{document}\n\
          Plain words.\n\n\\textsc{Small Capitals} and \\textbf{\\textsc{bold ones}}\n\\end{document}\n",
     );
-    for plain in ["Plain words.", "and"] {
+    for plain in ["Plain words.", "and "] {
         let style = span_style(&content, plain);
         assert!(
             !text_style(&content, style).contains("small-caps"),
@@ -2389,16 +2389,15 @@ fn paragraphs_and_runs_have_the_named_styles_of_their_roles() {
     );
     // Character styles.
     assert!(
-        body.contains(
-            "<text:span text:style-name=\"Emphasis\"><text:s text:c=\"1\"/>emphasis</text:span>"
-        ),
+        body.contains("<text:span text:style-name=\"Emphasis\">emphasis</text:span>"),
         "{body}"
     );
-    assert!(body.contains("<text:span text:style-name=\"Strong_20_Emphasis\"><text:s text:c=\"1\"/>bold</text:span>"), "{body}");
     assert!(
-        body.contains(
-            "<text:span text:style-name=\"Source_20_Text\"><text:s text:c=\"1\"/>code</text:span>"
-        ),
+        body.contains("<text:span text:style-name=\"Strong_20_Emphasis\">bold</text:span>"),
+        "{body}"
+    );
+    assert!(
+        body.contains("<text:span text:style-name=\"Source_20_Text\">code</text:span>"),
         "{body}"
     );
     assert!(

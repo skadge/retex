@@ -12,6 +12,14 @@
   the workers build as before.
 * `cargo binstall retex` installs the binary of the release without
   compiling (!2, contributed by 777shuang).
+* Exports (ODT, DOCX, EPUB, HTML, Markdown):
+  - a footnote split between pages or columns is one note; its rest was in
+    the middle of the text;
+  - a compound word whose line ends after its hyphen (`Royaume-Uni`) no
+    longer has a space in it, nor has a word at a `\slash` or an
+    `\allowbreak`;
+  - ODT and DOCX: the spaces around words in italics, bold, small capitals
+    or typewriter text are outside their style.
 
 ## 2.14.3 (2026-12-27)
 
