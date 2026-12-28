@@ -57,12 +57,14 @@ fn builds_overlays_and_cancels() {
             retex::Progress::Pass { n, .. } => passes.push(n),
             retex::Progress::Draft { pass, pdf } => {
                 assert_eq!(pass, 1);
-                assert!(pdf.starts_with(b"%PDF"));
+                assert!(pdf.starts_with(b"%PDF") && pdf.trim_ascii_end().ends_with(b"%%EOF"));
                 drafts += 1;
             }
             _ => {}
         });
-    assert_eq!(drafts, 1);
+    // (None where the second pass began to write the file before it was
+    // read, on a busy machine.)
+    assert!(drafts <= 1);
     assert!(!first.cancelled);
     let doc = first.result.expect("a PDF");
     assert!(doc.pdf().starts_with(b"%PDF"));

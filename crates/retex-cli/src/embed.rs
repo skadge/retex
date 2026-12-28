@@ -202,7 +202,8 @@ pub enum Progress {
         what: String,
     },
     /// The PDF of a pass that is not the last, complete: a draft to show
-    /// while the next passes run (its references may be undefined).
+    /// while the next passes run (its references may be undefined). There
+    /// is none for a pass whose file the next pass has begun to replace.
     Draft {
         /// The pass that wrote it, from 1.
         pass: u32,
@@ -1840,6 +1841,12 @@ pub(crate) fn diagnostic(v: &serde_json::Value) -> Diagnostic {
     }
 }
 
+/// Whether `pdf` is a whole PDF file: its header and its end marker are
+/// there (the next pass may be writing the file already).
+fn complete_pdf(pdf: &[u8]) -> bool {
+    pdf.starts_with(b"%PDF-") && pdf.trim_ascii_end().ends_with(b"%%EOF")
+}
+
 /// Turns the `progress` records of a build into [`Progress`] values. A
 /// record of a new pass starts it (its `note` is why it runs); a new
 /// `note` within a pass is a step between passes (`running biber`).
@@ -1871,6 +1878,7 @@ impl ProgressState {
             return v["output"]
                 .as_str()
                 .and_then(|name| std::fs::read(self.out_dir.join(name)).ok())
+                .filter(|pdf| complete_pdf(pdf))
                 .map(|pdf| Progress::Draft { pass, pdf })
                 .into_iter()
                 .collect();
@@ -2383,4 +2391,34 @@ fn ink_box(pixmap: &resvg::tiny_skia::Pixmap) -> Option<(u32, u32, u32, u32)> {
         });
     }
     b
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Progress, ProgressState};
+
+    /// A draft is given when its file is whole, not while the next pass
+    /// writes it.
+    #[test]
+    fn drafts_are_complete() {
+        let dir = std::env::temp_dir().join(format!("retex-drafts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut state = ProgressState::new(dir.clone());
+        let whole = "%PDF-1.7\n1 0 obj\n<<>>\nendobj\nstartxref\n9\n%%EOF\n";
+        for (content, given) in [
+            (whole, true),
+            ("", false),
+            (&whole[..30], false),
+            (&whole[9..], false),
+        ] {
+            std::fs::write(dir.join("a.pdf"), content).unwrap();
+            let got = state.progress(r#"{"type":"draft","pass":1,"output":"a.pdf"}"#);
+            match &got[..] {
+                [Progress::Draft { pass: 1, pdf }] => assert!(given && pdf == content.as_bytes()),
+                [] => assert!(!given, "{content}"),
+                _ => panic!("{} records", got.len()),
+            }
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

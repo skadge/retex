@@ -12,6 +12,9 @@
   the workers build as before.
 * `cargo binstall retex` installs the binary of the release without
   compiling (!2, contributed by 777shuang).
+* Library and workers: the PDF of a pass that is not the last
+  (`Progress::Draft`) is left out if the next pass has begun to replace it.
+  On a busy machine it could be incomplete.
 * Exports (ODT, DOCX, EPUB, HTML, Markdown):
   - a footnote split between pages or columns is one note; its rest was in
     the middle of the text;
