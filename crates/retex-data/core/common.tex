@@ -1,0 +1,57 @@
+% Small packages that many documents load.
+\documentclass{article}
+\usepackage[table]{xcolor}
+\usepackage{amsmath,mathtools,graphicx}
+\usepackage[round]{natbib}
+\usepackage{caption,subfig,float,newfloat}
+\usepackage[bottom]{footmisc}
+\usepackage{setspace,xstring,etexcmds,translations}
+\usepackage[normalem]{ulem}
+\usepackage{lua-ul,luacolor}
+\usepackage{multirow,colortbl,makecell,varwidth,tabto}
+\usepackage{pdflscape,placeins,ragged2e,lastpage,catchfile,textcase}
+\usepackage{algorithm,algorithmic,upquote,todonotes,marginnote}
+\usepackage[strict]{changepage}
+\usepackage{ifoddpage,ifmtarg,xifthen,xpatch,auxhook,eso-pic}
+\usepackage[subfigure]{tocloft}
+\usepackage[export]{adjustbox}
+\usepackage{collectbox,pgfopts,xurl,hyperref,bookmark}
+\DeclareFloatingEnvironment[name=Scheme]{scheme}
+\begin{document}
+\tableofcontents
+\listoftodos
+\section{Section}
+\onehalfspacing
+Text\footnote{A note.}, \sout{struck}, \underLine{underlined},
+\citep{key}, page \thepage{} of \pageref*{LastPage}.\todo{Do it}
+\marginnote{Margin}
+\begin{table}[H]
+  \caption{A table}
+  \begin{tabular}{|l|c|}
+    \hline
+    \rowcolor{gray!20} \multirow{2}{*}{a} & \makecell{b\\c} \\
+    \hline
+  \end{tabular}
+\end{table}
+\begin{figure}
+  \subfloat[One]{\rule{1cm}{1cm}}\quad
+  \subfloat[Two]{\adjustbox{width=1cm}{x}}
+  \caption{A figure}
+\end{figure}
+\begin{scheme}
+  \caption{A scheme}
+\end{scheme}
+\begin{algorithm}
+  \caption{An algorithm}
+  \begin{algorithmic}[1]
+    \IF{$a \coloneqq b$} \STATE $c$ \ENDIF
+  \end{algorithmic}
+\end{algorithm}
+\FloatBarrier
+\begin{landscape}
+  \begin{adjustwidth}{1cm}{1cm}\justifying Wide.\end{adjustwidth}
+\end{landscape}
+\begin{thebibliography}{1}
+  \bibitem[Author(2026)]{key} Author. \url{https://example.org/a/long/path}
+\end{thebibliography}
+\end{document}

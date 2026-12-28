@@ -33,6 +33,18 @@ tlpkg bibtex hyphen-english
 tlpkg microtype titlesec fancyhdr enumitem booktabs fancyvrb listings
 tlpkg tcolorbox tikzfill pdfcol environ trimspaces cleveref csquotes
 tlpkg biblatex logreq luatexbase ctablestack
+# The packages that the documents of TeXCraft's users ask for most: small
+# ones, KOMA-Script and beamer.
+tlpkg caption natbib float lua-ul luacolor footmisc setspace bookmark xstring
+tlpkg etexcmds mathtools translations ulem multirow colortbl pdflscape
+tlpkg placeins ragged2e lastpage pgfopts catchfile textcase algorithms
+tlpkg algorithmicx makecell changepage ifoddpage upquote todonotes marginnote
+tlpkg subfig tocloft varwidth tabto-ltx ifmtarg xifthen xurl xpatch auxhook
+tlpkg eso-pic adjustbox collectbox newfloat
+tlpkg koma-script beamer translator sansmathaccent
+# Not soul: it loads the font metrics ectt1000.tfm of the package ec, whose
+# licence asks that all its files be distributed together (0.3 MB);
+# documents get both by download. lua-ul and ulem are here.
 # Not here: lualibs, which lualatex's luaotfload loads and retex's (a
 # native one) does not, and fontname's texfonts.map, which retex does not
 # read. lualatex itself cannot run from this bundle.
@@ -48,6 +60,12 @@ exclude fonts/afm/ *.pfm scripts/ doc/ source/
 # document asking for an older LaTeX kernel reads (by download).
 exclude fonts/source/ tex/context/ *latexrelease.sty
 exclude *fontloader-reference.lua *fontloader-2023-12-28.lua *luaotfload-characters.lua
+# The earlier versions of caption that it keeps for documents asking for
+# them, and beamer's icons for dvips (the PDF ones are read).
+exclude *_1995-04-05.sty *_1995-10-09.sty *_2005-10-03.sty *_2007-04-11.sty
+exclude *_2007-04-16.sty *_2010-01-09.sty *_2010-01-14.sty *_2011-11-01.sty
+exclude *_2011-11-10.sty *_2019-09-01.sty *_2020-07-29.sty *_2020-10-26.sty
+exclude *.eps
 # Bitmap fonts for dvips (retex embeds outlines), and the Washington
 # Cyrillic fonts of amsfonts (the rare OT2 encoding, by download).
 exclude fonts/pk/ fonts/type1/public/amsfonts/cyrillic/

@@ -159,7 +159,8 @@ pub struct FileLicence {
     pub licence_files: Vec<String>,
     /// Where the licence comes from (the file's header).
     pub basis: String,
-    /// The files, by their paths in the bundle.
+    /// The files, by their paths in the bundle; a path ending in `/`
+    /// stands for the files of the directory.
     pub paths: Vec<String>,
 }
 
@@ -215,7 +216,8 @@ pub struct Report {
 /// The generic licence texts, by `catalogue-license` identifier.
 fn generic_licence(id: &str) -> &'static [&'static str] {
     match id {
-        "lppl" | "lppl1.3" | "lppl1.3a" | "lppl1.3c" => &["LPPL-1.3c.txt"],
+        // (`lppl1`: float and natbib, under version 1 or any later one.)
+        "lppl" | "lppl1" | "lppl1.3" | "lppl1.3a" | "lppl1.3c" => &["LPPL-1.3c.txt"],
         "lppl1.2" => &["LPPL-1.2.txt"],
         "gpl" => &["GPL-2.0.txt", "GPL-3.0.txt"],
         "gpl2" | "gpl2+" => &["GPL-2.0.txt"],
@@ -238,6 +240,7 @@ fn generic_licence(id: &str) -> &'static [&'static str] {
 fn other_free(package: &str) -> &'static [&'static str] {
     match package {
         "unicode-data" => &["Unicode-DFS.txt"],
+        "ulem" => &["ulem.txt"],
         _ => &[],
     }
 }
@@ -257,6 +260,11 @@ fn licences_of(
     for t in tables.iter().filter(|t| t.package == package) {
         let mut t = t.clone();
         t.paths.retain(|p| {
+            if p.ends_with('/') {
+                let before = left.len();
+                left.retain(|f| !f.starts_with(p.as_str()));
+                return left.len() < before;
+            }
             // The generated files (texmf-var) come from no container.
             left.remove(p.as_str()) || p.starts_with("texmf-var/")
         });
@@ -281,9 +289,11 @@ fn licences_of(
     out
 }
 
-/// Whether a licence identifier asks for the source with the program.
-fn copyleft(id: &str) -> bool {
-    id.starts_with("gpl") || id.starts_with("lgpl")
+/// Whether a licence identifier asks for the source with the program: the
+/// GPL and the LGPL, and the first LPPL (float's and natbib's files "may
+/// not be distributed without" their source).
+fn needs_source(id: &str) -> bool {
+    id.starts_with("gpl") || id.starts_with("lgpl") || id == "lppl1"
 }
 
 fn io_err(path: &Path) -> impl FnOnce(std::io::Error) -> String + '_ {
@@ -624,8 +634,8 @@ fn make_in(
                 entry.licence.join(" ")
             ));
         }
-        // The source of the copyleft packages.
-        if entry.licence.iter().any(|l| copyleft(l))
+        // The source of the packages whose licence asks for it.
+        if entry.licence.iter().any(|l| needs_source(l))
             && let Some(c) = catalog
             && let Some(src) = &c.src
         {

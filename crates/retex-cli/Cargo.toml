@@ -61,7 +61,7 @@ retex-index.workspace = true
 retex-highlight.workspace = true
 retex-kpath.workspace = true
 retex-texlive.workspace = true
-retex-data = { path = "../retex-data", version = "2026.2.0", optional = true }
+retex-data = { path = "../retex-data", version = "2026.3.0", optional = true }
 retex-lua.workspace = true
 retex-pdf.workspace = true
 retex-font.workspace = true

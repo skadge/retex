@@ -42,7 +42,7 @@ Decided on the open questions of the proposal (section 10):
 - Latin Modern's Type 1, AFM and PFM files are left out of core.
 - Documents with T1 encoding get Latin Modern's Type 1 files by
   download when online; there is no second crate.
-- Beamer is not in core.
+- Beamer is not in core (it is since 2026.3.0, section 3).
 - Hyphenation: English only.
 
 All numbers below were measured on the maintainer's machine (x86_64,
@@ -232,7 +232,9 @@ The fonts are 6.4 of the 9.6 MB. `lm` whole (Type 1 8.3 MB, OpenType
 its runfile container on tlnet alone is 11 944 800 bytes.
 
 **Fit.** crates.io's documented limit on a `.crate` file is 10 MB
-(the registry's setting is, to our knowledge, 10 MiB, 10 485 760 bytes).
+(the registry's default is 10 MiB, 10 485 760 bytes: `upload_size` in
+the source of crates.io, read on 2026-12-28; its team can set another for
+a crate).
 The `.crate` is a gzip-compressed tar of the crate's files, which does
 not shrink an xz file, so the crate is the archive plus a few kilobytes.
 Core leaves 0.49 MB below 10 000 000 bytes (4.9 %) and 0.97 MB below
@@ -253,6 +255,14 @@ brings the archive to 9 752 784 bytes. xz's extreme mode and an archive
 ordered by file type each gained under 0.3 %. The rest of the space is
 mostly fonts: Latin Modern's OpenType fonts 2.8 MB compressed and amsfonts'
 Type 1 fonts 3.2 MB.
+
+Update (2026-12-28, 2026.3.0): 129 packages, with those that the
+documents of TeXCraft's browser version asked for most in a month, among
+them KOMA-Script and beamer. The archive has 10 269 072 bytes and the
+`.crate` 10 337 266, 148 494 below the limit. Leaving out the earlier
+versions that caption keeps and beamer's EPS icons saved about 0.2 MB.
+`soul` is not there: it loads `ectt1000.tfm` of the package `ec`, whose
+licence allows redistribution of all its files together only.
 
 ### The format
 
@@ -362,7 +372,9 @@ accepts only free software. Three conditions need care:
   containers are small (`preview.source.tar.xz` 22 724 bytes,
   `luaotfload` 7 296, `lualibs` 8 616). The bundle ships them in
   `sources/` (under 40 KB), which meets GPL 3 section 6 and GPL 2
-  section 3(a) without a written offer. `pdftex`, `mptopdf`,
+  section 3(a) without a written offer. The sources of `float` and
+  `natbib` (first LPPL) are shipped too, since these files state that they
+  may not be distributed without them. `pdftex`, `mptopdf`,
   `fontname` and `kpathsea` contribute only data and configuration
   files (maps, `glyphtounicode.tex`, `supp-pdf.mkii`, `texfonts.map`,
   `texmf.cnf`), each its own source.
@@ -389,7 +401,8 @@ lines when 2026.2.0 was made (revision 81692, December 2026).
 
 **Files without a catalogue licence.** For a package without
 `catalogue-license`, `licenses/files.toml` gives the licence of each
-file, its text and its basis (the file's header). `retex bundle` copies
+file (or of the files of a directory), its text and its basis (the
+file's header). `retex bundle` copies
 these entries to `[[files]]` tables of the manifest, and the
 identifiers to the package's `licence`. A shipped file that no entry
 names gets the licence `unknown` and a warning; `cargo xtask
@@ -851,7 +864,8 @@ links the current `retex-data` version.
 
 ## 10. Decisions on the open questions
 
-1. Beamer is not in core.
+1. Beamer is not in core (reversed in 2026.3.0, see the update of
+   2026-12-28 in section 3).
 2. Hyphenation: English only (`hyphen-base` and `hyphen-english`).
 3. Latin Modern's Type 1, AFM and PFM files (and its TFM files) are
    left out of core. The manifest names `lm`'s revision and the

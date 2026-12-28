@@ -12,6 +12,10 @@
   the workers build as before.
 * `cargo binstall retex` installs the binary of the release without
   compiling (!2, contributed by 777shuang).
+* The bundle `core` (retex-data 2026.3.0, with `--features bundled`) has
+  129 packages, 47 more: KOMA-Script, beamer and those that documents ask
+  for most often, such as caption, natbib, mathtools, float, setspace,
+  multirow, colortbl, algorithms and todonotes. The archive has 10.27 MB.
 * Library and workers: the PDF of a pass that is not the last
   (`Progress::Draft`) is left out if the next pass has begun to replace it.
   On a busy machine it could be incomplete.

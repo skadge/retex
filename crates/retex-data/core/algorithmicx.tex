@@ -1,0 +1,14 @@
+% Algorithms in the notation of algorithmicx.
+\documentclass{article}
+\usepackage{algorithm,algpseudocode}
+\begin{document}
+\begin{algorithm}
+  \caption{An algorithm}
+  \begin{algorithmic}[1]
+    \Function{F}{$n$}
+      \For{$i \gets 1$ \textbf{to} $n$} \State $s \gets s + i$ \EndFor
+      \State \Return $s$
+    \EndFunction
+  \end{algorithmic}
+\end{algorithm}
+\end{document}

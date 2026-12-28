@@ -1,0 +1,24 @@
+% KOMA-Script's article, with its heads and feet.
+\documentclass[parskip=half]{scrartcl}
+\usepackage{scrlayer-scrpage}
+\clearpairofpagestyles
+\ihead{Head}
+\cfoot{\pagemark}
+\title{A Title}
+\subtitle{A subtitle}
+\author{An Author}
+\date{2026}
+\begin{document}
+\maketitle
+\tableofcontents
+\section{Section}
+Text\footnote{A note.} and more text.
+\begin{labeling}{term}
+  \item[term] Its description.
+\end{labeling}
+\minisec{Heading}
+\begin{table}
+  \captionabove{A table}
+  \begin{tabular}{ll}a & b\end{tabular}
+\end{table}
+\end{document}

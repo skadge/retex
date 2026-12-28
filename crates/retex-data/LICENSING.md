@@ -14,15 +14,22 @@ packages. Each keeps the licence its package has in TeX Live:
   and the LPPL). The source containers of luaotfload and preview are in
   the archive's `sources/`; the files of the others are their own
   source;
-- the GNU Lesser General Public License 2.1 (kpathsea's `texmf.cnf`);
+- the GNU Lesser General Public License 2.1 (kpathsea's `texmf.cnf`, and
+  algorithms, whose source container is in `sources/`);
+- the first LaTeX Project Public License or any later version (float and
+  natbib, whose files may not be distributed without their source: their
+  source containers are in `sources/`);
+- the terms in its header (ulem), in `LICENSES/ulem.txt`;
 - the SIL Open Font License 1.1 (the AMS fonts);
 - the GUST Font License (Latin Modern);
 - Knuth's terms (Computer Modern, plain TeX's files, BibTeX's styles);
 - the MIT licence (enumitem, titlesec);
-- public domain (graphics-cfg, tex-ini-files);
+- public domain (graphics-cfg, placeins, tex-ini-files);
 - Unicode's licence for the data of unicode-data.
 
-TeX Live gives no licence for three packages, hyphen-base,
+TeX Live's database had no licence for babel and changepage when the
+archive was made; they are under the LaTeX Project Public License 1.3 and
+1.3c, as their files state. It gives none for three packages, hyphen-base,
 hyphen-english and latexconfig. Their files are recorded one by one,
 from the terms in their headers:
 
@@ -46,7 +53,7 @@ files they start with.
 
 The archive's `MANIFEST.toml` gives each package's licence identifiers
 and the licence files that apply to it, which are in its `LICENSES/`
-directory, and in its `[[files]]` tables the licence of each file of the
-three packages above. Of `lm` (Latin Modern), the archive leaves out the Type 1
+directory, and in its `[[files]]` tables the licence of the files of the
+five packages above. Of `lm` (Latin Modern), the archive leaves out the Type 1
 fonts and the TFM and AFM metrics; the complete package is in TeX Live's
 repository, which the manifest names.

@@ -204,7 +204,9 @@ fn licences_by_file() {
     std::fs::write(d.join("PD.txt"), "public domain\n").unwrap();
     std::fs::write(
         d.join("files.toml"),
-        "[[files]]\npackage = \"hyphen-base\"\nlicence = \"pd\"\n\
+        "[[files]]\npackage = \"kpathsea\"\nlicence = \"lgpl\"\n\
+         basis = \"directory\"\npaths = [\"texmf-dist/\", \"texmf-dist/none/\"]\n\
+         [[files]]\npackage = \"hyphen-base\"\nlicence = \"pd\"\n\
          licence-files = [\"PD.txt\"]\nbasis = \"header\"\n\
          paths = [\"texmf-dist/tex/generic/config/language.us\", \"texmf-dist/gone.tex\", \
          \"texmf-var/tex/generic/config/language.dat\"]\n",

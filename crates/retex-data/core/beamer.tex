@@ -1,0 +1,33 @@
+% Slides, with beamer's themes and theorems.
+\documentclass{beamer}
+\usepackage{tikz}
+\usetheme{Madrid}
+\setbeamertemplate{bibliography item}[text]
+\title{A Title}
+\author{An Author}
+\institute{An Institute}
+\date{2026}
+\begin{document}
+\frame{\titlepage}
+\begin{frame}{Outline}
+  \tableofcontents
+\end{frame}
+\section{Section}
+\begin{frame}<1-2>{A frame}
+  \begin{itemize}
+    \item<1-> One $\hat x^2 + \bar y$
+    \item<2-> \alert{Two}
+  \end{itemize}
+  \begin{theorem}
+    A theorem.
+  \end{theorem}
+\end{frame}
+\begin{frame}[fragile]{Columns}
+  \begin{columns}
+    \column{0.5\textwidth}
+    \begin{block}{Block}\verb|code|\end{block}
+    \column{0.5\textwidth}
+    \tikz\draw (0,0) circle (1);
+  \end{columns}
+\end{frame}
+\end{document}

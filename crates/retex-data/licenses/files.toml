@@ -7,7 +7,8 @@
 #   that states no terms and falls under TeX Live's general statement.
 # licence-files: the texts, in this directory.
 # basis: where the licence comes from.
-# paths: the files, as in the bundle.
+# paths: the files, as in the bundle; a path ending in `/` stands for the
+#   files of the directory.
 format = 1
 
 [[files]]
@@ -72,3 +73,17 @@ licence = "pd"
 licence-files = ["Public-Domain.txt"]
 basis = "stated in the file's header"
 paths = ["texmf-dist/tex/latex/latexconfig/epstopdf-sys.cfg", "texmf-dist/tex/latex/latexconfig/lualatexiniconfig.tex"]
+
+[[files]]
+package = "babel"
+licence = "lppl1.3"
+licence-files = ["LPPL-1.3c.txt"]
+basis = "TeX Live's database until revision 81049 and the TeX Catalogue; stated in the header of babel.sty for the babel system"
+paths = ["texmf-dist/makeindex/babel/", "texmf-dist/tex/generic/babel/"]
+
+[[files]]
+package = "changepage"
+licence = "lppl1.3c"
+licence-files = ["LPPL-1.3c.txt"]
+basis = "stated in the file's header"
+paths = ["texmf-dist/tex/latex/changepage/"]
