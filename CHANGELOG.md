@@ -9,6 +9,17 @@
   and cleveref that print these numbers have the same fields. References to
   numbers that the text does not show in this form (a chapter's `1` under
   the heading "Chapter 1", a subfigure's `1a`) are links as before.
+* EPUB, Markdown and the simple layout of HTML: references to pages are links
+  without the page's number, which has no meaning in a text without pages.
+  "See p. 12 et seq." is "See here", and "note 3, p. 12" is "note 3". The
+  words are known in English, French, German, Spanish and Italian; in other
+  languages and sentences the number stays. `--page-references=keep` keeps
+  all of them, `replace` also replaces them in the accurate layout of HTML
+  (in the library `WebOptions::page_references`, in Python
+  `page_references=`).
+* `\retexoutput` is the extension of the output file (`epub`, `odt`, ...)
+  in the formats converted from the PDF, for documents with a wording of
+  their own for one of them (command line only).
 * ODT, DOCX, EPUB, HTML and Markdown: the label of a display of LaTeX's own
   (`equation` without amsmath) is kept, so that references to it are links
   or fields. A label before the text of a caption

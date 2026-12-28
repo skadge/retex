@@ -204,7 +204,7 @@ type Converted = (Vec<u8>, Vec<(String, Vec<u8>)>, Vec<String>);
 
 /// `pdf`, typeset with retex-odf's support code, converted to `format`
 /// (Markdown's pictures in directory `media`, HTML and EPUB as `html` and
-/// `epub` say, HTML's
+/// `epub` say, Markdown's references to pages as EPUB's, HTML's
 /// files named after `stem`); the files it refers to are read from
 /// `doc_dir`; presentations with a slide per page with
 /// `slide_per_page` (`--overlays=slides`).
@@ -256,7 +256,7 @@ pub(crate) fn convert_odf(
     };
     match format {
         cmdline::OutputFormat::Markdown => {
-            let m = retex_odf::markdown(pdf, &opts, media);
+            let m = retex_odf::markdown(pdf, &opts, media, epub.page_references);
             (m.text.into_bytes(), m.files, m.warnings)
         }
         cmdline::OutputFormat::Html => {

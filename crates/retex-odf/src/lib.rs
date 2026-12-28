@@ -40,6 +40,7 @@ mod odtstyles;
 #[allow(dead_code)] // what the DOCX writer does not use
 mod opc;
 mod package;
+mod pagewords;
 mod para;
 mod picture;
 mod pptx;
@@ -52,6 +53,7 @@ mod styles;
 mod svgpng;
 mod tree;
 mod webfont;
+mod webreferences;
 mod webstyle;
 mod webtable;
 mod webtext;
@@ -65,6 +67,7 @@ pub use epub::EpubOptions;
 pub use html::HtmlOptions;
 pub use markup::{Layout, Split as HtmlSplit};
 pub use styles::FontFile;
+pub use webreferences::PageReferences;
 pub use zip::unzip;
 
 /// The Lua code that marks a document's structure for the conversion,
@@ -138,7 +141,14 @@ pub struct HtmlFiles {
 /// as `html` says: one file, or pages `<stem>.html`, `<stem>-1.html`, ...
 /// and the files beside them in `<stem>_files/`.
 pub fn html_files(pdf: &PdfFile, opts: &Options, html: &HtmlOptions, stem: &str) -> HtmlFiles {
-    let f = build::build(pdf, opts).without_pages().with_shown_labels();
+    let mut f = build::build(pdf, opts).without_pages().with_shown_labels();
+    let pages = html.page_references.unwrap_or(match html.layout {
+        Layout::Simple => PageReferences::Replace,
+        Layout::Accurate => PageReferences::Keep,
+    });
+    if pages == PageReferences::Replace {
+        webreferences::replace_pages(&mut f);
+    }
     HtmlFiles {
         files: html::write_files(&f, html, stem),
         warnings: f.warnings,
@@ -164,6 +174,9 @@ pub fn docx(pdf: &PdfFile, opts: &Options) -> Converted {
 /// title.
 pub fn epub(pdf: &PdfFile, opts: &Options, epub: &EpubOptions, job: &str) -> Converted {
     let mut f = build::build(pdf, opts).with_shown_labels();
+    if epub.page_references == PageReferences::Replace {
+        webreferences::replace_pages(&mut f);
+    }
     let mut warnings = std::mem::take(&mut f.warnings);
     let (data, more) = epub::write(&f, epub, job, &metadata::modified(pdf));
     warnings.extend(more);
@@ -181,12 +194,16 @@ pub struct Markdown {
 }
 
 /// Converts the pages of `pdf` to the flowing text of a Markdown
-/// document, whose pictures are files in directory `media`.
-pub fn markdown(pdf: &PdfFile, opts: &Options, media: &str) -> Markdown {
-    let f = build::build(pdf, opts)
+/// document, whose pictures are files in directory `media`; `pages`: what
+/// becomes of references to pages.
+pub fn markdown(pdf: &PdfFile, opts: &Options, media: &str, pages: PageReferences) -> Markdown {
+    let mut f = build::build(pdf, opts)
         .without_pages()
         .with_shown_labels()
         .with_shown_formulas();
+    if pages == PageReferences::Replace {
+        webreferences::replace_pages(&mut f);
+    }
     let m = md::write(&f, media);
     Markdown {
         text: m.text,

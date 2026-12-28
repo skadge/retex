@@ -564,6 +564,35 @@ usar estas clases:
 \end{itemize}
 Las \cref{fig:html-layouts,fig:epub-layouts} muestran ambos diseños.
 
+El texto de EPUB, HTML y Markdown no tiene páginas, por lo que las
+referencias a páginas (\cs{pageref}) se escriben sin sus números en EPUB, en
+Markdown y en el diseño simple de HTML. «Véase p.~12 y ss.» se convierte en
+«Véase aquí», un enlace al lugar. La página se omite después de otra
+referencia al mismo lugar («nota~3, p.~12» se convierte en «nota~3») o de una
+palabra como «supra». Un intervalo de páginas es un enlace a su comienzo. Las
+palabras se reconocen en inglés, francés, alemán, español e italiano, según el
+idioma principal del documento. En otros idiomas, y en las frases en las que
+la sustitución no se leería bien («el pasaje de la p.~12»), queda el número de
+la página del PDF, como enlace. La opción \opt{--page-references=keep}
+conserva todos los números, por ejemplo para un EPUB que acompaña a una
+edición impresa, y \texttt{replace} los sustituye también en HTML con
+\opt{--layout=accurate}.
+
+Un documento puede tener un texto propio para un formato. En la línea de
+órdenes, con los formatos convertidos a partir del PDF (los ofimáticos, HTML,
+EPUB y Markdown), \cs{retexoutput} es la extensión del archivo de salida
+(\texttt{epub}, \texttt{html}, \texttt{md}, \texttt{odt}\dots). No está
+definida con los demás formatos, ni en la biblioteca, donde una compilación
+sirve para varios formatos.
+\begin{source}
+\def\epubname{epub}
+\ifx\retexoutput\epubname
+  See \hyperref[sec:method]{the description of the method}.
+\else
+  See p.~\pageref{sec:method}.
+\fi
+\end{source}
+
 \begin{figure}[tbp]
   \centering
   \fbox{\includegraphics[width=0.47\linewidth]{html-simple.png}}\hfill

@@ -766,6 +766,20 @@ reader's fonts and sizes (the default for EPUB);
 keeps the document's fonts, sizes, spaces and colours (the default for
 HTML).
 .TP
+.BR \-\-page\-references= { keep , replace }
+With
+.B \-output\-format=html\fR,
+.B epub
+or
+.BR md ,
+.B replace
+writes references to pages
+.RB ( \epageref )
+as links without the page's number where the sentence allows it (the
+default, except for HTML in the accurate layout);
+.B keep
+leaves the numbers of the PDF's pages.
+.TP
 .BI \-\-css= file
 With
 .B \-output\-format=html

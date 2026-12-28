@@ -116,6 +116,13 @@ werden gemeldet und übersprungen.
   Mit \opt{-output-format=html} oder \texttt{epub}: fügt das Stylesheet
   \meta{FILE} nach dem von retex hinzu.
 \end{option}
+\begin{option}{--page-references=MODE}
+  Mit \opt{-output-format=html}, \texttt{epub} oder \texttt{md} schreibt
+  \texttt{replace} die Verweise auf Seiten (\cs{pageref}) als Links ohne die
+  Seitenzahl, wo der Satz es zulässt (Standard, außer für HTML mit
+  \opt{--layout=accurate}); \texttt{keep} behält die Seitenzahlen des PDF.
+  Siehe \cref{sec:outputs}.
+\end{option}
 \begin{option}{--html-assets=WHERE}[inline]
   Mit \opt{-output-format=html} schreibt \texttt{files} die Schriften,
   Bilder, größeren Grafiken und das Stylesheet als Dateien in

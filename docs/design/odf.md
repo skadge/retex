@@ -411,6 +411,14 @@ described there.
   sheet (`webstyle.rs`). In both, the main text has no element, emphasis is
   `em` and `strong` (`webtext.rs`), and `pruned` removes the rules whose
   elements and classes are in no page.
+- **References to pages** (`webreferences.rs`, `--page-references`). The
+  text has no pages, so a link to a page (`Field::Reference`) becomes
+  `here` after `see` and similar words or alone in brackets, and goes
+  after another reference to the same line or a word such as `above`. The
+  words are in `pagewords.rs`, by language (the document's; one that is
+  not there changes nothing). Any other sentence keeps its number: the
+  converter does not know the grammar of what is around it. Pages that
+  varioref describes in words ("on the previous page") stay too.
 - **HTML** is one file by default. The title page's paragraphs are the `header`
   (the title an `h1`, headings `h2` and below), floats `figure`s (their
   parts kept together, with a caption: `figcaption`), the abstract a

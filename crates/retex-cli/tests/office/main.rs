@@ -11,6 +11,7 @@ mod flow_output;
 mod html_output;
 mod odp_output;
 mod odt_output;
+mod page_references;
 mod pptx_output;
 mod references;
 

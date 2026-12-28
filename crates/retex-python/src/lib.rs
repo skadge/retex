@@ -378,32 +378,36 @@ impl PyDocument {
     /// One HTML file (fonts, pictures and images in it). `layout`:
     /// "accurate" (the default), the document's fonts, sizes and spaces, or
     /// "simple", the structure with a short style sheet; `css`: the text of
-    /// a style sheet to add after it.
-    #[pyo3(signature = (*, layout=None, css=None))]
+    /// a style sheet to add after it; `page_references`: "keep" (the
+    /// default in this layout), the numbers of `\pageref`, or "replace",
+    /// links without them.
+    #[pyo3(signature = (*, layout=None, css=None, page_references=None))]
     fn to_html(
         &self,
         py: Python<'_>,
         layout: Option<&str>,
         css: Option<String>,
+        page_references: Option<&str>,
     ) -> PyResult<String> {
         let d = Arc::clone(&self.inner);
-        let options = web_options(layout, css)?;
+        let options = web_options(layout, css, page_references)?;
         py.detach(move || d.to_html_with(&options))
             .map_err(|e| error(py, e))
     }
 
     /// An EPUB publication (experimental): a file per chapter or section,
-    /// the formulas in MathML. `layout` and `css` as for `to_html`, but
-    /// "simple" is the default.
-    #[pyo3(signature = (*, layout=None, css=None))]
+    /// the formulas in MathML. The arguments are those of `to_html`,
+    /// but "simple" and "replace" are the defaults.
+    #[pyo3(signature = (*, layout=None, css=None, page_references=None))]
     fn to_epub<'py>(
         &self,
         py: Python<'py>,
         layout: Option<&str>,
         css: Option<String>,
+        page_references: Option<&str>,
     ) -> PyResult<Bound<'py, PyBytes>> {
         let d = Arc::clone(&self.inner);
-        let options = web_options(layout, css)?;
+        let options = web_options(layout, css, page_references)?;
         let data = py
             .detach(move || d.to_epub_with(&options))
             .map_err(|e| error(py, e))?;
@@ -455,8 +459,8 @@ impl PyDocument {
             "odp" => write(&path, self.to_odp(py)?.as_bytes()),
             "docx" => write(&path, self.to_docx(py)?.as_bytes()),
             "pptx" => write(&path, self.to_pptx(py)?.as_bytes()),
-            "epub" => write(&path, self.to_epub(py, None, None)?.as_bytes()),
-            "html" | "htm" => write(&path, self.to_html(py, None, None)?.as_bytes()),
+            "epub" => write(&path, self.to_epub(py, None, None, None)?.as_bytes()),
+            "html" | "htm" => write(&path, self.to_html(py, None, None, None)?.as_bytes()),
             "md" => {
                 let stem = path
                     .file_stem()
@@ -739,7 +743,11 @@ fn _retex(m: &Bound<'_, PyModule>) -> PyResult<()> {
 }
 
 /// The options of `to_html` and `to_epub`.
-fn web_options(layout: Option<&str>, css: Option<String>) -> PyResult<retex::WebOptions> {
+fn web_options(
+    layout: Option<&str>,
+    css: Option<String>,
+    page_references: Option<&str>,
+) -> PyResult<retex::WebOptions> {
     let mut options = retex::WebOptions::new();
     options = match layout {
         None => options,
@@ -748,6 +756,16 @@ fn web_options(layout: Option<&str>, css: Option<String>) -> PyResult<retex::Web
         Some(other) => {
             return Err(PyValueError::new_err(format!(
                 "layout is \"simple\" or \"accurate\", not {other:?}"
+            )));
+        }
+    };
+    options = match page_references {
+        None => options,
+        Some("keep") => options.page_references(retex::PageReferences::Keep),
+        Some("replace") => options.page_references(retex::PageReferences::Replace),
+        Some(other) => {
+            return Err(PyValueError::new_err(format!(
+                "page_references is \"keep\" or \"replace\", not {other:?}"
             )));
         }
     };

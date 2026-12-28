@@ -13,6 +13,17 @@ pub enum Layout {
     Accurate,
 }
 
+/// What HTML and EPUB make of references to pages (`\pageref`); Markdown
+/// replaces them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PageReferences {
+    /// The number of the page in the PDF, a link.
+    Keep,
+    /// A link without the number ("see here") where the words around it
+    /// allow it, in English, French, German, Spanish and Italian.
+    Replace,
+}
+
 /// How [`Document::to_html_with`](crate::Document::to_html_with) and [`Document::to_epub_with`](crate::Document::to_epub_with) write a
 /// document.
 ///
@@ -26,6 +37,7 @@ pub enum Layout {
 pub struct WebOptions {
     layout: Option<Layout>,
     css: Option<String>,
+    page_references: Option<PageReferences>,
 }
 
 impl WebOptions {
@@ -47,6 +59,13 @@ impl WebOptions {
         self
     }
 
+    /// What becomes of references to pages: by default, they are replaced
+    /// in EPUB and in HTML of the simple layout.
+    pub fn page_references(mut self, pages: PageReferences) -> WebOptions {
+        self.page_references = Some(pages);
+        self
+    }
+
     /// The options of the two writers.
     pub(crate) fn writers(&self) -> (retex_odf::HtmlOptions, retex_odf::EpubOptions) {
         let mut html = retex_odf::HtmlOptions::default();
@@ -57,6 +76,13 @@ impl WebOptions {
                 Layout::Accurate => retex_odf::Layout::Accurate,
             };
             (html.layout, epub.layout) = (layout, layout);
+        }
+        if let Some(pages) = self.page_references {
+            let pages = match pages {
+                PageReferences::Keep => retex_odf::PageReferences::Keep,
+                PageReferences::Replace => retex_odf::PageReferences::Replace,
+            };
+            (html.page_references, epub.page_references) = (Some(pages), pages);
         }
         (html.css, epub.css) = (self.css.clone(), self.css.clone());
         (html, epub)

@@ -188,6 +188,9 @@ pub struct Args {
     /// `--layout`: how much of the document's look the HTML and EPUB output
     /// keep (each has its own default).
     pub layout: Option<retex_odf::Layout>,
+    /// `--page-references`: what becomes of references to pages in the
+    /// HTML, EPUB and Markdown output (each has its own default).
+    pub page_references: Option<retex_odf::PageReferences>,
     /// `--css`: the file of a style sheet for the HTML and EPUB output.
     pub css: Option<String>,
     /// `--overlays=slides`: in ODP and PPTX output, a slide per page of a
@@ -350,6 +353,7 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("output-format", Arg::Required),
     ("layout", Arg::Required),
     ("css", Arg::Required),
+    ("page-references", Arg::Required),
     ("html-split", Arg::Required),
     ("html-assets", Arg::Required),
     ("html-raster-above", Arg::Required),
@@ -536,22 +540,36 @@ pub fn parse_args(raw: impl Iterator<Item = String>) -> Result<Args, String> {
     Ok(a)
 }
 
-/// `--layout` and `--css`, for the formats that have them.
+/// `--layout`, `--css` and `--page-references`, for the formats that have them.
 fn web_options(a: &mut Args) -> Result<(), String> {
-    let given = [("--layout", a.layout.is_some()), ("--css", a.css.is_some())];
+    let given = [
+        ("--layout", a.layout.is_some()),
+        ("--css", a.css.is_some()),
+        ("--page-references", a.page_references.is_some()),
+    ];
     let Some((option, _)) = given.into_iter().find(|(_, given)| *given) else {
         return Ok(());
     };
-    if !matches!(
-        a.output_format,
-        Some(OutputFormat::Html | OutputFormat::Epub)
-    ) {
-        return Err(format!(
-            "{option} is for the HTML and EPUB output (--output-format=html or epub)"
-        ));
+    match a.output_format {
+        Some(OutputFormat::Html | OutputFormat::Epub) => {}
+        Some(OutputFormat::Markdown) if option == "--page-references" => {}
+        _ if option == "--page-references" => {
+            return Err(format!(
+                "{option} is for the HTML, EPUB and Markdown output \
+                 (--output-format=html, epub or md)"
+            ));
+        }
+        _ => {
+            return Err(format!(
+                "{option} is for the HTML and EPUB output (--output-format=html or epub)"
+            ));
+        }
     }
     if let Some(layout) = a.layout {
         (a.html.layout, a.epub.layout) = (layout, layout);
+    }
+    if let Some(pages) = a.page_references {
+        (a.html.page_references, a.epub.page_references) = (Some(pages), pages);
     }
     if let Some(file) = &a.css {
         let css = std::fs::read_to_string(file).map_err(|e| format!("--css: {file}: {e}"))?;
@@ -807,6 +825,17 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
             })
         }
         "css" => a.css = value,
+        "page-references" => {
+            a.page_references = Some(match v().as_str() {
+                "keep" => retex_odf::PageReferences::Keep,
+                "replace" => retex_odf::PageReferences::Replace,
+                other => {
+                    return Err(format!(
+                        "--page-references takes keep or replace, not {other:?}"
+                    ));
+                }
+            })
+        }
         "html-split" => {
             a.html.split = match v().as_str() {
                 "none" => retex_odf::HtmlSplit::None,
@@ -1097,6 +1126,15 @@ mod tests {
             &["--layout=simple", "t.tex"][..],
             &["--layout=simple", "-output-format=odt", "t.tex"],
             &["--layout=exact", "-output-format=html", "t.tex"],
+            &["--page-references=no", "-output-format=html", "t.tex"],
+            &["--page-references=keep", "t.tex"],
+            &["--page-references=keep", "-output-format=odt", "t.tex"],
+            &[
+                "--css=x",
+                "--page-references=keep",
+                "-output-format=md",
+                "t.tex",
+            ],
             &["--css=/nonexistent.css", "-output-format=html", "t.tex"],
         ] {
             assert!(parse_args(bad.iter().map(|s| (*s).to_owned())).is_err());

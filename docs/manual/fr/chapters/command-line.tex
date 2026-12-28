@@ -119,6 +119,13 @@ sont signalées puis écartées.
   Avec \opt{-output-format=html} ou \texttt{epub}, ajoute la feuille de
   style \meta{FILE} après celle de retex.
 \end{option}
+\begin{option}{--page-references=MODE}
+  Avec \opt{-output-format=html}, \texttt{epub} ou \texttt{md},
+  \texttt{replace} écrit les renvois aux pages (\cs{pageref}) comme des liens
+  sans le numéro de la page lorsque la phrase le permet (par défaut, sauf en
+  HTML avec \opt{--layout=accurate}), et \texttt{keep} garde les numéros des
+  pages du PDF. Voir \cref{sec:outputs}.
+\end{option}
 \begin{option}{--html-assets=WHERE}[inline]
   Avec \opt{-output-format=html}, \texttt{files} écrit les polices, les
   images, les dessins volumineux et la feuille de style sous forme de

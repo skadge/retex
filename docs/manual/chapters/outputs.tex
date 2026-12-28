@@ -522,6 +522,34 @@ these classes:
 
 \Cref{fig:html-layouts,fig:epub-layouts} show both layouts.
 
+The text of EPUB, HTML and Markdown has no pages, so references to pages
+(\cs{pageref}) are written without their numbers in EPUB, in Markdown and in
+the simple layout of HTML. ``See p.~12 et seq.'' becomes ``See here'', a link
+to the place. The page is left out after another reference to the same place
+(``note~3, p.~12'' becomes ``note~3'') or after a word such as ``above''. A
+range is a link to its start. The words are recognized in English, French,
+German, Spanish and Italian, according to the main language of the document.
+In other languages, and in sentences where the replacement would not read
+well (``the passage on p.~12''), the number of the PDF's page stays, as a
+link. The option \opt{--page-references=keep} keeps all the numbers, for
+instance for an EPUB that accompanies a printed edition, and
+\texttt{replace} replaces them in the accurate layout of HTML too.
+
+A document can have its own wording for a format. On the command line, with
+the formats converted from the PDF (the office formats, HTML, EPUB and
+Markdown), \cs{retexoutput} is the extension of the output file
+(\texttt{epub}, \texttt{html}, \texttt{md}, \texttt{odt}\dots). It is not
+defined with other formats, nor in the library, where one build serves
+several formats.
+\begin{source}
+\def\epubname{epub}
+\ifx\retexoutput\epubname
+  See \hyperref[sec:method]{the description of the method}.
+\else
+  See p.~\pageref{sec:method}.
+\fi
+\end{source}
+
 \begin{figure}[tbp]
   \centering
   \fbox{\includegraphics[width=0.47\linewidth]{html-simple.png}}\hfill

@@ -564,6 +564,35 @@ es diese Klassen verwenden:
 \end{itemize}
 Beide Layouts zeigen die \cref{fig:html-layouts,fig:epub-layouts}.
 
+Der Text von EPUB, HTML und Markdown hat keine Seiten. Verweise auf Seiten
+(\cs{pageref}) werden daher in EPUB, in Markdown und im einfachen Layout von
+HTML ohne die Seitenzahl geschrieben. Aus \enquote{Siehe S.~12~ff.} wird
+\enquote{Siehe hier}, ein Link zur Stelle. Nach einem anderen Verweis auf
+dieselbe Stelle (aus \enquote{Fußnote~3, S.~12} wird \enquote{Fußnote~3})
+oder nach einem Wort wie \enquote{oben} entfällt die Seite. Ein
+Seitenbereich ist ein Link zu seinem Anfang. Die Wörter werden auf Englisch,
+Französisch, Deutsch, Spanisch und Italienisch erkannt, je nach der
+Hauptsprache des Dokuments. In anderen Sprachen und in Sätzen, in denen der
+Ersatz nicht passt (\enquote{die Stelle auf S.~12}), bleibt die Seitenzahl
+des PDF als Link stehen. Die Option \opt{--page-references=keep} behält alle
+Seitenzahlen, etwa für ein EPUB zu einer gedruckten Ausgabe;
+\texttt{replace} ersetzt sie auch in HTML mit \opt{--layout=accurate}.
+
+Ein Dokument kann für ein Format einen eigenen Wortlaut haben. Auf der
+Befehlszeile ist \cs{retexoutput} bei den aus dem PDF umgewandelten Formaten
+(Office-Formate, HTML, EPUB und Markdown) die Endung der Ausgabedatei
+(\texttt{epub}, \texttt{html}, \texttt{md}, \texttt{odt}\dots). Bei anderen
+Formaten ist der Befehl nicht definiert, ebenso wenig in der Bibliothek, in
+der ein Lauf für mehrere Formate dient.
+\begin{source}
+\def\epubname{epub}
+\ifx\retexoutput\epubname
+  See \hyperref[sec:method]{the description of the method}.
+\else
+  See p.~\pageref{sec:method}.
+\fi
+\end{source}
+
 \begin{figure}[tbp]
   \centering
   \fbox{\includegraphics[width=0.47\linewidth]{html-simple.png}}\hfill

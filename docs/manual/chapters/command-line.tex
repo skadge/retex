@@ -109,6 +109,13 @@ ignored, and unknown options are reported and skipped.
   With \opt{-output-format=html} or \texttt{epub}, adds the style sheet
   \meta{FILE} after retex's own.
 \end{option}
+\begin{option}{--page-references=MODE}
+  With \opt{-output-format=html}, \texttt{epub} or \texttt{md},
+  \texttt{replace} writes the references to pages (\cs{pageref}) as links
+  without the page's number where the sentence allows it (the default, except
+  for HTML in the accurate layout), and \texttt{keep} leaves the numbers of
+  the PDF's pages. See \cref{sec:outputs}.
+\end{option}
 \begin{option}{--html-assets=WHERE}[inline]
   With \opt{-output-format=html}, \texttt{files} writes the fonts,
   images, larger pictures and the style sheet as files in

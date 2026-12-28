@@ -33,10 +33,18 @@ class Document:
     def to_docx(self) -> bytes: ...
     def to_pptx(self) -> bytes: ...
     def to_html(
-        self, *, layout: Optional[Literal["simple", "accurate"]] = None, css: Optional[str] = None
+        self,
+        *,
+        layout: Optional[Literal["simple", "accurate"]] = None,
+        css: Optional[str] = None,
+        page_references: Optional[Literal["keep", "replace"]] = None,
     ) -> str: ...
     def to_epub(
-        self, *, layout: Optional[Literal["simple", "accurate"]] = None, css: Optional[str] = None
+        self,
+        *,
+        layout: Optional[Literal["simple", "accurate"]] = None,
+        css: Optional[str] = None,
+        page_references: Optional[Literal["keep", "replace"]] = None,
     ) -> bytes: ...
     def to_markdown(self, media: str = "media") -> str: ...
     def markdown(self, media: str = "media") -> tuple[str, dict[str, bytes]]: ...

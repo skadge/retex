@@ -164,6 +164,16 @@ class OpenDocument(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.doc.to_html(layout="exact")
 
+    def test_page_references(self):
+        doc = retex.compile(
+            r"\documentclass{article}\begin{document}A\label{a}. See p.~\pageref{a}.\end{document}"
+        )
+        self.assertIn(">here</a>", doc.to_html(page_references="replace"))
+        self.assertNotIn(">here</a>", doc.to_html())
+        self.assertIn("See [here](#a)", doc.to_markdown())
+        with self.assertRaises(ValueError):
+            doc.to_epub(page_references="no")
+
 
 class Html(unittest.TestCase):
     @classmethod

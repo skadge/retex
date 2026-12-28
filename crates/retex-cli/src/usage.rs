@@ -75,6 +75,9 @@ Build:
                          sheet, in the reader's fonts (simple, the default
                          of epub), or the document's fonts, sizes and
                          spaces (accurate, the default of html)
+  --page-references=keep|replace  html, epub, md: \\pageref as the page of
+                         the PDF (keep, the default of html in the accurate
+                         layout), or a link without it (replace)
   --css=FILE             html, epub: a style sheet after retex's own
   --html-assets=files    HTML: fonts, images and pictures as files in
                          <job>_files/ (default: inline, in the page)

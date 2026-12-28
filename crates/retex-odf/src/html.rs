@@ -22,6 +22,7 @@ use crate::markup::{
     LIST_CSS, Layout, Markup, PageHeading, Split, Syntax, TEXT_PX, esc, link_pages, no_start,
     owners, page_tops, split,
 };
+use crate::webreferences::PageReferences;
 use crate::webstyle::pruned;
 
 /// How to write the HTML document.
@@ -31,6 +32,9 @@ pub struct HtmlOptions {
     pub layout: Layout,
     /// A style sheet after the writer's own.
     pub css: Option<String>,
+    /// What becomes of references to pages (by default, they are replaced
+    /// in the simple layout only).
+    pub page_references: Option<PageReferences>,
     /// Where the document is split into pages.
     pub split: Split,
     /// The fonts, images, pictures and style sheet as files in
@@ -46,6 +50,7 @@ impl Default for HtmlOptions {
         HtmlOptions {
             layout: Layout::Accurate,
             css: None,
+            page_references: None,
             split: Split::None,
             files: false,
             raster_above: 500_000,

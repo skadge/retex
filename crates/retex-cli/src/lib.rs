@@ -82,7 +82,7 @@ pub use embed::{
     Image, Markdown, Outcome, Outputs, PdfX, PdfxRule, PrintCheck, Progress, RenderOptions, Retex,
     Severity, ShellEscape, SvgOptions, clean, render_pdf,
 };
-pub use weboptions::{Layout, WebOptions};
+pub use weboptions::{Layout, PageReferences, WebOptions};
 pub use worker_client::{
     BuildCanceller, BuildHandle, BuildRequest, Confinement, DEFAULT_FRAGMENTS_TIMEOUT, Downloads,
     Fragment, FragmentMode, Sandbox, Typeset, Worker, WorkerConfig,

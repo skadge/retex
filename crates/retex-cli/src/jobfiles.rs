@@ -148,7 +148,13 @@ pub(crate) fn odf_prelude(args: &Args) -> Option<String> {
     } else {
         ""
     };
-    Some(format!("\\directlua{{{set}dofile(\"{p}\")}}"))
+    // The format's name, for the document (the library's builds are for
+    // several formats).
+    let name = match args.output_format {
+        Some(f) if !args.embedded => format!("\\def\\retexoutput{{{}}}", f.ext()),
+        _ => String::new(),
+    };
+    Some(format!("\\directlua{{{set}dofile(\"{p}\")}}{name}"))
 }
 
 /// TeX's first line from the command line's words, joined with spaces as

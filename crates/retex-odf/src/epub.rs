@@ -18,6 +18,7 @@ use crate::markup::{
     LIST_CSS, Layout, Markup, PageHeading, Split, Syntax, esc, link_pages, no_start, owners,
     page_tops, split,
 };
+use crate::webreferences::PageReferences;
 use crate::webstyle::pruned;
 use crate::zip::Zip;
 
@@ -34,6 +35,8 @@ pub struct EpubOptions {
     pub layout: Layout,
     /// A style sheet after the writer's own.
     pub css: Option<String>,
+    /// What becomes of references to pages.
+    pub page_references: PageReferences,
 }
 
 impl Default for EpubOptions {
@@ -41,6 +44,7 @@ impl Default for EpubOptions {
         EpubOptions {
             layout: Layout::Simple,
             css: None,
+            page_references: PageReferences::Replace,
         }
     }
 }

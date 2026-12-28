@@ -117,6 +117,13 @@ notifican y se omiten.
   Con \opt{-output-format=html} o \texttt{epub}, añade la hoja de estilo
   \meta{FILE} después de la de retex.
 \end{option}
+\begin{option}{--page-references=MODE}
+  Con \opt{-output-format=html}, \texttt{epub} o \texttt{md},
+  \texttt{replace} escribe las referencias a páginas (\cs{pageref}) como
+  enlaces sin el número de la página cuando la frase lo permite (el valor por
+  defecto, salvo en HTML con \opt{--layout=accurate}), y \texttt{keep}
+  conserva los números de las páginas del PDF. Véase \cref{sec:outputs}.
+\end{option}
 \begin{option}{--html-assets=WHERE}[inline]
   Con \opt{-output-format=html}, \texttt{files} escribe las fuentes, las
   imágenes, las figuras más grandes y la hoja de estilo como archivos en

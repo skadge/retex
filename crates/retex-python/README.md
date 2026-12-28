@@ -37,7 +37,9 @@ doc.save("hello.pdf")     # or .svg, .odt, .odp, .html, .epub, .md, .docx, .pptx
 `to_html` and `to_epub` take `layout="accurate"` (the document's fonts,
 sizes and spaces, the default of `to_html`) or `layout="simple"` (the
 structure with a short style sheet, the default of `to_epub`), and `css=`,
-the text of a style sheet to add.
+the text of a style sheet to add. With `page_references="keep"`, the page
+numbers of `\pageref` stay in the text of an EPUB, where they are otherwise
+replaced by links.
 
 A build runs every pass the document needs, BibTeX, biber and makeindex
 included. What it reported is in `doc.diagnostics`, `doc.errors` and
