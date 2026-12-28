@@ -1,6 +1,6 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: retex
-Upstream-Contact: Séverin Lemaignan <severin@guakamole.org>
+Upstream-Contact: Séverin Lemaignan <retex@texcraft.online>
 Source: https://gitlab.com/severin-lemaignan/retex
 Comment:
  The program is statically linked with the Rust crates of Cargo.lock and

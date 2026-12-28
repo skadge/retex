@@ -1,6 +1,6 @@
 Source: retex
 Section: tex
-Maintainer: Séverin Lemaignan <severin@guakamole.org>
+Maintainer: Séverin Lemaignan <retex@texcraft.online>
 Build-Depends:
  debhelper-compat (= 13),
  cargo (>= 1.88) <!pkg.retex.prebuilt !pkg.retex.rustup>,

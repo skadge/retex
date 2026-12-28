@@ -209,3 +209,4 @@ The manual's chapter on provenance gives the details.
 
 Licence: CC0-1.0. Source, issues and the change log:
 [gitlab.com/severin-lemaignan/retex](https://gitlab.com/severin-lemaignan/retex).
+Contact: Séverin Lemaignan, [retex@texcraft.online](mailto:retex@texcraft.online).

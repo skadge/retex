@@ -274,7 +274,7 @@ deb:
         { printf 'retex (%s-1) %s; urgency=medium\n\n' "$UPSTREAM" \
             "$(. /etc/os-release && echo "$VERSION_CODENAME")"
           printf '  * Upstream version %s.\n\n' "$UPSTREAM"
-          printf ' -- %s  %s\n\n' "Séverin Lemaignan <severin@guakamole.org>" "$(date -R)"
+          printf ' -- %s  %s\n\n' "Séverin Lemaignan <retex@texcraft.online>" "$(date -R)"
           cat debian/changelog; } > changelog.new
         mv changelog.new debian/changelog
       fi

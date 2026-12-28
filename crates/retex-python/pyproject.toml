@@ -7,6 +7,7 @@ name = "retex"
 description = "Compile LaTeX documents to PDF, SVG, ODT, HTML and Markdown from Python, with retex, a LuaLaTeX-compatible TeX engine in Rust"
 readme = "README.md"
 requires-python = ">=3.9"
+maintainers = [{ name = "Séverin Lemaignan", email = "retex@texcraft.online" }]
 license = "CC0-1.0"
 keywords = ["latex", "tex", "pdf", "typesetting", "luatex"]
 classifiers = [

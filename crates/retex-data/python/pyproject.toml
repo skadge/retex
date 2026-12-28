@@ -14,6 +14,7 @@ version = "2026.3.0"
 description = "TeX Live packages for retex without a TeX Live installation: the archive of its bundle core"
 readme = "README.md"
 requires-python = ">=3.9"
+maintainers = [{ name = "Séverin Lemaignan", email = "retex@texcraft.online" }]
 license = { file = "LICENSING.md" }
 keywords = ["latex", "tex", "texlive", "retex"]
 classifiers = [

@@ -295,6 +295,13 @@ point by point.
 * [CONTRIBUTING.md](CONTRIBUTING.md): engineering rules, provenance, testing
 * [DEPENDENCIES.md](DEPENDENCIES.md): why each external crate is used
 
+## Contact
+
+Bugs and requests go to the
+[issue tracker](https://gitlab.com/severin-lemaignan/retex/-/issues).
+The maintainer, Séverin Lemaignan, can be reached at
+[retex@texcraft.online](mailto:retex@texcraft.online).
+
 ## License
 
 CC0-1.0. See [LICENSE](LICENSE).
