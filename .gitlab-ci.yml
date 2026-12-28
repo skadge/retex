@@ -19,11 +19,14 @@
 #
 # The browser version and the manual are published on GitLab Pages
 # ("pages" job, docs/design/browser.md) by the pipeline of a tag only.
-# Pushes to a branch start no pipeline.
+#
+# A push to the default branch runs only "mirror", which pushes it and the
+# tags to GitHub. Pushes to other branches start no pipeline.
 
 workflow:
   rules:
     - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
     - if: $CI_PIPELINE_SOURCE == "web"
 
 stages:
@@ -37,6 +40,35 @@ variables:
   # nightly so that a release's module can be built again, and wasi-sdk.
   RETEX_NIGHTLY: nightly-2026-10-22
   WASI_SDK: "34"
+
+# The mirror https://github.com/skadge/retex: the default branch and all the
+# tags (a release's tag is pushed with the branch, RELEASING.md). A tag
+# pushed alone gets there with the next push of the branch. A full clone:
+# GitHub refuses pushes from a shallow one. Not forced: the push fails if
+# GitHub has commits or tags that differ. The branch as it was fetched, not
+# the pipeline's commit: an earlier pipeline may run after a later one.
+#
+# GITHUB_MIRROR_TOKEN is a fine-grained token of GitHub with the permission
+# Contents (read and write) on skadge/retex only, in a masked and protected
+# CI variable.
+mirror:
+  stage: deploy
+  image: alpine:3.22
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
+  needs: []
+  resource_group: github-mirror
+  variables:
+    GIT_DEPTH: 0
+  script:
+    - |
+      set -eu
+      if [ -z "${GITHUB_MIRROR_TOKEN:-}" ]; then
+        echo "GITHUB_MIRROR_TOKEN is not set (or the branch is not protected)"; exit 1
+      fi
+      apk add --no-cache -q git
+      git push --tags "https://x-access-token:${GITHUB_MIRROR_TOKEN}@github.com/skadge/retex.git" \
+        "refs/remotes/origin/$CI_COMMIT_BRANCH:refs/heads/$CI_COMMIT_BRANCH"
 
 # Starts the build of a pipeline that is not a tag's.
 build:
