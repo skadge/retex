@@ -60,12 +60,15 @@ impl FontFace {
                 s.contains("italic") || s.contains("oblique"),
             )
         };
-        if let Some(FontFile { data, weight }) = file
+        if let Some(FontFile { mut data, weight }) = file
             && let Ok(f) = OpenTypeFont::parse(&data, 0)
         {
             let family = f.name(1).unwrap_or(ps_name).to_owned();
             let (bold, italic) = style_of(f.name(2).unwrap_or(&lower));
             let bold = weight.map_or(bold, |w| w >= BOLD_WEIGHT);
+            if bold && weight.is_some() {
+                mark_bold(&mut data);
+            }
             let upem = f64::from(f.units_per_em().max(1));
             let (asc, desc) = (f64::from(f.hhea.ascender), f64::from(f.hhea.descender));
             let small_caps = substitutions(&f, &[b"smcp", b"pcap"]);
@@ -150,6 +153,54 @@ impl FontFace {
         } else {
             None
         }
+    }
+}
+
+/// Makes the tables of font file `data` say that the font is bold: the
+/// bold instance of a variable font has the regular's, and LibreOffice
+/// thickens a font that is not bold where the text is.
+fn mark_bold(data: &mut [u8]) {
+    let u32_at = |d: &[u8], at: usize| {
+        let b = d.get(at..at + 4)?;
+        Some(u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    let tables = data
+        .get(4..6)
+        .map_or(0, |n| usize::from(n[0]) << 8 | usize::from(n[1]));
+    for entry in (0..tables).map(|i| 12 + 16 * i) {
+        let (Some(offset), Some(len)) = (u32_at(data, entry + 8), u32_at(data, entry + 12)) else {
+            return;
+        };
+        let (offset, len) = (offset as usize, len as usize);
+        let tag: [u8; 4] = match data.get(entry..entry + 4) {
+            Some(t) => [t[0], t[1], t[2], t[3]],
+            None => return,
+        };
+        let Some(table) = offset
+            .checked_add(len)
+            .and_then(|e| data.get_mut(offset..e))
+        else {
+            return;
+        };
+        match &tag {
+            b"OS/2" if len >= 64 => {
+                // usWeightClass; fsSelection: BOLD, not REGULAR.
+                table[4..6].copy_from_slice(&700u16.to_be_bytes());
+                table[63] = table[63] & !0x40 | 0x20;
+            }
+            // macStyle.
+            b"head" if len >= 46 => table[45] |= 1,
+            _ => continue,
+        }
+        // The table's checksum (that of `head` without the file's, which
+        // is left as it is: readers do not check it).
+        let sum = table.chunks(4).enumerate().fold(0u32, |sum, (i, c)| {
+            let mut word = [0; 4];
+            word[..c.len()].copy_from_slice(c);
+            let skipped = &tag == b"head" && i == 2;
+            sum.wrapping_add(if skipped { 0 } else { u32::from_be_bytes(word) })
+        });
+        data[entry + 4..entry + 8].copy_from_slice(&sum.to_be_bytes());
     }
 }
 

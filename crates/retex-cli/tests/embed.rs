@@ -834,12 +834,12 @@ fn exports_read_the_documents_fonts() {
         let doc = Retex::new().compile_file(&main).expect("build");
         // The list of the fonts' files is only in the PDF converted.
         assert!(!doc.pdf().windows(10).any(|w| w == b"RetexFonts"));
-        doc.to_html().expect("html")
+        (doc.to_html().expect("html"), doc.to_odt().expect("odt"))
     };
     let small = ">Small Capitals</span> and ";
-    let local = html("{Local.otf}[Path=./]");
+    let (local, _) = html("{Local.otf}[Path=./]");
     assert!(local.contains(small), "{local:.3000}");
-    let variable = html(
+    let (variable, odt) = html(
         "{Var.ttf}[Path=./, UprightFeatures={RawFeature={axis={wght=460}}},\n\
          BoldFont=Var.ttf, BoldFeatures={RawFeature={axis={wght=700}}},\n\
          SmallCapsFeatures={Letters=SmallCaps}]",
@@ -849,5 +849,18 @@ fn exports_read_the_documents_fonts() {
         variable.contains("<strong>heavy</strong>"),
         "{variable:.3000}"
     );
+    // The font of the bold says that it is (or LibreOffice thickens it).
+    let mut weights: Vec<u8> = retex_odf::unzip(&odt)
+        .expect("odt")
+        .iter()
+        .filter(|(name, _)| name.starts_with("Fonts/"))
+        .map(|(_, font)| {
+            let entry = font.windows(4).position(|w| w == b"OS/2").unwrap() + 8;
+            let offset = u32::from_be_bytes(font[entry..entry + 4].try_into().unwrap());
+            font[offset as usize + 63] & 0x60
+        })
+        .collect();
+    weights.sort_unstable();
+    assert_eq!(weights, [0x20, 0x40], "a bold font and a regular one");
     std::fs::remove_dir_all(&dir).unwrap();
 }
