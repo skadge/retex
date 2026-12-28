@@ -64,6 +64,26 @@ in all these cases if the same code opens it for writing (mode
 \opt{--compat=lualatex} goes further, for the tools that drive the
 passes themselves (\cref{sec:compat}).
 
+\subsection{Documents that have not changed}
+\label{sec:up-to-date}
+
+A document whose last build ended without errors is not built again while
+its files are unchanged. The messages of that build are shown again, and
+the summary line says that nothing was done:
+\begin{shell}
+$ retex paper.tex
+✓ paper.pdf · 12 pages · 284 KB · up to date (--force builds it again)
+\end{shell}
+retex compares the content of the files the build read (sources, images,
+bibliographies, packages, files opened by Lua code), the options, the
+versions of retex and of \TeX{} Live, and the PDF itself. A file saved
+without a change, or whose date alone changed, does not cause a build.
+\opt{--force} builds in any case. It is needed when the output depends
+on something else than these files: the date (\cs{today}), the files read
+by programs that the document runs through the shell escape, or a new
+file that \TeX{} would now find before the one it read. \opt{--watch},
+\opt{--compat}, \opt{--no-aux-dir} and the PDF/X formats always build.
+
 \subsection{Where the files go}
 \label{sec:aux-dir}
 \index{auxiliary files}

@@ -142,29 +142,61 @@ fn find(lua: &Lua, name: &str, fmt: FileFormat) -> mlua::Result<Option<String>> 
 /// a single nil when it fails, refused or not, without the message and
 /// error number of standard Lua.
 const CHECKED_IO: &str = r#"
+local record = ...
 local find, open, lines = string.find, io.open, io.lines
 local out_ok, in_ok = kpse.out_name_ok_silent_extended, kpse.in_name_ok_silent_extended
 function io.open(name, mode)
+  local writes = type(mode) == "string" and find(mode, "[wa+]") ~= nil
   if type(name) == "string" then
-    if type(mode) == "string" and find(mode, "[wa+]") then
+    if writes then
       if not out_ok(name) then return nil end
     elseif not in_ok(name) then
       return nil
     end
   end
   local f = open(name, mode)
-  if f then return f end
+  if f then
+    record(name, writes)
+    return f
+  end
   return nil
 end
 function io.lines(name, ...)
   if type(name) == "string" and not in_ok(name) then error() end
+  if type(name) == "string" then record(name, false) end
   return lines(name, ...)
+end
+local dofile0, loadfile0 = dofile, loadfile
+function dofile(name)
+  if type(name) == "string" then record(name, false) end
+  return dofile0(name)
+end
+function loadfile(name, ...)
+  if type(name) == "string" then record(name, false) end
+  return loadfile0(name, ...)
 end
 "#;
 
 /// Makes `io.open` and `io.lines` check file names (see [`CHECKED_IO`]).
 pub fn check_io_names(lua: &Lua) -> mlua::Result<()> {
-    lua.load(CHECKED_IO).set_name("=[retex io checks]").exec()
+    // What Lua code reads and writes itself is kept for the record of the
+    // build (retex-cli's `uptodate.rs`).
+    let record = lua.create_function(|lua, (name, writes): (mlua::String, bool)| {
+        let path = std::path::PathBuf::from(name.to_string_lossy());
+        with_engine(lua, |e| {
+            let list = if writes {
+                &mut e.files.lua_written
+            } else {
+                &mut e.files.lua_read
+            };
+            if !list.contains(&path) {
+                list.push(path);
+            }
+        })
+    })?;
+    lua.load(CHECKED_IO)
+        .set_name("=[retex io checks]")
+        .call(record)
 }
 
 /// Installs `kpse` and the kpathsea-based `require` searcher.

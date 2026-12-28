@@ -68,6 +68,28 @@ escritura (modo \texttt{w}), lo escribe entero y lo cierra.
 \opt{--compat=lualatex} va más allá, para las herramientas que dirigen
 ellas mismas las pasadas (\cref{sec:compat}).
 
+\subsection{Documentos sin cambios}
+\label{sec:up-to-date}
+
+Un documento cuya última compilación terminó sin errores no se vuelve a
+compilar mientras sus archivos no cambien. Los mensajes de aquella
+compilación se muestran de nuevo, y la línea de resumen indica que no se ha
+hecho nada:
+\begin{shell}
+$ retex paper.tex
+✓ paper.pdf · 12 pages · 284 KB · up to date (--force builds it again)
+\end{shell}
+retex compara el contenido de los archivos que leyó la compilación
+(fuentes, imágenes, bibliografías, paquetes, archivos abiertos por código
+Lua), las opciones, las versiones de retex y de \TeX{} Live, y el propio
+PDF. Un archivo guardado sin cambios, o del que solo cambió la fecha, no
+provoca una compilación. \opt{--force} compila en todos los casos. Es
+necesaria cuando el resultado depende de algo distinto de esos archivos: la
+fecha (\cs{today}), los archivos que leen los programas que el documento
+ejecuta mediante el escape al shell, o un archivo nuevo que \TeX{}
+encontraría ahora antes que el que leyó. \opt{--watch}, \opt{--compat},
+\opt{--no-aux-dir} y los formatos PDF/X compilan siempre.
+
 \subsection{Dónde van los archivos}
 \label{sec:aux-dir}
 \index{archivos auxiliares}

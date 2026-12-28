@@ -19,7 +19,7 @@ and after it, \\begin{tikzpicture}[baseline]\\draw (0,0) circle (2pt);\\end{tikz
 /// Builds `doc.tex` in `dir`; returns the messages and the PDF.
 fn build(dir: &Path, figures: &str) -> (String, Vec<u8>) {
     let out = Command::new(env!("CARGO_BIN_EXE_retex"))
-        .args(["--color=never", "doc.tex"])
+        .args(["--color=never", "--force", "doc.tex"])
         .env("RETEX_CACHE", dir.join("cache"))
         .env("RETEX_FIGURES", figures)
         .env("SOURCE_DATE_EPOCH", "1700000000")

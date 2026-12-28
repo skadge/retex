@@ -232,6 +232,8 @@ pub struct Args {
     pub offline: bool,
     /// `--watch`: rebuild whenever an input file changes.
     pub watch: bool,
+    /// `--force`: build even if the output is up to date (`uptodate.rs`).
+    pub force: bool,
     /// `--serve`: `--watch` with builds requested on stdin (the worker's
     /// child process, see `serve.rs`).
     pub serve: bool,
@@ -376,6 +378,7 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("passes", Arg::Required),
     ("max-expansions", Arg::Required),
     ("watch", Arg::No),
+    ("force", Arg::No),
     ("serve", Arg::No),
     ("interactive", Arg::No),
     ("no-clear", Arg::No),
@@ -648,6 +651,7 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
             }
         }
         "symbols" => a.symbols = true,
+        "force" => a.force = true,
         "quiet" => a.quiet = true,
         "message-format" => {
             use crate::report::Format;

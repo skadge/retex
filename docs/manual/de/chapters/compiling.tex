@@ -69,6 +69,28 @@ Fällen denselben Inhalt, wenn derselbe Code sie zum Schreiben öffnet
 \opt{--compat=lualatex} geht für Werkzeuge, die die Durchläufe selbst
 steuern, noch weiter (\cref{sec:compat}).
 
+\subsection{Unveränderte Dokumente}
+\label{sec:up-to-date}
+
+Ein Dokument, dessen letzter Build ohne Fehler endete, wird nicht erneut
+gebaut, solange seine Dateien unverändert sind. Die Meldungen jenes Builds
+werden wieder angezeigt, und die Zusammenfassung sagt, dass nichts getan
+wurde:
+\begin{shell}
+$ retex paper.tex
+✓ paper.pdf · 12 pages · 284 KB · up to date (--force builds it again)
+\end{shell}
+retex vergleicht den Inhalt der Dateien, die der Build gelesen hat
+(Quelltexte, Bilder, Bibliographien, Pakete, von Lua-Code geöffnete
+Dateien), die Optionen, die Versionen von retex und \TeX{} Live und das PDF
+selbst. Eine Datei, die ohne Änderung gespeichert wurde oder deren Datum
+sich allein geändert hat, löst keinen Build aus. \opt{--force} baut in
+jedem Fall. Die Option ist nötig, wenn die Ausgabe von etwas anderem als
+diesen Dateien abhängt: vom Datum (\cs{today}), von Dateien, die über den
+Shell-Escape gestartete Programme lesen, oder von einer neuen Datei, die
+\TeX{} nun vor der gelesenen fände. \opt{--watch}, \opt{--compat},
+\opt{--no-aux-dir} und die PDF/X-Formate bauen immer.
+
 \subsection{Wohin die Dateien geschrieben werden}
 \label{sec:aux-dir}
 \index{Hilfsdateien}

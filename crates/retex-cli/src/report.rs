@@ -583,6 +583,8 @@ pub struct Outcome<'a> {
     pub identity: Option<&'a str>,
     /// Whether the build was cancelled (a library or worker build).
     pub cancelled: bool,
+    /// Whether nothing was built, the output being up to date.
+    pub up_to_date: bool,
 }
 
 /// A build of `--watch`.
@@ -1016,7 +1018,7 @@ fn present_json(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome)
         summary.json.emit();
     }
     crate::json::emit_symbols();
-    crate::json::Object::new("finished")
+    let mut finished = crate::json::Object::new("finished")
         .str("status", status)
         .opt_str("output", end.output.map(|o| o.0.as_str()))
         .num("pages", end.output.map(|o| f64::from(o.1)))
@@ -1040,8 +1042,11 @@ fn present_json(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome)
             "texlive",
             &crate::texlive::json().unwrap_or_else(|| "null".to_owned()),
         )
-        .num("version", Some(f64::from(crate::json::VERSION)))
-        .emit();
+        .num("version", Some(f64::from(crate::json::VERSION)));
+    if end.up_to_date {
+        finished = finished.raw("up_to_date", "true");
+    }
+    finished.emit();
     (errors, warnings)
 }
 
@@ -1081,6 +1086,7 @@ fn summary_line(s: &Style, end: &Outcome, errors: usize, warnings: usize, fancy:
         }
         let resumed = end.watch.as_ref().and_then(|w| w.resumed.as_deref());
         parts.push(match (end.passes > 1, resumed) {
+            _ if end.up_to_date => "up to date (--force builds it again)".to_owned(),
             (true, Some(r)) => format!("{secs} ({r}, {passes})"),
             (false, Some(r)) => format!("{secs} ({r})"),
             (true, None) => format!("{secs} ({passes})"),
@@ -1171,6 +1177,15 @@ fn summary_line(s: &Style, end: &Outcome, errors: usize, warnings: usize, fancy:
         Some(why) => format!(", as pdflatex ({why})"),
         None => String::new(),
     };
+    if end.up_to_date
+        && let Some((name, pages, bytes)) = end.output
+    {
+        return format!(
+            "{status}: {name} is up to date{with} ({}, {} KB); --force builds it again{log}",
+            plural(*pages as usize, "page"),
+            bytes.div_ceil(1024)
+        );
+    }
     format!("{status}: {what} in {secs}, {passes}{resumed}{identity}{log}")
 }
 
@@ -1248,6 +1263,7 @@ mod tests {
             accessibility: None,
             identity: None,
             cancelled: false,
+            up_to_date: false,
         }
     }
 

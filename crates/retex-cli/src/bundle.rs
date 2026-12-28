@@ -734,7 +734,7 @@ fn record(
         .unwrap_or_default();
     let recorded = dir.join(".retex-recorded");
     let mut cmd = std::process::Command::new(exe);
-    cmd.args(["-recorder", "-interaction=nonstopmode"])
+    cmd.args(["--force", "-recorder", "-interaction=nonstopmode"])
         .current_dir(dir)
         .env("RETEX_RECORD_FILES", &recorded)
         .env("RETEX_CACHE", cache)

@@ -68,6 +68,28 @@ tutti questi casi se lo stesso codice lo apre in scrittura (modo
 \opt{--compat=lualatex} va oltre, per gli strumenti che gestiscono da sé
 le passate (\cref{sec:compat}).
 
+\subsection{Documenti non modificati}
+\label{sec:up-to-date}
+
+Un documento la cui ultima compilazione è terminata senza errori non viene
+ricompilato finché i suoi file restano invariati. I messaggi di quella
+compilazione vengono mostrati di nuovo, e la riga di riepilogo indica che
+non è stato fatto nulla:
+\begin{shell}
+$ retex paper.tex
+✓ paper.pdf · 12 pages · 284 KB · up to date (--force builds it again)
+\end{shell}
+retex confronta il contenuto dei file letti dalla compilazione (sorgenti,
+immagini, bibliografie, pacchetti, file aperti da codice Lua), le opzioni,
+le versioni di retex e di \TeX{} Live, e il PDF stesso. Un file salvato
+senza modifiche, o di cui è cambiata solo la data, non provoca una
+compilazione. \opt{--force} compila in ogni caso. È necessaria quando il
+risultato dipende da qualcosa di diverso da questi file: la data
+(\cs{today}), i file letti dai programmi che il documento esegue tramite lo
+shell escape, o un nuovo file che \TeX{} troverebbe ora prima di quello
+letto. \opt{--watch}, \opt{--compat}, \opt{--no-aux-dir} e i formati PDF/X
+compilano sempre.
+
 \subsection{Dove vanno i file}
 \label{sec:aux-dir}
 \index{file ausiliari}

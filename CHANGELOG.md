@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+* A document whose last build ended without errors is not built again
+  while the files it read, the options and the versions of retex and TeX
+  Live are unchanged: retex shows the messages of that build and says that
+  the PDF is up to date. `--force` builds in any case, for a document that
+  depends on the date or on files that other programs read. The `finished`
+  record of `--message-format=json` then has `"up_to_date":true`.
+  `--compat`, `--watch`, `--no-aux-dir`, the PDF/X formats, the library and
+  the workers build as before.
 * `cargo binstall retex` installs the binary of the release without
   compiling (!2, contributed by 777shuang).
 

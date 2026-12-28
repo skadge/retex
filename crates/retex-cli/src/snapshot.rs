@@ -26,12 +26,11 @@
 
 use std::io::{Read, Write};
 use std::os::fd::FromRawFd;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicI32, Ordering};
 
 use retex_engine::Engine;
-use retex_engine::diag::{Diagnostic, Severity};
 
+use crate::codec::{Dec, Enc};
 use crate::driver::{Driver, Next};
 use crate::pass::PassResult;
 
@@ -424,75 +423,6 @@ fn give_up(driver: &mut Driver) -> ! {
 // ---------------------------------------------------------------------
 // Pass results through the pipe
 
-struct Enc(Vec<u8>);
-
-impl Enc {
-    fn u64(&mut self, v: u64) {
-        self.0.extend_from_slice(&v.to_le_bytes());
-    }
-    fn bytes(&mut self, b: &[u8]) {
-        self.u64(b.len() as u64);
-        self.0.extend_from_slice(b);
-    }
-    fn str(&mut self, s: &str) {
-        self.bytes(s.as_bytes());
-    }
-    fn path(&mut self, p: &std::path::Path) {
-        use std::os::unix::ffi::OsStrExt;
-        self.bytes(p.as_os_str().as_bytes());
-    }
-    fn opt<T>(&mut self, v: &Option<T>, f: impl FnOnce(&mut Self, &T)) {
-        match v {
-            Some(x) => {
-                self.0.push(1);
-                f(self, x);
-            }
-            None => self.0.push(0),
-        }
-    }
-}
-
-struct Dec<'a>(&'a [u8]);
-
-impl Dec<'_> {
-    fn take(&mut self, n: usize) -> Option<&[u8]> {
-        if self.0.len() < n {
-            return None;
-        }
-        let (a, b) = self.0.split_at(n);
-        self.0 = b;
-        Some(a)
-    }
-    fn u8(&mut self) -> Option<u8> {
-        self.take(1).map(|b| b[0])
-    }
-    fn u64(&mut self) -> Option<u64> {
-        self.take(8)
-            .map(|b| u64::from_le_bytes(b.try_into().unwrap()))
-    }
-    fn bytes(&mut self) -> Option<Vec<u8>> {
-        let n = usize::try_from(self.u64()?).ok()?;
-        self.take(n).map(<[u8]>::to_vec)
-    }
-    fn str(&mut self) -> Option<String> {
-        String::from_utf8(self.bytes()?).ok()
-    }
-    fn path(&mut self) -> Option<PathBuf> {
-        use std::os::unix::ffi::OsStringExt;
-        Some(PathBuf::from(std::ffi::OsString::from_vec(self.bytes()?)))
-    }
-    fn opt<T>(&mut self, f: impl FnOnce(&mut Self) -> Option<T>) -> Option<Option<T>> {
-        match self.u8()? {
-            0 => Some(None),
-            _ => f(self).map(Some),
-        }
-    }
-    fn vec<T>(&mut self, mut f: impl FnMut(&mut Self) -> Option<T>) -> Option<Vec<T>> {
-        let n = self.u64()?;
-        (0..n).map(|_| f(self)).collect()
-    }
-}
-
 fn encode(r: &PassResult) -> Vec<u8> {
     let mut e = Enc(Vec::new());
     e.0.push(r.code);
@@ -511,33 +441,7 @@ fn encode(r: &PassResult) -> Vec<u8> {
         e.path(p);
         e.opt(h, |e, h| e.u64(*h));
     }
-    e.u64(r.diagnostics.len() as u64);
-    for d in &r.diagnostics {
-        e.0.push(match d.severity {
-            Severity::Error => 0,
-            Severity::Warning => 1,
-            Severity::Note => 2,
-        });
-        e.opt(&d.origin, |e, s| e.str(s));
-        e.str(&d.message);
-        e.opt(&d.file, |e, s| e.str(s));
-        e.opt(&d.line, |e, l| e.u64(u64::from(*l)));
-        e.opt(&d.source, |e, s| e.str(s));
-        e.opt(&d.column, |e, c| e.u64(*c as u64));
-        e.u64(d.help.len() as u64);
-        for h in &d.help {
-            e.str(h);
-        }
-        e.u64(d.notes.len() as u64);
-        for n in &d.notes {
-            e.str(n);
-        }
-        e.u64(d.facts.len() as u64);
-        for (k, v) in &d.facts {
-            e.str(k);
-            e.str(v);
-        }
-    }
+    e.diagnostics(&r.diagnostics);
     e.u64(r.shown_errors.len() as u64);
     for (m, f, l) in &r.shown_errors {
         e.str(m);
@@ -554,6 +458,12 @@ fn encode(r: &PassResult) -> Vec<u8> {
     e.u64(r.watched.len() as u64);
     for p in &r.watched {
         e.path(p);
+    }
+    for list in [&r.lua_read, &r.lua_written] {
+        e.u64(list.len() as u64);
+        for p in list {
+            e.path(p);
+        }
     }
     e.opt(&r.format, |e, p| e.path(p));
     e.opt(&r.symbols, |e, s| e.str(s));
@@ -586,24 +496,7 @@ fn decode(data: &[u8]) -> Option<PassResult> {
     let written = d.vec(|d| Some((d.path()?, d.u64()?)))?;
     let job = d.str()?;
     let read = d.vec(|d| Some((d.path()?, d.opt(Dec::u64)?)))?;
-    let diagnostics = d.vec(|d| {
-        let severity = match d.u8()? {
-            0 => Severity::Error,
-            1 => Severity::Warning,
-            _ => Severity::Note,
-        };
-        let mut x = Diagnostic::new(severity, String::new());
-        x.origin = d.opt(Dec::str)?;
-        x.message = d.str()?;
-        x.file = d.opt(Dec::str)?;
-        x.line = d.opt(|d| d.u64().map(|l| l as u32))?;
-        x.source = d.opt(Dec::str)?;
-        x.column = d.opt(|d| d.u64().map(|c| c as usize))?;
-        x.help = d.vec(Dec::str)?;
-        x.notes = d.vec(Dec::str)?;
-        x.facts = d.vec(|d| Some((d.str()?, d.str()?)))?;
-        Some(x)
-    })?;
+    let diagnostics = d.diagnostics()?;
     let shown_errors = d.vec(|d| {
         Some((
             d.str()?,
@@ -615,6 +508,8 @@ fn decode(data: &[u8]) -> Option<PassResult> {
     let output = d.opt(|d| Some((d.str()?, d.u64()? as u32, d.u64()?)))?;
     let log = d.str()?;
     let watched = d.vec(Dec::path)?;
+    let lua_read = d.vec(Dec::path)?;
+    let lua_written = d.vec(Dec::path)?;
     let format = d.opt(Dec::path)?;
     let symbols = d.opt(Dec::str)?;
     let synctex = d.opt(Dec::bytes)?;
@@ -640,6 +535,8 @@ fn decode(data: &[u8]) -> Option<PassResult> {
         images,
         format,
         watched,
+        lua_read,
+        lua_written,
         code,
         changed,
         written,
@@ -660,6 +557,8 @@ fn decode(data: &[u8]) -> Option<PassResult> {
 
 #[cfg(test)]
 mod tests {
+    use retex_engine::diag::{Diagnostic, Severity};
+
     use super::*;
 
     #[test]
@@ -681,6 +580,8 @@ mod tests {
             output: Some(("a.pdf".into(), 3, 1234)),
             log: "a.log".into(),
             watched: vec!["/x/f.png".into()],
+            lua_read: vec!["/x/data.csv".into()],
+            lua_written: vec!["/x/out.txt".into()],
             format: Some("/x/lualatex.fmt".into()),
             profile: None,
             tools: Vec::new(),

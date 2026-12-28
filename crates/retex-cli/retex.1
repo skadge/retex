@@ -463,6 +463,19 @@ reports every error and goes on, and so do the passes that follow; with
 .BR \-\-watch ,
 it never stops.
 .TP
+.B \-\-force
+Build even if the output is up to date.
+By default, a document whose last build ended without errors is not
+built again while the files it read, the options and the versions of
+retex and of \*(TX Live are unchanged; the messages of that build are
+shown again.
+The date, files read by programs run through the shell escape, and new
+files that a search would find first are not taken into account.
+.BR \-\-watch ,
+.BR \-\-compat ,
+.B \-\-no\-aux\-dir
+and the PDF/X formats always build.
+.TP
 .BI \-\-passes= N
 Run at most
 .I N

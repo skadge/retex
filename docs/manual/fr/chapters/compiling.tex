@@ -69,6 +69,29 @@ depuis Lua a le même contenu dans tous ces cas si le même code l'ouvre en
 \opt{--compat=lualatex} va plus loin, pour les outils qui pilotent
 eux-mêmes les passes (\cref{sec:compat}).
 
+\subsection{Les documents inchangés}
+\label{sec:up-to-date}
+
+Un document dont la dernière compilation s'est terminée sans erreur n'est
+pas recompilé tant que ses fichiers sont inchangés. Les messages de cette
+compilation sont affichés de nouveau, et la ligne de résumé indique que
+rien n'a été fait :
+\begin{shell}
+$ retex paper.tex
+✓ paper.pdf · 12 pages · 284 KB · up to date (--force builds it again)
+\end{shell}
+retex compare le contenu des fichiers lus par la compilation (sources,
+images, bibliographies, extensions, fichiers ouverts par du code Lua), les
+options, les versions de retex et de \TeX{} Live, et le PDF lui-même. Un
+fichier enregistré sans modification, ou dont seule la date a changé, ne
+provoque pas de compilation. \opt{--force} compile dans tous les cas.
+Cette option est nécessaire quand le résultat dépend d'autre chose que de
+ces fichiers : la date (\cs{today}), les fichiers lus par les programmes
+que le document lance par l'échappement vers le shell, ou un nouveau
+fichier que \TeX{} trouverait désormais avant celui qu'il a lu.
+\opt{--watch}, \opt{--compat}, \opt{--no-aux-dir} et les formats PDF/X
+compilent toujours.
+
 \subsection{L'emplacement des fichiers}
 \label{sec:aux-dir}
 \index{fichiers auxiliaires}

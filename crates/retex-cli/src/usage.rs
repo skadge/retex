@@ -94,6 +94,9 @@ Build:
   --offline              never download missing TeX Live packages
                          (default: ask on a terminal, download without
                          one; `retex config packages.download` sets it)
+  --force                build even if the output is up to date (by default,
+                         a document whose files have not changed since its
+                         last good build is not built again)
 Files:
   -output-directory=DIR  write all output files to DIR
   -jobname=NAME          name of the output files

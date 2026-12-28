@@ -95,6 +95,9 @@ pub(crate) struct PassResult {
     pub(crate) log: String,
     /// Further files the job depends on (images), for `--watch`.
     pub(crate) watched: Vec<std::path::PathBuf>,
+    /// Files Lua code opened itself, for reading and for writing.
+    pub(crate) lua_read: Vec<std::path::PathBuf>,
+    pub(crate) lua_written: Vec<std::path::PathBuf>,
     /// The format file loaded, for `-recorder`.
     pub(crate) format: Option<std::path::PathBuf>,
     /// What the profiler found (`retex profile`).
@@ -567,6 +570,13 @@ pub(crate) fn finish_pass(
         .map(|p| p.display().to_string())
         .unwrap_or_else(|| format!("{job}.log"));
     let watched = engine.files.watched.iter().map(|p| normalize(p)).collect();
+    let lua_read = engine.files.lua_read.iter().map(|p| normalize(p)).collect();
+    let lua_written = engine
+        .files
+        .lua_written
+        .iter()
+        .map(|p| normalize(p))
+        .collect();
     let images = engine
         .images
         .iter()
@@ -584,6 +594,8 @@ pub(crate) fn finish_pass(
         images,
         format: format_path,
         watched,
+        lua_read,
+        lua_written,
         code,
         changed,
         written,

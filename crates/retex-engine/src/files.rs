@@ -91,6 +91,11 @@ pub struct FileState {
     /// compare between passes (images, OpenType fonts), for `--watch` and
     /// `-recorder`.
     pub watched: Vec<PathBuf>,
+    /// Files opened for reading with Lua's `io` library, on which the
+    /// output may depend (LuaTeX's recorder does not list them).
+    pub lua_read: Vec<PathBuf>,
+    /// Files opened for writing with Lua's `io` library.
+    pub lua_written: Vec<PathBuf>,
 }
 
 impl Default for FileState {
@@ -108,6 +113,8 @@ impl Default for FileState {
             log_name: None,
             log_in_texmfoutput: false,
             watched: Vec::new(),
+            lua_read: Vec::new(),
+            lua_written: Vec::new(),
         }
     }
 }

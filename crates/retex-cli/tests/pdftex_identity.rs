@@ -322,7 +322,7 @@ A and A: \same{A}{A}.
     .unwrap();
     let run = || {
         let out = Command::new(env!("CARGO_BIN_EXE_retex"))
-            .args(["--color=never", "doc.tex"])
+            .args(["--color=never", "--force", "doc.tex"])
             .env("RETEX_CACHE", dir.join("cache"))
             .current_dir(&dir)
             .output()

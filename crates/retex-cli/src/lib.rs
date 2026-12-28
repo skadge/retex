@@ -11,6 +11,7 @@ mod bundle;
 mod bundles;
 mod checks;
 mod cmdline;
+mod codec;
 mod config;
 mod console;
 mod convert;
@@ -58,6 +59,7 @@ mod snapshot;
 mod symbols;
 mod texlive;
 mod tools;
+mod uptodate;
 mod usage;
 mod watch;
 mod weboptions;
@@ -573,6 +575,15 @@ fn run_main() -> ExitCode {
             }
         }
     }
+    // The default mode builds only what is not up to date.
+    let recorded = friendly && uptodate::applies(&args);
+    if recorded {
+        uptodate::note_environment();
+        if !args.force && uptodate::reuse(&args) {
+            return ExitCode::SUCCESS;
+        }
+        uptodate::forget(&args);
+    }
     // Snapshots need the default output mode: a resumed pass does not
     // repeat the preamble's terminal output.
     let snapshots = friendly && !profiling && std::env::var_os("RETEX_NO_SNAPSHOT").is_none();
@@ -580,6 +591,7 @@ fn run_main() -> ExitCode {
         serve::enable();
     }
     let mut driver = Driver::new(args, friendly, classic, profiling);
+    driver.recorded = recorded;
     driver.watch = driver.args.watch && friendly && !profiling;
     // A program restarted by `--watch` (the preamble changed).
     if driver.watch

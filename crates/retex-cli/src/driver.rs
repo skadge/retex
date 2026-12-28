@@ -15,7 +15,7 @@ use crate::setup::{interaction, job_texinputs, max_expansions, start_int_params}
 use crate::tools::{bib_commands, bib_kpathsea, run_bibtex, run_makeindex};
 use crate::{
     a11y, bib, cmdline, explain, identity, json, pdfx, preflight, progress, report, serve,
-    snapshot, texlive, watch,
+    snapshot, texlive, uptodate, watch,
 };
 use retex_engine::init::Options;
 
@@ -55,6 +55,11 @@ pub(crate) struct Driver {
     /// Whether the checks of the written PDF found errors that fail the
     /// build: those of `--accessible`, and a PDF/X that could not be made.
     pub(crate) output_errors: bool,
+    /// Whether a build that ends well is recorded (`uptodate.rs`).
+    pub(crate) recorded: bool,
+    /// The tools' messages as the last build showed them, if the record
+    /// can show them again (not a PDF/X, whose checks are made with it).
+    pub(crate) shown_tools: Option<Vec<retex_engine::diag::Diagnostic>>,
     /// The packages of hyphenation patterns downloaded for the languages
     /// of this run, or tried ([`Driver::missing_languages`]).
     pub(crate) languages_tried: Vec<String>,
@@ -142,6 +147,8 @@ impl Driver {
             // A program restarted by `--watch` opened the viewer already.
             opened: std::env::var_os(watch::CHANGED_VAR).is_some(),
             output_errors: false,
+            recorded: false,
+            shown_tools: None,
             languages_tried: Vec::new(),
             fonts_tried: Vec::new(),
         }
@@ -632,6 +639,7 @@ impl Driver {
                         }
                     }
                 }
+                d.shown_tools = (checks.is_none() && also.is_none()).then(|| tools.clone());
                 let (errors, _) = report::present(
                     &r.diagnostics,
                     &tools,
@@ -648,6 +656,7 @@ impl Driver {
                         accessibility,
                         identity: d.args.chosen_identity.as_deref(),
                         cancelled: r.code == CANCELLED,
+                        up_to_date: false,
                     },
                 );
                 d.previous_errors = Some(errors);
@@ -690,6 +699,9 @@ impl Driver {
                 for t in &r.tools {
                     report::plain(t);
                 }
+            }
+            if d.recorded && r.code == 0 && !tool_errors {
+                uptodate::save(d, r);
             }
             Next::Done(if tool_errors { r.code.max(1) } else { r.code })
         };
@@ -800,7 +812,7 @@ impl Driver {
 
 /// `--open`: opens `pdf` with the system's viewer (`xdg-open`, `open`,
 /// `start`), in the background.
-fn open_viewer(pdf: &std::path::Path) {
+pub(crate) fn open_viewer(pdf: &std::path::Path) {
     let mut cmd = if cfg!(windows) {
         let mut c = std::process::Command::new("cmd");
         c.args(["/C", "start", ""]);

@@ -38,7 +38,14 @@ pub fn run(mut args: Args) -> Result<bool> {
     let engine = args
         .value(&["--engine"])?
         .unwrap_or_else(|| root.join("target/release/retex").to_string_lossy().into());
-    let engine = EngineCmd::parse(&engine, &cwd)?;
+    let mut engine = EngineCmd::parse(&engine, &cwd)?;
+    // Each run is a complete build of the unchanged document.
+    if Path::new(&engine.program)
+        .file_name()
+        .is_some_and(|n| n.to_string_lossy().starts_with("retex"))
+    {
+        engine.args.push("--force".into());
+    }
     let runs = args.parsed::<usize>(&["--runs", "-n"])?.unwrap_or(5).max(1);
     let min_speedup = args.parsed::<f64>(&["--min-speedup"])?.unwrap_or(10.0);
     let save = args.flag("--save-baseline");

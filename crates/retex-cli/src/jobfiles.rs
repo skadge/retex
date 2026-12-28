@@ -45,7 +45,7 @@ pub(crate) fn remembers_identity(args: &Args) -> bool {
 }
 
 /// The path of [`aux_dir`], which is not created.
-fn aux_dir_path(args: &Args) -> Option<std::path::PathBuf> {
+pub(crate) fn aux_dir_path(args: &Args) -> Option<std::path::PathBuf> {
     use std::path::{Path, PathBuf};
     let first = args.rest.first()?;
     if first.starts_with(['\\', '&']) {
