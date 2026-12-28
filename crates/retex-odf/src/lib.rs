@@ -63,6 +63,7 @@ use retex_pdf_reader::PdfFile;
 pub use epub::EpubOptions;
 pub use html::HtmlOptions;
 pub use markup::{Layout, Split as HtmlSplit};
+pub use styles::FontFile;
 pub use zip::unzip;
 
 /// The Lua code that marks a document's structure for the conversion,
@@ -74,8 +75,8 @@ pub const SUPPORT: &str = concat!(
 
 /// How to convert.
 pub struct Options<'a> {
-    /// The data of a font file, by the font's PostScript name.
-    pub find_font: &'a dyn Fn(&str) -> Option<Vec<u8>>,
+    /// A font's file, by the font's PostScript name.
+    pub find_font: &'a dyn Fn(&str) -> Option<FontFile>,
     /// The data of a file the document refers to (a movie), by its name.
     pub read_file: &'a dyn Fn(&str) -> Option<Vec<u8>>,
     /// Presentations: a slide per page, where a beamer frame's pages (its

@@ -217,9 +217,14 @@ pub(crate) fn convert_odf(
     stem: &str,
     slide_per_page: bool,
 ) -> Converted {
-    // The fonts' files, to embed, by PostScript name.
+    // The fonts' files, to embed, by PostScript name: those the document
+    // was typeset with, else (Type 1 fonts' substitutes) an installed one.
+    let list = crate::fontlist::FontList::read(pdf);
     let names = std::cell::OnceCell::new();
-    let find_font = |ps: &str| -> Option<Vec<u8>> {
+    let find_font = |ps: &str| -> Option<retex_odf::FontFile> {
+        if let Some(f) = list.find(ps) {
+            return Some(f);
+        }
         let db = names.get_or_init(|| {
             let Some(mut k) = texlive::kpathsea() else {
                 return std::sync::Arc::default();
@@ -233,7 +238,7 @@ pub(crate) fn convert_odf(
             .entries
             .iter()
             .find(|e| e.psname == want && !e.in_collection())?;
-        std::fs::read(&e.path).ok()
+        Some(std::fs::read(&e.path).ok()?.into())
     };
     let read_file = |name: &str| -> Option<Vec<u8>> {
         let p = std::path::Path::new(name);

@@ -366,7 +366,7 @@ impl Worker {
                 id,
                 rx,
                 shared: self.shared.clone(),
-                progress: crate::embed::ProgressState::new(
+                progress: crate::buildprogress::ProgressState::new(
                     dir.join(".retex")
                         .join(format!("worker-{}", crate::worker::job_of(&request.main))),
                 ),
@@ -436,7 +436,7 @@ struct WorkerBuild {
     id: u64,
     rx: Receiver<serde_json::Value>,
     shared: Arc<Shared>,
-    progress: crate::embed::ProgressState,
+    progress: crate::buildprogress::ProgressState,
     /// The records received so far.
     records: Vec<serde_json::Value>,
     request: BuildRequest,

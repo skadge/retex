@@ -6,6 +6,7 @@ mod a11y;
 #[doc(hidden)]
 pub mod alloc;
 mod bib;
+mod buildprogress;
 #[cfg(feature = "download")]
 mod bundle;
 mod bundles;
@@ -19,6 +20,7 @@ mod describe;
 mod driver;
 mod embed;
 mod explain;
+mod fontlist;
 mod formats;
 pub mod guide;
 mod identity;

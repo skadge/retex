@@ -18,6 +18,8 @@ pub(crate) struct LazyPdf {
     /// to a scratch file ([`intermediate_pdf`]), so that a PDF of an
     /// earlier build stays as it is.
     pub(crate) converted: bool,
+    /// The PDF is for a conversion that reads the fonts' files.
+    pub(crate) font_list: bool,
 }
 
 impl LazyPdf {
@@ -48,6 +50,7 @@ impl LazyPdf {
             let mut b = pdfout::PdfBackend::new(path, name);
             b.tidy = self.tidy;
             b.colour_glyphs = self.tidy;
+            b.font_list = self.font_list;
             b
         })
     }

@@ -788,3 +788,66 @@ fn hints_are_diagnostics() {
     assert_eq!(hints("three.tex"), []);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The installed font file `name`.
+fn font_file(name: &str) -> Vec<u8> {
+    let out = std::process::Command::new("kpsewhich")
+        .arg(name)
+        .output()
+        .expect("kpsewhich");
+    let path = String::from_utf8(out.stdout).unwrap();
+    std::fs::read(path.trim()).expect(name)
+}
+
+/// TeXCraft #248: the exports read the features of the fonts the document
+/// was typeset with. Here one in its directory that is not installed
+/// (Libertine under another name), and instances of a variable font,
+/// whose names in the PDF (`Name:1`) are not a font file's and do not say
+/// that one is bold.
+#[test]
+fn exports_read_the_documents_fonts() {
+    let _serial = serial();
+    let dir = std::env::temp_dir().join(format!("retex-fonts-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut font = font_file("LinLibertine_R.otf");
+    let wide = |s: &str| s.encode_utf16().flat_map(u16::to_be_bytes).collect();
+    let pairs: [(Vec<u8>, Vec<u8>); 2] = [
+        (wide("LinLibertine"), wide("ZinZibertine")),
+        (b"LinLibertine".to_vec(), b"ZinZibertine".to_vec()),
+    ];
+    for (from, to) in pairs {
+        while let Some(at) = font.windows(from.len()).position(|w| w == from) {
+            font[at..at + to.len()].copy_from_slice(&to);
+        }
+    }
+    std::fs::write(dir.join("Local.otf"), font).unwrap();
+    std::fs::write(dir.join("Var.ttf"), font_file("JunicodeVF-Roman.ttf")).unwrap();
+    let html = |options: &str| {
+        let main = dir.join("main.tex");
+        let text = format!(
+            "\\documentclass{{article}}\n\\usepackage{{fontspec}}\n\
+             \\setmainfont{options}\n\\begin{{document}}\n\
+             Words of the text, set in the regular font of this document, with\n\
+             \\textsc{{Small Capitals}} and \\textbf{{heavy}} ones.\n\\end{{document}}\n"
+        );
+        std::fs::write(&main, text).unwrap();
+        let doc = Retex::new().compile_file(&main).expect("build");
+        // The list of the fonts' files is only in the PDF converted.
+        assert!(!doc.pdf().windows(10).any(|w| w == b"RetexFonts"));
+        doc.to_html().expect("html")
+    };
+    let small = ">Small Capitals</span> and ";
+    let local = html("{Local.otf}[Path=./]");
+    assert!(local.contains(small), "{local:.3000}");
+    let variable = html(
+        "{Var.ttf}[Path=./, UprightFeatures={RawFeature={axis={wght=460}}},\n\
+         BoldFont=Var.ttf, BoldFeatures={RawFeature={axis={wght=700}}},\n\
+         SmallCapsFeatures={Letters=SmallCaps}]",
+    );
+    assert!(variable.contains(small), "{variable:.3000}");
+    assert!(
+        variable.contains("<strong>heavy</strong>"),
+        "{variable:.3000}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}

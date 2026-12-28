@@ -26,7 +26,10 @@
     longer has a space in it, nor has a word at a `\slash` or an
     `\allowbreak`;
   - ODT and DOCX: the spaces around words in italics, bold, small capitals
-    or typewriter text are outside their style.
+    or typewriter text are outside their style;
+  - small capitals of variable fonts, and of fonts that are not installed
+    (fontspec's `Path=`), are kept, and these fonts are embedded as the
+    installed ones are; the bold of a variable font is bold.
 
 ## 2.14.3 (2026-12-27)
 

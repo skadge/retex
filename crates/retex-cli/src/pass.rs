@@ -456,6 +456,9 @@ fn prepare_pass(
         pdf_dir,
         tidy: friendly,
         converted: converted(args),
+        font_list: args
+            .output_format
+            .is_some_and(crate::cmdline::OutputFormat::is_odf),
     }));
     if let Some(hook) = hook {
         // LaTeX's \document: the preamble is over.

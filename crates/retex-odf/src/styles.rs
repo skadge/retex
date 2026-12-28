@@ -6,6 +6,24 @@ use std::fmt::Write as _;
 use retex_flow::{Align, Border, Case, Font, Generic, NumberFormat, TextStyle, fixed_pitch};
 use retex_font::font::OpenTypeFont;
 
+/// A font's file.
+pub struct FontFile {
+    /// The file's bytes.
+    pub data: Vec<u8>,
+    /// The weight of an instance of a variable font (400 is regular, 700
+    /// bold), whose name does not say it.
+    pub weight: Option<f64>,
+}
+
+impl From<Vec<u8>> for FontFile {
+    fn from(data: Vec<u8>) -> FontFile {
+        FontFile { data, weight: None }
+    }
+}
+
+/// The weight from which an instance of a variable font is bold.
+const BOLD_WEIGHT: f64 = 600.0;
+
 /// A font as the document's styles use it.
 pub struct FontFace {
     /// The name of its `style:font-face` declaration.
@@ -33,7 +51,7 @@ pub struct FontFace {
 }
 
 impl FontFace {
-    pub fn new(ps_name: &str, data: Option<Vec<u8>>) -> FontFace {
+    pub fn new(ps_name: &str, file: Option<FontFile>) -> FontFace {
         let lower = ps_name.to_ascii_lowercase();
         let style_of = |s: &str| {
             let s = s.to_ascii_lowercase();
@@ -42,11 +60,12 @@ impl FontFace {
                 s.contains("italic") || s.contains("oblique"),
             )
         };
-        if let Some(data) = data
+        if let Some(FontFile { data, weight }) = file
             && let Ok(f) = OpenTypeFont::parse(&data, 0)
         {
             let family = f.name(1).unwrap_or(ps_name).to_owned();
             let (bold, italic) = style_of(f.name(2).unwrap_or(&lower));
+            let bold = weight.map_or(bold, |w| w >= BOLD_WEIGHT);
             let upem = f64::from(f.units_per_em().max(1));
             let (asc, desc) = (f64::from(f.hhea.ascender), f64::from(f.hhea.descender));
             let small_caps = substitutions(&f, &[b"smcp", b"pcap"]);
@@ -66,7 +85,7 @@ impl FontFace {
                 italic,
                 ascent: asc / upem,
                 descent: -desc / upem,
-                file: Some((format!("Fonts/{ps_name}.{ext}"), data)),
+                file: Some((format!("Fonts/{}.{ext}", ps_name.replace(':', "-")), data)),
                 cmap,
                 advances: (0..f.hmtx.advances.len())
                     .map(|g| (f64::from(f.hmtx.advances[g]) / upem) as f32)
@@ -191,11 +210,11 @@ fn substitutions(f: &OpenTypeFont, tags: &[&[u8; 4]]) -> HashSet<(u16, u16)> {
 /// The fonts of a document, by PostScript name.
 pub struct Fonts<'a> {
     pub faces: HashMap<String, FontFace>,
-    find: &'a dyn Fn(&str) -> Option<Vec<u8>>,
+    find: &'a dyn Fn(&str) -> Option<FontFile>,
 }
 
 impl<'a> Fonts<'a> {
-    pub fn new(find: &'a dyn Fn(&str) -> Option<Vec<u8>>) -> Fonts<'a> {
+    pub fn new(find: &'a dyn Fn(&str) -> Option<FontFile>) -> Fonts<'a> {
         Fonts {
             faces: HashMap::new(),
             find,
@@ -220,8 +239,8 @@ impl<'a> Fonts<'a> {
     /// by name.
     pub fn files(&self) -> Vec<(String, &'static str, Vec<u8>)> {
         let mut out: Vec<_> = self
-            .faces
-            .values()
+            .chosen()
+            .into_iter()
             .filter_map(|f| f.file.clone())
             .map(|(path, data)| (path, "application/x-font-otf", data))
             .collect();
@@ -230,14 +249,25 @@ impl<'a> Fonts<'a> {
         out
     }
 
+    /// The fonts by name, those with a file once for each family and
+    /// style: the instances of a variable font for each size of text, of
+    /// slightly different weights, are one font.
+    fn chosen(&self) -> Vec<&FontFace> {
+        let mut names: Vec<&String> = self.faces.keys().collect();
+        names.sort();
+        let mut seen = HashSet::new();
+        names
+            .into_iter()
+            .map(|n| &self.faces[n])
+            .filter(|f| f.file.is_none() || seen.insert((&f.decl, f.bold, f.italic)))
+            .collect()
+    }
+
     /// The fonts as declared: once each, those with files first where a
     /// name has both.
     pub fn declared(&self) -> Vec<Font> {
-        let mut names: Vec<&String> = self.faces.keys().collect();
-        names.sort();
         let mut out: Vec<Font> = Vec::new();
-        for ps in names {
-            let f = &self.faces[ps];
+        for f in self.chosen() {
             if f.file.is_none() && out.iter().any(|d| d.family == f.decl) {
                 continue;
             }

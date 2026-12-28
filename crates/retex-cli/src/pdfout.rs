@@ -103,6 +103,8 @@ pub struct PdfBackend {
     /// ([`retex_pdf::tidy`]): page boxes inside the MediaBox, no empty
     /// Info entries.
     pub tidy: bool,
+    /// Whether the PDF lists its fonts' files (see [`crate::fontlist`]).
+    pub font_list: bool,
 }
 
 impl PdfBackend {
@@ -141,6 +143,7 @@ impl PdfBackend {
             colour_glyphs: false,
             error: None,
             tidy: false,
+            font_list: false,
         }
     }
 
@@ -591,16 +594,6 @@ fn font_spec(lf: &LoadedFont) -> FontSpec {
         position_by_widths: extended,
         vertical: false,
     }
-}
-
-/// Whether the font file at `path` is a collection (`ttcf`).
-fn is_collection(path: &std::path::Path) -> bool {
-    use std::io::Read;
-    let mut magic = [0; 4];
-    File::open(path)
-        .and_then(|mut f| f.read_exact(&mut magic))
-        .is_ok()
-        && &magic == b"ttcf"
 }
 
 /// The glyphs that more than one character of a font maps to.
@@ -1780,6 +1773,10 @@ impl Backend for PdfBackend {
         }
         set_extras(&mut doc, engine);
         let fonts = self.by_pdf_font.clone();
+        if self.font_list {
+            let entry = crate::fontlist::catalog_entry(fonts.values());
+            doc.extras_mut().catalog.1.extend(entry);
+        }
         // Observed order: the notes of the fonts as they are written (an
         // encoding file with the first font using it, PK files, OpenType
         // and TrueType fonts, warnings), then Type 1 font files by name.
@@ -1840,7 +1837,9 @@ impl Backend for PdfBackend {
             // Observed: luatex lists the file of a CFF font of a
             // collection twice, unless HarfBuzz shapes it (and that of a
             // TrueType one once).
-            if lf.request.mode != retex_font::Mode::Harf && is_collection(&lf.tex.path) {
+            if lf.request.mode != retex_font::Mode::Harf
+                && crate::fontlist::is_collection(&lf.tex.path)
+            {
                 embedded.borrow_mut().push(file_note(&lf.tex.path));
             }
             let cff = lf.file.cff.as_ref().ok_or("font has no CFF outlines")?;

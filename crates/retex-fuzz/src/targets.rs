@@ -390,7 +390,7 @@ fn pdf_out(data: &[u8]) {
     impl retex_svg::Hooks for Hooks {}
     let none = |_: &str| None;
     let opts = retex_odf::Options {
-        find_font: &none,
+        find_font: &|_| None,
         read_file: &none,
         slide_per_page: data.len() % 12 >= 6,
     };
