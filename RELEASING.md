@@ -83,7 +83,9 @@ has said so for this release.
   pipeline builds the four binaries, typesets the manual with the Linux
   one (`manual` job), and creates the GitLab release with the changelog
   section. Watch it finish, and check the release page's downloads (the
-  manual's front page shows the version).
+  manual's front page shows the version). The pipeline then copies the
+  release and its files to https://github.com/skadge/retex
+  (`github-release` job).
 - [ ] GitLab Pages: the pipeline of the tag publishes the
   browser editor and the manual, as a PDF and in HTML (`cargo xtask wasm
   --site`); check that https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf

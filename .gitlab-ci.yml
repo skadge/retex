@@ -2,8 +2,9 @@
 # built for Linux, Windows and macOS, the manual typeset by the Linux
 # program, a Debian package built for Ubuntu 26.04, and the release is
 # created with the binaries, the package and the manual
-# attached. Other pipelines are only those run from the web UI,
-# where the build is started by hand ("build" job).
+# attached, then copied to GitHub ("github-release" job). Other pipelines
+# are only those run from the web UI or the API, where the build is started
+# by hand ("build" job).
 #
 # Every target is cross-compiled on a Linux runner with zig through
 # cargo-zigbuild, as `cargo xtask cross` does (see CONTRIBUTING.md): the
@@ -27,7 +28,7 @@ workflow:
   rules:
     - if: $CI_COMMIT_TAG
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
-    - if: $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_PIPELINE_SOURCE =~ /^(web|api)$/
 
 stages:
   - build
@@ -42,19 +43,19 @@ variables:
   WASI_SDK: "34"
 
 # The mirror https://github.com/skadge/retex: the default branch and all the
-# tags (a release's tag is pushed with the branch, RELEASING.md). A tag
-# pushed alone gets there with the next push of the branch. A full clone:
+# tags, at each push of the branch or of a tag. A full clone:
 # GitHub refuses pushes from a shallow one. Not forced: the push fails if
 # GitHub has commits or tags that differ. The branch as it was fetched, not
 # the pipeline's commit: an earlier pipeline may run after a later one.
 #
-# GITHUB_MIRROR_TOKEN is a fine-grained token of GitHub with the permission
+# GITHUB_RELEASE_TOKEN is a fine-grained token of GitHub with the permission
 # Contents (read and write) on skadge/retex only, in a masked and protected
-# CI variable.
+# CI variable (so the tags are protected too, in the project's settings).
 mirror:
   stage: deploy
   image: alpine:3.22
   rules:
+    - if: $CI_COMMIT_TAG
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
   needs: []
   resource_group: github-mirror
@@ -63,12 +64,38 @@ mirror:
   script:
     - |
       set -eu
-      if [ -z "${GITHUB_MIRROR_TOKEN:-}" ]; then
-        echo "GITHUB_MIRROR_TOKEN is not set (or the branch is not protected)"; exit 1
+      if [ -z "${GITHUB_RELEASE_TOKEN:-}" ]; then
+        echo "GITHUB_RELEASE_TOKEN is not set (or this branch or tag is not protected)"; exit 1
       fi
       apk add --no-cache -q git
-      git push --tags "https://x-access-token:${GITHUB_MIRROR_TOKEN}@github.com/skadge/retex.git" \
-        "refs/remotes/origin/$CI_COMMIT_BRANCH:refs/heads/$CI_COMMIT_BRANCH"
+      git push --tags "https://x-access-token:${GITHUB_RELEASE_TOKEN}@github.com/skadge/retex.git" \
+        "refs/remotes/origin/$CI_DEFAULT_BRANCH:refs/heads/$CI_DEFAULT_BRANCH"
+
+# The releases on GitHub: those of GitLab that it does not have, with their
+# notes and files (.gitlab/github-releases.sh). After the release on a tag;
+# by hand in a pipeline run on the default branch, for those missed.
+github-release:
+  stage: deploy
+  image: alpine:3.22
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^retex-data-/
+      when: never
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE =~ /^(web|api)$/
+      when: manual
+      allow_failure: true
+  needs:
+    - job: release
+      optional: true
+    - job: mirror
+      optional: true
+  resource_group: github-mirror
+  variables:
+    GH_REPO: skadge/retex
+  script:
+    - apk add --no-cache -q curl jq github-cli
+    - export GH_TOKEN="$GITHUB_RELEASE_TOKEN"
+    - .gitlab/github-releases.sh
 
 # Starts the build of a pipeline that is not a tag's.
 build:
