@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use retex_flow::{Block, Field, Inline, Target, TextId, each_line};
+use retex_flow::{Block, Field, Inline, Target, TextId, TextStyle, each_line, fixed_pitch};
 
 /// The style of text without one (spaces between the styles' text).
 pub const PLAIN: TextId = 0;
@@ -149,6 +149,59 @@ pub fn strip_label(line: &mut Vec<Inline>, label: &str) {
         false
     }
     strip(line, label);
+}
+
+/// Puts the spaces at the ends of the emphasised texts of `line` (italics,
+/// bold, small capitals, typewriter...) in the text around them; `styles`: those of the
+/// texts. Between two texts emphasised alike, they stay.
+pub fn spaces_outside(line: &mut Vec<Inline>, styles: &[TextStyle]) {
+    // How many ways a text is emphasised in.
+    let marks = |s: TextId| {
+        styles.get(s).map_or(0, |s| {
+            let raised = s.raise != 0.0;
+            let fixed = s.family.as_deref().is_some_and(fixed_pitch);
+            [s.bold, s.italic, s.small_caps, s.underline, raised, fixed]
+                .into_iter()
+                .filter(|m| *m)
+                .count()
+        })
+    };
+    // Whether the space of a text of style `s` goes to `other`, beside it:
+    // some, the style it has there.
+    let to = |s: TextId, other: Option<&Inline>| match other? {
+        Inline::Text(_, o) => (marks(*o) < marks(s)).then_some(*o),
+        Inline::Tab | Inline::Break | Inline::Anchor(_) | Inline::Page(_) => None,
+        // (A link, or a caption's number, in the style of the text.)
+        Inline::Link(_, l) | Inline::Field(_, l) if matches!(&l[..], [Inline::Text(_, o)] if marks(*o) >= marks(s)) => {
+            None
+        }
+        _ => (marks(s) > 0).then_some(PLAIN),
+    };
+    let mut rest = std::mem::take(line).into_iter().peekable();
+    while let Some(i) = rest.next() {
+        let Inline::Text(t, s) = i else {
+            push(line, i);
+            continue;
+        };
+        let word = t.trim_matches(' ');
+        if word.is_empty() || styles.get(s).is_some_and(|s| s.border.is_some()) {
+            push(line, Inline::Text(t, s));
+            continue;
+        }
+        let start = t.len() - t.trim_start_matches(' ').len();
+        let end = t.trim_end_matches(' ').len();
+        let before = to(s, line.last()).filter(|_| start > 0);
+        let after = to(s, rest.peek()).filter(|_| end < t.len());
+        if let Some(o) = before {
+            push_text(line, &t[..start], o);
+        }
+        let from = before.map_or(0, |_| start);
+        let until = after.map_or(t.len(), |_| end);
+        push_text(line, &t[from..until], s);
+        if let Some(o) = after {
+            push_text(line, &t[end..], o);
+        }
+    }
 }
 
 /// Adds `n` spaces before the text of `line`, in the style of its first

@@ -798,3 +798,100 @@ fn small_capitals_of_fonts() {
         assert!(html.contains("font-variant:small-caps}"), "{html}");
     }
 }
+
+/// The Markdown of `tex`.
+fn markdown(name: &str, tex: &str) -> String {
+    let dir = fresh_dir(&format!("flowmd-{name}"));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a.tex"), tex).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-interaction=nonstopmode", "--output-format=md", "a.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let md = std::fs::read_to_string(dir.join("a.md"));
+    let md = md.unwrap_or_else(|_| panic!("{name}: {}", String::from_utf8_lossy(&out.stderr)));
+    let _ = std::fs::remove_dir_all(&dir);
+    md
+}
+
+/// `word1 word2 ...`, up to `n`.
+fn words(word: &str, n: usize) -> String {
+    let words: Vec<String> = (1..=n).map(|k| format!("{word}{k}")).collect();
+    words.join(" ")
+}
+
+/// A footnote that TeX splits between pages, or between the columns of a
+/// page, is one note (its rest was in the middle of the text).
+#[test]
+fn footnotes_split_between_pages() {
+    for (name, options) in [("notepages", ""), ("notecolumns", "twocolumn")] {
+        let (a, b, t) = (words("a", 150), words("b", 90), words("t", 150));
+        let md = markdown(
+            name,
+            &format!(
+                "\\documentclass[{options}]{{article}}\n\
+                 \\usepackage[paperwidth=90mm,paperheight=80mm,margin=10mm]{{geometry}}\n\
+                 \\begin{{document}}\nText\\footnote{{{a}\n\n{b}}} goes on {t}.\n\n\
+                 Another\\footnote{{Short.}} end.\n\\end{{document}}\n"
+            ),
+        );
+        let paragraphs: Vec<&str> = md.split("\n\n").map(str::trim).collect();
+        assert_eq!(
+            paragraphs,
+            [
+                format!("Text[^1] goes on {t}."),
+                "Another[^2] end.".to_owned(),
+                format!("[^1]: {a}"),
+                b,
+                "[^2]: Short.".to_owned(),
+            ],
+            "{name}"
+        );
+    }
+}
+
+/// A line that ends after the hyphen of a compound word, or where the
+/// document allows a break, adds no space to the word; a dash and a forced
+/// break do.
+#[test]
+fn compound_words_at_line_ends() {
+    let text = "Royaume-Uni and\\slash or mid -- way ".repeat(20);
+    let md = markdown(
+        "compounds",
+        &format!(
+            "\\documentclass{{article}}\n\
+             \\usepackage[paperwidth=60mm,paperheight=200mm,margin=10mm]{{geometry}}\n\
+             \\begin{{document}}\n\\raggedright {text}one\\linebreak two\n\\end{{document}}\n"
+        ),
+    );
+    let want = "Royaume-Uni and/or mid – way ".repeat(20) + "one two";
+    assert_eq!(md.trim(), want);
+}
+
+/// The spaces around emphasised words are not emphasised (they stood in
+/// italics out of the margin where such a word starts a line).
+#[test]
+fn spaces_around_emphasis() {
+    let tex = "\\documentclass{article}\n\\begin{document}\n\
+               One \\emph{two} three \\textbf{four} five \\textsc{six} seven \
+               \\emph{eight \\textbf{nine} ten} end.\n\\end{document}\n";
+    let content = odt_content("emphasisspaces", tex);
+    let doc = roxmltree::Document::parse(&content).unwrap();
+    // (An element stands for a space at the start of a text.)
+    let shown = |n: roxmltree::Node| -> String {
+        n.descendants()
+            .filter_map(|n| match n.tag_name().name() {
+                "s" => Some("+"),
+                _ => n.text().filter(|_| n.is_text()),
+            })
+            .collect()
+    };
+    let spans: Vec<String> = doc
+        .descendants()
+        .filter(|n| n.tag_name().name() == "span")
+        .map(shown)
+        .collect();
+    assert_eq!(spans, ["two", "four", "six", "eight ", "nine", "+ten"]);
+}

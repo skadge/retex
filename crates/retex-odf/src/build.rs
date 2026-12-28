@@ -31,7 +31,7 @@ use crate::groups::group;
 use crate::headings::recover_headings;
 use crate::inlines::{
     PLAIN, append, clean, count_notes, indent as indent_line, join_links, pictures_only, prepend,
-    push, push_text, resolve_links, sequence_of, strip_label, unique_anchors,
+    push, push_text, resolve_links, sequence_of, spaces_outside, strip_label, unique_anchors,
 };
 use crate::para::{
     Grid, GridSlot, Hole, Para, Part, TEXT_NESTED, alt, background, hundredth, item_value, lines,
@@ -495,7 +495,11 @@ struct Builder<'a> {
     page_number: Option<String>,
     /// The footnotes' marks and texts.
     marks: Vec<String>,
-    notes: HashMap<usize, Vec<Block>>,
+    notes: HashMap<usize, Vec<Chunk<'a>>>,
+    /// The mark of the last note, if it has one, and whether its text is
+    /// still to come: a page break may split it.
+    last_note: Option<usize>,
+    empty_note: bool,
     /// The style of the notes' numbers where the notes set
     /// them in their text (babel-french's `1. Text`), full size.
     own_numbers: Option<TextStyle>,
@@ -564,6 +568,8 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
         page_number: None,
         marks: Vec::new(),
         notes: HashMap::new(),
+        last_note: None,
+        empty_note: false,
         own_numbers: None,
         raised_numbers: None,
         longtable: None,
@@ -1651,6 +1657,30 @@ impl<'a> Builder<'a> {
 
     /// The text of a footnote: its paragraphs, apart.
     fn footnote(&mut self, node: &'a Node, ctx: &mut Ctx, store: &mut Store) {
+        // The rest of a text split between pages or columns.
+        // (All of it, if the page ended before its first line.)
+        let empty = alt(node).trim().is_empty();
+        let rest = node.mark.prop("Rest").is_some() && !self.empty_note;
+        self.empty_note = empty && (self.empty_note || !rest);
+        if rest && let Some(mark) = self.last_note {
+            let mut more = self.note(node, ctx, store).into_iter();
+            let note = self.notes.entry(mark).or_default();
+            // (In the middle of a paragraph, which goes on.)
+            let goes_on = node.items.iter().find_map(|i| match i {
+                collect::Item::Node(n) => Some(n.mark.prop("Rest").is_some()),
+                _ => None,
+            });
+            if goes_on == Some(true)
+                && let Some(last) = note.last_mut()
+                && let Some(c) = more.next()
+            {
+                append(&mut last.content, c.content);
+                join_links(&mut last.content);
+                last.text.push_str(&c.text);
+            }
+            note.extend(more);
+            return;
+        }
         // Its mark: the first in the text with the label of the mark in
         // it, not taken yet.
         let mut label = None;
@@ -1688,7 +1718,8 @@ impl<'a> Builder<'a> {
                         }
                     }
             });
-        let Some(mark) = mark else {
+        self.last_note = mark.filter(|_| !rest);
+        let Some(mark) = self.last_note else {
             // None: paragraphs where it is (after an interrupted
             // paragraph, which goes on after them).
             let (open, last) = (self.open.take(), self.last.take());
@@ -1704,22 +1735,7 @@ impl<'a> Builder<'a> {
             }
             return;
         };
-        let chunks = std::mem::take(&mut self.chunks);
-        let (open, last) = (self.open.take(), self.last.take());
-        let rest = std::mem::take(&mut self.rest);
-        ctx.in_note = true;
-        let mut loose = Vec::new();
-        self.walk(node, ctx, &mut loose, store);
-        self.loose(&mut loose, ctx, store);
-        ctx.in_note = false;
-        let mut note = std::mem::replace(&mut self.chunks, chunks);
-        (self.open, self.last, self.rest) = (open, last, rest);
-        // (The paragraphs keep TeX's first lines' indents: the first's is
-        // that of the mark, which is Writer's citation.)
-        for c in &mut note {
-            c.role = Role::Class("Footnote");
-            (c.margin_left, c.space, c.cols) = (0.0, 0.0, 1);
-        }
+        let mut note = self.note(node, ctx, store);
         if !unlabelled && self.raised_numbers.is_none() {
             self.raised_numbers = raised_mark(node, store);
         }
@@ -1738,8 +1754,28 @@ impl<'a> Builder<'a> {
                 self.own_numbers = Some(text_style(face, r.size, r.color, 0.0, false));
             }
         }
-        let blocks = render(&mut note, 1, store, None, &self.frames, (0.0, true));
-        self.notes.insert(mark, blocks);
+        self.notes.insert(mark, note);
+    }
+
+    /// The paragraphs of the footnote's text in `node`.
+    fn note(&mut self, node: &'a Node, ctx: &mut Ctx, store: &mut Store) -> Vec<Chunk<'a>> {
+        let chunks = std::mem::take(&mut self.chunks);
+        let (open, last) = (self.open.take(), self.last.take());
+        let rest = std::mem::take(&mut self.rest);
+        ctx.in_note = true;
+        let mut loose = Vec::new();
+        self.walk(node, ctx, &mut loose, store);
+        self.loose(&mut loose, ctx, store);
+        ctx.in_note = false;
+        let mut note = std::mem::replace(&mut self.chunks, chunks);
+        (self.open, self.last, self.rest) = (open, last, rest);
+        // (The paragraphs keep TeX's first lines' indents: the first's is
+        // that of the mark, which is Writer's citation.)
+        for c in &mut note {
+            c.role = Role::Class("Footnote");
+            (c.margin_left, c.space, c.cols) = (0.0, 0.0, 1);
+        }
+        note
     }
 
     /// A float: its paragraphs (what it draws outside pictures a picture
@@ -2416,19 +2452,31 @@ impl<'a> Builder<'a> {
     fn body(&mut self, store: &mut Store, labels: Option<&ChapterLabels>) -> Vec<Block> {
         let top = self.top();
         let columns = (thousandth(self.columns.gap), self.columns.balanced);
+        let mut notes: Vec<_> = std::mem::take(&mut self.notes).into_iter().collect();
+        notes.sort_unstable_by_key(|n| n.0);
+        let mut notes: HashMap<usize, Vec<Block>> = notes
+            .into_iter()
+            .map(|(mark, mut n)| {
+                let blocks = render(&mut n, 1, store, None, &self.frames, (0.0, true));
+                (mark, blocks)
+            })
+            .collect();
         let mut out = render(&mut self.chunks, top, store, labels, &self.frames, columns);
         // The footnotes in their places; a mark without one: raised text.
         let raised = store.text.get(superior());
         each_line(&mut out, &mut |line| {
             for i in line.iter_mut() {
                 if let Inline::Note(n) = i {
-                    match self.notes.remove(&n.number) {
+                    match notes.remove(&n.number) {
                         Some(blocks) => n.blocks = blocks,
                         None => *i = Inline::Text(std::mem::take(&mut n.label), raised),
                     }
                 }
             }
             line.retain(|i| !matches!(i, Inline::Text(t, _) if t.is_empty()));
+        });
+        each_line(&mut out, &mut |line| {
+            spaces_outside(line, &store.text.items);
         });
         resolve_links(&mut out);
         let optional = &self.anchors - &self.labels;
