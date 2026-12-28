@@ -1,3 +1,11 @@
+retex (2.14.4-1) resolute; urgency=medium
+
+  * New upstream release: documents that are up to date are not built again
+    (--force builds them); fixes of the exports, among them small capitals
+    of variable fonts and of fonts that are not installed.
+
+ -- Séverin Lemaignan <retex@texcraft.online>  Mon, 28 Dec 2026 14:15:00 +0100
+
 retex (2.14.3-1) resolute; urgency=medium
 
   * New upstream release: faster documents in Japanese; malformed font

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.14.4 (2026-12-28)
 
 * A document whose last build ended without errors is not built again
   while the files it read, the options and the versions of retex and TeX
