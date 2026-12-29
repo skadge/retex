@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+* Hints: `inputenc` and `fontenc` in a test for the engine (`\ifluatex`,
+  `\ifPDFTeX`, `\ifdefined\directlua`...) are no longer reported as not
+  needed. The document may load them for pdflatex only (#122).
+* Hints: the content of a verbatim environment is skipped when a space comes
+  before the environment's name (`\begin {lstlisting}`), as in the language
+  server's list of labels and references (#123).
+* Engine detection: a pdfTeX command shown in such an environment
+  (`\begin {verbatim}`), or in one that starts after another environment on
+  the same line, no longer makes retex typeset the document as pdflatex.
+
 ## 2.14.5 (2026-12-29)
 
 This release corrects the notes and the references of the exports, and the

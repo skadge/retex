@@ -16,6 +16,8 @@
 
 use std::path::{Path, PathBuf};
 
+use retex_lsp::scan::{environment, has_end};
+
 /// An engine a document can be written for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Engine {
@@ -336,18 +338,18 @@ fn scan(data: &[u8], file: &Path, out: &mut Vec<Signal>) {
     };
     let mut before_class = true;
     let mut not_utf8 = false;
-    // The end of the verbatim environment or macro code the line is in.
-    let mut skip_to: Option<String> = None;
+    // The verbatim environment or macro code the line is in.
+    let mut skip_in: Option<String> = None;
     for (n, raw) in data.split(|&b| b == b'\n').enumerate() {
         let line = n + 1;
-        if let Some(end) = &skip_to {
-            if String::from_utf8_lossy(raw).contains(end.as_str()) {
-                skip_to = None;
+        if let Some(name) = &skip_in {
+            if has_end(&String::from_utf8_lossy(raw), name) {
+                skip_in = None;
             }
             continue;
         }
         if dtx && String::from_utf8_lossy(raw).contains("\\begin{macrocode}") {
-            skip_to = Some("\\end{macrocode}".to_owned());
+            skip_in = Some("macrocode".to_owned());
             continue;
         }
         // `% !TEX program = pdflatex` (and `TS-program`), a comment.
@@ -382,18 +384,12 @@ fn scan(data: &[u8], file: &Path, out: &mut Vec<Signal>) {
         if c.contains("\\documentclass") || c.contains("\\documentstyle") {
             before_class = false;
         }
-        if let Some(name) = c
-            .split("\\begin{")
-            .nth(1)
-            .and_then(|r| r.split('}').next())
-            .filter(|n| VERBATIM.contains(n))
-        {
-            let end = format!("\\end{{{name}}}");
-            let after = c
-                .split_once(&format!("\\begin{{{name}}}"))
-                .map_or("", |x| x.1);
-            if !after.contains(&end) {
-                skip_to = Some(end);
+        if let Some((name, after)) = c.match_indices("\\begin").find_map(|(i, _)| {
+            let (_, name, len) = environment(&c[i..])?;
+            VERBATIM.contains(&name).then(|| (name, &c[i + len..]))
+        }) {
+            if !has_end(after, name) {
+                skip_in = Some(name.to_owned());
             }
             continue;
         }
@@ -678,6 +674,17 @@ mod tests {
                 Engine::Pdftex,
                 vec!["\\usepackage[latin1]{inputenc}".to_owned()]
             )
+        );
+        // TeX skips the spaces before the environment's name.
+        let (e, _, w) = engine_of(
+            b"\\begin {verbatim}\n\\usepackage[latin1]{inputenc}\n\\end {verbatim}\n\\pdfoutline\n",
+        );
+        assert_eq!((e, w), (Engine::Pdftex, vec!["\\pdfoutline".to_owned()]));
+        // An environment before it on the line.
+        assert!(
+            engine_of(b"\\begin{center}\\begin{verbatim}\n\\pdfoutline\n\\end{verbatim}\n")
+                .2
+                .is_empty()
         );
         // Latin-1 in comments only.
         assert_eq!(engine_of(b"x % caf\xe9\n").0, Engine::Luatex);

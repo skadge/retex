@@ -156,6 +156,31 @@ pub fn code_of(line: &str) -> &str {
     line
 }
 
+/// The `\begin{name}` or `\end{name}` that `s` starts with: whether it
+/// is a `\begin`, the name, and the length of the command in bytes. TeX
+/// skips the spaces before the argument (`\begin {name}`).
+pub fn environment(s: &str) -> Option<(bool, &str, usize)> {
+    let (begin, rest) = match s.strip_prefix("\\begin") {
+        Some(r) => (true, r),
+        None => (false, s.strip_prefix("\\end")?),
+    };
+    let (name, after) = rest.trim_start().strip_prefix('{')?.split_once('}')?;
+    Some((begin, name, s.len() - after.len()))
+}
+
+/// Where the first `\begin{name}` of `text` starts, in bytes.
+pub fn find_begin(text: &str, name: &str) -> Option<usize> {
+    text.match_indices("\\begin")
+        .map(|(i, _)| i)
+        .find(|&i| environment(&text[i..]).is_some_and(|(_, n, _)| n == name))
+}
+
+/// Whether `text` has an `\end{name}`.
+pub fn has_end(text: &str, name: &str) -> bool {
+    text.match_indices("\\end")
+        .any(|(i, _)| environment(&text[i..]).is_some_and(|(_, n, _)| n == name))
+}
+
 /// Where the code of a line ends (an unescaped `%`).
 pub(crate) fn code_end(chars: &[char]) -> usize {
     let mut i = 0;
@@ -199,8 +224,7 @@ pub fn places(text: &str) -> Vec<Place> {
         let chars: Vec<char> = line.chars().collect();
         let end = code_end(&chars);
         if let Some(env) = &verbatim {
-            let close: Vec<char> = format!("\\end{{{env}}}").chars().collect();
-            if chars.windows(close.len()).any(|w| w == close.as_slice()) {
+            if has_end(line, env) {
                 verbatim = None;
             }
             continue;
@@ -222,12 +246,13 @@ pub fn places(text: &str) -> Vec<Place> {
             }
             let command: String = chars[start..j].iter().collect();
             i = j;
+            let open = (j..end).find(|&k| !chars[k].is_whitespace());
             if command == "begin"
-                && j < end
-                && chars[j] == '{'
-                && let Some(close) = group_end(&chars, j, end)
+                && let Some(open) = open
+                && chars[open] == '{'
+                && let Some(close) = group_end(&chars, open, end)
             {
-                let env: String = chars[j + 1..close].iter().collect();
+                let env: String = chars[open + 1..close].iter().collect();
                 if VERBATIM.contains(&env.as_str()) {
                     verbatim = Some(env);
                     break;
@@ -320,6 +345,19 @@ pub fn places(text: &str) -> Vec<Place> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spaces_before_the_name_of_an_environment() {
+        assert_eq!(environment("\\begin{a}x"), Some((true, "a", 9)));
+        assert_eq!(environment("\\end \t{a*}"), Some((false, "a*", 10)));
+        assert_eq!(environment("\\beginning{a}"), None);
+        assert_eq!(environment("\\endgroup {a}"), None);
+        assert_eq!(find_begin("\\begin{a}\\begin {b}", "b"), Some(9));
+        assert!(has_end("x\\end {b}", "b") && !has_end("\\end{a}", "b"));
+        let p = places("\\begin {verbatim}\n\\label{no}\n\\end {verbatim}\n\\label{yes}\n");
+        assert_eq!(p.len(), 1);
+        assert_eq!(p[0].name, "yes");
+    }
 
     #[test]
     fn places_in_a_document() {

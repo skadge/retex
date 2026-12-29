@@ -9,9 +9,13 @@
 //! usual math environments). They stay on the safe side: a hint that is
 //! wrong is worse than a hint not given.
 
+mod engine;
+
 use std::path::Path;
 
 use retex_diag::{Diagnostic, Fix, Severity};
+
+use engine::{EngineTests, written_for_lua};
 
 pub use crate::bibhints::TitleCase;
 
@@ -556,7 +560,7 @@ pub fn package_insertion(text: &str, name: &str) -> Option<u32> {
     let chars = code_chars(text);
     let code: String = chars.iter().map(|c| c.0).collect();
     let char_at = |byte: usize| code[..byte].chars().count();
-    let begin = code.find("\\begin{document}")?;
+    let begin = crate::scan::find_begin(&code, "document")?;
     let begin_line = chars[char_at(begin)].1;
     let class = code[..begin].find("\\documentclass")?;
     // The end of `\documentclass[...]{...}`: its first `}` after the `{`
@@ -733,7 +737,7 @@ fn file_hints_into(file: &str, text: &str, is_main: bool, defined: &[String], ou
     let latex = !text.contains("\\bye") && (!is_main || text.contains("\\documentclass"));
     let mut in_math_env = 0usize;
     let mut verbatim: Option<String> = None;
-    let mut in_document = !is_main || !text.contains("\\begin{document}");
+    let mut in_document = !is_main || crate::scan::find_begin(text, "document").is_none();
     let mut inline = false;
     // In a figure or table: whether its \caption was seen, and a \label
     // seen before it.
@@ -741,6 +745,7 @@ fn file_hints_into(file: &str, text: &str, is_main: bool, defined: &[String], ou
     let mut float_caption = false;
     let mut float_label: Option<Hint> = None;
     let mut packages: Vec<Loaded> = Vec::new();
+    let mut tests = EngineTests::default();
     // TeX reads nothing after \end{document} in the main file.
     let mut ended = false;
     for (n, raw) in text.lines().enumerate() {
@@ -748,8 +753,8 @@ fn file_hints_into(file: &str, text: &str, is_main: bool, defined: &[String], ou
             break;
         }
         let number = n as u32 + 1;
-        if let Some(end) = &verbatim {
-            if raw.contains(end.as_str()) {
+        if let Some(name) = &verbatim {
+            if crate::scan::has_end(raw, name) {
                 verbatim = None;
             }
             continue;
@@ -762,14 +767,15 @@ fn file_hints_into(file: &str, text: &str, is_main: bool, defined: &[String], ou
         while i < code {
             let rest = &chars[i..code];
             let starts = |s: &str| rest.iter().copied().take(s.chars().count()).eq(s.chars());
-            if starts("\\begin{") || starts("\\end{") {
-                let begin = starts("\\begin{");
-                let skip = if begin { 7 } else { 5 };
-                let name: String = rest[skip..].iter().take_while(|&&c| c != '}').collect();
+            if (starts("\\begin") || starts("\\end"))
+                && let rest = rest.iter().collect::<String>()
+                && let Some((begin, name, _)) = crate::scan::environment(&rest)
+            {
+                let name = name.to_owned();
                 if begin
                     && (VERBATIM_ENVIRONMENTS.contains(&name.as_str()) || defined.contains(&name))
                 {
-                    verbatim = Some(format!("\\end{{{name}}}"));
+                    verbatim = Some(name);
                     break;
                 }
                 if MATH_ENVIRONMENTS.contains(&name.as_str()) {
@@ -844,7 +850,7 @@ fn file_hints_into(file: &str, text: &str, is_main: bool, defined: &[String], ou
             math,
             code,
         };
-        package_hints(&line, lua, out);
+        package_hints(&line, lua, &mut tests, out);
         if !in_document {
             preamble_hints(&line, &mut packages, out);
             continue;
@@ -1583,21 +1589,15 @@ fn package_commands(line: &Line) -> Vec<PackageCommand> {
     out
 }
 
-/// Whether `text` is written for LuaLaTeX (or XeLaTeX): it loads fontspec
-/// or a package built on it.
-fn written_for_lua(text: &str) -> bool {
-    package_loads(text).iter().any(|p| {
-        matches!(
-            p.name.as_str(),
-            "fontspec" | "unicode-math" | "polyglossia" | "luacode" | "luatexja-fontspec"
-        )
-    })
-}
-
 /// Hints about the packages a line loads: obsolete ones, and input and
-/// font encodings that are not needed.
-fn package_hints(line: &Line, lua: bool, out: &mut Vec<Hint>) {
+/// font encodings that are not needed. `tests`: the tests for the engine
+/// that the line starts in, brought to its end.
+fn package_hints(line: &Line, lua: bool, tests: &mut EngineTests, out: &mut Vec<Hint>) {
+    let mut read = 0;
     for cmd in package_commands(line) {
+        tests.read(line, read, cmd.start);
+        read = cmd.end;
+        let lua = lua && !tests.inside();
         // In \verb|…| or typewriter text: masked.
         if line.chars.get(cmd.start) != Some(&'\\') {
             continue;
@@ -1625,6 +1625,8 @@ fn package_hints(line: &Line, lua: bool, out: &mut Vec<Hint>) {
             }
             let options: Vec<&str> = cmd.options.split(',').map(str::trim).collect();
             let unneeded = match name.as_str() {
+                // The branch of another engine may need them.
+                _ if tests.inside() => None,
                 "inputenc" if options == ["utf8"] => Some((
                     "\\usepackage[utf8]{inputenc} is not needed",
                     "remove it: UTF-8 is LaTeX's default input encoding since 2018, and \
@@ -1648,6 +1650,7 @@ fn package_hints(line: &Line, lua: bool, out: &mut Vec<Hint>) {
             }
         }
     }
+    tests.read(line, read, line.code);
 }
 
 /// Hints about the text of the document.
@@ -2451,6 +2454,22 @@ mod tests {
     #[test]
     fn verbatim_is_skipped() {
         assert!(messages("\\begin{verbatim}\n$$ x...\n\\end{verbatim}\n").is_empty());
+    }
+
+    /// Issue #123: `\begin {lstlisting}`, with a space.
+    #[test]
+    fn verbatim_with_a_space_before_its_name() {
+        let doc = "\\documentclass {article}\n    \\usepackage{listings}\n\\begin {document}\n\
+                   \\begin {lstlisting}\nif (...) {\n    ...\n}\n\\end{lstlisting}\n\
+                   Wait...\n\\end {document}\nNot read...\n";
+        let mut out = Vec::new();
+        file_hints_into("./t.tex", doc, true, &[], &mut out);
+        assert_eq!(out.iter().map(|h| h.line).collect::<Vec<_>>(), [9]);
+        assert_eq!(
+            messages("\\begin {lstlisting}\n...\n\\end {lstlisting}\nWait...\n").len(),
+            1
+        );
+        assert_eq!(package_insertion(doc, "xcolor"), Some(2));
     }
 
     #[test]
