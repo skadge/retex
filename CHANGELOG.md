@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased
+## 2.14.5 (2026-12-29)
+
+This release corrects the notes and the references of the exports, and the
+positions of words with some OpenType ligatures.
+
+Highlights since 2.14.4:
+
+* ODT, DOCX, EPUB, HTML and Markdown: end notes, margin notes and
+  memoir's footnotes are notes; in ODT and DOCX, cross-references are fields.
+* A project's `latexmkrc` also sets the search paths of the bibliography.
+* OpenType ligatures between two hyphenation points are kept (#121).
+* `--quiet` shows only errors.
+
+Changes in detail:
 
 * ODT and DOCX: cross-references are fields, which the word processor
   computes again when the document changes: `\pageref`, and `\ref` to a
@@ -51,7 +64,7 @@
   font has a kern after it. EB Garamond Italic's `ffi` in "efficient" was
   set as `f` and `fi`, and the other words of the line were moved. The
   break before or after such a ligature no longer adds a kern that LuaTeX
-  does not have.
+  does not have (#121).
 
 ## 2.14.4 (2026-12-28)
 

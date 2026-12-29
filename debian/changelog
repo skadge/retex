@@ -1,3 +1,11 @@
+retex (2.14.5-1) resolute; urgency=medium
+
+  * New upstream release: end notes, margin notes and cross-references in
+    the exports; search paths of the bibliography in a latexmkrc; ligatures
+    between two hyphenation points; --quiet shows only errors.
+
+ -- Séverin Lemaignan <retex@texcraft.online>  Tue, 29 Dec 2026 10:30:00 +0100
+
 retex (2.14.4-1) resolute; urgency=medium
 
   * New upstream release: documents that are up to date are not built again
