@@ -279,6 +279,12 @@ fn memchr_nl(data: &[u8], pos: usize) -> usize {
 /// Whether directory `dir` (absolute, with trailing slash) matches the
 /// path element `elt`, where `//` stands for any sequence of directories.
 pub fn elt_matches(elt: &str, dir: &str) -> bool {
+    // The slashes before a Windows network path (`//server/share`) are
+    // part of its name.
+    let (elt, dir) = match (elt.strip_prefix("//"), dir.strip_prefix("//")) {
+        (Some(e), Some(d)) => (e, d),
+        _ => (elt, dir),
+    };
     let elt = if elt.ends_with('/') {
         elt.to_owned()
     } else {
@@ -366,8 +372,23 @@ impl DirCache {
     }
 }
 
+/// A path element with its leading slashes reduced to one, as kpathsea
+/// does: `//` stands for any sequence of directories only after a name.
+/// `$SELFAUTOPARENT/user/texmf` is `//user/texmf` when the TeX programs are
+/// in `/usr/bin`, and must not search the whole disk. On Windows, two
+/// slashes begin a network path (`//server/share`) and are kept.
+pub fn normalize(elt: &str) -> &str {
+    let slashes = elt.len() - elt.trim_start_matches('/').len();
+    if slashes < 2 || cfg!(windows) && slashes == 2 {
+        elt
+    } else {
+        &elt[slashes - 1..]
+    }
+}
+
 fn expand_elt(elt: &str, out: &mut Expanded) {
-    match elt.find("//") {
+    let start = elt.len() - elt.trim_start_matches('/').len();
+    match elt[start..].find("//").map(|i| start + i) {
         None => {
             if Path::new(elt).is_dir() {
                 out.dirs.push(elt.to_owned());
@@ -377,7 +398,6 @@ fn expand_elt(elt: &str, out: &mut Expanded) {
         }
         Some(i) => {
             let base = &elt[..i];
-            let base = if base.is_empty() { "/" } else { base };
             let rest = &elt[i + 2..];
             let mut found = Expanded::default();
             collect_subdirs(Path::new(base), &mut found);
@@ -457,6 +477,30 @@ mod tests {
         assert!(elt_matches("/t//base/", "/t/a/b/base/"));
         assert!(!elt_matches("/t//base/", "/t/a/b/based/"));
         assert!(!elt_matches("/t/tex//", "/t/texmf/"));
+    }
+
+    #[test]
+    fn leading_slashes_do_not_search_the_disk() {
+        assert_eq!(normalize("/t/tex//"), "/t/tex//");
+        assert_eq!(normalize("t//"), "t//");
+        assert_eq!(normalize("///t//"), "/t//");
+        assert_eq!(normalize("/"), "/");
+        if cfg!(windows) {
+            assert_eq!(normalize("//server/share//"), "//server/share//");
+        } else {
+            assert_eq!(normalize("//t/tex//"), "/t/tex//");
+            assert_eq!(normalize("//"), "/");
+        }
+        // Not the directories `retex-none/texmf` anywhere on the disk.
+        assert!(
+            DirCache::default()
+                .expand("//retex-none/texmf//")
+                .dirs
+                .is_empty()
+        );
+        // A network path is matched literally up to its own `//`.
+        assert!(elt_matches("//srv/tl/tex//", "//srv/tl/tex/latex/"));
+        assert!(!elt_matches("//tl/tex//", "//srv/tl/tex/latex/"));
     }
 
     #[test]

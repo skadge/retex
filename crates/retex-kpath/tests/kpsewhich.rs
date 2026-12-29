@@ -437,6 +437,53 @@ impl retex_kpath::Env for TexFonts {
     }
 }
 
+/// `//` at the start of an element is `/`, on disk and in an `ls-R`: with
+/// the TeX programs in `/usr/bin`, `$SELFAUTOPARENT/user/texmf` is
+/// `//user/texmf`, which searched the whole disk.
+#[test]
+#[cfg(unix)]
+fn leading_slashes_as_kpsewhich() {
+    if !available() {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-kpath-slashes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("cnf")).unwrap();
+    std::fs::create_dir_all(dir.join("tree/tex/a/b")).unwrap();
+    std::fs::create_dir_all(dir.join("disk/a/b")).unwrap();
+    let d = dir.display();
+    std::fs::write(
+        dir.join("cnf/texmf.cnf"),
+        format!("TEXMF = !!/{d}/tree\nTEXMFDBS = !!/{d}/tree\nTEXINPUTS = .\n"),
+    )
+    .unwrap();
+    std::fs::write(dir.join("tree/ls-R"), "% ls-R\n./tex/a/b:\nindb.tex\n").unwrap();
+    std::fs::write(dir.join("tree/tex/a/b/indb.tex"), "").unwrap();
+    std::fs::write(dir.join("disk/a/b/ondisk.tex"), "").unwrap();
+    for (path, name) in [
+        (format!("{d}/disk//"), "ondisk.tex"),
+        (format!("/{d}/disk//"), "ondisk.tex"),
+        (format!("//{d}/disk//"), "ondisk.tex"),
+        (format!("/{d}//b"), "ondisk.tex"),
+        (format!("/{d}/disk/a/b"), "ondisk.tex"),
+        (format!("!!{d}/tree/tex//"), "indb.tex"),
+        (format!("!!/{d}/tree/tex//"), "indb.tex"),
+    ] {
+        let env = vec![
+            ("TEXMFCNF", dir.join("cnf").display().to_string()),
+            ("TEXINPUTS", path.clone()),
+        ];
+        let expected = kpsewhich_with(&env, &["-format=tex", name]);
+        assert!(!expected.is_empty(), "{path}: not found by kpsewhich");
+        let mut kpse = Kpathsea::with_env(Options::lualatex(), Box::new(With(env))).unwrap();
+        let got = kpse.find_file(name, FileFormat::Tex).unwrap_or_default();
+        assert_eq!(got.to_string_lossy(), expected, "{path}");
+        let all = kpse.find_all(name, FileFormat::Tex, None);
+        assert_eq!(all, [got], "{path}: all");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn texfonts_in_environment_applies_to_all_font_formats() {
     if !available() {

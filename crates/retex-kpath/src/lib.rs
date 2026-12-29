@@ -399,7 +399,7 @@ impl Kpathsea {
         for elt in expand::brace_expand_path(&dbs) {
             let elt = elt.trim_start_matches("!!");
             let elt = self.expand_tilde(elt);
-            let root = elt.trim_end_matches('/').to_owned();
+            let root = db::normalize(elt.trim_end_matches('/')).to_owned();
             if root.is_empty() || seen.contains(&root) {
                 continue;
             }
@@ -634,7 +634,7 @@ impl Kpathsea {
         };
         let mut out: Vec<PathBuf> = Vec::new();
         for elt in &path {
-            let dir = elt.strip_prefix("!!").unwrap_or(elt);
+            let dir = db::normalize(elt.strip_prefix("!!").unwrap_or(elt));
             let mut found: Vec<PathBuf> = Vec::new();
             if let Some(db) = self.dbs.iter().find(|db| db.covers(dir)) {
                 found.extend(names.iter().flat_map(|n| db.lookup_all(n, dir)));
@@ -709,6 +709,7 @@ impl Kpathsea {
             Some(rest) => (true, rest),
             None => (false, elt),
         };
+        let elt = db::normalize(elt);
         // Database lookup when a database covers this element.
         if let Some(db) = self.dbs.iter().find(|db| db.covers(elt)) {
             for name in names {

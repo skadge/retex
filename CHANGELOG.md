@@ -11,6 +11,10 @@
 * Engine detection: a pdfTeX command shown in such an environment
   (`\begin {verbatim}`), or in one that starts after another environment on
   the same line, no longer makes retex typeset the document as pdflatex.
+* Search paths: an element that starts with `//` is read as one that starts
+  with `/`, as kpathsea does. retex searched the whole disk before
+  typesetting when `TEXMFCNF` named a TeX Live whose `kpsewhich` was not the
+  one on `PATH`, or when there was none.
 
 ## 2.14.5 (2026-12-29)
 
