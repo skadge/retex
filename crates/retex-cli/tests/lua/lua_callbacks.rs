@@ -284,3 +284,76 @@ out:close()}
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The directions of an alignment's rows and cells (`\textdir` for an
+/// `\halign`, `\bodydir` for a `\valign`, as outside the cells), and the
+/// arguments of the list callbacks for them (#127).
+#[test]
+fn directions_of_alignments() {
+    let doc = r##"\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\&=4 \catcode`\$=3
+\directlua{tex.enableprimitives("", tex.extraprimitives())
+out = io.open("out.txt", "w")
+function list(h)
+  local s = ""
+  while h do
+    local t = node.type(h.id)
+    if t == "hlist" or t == "vlist" then
+      s = s .. " " .. t:sub(1, 1) .. h.dir .. "(" .. list(h.head) .. ")"
+    end
+    h = h.next
+  end
+  return s
+end
+function box() out:write(list(tex.box[0]), string.char(10)) end
+function log(h, group, ...)
+  if group == "align_set" or group == "fin_row" or group == "preamble" then
+    local t = {...}
+    out:write(group)
+    for i = 1, select("\string#", ...) do out:write(" ", tostring(t[i])) end
+    out:write(string.char(10))
+  end
+  return true
+end
+}
+\def\show#1{\setbox0#1\directlua{box()}}
+\def\table{\halign{##&##\cr\hbox{}&\hbox{}\cr\hbox{}\span\hbox{}\cr}}
+\show{\vbox{\table}}
+\show{\vbox dir TRT{\table}}
+\show{\vbox{\bodydir TRT\table}}
+\show{\vbox{\textdir TRT\table}}
+\show{\vbox{\halign{\textdir TRT#&#\cr\hbox{}&\hbox{}\cr}}}
+\show{\hbox{\textdir TRT\valign{#\cr\hbox{}\cr}}}
+\show{\hbox{\bodydir TRT\valign{#\cr\hbox{}\cr}}}
+\maxdepth=4sp
+\directlua{callback.register("hpack_filter", log) callback.register("vpack_filter", log)}
+\show{\vbox dir TRT{\halign to 5sp{#\cr\hbox{}\cr}}}
+\show{\hbox dir TRT{\valign to 5sp{#\cr\hbox{}\cr}}}
+\directlua{out:close()}
+\end
+"##;
+    let (lines, dir) = run("align-dirs", &["-ini"], doc);
+    let table = |out: &str, dir: &str| {
+        let cell = format!(" h{dir}( h{dir}())");
+        format!(" v{out}( h{dir}({cell}{cell}) h{dir}( h{dir}( h{dir}() h{dir}()) h{dir}()))")
+    };
+    assert_eq!(
+        lines,
+        [
+            table("TLT", "TLT"),
+            table("TRT", "TRT"),
+            table("TLT", "TLT"),
+            table("TLT", "TRT"),
+            " vTLT( hTLT( hTLT( hTRT()) hTLT( hTLT())))".to_owned(),
+            " hTLT( vTLT( vTLT( hTLT())))".to_owned(),
+            " hTLT( vTRT( vTRT( hTRT())))".to_owned(),
+            "align_set 0 additional nil nil".to_owned(),
+            "fin_row 0 additional nil nil".to_owned(),
+            " vTRT( hTRT( hTRT( hTRT())))".to_owned(),
+            "align_set 0 additional 0 nil nil".to_owned(),
+            "fin_row 0 additional 4 nil nil".to_owned(),
+            "preamble 5 exactly 4 nil nil".to_owned(),
+            " hTRT( vTRT( vTRT( hTRT())))".to_owned(),
+        ]
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}

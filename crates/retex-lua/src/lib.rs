@@ -1046,9 +1046,13 @@ impl LuaHost for LuaTexHost {
                     if let Some(d) = p.maxdepth {
                         args.push(Value::Integer(i64::from(d)));
                     }
-                    let dir =
-                        retex_engine::showbox::DIR_NAMES[usize::from(p.dir.clamp(0, 3) as u8)];
-                    args.push(Value::String(lua.create_string(dir)?));
+                    args.push(match usize::try_from(p.dir) {
+                        Ok(d) => Value::String(
+                            lua.create_string(retex_engine::showbox::DIR_NAMES[d.min(3)])?,
+                        ),
+                        // The boxes of an alignment.
+                        Err(_) => Value::Nil,
+                    });
                     args.push(match p.attr {
                         Some(a) => Value::UserData(lua.create_userdata(nodelib::LAttr(a))?),
                         None => Value::Nil,

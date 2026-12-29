@@ -1,0 +1,44 @@
+% Tables in right-to-left documents (issue #127): with babel's
+% layout=tabular the first column is on the right, and the letters of a
+% cell are shaped and ordered as in the text; columns of natural width
+% and of a given width, spans, rules, a table in a table, and formulas
+% that are alignments.
+\documentclass{article}
+\usepackage[a5paper,margin=15mm]{geometry}
+\usepackage[bidi=basic,layout=counters tabular]{babel}
+\babelprovide[import,main]{arabic}
+\babelprovide[import]{hebrew}
+\babelfont{rm}[Renderer=HarfBuzz]{DejaVu Sans}
+\usepackage{array,booktabs,longtable,amsmath}
+\begin{document}
+فقرة عربية قبل الجدولين.
+
+\begin{table}[h]\centering\caption{جدول}
+\begin{tabular}{ll}\toprule
+البند & المقدار\\\midrule
+يدفع الزوج & \(\frac{1}{3}\cdot\frac{1}{4}=\frac{1}{12}\)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{longtable}{p{0.2\linewidth}p{0.2\linewidth}p{0.3\linewidth}}
+الأول & الثاني & الثالث\\\midrule
+خلية أولى & خلية ثانية & خلية ثالثة وفيها نص أطول من السطر\\
+\end{longtable}
+
+\begin{tabular}{|r|c|l|}\hline
+\multicolumn{2}{|l|}{البند} & abc\\\cline{2-3}
+12 & المقدار & \begin{tabular}[t]{l|l}الأول & الثاني\\ab & 3\end{tabular}\\\hline
+\end{tabular}
+
+\begin{align}
+a &= b & c &= \begin{pmatrix}1 & 2\\3 & 4\end{pmatrix}
+\end{align}
+
+\begin{otherlanguage}{hebrew}
+\begin{tabular}{lr}
+ראשון & שלום\\
+טקסט ארוך & word
+\end{tabular}
+\end{otherlanguage}
+\end{document}

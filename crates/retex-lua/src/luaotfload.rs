@@ -940,7 +940,10 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             let rtl = match args.get(4) {
                 Some(Value::String(s)) => s.as_bytes() == b"TRT",
                 Some(Value::Integer(d)) => *d == 1,
-                _ => false,
+                // No direction (the cells of an alignment): `\textdir`.
+                _ => with_engine(lua, |e| {
+                    e.dir_param(retex_engine::primitives_gen::assign_dir::TEXTDIR) == 1
+                })?,
             };
             let h = match &head {
                 Value::UserData(u) => u

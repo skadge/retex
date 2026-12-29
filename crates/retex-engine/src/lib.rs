@@ -656,7 +656,8 @@ pub struct PackArgs {
     pub exactly: bool,
     /// `\boxmaxdepth`, for `vpack_filter`.
     pub maxdepth: Option<i32>,
-    /// The box's direction (0 TLT, 1 TRT, 2 LTL, 3 RTT).
+    /// The box's direction (0 TLT, 1 TRT, 2 LTL, 3 RTT; -1: not given, for
+    /// an alignment).
     pub dir: i8,
     /// The attributes when the box began.
     pub attr: Option<nodes::AttrList>,

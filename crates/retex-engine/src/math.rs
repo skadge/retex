@@ -1212,6 +1212,11 @@ impl Engine {
                 self.nodes.set_next(head, NodeRef::NULL);
                 let first = self.filter_list(Callback::VpackFilter, first, "vcenter");
                 let d = self.eqtb.dimen(dp::BOXMAXDEPTH);
+                // Observed: its direction is `\bodydir`, also when it is not
+                // that of the formula (`\mathdir`).
+                self.pack_dir = self
+                    .dir_param(crate::primitives_gen::assign_dir::BODYDIR)
+                    .rem_euclid(4) as i8;
                 let b = self.vpackage(first, spec, d);
                 self.pop_nest();
                 let n = self.new_noad(noad_sub::VCENTER);

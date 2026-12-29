@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+* Tables in right-to-left documents (Arabic, Hebrew, Persian): with babel's
+  `layout=tabular` the first column is on the right, and the text of cells is
+  no longer mirrored. The rows and cells of `\halign` and `\valign` have the
+  direction LuaTeX gives them, and so has `\vcenter` (#127).
 * A project's `latexmkrc` also sets `TEXFONTS`, the search path of the font
   files, with `ensure_path('TEXFONTS', './fonts//');` or an assignment to
   `$ENV{'TEXFONTS'}`.

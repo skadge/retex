@@ -520,17 +520,21 @@ impl Engine {
             let h = self.mode == Mode::RestrictedHorizontal;
             let (u, w) = if h {
                 let first = self.node_process_list(first, crate::nodeproc::Context::Hbox);
-                let first = self.filter_list(Callback::HpackFilter, first, "align_set");
+                let first =
+                    self.filter_cells(Callback::HpackFilter, first, "align_set", PackSpec::NATURAL);
                 let at = self.al().adj_tail;
                 self.ts.adjust_tail = Some(at);
                 self.ts.pre_adjust_tail = None;
+                self.pack_dir = self.align_dir(true);
                 let u = self.hpack(first, PackSpec::NATURAL);
                 let nt = self.ts.adjust_tail.take().unwrap_or(at);
                 self.al().adj_tail = nt;
                 let w = self.nodes.width(u);
                 (u, w)
             } else {
-                let first = self.filter_list(Callback::VpackFilter, first, "align_set");
+                let first =
+                    self.filter_cells(Callback::VpackFilter, first, "align_set", PackSpec::NATURAL);
+                self.pack_dir = self.align_dir(false);
                 let u = self.vpackage(first, PackSpec::NATURAL, 0);
                 (u, self.node_height(u))
             };
@@ -576,6 +580,46 @@ impl Engine {
         false
     }
 
+    /// The direction of the rows and the cells of an alignment. Observed:
+    /// an `\halign`'s is `\textdir`, a `\valign`'s `\bodydir`, as they are
+    /// outside the cells (a direction set in a cell is for its contents);
+    /// the empty boxes under a span have it too. So a table's first column
+    /// is on the right in a `\vbox dir TRT`.
+    fn align_dir(&self, halign: bool) -> i8 {
+        use crate::primitives_gen::assign_dir::{BODYDIR, TEXTDIR};
+        self.dir_param(if halign { TEXTDIR } else { BODYDIR })
+            .rem_euclid(4) as i8
+    }
+
+    /// The list filter of a cell, a row or a `\valign`'s preamble, whose
+    /// box has the size `spec`. Observed: the callback gets no direction,
+    /// and for a row or a preamble `\maxdepth` as the maximum depth.
+    fn filter_cells(
+        &mut self,
+        cb: Callback,
+        first: NodeRef,
+        group: &str,
+        spec: PackSpec,
+    ) -> NodeRef {
+        let maxdepth = match (cb, group) {
+            (Callback::VpackFilter, "align_set") => Some(0),
+            (Callback::VpackFilter, _) => Some(self.eqtb.dimen(dp::MAXDEPTH)),
+            _ => None,
+        };
+        self.pack_args = Some(crate::PackArgs {
+            size: match spec {
+                PackSpec::Exactly(w) | PackSpec::Additional(w) => w,
+            },
+            exactly: matches!(spec, PackSpec::Exactly(_)),
+            maxdepth,
+            dir: -1,
+            attr: None,
+        });
+        let first = self.filter_list(cb, first, group);
+        self.pack_args = None;
+        first
+    }
+
     /// Converts a packed box into an unset node.
     fn make_unset(&mut self, u: NodeRef, span: u16, st: i32, so: u8, sh: i32, ho: u8) {
         let b = match self.nodes.data(u) {
@@ -612,7 +656,9 @@ impl Engine {
             // while its list is still the current one (luatexja frees the
             // whatsits its hyphenate callback took out at hpack_filter).
             let first = self.node_process_list(first, crate::nodeproc::Context::Hbox);
-            let first = self.filter_list(Callback::HpackFilter, first, "fin_row");
+            let first =
+                self.filter_cells(Callback::HpackFilter, first, "fin_row", PackSpec::NATURAL);
+            self.pack_dir = self.align_dir(true);
             let p = self.hpack(first, PackSpec::NATURAL);
             self.pop_nest();
             self.append_to_vlist(p, "alignment");
@@ -627,7 +673,9 @@ impl Engine {
             }
             p
         } else {
-            let first = self.filter_list(Callback::VpackFilter, first, "fin_row");
+            let first =
+                self.filter_cells(Callback::VpackFilter, first, "fin_row", PackSpec::NATURAL);
+            self.pack_dir = self.align_dir(false);
             let p = self.vpack(first, PackSpec::NATURAL);
             self.pop_nest();
             self.tail_append(p);
@@ -697,18 +745,16 @@ impl Engine {
             }
         }
         // Package the preamble list to determine the tabskip amounts.
-        let (spec, _dir) = {
-            let dir = self.pop_saved();
+        let spec = {
+            // The direction of a box specification, which `\\halign` has
+            // not (see `align_dir`).
+            let _ = self.pop_saved();
             let v = self.pop_saved() as i32;
-            let code = self.pop_saved();
-            (
-                if code == 0 {
-                    PackSpec::Exactly(v)
-                } else {
-                    PackSpec::Additional(v)
-                },
-                dir,
-            )
+            if self.pop_saved() == 0 {
+                PackSpec::Exactly(v)
+            } else {
+                PackSpec::Additional(v)
+            }
         };
         let hmode = self.mode == Mode::InternalVertical;
         let mut plist = NodeRef::NULL;
@@ -747,7 +793,7 @@ impl Engine {
         } else {
             // Observed: a \valign's preamble goes through vpack_filter
             // (group "preamble"); an \halign's is not filtered.
-            let plist = self.filter_list(Callback::VpackFilter, plist, "preamble");
+            let plist = self.filter_cells(Callback::VpackFilter, plist, "preamble", spec);
             let p = self.vpack(plist, spec);
             // Restore widths from heights.
             let mut q = self.nodes.next(self.nodes.list_ptr(p));
@@ -794,6 +840,7 @@ impl Engine {
                     if o != 0 {
                         let r = self.nodes.next(q);
                         self.nodes.set_next(q, NodeRef::NULL);
+                        self.pack_dir = self.align_dir(hmode);
                         let b = self.hpack(q, PackSpec::NATURAL);
                         if let Some(bd) = self.nodes.box_data_mut(b) {
                             bd.shift = o;
@@ -871,6 +918,7 @@ impl Engine {
             n.subtype = 4;
             n.data = NodeData::Box(Box::new(nb));
         }
+        let dir = self.align_dir(hmode);
         let mut r = self.nodes.next(self.nodes.list_ptr(q));
         let mut s = self.nodes.next(pb.head);
         while !r.is_null() && !s.is_null() {
@@ -927,6 +975,7 @@ impl Engine {
                 let eb = self.nodes.new_null_box(hmode);
                 let swk = self.nodes.width(s);
                 if let Some(b) = self.nodes.box_data_mut(eb) {
+                    b.dir = dir;
                     if hmode {
                         b.width = swk;
                     } else {
