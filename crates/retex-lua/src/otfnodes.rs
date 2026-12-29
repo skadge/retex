@@ -34,7 +34,10 @@
 //! * Contextual lookups in the pre-break and post-break texts see the
 //!   text before and after the discretionary.
 //! * When two discretionaries follow each other directly, nothing is
-//!   shaped across them (`W\-\-o` gets no kern).
+//!   shaped across them (`W\-\-o` gets no kern). This includes two that a
+//!   ligature has made neighbours by taking the text between them: in
+//!   EB Garamond Italic, `ef\-fi\-e` gives `e{f-|ﬁ|ﬃ}{-||}e`, without the
+//!   kern between `ﬃ` and `e`.
 //! * In base mode, the discretionaries of hyphenation and of explicit
 //!   hyphens get no boundary kern before their pre-break text, nor
 //!   explicit hyphens in their replacement (as with TFM fonts).
@@ -732,12 +735,15 @@ fn n_chars(it: &ShapedItem) -> usize {
 
 /// Shapes a run with discretionaries as described in the module
 /// documentation. Returns `None` (leaving the nodes untouched) when the
-/// run cannot be handled that way.
+/// run cannot be handled that way. The items `dropped` (indices, in
+/// increasing order) of the shaped unbroken text are left out: kerns
+/// between discretionaries that are neighbours.
 fn shape_disc_run(
     e: &mut Engine,
     lf: &Arc<LoadedFont>,
     run: &DiscRun,
     ctx: &Context,
+    dropped: &[usize],
 ) -> Option<NodeRef> {
     let k = run.discs.len();
     let mode = lf.request.mode;
@@ -773,7 +779,11 @@ fn shape_disc_run(
         let chars: Vec<u32> = src.iter().map(|&n| chr(e, n)).collect();
         shape_text(lf, before, &chars, after, ctx.2, ctx.3)
     };
-    let u = shape_text(lf, &ctx.0, &uchars, &ctx.1, ctx.2, ctx.3);
+    let mut u = shape_text(lf, &ctx.0, &uchars, &ctx.1, ctx.2, ctx.3);
+    for &i in dropped.iter().rev() {
+        u.remove(i);
+    }
+    let u = u;
     let n = u.len();
     let is_kern = |i: usize| matches!(u[i], ShapedItem::Kern(_));
     let unsafe_at = |i: usize| matches!(&u[i], ShapedItem::Glyph(g) if g.unsafe_to_break);
@@ -899,6 +909,14 @@ fn shape_disc_run(
         }));
         regions.push((lo, hi, a, b));
     }
+    // Two discretionaries that share only a kern are neighbours: a ligature
+    // took the text between them. Nothing is kerned across them.
+    if !harf && dropped.is_empty() {
+        let shared: Vec<usize> = regions.windows(2).flat_map(|r| r[1].0..r[0].1).collect();
+        if !shared.is_empty() && shared.iter().all(|&i| is_kern(i)) {
+            return shape_disc_run(e, lf, run, ctx, &shared);
+        }
+    }
     // Groups of discretionaries that become one: overlapping ones in harf
     // mode (elsewhere an overlap is not handled).
     let mut groups: Vec<(usize, usize)> = Vec::new();
@@ -914,7 +932,7 @@ fn shape_disc_run(
         }
     }
     let mut pieces: Vec<Piece> = Vec::with_capacity(groups.len());
-    for &(first, last) in &groups {
+    for (gi, &(first, last)) in groups.iter().enumerate() {
         let lo = (first..=last).map(|i| regions[i].0).min().unwrap_or(0);
         let hi = (first..=last).map(|i| regions[i].1).max().unwrap_or(0);
         let (a, b) = (regions[first].2, regions[last].3);
@@ -985,7 +1003,11 @@ fn shape_disc_run(
             }
         }
         if !harf {
+            // No glyph stands between this discretionary and a neighbour.
+            let after_disc = gi > 0 && regions[groups[gi - 1].1].1 == lo;
+            let before_disc = groups.get(gi + 1).is_some_and(|g| regions[g.0].0 == hi);
             if left_kerns
+                && !after_disc
                 && let (Some(l), Some(r)) = (
                     lo.checked_sub(1).and_then(|i| glyph_id(&u[i])),
                     pre_items.first().and_then(glyph_id),
@@ -996,10 +1018,12 @@ fn shape_disc_run(
                     pre_items.insert(0, ShapedItem::Kern(k));
                 }
             }
-            if let (Some(l), Some(r)) = (
-                post_items.last().and_then(glyph_id),
-                u.get(hi).and_then(glyph_id),
-            ) {
+            if !before_disc
+                && let (Some(l), Some(r)) = (
+                    post_items.last().and_then(glyph_id),
+                    u.get(hi).and_then(glyph_id),
+                )
+            {
                 let k = lf.shaper.pair_kern(&lf.file, &lf.tex, l, r);
                 if k != 0 {
                     post_items.push(ShapedItem::Kern(k));
@@ -1234,7 +1258,8 @@ fn shape_runs(e: &mut Engine, lf: &Arc<LoadedFont>, mut run: DiscRun, ctx: &Cont
             }
         }
     }
-    shape_disc_run(e, lf, &run, ctx).unwrap_or_else(|| shape_separately(e, lf, &run, ctx.2, ctx.3))
+    shape_disc_run(e, lf, &run, ctx, &[])
+        .unwrap_or_else(|| shape_separately(e, lf, &run, ctx.2, ctx.3))
 }
 
 /// Shapes the segments and discretionary lists of `run` independently.

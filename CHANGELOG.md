@@ -47,6 +47,11 @@
   files that do not converge) and the messages about formats, downloads and
   fonts were still shown. Packages that are missing are listed only when the
   build fails.
+* OpenType fonts: a ligature between two hyphenation points is kept when the
+  font has a kern after it. EB Garamond Italic's `ffi` in "efficient" was
+  set as `f` and `fi`, and the other words of the line were moved. The
+  break before or after such a ligature no longer adds a kern that LuaTeX
+  does not have.
 
 ## 2.14.4 (2026-12-28)
 

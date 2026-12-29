@@ -1,0 +1,16 @@
+% Discretionaries that a ligature makes neighbours by taking the text
+% between them (tests/otf.rs): nothing is kerned across them, and the
+% ligature is kept where the font has a kern after it (EB Garamond Italic's
+% ffi and c). otf-neighbours.expected is lualatex's \showbox output.
+\documentclass{article}
+\begin{document}
+\language=255 % no patterns: only the explicit discretionaries
+\showboxdepth=10 \showboxbreadth=100
+\def\t#1{\setbox0\hbox{\x #1}\showbox0}
+\def\all{\t{ef\-fi\-cient}\t{ef\-fi\-e}\t{r\-f\-fi\-ce}\t{r\-f\-i}\t{of\-l\-'}%
+  \t{f\-f\-o}\t{eff\-i\-T}\t{of\-fi\discretionary{-}{}{c}e}}
+\font\x={file:EBGaramond-Italic.otf:mode=node;script=latn;+tlig} at 10pt \all
+\font\x={file:EBGaramond-Italic.otf:mode=base;script=latn;+tlig} at 10pt \all
+\font\x={file:EBGaramond-Regular.otf:mode=node;script=latn;+tlig} at 10pt \all
+\font\x={file:texgyretermes-regular.otf:mode=node;script=latn;+tlig} at 10pt \all
+\end{document}

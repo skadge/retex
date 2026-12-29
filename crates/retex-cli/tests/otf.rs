@@ -933,6 +933,18 @@ fn compare_boxes(name: &str, font: &str) {
     compare(&got, &expected);
 }
 
+/// Discretionaries that a ligature makes neighbours: `ef\-fi\-cient` keeps
+/// its ligature in EB Garamond Italic, which has a kern after it, and
+/// nothing is kerned across them.
+#[test]
+fn ligatures_between_discretionaries() {
+    if !have_font("texgyretermes-regular.otf") {
+        eprintln!("texgyretermes-regular.otf not installed; skipped");
+        return;
+    }
+    compare_boxes("otf-neighbours", "EBGaramond-Italic.otf");
+}
+
 /// Glyphs with a negative advance, which only their charstrings have: the
 /// brace of `\underbrace` below one character in Concrete Math (issue
 /// #118).
