@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+* A project's `latexmkrc` also sets `TEXFONTS`, the search path of the font
+  files, with `ensure_path('TEXFONTS', './fonts//');` or an assignment to
+  `$ENV{'TEXFONTS'}`.
+
 ## 2.14.6 (2026-12-29)
 
 This release makes the formulas of the word processor exports editable,

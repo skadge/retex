@@ -124,7 +124,9 @@ sue cartelle al percorso di ricerca di \TeX{}, prima di quelle di
 il percorso predefinito viene dopo. Un progetto che tiene un tema Beamer
 o una classe in una cartella propria è così compilato allo stesso modo da
 latexmk, Overleaf e retex. Lo stesso vale per \var{BIBINPUTS}, i database di
-BibTeX e biber, e per \var{BSTINPUTS}, gli stili di BibTeX, e anche per
+BibTeX e biber, per \var{BSTINPUTS}, gli stili di BibTeX, per
+\var{TEXFONTS}, i file dei font che un documento nomina
+(\texttt{\textbackslash setmainfont\{Own.otf\}}), e anche per
 un'assegnazione all'ambiente:
 \begin{source}
 ensure_path('BIBINPUTS', './bib//');
@@ -132,7 +134,7 @@ $ENV{'TEXINPUTS'} = './style//:' . $ENV{'TEXINPUTS'};
 \end{source}
 Il valore di un'assegnazione è composto da stringhe tra virgolette,
 variabili d'ambiente e \texttt{\$search\_path\_separator}, unite da punti,
-su una sola riga e fuori da ogni blocco. Una riga che imposta una delle tre
+su una sola riga e fuori da ogni blocco. Una riga che imposta una delle quattro
 variabili in altro modo è ignorata, con un avvertimento. Le altre variabili
 non vengono lette.
 

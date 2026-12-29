@@ -127,7 +127,9 @@ Standardpfad. Ein Projekt, das ein Beamer-Thema oder eine Klasse in einem
 eigenen Ordner hält, wird so von latexmk, Overleaf und retex gleich
 übersetzt. Dasselbe gilt für
 \var{BIBINPUTS}, die Datenbanken von BibTeX und biber, und für
-\var{BSTINPUTS}, die Stile von BibTeX, und auch für eine Zuweisung an die
+\var{BSTINPUTS}, die Stile von BibTeX, für \var{TEXFONTS}, die
+Schriftdateien, die ein Dokument nennt
+(\texttt{\textbackslash setmainfont\{Own.otf\}}), und auch für eine Zuweisung an die
 Umgebung:
 \begin{source}
 ensure_path('BIBINPUTS', './bib//');
@@ -136,7 +138,7 @@ $ENV{'TEXINPUTS'} = './style//:' . $ENV{'TEXINPUTS'};
 Der Wert einer Zuweisung besteht aus Zeichenketten in
 Anführungszeichen, Umgebungsvariablen und
 \texttt{\$search\_path\_separator}, durch Punkte verbunden, in einer Zeile
-und außerhalb von Blöcken. Eine Zeile, die eine der drei Variablen anders
+und außerhalb von Blöcken. Eine Zeile, die eine der vier Variablen anders
 setzt, bleibt mit einer Warnung unberücksichtigt. Andere Variablen werden
 nicht gelesen.
 

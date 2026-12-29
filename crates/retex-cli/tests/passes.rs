@@ -862,6 +862,61 @@ fn latexmkrc_search_paths_of_the_bibliography() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The `latexmkrc`'s `TEXFONTS` finds the fonts of a project's folder.
+#[test]
+fn latexmkrc_search_path_of_the_fonts() {
+    let dir = std::env::temp_dir().join(format!("retex-latexmkrc-fonts-{}", std::process::id()));
+    setup(&dir);
+    std::fs::create_dir_all(dir.join("fonts/more")).unwrap();
+    // A font metrics file without characters: the lengths of its parts,
+    // the checksum and the design size (10pt), one empty width, height,
+    // depth and italic correction, seven parameters.
+    let mut tfm: Vec<u8> = [19u16, 2, 1, 0, 1, 1, 1, 1, 0, 0, 0, 7]
+        .iter()
+        .flat_map(|n| n.to_be_bytes())
+        .collect();
+    tfm.extend([0, 0, 0, 0, 0, 0xA0, 0, 0]);
+    tfm.extend([0; 11 * 4]);
+    std::fs::write(dir.join("fonts/more/ownfont.tfm"), tfm).unwrap();
+    std::fs::write(
+        dir.join("f.tex"),
+        "\\font\\own=ownfont \\message{[\\fontname\\own]}\\csname end\\endcsname\n",
+    )
+    .unwrap();
+    let build = |rc: &str, options: &[&str]| {
+        std::fs::write(dir.join("latexmkrc"), rc).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args(["-fmt=mini", "-interaction=nonstopmode", "--no-aux-dir"])
+            .args(options)
+            .arg("f.tex")
+            .env("RETEX_CACHE", &dir)
+            .env_remove("TEXFONTS")
+            .env_remove("TFMFONTS")
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        (
+            std::fs::read_to_string(dir.join("f.log")).unwrap_or_default(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    let (log, err) = build("", &[]);
+    assert!(!log.contains("[ownfont]"), "{log}\n{err}");
+    let sep = if cfg!(windows) { ";" } else { ":" };
+    let set = "ensure_path('TEXFONTS', './fonts//');\n";
+    for rc in [
+        set.to_owned(),
+        format!("$ENV{{'TEXFONTS'}} = './fonts//{sep}' . $ENV{{'TEXFONTS'}};\n"),
+    ] {
+        let (log, err) = build(&rc, &[]);
+        assert!(log.contains("[ownfont]"), "{rc}{log}\n{err}");
+        assert!(!err.contains("does not read"), "{err}");
+    }
+    let (log, _) = build(set, &["--no-latexmkrc"]);
+    assert!(!log.contains("[ownfont]"), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// BibTeX runs on each `.aux` file with a bibliography of its own: one
 /// apart from the job's (multibib, bibunits), and one of `\include` only
 /// with chapterbib.

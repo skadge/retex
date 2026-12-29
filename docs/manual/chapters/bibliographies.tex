@@ -118,15 +118,16 @@ to \TeX's search path, before those of \var{TEXINPUTS} or
 them. A project that keeps a Beamer theme or a class in a folder of its
 own is built so by latexmk, Overleaf and retex alike. The
 same is read for \var{BIBINPUTS}, the databases of BibTeX and biber, and
-for \var{BSTINPUTS}, the styles of BibTeX, and as an assignment to the
-environment:
+for \var{BSTINPUTS}, the styles of BibTeX, for \var{TEXFONTS}, the font
+files that a document names (\texttt{\textbackslash setmainfont\{Own.otf\}}), and as an
+assignment to the environment:
 \begin{source}
 ensure_path('BIBINPUTS', './bib//');
 $ENV{'TEXINPUTS'} = './style//:' . $ENV{'TEXINPUTS'};
 \end{source}
 The value of an assignment is made of quoted strings, variables of the
 environment and \texttt{\$search\_path\_separator}, joined by dots, on one
-line and outside any block. A line that sets one of the three variables in
+line and outside any block. A line that sets one of the four variables in
 another way is left out, with a warning. Other variables are not read.
 
 \opt{--no-latexmkrc} leaves the file out for one build, and the setting

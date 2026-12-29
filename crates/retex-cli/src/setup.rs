@@ -125,6 +125,11 @@ impl retex_kpath::Env for InstalledTreeEnv {
         ) {
             return None;
         }
+        // The fonts of the project's latexmkrc; the user's environment
+        // counts, as for the other font paths.
+        if base == "TEXFONTS" {
+            return std::env::var(name).ok();
+        }
         retex_kpath::job_var(name).or_else(|| std::env::var(name).ok())
     }
 }
@@ -340,7 +345,10 @@ pub(crate) fn job_search_path(args: &Args, var: &str) -> Option<String> {
         value = path.value;
         changed |= path.changed;
     }
-    if let Some(overlay) = std::env::var_os(crate::worker::OVERLAY_VAR) {
+    // The overlaid files are the document's texts, no fonts.
+    if var != "TEXFONTS"
+        && let Some(overlay) = std::env::var_os(crate::worker::OVERLAY_VAR)
+    {
         let sep = if cfg!(windows) { ';' } else { ':' };
         value = Some(format!(
             "{}{sep}{}",
