@@ -385,3 +385,119 @@ fn tabular_rules_spans_and_multirow() {
     assert_eq!(content.matches("<table:table-row ").count(), 3);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Lines, pictures in lines and cells keep their place (#126).
+#[test]
+fn slides_keep_lines_formulas_and_frames() {
+    if !have("beamer.cls") || !have("listings.sty") {
+        eprintln!("skipped: beamer or listings is not installed");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-odp-lines-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    // A package that typesets frames when the document begins.
+    std::fs::write(
+        dir.join("course.sty"),
+        r"\AtBeginDocument{\begin{frame}\titlepage\end{frame}
+\begin{frame}{Outline}Contents\end{frame}}
+",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("t.tex"),
+        r"\documentclass{beamer}
+\usepackage{course,array,listings}
+\title{The Title}
+\lstset{basicstyle=\ttfamily\tiny,columns=fixed,language=C,commentstyle=\sffamily}
+\begin{document}
+\begin{frame}{Arrows}
+  \begin{itemize}
+    \item one \\ $\Rightarrow$ leading
+    \item before $\Rightarrow$ after
+  \end{itemize}
+\end{frame}
+\begin{frame}[fragile]{Code}
+\begin{lstlisting}
+int ticks ;                              /* remark */
+\end{lstlisting}
+\end{frame}
+\begin{frame}{Cells}
+  \begin{tabular}{lm{2cm}}
+    left & cell text \\
+    lower & \\
+  \end{tabular}
+\end{frame}
+\begin{frame}{Justified}
+  \rightskip=0pt \setbox0=\hbox{Several words on a line that TeX shrinks a little}%
+  \parbox{\dimexpr\wd0-4pt}{Several words on a line that TeX shrinks a little
+  and one more line}
+\end{frame}
+\end{document}
+",
+    )
+    .unwrap();
+    let convert = |format: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args([
+                "-interaction=nonstopmode",
+                &format!("--output-format={format}"),
+                "t.tex",
+            ])
+            .env("RETEX_CACHE", dir.join("cache"))
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let data = std::fs::read(dir.join(format!("t.{format}")))
+            .unwrap_or_else(|_| panic!("no file: {}", String::from_utf8_lossy(&out.stderr)));
+        retex_odf::unzip(&data).expect("a ZIP package")
+    };
+    let odp = convert("odp");
+    let content = odp.iter().find(|f| f.0 == "content.xml").unwrap();
+    let content = String::from_utf8(content.1.clone()).unwrap();
+    let slides: Vec<&str> = content.split("<draw:page ").skip(1).collect();
+    // The title page and the outline are slides of their own.
+    assert_eq!(slides.len(), 6);
+    assert!(slides[0].contains("The Title") && !slides[0].contains("Outline"));
+    // The text after a picture starts at a tab, in the text's style.
+    let tabbed = |slide: &str, text: &str| {
+        let before = &slide[..slide
+            .find(&format!(">{text}"))
+            .unwrap_or_else(|| panic!("no {text}: {slide}"))];
+        let span = before.rfind("<text:span ").unwrap();
+        let style = &before[span..];
+        before[..span].ends_with(&format!("{style}><text:tab/></text:span>"))
+    };
+    assert!(tabbed(slides[2], "leading"), "{}", slides[2]);
+    assert!(tabbed(slides[2], "after"), "{}", slides[2]);
+    // Code and what follows it far to the right are one line.
+    assert!(tabbed(slides[3], "/"), "{}", slides[3]);
+    assert!(!slides[3].contains("<text:line-break/>"), "{}", slides[3]);
+    assert!(!content.contains("fo:line-height=\"0pt\""));
+    // The cells of a table with paragraphs are not one paragraph.
+    let cell = slides[4].find("cell text").unwrap();
+    let left = slides[4].find("left").unwrap();
+    let (a, b) = (left.min(cell), left.max(cell));
+    assert!(slides[4][a..b].contains("</draw:frame>"), "{}", slides[4]);
+    // A line whose spaces TeX shrank has its characters closer.
+    let line = slides[5].find("Several").unwrap();
+    let style = slides[5][..line].rsplit("text:style-name=\"").next();
+    let style = style.unwrap().split('"').next().unwrap();
+    let def = content
+        .split(&format!("style:name=\"{style}\""))
+        .nth(1)
+        .unwrap();
+    let def = &def[..def.find("</style:style>").unwrap()];
+    assert!(def.contains("fo:letter-spacing=\"-"), "{def}");
+
+    let pptx = convert("pptx");
+    let slide = |n: usize| {
+        let name = format!("ppt/slides/slide{n}.xml");
+        let f = pptx.iter().find(|f| f.0 == name).unwrap();
+        String::from_utf8(f.1.clone()).unwrap()
+    };
+    assert!(!pptx.iter().any(|f| f.0 == "ppt/slides/slide7.xml"));
+    assert!(slide(6).contains(" spc=\"-"), "{}", slide(6));
+    assert!(slide(4).contains("<a:tab "), "{}", slide(4));
+    let _ = std::fs::remove_dir_all(&dir);
+}

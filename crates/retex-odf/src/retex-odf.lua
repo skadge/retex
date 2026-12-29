@@ -2125,7 +2125,9 @@ local tex_code = [[
   \edef#1##1{\noexpand\retexodf@heading\z@\noexpand\directlua{retexodf.keep = true}%
     \expandafter\noexpand\csname retexodf@\string#1\endcsname{##1}%
     \noexpand\directlua{retexodf.keep = nil retexodf.heading = nil}}}%
-\AtBeginDocument{%
+% With beamer, before the packages' code for the start of the document,
+% which can typeset frames (title pages, outlines).
+\def\retexodf@begin{\let\retexodf@begin\relax
   \@ifclassloaded{beamer}{\retexodf@beamer}{%
     \ifdefined\AddToHook\AddToHook{begindocument/end}{\retexodf@latex}\else\retexodf@latex\fi}%
   \retexodf@tabulars
@@ -2140,6 +2142,10 @@ local tex_code = [[
       \fi
     \fi
   \fi}%
+\ifdefined\AddToHook
+  \AddToHook{begindocument/before}{\@ifclassloaded{beamer}{\retexodf@begin}{}}%
+\fi
+\AtBeginDocument{\retexodf@begin}%
 ]]
 local lines = {}
 for l in tex_code:gmatch("[^\n]+") do

@@ -42,6 +42,8 @@ pub struct FontFace {
     cmap: Option<retex_font::cmap::Cmap>,
     /// The advance of each glyph, in ems.
     advances: Vec<f32>,
+    /// The width of a space, in ems, if the font's file is known.
+    pub space: Option<f64>,
     small_caps: HashSet<(u16, u16)>,
     /// Whether the font's lowercase letters are small capitals (Latin
     /// Modern Roman Caps).
@@ -76,6 +78,11 @@ impl FontFace {
             let inferiors = substitutions(&f, &[b"subs", b"sinf"]);
             let cmap = (!small_caps.is_empty() || !superiors.is_empty() || !inferiors.is_empty())
                 .then(|| f.cmap.clone());
+            let space = f
+                .cmap
+                .glyph(u32::from(b' '))
+                .and_then(|g| f.hmtx.advances.get(usize::from(g)))
+                .map(|w| f64::from(*w) / upem);
             let ext = if data.starts_with(b"OTTO") {
                 "otf"
             } else {
@@ -93,6 +100,7 @@ impl FontFace {
                 advances: (0..f.hmtx.advances.len())
                     .map(|g| (f64::from(f.hmtx.advances[g]) / upem) as f32)
                     .collect(),
+                space,
                 small_caps,
                 capitals: is_capitals(ps_name),
                 superiors,
@@ -111,6 +119,7 @@ impl FontFace {
             file: None,
             cmap: None,
             advances: Vec::new(),
+            space: None,
             small_caps: HashSet::new(),
             capitals: is_capitals(ps_name),
             superiors: HashSet::new(),
@@ -527,8 +536,15 @@ pub fn text_props(
     color: [f64; 3],
     raise: f64,
     small_caps: bool,
+    tracking: f64,
 ) -> String {
-    text_xml(&text_style(face, size, color, raise, small_caps))
+    let mut xml = text_xml(&text_style(face, size, color, raise, small_caps));
+    if tracking != 0.0
+        && let Some(end) = xml.rfind("/>")
+    {
+        xml.insert_str(end, &format!(" fo:letter-spacing=\"{}\"", pt(tracking)));
+    }
+    xml
 }
 
 /// The style of text in `face` at `size`, raised by `raise` points; its

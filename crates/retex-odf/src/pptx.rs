@@ -1074,6 +1074,10 @@ impl Pptx {
                 if raise != 0 {
                     let _ = write!(attrs, " baseline=\"{raise}\"");
                 }
+                let tracking = (s.tracking * 100.0).round() as i64;
+                if tracking != 0 {
+                    let _ = write!(attrs, " spc=\"{tracking}\"");
+                }
                 // CT_TextCharacterProperties: fill, latin, hlinkClick.
                 format!(
                     "<a:rPr{attrs}><a:solidFill><a:srgbClr val=\"{}\"/></a:solidFill><a:latin typeface=\"{}\"/>{link}</a:rPr>",
@@ -1129,17 +1133,19 @@ impl Pptx {
         pictures: &HashMap<&str, &[u8]>,
         styles: &mut Styles,
     ) -> String {
-        let mut body = String::new();
-        for p in &f.paras {
-            body.push_str(&self.para(p, f, pictures, styles));
-        }
         // A frame of text set flush left is not wrapped: its lines are
         // TeX's, which a reader's wider font would break again.
         let wrap = f.grow && f.paras.iter().all(|p| p.align == Align::Start);
+        // (LibreOffice wraps placeholders all the same.)
+        let room = f.room();
+        let mut body = String::new();
+        for p in &f.paras {
+            body.push_str(&self.para(p, f, room, pictures, styles));
+        }
         sp(
             id,
             ph.take(f.class),
-            [f.x, f.y, f.width, f.height],
+            [f.x, f.y, f.width + room, f.height],
             wrap,
             &body,
         )
@@ -1168,11 +1174,12 @@ impl Pptx {
         )
     }
 
-    /// A paragraph of a text frame.
+    /// A paragraph of a text frame, `room` wider than TeX's box.
     fn para(
         &mut self,
         p: &Paragraph,
         f: &TextFrame,
+        room: f64,
         pictures: &HashMap<&str, &[u8]>,
         styles: &mut Styles,
     ) -> String {
@@ -1229,6 +1236,11 @@ impl Pptx {
         if level.is_some() && !p.labelled {
             indent = 0.0;
         }
+        // The indent of a single line is a margin (see below).
+        if level.is_none() && p.lines.len() == 1 && mar_l + indent >= 0.0 {
+            mar_l += indent;
+            indent = 0.0;
+        }
         mar_l = mar_l.max(0.0);
         if mar_l + indent < 0.0 {
             indent = -mar_l;
@@ -1252,9 +1264,16 @@ impl Pptx {
             0 => String::new(),
             i => format!(" indent=\"{i}\""),
         };
+        let mar_r = match p.align {
+            Align::Justify => match emu(p.margin_right + room) {
+                0 => String::new(),
+                m => format!(" marR=\"{m}\""),
+            },
+            _ => String::new(),
+        };
         // CT_TextParagraphProperties: lnSpc, spcBef, bullet, tabLst.
         format!(
-            "<a:p><a:pPr marL=\"{}\"{lvl}{indent} algn=\"{}\"><a:lnSpc><a:spcPts val=\"{}\"/></a:lnSpc><a:spcBef><a:spcPts val=\"{}\"/></a:spcBef>{bullet}{}</a:pPr>{runs}<a:endParaRPr lang=\"en-US\" sz=\"{}\"/></a:p>",
+            "<a:p><a:pPr marL=\"{}\"{mar_r}{lvl}{indent} algn=\"{}\"><a:lnSpc><a:spcPts val=\"{}\"/></a:lnSpc><a:spcBef><a:spcPts val=\"{}\"/></a:spcBef>{bullet}{}</a:pPr>{runs}<a:endParaRPr lang=\"en-US\" sz=\"{}\"/></a:p>",
             emu(mar_l),
             align(p.align),
             centipoints(p.line_height).clamp(0, 158_400),

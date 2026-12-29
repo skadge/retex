@@ -107,6 +107,10 @@ pub struct Span<'a> {
     /// Whether a tab comes before the text: a skip wider than a space, or
     /// a picture before it. Its stop is at the run's start (`run.x0`).
     pub tab: bool,
+    /// The space added between characters: less than 0 in lines whose
+    /// spaces TeX shrank, which the reader sets as wide as the font's;
+    /// in a monospaced font, what a listing's columns are wider.
+    pub tracking: f64,
     /// The text (with the space before it, if one), in pieces in and out
     /// of links. Empty when the run is only a space after a tab.
     pub pieces: Vec<(String, Option<Link>)>,
@@ -150,6 +154,18 @@ pub struct TextFrame<'a> {
 }
 
 impl TextFrame<'_> {
+    /// What a frame that keeps its width is made wider by, for the lines
+    /// that are wider in the reader than in TeX: 0 for centred text (and
+    /// text set flush right), which is placed by the frame's width.
+    /// Justified paragraphs have it as their right margin.
+    pub fn room(&self) -> f64 {
+        if self.grow {
+            2.0 + 0.03 * self.width
+        } else {
+            0.0
+        }
+    }
+
     /// Whether the paragraphs are shown in the same states (the frame
     /// appears and disappears as a whole).
     pub fn uniform(&self) -> bool {
@@ -171,6 +187,9 @@ pub struct Paragraph<'a> {
     /// indent (0 in lists).
     pub margin: f64,
     pub indent: f64,
+    /// The right margin of a justified paragraph (0 for others), from the
+    /// frame's right edge.
+    pub margin_right: f64,
     /// The height of each line (TeX's baselines apart).
     pub line_height: f64,
     /// The left edge tab stops are measured from.
@@ -547,7 +566,11 @@ fn page_elements<'a>(
     let mut paras: Vec<Option<Para>> = bs
         .iter()
         .map(|b| match b {
-            Block::Para { node, parts, class } => Para::new(node, parts, *class, &page.regions),
+            Block::Para { node, parts, class } => {
+                let mut p = Para::new(node, parts, *class, &page.regions)?;
+                join_lines(&mut p.lines);
+                Some(p)
+            }
             _ => None,
         })
         .collect();
@@ -729,6 +752,24 @@ fn loose_math(bs: Vec<Block>) -> Vec<Block> {
     out
 }
 
+/// Joins the parts of a paragraph's line that are far apart (a listing's
+/// code and the comment after it): text on the same baseline, to the
+/// right, is on the same line, after a tab.
+fn join_lines(lines: &mut Vec<Line>) {
+    let mut k = 1;
+    while k < lines.len() {
+        let (a, b) = (&lines[k - 1], &lines[k]);
+        if (a.y() - b.y()).abs() < 0.1 && b.x0() > a.x1() {
+            let mut runs = std::mem::take(&mut lines[k].runs);
+            runs[0].1 = true;
+            lines[k - 1].runs.extend(runs);
+            lines.remove(k);
+        } else {
+            k += 1;
+        }
+    }
+}
+
 /// The spans of a line, with the links of `links` (boxes and targets).
 pub fn span_line<'a>(
     line: &Line<'a>,
@@ -736,13 +777,14 @@ pub fn span_line<'a>(
     links: &[([f64; 4], Link)],
 ) -> SpanLine<'a> {
     let y = line.y();
-    let mut spans = Vec::new();
+    let mut spans: Vec<Span> = Vec::new();
     let (mut ascent, mut descent) = (0.0f64, 0.0f64);
     let mut prev: Option<&Run> = None;
     for &(r, tab) in &line.runs {
         let face = fonts.get(&r.font);
         ascent = ascent.max(face.ascent * r.size);
         descent = descent.max(face.descent * r.size);
+        let space = face.space.map(|w| w * r.size);
         let mut text = r.text.clone();
         let gap = prev.map_or(0.0, |p| (r.x0 - p.x1) / r.size.max(p.size));
         // A space between words; a wider skip is a tab to the run.
@@ -753,7 +795,20 @@ pub fn span_line<'a>(
             && !p.text.ends_with(' ')
             && !text.starts_with(' ')
         {
-            text.insert(0, ' ');
+            // In the font whose space is nearest to TeX's: not in that of a
+            // word in typewriter type after it.
+            let gap = r.x0 - p.x1;
+            let before = fonts.get(&p.font).space.map(|w| w * p.size);
+            let nearer = before
+                .zip(space)
+                .is_some_and(|(b, s)| (b - gap).abs() + 0.01 < (s - gap).abs());
+            match spans.last_mut().filter(|_| nearer) {
+                Some(s) => match s.pieces.last_mut() {
+                    Some((t, None)) => t.push(' '),
+                    _ => s.pieces.push((" ".to_owned(), None)),
+                },
+                None => text.insert(0, ' '),
+            }
         }
         if tab {
             text = text.trim_start().to_owned();
@@ -767,15 +822,94 @@ pub fn span_line<'a>(
             run: r,
             raise: y - r.y,
             tab,
+            tracking: 0.0,
             pieces,
         });
         prev = Some(r);
     }
+    squeeze(&mut spans, None, fonts);
     SpanLine {
         spans,
         ascent,
         descent,
     }
+}
+
+/// The least change of the space between characters that readers keep: a
+/// hundredth of a millimetre, in points.
+const TRACKING: f64 = 72.0 / 2540.0;
+
+/// Moves the characters of a line closer where its spaces are narrower
+/// than their fonts' (TeX shrinks them in justified lines), so that the
+/// line, or its part up to a tab, is no wider in the reader than in TeX.
+/// `right`: the right edge of a justified line, which it stays clear of by
+/// a hundredth of its width (readers round the characters' widths, and
+/// break a line that they find too wide).
+fn squeeze(spans: &mut [Span], right: Option<f64>, fonts: &mut Fonts) {
+    let mut start = 0;
+    while start < spans.len() {
+        let end = (start + 1..spans.len())
+            .find(|&k| spans[k].tab)
+            .unwrap_or(spans.len());
+        let right = right.filter(|_| end == spans.len());
+        let part = &mut spans[start..end];
+        start = end;
+        // The spaces of the text, less what is between TeX's words.
+        let mut excess = 0.0;
+        let mut chars = 0usize;
+        let mut known = true;
+        for (k, s) in part.iter().enumerate() {
+            let r = s.run;
+            let text = || s.pieces.iter().flat_map(|(t, _)| t.chars());
+            chars += text().count();
+            let spaces = text().filter(|c| *c == ' ').count();
+            match fonts.get(&r.font).space {
+                Some(w) => excess += spaces as f64 * w * r.size,
+                None => known &= spaces == 0,
+            }
+            if k > 0 {
+                excess -= r.x0 - part[k - 1].run.x1;
+            }
+            for (i, _) in r.text.chars().enumerate().filter(|(_, c)| *c == ' ') {
+                if let Some(x) = r.char_x.get(i) {
+                    excess -= r.char_x.get(i + 1).unwrap_or(&r.x1) - x;
+                }
+            }
+        }
+        if !known {
+            continue;
+        }
+        let (x0, x1) = (part[0].run.x0, part[part.len() - 1].run.x1);
+        if let Some(right) = right {
+            excess += x1 + 0.01 * (x1 - x0) - right;
+        }
+        if excess > 0.25 && chars > 0 {
+            let steps = (excess / chars as f64 / TRACKING).ceil();
+            for s in part.iter_mut() {
+                s.tracking = -steps * TRACKING;
+            }
+        }
+        for s in part {
+            if let Some(t) = column_tracking(s.run, fonts) {
+                s.tracking = t;
+            }
+        }
+    }
+}
+
+/// The space between the characters of a run in a monospaced font whose
+/// columns are not as wide as the font's characters (listings' are 0.6em).
+fn column_tracking(r: &Run, fonts: &mut Fonts) -> Option<f64> {
+    let face = fonts.get(&r.font);
+    let width = face
+        .space
+        .filter(|_| retex_flow::fixed_pitch(&face.family))?
+        * r.size;
+    let columns = r.text.chars().count().checked_sub(1).filter(|n| *n > 1)?;
+    let last = *r.char_x.get(columns)?;
+    let steps = (((last - r.x0) / columns as f64 - width) / TRACKING).round();
+    // (More than a third of a character is not a listing's column.)
+    (steps != 0.0 && (steps * TRACKING).abs() < width / 3.0).then_some(steps * TRACKING)
 }
 
 /// Whether the first line of paragraph `next`, of several lines, is too
@@ -1260,15 +1394,11 @@ fn text_frame<'a>(
         };
         let list = p.depth > 0 && levels[segment[k]].is_some();
         let tab_origin = if list { p.l } else { left };
-        let spans: Vec<SpanLine> = p
+        let mut spans: Vec<SpanLine> = p
             .lines
             .iter()
             .map(|line| span_line(line, fonts, links))
             .collect();
-        // Where the paragraph's first baseline is in its line.
-        let d0 = spans[0].descent;
-        let mut a0 = h - d0;
-        let mut line_h = h;
         let a = p.node.mark.prop("A").unwrap_or("j");
         let align = match a {
             "c" => Align::Center,
@@ -1276,6 +1406,27 @@ fn text_frame<'a>(
             "l" => Align::Start,
             _ => Align::Justify,
         };
+        // A picture before a line's text: a tab to the text. (The first
+        // line's indent does it outside lists.)
+        if matches!(a, "j" | "l") {
+            for (k, line) in spans.iter_mut().enumerate() {
+                if let Some(first) = line.spans.first_mut()
+                    && (k > 0 || list)
+                    && first.run.x0 > p.l + 1.0
+                {
+                    first.tab = true;
+                }
+            }
+        }
+        if align == Align::Justify {
+            for line in &mut spans {
+                squeeze(&mut line.spans, Some(p.r), fonts);
+            }
+        }
+        // Where the paragraph's first baseline is in its line.
+        let d0 = spans[0].descent;
+        let mut a0 = h - d0;
+        let mut line_h = h;
         let (margin, indent) = if list {
             (0.0, 0.0)
         } else if matches!(a, "j" | "l") {
@@ -1313,6 +1464,11 @@ fn text_frame<'a>(
             space_before: space,
             margin,
             indent,
+            margin_right: if align == Align::Justify {
+                (right - p.r).max(0.0)
+            } else {
+                0.0
+            },
             line_height: h,
             tab_origin,
             list: segment[k],

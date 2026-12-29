@@ -100,13 +100,27 @@ marks of each page (`collect.rs`). What the front ends share:
   breaks (`text:line-break`), its baselines (fixed line heights; the
   first baseline placed from the font's descent), alignment and
   indentation; the paragraphs of one vertical list share a frame, unless
-  other text lies between them.
+  other text lies between them. So that readers do not break TeX's lines
+  again, flush-left and justified placeholders are 3% and 2pt wider than
+  TeX's box (justified paragraphs have this as their right margin), and
+  the characters of a line whose spaces TeX shrank are moved closer
+  (`fo:letter-spacing`, `spc` in PPTX), as readers set the font's own
+  spaces. The same property gives the text of listings, in a monospaced
+  font, the width of its columns.
+- **Tabs**: text after a picture (a formula in a font that cannot be
+  embedded) or after a gap wider than a space starts at a tab stop at
+  TeX's place. The tab is in the style of the text after it, because a
+  larger default size would move the baseline of the line.
 - Everything else that is drawn (backgrounds, rules, the theme's head and
   foot lines) is one SVG picture per slide, under the rest. Navigation
-  symbols are left out. Tabulars whose text can be text are table shapes.
+  symbols are left out. Tabulars whose text can be text are table shapes;
+  those whose cells hold paragraphs (role `table`) stay drawn, with the
+  text of each cell in a frame at its place.
 - **Titles**: frame titles and the title page's title are `title`
   placeholders, the subtitle a `subtitle` placeholder.
-- **Overlays**: the pages of a beamer frame make one slide. Their
+- **Overlays**: the pages of a beamer frame make one slide (frames are
+  counted from `begindocument/before`, as packages can typeset frames in
+  `\AtBeginDocument`). Their
   elements are matched by what they look like and where; what is on some
   pages only appears or disappears on a click (`ooo-entrance-appear`,
   `ooo-exit-disappear`), by paragraph inside a text frame when its

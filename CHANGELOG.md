@@ -6,6 +6,17 @@
   `layout=tabular` the first column is on the right, and the text of cells is
   no longer mirrored. The rows and cells of `\halign` and `\valign` have the
   direction LuaTeX gives them, and so has `\vcenter` (#127).
+* ODP and PPTX (#126):
+  * Frames that a package typesets in `\AtBeginDocument` (a title page, an
+    outline) are slides of their own. They were merged into one.
+  * Text after a formula that is a picture, such as `$\Rightarrow$`, is at
+    TeX's place, also where the formula starts the line, and its line is no
+    longer moved up.
+  * Lines that are slightly wider in LibreOffice than in TeX are not broken
+    again.
+  * The lines of listings with a comment far to the right are no longer lost,
+    and listings have the column width that TeX gives them.
+  * The cells of tables with `p`, `m` or `b` columns are at their places.
 * A project's `latexmkrc` also sets `TEXFONTS`, the search path of the font
   files, with `ensure_path('TEXFONTS', './fonts//');` or an assignment to
   `$ENV{'TEXFONTS'}`.

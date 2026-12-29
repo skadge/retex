@@ -140,6 +140,9 @@ pub fn para_parts<'a>(
             Item::Node(n) if n.role == "label" => parts.push(Part::Label(n)),
             Item::Node(n) if n.role == "notemark" => parts.push(Part::Mark(n)),
             Item::Node(n) if nested.contains(&n.role.as_str()) => inner.push(Block::Nested(n)),
+            // (In presentations.) A tabular whose cells hold paragraphs: the
+            // text of its cells, each at its place over what is drawn.
+            Item::Node(n) if n.role == "table" => blocks(n, *class, inner),
             Item::Node(n) if CAPTURED.contains(&n.role.as_str()) => {
                 parts.push(Part::Hole(Hole::Region(n)));
                 inner.push(Block::Region(n));

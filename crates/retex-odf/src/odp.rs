@@ -308,11 +308,17 @@ fn spans_xml(line: &SpanLine, left: f64, styles: &mut Styles, tabs: &mut Vec<f64
             r.color,
             s.raise,
             r.small_caps,
+            s.tracking,
         );
         let style = styles.text.get(props);
         if s.tab {
             tabs.push(r.x0 - left);
-            out.push_str("<text:tab/>");
+            // (In the run's style: a tab in the reader's default size would
+            // move the baseline of a line of a fixed height.)
+            let _ = write!(
+                out,
+                "<text:span text:style-name=\"{style}\"><text:tab/></text:span>"
+            );
         }
         for (piece, link) in &s.pieces {
             piece_xml(&mut out, piece, link.as_ref().map(href).as_deref(), &style);
@@ -500,12 +506,15 @@ fn text_frame(frame: &TextFrame, ids: &[Option<String>], id: &str, styles: &mut 
         .iter()
         .map(|l| l.as_ref().map(|l| list_style(l, styles)))
         .collect();
+    // (Frames that are not placeholders grow with their lines.)
+    let room = frame.class.map_or(0.0, |_| frame.room());
     let mut nesting = Nesting::default();
     let mut out = String::new();
     for (k, p) in frame.paras.iter().enumerate() {
         out.push_str(&para_xml(
             p,
             ids[k].as_deref(),
+            room,
             &list_styles,
             &mut nesting,
             styles,
@@ -517,16 +526,18 @@ fn text_frame(frame: &TextFrame, ids: &[Option<String>], id: &str, styles: &mut 
         frame_style(frame.class, frame.width, frame.grow, styles),
         pt(frame.x),
         pt(frame.y),
-        pt(frame.width),
+        pt(frame.width + room),
         pt(frame.height)
     )
 }
 
 /// A paragraph of a text frame, and the lists opened and closed before
-/// it; `id` its id, if it is animated.
+/// it; `id` its id, if it is animated; `room` what the frame is wider
+/// than TeX's box.
 fn para_xml(
     p: &Paragraph,
     id: Option<&str>,
+    room: f64,
     list_styles: &[Option<String>],
     nesting: &mut Nesting,
     styles: &mut Styles,
@@ -540,9 +551,14 @@ fn para_xml(
         text.push_str(&spans_xml(line, p.tab_origin, styles, &mut tabs));
     }
     let pstyle = styles.para.get(format!(
-        "<style:paragraph-properties fo:margin-top=\"{}\" fo:margin-bottom=\"0pt\" fo:margin-left=\"{}\" fo:margin-right=\"0pt\" fo:text-indent=\"{}\" fo:line-height=\"{}\" fo:text-align=\"{}\">{}</style:paragraph-properties>",
+        "<style:paragraph-properties fo:margin-top=\"{}\" fo:margin-bottom=\"0pt\" fo:margin-left=\"{}\" fo:margin-right=\"{}\" fo:text-indent=\"{}\" fo:line-height=\"{}\" fo:text-align=\"{}\">{}</style:paragraph-properties>",
         pt(p.space_before),
         pt(p.margin),
+        pt(if p.align == Align::Justify {
+            p.margin_right + room
+        } else {
+            0.0
+        }),
         pt(p.indent),
         pt(p.line_height),
         align_name(p.align),
