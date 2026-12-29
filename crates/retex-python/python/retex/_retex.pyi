@@ -17,6 +17,7 @@ class Diagnostic:
     source: Optional[str]
     notes: list[str]
     help: list[str]
+    category: Optional[str]
 
 class Document:
     pages: int

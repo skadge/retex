@@ -78,9 +78,9 @@ pub use retex_synctex as synctex;
 pub use retex_fragments as fragments;
 
 pub use embed::{
-    CancelToken, Check, CheckSection, CheckStatus, Diagnostic, Document, Error, Fix, Identity,
-    Image, Markdown, Outcome, Outputs, PdfX, PdfxRule, PrintCheck, Progress, RenderOptions, Retex,
-    Severity, ShellEscape, SvgOptions, clean, render_pdf,
+    CancelToken, Category, Check, CheckSection, CheckStatus, Diagnostic, Document, Error, Fix,
+    Identity, Image, Markdown, Outcome, Outputs, PdfX, PdfxRule, PrintCheck, Progress,
+    RenderOptions, Retex, Severity, ShellEscape, SvgOptions, clean, render_pdf,
 };
 pub use weboptions::{Layout, PageReferences, WebOptions};
 pub use worker_client::{

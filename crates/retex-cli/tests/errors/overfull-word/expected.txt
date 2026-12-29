@@ -1,4 +1,4 @@
-warning: `magnificent` sticks 7.6pt into the margin
+bad box: `magnificent` sticks 7.6pt into the margin
   --> main.tex:3:44
   |
 3 | \parbox{1.5cm}{\hyphenpenalty=10000 We saw magnificent views.}
@@ -6,4 +6,4 @@ warning: `magnificent` sticks 7.6pt into the margin
   │ help: \usepackage{microtype} often avoids this by adjusting the spacing; otherwise rephrase
   │       the sentence
 
-retex: wrote main.pdf with 1 warning (1 page, 5 KB) in <time> s, 2 passes; log in .retex/main-<hash>/main.log
+retex: wrote main.pdf with 1 bad box (1 page, 5 KB) in <time> s, 2 passes; log in .retex/main-<hash>/main.log

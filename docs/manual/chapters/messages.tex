@@ -49,10 +49,12 @@ and help. The kinds are:
     a file not found, an error in the bibliography's database. The
     document is probably not what you meant. Errors are listed first.
   \item[warning] something \LaTeX{} or a package warns about: an
-    undefined reference or citation, a line too wide, a font substituted,
-    a label defined twice. Many layout warnings (lines too wide, spacing
-    stretched) are shown one line each; \opt{--verbose} shows them all in
-    full.
+    undefined reference or citation, a font substituted, a label defined
+    twice.
+  \item[bad box] a line or a page that is too full, or whose spaces are
+    stretched too far (\TeX's overfull and underfull boxes). The last
+    line counts them apart from the other warnings. More than three are shown
+    one line each; \opt{--verbose} shows them all in full.
   \item[note] what the document itself writes to the terminal
     (\cs{typeout}, \cs{message}) or shows (\cs{show}, \cs{showthe},
     \cs{showbox}), with the line that did it. The messages of packages go
@@ -283,8 +285,8 @@ paper.tex:6: note: Hello from the document
     output, one record per event, for editors and other tools:
 \begin{shell}
 {"type":"diagnostic","severity":"error","message":"undefined command \\textbff",
- "origin":null,"file":"paper.tex","line":4,"column":6,"end_column":14,
- "source":"Some \\textbff{bold} text.","notes":[],
+ "category":null,"origin":null,"file":"paper.tex","line":4,"column":6,
+ "end_column":14,"source":"Some \\textbff{bold} text.","notes":[],
  "help":["did you mean \\textbf or \\textbar or \\textsf?"],
  "fixes":[{"column":6,"end_column":14,"replacement":"\\textbf"}, …]}
 \end{shell}
@@ -296,6 +298,10 @@ paper.tex:6: note: Hello from the document
     its findings;
     \opt{--symbols} adds the document's index for editors. Their schema
     is version~2, and stable: fields are only added.
+    In a \texttt{diagnostic}, \texttt{category} is \texttt{"layout"}
+    for a bad box, whose \texttt{severity} is \texttt{"warning"}, and
+    null for the others. The \texttt{warnings} of \texttt{finished}
+    include the bad boxes, which \texttt{bad\_boxes} counts.
 \end{itemize}
 
 \subsection{Endless expansions}

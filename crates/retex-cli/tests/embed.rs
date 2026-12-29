@@ -78,6 +78,27 @@ fn errors_are_diagnostics() {
     assert!(e.message.contains("\\foo"), "{e}");
 }
 
+/// The bad boxes have a category of their own, in Rust as in the JSON
+/// records, so that a program can group them without reading the messages.
+#[test]
+fn bad_boxes_have_a_category() {
+    let _serial = serial();
+    let doc = Retex::new()
+        .compile(
+            "\\documentclass{article}\n\\begin{document}\n\\hbox to 3cm{a very long line that \
+             does not fit at all in it}\n\n\\ref{nowhere}\n\\end{document}\n",
+        )
+        .expect("build");
+    let of = |text: &str| {
+        let d = doc.diagnostics().iter().find(|d| d.message.contains(text));
+        d.unwrap_or_else(|| panic!("no {text}: {:?}", doc.diagnostics()))
+            .category
+    };
+    assert_eq!(of("into the margin"), Some(retex::Category::Layout));
+    assert_eq!(of("nowhere"), None);
+    assert_eq!(retex::Category::Layout.id(), "layout");
+}
+
 #[test]
 fn no_output_is_an_error() {
     let _serial = serial();

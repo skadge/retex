@@ -777,6 +777,34 @@ pub struct Diagnostic {
     pub end_column: Option<u32>,
     /// Edits that fix it, on its line.
     pub fixes: Vec<Fix>,
+    /// What it is about, for grouping; `None` where retex does not say.
+    pub category: Option<Category>,
+}
+
+/// What a [`Diagnostic`] is about, whatever its message says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Category {
+    /// The layout: TeX's bad boxes (`Overfull \hbox`, `Underfull \vbox`),
+    /// lines and pages too full or stretched too far. The document's code
+    /// is right, and there can be hundreds of them. Their severity is
+    /// [`Severity::Warning`].
+    Layout,
+}
+
+impl Category {
+    /// Its name in the records of `--message-format=json`.
+    pub fn id(self) -> &'static str {
+        match self {
+            Category::Layout => "layout",
+        }
+    }
+
+    /// The category of that name; `None` for one this version of the
+    /// crate does not know.
+    pub fn from_id(id: &str) -> Option<Category> {
+        (id == "layout").then_some(Category::Layout)
+    }
 }
 
 /// An edit that fixes a [`Diagnostic`], on its line: the characters from
@@ -1788,6 +1816,7 @@ impl Diagnostic {
             help: Vec::new(),
             end_column: None,
             fixes: Vec::new(),
+            category: None,
         }
     }
 }
@@ -1820,6 +1849,7 @@ pub(crate) fn diagnostic(v: &serde_json::Value) -> Diagnostic {
         notes: strs("notes"),
         help: strs("help"),
         end_column: num("end_column"),
+        category: v["category"].as_str().and_then(Category::from_id),
         fixes: v["fixes"]
             .as_array()
             .map(|a| {

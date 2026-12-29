@@ -53,11 +53,13 @@ la sortie de retex, sont les suivantes.
     Le document ne correspond probablement pas à ce que l'auteur
     voulait. Les erreurs sont listées en premier.
   \item[warning] ce dont \LaTeX{} ou une extension avertit, par exemple
-    une référence ou une citation non définie, une ligne trop large, une
-    police substituée ou une étiquette définie deux fois. De nombreux
-    avertissements de mise en page (lignes trop larges, espacement
-    étiré) occupent une ligne chacun; \opt{--verbose} les affiche tous
-    en entier.
+    une référence ou une citation non définie, une police substituée ou
+    une étiquette définie deux fois.
+  \item[bad box] une ligne ou une page trop remplie, ou dont les espaces
+    sont trop étirés (les boîtes \emph{overfull} et \emph{underfull} de
+    \TeX). La dernière ligne les compte à part des autres avertissements.
+    Au-delà de trois, chacune tient sur une ligne; \opt{--verbose} les
+    affiche toutes en entier.
   \item[note] ce que le document lui-même écrit dans le terminal
     (\cs{typeout}, \cs{message}) ou affiche (\cs{show}, \cs{showthe},
     \cs{showbox}), avec la ligne qui en est à l'origine. Les messages des
@@ -315,8 +317,8 @@ paper.tex:6: note: Hello from the document
     l'intention des éditeurs et d'autres outils.
 \begin{shell}
 {"type":"diagnostic","severity":"error","message":"undefined command \\textbff",
- "origin":null,"file":"paper.tex","line":4,"column":6,"end_column":14,
- "source":"Some \\textbff{bold} text.","notes":[],
+ "category":null,"origin":null,"file":"paper.tex","line":4,"column":6,
+ "end_column":14,"source":"Some \\textbff{bold} text.","notes":[],
  "help":["did you mean \\textbf or \\textbar or \\textsf?"],
  "fixes":[{"column":6,"end_column":14,"replacement":"\\textbf"}, …]}
 \end{shell}
@@ -327,7 +329,12 @@ paper.tex:6: note: Hello from the document
     vérification de sa liste (\cref{sec:pdfx}), avec sa section, son
     nom, son statut et ses constats; \opt{--symbols} ajoute l'index du document destiné
     aux éditeurs. Leur schéma est la version~2, qui est stable, les
-    évolutions se limitant à l'ajout de champs.
+    évolutions se limitant à l'ajout de champs. Dans un
+    \texttt{diagnostic}, \texttt{category} vaut \texttt{"layout"} pour
+    une \emph{bad box}, dont la \texttt{severity} est
+    \texttt{"warning"}, et null pour les autres. Les \texttt{warnings}
+    de \texttt{finished} comprennent les \emph{bad boxes}, dont
+    \texttt{bad\_boxes} donne le nombre.
 \end{itemize}
 
 \subsection{Expansions sans fin}

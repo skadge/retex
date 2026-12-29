@@ -51,10 +51,13 @@ spiegazione e un aiuto. I tipi sono i seguenti.
     database della bibliografia. Il documento probabilmente non è quello
     voluto. Gli errori sono elencati per primi.
   \item[warning] ciò su cui \LaTeX{} o un pacchetto avverte: un
-    riferimento o una citazione non definiti, una riga troppo larga, un
-    font sostituito, un'etichetta definita due volte. Molti avvertimenti
-    di impaginazione (righe troppo larghe, spaziature dilatate) occupano
-    una riga ciascuno; \opt{--verbose} li mostra tutti per intero.
+    riferimento o una citazione non definiti, un font sostituito,
+    un'etichetta definita due volte.
+  \item[bad box] una riga o una pagina troppo piena, o con gli spazi
+    troppo dilatati (le scatole \emph{overfull} e \emph{underfull} di
+    \TeX). L'ultima riga le conta a parte rispetto agli altri
+    avvertimenti. Se sono più di tre, occupano una riga ciascuna;
+    \opt{--verbose} le mostra tutte per intero.
   \item[note] ciò che il documento stesso scrive sul terminale
     (\cs{typeout}, \cs{message}) o mostra (\cs{show}, \cs{showthe},
     \cs{showbox}), con la riga che lo ha prodotto. I messaggi dei
@@ -302,8 +305,8 @@ paper.tex:6: note: Hello from the document
     output, un record per evento, per gli editor e gli altri strumenti:
 \begin{shell}
 {"type":"diagnostic","severity":"error","message":"undefined command \\textbff",
- "origin":null,"file":"paper.tex","line":4,"column":6,"end_column":14,
- "source":"Some \\textbff{bold} text.","notes":[],
+ "category":null,"origin":null,"file":"paper.tex","line":4,"column":6,
+ "end_column":14,"source":"Some \\textbff{bold} text.","notes":[],
  "help":["did you mean \\textbf or \\textbar or \\textsf?"],
  "fixes":[{"column":6,"end_column":14,"replacement":"\\textbf"}, …]}
 \end{shell}
@@ -315,7 +318,11 @@ paper.tex:6: note: Hello from the document
     e i rilievi;
     \opt{--symbols} aggiunge l'indice del documento per gli editor. Il
     loro schema è la versione~2, ed è stabile: i campi vengono soltanto
-    aggiunti.
+    aggiunti. In un \texttt{diagnostic}, \texttt{category} è
+    \texttt{"layout"} per una \emph{bad box}, la cui \texttt{severity} è
+    \texttt{"warning"}, e null per gli altri. I \texttt{warnings} di
+    \texttt{finished} comprendono le \emph{bad boxes}, il cui numero è
+    dato da \texttt{bad\_boxes}.
 \end{itemize}
 
 \subsection{Espansioni infinite}

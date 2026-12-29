@@ -41,6 +41,9 @@ fn underfull_pages_are_explained() {
     );
     assert!(err.contains("did not fit"), "stderr:\n{err}");
     assert!(err.contains("\\raggedbottom"), "stderr:\n{err}");
+    // It is one of the bad boxes, which are counted apart.
+    assert!(err.contains("bad box: Page "), "stderr:\n{err}");
+    assert!(!err.contains("warning: Page"), "stderr:\n{err}");
     // The log keeps TeX's own message.
     let log = std::fs::read_to_string(dir.join("doc.log")).unwrap();
     assert!(log.contains("Underfull \\vbox"), "log:\n{log}");

@@ -336,6 +336,7 @@ pub fn prepare_embedded(
             notes: d.notes.clone(),
             help: d.help.clone(),
             end_column: None,
+            category: None,
             fixes: Vec::new(),
         }],
         log: String::new(),

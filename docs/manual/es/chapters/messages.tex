@@ -51,11 +51,13 @@ explicación y una ayuda. Los tipos son estos:
     de datos bibliográfica. Lo más probable es que el documento no sea
     el que se pretendía. Los errores se enumeran primero.
   \item[warning] algo de lo que advierte \LaTeX{} o un paquete: una
-    referencia o una cita no definida, una línea demasiado ancha, una
-    fuente sustituida, una etiqueta definida dos veces. Muchas
-    advertencias de composición (líneas demasiado anchas, espaciado
-    estirado) ocupan una línea cada una; \opt{--verbose} las muestra
-    todas completas.
+    referencia o una cita no definida, una fuente sustituida, una etiqueta
+    definida dos veces.
+  \item[bad box] una línea o una página demasiado llena, o con los
+    espacios demasiado estirados (las cajas \emph{overfull} y
+    \emph{underfull} de \TeX). La última línea las cuenta aparte de las
+    demás advertencias. Cuando hay más de tres, ocupan una línea cada
+    una; \opt{--verbose} las muestra todas completas.
   \item[note] lo que el propio documento escribe en el terminal
     (\cs{typeout}, \cs{message}) o muestra (\cs{show}, \cs{showthe},
     \cs{showbox}), con la línea que lo hizo. Los mensajes de los
@@ -309,8 +311,8 @@ paper.tex:6: note: Hello from the document
     herramientas:
 \begin{shell}
 {"type":"diagnostic","severity":"error","message":"undefined command \\textbff",
- "origin":null,"file":"paper.tex","line":4,"column":6,"end_column":14,
- "source":"Some \\textbff{bold} text.","notes":[],
+ "category":null,"origin":null,"file":"paper.tex","line":4,"column":6,
+ "end_column":14,"source":"Some \\textbff{bold} text.","notes":[],
  "help":["did you mean \\textbf or \\textbar or \\textsf?"],
  "fixes":[{"column":6,"end_column":14,"replacement":"\\textbf"}, …]}
 \end{shell}
@@ -321,7 +323,11 @@ paper.tex:6: note: Hello from the document
     su lista (\cref{sec:pdfx}), con su sección, su nombre, su estado y
     sus hallazgos;
     \opt{--symbols} añade el índice del documento para los editores. Su
-    esquema es la versión~2, y es estable: solo se añaden campos.
+    esquema es la versión~2, y es estable: solo se añaden campos. En
+    un \texttt{diagnostic}, \texttt{category} es \texttt{"layout"} para
+    una \emph{bad box}, cuya \texttt{severity} es \texttt{"warning"}, y
+    null para los demás. Las \texttt{warnings} de \texttt{finished}
+    incluyen las \emph{bad boxes}, cuyo número da \texttt{bad\_boxes}.
 \end{itemize}
 
 \subsection{Expansiones sin fin}

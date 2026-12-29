@@ -19,7 +19,7 @@ def check_fields(test, d):
     test.assertIn(d.severity, SEVERITIES)
     test.assertIsInstance(d.message, str)
     test.assertTrue(d.message)
-    for name in ("origin", "file", "source"):
+    for name in ("origin", "category", "file", "source"):
         v = getattr(d, name)
         test.assertTrue(v is None or isinstance(v, str), (name, v))
     for name in ("line", "column"):
@@ -95,6 +95,7 @@ class Warnings(unittest.TestCase):
             check_fields(self, w)
             self.assertEqual((w.file, w.line), ("document.tex", 4))
             self.assertIn(r"\ref{nowhere}", w.source)
+            self.assertIsNone(w.category)
             self.assertTrue(w.notes)
             self.assertTrue(w.help)
         self.assertIn("nowhere", ref.message)
@@ -107,6 +108,7 @@ class Warnings(unittest.TestCase):
         self.assertEqual(len(doc.warnings), 1, doc.diagnostics)
         w = doc.warnings[0]
         self.assertIn("margin", w.message)
+        self.assertEqual(w.category, "layout")
         self.assertEqual((w.file, w.line), ("document.tex", 4))
 
     def test_package_warning(self):

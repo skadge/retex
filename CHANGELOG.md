@@ -8,6 +8,14 @@
   (`\underbrace`, `\boxed`) stays a picture, and retex reports how many there
   are and on which pages. `--formulas=pictures` makes all formulas pictures
   as before (skadge/texcraft#265).
+* Overfull and underfull lines and pages are reported as `bad box`, and
+  counted apart from the warnings in the last line ("with 1 warning and 5 bad
+  boxes"). Programs find them by the new field `category`, which is
+  `layout`: `retex::Diagnostic::category` in Rust, `category` in Python and
+  in the records of `--message-format=json`, whose `finished` record has
+  `bad_boxes`. Their severity and the number of `warnings` there are
+  unchanged. A Rust program that builds a `Diagnostic` with a struct literal
+  has to add the field (#124).
 * Hints: `inputenc` and `fontenc` in a test for the engine (`\ifluatex`,
   `\ifPDFTeX`, `\ifdefined\directlua`...) are no longer reported as not
   needed. The document may load them for pdflatex only (#122).

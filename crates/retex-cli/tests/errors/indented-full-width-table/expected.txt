@@ -1,6 +1,6 @@
-warning: table wider than the text by 15.0pt
+bad box: table wider than the text by 15.0pt
   --> main.tex:6
   │ the table is as wide as the line and starts after the paragraph's indent (15.0pt)
   │ help: start the paragraph with \noindent, or make it narrower
 
-retex: wrote main.pdf with 1 warning (1 page, 4 KB) in <time> s, 2 passes; log in .retex/main-<hash>/main.log
+retex: wrote main.pdf with 1 bad box (1 page, 4 KB) in <time> s, 2 passes; log in .retex/main-<hash>/main.log

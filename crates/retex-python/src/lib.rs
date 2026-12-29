@@ -62,6 +62,9 @@ struct PyDiagnostic {
     notes: Vec<String>,
     /// How to fix it.
     help: Vec<String>,
+    /// What it is about: `"layout"` for lines and pages too full or
+    /// stretched too far, `None` where retex does not say.
+    category: Option<&'static str>,
 }
 
 impl From<&retex::Diagnostic> for PyDiagnostic {
@@ -81,6 +84,7 @@ impl From<&retex::Diagnostic> for PyDiagnostic {
             source: d.source.clone(),
             notes: d.notes.clone(),
             help: d.help.clone(),
+            category: d.category.map(retex::Category::id),
         }
     }
 }

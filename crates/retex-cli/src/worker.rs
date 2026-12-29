@@ -514,7 +514,8 @@ impl Worker {
             return;
         };
         let mut f = serde_json::json!({"type": "finished", "id": r.build.id, "status": status,
-            "output": null, "pages": null, "passes": 0, "errors": 0, "warnings": 0});
+            "output": null, "pages": null, "passes": 0, "errors": 0, "warnings": 0,
+            "bad_boxes": 0});
         if let Some(m) = message {
             f["message"] = m.into();
         }

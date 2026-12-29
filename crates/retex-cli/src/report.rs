@@ -6,6 +6,7 @@
 
 use std::io::Write;
 
+use crate::json::is_bad_box;
 use retex_engine::diag::{Diagnostic, Severity};
 
 /// Terminal styles.
@@ -54,7 +55,7 @@ fn write_one(out: &mut impl Write, s: &Style, d: &Diagnostic) {
         write_short(out, s, d, &head(s, d.severity));
         return;
     }
-    write_headed(out, s, d, &head(s, d.severity));
+    write_headed(out, s, d, &human_head(s, d));
 }
 
 /// The word heading a diagnostic of `severity`.
@@ -63,6 +64,16 @@ fn head(s: &Style, severity: Severity) -> String {
         Severity::Error => s.paint("1;31", "error"),
         Severity::Warning => s.paint("1;33", "warning"),
         Severity::Note => s.paint("1;32", "note"),
+    }
+}
+
+/// The word heading `d` in the human format. The short format keeps
+/// `warning` for a bad box: editors know the word.
+fn human_head(s: &Style, d: &Diagnostic) -> String {
+    if is_bad_box(d) {
+        s.paint("1;33", "bad box")
+    } else {
+        head(s, d.severity)
     }
 }
 
@@ -467,6 +478,7 @@ pub fn ended_before_pass(cancelled: bool) {
         .num("passes", Some(0.0))
         .num("errors", Some(if cancelled { 0.0 } else { 1.0 }))
         .num("warnings", Some(0.0))
+        .num("bad_boxes", Some(0.0))
         .opt_str("log", None)
         .raw(
             "texlive",
@@ -737,7 +749,7 @@ fn write_compact(out: &mut impl Write, s: &Style, d: &Diagnostic) {
     if config().format == Format::Short {
         return write_one(out, s, d);
     }
-    let head = head(s, d.severity);
+    let head = human_head(s, d);
     let origin = d
         .origin
         .as_ref()
@@ -763,14 +775,14 @@ fn write_compact(out: &mut impl Write, s: &Style, d: &Diagnostic) {
 
 /// `n` and `word`, plural if need be.
 fn plural(n: usize, word: &str) -> String {
-    match (n, word.ends_with('s')) {
+    match (n, word.ends_with(['s', 'x'])) {
         (1, _) => format!("1 {word}"),
         (_, true) => format!("{n} {word}es"),
         _ => format!("{n} {word}s"),
     }
 }
 
-/// Writes `ds` (errors or warnings, `kind` naming them): the first in
+/// Writes `ds` (errors, warnings or bad boxes, `kind` naming them): the first in
 /// full, the next ones (and minor warnings) on one line each, the rest
 /// counted. The count names `--verbose` and not the log, which has
 /// TeX's messages (`Underfull \vbox`) and none of BibTeX's (#124).
@@ -811,10 +823,7 @@ fn write_some(out: &mut impl Write, s: &Style, ds: &[&Diagnostic], kind: &str) {
         let _ = writeln!(
             out,
             "{}",
-            s.paint(
-                "2",
-                "(--verbose shows these warnings in full, with their help)"
-            )
+            s.paint("2", "(--verbose shows these in full, with their help)")
         );
     }
     if !rest.is_empty() && config().format == Format::Human {
@@ -824,8 +833,8 @@ fn write_some(out: &mut impl Write, s: &Style, ds: &[&Diagnostic], kind: &str) {
 
 /// Writes the diagnostics of a build (with `tools`', BibTeX's and
 /// makeindex's) and its summary line to stderr: errors first, then
-/// warnings, then hints about the source. Returns the number of errors
-/// and warnings.
+/// warnings, bad boxes, and hints about the source. Returns the number of
+/// errors and that of warnings with the bad boxes.
 pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) -> (usize, usize) {
     crate::progress::sum_up();
     if config().format == Format::Json {
@@ -848,10 +857,10 @@ pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) 
         .iter()
         .filter(|d| d.severity == Severity::Error)
         .collect();
-    let warnings: Vec<&Diagnostic> = all
+    let (boxes, warnings): (Vec<&Diagnostic>, Vec<&Diagnostic>) = all
         .iter()
         .filter(|d| d.severity == Severity::Warning)
-        .collect();
+        .partition(|d| is_bad_box(d));
     // What the document's own files write to the terminal, or show, in
     // order (package chatter stays in the log).
     if !cfg.quiet {
@@ -876,6 +885,7 @@ pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) 
     }
     if !cfg.quiet {
         write_some(&mut out, &s, &warnings, "warning");
+        write_some(&mut out, &s, &boxes, "bad box");
         let hints = document_hints();
         write_hints(
             &mut out,
@@ -944,7 +954,7 @@ pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) 
         let _ = writeln!(
             out,
             "{}",
-            summary_line(&s, end, errors.len(), warnings.len(), fancy)
+            summary_line(&s, end, [errors.len(), warnings.len(), boxes.len()], fancy)
         );
         if fancy && let Some(w) = &end.watch {
             let cause = match (&w.changed, w.restarted) {
@@ -966,7 +976,7 @@ pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) 
     if let Some(w) = &end.watch {
         watch_signals(w, errors.len(), end.output.is_some(), clear);
     }
-    (errors.len(), warnings.len())
+    (errors.len(), warnings.len() + boxes.len())
 }
 
 /// The marked span of `d`: its column and length, from 1.
@@ -1008,6 +1018,7 @@ fn present_json(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome)
         .iter()
         .filter(|d| d.severity == Severity::Warning)
         .count();
+    let boxes = all.iter().filter(|d| is_bad_box(d)).count();
     let status = match (end.output, errors) {
         _ if end.cancelled => "cancelled",
         (None, _) => "failed",
@@ -1038,6 +1049,7 @@ fn present_json(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome)
         .num("passes", Some(f64::from(end.passes)))
         .num("errors", Some(errors as f64))
         .num("warnings", Some(warnings as f64))
+        .num("bad_boxes", Some(boxes as f64))
         .str("log", end.log)
         .str(
             "engine",
@@ -1064,9 +1076,11 @@ fn present_json(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome)
 /// (`✓` or `✗`) and the facts separated by `·`; otherwise a sentence
 /// starting with `retex:`, as GNU programs write. Zero counts are left
 /// out, and so is the log when there is nothing in it to look at.
-fn summary_line(s: &Style, end: &Outcome, errors: usize, warnings: usize, fancy: bool) -> String {
+/// `counts`: the errors, the warnings and the bad boxes.
+fn summary_line(s: &Style, end: &Outcome, counts: [usize; 3], fancy: bool) -> String {
+    let [errors, warnings, boxes] = counts;
     let ok = errors == 0 && end.output.is_some();
-    let show_log = errors + warnings > 0 || config().verbose;
+    let show_log = counts != [0; 3] || config().verbose;
     let passes = plural(end.passes as usize, "pass");
     let secs = format!("{:.2} s", end.seconds);
     if fancy {
@@ -1120,6 +1134,9 @@ fn summary_line(s: &Style, end: &Outcome, errors: usize, warnings: usize, fancy:
         if warnings > 0 {
             counts.push(s.paint("1;33", &plural(warnings, "warning")));
         }
+        if boxes > 0 {
+            counts.push(s.paint("33", &plural(boxes, "bad box")));
+        }
         if !counts.is_empty() {
             parts.push(counts.join(", "));
         }
@@ -1138,11 +1155,15 @@ fn summary_line(s: &Style, end: &Outcome, errors: usize, warnings: usize, fancy:
         };
         return format!("{mark} {time}{}", parts.join(" · "));
     }
-    let with = match (errors, warnings) {
-        (0, 0) => String::new(),
-        (e, 0) => format!(" with {}", plural(e, "error")),
-        (0, w) => format!(" with {}", plural(w, "warning")),
-        (e, w) => format!(" with {} and {}", plural(e, "error"), plural(w, "warning")),
+    let found: Vec<String> = [(errors, "error"), (warnings, "warning"), (boxes, "bad box")]
+        .iter()
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, word)| plural(*n, word))
+        .collect();
+    let with = match found.split_last() {
+        None => String::new(),
+        Some((last, [])) => format!(" with {last}"),
+        Some((last, first)) => format!(" with {} and {last}", first.join(", ")),
     };
     let what = match (end.output, &end.kept) {
         (Some((name, pages, bytes)), _) => match &end.also {
@@ -1281,7 +1302,7 @@ mod tests {
     fn summary_lines() {
         let s = Style { color: false };
         let pdf = ("d.pdf".to_owned(), 3, 4000);
-        let line = |o: &Outcome, e, w, fancy| summary_line(&s, o, e, w, fancy);
+        let line = |o: &Outcome, e, w, fancy| summary_line(&s, o, [e, w, 0], fancy);
         assert_eq!(
             line(&outcome(Some(&pdf), None), 0, 0, false),
             "retex: wrote d.pdf (3 pages, 4 KB) in 0.50 s, 2 passes"
@@ -1306,6 +1327,21 @@ mod tests {
         assert_eq!(
             line(&outcome(None, None), 1, 0, false),
             "retex: no PDF written with 1 error in 0.50 s, 2 passes; log in l.log"
+        );
+        // Bad boxes are not counted as warnings (#124).
+        let boxes = |counts, fancy| summary_line(&s, &outcome(Some(&pdf), None), counts, fancy);
+        assert_eq!(
+            boxes([1, 2, 189], false),
+            "retex: wrote d.pdf with 1 error, 2 warnings and 189 bad boxes (3 pages, 4 KB) in \
+             0.50 s, 2 passes; log in l.log"
+        );
+        assert_eq!(
+            boxes([0, 0, 1], false),
+            "retex: wrote d.pdf with 1 bad box (3 pages, 4 KB) in 0.50 s, 2 passes; log in l.log"
+        );
+        assert_eq!(
+            boxes([0, 4, 2], true),
+            "✓ d.pdf · 3 pages · 4 KB · 0.50 s (2 passes) · 4 warnings, 2 bad boxes · log l.log"
         );
         // The PDF/X written next to the PDF.
         let mut both = outcome(Some(&pdf), None);
@@ -1398,12 +1434,12 @@ mod tests {
         let mut o = outcome(Some(&pdf), None);
         o.passes = 1;
         o.watch = Some(w);
-        let line = summary_line(&s, &o, 0, 0, true);
+        let line = summary_line(&s, &o, [0; 3], true);
         assert!(
             line.ends_with(" doc.pdf · 8 pages · 9 KB · 0.50 s (from page 3) · fixed 1 error"),
             "{line}"
         );
-        let line = summary_line(&s, &o, 0, 0, false);
+        let line = summary_line(&s, &o, [0; 3], false);
         assert_eq!(
             line,
             "retex: wrote doc.pdf (8 pages, 9 KB) in 0.50 s, 1 pass, resumed from page 3, \

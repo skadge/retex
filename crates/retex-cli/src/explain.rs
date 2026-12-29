@@ -314,6 +314,7 @@ pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
         }
         st.asked_file = false;
         let layout = is_layout(&d.message);
+        let bad_box = is_bad_box(&d.message);
         let rules: &[fn(&mut Diagnostic, &Context, &mut State) -> bool] = &[
             missing_file,
             unreadable_image,
@@ -350,6 +351,10 @@ pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
         }
         if layout {
             d.facts.push(("layout".to_owned(), String::new()));
+        }
+        if bad_box && d.fact(retex_engine::diag::BAD_BOX).is_none() {
+            d.facts
+                .push((retex_engine::diag::BAD_BOX.to_owned(), String::new()));
         }
         if d.severity == Severity::Error {
             st.errors += 1;
@@ -393,6 +398,13 @@ pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
         out.push(d);
     }
     merge_box_warnings(out)
+}
+
+/// Whether TeX's `message` is about a bad box, too full or too loose: TeX
+/// reports these after setting the box, and they are not warnings of
+/// LaTeX or of a package.
+fn is_bad_box(message: &str) -> bool {
+    message.starts_with("Overfull \\") || message.starts_with("Underfull \\")
 }
 
 /// Whether TeX's or LaTeX's `message` is about the layout only: lines

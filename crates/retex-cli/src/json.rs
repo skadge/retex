@@ -293,6 +293,11 @@ impl Object {
     }
 }
 
+/// Whether `d` is one of TeX's bad boxes.
+pub fn is_bad_box(d: &Diagnostic) -> bool {
+    d.fact(retex_engine::diag::BAD_BOX).is_some()
+}
+
 /// The record of a diagnostic (`hint` for hints about the source), with
 /// its marked span (`span`: the column and the length, from 1).
 pub fn diagnostic(d: &Diagnostic, hint: bool, span: Option<(usize, usize)>) -> Object {
@@ -305,6 +310,10 @@ pub fn diagnostic(d: &Diagnostic, hint: bool, span: Option<(usize, usize)>) -> O
     Object::new("diagnostic")
         .str("severity", severity)
         .str("message", &d.message)
+        .opt_str(
+            "category",
+            is_bad_box(d).then_some(crate::embed::Category::Layout.id()),
+        )
         .opt_str("origin", d.origin.as_deref())
         .opt_str(
             "file",
@@ -482,7 +491,7 @@ mod tests {
         assert_eq!(
             diagnostic(&d, false, Some((6, 8))).finish(),
             "{\"type\":\"diagnostic\",\"severity\":\"error\",\
-             \"message\":\"undefined command \\\\textbff\",\"origin\":null,\"file\":\"f.tex\",\
+             \"message\":\"undefined command \\\\textbff\",\"category\":null,\"origin\":null,\"file\":\"f.tex\",\
              \"line\":5,\"column\":6,\"end_column\":14,\"source\":null,\"notes\":[],\
              \"help\":[\"did you mean \\\"\\\\textbf\\\"?\"],\
              \"fixes\":[{\"column\":6,\"end_column\":14,\"replacement\":\"\\\\textbf\",\

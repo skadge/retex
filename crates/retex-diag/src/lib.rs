@@ -137,6 +137,10 @@ pub fn fix_title(help: &str) -> Option<String> {
     Some(first.to_uppercase().chain(chars).collect())
 }
 
+/// The fact of the diagnostics made from TeX's bad boxes (overfull and
+/// underfull), whatever their message says.
+pub const BAD_BOX: &str = "bad_box";
+
 impl Diagnostic {
     /// A diagnostic without location or help.
     pub fn new(severity: Severity, message: impl Into<String>) -> Self {

@@ -251,6 +251,33 @@ temporary directory's path.
 `retex-font` under them, work on `wasm32-unknown-unknown`: no threads, process ids or
 clock readings in their non-test code. CI checks it.
 
+## For hosts: API changes after 2.14.5
+
+In `main`, not yet released.
+
+```rust
+pub struct Diagnostic {
+    // ...
+    pub category: Option<Category>,   // what it is about, for grouping
+}
+#[non_exhaustive]
+pub enum Category { Layout }          // TeX's bad boxes
+Category::id(self) -> &'static str    // "layout", as in the JSON records
+Category::from_id(&str) -> Option<Category>
+```
+
+- A bad box (an overfull or underfull line or page) has the category
+  `Layout`. Its severity is still `Warning`, so that
+  `diagnostics().iter().filter(|d| d.severity == Severity::Warning)`
+  counts what it did. The category does not depend on the wording of the
+  message, which retex changes between versions.
+- `None` means that retex does not say. More categories may be added.
+- `Diagnostic` is not `#[non_exhaustive]`: a host that builds one with a
+  struct literal has to add `category: None`.
+- Through the worker, and in the JSON records, the field is `category`
+  (`"layout"` or `null`). The `finished` record has `bad_boxes`; its
+  `warnings` still include them.
+
 ## For hosts: API changes in 2.5.0
 
 In `main`, not yet released. From TeXCraft's requests for its browser

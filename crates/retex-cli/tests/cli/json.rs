@@ -48,7 +48,7 @@ fn diagnostics_and_the_end_of_the_build_as_json_lines() {
     assert!(
         lines.contains(
             &"{\"type\":\"diagnostic\",\"severity\":\"note\",\"message\":\"hello \\\"there\\\"\",\
-              \"origin\":null,\"file\":\"doc.tex\",\"line\":1,\"column\":null,\"end_column\":null,\
+              \"category\":null,\"origin\":null,\"file\":\"doc.tex\",\"line\":1,\"column\":null,\"end_column\":null,\
               \"source\":null,\"notes\":[],\"help\":[],\"fixes\":[]}"
         ),
         "{stdout}"

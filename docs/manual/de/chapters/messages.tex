@@ -52,10 +52,13 @@ Erklärung und eine Hilfe. Die Arten sind:
     ist dann vermutlich nicht so, wie es gemeint war. Fehler werden
     zuerst aufgeführt.
   \item[warning] etwas, wovor \LaTeX{} oder ein Paket warnt: ein
-    undefinierter Verweis oder ein undefiniertes Zitat, eine zu breite
-    Zeile, eine ersetzte Schrift, ein doppelt definiertes Label. Viele
-    Layout-Warnungen (zu breite Zeilen, gedehnte Abstände) erscheinen
-    mit je einer Zeile; \opt{--verbose} zeigt sie alle vollständig.
+    undefinierter Verweis oder ein undefiniertes Zitat, eine ersetzte
+    Schrift, ein doppelt definiertes Label.
+  \item[bad box] eine Zeile oder Seite, die zu voll ist oder deren
+    Abstände zu stark gedehnt sind (die \enquote{overfull} und
+    \enquote{underfull boxes} von \TeX). Die letzte Zeile zählt sie
+    getrennt von den übrigen Warnungen. Mehr als drei erscheinen mit je
+    einer Zeile; \opt{--verbose} zeigt sie alle vollständig.
   \item[note] was das Dokument selbst ins Terminal schreibt
     (\cs{typeout}, \cs{message}) oder anzeigt (\cs{show}, \cs{showthe},
     \cs{showbox}), mit der Zeile, die es veranlasst hat. Die Meldungen
@@ -306,8 +309,8 @@ paper.tex:6: note: Hello from the document
     andere Werkzeuge:
 \begin{shell}
 {"type":"diagnostic","severity":"error","message":"undefined command \\textbff",
- "origin":null,"file":"paper.tex","line":4,"column":6,"end_column":14,
- "source":"Some \\textbff{bold} text.","notes":[],
+ "category":null,"origin":null,"file":"paper.tex","line":4,"column":6,
+ "end_column":14,"source":"Some \\textbff{bold} text.","notes":[],
  "help":["did you mean \\textbf or \\textbar or \\textsf?"],
  "fixes":[{"column":6,"end_column":14,"replacement":"\\textbf"}, …]}
 \end{shell}
@@ -318,7 +321,11 @@ paper.tex:6: note: Hello from the document
     Prüfung seiner Liste (\cref{sec:pdfx}), mit Abschnitt, Name, Status
     und Befunden; \opt{--symbols} fügt den Symbolindex des
     Dokuments für Editoren hinzu. Ihr Schema hat die Version~2 und ist
-    stabil: Felder kommen nur hinzu.
+    stabil: Felder kommen nur hinzu. In einem \texttt{diagnostic} ist
+    \texttt{category} für eine \emph{bad box} \texttt{"layout"} (ihre
+    \texttt{severity} ist \texttt{"warning"}), sonst null. Die
+    \texttt{warnings} von \texttt{finished} schließen die \emph{bad
+    boxes} ein, deren Zahl \texttt{bad\_boxes} angibt.
 \end{itemize}
 
 \subsection{Endlose Expansionen}
