@@ -26,9 +26,17 @@ pagina di righe brevi, immagini e spazi.
 \subsection{Tutti e quattro i formati}
 
 \begin{itemize}
-  \item Formule, figure TikZ e figure PDF sono immagini (SVG, con
-    un'immagine PNG accanto nei file Word e PowerPoint). Le formule non
-    si possono modificare come equazioni del programma per ufficio.
+  \item Figure TikZ e figure PDF sono immagini (SVG, con un'immagine PNG
+    accanto nei file Word e PowerPoint), come lo sono le formule delle
+    presentazioni. Nei documenti di testo le formule si possono
+    modificare, tranne quelle con una parte che retex non converte (per
+    esempio \cs{underbrace} o \cs{boxed}), che sono anch'esse immagini.
+    retex indica quante sono e in quali pagine.
+  \item Word compone le formule con il proprio carattere matematico, e
+    quelle con un numero di equazione nello stile più piccolo delle
+    formule nella riga. In LibreOffice una formula ha l'aspetto del PDF
+    finché non viene modificata, poi il carattere dell'editor di formule.
+    L'opzione \opt{--formulas=pictures} conserva l'aspetto del PDF.
   \item Il testo nelle scritture da destra a sinistra (arabo, ebraico),
     in scrittura verticale e in alcune scritture indiane (devanagari) non
     viene ancora riportato correttamente.

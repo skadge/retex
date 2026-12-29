@@ -2207,7 +2207,7 @@ impl Document {
             media,
             (&web.0, &web.1),
             "document",
-            false,
+            (false, true),
         );
         Ok((data, files))
     }

@@ -411,11 +411,8 @@ transitional XSDs.
 | 3, PPTX | done: master, layouts and theme; text boxes, bullets, title placeholders, the slide background, pictures, notes, transitions, links (to slides too); overlays (appear and disappear by shape and by paragraph); tables, image bullets, media without the `p14` extension | |
 | 4, PPTX | done: what most slides draw alike (the theme's head and foot lines, the title bar) in the master; a slide per page as an option (`--overlays=slides`); the media extension (`p14:media`, trimming, autostart); embedded fonts (Embedded OpenType parts). Open: a check in PowerPoint (whether it uses CFF-based fonts embedded this way, bullets' sizes, raised text, the first baseline under exact line spacing) | 6 to 9 days |
 
-Mathematics stays pictures, as in ODT. Editable formulas (OMML in DOCX,
-formula objects in ODT) need the structure of each formula, which the
-marks do not keep (they are taken after `mlist_to_hlist`): MathML from
-luamml, or a pass over the noads, then a mapping to OMML (`m:f`,
-`m:sSup`, `m:rad`, `m:nary`, `m:d`, `m:m`). A project of its own.
+Mathematics stays pictures in PPTX. In DOCX it is Office Math, made from
+the tree of each formula (`flow.md`, *Formulas*).
 
 ## Risks
 

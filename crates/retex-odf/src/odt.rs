@@ -39,7 +39,7 @@ const MIME: &str = "application/vnd.oasis.opendocument.text";
 /// The package of `flow` as an ODT document.
 pub fn write(flow: Flow) -> Vec<u8> {
     let (flow, frames) = &flat(flow);
-    let (mut content, mut styles) = document(flow, frames);
+    let (mut content, mut styles, objects) = document(flow, frames);
     // The fonts that no style names (those of formulas shown as pictures)
     // are left out.
     let (used, unused): (Vec<Font>, Vec<Font>) = flow.fonts.iter().cloned().partition(|f| {
@@ -53,7 +53,7 @@ pub fn write(flow: Flow) -> Vec<u8> {
             part.insert_str(at, &decls);
         }
     }
-    let files: Vec<_> = flow
+    let mut files: Vec<_> = flow
         .resources
         .iter()
         .filter(|(name, _)| !unused.iter().any(|f| f.resource.as_ref() == Some(name)))
@@ -66,6 +66,9 @@ pub fn write(flow: Flow) -> Vec<u8> {
             (name.clone(), media_type, r.data.clone())
         })
         .collect();
+    for (k, (math, size)) in objects.iter().enumerate() {
+        files.extend(formula_object(&object_name(k), math, *size));
+    }
     package(MIME, &content, &styles, &files, &flow.metadata)
 }
 
@@ -89,8 +92,9 @@ fn picture_style(name: &str) -> String {
     )
 }
 
-/// The content and the styles of the document, without its fonts.
-fn document(flow: &Flow, frames: &Frames) -> (String, String) {
+/// The content and the styles of the document, without its fonts, and its
+/// formulas (their XML, their size).
+fn document(flow: &Flow, frames: &Frames) -> (String, String, Vec<(String, f64)>) {
     let labels = flow.blocks.iter().find_map(chapter_label);
     let named = Named::new(flow);
     let mut w = Writer::new(flow, labels.is_some());
@@ -133,7 +137,38 @@ fn document(flow: &Flow, frames: &Frames) -> (String, String) {
         heads.auto,
         heads.masters,
     );
-    (content, styles)
+    (content, styles, w.objects)
+}
+
+/// The name of formula object `k` of the package.
+fn object_name(k: usize) -> String {
+    format!("Formula{}", k + 1)
+}
+
+/// The files of formula object `name`: a document of its own, whose
+/// settings have the size of its text, in whole points.
+fn formula_object(name: &str, math: &str, size: f64) -> [(String, &'static str, Vec<u8>); 3] {
+    let settings = format!(
+        "{XML_HEAD}<office:document-settings {NS} office:version=\"1.3\"><office:settings><config:config-item-set config:name=\"ooo:configuration-settings\"><config:config-item config:name=\"BaseFontHeight\" config:type=\"short\">{}</config:config-item></config:config-item-set></office:settings></office:document-settings>\n",
+        size.round().clamp(4.0, 127.0)
+    );
+    [
+        (
+            format!("{name}/"),
+            "application/vnd.oasis.opendocument.formula",
+            Vec::new(),
+        ),
+        (
+            format!("{name}/content.xml"),
+            "text/xml",
+            format!("{XML_HEAD}{math}\n").into_bytes(),
+        ),
+        (
+            format!("{name}/settings.xml"),
+            "text/xml",
+            settings.into_bytes(),
+        ),
+    ]
 }
 
 /// The label of the first chapter that has one, in `b`.
@@ -454,6 +489,10 @@ struct Writer<'f> {
     named: Option<&'f Named>,
     /// The frames of the paragraphs of boxes.
     frames: Option<&'f Frames>,
+    /// The formulas of the body so far (their XML, their size), and that of
+    /// the picture to be written.
+    objects: Vec<(String, f64)>,
+    object: Option<usize>,
     written: usize,
     role: &'static str,
 }
@@ -465,6 +504,8 @@ impl<'f> Writer<'f> {
             text: StyleSet::new("text", "T"),
             para: StyleSet::new("paragraph", "P"),
             lists: StyleSet::new_list("L"),
+            objects: Vec::new(),
+            object: None,
             list_around: None,
             tables: StyleSet::new("table", "Tb"),
             columns: StyleSet::new("table-column", "TbC"),
@@ -927,9 +968,15 @@ impl<'f> Writer<'f> {
                     } else {
                         format!("<svg:title>{}</svg:title>", escape(p.text()))
                     };
+                    let object = self.object.take().map_or(String::new(), |k| {
+                        format!(
+                            "<draw:object xlink:href=\"./{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>",
+                            object_name(k)
+                        )
+                    });
                     let _ = write!(
                         out,
-                        "<draw:frame draw:style-name=\"{}\" text:anchor-type=\"as-char\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\" draw:z-index=\"0\"><draw:image xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"{mime}/>{title}</draw:frame>",
+                        "<draw:frame draw:style-name=\"{}\" text:anchor-type=\"as-char\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\" draw:z-index=\"0\">{object}<draw:image xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"{mime}/>{title}</draw:frame>",
                         self.picture,
                         pt(-p.above),
                         pt(p.width),
@@ -938,7 +985,16 @@ impl<'f> Writer<'f> {
                     );
                 }
                 Inline::Note(n) => self.note(out, n),
-                Inline::Formula(f) => self.line(out, &f.shown),
+                // The formula, and the picture that shows it until it is
+                // edited. (In heads and feet: the picture.)
+                Inline::Formula(f) => {
+                    if self.named.is_some() && crate::formulas::one_picture(f) {
+                        self.object = Some(self.objects.len());
+                        let size = crate::formulas::text_size(f, line, &self.flow.text_styles);
+                        self.objects.push((f.math.formula_object(), size));
+                    }
+                    self.line(out, &f.shown);
+                }
                 Inline::Anchor(name) => {
                     let _ = write!(out, "<text:bookmark text:name=\"{}\"/>", escape(name));
                 }
@@ -1442,7 +1498,7 @@ mod tests {
             ],
             ..Flow::default()
         };
-        let (content, styles) = document(&flow, &Frames::new());
+        let (content, styles, _) = document(&flow, &Frames::new());
         let style = |name: &str| {
             let from = styles.find(&format!("style:name=\"{name}\"")).expect(name);
             let rest = &styles[from..];

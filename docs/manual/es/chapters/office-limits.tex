@@ -27,10 +27,17 @@ imágenes y los espacios.
 \subsection{Los cuatro formatos}
 
 \begin{itemize}
-  \item Las fórmulas, las figuras de TikZ y las figuras PDF son imágenes
-    (SVG, con una imagen PNG al lado en los archivos de Word y
-    PowerPoint). Las fórmulas no se pueden editar como ecuaciones
-    propias del programa de ofimática.
+  \item Las figuras de TikZ y las figuras PDF son imágenes (SVG, con una
+    imagen PNG al lado en los archivos de Word y PowerPoint), al igual
+    que las fórmulas de las presentaciones. En los documentos de texto
+    las fórmulas se pueden editar, salvo las que tienen una parte que
+    retex no convierte (\cs{underbrace} o \cs{boxed}, por ejemplo), que también
+    son imágenes. retex indica cuántas hay y en qué páginas.
+  \item Word compone las fórmulas con su propio tipo matemático, y las
+    que llevan número de ecuación en el estilo más pequeño de las
+    fórmulas en línea. En LibreOffice, una fórmula se ve como en el PDF
+    hasta que se edita, y después con el tipo del editor de fórmulas. La
+    opción \opt{--formulas=pictures} conserva el aspecto del PDF.
   \item El texto en escrituras de derecha a izquierda (árabe, hebreo),
     en escritura vertical y en algunas escrituras índicas (devanagari)
     todavía no se traslada correctamente.

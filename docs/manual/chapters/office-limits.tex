@@ -24,9 +24,17 @@ pictures and spaces are on the page.
 \subsection{All four formats}
 
 \begin{itemize}
-  \item Formulas, TikZ pictures and PDF figures are pictures (SVG, with
-    a PNG image beside it in Word and PowerPoint files). Formulas
-    cannot be edited as the office program's own equations.
+  \item TikZ pictures and PDF figures are pictures (SVG, with a PNG
+    image beside it in Word and PowerPoint files), as are the formulas
+    of presentations. In text documents, formulas can be edited, except
+    those with a part that retex does not convert (\cs{underbrace} or
+    \cs{boxed}, for example), which are pictures too. retex reports how
+    many there are and on which pages.
+  \item Word sets formulas in its own mathematical font, and one with an
+    equation number in the smaller style of formulas in a line. In
+    LibreOffice, a formula looks as in the PDF until it is edited, and
+    in the font of the formula editor afterwards. The option
+    \opt{--formulas=pictures} keeps the appearance of the PDF.
   \item Text in right-to-left scripts (Arabic, Hebrew), in vertical
     writing, and in some Indic scripts (Devanagari) does not come
     through correctly yet.

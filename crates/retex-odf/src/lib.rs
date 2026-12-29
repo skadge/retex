@@ -61,6 +61,7 @@ mod wordnumbering;
 mod wordstyles;
 mod zip;
 
+use retex_flow::{Flow, Formula};
 use retex_pdf_reader::PdfFile;
 
 pub use epub::EpubOptions;
@@ -86,6 +87,9 @@ pub struct Options<'a> {
     /// Presentations: a slide per page, where a beamer frame's pages (its
     /// overlays) are otherwise one slide and its animations.
     pub slide_per_page: bool,
+    /// ODT and DOCX: the formulas whose structure is known are formulas of
+    /// the word processor, which its editor opens (otherwise pictures).
+    pub editable_formulas: bool,
 }
 
 /// The converted document.
@@ -110,12 +114,23 @@ pub fn pptx(pdf: &PdfFile, opts: &Options) -> Converted {
 
 /// Converts the pages of `pdf` to the flowing text of an ODT document.
 pub fn odt(pdf: &PdfFile, opts: &Options) -> Converted {
-    let mut f = build::build(pdf, opts).without_pages();
+    let mut f = editable(build::build(pdf, opts), opts, &formulas::one_picture).without_pages();
     let warnings = std::mem::take(&mut f.warnings);
     Converted {
         data: odt::write(f),
         warnings,
     }
+}
+
+/// `f` with the formulas that `can` chooses as formulas, if `opts` asks
+/// for them, and a warning about those that stay pictures.
+fn editable(f: Flow, opts: &Options, can: &dyn Fn(&Formula) -> bool) -> Flow {
+    if !opts.editable_formulas {
+        return f.with_shown_formulas();
+    }
+    let mut f = f.with_formulas(can);
+    f.warnings.extend(formulas::pictures_note(&f.blocks));
+    f
 }
 
 /// Converts the pages of `pdf` to the flowing text of an HTML document
@@ -159,10 +174,9 @@ pub fn html_files(pdf: &PdfFile, opts: &Options, html: &HtmlOptions, stem: &str)
 /// Converts the pages of `pdf` to the flowing text of a DOCX document
 /// (Office Open XML, as Word reads it).
 pub fn docx(pdf: &PdfFile, opts: &Options) -> Converted {
-    let mut f = build::build(pdf, opts)
+    let mut f = editable(build::build(pdf, opts), opts, &formulas::has_picture)
         .without_pages()
-        .with_shown_labels()
-        .with_shown_formulas();
+        .with_shown_labels();
     let warnings = std::mem::take(&mut f.warnings);
     Converted {
         data: docx::write(f),

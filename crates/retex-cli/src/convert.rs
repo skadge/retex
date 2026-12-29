@@ -115,7 +115,7 @@ fn odf_output(args: &Args, r: &mut PassResult) {
         &media,
         (&args.html, &args.epub),
         &stem,
-        args.overlay_slides,
+        (args.overlay_slides, !args.formula_pictures),
     );
     // Markdown's pictures are named in their directory.
     if format == cmdline::OutputFormat::Markdown {
@@ -207,7 +207,8 @@ type Converted = (Vec<u8>, Vec<(String, Vec<u8>)>, Vec<String>);
 /// `epub` say, Markdown's references to pages as EPUB's, HTML's
 /// files named after `stem`); the files it refers to are read from
 /// `doc_dir`; presentations with a slide per page with
-/// `slide_per_page` (`--overlays=slides`).
+/// `slide_per_page` (`--overlays=slides`), formulas that word processors
+/// edit with `editable_formulas` (not with `--formulas=pictures`).
 pub(crate) fn convert_odf(
     pdf: &retex_pdf_reader::PdfFile,
     format: cmdline::OutputFormat,
@@ -215,7 +216,7 @@ pub(crate) fn convert_odf(
     media: &str,
     (html, epub): (&retex_odf::HtmlOptions, &retex_odf::EpubOptions),
     stem: &str,
-    slide_per_page: bool,
+    (slide_per_page, editable_formulas): (bool, bool),
 ) -> Converted {
     // The fonts' files, to embed, by PostScript name: those the document
     // was typeset with, else (Type 1 fonts' substitutes) an installed one.
@@ -253,6 +254,7 @@ pub(crate) fn convert_odf(
         find_font: &find_font,
         read_file: &read_file,
         slide_per_page,
+        editable_formulas,
     };
     match format {
         cmdline::OutputFormat::Markdown => {

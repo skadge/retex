@@ -586,17 +586,19 @@ pub fn each_line(blocks: &mut [Block], f: &mut dyn FnMut(&mut Vec<Inline>)) {
 
 /// `blocks` with each formula as TeX set it, for the formats without a
 /// notation for its structure.
-fn show_formulas(blocks: &mut [Block]) {
-    fn line(l: &mut Vec<Inline>) {
+fn show_formulas(blocks: &mut [Block], keep: &dyn Fn(&Formula) -> bool) {
+    fn line(l: &mut Vec<Inline>, keep: &dyn Fn(&Formula) -> bool) {
         for mut i in std::mem::take(l) {
             match &mut i {
                 Inline::Formula(f) => {
-                    line(&mut f.shown);
-                    l.append(&mut f.shown);
-                    continue;
+                    line(&mut f.shown, keep);
+                    if !keep(f) {
+                        l.append(&mut f.shown);
+                        continue;
+                    }
                 }
-                Inline::Link(_, inner) | Inline::Field(_, inner) => line(inner),
-                Inline::Note(n) => show_formulas(&mut n.blocks),
+                Inline::Link(_, inner) | Inline::Field(_, inner) => line(inner, keep),
+                Inline::Note(n) => show_formulas(&mut n.blocks, keep),
                 _ => {}
             }
             l.push(i);
@@ -605,17 +607,17 @@ fn show_formulas(blocks: &mut [Block]) {
     for b in blocks {
         match b {
             Block::Para(Para { content: l, .. }) | Block::Heading(Heading { content: l, .. }) => {
-                line(l)
+                line(l, keep)
             }
-            Block::List(List { items, .. }) => {
-                items.iter_mut().for_each(|i| show_formulas(&mut i.blocks))
-            }
+            Block::List(List { items, .. }) => items
+                .iter_mut()
+                .for_each(|i| show_formulas(&mut i.blocks, keep)),
             Block::Table(t) => t
                 .rows
                 .iter_mut()
                 .flat_map(|r| &mut r.cells)
-                .for_each(|c| show_formulas(&mut c.blocks)),
-            Block::Group(Group { blocks: inner, .. }) => show_formulas(inner),
+                .for_each(|c| show_formulas(&mut c.blocks, keep)),
+            Block::Group(Group { blocks: inner, .. }) => show_formulas(inner, keep),
         }
     }
 }
@@ -989,8 +991,14 @@ impl Flow {
     }
 
     /// The document with its formulas as TeX set them.
-    pub fn with_shown_formulas(mut self) -> Flow {
-        show_formulas(&mut self.blocks);
+    pub fn with_shown_formulas(self) -> Flow {
+        self.with_formulas(&|_| false)
+    }
+
+    /// The document with the formulas that `keep` chooses, the others as
+    /// TeX set them.
+    pub fn with_formulas(mut self, keep: &dyn Fn(&Formula) -> bool) -> Flow {
+        show_formulas(&mut self.blocks, keep);
         self
     }
 

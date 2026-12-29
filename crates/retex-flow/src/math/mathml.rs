@@ -4,7 +4,7 @@
 use std::fmt::Write as _;
 
 use super::encodings::styled;
-use super::{Atom, Class, Math, Node, Side, Variant};
+use super::{Atom, Class, Math, Node, Side, Variant, class_of, escape, is_function, is_name};
 
 pub fn write(m: &Math, block: bool) -> String {
     let attribute = if block {
@@ -21,17 +21,6 @@ pub fn write(m: &Math, block: bool) -> String {
     }
     out.push_str("</math>");
     out
-}
-
-fn escape(s: &str, out: &mut String) {
-    for c in s.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            c => out.push(c),
-        }
-    }
 }
 
 /// The nodes of a row. The first operator of an operand is a sign.
@@ -72,28 +61,6 @@ fn row(l: &[Node], out: &mut String) {
             }
         }
     }
-}
-
-/// The class of a node: of its base with scripts.
-fn class_of(n: &Node) -> Option<Class> {
-    match n {
-        Node::Atom(a) => Some(a.class),
-        Node::Script { base, .. } => class_of(base),
-        _ => None,
-    }
-}
-
-/// Whether a node is a function's name (`sin`, `lim` with its limits).
-fn is_function(n: &Node) -> bool {
-    match n {
-        Node::Atom(a) => is_name(a),
-        Node::Script { base, .. } => is_function(base),
-        _ => false,
-    }
-}
-
-fn is_name(a: &Atom) -> bool {
-    a.class == Class::Operator && a.text.starts_with(|c: char| c.is_ascii_alphabetic())
 }
 
 /// A node as one element.

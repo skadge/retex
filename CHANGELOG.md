@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* ODT and DOCX: formulas can be edited, as objects of LibreOffice's formula
+  editor and as Word's equations. In LibreOffice they look as TeX set them
+  until they are edited. A formula with a part that retex does not convert
+  (`\underbrace`, `\boxed`) stays a picture, and retex reports how many there
+  are and on which pages. `--formulas=pictures` makes all formulas pictures
+  as before (skadge/texcraft#265).
 * Hints: `inputenc` and `fontenc` in a test for the engine (`\ifluatex`,
   `\ifPDFTeX`, `\ifdefined\directlua`...) are no longer reported as not
   needed. The document may load them for pdflatex only (#122).

@@ -601,8 +601,23 @@ source would have to give them.
    `\overline{ab}` over both letters, and Firefox does.
    The sizes given by `\bigl` and its variants are not recorded, so that
    these delimiters have the size of the text.
-   The same tree can later give the formulas of DOCX (`m:oMath`) and the
-   formula objects of ODT.
+   DOCX has Office Math (`math/omml.rs`). Word shows an empty argument as
+   a box, so that an operator (`m:nary`) or a function (`m:func`) takes
+   what follows it up to a relation, an operation, a punctuation mark or a
+   wide space, and is a symbol where nothing follows. Delimiters with
+   their counterparts are `m:d`. The cells of a row of `align` are one
+   formula. A displayed formula alone in its paragraph is an
+   `m:oMathPara`; with a number it is in the line, between the tab stops,
+   where Word has no display style.
+   ODT has formula objects, with TeX's picture as the replacement image,
+   which LibreOffice (24.2) shows until the formula is edited. The object
+   is MathML annotated with StarMath (`math/starmath.rs`). Without the
+   annotation, LibreOffice put each part of a row on a line of its own
+   and lost the accents. A formula in several pictures (broken over
+   lines) stays pictures.
+   In both formats, a formula without a tree is a picture, and a note
+   gives the number of these and their pages; one that is shown as text
+   stays text. `--formulas=pictures` makes all of them pictures.
 
 The interpretation is thus in Rust, where it can be tested on
 transcriptions without a TeX run, and the support code stays small.
@@ -680,7 +695,7 @@ pictures.
 | `Box` | paragraph borders | paragraph borders | `div` | transparent | `div` |
 | `Contents` | index | field | `nav` | transparent | navigation document |
 | `Note` | `text:note` | footnote, endnote | end of page, links both ways | `[^n]` | end of file, links both ways |
-| Formula | picture | picture | MathML, SVG without a structure | PNG, or text | as HTML |
+| Formula | formula object, picture without a structure | `m:oMath`, picture without a structure | MathML, SVG without a structure | PNG, or text | as HTML |
 | `Field` | field | field | value | value | value |
 | `PageStart`, masters | page styles | sections | none | none | none |
 | `Page` | none | none | none | none | page list |

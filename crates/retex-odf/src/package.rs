@@ -65,7 +65,8 @@ pub fn package(
     z.add("styles.xml", styles.as_bytes(), true);
     z.add("meta.xml", meta.as_bytes(), true);
     z.add("settings.xml", settings.as_bytes(), true);
-    for (name, _, data) in files {
+    // (A directory, an object's, is in the manifest only.)
+    for (name, _, data) in files.iter().filter(|f| !f.0.ends_with('/')) {
         z.add(
             name,
             data,

@@ -106,6 +106,25 @@ fn article_flowing_text_headings_lists_footnotes_formulas_figures_and_tables() {
     assert!(!para.contains("<text:line-break/>"), "{para}");
     assert!(para.contains("text:anchor-type=\"as-char\""), "{para}");
     assert!(para.contains("<svg:title>ab</svg:title>"), "{para}");
+    // It is a formula object, which the picture shows until it is edited.
+    assert!(
+        para.contains("<draw:object xlink:href=\"./Formula1\"")
+            && para.contains("<draw:image xlink:href=\"Pictures/"),
+        "{para}"
+    );
+    let formula = file("Formula1/content.xml");
+    assert!(
+        formula.contains("<mfrac><mi>a</mi><mi>b</mi></mfrac>"),
+        "{formula}"
+    );
+    assert!(
+        formula.contains("<annotation encoding=\"StarMath 5.0\">{{a} over {b}}</annotation>"),
+        "{formula}"
+    );
+    assert!(file("Formula1/settings.xml").contains(">10</config:config-item>"));
+    assert!(file("META-INF/manifest.xml").contains(
+        "manifest:full-path=\"Formula1/\" manifest:media-type=\"application/vnd.oasis.opendocument.formula\""
+    ));
     assert!(para.contains(
         "<text:a text:style-name=\"Internet_20_link\" text:visited-style-name=\"Visited_20_Internet_20_Link\" xlink:type=\"simple\" xlink:href=\"https://example.org\">the site</text:a>"
     ), "{para}");

@@ -260,3 +260,151 @@ fn letters_of_a_formula() {
     assert!(is_symbol("txsys", 104) && !is_symbol("txsys", 76));
     assert!(is_symbol("MathDesign-CH-Regular-Symbol-10", 104) && is_symbol("StandardSymL", 106));
 }
+
+fn at(class: Class, text: &str) -> Node {
+    let variant = match class {
+        Class::Identifier => Variant::Italic,
+        _ => Variant::Upright,
+    };
+    Node::Atom(Atom {
+        class,
+        text: text.into(),
+        variant,
+    })
+}
+
+fn x() -> Node {
+    at(Class::Identifier, "x")
+}
+
+fn script(base: Node, sub: Option<Node>, sup: Option<Node>, limits: bool) -> Node {
+    Node::Script {
+        base: Box::new(base),
+        sub: sub.map(Box::new),
+        sup: sup.map(Box::new),
+        limits,
+    }
+}
+
+fn half() -> Node {
+    Node::Fraction {
+        num: Box::new(at(Class::Number, "1")),
+        denom: Box::new(at(Class::Number, "2")),
+        rule: true,
+    }
+}
+
+fn math(l: Vec<Node>) -> Math {
+    Math {
+        display: true,
+        root: Node::Row(l),
+    }
+}
+
+/// The Office Math of a row, without the styles of its text.
+fn office(l: Vec<Node>) -> String {
+    math(l)
+        .omml("")
+        .replace("<m:rPr><m:sty m:val=\"p\"/></m:rPr>", "")
+        .replace(" xml:space=\"preserve\"", "")
+}
+
+fn star(l: Vec<Node>) -> String {
+    math(l).starmath()
+}
+
+/// An operator has its operand, up to a relation; one without is a symbol.
+#[test]
+fn operators_and_their_operands() {
+    let sum = || script(at(Class::Operator, "∑"), Some(x()), None, true);
+    let equal = || at(Class::Relation, "=");
+    let o = office(vec![sum(), x(), equal(), x()]);
+    assert_eq!(
+        o,
+        "<m:nary><m:naryPr><m:chr m:val=\"∑\"/><m:limLoc m:val=\"undOvr\"/><m:supHide m:val=\"1\"/></m:naryPr><m:sub><m:r><m:t>x</m:t></m:r></m:sub><m:sup/><m:e><m:r><m:t>x</m:t></m:r></m:e></m:nary><m:r><m:t>=x</m:t></m:r>"
+    );
+    let alone = office(vec![sum(), equal(), x()]);
+    assert!(!alone.contains("<m:nary>"), "{alone}");
+    assert!(alone.contains("<m:limLow>"), "{alone}");
+    // The operand ends at a wide space.
+    let apart = office(vec![sum(), x(), Node::Space(1.0), half()]);
+    assert!(apart.find("</m:nary>") < apart.find("<m:f>"), "{apart}");
+    assert_eq!(star(vec![sum(), x(), equal(), x()]), "sum from {x} x = x");
+    assert_eq!(star(vec![sum()]), "sum from {x} {}");
+}
+
+/// A function's argument ends with its parentheses.
+#[test]
+fn functions_and_their_arguments() {
+    let l = vec![
+        at(Class::Operator, "sin"),
+        at(Class::Opening, "("),
+        x(),
+        at(Class::Closing, ")"),
+        x(),
+    ];
+    let o = office(l.clone());
+    assert!(
+        o.ends_with("</m:d></m:e></m:func><m:r><m:t>x</m:t></m:r>"),
+        "{o}"
+    );
+    assert_eq!(star(l), "\"sin\" ( x ) x");
+}
+
+/// Scripts belong to the whole of what is in parentheses, and
+/// delimiters need no counterpart.
+#[test]
+fn delimiters() {
+    let (open, close) = (at(Class::Opening, "("), at(Class::Closing, ")"));
+    let squared = script(close.clone(), None, Some(at(Class::Number, "2")), false);
+    let l = vec![open.clone(), half(), squared];
+    assert!(office(l.clone()).starts_with("<m:sSup><m:e><m:d>"));
+    assert_eq!(star(l), "{left ( {{{1} over {2}}} right )}^{2}");
+    let o = office(vec![close, x(), open]);
+    assert!(!o.contains("<m:d>"), "{o}");
+    let l = vec![at(Class::Opening, "["), x(), at(Class::Closing, ")")];
+    assert_eq!(star(l), "\\[ x \\)");
+}
+
+/// No argument is empty, and no operation is without its operands.
+#[test]
+fn missing_parts() {
+    let o = office(vec![script(Node::Row(Vec::new()), None, Some(x()), false)]);
+    assert!(
+        o.contains("<m:e><m:r><m:t>\u{200b}</m:t></m:r></m:e>"),
+        "{o}"
+    );
+    let relation = |t| at(Class::Relation, t);
+    assert_eq!(star(vec![relation("="), x()]), "{} = x");
+    assert_eq!(star(vec![x(), relation("≤")]), "x <= {}");
+    assert_eq!(star(vec![at(Class::Binary, "−"), x()]), "- x");
+}
+
+/// Text cannot end the string or the element it is in.
+#[test]
+fn text_is_escaped() {
+    let l = vec![Node::Text("a\"<&".into())];
+    assert!(office(l.clone()).contains("a\"&lt;&amp;"));
+    assert_eq!(star(l.clone()), "\"a\u{201d}<&\"");
+    let object = math(l).formula_object();
+    assert!(
+        object.contains(">\"a\u{201d}&lt;&amp;\"</annotation>"),
+        "{object}"
+    );
+}
+
+/// Aligned equations are an array of equations, a matrix is a matrix.
+#[test]
+fn tables() {
+    let table = |display| Node::Table {
+        columns: vec![Side::Right, Side::Left],
+        rows: vec![vec![x(), x()]],
+        display,
+    };
+    assert_eq!(
+        office(vec![table(true)]),
+        "<m:eqArr><m:e><m:r><m:t>x&amp;x</m:t></m:r></m:e></m:eqArr>"
+    );
+    assert!(office(vec![table(false)]).contains("<m:mcJc m:val=\"left\"/>"));
+    assert_eq!(star(vec![table(false)]), "matrix{alignr {x} # alignl {x}}");
+}

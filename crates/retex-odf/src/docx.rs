@@ -44,6 +44,9 @@ use retex_flow::{
     VerticalAlign,
 };
 
+mod math;
+use math::{alone, joined_rows};
+
 use crate::references::{field_of, without_custom_notes};
 
 const DOCUMENT: &str = "word/document.xml";
@@ -56,7 +59,8 @@ const NAMESPACES: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordproces
 xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" \
 xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" \
 xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" \
-xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"";
+xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" \
+xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"";
 
 pub const W: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"";
 
@@ -935,7 +939,12 @@ impl Docx<'_> {
             out.push_str(&lead);
         }
         let saved = std::mem::replace(&mut self.style, style);
-        self.inlines(out, l);
+        let joined = joined_rows(l);
+        let l = joined.as_deref().unwrap_or(l);
+        match alone(l) {
+            Some(f) => self.math_paragraph(out, st, l, f),
+            None => self.inlines(out, l),
+        }
         self.style = saved;
         if let Some(tail) = next.tail {
             out.push_str(&tail);
@@ -979,6 +988,8 @@ impl Docx<'_> {
 
     /// Content of a paragraph.
     fn inlines(&mut self, out: &mut String, l: &[Inline]) {
+        let joined = joined_rows(l);
+        let l = joined.as_deref().unwrap_or(l);
         // Text of the same properties is one run.
         let mut run: Option<(String, String)> = None;
         let flush = |run: &mut Option<(String, String)>, out: &mut String| {
@@ -1046,7 +1057,7 @@ impl Docx<'_> {
                     let b = self.bookmarked(name, "");
                     out.push_str(&b);
                 }
-                Inline::Formula(_) => {} // (shown: `with_shown_formulas`)
+                Inline::Formula(f) => self.formula(out, f, l),
                 Inline::Page(_) => {}
                 Inline::Break => out.push_str("<w:r><w:br/></w:r>"),
                 Inline::Tab => out.push_str("<w:r><w:tab/></w:r>"),
@@ -1551,7 +1562,7 @@ impl Docx<'_> {
         // CT_Settings: embedTrueTypeFonts, mirrorMargins, defaultTabStop,
         // autoHyphenation, characterSpacingControl, footnotePr, endnotePr,
         // compat, in this order.
-        let mut settings = format!("{XML_HEAD}<w:settings {W}>");
+        let mut settings = format!("{XML_HEAD}<w:settings {NAMESPACES}>");
         if embedded {
             settings.push_str("<w:embedTrueTypeFonts/>");
         }
@@ -1576,7 +1587,8 @@ impl Docx<'_> {
         }
         settings.push_str(
             "<w:compat><w:compatSetting w:name=\"compatibilityMode\" \
-             w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat></w:settings>\n",
+             w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat>\
+             <m:mathPr><m:mathFont m:val=\"Cambria Math\"/></m:mathPr></w:settings>\n",
         );
         self.pkg
             .add_part("word/settings.xml", ctype::SETTINGS, settings);

@@ -84,6 +84,16 @@ Second column text.
 /// The files of the DOCX package retex makes of document `tex` (named
 /// `name`), with the files `extra` beside it.
 pub fn docx(name: &str, tex: &str, extra: &[(&str, Vec<u8>)]) -> HashMap<String, Vec<u8>> {
+    docx_with(name, tex, extra, &[])
+}
+
+/// As [`docx`], with options `options`.
+fn docx_with(
+    name: &str,
+    tex: &str,
+    extra: &[(&str, Vec<u8>)],
+    options: &[&str],
+) -> HashMap<String, Vec<u8>> {
     let dir = std::env::temp_dir().join(format!("retex-docx{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -92,11 +102,9 @@ pub fn docx(name: &str, tex: &str, extra: &[(&str, Vec<u8>)]) -> HashMap<String,
         std::fs::write(dir.join(f), data).unwrap();
     }
     let out = Command::new(env!("CARGO_BIN_EXE_retex"))
-        .args([
-            "-interaction=nonstopmode",
-            "--output-format=docx",
-            &format!("{name}.tex"),
-        ])
+        .args(["-interaction=nonstopmode", "--output-format=docx"])
+        .args(options)
+        .arg(format!("{name}.tex"))
         .env("RETEX_CACHE", dir.join("cache"))
         .current_dir(&dir)
         .output()
@@ -487,16 +495,13 @@ fn article_headings_lists_footnotes_tables_pictures_and_links() {
     assert!(table.contains("<w:vMerge/>"), "{table}");
     assert!(table.contains("w:val=\"double\""), "{table}");
     assert!(table.contains("<w:tblLayout w:type=\"fixed\"/>"));
-    // Pictures: the images as they are, the formula an SVG picture with
-    // a PNG beside it, lowered by its depth.
+    // Pictures: the images as they are; the formula Office Math.
     let names: Vec<&String> = files.keys().collect();
     assert!(names.iter().any(|n| n.ends_with(".jpeg")), "{names:?}");
-    assert!(names.iter().any(|n| n.ends_with(".svg")), "{names:?}");
     assert!(document.contains("<wp:inline "));
-    assert!(document.contains("<asvg:svgBlip "));
     let formula = para_with(&document, "Some text");
-    assert!(formula.contains("<w:position w:val=\"-"), "{formula}");
-    assert!(formula.contains("descr=\"ab\""), "{formula}");
+    assert!(formula.contains("<m:oMath><m:f>"), "{formula}");
+    assert!(!formula.contains("<w:drawing>"), "{formula}");
     // Links: to the site (a relationship), to labels (bookmarks).
     assert!(document.contains("<w:hyperlink r:id=\""));
     let rels = text(&files, "word/_rels/document.xml.rels");
@@ -507,6 +512,57 @@ fn article_headings_lists_footnotes_tables_pictures_and_links() {
     // The page and its margins.
     assert!(document.contains("<w:pgSz w:w=\""));
     assert!(document.contains("<w:pgMar w:top=\""));
+}
+
+const FORMULAS: &str = r"\documentclass{article}
+\usepackage{amsmath}
+\begin{document}
+Inline $\frac{a}{b}$ text.
+\[ \sum_{i=1}^n \sqrt{x_i} = y \]
+\begin{equation}\label{e} \Bigl(\frac{a}{b}\Bigr)^2 = c \end{equation}
+\begin{align} p &= q \end{align}
+Boxed $\boxed{\frac{z}{2}}$ here.
+\end{document}
+";
+
+/// Formulas are Office Math: in a line, displayed alone in display style,
+/// a row of `align` as one; what has no structure is a picture.
+#[test]
+fn formulas_are_equations() {
+    let files = docx("formulas", FORMULAS, &[]);
+    let document = text(&files, "word/document.xml");
+    assert!(para_with(&document, "Inline ").contains("<m:oMath><m:f>"));
+    let sum = para_with(&document, "<m:nary>");
+    assert!(sum.contains("<m:oMathPara>"), "{sum}");
+    assert!(
+        sum.contains("<m:chr m:val=\"∑\"/><m:limLoc m:val=\"undOvr\"/>"),
+        "{sum}"
+    );
+    let numbered = para_with(&document, "w:name=\"e\"");
+    assert!(!numbered.contains("<m:oMathPara>"), "{numbered}");
+    assert!(numbered.contains("<m:sSup>"), "{numbered}");
+    assert!(
+        numbered.contains("<m:begChr m:val=\"(\"/><m:endChr m:val=\")\"/>"),
+        "{numbered}"
+    );
+    let row = para_with(&document, ">p=q<");
+    assert_eq!(row.matches("<m:oMath>").count(), 1, "{row}");
+    assert!(para_with(&document, "Boxed ").contains("<w:drawing>"));
+    assert_eq!(document.matches("<w:drawing>").count(), 1);
+}
+
+/// `--formulas=pictures`: an SVG picture with a PNG beside it, lowered by
+/// its depth.
+#[test]
+fn formulas_as_pictures() {
+    let files = docx_with("pictures", FORMULAS, &[], &["--formulas=pictures"]);
+    let document = text(&files, "word/document.xml");
+    assert!(!document.contains("<m:oMath>"));
+    assert!(files.keys().any(|n| n.ends_with(".svg")));
+    assert!(document.contains("<asvg:svgBlip "));
+    let formula = para_with(&document, "Inline ");
+    assert!(formula.contains("<w:position w:val=\"-"), "{formula}");
+    assert!(formula.contains("descr=\"ab\""), "{formula}");
 }
 
 #[test]

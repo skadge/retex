@@ -26,9 +26,17 @@ die Lage kurzer Zeilen, Bilder und Abstände auf der Seite.
 \subsection{Alle vier Formate}
 
 \begin{itemize}
-  \item Formeln, TikZ-Bilder und PDF-Abbildungen sind Bilder (SVG, in
-    Word- und PowerPoint-Dateien mit einem PNG-Bild daneben). Formeln
-    lassen sich nicht als Gleichungen des Office-Programms bearbeiten.
+  \item TikZ-Bilder und PDF-Abbildungen sind Bilder (SVG, in Word- und
+    PowerPoint-Dateien mit einem PNG-Bild daneben), ebenso die Formeln
+    von Präsentationen. In Textdokumenten lassen sich Formeln
+    bearbeiten, außer denen mit einem Teil, den retex nicht umwandelt
+    (etwa \cs{underbrace} oder \cs{boxed}), die ebenfalls Bilder sind. retex
+    meldet, wie viele es sind und auf welchen Seiten sie stehen.
+  \item Word setzt Formeln in seiner eigenen mathematischen Schrift, und
+    eine Formel mit Gleichungsnummer im kleineren Stil der Formeln in
+    der Zeile. In LibreOffice sieht eine Formel wie im PDF aus, bis sie
+    bearbeitet wird, danach steht sie in der Schrift des Formeleditors.
+    Die Option \opt{--formulas=pictures} behält das Aussehen des PDF bei.
   \item Text in Schriftsystemen, die von rechts nach links laufen
     (Arabisch, Hebräisch), in vertikaler Schreibung und in einigen
     indischen Schriften (Devanagari) wird noch nicht korrekt

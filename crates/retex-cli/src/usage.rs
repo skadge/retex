@@ -87,6 +87,8 @@ Build:
                          or JPEG images (default: 500k; none: never)
   --overlays=slides      odp, pptx: a slide per page of a beamer frame
                          (default: animations, one slide per frame)
+  --formulas=pictures    odt, docx: formulas as pictures, as TeX set them
+                         (default: editable, those that have an equivalent)
   --list-formats         list the output formats and exit
   -draftmode             typeset without writing the PDF
   --draft-images         images as framed boxes with their names (graphicx's

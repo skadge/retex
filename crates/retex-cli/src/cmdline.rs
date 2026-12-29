@@ -196,6 +196,9 @@ pub struct Args {
     /// `--overlays=slides`: in ODP and PPTX output, a slide per page of a
     /// beamer frame instead of one slide and its animations.
     pub overlay_slides: bool,
+    /// `--formulas=pictures`: in ODT and DOCX output, formulas as pictures
+    /// instead of formulas that the word processor edits.
+    pub formula_pictures: bool,
     /// `-output-comment`: the DVI file's comment.
     pub output_comment: Option<String>,
     /// `-progname`: kpathsea's program name.
@@ -394,6 +397,7 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("crop-marks", Arg::No),
     ("no-black-overprint", Arg::No),
     ("overlays", Arg::Required),
+    ("formulas", Arg::Required),
     ("symbols", Arg::No),
     ("color", Arg::Required),
     ("hyperlinks", Arg::Required),
@@ -664,6 +668,17 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
                 other => {
                     return Err(format!(
                         "--overlays={other}: slides or animations (the default)"
+                    ));
+                }
+            }
+        }
+        "formulas" => {
+            a.formula_pictures = match v().as_str() {
+                "pictures" => true,
+                "editable" => false,
+                other => {
+                    return Err(format!(
+                        "--formulas={other}: editable (the default) or pictures"
                     ));
                 }
             }
@@ -1104,6 +1119,14 @@ mod tests {
         assert!(bad(&["--html-split=page"]));
         assert!(bad(&["--html-assets=cdn"]));
         assert!(bad(&["--html-raster-above=big"]));
+    }
+
+    #[test]
+    fn formulas_option() {
+        assert!(!parse(&["-output-format=docx", "t.tex"]).formula_pictures);
+        assert!(!parse(&["--formulas=editable", "t.tex"]).formula_pictures);
+        assert!(parse(&["--formulas=pictures", "t.tex"]).formula_pictures);
+        assert!(parse_args(["--formulas=images".to_owned()].into_iter()).is_err());
     }
 
     #[test]

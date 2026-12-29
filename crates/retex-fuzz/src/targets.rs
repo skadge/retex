@@ -393,6 +393,7 @@ fn pdf_out(data: &[u8]) {
         find_font: &|_| None,
         read_file: &none,
         slide_per_page: data.len() % 12 >= 6,
+        editable_formulas: data.len() % 4 < 2,
     };
     // One more converter per input (each one interprets every page).
     match data.len() % 7 {

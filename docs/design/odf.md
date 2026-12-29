@@ -212,7 +212,9 @@ paragraph, the notes, the links and the embedded video.
   formula, and its runs are text with `style:text-underline-style`
   (`w:u` in DOCX); an underlined fraction or other built formula stays
   a picture.
-- **Formulas and pictures** are pictures anchored as characters, at their
+- **Formulas and pictures** are pictures anchored as characters (those of
+  formulas whose structure is known the replacement images of formula
+  objects: `flow.md`, *Formulas*), at their
   place in the line, on its baseline; displayed ones and pictures between
   paragraphs are paragraphs of their own, where TeX put them (centred, or
   from the left), a formula's number at the column's right edge. The
@@ -584,8 +586,7 @@ the placement of short lines and pictures), and
 
 - Text is laid out by LibreOffice: words are spaced by its rules, not
   TeX's; Writer breaks the lines and pages again (more or fewer pages).
-- Formulas could become LibreOffice Math objects (MathML, e.g. from
-  `luamml`); themes could become master pages (what is the same on all
+- In presentations, formulas could become formula objects as in ODT; themes could become master pages (what is the same on all
   slides). `media9`'s RichMedia annotations are converted: the video is
   taken from the annotation's assets (or the file its Flash player's
   `source=` names), not the Flash player; their activation is not.

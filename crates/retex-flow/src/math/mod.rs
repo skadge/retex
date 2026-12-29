@@ -10,6 +10,8 @@
 mod build;
 mod encodings;
 mod mathml;
+mod omml;
+mod starmath;
 mod transcript;
 
 pub use encodings::{is_symbol, symbol, unstyled};
@@ -169,9 +171,49 @@ impl Math {
         Some(Math { display, root })
     }
 
+    /// Whether a part of the formula is in the size of the text: not in
+    /// `$\frac{a}{b}$`, whose letters are all smaller.
+    pub fn has_full_size(&self) -> bool {
+        fn full(n: &Node) -> bool {
+            match n {
+                Node::Row(l) => l.iter().any(full),
+                Node::Atom(_) | Node::Text(_) | Node::Fence { .. } => true,
+                Node::Script { base, .. } | Node::Accent { base, .. } => full(base),
+                Node::Root { radicand, .. } => full(radicand),
+                Node::Table { rows, .. } => rows.iter().flatten().any(full),
+                Node::Fraction { .. } | Node::Space(_) => false,
+            }
+        }
+        self.display || full(&self.root)
+    }
+
     /// The formula as Presentation MathML; `block`: on a line of its own.
     pub fn mathml(&self, block: bool) -> String {
         mathml::write(self, block)
+    }
+
+    /// The formula as the content of an `m:oMath` element, Word's; `props`:
+    /// the properties of its text (elements of `w:rPr`).
+    pub fn omml(&self, props: &str) -> String {
+        omml::write(self, props)
+    }
+
+    /// The formula in the language of LibreOffice's formula editor.
+    pub fn starmath(&self) -> String {
+        starmath::write(self)
+    }
+
+    /// The formula as the content of an OpenDocument formula: its MathML,
+    /// annotated with what LibreOffice's editor shows.
+    pub fn formula_object(&self) -> String {
+        let math = self.mathml(true);
+        let at = math.find('>').map_or(0, |k| k + 1);
+        let content = math[at..].trim_end_matches("</math>");
+        let mut out = format!("{}<semantics><mrow>{content}</mrow>", &math[..at]);
+        out.push_str("<annotation encoding=\"StarMath 5.0\">");
+        escape(&self.starmath(), &mut out);
+        out.push_str("</annotation></semantics></math>");
+        out
     }
 
     /// The letters and digits of the formula, without their style, sorted:
@@ -242,6 +284,93 @@ impl Node {
             _ => false,
         }
     }
+}
+
+fn escape(s: &str, out: &mut String) {
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            c => out.push(c),
+        }
+    }
+}
+
+/// The class of a node: of its base with scripts.
+fn class_of(n: &Node) -> Option<Class> {
+    match n {
+        Node::Atom(a) => Some(a.class),
+        Node::Script { base, .. } => class_of(base),
+        _ => None,
+    }
+}
+
+/// Whether a node is a function's name (`sin`, `lim` with its limits).
+fn is_function(n: &Node) -> bool {
+    match n {
+        Node::Atom(a) => is_name(a),
+        Node::Script { base, .. } => is_function(base),
+        _ => false,
+    }
+}
+
+fn is_name(a: &Atom) -> bool {
+    a.class == Class::Operator && a.text.starts_with(|c: char| c.is_ascii_alphabetic())
+}
+
+/// `l` with an opening delimiter, its counterpart and what is between them
+/// as one [`Node::Fence`] (the base of the counterpart's scripts), where
+/// `all` or, otherwise, where it matters: with scripts, or around a part
+/// that is higher than a letter.
+fn fenced(l: &[Node], all: bool) -> Vec<Node> {
+    /// The delimiter that `n` is, and whether it has scripts.
+    fn delimiter(n: &Node, class: Class) -> Option<(&str, bool)> {
+        match n {
+            Node::Atom(a) if a.class == class => Some((&a.text, false)),
+            Node::Script { base, .. } => delimiter(base, class).map(|d| (d.0, true)),
+            _ => None,
+        }
+    }
+    let high = |n: &Node| match n {
+        Node::Fraction { .. } | Node::Table { .. } | Node::Fence { .. } => true,
+        Node::Script { limits, .. } => *limits,
+        _ => false,
+    };
+    // The rows inside open delimiters, the outermost first.
+    let mut rows: Vec<(Option<&Node>, Vec<Node>)> = vec![(None, Vec::new())];
+    for n in l {
+        if matches!(n, Node::Atom(a) if a.class == Class::Opening) {
+            rows.push((Some(n), Vec::new()));
+            continue;
+        }
+        let mut n = n.clone();
+        if let Some((close, scripts)) = delimiter(&n, Class::Closing)
+            && let Some((Some(Node::Atom(open)), content)) = rows.pop_if(|r| r.0.is_some())
+        {
+            if all || scripts || content.iter().any(high) {
+                let fence = Node::Fence {
+                    open: open.text.clone(),
+                    close: close.to_owned(),
+                    content: Box::new(Node::Row(content)),
+                };
+                match &mut n {
+                    Node::Script { base, .. } => **base = fence,
+                    n => *n = fence,
+                }
+            } else if let Some(row) = rows.last_mut() {
+                row.1.push(Node::Atom(open.clone()));
+                row.1.extend(content);
+            }
+        }
+        if let Some(row) = rows.last_mut() {
+            row.1.push(n);
+        }
+    }
+    // (Those that nothing closes.)
+    rows.into_iter()
+        .flat_map(|(open, content)| open.cloned().into_iter().chain(content))
+        .collect()
 }
 
 #[cfg(test)]

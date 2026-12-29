@@ -27,10 +27,18 @@ des espaces dans la page.
 \subsection{Les quatre formats}
 
 \begin{itemize}
-  \item Les formules, les figures TikZ et les figures PDF sont des images
-    (SVG, accompagnées d'une image PNG dans les fichiers Word et
-    PowerPoint). Les formules ne peuvent pas être modifiées comme les
-    équations propres au logiciel de bureautique.
+  \item Les figures TikZ et les figures PDF sont des images (SVG,
+    accompagnées d'une image PNG dans les fichiers Word et PowerPoint),
+    de même que les formules des présentations. Dans les documents
+    texte, les formules sont modifiables, sauf celles dont retex ne
+    convertit pas une partie (\cs{underbrace} ou \cs{boxed}, par exemple),
+    qui sont aussi des images. retex indique leur nombre et leurs pages.
+  \item Word compose les formules dans sa propre police mathématique, et
+    celles qui portent un numéro d'équation dans le style plus petit des
+    formules en ligne. Dans LibreOffice, une formule a l'aspect du PDF
+    tant qu'elle n'est pas modifiée, puis la police de l'éditeur de
+    formules. L'option \opt{--formulas=pictures} conserve l'aspect du
+    PDF.
   \item Le texte dans les écritures de droite à gauche (arabe, hébreu),
     en écriture verticale et dans certaines écritures indiennes
     (devanagari) n'est pas encore restitué correctement.
