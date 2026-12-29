@@ -68,7 +68,10 @@ che lo ha causato, anche quando \TeX{} ha trovato il problema in
 profondità dentro una macro di un pacchetto; dove \LaTeX{} dà un
 messaggio senza posizione (un riferimento non definito alla fine
 dell'esecuzione), retex trova la posizione nel sorgente. Un elenco lungo
-viene accorciato; il log contiene tutto.
+viene accorciato; \opt{--verbose} lo mostra per intero. Il log contiene i
+messaggi con le parole di \TeX{} (una pagina più corta dell'altezza del
+testo vi figura come \texttt{Underfull} \cs{vbox}), e quelli della
+bibliografia sono nel file \file{.blg}.
 
 Quando sa come, retex indica che cosa risolve il problema: un comando o
 un'etichetta scritti male ricevono i nomi che probabilmente si

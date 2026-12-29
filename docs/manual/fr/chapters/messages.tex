@@ -70,8 +70,11 @@ retex place chaque message sur la ligne du fichier du document qui l'a
 provoqué, y compris lorsque \TeX{} a trouvé le problème au fond d'une
 macro d'extension. Lorsque \LaTeX{} émet un message sans position (une
 référence non définie à la fin de l'exécution), retex retrouve la
-position dans la source. Une longue liste est abrégée, le journal
-contenant tout.
+position dans la source. Une longue liste est abrégée, et
+\opt{--verbose} l'affiche en entier. Le journal contient les messages
+dans les termes de \TeX{} (une page plus courte que la hauteur du texte y
+est un \texttt{Underfull} \cs{vbox}), et ceux de la bibliographie sont
+dans le fichier \file{.blg}.
 
 Lorsqu'il sait comment, retex indique ce qui corrige le problème. Une
 commande ou une étiquette mal orthographiée reçoit les noms qu'elle

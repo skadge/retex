@@ -15,6 +15,9 @@
   with `/`, as kpathsea does. retex searched the whole disk before
   typesetting when `TEXMFCNF` named a TeX Live whose `kpsewhich` was not the
   one on `PATH`, or when there was none.
+* A long list of errors or warnings ends with "--verbose shows them all"
+  instead of "all in main.log": the log has TeX's messages for them
+  (`Underfull \vbox`), and those of BibTeX are in the `.blg` file (#124).
 
 ## 2.14.5 (2026-12-29)
 

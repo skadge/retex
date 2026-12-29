@@ -64,7 +64,10 @@ retex places each message on the line of \emph{your} file that caused
 it, also when \TeX{} found the problem deep inside a package's macro;
 where \LaTeX{} gives a message without a place (an undefined reference
 at the end of the run), retex finds the place in the source. A long list
-is cut short; the log has everything.
+is cut short; \opt{--verbose} shows all of it. The log has the messages
+in \TeX's own words (a page shorter than the text height is an
+\texttt{Underfull} \cs{vbox} there), and those about the bibliography are
+in the \file{.blg} file.
 
 When it knows how, retex says what fixes the problem: a misspelled
 command or label gets the names it was probably meant to be, a math

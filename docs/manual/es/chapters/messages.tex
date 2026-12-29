@@ -68,8 +68,11 @@ retex sitúa cada mensaje en la línea del archivo \emph{del documento}
 que lo causó, también cuando \TeX{} encontró el problema en lo más hondo
 de una macro de un paquete; cuando \LaTeX{} emite un mensaje sin lugar
 (una referencia no definida al final de la ejecución), retex busca el
-lugar en la fuente. Una lista larga se acorta; el registro lo contiene
-todo.
+lugar en la fuente. Una lista larga se acorta; \opt{--verbose} la
+muestra completa. El registro contiene los mensajes con las palabras de
+\TeX{} (una página más corta que la altura del texto es allí un
+\texttt{Underfull} \cs{vbox}), y los de la bibliografía están en el
+archivo \file{.blg}.
 
 Cuando sabe cómo, retex indica lo que corrige el problema: para una
 orden o una etiqueta mal escrita, los nombres que probablemente se

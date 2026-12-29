@@ -68,8 +68,11 @@ retex ordnet jede Meldung der Zeile der \emph{eigenen} Datei zu, die
 sie verursacht hat, auch wenn \TeX{} das Problem tief in einem Makro
 eines Pakets gefunden hat; wo \LaTeX{} eine Meldung ohne Stelle ausgibt
 (ein undefinierter Verweis am Ende des Laufs), sucht retex die Stelle im
-Quelltext. Eine lange Liste wird gekürzt; die Protokolldatei enthält
-alles.
+Quelltext. Eine lange Liste wird gekürzt; \opt{--verbose} zeigt sie
+vollständig. Die Protokolldatei enthält die Meldungen im Wortlaut von
+\TeX{} (eine Seite, die kürzer als die Texthöhe ist, heißt dort
+\texttt{Underfull} \cs{vbox}), und die Meldungen zur Bibliografie stehen
+in der \file{.blg}-Datei.
 
 Wenn retex weiß, wie sich das Problem beheben lässt, sagt es das: Ein
 falsch geschriebener Befehl oder ein falsch geschriebenes Label erhält

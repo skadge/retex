@@ -772,8 +772,9 @@ fn plural(n: usize, word: &str) -> String {
 
 /// Writes `ds` (errors or warnings, `kind` naming them): the first in
 /// full, the next ones (and minor warnings) on one line each, the rest
-/// counted.
-fn write_some(out: &mut impl Write, s: &Style, ds: &[&Diagnostic], kind: &str, log: &str) {
+/// counted. The count names `--verbose` and not the log, which has
+/// TeX's messages (`Underfull \vbox`) and none of BibTeX's (#124).
+fn write_some(out: &mut impl Write, s: &Style, ds: &[&Diagnostic], kind: &str) {
     let all = config().verbose;
     // A few minor warnings are shown in full, with their help.
     let few = ds.iter().filter(|d| is_minor(d)).count() <= MAX_FULL_MINOR;
@@ -792,20 +793,21 @@ fn write_some(out: &mut impl Write, s: &Style, ds: &[&Diagnostic], kind: &str, l
     for d in rest.iter().take(cap) {
         write_compact(out, s, d);
     }
-    if rest.len() > cap {
+    let cut = rest.len() > cap;
+    if cut {
         let _ = writeln!(
             out,
             "{}",
             s.paint(
                 "2",
                 &format!(
-                    "… and {} (all in {log})",
+                    "… and {} (--verbose shows them all, in full)",
                     plural(rest.len() - cap, &format!("more {kind}"))
                 )
             )
         );
     }
-    if !compact.is_empty() && config().format == Format::Human {
+    if !cut && !compact.is_empty() && config().format == Format::Human {
         let _ = writeln!(
             out,
             "{}",
@@ -870,10 +872,10 @@ pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) 
             .filter(|d| !seen.contains(&key(d)))
             .copied()
             .collect();
-        write_some(&mut out, &s, &new, "error", end.log);
+        write_some(&mut out, &s, &new, "error");
     }
     if !cfg.quiet {
-        write_some(&mut out, &s, &warnings, "warning", end.log);
+        write_some(&mut out, &s, &warnings, "warning");
         let hints = document_hints();
         write_hints(
             &mut out,
@@ -1341,13 +1343,16 @@ mod tests {
             .collect();
         let refs: Vec<&Diagnostic> = ds.iter().collect();
         let mut out = Vec::new();
-        write_some(&mut out, &Style { color: false }, &refs, "error", "l.log");
+        write_some(&mut out, &Style { color: false }, &refs, "error");
         let out = String::from_utf8(out).unwrap();
         assert_eq!(out.matches("  --> f.tex:").count(), 10, "{out}");
         assert!(out.contains("\nerror: e11  f.tex:11\n"), "{out}");
         assert!(out.contains("\nerror: e20  f.tex:20\n"), "{out}");
         assert!(!out.contains("e21"), "{out}");
-        assert!(out.contains("… and 5 more errors (all in l.log)"), "{out}");
+        assert!(
+            out.contains("… and 5 more errors (--verbose shows them all, in full)"),
+            "{out}"
+        );
     }
 
     #[test]
