@@ -317,8 +317,9 @@ fn prepare_pass(
                 // A one-time cost worth explaining: it makes the first run
                 // seconds slower than the next ones.
                 let started = std::time::Instant::now();
+                let say = friendly && !report::config().quiet;
                 if friendly {
-                    {
+                    if say {
                         let _hold = progress::hold(false);
                         eprintln!(
                             "retex: building the {name} format for retex {} (once per version of retex and of TeX Live, a few seconds)",
@@ -338,7 +339,7 @@ fn prepare_pass(
                         let key = format_key(&name, args.pdftex);
                         let _ = std::fs::create_dir_all(&dir);
                         let _ = std::fs::write(&key_path, &key);
-                        if friendly {
+                        if say {
                             let _hold = progress::hold(false);
                             eprintln!(
                                 "retex: format built in {:.1} s",

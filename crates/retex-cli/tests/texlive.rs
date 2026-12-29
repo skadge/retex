@@ -247,6 +247,12 @@ fn unusual_years_are_warned_about_once() {
     let err = String::from_utf8_lossy(&out.stderr);
     assert_eq!(err.matches("TeX Live 2022").count(), 1, "{err}");
     assert!(err.contains("is older than the TeX Live years retex is tested with"));
+    // Nothing with --quiet, for a build and for one that is up to date.
+    for _ in 0..2 {
+        let out = retex(&d, &["--quiet", "-fmt=mini", "doc.tex"], &[]);
+        assert!(out.status.success());
+        assert_eq!(String::from_utf8_lossy(&out.stderr), "");
+    }
     // Not in the compatibility mode.
     let out = retex(&d, &["--compat=lualatex", "-fmt=mini", "doc.tex"], &[]);
     assert!(!String::from_utf8_lossy(&out.stderr).contains("older"));

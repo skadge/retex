@@ -319,7 +319,7 @@ impl Driver {
         // The fonts' names are read again, with the new files.
         retex_font::names::NameDatabase::forget_shared();
         report::abandon_pass();
-        if report::config().format == report::Format::Human {
+        if report::config().format == report::Format::Human && !report::config().quiet {
             let _hold = progress::hold(false);
             let list: Vec<String> = fetched
                 .iter()

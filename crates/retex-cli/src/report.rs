@@ -421,10 +421,14 @@ pub fn plain(d: &Diagnostic) {
     );
 }
 
-/// Writes a diagnostic made before any pass (about the command line).
+/// Writes a diagnostic made before any pass (about the command line, the
+/// TeX Live used): with `-q`, only an error.
 pub fn early(d: &Diagnostic) {
     if config().format == Format::Json {
         crate::json::diagnostic(d, false, json_span(d)).emit();
+        return;
+    }
+    if config().quiet && d.severity != Severity::Error {
         return;
     }
     let s = Style::new();
@@ -892,11 +896,16 @@ pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) 
         );
     }
     for n in std::mem::take(&mut *BUILD_NOTES.lock().unwrap_or_else(|e| e.into_inner())) {
-        let _ = writeln!(out, "retex: {n}");
+        if !cfg.quiet {
+            let _ = writeln!(out, "retex: {n}");
+        }
     }
+    let failed = !errors.is_empty() || end.output.is_none();
     // Files of TeX Live that were missing, as a whole: which packages,
     // why they were not downloaded, how to get them.
-    if let Some(summary) = crate::texlive::summary() {
+    if let Some(summary) = crate::texlive::summary()
+        && (!cfg.quiet || failed)
+    {
         let mut lines = summary.lines.iter();
         if let Some(first) = lines.next() {
             let _ = writeln!(out, "{}: {first}", s.paint("1;31", "retex"));
@@ -905,7 +914,6 @@ pub fn present(diagnostics: &[Diagnostic], tools: &[Diagnostic], end: &Outcome) 
             let _ = writeln!(out, "{l}");
         }
     }
-    let failed = !errors.is_empty() || end.output.is_none();
     if let Some(c) = &end.checks
         && !cfg.quiet
         && cfg.format == Format::Human

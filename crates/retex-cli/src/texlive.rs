@@ -216,7 +216,8 @@ fn make_own_tree(tree: &Tree) -> Result<(), Box<retex_engine::diag::Diagnostic>>
         }) {
             return Err(no_own_tree(&not_downloaded("").unwrap_or_default()));
         }
-        if crate::report::config().format != crate::report::Format::Json {
+        let config = crate::report::config();
+        if config.format != crate::report::Format::Json && !config.quiet {
             let _hold = crate::progress::hold(false);
             eprintln!(
                 "retex: {why}: making retex's own TeX Live {} in {} (packages are \
@@ -1440,7 +1441,8 @@ fn notice(package: Option<&str>, year: u16, bytes: u64, file: &str, from: &str) 
         Some(p) => format!("{p} ({}) for {file}", human_size(bytes)),
         None => format!("the package database of TeX Live {year}"),
     };
-    if crate::progress::downloading(&what, package.is_some(), from) {
+    if crate::progress::downloading(&what, package.is_some(), from) || crate::report::config().quiet
+    {
         return;
     }
     let _hold = crate::progress::hold(false);
