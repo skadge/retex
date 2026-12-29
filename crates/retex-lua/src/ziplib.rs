@@ -215,7 +215,7 @@ impl UserData for LuaArchive {
                 Ok(Some(t))
             })
         });
-        m.add_method("open", |lua, this, name: mlua::String| {
+        m.add_method("open", |lua, this, name: mlua::LuaString| {
             let archive = this.0.as_ref().ok_or_else(closed)?;
             match archive.file(&name.as_bytes()) {
                 Some(data) => file(data).into_lua_multi(lua),

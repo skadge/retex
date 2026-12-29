@@ -22,7 +22,7 @@ archive = ["dep:lzma-rust2", "dep:tar", "dep:sha2"]
 # the signature check; and making bundles (`retex bundle`), which needs
 # the xz encoder. Off, the crate only reads databases that are already
 # there.
-download = ["archive", "dep:ureq", "lzma-rust2/encoder"]
+download = ["archive", "dep:rustls", "dep:ureq", "lzma-rust2/encoder"]
 
 [dependencies]
 retex-kpath.workspace = true
@@ -32,4 +32,5 @@ lzma-rust2 = { workspace = true, optional = true }
 tar = { workspace = true, optional = true }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+rustls = { workspace = true, optional = true }
 ureq = { workspace = true, optional = true }

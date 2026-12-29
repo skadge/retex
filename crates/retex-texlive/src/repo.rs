@@ -314,7 +314,16 @@ fn agents() -> &'static (ureq::Agent, ureq::Agent) {
         // second, so that a run without one is not held up for long (and
         // the caller then stops trying for a while); a long one for the
         // body, whose size is up to hundreds of MB.
+        // ring, as DEPENDENCIES.md explains; ureq's own choice is another
+        // library since 3.6. rustls deprecates it for having no
+        // post-quantum key exchange; what is fetched here is public, and
+        // its signature and checksums are checked.
+        #[allow(deprecated)]
+        let ring = std::sync::Arc::new(rustls::crypto::ring::default_provider());
         let agent = |redirects: u32| -> ureq::Agent {
+            let tls = ureq::tls::TlsConfig::builder()
+                .unversioned_rustls_crypto_provider(ring.clone())
+                .build();
             // The tests' servers are on 127.0.0.1, never behind a proxy.
             let proxy = if cfg!(test) {
                 None
@@ -322,6 +331,7 @@ fn agents() -> &'static (ureq::Agent, ureq::Agent) {
                 ureq::Proxy::try_from_env()
             };
             ureq::Agent::config_builder()
+                .tls_config(tls)
                 .timeout_resolve(Some(Duration::from_secs(RESOLVE_SECS)))
                 .timeout_connect(Some(Duration::from_secs(CONNECT_SECS)))
                 .timeout_recv_response(Some(Duration::from_secs(RECV_RESPONSE_SECS)))

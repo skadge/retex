@@ -441,7 +441,7 @@ impl LuaTexHost {
         })?;
         // The command hook, for shell.lua: status and output, or nil.
         let command_hook = lua.create_function(
-            |lua, (cmd, dir, dry, permitted): (mlua::String, String, bool, bool)| {
+            |lua, (cmd, dir, dry, permitted): (mlua::LuaString, String, bool, bool)| {
                 let Some(hook) = COMMAND_HOOK.with(|h| h.borrow().clone()) else {
                     return Ok((None, None));
                 };
@@ -1366,7 +1366,7 @@ impl LuaHost for LuaTexHost {
             let f = self
                 .lua
                 .load(b)
-                .set_mode(mlua::ChunkMode::Binary)
+                .set_mode(mlua::chunk::ChunkMode::Binary)
                 .into_function()
                 .map_err(|e| e.to_string())?;
             bc.set(k, f).map_err(|e| e.to_string())?;

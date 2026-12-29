@@ -21,19 +21,19 @@ fn install_md5(lua: &Lua) -> mlua::Result<()> {
     let md5 = lua.create_table()?;
     md5.set(
         "sum",
-        lua.create_function(|lua, s: mlua::String| {
+        lua.create_function(|lua, s: mlua::LuaString| {
             lua.create_string(retex_pdf::md5::md5(&s.as_bytes()))
         })?,
     )?;
     md5.set(
         "sumhexa",
-        lua.create_function(|_, s: mlua::String| {
+        lua.create_function(|_, s: mlua::LuaString| {
             Ok(hex(&retex_pdf::md5::md5(&s.as_bytes()), false))
         })?,
     )?;
     md5.set(
         "sumHEXA",
-        lua.create_function(|_, s: mlua::String| {
+        lua.create_function(|_, s: mlua::LuaString| {
             Ok(hex(&retex_pdf::md5::md5(&s.as_bytes()), true))
         })?,
     )?;
@@ -47,7 +47,7 @@ fn install_string(lua: &Lua) -> mlua::Result<()> {
     let string: Table = lua.globals().get("string")?;
     string.set(
         "utfvalues",
-        lua.create_function(|lua, s: mlua::String| {
+        lua.create_function(|lua, s: mlua::LuaString| {
             let chars = retex_engine::utf8x::chars(&s.as_bytes());
             let state = lua.create_table()?;
             for (i, c) in chars.iter().enumerate() {
@@ -64,7 +64,7 @@ fn install_string(lua: &Lua) -> mlua::Result<()> {
     )?;
     string.set(
         "utfcharacters",
-        lua.create_function(|lua, s: mlua::String| {
+        lua.create_function(|lua, s: mlua::LuaString| {
             let bytes = s.as_bytes().to_vec();
             let state = lua.create_table()?;
             let mut i = 0;
@@ -86,7 +86,7 @@ fn install_string(lua: &Lua) -> mlua::Result<()> {
     )?;
     string.set(
         "characters",
-        lua.create_function(|lua, s: mlua::String| {
+        lua.create_function(|lua, s: mlua::LuaString| {
             let bytes = s.as_bytes().to_vec();
             let state = lua.create_table()?;
             for (i, b) in bytes.iter().enumerate() {
@@ -103,31 +103,33 @@ fn install_string(lua: &Lua) -> mlua::Result<()> {
     )?;
     string.set(
         "explode",
-        lua.create_function(|lua, (s, sep): (mlua::String, Option<mlua::String>)| {
-            let s = s.as_bytes().to_vec();
-            let out = lua.create_table()?;
-            let (seps, plus) = match &sep {
-                Some(p) => {
-                    let p = p.as_bytes().to_vec();
-                    let plus = p.ends_with(b"+");
-                    let core = if plus { p[..p.len() - 1].to_vec() } else { p };
-                    (core, plus)
+        lua.create_function(
+            |lua, (s, sep): (mlua::LuaString, Option<mlua::LuaString>)| {
+                let s = s.as_bytes().to_vec();
+                let out = lua.create_table()?;
+                let (seps, plus) = match &sep {
+                    Some(p) => {
+                        let p = p.as_bytes().to_vec();
+                        let plus = p.ends_with(b"+");
+                        let core = if plus { p[..p.len() - 1].to_vec() } else { p };
+                        (core, plus)
+                    }
+                    None => (b" ".to_vec(), true),
+                };
+                let mut parts: Vec<&[u8]> = s.split(|b| seps.contains(b)).collect();
+                if plus {
+                    parts.retain(|p| !p.is_empty());
                 }
-                None => (b" ".to_vec(), true),
-            };
-            let mut parts: Vec<&[u8]> = s.split(|b| seps.contains(b)).collect();
-            if plus {
-                parts.retain(|p| !p.is_empty());
-            }
-            for (i, p) in parts.iter().enumerate() {
-                out.set(i + 1, lua.create_string(p)?)?;
-            }
-            Ok(out)
-        })?,
+                for (i, p) in parts.iter().enumerate() {
+                    out.set(i + 1, lua.create_string(p)?)?;
+                }
+                Ok(out)
+            },
+        )?,
     )?;
     string.set(
         "bytes",
-        lua.create_function(|lua, s: mlua::String| {
+        lua.create_function(|lua, s: mlua::LuaString| {
             let bytes = s.as_bytes().to_vec();
             let state = lua.create_table()?;
             for (i, b) in bytes.iter().enumerate() {
@@ -144,7 +146,7 @@ fn install_string(lua: &Lua) -> mlua::Result<()> {
     )?;
     string.set(
         "utflength",
-        lua.create_function(|_, s: mlua::String| {
+        lua.create_function(|_, s: mlua::LuaString| {
             Ok(retex_engine::utf8x::chars(&s.as_bytes()).len())
         })?,
     )?;
@@ -318,7 +320,7 @@ fn install_unicode(lua: &Lua) -> mlua::Result<()> {
     let utf8t = lua.create_table()?;
     utf8t.set(
         "len",
-        lua.create_function(|_, s: mlua::String| {
+        lua.create_function(|_, s: mlua::LuaString| {
             Ok(retex_engine::utf8x::chars(&s.as_bytes()).len())
         })?,
     )?;
@@ -334,20 +336,22 @@ fn install_unicode(lua: &Lua) -> mlua::Result<()> {
     )?;
     utf8t.set(
         "byte",
-        lua.create_function(|_, (s, i, j): (mlua::String, Option<i64>, Option<i64>)| {
-            let chars = retex_engine::utf8x::chars(&s.as_bytes());
-            let n = chars.len() as i64;
-            let norm = |k: i64| if k < 0 { n + k + 1 } else { k };
-            let i = norm(i.unwrap_or(1)).max(1);
-            let j = norm(j.unwrap_or(i)).min(n);
-            Ok(Variadic::from_iter(
-                (i..=j).map(|k| i64::from(chars[(k - 1) as usize])),
-            ))
-        })?,
+        lua.create_function(
+            |_, (s, i, j): (mlua::LuaString, Option<i64>, Option<i64>)| {
+                let chars = retex_engine::utf8x::chars(&s.as_bytes());
+                let n = chars.len() as i64;
+                let norm = |k: i64| if k < 0 { n + k + 1 } else { k };
+                let i = norm(i.unwrap_or(1)).max(1);
+                let j = norm(j.unwrap_or(i)).min(n);
+                Ok(Variadic::from_iter(
+                    (i..=j).map(|k| i64::from(chars[(k - 1) as usize])),
+                ))
+            },
+        )?,
     )?;
     utf8t.set(
         "sub",
-        lua.create_function(|lua, (s, i, j): (mlua::String, i64, Option<i64>)| {
+        lua.create_function(|lua, (s, i, j): (mlua::LuaString, i64, Option<i64>)| {
             let chars = retex_engine::utf8x::chars(&s.as_bytes());
             let n = chars.len() as i64;
             let norm = |k: i64| if k < 0 { n + k + 1 } else { k };
@@ -365,7 +369,7 @@ fn install_unicode(lua: &Lua) -> mlua::Result<()> {
     for (name, upper) in [("upper", true), ("lower", false)] {
         utf8t.set(
             name,
-            lua.create_function(move |lua, s: mlua::String| {
+            lua.create_function(move |lua, s: mlua::LuaString| {
                 let st = String::from_utf8_lossy(&s.as_bytes()).into_owned();
                 lua.create_string(if upper {
                     st.to_uppercase()

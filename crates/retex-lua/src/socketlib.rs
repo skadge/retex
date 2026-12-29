@@ -476,7 +476,7 @@ impl UserData for Tcp {
         });
         m.add_method_mut(
             "send",
-            |lua, this, (data, i, j): (mlua::String, Option<i64>, Option<i64>)| {
+            |lua, this, (data, i, j): (mlua::LuaString, Option<i64>, Option<i64>)| {
                 let start = Instant::now();
                 let bytes = data.as_bytes();
                 let len = bytes.len() as i64;
@@ -529,7 +529,7 @@ impl UserData for Tcp {
         );
         m.add_method_mut(
             "receive",
-            |lua, this, (pattern, prefix): (Option<Value>, Option<mlua::String>)| {
+            |lua, this, (pattern, prefix): (Option<Value>, Option<mlua::LuaString>)| {
                 let start = Instant::now();
                 let prefix = prefix.map(|p| p.as_bytes().to_vec()).unwrap_or_default();
                 let r = this.receive(pattern.unwrap_or(Value::Nil), &prefix);
@@ -676,7 +676,7 @@ impl UserData for Udp {
                 }
             },
         );
-        m.add_method_mut("send", |lua, this, data: mlua::String| {
+        m.add_method_mut("send", |lua, this, data: mlua::LuaString| {
             let r = this
                 .sock()
                 .and_then(|s| s.send(&data.as_bytes()).map_err(|e| message(&e)));
@@ -687,7 +687,7 @@ impl UserData for Udp {
         });
         m.add_method_mut(
             "sendto",
-            |lua, this, (data, host, port): (mlua::String, String, u16)| {
+            |lua, this, (data, host, port): (mlua::LuaString, String, u16)| {
                 let r = resolve(&host, port, this.family).and_then(|a| {
                     let s = this.sock()?;
                     s.send_to(&data.as_bytes(), a[0]).map_err(|e| message(&e))

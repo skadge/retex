@@ -427,8 +427,8 @@ fn err(e: String) -> mlua::Error {
 
 fn find_aux(
     lua: &Lua,
-    sv: mlua::String,
-    pv: mlua::String,
+    sv: mlua::LuaString,
+    pv: mlua::LuaString,
     init: Option<i64>,
     plain: bool,
     find: bool,
@@ -490,7 +490,7 @@ fn find_aux(
 /// `unicode.utf8.find(s, pattern [, init [, plain]])`.
 pub fn find(
     lua: &Lua,
-    (s, p, init, plain): (mlua::String, mlua::String, Option<i64>, Option<Value>),
+    (s, p, init, plain): (mlua::LuaString, mlua::LuaString, Option<i64>, Option<Value>),
 ) -> mlua::Result<MultiValue> {
     let plain = plain.is_some_and(|v| !matches!(v, Value::Nil | Value::Boolean(false)));
     find_aux(lua, s, p, init, plain, true)
@@ -499,13 +499,16 @@ pub fn find(
 /// `unicode.utf8.match(s, pattern [, init])`.
 pub fn match_(
     lua: &Lua,
-    (s, p, init): (mlua::String, mlua::String, Option<i64>),
+    (s, p, init): (mlua::LuaString, mlua::LuaString, Option<i64>),
 ) -> mlua::Result<MultiValue> {
     find_aux(lua, s, p, init, false, false)
 }
 
 /// `unicode.utf8.gmatch(s, pattern)` (and `gfind`).
-pub fn gmatch(lua: &Lua, (sv, pv): (mlua::String, mlua::String)) -> mlua::Result<mlua::Function> {
+pub fn gmatch(
+    lua: &Lua,
+    (sv, pv): (mlua::LuaString, mlua::LuaString),
+) -> mlua::Result<mlua::Function> {
     let bytes = sv.as_bytes().to_vec();
     let s = decode(&bytes);
     let p = decode(&pv.as_bytes());
@@ -535,8 +538,8 @@ pub fn gmatch(lua: &Lua, (sv, pv): (mlua::String, mlua::String)) -> mlua::Result
 /// `unicode.utf8.gsub(s, pattern, repl [, n])`.
 pub fn gsub(
     lua: &Lua,
-    (sv, pv, repl, max_n): (mlua::String, mlua::String, Value, Option<i64>),
-) -> mlua::Result<(mlua::String, i64)> {
+    (sv, pv, repl, max_n): (mlua::LuaString, mlua::LuaString, Value, Option<i64>),
+) -> mlua::Result<(mlua::LuaString, i64)> {
     let bytes = sv.as_bytes().to_vec();
     let s = decode(&bytes);
     let pb = pv.as_bytes().to_vec();
@@ -600,7 +603,7 @@ pub fn gsub(
                     Some(v)
                 }
                 Value::Integer(_) | Value::Number(_) => {
-                    let st: mlua::String = lua
+                    let st: mlua::LuaString = lua
                         .coerce_string(repl.clone())?
                         .ok_or_else(|| mlua::Error::RuntimeError("invalid replacement".into()))?;
                     Some(st.as_bytes().to_vec())
@@ -662,7 +665,7 @@ fn to_bytes(lua: &Lua, v: Value) -> mlua::Result<Option<Vec<u8>>> {
 }
 
 /// `unicode.utf8.reverse(s)`: the characters in reverse order.
-pub fn reverse(lua: &Lua, s: mlua::String) -> mlua::Result<mlua::String> {
+pub fn reverse(lua: &Lua, s: mlua::LuaString) -> mlua::Result<mlua::LuaString> {
     let b = s.as_bytes().to_vec();
     let d = decode(&b);
     let mut out = Vec::with_capacity(b.len());

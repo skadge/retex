@@ -5,6 +5,8 @@
 * A project's `latexmkrc` also sets `TEXFONTS`, the search path of the font
   files, with `ensure_path('TEXFONTS', './fonts//');` or an assignment to
   `$ENV{'TEXFONTS'}`.
+* The crates retex depends on are updated. An SVG image with the blend mode
+  `plus-lighter`, which PDF does not have, gets a warning.
 
 ## 2.14.6 (2026-12-29)
 

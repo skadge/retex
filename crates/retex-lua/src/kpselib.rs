@@ -181,7 +181,7 @@ end
 pub fn check_io_names(lua: &Lua) -> mlua::Result<()> {
     // What Lua code reads and writes itself is kept for the record of the
     // build (retex-cli's `uptodate.rs`).
-    let record = lua.create_function(|lua, (name, writes): (mlua::String, bool)| {
+    let record = lua.create_function(|lua, (name, writes): (mlua::LuaString, bool)| {
         let path = std::path::PathBuf::from(name.to_string_lossy());
         with_engine(lua, |e| {
             let list = if writes {

@@ -1,7 +1,7 @@
-# The resvg revision whose test suite `cargo xtask svg` uses: v0.48.1, the
+# The resvg revision whose test suite `cargo xtask svg` uses: v0.50.0, the
 # release that goes with the usvg version retex depends on. Update `commit`
 # and `release` with usvg, then rerun `cargo xtask svg --save-baseline` and
 # commit bench/svg-baseline.json.
 repository = https://github.com/linebender/resvg
-commit = 68b14c4c3bccdb60344c777406486b54c36ec1a4
-release = v0.48.1
+commit = 5bdbae64eefadc4bf0caa56dcf91702037929086
+release = v0.50.0

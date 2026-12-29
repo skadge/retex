@@ -177,10 +177,13 @@ pub fn glyph_to_pdf(data: &[u8], id: Option<&str>, scale: f64) -> Result<Option<
             &root
         }
     };
-    let b = node.abs_stroke_bounding_box();
-    if !(b.width() > 0.0 || b.height() > 0.0) {
+    // Absent for an element that draws nothing.
+    let Some(b) = node
+        .abs_stroke_bounding_box()
+        .filter(|b| b.width() > 0.0 || b.height() > 0.0)
+    else {
         return Ok(None);
-    }
+    };
     // The transform of the element's parent: a group's own transform is
     // written with the group.
     let parent = match node {
@@ -1147,7 +1150,11 @@ impl<'a> Writer<'a> {
             }
             Some(cp) => {
                 // The group drawn through an alpha mask of the clip's shapes.
-                let bbox = g.layer_bounding_box().to_rect();
+                // No box: it draws nothing.
+                let Some(bbox) = g.layer_bounding_box().map(|b| b.to_rect()) else {
+                    c.restore();
+                    return;
+                };
                 let mut inner = Canvas::default();
                 self.group_body(&mut inner, g);
                 let form = self.form(inner, bbox, true, false);
@@ -1167,8 +1174,10 @@ impl<'a> Writer<'a> {
         let alpha = g.opacity().get();
         let blend = g.blend_mode();
         if alpha < 1.0 || blend != BlendMode::Normal || g.mask().is_some() || g.isolate() {
+            let Some(bbox) = g.layer_bounding_box().map(|b| b.to_rect()) else {
+                return;
+            };
             self.transparency = true;
-            let bbox = g.layer_bounding_box().to_rect();
             let mut inner = Canvas::default();
             self.children(&mut inner, g);
             // Opacity and masks isolate the group (SVG 2 compositing).
@@ -1177,6 +1186,9 @@ impl<'a> Writer<'a> {
             let mut gs = String::from("<<");
             if alpha < 1.0 {
                 let _ = write!(gs, "/ca {}/CA {}", n(alpha), n(alpha));
+            }
+            if blend == BlendMode::PlusLighter {
+                self.warn("PDF has no `plus-lighter` blend mode; the image is drawn without it");
             }
             if blend != BlendMode::Normal {
                 let _ = write!(gs, "/BM/{}", blend_name(blend));
@@ -1436,7 +1448,7 @@ impl<'a> Writer<'a> {
                 c.restore();
             }
             Paint::Pattern(pat) => {
-                let bounds = p.stroke_bounding_box();
+                let bounds = stroke_bounds(p);
                 self.with_opacity(c, s.opacity().get(), bounds, |w, c| {
                     stroke_params(c, s);
                     let id = w.pattern(c, pat);
@@ -2013,6 +2025,11 @@ fn shared(key: &str, count: usize) -> bool {
     count >= 2 && (count - 1) * key.len() >= 256 + 10 * count
 }
 
+/// The box of path `p` with its stroke.
+fn stroke_bounds(p: &usvg::Path) -> tsp::Rect {
+    p.stroke_bounding_box().unwrap_or_else(|| p.data().bounds())
+}
+
 /// The bounding box of a shared path's form: the path's, with its stroke,
 /// and a margin of half its size. The box clips what the form draws, and
 /// renderers that clip with anti-aliasing lighten the edge pixels of a
@@ -2020,7 +2037,7 @@ fn shared(key: &str, count: usize) -> bool {
 /// differs from the same path drawn in place by up to 145 levels at its
 /// edges in poppler; with half its size, by none.
 fn form_bbox(p: &usvg::Path) -> tsp::Rect {
-    let b = p.stroke_bounding_box();
+    let b = stroke_bounds(p);
     let pad = b.width().max(b.height()) * 0.5 + p.stroke().map_or(0.0, |s| s.width().get());
     tsp::Rect::from_ltrb(
         b.left() - pad,
@@ -2145,7 +2162,8 @@ fn stroke_params(c: &mut Canvas, s: &usvg::Stroke) {
 
 fn blend_name(b: BlendMode) -> &'static str {
     match b {
-        BlendMode::Normal => "Normal",
+        // PDF has no blend mode that adds the colours.
+        BlendMode::Normal | BlendMode::PlusLighter => "Normal",
         BlendMode::Multiply => "Multiply",
         BlendMode::Screen => "Screen",
         BlendMode::Overlay => "Overlay",

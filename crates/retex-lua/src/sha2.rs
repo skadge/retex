@@ -9,19 +9,19 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     let sha2 = lua.create_table()?;
     sha2.set(
         "digest256",
-        lua.create_function(|lua, s: mlua::String| {
+        lua.create_function(|lua, s: mlua::LuaString| {
             lua.create_string(Sha256::digest(&*s.as_bytes()))
         })?,
     )?;
     sha2.set(
         "digest384",
-        lua.create_function(|lua, s: mlua::String| {
+        lua.create_function(|lua, s: mlua::LuaString| {
             lua.create_string(Sha384::digest(&*s.as_bytes()))
         })?,
     )?;
     sha2.set(
         "digest512",
-        lua.create_function(|lua, s: mlua::String| {
+        lua.create_function(|lua, s: mlua::LuaString| {
             lua.create_string(Sha512::digest(&*s.as_bytes()))
         })?,
     )?;

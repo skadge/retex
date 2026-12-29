@@ -110,9 +110,10 @@ impl Host for LuaHost {
         let r = lua.scope(|scope| {
             // While the script runs, `mp:get_numeric` and the others read
             // this instance through the reader.
-            let reader = scope.create_function(|lua, (kind, name): (String, mlua::String)| {
-                read_value(lua, mp, &kind, &name.as_bytes())
-            })?;
+            let reader =
+                scope.create_function(|lua, (kind, name): (String, mlua::LuaString)| {
+                    read_value(lua, mp, &kind, &name.as_bytes())
+                })?;
             let saved: Value = lua.named_registry_value(READER)?;
             lua.set_named_registry_value(READER, reader)?;
             let r = f.call::<Value>(lua.create_string(code)?);
@@ -172,7 +173,7 @@ struct LMp {
 
 impl UserData for LMp {
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
-        m.add_method_mut("execute", |lua, this, code: mlua::String| {
+        m.add_method_mut("execute", |lua, this, code: mlua::LuaString| {
             let r = this.mp.execute(&code.as_bytes());
             result_table(lua, r)
         });
@@ -194,7 +195,7 @@ impl UserData for LMp {
             ("char_height", b'h'),
             ("char_depth", b'd'),
         ] {
-            m.add_method(name, move |_, this, (font, c): (mlua::String, i32)| {
+            m.add_method(name, move |_, this, (font, c): (mlua::LuaString, i32)| {
                 Ok(this.mp.get_char_dimension(&font.as_bytes(), c, dim))
             });
         }
@@ -207,7 +208,7 @@ impl UserData for LMp {
         ] {
             m.add_function(
                 name,
-                move |lua, (ud, var): (AnyUserData, mlua::String)| match ud.borrow::<LMp>() {
+                move |lua, (ud, var): (AnyUserData, mlua::LuaString)| match ud.borrow::<LMp>() {
                     Ok(this) => read_value(lua, &this.mp, kind, &var.as_bytes()),
                     // The instance is running a script: read it through
                     // the scope's reader.
@@ -444,7 +445,7 @@ fn field(lua: &Lua, o: &GrObject, key: &str) -> mlua::Result<Value> {
 
 impl UserData for LObj {
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
-        m.add_meta_method(MetaMethod::Index, |lua, this, key: mlua::String| {
+        m.add_meta_method(MetaMethod::Index, |lua, this, key: mlua::LuaString| {
             field(lua, &this.0, &key.to_str()?)
         });
     }

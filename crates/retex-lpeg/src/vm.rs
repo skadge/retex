@@ -64,7 +64,7 @@ pub(crate) struct MatchInput<'a> {
     pub lua: &'a Lua,
     pub st: &'a State,
     /// The subject (passed to match-time captures).
-    pub subject: &'a mlua::String,
+    pub subject: &'a mlua::LuaString,
     pub bytes: &'a [u8],
     pub args: &'a [Value],
     pub max_stack: usize,

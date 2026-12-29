@@ -105,7 +105,7 @@ impl State {
     /// Type name for `luaL_typeerror` (honours `__name`).
     pub fn type_name_of(&self, _lua: &Lua, v: &Value) -> String {
         if let Some(f) = self.tname.borrow().as_ref()
-            && let Ok(s) = f.call::<mlua::String>(v.clone())
+            && let Ok(s) = f.call::<mlua::LuaString>(v.clone())
         {
             return s.to_string_lossy();
         }

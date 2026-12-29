@@ -894,31 +894,33 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     let native = lua.create_table()?;
     native.set(
         "define_font",
-        lua.create_function(|lua, (name, size, _id): (mlua::String, i64, Option<i64>)| {
-            let name = name.to_str()?.to_owned();
-            let t0 = std::time::Instant::now();
-            let before = with_engine(lua, |e| {
-                e.work_begin(retex_engine::profile::Work::Fonts);
-                e.fonts.fonts.len()
-            })?;
-            let r = define_font(lua, &name, size as i32);
-            with_engine(lua, Engine::work_end)?;
-            // A new font keeps the table built for it (font.getfont).
-            if let Ok(Value::Integer(id)) = &r
-                && *id >= before as i64
-            {
-                crate::fontlib::mark_callback_font(lua, *id as u32)?;
-            }
-            retex_engine::timing::FONTS.with(|a| a.add(t0));
-            // A new font holds Lua references, as in LuaTeX (observed in
-            // the numbers box displays show for Lua data).
-            with_engine(lua, |e| {
-                for _ in before..e.fonts.fonts.len() {
-                    e.nodes.lua_refs.font_defined(true);
+        lua.create_function(
+            |lua, (name, size, _id): (mlua::LuaString, i64, Option<i64>)| {
+                let name = name.to_str()?.to_owned();
+                let t0 = std::time::Instant::now();
+                let before = with_engine(lua, |e| {
+                    e.work_begin(retex_engine::profile::Work::Fonts);
+                    e.fonts.fonts.len()
+                })?;
+                let r = define_font(lua, &name, size as i32);
+                with_engine(lua, Engine::work_end)?;
+                // A new font keeps the table built for it (font.getfont).
+                if let Ok(Value::Integer(id)) = &r
+                    && *id >= before as i64
+                {
+                    crate::fontlib::mark_callback_font(lua, *id as u32)?;
                 }
-            })?;
-            r
-        })?,
+                retex_engine::timing::FONTS.with(|a| a.add(t0));
+                // A new font holds Lua references, as in LuaTeX (observed in
+                // the numbers box displays show for Lua data).
+                with_engine(lua, |e| {
+                    for _ in before..e.fonts.fonts.len() {
+                        e.nodes.lua_refs.font_defined(true);
+                    }
+                })?;
+                r
+            },
+        )?,
     )?;
     native.set(
         "reserve_lua_refs",

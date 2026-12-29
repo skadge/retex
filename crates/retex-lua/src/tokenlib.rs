@@ -299,7 +299,7 @@ fn install_tokens(lua: &Lua, t: &Table) -> mlua::Result<()> {
     )?;
     t.set(
         "is_defined",
-        lua.create_function(|lua, (name, _x): (mlua::String, Option<bool>)| {
+        lua.create_function(|lua, (name, _x): (mlua::LuaString, Option<bool>)| {
             let n = name.as_bytes().to_vec();
             with_engine(lua, |e| {
                 e.hash
@@ -608,7 +608,7 @@ fn install_input(lua: &Lua, t: &Table) -> mlua::Result<()> {
     )?;
     t.set(
         "get_macro",
-        lua.create_function(|lua, name: mlua::String| {
+        lua.create_function(|lua, name: mlua::LuaString| {
             let n = name.as_bytes().to_vec();
             let s = with_engine(lua, |e| {
                 let cs = e.hash.lookup(&n)?;
@@ -627,7 +627,7 @@ fn install_input(lua: &Lua, t: &Table) -> mlua::Result<()> {
     )?;
     t.set(
         "get_meaning",
-        lua.create_function(|lua, name: mlua::String| {
+        lua.create_function(|lua, name: mlua::LuaString| {
             let n = name.as_bytes().to_vec();
             let s = with_engine(lua, |e| {
                 let cs = e.hash.lookup(&n)?;
@@ -652,17 +652,19 @@ fn install_definitions(lua: &Lua, t: &Table) -> mlua::Result<()> {
     )?;
     t.set(
         "set_char",
-        lua.create_function(|lua, (name, c, g): (mlua::String, i64, Option<String>)| {
-            let n = name.as_bytes().to_vec();
-            with_engine(lua, |e| {
-                let cs = cs_by_name(e, &n);
-                e.define(
-                    g.as_deref() == Some("global"),
-                    Loc::Cs(cs),
-                    Val::Meaning(Meaning::prim(Cmd::CharGiven, c as u32)),
-                );
-            })
-        })?,
+        lua.create_function(
+            |lua, (name, c, g): (mlua::LuaString, i64, Option<String>)| {
+                let n = name.as_bytes().to_vec();
+                with_engine(lua, |e| {
+                    let cs = cs_by_name(e, &n);
+                    e.define(
+                        g.as_deref() == Some("global"),
+                        Loc::Cs(cs),
+                        Val::Meaning(Meaning::prim(Cmd::CharGiven, c as u32)),
+                    );
+                })
+            },
+        )?,
     )?;
     t.set(
         "set_lua",

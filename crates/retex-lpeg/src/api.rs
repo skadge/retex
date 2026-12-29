@@ -167,7 +167,12 @@ fn check_integer(lua: &Lua, st: &State, v: Option<&Value>, n: u32) -> Result<i64
 }
 
 /// `luaL_checklstring`.
-fn check_string(lua: &Lua, st: &State, v: Option<&Value>, n: u32) -> Result<mlua::String, LpErr> {
+fn check_string(
+    lua: &Lua,
+    st: &State,
+    v: Option<&Value>,
+    n: u32,
+) -> Result<mlua::LuaString, LpErr> {
     match v {
         Some(Value::String(s)) => Ok(s.clone()),
         Some(v @ (Value::Integer(_) | Value::Number(_))) => match lua.coerce_string(v.clone())? {

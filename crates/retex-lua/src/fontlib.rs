@@ -677,7 +677,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     t.set(
         "id",
-        lua.create_function(|lua, name: mlua::String| {
+        lua.create_function(|lua, name: mlua::LuaString| {
             let n = name.as_bytes().to_vec();
             with_engine(lua, |e| {
                 let cs = e.hash.lookup(&n)?;
@@ -733,7 +733,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     t.set(
         "read_vf",
-        lua.create_function(|lua, (name, size): (mlua::String, i64)| {
+        lua.create_function(|lua, (name, size): (mlua::LuaString, i64)| {
             read_vf(lua, &name.to_str()?, size as i32)
         })?,
     )?;

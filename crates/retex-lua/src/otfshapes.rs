@@ -136,7 +136,7 @@ fn load_shapes(lua: &Lua, path: &str) -> mlua::Result<Value> {
 pub fn install(lua: &Lua, native: &Table) -> mlua::Result<()> {
     native.set(
         "load_shapes",
-        lua.create_function(|lua, path: Option<mlua::String>| match path {
+        lua.create_function(|lua, path: Option<mlua::LuaString>| match path {
             Some(p) => load_shapes(lua, &p.to_str()?),
             None => Ok(Value::Nil),
         })?,

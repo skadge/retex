@@ -238,7 +238,7 @@ impl UserData for ZStream {
             let kind = if this.deflate { "deflate" } else { "inflate" };
             Ok(format!("zlib {kind} stream ({:p})", this as *const ZStream))
         });
-        m.add_method_mut("compress", |lua, this, s: mlua::String| {
+        m.add_method_mut("compress", |lua, this, s: mlua::LuaString| {
             let data = s.as_bytes();
             this.adler = adler32(this.adler, &data);
             let out = match this.kind.as_mut() {
@@ -251,7 +251,7 @@ impl UserData for ZStream {
             };
             lua.create_string(&out)
         });
-        m.add_method_mut("decompress", |lua, this, s: mlua::String| {
+        m.add_method_mut("decompress", |lua, this, s: mlua::LuaString| {
             let data = s.as_bytes();
             let out = match this.kind.as_mut() {
                 Some(StreamKind::Inflate(d, _)) => run_inflate(d, &data)?,
@@ -318,7 +318,13 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     t.set(
         "compress",
         lua.create_function(
-            |lua, (s, level, _method, bits): (mlua::String, Option<i64>, Option<i64>, Option<i64>)| {
+            |lua,
+             (s, level, _method, bits): (
+                mlua::LuaString,
+                Option<i64>,
+                Option<i64>,
+                Option<i64>,
+            )| {
                 let Some(level) = level_of(level) else {
                     return Ok((Value::Nil, Z_STREAM_ERROR));
                 };
@@ -329,14 +335,14 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     t.set(
         "decompress",
-        lua.create_function(|lua, (s, bits): (mlua::String, Option<i64>)| {
+        lua.create_function(|lua, (s, bits): (mlua::LuaString, Option<i64>)| {
             let (out, status) = inflate_all(&s.as_bytes(), wrap_of(bits.unwrap_or(15)));
             Ok((lua.create_string(&out)?, status))
         })?,
     )?;
     t.set(
         "crc32",
-        lua.create_function(|_, (crc, s): (Option<f64>, Option<mlua::String>)| {
+        lua.create_function(|_, (crc, s): (Option<f64>, Option<mlua::LuaString>)| {
             Ok(match (crc, s) {
                 (Some(c), Some(s)) => f64::from(crc32(c as u32, &s.as_bytes())),
                 _ => 0.0,
@@ -345,7 +351,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     t.set(
         "adler32",
-        lua.create_function(|_, (adler, s): (Option<f64>, Option<mlua::String>)| {
+        lua.create_function(|_, (adler, s): (Option<f64>, Option<mlua::LuaString>)| {
             Ok(match (adler, s) {
                 (Some(a), Some(s)) => f64::from(adler32(a as u32, &s.as_bytes())),
                 _ => 1.0,

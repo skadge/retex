@@ -89,10 +89,10 @@ return function() return setmetatable({}, mt) end
 fn install_primitives(lua: &Lua, tex: &Table) -> mlua::Result<()> {
     tex.set(
         "enableprimitives",
-        lua.create_function(|lua, (prefix, names): (mlua::String, Table)| {
+        lua.create_function(|lua, (prefix, names): (mlua::LuaString, Table)| {
             let prefix = prefix.as_bytes().to_vec();
             let mut list: Vec<Vec<u8>> = Vec::new();
-            for v in names.sequence_values::<mlua::String>() {
+            for v in names.sequence_values::<mlua::LuaString>() {
                 list.push(v?.as_bytes().to_vec());
             }
             with_engine(lua, |e| {

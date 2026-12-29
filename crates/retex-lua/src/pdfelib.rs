@@ -424,14 +424,14 @@ fn install_documents(lua: &Lua, t: &Table) -> mlua::Result<()> {
     };
     t.set(
         "open",
-        lua.create_function(move |lua, name: mlua::String| {
+        lua.create_function(move |lua, name: mlua::LuaString| {
             let path = std::path::PathBuf::from(name.to_string_lossy());
             opened(lua, with_engine(lua, |e| e.read_file_recorded(&path))?)
         })?,
     )?;
     t.set(
         "new",
-        lua.create_function(move |lua, (data, len): (mlua::String, i64)| {
+        lua.create_function(move |lua, (data, len): (mlua::LuaString, i64)| {
             let data = data.as_bytes();
             let part = usize::try_from(len).ok().and_then(|n| data.get(..n));
             let file = opened(lua, part.map(<[u8]>::to_vec))?;
@@ -626,7 +626,7 @@ fn install_tables(lua: &Lua, t: &Table) -> mlua::Result<()> {
         "getbox",
         "dictionary",
         |lua, d: &Dictionary, key| {
-            let name = mlua::String::from_lua(key, lua)?;
+            let name = mlua::LuaString::from_lua(key, lua)?;
             match page_box(d, &name.as_bytes()) {
                 Some(r) => lua.create_sequence_from(r.map(number))?.into_lua_multi(lua),
                 None => Ok(nothing()),
