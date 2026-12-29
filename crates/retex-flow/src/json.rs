@@ -421,6 +421,7 @@ fn inline(i: &Inline) -> Json {
             [
                 ("label", text(&n.label)),
                 ("automatic", Json::Bool(n.automatic)),
+                ("endnote", Json::Bool(n.endnote)),
                 ("name", optional(&n.name)),
                 ("blocks", array(&n.blocks, block)),
             ],

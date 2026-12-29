@@ -48,6 +48,7 @@ use crate::references::{field_of, without_custom_notes};
 
 const DOCUMENT: &str = "word/document.xml";
 const FOOTNOTES: &str = "word/footnotes.xml";
+const ENDNOTES: &str = "word/endnotes.xml";
 const NUMBERING: &str = "word/numbering.xml";
 
 /// The namespaces of the document's and the footnotes' parts.
@@ -98,8 +99,8 @@ impl<'a> Docx<'a> {
             bookmarks: HashMap::new(),
             bookmark_names: HashSet::new(),
             bookmark_id: 0,
-            notes: String::new(),
-            note_id: 0,
+            notes: Default::default(),
+            note_ids: [0; 2],
             numbering: Numbering::default(),
             pic_bullets: Vec::new(),
             head_feet: HashMap::new(),
@@ -150,10 +151,10 @@ struct Docx<'a> {
     bookmarks: HashMap<String, String>,
     bookmark_names: HashSet<String>,
     bookmark_id: usize,
-    /// The footnotes' XML so far, the last note's id, and how many notes
-    /// Word numbers itself.
-    notes: String,
-    note_id: usize,
+    /// The XML of the footnotes and of the end notes so far, and the id of
+    /// the last of each.
+    notes: [String; 2],
+    note_ids: [usize; 2],
     /// The definitions of the lists.
     numbering: Numbering,
     /// The pictures of picture bullets (`w:numPicBullet`), by file, and
@@ -1131,10 +1132,11 @@ impl Docx<'_> {
         b
     }
 
-    /// A footnote: its reference here, its text in the footnotes' part.
+    /// A note: its reference here, its text in the part of the footnotes or
+    /// the end notes.
     fn note(&mut self, out: &mut String, note: &Note) {
         let blocks = &note.blocks;
-        if self.part == FOOTNOTES {
+        if self.part == FOOTNOTES || self.part == ENDNOTES {
             // A note in a note: its text where it is.
             for b in blocks {
                 if let Block::Para(Para { content: l, .. }) = b {
@@ -1143,21 +1145,28 @@ impl Docx<'_> {
             }
             return;
         }
-        self.note_id += 1;
+        // The names of the elements and styles of the notes of its kind.
+        let (part, el, name) = if note.endnote {
+            (ENDNOTES, "endnote", "Endnote")
+        } else {
+            (FOOTNOTES, "footnote", "Footnote")
+        };
+        let kind = usize::from(note.endnote);
+        self.note_ids[kind] += 1;
         // Word numbers notes 1, 2, ...: LaTeX's other marks (symbols, a
         // number that restarts) follow the reference.
         let custom = (!note.automatic).then(|| note.label.trim().to_owned());
         let mark = Mark {
-            id: self.note_id,
+            id: self.note_ids[kind],
             custom,
         };
         let reference = match &mark.custom {
             None => format!(
-                "<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/></w:rPr><w:footnoteReference w:id=\"{}\"/></w:r>",
+                "<w:r><w:rPr><w:rStyle w:val=\"{name}Reference\"/></w:rPr><w:{el}Reference w:id=\"{}\"/></w:r>",
                 mark.id
             ),
             Some(c) => format!(
-                "<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/></w:rPr><w:footnoteReference w:customMarkFollows=\"1\" w:id=\"{}\"/><w:t>{}</w:t></w:r>",
+                "<w:r><w:rPr><w:rStyle w:val=\"{name}Reference\"/></w:rPr><w:{el}Reference w:customMarkFollows=\"1\" w:id=\"{}\"/><w:t>{}</w:t></w:r>",
                 mark.id,
                 escape(c)
             ),
@@ -1173,12 +1182,13 @@ impl Docx<'_> {
         });
         // (Not raised, and followed by the configuration's suffix, where
         // the notes set their numbers in their text: babel-french's `1. `.)
+        let raised = format!("<w:rStyle w:val=\"{name}Reference\"/>");
         let (style, after) = match &self.flow.notes.suffix {
-            Some(s) => ("<w:vertAlign w:val=\"baseline\"/>", s.as_str()),
-            None => ("<w:rStyle w:val=\"FootnoteReference\"/>", " "),
+            Some(s) if !note.endnote => ("<w:vertAlign w:val=\"baseline\"/>", s.as_str()),
+            _ => (raised.as_str(), " "),
         };
         let own_mark = match &mark.custom {
-            None => format!("<w:r><w:rPr>{style}{size}</w:rPr><w:footnoteRef/></w:r>"),
+            None => format!("<w:r><w:rPr>{style}{size}</w:rPr><w:{el}Ref/></w:r>"),
             Some(c) => format!(
                 "<w:r><w:rPr>{style}{size}</w:rPr><w:t>{}</w:t></w:r>",
                 escape(c)
@@ -1192,7 +1202,12 @@ impl Docx<'_> {
             },
             escape(after)
         );
-        let saved = std::mem::replace(&mut self.part, FOOTNOTES.to_owned());
+        let saved = std::mem::replace(&mut self.part, part.to_owned());
+        let text_style = if note.endnote {
+            "EndnoteText"
+        } else {
+            "FootnoteText"
+        };
         let mut text = String::new();
         let mut lead = Some(own_mark);
         for b in blocks {
@@ -1206,7 +1221,7 @@ impl Docx<'_> {
                     *s,
                     l,
                     Extra {
-                        style: Some("FootnoteText"),
+                        style: Some(text_style),
                         lead: lead.take(),
                         ..Extra::default()
                     },
@@ -1220,7 +1235,7 @@ impl Docx<'_> {
                     *s,
                     l,
                     Extra {
-                        style: Some("FootnoteText"),
+                        style: Some(text_style),
                         ..Extra::default()
                     },
                 ),
@@ -1230,13 +1245,13 @@ impl Docx<'_> {
         if let Some(lead) = lead {
             let _ = write!(
                 text,
-                "<w:p><w:pPr><w:pStyle w:val=\"FootnoteText\"/></w:pPr>{lead}</w:p>"
+                "<w:p><w:pPr><w:pStyle w:val=\"{text_style}\"/></w:pPr>{lead}</w:p>"
             );
         }
         self.part = saved;
         let _ = write!(
-            self.notes,
-            "<w:footnote w:id=\"{}\">{text}</w:footnote>",
+            self.notes[kind],
+            "<w:{el} w:id=\"{}\">{text}</w:{el}>",
             mark.id
         );
     }
@@ -1511,26 +1526,31 @@ impl Docx<'_> {
             self.pkg.add_part(NUMBERING, ctype::NUMBERING, n);
             self.pkg.relate(DOCUMENT, rel::NUMBERING, NUMBERING);
         }
-        let notes = self.note_id > 0;
-        if notes {
-            let separator = |kind: &str, id: i32, el: &str| {
+        for (kind, el, part, content, rel) in [
+            (0, "footnote", FOOTNOTES, ctype::FOOTNOTES, rel::FOOTNOTES),
+            (1, "endnote", ENDNOTES, ctype::ENDNOTES, rel::ENDNOTES),
+        ] {
+            if self.note_ids[kind] == 0 {
+                continue;
+            }
+            let separator = |kind: &str, id: i32| {
                 format!(
-                    "<w:footnote w:type=\"{kind}\" w:id=\"{id}\"><w:p><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:r><w:{el}/></w:r></w:p></w:footnote>"
+                    "<w:{el} w:type=\"{kind}\" w:id=\"{id}\"><w:p><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:r><w:{kind}/></w:r></w:p></w:{el}>"
                 )
             };
             let xml = format!(
-                "{XML_HEAD}<w:footnotes {NAMESPACES}>{}{}{}</w:footnotes>\n",
-                separator("separator", -1, "separator"),
-                separator("continuationSeparator", 0, "continuationSeparator"),
-                self.notes
+                "{XML_HEAD}<w:{el}s {NAMESPACES}>{}{}{}</w:{el}s>\n",
+                separator("separator", -1),
+                separator("continuationSeparator", 0),
+                self.notes[kind]
             );
-            self.pkg.add_part(FOOTNOTES, ctype::FOOTNOTES, xml);
-            self.pkg.relate(DOCUMENT, rel::FOOTNOTES, FOOTNOTES);
+            self.pkg.add_part(part, content, xml);
+            self.pkg.relate(DOCUMENT, rel, part);
         }
         let embedded = self.fonts();
         // CT_Settings: embedTrueTypeFonts, mirrorMargins, defaultTabStop,
-        // autoHyphenation, characterSpacingControl, footnotePr, compat, in
-        // this order.
+        // autoHyphenation, characterSpacingControl, footnotePr, endnotePr,
+        // compat, in this order.
         let mut settings = format!("{XML_HEAD}<w:settings {W}>");
         if embedded {
             settings.push_str("<w:embedTrueTypeFonts/>");
@@ -1544,9 +1564,14 @@ impl Docx<'_> {
             settings.push_str("<w:evenAndOddHeaders/>");
         }
         settings.push_str("<w:characterSpacingControl w:val=\"doNotCompress\"/>");
-        if notes {
+        if self.note_ids[0] > 0 {
             settings.push_str(
                 "<w:footnotePr><w:footnote w:id=\"-1\"/><w:footnote w:id=\"0\"/></w:footnotePr>",
+            );
+        }
+        if self.note_ids[1] > 0 {
+            settings.push_str(
+                "<w:endnotePr><w:numFmt w:val=\"decimal\"/><w:endnote w:id=\"-1\"/><w:endnote w:id=\"0\"/></w:endnotePr>",
             );
         }
         settings.push_str(

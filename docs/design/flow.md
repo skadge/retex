@@ -161,6 +161,7 @@ pub struct Para {
 | `Code` | a verbatim line |
 | `ContentsEntry(level)` | a line of a table of contents or a list of floats |
 | `Note` | a paragraph of a footnote |
+| `Endnote` | a paragraph of an end note |
 | `Head`, `Foot` | a paragraph of a running head or foot |
 
 A paragraph in a list or in a cell has the role it would have elsewhere,
@@ -351,7 +352,7 @@ pub enum Inline {
 | `Link` | `Target` is `Uri(text)` or `Anchor(name)` |
 | `Picture` | see below |
 | `Formula` | a formula whose structure is known, see below |
-| `Note` | a footnote, at the place of its mark |
+| `Note` | a footnote or an end note, at the place of its mark |
 | `Anchor` | a place that links go to |
 | `Page` | a page of the PDF starts here; its printed number |
 | `Field` | a generated text and its printed value |
@@ -397,7 +398,8 @@ the line as `Text`, or it is a `Picture` of kind `Formula`.
 | Field | Meaning |
 |---|---|
 | `label` | the mark as TeX printed it |
-| `automatic` | whether the label is the number that counting the notes gives |
+| `automatic` | whether the label is the number that counting the notes of its kind gives |
+| `endnote` | whether it is an end note, not a footnote |
 | `name` | the name that references use, if there are any |
 | `blocks` | the text, without the label |
 
@@ -564,8 +566,8 @@ made public.
 Version 0.2 adds `rtl` to the styles of text and paragraphs, and
 `background` to the border of text.
 
-Version 0.3 adds the fields `number` and `reference`, and `name` to the
-notes.
+Version 0.3 adds the fields `number` and `reference`, `name` and `endnote`
+to the notes, and the role `endnote`.
 
 ## Formulas
 
@@ -677,7 +679,7 @@ pictures.
 | `Float` | paragraphs kept together | as ODT | `figure` | transparent | `figure` |
 | `Box` | paragraph borders | paragraph borders | `div` | transparent | `div` |
 | `Contents` | index | field | `nav` | transparent | navigation document |
-| `Note` | `text:note` | footnote | end of page, links both ways | `[^n]` | end of file, links both ways |
+| `Note` | `text:note` | footnote, endnote | end of page, links both ways | `[^n]` | end of file, links both ways |
 | Formula | picture | picture | MathML, SVG without a structure | PNG, or text | as HTML |
 | `Field` | field | field | value | value | value |
 | `PageStart`, masters | page styles | sections | none | none | none |

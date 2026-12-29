@@ -415,6 +415,19 @@ la llamada del autor. Con el francés de \pkg{babel}, las notas al pie
 muestran su número en la nota a tamaño completo y seguido de un punto,
 como en el PDF.
 
+Las notas de \cs{endnote} (\pkg{endnotes}) y \cs{pagenote} (memoir,
+\pkg{pagenote}) son notas finales del procesador de textos en los
+documentos OpenDocument y Word. La lista que imprimen \cs{theendnotes} o
+\cs{printpagenotes} se omite con su título, ya que el procesador de
+textos coloca estas notas al final del documento; un título que el
+documento compone antes de la lista se conserva. Las notas de
+\cs{marginpar}, \cs{marginnote}, \cs{sidenote}, \cs{marginalia} y
+\cs{parnote} son notas al pie, numeradas en una misma serie con las
+demás, de modo que los números pueden diferir de los del PDF. Las
+imágenes, las tablas y las cajas del margen no son notas y permanecen en
+el texto. HTML, EPUB y Markdown tienen un solo tipo de notas, en el que
+las notas finales y al pie se numeran juntas.
+
 Cada párrafo tiene el estilo con nombre de su función: \texttt{Text
 body} y \texttt{First line indent} para el texto principal,
 \texttt{Heading 1} y siguientes, \texttt{Title}, \texttt{Author},

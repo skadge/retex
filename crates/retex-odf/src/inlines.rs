@@ -1,9 +1,11 @@
 //! Lines of the document being built: text, links, pictures and marks in
 //! order.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use retex_flow::{Block, Field, Inline, Target, TextId, TextStyle, each_line, fixed_pitch};
+use retex_flow::{
+    Block, Field, Inline, Note, Referred, Role, Target, TextId, TextStyle, each_line, fixed_pitch,
+};
 
 use crate::collect::Run;
 use crate::para::link_pieces;
@@ -217,25 +219,150 @@ pub fn indent(line: &mut Vec<Inline>, n: usize) {
     }
 }
 
-/// Marks the footnotes of `blocks` whose marks are the numbers that
-/// counting them gives (others have a symbol, or a number that restarts).
-pub fn count_notes(blocks: &mut [Block]) {
-    let mut count = 0;
-    each_line(blocks, &mut |line| {
-        mark_notes(line, &mut count);
+/// Takes the spaces off the start of `line`.
+pub fn trim_start(line: &mut Vec<Inline>) {
+    while let Some(Inline::Text(t, _)) = line.iter_mut().find(|i| !matches!(i, Inline::Anchor(_))) {
+        *t = t.trim_start().to_owned();
+        if !t.is_empty() {
+            return;
+        }
+        let empty = |i: &Inline| matches!(i, Inline::Text(t, _) if t.is_empty());
+        let Some(k) = line.iter().position(empty) else {
+            return;
+        };
+        line.remove(k);
+    }
+}
+
+/// Marks the notes of `blocks` whose marks are the numbers that counting
+/// those of their kind gives (others have a symbol, or a number that
+/// restarts). Where there are notes that become footnotes (`merged`, by
+/// their numbers), they are numbered in one series with the footnotes; so
+/// are the end notes where one has no mark.
+pub fn count_notes(blocks: &mut [Block], merged: &dyn Fn(usize) -> bool) {
+    let mut any = [false; 2];
+    each_note(blocks, &mut |n| {
+        any[usize::from(n.endnote)] |= merged(n.number) || n.label.trim().is_empty();
+    });
+    let letters = |l: &str| l.chars().all(char::is_alphanumeric);
+    for endnote in [false, true] {
+        if any[usize::from(endnote)] {
+            renumber(blocks, &|n| {
+                let label = n.label.trim();
+                n.endnote == endnote
+                    && (is_number(label)
+                        || label.is_empty()
+                        || (merged(n.number) && letters(label)))
+            });
+        }
+    }
+    mark_automatic(blocks);
+}
+
+fn mark_automatic(blocks: &mut [Block]) {
+    let mut counts = [0, 0];
+    each_note(blocks, &mut |n| {
+        let count = &mut counts[usize::from(n.endnote)];
+        n.automatic = n.label.trim() == (*count + 1).to_string();
+        *count += usize::from(n.automatic);
     });
 }
 
-fn mark_notes(line: &mut [Inline], count: &mut usize) {
-    for i in line {
-        match i {
-            Inline::Note(n) => {
-                n.automatic = n.label.trim() == (*count + 1).to_string();
-                *count += usize::from(n.automatic);
+/// For the formats with one kind of notes: the end notes of `blocks` are
+/// footnotes, numbered in one series with the others.
+pub fn one_kind_of_notes(blocks: &mut [Block]) {
+    let mut any = false;
+    each_note(blocks, &mut |n| {
+        if std::mem::take(&mut n.endnote) {
+            any = true;
+            for b in &mut n.blocks {
+                if let Block::Para(p) = b
+                    && p.role == Role::Endnote
+                {
+                    p.role = Role::Note;
+                }
             }
-            Inline::Link(_, l) | Inline::Field(_, l) => mark_notes(l, count),
-            _ => {}
         }
+    });
+    if any {
+        renumber(blocks, &|n| is_number(&n.label));
+        mark_automatic(blocks);
+    }
+}
+
+fn is_number(label: &str) -> bool {
+    label.trim().parse::<usize>().is_ok()
+}
+
+/// Calls `f` for each note of `blocks`.
+fn each_note(blocks: &mut [Block], f: &mut dyn FnMut(&mut Note)) {
+    fn notes(line: &mut [Inline], f: &mut dyn FnMut(&mut Note)) {
+        for i in line {
+            match i {
+                Inline::Note(n) => f(n),
+                Inline::Link(_, l) | Inline::Field(_, l) => notes(l, f),
+                _ => {}
+            }
+        }
+    }
+    each_line(blocks, &mut |line| notes(line, f));
+}
+
+/// Numbers the notes that are `counted` from 1, and the references to
+/// them.
+fn renumber(blocks: &mut [Block], counted: &dyn Fn(&Note) -> bool) {
+    let mut count = 0;
+    // The old and the new label, by the anchors in the note and its name.
+    let mut changed: HashMap<String, (String, String)> = HashMap::new();
+    each_note(blocks, &mut |n| {
+        if !counted(n) {
+            return;
+        }
+        count += 1;
+        let new = count.to_string();
+        let old = std::mem::replace(&mut n.label, new.clone());
+        let old = old.trim().to_owned();
+        if old.is_empty() || old == new {
+            return;
+        }
+        let mut names: Vec<String> = n.name.iter().cloned().collect();
+        each_line(&mut n.blocks, &mut |line| {
+            names.extend(line.iter().filter_map(|i| match i {
+                Inline::Anchor(name) => Some(name.clone()),
+                _ => None,
+            }));
+        });
+        changed.extend(names.into_iter().map(|k| (k, (old.clone(), new.clone()))));
+    });
+    if changed.is_empty() {
+        return;
+    }
+    each_line(blocks, &mut |line| {
+        for i in line {
+            if let Inline::Link(Target::Anchor(name), l) = i
+                && let Some((old, new)) = changed.get(name)
+            {
+                relabel(l, old, new);
+            }
+        }
+    });
+}
+
+/// Makes the number `old` that ends `line`, the text of a reference,
+/// `new` (not the number of a page).
+fn relabel(line: &mut [Inline], old: &str, new: &str) {
+    match line.last_mut() {
+        Some(Inline::Text(t, _)) => {
+            if let Some(before) = t.strip_suffix(old)
+                && !before.ends_with(char::is_alphanumeric)
+            {
+                *t = format!("{before}{new}");
+            }
+        }
+        Some(Inline::Field(Field::Reference { what, .. }, l)) if *what == Referred::Note => {
+            relabel(l, old, new);
+        }
+        _ => {}
     }
 }
 

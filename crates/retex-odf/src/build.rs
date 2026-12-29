@@ -31,7 +31,7 @@ use crate::groups::group;
 use crate::headings::recover_headings;
 use crate::inlines::{
     PLAIN, append, clean, count_notes, indent as indent_line, join_links, linked, pictures_only,
-    prepend, push, push_text, resolve_links, sequence_of, spaces_outside, strip_label,
+    prepend, push, push_text, resolve_links, sequence_of, spaces_outside, strip_label, trim_start,
     unique_anchors,
 };
 use crate::para::{
@@ -398,6 +398,9 @@ struct Ctx<'p> {
     note_of_run: HashMap<*const Run, usize>,
     note_of_node: HashMap<usize, usize>,
     note_label: HashMap<usize, String>,
+    /// The keys of the marks of the notes that are not LaTeX's footnotes
+    /// (`end:1`).
+    note_key: HashMap<usize, String>,
     in_note: bool,
     marks: Vec<String>,
     marks_before: usize,
@@ -501,6 +504,10 @@ struct Builder<'a> {
     /// The mark of the last note, if it has one, and whether its text is
     /// still to come: a page break may split it.
     last_note: Option<usize>,
+    /// The mark of the last text of each key (see [`note_key`]), and the
+    /// texts of the page whose marks are not known yet.
+    keyed: HashMap<String, usize>,
+    early: Vec<(String, Vec<Chunk<'a>>)>,
     empty_note: bool,
     /// The style of the notes' numbers where the notes set
     /// them in their text (babel-french's `1. Text`), full size.
@@ -571,6 +578,8 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
         marks: Vec::new(),
         notes: HashMap::new(),
         last_note: None,
+        keyed: HashMap::new(),
+        early: Vec::new(),
         empty_note: false,
         own_numbers: None,
         raised_numbers: None,
@@ -604,6 +613,7 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
             note_of_run: HashMap::new(),
             note_of_node: HashMap::new(),
             note_label: HashMap::new(),
+            note_key: HashMap::new(),
             in_note: false,
             marks: Vec::new(),
             marks_before: flow.marks.len(),
@@ -674,6 +684,11 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
                 }
                 ctx.note_label.insert(n.id, mark_label(&alt(n)));
             }
+            if let Some(k) = note_key(n)
+                && matches!(n.role.as_str(), "fnmark" | "notemark")
+            {
+                ctx.note_key.insert(n.id, k.to_owned());
+            }
         });
         ctx.light = light_on_pictures(&data.root, &ctx);
         flow.last = None;
@@ -689,6 +704,7 @@ pub fn build(pdf: &PdfFile, opts: &Options) -> Flow {
         flow.loose(&mut loose, &mut ctx, &mut store);
         flow.end_rest(true, &mut ctx, &mut store);
         flow.marks.append(&mut ctx.marks);
+        flow.late_notes();
         flow.right_page = false;
         if let Some(t) = tops.last_mut() {
             t.2 = flow.last.map(|l| l.0);
@@ -1151,6 +1167,15 @@ impl<'a> Builder<'a> {
                         self.label(b, anchor);
                     }
                 }
+                collect::Item::Node(n) if n.role == "notemark" => {
+                    if ctx.in_note {
+                    } else if self.open.is_some() {
+                        self.rest.push(Part::Mark(n));
+                    } else {
+                        let note = mark_of_note(n.id, ctx);
+                        self.pending.push(note);
+                    }
+                }
                 collect::Item::Node(n) if n.role == "box" => {
                     self.loose(loose, ctx, store);
                     self.end_rest(false, ctx, store);
@@ -1277,7 +1302,7 @@ impl<'a> Builder<'a> {
             Part::Hole(h) => {
                 hole_box(h, ctx).is_some_and(|b| b[3] < top + 1.0 || b[1] > bottom - 1.0)
             }
-            Part::Label(_) => false,
+            Part::Label(_) | Part::Mark(_) => false,
         };
         if ctx.cell.is_none()
             && !ctx.in_note
@@ -1670,6 +1695,21 @@ impl<'a> Builder<'a> {
 
     /// The text of a footnote: its paragraphs, apart.
     fn footnote(&mut self, node: &'a Node, ctx: &mut Ctx, store: &mut Store) {
+        if node.mark.prop("K") == Some("list") {
+            // What the list of the end notes prints beside them: nothing,
+            // where these are notes.
+            if !self.marks.iter().chain(&ctx.marks).any(|m| is_end(m)) {
+                let mut loose = Vec::new();
+                self.walk(node, ctx, &mut loose, store);
+                self.loose(&mut loose, ctx, store);
+            }
+            return;
+        }
+        if let Some(key) = note_key(node)
+            && self.keyed_note(node, key, ctx, store)
+        {
+            return;
+        }
         // The rest of a text split between pages or columns.
         // (All of it, if the page ended before its first line.)
         let empty = alt(node).trim().is_empty();
@@ -1710,7 +1750,11 @@ impl<'a> Builder<'a> {
         let unlabelled = label.is_none();
         // (`\thanks`'s notes, of `\maketitle`'s own `\@makefntext`,
         // start with their label, raised, without a space after it.)
+        // (So do those of classes with a mark of their own in the note:
+        // memoir.)
         let thanks = node.mark.prop("K") == Some("thanks");
+        let raised = raised_start(node).filter(|_| !thanks);
+        let thanks = thanks || raised.is_some();
         let mark = self
             .marks
             .iter()
@@ -1759,6 +1803,12 @@ impl<'a> Builder<'a> {
             // The number is the note's citation, full size and followed by
             // a full stop, where the text's number is (indented).
             strip_label(&mut c.content, l);
+            if let Some((mark, base)) = raised.filter(|_| self.raised_numbers.is_none()) {
+                let face = store.fonts.get(&mark.font);
+                let raise = base.y - mark.y;
+                let style = text_style(face, mark.size, mark.color, raise, false);
+                self.raised_numbers = Some(style);
+            }
             if !thanks
                 && self.own_numbers.is_none()
                 && let Some(r) = node.runs().into_iter().find(|r| r.taken)
@@ -1768,6 +1818,110 @@ impl<'a> Builder<'a> {
             }
         }
         self.notes.insert(mark, note);
+    }
+
+    /// The text `node` of a note that is not a footnote of LaTeX's, of key
+    /// `key`: that of the first mark with this key without a text. Whether
+    /// it is one: no end note without a mark, no note of a margin that is
+    /// not all text (todonotes' boxes, figures).
+    fn keyed_note(&mut self, node: &'a Node, key: &str, ctx: &mut Ctx, store: &mut Store) -> bool {
+        if !is_end(key) && !only_text(node) {
+            // (Where TeX set it: beside the lines of a paragraph, which
+            // goes on after it.)
+            let (open, last) = (self.open.take(), self.last.take());
+            let rest = std::mem::take(&mut self.rest);
+            let mut loose = Vec::new();
+            self.walk(node, ctx, &mut loose, store);
+            self.loose(&mut loose, ctx, store);
+            if open.is_some() {
+                (self.open, self.last, self.rest) = (open, last, rest);
+            }
+            return true;
+        }
+        let rest = node.mark.prop("Rest").is_some();
+        if !rest {
+            self.keyed.remove(key);
+        }
+        if only_text(node) && alt(node).trim().is_empty() {
+            // (The page ended before its first line.)
+            return true;
+        }
+        let begun = self.keyed.get(key).copied();
+        let mark = begun.or_else(|| {
+            let marks = self.marks.iter().chain(&ctx.marks);
+            let mut marks = marks.enumerate();
+            marks
+                .find(|(k, m)| *m == key && !self.notes.contains_key(k))
+                .map(|(k, _)| k)
+        });
+        if mark.is_none() && is_end(key) {
+            return false;
+        }
+        // (What waits for the next paragraph of the text is not the
+        // note's.)
+        let waits = (self.page_break, self.right_page);
+        let number = self.page_number.take();
+        let pending = std::mem::take(&mut self.pending);
+        let mut note = self.note(node, ctx, store);
+        self.pending.splice(0..0, pending);
+        self.page_number = number;
+        (self.page_break, self.right_page) = waits;
+        for c in &mut note {
+            (c.page_break, c.right_page) = (false, false);
+            if is_end(key) {
+                c.role = Role::Class("Endnote");
+            }
+        }
+        if let Some(mark) = begun {
+            let blocks = self.notes.entry(mark).or_default();
+            let mut more = note.into_iter();
+            let goes_on = node.items.iter().find_map(|i| match i {
+                collect::Item::Node(n) => Some(n.mark.prop("Rest").is_some()),
+                _ => None,
+            });
+            if goes_on == Some(true)
+                && let Some(last) = blocks.last_mut()
+                && let Some(c) = more.next()
+            {
+                append(&mut last.content, c.content);
+                join_links(&mut last.content);
+                last.text.push_str(&c.text);
+            }
+            blocks.extend(more);
+            return true;
+        }
+        // (The texts of parnotes do not start with their labels here.)
+        if let Some((kind, label)) = key.split_once(':')
+            && matches!(kind, "end" | "side")
+            && !label.starts_with('[')
+            && let Some(c) = note.first_mut()
+        {
+            strip_label(&mut c.content, &mark_label(label));
+            trim_start(&mut c.content);
+        }
+        match mark {
+            Some(mark) => {
+                self.keyed.insert(key.to_owned(), mark);
+                self.notes.insert(mark, note);
+            }
+            None => self.early.push((key.to_owned(), note)),
+        }
+        true
+    }
+
+    /// At the end of a page: the texts that came before their marks. Those
+    /// without a mark are paragraphs.
+    fn late_notes(&mut self) {
+        for (key, note) in std::mem::take(&mut self.early) {
+            let mut marks = self.marks.iter().enumerate();
+            let mark = marks.find(|(k, m)| **m == key && !self.notes.contains_key(k));
+            match mark.map(|(k, _)| k) {
+                Some(k) => {
+                    self.notes.insert(k, note);
+                }
+                None => self.chunks.extend(note),
+            }
+        }
     }
 
     /// The paragraphs of the footnote's text in `node`.
@@ -2182,7 +2336,7 @@ impl<'a> Builder<'a> {
                     .iter()
                     .find(|r| r.0 == n.id && r.1[0] <= r.1[2])
                     .map(|r| r.1),
-                Part::Label(_) => None,
+                Part::Label(_) | Part::Mark(_) => None,
             })
             .collect();
         // The text of the head and the foot (a page number just below
@@ -2494,7 +2648,8 @@ impl<'a> Builder<'a> {
         resolve_links(&mut out);
         let optional = &self.anchors - &self.labels;
         unique_anchors(&mut out, &optional);
-        count_notes(&mut out);
+        let one_series = |k: usize| self.marks.get(k).is_some_and(|m| is_merged(m));
+        count_notes(&mut out, &one_series);
         jumps(&mut out, &store.lists.items);
         references(&mut out, &store.lists.items);
         out
@@ -2782,17 +2937,8 @@ impl Content {
     /// footnote goes (nothing in a footnote's text).
     fn note(&mut self, id: usize, x1: f64, ctx: &mut Ctx) {
         if !ctx.in_note && ctx.last_mark != Some(id) {
-            let k = ctx.marks_before + ctx.marks.len();
-            let label = ctx.note_label.get(&id).cloned().unwrap_or_default();
-            // (Its text once the footnotes are known.)
-            self.line.push(Inline::Note(Note {
-                number: k,
-                automatic: false,
-                name: None,
-                label: clean(&label),
-                blocks: Vec::new(),
-            }));
-            ctx.marks.push(label);
+            let note = mark_of_note(id, ctx);
+            self.line.push(note);
         }
         ctx.last_mark = Some(id);
         if let Some(p) = &mut self.prev {
@@ -3013,6 +3159,7 @@ fn inline(
                 );
             }
             Part::Run(_) => {}
+            Part::Mark(n) => c.note(n.id, n.start.0, ctx),
             // A word as a label (description lists) is text.
             Part::Label(n) => {
                 if para.is_some_and(|p| p.label.is_empty() && p.label_pic.is_none()) {
@@ -3513,6 +3660,65 @@ fn page_starts(chunks: &[Chunk], top: i64, labels: Option<&ChapterLabels>) -> Pa
     out
 }
 
+/// The key of the mark or the text `n` of a note that is not a footnote
+/// of LaTeX's: its kind and its label (`end:1`, `side:1`, `par:1`), or a
+/// number of its own (`margin:3`).
+fn note_key(n: &Node) -> Option<&str> {
+    n.mark.prop("K").filter(|k| is_end(k) || is_merged(k))
+}
+
+/// Whether `mark` is the key of an end note.
+fn is_end(mark: &str) -> bool {
+    mark.starts_with("end:")
+}
+
+/// Whether `mark` is the key of a note that becomes a footnote.
+fn is_merged(mark: &str) -> bool {
+    ["side:", "par:", "margin:"]
+        .iter()
+        .any(|k| mark.starts_with(k))
+}
+
+/// Whether `node` has text only: no picture, table, box or note.
+fn only_text(node: &Node) -> bool {
+    node.items.iter().all(|i| match i {
+        collect::Item::Run(_) => true,
+        collect::Item::Image(_) => false,
+        collect::Item::Node(n) => {
+            !matches!(
+                n.role.as_str(),
+                "picture" | "float" | "caption" | "table" | "box" | "fbox" | "fn"
+            ) && only_text(n)
+        }
+    })
+}
+
+/// The note of mark `id` (its sequence), the next of the document; its
+/// text once the notes are known.
+fn mark_of_note(id: usize, ctx: &mut Ctx) -> Inline {
+    let label = ctx.note_label.get(&id).cloned().unwrap_or_default();
+    let key = ctx.note_key.get(&id).cloned();
+    let note = Note {
+        number: ctx.marks_before + ctx.marks.len(),
+        automatic: false,
+        endnote: key.as_deref().is_some_and(is_end),
+        name: None,
+        label: clean(&label),
+        blocks: Vec::new(),
+    };
+    ctx.marks.push(key.unwrap_or(label));
+    Inline::Note(note)
+}
+
+/// The raised number that starts the text `node` of a note, and the run
+/// after it.
+fn raised_start(node: &Node) -> Option<(&Run, &Run)> {
+    let mut runs = node.runs().into_iter().filter(|r| r.taken);
+    let (mark, text) = (runs.next()?, runs.next()?);
+    let raised = mark.size < text.size && mark.y < text.y - 0.5 && text.y - mark.y < text.size;
+    raised.then_some((mark, text))
+}
+
 /// The style of the raised mark of footnote text `node` (of
 /// LaTeX's `\@makefnmark`): its font, its size and its raise above the
 /// baseline of the text after it.
@@ -3736,6 +3942,7 @@ fn role_of(
             "Abstract" => R::Abstract,
             "Caption" => R::Caption(sequence_of(&c.content).map(str::to_owned)),
             "Footnote" => R::Note,
+            "Endnote" => R::Endnote,
             PRE => R::Code,
             _ => R::Body,
         },

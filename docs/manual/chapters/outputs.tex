@@ -379,6 +379,18 @@ in the title is a note of the author's mark. With \pkg{babel}'s French,
 footnotes show their number in the note full size and followed by a
 full stop, as in the PDF.
 
+The notes of \cs{endnote} (\pkg{endnotes}) and \cs{pagenote} (memoir,
+\pkg{pagenote}) are end notes of the word processor, in the OpenDocument
+and Word documents. The list that \cs{theendnotes} or
+\cs{printpagenotes} prints is left out with its heading, since the word
+processor sets the notes at the end of the document; a heading that the
+document sets before the list stays. The notes of \cs{marginpar},
+\cs{marginnote}, \cs{sidenote}, \cs{marginalia} and \cs{parnote} are
+footnotes, numbered in one series with the others, so that the numbers
+can differ from the PDF's. Pictures, tables and boxes in the margin are
+no notes and stay in the text. HTML, EPUB and Markdown have one kind of
+notes, in which end notes and footnotes are numbered together.
+
 Each paragraph has the named style of its role: \texttt{Text body} and
 \texttt{First line indent} for the body text, \texttt{Heading 1} and
 below, \texttt{Title}, \texttt{Author}, \texttt{Date},

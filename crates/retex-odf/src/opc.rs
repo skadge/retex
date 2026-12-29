@@ -36,6 +36,8 @@ pub mod rel {
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering";
     pub const FOOTNOTES: &str =
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes";
+    pub const ENDNOTES: &str =
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes";
     pub const SETTINGS: &str =
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings";
     pub const FONT_TABLE: &str =
@@ -93,6 +95,8 @@ pub mod ctype {
         "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml";
     pub const FOOTNOTES: &str =
         "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml";
+    pub const ENDNOTES: &str =
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml";
     pub const SETTINGS: &str =
         "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml";
     pub const FONT_TABLE: &str =
@@ -440,6 +444,7 @@ mod tests {
             rel::STYLES,
             rel::NUMBERING,
             rel::FOOTNOTES,
+            rel::ENDNOTES,
             rel::SETTINGS,
             rel::FONT_TABLE,
             rel::FONT,

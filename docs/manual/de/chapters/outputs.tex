@@ -416,6 +416,19 @@ Titel ist eine Fußnote mit der Marke des Autors. Mit dem Französisch
 von \pkg{babel} zeigen Fußnoten ihre Nummer in der Fußnote in voller
 Größe und mit folgendem Punkt, wie im PDF.
 
+Die Anmerkungen von \cs{endnote} (\pkg{endnotes}) und \cs{pagenote}
+(memoir, \pkg{pagenote}) sind in den OpenDocument- und Word-Dokumenten
+Endnoten der Textverarbeitung. Die Liste, die \cs{theendnotes} oder
+\cs{printpagenotes} ausgibt, entfällt mit ihrer Überschrift, da die
+Textverarbeitung die Endnoten an das Ende des Dokuments setzt; eine
+Überschrift, die das Dokument selbst vor die Liste setzt, bleibt. Die
+Anmerkungen von \cs{marginpar}, \cs{marginnote}, \cs{sidenote},
+\cs{marginalia} und \cs{parnote} sind Fußnoten, die mit den übrigen
+fortlaufend nummeriert sind, sodass die Nummern von denen des PDF
+abweichen können. Bilder, Tabellen und Kästen im Rand sind keine
+Anmerkungen und bleiben im Text. HTML, EPUB und Markdown haben nur eine
+Art von Anmerkungen, in der End- und Fußnoten gemeinsam nummeriert sind.
+
 Jeder Absatz hat die benannte Vorlage seiner Rolle: \texttt{Text body}
 und \texttt{First line indent} für den Fließtext, \texttt{Heading 1}
 und tiefer, \texttt{Title}, \texttt{Author}, \texttt{Date},

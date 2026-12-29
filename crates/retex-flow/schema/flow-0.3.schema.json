@@ -112,6 +112,7 @@
             "equation",
             "code",
             "note",
+            "endnote",
             "head",
             "foot"
           ]
@@ -528,10 +529,11 @@
         "type": {"const": "note"},
         "label": {"type": "string"},
         "automatic": {"type": "boolean"},
+        "endnote": {"type": "boolean"},
         "name": {"type": "string"},
         "blocks": {"type": "array", "items": {"$ref": "#/$defs/block"}}
       },
-      "required": ["type", "label", "automatic", "blocks"],
+      "required": ["type", "label", "automatic", "endnote", "blocks"],
       "additionalProperties": false
     },
     "anchor": {

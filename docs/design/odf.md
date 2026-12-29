@@ -233,6 +233,20 @@ paragraph, the notes, the links and the embedded video.
   mark: the support code marks them too (fn with `/K (thanks)`), and
   the note's text loses its leading label. Texts without a mark stay
   paragraphs.
+- **Other notes** have a key (`/K`) in their mark and in their text,
+  which pairs them: `end:1` for end notes (endnotes, memoir's and
+  pagenote's page notes), `side:1`, `par:1` and `margin:3` for those of
+  sidenotes, parnotes and of `\marginpar`, marginnote and marginalia. A
+  note that prints no mark has a point (`notemark`) where its command
+  is. End notes are `text:note`s of class `endnote`; the rest of their
+  printed list (its heading) is in an `fn` of key `list`, which is
+  dropped where the document has end notes. The others are footnotes,
+  and the footnotes are then numbered from 1 through the document, their
+  references with them (`count_notes`). A marginal note with a picture, a
+  table, a box or a note in it is what it was, in reading order. The
+  output routines reset the attribute of the notes, since pages end
+  within the list of end notes. HTML, EPUB and Markdown make end notes
+  footnotes and number all of them in one series (`one_kind_of_notes`).
 - **Floats** are their paragraphs kept together: their pictures, and what
   they draw outside pictures (rules, boxes) as a picture first, their
   captions (`Caption` style) whose numbers are the values of a sequence
@@ -587,8 +601,7 @@ the placement of short lines and pictures), and
   of `Header` and `Footer`; running heads
   that change from page to page and are not headings' texts are their
   page numbers only, and the rules under and over heads and feet
-  (`\headrule`, fancyhdr's `\headrulewidth`) are lost; marginal notes
-  are paragraphs in reading order; classes that typeset `\maketitle` their own way
+  (`\headrule`, fancyhdr's `\headrulewidth`) are lost; classes that typeset `\maketitle` their own way
   (revtex, amsart) get no title styles. Colour boxes outside floats and
   tables are lost, and so are the rules drawn across text (ulem's
   underlines) and the rules of running heads and feet.

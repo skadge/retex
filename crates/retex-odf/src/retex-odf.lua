@@ -20,7 +20,9 @@
 --                one number for the paragraphs of each);
 --   LaTeX        R (doctitle), (author), (date) around \maketitle's parts;
 --                (fn) around footnotes' texts, (fnmark) around their
---                marks; the rest of a text split between pages or columns
+--                marks, /K (key) in both for the notes that are not
+--                LaTeX's footnotes, and (notemark) /K (key) >> DP where
+--                one without a mark is; the rest of a text split between pages or columns
 --                in marks of its own, with /Rest 1 (retexodf.balance);
 --                /ODF <</R (float) /K (type)>> BDC around floats,
 --                (caption) around captions, (capnum) around their
@@ -1658,6 +1660,156 @@ local tex_code = [[
   \def\@verbatim{\retexodf@atverbatim\def\retexodf@code{}}}%
 \let\retexodf@item\@item
 \def\@item[#1]{\retexodf@item[{\retexodf@b{label}#1\retexodf@e}]}%
+% The notes that are not LaTeX's footnotes: a mark (fnmark), or a point
+% (notemark) where the text prints none, and a text (fn), both with /K
+% and the same key: (end:label) for end notes, (side:label), (par:label)
+% and (margin:number) for those of the margins and of paragraphs. What
+% else the list of end notes prints (its heading) is in fn, /K (list).
+\newcount\retexodf@margins
+\let\retexodf@given\@empty
+\def\retexodf@notein#1{\protected@edef\retexodf@name{#1}%
+  \directlua{retexodf.note()}\retexodf@k{fn}{\retexodf@name}{BDC}}%
+\def\retexodf@noteout{\par\retexodf@e\directlua{retexodf.endnote()}}%
+\def\retexodf@outnote{\directlua{retexodf.endnote()}}%
+\def\retexodf@inlist{\retexodf@notein{list}}%
+% (The heading of the list, which goes, is in no table of contents.)
+\def\retexodf@untoc{\def\addcontentsline##1##2##3{}}%
+\def\retexodf@marked#1#2{\protected@edef\retexodf@name{#1}%
+  \leavevmode\retexodf@k{fnmark}{\retexodf@name}{BDC}#2\retexodf@e}%
+% The point of a marginal note, before the space before it: the commands
+% look at this space.
+\def\retexodf@point{\global\advance\retexodf@margins\@ne
+  \xdef\retexodf@given{margin:\the\retexodf@margins}%
+  \ifhmode\ifdim\lastskip>\z@
+    \skip@\lastskip\unskip\retexodf@k{notemark}{\retexodf@given}{DP}\hskip\skip@
+  \else\retexodf@k{notemark}{\retexodf@given}{DP}\fi
+  \else\retexodf@k{notemark}{\retexodf@given}{DP}\fi}%
+\def\retexodf@othernotes{%
+  % What the output routines make on the way is not a part of the note:
+  % the list of end notes is in the text, where pages end.
+  \output\expandafter{\expandafter\retexodf@outnote\the\output}%
+  \ifdefined\multi@column@out
+    \let\retexodf@multicolumn\multi@column@out
+    \def\multi@column@out{\retexodf@outnote\retexodf@multicolumn}%
+    \let\retexodf@balancecolumns\balance@columns@out
+    \def\balance@columns@out{\retexodf@outnote\retexodf@balancecolumns}%
+  \fi
+  \ifdefined\marginpar
+    \let\retexodf@marginpar\marginpar
+    \protected\def\marginpar{\ifmmode\expandafter\retexodf@marginpar\else
+      \ifx\retexodf@given\@empty\retexodf@point\fi
+      \expandafter\retexodf@mpar\fi}%
+    \def\retexodf@mpar{\@ifnextchar[\retexodf@xmpar\retexodf@ympar}%
+    \long\def\retexodf@xmpar[##1]##2{\let\retexodf@key\retexodf@given
+      \global\let\retexodf@given\@empty
+      \expandafter\retexodf@mparkey\expandafter{\retexodf@key}{##1}{##2}}%
+    \long\def\retexodf@ympar##1{\let\retexodf@key\retexodf@given
+      \global\let\retexodf@given\@empty
+      \expandafter\retexodf@mparone\expandafter{\retexodf@key}{##1}}%
+    \long\def\retexodf@mparkey##1##2##3{%
+      \retexodf@marginpar[{\retexodf@notein{##1}##2\retexodf@noteout}]%
+        {\retexodf@notein{##1}##3\retexodf@noteout}}%
+    \long\def\retexodf@mparone##1##2{%
+      \retexodf@marginpar{\retexodf@notein{##1}##2\retexodf@noteout}}%
+  \fi
+  % (marginnote: the box it puts beside the line.)
+  \ifdefined\mn@vadjust
+    \let\retexodf@marginnote\marginnote
+    \def\marginnote{\ifmmode\else\ifx\retexodf@given\@empty\retexodf@point\fi\fi
+      \retexodf@marginnote}%
+    \def\retexodf@mnbox##1##2{\ifx\retexodf@given\@empty##1{##2}\else
+      \let\retexodf@key\retexodf@given\global\let\retexodf@given\@empty
+      ##1{\retexodf@notein{\retexodf@key}##2\retexodf@noteout}\fi}%
+    \let\retexodf@mnvadjust\mn@vadjust
+    \def\mn@vadjust{\retexodf@mnbox\retexodf@mnvadjust}%
+    \let\retexodf@mnvlap\mn@vlap
+    \def\mn@vlap{\retexodf@mnbox\retexodf@mnvlap}%
+  \fi
+  % (marginalia.)
+  \ifcsname __marginalia_process_item:nn\endcsname
+    \expandafter\let\expandafter\retexodf@marginalia\csname __marginalia_process_item:nn\endcsname
+    \long\expandafter\def\csname __marginalia_process_item:nn\endcsname##1##2{%
+      \ifmmode\retexodf@marginalia{##1}{##2}\else
+        \retexodf@point\let\retexodf@key\retexodf@given\global\let\retexodf@given\@empty
+        \retexodf@marginalia{##1}{\retexodf@notein{\retexodf@key}##2\retexodf@noteout}\fi}%
+  \fi
+  % (sidenotes: its own marks; a comma between two of them is none.)
+  \ifcsname @sidenotes@thesidenotemark\endcsname
+    \let\retexodf@sidemark\@sidenotes@thesidenotemark
+    \def\retexodf@comma{,}%
+    \def\@sidenotes@thesidenotemark##1{\protected@edef\retexodf@name{##1}%
+      \ifx\retexodf@name\retexodf@comma\retexodf@sidemark{##1}\else
+        \retexodf@marked{side:##1}{\retexodf@sidemark{##1}}\fi}%
+    \let\retexodf@sidetext\sidenotetext
+    % (A new command: a \let copy of one of xparse's has the original's
+    % code.)
+    \DeclareDocumentCommand\retexodf@sidenotetext{o o +m}{%
+      \IfNoValueTF{##1}{\xdef\retexodf@given{side:\thesidenote}}{%
+        \protected@edef\retexodf@name{##1}%
+        \ifx\retexodf@name\@empty\xdef\retexodf@given{side:\thesidenote}\else
+          \protected@xdef\retexodf@given{side:##1}\fi}%
+      \retexodf@sidetext[##1][##2]{##3}%
+      \global\let\retexodf@given\@empty}%
+    \let\sidenotetext\retexodf@sidenotetext
+  \fi
+  % (parnotes: each text a paragraph.)
+  \ifdefined\PN@parnote@real
+    \long\def\PN@parnote@real##1##2{%
+      \retexodf@marked{par:##1}{\parnotemark{##1}}%
+      \g@addto@macro\PN@text{\retexodf@parnote{##1}{##2}}}%
+    \long\def\retexodf@parnote##1##2{\par\begingroup\retexodf@notein{par:##1}%
+      \phantomsection\def\@currentlabel{##1}##2\retexodf@noteout\endgroup}%
+  \fi
+  \ifdefined\theendnotes\ifdefined\enoteformat\ifdefined\@endnotemark
+    \let\retexodf@endnotemark\@endnotemark
+    \def\@endnotemark{\let\retexodf@makeenmark\makeenmark
+      \def\makeenmark{\retexodf@marked{end:\@theenmark}{\retexodf@makeenmark}}%
+      \retexodf@endnotemark\let\makeenmark\retexodf@makeenmark}%
+    \let\retexodf@theendnotes\theendnotes
+    \def\theendnotes{\par\begingroup\retexodf@untoc
+      \let\retexodf@enoteformat\enoteformat
+      \def\enoteformat{\retexodf@e\retexodf@notein{end:\@theenmark}\retexodf@enoteformat}%
+      \let\retexodf@enoteheading\enoteheading
+      \def\enoteheading{\let\retexodf@endanenote\@endanenote
+        \def\@endanenote{\par\retexodf@e\retexodf@endanenote\retexodf@inlist}%
+        \retexodf@enoteheading}%
+      \retexodf@inlist\retexodf@theendnotes\retexodf@noteout\endgroup}%
+  \fi\fi\fi
+  % (memoir and pagenote.)
+  \ifdefined\notenumintext
+    \let\retexodf@notenumintext\notenumintext
+    \def\notenumintext##1{\retexodf@marked{end:##1}{\retexodf@notenumintext{##1}}}%
+  \fi
+  \ifdefined\startnoteentrystart
+    \let\retexodf@startnoteentry\startnoteentrystart
+    % (A note with an identifier, \pagenote[id], has no mark in the text:
+    % its key is the name of its place.)
+    \def\startnoteentrystart##1##2##3{\par\retexodf@e
+      \@ifmtarg{##2}{\retexodf@notein{end:##1}}{\retexodf@notein{end:[##3}}%
+      \aftergroup\retexodf@inlist\retexodf@startnoteentry{##1}{##2}{##3}}%
+    \let\retexodf@wrpnote\m@m@wrpnote
+    \newcommand\retexodf@pagenote[2][]{%
+      \@ifmtarg{##1}{}{\protected@edef\retexodf@name{%
+          end:[pagenote\the\numexpr\value{pagenoteshadow}+1\relax-\thesheetsequence}%
+        \retexodf@k{notemark}{\retexodf@name}{DP}}%
+      \retexodf@wrpnote[{##1}]{##2}}%
+    \let\m@m@wrpnote\retexodf@pagenote
+    \let\retexodf@endnoteentry\endnoteentryend
+    \def\endnoteentryend{\retexodf@endnoteentry\par\retexodf@e}%
+    \let\retexodf@printpagenotes\mem@printpagenotes
+    \def\mem@printpagenotes##1{\par\begingroup\retexodf@untoc\retexodf@inlist
+      \retexodf@printpagenotes{##1}\retexodf@noteout\endgroup}%
+  \else\ifdefined\noteentry\ifdefined\@sprintnotes
+    \let\retexodf@noteentry\noteentry
+    \long\def\noteentry##1##2##3##4{\par\retexodf@e\begingroup\retexodf@notein{end:##1}%
+      \retexodf@noteentry{##1}{##2}{##3}{##4}\par\retexodf@e\endgroup\retexodf@inlist}%
+    \let\retexodf@printnotes\@printnotes
+    \def\@printnotes{\par\begingroup\retexodf@untoc\retexodf@inlist
+      \retexodf@printnotes\retexodf@noteout\endgroup}%
+    \let\retexodf@sprintnotes\@sprintnotes
+    \def\@sprintnotes{\par\begingroup\retexodf@untoc\retexodf@inlist
+      \retexodf@sprintnotes\retexodf@noteout\endgroup}%
+  \fi\fi\fi}%
 % \maketitle's parts are marked in classes known to typeset them alike.
 \let\retexodf@title\@empty
 \def\retexodf@titled#1{\@ifclassloaded{#1}{\def\retexodf@title{#1}}{}}%
@@ -1750,6 +1902,8 @@ local tex_code = [[
     \def\ltx@label##1{\retexodf@ltxkey##1\@nil\retexodf@eqanchor\retexodf@ltxlabel{##1}}%
     \def\retexodf@ltxkey##1\@nil{\retexodf@k{label}{##1}{DP}}%
   \fi
+  \directlua{if retexodf.text then tex.sprint(luatexbase.registernumber("catcodetable@atletter"),
+    string.char(92) .. "retexodf@othernotes") end}%
   % The number of each page as it is printed (retexodf.page).
   \ifdefined\AddToHook
     \AddToHook{shipout/before}{\protected@edef\retexodf@name{\thepage}%

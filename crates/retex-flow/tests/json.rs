@@ -114,6 +114,7 @@ fn everything() -> Flow {
         number: 0,
         label: "1".to_owned(),
         automatic: true,
+        endnote: false,
         name: Some("ftn0".to_owned()),
         blocks: vec![para(Role::Note, vec![text("A note")])],
     });

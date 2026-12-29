@@ -177,6 +177,8 @@ of the SVG pictures are drawn by the PPTX writer, not kept in the model.
   (`w:numPicBullet`, the PNG image in a VML shape, `w:lvlPicBulletId`),
   with `•` as the level's text for readers without picture bullets.
   The levels' indents are the list style's.
+* **End notes** are the same in `endnotes.xml` (`EndnoteText`,
+  `EndnoteReference`), numbered in Arabic numerals (`w:endnotePr`).
 * **Footnotes** (`footnotes.xml`, the separators `-1` and `0` as Word
   writes them): numbered by Word while LaTeX's numbers are Word's
   (1, 2, ...), otherwise LaTeX's mark follows the reference

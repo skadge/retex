@@ -415,6 +415,19 @@ nota con il richiamo dell'autore. Con il francese di \pkg{babel}, le note
 a piè di pagina mostrano il numero nella nota a grandezza piena e seguito
 da un punto, come nel PDF.
 
+Le note di \cs{endnote} (\pkg{endnotes}) e \cs{pagenote} (memoir,
+\pkg{pagenote}) sono note di chiusura dell'elaboratore di testi nei
+documenti OpenDocument e Word. L'elenco che \cs{theendnotes} o
+\cs{printpagenotes} stampa è omesso insieme al suo titolo, poiché
+l'elaboratore di testi pone queste note alla fine del documento; un
+titolo che il documento compone prima dell'elenco resta. Le note di
+\cs{marginpar}, \cs{marginnote}, \cs{sidenote}, \cs{marginalia} e
+\cs{parnote} sono note a piè di pagina, numerate in un'unica serie con
+le altre, sicché i numeri possono differire da quelli del PDF. Le
+immagini, le tabelle e i riquadri nel margine non sono note e restano
+nel testo. HTML, EPUB e Markdown hanno un solo tipo di note, in cui le
+note di chiusura e a piè di pagina sono numerate insieme.
+
 Ogni paragrafo ha lo stile con nome corrispondente al suo ruolo:
 \texttt{Text body} e \texttt{First line indent} per il corpo del testo,
 \texttt{Heading 1} e i livelli inferiori, \texttt{Title},

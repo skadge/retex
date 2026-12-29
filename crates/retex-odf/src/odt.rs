@@ -26,7 +26,7 @@ use crate::boxes::{Frames, ParaFrame, flat};
 use crate::odtstyles::{self, Place, common_styles, list_kind, para_xml, role_style, tabs_xml};
 use crate::package::{NS, XML_HEAD, package};
 use crate::para::{COVERED_CELL, Rules, borders_xml, level_xml};
-use crate::references::field_of;
+use crate::references::{field_of, is_endnote, note_name};
 use crate::roles::{
     self, Key, Props, Roles, Seen, Value, margins, para_props, text_mode, text_props, typewriter,
 };
@@ -960,8 +960,9 @@ impl<'f> Writer<'f> {
         };
         let _ = write!(
             out,
-            "<text:note text:id=\"ftn{}\" text:note-class=\"footnote\"><text:note-citation{label}>{}</text:note-citation><text:note-body>",
-            n.number,
+            "<text:note text:id=\"{}\" text:note-class=\"{}\"><text:note-citation{label}>{}</text:note-citation><text:note-body>",
+            note_name(n),
+            if n.endnote { "endnote" } else { "footnote" },
             escape(&n.label)
         );
         let role = self.role;
@@ -1008,6 +1009,9 @@ impl<'f> Writer<'f> {
                     Referred::Number | Referred::Note => " text:reference-format=\"text\"",
                 };
                 let (element, class) = match what {
+                    Referred::Note | Referred::NotePage if is_endnote(to) => {
+                        ("note-ref", " text:note-class=\"endnote\"")
+                    }
                     Referred::Note | Referred::NotePage => {
                         ("note-ref", " text:note-class=\"footnote\"")
                     }
@@ -1307,12 +1311,16 @@ fn note_styles(flow: &Flow) -> String {
     let superior = crate::styles::superior();
     let style = flow.notes.style.and_then(|s| flow.text_styles.get(s));
     let props = text_xml(style.unwrap_or(&superior));
+    let endnote = text_xml(&superior);
     let suffix = flow.notes.suffix.as_ref().map_or(String::new(), |s| {
         format!(" style:num-suffix=\"{}\"", escape(s))
     });
     format!(
         "<style:style style:name=\"Footnote_20_Symbol\" style:display-name=\"Footnote Symbol\" style:family=\"text\">{props}</style:style>\n\
-         <text:notes-configuration text:note-class=\"footnote\" text:citation-style-name=\"Footnote_20_Symbol\" text:citation-body-style-name=\"Footnote_20_anchor\" style:num-format=\"1\"{suffix} text:start-value=\"0\" text:footnotes-position=\"page\" text:start-numbering-at=\"document\"/>\n"
+         <style:style style:name=\"Endnote_20_Symbol\" style:display-name=\"Endnote Symbol\" style:family=\"text\">{endnote}</style:style>\n\
+         <style:style style:name=\"Endnote_20_anchor\" style:display-name=\"Endnote Anchor\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style>\n\
+         <text:notes-configuration text:note-class=\"footnote\" text:citation-style-name=\"Footnote_20_Symbol\" text:citation-body-style-name=\"Footnote_20_anchor\" style:num-format=\"1\"{suffix} text:start-value=\"0\" text:footnotes-position=\"page\" text:start-numbering-at=\"document\"/>\n\
+         <text:notes-configuration text:note-class=\"endnote\" text:citation-style-name=\"Endnote_20_Symbol\" text:citation-body-style-name=\"Endnote_20_anchor\" style:num-format=\"1\" text:start-value=\"0\"/>\n"
     )
 }
 

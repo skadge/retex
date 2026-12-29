@@ -300,6 +300,8 @@ pub struct Collector {
     pub turned: Vec<(usize, String)>,
     /// For the text front end: the fonts with glyphs of unknown characters.
     pub unknown: BTreeSet<String>,
+    /// How many places of notes without a mark there are so far.
+    note_points: usize,
     /// Where the last run, if turned, ends on the page, and its place in
     /// the text.
     turned_end: Option<((f64, f64), (f64, f64))>,
@@ -318,6 +320,7 @@ impl Collector {
             alt: None,
             turned: Vec::new(),
             unknown: BTreeSet::new(),
+            note_points: 0,
             turned_end: None,
             space: None,
         }
@@ -439,6 +442,21 @@ impl Hooks for Collector {
                 top.items.push(Item::Node(Node {
                     id: usize::MAX,
                     role: "bookmark".into(),
+                    mark: mark.clone(),
+                    start: at,
+                    end: at,
+                    ..Node::default()
+                }));
+            }
+            return;
+        }
+        // The place of a note whose text prints no mark.
+        if mark.prop("R") == Some("notemark") {
+            self.note_points += 1;
+            if let Some(top) = self.stack.last_mut() {
+                top.items.push(Item::Node(Node {
+                    id: usize::MAX - self.note_points,
+                    role: "notemark".into(),
                     mark: mark.clone(),
                     start: at,
                     end: at,

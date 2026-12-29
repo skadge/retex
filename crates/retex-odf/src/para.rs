@@ -41,6 +41,8 @@ pub enum Part<'a> {
     Hole(Hole<'a>),
     /// A list item's label.
     Label(&'a Node),
+    /// The place of a note whose text prints no mark.
+    Mark(&'a Node),
 }
 
 /// A picture in a line of a paragraph.
@@ -136,6 +138,7 @@ pub fn para_parts<'a>(
                 }
             }
             Item::Node(n) if n.role == "label" => parts.push(Part::Label(n)),
+            Item::Node(n) if n.role == "notemark" => parts.push(Part::Mark(n)),
             Item::Node(n) if nested.contains(&n.role.as_str()) => inner.push(Block::Nested(n)),
             Item::Node(n) if CAPTURED.contains(&n.role.as_str()) => {
                 parts.push(Part::Hole(Hole::Region(n)));
@@ -212,7 +215,7 @@ pub fn lines<'a>(parts: &[Part<'a>]) -> Vec<Line<'a>> {
     let mut hole = false;
     for p in parts {
         let r = match p {
-            Part::Label(_) => continue,
+            Part::Label(_) | Part::Mark(_) => continue,
             Part::Hole(_) => {
                 hole = true;
                 continue;
@@ -545,7 +548,7 @@ impl<'a> Para<'a> {
             // A picture before the text, left of the box.
             for p in parts {
                 match p {
-                    Part::Run(_) | Part::Label(_) => break,
+                    Part::Run(_) | Part::Label(_) | Part::Mark(_) => break,
                     Part::Hole(h) => {
                         if let Some(id) = h.region()
                             && let Some(&(_, b)) = regions.iter().find(|r| r.0 == id)

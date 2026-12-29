@@ -204,6 +204,10 @@ fn tree() -> Vec<WStyle> {
         },
         WStyle {
             priority: 99,
+            ..para("EndnoteText", "endnote text", Some("Normal"))
+        },
+        WStyle {
+            priority: 99,
             next: Some("Normal"),
             ..para("TableofFigures", "table of figures", Some("Normal"))
         },
@@ -260,6 +264,11 @@ fn tree() -> Vec<WStyle> {
             fixed_rpr: "<w:vertAlign w:val=\"superscript\"/>",
             ..character("FootnoteReference", "footnote reference", 99)
         },
+        WStyle {
+            gallery: false,
+            fixed_rpr: "<w:vertAlign w:val=\"superscript\"/>",
+            ..character("EndnoteReference", "endnote reference", 99)
+        },
     ]);
     t
 }
@@ -298,6 +307,7 @@ pub fn word_style(role: &str) -> &'static str {
         "Abstract_20_Heading" => "AbstractHeading",
         "Caption" | "Figure" | "Table" => "Caption",
         "Footnote" => "FootnoteText",
+        "Endnote" => "EndnoteText",
         "Header" => "Header",
         "Footer" => "Footer",
         "Contents_20_Heading" => "TOCHeading",

@@ -43,6 +43,7 @@
           "type": "note",
           "label": "1",
           "automatic": true,
+          "endnote": false,
           "blocks": [
             {
               "type": "para",

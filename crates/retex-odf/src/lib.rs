@@ -142,6 +142,7 @@ pub struct HtmlFiles {
 /// and the files beside them in `<stem>_files/`.
 pub fn html_files(pdf: &PdfFile, opts: &Options, html: &HtmlOptions, stem: &str) -> HtmlFiles {
     let mut f = build::build(pdf, opts).without_pages().with_shown_labels();
+    inlines::one_kind_of_notes(&mut f.blocks);
     let pages = html.page_references.unwrap_or(match html.layout {
         Layout::Simple => PageReferences::Replace,
         Layout::Accurate => PageReferences::Keep,
@@ -174,6 +175,7 @@ pub fn docx(pdf: &PdfFile, opts: &Options) -> Converted {
 /// title.
 pub fn epub(pdf: &PdfFile, opts: &Options, epub: &EpubOptions, job: &str) -> Converted {
     let mut f = build::build(pdf, opts).with_shown_labels();
+    inlines::one_kind_of_notes(&mut f.blocks);
     if epub.page_references == PageReferences::Replace {
         webreferences::replace_pages(&mut f);
     }
@@ -201,6 +203,7 @@ pub fn markdown(pdf: &PdfFile, opts: &Options, media: &str, pages: PageReference
         .without_pages()
         .with_shown_labels()
         .with_shown_formulas();
+    inlines::one_kind_of_notes(&mut f.blocks);
     if pages == PageReferences::Replace {
         webreferences::replace_pages(&mut f);
     }

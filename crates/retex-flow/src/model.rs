@@ -420,7 +420,7 @@ pub enum PictureKind {
     Rule,
 }
 
-/// A footnote, where its mark is in the text.
+/// A footnote or an end note, where its mark is in the text.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Note {
     /// Its number in the document, from 0, which tells it from the
@@ -428,8 +428,11 @@ pub struct Note {
     pub number: usize,
     /// Its mark: a number, or a sign (`*`).
     pub label: String,
-    /// Whether the mark is the number that counting the notes gives.
+    /// Whether the mark is the number that counting the notes of its kind
+    /// gives.
     pub automatic: bool,
+    /// Whether it is an end note, not a footnote.
+    pub endnote: bool,
     /// Its name, if references go to it (see [`Field::Reference`]).
     pub name: Option<String>,
     pub blocks: Vec<Block>,
@@ -697,6 +700,8 @@ pub enum Role {
     ContentsEntry(usize),
     /// A paragraph of a footnote.
     Note,
+    /// A paragraph of an end note.
+    Endnote,
     /// A paragraph of a running head or foot.
     Head,
     Foot,

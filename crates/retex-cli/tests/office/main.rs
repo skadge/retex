@@ -9,6 +9,7 @@ mod docx_output;
 mod epub_output;
 mod flow_output;
 mod html_output;
+mod notes;
 mod odp_output;
 mod odt_output;
 mod page_references;

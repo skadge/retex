@@ -26,6 +26,16 @@
   (`\caption{\label{...}...}`) no longer ends its paragraph, and one
   before the text of an item or a theorem is in this text and not at the
   end of the previous paragraph.
+* ODT and DOCX: the notes of endnotes (`\endnote`), memoir and pagenote
+  (`\pagenote`) are end notes; they were raised numbers, and their texts
+  paragraphs under a heading. The printed list is left out.
+* ODT, DOCX, EPUB, HTML and Markdown: the notes of `\marginpar`, marginnote,
+  sidenotes, marginalia and parnotes are footnotes, numbered in one series
+  with the others; they were paragraphs after the one they are in. In EPUB,
+  HTML and Markdown end notes are in this series too.
+* The same formats: memoir's footnotes are notes; they were raised numbers
+  and paragraphs, as were those of other classes that set a raised number
+  of their own in the note.
 
 ## 2.14.4 (2026-12-28)
 

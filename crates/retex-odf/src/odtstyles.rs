@@ -84,6 +84,7 @@ fn tree() -> Vec<Common> {
         ),
         common("Abstract", None, Some("Text_20_body"), "text"),
         common("Footnote", None, Some("Standard"), "extra"),
+        common("Endnote", None, Some("Standard"), "extra"),
         common("Caption", None, Some("Standard"), "extra"),
         common("Figure", None, Some("Caption"), "extra"),
         common("Table", None, Some("Caption"), "extra"),
@@ -400,6 +401,7 @@ pub fn role_style(role: &Role, place: &Place) -> &'static str {
             Some(ContentsKind::Headings) | None => contents(*level),
         },
         Role::Note => "Footnote",
+        Role::Endnote => "Endnote",
         Role::Head => "Header",
         Role::Foot => "Footer",
     }

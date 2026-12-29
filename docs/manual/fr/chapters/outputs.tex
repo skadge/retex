@@ -436,6 +436,19 @@ portant l'appel de l'auteur. Avec le français de \pkg{babel}, les notes
 de bas de page affichent leur numéro dans la note en taille normale,
 suivi d'un point, comme dans le PDF.
 
+Les notes de \cs{endnote} (\pkg{endnotes}) et de \cs{pagenote} (memoir,
+\pkg{pagenote}) sont des notes de fin du traitement de texte, dans les
+documents OpenDocument et Word. La liste qu'impriment \cs{theendnotes}
+ou \cs{printpagenotes} est omise avec son titre, puisque le traitement
+de texte place ces notes à la fin du document; un titre que le document
+compose avant la liste reste. Les notes de \cs{marginpar},
+\cs{marginnote}, \cs{sidenote}, \cs{marginalia} et \cs{parnote} sont des
+notes de bas de page, numérotées dans une même série avec les autres,
+si bien que les numéros peuvent différer de ceux du PDF. Les images, les
+tableaux et les boîtes placés dans la marge ne sont pas des notes et
+restent dans le texte. HTML, EPUB et Markdown n'ont qu'une sorte de
+notes, où les notes de fin et de bas de page sont numérotées ensemble.
+
 Chaque paragraphe reçoit le style nommé correspondant à son rôle:
 \texttt{Text body} et \texttt{First line indent} pour le corps du texte,
 \texttt{Heading 1} et les niveaux inférieurs, \texttt{Title},

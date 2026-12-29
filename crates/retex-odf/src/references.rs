@@ -9,8 +9,8 @@
 use std::collections::{HashMap, HashSet};
 
 use retex_flow::{
-    Block, Field, Flow, Heading, Inline, Label, List, ListStyle, Para, Referred, Role, Target,
-    each_line,
+    Block, Field, Flow, Heading, Inline, Label, List, ListStyle, Note, Para, Referred, Role,
+    Target, each_line,
 };
 
 use crate::inlines::clean;
@@ -86,7 +86,7 @@ pub fn references(blocks: &mut [Block], lists: &[ListStyle]) {
                 sites.insert(name.clone(), site.clone());
             }
             Inline::Note(n) => {
-                labels.insert(n.number, n.label.trim().to_owned());
+                labels.insert(n.number, (n.label.trim().to_owned(), note_name(n)));
             }
             Inline::Link(Target::Anchor(name), l) if !is_page(l) && kind != Kind::Contents => {
                 // (An index's link to the top of a page is not to what is
@@ -120,9 +120,9 @@ pub fn references(blocks: &mut [Block], lists: &[ListStyle]) {
             continue;
         }
         if let Some(n) = site.note {
-            if labels.get(&n).is_some_and(|l| l == text) {
+            if let Some((_, name)) = labels.get(&n).filter(|l| l.0 == *text) {
                 notes.insert(n);
-                let of = (note_name(n), Referred::Note);
+                let of = (name.clone(), Referred::Note);
                 found.insert((to.clone(), text.clone()), of);
             }
             continue;
@@ -165,7 +165,7 @@ pub fn references(blocks: &mut [Block], lists: &[ListStyle]) {
         links(line, found, &mut |to| {
             let n = sites.get(to)?.note?;
             paged.insert(n);
-            Some(note_name(n))
+            labels.get(&n).map(|l| l.1.clone())
         });
     });
     notes.extend(paged);
@@ -174,15 +174,21 @@ pub fn references(blocks: &mut [Block], lists: &[ListStyle]) {
             if let Inline::Note(n) = i
                 && notes.contains(&n.number)
             {
-                n.name = Some(note_name(n.number));
+                n.name = Some(note_name(n));
             }
         }
     });
 }
 
-/// The name of footnote `n`.
-fn note_name(n: usize) -> String {
-    format!("ftn{n}")
+/// The name of note `n`: `ftn0`, or `edn0` for an end note.
+pub fn note_name(n: &Note) -> String {
+    let kind = if n.endnote { "edn" } else { "ftn" };
+    format!("{kind}{}", n.number)
+}
+
+/// Whether `name`, that of a note, is an end note's.
+pub fn is_endnote(name: &str) -> bool {
+    name.starts_with("edn")
 }
 
 /// Whether `l`, the content of a link, is a cross-reference's field (at
