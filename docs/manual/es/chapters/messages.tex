@@ -324,9 +324,15 @@ paper.tex:6: note: Hello from the document
     sus hallazgos;
     \opt{--symbols} añade el índice del documento para los editores. Su
     esquema es la versión~2, y es estable: solo se añaden campos. En
-    un \texttt{diagnostic}, \texttt{category} es \texttt{"layout"} para
-    una \emph{bad box}, cuya \texttt{severity} es \texttt{"warning"}, y
-    null para los demás. Las \texttt{warnings} de \texttt{finished}
+    un \texttt{diagnostic}, \texttt{category} indica de qué trata un error,
+    una advertencia o una sugerencia, para que los programas puedan
+    agruparlos. Su valor es
+    \texttt{layout}, \texttt{references}, \texttt{citations},
+    \texttt{files}, \texttt{fonts}, \texttt{commands},
+    \texttt{structure}, \texttt{packages}, \texttt{typography},
+    \texttt{accessibility}, \texttt{print}, o null cuando retex no lo
+    sabe. Una \emph{bad box} tiene la categoría \texttt{layout} y la
+    \texttt{severity} \texttt{warning}. Las \texttt{warnings} de \texttt{finished}
     incluyen las \emph{bad boxes}, cuyo número da \texttt{bad\_boxes}.
 \end{itemize}
 

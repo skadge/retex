@@ -10,6 +10,7 @@ mod buildprogress;
 #[cfg(feature = "download")]
 mod bundle;
 mod bundles;
+mod category;
 mod checks;
 mod cmdline;
 mod codec;

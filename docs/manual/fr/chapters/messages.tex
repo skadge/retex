@@ -330,9 +330,15 @@ paper.tex:6: note: Hello from the document
     nom, son statut et ses constats; \opt{--symbols} ajoute l'index du document destiné
     aux éditeurs. Leur schéma est la version~2, qui est stable, les
     évolutions se limitant à l'ajout de champs. Dans un
-    \texttt{diagnostic}, \texttt{category} vaut \texttt{"layout"} pour
-    une \emph{bad box}, dont la \texttt{severity} est
-    \texttt{"warning"}, et null pour les autres. Les \texttt{warnings}
+    \texttt{diagnostic}, \texttt{category} indique l'objet d'une erreur,
+    d'un avertissement ou d'une indication, pour que les programmes puissent
+    les regrouper. Sa valeur est
+    \texttt{layout}, \texttt{references}, \texttt{citations},
+    \texttt{files}, \texttt{fonts}, \texttt{commands},
+    \texttt{structure}, \texttt{packages}, \texttt{typography},
+    \texttt{accessibility}, \texttt{print}, ou null lorsque retex ne le
+    sait pas. Une \emph{bad box} a la catégorie \texttt{layout} et la
+    \texttt{severity} \texttt{warning}. Les \texttt{warnings}
     de \texttt{finished} comprennent les \emph{bad boxes}, dont
     \texttt{bad\_boxes} donne le nombre.
 \end{itemize}

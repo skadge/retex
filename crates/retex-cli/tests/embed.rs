@@ -78,10 +78,10 @@ fn errors_are_diagnostics() {
     assert!(e.message.contains("\\foo"), "{e}");
 }
 
-/// The bad boxes have a category of their own, in Rust as in the JSON
-/// records, so that a program can group them without reading the messages.
+/// The category of a message, in Rust as in the JSON records: a program can
+/// group the messages without reading them.
 #[test]
-fn bad_boxes_have_a_category() {
+fn diagnostics_have_a_category() {
     let _serial = serial();
     let doc = Retex::new()
         .compile(
@@ -95,7 +95,7 @@ fn bad_boxes_have_a_category() {
             .category
     };
     assert_eq!(of("into the margin"), Some(retex::Category::Layout));
-    assert_eq!(of("nowhere"), None);
+    assert_eq!(of("nowhere"), Some(retex::Category::References));
     assert_eq!(retex::Category::Layout.id(), "layout");
 }
 

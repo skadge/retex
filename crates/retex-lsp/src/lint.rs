@@ -47,6 +47,8 @@ pub struct Hint {
     /// a style that may lowercase them): listed after the others, and
     /// grouped by kind.
     pub minor: bool,
+    /// What it is about: the name of a `retex::Category`.
+    pub category: &'static str,
 }
 
 impl Hint {
@@ -58,11 +60,19 @@ impl Hint {
         d.source = Some(self.source.clone());
         d.column = Some(self.column);
         d.help = vec![self.help.clone()];
+        let category = (retex_diag::CATEGORY.to_owned(), self.category.to_owned());
+        d.facts.push(category);
         // A fix of one line only.
         if self.fix_end_line.is_none() {
             d.fixes = self.fix.iter().cloned().collect();
         }
         d
+    }
+
+    /// The hint, about `category` instead of the typography.
+    fn about(mut self, category: &'static str) -> Hint {
+        self.category = category;
+        self
     }
 
     /// The hint marking the characters `start..end`.
@@ -213,6 +223,7 @@ impl Line<'_> {
             fix: None,
             fix_end_line: None,
             minor: false,
+            category: "typography",
         }
     }
 
@@ -879,7 +890,7 @@ fn file_hints_into(file: &str, text: &str, is_main: bool, defined: &[String], ou
                         "\\label before \\caption: \\ref gives the section number, not the figure's",
                         "put \\label after (or inside) \\caption",
                     )
-                    .span(end - "\\label{".len(), close),
+                    .about("references").span(end - "\\label{".len(), close),
                 );
             }
             if caption.is_some() {
@@ -1108,6 +1119,7 @@ fn hyperref_order(file: &str, text: &str, packages: &[Loaded], out: &mut Vec<Hin
         fix: None,
         fix_end_line: None,
         minor: false,
+        category: "packages",
     };
     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
     if let Some(c) = packages[..h].iter().position(|p| p.name == "cleveref") {
@@ -1613,7 +1625,7 @@ fn package_hints(line: &Line, lua: bool, tests: &mut EngineTests, out: &mut Vec<
                     Some(m) => m.to_owned(),
                     None => format!("package {name} is obsolete, {} replaces it", o.new),
                 };
-                let hint = line.hint(*e, message, help).span(*s, *e);
+                let hint = line.hint(*e, message, help).about("packages").span(*s, *e);
                 out.push(match o.replace {
                     Replace::Name(new) => hint.fix(*s, *e, new),
                     Replace::Command(text) if alone && cmd.options.trim().is_empty() => {
@@ -1640,7 +1652,7 @@ fn package_hints(line: &Line, lua: bool, tests: &mut EngineTests, out: &mut Vec<
                 _ => None,
             };
             if let Some((message, help)) = unneeded {
-                let mut hint = line.hint(*e, message, help).span(*s, *e);
+                let mut hint = line.hint(*e, message, help).about("packages").span(*s, *e);
                 hint.minor = true;
                 out.push(if alone && options.len() == 1 {
                     hint.fix(cmd.start, cmd.end, "")
@@ -1673,11 +1685,13 @@ fn text_hints(line: &Line, german: bool, latex: bool, out: &mut Vec<Hint>) {
         let c = chars[i];
         let math = line.math[i];
         if line.at(i, "$$") && !line.escaped(i) {
-            let hint = line.hint(
-                i + 2,
-                "`$$ … $$` is plain TeX: in LaTeX it gives wrong spacing",
-                "write display math as \\[ … \\] (or an equation environment)",
-            );
+            let hint = line
+                .hint(
+                    i + 2,
+                    "`$$ … $$` is plain TeX: in LaTeX it gives wrong spacing",
+                    "write display math as \\[ … \\] (or an equation environment)",
+                )
+                .about("commands");
             // Both ends on the line: the fix.
             let close = (i + 2..code).find(|&j| line.at(j, "$$") && !line.escaped(j));
             out.push(match close {
@@ -1696,6 +1710,7 @@ fn text_hints(line: &Line, german: bool, latex: bool, out: &mut Vec<Hint>) {
                     "eqnarray puts too much space around the relation signs",
                     "use the align environment of amsmath: a &= b \\\\ c &= d",
                 )
+                .about("commands")
                 .span(i, i + 15),
             );
             return;
@@ -1728,6 +1743,7 @@ fn text_hints(line: &Line, german: bool, latex: bool, out: &mut Vec<Hint>) {
                             "use {cmd}, or {decl} inside a group (they combine: bold italic works)"
                         ),
                     )
+                    .about("commands")
                     .span(i, end);
                 // {\bf text} on one line, in text, without another of these
                 // commands inside (they do not combine): \textbf{text}.
@@ -1773,6 +1789,7 @@ fn text_hints(line: &Line, german: bool, latex: bool, out: &mut Vec<Hint>) {
             {
                 out.push(
                     line.hint(end, format!("\\{name} is a plain TeX command"), help)
+                        .about("commands")
                         .span(i, end),
                 );
                 i = end;
@@ -1854,6 +1871,7 @@ fn text_hints(line: &Line, german: bool, latex: bool, out: &mut Vec<Hint>) {
                                 "brace it: {c}{{{run}}} (as typed, it means {c}{{{first}}}{rest})"
                             ),
                         )
+                        .about("structure")
                         .span(i, end)
                         .fix(i + 1, end, format!("{{{run}}}")),
                     );
@@ -2022,7 +2040,7 @@ fn text_hints(line: &Line, german: bool, latex: bool, out: &mut Vec<Hint>) {
                         format!("hard-coded number in `{}{num}`", word),
                         "give the target a \\label{…} and write \\ref{…} (or \\cref{…}): numbers then stay right when the document changes",
                     )
-                    .span(i, end),
+                    .about("references").span(i, end),
                 );
             }
         }
@@ -2037,6 +2055,7 @@ fn text_hints(line: &Line, german: bool, latex: bool, out: &mut Vec<Hint>) {
                     format!("[h] alone often sends the {env} to the end of the chapter"),
                     "allow other placements: [htbp]",
                 )
+                .about("layout")
                 .span(end - 3, end)
                 .fix(end - 2, end - 1, "htbp"),
             );

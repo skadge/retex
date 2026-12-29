@@ -95,9 +95,9 @@ class Warnings(unittest.TestCase):
             check_fields(self, w)
             self.assertEqual((w.file, w.line), ("document.tex", 4))
             self.assertIn(r"\ref{nowhere}", w.source)
-            self.assertIsNone(w.category)
             self.assertTrue(w.notes)
             self.assertTrue(w.help)
+        self.assertEqual((ref.category, cite.category), ("references", "citations"))
         self.assertIn("nowhere", ref.message)
         self.assertTrue(5 <= ref.column <= 17, ref.column)  # in \ref{nowhere}
         self.assertIn("nobody", cite.message)

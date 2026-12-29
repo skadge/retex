@@ -132,6 +132,56 @@ fn common_mistakes_have_useful_messages() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// The category of each error, warning and hint of the same documents
+/// (`tests/error_categories.txt`; `RETEX_BLESS=1` rewrites it): programs
+/// group the messages by it.
+#[test]
+fn common_mistakes_have_categories() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/errors");
+    let work = std::env::temp_dir().join(format!("retex-categories-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    copy_dir(&dir, &work);
+    let mut names: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name())
+        .collect();
+    names.sort();
+    let run = |name: &std::ffi::OsString| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_retex"));
+        cmd.args(["--message-format=json", "main.tex"])
+            .env("RETEX_CACHE", work.join(".cache"))
+            .current_dir(work.join(name));
+        common::tl_env(&mut cmd);
+        let out = cmd.output().unwrap();
+        let mut table = format!("{}\n", name.to_string_lossy());
+        for line in String::from_utf8_lossy(&out.stdout).lines() {
+            let v: serde_json::Value = serde_json::from_str(line).unwrap();
+            let text = |k: &str| v[k].as_str().unwrap_or("-").to_owned();
+            // Said of an older TeX Live, whatever the document.
+            if text("message").starts_with("TeX Live ") {
+                continue;
+            }
+            if text("type") == "diagnostic" && text("severity") != "note" {
+                let (severity, category) = (text("severity"), text("category"));
+                table += &format!("  {severity} {category}: {}\n", text("message"));
+            }
+        }
+        table
+    };
+    // The first run builds the format, for the others.
+    let mut got = run(&names[0]);
+    got.extend(common::par_map(&names[1..], run));
+    let _ = std::fs::remove_dir_all(&work);
+    let file = dir.with_file_name("error_categories.txt");
+    if std::env::var_os("RETEX_BLESS").is_some() {
+        std::fs::write(&file, &got).unwrap();
+        return;
+    }
+    let expected = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(got, expected);
+}
+
 /// An EPS figure without Ghostscript: the build says that the conversion
 /// needs it, not that a `-eps-converted-to.pdf` file is missing from
 /// TeX Live.

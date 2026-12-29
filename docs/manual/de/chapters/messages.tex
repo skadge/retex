@@ -321,9 +321,15 @@ paper.tex:6: note: Hello from the document
     Prüfung seiner Liste (\cref{sec:pdfx}), mit Abschnitt, Name, Status
     und Befunden; \opt{--symbols} fügt den Symbolindex des
     Dokuments für Editoren hinzu. Ihr Schema hat die Version~2 und ist
-    stabil: Felder kommen nur hinzu. In einem \texttt{diagnostic} ist
-    \texttt{category} für eine \emph{bad box} \texttt{"layout"} (ihre
-    \texttt{severity} ist \texttt{"warning"}), sonst null. Die
+    stabil: Felder kommen nur hinzu. In einem \texttt{diagnostic} gibt
+    \texttt{category} an, worum es in einem Fehler, einer Warnung oder
+    einem Hinweis geht, damit Programme sie gruppieren können. Der Wert ist
+    \texttt{layout}, \texttt{references}, \texttt{citations},
+    \texttt{files}, \texttt{fonts}, \texttt{commands},
+    \texttt{structure}, \texttt{packages}, \texttt{typography},
+    \texttt{accessibility}, \texttt{print} oder null, wenn retex es
+    nicht weiß. Eine \emph{bad box} hat die Kategorie \texttt{layout} und
+    die \texttt{severity} \texttt{warning}. Die
     \texttt{warnings} von \texttt{finished} schließen die \emph{bad
     boxes} ein, deren Zahl \texttt{bad\_boxes} angibt.
 \end{itemize}

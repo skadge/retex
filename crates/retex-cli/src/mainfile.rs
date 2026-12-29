@@ -45,6 +45,7 @@ pub fn check(name: &str, kpse: impl FnOnce(&str) -> Option<PathBuf>) -> Option<D
 /// The diagnostic for a document that cannot be found.
 fn missing(name: &str) -> Diagnostic {
     let mut d = Diagnostic::new(Severity::Error, format!("file `{name}' not found"));
+    crate::category::set(&mut d, crate::Category::Files);
     let tried = if Path::new(name).extension().is_some() {
         format!("{name} and {name}.tex")
     } else {

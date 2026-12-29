@@ -298,9 +298,14 @@ paper.tex:6: note: Hello from the document
     its findings;
     \opt{--symbols} adds the document's index for editors. Their schema
     is version~2, and stable: fields are only added.
-    In a \texttt{diagnostic}, \texttt{category} is \texttt{"layout"}
-    for a bad box, whose \texttt{severity} is \texttt{"warning"}, and
-    null for the others. The \texttt{warnings} of \texttt{finished}
+    In a \texttt{diagnostic}, \texttt{category} says what an error, a
+    warning or a hint is about, so that programs can group them. It is
+    \texttt{layout}, \texttt{references}, \texttt{citations},
+    \texttt{files}, \texttt{fonts}, \texttt{commands},
+    \texttt{structure}, \texttt{packages}, \texttt{typography},
+    \texttt{accessibility}, \texttt{print}, or null when retex does
+    not know. A bad box has the category \texttt{layout} and the
+    \texttt{severity} \texttt{warning}. The \texttt{warnings} of \texttt{finished}
     include the bad boxes, which \texttt{bad\_boxes} counts.
 \end{itemize}
 

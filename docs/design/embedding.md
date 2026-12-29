@@ -251,9 +251,7 @@ temporary directory's path.
 `retex-font` under them, work on `wasm32-unknown-unknown`: no threads, process ids or
 clock readings in their non-test code. CI checks it.
 
-## For hosts: API changes after 2.14.5
-
-In `main`, not yet released.
+## For hosts: API changes in 2.14.6
 
 ```rust
 pub struct Diagnostic {
@@ -261,16 +259,31 @@ pub struct Diagnostic {
     pub category: Option<Category>,   // what it is about, for grouping
 }
 #[non_exhaustive]
-pub enum Category { Layout }          // TeX's bad boxes
-Category::id(self) -> &'static str    // "layout", as in the JSON records
+pub enum Category {
+    Layout,         // TeX's bad boxes; a hint about the place of a float
+    References,     // labels undefined, defined twice, changed
+    Citations,      // citations, the bibliography, BibTeX and biber
+    Files,          // packages, images, input files not found or not readable
+    Fonts,          // fonts and font shapes not found or replaced
+    Commands,       // commands and environments undefined or defined wrongly
+    Structure,      // braces, formulas, environments, lists, tables
+    Packages,       // options, obsolete packages, the order of loading
+    Typography,     // quotes, dashes, spaces (hints)
+    Accessibility,  // the accessibility checks
+    Print,          // the print checks, PDF/X
+}
+Category::ALL: &[Category]
+Category::id(self) -> &'static str    // "layout", ... as in the JSON records
 Category::from_id(&str) -> Option<Category>
 ```
 
+- Errors, warnings and hints have categories; the notes that a document
+  writes do not. The category comes from the rule that recognises the
+  message, so it does not depend on the wording, which retex changes
+  between versions.
 - A bad box (an overfull or underfull line or page) has the category
-  `Layout`. Its severity is still `Warning`, so that
-  `diagnostics().iter().filter(|d| d.severity == Severity::Warning)`
-  counts what it did. The category does not depend on the wording of the
-  message, which retex changes between versions.
+  `Layout` and still the severity `Warning`: a host that counts warnings
+  by their severity counts what it did.
 - `None` means that retex does not say. More categories may be added.
 - `Diagnostic` is not `#[non_exhaustive]`: a host that builds one with a
   struct literal has to add `category: None`.

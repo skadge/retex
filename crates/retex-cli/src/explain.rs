@@ -24,6 +24,7 @@ mod structure;
 pub use files::edit_distance;
 pub(crate) use fonts::fontspec_missing;
 
+use crate::Category;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -285,6 +286,9 @@ fn follows_bib_failure(d: &Diagnostic) -> bool {
             || (m.starts_with("Citation ") && m.contains(" undefined")))
 }
 
+/// Rewords a message it recognises; whether it did.
+type Rule = fn(&mut Diagnostic, &Context, &mut State) -> bool;
+
 /// The diagnostics to show for `diags`.
 pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
     let mut out: Vec<Diagnostic> = Vec::with_capacity(diags.len());
@@ -314,47 +318,49 @@ pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
         }
         st.asked_file = false;
         let layout = is_layout(&d.message);
-        let bad_box = is_bad_box(&d.message);
-        let rules: &[fn(&mut Diagnostic, &Context, &mut State) -> bool] = &[
-            missing_file,
-            unreadable_image,
-            tagging,
-            missing_svg,
-            undefined_command,
-            unknown_environment,
-            missing_dollar,
-            special_characters,
-            unmatched_braces,
-            runaway_argument,
-            environments,
-            lists_and_lines,
-            preamble,
-            unknown_option,
-            unused_global_options,
-            option_clash,
-            scripts,
-            numbers_and_units,
-            endless_expansion,
-            definitions,
-            tables_and_floats,
-            references,
-            boxes,
-            pages,
-            fonts,
-            font_shapes,
-            shell_escape,
-            pdf_strings,
+        let from_tex = crate::category::of_tex_message(&d);
+        let rules: &[(Rule, Option<Category>)] = &[
+            (missing_file, Some(Category::Files)),
+            (unreadable_image, Some(Category::Files)),
+            (tagging, None),
+            (missing_svg, Some(Category::Files)),
+            (undefined_command, Some(Category::Commands)),
+            (unknown_environment, Some(Category::Commands)),
+            (missing_dollar, Some(Category::Structure)),
+            (special_characters, Some(Category::Structure)),
+            (unmatched_braces, Some(Category::Structure)),
+            (runaway_argument, Some(Category::Structure)),
+            (environments, Some(Category::Structure)),
+            (lists_and_lines, Some(Category::Structure)),
+            (preamble, Some(Category::Structure)),
+            (unknown_option, Some(Category::Packages)),
+            (unused_global_options, Some(Category::Packages)),
+            (option_clash, Some(Category::Packages)),
+            (scripts, Some(Category::Structure)),
+            (numbers_and_units, None),
+            (endless_expansion, Some(Category::Commands)),
+            (definitions, Some(Category::Commands)),
+            (tables_and_floats, None),
+            (references, None),
+            (boxes, None),
+            (pages, None),
+            (fonts, Some(Category::Fonts)),
+            (font_shapes, Some(Category::Fonts)),
+            (shell_escape, None),
+            (pdf_strings, None),
         ];
-        if !rules.iter().any(|r| r(&mut d, ctx, &mut st)) {
+        let rule = rules.iter().find(|r| r.0(&mut d, ctx, &mut st));
+        if rule.is_none() {
             split_long(&mut d);
             tex_help(&mut d);
         }
+        if d.fact(retex_engine::diag::CATEGORY).is_none()
+            && let Some(c) = rule.and_then(|r| r.1).or(from_tex)
+        {
+            crate::category::set(&mut d, c);
+        }
         if layout {
             d.facts.push(("layout".to_owned(), String::new()));
-        }
-        if bad_box && d.fact(retex_engine::diag::BAD_BOX).is_none() {
-            d.facts
-                .push((retex_engine::diag::BAD_BOX.to_owned(), String::new()));
         }
         if d.severity == Severity::Error {
             st.errors += 1;
@@ -398,13 +404,6 @@ pub fn explain(diags: &[Diagnostic], ctx: &Context) -> Vec<Diagnostic> {
         out.push(d);
     }
     merge_box_warnings(out)
-}
-
-/// Whether TeX's `message` is about a bad box, too full or too loose: TeX
-/// reports these after setting the box, and they are not warnings of
-/// LaTeX or of a package.
-fn is_bad_box(message: &str) -> bool {
-    message.starts_with("Overfull \\") || message.starts_with("Underfull \\")
 }
 
 /// Whether TeX's or LaTeX's `message` is about the layout only: lines

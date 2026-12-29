@@ -318,9 +318,15 @@ paper.tex:6: note: Hello from the document
     e i rilievi;
     \opt{--symbols} aggiunge l'indice del documento per gli editor. Il
     loro schema è la versione~2, ed è stabile: i campi vengono soltanto
-    aggiunti. In un \texttt{diagnostic}, \texttt{category} è
-    \texttt{"layout"} per una \emph{bad box}, la cui \texttt{severity} è
-    \texttt{"warning"}, e null per gli altri. I \texttt{warnings} di
+    aggiunti. In un \texttt{diagnostic}, \texttt{category}
+    indica l'argomento di un errore, di un avvertimento o di un suggerimento,
+    perché i programmi possano raggrupparli. Il valore è
+    \texttt{layout}, \texttt{references}, \texttt{citations},
+    \texttt{files}, \texttt{fonts}, \texttt{commands},
+    \texttt{structure}, \texttt{packages}, \texttt{typography},
+    \texttt{accessibility}, \texttt{print}, oppure null quando retex non
+    lo sa. Una \emph{bad box} ha la categoria \texttt{layout} e la
+    \texttt{severity} \texttt{warning}. I \texttt{warnings} di
     \texttt{finished} comprendono le \emph{bad boxes}, il cui numero è
     dato da \texttt{bad\_boxes}.
 \end{itemize}

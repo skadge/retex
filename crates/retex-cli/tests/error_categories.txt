@@ -1,0 +1,142 @@
+bib-entry-not-closed
+  error citations: expected `,` or `}` in a bibliography entry
+bib-hints-biblatex
+  warning citations: legacy month field 'March' in entry 'knuth84' is not an integer - this will probably not sort properly.
+  hint citations: `isbn` holds two ISBNs
+  hint citations: the month `{March}` as text
+  hint citations: the DOI is given as `https://doi.org/`
+bib-hints-bibtex
+  hint citations: `isbn` holds `(pbk.)` besides the ISBN
+  hint citations: the month `{March}` as text
+  hint citations: `DNA` in a title (and 1 more) may be lowercased
+  hint citations: `LaTeX` in a title may be lowercased
+  hint citations: `iPhone` in a title may be lowercased
+command-already-defined
+  error commands: \section is already defined
+command-from-missing-package
+  error commands: undefined command \includegraphics
+definition-missing-brace
+  error structure: missing `}` in the definition of \name
+double-subscript
+  error structure: double subscript
+environment-from-missing-package
+  error commands: unknown environment `align`
+environment-mismatch
+  error structure: \begin{itemize} is ended by \end{enumerate}
+environment-not-closed
+  error structure: \begin{itemize} is never closed
+environment-typo
+  error commands: unknown environment `itemise`
+extra-alignment-tab
+  error structure: too many `&` in this table row
+extra-closing-brace
+  error structure: unmatched `}`
+hints-obsolete
+  warning -: inputenc package ignored with utf8 based engines
+  hint packages: package fullpage sets fixed margins, geometry sets them for any paper
+  hint packages: package subfigure is obsolete, subcaption replaces it
+  hint packages: package epsfig is obsolete, graphicx replaces it
+  hint commands: \centerline is a plain TeX command
+  hint commands: \over is a plain TeX command
+  hint commands: \over is a plain TeX command
+  hint packages: \usepackage[utf8]{inputenc} is not needed
+hints-pitfalls
+  hint typography: straight double quote in text
+  hint typography: three periods instead of an ellipsis
+  hint typography: a line can break between `Figure` and the \ref
+  hint typography: `10-20` uses a hyphen for a range
+  hint commands: \bf is an obsolete font command
+  hint typography: TeX puts a sentence space after the period of `e.g.`
+  hint references: hard-coded number in `Section 2`
+  hint typography: the space after \LaTeX is swallowed
+  hint commands: `$$ … $$` is plain TeX: in LaTeX it gives wrong spacing
+  hint structure: `^10` sets only `1` as the superscript
+  hint typography: `sin` in math is set as the italic letters s i n
+  hint layout: [h] alone often sends the figure to the end of the chapter
+  hint references: \label before \caption: \ref gives the section number, not the figure's
+  hint packages: hyperref is loaded before 2 other packages
+image-in-subdirectory
+  error files: image `plot` not found
+image-svg
+  error files: cannot read image `diagram.svg`
+includesvg-typo
+  error files: SVG image `diagarm.svg` not found
+indented-full-width-table
+  warning layout: table wider than the text by 15.0pt
+item-outside-list
+  error structure: \item outside a list
+label-defined-twice
+  warning references: label `sec:a` is defined more than once
+lua-fatal-error
+  error -: fatal error in Lua (node lib): lua <node> expected, not an object with type nil
+math-command-in-text
+  error structure: \frac can only be used in math mode
+missing-closing-brace
+  error structure: missing `}` after the argument of \textbf
+missing-image
+  error files: image `figure1` not found
+missing-input-file
+  error files: file `chapter1.tex` not found
+missing-number
+  error -: \vspace expects a length, not `large`
+missing-package
+  error files: package `nonexistentpackage` not found
+missing-theme-in-subdirectory
+  error files: Beamer theme `socialminds` not found
+missing-unit
+  error -: missing unit
+misspelt-package
+  error files: package `fancyhdrr` not found
+newline-at-paragraph-start
+  error structure: `\\` with no line to end
+option-clash
+  error packages: package graphicx is loaded twice with different options
+overfull-image
+  warning layout: an image or box is 224.1pt wider than the line
+overfull-long-word
+  warning layout: the spaces of 3 lines here are stretched too far
+overfull-url
+  warning layout: `https://example.com/a/very/long/path/to/some/resource` sticks 136.0pt into the margin
+overfull-word
+  warning layout: `magnificent` sticks 7.6pt into the margin
+overfull-word-microtype
+  warning layout: `magnificent` sticks 6.3pt into the margin
+paragraph-ended-in-argument
+  error structure: missing `}` after the argument of \note
+show-and-typeout
+text-before-begin-document
+  error structure: text before \begin{document}
+theorem-undefined
+  error commands: unknown environment `theorem`
+typo-in-command
+  error commands: undefined command \textbff
+unclosed-display-math
+  error structure: formula not closed
+unclosed-inline-math
+  error structure: formula not closed
+undefined-citation
+  warning citations: undefined citation `knuth84`
+undefined-citation-typo
+  warning citations: undefined citation `knuth84`
+undefined-reference
+  warning references: undefined reference `sec:result`
+underfull-forced-newlines
+  warning layout: empty line made by `\\`
+unescaped-ampersand
+  error structure: unescaped `&`
+unescaped-hash
+  error structure: unescaped `#`
+unescaped-underscore
+  error structure: `_` outside a formula
+unknown-keyval-option
+  error packages: unknown option `margn` for package geometry
+unknown-package-option
+  error packages: unknown option `dvipsnamse` for package xcolor
+unused-class-option
+  warning packages: no package or class uses the option `a4papr` of \documentclass
+usepackage-in-document
+  error structure: \usepackage can only be used in the preamble
+verb-in-argument
+  error commands: \verb cannot be used in the argument of a command
+wide-table
+  warning layout: table wider than the text by 146.1pt

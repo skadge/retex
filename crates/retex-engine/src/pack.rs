@@ -811,8 +811,10 @@ impl Engine {
                 && d.message.starts_with("Underfull \\vbox")
             {
                 d.message = message;
-                d.facts
-                    .push((crate::diag::BAD_BOX.to_owned(), String::new()));
+                d.facts.push((
+                    crate::diag::CATEGORY.to_owned(),
+                    crate::diag::LAYOUT.to_owned(),
+                ));
                 d.notes = notes;
                 d.help = help;
             }

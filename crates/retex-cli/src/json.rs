@@ -295,7 +295,7 @@ impl Object {
 
 /// Whether `d` is one of TeX's bad boxes.
 pub fn is_bad_box(d: &Diagnostic) -> bool {
-    d.fact(retex_engine::diag::BAD_BOX).is_some()
+    crate::category::of(d) == Some(crate::Category::Layout)
 }
 
 /// The record of a diagnostic (`hint` for hints about the source), with
@@ -310,10 +310,7 @@ pub fn diagnostic(d: &Diagnostic, hint: bool, span: Option<(usize, usize)>) -> O
     Object::new("diagnostic")
         .str("severity", severity)
         .str("message", &d.message)
-        .opt_str(
-            "category",
-            is_bad_box(d).then_some(crate::embed::Category::Layout.id()),
-        )
+        .opt_str("category", crate::category::of(d).map(|c| c.id()))
         .opt_str("origin", d.origin.as_deref())
         .opt_str(
             "file",

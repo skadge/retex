@@ -788,22 +788,70 @@ pub enum Category {
     /// The layout: TeX's bad boxes (`Overfull \hbox`, `Underfull \vbox`),
     /// lines and pages too full or stretched too far. The document's code
     /// is right, and there can be hundreds of them. Their severity is
-    /// [`Severity::Warning`].
+    /// [`Severity::Warning`]. Also a hint about the place of a float.
     Layout,
+    /// Cross-references: labels undefined, defined twice or changed.
+    References,
+    /// Citations and the bibliography, the messages of BibTeX and biber
+    /// included.
+    Citations,
+    /// Files not found or not readable: packages, images, input files.
+    Files,
+    /// Fonts and font shapes not found or replaced.
+    Fonts,
+    /// Commands and environments that are undefined, or defined wrongly.
+    Commands,
+    /// The structure of the source: braces, formulas, environments, lists
+    /// and tables not closed, or closed or used wrongly.
+    Structure,
+    /// Packages and their options: unknown options, packages that are
+    /// obsolete, not needed or loaded in the wrong order.
+    Packages,
+    /// The typography of the text: quotes, dashes, spaces (hints only).
+    Typography,
+    /// The findings of the accessibility checks.
+    Accessibility,
+    /// The findings of the print checks, and the messages of PDF/X.
+    Print,
 }
 
 impl Category {
+    /// Every category that this version of the crate gives.
+    pub const ALL: &[Category] = &[
+        Category::Layout,
+        Category::References,
+        Category::Citations,
+        Category::Files,
+        Category::Fonts,
+        Category::Commands,
+        Category::Structure,
+        Category::Packages,
+        Category::Typography,
+        Category::Accessibility,
+        Category::Print,
+    ];
+
     /// Its name in the records of `--message-format=json`.
     pub fn id(self) -> &'static str {
         match self {
             Category::Layout => "layout",
+            Category::References => "references",
+            Category::Citations => "citations",
+            Category::Files => "files",
+            Category::Fonts => "fonts",
+            Category::Commands => "commands",
+            Category::Structure => "structure",
+            Category::Packages => "packages",
+            Category::Typography => "typography",
+            Category::Accessibility => "accessibility",
+            Category::Print => "print",
         }
     }
 
     /// The category of that name; `None` for one this version of the
     /// crate does not know.
     pub fn from_id(id: &str) -> Option<Category> {
-        (id == "layout").then_some(Category::Layout)
+        Category::ALL.iter().copied().find(|c| c.id() == id)
     }
 }
 

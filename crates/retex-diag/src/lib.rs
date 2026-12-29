@@ -137,9 +137,12 @@ pub fn fix_title(help: &str) -> Option<String> {
     Some(first.to_uppercase().chain(chars).collect())
 }
 
-/// The fact of the diagnostics made from TeX's bad boxes (overfull and
-/// underfull), whatever their message says.
-pub const BAD_BOX: &str = "bad_box";
+/// The fact that says what a diagnostic is about, whatever its message
+/// says: `layout`, `references`, ... (`retex::Category`).
+pub const CATEGORY: &str = "category";
+
+/// The [`CATEGORY`] of TeX's bad boxes (overfull and underfull).
+pub const LAYOUT: &str = "layout";
 
 impl Diagnostic {
     /// A diagnostic without location or help.
