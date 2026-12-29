@@ -1,6 +1,23 @@
 # Changelog
 
-## Unreleased
+## 2.14.6 (2026-12-29)
+
+This release makes the formulas of the word processor exports editable,
+counts bad boxes apart from the warnings, and corrects font features that
+retex ignored.
+
+Highlights since 2.14.5:
+
+* ODT and DOCX: formulas can be edited in the word processor.
+* Overfull and underfull boxes are reported as bad boxes, apart from the
+  warnings (#124).
+* Errors, warnings and hints have a category in the JSON records and in the
+  Rust and Python libraries.
+* fontspec's `Opacity` and the callback `luaotfload.patch_font` have an
+  effect (#125).
+* Vertical Japanese punctuation can be searched and copied from the PDF.
+
+Changes in detail:
 
 * ODT and DOCX: formulas can be edited, as objects of LibreOffice's formula
   editor and as Word's equations. In LibreOffice they look as TeX set them
@@ -10,12 +27,15 @@
   as before (skadge/texcraft#265).
 * Overfull and underfull lines and pages are reported as `bad box`, and
   counted apart from the warnings in the last line ("with 1 warning and 5 bad
-  boxes"). Programs find them by the new field `category`, which is
-  `layout`: `retex::Diagnostic::category` in Rust, `category` in Python and
-  in the records of `--message-format=json`, whose `finished` record has
-  `bad_boxes`. Their severity and the number of `warnings` there are
-  unchanged. A Rust program that builds a `Diagnostic` with a struct literal
-  has to add the field (#124).
+  boxes"). The `finished` record of `--message-format=json` has their number
+  as `bad_boxes`; its `warnings` include them as before (#124).
+* Errors, warnings and hints have a category, for programs that group them:
+  `layout` (bad boxes), `references`, `citations`, `files`, `fonts`,
+  `commands`, `structure`, `packages`, `typography`, `accessibility` or
+  `print`. It is `retex::Diagnostic::category` in Rust, `category` in Python
+  and in the records of `--message-format=json`, and is empty when retex does
+  not know. A Rust program that builds a `Diagnostic` with a struct literal
+  has to add the field.
 * The opacity of a font, fontspec's `Opacity=0.5` and `Color=FF000080`, is
   written to the PDF. It was ignored (#125).
 * Lua: the callbacks `luaotfload.patch_font` and `patch_font_unsafe` are

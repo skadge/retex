@@ -1,3 +1,11 @@
+retex (2.14.6-1) resolute; urgency=medium
+
+  * New upstream release: formulas that can be edited in ODT and DOCX; bad
+    boxes counted apart from the warnings; the opacity of fonts; the Lua
+    callback luaotfload.patch_font; text of vertical Japanese punctuation.
+
+ -- Séverin Lemaignan <retex@texcraft.online>  Tue, 29 Dec 2026 20:30:00 +0100
+
 retex (2.14.5-1) resolute; urgency=medium
 
   * New upstream release: end notes, margin notes and cross-references in
