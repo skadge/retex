@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased
+## 2.15.0 (2026-12-29)
+
+This release corrects tables in right-to-left documents and the layout of
+presentations exported to ODP and PPTX.
+
+Highlights since 2.14.6:
+
+* Tables in Arabic, Hebrew and Persian documents have their columns and the
+  text of their cells in the right order (#127).
+* Slides exported to ODP and PPTX keep TeX's lines, and formulas, code
+  listings and tables are at their places (#126).
+* `TEXFONTS` is read from a project's `latexmkrc`.
+
+Changes in detail:
 
 * Tables in right-to-left documents (Arabic, Hebrew, Persian): with babel's
   `layout=tabular` the first column is on the right, and the text of cells is
