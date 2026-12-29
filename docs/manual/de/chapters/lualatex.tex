@@ -166,8 +166,14 @@ Ein Feature kann auch eine Lua-Funktion sein, die die Tabelle der Schrift
 verengte Interpunktion. retex liest die Maße, den Randausgleich, die
 Dehnungsfaktoren und die virtuellen Zeichen aus der Tabelle zurück. Die
 luaotfload-Features \texttt{protrusion=default} und
-\texttt{expansion=default} wirken im Node- und im Base-Modus. Die Lua-Objekte
-von HarfBuzz (\texttt{hb.shared.font}) gibt es in retex nicht.
+\texttt{expansion=default} wirken im Node- und im Base-Modus. Die
+Callbacks \texttt{luaotfload.\allowbreak patch\_font} und
+\texttt{luaotfload.\allowbreak patch\_font\_unsafe} werden bei der
+Definition einer Schrift aufgerufen. Aus ihrer Tabelle liest retex auch die
+Unterschneidungen und Ligaturen der Zeichen, ihre Italic-Korrekturen, den
+Text, als den sie extrahiert werden (\texttt{tounicode}), und die
+Mathematikdaten zurück. Ein Zeichen, das sie entfernen, behält seine Breite.
+Die Lua-Objekte von HarfBuzz (\texttt{hb.shared.font}) gibt es in retex nicht.
 
 \subsection{Lua-Callbacks}
 \label{sec:lua-callbacks}

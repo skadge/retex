@@ -153,7 +153,14 @@ to \texttt{fonts.\allowbreak constructors.\allowbreak features.\allowbreak otf.\
 compressed punctuation. retex reads back the dimensions, the protrusion, the
 expansion factors and the virtual characters of the table. luaotfload's own
 \texttt{protrusion=default} and \texttt{expansion=default} work in the node
-and base modes. HarfBuzz's Lua objects (\texttt{hb.shared.font}) do not
+and base modes. The callbacks
+\texttt{luaotfload.\allowbreak patch\_font} and
+\texttt{luaotfload.\allowbreak patch\_font\_unsafe} are called when a font
+is defined. From their table retex also reads back the kerns and ligatures
+of the characters, their italic corrections, the text they are extracted as
+(\texttt{tounicode}) and the mathematics data. A character that they remove
+keeps its width.
+HarfBuzz's Lua objects (\texttt{hb.shared.font}) do not
 exist in retex.
 
 \subsection{Lua callbacks}

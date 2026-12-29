@@ -475,6 +475,7 @@ impl Engine {
                 vertical: _,
                 amended: _,
                 shaped_space: _,
+                tounicode: _,
             } = fi;
             fonts.bytes(&fi.name);
             fonts.i(fi.size.into());

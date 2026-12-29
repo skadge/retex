@@ -204,6 +204,10 @@ pub struct FontInfo {
     /// them, if it is not that of the space's glyph (`hb.space`, which
     /// luatexko sets).
     pub shaped_space: Option<i32>,
+    /// The text (Unicode) for the PDF's `ToUnicode` CMap of the
+    /// characters whose `tounicode` Lua changed in the font's table
+    /// (`luaotfload.patch_font`).
+    pub tounicode: Option<std::rc::Rc<HashMap<u32, Vec<u32>>>>,
 }
 
 /// The drawing instructions of a virtual font at the size it was loaded
@@ -446,6 +450,7 @@ impl FontInfo {
             frozen: false,
             amended: false,
             shaped_space: None,
+            tounicode: None,
         }
     }
 }
@@ -1052,6 +1057,7 @@ impl Engine {
             frozen: false,
             amended: false,
             shaped_space: None,
+            tounicode: None,
         })
     }
 

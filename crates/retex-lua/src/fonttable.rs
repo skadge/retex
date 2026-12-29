@@ -444,6 +444,148 @@ pub(crate) fn update_font(lua: &Lua, t: &Table, f: u32) -> mlua::Result<()> {
     // The characters are in the table once something has read them.
     let touched = !t.raw_get::<Value>("characters")?.is_nil();
     let new = read_font(lua, t, touched, &mut Vec::new())?;
+    apply(lua, t, f, new, touched)
+}
+
+/// Gives font `f` what the `luaotfload.patch_font` callbacks changed in
+/// its table `t`: what [`update_font`] gives, and the characters added,
+/// their text, kerns, ligatures and math data, and the math constants.
+pub(crate) fn patch_font(lua: &Lua, t: &Table, f: u32) -> mlua::Result<()> {
+    let touched = !t.raw_get::<Value>("characters")?.is_nil();
+    let mut new = read_font(lua, t, touched, &mut Vec::new())?;
+    let lf = crate::with_engine(lua, |e| crate::luaotfload::loaded_font(e, f))?;
+    let texts = if touched {
+        changed_texts(t, lf.as_deref())?
+    } else {
+        HashMap::new()
+    };
+    if let Some(lf) = &lf {
+        new.lig_kern = changed_lig_kern(&new, lf);
+    }
+    crate::with_engine(lua, |e| {
+        let fi = &mut e.fonts.fonts[f as usize];
+        if touched {
+            for (&c, &m) in &new.chars {
+                fi.chars.entry(c).or_insert(m);
+            }
+            fi.lig_kern = std::mem::take(&mut new.lig_kern);
+            if fi.math_chars != new.math_chars {
+                fi.math_chars = new.math_chars.take();
+            }
+            fi.tounicode = (!texts.is_empty()).then(|| Rc::new(texts));
+        }
+        if new.math_constants.is_some() && fi.math_constants != new.math_constants {
+            fi.math_constants = new.math_constants.take();
+        }
+    })?;
+    apply(lua, t, f, new, touched)
+}
+
+/// The lig/kern programs that the shaper's kerns and ligatures of `lf`
+/// need besides them, to give those of `new`, read from the font's table:
+/// the table has the shaper's in base mode, and none in the other modes.
+fn changed_lig_kern(
+    new: &FontInfo,
+    lf: &retex_font::LoadedFont,
+) -> retex_engine::fonts::LigKernMap {
+    let mut kerns = lf.base_kerns();
+    let ligatures = lf.base_ligatures();
+    let mut out = retex_engine::fonts::LigKernMap::default();
+    for (&c, steps) in &new.lig_kern {
+        let mut own: HashMap<u32, i32> = kerns
+            .remove(&c)
+            .into_iter()
+            .flatten()
+            .map(|(next, k)| (next, rounded(k)))
+            .collect();
+        let mut changed: Vec<LigKernStep> = steps
+            .iter()
+            .filter_map(|s| {
+                let op = match s.op {
+                    LigOp::Kern(k) => match k - own.remove(&s.next).unwrap_or(0) {
+                        0 => return None,
+                        k => LigOp::Kern(k),
+                    },
+                    LigOp::Lig { op, chr } => {
+                        let old = ligatures.get(&c).and_then(|l| l.get(&s.next));
+                        if op == 0 && old == Some(&chr) {
+                            return None;
+                        }
+                        s.op
+                    }
+                };
+                Some(LigKernStep { next: s.next, op })
+            })
+            .collect();
+        // Those taken out of the table.
+        changed.extend(
+            own.into_iter()
+                .filter(|o| o.1 != 0)
+                .map(|(next, k)| LigKernStep {
+                    next,
+                    op: LigOp::Kern(-k),
+                }),
+        );
+        if !changed.is_empty() {
+            changed.sort_by_key(|s| (s.next, matches!(s.op, LigOp::Kern(_))));
+            out.insert(c, changed.into_boxed_slice());
+        }
+    }
+    out
+}
+
+/// The texts of the characters of table `t` whose `tounicode` is not that
+/// of font `lf` (LuaTeX manual: UTF-16 in hexadecimal, a character's
+/// number, or a table of numbers).
+fn changed_texts(
+    t: &Table,
+    lf: Option<&retex_font::LoadedFont>,
+) -> mlua::Result<HashMap<u32, Vec<u32>>> {
+    let mut out = HashMap::new();
+    let (Some(lf), Some(cs)) = (lf, subtable(t, "characters")?) else {
+        return Ok(out);
+    };
+    let mut own = String::new();
+    for pair in cs.pairs::<Value, Value>() {
+        let (Value::Integer(c), Value::Table(ct)) = pair? else {
+            continue;
+        };
+        let Ok(c) = u32::try_from(c) else { continue };
+        let number = |v: &Value| match v {
+            Value::Integer(n) => u32::try_from(*n).ok(),
+            _ => None,
+        };
+        let text = match ct.raw_get::<Value>("tounicode")? {
+            Value::String(s) => {
+                let s = s.as_bytes();
+                crate::otfdata::utf16_hex(&lf.tex.tounicode(c), &mut own);
+                if *s == *own.as_bytes() {
+                    continue;
+                }
+                let units: Vec<u16> = s
+                    .chunks(4)
+                    .map_while(|h| u16::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok())
+                    .collect();
+                char::decode_utf16(units)
+                    .map(|c| c.map_or(0xFFFD, u32::from))
+                    .collect()
+            }
+            Value::Table(l) => l
+                .sequence_values::<Value>()
+                .filter_map(|v| number(&v.ok()?))
+                .collect(),
+            v => number(&v).into_iter().collect::<Vec<u32>>(),
+        };
+        if !text.is_empty() && text != lf.tex.tounicode(c) {
+            out.insert(c, text);
+        }
+    }
+    Ok(out)
+}
+
+/// Gives font `f` the dimensions, codes, parameters, expansion and
+/// packets of `new`, read from table `t`; `touched`: with its characters.
+fn apply(lua: &Lua, t: &Table, f: u32, new: FontInfo, touched: bool) -> mlua::Result<()> {
     crate::with_engine(lua, |e| {
         let fi = &mut e.fonts.fonts[f as usize];
         for (c, m) in &new.chars {

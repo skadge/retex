@@ -3,6 +3,7 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod font_callbacks;
 mod lua_callbacks;
 mod lua_registers;
 mod lua_unicode;

@@ -477,30 +477,142 @@ luaotfload.main = function()
   lb.add_to_callback("pre_linebreak_filter", node_processor, "luaotfload.node_processor")
   lb.add_to_callback("hpack_filter", node_processor, "luaotfload.node_processor")
   lb.add_to_callback("glyph_stream_provider", noop, "luaotfload.glyph_stream")
-  -- Font colours (`color=RRGGBB[AA]`): a font with one adds the colour
-  -- handler to the callbacks below, which brackets its glyphs with
-  -- colour stack 0 whatsits (observed; the alpha part is not supported).
-  local colors = {}
+  -- Font colours (`color=RRGGBB[AA]`, `color=name[,AA]`): a font with one
+  -- adds the colour handler to the callbacks below, which brackets its
+  -- glyphs with whatsits of colour stack 0 for the colour and of a stack
+  -- of its own for the transparency (observed).
+  local colors, alphas = {}, {}
   local color_handler
-  local custom_setcolor
-  -- The colour literal for `value`, a colour in hex (RRGGBB, the alpha
-  -- of RRGGBBAA left out) or a name: the `luaotfload.parse_color`
-  -- callback (LaTeX's l3color) makes it if set, else hex is converted.
-  local function color_literal(value)
-    local hex = value:match("^%x%x%x%x%x%x$") or value:match("^(%x%x%x%x%x%x)%x%x$")
-    local ok, s = pcall(lb.call_callback, "luaotfload.parse_color", hex or value)
+  local custom_setcolor, custom_settransparent
+  local function octet(s) return string.format("%.3g", tonumber(s, 16) / 255) end
+  -- The result of exclusive callback `name` for `value`; nothing if no
+  -- function is registered.
+  local function call_registered(name, value)
+    if #(lb.callback_descriptions(name) or {}) == 0 then return nil end
+    local ok, s = pcall(lb.call_callback, name, value)
     if ok and type(s) == "string" then return s end
-    if not hex then return nil end
-    local function c(i)
-      local v = tonumber(hex:sub(i, i + 1), 16) / 255
-      return (string.format("%.3f", v):gsub("0+$", ""):gsub("%.$", ""))
+  end
+  -- The colour and the alpha (two hex digits) of `value`. Observed: the
+  -- `luaotfload.split_color` callback separates them if set; there is no
+  -- alpha if it is FF or not two hex digits, and nothing without a colour.
+  local function split_color(value)
+    if #(lb.callback_descriptions("luaotfload.split_color") or {}) > 0 then
+      return lb.call_callback("luaotfload.split_color", value)
     end
-    return c(1) .. " " .. c(3) .. " " .. c(5) .. " rg"
+    local color, alpha = value:match("^(%x%x%x%x%x%x)(%x%x)$")
+    if not color then color, alpha = value:match("^([^,]*),(.*)$") end
+    color = color or value
+    if color == "" then return nil end
+    if alpha and (not alpha:match("^%x%x$") or alpha:upper() == "FF") then alpha = nil end
+    return color, alpha
+  end
+  -- The colour literal for `value`, a colour in hex or a name: the
+  -- `luaotfload.parse_color` callback (LaTeX's l3color) makes it if set,
+  -- else hex is converted.
+  local function color_literal(value)
+    local s = call_registered("luaotfload.parse_color", value)
+    if s then return s end
+    local r, g, b = value:match("^(%x%x)(%x%x)(%x%x)$")
+    return r and octet(r) .. " " .. octet(g) .. " " .. octet(b) .. " rg"
+  end
+  -- The graphics states of the transparencies, in the resources of the
+  -- pages: added by pgf where it is loaded, which has a dictionary of its
+  -- own for them (observed), else to `pdf.setpageresources`.
+  local gstates = {}
+  local function add_gstate(name, value)
+    if gstates[name] then return end
+    gstates[name] = true
+    local entry = "/" .. name .. "<</ca " .. value .. ">>"
+    local pgf = token.create("pgf@sys@addpdfresource@extgs@plain")
+    if pgf.cmdname ~= "undefined_cs" then
+      tex.runtoks(function()
+        tex.sprint(-2, { pgf, token.new(0, 1), entry, token.new(0, 2) })
+      end)
+      return
+    end
+    local all = pdf.getpageresources() or ""
+    local _, e = all:find("/ExtGState%s*<<")
+    if e then
+      all = all:sub(1, e) .. entry .. all:sub(e + 1)
+    else
+      all = all .. "/ExtGState<<" .. entry .. ">>"
+    end
+    pdf.setpageresources(all)
+  end
+  -- The literal for transparency `alpha`: made by the
+  -- `luaotfload.parse_transparent` callback if set (l3opacity, with
+  -- LaTeX's PDF management), which then adds the graphics state too.
+  local function alpha_literal(alpha)
+    local s = call_registered("luaotfload.parse_transparent", alpha)
+    if s then return s end
+    local value = alpha:match("^%x%x$") and octet(alpha)
+    return value and "/TransGs" .. value .. " gs"
+  end
+  -- The colour stack of the transparencies: the one that
+  -- `luaotfload.set_transparent_colorstack` gave, else a new one, made
+  -- for the first glyph that needs it (observed).
+  local alpha_stack
+  local function get_alpha_stack()
+    if type(alpha_stack) == "function" then alpha_stack = alpha_stack() end
+    if not alpha_stack then
+      alpha_stack = pdf.newcolorstack("/TransGs1 gs", "page", true)
+      add_gstate("TransGs1", "1")
+    end
+    return alpha_stack
+  end
+  -- The literals of a value, parsed once (observed).
+  local parsed = {}
+  local function parse_color(value)
+    local p = parsed[value]
+    if not p then
+      local color, alpha = split_color(value)
+      p = { color and color_literal(color) or nil, alpha and alpha_literal(alpha) or nil }
+      parsed[value] = p
+    end
+    return p[1], p[2]
+  end
+  -- Whether a callback of luaotfload's has a function of a package or of
+  -- the document, besides those that stand for luaotfload's own.
+  local function has_user_callback(name)
+    for _, d in ipairs(lb.callback_descriptions(name) or {}) do
+      if d:sub(1, 11) ~= "luaotfload." then return true end
+    end
+    return false
+  end
+  -- Calls the callbacks that change the table of a font before TeX has
+  -- it. Observed: `patch_font` for a new OpenType font of the modes node
+  -- and base, after the features defined in Lua; `patch_font_unsafe` for
+  -- a font of mode=harf and a TeX font, and with the font's number for a
+  -- request that gives a font defined before. The arguments are the
+  -- table (or the number), the request and the number of the next font.
+  local defined = {}
+  local function patch_font(name, id, f, t)
+    if t then
+      -- What the table of a TeX font has too (observed).
+      if t.format == nil then
+        t.format, t.type = "unknown", "unknown"
+        for _, k in ipairs { "properties", "shared", "resources", "MathConstants" } do
+          t[k] = t[k] or {}
+        end
+      end
+      local safe = t.properties and t.properties.mode ~= "plug" and t.format == "opentype"
+      lb.call_callback(safe and "luaotfload.patch_font" or "luaotfload.patch_font_unsafe", t, name, f)
+      native.patch_font(t, f)
+    else
+      lb.call_callback("luaotfload.patch_font_unsafe", f, name, id)
+    end
   end
   local function define_font(name, size, id)
     local f = native.define_font(name, size, id)
-    if type(f) == "number" and type(name) == "string" then
+    if type(f) == "number" and f > 0 and type(name) == "string" then
+      local patched = has_user_callback("luaotfload.patch_font")
+        or has_user_callback("luaotfload.patch_font_unsafe")
+      local t = patched and not defined[f] and font.getfont(f) or nil
+      -- `font.getfont` gives this table from now on, as in LuaTeX.
+      if t then native.keep_table(t, f) end
+      defined[f] = true
       apply_lua_features(name, f)
+      if patched then patch_font(name, id, f, t) end
       local factor = tonumber(name:match("[:;]kernfactor=([-%d.]+)") or "")
       local percent = tonumber(name:match("[:;]letterspace=([-%d.]+)") or "")
       factor = factor or (percent and percent / 100)
@@ -511,9 +623,10 @@ luaotfload.main = function()
         any_letterspaced = true
       end
       local value = name:match("[:;]color={?([^;}]+)}?")
-      local literal = value and not colors[f] and color_literal(value)
-      if literal then
-        colors[f] = literal
+      if value and not colors[f] and not alphas[f] then
+        colors[f], alphas[f] = parse_color(value)
+      end
+      if colors[f] or alphas[f] then
         if not color_handler then
           color_handler = luaotfload.color_handler
           lb.add_to_callback("post_linebreak_filter", color_handler, "luaotfload.color_handler")
@@ -527,9 +640,9 @@ luaotfload.main = function()
   local GLYPH, HLIST, VLIST, WHATSIT = node.id("glyph"), node.id("hlist"), node.id("vlist"), node.id("whatsit")
   local DISC = node.id("disc")
   local LINE = 1
-  local function stack(command, data)
+  local function stack(command, data, id)
     local w = node.new("whatsit", "pdf_colorstack")
-    w.stack = 0
+    w.stack = id or 0
     w.command = command
     if data then w.data = data end
     return w
@@ -543,67 +656,91 @@ luaotfload.main = function()
     end
     return false
   end
-  -- Colours the glyphs of `head` starting with colour `current`; returns
-  -- the new head and the colour at its end. Paragraph lines are coloured
-  -- on their own. Other boxes are coloured as part of the list, the
-  -- colour carried in and out of them (observed: luatexja's boxes of
-  -- single characters get the push inside the first one, the pop at the
-  -- end of the outer list), unless they have colour whatsits already;
-  -- those and whatsits end a coloured run.
-  local function colorize(head, current)
+  -- Ends the colour and the transparency of `state` before node `n` of
+  -- `head`, or at its end; returns the new head.
+  local function finish(head, n, state)
+    for _, k in ipairs { "color", "alpha" } do
+      if state[k] then
+        local w = stack(2, nil, k == "alpha" and get_alpha_stack() or 0)
+        if n then
+          head = node.insert_before(head, n, w)
+        else
+          head = node.insert_after(head, node.tail(head), w)
+        end
+        state[k] = nil
+      end
+    end
+    return head
+  end
+  -- The whatsit that changes `state[k]` to `new`, before `n`.
+  local function change(head, n, state, k, new)
+    local old = state[k]
+    if new == old then return head end
+    local id = 0
+    if k == "alpha" then
+      id = get_alpha_stack()
+      local value = new and new:match("^/TransGs(%S+) gs$")
+      if value then add_gstate("TransGs" .. value, value) end
+    end
+    state[k] = new
+    return (node.insert_before(head, n, new and stack(old and 0 or 1, new, id) or stack(2, nil, id)))
+  end
+  -- Colours the glyphs of `head`, starting with the colour and the
+  -- transparency of `state` and leaving those at its end there; returns
+  -- the new head. Paragraph lines are coloured on their own. Other boxes
+  -- are coloured as part of the list, the colour carried in and out of
+  -- them (observed: luatexja's boxes of single characters get the push
+  -- inside the first one, the pop at the end of the outer list), unless
+  -- they have colour whatsits already; those and whatsits end a coloured
+  -- run.
+  local function colorize(head, state)
     local n = head
     while n do
       local id = n.id
-      if id == GLYPH and custom_setcolor then
+      if id == GLYPH then
         -- luacolor's handler (`luaotfload.set_colorhandler`) colours the
         -- glyph itself (an attribute), with direct nodes; no colour stack
         -- whatsits then (observed: lualatex's glyphs get luacolor's
-        -- attribute, and luacolor's literal comes at shipout).
-        local c = colors[n.font]
-        if c then
-          local d = node.direct
-          local h, m = custom_setcolor(d.todirect(head), d.todirect(n), c)
-          head, n = d.tonode(h), d.tonode(m)
+        -- attribute, and luacolor's literal comes at shipout). The
+        -- transparency has its whatsits also then (observed).
+        for _, h in ipairs { { custom_setcolor, colors, "color" },
+                             { custom_settransparent, alphas, "alpha" } } do
+          local set, value, k = h[1], h[2][n.font], h[3]
+          if not set then
+            head = change(head, n, state, k, value)
+          elseif value then
+            local d = node.direct
+            local a, b = set(d.todirect(head), d.todirect(n), value)
+            head, n = d.tonode(a), d.tonode(b)
+          end
         end
       elseif id == DISC and custom_setcolor then
         -- The glyphs of the replacement text (an explicit hyphen's).
-        n.replace = colorize(n.replace, nil)
-      elseif id == GLYPH then
-        local c = colors[n.font]
-        if c ~= current then
-          local w = not c and stack(2) or stack(current and 0 or 1, c)
-          head = node.insert_before(head, n, w)
-          current = c
+        if n.replace then
+          for g in node.traverse_id(GLYPH, n.replace) do
+            if custom_setcolor and colors[g.font] then
+              local d = node.direct
+              n.replace = d.tonode((custom_setcolor(d.todirect(n.replace), d.todirect(g), colors[g.font])))
+            end
+          end
         end
       elseif id == HLIST and n.subtype == LINE then
-        if current then
-          head = node.insert_before(head, n, stack(2))
-          current = nil
-        end
-        local list, last = colorize(n.list, nil)
-        if last then
-          list = node.insert_after(list, node.tail(list), stack(2))
-        end
-        n.list = list
+        head = finish(head, n, state)
+        local inner = {}
+        n.list = finish(colorize(n.list, inner), nil, inner)
       elseif (id == HLIST or id == VLIST) and n.list and not has_colorstack(n.list) then
-        n.list, current = colorize(n.list, current)
+        n.list = colorize(n.list, state)
       elseif id == HLIST or id == VLIST or id == WHATSIT then
-        if current then
-          head = node.insert_before(head, n, stack(2))
-          current = nil
-        end
+        head = finish(head, n, state)
       end
       n = n.next
     end
-    return head, current
+    return head
   end
   function luaotfload.color_handler(head)
     if not head then return head end
-    local h, last = colorize(head, nil)
-    if last then
-      h = node.insert_after(h, node.tail(h), stack(2))
-    end
-    return h
+    local state = {}
+    return finish(colorize(head, state), nil, state)
   end
   lb.add_to_callback("define_font", define_font, "luaotfload.define_font")
   -- A package that takes luaotfload's define_font out of the callback to
@@ -662,8 +799,8 @@ luaotfload.main = function()
   -- hooking into parse_color).
   function luaotfload.add_colorscheme() end
   function luaotfload.set_colorhandler(cb) custom_setcolor = cb end
-  function luaotfload.set_transparenthandler() end
-  function luaotfload.set_transparent_colorstack() end
+  function luaotfload.set_transparenthandler(cb) custom_settransparent = cb end
+  function luaotfload.set_transparent_colorstack(id) alpha_stack = id end
   lb.create_callback("luaotfload.split_color", "exclusive", noop)
   lb.create_callback("luaotfload.parse_color", "exclusive", noop)
   lb.create_callback("luaotfload.parse_transparent", "exclusive", noop)
@@ -902,6 +1039,20 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             with_engine(lua, |e| {
                 e.fonts.fonts[f as usize].shaped_space = space.map(|x| x.round() as i32);
             })
+        })?,
+    )?;
+    // Gives font `f` what the `luaotfload.patch_font` callbacks changed
+    // in its table.
+    native.set(
+        "patch_font",
+        lua.create_function(|lua, (t, f): (mlua::Table, u32)| {
+            crate::fonttable::patch_font(lua, &t, f)
+        })?,
+    )?;
+    native.set(
+        "keep_table",
+        lua.create_function(|lua, (t, f): (mlua::Table, u32)| {
+            crate::fontlib::keep_built_table(lua, f, &t)
         })?,
     )?;
     // The width HarfBuzz gives to a space alone in font `f`.
@@ -1472,6 +1623,7 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
             frozen: false,
             amended: false,
             shaped_space: None,
+            tounicode: None,
             math_chars: {
                 let mc = tex.math_chars(&font.file);
                 (!mc.is_empty()).then(|| Rc::new(convert_math_chars(mc)))

@@ -164,7 +164,14 @@ font, passata a \texttt{fonts.\allowbreak constructors.\allowbreak features.\all
 punteggiatura compressa. retex rilegge le dimensioni, la protrusione, i
 fattori di espansione e i caratteri virtuali della tabella. Le funzionalità
 \texttt{protrusion=default} ed \texttt{expansion=default} di luaotfload
-agiscono nelle modalità node e base. Gli oggetti Lua di HarfBuzz
+agiscono nelle modalità node e base. Le funzioni
+\texttt{luaotfload.\allowbreak patch\_font} e
+\texttt{luaotfload.\allowbreak patch\_font\_unsafe} vengono chiamate alla
+definizione di un font. Dalla loro tabella retex rilegge anche le crenature e
+le legature dei caratteri, le correzioni del corsivo, il testo con cui
+vengono estratti (\texttt{tounicode}) e i dati matematici. Un carattere che
+esse eliminano conserva la sua larghezza.
+Gli oggetti Lua di HarfBuzz
 (\texttt{hb.shared.font}) non esistono in retex.
 
 \subsection{Callback Lua}

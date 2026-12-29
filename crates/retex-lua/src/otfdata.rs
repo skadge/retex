@@ -537,7 +537,7 @@ pub(crate) fn characters(lua: &Lua, lf: &LoadedFont, copy: bool) -> mlua::Result
 /// Sets `hex` to the `tounicode` field of a character with text `text`:
 /// UTF-16 in hexadecimal. Observed: U+FFFD for no text and for private
 /// characters.
-fn utf16_hex(text: &[u32], hex: &mut String) {
+pub(crate) fn utf16_hex(text: &[u32], hex: &mut String) {
     let private = |x: u32| (0xE000..=0xF8FF).contains(&x) || x >= 0xF0000;
     hex.clear();
     if text.iter().all(|&x| private(x)) {

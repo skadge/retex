@@ -1163,7 +1163,109 @@ fn build_tounicode(font: &OpenTypeFont, glyph_codes: &[u32]) -> HashMap<u32, Vec
             out.insert(c, text.chars().map(u32::from).collect());
         }
     }
+    texts_by_substitution(font, glyph_codes, &mut out);
     out
+}
+
+/// Adds to `out` the text of the unencoded glyphs that have none yet from
+/// the glyphs they replace or are replaced by: the vertical forms of
+/// Harano Aji, a CID font without glyph names, extract as the characters
+/// they stand for.
+///
+/// The rule was found by comparing with the `tounicode` fields of lualatex
+/// (99% of the 7832 private characters of Harano Aji Mincho agree, and
+/// most of the others get a text here and none there): the lookups are
+/// read twice, the last one first. A substitution gives the substitute the
+/// text of the glyph, the first lookup of the font prevailing in the first
+/// reading, or else the glyph that of the substitute.
+fn texts_by_substitution(
+    font: &OpenTypeFont,
+    glyph_codes: &[u32],
+    out: &mut HashMap<u32, Vec<u32>>,
+) {
+    let Some(gsub) = &font.gsub else { return };
+    let code = |g: u16| glyph_codes.get(g as usize).copied().unwrap_or(u32::MAX);
+    let mut open: std::collections::HashSet<u16> = glyph_codes
+        .iter()
+        .enumerate()
+        .filter(|&(_, c)| (PRIVATE_BASE..u32::MAX).contains(c) && !out.contains_key(c))
+        .filter_map(|(g, _)| u16::try_from(g).ok())
+        .collect();
+    // .notdef has none.
+    open.remove(&0);
+    if open.is_empty() {
+        return;
+    }
+    let text = |out: &HashMap<u32, Vec<u32>>, g: u16| -> Option<Vec<u32>> {
+        let c = code(g);
+        match out.get(&c) {
+            Some(t) => Some(t.clone()),
+            None if c < PRIVATE_BASE && !(0xE000..=0xF8FF).contains(&c) => Some(vec![c]),
+            None => None,
+        }
+    };
+    for first in [true, false] {
+        for lookup in gsub.lookups.iter().rev() {
+            for st in &lookup.subtables {
+                let mut pair = |from: u16, to: u16| {
+                    if open.contains(&to)
+                        && (first || !out.contains_key(&code(to)))
+                        && let Some(t) = text(out, from)
+                    {
+                        out.insert(code(to), t);
+                    } else if open.contains(&from)
+                        && !out.contains_key(&code(from))
+                        && let Some(t) = text(out, to)
+                    {
+                        out.insert(code(from), t);
+                    }
+                };
+                match st {
+                    GsubSubtable::SingleDelta { coverage, delta } => {
+                        for g in coverage.glyphs() {
+                            pair(g, g.wrapping_add(*delta as u16));
+                        }
+                    }
+                    GsubSubtable::SingleList {
+                        coverage,
+                        substitutes,
+                    } => {
+                        for (g, &to) in coverage.glyphs().into_iter().zip(substitutes) {
+                            pair(g, to);
+                        }
+                    }
+                    GsubSubtable::Alternate {
+                        coverage,
+                        alternates,
+                    } => {
+                        for (g, set) in coverage.glyphs().into_iter().zip(alternates) {
+                            for &to in set {
+                                pair(g, to);
+                            }
+                        }
+                    }
+                    GsubSubtable::Ligature { coverage, sets } => {
+                        for (g, set) in coverage.glyphs().into_iter().zip(sets) {
+                            for lig in set {
+                                let to = code(lig.glyph);
+                                if !open.contains(&lig.glyph) || out.contains_key(&to) {
+                                    continue;
+                                }
+                                let parts: Option<Vec<Vec<u32>>> = std::iter::once(g)
+                                    .chain(lig.components.iter().copied())
+                                    .map(|g| text(out, g))
+                                    .collect();
+                                if let Some(parts) = parts {
+                                    out.insert(to, parts.concat());
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
 }
 
 /// The glyph name without the endings of Adobe's expert fonts:

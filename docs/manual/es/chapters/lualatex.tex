@@ -169,7 +169,14 @@ la fuente, entregada a \texttt{fonts.\allowbreak constructors.\allowbreak featur
 puntuación comprimida. retex vuelve a leer las dimensiones, la protrusión, los
 factores de expansión y los caracteres virtuales de la tabla. Las
 características \texttt{protrusion=default} y \texttt{expansion=default} de
-luaotfload funcionan en los modos nodo y base. Los objetos Lua de HarfBuzz
+luaotfload funcionan en los modos nodo y base. Las funciones
+\texttt{luaotfload.\allowbreak patch\_font} y
+\texttt{luaotfload.\allowbreak patch\_font\_unsafe} se llaman al definir una
+fuente. De su tabla, retex lee también los ajustes entre letras y las
+ligaduras de los caracteres, sus correcciones de cursiva, el texto con el
+que se extraen (\texttt{tounicode}) y los datos matemáticos. Un carácter que
+ellas eliminan conserva su anchura.
+Los objetos Lua de HarfBuzz
 (\texttt{hb.shared.font}) no existen en retex.
 
 \subsection{Funciones de retrollamada de Lua}

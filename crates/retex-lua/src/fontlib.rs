@@ -47,6 +47,13 @@ pub(crate) fn mark_callback_font(lua: &Lua, f: u32) -> mlua::Result<()> {
     registry_table(lua, CALLBACK_FONTS, false)?.raw_set(f, true)
 }
 
+/// Keeps table `t`, built for font `f`, which it stands for (see
+/// [`built_table_font`]).
+pub(crate) fn keep_built_table(lua: &Lua, f: u32, t: &Table) -> mlua::Result<()> {
+    keep_table(lua, f, t)?;
+    registry_table(lua, BUILT, true)?.raw_set(t.clone(), f)
+}
+
 /// The font a table built for `font.getfont` belongs to, if `t` is one:
 /// returned by a `define_font` callback, it stands for that font.
 pub(crate) fn built_table_font(lua: &Lua, t: &Table) -> mlua::Result<Option<u32>> {
@@ -91,8 +98,7 @@ fn getfont(lua: &Lua, f: u32) -> mlua::Result<Option<Table>> {
         && let Ok(cb) = lua.named_registry_value::<Table>(CALLBACK_FONTS)
         && cb.raw_get::<bool>(f)?
     {
-        keep_table(lua, f, t)?;
-        registry_table(lua, BUILT, true)?.raw_set(t.clone(), f)?;
+        keep_built_table(lua, f, t)?;
     }
     Ok(t)
 }

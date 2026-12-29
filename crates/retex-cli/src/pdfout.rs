@@ -40,6 +40,7 @@ pub struct PdfBackend {
     /// CMap (see `glyph`).
     shared_glyphs: HashMap<FontId, std::collections::HashSet<u16>>,
     lowest_shown: HashMap<(FontId, u16), u32>,
+    patched_texts: crate::patched_texts::PatchedTexts,
     /// TFM fonts already set up for Type 1 drawing (true if usable).
     type1_fonts: HashMap<u32, bool>,
     /// Whether `ps2pk35.map` was looked up for a PostScript base font.
@@ -121,6 +122,7 @@ impl PdfBackend {
             vertical_pdf_fonts: std::collections::HashSet::new(),
             shared_glyphs: HashMap::new(),
             lowest_shown: HashMap::new(),
+            patched_texts: Default::default(),
             type1_fonts: HashMap::new(),
             base35_map: false,
             type1_programs: HashMap::new(),
@@ -1660,6 +1662,7 @@ impl Backend for PdfBackend {
                 .and_modify(|c| *c = (*c).min(chr))
                 .or_insert(chr);
         }
+        self.patched_texts.shown(engine.font(font), chr, (id, gid));
         if let Some(doc) = self.doc.as_mut()
             && let Err(e) = doc.glyph(font, gid, x, y)
         {
@@ -1820,6 +1823,7 @@ impl Backend for PdfBackend {
                 doc.set_glyph_unicode(id, gid, text);
             }
         }
+        self.patched_texts.write(&mut doc);
         let stats = doc.objstm_stats();
         let file_note = |p: &Path| FinishNote::File(format!("<{}>", p.to_string_lossy()));
         let programs = |id, spec: &retex_pdf::FontSpec, used: &BTreeSet<u16>| {

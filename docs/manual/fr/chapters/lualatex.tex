@@ -171,7 +171,13 @@ la police, donnée à \texttt{fonts.\allowbreak constructors.\allowbreak feature
 la ponctuation resserrée. retex relit les dimensions, la protrusion, les
 facteurs d'expansion et les caractères virtuels de la table. Les
 fonctionnalités \texttt{protrusion=default} et \texttt{expansion=default} de
-luaotfload agissent dans les modes \emph{node} et \emph{base}. Les objets Lua
+luaotfload agissent dans les modes \emph{node} et \emph{base}. Les
+fonctions \texttt{luaotfload.\allowbreak patch\_font} et
+\texttt{luaotfload.\allowbreak patch\_font\_unsafe} sont appelées à la
+définition d'une police. Dans leur table, retex relit aussi les crénages et
+les ligatures des caractères, leurs corrections d'italique, le texte sous
+lequel ils sont extraits (\texttt{tounicode}) et les données mathématiques.
+Un caractère qu'elles suppriment garde sa largeur. Les objets Lua
 de HarfBuzz (\texttt{hb.shared.font}) n'existent pas dans retex.
 
 \subsection{Fonctions de rappel Lua}

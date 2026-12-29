@@ -759,6 +759,7 @@ impl Engine {
                 vf: _,
                 amended: _,
                 shaped_space: _,
+                tounicode: _,
                 // Follow from the font file: the name and the size.
                 design_size: _,
                 checksum: _,
@@ -809,6 +810,18 @@ impl Engine {
                     sum.wrapping_add(e.get())
                 });
                 h.u(sum);
+                // As above, the entries of a table in any order.
+                fn unordered<T: std::fmt::Debug>(items: impl Iterator<Item = T>) -> u64 {
+                    items.fold(0, |sum, x| {
+                        let mut e = Fp::default();
+                        e.debug(&x);
+                        sum.wrapping_add(e.get())
+                    })
+                }
+                h.u(unordered(f.lig_kern.iter()));
+                h.u(unordered(f.math_chars.iter().flat_map(|m| m.iter())));
+                h.u(unordered(f.math_constants.iter().flat_map(|m| m.iter())));
+                h.u(unordered(f.tounicode.iter().flat_map(|m| m.iter())));
                 let packets = f.vf.iter().flat_map(|vf| vf.packets.iter());
                 h.u(packets.fold(0u64, |sum, p| {
                     let mut e = Fp::default();

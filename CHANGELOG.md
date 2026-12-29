@@ -16,6 +16,14 @@
   `bad_boxes`. Their severity and the number of `warnings` there are
   unchanged. A Rust program that builds a `Diagnostic` with a struct literal
   has to add the field (#124).
+* The opacity of a font, fontspec's `Opacity=0.5` and `Color=FF000080`, is
+  written to the PDF. It was ignored (#125).
+* Lua: the callbacks `luaotfload.patch_font` and `patch_font_unsafe` are
+  called, and what they change in the font's table is used: widths, kerns,
+  ligatures, italic corrections, `tounicode` and the MATH constants (#125).
+* Glyphs without a name that tells their character are extracted as the
+  characters they replace or are replaced by, such as the punctuation of
+  Harano Aji in vertical text with luatexja, or IPAex's vertical forms.
 * Hints: `inputenc` and `fontenc` in a test for the engine (`\ifluatex`,
   `\ifPDFTeX`, `\ifdefined\directlua`...) are no longer reported as not
   needed. The document may load them for pdflatex only (#122).

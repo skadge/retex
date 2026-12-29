@@ -74,6 +74,19 @@ fn tounicode_of_ligatures_matches_luatex() {
             assert_eq!(tex.tounicode(code), [text], "{name} U+{code:04X}");
         }
     }
+    // Glyphs whose names say nothing get the text of those they replace:
+    // in Harano Aji, a CID font, the full-width `!` and the glyph that
+    // the same glyph replaces as U+30F0.
+    if let Some(path) = common::find_font(&mut k, "HaranoAjiMincho-Regular") {
+        let data = std::fs::read(&path).unwrap();
+        let font = OpenTypeFont::parse(&data, 0).expect("parse");
+        let req = FontRequest::parse("[HaranoAjiMincho-Regular]:+vert;").expect("request");
+        let tex = TexFont::new(&font, &req, path, 655360).expect("tex font");
+        for (glyph, text) in [(232, 0xFF01), (391, 0x30F0)] {
+            let code = tex.code_of_glyph(glyph).expect("code");
+            assert_eq!(tex.tounicode(code), [text], "glyph {glyph}");
+        }
+    }
 }
 
 /// `tests/gate/m0.tex`: LaTeX typesets "Hello World" in

@@ -38,6 +38,7 @@ mod packages;
 #[cfg(unix)]
 mod pages;
 mod pass;
+mod patched_texts;
 mod pdfout;
 mod pdfx;
 mod preflight;
