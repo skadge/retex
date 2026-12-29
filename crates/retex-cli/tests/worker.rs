@@ -680,6 +680,43 @@ fn a_search_path_per_build() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A database in a folder of the project, found through the `BIBINPUTS`
+/// of a `latexmkrc` written after the first build.
+#[test]
+fn the_bibliography_path_of_the_latexmkrc() {
+    let dir = std::env::temp_dir().join(format!("retex-worker-bibinputs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("bib")).unwrap();
+    std::fs::write(
+        dir.join("bib/refs.bib"),
+        "@book{k, author = {Ann Author}, title = {Title}, publisher = {P}, year = 2020}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("main.tex"),
+        "\\documentclass{article}\n\\begin{document}\n\\cite{k}\n\
+         \\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n",
+    )
+    .unwrap();
+    let w = worker();
+    let undefined = || {
+        let doc = w.build(BuildRequest::new(&dir, "main.tex")).unwrap().wait();
+        let doc = doc.result.unwrap();
+        doc.diagnostics()
+            .iter()
+            .any(|d| d.message.contains("undefined citation"))
+    };
+    assert!(undefined());
+    std::fs::write(
+        dir.join("latexmkrc"),
+        "ensure_path('BIBINPUTS', './bib//');\n",
+    )
+    .unwrap();
+    assert!(!undefined());
+    drop(w);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A build with an engine named reports its result in the default mode,
 /// and an error does not stop it at TeX's prompt, which would read the
 /// worker's requests (#85).

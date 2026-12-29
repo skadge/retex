@@ -107,8 +107,8 @@ BuildRequest::new(dir, main) -> BuildRequest    // public fields:
     main: String                       //   relative to dir
     options: Retex                     //   synctex, symbols, identity, halt_on_error,
                                        //   draft_images, passes, shell_escape, texinputs
-                                       //   (after the overlay; the latexmkrc's ensure_path
-                                       //   is part of the session key)
+                                       //   (after the overlay; the latexmkrc's search
+                                       //   paths are part of the session key)
     overlay: Vec<(String, String)>     //   unsaved buffers: name relative to dir, text
 
 BuildHandle::cancel(&self)

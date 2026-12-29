@@ -2,8 +2,10 @@
 //! make the index (`$makeindex`) and the bibliography (`$bibtex`,
 //! `$biber`), so that a project set up for latexmk
 //! (`$makeindex = 'texindy -L french -C utf8 %O -o %D %S';`) gets the
-//! same index and bibliography with retex, and the folders
-//! `ensure_path('TEXINPUTS', './style//');` adds to TeX's search path.
+//! same index and bibliography with retex, and the search paths
+//! `TEXINPUTS`, `BIBINPUTS` and `BSTINPUTS` that
+//! `ensure_path('TEXINPUTS', './style//');` or an assignment to
+//! `$ENV{'TEXINPUTS'}` sets.
 //!
 //! The files read are `latexmkrc` and `.latexmkrc` in the document's
 //! directory, the project's own configuration; the user's
@@ -14,6 +16,8 @@
 //! (`internal ...`) is left out.
 
 use std::path::{Path, PathBuf};
+
+use retex_engine::diag::{Diagnostic, Severity};
 
 /// A command of a configuration file, with where it was found.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,46 +78,251 @@ pub fn setting(doc_dir: &Path, name: &str) -> Option<Setting> {
     found.filter(|s| !s.template.trim_start().starts_with("internal "))
 }
 
-/// The folders that the `ensure_path('VAR', 'dir', ...)` calls of the
-/// configuration files next to the document whose main file is in
-/// `doc_dir` add to the search path `var`, in the order of the calls.
-pub fn ensure_paths(doc_dir: &Path, var: &str) -> Vec<Vec<String>> {
-    let mut out = Vec::new();
-    for rc in ["latexmkrc", ".latexmkrc"] {
-        if let Ok(text) = std::fs::read_to_string(doc_dir.join(rc)) {
-            out.extend(ensure_path_calls(&text, var));
-        }
-    }
-    out
+/// The search paths a configuration file can set, for TeX, and for BibTeX
+/// and biber.
+pub const SEARCH_PATHS: [&str; 3] = ["TEXINPUTS", "BIBINPUTS", "BSTINPUTS"];
+
+/// A search path after the configuration files ([`search_path`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SearchPath {
+    /// The variable's value; `None` when it is not set.
+    pub value: Option<String>,
+    /// Whether a line of the files set it.
+    pub changed: bool,
+    /// The lines (from 1) that set it in a way retex does not read.
+    pub unread: Vec<(PathBuf, usize)>,
 }
 
-/// The arguments after the variable's name of the `ensure_path` calls
-/// for `var` in `text` (quoted strings only, one call per line).
-fn ensure_path_calls(text: &str, var: &str) -> Vec<Vec<String>> {
+/// The search path `var` had as `value`, after the configuration files
+/// next to the document whose main file is in `doc_dir`. The statements
+/// read, in order, are `ensure_path('VAR', 'dir', ...);` and
+/// `$ENV{'VAR'} = './dir//:' . $ENV{'VAR'};` (also with `.=`), with one
+/// statement on one line and quoted strings, variables of the environment
+/// and `$search_path_separator` in the value.
+pub fn search_path(doc_dir: &Path, var: &str, value: Option<String>) -> SearchPath {
+    let mut path = SearchPath {
+        value,
+        ..SearchPath::default()
+    };
+    for rc in ["latexmkrc", ".latexmkrc"] {
+        let file = doc_dir.join(rc);
+        if let Ok(text) = std::fs::read_to_string(&file) {
+            for line in read_search_path(&text, var, &mut path) {
+                path.unread.push((file.clone(), line));
+            }
+        }
+    }
+    path
+}
+
+/// Applies the statements of `text` to `path`, the search path `var`;
+/// the lines that set it in another way.
+fn read_search_path(text: &str, var: &str, path: &mut SearchPath) -> Vec<usize> {
+    let mut unread = Vec::new();
+    // Inside a block (`if (...) {`), whether an assignment runs is not
+    // known.
+    let mut depth = 0usize;
+    for (n, line) in text.lines().enumerate() {
+        let (statements, opened, closed) = statements(line);
+        for code in statements {
+            if let Some(dirs) = ensure_path_call(code, var, path.value.as_deref()) {
+                path.value = Some(ensure_path(path.value.take(), &dirs));
+                path.changed = true;
+            } else if let Some(value) = assignment(code, var, path.value.as_deref())
+                && depth == 0
+            {
+                path.value = Some(value);
+                path.changed = true;
+            } else if sets(code, var) && unread.last() != Some(&(n + 1)) {
+                unread.push(n + 1);
+            }
+        }
+        depth = (depth + opened).saturating_sub(closed);
+    }
+    unread
+}
+
+/// The statements of a line of Perl, without its comment, and how many
+/// braces it opens and closes.
+fn statements(line: &str) -> (Vec<&str>, usize, usize) {
     let mut out = Vec::new();
-    for line in text.lines() {
-        let code = line.trim_start();
-        let Some(rest) = code
-            .strip_prefix("ensure_path")
-            .map(str::trim_start)
-            .and_then(|r| r.strip_prefix('('))
-        else {
-            continue;
-        };
-        let mut args = Vec::new();
-        let mut rest = rest.trim_start();
-        while let Some(quote) = rest.chars().next().filter(|c| *c == '\'' || *c == '"') {
-            let Some((value, after)) = rest[1..].split_once(quote) else {
+    let (mut start, mut end) = (0, line.len());
+    let (mut opened, mut closed) = (0, 0);
+    let mut quote = None;
+    for (i, c) in line.char_indices() {
+        match (quote, c) {
+            (Some(q), _) if c == q => quote = None,
+            (Some(_), _) => {}
+            (None, '\'' | '"') => quote = Some(c),
+            (None, '#') => {
+                end = i;
                 break;
-            };
-            args.push(value.to_owned());
-            rest = after.trim_start();
-            rest = rest.strip_prefix(',').unwrap_or(rest).trim_start();
+            }
+            (None, ';') => {
+                out.push(line[start..i].trim());
+                start = i + 1;
+            }
+            (None, '{') => opened += 1,
+            (None, '}') => closed += 1,
+            _ => {}
         }
-        if !rest.starts_with(')') || args.len() < 2 || args[0] != var {
-            continue;
+    }
+    out.push(line[start..end].trim());
+    out.retain(|s| !s.is_empty());
+    (out, opened, closed)
+}
+
+/// Whether the statement `code` seems to set `var`.
+fn sets(code: &str, var: &str) -> bool {
+    if code.contains("ensure_path") && code.contains(var) {
+        return true;
+    }
+    code.match_indices("$ENV").any(|(i, _)| {
+        env_variable(&code[i..]).is_some_and(|(name, after)| {
+            let after = after.trim_start();
+            let after = ["||", "//", "."]
+                .iter()
+                .find_map(|op| after.strip_prefix(op))
+                .unwrap_or(after);
+            name == var
+                && after.starts_with('=')
+                && !after.starts_with("==")
+                && !after.starts_with("=~")
+        })
+    })
+}
+
+/// The folders of `code` when it is an `ensure_path` call for `var`,
+/// whose value is `old`.
+fn ensure_path_call(code: &str, var: &str, old: Option<&str>) -> Option<Vec<String>> {
+    let rest = code.strip_prefix("ensure_path")?.trim_start();
+    let mut rest = rest.strip_prefix('(')?.trim_start();
+    let mut args = Vec::new();
+    while let Some(quote) = rest.chars().next().filter(|c| *c == '\'' || *c == '"') {
+        let (value, after) = rest[1..].split_once(quote)?;
+        let literal = &rest[..value.len() + 2];
+        args.push(string(literal, var, old).unwrap_or_else(|| value.to_owned()));
+        rest = after.trim_start();
+        rest = rest.strip_prefix(',').unwrap_or(rest).trim_start();
+    }
+    (rest.starts_with(')') && args.len() > 1 && args[0] == var).then(|| args.split_off(1))
+}
+
+/// The value the statement `code` gives `var`, whose value is `old`, when
+/// it is an assignment to `$ENV{'VAR'}`.
+fn assignment(code: &str, var: &str, old: Option<&str>) -> Option<String> {
+    let (name, rest) = env_variable(code)?;
+    if name != var {
+        return None;
+    }
+    let rest = rest.trim_start();
+    if let Some(added) = rest.strip_prefix(".=") {
+        let added = string(added, var, old)?;
+        return Some(format!("{}{added}", old.unwrap_or_default()));
+    }
+    string(rest.strip_prefix('=')?, var, old)
+}
+
+/// The name in `$ENV{'NAME'}` (quoted or not) at the start of `code`, and
+/// what follows.
+fn env_variable(code: &str) -> Option<(&str, &str)> {
+    let (name, rest) = code
+        .strip_prefix("$ENV")?
+        .trim_start()
+        .strip_prefix('{')?
+        .split_once('}')?;
+    let name = name.trim();
+    let name = ['\'', '"']
+        .iter()
+        .find_map(|q| name.strip_prefix(*q)?.strip_suffix(*q))
+        .unwrap_or(name);
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    (!name.is_empty() && name.chars().all(word)).then_some((name, rest))
+}
+
+/// The variable at the start of `code` and what follows: one of the
+/// environment (empty when not set; `var` has the value `old`) or latexmk's
+/// `$search_path_separator`.
+fn variable_value<'a>(code: &'a str, var: &str, old: Option<&str>) -> Option<(String, &'a str)> {
+    if let Some(rest) = code.strip_prefix("$search_path_separator") {
+        return Some((if cfg!(windows) { ";" } else { ":" }.to_owned(), rest));
+    }
+    let (name, rest) = env_variable(code)?;
+    let value = if name == var {
+        old.unwrap_or_default().to_owned()
+    } else {
+        std::env::var(name).unwrap_or_default()
+    };
+    Some((value, rest))
+}
+
+/// The value of a Perl expression made of strings and variables joined by
+/// `.`; `None` for any other.
+fn string(code: &str, var: &str, old: Option<&str>) -> Option<String> {
+    let mut out = String::new();
+    let mut rest = code.trim();
+    loop {
+        if let Some(r) = rest.strip_prefix('\'') {
+            let (text, after) = r.split_once('\'')?;
+            if text.contains("\\\\") || text.ends_with('\\') {
+                return None;
+            }
+            out.push_str(text);
+            rest = after;
+        } else if let Some(r) = rest.strip_prefix('"') {
+            rest = r;
+            loop {
+                match rest.chars().next()? {
+                    '"' => break,
+                    '\\' | '@' => return None,
+                    '$' => {
+                        let (value, after) = variable_value(rest, var, old)?;
+                        out.push_str(&value);
+                        rest = after;
+                    }
+                    c => {
+                        out.push(c);
+                        rest = &rest[c.len_utf8()..];
+                    }
+                }
+            }
+            rest = &rest[1..];
+        } else {
+            let (value, after) = variable_value(rest, var, old)?;
+            out.push_str(&value);
+            rest = after;
         }
-        out.push(args.split_off(1));
+        rest = rest.trim_start();
+        if rest.is_empty() {
+            return Some(out);
+        }
+        rest = rest.strip_prefix('.')?.trim_start();
+    }
+}
+
+/// The warnings for the lines that set a search path in a way retex does
+/// not read, in the files next to the document whose main file is in
+/// `doc_dir`.
+pub fn unread_search_paths(doc_dir: &Path) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    for var in SEARCH_PATHS {
+        for (file, line) in search_path(doc_dir, var, None).unread {
+            let mut d = Diagnostic::new(
+                Severity::Warning,
+                format!("this line sets {var} in a way retex does not read: it is left out"),
+            );
+            d.origin = Some("latexmkrc".to_owned());
+            d.source = std::fs::read_to_string(&file)
+                .ok()
+                .and_then(|t| t.lines().nth(line - 1).map(str::to_owned));
+            d.line = u32::try_from(line).ok();
+            d.file = Some(file.to_string_lossy().into_owned());
+            d.help.push(format!(
+                "`ensure_path('{var}', './folder//');` on a line of its own adds a folder, for \
+                 latexmk too"
+            ));
+            out.push(d);
+        }
     }
     out
 }
@@ -262,21 +471,74 @@ mod tests {
         assert_eq!(variable("$makeindexx = 'a';", "makeindex"), None);
     }
 
+    /// The value of `var` after `rc`, and the lines not read.
+    fn read(rc: &str, var: &str, old: Option<&str>) -> (Option<String>, Vec<usize>) {
+        let mut path = SearchPath {
+            value: old.map(str::to_owned),
+            ..SearchPath::default()
+        };
+        let unread = read_search_path(rc, var, &mut path);
+        (path.value, unread)
+    }
+
+    #[test]
+    fn assignments_to_the_environment() {
+        let value = |rc: &str, old| read(rc, "BIBINPUTS", old);
+        let some = |s: &str| (Some(s.to_owned()), vec![]);
+        for rc in [
+            "$ENV{'BIBINPUTS'}='./bib//:' . $ENV{'BIBINPUTS'};",
+            "  $ENV{BIBINPUTS} = \"./bib//:$ENV{BIBINPUTS}\"; # a comment; with 'more",
+            "$ENV{\"BIBINPUTS\"} = './bib//' . ':'.$ENV{ 'BIBINPUTS' }",
+        ] {
+            assert_eq!(value(rc, None), some("./bib//:"), "{rc}");
+            assert_eq!(value(rc, Some("x:")), some("./bib//:x:"), "{rc}");
+        }
+        assert_eq!(value("$ENV{BIBINPUTS} .= ':b';", Some("a")), some("a:b"));
+        assert_eq!(
+            value("$ENV{BIBINPUTS} = 'a:'; $ENV{BIBINPUTS} .= 'b';", None),
+            some("a:b")
+        );
+        // Another variable, or no assignment.
+        let rc = "$ENV{'TEXINPUTS'} = 'a:';\nprint $ENV{BIBINPUTS};\n\
+                  # $ENV{BIBINPUTS} = f();\nprint 1 if $ENV{BIBINPUTS} == 2;\n";
+        assert_eq!(value(rc, None), (None, vec![]));
+    }
+
+    #[test]
+    fn search_paths_not_read() {
+        for line in [
+            "$ENV{TEXINPUTS} = join(':', 'a', 'b');",
+            "$ENV{TEXINPUTS} = \"$dir:\";",
+            "$ENV{TEXINPUTS} = 'a:' if -d 'a';",
+            "$ENV{TEXINPUTS} ||= 'a:';",
+            "if ($x) { $ENV{TEXINPUTS} = 'a:'; }",
+            "ensure_path('TEXINPUTS', $dir);",
+        ] {
+            let rc = format!("$x = 1;\n{line}\n");
+            assert_eq!(read(&rc, "TEXINPUTS", None), (None, vec![2]), "{line}");
+            assert_eq!(read(&rc, "BIBINPUTS", None), (None, vec![]), "{line}");
+        }
+        let rc = "if ($^O eq 'MSWin32') {\n  $ENV{TEXINPUTS} = 'a;';\n}\n$ENV{TEXINPUTS} = 'b:';\n";
+        assert_eq!(
+            read(rc, "TEXINPUTS", None),
+            (Some("b:".to_owned()), vec![2])
+        );
+    }
+
     #[test]
     fn ensure_path_calls_and_values() {
         let rc = "ensure_path('TEXINPUTS', './style//');\n# ensure_path('TEXINPUTS', 'no//');\n\
                   ensure_path( \"BIBINPUTS\", './bib//' );\nensure_path(\"TEXINPUTS\", 'a', \"b\")\n";
+        let sep = if cfg!(windows) { ";" } else { ":" };
         assert_eq!(
-            ensure_path_calls(rc, "TEXINPUTS"),
-            [
-                vec!["./style//".to_owned()],
-                vec!["a".to_owned(), "b".to_owned()]
-            ]
+            read(rc, "TEXINPUTS", None),
+            (Some(["a", "b", "./style//", ""].join(sep)), vec![])
         );
         assert_eq!(
-            ensure_path_calls(rc, "BIBINPUTS"),
-            [vec!["./bib//".to_owned()]]
+            read(rc, "BIBINPUTS", None),
+            (Some(["./bib//", ""].join(sep)), vec![])
         );
+        assert_eq!(read(rc, "BSTINPUTS", None), (None, vec![]));
         if cfg!(windows) {
             return;
         }

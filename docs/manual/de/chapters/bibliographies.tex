@@ -125,7 +125,20 @@ Ordner dem Suchpfad von \TeX{} hinzu, vor denen von \var{TEXINPUTS} oder
 \opt{--texinputs}; ist keines von beiden gesetzt, folgt ihnen der
 Standardpfad. Ein Projekt, das ein Beamer-Thema oder eine Klasse in einem
 eigenen Ordner hält, wird so von latexmk, Overleaf und retex gleich
-übersetzt. Ordner für andere Variablen bleiben unberücksichtigt.
+übersetzt. Dasselbe gilt für
+\var{BIBINPUTS}, die Datenbanken von BibTeX und biber, und für
+\var{BSTINPUTS}, die Stile von BibTeX, und auch für eine Zuweisung an die
+Umgebung:
+\begin{source}
+ensure_path('BIBINPUTS', './bib//');
+$ENV{'TEXINPUTS'} = './style//:' . $ENV{'TEXINPUTS'};
+\end{source}
+Der Wert einer Zuweisung besteht aus Zeichenketten in
+Anführungszeichen, Umgebungsvariablen und
+\texttt{\$search\_path\_separator}, durch Punkte verbunden, in einer Zeile
+und außerhalb von Blöcken. Eine Zeile, die eine der drei Variablen anders
+setzt, bleibt mit einer Warnung unberücksichtigt. Andere Variablen werden
+nicht gelesen.
 
 \opt{--no-latexmkrc} lässt die Datei für einen Durchlauf weg, die
 Einstellung \texttt{latexmkrc.read} (\texttt{no}) für alle Durchläufe.

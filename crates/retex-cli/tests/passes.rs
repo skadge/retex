@@ -788,6 +788,80 @@ fn latexmkrc_bibtex_falls_back_when_its_program_is_missing() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The `latexmkrc`'s `BIBINPUTS` and `BSTINPUTS` find the databases and
+/// the styles, set by `ensure_path` or in the environment; a line that
+/// retex does not read gets a warning.
+#[test]
+fn latexmkrc_search_paths_of_the_bibliography() {
+    let dir = std::env::temp_dir().join(format!("retex-latexmkrc-paths-{}", std::process::id()));
+    setup(&dir);
+    for d in ["bib/more", "bst"] {
+        std::fs::create_dir_all(dir.join(d)).unwrap();
+    }
+    std::fs::write(
+        dir.join("bib/more/db.bib"),
+        "@book{knuth, title = {The {\\TeX}book}}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("bst/own.bst"),
+        "ENTRY { title } { } { }\nFUNCTION {book} { \"Own: \" title * write$ newline$ }\n\
+         READ\nITERATE {call.type$}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("b.tex"),
+        "\\immediate\\openout2=b.aux\n\
+         \\immediate\\write2{\\string\\citation{knuth}}\n\
+         \\immediate\\write2{\\string\\bibstyle{own}}\n\
+         \\immediate\\write2{\\string\\bibdata{db}}\n\
+         \\immediate\\closeout2\n\\csname end\\endcsname\n",
+    )
+    .unwrap();
+    let build = |rc: &str| {
+        let _ = std::fs::remove_file(dir.join("b.bbl"));
+        std::fs::write(dir.join("latexmkrc"), rc).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args([
+                "-fmt=mini",
+                "-interaction=nonstopmode",
+                "--no-aux-dir",
+                "b.tex",
+            ])
+            .env("RETEX_CACHE", &dir)
+            .env_remove("BIBINPUTS")
+            .env_remove("BSTINPUTS")
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        (
+            std::fs::read_to_string(dir.join("b.bbl")).unwrap_or_default(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    let (bbl, err) = build("");
+    assert!(!bbl.contains("Own:"), "{bbl}\n{err}");
+    let sep = if cfg!(windows) { ";" } else { ":" };
+    for rc in [
+        "ensure_path('BIBINPUTS', './bib//');\nensure_path('BSTINPUTS', './bst//');\n".to_owned(),
+        format!(
+            "$ENV{{'BIBINPUTS'}} = './bib//{sep}' . $ENV{{'BIBINPUTS'}};\n\
+             $ENV{{BSTINPUTS}} = \"./bst//{sep}$ENV{{BSTINPUTS}}\";\n"
+        ),
+    ] {
+        let (bbl, err) = build(&rc);
+        assert!(bbl.contains("Own: The {\\TeX}book"), "{rc}{bbl}\n{err}");
+        assert!(!err.contains("does not read"), "{err}");
+    }
+    let (_, err) = build("\n$ENV{'BIBINPUTS'} = join(':', @folders);\n");
+    assert!(
+        err.contains("this line sets BIBINPUTS in a way retex does not read")
+            && err.contains("latexmkrc:2"),
+        "{err}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// BibTeX runs on each `.aux` file with a bibliography of its own: one
 /// apart from the job's (multibib, bibunits), and one of `\include` only
 /// with chapterbib.

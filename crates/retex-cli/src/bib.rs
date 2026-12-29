@@ -353,14 +353,17 @@ fn run_if_changed(
     }
     let mut cmd = Command::new(&program);
     cmd.args(&args).current_dir(dir);
-    if dir != Path::new(".") {
-        // The tool runs in the output directory; the document's own
-        // databases and styles are in the current one.
-        if let Ok(cwd) = std::env::current_dir() {
-            for var in ["BIBINPUTS", "BSTINPUTS"] {
-                let old = std::env::var(var).unwrap_or_default();
-                cmd.env(var, format!("{}:{old}", cwd.display()));
-            }
+    for var in ["BIBINPUTS", "BSTINPUTS"] {
+        let job = retex_kpath::job_var(var);
+        if dir != Path::new(".")
+            && let Ok(cwd) = std::env::current_dir()
+        {
+            // The tool runs in the output directory; the document's own
+            // databases and styles are in the current one.
+            let old = job.or_else(|| std::env::var(var).ok());
+            cmd.env(var, path_from(&cwd, &old.unwrap_or_default()));
+        } else if let Some(value) = job {
+            cmd.env(var, value);
         }
     }
     match cmd.output() {
@@ -391,6 +394,26 @@ fn run_if_changed(
             diagnostics: vec![tool_error(&program, format!("cannot run {program}: {e}"))],
         },
     }
+}
+
+/// The search path `path` of a program that runs in another directory
+/// than `cwd`: `cwd` first, and each relative folder also from there.
+fn path_from(cwd: &Path, path: &str) -> String {
+    let sep = if cfg!(windows) { ';' } else { ':' };
+    let mut out = cwd.display().to_string();
+    for entry in path.split(sep) {
+        // Not kpathsea's `$VAR`, `~` and `!!`.
+        if !entry.is_empty()
+            && !entry.starts_with(['$', '~', '!', '{'])
+            && !Path::new(entry).is_absolute()
+        {
+            out.push(sep);
+            out.push_str(&format!("{}/{entry}", cwd.display()));
+        }
+        out.push(sep);
+        out.push_str(entry);
+    }
+    out
 }
 
 /// Whether the installed programs run instead of retex-bib

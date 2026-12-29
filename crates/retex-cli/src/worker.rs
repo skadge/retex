@@ -99,7 +99,7 @@ struct Key {
     main: String,
     options: BuildOptions,
     checkpoints: Option<u64>,
-    /// TeX's search path of the latexmkrc (see [`Worker::start`]).
+    /// The search paths of the latexmkrc (see [`Worker::start`]).
     rc_paths: String,
 }
 
@@ -314,7 +314,7 @@ impl Worker {
             done(&b.id, "failed");
             return;
         }
-        // A change of the latexmkrc's search path starts a new child: the
+        // A change of the latexmkrc's search paths starts a new child: the
         // snapshot was made with the files found through the old one.
         let rc_dir = b
             .dir
@@ -327,7 +327,11 @@ impl Worker {
             main: b.main.clone(),
             options: b.options.clone(),
             checkpoints: b.checkpoints,
-            rc_paths: format!("{:?}", crate::latexmkrc::ensure_paths(&rc_dir, "TEXINPUTS")),
+            rc_paths: format!(
+                "{:?}",
+                crate::latexmkrc::SEARCH_PATHS
+                    .map(|var| crate::latexmkrc::search_path(&rc_dir, var, None).value)
+            ),
         };
         let started = SystemTime::now();
         let mut generation = None;
@@ -399,7 +403,7 @@ impl Worker {
             .args(b.options.arguments())
             .arg(&b.main)
             // Overlaid files first, then the usual search path (the
-            // child puts them before TeX's, see `job_texinputs`).
+            // child puts them before TeX's, see `job_search_path`).
             .env(OVERLAY_VAR, &overlay)
             .env("BIBINPUTS", search_path(&overlay, "BIBINPUTS"));
         if let Some(n) = b.checkpoints {

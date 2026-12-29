@@ -36,7 +36,7 @@ pub const SETTINGS: &[(&str, &[&str], &str)] = &[
     (
         "latexmkrc.read",
         &["yes", "no"],
-        "read the latexmkrc next to a document for its $makeindex, $bibtex and $biber \
+        "read the latexmkrc next to a document for its $makeindex, $bibtex, $biber and search paths \
          (yes, the default), or not (no); --no-latexmkrc for one build",
     ),
     (

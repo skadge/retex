@@ -11,7 +11,7 @@ use crate::pass::{
     Buffer, CANCELLED, PDFTEX_PROBE, PDFTEX_PROBE_FAILED, PDFTEX_PROBE_SEEN, PassResult, run_pass,
     write_recorder,
 };
-use crate::setup::{interaction, job_texinputs, max_expansions, start_int_params};
+use crate::setup::{interaction, job_search_path, latexmkrc_dir, max_expansions, start_int_params};
 use crate::tools::{bib_commands, bib_kpathsea, run_bibtex, run_makeindex};
 use crate::{
     a11y, bib, cmdline, explain, identity, json, pdfx, preflight, progress, report, serve,
@@ -80,9 +80,11 @@ impl Driver {
     /// A driver for the job of `args`, in the default output mode if
     /// `friendly`, a single pass if `classic` and not asked otherwise.
     pub(crate) fn new(args: Args, friendly: bool, classic: bool, profiling: bool) -> Driver {
-        // The build's own search path, for the lookups of this job only
+        // The build's own search paths, for the lookups of this job only
         // (an embedding program runs one build at a time).
-        retex_kpath::set_job_var("TEXINPUTS", job_texinputs(&args));
+        for var in crate::latexmkrc::SEARCH_PATHS {
+            retex_kpath::set_job_var(var, job_search_path(&args, var));
+        }
         let mut preludes: Vec<String> = odf_prelude(&args).into_iter().collect();
         preludes.extend(a11y::prelude(&args).map(str::to_owned));
         preludes.extend(args.preludes.iter().cloned());
@@ -560,6 +562,12 @@ impl Driver {
         if self.max_passes > 1 && !cancelled {
             run_bibtex(&self.args, &self.opts, self.friendly, &mut result);
             run_makeindex(&self.args, &self.opts, self.friendly, &mut result);
+        }
+        if self.friendly
+            && let Some(dir) = latexmkrc_dir(&self.args)
+        {
+            let unread = crate::latexmkrc::unread_search_paths(&dir);
+            result.tools.extend(unread);
         }
         let present = |d: &mut Driver, r: &PassResult, pass: u32| {
             explain::set_loaded(r.read.iter().map(|(p, _)| p.as_path()));

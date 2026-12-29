@@ -36,6 +36,12 @@
 * The same formats: memoir's footnotes are notes; they were raised numbers
   and paragraphs, as were those of other classes that set a raised number
   of their own in the note.
+* A project's `latexmkrc` also sets the search paths of the bibliography:
+  `ensure_path('BIBINPUTS', './bib//');` finds databases, and `BSTINPUTS`
+  styles, with BibTeX and biber. For these two and `TEXINPUTS`, assignments
+  such as `$ENV{'TEXINPUTS'} = './style//:' . $ENV{'TEXINPUTS'};` are read
+  too. A line that sets one of them in another way gets a warning; it was
+  left out without a message.
 * `--quiet` shows only errors, as documented. The warnings about the TeX
   Live used, the notes of a build (the commands of a `latexmkrc`, auxiliary
   files that do not converge) and the messages about formats, downloads and

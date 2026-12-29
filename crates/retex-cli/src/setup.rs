@@ -308,7 +308,7 @@ pub(crate) fn interaction(args: &Args, friendly: bool) -> Interaction {
 }
 
 /// The directory whose `latexmkrc` gives commands (`$makeindex`,
-/// `$bibtex`, `$biber`): the document's, unless `--no-latexmkrc` or the
+/// `$bibtex`, `$biber`) and search paths: the document's, unless `--no-latexmkrc` or the
 /// setting `latexmkrc.read = "no"` leaves it out.
 pub(crate) fn latexmkrc_dir(args: &Args) -> Option<std::path::PathBuf> {
     if args.no_latexmkrc || crate::config::get("latexmkrc.read").as_deref() == Some("no") {
@@ -327,21 +327,18 @@ pub(crate) fn latexmkrc_dir(args: &Args) -> Option<std::path::PathBuf> {
     )
 }
 
-/// TeX's search path for the build of `args`, if it is not the
-/// environment's `TEXINPUTS`: `--texinputs` in its place, after the
-/// folders of the `latexmkrc`'s `ensure_path('TEXINPUTS', ...)`, after
-/// the overlaid files of a worker's build.
-pub(crate) fn job_texinputs(args: &Args) -> Option<String> {
-    let mut value = args
-        .texinputs
-        .clone()
-        .or_else(|| std::env::var("TEXINPUTS").ok());
-    let mut changed = args.texinputs.is_some();
+/// The search path `var` (one of [`latexmkrc::SEARCH_PATHS`]) for the
+/// build of `args`, if it is not the environment's: for TeX,
+/// `--texinputs` in its place; as the `latexmkrc` sets it from there;
+/// after the overlaid files of a worker's build.
+pub(crate) fn job_search_path(args: &Args, var: &str) -> Option<String> {
+    let given = args.texinputs.clone().filter(|_| var == "TEXINPUTS");
+    let mut changed = given.is_some();
+    let mut value = given.or_else(|| std::env::var(var).ok());
     if let Some(dir) = latexmkrc_dir(args) {
-        for dirs in latexmkrc::ensure_paths(&dir, "TEXINPUTS") {
-            value = Some(latexmkrc::ensure_path(value, &dirs));
-            changed = true;
-        }
+        let path = latexmkrc::search_path(&dir, var, value);
+        value = path.value;
+        changed |= path.changed;
     }
     if let Some(overlay) = std::env::var_os(crate::worker::OVERLAY_VAR) {
         let sep = if cfg!(windows) { ';' } else { ':' };

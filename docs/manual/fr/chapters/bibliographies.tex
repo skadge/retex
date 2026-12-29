@@ -126,8 +126,18 @@ dossiers au chemin de recherche de \TeX{}, avant ceux de \var{TEXINPUTS}
 ou de \opt{--texinputs} ; quand aucun des deux n'est donné, le chemin par
 défaut vient après eux. Un projet qui garde un thème Beamer ou une classe
 dans un dossier à lui est ainsi compilé de la même façon par latexmk,
-Overleaf et retex. Les dossiers ajoutés à d'autres variables sont
-ignorés.
+Overleaf et retex. Il en va de même pour \var{BIBINPUTS}, les bases de
+données de BibTeX et de biber, et pour \var{BSTINPUTS}, les styles de
+BibTeX, ainsi que pour une affectation à l'environnement :
+\begin{source}
+ensure_path('BIBINPUTS', './bib//');
+$ENV{'TEXINPUTS'} = './style//:' . $ENV{'TEXINPUTS'};
+\end{source}
+La valeur d'une affectation est faite de chaînes entre guillemets, de
+variables d'environnement et de \texttt{\$search\_path\_separator}, reliées
+par des points, sur une seule ligne et hors de tout bloc. Une ligne qui
+définit l'une des trois variables d'une autre façon est ignorée, avec un
+avertissement. Les autres variables ne sont pas lues.
 
 \opt{--no-latexmkrc} ignore le fichier pour une compilation, et le
 réglage \texttt{latexmkrc.read} (\texttt{no}) pour toutes. En mode de

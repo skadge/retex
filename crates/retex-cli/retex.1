@@ -675,7 +675,12 @@ and
 .B $biber
 otherwise give the commands that make the index and the bibliography, and whose
 .B ensure_path(\(aqTEXINPUTS\(aq, ...)
-adds folders to the search path.
+and assignments to
+.B $ENV{\(aqTEXINPUTS\(aq}
+set the search path, as they do for
+.B BIBINPUTS
+and
+.BR BSTINPUTS .
 .TP
 .BI \-\-texinputs= PATH
 Search

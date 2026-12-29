@@ -123,7 +123,18 @@ carpetas a la ruta de búsqueda de \TeX{}, antes que las de
 \var{TEXINPUTS} o \opt{--texinputs}; si no se da ninguna de las dos, la
 ruta por defecto va después. Un proyecto que guarda un tema de Beamer o
 una clase en una carpeta propia se compila así igual con latexmk,
-Overleaf y retex. Las carpetas añadidas a otras variables se omiten.
+Overleaf y retex. Lo mismo se lee para \var{BIBINPUTS}, las bases de
+datos de BibTeX y biber, y para \var{BSTINPUTS}, los estilos de BibTeX, y
+también como asignación al entorno:
+\begin{source}
+ensure_path('BIBINPUTS', './bib//');
+$ENV{'TEXINPUTS'} = './style//:' . $ENV{'TEXINPUTS'};
+\end{source}
+El valor de una asignación se compone de cadenas entre comillas, variables
+del entorno y \texttt{\$search\_path\_separator}, unidas por puntos, en una
+sola línea y fuera de todo bloque. Una línea que da valor a una de las tres
+variables de otra manera se omite, con una advertencia. Las demás variables
+no se leen.
 
 \opt{--no-latexmkrc} omite el archivo en una compilación, y el ajuste
 \texttt{latexmkrc.read} (\texttt{no}) en todas. En el modo de
