@@ -2224,7 +2224,8 @@ impl Document {
 
     /// The document as an Office Open XML text document (`.docx`, as Word
     /// reads it), its text flowing (experimental). Fonts are named, not
-    /// embedded; formulas are pictures.
+    /// embedded. Formulas can be edited in the word processor, but for
+    /// those that have no equivalent there, which are pictures.
     pub fn to_docx(&self) -> Result<Vec<u8>, Error> {
         Ok(self.convert(OutputFormat::Docx, "")?.0)
     }
