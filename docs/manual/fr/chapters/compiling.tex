@@ -102,7 +102,8 @@ autres fichiers produits par une exécution de \LaTeX{} (le journal,
 vont dans un répertoire caché à côté du document,
 \file{.retex/<job>-<hash>/}, où \meta{job} est le nom de la tâche et où
 \meta{hash} distingue des documents de même nom situés dans des
-répertoires différents. Les fichiers auxiliaires restent ainsi hors du
+répertoires différents. Les fichiers que le document ouvre lui-même en
+écriture (\cs{newwrite}, \cs{openout}) y vont aussi. Les fichiers auxiliaires restent ainsi hors du
 répertoire des sources, et la ligne de résumé indique où se trouve le
 journal.
 \begin{shell}

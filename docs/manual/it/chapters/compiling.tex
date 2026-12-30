@@ -99,7 +99,8 @@ altri file prodotti da un'esecuzione di \LaTeX{} (il log, \file{.aux},
 \file{.toc}, \file{.bbl}, \file{.idx}, \file{.out}\dots) vanno in una
 directory nascosta accanto al documento, \file{.retex/<job>-<hash>/},
 dove \meta{job} è il nome del job e \meta{hash} distingue documenti con
-lo stesso nome in directory diverse. I file ausiliari restano fuori dalla
+lo stesso nome in directory diverse. Vi finiscono anche i file che il
+documento stesso apre in scrittura (\cs{newwrite}, \cs{openout}). I file ausiliari restano fuori dalla
 directory dei sorgenti, e la riga di riepilogo indica dove si trova il
 log:
 \begin{shell}

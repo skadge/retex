@@ -263,4 +263,11 @@ definitiva. \file{CHANGELOG.md} contiene todos los cambios, y
     orden correcto; las diapositivas exportadas a ODP y PPTX conservan las
     líneas de \TeX{}, y las fórmulas, los listados y las tablas su lugar;
     \var{TEXFONTS} se lee de un \file{latexmkrc}.
+  \item[2.15.1 (2026-12-30)] \opt{--log-file} escribe los mensajes de
+    una compilación en un archivo; las diapositivas exportadas a ODP y PPTX
+    tienen las etiquetas de sus listas, los colores de sus tablas y las
+    letras acentuadas de sus figuras; los ajustes de espacio entre letras
+    que cambia \texttt{luaotfload.\allowbreak patch\_font} tienen el valor
+    nuevo, y se llama a las funciones \texttt{new\_graf} y
+    \texttt{wrapup\_run}.
 \end{description}

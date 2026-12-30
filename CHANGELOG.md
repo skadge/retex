@@ -1,17 +1,21 @@
 # Changelog
 
-## Unreleased
+## 2.15.1 (2026-12-30)
 
-* EPUB, and HTML split into pages: in a document with end notes, the numbers
-  of the notes start again at 1 in each chapter (on each page), where the
-  notes are. They ran through the whole document (TeXCraft #274).
-* `luaotfload.patch_font`: a kern of the font that a callback changes or
-  removes has the new value, in text with `mode=base` and in formulas. The
-  font's own kern was subtracted from it (#125).
-* The callbacks `wrapup_run` (at the end of the run, after the output and the
-  log are closed) and `new_graf` (at the start of a paragraph, which it can
-  indent or not) are called. Registering `glyph_stream_provider`, which retex
-  never calls, gives a warning in the log (#125).
+This release adds an option that writes the messages of a build to a file, and
+corrects the export of slides and the callbacks of fonts and paragraphs.
+
+Highlights since 2.15.0:
+
+* `--log-file=FILE` writes every message of a build in full to a file (#129).
+* Slides exported to ODP and PPTX have the right labels in their lists, the
+  colours of their tables, and the accented letters of their figures (#128).
+* A kern that `luaotfload.patch_font` changes has the new value, and the
+  callbacks `new_graf` and `wrapup_run` are called (#125).
+* The notes of an EPUB are numbered from 1 in each chapter (TeXCraft #274).
+
+Changes in detail:
+
 * `--log-file=FILE` also writes every message of a build in full to a file,
   while the terminal keeps its short list (#129).
 * ODP and PPTX (#128):
@@ -28,6 +32,18 @@
   the encodings `WinAnsiEncoding` and `MacRomanEncoding`, or with an encoding
   of their own in CFF format, and accented characters composed of two glyphs)
   (#128).
+* EPUB, and HTML split into pages: in a document with end notes, the numbers
+  of the notes start again at 1 in each chapter (on each page), where the
+  notes are. They ran through the whole document (TeXCraft #274).
+* `luaotfload.patch_font`: a kern of the font that a callback changes or
+  removes has the new value, in text with `mode=base` and in formulas. The
+  font's own kern was subtracted from it (#125).
+* The callbacks `wrapup_run` (at the end of the run, after the output and the
+  log are closed) and `new_graf` (at the start of a paragraph, which it can
+  indent or not) are called. Registering `glyph_stream_provider`, which retex
+  never calls, gives a warning in the log (#125).
+* The manual says where the files that a document opens with `\openout` are
+  written (#130).
 
 ## 2.15.0 (2026-12-29)
 

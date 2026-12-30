@@ -227,4 +227,10 @@ given with their release. \file{CHANGELOG.md} has every change, and
     columns and the text of their cells in the right order; slides exported
     to ODP and PPTX keep \TeX's lines, and formulas, listings and tables
     their places; \var{TEXFONTS} is read from a \file{latexmkrc}.
+  \item[2.15.1 (2026-12-30)] \opt{--log-file} writes the messages of a
+    build to a file; slides exported to ODP and PPTX have the labels of
+    their lists, the colours of their tables and the accented letters of
+    their figures; kerns that \texttt{luaotfload.\allowbreak patch\_font}
+    changes have the new value, and the callbacks \texttt{new\_graf} and
+    \texttt{wrapup\_run} are called.
 \end{description}

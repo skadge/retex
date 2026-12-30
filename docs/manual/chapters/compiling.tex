@@ -93,7 +93,8 @@ other files a \LaTeX{} run makes (the log, \file{.aux}, \file{.toc},
 \file{.bbl}, \file{.idx}, \file{.out}\dots) go to a hidden directory
 next to the document, \file{.retex/<job>-<hash>/}, where \meta{job} is the
 job's name and \meta{hash} tells apart documents of the same name in
-different directories. The auxiliary files stay out of the directory of
+different directories. Files that the document itself opens for writing
+(\cs{newwrite}, \cs{openout}) go there too. The auxiliary files stay out of the directory of
 sources, and the summary line says where the log is:
 \begin{shell}
 ✗ paper.pdf · 1 page · 7 KB · 0.21 s (2 passes) · 1 error ·

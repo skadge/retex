@@ -248,4 +248,10 @@ loro release. \file{CHANGELOG.md} contiene ogni modifica, e
     diapositive esportate in ODP e PPTX mantengono le righe di \TeX{}, e le
     formule, i listati e le tabelle il loro posto; \var{TEXFONTS} viene
     letta da un \file{latexmkrc}.
+  \item[2.15.1 (2026-12-30)] \opt{--log-file} scrive i messaggi di una
+    compilazione in un file; le diapositive esportate in ODP e PPTX hanno le
+    etichette delle loro liste, i colori delle loro tabelle e le lettere
+    accentate delle loro figure; le crenature modificate da
+    \texttt{luaotfload.\allowbreak patch\_font} hanno il nuovo valore, e
+    vengono chiamati i callback \texttt{new\_graf} e \texttt{wrapup\_run}.
 \end{description}

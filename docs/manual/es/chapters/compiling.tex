@@ -100,7 +100,8 @@ archivos que produce una ejecución de \LaTeX{} (el registro,
 van a un directorio oculto junto al documento,
 \file{.retex/<job>-<hash>/}, donde \meta{job} es el nombre del trabajo y
 \meta{hash} distingue documentos del mismo nombre situados en
-directorios distintos. Los archivos auxiliares quedan fuera del
+directorios distintos. Los archivos que el propio documento abre para
+escribir (\cs{newwrite}, \cs{openout}) también van ahí. Los archivos auxiliares quedan fuera del
 directorio de las fuentes, y la línea de resumen indica dónde está el
 registro:
 \begin{shell}

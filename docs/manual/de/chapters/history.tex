@@ -256,4 +256,11 @@ jede Änderung, \file{ROADMAP.md} die Pläne.
     der richtigen Reihenfolge; nach ODP und PPTX exportierte Folien behalten
     die Zeilen von \TeX{} und Formeln, Listings und Tabellen ihren Platz;
     \var{TEXFONTS} wird aus einer \file{latexmkrc} gelesen.
+  \item[2.15.1 (2026-12-30)] \opt{--log-file} schreibt die Meldungen
+    eines Builds in eine Datei; nach ODP und PPTX exportierte Folien haben
+    die Marken ihrer Listen, die Farben ihrer Tabellen und die
+    Akzentbuchstaben ihrer Abbildungen; Unterschneidungen, die
+    \texttt{luaotfload.\allowbreak patch\_font} ändert, haben den neuen
+    Wert, und die Callbacks \texttt{new\_graf} und \texttt{wrapup\_run}
+    werden aufgerufen.
 \end{description}

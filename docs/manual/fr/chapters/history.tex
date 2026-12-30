@@ -277,4 +277,11 @@ apporté; les préversions sont indiquées avec la version correspondante.
     ordre ; les diapositives exportées en ODP et PPTX gardent les lignes de
     \TeX{}, et les formules, les listings et les tableaux leur place ;
     \var{TEXFONTS} est lu dans un \file{latexmkrc}.
+  \item[2.15.1 (2026-12-30)] \opt{--log-file} écrit les messages d'une
+    compilation dans un fichier ; les diapositives exportées en ODP et PPTX
+    ont les étiquettes de leurs listes, les couleurs de leurs tableaux et
+    les lettres accentuées de leurs figures ; les crénages que modifie
+    \texttt{luaotfload.\allowbreak patch\_font} ont la nouvelle valeur, et
+    les fonctions de rappel \texttt{new\_graf} et \texttt{wrapup\_run} sont
+    appelées.
 \end{description}
