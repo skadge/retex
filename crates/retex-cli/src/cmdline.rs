@@ -245,6 +245,8 @@ pub struct Args {
     pub serve: bool,
     /// `--message-format`; `None`: as `-file-line-error` says.
     pub message_format: Option<crate::report::Format>,
+    /// `--log-file`: where to write every message in full.
+    pub log_file: Option<String>,
     /// `-q`, `--quiet`: errors only.
     pub quiet: bool,
     /// `--verbose`: every warning in full, the passes and the tools run.
@@ -404,6 +406,7 @@ const OPTIONS: &[(&str, Arg)] = &[
     ("hyperlink-format", Arg::Required),
     ("quiet", Arg::No),
     ("message-format", Arg::Required),
+    ("log-file", Arg::Required),
     ("verbose", Arg::No),
     ("no-aux-dir", Arg::No),
     ("no-latexmkrc", Arg::No),
@@ -698,6 +701,16 @@ fn apply(a: &mut Args, name: &str, value: Option<String>) -> Result<(), String> 
                     ));
                 }
             })
+        }
+        "log-file" => {
+            let file = v();
+            // (`--log-file paper.tex`, the file's name left out.)
+            if file.is_empty() || file.to_ascii_lowercase().ends_with(".tex") {
+                return Err(format!(
+                    "--log-file takes the name of the file to write the messages to, not {file:?}"
+                ));
+            }
+            a.log_file = Some(file);
         }
         "verbose" => a.verbose = true,
         "hyperlinks" => {

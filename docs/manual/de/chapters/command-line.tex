@@ -240,6 +240,17 @@ TeX Live 2026: ~/.cache/retex/texlive/2026 (from --tl: retex's own tree)
   Werkzeuge und zu Beginn eines Durchlaufs das verwendete \TeX{} Live
   (\opt{--tl}).
 \end{option}
+\begin{option}{--log-file=FILE}
+  Schreibt die Meldungen des Laufs zusätzlich nach \meta{FILE}, jede
+  vollständig und ohne Farben, mit der Zusammenfassung. Die Ausgabe im
+  Terminal ändert sich nicht: Mit \opt{-q} oder ohne \opt{--verbose} bleibt
+  sie kurz. Die Datei hat die Form von \opt{--message-format}
+  (\texttt{human} oder \texttt{short}; bei \texttt{json} die Form
+  \texttt{human}). Jeder Lauf schreibt sie neu, auch die Läufe von
+  \opt{--watch} und solche, deren Ausgabe schon aktuell ist. Die Option
+  gilt für den Standardmodus, nicht für \opt{--compat}. Das Protokoll von
+  \TeX{} ist eine andere Datei, \file{<job>.log}.
+\end{option}
 \begin{option}{--message-format=FORMAT}[human]
   \texttt{human}: jede Meldung mit der Quellzeile, einer Markierung unter
   dem Problem, Notizen und Hilfe. \texttt{short}: eine Zeile pro

@@ -119,6 +119,7 @@ fn key(args: &Args) -> u64 {
         chosen_identity: None,
         force: false,
         message_format: None,
+        log_file: None,
         quiet: false,
         verbose: false,
         hyperlinks: Default::default(),

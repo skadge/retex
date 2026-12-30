@@ -240,6 +240,16 @@ TeX Live 2026: ~/.cache/retex/texlive/2026 (from --tl: retex's own tree)
   e il loro motivo, gli strumenti eseguiti e, all'inizio di una
   compilazione, il \TeX{} Live usato (\opt{--tl}).
 \end{option}
+\begin{option}{--log-file=FILE}
+  Scrive i messaggi della compilazione anche in \meta{FILE}, ciascuno per
+  intero e senza colori, con la riga di riepilogo. Ciò che mostra il
+  terminale non cambia: con \opt{-q} o senza \opt{--verbose} resta breve.
+  Il file ha la forma di \opt{--message-format} (\texttt{human} o
+  \texttt{short}; con \texttt{json}, la forma \texttt{human}). Ogni
+  compilazione lo riscrive, comprese quelle di \opt{--watch} e quelle che
+  trovano l'output aggiornato. L'opzione riguarda la modalità predefinita,
+  non \opt{--compat}. Il log di \TeX{} è un altro file, \file{<job>.log}.
+\end{option}
 \begin{option}{--message-format=FORMAT}[human]
   \texttt{human}: ogni messaggio con la riga sorgente, un indicatore
   sotto il problema, note e aiuto. \texttt{short}: una riga per

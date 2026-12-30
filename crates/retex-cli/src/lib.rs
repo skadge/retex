@@ -468,6 +468,16 @@ fn run_main() -> ExitCode {
         no_clear: args.no_clear,
         notify: args.notify,
     });
+    if let Some(file) = &args.log_file {
+        if !friendly {
+            eprintln!("retex: --log-file needs the default output mode (not --compat or -ini)");
+            return ExitCode::from(2);
+        }
+        if let Err(e) = report::set_log_file(file) {
+            eprintln!("retex: cannot write {file}: {e}");
+            return ExitCode::from(2);
+        }
+    }
     let profiling = args.mode == Mode::Profile;
     if profiling && !friendly {
         eprintln!(

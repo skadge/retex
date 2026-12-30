@@ -13,6 +13,7 @@ mod interactive;
 mod json;
 mod letterspacing;
 mod line_length;
+mod log_file;
 mod loops;
 mod minted;
 mod profile;

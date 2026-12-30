@@ -118,6 +118,8 @@ Messages:
   --message-format=FMT   human (default); short: one line per message,
                          file:line:col: error: ... (also -file-line-error);
                          json: JSON Lines on stdout, for tools
+  --log-file=FILE        also write every message in full to FILE, whatever
+                         the terminal shows
   --symbols              with json: the document's commands, labels,
                          citations and sections, for editors
   --color=WHEN           auto (default: on a terminal), always, never

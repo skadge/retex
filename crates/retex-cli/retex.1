@@ -563,6 +563,13 @@ even into a pipe or a file
 or
 .BR never .
 .TP
+.BI \-\-log\-file= FILE
+Write the messages of the build to
+.I FILE
+as well, each in full and without colours, with the summary line,
+whatever the terminal shows.
+Each build writes the file anew.
+.TP
 .BR \-\-message\-format= { human , short , json }
 .B human
 (the default): each message with the source line, a marker under the

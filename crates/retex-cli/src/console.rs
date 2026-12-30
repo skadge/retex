@@ -223,6 +223,16 @@ pub fn link(url: &str, text: &str) -> String {
     }
 }
 
+/// `text` without the hyperlinks of [`link`], for a file.
+pub fn without_links(text: &str) -> String {
+    let mut parts = text.split("\x1b]8;;");
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for p in parts {
+        out.push_str(p.split_once("\x1b\\").map_or(p, |(_, rest)| rest));
+    }
+    out
+}
+
 /// Whether progress is reported to the terminal's tab or taskbar (OSC
 /// 9;4): on a terminal known to show it, not merely to accept it (iTerm2
 /// and kitty turn OSC 9 into desktop notifications).

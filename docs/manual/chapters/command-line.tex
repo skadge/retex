@@ -227,6 +227,16 @@ TeX Live 2026: ~/.cache/retex/texlive/2026 (from --tl: retex's own tree)
   run and why, the tools run, and at the start of a build the \TeX{}
   Live used (\opt{--tl}).
 \end{option}
+\begin{option}{--log-file=FILE}
+  Write the messages of the build to \meta{FILE} as well, each in full and
+  without colours, with the summary line. What the terminal shows does not
+  change: with \opt{-q} or without \opt{--verbose} it stays short. The file
+  has the form of \opt{--message-format} (\texttt{human} or
+  \texttt{short}; with \texttt{json}, the human one). Each build writes it
+  anew, those of \opt{--watch} and those that find the output up to date
+  included. The option is for the default mode, not for \opt{--compat}.
+  \TeX{}'s own log is another file, \file{<job>.log}.
+\end{option}
 \begin{option}{--message-format=FORMAT}[human]
   \texttt{human}: each message with the source line, a marker under the
   problem, notes and help. \texttt{short}: one line per message,
