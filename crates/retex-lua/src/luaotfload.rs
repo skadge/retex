@@ -33,9 +33,8 @@ pub struct FontState {
     loader: Option<retex_font::FontLoader>,
     /// The `location-precedence` set before the loader was made.
     precedence: Option<Vec<String>>,
-    /// The features added before the loader was made (see
-    /// [`retex_font::FontLoader::add_feature`]).
-    added: Vec<(String, retex_font::AddedFeature)>,
+    /// The number of `fonts.handlers.otf.addfeature` definitions.
+    added: u32,
     /// Engine font id of each loaded font (by `LoadedFont` identity, and
     /// whether the request was `scaled`): luaotfload returns the id of a
     /// font already loaded for an equivalent request (e.g. `Latin Modern
@@ -119,18 +118,59 @@ local apply_lua_features = native.load_features(native)
 -- `fonts.handlers.otf.addfeature{ name = …, type = …, data = … }` (or
 -- `addfeature(name, spec)`): features of the types `kern`,
 -- `substitution`, `alternate`, `multiple`, `ligature` and
--- `chainsubstitution` apply to the fonts loaded afterwards with the
--- feature on (libertinus-otf's `+hv-kern`); other types are ignored.
+-- `chainsubstitution` apply to the fonts with the feature on that are
+-- loaded afterwards (libertinus-otf's `+hv-kern`); other types are ignored.
+-- A `dataset` is a list of such specifications, the steps of the feature.
 fonts.handlers = fonts.handlers or {}
 fonts.handlers.otf = fonts.handlers.otf or {}
+local added = {}
+local added_types = { kern = true, substitution = true, alternate = true,
+  multiple = true, ligature = true, chainsubstitution = true }
 fonts.handlers.otf.addfeature = fonts.handlers.otf.addfeature or function(name, spec)
   if type(name) == "table" then spec, name = name, name.name end
   if type(name) ~= "string" or type(spec) ~= "table" then return end
-  if not native.add_feature(name, spec) then
-    log("addfeature", 'feature "' .. name .. '" of type "' .. tostring(spec.type)
-      .. '" ignored (retex does not support this type)')
+  local steps = {}
+  for _, step in ipairs(type(spec.dataset) == "table" and spec.dataset or { spec }) do
+    if type(step) == "table" then
+      -- A step has the fields of the feature that it does not set
+      -- (observed).
+      if step ~= spec and not getmetatable(step) then setmetatable(step, { __index = spec }) end
+      -- Without a type, a substitution (observed).
+      if step.type == nil or added_types[step.type] then
+        steps[#steps + 1] = step
+      else
+        log("addfeature", 'feature "' .. name .. '" of type "' .. tostring(step.type)
+          .. '" ignored (retex does not support this type)')
+      end
+    end
   end
+  local feature = { name = name, steps = steps, number = native.features_added() }
+  for i, f in ipairs(added) do
+    if f.name == name then added[i], feature = feature, nil break end
+  end
+  added[#added + 1] = feature
 end
+-- The steps to add to a font file that has the definitions up to number
+-- `has`: calls the functions of the others, in luaotfload's order
+-- (observed), with the file's data, which `rawdata` returns.
+native.set_added_features(function(rawdata, has)
+  local out = {}
+  for _, feature in ipairs(added) do
+    for _, step in ipairs(feature.number > has and feature.steps or {}) do
+      local name = step.name or feature.name
+      local valid, initialize = step.valid, step.initialize
+      if type(valid) ~= "function" or valid(rawdata(), step, name) then
+        if type(initialize) == "function" then initialize(step, rawdata()) end
+        local data = step.data
+        if type(data) == "function" then data = data(rawdata()) end
+        if type(data) == "table" then
+          out[#out + 1] = { name = name, spec = step, data = data }
+        end
+      end
+    end
+  end
+  return out
+end)
 local initialized = false
 luaotfload.main = native.quietly(function()
   if initialized then
@@ -1034,9 +1074,6 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             Ok(())
         })?,
     )?;
-    // `fonts.handlers.otf.addfeature`: the feature's name and its
-    // specification (`type`, `data`, and `lookups` for chained
-    // substitutions). Returns false for a type retex does not support.
     native.set(
         "load_features",
         lua.create_function(|lua, native: mlua::Table| {
@@ -1077,24 +1114,21 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         })?,
     )?;
     native.set(
-        "add_feature",
-        lua.create_function(|lua, (name, spec): (String, mlua::Table)| {
-            let Some(feature) = added_feature(&spec)? else {
-                return Ok(false);
-            };
+        "features_added",
+        lua.create_function(|lua, ()| {
             let state = lua
                 .app_data_ref::<Rc<RefCell<FontState>>>()
                 .map(|s| s.clone())
                 .ok_or_else(|| mlua::Error::runtime("font state missing"))?;
             let mut st = state.borrow_mut();
-            match st.loader.as_mut() {
-                Some(l) => l.add_feature(&name, feature),
-                None => match st.added.iter_mut().find(|(n, _)| *n == name) {
-                    Some(slot) => slot.1 = feature,
-                    None => st.added.push((name, feature)),
-                },
-            }
-            Ok(true)
+            st.added += 1;
+            Ok(st.added)
+        })?,
+    )?;
+    native.set(
+        "set_added_features",
+        lua.create_function(|lua, f: mlua::Function| {
+            lua.set_named_registry_value(ADDED_FEATURES_KEY, f)
         })?,
     )?;
     native.set(
@@ -1236,13 +1270,15 @@ fn glyph_sets(rule: &mlua::Table, key: &str) -> mlua::Result<Vec<Vec<retex_font:
 }
 
 /// The feature that `fonts.handlers.otf.addfeature` defines with `spec`
-/// (its `type`, `data`, and the `lookups` of a chained substitution);
+/// (its `type`, and the `lookups` of a chained substitution) and its data;
 /// `None` for a type retex does not support.
-fn added_feature(spec: &mlua::Table) -> mlua::Result<Option<retex_font::AddedFeature>> {
-    let kind: String = spec.get::<Option<String>>("type")?.unwrap_or_default();
-    let Value::Table(data) = spec.get::<Value>("data")? else {
-        return Ok(None);
-    };
+fn added_feature(
+    spec: &mlua::Table,
+    data: &mlua::Table,
+) -> mlua::Result<Option<retex_font::AddedFeature>> {
+    let kind = spec
+        .get::<Option<String>>("type")?
+        .unwrap_or_else(|| "substitution".to_owned());
     match kind.as_str() {
         // The data maps each first glyph to the second glyphs and their
         // kerns (font units).
@@ -1314,8 +1350,81 @@ fn added_feature(spec: &mlua::Table) -> mlua::Result<Option<retex_font::AddedFea
             }
             Ok(Some(retex_font::AddedFeature::Chain { lookups, rules }))
         }
-        k => Ok(added_lookup(k, &data)?.map(retex_font::AddedFeature::Lookup)),
+        k => Ok(added_lookup(k, data)?.map(retex_font::AddedFeature::Lookup)),
     }
+}
+
+/// Registry key of the function that gives the steps to add to a file.
+const ADDED_FEATURES_KEY: &str = "retex.luaotfload.added_features";
+
+/// The scripts and languages of the `features` of a specification.
+fn added_systems(spec: &mlua::Table) -> mlua::Result<Option<retex_font::AddedSystems>> {
+    let Value::Table(scripts) = spec.get::<Value>("features")? else {
+        return Ok(None);
+    };
+    let text = |v: &Value| match v {
+        Value::String(s) => Some(s.to_string_lossy()),
+        _ => None,
+    };
+    let mut out = Vec::new();
+    for entry in scripts.pairs::<Value, Value>() {
+        let (script, languages) = entry?;
+        let (Some(script), Value::Table(languages)) = (text(&script), languages) else {
+            continue;
+        };
+        // `{ dflt = true }` or `{ "dflt" }`.
+        let mut list = Vec::new();
+        for entry in languages.pairs::<Value, Value>() {
+            let (k, v) = entry?;
+            match text(&k) {
+                Some(k) if !matches!(v, Value::Nil | Value::Boolean(false)) => list.push(k),
+                Some(_) => {}
+                None => list.extend(text(&v)),
+            }
+        }
+        out.push((script, list));
+    }
+    Ok(Some(out))
+}
+
+/// The features added with `fonts.handlers.otf.addfeature` after definition
+/// number `has`, for the file of `font`, whose data their functions get.
+fn added_steps(
+    lua: &Lua,
+    font: &Arc<LoadedFont>,
+    has: u32,
+) -> mlua::Result<Vec<retex_font::AddedStep>> {
+    let lf = font.clone();
+    let rawdata = lua.create_function(move |lua, ()| {
+        let resources = crate::otfdata::resources(lua, &lf)?;
+        crate::otfdata::rawdata(lua, &lf, resources)
+    })?;
+    let steps: mlua::Function = lua.named_registry_value(ADDED_FEATURES_KEY)?;
+    let truthy = |v: &Value| !matches!(v, Value::Nil | Value::Boolean(false));
+    let mut out = Vec::new();
+    for step in steps
+        .call::<mlua::Table>((rawdata, has))?
+        .sequence_values::<mlua::Table>()
+    {
+        let step = step?;
+        let spec: mlua::Table = step.get("spec")?;
+        let Some(feature) = added_feature(&spec, &step.get("data")?)? else {
+            continue;
+        };
+        let position = match spec.get::<Value>("position")? {
+            Value::Integer(p) => Some(p),
+            Value::Number(p) => Some(p as i64),
+            _ => truthy(&spec.get("prepend")?).then_some(1),
+        };
+        out.push(retex_font::AddedStep {
+            name: step.get("name")?,
+            position,
+            systems: added_systems(&spec)?,
+            nocheck: truthy(&spec.get("nocheck")?),
+            feature,
+        });
+    }
+    Ok(out)
 }
 
 /// The fontloader's parameters of font `lf` (unrounded): those of its
@@ -1496,7 +1605,7 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
             }
         }
     }
-    let loaded: Result<Arc<LoadedFont>, String> = with_engine(lua, |e| {
+    with_engine(lua, |e| {
         let mut st = state.borrow_mut();
         if st.loader.is_none() {
             let k = e
@@ -1508,17 +1617,34 @@ fn define_font(lua: &Lua, name: &str, size: i32) -> mlua::Result<Value> {
             if let Some(p) = &st.precedence {
                 l.set_location_precedence(p);
             }
-            for (name, feature) in std::mem::take(&mut st.added) {
-                l.add_feature(&name, feature);
-            }
             st.loader = Some(l);
         }
+        Ok::<(), String>(())
+    })?
+    .map_err(mlua::Error::runtime)?;
+    // The features added since the file's previous font. Their functions
+    // may load fonts: the state is not borrowed meanwhile.
+    let bare = {
+        let mut st = state.borrow_mut();
+        let last = st.added;
         st.loader
             .as_mut()
-            .expect("loader initialized")
-            .load(name, size)
-            .map_err(|e| e.to_string())
-    })?;
+            .filter(|_| last > 0)
+            .and_then(|l| l.without_added(name, size, last).ok().flatten())
+            .map(|(bare, has)| (bare, has, last))
+    };
+    if let Some((bare, has, last)) = bare {
+        let steps = added_steps(lua, &bare, has)?;
+        if let Some(l) = state.borrow_mut().loader.as_mut() {
+            l.add_features(&bare.file, steps, last);
+        }
+    }
+    let loaded: Result<Arc<LoadedFont>, String> = state
+        .borrow_mut()
+        .loader
+        .as_mut()
+        .ok_or_else(|| "font loader missing".to_owned())
+        .and_then(|l| l.load(name, size).map_err(|e| e.to_string()));
     // What the request asks that is ignored: warnings in retex's default
     // mode (the compatibility mode keeps lualatex's log).
     let notes = state

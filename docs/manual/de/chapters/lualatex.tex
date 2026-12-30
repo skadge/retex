@@ -144,7 +144,7 @@ retex wendet die Typen \texttt{kern}, \texttt{substitution},
 \texttt{alternate}, \texttt{multiple}, \texttt{ligature} und
 \texttt{chainsubstitution} (Regeln mit Glyphenmengen \texttt{before},
 \texttt{current} und \texttt{after} sowie verschachtelten Lookups) so
-an, wie lualatex sie im Node-Modus anwendet. Die Ersetzungen laufen
+an, wie lualatex sie im Node-Modus anwendet. Ohne weitere Angabe laufen die Ersetzungen
 nach den eigenen Features der Schrift, in der Reihenfolge, in der die
 Features definiert wurden, unabhängig von der Reihenfolge in der
 Anforderung; \texttt{-liga} lässt sie eingeschaltet. Glyphen werden
@@ -155,6 +155,23 @@ Wortzwischenraum zählt in verketteten Regeln als die Glyphe
 \texttt{space}. Jede Schrift löst die Namen gegen ihre eigenen Glyphen
 auf, sodass ein Feature für die aufrechte und die kursive Schrift einer
 Familie dienen kann.
+
+Mit \texttt{prepend = true} läuft ein Feature vor den eigenen Ersetzungen
+der Schrift, sodass sein Ergebnis Teil einer Ligatur werden kann. Eine Zahl
+als \texttt{position} gibt den Platz in der Liste der Lookups der Schrift
+an, wobei 1 der Anfang ist. Ein \texttt{dataset} ist eine Liste von
+Spezifikationen, die die Schritte eines Features bilden und nicht gesetzte
+Felder von ihm übernehmen. \texttt{data} kann eine Funktion sein, die die
+Daten zurückgibt. Sie wird mit den Daten der Schriftdatei aufgerufen
+(\texttt{descriptions}, \texttt{metadata}, \texttt{resources}), nach den
+Funktionen \texttt{valid}, ohne deren wahren Rückgabewert das Feature
+entfällt, und \texttt{initialize}, die die Spezifikation ändern kann. Der
+Aufruf erfolgt einmal je Schriftdatei.
+\texttt{features = \{ latn = \{ dflt = true \} \}} beschränkt ein Feature auf
+ein Schriftsystem und eine Sprache, und \texttt{nocheck = true} wendet es
+auf Zeichen an, die der Schrift fehlen. Die \texttt{initializers} von
+Features und \texttt{fonts.\allowbreak handlers.\allowbreak otf.\allowbreak enhancers} werden nicht
+unterstützt.
 
 lualatex wendet hinzugefügte Ligaturen und einfache Ersetzungen auch im
 Base-Modus an (\texttt{Renderer=Basic}); retex wendet sie nur im

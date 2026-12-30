@@ -1,0 +1,38 @@
+Q  = s i n _ s _ (fi)
+Q valid calls s
+Q initialize EBGaramond-Regular
+Q data
+Q +append = ſ i n
+Q +atend = ſ i n
+Q +negative = ſ i n
+Q +prepended = (ſi) n
+Q +first = (ſi) n
+Q +stacka;+stackb = x _ y
+Q +steps = y _ y
+Q +inherits = (ſi) x
+Q +outer = s
+Q +inner = x
+Q +notype = x
+Q +calls = (ſi) n
+Q +invalid = s
+Q +nodata = s
+Q +longs = h o u ſ e _ b l e (ſs) _ (ſi) n
+Q +latin;+german = x
+Q +any = x
+Q latin in deu = s
+Q german in deu = x
+Q latin without script = s
+Q +kerns = s k x
+Q +checked = स ? a
+Q +missing = s a
+Q +tomissing = स ? a
+Q +through = x y
+Q +misslig = (सह)
+Q +misschain = x ह ? _ स ?
+Q +late = x
+Q +append;-liga = x
+Q late in another file = x
+Q append in another file = y
+Q valid calls s
+Q initialize EBGaramond-Italic
+Q data

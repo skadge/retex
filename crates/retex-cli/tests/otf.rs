@@ -777,6 +777,24 @@ fn added_substitution_features() {
     );
 }
 
+/// The place of the features added with `fonts.handlers.otf.addfeature`
+/// among the font's own (`prepend`, `position`), their `dataset`, the
+/// functions of their specifications, their scripts and characters that
+/// the font lacks (`otf-addsteps.tex`), as lualatex applies them
+/// (`otf-addsteps.expected`) (#131).
+#[test]
+fn added_features_in_steps() {
+    if !have_font("EBGaramond-Regular.otf") {
+        eprintln!("EBGaramond-Regular.otf not installed; skipped");
+        return;
+    }
+    let got = showboxes("otf-addsteps", |l| l.starts_with("Q "));
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-addsteps.expected")).unwrap(),
+    );
+}
+
 /// Arabic text in node mode in both directions, and the marks and
 /// characters missing from a font in both modes (`otf-arabic.tex`), as
 /// lualatex shapes them (`otf-arabic.expected`).

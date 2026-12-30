@@ -147,7 +147,7 @@ retex aplica, como lualatex en modo nodo, los tipos \texttt{kern},
 \texttt{substitution}, \texttt{alternate}, \texttt{multiple},
 \texttt{ligature} y \texttt{chainsubstitution} (reglas con conjuntos de
 glifos \texttt{before}, \texttt{current} y \texttt{after} y búsquedas
-anidadas). Las sustituciones se ejecutan
+anidadas). Por omisión, las sustituciones se ejecutan
 después de las características propias de la fuente, en el orden en que
 se definieron las características, sea cual sea el orden de la
 petición; \texttt{-liga} las deja activadas. Los glifos se designan por
@@ -158,6 +158,23 @@ cuenta como el glifo \texttt{space} en las reglas encadenadas. Cada
 fuente resuelve los nombres con sus propios glifos, de modo que una
 misma característica puede servir para la redonda y la cursiva de una
 familia.
+
+Con \texttt{prepend = true} una característica se ejecuta antes de las
+sustituciones propias de la fuente, de modo que su resultado puede formar
+parte de una ligadura. Un número como \texttt{position} indica su lugar en
+la lista de búsquedas de la fuente, donde 1 es el principio. Un
+\texttt{dataset} es una lista de especificaciones que son los pasos de una
+característica y que toman de ella los campos que no definen. \texttt{data}
+puede ser una función que devuelve los datos. Se llama con los datos del
+archivo de la fuente (\texttt{descriptions}, \texttt{metadata},
+\texttt{resources}), después de las funciones \texttt{valid}, que excluye la
+característica si no devuelve un valor verdadero, e \texttt{initialize}, que
+puede cambiar la especificación. Se llaman una vez por archivo de fuente.
+\texttt{features = \{ latn = \{ dflt = true \} \}} limita una
+característica a una escritura y una lengua, y \texttt{nocheck = true} la
+aplica a caracteres que la fuente no tiene. Los \texttt{initializers} de las
+características y \texttt{fonts.\allowbreak handlers.\allowbreak otf.\allowbreak enhancers} no están
+admitidos.
 
 lualatex aplica también las ligaduras y las sustituciones simples
 añadidas en modo base (\texttt{Renderer=Basic}); retex solo las aplica

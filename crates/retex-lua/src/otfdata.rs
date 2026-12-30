@@ -201,7 +201,7 @@ pub(crate) fn shared(
 /// whatever their size and features. (In base mode the `descriptions`
 /// are after the font's substitutions here: only the `metadata` and
 /// `resources` are shared.)
-fn rawdata(lua: &Lua, lf: &Arc<LoadedFont>, resources: Table) -> mlua::Result<Table> {
+pub(crate) fn rawdata(lua: &Lua, lf: &Arc<LoadedFont>, resources: Table) -> mlua::Result<Table> {
     let build = |lua: &Lua| {
         let rawdata = lua.create_table()?;
         let metadata = of_file(lua, lf, "metadata", |lua| metadata(lua, lf))?;
@@ -377,7 +377,8 @@ fn vertical(lf: &LoadedFont) -> Option<retex_font::vmetrics::VerticalMetrics> {
 
 /// `descriptions`: one per character code (all those of a glyph, and the
 /// private codes of glyphs without one), in font units: `index`,
-/// `unicode`, `width`, `height` and `depth` (when not zero),
+/// `name` (when the font names its glyphs), `unicode`, `width`, `height`
+/// and `depth` (when not zero),
 /// `boundingbox`, and from the vertical metrics `tsb` (when not zero)
 /// and `vheight` (when neither zero nor the default advance).
 pub(crate) fn descriptions(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
@@ -400,6 +401,9 @@ pub(crate) fn descriptions(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
         }
         let d = lua.create_table()?;
         d.set("index", g)?;
+        if let Some(name) = file.glyph_name(m.glyph) {
+            d.set("name", name)?;
+        }
         if marks.contains(&m.glyph) {
             d.set("class", "mark")?;
         }

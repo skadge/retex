@@ -150,7 +150,7 @@ retex applique les types de règles \texttt{kern}, \texttt{substitution},
 \texttt{chainsubstitution} (règles avec des ensembles de glyphes
 \texttt{before}, \texttt{current} et \texttt{after} et des
 \emph{lookups} imbriqués) comme lualatex les applique en mode
-\emph{node}. Les substitutions s'exécutent après les fonctionnalités
+\emph{node}. Par défaut, les substitutions s'exécutent après les fonctionnalités
 propres de la police, dans l'ordre de définition des fonctionnalités,
 quel que soit l'ordre de la demande; \texttt{-liga} les laisse actives.
 Les glyphes sont désignés par leur nom de glyphe, par leur caractère ou
@@ -160,6 +160,24 @@ espace intermot compte comme le glyphe \texttt{space} dans les règles
 chaînées. Chaque police résout les noms d'après ses propres glyphes, de
 sorte qu'une même fonctionnalité peut servir au romain et à l'italique
 d'une famille.
+
+Avec \texttt{prepend = true}, une fonctionnalité s'exécute avant les
+substitutions propres de la police, et son résultat peut alors entrer dans
+une ligature. Un nombre donné comme \texttt{position} indique sa place dans
+la liste des \emph{lookups} de la police, où 1 est le début. Un
+\texttt{dataset} est une liste de spécifications qui sont les étapes d'une
+fonctionnalité et qui lui empruntent les champs qu'elles ne définissent pas.
+\texttt{data} peut être une fonction qui renvoie les données. Elle est
+appelée avec les données du fichier de police (\texttt{descriptions},
+\texttt{metadata}, \texttt{resources}), après les fonctions \texttt{valid},
+qui écarte la fonctionnalité si elle ne renvoie pas une valeur vraie, et
+\texttt{initialize}, qui peut modifier la spécification. Ces appels ont lieu
+une fois par fichier de police.
+\texttt{features = \{ latn = \{ dflt = true \} \}} limite une fonctionnalité à
+une écriture et à une langue, et \texttt{nocheck = true} l'applique aux
+caractères absents de la police. Les \texttt{initializers} des
+fonctionnalités et \texttt{fonts.\allowbreak handlers.\allowbreak otf.\allowbreak enhancers} ne sont pas
+pris en charge.
 
 lualatex applique aussi les ligatures et les substitutions simples
 ajoutées en mode \emph{base} (\texttt{Renderer=Basic}); retex ne les

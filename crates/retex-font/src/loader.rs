@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use retex_kpath::FileFormat;
 
-use crate::added::AddedFeature;
+use crate::added::{AddedFeature, AddedStep, AddedSteps};
 use crate::names::NameDatabase;
 use crate::request::{FontRequest, FontSource};
 use crate::shape::Shaper;
@@ -215,15 +215,16 @@ impl LoadedFont {
 pub struct FontLoader {
     kpse: retex_kpath::Shared,
     files: HashMap<(PathBuf, u32), Arc<OpenTypeFont>>,
-    fonts: HashMap<(PathBuf, u32, String, i32), Arc<LoadedFont>>,
+    fonts: HashMap<FontKey, Arc<LoadedFont>>,
     names: Option<Arc<NameDatabase>>,
     /// luaotfload's `location-precedence`.
     precedence: Vec<Location>,
     /// The database in the order of a precedence other than the default.
     ordered: Option<NameDatabase>,
-    /// Features added with `fonts.handlers.otf.addfeature`, in order of
-    /// definition.
-    added: Vec<(String, AddedFeature)>,
+    /// The features added with `fonts.handlers.otf.addfeature` to each
+    /// font file (or instance), by its address in `files` or `instances`,
+    /// and the number of the last definition added.
+    added: HashMap<usize, (u32, AddedSteps)>,
     /// Instances of variable fonts.
     instances: HashMap<InstanceKey, CachedInstance>,
     /// The numbers of instance requests (their `axis=` and `instance=`
@@ -324,7 +325,7 @@ impl FontLoader {
             names: None,
             precedence: DEFAULT_PRECEDENCE.to_vec(),
             ordered: None,
-            added: Vec::new(),
+            added: HashMap::new(),
             instances: HashMap::new(),
             instance_numbers: HashMap::new(),
             spec_outlines: false,
@@ -473,26 +474,54 @@ impl FontLoader {
         std::mem::take(&mut self.notes)
     }
 
-    /// luaotfload's `fonts.handlers.otf.addfeature`: feature `name`
-    /// for the fonts loaded afterwards whose request turns it on (fonts
-    /// loaded before are not changed). A feature defined again under the
-    /// same name replaces the earlier one.
+    /// Whether the font that `raw` asks for at `tex_size` is a new one
+    /// whose file lacks some of the features defined with `addfeature`, of
+    /// which the last is number `last`: the font without its features, and
+    /// the number of the last that the file has. The others have to be
+    /// added with [`FontLoader::add_features`] (observed: not for a font in
+    /// HarfBuzz mode).
+    pub fn without_added(
+        &mut self,
+        raw: &str,
+        tex_size: i32,
+        last: u32,
+    ) -> Result<Option<(Arc<LoadedFont>, u32)>, Error> {
+        let mut found = self.locate(raw, tex_size)?;
+        let has = self.added.get(&address(&found.file)).map_or(0, |a| a.0);
+        if found.request.mode == crate::request::Mode::Harf
+            || has >= last
+            || self.fonts.contains_key(&found.key(tex_size))
+        {
+            return Ok(None);
+        }
+        found.request.mode = crate::request::Mode::Node;
+        found.request.features.clear();
+        self.make(found, tex_size).map(|f| Some((Arc::new(f), has)))
+    }
+
+    /// luaotfload's `fonts.handlers.otf.addfeature`: adds `steps`, in order
+    /// of definition and up to definition number `last`, to the font file
+    /// `file` (one of this loader's), for its fonts loaded afterwards whose
+    /// request turns them on.
     ///
     /// A kern feature's pairs are added to the font's kerns (observed: in
     /// node mode summed with its own into one font kern, in base mode for
     /// the pairs it does not kern, in HarfBuzz mode none). The other types
-    /// substitute glyphs in node mode after the font's own `GSUB`
-    /// features (see [`crate::added`]).
-    pub fn add_feature(&mut self, name: &str, feature: AddedFeature) {
-        match self.added.iter_mut().find(|(n, _)| n == name) {
-            Some(slot) => slot.1 = feature,
-            None => self.added.push((name.to_owned(), feature)),
+    /// substitute glyphs in node mode (see [`crate::added`]).
+    pub fn add_features(&mut self, file: &Arc<OpenTypeFont>, steps: Vec<AddedStep>, last: u32) {
+        let added = self
+            .added
+            .entry(address(file))
+            .or_insert_with(|| (0, AddedSteps::new(file)));
+        added.0 = last;
+        for step in steps {
+            added.1.add(step);
         }
     }
 
     /// The added kerns that `request` turns on, by glyph pair of `font`.
     fn added_kerns(
-        &self,
+        steps: &AddedSteps,
         font: &OpenTypeFont,
         request: &FontRequest,
     ) -> Option<Arc<HashMap<(u16, u16), i32>>> {
@@ -500,11 +529,11 @@ impl FontLoader {
             return None;
         }
         let mut out = HashMap::new();
-        for (name, f) in &self.added {
-            let AddedFeature::Kern(pairs) = f else {
+        for (_, step) in steps.iter() {
+            let AddedFeature::Kern(pairs) = &step.feature else {
                 continue;
             };
-            if crate::shape::feature_on(request, name).is_none() {
+            if step.on(request).is_none() {
                 continue;
             }
             for (l, r, k) in pairs.iter() {
@@ -721,9 +750,9 @@ impl FontLoader {
         Ok(f)
     }
 
-    /// Loads the font for the request string `raw` at `tex_size` (scaled
-    /// points, or `-s` for `scaled s`), as `\font` would.
-    pub fn load(&mut self, raw: &str, tex_size: i32) -> Result<Arc<LoadedFont>, Error> {
+    /// The font file, or instance, that the request string `raw` asks for
+    /// at `tex_size`.
+    fn locate(&mut self, raw: &str, tex_size: i32) -> Result<Located, Error> {
         let request = FontRequest::parse(raw)?;
         let (path, index) = self.resolve(&request, tex_size)?;
         let file = self.file(&path, index)?;
@@ -731,17 +760,32 @@ impl FontLoader {
             Some((f, i)) => (f, Some(i)),
             None => (file, None),
         };
-        let size = crate::texfont::resolve_size(&file, tex_size);
-        let key = (path.clone(), index, request.share_key(), size);
-        if let Some(f) = self.fonts.get(&key) {
-            return Ok(f.clone());
-        }
+        Ok(Located {
+            request,
+            path,
+            index,
+            file,
+            instance,
+        })
+    }
+
+    /// The font of a located request, with the features added to its file.
+    fn make(&self, found: Located, tex_size: i32) -> Result<LoadedFont, Error> {
+        let Located {
+            request,
+            path,
+            index,
+            file,
+            instance,
+        } = found;
         let tex = TexFont::new(&file, &request, path, tex_size)?;
         let mut shaper = Shaper::new(&file, &request);
-        shaper.added_kerns = self.added_kerns(&file, &request);
-        shaper.added_gsub = crate::added::compile(&self.added, &file, &request);
-        shaper.uses_context |= shaper.added_gsub.as_ref().is_some_and(|a| a.uses_context());
-        let loaded = Arc::new(LoadedFont {
+        if let Some((_, steps)) = self.added.get(&address(&file)) {
+            shaper.added_kerns = Self::added_kerns(steps, &file, &request);
+            shaper.added_gsub = crate::added::compile(steps, &file, &request);
+            shaper.uses_context |= shaper.added_gsub.as_ref().is_some_and(|a| a.uses_context());
+        }
+        Ok(LoadedFont {
             file,
             request,
             tex,
@@ -749,10 +793,51 @@ impl FontLoader {
             harf: std::sync::OnceLock::new(),
             index,
             instance,
-        });
+        })
+    }
+
+    /// Loads the font for the request string `raw` at `tex_size` (scaled
+    /// points, or `-s` for `scaled s`), as `\font` would.
+    pub fn load(&mut self, raw: &str, tex_size: i32) -> Result<Arc<LoadedFont>, Error> {
+        let found = self.locate(raw, tex_size)?;
+        let key = found.key(tex_size);
+        if let Some(f) = self.fonts.get(&key) {
+            return Ok(f.clone());
+        }
+        let loaded = Arc::new(self.make(found, tex_size)?);
         self.fonts.insert(key, loaded.clone());
         Ok(loaded)
     }
+}
+
+/// A font request with the file, or instance, that it asks for.
+struct Located {
+    request: FontRequest,
+    path: PathBuf,
+    index: u32,
+    file: Arc<OpenTypeFont>,
+    instance: Option<Instance>,
+}
+
+impl Located {
+    /// The key of the font at `tex_size` in [`FontLoader::fonts`].
+    fn key(&self, tex_size: i32) -> FontKey {
+        let size = crate::texfont::resolve_size(&self.file, tex_size);
+        (
+            self.path.clone(),
+            self.index,
+            self.request.share_key(),
+            size,
+        )
+    }
+}
+
+/// A font's file, its number there, its request and its size.
+type FontKey = (PathBuf, u32, String, i32);
+
+/// The address of a font file, which the loader keeps.
+fn address(file: &Arc<OpenTypeFont>) -> usize {
+    Arc::as_ptr(file) as usize
 }
 
 /// Whether the file name of `path`, in any case, is `name` or starts with

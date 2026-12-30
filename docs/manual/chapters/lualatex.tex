@@ -135,7 +135,7 @@ retex applies the types \texttt{kern}, \texttt{substitution},
 \texttt{alternate}, \texttt{multiple}, \texttt{ligature} and
 \texttt{chainsubstitution} (rules with \texttt{before}, \texttt{current}
 and \texttt{after} glyph sets and nested lookups) as lualatex applies
-them in node mode. The substitutions run after the font's own features,
+them in node mode. By default the substitutions run after the font's own features,
 in the order in which the features were defined, whatever the order of
 the request; \texttt{-liga} leaves them on. Glyphs are named by glyph
 name, by character or by code point; a name the font lacks drops the
@@ -143,6 +143,20 @@ entry, and a string such as \texttt{"0x0020"} names no glyph. An
 interword space counts as the glyph \texttt{space} in chained rules.
 Each font resolves the names against its own glyphs, so one feature can
 serve the roman and the italic of a family.
+
+With \texttt{prepend = true} a feature runs before the font's own
+substitutions, so that its result can be part of a ligature. A number as
+\texttt{position} gives its place in the list of the font's lookups, where
+1 is the start. A \texttt{dataset} is a list of specifications that are the
+steps of one feature, and that take the fields they do not set from it.
+\texttt{data} can be a function that returns the data. It is called with
+the data of the font file (\texttt{descriptions}, \texttt{metadata},
+\texttt{resources}), after the functions \texttt{valid}, which leaves out
+the feature unless it returns a true value, and \texttt{initialize}, which
+can change the specification. They are called once for each font file. \texttt{features = \{ latn = \{ dflt = true \} \}} limits a feature to
+a script and a language, and \texttt{nocheck = true} applies it to
+characters that the font lacks. The \texttt{initializers} of features and
+\texttt{fonts.\allowbreak handlers.\allowbreak otf.\allowbreak enhancers} are not supported.
 
 lualatex also applies added ligatures and single substitutions in base
 mode (\texttt{Renderer=Basic}); retex applies them in node mode only.

@@ -16,6 +16,23 @@
 //!   ligature, one of `one` sees `onum`'s `one.tosf`), in the order in
 //!   which they were defined, whatever the order of the request. Added
 //!   kerns sum with the font's `GPOS` kerns (see [`crate::FontLoader`]).
+//! * **Position.** `position = p` puts a feature before the lookup that is
+//!   then number `p` of the font: seven of luaotfload, the font's `GSUB`
+//!   lookups that a feature uses, and the features added before. 0 is the
+//!   same as 1, a negative number or one past the end the same as none.
+//!   `prepend` is position 1, unless there is a `position`. So of two
+//!   features that are prepended, the second runs first, also in one
+//!   `dataset`. (retex applies `tlig` before all of them.)
+//! * **Files.** Loading a font in node or base mode adds to its file the
+//!   features defined since the file's previous font. Fonts loaded before
+//!   do not change. A feature defined again after a font of the file is
+//!   loaded does not replace the earlier one there: both apply.
+//! * **Scripts.** `features = { latn = { dflt = true } }` limits a feature
+//!   to requests of the script and language, compared as written, where
+//!   `*` stands for any.
+//! * **Missing characters.** With `nocheck`, characters that the font
+//!   lacks are substituted, and can be the result of a substitution. The
+//!   `.notdef` glyph then follows those that are left.
 //! * **Switching.** Only the feature's own name switches it: `-liga`
 //!   leaves an added ligature feature on. A feature named like one that
 //!   luaotfload turns on by default (`clig`) is on by default.
@@ -49,6 +66,7 @@ use std::collections::{HashMap, HashSet};
 use crate::font::OpenTypeFont;
 use crate::loader::{GlyphKey, KernPair};
 use crate::request::{FeatureValue, FontRequest};
+use crate::shape::GlyphOrMissing as G;
 
 /// A feature defined with `fonts.handlers.otf.addfeature`.
 #[derive(Debug, Clone, PartialEq)]
@@ -98,20 +116,20 @@ pub struct ChainRule {
 /// An added lookup resolved against a font: glyph ids.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Lookup {
-    Single(HashMap<u16, u16>),
-    Alternate(HashMap<u16, Vec<u16>>),
-    Multiple(HashMap<u16, Vec<u16>>),
+    Single(HashMap<G, G>),
+    Alternate(HashMap<G, Vec<G>>),
+    Multiple(HashMap<G, Vec<G>>),
     /// By first glyph: the other components and the result, longest
     /// first.
-    Ligature(HashMap<u16, Vec<(Vec<u16>, u16)>>),
+    Ligature(HashMap<G, Vec<(Vec<G>, G)>>),
 }
 
 /// A chain rule resolved against a font.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Rule {
-    pub before: Vec<HashSet<u16>>,
-    pub current: Vec<HashSet<u16>>,
-    pub after: Vec<HashSet<u16>>,
+    pub before: Vec<HashSet<G>>,
+    pub current: Vec<HashSet<G>>,
+    pub after: Vec<HashSet<G>>,
     pub lookups: Vec<Option<usize>>,
 }
 
@@ -127,16 +145,118 @@ pub(crate) enum Compiled {
     },
 }
 
+/// Scripts and, for each, languages, as in `features`; `*` is any.
+pub type AddedSystems = Vec<(String, Vec<String>)>;
+
+/// A feature added to a font file, or one of the steps of its `dataset`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AddedStep {
+    /// The name that switches it on.
+    pub name: String,
+    /// Its place among the font's lookups (`position`, or 1 for
+    /// `prepend`); `None` for the end.
+    pub position: Option<i64>,
+    /// The scripts and, for each, the languages it is for, `*` being any
+    /// (`features`); `None` for all.
+    pub systems: Option<AddedSystems>,
+    /// Whether it also applies to characters that the font lacks
+    /// (`nocheck`).
+    pub nocheck: bool,
+    /// What it does.
+    pub feature: AddedFeature,
+}
+
+impl AddedStep {
+    /// Which alternate `request` asks of this step, if it applies to its
+    /// script and language and the request turns it on.
+    pub(crate) fn on(&self, request: &FontRequest) -> Option<u16> {
+        let asked = |tag: &Option<String>| tag.clone().unwrap_or_else(|| "dflt".to_owned());
+        let (script, language) = (asked(&request.script), asked(&request.language));
+        let is = |tag: &str, asked: &str| tag == "*" || tag == asked;
+        let applies = self.systems.as_ref().is_none_or(|systems| {
+            systems
+                .iter()
+                .any(|(s, ls)| is(s, &script) && ls.iter().any(|l| is(l, &language)))
+        });
+        applies.then(|| added_on(request, &self.name)).flatten()
+    }
+}
+
+/// The number of lookups that luaotfload has before a font's own (those of
+/// `tlig` and `trep`, among others), which positions count (observed).
+const BUILTIN_BEFORE: usize = 7;
+
+/// A lookup of a font, or a feature added to it.
+#[derive(Debug, Clone, PartialEq)]
+enum Item {
+    Font(u16),
+    Added(AddedStep),
+}
+
+/// The features added to a font file, among the font's `GSUB` lookups.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct AddedSteps(Vec<Item>);
+
+impl AddedSteps {
+    /// The lookups of `font` that a feature uses, in the order of its list.
+    pub(crate) fn new(font: &OpenTypeFont) -> AddedSteps {
+        let mut used: Vec<u16> = font
+            .gsub
+            .iter()
+            .flat_map(|t| &t.features)
+            .flat_map(|f| f.lookups.iter().copied())
+            .collect();
+        used.sort_unstable();
+        used.dedup();
+        let builtin = std::iter::repeat_n(0, BUILTIN_BEFORE);
+        AddedSteps(builtin.chain(used).map(Item::Font).collect())
+    }
+
+    /// Adds a step at its position in the list, which the earlier ones are
+    /// part of.
+    pub(crate) fn add(&mut self, step: AddedStep) {
+        let end = self.0.len();
+        let at = step
+            .position
+            .and_then(|p| usize::try_from(p).ok())
+            .map_or(end, |p| p.saturating_sub(1).min(end));
+        self.0.insert(at, Item::Added(step));
+    }
+
+    /// The steps in the order they apply, each with the `GSUB` lookup of
+    /// the font it runs before (`u16::MAX`: after all).
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (u16, &AddedStep)> {
+        self.0.iter().enumerate().filter_map(|(k, item)| {
+            let Item::Added(step) = item else {
+                return None;
+            };
+            let next = self.0[k..].iter().find_map(|i| match i {
+                Item::Font(l) => Some(*l),
+                Item::Added(_) => None,
+            });
+            Some((next.unwrap_or(u16::MAX), step))
+        })
+    }
+}
+
 /// The added substitution features a font request turns on, resolved
-/// against the font, in the order they apply.
+/// against the font, in the order they apply, each with the `GSUB` lookup
+/// it runs before.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub struct AddedGsub(pub(crate) Vec<Compiled>);
+pub struct AddedGsub(pub(crate) Vec<(u16, Compiled)>, bool);
 
 impl AddedGsub {
     /// Whether a feature is a chained substitution (whose rules can see
     /// the text around a run).
     pub(crate) fn uses_context(&self) -> bool {
-        self.0.iter().any(|c| matches!(c, Compiled::Chain { .. }))
+        self.0
+            .iter()
+            .any(|(_, c)| matches!(c, Compiled::Chain { .. }))
+    }
+
+    /// Whether a feature also applies to characters that the font lacks.
+    pub(crate) fn substitutes_missing(&self) -> bool {
+        self.1
     }
 }
 
@@ -153,6 +273,8 @@ fn added_on(request: &FontRequest, name: &str) -> Option<u16> {
 struct Resolver<'a> {
     font: &'a OpenTypeFont,
     names: HashMap<&'a str, u16>,
+    /// Whether characters that the font lacks are kept.
+    nocheck: bool,
 }
 
 impl<'a> Resolver<'a> {
@@ -163,28 +285,42 @@ impl<'a> Resolver<'a> {
                 names.entry(n).or_insert(g);
             }
         }
-        Resolver { font, names }
+        Resolver {
+            font,
+            names,
+            nocheck: false,
+        }
     }
 
-    fn glyph(&self, k: &GlyphKey) -> Option<u16> {
+    fn glyph(&self, k: &GlyphKey) -> Option<G> {
+        let char = |c: u32| {
+            let missing = self.nocheck.then_some(G::Missing(c));
+            self.font.cmap.glyph(c).map(G::Glyph).or(missing)
+        };
         match k {
-            GlyphKey::Char(c) => self.font.cmap.glyph(*c),
+            GlyphKey::Char(c) => char(*c),
             GlyphKey::Name(n) => {
+                let named = self.names.get(n.as_str()).copied().map(G::Glyph);
                 let mut chars = n.chars();
-                let by_char = match (chars.next(), chars.next()) {
-                    (Some(c), None) => self.font.cmap.glyph(u32::from(c)),
-                    _ => None,
-                };
-                by_char.or_else(|| self.names.get(n.as_str()).copied())
+                match (chars.next(), chars.next()) {
+                    (Some(c), None) => self
+                        .font
+                        .cmap
+                        .glyph(u32::from(c))
+                        .map(G::Glyph)
+                        .or(named)
+                        .or_else(|| char(u32::from(c))),
+                    _ => named,
+                }
             }
         }
     }
 
-    fn glyphs(&self, ks: &[GlyphKey]) -> Vec<u16> {
+    fn glyphs(&self, ks: &[GlyphKey]) -> Vec<G> {
         ks.iter().filter_map(|k| self.glyph(k)).collect()
     }
 
-    fn set(&self, ks: &[GlyphKey]) -> HashSet<u16> {
+    fn set(&self, ks: &[GlyphKey]) -> HashSet<G> {
         ks.iter().filter_map(|k| self.glyph(k)).collect()
     }
 
@@ -210,13 +346,13 @@ impl<'a> Resolver<'a> {
                 }
             }
             AddedLookup::Ligature(v) => {
-                let mut map: HashMap<u16, Vec<(Vec<u16>, u16)>> = HashMap::new();
+                let mut map: HashMap<G, Vec<(Vec<G>, G)>> = HashMap::new();
                 for (res, comps) in v {
                     let Some(res) = self.glyph(res) else { continue };
                     let Some(glyphs) = comps
                         .iter()
                         .map(|k| self.glyph(k))
-                        .collect::<Option<Vec<u16>>>()
+                        .collect::<Option<Vec<G>>>()
                     else {
                         continue;
                     };
@@ -235,11 +371,11 @@ impl<'a> Resolver<'a> {
     }
 }
 
-/// The added substitution features of `features` (by name, in order of
-/// definition) that `request` turns on, resolved against `font`; `None`
-/// when there are none (and always in base and HarfBuzz modes).
+/// The added substitution features of `steps` that `request` turns on,
+/// resolved against `font`; `None` when there are none (and always in base
+/// and HarfBuzz modes).
 pub(crate) fn compile(
-    features: &[(String, AddedFeature)],
+    steps: &AddedSteps,
     font: &OpenTypeFont,
     request: &FontRequest,
 ) -> Option<std::sync::Arc<AddedGsub>> {
@@ -248,18 +384,21 @@ pub(crate) fn compile(
     }
     let mut out = Vec::new();
     let mut resolver = None;
-    for (name, f) in features {
-        if matches!(f, AddedFeature::Kern(_)) {
+    let mut missing = false;
+    for (before, step) in steps.iter() {
+        if matches!(step.feature, AddedFeature::Kern(_)) {
             continue;
         }
-        let Some(alt) = added_on(request, name) else {
+        let Some(alt) = step.on(request) else {
             continue;
         };
         let r = resolver.get_or_insert_with(|| Resolver::new(font));
-        match f {
-            AddedFeature::Kern(_) => {}
-            AddedFeature::Lookup(l) => out.push(Compiled::Lookup(r.lookup(l), alt)),
-            AddedFeature::Chain { lookups, rules } => out.push(Compiled::Chain {
+        r.nocheck = step.nocheck;
+        missing |= step.nocheck;
+        let compiled = match &step.feature {
+            AddedFeature::Kern(_) => continue,
+            AddedFeature::Lookup(l) => Compiled::Lookup(r.lookup(l), alt),
+            AddedFeature::Chain { lookups, rules } => Compiled::Chain {
                 lookups: lookups.iter().map(|l| r.lookup(l)).collect(),
                 rules: rules
                     .iter()
@@ -272,10 +411,11 @@ pub(crate) fn compile(
                     .filter(|rule| !rule.current.is_empty())
                     .collect(),
                 alt,
-            }),
-        }
+            },
+        };
+        out.push((before, compiled));
     }
-    (!out.is_empty()).then(|| std::sync::Arc::new(AddedGsub(out)))
+    (!out.is_empty()).then(|| std::sync::Arc::new(AddedGsub(out, missing)))
 }
 
 impl crate::shape::Run<'_> {
@@ -307,23 +447,21 @@ impl crate::shape::Run<'_> {
     /// slot `limit` only. Returns the number of glyphs a ligature took
     /// after the first (0 otherwise).
     fn added_at(&mut self, l: &Lookup, alt: u16, i: usize, limit: usize) -> usize {
-        let Some(g) = self.slots[i].glyph else {
-            return 0;
-        };
+        let g = self.glyph_or_missing(i);
         match l {
             Lookup::Single(m) => {
                 if let Some(&s) = m.get(&g) {
-                    self.set_glyph(i, s);
+                    self.set_glyph_or_missing(i, s);
                 }
             }
             Lookup::Alternate(m) => {
                 // A single alternate is taken whatever the index.
-                let pick = |a: &Vec<u16>| match a.as_slice() {
+                let pick = |a: &Vec<G>| match a.as_slice() {
                     [one] => Some(*one),
                     a => a.get(usize::from(alt)).copied(),
                 };
                 if let Some(s) = m.get(&g).and_then(pick) {
-                    self.set_glyph(i, s);
+                    self.set_glyph_or_missing(i, s);
                 }
             }
             Lookup::Multiple(m) => {
@@ -332,7 +470,7 @@ impl crate::shape::Run<'_> {
                 }
             }
             Lookup::Ligature(m) => {
-                let Some(ligs) = self.keyed(i).and_then(|g| m.get(&g)) else {
+                let Some(ligs) = self.keyed_or_missing(i).and_then(|g| m.get(&g)) else {
                     return 0;
                 };
                 for (rest, res) in ligs {
@@ -340,7 +478,7 @@ impl crate::shape::Run<'_> {
                     for &c in rest {
                         let last = *positions.last().expect("first position");
                         match self.next_in(last, 0, None).filter(|&k| k < limit) {
-                            Some(k) if self.keyed(k) == Some(c) => positions.push(k),
+                            Some(k) if self.keyed_or_missing(k) == Some(c) => positions.push(k),
                             _ => break,
                         }
                     }
@@ -412,7 +550,8 @@ impl crate::shape::Run<'_> {
 
     /// Whether `rule` matches with its first `current` glyph at slot `i`.
     fn chain_matches(&self, rule: &Rule, i: usize) -> bool {
-        let is = |k: usize, set: &HashSet<u16>| self.keyed(k).is_some_and(|g| set.contains(&g));
+        let is =
+            |k: usize, set: &HashSet<G>| self.keyed_or_missing(k).is_some_and(|g| set.contains(&g));
         let Some((first, rest)) = rule.current.split_first() else {
             return false;
         };

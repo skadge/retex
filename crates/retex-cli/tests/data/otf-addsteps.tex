@@ -1,0 +1,140 @@
+% Where the features added with fonts.handlers.otf.addfeature run and the
+% functions of their specifications (tests/otf.rs), in node mode with TeX
+% Live's EB Garamond: `prepend` and `position` before the font's own
+% ligatures, `dataset`, `data` as a function, `valid`, `initialize`,
+% `features`, `nocheck`, and a feature added after the file is loaded.
+% otf-addsteps.expected is lualatex's output (the lines starting with Q).
+\documentclass{article}
+\usepackage{fontspec,luacode}
+\begin{luacode*}
+local add = fonts.handlers.otf.addfeature
+local s, x, y, longs, sa, ha = 0x73, 0x78, 0x79, 0x17F, 0x938, 0x939
+local calls = {}
+local function sub(name, data, more)
+  local spec = more or {}
+  spec.name, spec.type, spec.data = name, "substitution", data
+  add(spec)
+end
+-- After and before the font's hlig (long s and i).
+sub("append", {[s] = longs})
+sub("atend", {[s] = longs}, {position = 9999, prepend = true})
+sub("negative", {[s] = longs}, {position = -1})
+sub("prepended", {[s] = longs}, {prepend = true})
+sub("first", {[s] = longs}, {position = 1})
+-- The second of two that are prepended runs first.
+sub("stacka", {[s] = x}, {prepend = true})
+sub("stackb", {[x] = y}, {prepend = true})
+-- The steps of a dataset have the fields of the feature.
+add{name = "steps", dataset = {
+  {type = "substitution", data = {[s] = x}}, {type = "substitution", data = {[x] = y}}}}
+add{name = "inherits", type = "substitution", prepend = true, dataset = {
+  {data = {[s] = longs}}, {prepend = false, data = {[0x6E] = x}}}}
+add{name = "outer", dataset = {{name = "inner", type = "substitution", data = {[s] = x}}}}
+add{name = "notype", data = {[s] = x}}
+-- The functions: called once for each file, whether the feature is on.
+add{name = "calls", type = "substitution",
+  valid = function(data, spec, name)
+    calls[#calls + 1] = "valid " .. name .. " " .. data.descriptions[s].name
+    return data.descriptions[longs]
+  end,
+  initialize = function(spec, data)
+    calls[#calls + 1] = "initialize " .. data.metadata.fontname
+    spec.position = 1
+  end,
+  data = function(data)
+    calls[#calls + 1] = "data"
+    return {[s] = data.descriptions[longs].unicode}
+  end}
+sub("invalid", {[s] = x}, {valid = function() return false end})
+add{name = "nodata", type = "substitution", data = function() end}
+add{name = "longs", dataset = {
+  {type = "chainsubstitution",
+    initialize = function(spec) spec.position = 1 return true end,
+    lookups = {{type = "substitution", data = {[s] = longs}}},
+    data = function(data)
+      local after = {}
+      for c = 0x61, 0x7A do if data.descriptions[c] then after[#after + 1] = c end end
+      return {rules = {{current = {{s}}, after = {after}, lookups = {1}}}}
+    end},
+  {type = "chainsubstitution",
+    initialize = function(spec) spec.position = 2 return true end,
+    lookups = {{type = "substitution", data = {[longs] = s}}},
+    data = {rules = {{before = {{longs}}, current = {{longs}}, lookups = {1}}}}}}}
+-- Scripts and languages.
+sub("latin", {[s] = x}, {features = {latn = {dflt = true}}})
+sub("german", {[s] = x}, {features = {latn = {deu = true}}})
+sub("any", {[s] = x}, {features = {["*"] = {["*"] = true}}})
+add{name = "kerns", dataset = {{type = "kern", data = {[s] = {[x] = -500}}}}}
+-- Characters that the font lacks.
+sub("checked", {[sa] = s})
+sub("missing", {[sa] = s}, {nocheck = true})
+sub("tomissing", {[s] = sa}, {nocheck = true})
+add{name = "through", nocheck = true, dataset = {
+  {type = "substitution", data = {[s] = sa}}, {type = "multiple", data = {[sa] = {x, y}}}}}
+add{name = "misslig", type = "ligature", nocheck = true, data = {[x] = {sa, ha}}}
+add{name = "misschain", type = "chainsubstitution", nocheck = true,
+  lookups = {{type = "substitution", data = {[sa] = x}}},
+  data = {rules = {{current = {{sa}}, after = {{ha}}, lookups = {1}}}}}
+-- A definition that a file already has stays when it is made again.
+function addlate() sub("late", {[s] = x}) sub("append", {[s] = y, [longs] = x}) end
+function show(what)
+  local out = {}
+  for n in node.traverse(tex.box[0].head) do
+    if n.id == node.id "glyph" then
+      local c = n.char < 0xE000 and utf8.char(n.char) or "?"
+      if n.components then
+        c = ""
+        for m in node.traverse_id(node.id "glyph", n.components) do c = c .. utf8.char(m.char) end
+        c = "(" .. c .. ")"
+      end
+      out[#out + 1] = c
+    elseif n.id == node.id "kern" then out[#out + 1] = "k"
+    elseif n.id == node.id "glue" then out[#out + 1] = "_" end
+  end
+  texio.write_nl("log", "Q " .. what .. " = " .. table.concat(out, " "))
+end
+function showcalls()
+  for _, c in ipairs(calls) do texio.write_nl("log", "Q " .. c) end
+  texio.write_nl("log", "")
+  calls = {}
+end
+\end{luacode*}
+\def\test#1#2{\testfont{EBGaramond-Regular.otf:mode=node;script=latn;-kern;+hlig;#1}{#2}{#1}}
+\def\testfont#1#2#3{\font\f="#1" \setbox0\hbox{\f #2}\directlua{show("#3")}}
+\begin{document}
+\test{}{sin s fi}
+\directlua{showcalls()}
+\test{+append}{sin}
+\test{+atend}{sin}
+\test{+negative}{sin}
+\test{+prepended}{sin}
+\test{+first}{sin}
+\test{+stacka;+stackb}{s x}
+\test{+steps}{s x}
+\test{+inherits}{sin}
+\test{+outer}{s}
+\test{+inner}{s}
+\test{+notype}{s}
+\test{+calls}{sin}
+\test{+invalid}{s}
+\test{+nodata}{s}
+\test{+longs}{house bless sin}
+\test{+latin;+german}{s}
+\test{+any}{s}
+\testfont{EBGaramond-Regular.otf:mode=node;script=latn;language=deu;+latin}{s}{latin in deu}
+\testfont{EBGaramond-Regular.otf:mode=node;script=latn;language=deu;+german}{s}{german in deu}
+\testfont{EBGaramond-Regular.otf:mode=node;+latin}{s}{latin without script}
+\test{+kerns}{sx}
+\test{+checked}{सa}
+\test{+missing}{सa}
+\test{+tomissing}{sa}
+\test{+through}{s}
+\test{+misslig}{सह}
+\test{+misschain}{सह स}
+\directlua{addlate()}
+\test{+late}{s}
+\test{+append;-liga}{s}
+\testfont{EBGaramond-Italic.otf:mode=node;+late}{s}{late in another file}
+\testfont{EBGaramond-Italic.otf:mode=node;+append}{s}{append in another file}
+\directlua{showcalls()}
+\end{document}

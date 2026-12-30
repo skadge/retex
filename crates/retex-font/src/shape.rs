@@ -393,6 +393,20 @@ pub(crate) fn select<S>(
     out
 }
 
+/// What an added feature substitutes or is substituted by: a glyph, or a
+/// character that the font lacks (see [`crate::added`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum GlyphOrMissing {
+    Glyph(u16),
+    Missing(u32),
+}
+
+impl From<u16> for GlyphOrMissing {
+    fn from(g: u16) -> GlyphOrMissing {
+        GlyphOrMissing::Glyph(g)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct Slot {
     pub(crate) glyph: Option<u16>,
@@ -772,6 +786,10 @@ impl Shaper {
             keeps_kern: false,
             unkeyed: false,
         };
+        let late_notdef = self
+            .added_gsub
+            .as_ref()
+            .is_some_and(|a| a.substitutes_missing());
         let mut slots = Vec::with_capacity(chars.len());
         for (i, c) in chars.into_iter().enumerate() {
             if c == HIDDEN {
@@ -787,8 +805,11 @@ impl Shaper {
             slots.push(slot(c, g, i));
             // In node mode, a missing character is followed by the font's
             // .notdef glyph (TeX drops the missing character itself).
+            // (With an added feature that substitutes missing characters, it
+            // comes after those that are left.)
             if g.is_none()
                 && !self.base
+                && !late_notdef
                 && let Some(n) = tex.code_of_glyph(0)
             {
                 slots.push(slot(n, Some(0), i));
@@ -849,14 +870,30 @@ impl Shaper {
             .iter()
             .position(|s| s.cluster >= end)
             .unwrap_or(run.slots.len());
+        // The added features, each before one of the font's lookups or
+        // after them all.
+        let mut added = self.added_gsub.iter().flat_map(|a| &a.0).peekable();
         if let Some(gsub) = &font.gsub {
             for &(li, alt) in &self.gsub_lookups {
+                while let Some((_, c)) = added.next_if(|(before, _)| *before <= li) {
+                    run.apply_added(c);
+                }
                 run.apply_gsub_lookup(gsub, li, alt, 0);
             }
         }
-        if let Some(added) = &self.added_gsub {
-            for c in &added.0 {
-                run.apply_added(c);
+        for (_, c) in added {
+            run.apply_added(c);
+        }
+        if late_notdef && let Some(n) = tex.code_of_glyph(0) {
+            let mut i = run.lo;
+            while i < run.hi {
+                if run.slots[i].glyph.is_none() {
+                    i += 1;
+                    let cluster = run.slots[i - 1].cluster;
+                    run.slots.insert(i, slot(n, Some(0), cluster));
+                    run.hi += 1;
+                }
+                i += 1;
             }
         }
         if let Some(gpos) = &font.gpos {
@@ -1032,6 +1069,31 @@ impl Run<'_> {
         s.glyph = Some(g);
         s.code = code;
         s.unkeyed = false;
+    }
+
+    /// Like [`Run::set_glyph`], also for a character that the font lacks.
+    pub(crate) fn set_glyph_or_missing(&mut self, i: usize, g: GlyphOrMissing) {
+        match g {
+            GlyphOrMissing::Glyph(g) => self.set_glyph(i, g),
+            GlyphOrMissing::Missing(c) => {
+                let s = &mut self.slots[i];
+                s.glyph = None;
+                s.code = c;
+                s.unkeyed = false;
+            }
+        }
+    }
+
+    /// The glyph of slot `i`, or its character if the font lacks it.
+    pub(crate) fn glyph_or_missing(&self, i: usize) -> GlyphOrMissing {
+        let s = &self.slots[i];
+        s.glyph
+            .map_or(GlyphOrMissing::Missing(s.code), GlyphOrMissing::Glyph)
+    }
+
+    /// Like [`Run::keyed`], also for a character that the font lacks.
+    pub(crate) fn keyed_or_missing(&self, i: usize) -> Option<GlyphOrMissing> {
+        (!self.slots[i].unkeyed).then(|| self.glyph_or_missing(i))
     }
 
     /// The glyph of slot `k` as the lookups other than single
@@ -1323,7 +1385,7 @@ impl Run<'_> {
 
     /// Replaces the glyph at `i` by the sequence `seq` (removes it when
     /// `seq` is empty).
-    pub(crate) fn multiple(&mut self, i: usize, seq: &[u16]) {
+    pub(crate) fn multiple(&mut self, i: usize, seq: &[impl Into<GlyphOrMissing> + Copy]) {
         if seq.is_empty() {
             self.slots.remove(i);
             return;
@@ -1333,14 +1395,18 @@ impl Run<'_> {
             if k > 0 {
                 self.slots.insert(i + k, template.clone());
             }
-            self.set_glyph(i + k, ng);
+            self.set_glyph_or_missing(i + k, ng.into());
         }
     }
 
     /// Forms ligature `glyph` from the glyphs at `positions` (ascending;
     /// the first one's slot keeps it). Returns the number of glyphs
     /// removed.
-    pub(crate) fn ligature(&mut self, positions: &[usize], glyph: u16) -> usize {
+    pub(crate) fn ligature(
+        &mut self,
+        positions: &[usize],
+        glyph: impl Into<GlyphOrMissing>,
+    ) -> usize {
         let i = positions[0];
         let comps: Vec<u32> = positions
             .iter()
@@ -1353,7 +1419,7 @@ impl Run<'_> {
         for &k in positions[1..].iter().rev() {
             self.slots.remove(k);
         }
-        self.set_glyph(i, glyph);
+        self.set_glyph_or_missing(i, glyph.into());
         self.slots[i].components = comps;
         self.slots[i].parts = if parts.iter().all(|&n| n == 1) {
             Vec::new()

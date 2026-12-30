@@ -144,7 +144,7 @@ I tipi \texttt{kern}, \texttt{substitution}, \texttt{alternate},
 \texttt{multiple}, \texttt{ligature} e \texttt{chainsubstitution} (regole
 con insiemi di glifi \texttt{before}, \texttt{current} e \texttt{after} e
 lookup annidati) sono applicati da retex come li applica lualatex in
-modalità node. Le sostituzioni vengono eseguite dopo le
+modalità node. Se non è indicato altro, le sostituzioni vengono eseguite dopo le
 funzionalità proprie del font, nell'ordine in cui le funzionalità sono
 state definite, qualunque sia l'ordine della richiesta; \texttt{-liga} le
 lascia attive. I glifi si indicano con il nome del glifo, con il
@@ -153,6 +153,22 @@ e una stringa come \texttt{"0x0020"} non indica alcun glifo. Uno spazio
 tra parole conta come il glifo \texttt{space} nelle regole concatenate.
 Ogni font risolve i nomi rispetto ai propri glifi, perciò una stessa
 funzionalità può servire il tondo e il corsivo di una famiglia.
+
+Con \texttt{prepend = true} una funzionalità viene eseguita prima delle
+sostituzioni proprie del font, e il suo risultato può quindi far parte di
+una legatura. Un numero come \texttt{position} ne indica il posto
+nell'elenco dei lookup del font, dove 1 è l'inizio. Un \texttt{dataset} è un
+elenco di specifiche che sono i passi di una funzionalità e che ne prendono
+i campi che non definiscono. \texttt{data} può essere una funzione che
+restituisce i dati. Viene chiamata con i dati del file del font
+(\texttt{descriptions}, \texttt{metadata}, \texttt{resources}), dopo le
+funzioni \texttt{valid}, che esclude la funzionalità se non restituisce un
+valore vero, e \texttt{initialize}, che può modificare la specifica. Le
+chiamate avvengono una volta per file di font.
+\texttt{features = \{ latn = \{ dflt = true \} \}} limita una funzionalità a
+una scrittura e a una lingua, e \texttt{nocheck = true} la applica ai
+caratteri che mancano al font. Gli \texttt{initializers} delle funzionalità e
+\texttt{fonts.\allowbreak handlers.\allowbreak otf.\allowbreak enhancers} non sono supportati.
 
 lualatex applica le legature aggiunte e le sostituzioni singole anche in
 modalità base (\texttt{Renderer=Basic}); retex le applica solo in

@@ -5,6 +5,15 @@
 * ODP: in LibreOffice 26.8, the text after a formula, an arrow or a tab in a
   list item is at TeX's place. The tab stops were measured from another
   position than in LibreOffice 24.2 (#128).
+* Features added with luaotfload's `fonts.handlers.otf.addfeature` (#131):
+  * `prepend` and `position` put them among the font's own substitutions,
+    for example before its ligatures.
+  * A `dataset` gives a feature several steps, and `data` can be a function
+    of the font's data. The functions `valid` and `initialize` are called.
+    A feature whose `valid` returned false was applied.
+  * `features` limits them to scripts and languages, and `nocheck` applies
+    them to characters that the font lacks.
+* The glyph `descriptions` of a font's data in Lua have the glyphs' names.
 
 ## 2.15.1 (2026-12-30)
 
