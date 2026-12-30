@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+* ODP: in LibreOffice 26.8, the text after a formula, an arrow or a tab in a
+  list item is at TeX's place. The tab stops were measured from another
+  position than in LibreOffice 24.2 (#128).
+
 ## 2.15.1 (2026-12-30)
 
 This release adds an option that writes the messages of a build to a file, and

@@ -20,7 +20,8 @@ use retex_pdf_reader::PdfFile;
 
 use crate::package::{NS, XML_HEAD, package};
 use crate::para::{
-    COVERED_CELL, ListLevel, Nesting, Styles, borders_xml, cell_xml, piece_xml, tab_stops,
+    COVERED_CELL, ListLevel, Nesting, Styles, borders_xml, cell_xml, level_xml, list_level,
+    piece_xml, tab_stops,
 };
 use crate::slides::{
     self, Align, Link, Media, Paragraph, Shape, Slide, Slot, SpanLine, Table, Target, TextFrame,
@@ -490,7 +491,10 @@ fn frame_style(class: Option<&str>, width: f64, grow: bool, styles: &mut Styles)
     }
 }
 
-/// A list's style: its image bullets are the slide's pictures.
+/// A list's style: its image bullets are the slide's pictures. The labels
+/// hang to the left of the paragraphs' margins, and the levels have no
+/// indent of their own: LibreOffice measures tab stops from the margin and
+/// the level's indent up to version 24.2, from the margin alone in 26.8.
 fn list_style(levels: &[ListLevel], styles: &mut Styles) -> String {
     let levels: Vec<ListLevel> = levels
         .iter()
@@ -509,7 +513,16 @@ fn list_style(levels: &[ListLevel], styles: &mut Styles) -> String {
             l => l.clone(),
         })
         .collect();
-    crate::para::list_style(&levels, styles)
+    let xml = levels
+        .iter()
+        .enumerate()
+        .map(|(k, l)| {
+            let mut level = list_level(l, &mut styles.fonts);
+            level.before = -level.width;
+            level_xml(k + 1, &level)
+        })
+        .collect();
+    styles.lists.get(xml)
 }
 
 /// A text frame: each paragraph in the box TeX set it in, its lines
@@ -529,6 +542,7 @@ fn text_frame(frame: &TextFrame, ids: &[Option<String>], id: &str, styles: &mut 
         out.push_str(&para_xml(
             p,
             ids[k].as_deref(),
+            frame.x,
             room,
             &list_styles,
             &mut nesting,
@@ -547,11 +561,12 @@ fn text_frame(frame: &TextFrame, ids: &[Option<String>], id: &str, styles: &mut 
 }
 
 /// A paragraph of a text frame, and the lists opened and closed before
-/// it; `id` its id, if it is animated; `room` what the frame is wider
-/// than TeX's box.
+/// it; `id` its id, if it is animated; `left` the frame's left edge;
+/// `room` what the frame is wider than TeX's box.
 fn para_xml(
     p: &Paragraph,
     id: Option<&str>,
+    left: f64,
     room: f64,
     list_styles: &[Option<String>],
     nesting: &mut Nesting,
@@ -564,8 +579,7 @@ fn para_xml(
             text.push_str("<text:line-break/>");
         }
         // (LibreOffice's tab stops are from the paragraph's margin.)
-        let origin = p.tab_origin + p.margin;
-        text.push_str(&spans_xml(line, origin, styles, &mut tabs));
+        text.push_str(&spans_xml(line, left + p.margin, styles, &mut tabs));
     }
     let pstyle = styles.para.get(format!(
         "<style:paragraph-properties fo:margin-top=\"{}\" fo:margin-bottom=\"0pt\" fo:margin-left=\"{}\" fo:margin-right=\"{}\" fo:text-indent=\"{}\" fo:line-height=\"{}\" fo:text-align=\"{}\">{}</style:paragraph-properties>",

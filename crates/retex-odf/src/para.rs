@@ -963,17 +963,6 @@ pub enum ListLevel<'a> {
     },
 }
 
-/// The style of a list (its levels' styles, `text:list-style`'s
-/// content), by name.
-pub fn list_style(levels: &[ListLevel], styles: &mut Styles) -> String {
-    let xml = levels
-        .iter()
-        .enumerate()
-        .map(|(k, l)| level_xml(k + 1, &list_level(l, &mut styles.fonts)))
-        .collect();
-    styles.lists.get(xml)
-}
-
 /// The lists of paragraphs (see [`list_levels`]).
 pub struct Lists<'a> {
     /// The top-level list of each paragraph.

@@ -183,8 +183,8 @@ pub struct Paragraph<'a> {
     /// The space above the paragraph's first line, after the previous
     /// paragraph's last.
     pub space_before: f64,
-    /// The left margin, from the frame's left edge, and the first line's
-    /// indent (0 in lists).
+    /// The left margin, from the frame's left edge (in lists too: of the
+    /// item's text), and the first line's indent (0 in lists).
     pub margin: f64,
     pub indent: f64,
     /// The right margin of a justified paragraph (0 for others), from the
@@ -192,8 +192,6 @@ pub struct Paragraph<'a> {
     pub margin_right: f64,
     /// The height of each line (TeX's baselines apart).
     pub line_height: f64,
-    /// The left edge tab stops are measured from.
-    pub tab_origin: f64,
     /// The lists the paragraph is in, the outermost first (indexes into
     /// [`TextFrame::lists`]), and whether it starts an item.
     pub lists: Vec<usize>,
@@ -1466,7 +1464,6 @@ fn text_frame<'a>(
                 .unwrap_or(p.lines[0].runs[0].0.size * 1.2)
         };
         let list = p.depth > 0;
-        let tab_origin = if list { p.l } else { left };
         let mut spans: Vec<SpanLine> = p
             .lines
             .iter()
@@ -1504,7 +1501,7 @@ fn text_frame<'a>(
         let mut a0 = h - d0;
         let mut line_h = h;
         let (margin, indent) = if list {
-            (0.0, 0.0)
+            (p.l - left, 0.0)
         } else if matches!(a, "j" | "l") {
             (p.l - left, p.lines[0].x0() - p.l)
         } else {
@@ -1545,7 +1542,6 @@ fn text_frame<'a>(
                 0.0
             },
             line_height: h,
-            tab_origin,
             lists: std::mem::take(&mut path[k]),
             labelled,
             label,

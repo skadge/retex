@@ -613,3 +613,75 @@ code ;
     assert_eq!(cells.count(), 2, "{slide}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The text after a formula in a list item: the paragraph has the whole
+/// margin and the list's levels no indent, as versions of LibreOffice
+/// differ in whether tab stops are measured from the latter (#128).
+#[test]
+fn tab_stops_in_lists_are_from_the_paragraph_margin() {
+    if !have("beamer.cls") {
+        eprintln!("skipped: beamer is not installed");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-odp-tabs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("t.tex"),
+        r"\documentclass{beamer}
+\begin{document}
+\begin{frame}{Arrows}
+  \begin{itemize}
+    \item one $\Rightarrow$ first
+    \begin{enumerate}
+      \item two $\Rightarrow$ second
+    \end{enumerate}
+  \end{itemize}
+\end{frame}
+\end{document}
+",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+        .args(["-interaction=nonstopmode", "--output-format=odp", "t.tex"])
+        .env("RETEX_CACHE", dir.join("cache"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let data = std::fs::read(dir.join("t.odp"))
+        .unwrap_or_else(|_| panic!("no file: {}", String::from_utf8_lossy(&out.stderr)));
+    let files = retex_odf::unzip(&data).expect("a ZIP package");
+    let file = files.iter().find(|f| f.0 == "content.xml").unwrap();
+    let content = String::from_utf8(file.1.clone()).unwrap();
+    // The lengths `attr` of `xml`, in points.
+    let lengths = |xml: &str, attr: &str| -> Vec<f64> {
+        xml.split(&format!("{attr}=\""))
+            .skip(1)
+            .map(|v| v[..v.find("pt\"").unwrap()].parse().unwrap())
+            .collect()
+    };
+    // Each level's label hangs to the left of the margin by its width.
+    let before = lengths(&content, "text:space-before");
+    let width = lengths(&content, "text:min-label-width");
+    assert!(before.len() >= 2 && before.len() == width.len());
+    for (b, w) in before.iter().zip(&width) {
+        assert!((b + w).abs() < 0.01, "{before:?} {width:?}");
+    }
+    // The margins of the two items, and a tab stop to the text after each
+    // formula.
+    let margin = |text: &str| {
+        let head = &content[..content.find(&format!(">{text}<")).unwrap()];
+        let name = head.rsplit("<text:p text:style-name=\"").next().unwrap();
+        let name = &name[..name.find('"').unwrap()];
+        let def = content
+            .split(&format!("style:name=\"{name}\""))
+            .nth(1)
+            .unwrap();
+        let def = &def[..def.find("</style:style>").unwrap()];
+        assert_eq!(lengths(def, "style:position").len(), 1, "{def}");
+        lengths(def, "fo:margin-left")[0]
+    };
+    let (outer, inner) = (margin("first"), margin("second"));
+    assert!(outer > 5.0 && inner > outer + 5.0, "{outer} {inner}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
