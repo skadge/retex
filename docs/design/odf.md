@@ -263,6 +263,8 @@ paragraph, the notes, the links and the embedded video.
   output routines reset the attribute of the notes, since pages end
   within the list of end notes. HTML, EPUB and Markdown make end notes
   footnotes and number all of them in one series (`one_kind_of_notes`).
+  In a document with end notes, each file of an EPUB, and each page of a
+  split HTML document, numbers its notes from 1 (`number_notes_by_page`).
 - **Floats** are their paragraphs kept together: their pictures, and what
   they draw outside pictures (rules, boxes) as a picture first, their
   captions (`Caption` style) whose numbers are the values of a sequence

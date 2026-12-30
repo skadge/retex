@@ -247,7 +247,7 @@ pub fn count_notes(blocks: &mut [Block], merged: &dyn Fn(usize) -> bool) {
     let letters = |l: &str| l.chars().all(char::is_alphanumeric);
     for endnote in [false, true] {
         if any[usize::from(endnote)] {
-            renumber(blocks, &|n| {
+            renumber(&mut [&mut *blocks], &|n| {
                 let label = n.label.trim();
                 n.endnote == endnote
                     && (is_number(label)
@@ -269,8 +269,9 @@ fn mark_automatic(blocks: &mut [Block]) {
 }
 
 /// For the formats with one kind of notes: the end notes of `blocks` are
-/// footnotes, numbered in one series with the others.
-pub fn one_kind_of_notes(blocks: &mut [Block]) {
+/// footnotes, numbered in one series with the others. Whether there are
+/// end notes.
+pub fn one_kind_of_notes(blocks: &mut [Block]) -> bool {
     let mut any = false;
     each_note(blocks, &mut |n| {
         if std::mem::take(&mut n.endnote) {
@@ -285,9 +286,17 @@ pub fn one_kind_of_notes(blocks: &mut [Block]) {
         }
     });
     if any {
-        renumber(blocks, &|n| is_number(&n.label));
+        renumber(&mut [&mut *blocks], &|n| is_number(&n.label));
         mark_automatic(blocks);
     }
+    any
+}
+
+/// Numbers the notes of each of `pages` (the files of a document) from 1,
+/// but those with a symbol or a letter: a file has its notes at its end.
+pub fn number_notes_by_page(pages: &mut [Vec<Block>]) {
+    let mut pages: Vec<&mut [Block]> = pages.iter_mut().map(Vec::as_mut_slice).collect();
+    renumber(&mut pages, &|n| is_number(&n.label));
 }
 
 fn is_number(label: &str) -> bool {
@@ -308,44 +317,48 @@ fn each_note(blocks: &mut [Block], f: &mut dyn FnMut(&mut Note)) {
     each_line(blocks, &mut |line| notes(line, f));
 }
 
-/// Numbers the notes that are `counted` from 1, and the references to
-/// them.
-fn renumber(blocks: &mut [Block], counted: &dyn Fn(&Note) -> bool) {
-    let mut count = 0;
+/// Numbers the notes that are `counted` from 1 in each of `parts`, and the
+/// references to them in all.
+fn renumber(parts: &mut [&mut [Block]], counted: &dyn Fn(&Note) -> bool) {
     // The old and the new label, by the anchors in the note and its name.
     let mut changed: HashMap<String, (String, String)> = HashMap::new();
-    each_note(blocks, &mut |n| {
-        if !counted(n) {
-            return;
-        }
-        count += 1;
-        let new = count.to_string();
-        let old = std::mem::replace(&mut n.label, new.clone());
-        let old = old.trim().to_owned();
-        if old.is_empty() || old == new {
-            return;
-        }
-        let mut names: Vec<String> = n.name.iter().cloned().collect();
-        each_line(&mut n.blocks, &mut |line| {
-            names.extend(line.iter().filter_map(|i| match i {
-                Inline::Anchor(name) => Some(name.clone()),
-                _ => None,
-            }));
+    for blocks in parts.iter_mut() {
+        let mut count = 0;
+        each_note(blocks, &mut |n| {
+            if !counted(n) {
+                return;
+            }
+            count += 1;
+            let new = count.to_string();
+            let old = std::mem::replace(&mut n.label, new.clone());
+            let old = old.trim().to_owned();
+            if old.is_empty() || old == new {
+                return;
+            }
+            let mut names: Vec<String> = n.name.iter().cloned().collect();
+            each_line(&mut n.blocks, &mut |line| {
+                names.extend(line.iter().filter_map(|i| match i {
+                    Inline::Anchor(name) => Some(name.clone()),
+                    _ => None,
+                }));
+            });
+            changed.extend(names.into_iter().map(|k| (k, (old.clone(), new.clone()))));
         });
-        changed.extend(names.into_iter().map(|k| (k, (old.clone(), new.clone()))));
-    });
+    }
     if changed.is_empty() {
         return;
     }
-    each_line(blocks, &mut |line| {
-        for i in line {
-            if let Inline::Link(Target::Anchor(name), l) = i
-                && let Some((old, new)) = changed.get(name)
-            {
-                relabel(l, old, new);
+    for blocks in parts.iter_mut() {
+        each_line(blocks, &mut |line| {
+            for i in line {
+                if let Inline::Link(Target::Anchor(name), l) = i
+                    && let Some((old, new)) = changed.get(name)
+                {
+                    relabel(l, old, new);
+                }
             }
-        }
-    });
+        });
+    }
 }
 
 /// Makes the number `old` that ends `line`, the text of a reference,

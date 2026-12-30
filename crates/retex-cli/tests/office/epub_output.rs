@@ -7,7 +7,7 @@ use crate::html_output::fresh_dir;
 
 /// The files of the EPUB publication of document `tex`, by name, and the
 /// name of the first.
-fn epub(name: &str, tex: &str) -> (BTreeMap<String, Vec<u8>>, String) {
+pub fn epub(name: &str, tex: &str) -> (BTreeMap<String, Vec<u8>>, String) {
     epub_with(name, tex, &[], "")
 }
 

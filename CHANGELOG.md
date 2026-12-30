@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+* EPUB, and HTML split into pages: in a document with end notes, the numbers
+  of the notes start again at 1 in each chapter (on each page), where the
+  notes are. They ran through the whole document (TeXCraft #274).
+
 ## 2.15.0 (2026-12-29)
 
 This release corrects tables in right-to-left documents and the layout of

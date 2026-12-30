@@ -14,6 +14,7 @@ use retex_flow::{
 use sha2::{Digest, Sha256};
 
 use crate::headings::line_text;
+use crate::inlines::number_notes_by_page;
 use crate::markup::{
     LIST_CSS, Layout, Markup, PageHeading, Split, Syntax, esc, link_pages, no_start, owners,
     page_tops, split,
@@ -51,8 +52,14 @@ impl Default for EpubOptions {
 
 /// Writes `flow` as an EPUB publication as `opts` says, of a job named
 /// `job`, made at `modified` (UTC, `2026-12-25T10:00:00Z`): its data, and what the reader
-/// should know.
-pub fn write(flow: &Flow, opts: &EpubOptions, job: &str, modified: &str) -> (Vec<u8>, Vec<String>) {
+/// should know. `by_chapter`: the notes are numbered from 1 in each file.
+pub fn write(
+    flow: &Flow,
+    opts: &EpubOptions,
+    by_chapter: bool,
+    job: &str,
+    modified: &str,
+) -> (Vec<u8>, Vec<String>) {
     let mut warnings = Vec::new();
     let mut blocks = Vec::new();
     reflowed(page_tops(flow, flow.blocks.clone()), &mut blocks);
@@ -87,6 +94,9 @@ pub fn write(flow: &Flow, opts: &EpubOptions, job: &str, modified: &str) -> (Vec
     chapters.retain(|c| !c.is_empty());
     if chapters.is_empty() {
         chapters.push(Vec::new());
+    }
+    if by_chapter {
+        number_notes_by_page(&mut chapters);
     }
     let mut bodies = Vec::with_capacity(chapters.len());
     let mut headings = Vec::with_capacity(chapters.len());

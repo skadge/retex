@@ -157,7 +157,7 @@ pub struct HtmlFiles {
 /// and the files beside them in `<stem>_files/`.
 pub fn html_files(pdf: &PdfFile, opts: &Options, html: &HtmlOptions, stem: &str) -> HtmlFiles {
     let mut f = build::build(pdf, opts).without_pages().with_shown_labels();
-    inlines::one_kind_of_notes(&mut f.blocks);
+    let end_notes = inlines::one_kind_of_notes(&mut f.blocks);
     let pages = html.page_references.unwrap_or(match html.layout {
         Layout::Simple => PageReferences::Replace,
         Layout::Accurate => PageReferences::Keep,
@@ -166,7 +166,7 @@ pub fn html_files(pdf: &PdfFile, opts: &Options, html: &HtmlOptions, stem: &str)
         webreferences::replace_pages(&mut f);
     }
     HtmlFiles {
-        files: html::write_files(&f, html, stem),
+        files: html::write_files(&f, html, end_notes, stem),
         warnings: f.warnings,
     }
 }
@@ -189,12 +189,12 @@ pub fn docx(pdf: &PdfFile, opts: &Options) -> Converted {
 /// title.
 pub fn epub(pdf: &PdfFile, opts: &Options, epub: &EpubOptions, job: &str) -> Converted {
     let mut f = build::build(pdf, opts).with_shown_labels();
-    inlines::one_kind_of_notes(&mut f.blocks);
+    let end_notes = inlines::one_kind_of_notes(&mut f.blocks);
     if epub.page_references == PageReferences::Replace {
         webreferences::replace_pages(&mut f);
     }
     let mut warnings = std::mem::take(&mut f.warnings);
-    let (data, more) = epub::write(&f, epub, job, &metadata::modified(pdf));
+    let (data, more) = epub::write(&f, epub, end_notes, job, &metadata::modified(pdf));
     warnings.extend(more);
     Converted { data, warnings }
 }

@@ -18,6 +18,7 @@ use std::fmt::Write as _;
 
 use retex_flow::Flow;
 
+use crate::inlines::number_notes_by_page;
 use crate::markup::{
     LIST_CSS, Layout, Markup, PageHeading, Split, Syntax, TEXT_PX, esc, link_pages, no_start,
     owners, page_tops, split,
@@ -61,13 +62,22 @@ impl Default for HtmlOptions {
 /// Writes `flow` as HTML: the files (path relative to the output
 /// directory, data), the first page `<stem>.html` first; the others are
 /// the pages `<stem>-N.html` and the files of `<stem>_files/`.
-pub fn write_files(flow: &Flow, opts: &HtmlOptions, stem: &str) -> Vec<(String, Vec<u8>)> {
+/// `by_page`: the notes are numbered from 1 on each page.
+pub fn write_files(
+    flow: &Flow,
+    opts: &HtmlOptions,
+    by_page: bool,
+    stem: &str,
+) -> Vec<(String, Vec<u8>)> {
     let files = opts.files || opts.split != Split::None;
     let dir = files.then(|| format!("{stem}_files"));
     let mut h = Markup::new(flow, Syntax::Html, opts.layout, dir, opts.raster_above);
     let mut blocks = page_tops(flow, flow.blocks.clone());
     no_start(&mut blocks);
-    let pages = split(&h, blocks, opts.split);
+    let mut pages = split(&h, blocks, opts.split);
+    if by_page {
+        number_notes_by_page(&mut pages);
+    }
     let paged = pages.len() > 1;
     h.heading_ids = paged;
     let title = flow

@@ -3,7 +3,9 @@
 //! (TeXCraft #253).
 
 use crate::docx_output::docx;
+use crate::epub_output::epub;
 use crate::flow_output::markdown;
+use crate::html_output::fresh_dir;
 use crate::odt_output::odt_content;
 use crate::text;
 
@@ -192,4 +194,87 @@ Text\marginpar{\tikz\draw (0,0) circle (1);} with a note\footnote{Foot.}.
     let content = odt_content("marginpicture", tex);
     assert_eq!(odt_notes(&content), [note("footnote", "1", "Foot.")]);
     assert!(content.contains("<draw:image"), "{content}");
+}
+
+/// Two chapters with notes, whose footnotes start again in each.
+fn chapters(preamble: &str, one: &str) -> String {
+    format!(
+        "\\documentclass{{book}}\\usepackage{{endnotes}}{preamble}\\begin{{document}}\n\
+         \\chapter{{One}}A\\footnote{{Foot one.}} b{one} c\\footnote{{Foot two.}}\n\
+         \\chapter{{Two}}D\\footnote{{Foot three.}} e{one}\n\
+         f\\footnote{{Foot four.\\label{{f}}}}, see \\ref{{f}}.\n\
+         \\chapter{{Three}}G{one}, see \\ref{{f}}.\n\\theendnotes\n\\end{{document}}\n"
+    )
+}
+
+/// The marks of the notes in the text of a page, and the numbers that
+/// start the notes.
+fn marks(page: &str) -> (Vec<&str>, Vec<&str>) {
+    let after = |start: &str| {
+        page.split(start)
+            .skip(1)
+            .map(|s| {
+                let s = &s[s.find('>').expect("the tag's end") + 1..];
+                &s[..s.find('<').expect("the link's end")]
+            })
+            .collect()
+    };
+    (after(" id=\"fnref"), after("<a class=\"back\""))
+}
+
+/// In a document with end notes, the notes of each chapter of an EPUB are
+/// numbered from 1, and the references to them follow (TeXCraft #274).
+#[test]
+fn epub_notes_are_numbered_by_chapter() {
+    let page = |files: &std::collections::BTreeMap<String, Vec<u8>>, k: usize| {
+        String::from_utf8(files[&format!("EPUB/text-{k:03}.xhtml")].clone()).unwrap()
+    };
+    let (files, _) = epub("notesbychapter", &chapters("", r"\endnote{End.}"));
+    for (k, numbers) in [
+        (1, &["1", "2", "3"][..]),
+        (2, &["1", "2", "3"]),
+        (3, &["1"]),
+    ] {
+        let page = page(&files, k);
+        assert_eq!(marks(&page), (numbers.to_vec(), numbers.to_vec()), "{page}");
+    }
+    assert!(page(&files, 2).contains("see <a href=\"#f\">3</a>"));
+    assert!(page(&files, 3).contains("see <a href=\"text-002.xhtml#f\">3</a>"));
+
+    // Letters stay.
+    let letters = r"\renewcommand\thefootnote{\alph{footnote}}";
+    let (files, _) = epub("notesletters", &chapters(letters, r"\endnote{End.}"));
+    assert_eq!(marks(&page(&files, 1)).0, ["a", "1", "b"]);
+    assert_eq!(marks(&page(&files, 2)).0, ["a", "1", "b"]);
+
+    // Without end notes, the numbers are the document's.
+    let through = r"\counterwithout{footnote}{chapter}";
+    let (files, _) = epub("notesthrough", &chapters(through, ""));
+    assert_eq!(marks(&page(&files, 2)).0, ["3", "4"]);
+}
+
+/// The same on the pages of a split HTML document; one page has one
+/// series.
+#[test]
+fn html_notes_are_numbered_by_page() {
+    let dir = fresh_dir("noteshtml");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a.tex"), chapters("", r"\endnote{End.}")).unwrap();
+    let page = |args: &[&str], name: &str| {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args(["--force", "--output-format=html"])
+            .args(args)
+            .arg("a.tex")
+            .env("RETEX_CACHE", dir.join("cache"))
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        std::fs::read_to_string(dir.join(name))
+            .unwrap_or_else(|_| panic!("no {name}:\n{}", String::from_utf8_lossy(&out.stderr)))
+    };
+    let whole = page(&[], "a.html");
+    assert_eq!(marks(&whole).0, ["1", "2", "3", "4", "5", "6", "7"]);
+    let second = page(&["--html-split=chapter"], "a-1.html");
+    assert_eq!(marks(&second).0, ["1", "2", "3"], "{second}");
+    let _ = std::fs::remove_dir_all(&dir);
 }
