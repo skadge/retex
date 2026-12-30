@@ -2341,8 +2341,10 @@ impl Engine {
             // a character with an italic correction (`I,` gets only that),
             // while 1.24 adds both (#90).
             let kerns = !self.is_opentype_math_font(f) || self.math_124 || m.italic == 0;
+            // The same goes for a kern set in the font's table (#125).
             let Some(op) = self
                 .lig_kern_step(f, c, pchr)
+                .filter(|op| kerns || !matches!(op, LigOp::Kern(_)))
                 .or_else(|| self.base_mode_lig(f, c, pchr))
                 .or_else(|| kerns.then(|| self.base_mode_kern(f, c, pchr)).flatten())
             else {

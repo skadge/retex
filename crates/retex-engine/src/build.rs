@@ -1067,6 +1067,27 @@ impl Engine {
         self.value_callback(Callback::InsertLocalPar, &args);
     }
 
+    /// Whether a new paragraph is indented, after the `new_graf` callback.
+    /// Observed: it comes after `\parskip`, with 1 in vertical mode and -1
+    /// in internal vertical mode. Nothing or `nil` means no indentation; a
+    /// value that is not a boolean, or an error, changes nothing.
+    fn indented_by_callback(&mut self, indented: bool) -> bool {
+        if !self.has_callback(Callback::NewGraf) {
+            return indented;
+        }
+        let Some(h) = self.lua.clone() else {
+            return indented;
+        };
+        self.figure_callback(Callback::NewGraf);
+        let mode = if self.mode == Mode::Vertical { 1 } else { -1 };
+        let args = [
+            crate::CallbackArg::Int(mode),
+            crate::CallbackArg::Bool(indented),
+        ];
+        h.call_boolean(self, Callback::NewGraf, &args)
+            .unwrap_or(indented)
+    }
+
     /// Starts a paragraph (`new_graf`).
     pub fn new_graf(&mut self, indented: bool) {
         self.cur_list_mut().prev_graf = 0;
@@ -1075,6 +1096,7 @@ impl Engine {
             let g = self.new_param_glue(glue_sub::PAR_SKIP);
             self.tail_append(g);
         }
+        let indented = self.indented_by_callback(indented);
         self.push_nest(Mode::Horizontal);
         self.cur_list_mut().space_factor = 1000;
         let l = self.cur_lang() as i32;

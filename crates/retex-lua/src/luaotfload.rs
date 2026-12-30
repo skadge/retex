@@ -132,7 +132,7 @@ fonts.handlers.otf.addfeature = fonts.handlers.otf.addfeature or function(name, 
   end
 end
 local initialized = false
-luaotfload.main = function()
+luaotfload.main = native.quietly(function()
   if initialized then
     log("load", "Luaotfload initialization requested but is already loaded, ignoring.")
     return
@@ -805,7 +805,7 @@ luaotfload.main = function()
   lb.create_callback("luaotfload.parse_color", "exclusive", noop)
   lb.create_callback("luaotfload.parse_transparent", "exclusive", noop)
   return true
-end
+end)
 return luaotfload
 "#;
 
@@ -921,6 +921,14 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 r
             },
         )?,
+    )?;
+    native.set(
+        "quietly",
+        lua.create_function(|lua, f: mlua::Function| {
+            lua.create_function(move |lua, ()| {
+                crate::callback::quietly(lua, || f.call::<Value>(()))
+            })
+        })?,
     )?;
     native.set(
         "reserve_lua_refs",

@@ -481,9 +481,10 @@ pub(crate) fn patch_font(lua: &Lua, t: &Table, f: u32) -> mlua::Result<()> {
     apply(lua, t, f, new, touched)
 }
 
-/// The lig/kern programs that the shaper's kerns and ligatures of `lf`
-/// need besides them, to give those of `new`, read from the font's table:
-/// the table has the shaper's in base mode, and none in the other modes.
+/// The kerns and ligatures of `new`, read from the font's table, that are
+/// not the shaper's of `lf` (the table has these in base mode, and none in
+/// the other modes). They replace the shaper's: it adds no kern where the
+/// list has one, even of 0, which is what a kern taken out becomes.
 fn changed_lig_kern(
     new: &FontInfo,
     lf: &retex_font::LoadedFont,
@@ -502,10 +503,12 @@ fn changed_lig_kern(
             .iter()
             .filter_map(|s| {
                 let op = match s.op {
-                    LigOp::Kern(k) => match k - own.remove(&s.next).unwrap_or(0) {
-                        0 => return None,
-                        k => LigOp::Kern(k),
-                    },
+                    LigOp::Kern(k) => {
+                        if k == own.remove(&s.next).unwrap_or(0) {
+                            return None;
+                        }
+                        s.op
+                    }
                     LigOp::Lig { op, chr } => {
                         let old = ligatures.get(&c).and_then(|l| l.get(&s.next));
                         if op == 0 && old == Some(&chr) {
@@ -521,9 +524,9 @@ fn changed_lig_kern(
         changed.extend(
             own.into_iter()
                 .filter(|o| o.1 != 0)
-                .map(|(next, k)| LigKernStep {
+                .map(|(next, _)| LigKernStep {
                     next,
-                    op: LigOp::Kern(-k),
+                    op: LigOp::Kern(0),
                 }),
         );
         if !changed.is_empty() {

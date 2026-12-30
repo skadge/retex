@@ -705,6 +705,25 @@ fn live(engine: &Engine, p: retex_engine::nodes::NodeRef) -> retex_engine::nodes
 /// being read, by number.
 const READERS: &str = "retex.readers";
 
+/// The arguments `args` of a callback as Lua values.
+fn callback_args(lua: &Lua, args: &[retex_engine::CallbackArg]) -> mlua::Result<mlua::MultiValue> {
+    use retex_engine::CallbackArg;
+    args.iter()
+        .map(|a| {
+            Ok(match a {
+                CallbackArg::Int(n) => Value::Integer(*n),
+                CallbackArg::Bool(b) => Value::Boolean(*b),
+                CallbackArg::Str(s) => Value::String(lua.create_string(s)?),
+                CallbackArg::Node(p) => Value::UserData(lua.create_userdata(nodelib::LNode(p.0))?),
+                CallbackArg::Attributes(None) => Value::Nil,
+                CallbackArg::Attributes(Some(a)) => {
+                    Value::UserData(lua.create_userdata(nodelib::LAttr(a.clone()))?)
+                }
+            })
+        })
+        .collect::<mlua::Result<mlua::MultiValue>>()
+}
+
 impl LuaHost for LuaTexHost {
     fn run(&self, engine: &mut Engine, name: &[u8], code: &[u8]) -> Result<(), String> {
         let chunk_name = String::from_utf8_lossy(name).into_owned();
@@ -812,26 +831,10 @@ impl LuaHost for LuaTexHost {
         name: Callback,
         args: &[retex_engine::CallbackArg],
     ) -> Option<retex_engine::CallbackResult> {
-        use retex_engine::{CallbackArg, CallbackResult};
+        use retex_engine::CallbackResult;
         let f = callback::get(&self.lua, name)?;
         let r = self.lend(engine, |lua| {
-            let args = args
-                .iter()
-                .map(|a| {
-                    Ok(match a {
-                        CallbackArg::Int(n) => Value::Integer(*n),
-                        CallbackArg::Bool(b) => Value::Boolean(*b),
-                        CallbackArg::Str(s) => Value::String(lua.create_string(s)?),
-                        CallbackArg::Node(p) => {
-                            Value::UserData(lua.create_userdata(nodelib::LNode(p.0))?)
-                        }
-                        CallbackArg::Attributes(None) => Value::Nil,
-                        CallbackArg::Attributes(Some(a)) => {
-                            Value::UserData(lua.create_userdata(nodelib::LAttr(a.clone()))?)
-                        }
-                    })
-                })
-                .collect::<mlua::Result<mlua::MultiValue>>()?;
+            let args = callback_args(lua, args)?;
             f.call::<Value>(args)
         });
         Some(match r {
@@ -848,6 +851,40 @@ impl LuaHost for LuaTexHost {
                 CallbackResult::Nil
             }
         })
+    }
+
+    fn call_boolean(
+        &self,
+        engine: &mut Engine,
+        name: Callback,
+        args: &[retex_engine::CallbackArg],
+    ) -> Option<bool> {
+        let f = callback::get(&self.lua, name)?;
+        match self.lend(engine, |lua| f.call::<Value>(callback_args(lua, args)?)) {
+            Ok(Value::Boolean(b)) => Some(b),
+            Ok(Value::Nil) => Some(false),
+            Ok(v) => {
+                if engine.diagnostics.is_some() {
+                    engine.luatex_warning(
+                        "callback",
+                        &format!(
+                            "'{}' should return a boolean, not: {}",
+                            name.name(),
+                            if v.is_integer() {
+                                "number"
+                            } else {
+                                v.type_name()
+                            }
+                        ),
+                    );
+                }
+                None
+            }
+            Err(e) => {
+                engine.lua_error(&lua_error_message(&e));
+                None
+            }
+        }
     }
 
     fn open_reader(&self, engine: &mut Engine, name: &[u8]) -> Option<Option<u32>> {

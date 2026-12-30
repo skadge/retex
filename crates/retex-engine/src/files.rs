@@ -1047,6 +1047,7 @@ impl Engine {
             self.printer.log_raw(b"\n");
             self.printer.close_log();
             self.printer.flush();
+            self.wrapup_run();
             return;
         }
         // LuaTeX ends its log with an empty line, pdfTeX only after the
@@ -1056,6 +1057,17 @@ impl Engine {
         }
         self.finish_synctex();
         self.finish_log();
+        self.wrapup_run();
+    }
+
+    /// Calls `wrapup_run`, the last of the callbacks. Observed: the output
+    /// and the log are closed then. (Not after a fatal error, where LuaTeX
+    /// 1.22 crashes.)
+    fn wrapup_run(&mut self) {
+        if self.err.history != crate::error::History::FatalErrorStop {
+            self.simple_callback(Callback::WrapupRun);
+            self.printer.flush();
+        }
     }
 
     /// LuaTeX's memory usage report, which ends the log when

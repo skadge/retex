@@ -19,6 +19,7 @@ const NOT_CALLED: &[Callback] = &[
     Callback::FindType1File,
     Callback::FinishSynctex,
     Callback::FontDescriptorObjnumProvider,
+    Callback::GlyphStreamProvider,
     Callback::ProcessPdfImageContent,
     Callback::ProvideCharprocData,
     Callback::ReadCidmapFile,
@@ -51,7 +52,10 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 ));
             };
             // Not in the compatibility mode, whose log is LuaTeX's.
-            if matches!(f, Value::Function(_)) && NOT_CALLED.contains(&callback) {
+            if matches!(f, Value::Function(_))
+                && NOT_CALLED.contains(&callback)
+                && !lua.app_data_ref::<Hot>().is_some_and(|h| h.quiet)
+            {
                 crate::with_engine(lua, |e| {
                     if e.diagnostics.is_some() {
                         e.luatex_warning(
@@ -119,6 +123,22 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
 struct Hot {
     function: u128,
     disabled: u128,
+    /// No warning about the callbacks never called.
+    quiet: bool,
+}
+
+/// Runs `f`, which may register callbacks that are never called without a
+/// warning: retex's own replacement of luaotfload does.
+pub fn quietly<T>(lua: &Lua, f: impl FnOnce() -> T) -> T {
+    let set = |quiet| {
+        if let Some(mut hot) = lua.app_data_mut::<Hot>() {
+            hot.quiet = quiet;
+        }
+    };
+    set(true);
+    let r = f();
+    set(false);
+    r
 }
 
 const _: () = assert!(Callback::ALL.len() <= 128);

@@ -214,6 +214,17 @@ pub trait LuaHost {
         None
     }
 
+    /// Calls `callback` with `args` for a boolean: nothing and `nil` are
+    /// false, `None` is a value of another type or an error (reported).
+    fn call_boolean(
+        &self,
+        _engine: &mut Engine,
+        _callback: Callback,
+        _args: &[CallbackArg],
+    ) -> Option<bool> {
+        None
+    }
+
     /// Calls the `open_read_file` callback for file `name`: `None` if it
     /// is not set, `Some(None)` if it did not open the file, else the
     /// number of the reader it gave.

@@ -5,6 +5,13 @@
 * EPUB, and HTML split into pages: in a document with end notes, the numbers
   of the notes start again at 1 in each chapter (on each page), where the
   notes are. They ran through the whole document (TeXCraft #274).
+* `luaotfload.patch_font`: a kern of the font that a callback changes or
+  removes has the new value, in text with `mode=base` and in formulas. The
+  font's own kern was subtracted from it (#125).
+* The callbacks `wrapup_run` (at the end of the run, after the output and the
+  log are closed) and `new_graf` (at the start of a paragraph, which it can
+  indent or not) are called. Registering `glyph_stream_provider`, which retex
+  never calls, gives a warning in the log (#125).
 * `--log-file=FILE` also writes every message of a build in full to a file,
   while the terminal keeps its short list (#129).
 * ODP and PPTX (#128):
