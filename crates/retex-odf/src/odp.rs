@@ -20,8 +20,7 @@ use retex_pdf_reader::PdfFile;
 
 use crate::package::{NS, XML_HEAD, package};
 use crate::para::{
-    COVERED_CELL, EMPTY_CELL, ListLevel, Nesting, Styles, borders_xml, cell_xml, piece_xml,
-    tab_stops,
+    COVERED_CELL, ListLevel, Nesting, Styles, borders_xml, cell_xml, piece_xml, tab_stops,
 };
 use crate::slides::{
     self, Align, Link, Media, Paragraph, Shape, Slide, Slot, SpanLine, Table, Target, TextFrame,
@@ -352,12 +351,19 @@ fn table_xml(t: &Table, attrs: &str, styles: &mut Styles) -> String {
     // The cells first, then the rows' styles (their heights), then the
     // columns'.
     let mut cells = Vec::new();
+    // LibreOffice takes the height of an empty cell from the text size of
+    // the cell's style, and only if the cell has no paragraph.
+    let size = pt(t.text_size());
+    let empty = format!(
+        "<style:text-properties fo:font-size=\"{size}\" style:font-size-asian=\"{size}\" style:font-size-complex=\"{size}\"/>"
+    );
     for row in &t.rows {
         let mut xml = String::new();
         for slot in &row.cells {
             let c = match slot {
                 Slot::Empty => {
-                    xml.push_str(EMPTY_CELL);
+                    let style = styles.cells.get(empty.clone());
+                    xml.push_str(&cell_xml(&style, 1, 1, ""));
                     continue;
                 }
                 Slot::Covered => {
@@ -371,17 +377,26 @@ fn table_xml(t: &Table, attrs: &str, styles: &mut Styles) -> String {
                 let mut tabs = Vec::new();
                 let spans = spans_xml(&line.spans, 0.0, styles, &mut tabs);
                 let style = styles.para.get(format!(
-                    "<style:paragraph-properties fo:margin-left=\"{}\" fo:margin-right=\"{}\" fo:text-align=\"{}\"/>",
+                    "<style:paragraph-properties fo:margin-left=\"{}\" fo:margin-right=\"{}\" fo:text-align=\"{}\"{}/>",
                     pt(line.margin_left),
                     pt(line.margin_right),
-                    align_name(line.align)
+                    align_name(line.align),
+                    line.height.map_or(String::new(), |h| format!(
+                        " fo:line-height=\"{}\"",
+                        pt(h)
+                    ))
                 ));
                 let _ = write!(body, "<text:p text:style-name=\"{style}\">{spans}</text:p>");
             }
+            let fill = match &c.background {
+                Some(color) => format!("draw:fill=\"solid\" draw:fill-color=\"{color}\""),
+                None => "draw:fill=\"none\"".to_owned(),
+            };
             let style = styles.cells.get(format!(
-                "<style:graphic-properties draw:fill=\"none\" draw:textarea-vertical-align=\"{}\" fo:padding-top=\"0pt\" fo:padding-bottom=\"0pt\" fo:padding-left=\"0pt\" fo:padding-right=\"0pt\"/><style:paragraph-properties{}/>",
+                "<style:graphic-properties {fill} draw:textarea-vertical-align=\"{}\" fo:padding-top=\"0pt\" fo:padding-bottom=\"0pt\" fo:padding-left=\"0pt\" fo:padding-right=\"0pt\"/><style:paragraph-properties{}/>{}",
                 if c.middle { "middle" } else { "bottom" },
-                borders_xml(&c.rules)
+                borders_xml(&c.rules),
+                if body.is_empty() { empty.as_str() } else { "" }
             ));
             xml.push_str(&cell_xml(&style, c.columns, c.rows, &body));
         }
@@ -548,7 +563,9 @@ fn para_xml(
         if k > 0 {
             text.push_str("<text:line-break/>");
         }
-        text.push_str(&spans_xml(line, p.tab_origin, styles, &mut tabs));
+        // (LibreOffice's tab stops are from the paragraph's margin.)
+        let origin = p.tab_origin + p.margin;
+        text.push_str(&spans_xml(line, origin, styles, &mut tabs));
     }
     let pstyle = styles.para.get(format!(
         "<style:paragraph-properties fo:margin-top=\"{}\" fo:margin-bottom=\"0pt\" fo:margin-left=\"{}\" fo:margin-right=\"{}\" fo:text-indent=\"{}\" fo:line-height=\"{}\" fo:text-align=\"{}\">{}</style:paragraph-properties>",
@@ -569,13 +586,7 @@ fn para_xml(
         None => String::new(),
     };
     let mut out = String::new();
-    nesting.to(
-        &mut out,
-        p.list,
-        p.level,
-        p.labelled,
-        list_styles[p.list].as_deref(),
-    );
+    nesting.to(&mut out, &p.lists, p.labelled, list_styles);
     let _ = write!(
         out,
         "<text:p text:style-name=\"{pstyle}\"{pid}>{text}</text:p>"

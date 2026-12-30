@@ -19,7 +19,7 @@
 //! corner, and the text as runs in the document's fonts; the writers
 //! choose units, style names, ids and file names.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use retex_pdf_reader::PdfFile;
 use retex_svg::{Annotation, Page};
@@ -27,8 +27,8 @@ use retex_svg::{Annotation, Page};
 use crate::Options;
 use crate::collect::{Collector, Node, PageData, Picture, Probe, Run, glyph_forms};
 use crate::para::{
-    Block, Grid, GridSlot, Line, ListLevel, Para, Part, Rule, Rules, Styles, alt, blocks, lines,
-    link_pieces, list_levels, media_type, rules, stops,
+    Block, Grid, GridSlot, Line, ListLevel, Lists, Para, Part, Rule, Rules, Styles, alt,
+    background, blocks, lines, link_pieces, list_levels, media_type, rules, stops,
 };
 use crate::picture::{cut_group, draws, prune, region_picture, strip_marks};
 use crate::styles::{Fonts, hex, pt};
@@ -194,10 +194,9 @@ pub struct Paragraph<'a> {
     pub line_height: f64,
     /// The left edge tab stops are measured from.
     pub tab_origin: f64,
-    /// The paragraph's list (an index into [`TextFrame::lists`]), its
-    /// level in it (0: outside lists), and whether it starts an item.
-    pub list: usize,
-    pub level: usize,
+    /// The lists the paragraph is in, the outermost first (indexes into
+    /// [`TextFrame::lists`]), and whether it starts an item.
+    pub lists: Vec<usize>,
     pub labelled: bool,
     /// The item's label, as TeX set it (empty for a picture, or where the
     /// paragraph does not start an item).
@@ -240,6 +239,8 @@ pub struct TableCell<'a> {
     pub middle: bool,
     /// TeX's rules around the cell.
     pub rules: Rules,
+    /// Its background (colortbl's), `#rrggbb`.
+    pub background: Option<String>,
     /// Its lines, each a paragraph.
     pub lines: Vec<CellLine<'a>>,
 }
@@ -251,6 +252,9 @@ pub struct CellLine<'a> {
     pub align: Align,
     pub margin_left: f64,
     pub margin_right: f64,
+    /// The height of the line, where the row would otherwise be higher
+    /// than TeX's (the lines of a font are often higher than a row).
+    pub height: Option<f64>,
 }
 
 /// A movie or sound, played in place.
@@ -351,6 +355,34 @@ pub enum Target {
     /// A paragraph of a frame (when the frame's paragraphs are not shown
     /// in the same states).
     Para(usize, usize),
+}
+
+impl Paragraph<'_> {
+    /// The paragraph's level in lists (0: outside lists).
+    pub fn level(&self) -> usize {
+        self.lists.len()
+    }
+}
+
+impl Table<'_> {
+    /// The size of the text of empty cells, whose lines are otherwise as
+    /// high as the reader's default text: that of the table's, or less for
+    /// a line to fit in its lowest row.
+    pub fn text_size(&self) -> f64 {
+        let rows = self.rows.iter().map(|r| r.height / 1.4);
+        let cells = self.rows.iter().flat_map(|r| &r.cells);
+        let spans = cells.filter_map(|s| match s {
+            Slot::Cell(c) => Some(&c.lines),
+            _ => None,
+        });
+        spans
+            .flatten()
+            .flat_map(|l| &l.spans.spans)
+            .map(|s| s.run.size)
+            .chain(rows)
+            .fold(10.0, f64::min)
+            .max(1.0)
+    }
 }
 
 impl Slide<'_> {
@@ -789,9 +821,20 @@ pub fn span_line<'a>(
         let gap = prev.map_or(0.0, |p| (r.x0 - p.x1) / r.size.max(p.size));
         // A space between words; a wider skip is a tab to the run.
         let tab = tab || gap > 0.6;
+        // (In typewriter type, listings move the characters in their
+        // columns: a space is at least half a character wide.)
+        let fixed = |font: &str, fonts: &mut Fonts| {
+            let face = fonts.get(font);
+            let fixed = retex_flow::fixed_pitch(&face.family);
+            face.space.filter(|_| fixed)
+        };
+        let least = match (prev, fixed(&r.font, fonts)) {
+            (Some(p), Some(w)) if fixed(&p.font, fonts).is_some() => (w / 2.0).max(0.15),
+            _ => 0.15,
+        };
         if let Some(p) = prev
             && !tab
-            && gap > 0.15
+            && gap > least
             && !p.text.ends_with(' ')
             && !text.starts_with(' ')
         {
@@ -1035,7 +1078,7 @@ fn table<'a>(
                     rows,
                 } => {
                     let parts: Vec<Part> = c.runs().into_iter().map(Part::Run).collect();
-                    let lines = lines(&parts)
+                    let mut lines: Vec<CellLine> = lines(&parts)
                         .iter()
                         .map(|line| {
                             let spans = span_line(line, fonts, links);
@@ -1056,15 +1099,24 @@ fn table<'a>(
                                     0.0
                                 },
                                 margin_right: if align == Align::End { r.max(0.0) } else { 0.0 },
+                                height: None,
                             }
                         })
                         .collect();
+                    // (`k + rows` is at most the number of rows.)
+                    let room = edges.get(k + rows).map_or(height, |e| e - edges[k]);
+                    let natural: f64 = lines.iter().map(|l| l.spans.ascent + l.spans.descent).sum();
+                    if natural > room && room > 1.0 {
+                        let each = room / lines.len() as f64;
+                        lines.iter_mut().for_each(|l| l.height = Some(each));
+                    }
                     Slot::Cell(TableCell {
                         columns,
                         rows,
                         // \multirow centres its content in the rows.
                         middle: c.num("V").is_some_and(|v| v > 1.0),
                         rules: rules(row, c),
+                        background: background(c),
                         lines,
                     })
                 }
@@ -1179,7 +1231,8 @@ fn key_of(shape: &Shape, fonts: &mut Fonts) -> Vec<u8> {
                     k.text("cell")
                         .num(c.columns as f64)
                         .num(c.rows as f64)
-                        .flag(c.middle);
+                        .flag(c.middle)
+                        .text(c.background.as_deref().unwrap_or(""));
                     for r in [c.rules.top, c.rules.bottom, c.rules.left, c.rules.right] {
                         match r {
                             Rule::None => k.text("none"),
@@ -1192,7 +1245,8 @@ fn key_of(shape: &Shape, fonts: &mut Fonts) -> Vec<u8> {
                         k.text("p")
                             .text(&format!("{:?}", line.align))
                             .num(line.margin_left)
-                            .num(line.margin_right);
+                            .num(line.margin_right)
+                            .num(line.height.unwrap_or(0.0));
                         k.spans(&line.spans, fonts);
                     }
                 }
@@ -1362,18 +1416,37 @@ fn compose<'a>(
 /// Paragraphs as one text frame: each in the box TeX set it in, its
 /// lines broken where TeX broke them, list items as lists.
 fn text_frame<'a>(
-    members: Vec<(Para<'a>, Vec<bool>)>,
+    mut members: Vec<(Para<'a>, Vec<bool>)>,
     links: &[([f64; 4], Link)],
     fonts: &mut Fonts,
 ) -> TextFrame<'a> {
     let left = members.iter().map(|p| p.0.left()).fold(f64::MAX, f64::min);
     let right = members.iter().map(|p| p.0.r).fold(f64::MIN, f64::max);
-    let (segment, levels) = list_levels(
-        &members
-            .iter()
-            .map(|p| Some((&p.0, left)))
-            .collect::<Vec<_>>(),
-    );
+    let labelled = |p: &Para| !p.label.is_empty() || p.label_pic.is_some();
+    let lists = |members: &[(Para<'a>, Vec<bool>)]| {
+        let paras: Vec<_> = members.iter().map(|p| Some((&p.0, left))).collect();
+        list_levels(&paras)
+    };
+    // A paragraph in a list without items (a quote's, which has the margin
+    // of a list elsewhere on the page) is not in a list.
+    let first = lists(&members);
+    let with_items: HashSet<usize> = first
+        .path
+        .iter()
+        .zip(&members)
+        .filter(|(_, m)| labelled(&m.0))
+        .filter_map(|(path, _)| path.last().copied())
+        .collect();
+    let mut changed = false;
+    for (path, (p, _)) in first.path.iter().zip(&mut members) {
+        if path.last().is_some_and(|l| !with_items.contains(l)) {
+            p.depth = 0;
+            changed = true;
+        }
+    }
+    let Lists {
+        levels, mut path, ..
+    } = if changed { lists(&members) } else { first };
     let mut cursor: Option<f64> = None;
     let mut top = 0.0;
     let mut bottom = 0.0;
@@ -1392,7 +1465,7 @@ fn text_frame<'a>(
                 .filter(|b| *b > 0.0)
                 .unwrap_or(p.lines[0].runs[0].0.size * 1.2)
         };
-        let list = p.depth > 0 && levels[segment[k]].is_some();
+        let list = p.depth > 0;
         let tab_origin = if list { p.l } else { left };
         let mut spans: Vec<SpanLine> = p
             .lines
@@ -1404,6 +1477,9 @@ fn text_frame<'a>(
             "c" => Align::Center,
             "r" => Align::End,
             "l" => Align::Start,
+            // (The last line of a paragraph is not justified: where it is
+            // the only one, it has the room up to the frame's edge.)
+            _ if n == 1 => Align::Start,
             _ => Align::Justify,
         };
         // A picture before a line's text: a tab to the text. (The first
@@ -1455,10 +1531,9 @@ fn text_frame<'a>(
         let end = line_top + n as f64 * line_h;
         cursor = Some(end);
         bottom = end;
-        let labelled = !p.label.is_empty() || p.label_pic.is_some();
+        let labelled = labelled(&p);
         let label = p.label.clone();
         out.push(Paragraph {
-            level: if list { p.depth } else { 0 },
             lines: spans,
             align,
             space_before: space,
@@ -1471,7 +1546,7 @@ fn text_frame<'a>(
             },
             line_height: h,
             tab_origin,
-            list: segment[k],
+            lists: std::mem::take(&mut path[k]),
             labelled,
             label,
             visible,

@@ -974,45 +974,78 @@ pub fn list_style(levels: &[ListLevel], styles: &mut Styles) -> String {
     styles.lists.get(xml)
 }
 
+/// The lists of paragraphs (see [`list_levels`]).
+pub struct Lists<'a> {
+    /// The top-level list of each paragraph.
+    pub segment: Vec<usize>,
+    /// The levels of each list (`None` for what is outside lists): of the
+    /// top-level lists, then of the lists in them.
+    pub levels: Vec<Option<Vec<ListLevel<'a>>>>,
+    /// The lists each paragraph is in, the outermost first, as many as its
+    /// depth. The levels of a list in another are those of its own first
+    /// label and of the lists around it (two lists of one depth in one
+    /// list may be an itemize and an enumerate).
+    pub path: Vec<Vec<usize>>,
+}
+
+/// What tells apart the labels of two lists.
+fn label_key(p: &Para) -> Option<String> {
+    match (&p.bullet, &p.label_pic) {
+        _ if !p.label.is_empty() => Some(label_kind(&p.label)),
+        // (Beamer's bullets are pictures: another size, another bullet.)
+        (Some((_, b)), _) | (None, Some((_, b))) => Some(format!(
+            "picture {:.0} {:.0}",
+            (b[2] - b[0]) * 4.0,
+            (b[3] - b[1]) * 4.0
+        )),
+        _ => None,
+    }
+}
+
+/// A list open while the paragraphs are read.
+#[derive(Default)]
+struct OpenList {
+    /// Its index in [`Lists::levels`].
+    id: usize,
+    /// The kind of its labels, the number of the last and its text.
+    kind: Option<String>,
+    last: Option<u32>,
+    prev: Option<String>,
+}
+
+impl OpenList {
+    /// Notes the label of `p`; whether it starts another list: its kind is
+    /// another, or the numbers start again (two enumerates in a row).
+    fn starts_another(&mut self, p: &Para) -> bool {
+        let Some(key) = label_key(p) else {
+            return false;
+        };
+        let value = label_value(&p.label, self.prev.as_deref());
+        let another = self.kind.as_ref().is_some_and(|k| *k != key)
+            || value.is_some_and(|v| self.last.is_some_and(|l| v <= l));
+        self.prev = Some(label_body(&p.label));
+        self.kind = Some(key);
+        self.last = value;
+        another
+    }
+}
+
 /// The lists of paragraphs (each with the left edge its list's indents
-/// are from; `None`: what is not a paragraph, which ends a list): the
-/// list of each, a new one where a top-level label changes kind (an
-/// itemize after an enumerate), and each list's levels (`None` for what
-/// is outside lists).
-pub fn list_levels<'a>(
-    paras: &[Option<(&Para<'a>, f64)>],
-) -> (Vec<usize>, Vec<Option<Vec<ListLevel<'a>>>>) {
+/// are from; `None`: what is not a paragraph, which ends a list): a new
+/// one where a label changes kind (an itemize after an enumerate).
+pub fn list_levels<'a>(paras: &[Option<(&Para<'a>, f64)>]) -> Lists<'a> {
     let mut segment = vec![0usize; paras.len()];
     let mut seg = 0;
-    let mut kind: Option<String> = None;
-    // The number of the last top-level label.
-    let mut last: Option<u32> = None;
-    let mut prev: Option<String> = None;
+    let mut top = OpenList::default();
     for (k, p) in paras.iter().enumerate() {
         match p {
             Some((p, _)) if p.depth > 0 => {
-                if p.depth == 1 && (!p.label.is_empty() || p.label_pic.is_some()) {
-                    let key = if p.label.is_empty() {
-                        "picture".into()
-                    } else {
-                        label_kind(&p.label)
-                    };
-                    // A new list where the kind changes, or where the
-                    // numbers start again (two enumerates in a row).
-                    let value = label_value(&p.label, prev.as_deref());
-                    prev = Some(label_body(&p.label));
-                    if kind.as_ref().is_some_and(|k| *k != key)
-                        || value.is_some_and(|v| last.is_some_and(|l| v <= l))
-                    {
-                        seg += 1;
-                    }
-                    kind = Some(key);
-                    last = value;
+                if p.depth == 1 && top.starts_another(p) {
+                    seg += 1;
                 }
             }
             _ => {
-                (last, prev) = (None, None);
-                if kind.take().is_some() {
+                if std::mem::take(&mut top).kind.is_some() {
                     seg += 1;
                 }
             }
@@ -1020,7 +1053,7 @@ pub fn list_levels<'a>(
         segment[k] = seg;
     }
     // Each list's levels: one for each depth, from its first label.
-    let mut lists = Vec::new();
+    let mut levels: Vec<Option<Vec<ListLevel<'a>>>> = Vec::new();
     for s in 0..=seg {
         let members: Vec<(&Para, f64)> = paras
             .iter()
@@ -1029,15 +1062,14 @@ pub fn list_levels<'a>(
             .collect();
         let max_depth = members.iter().map(|p| p.0.depth).max().unwrap_or(0);
         if max_depth == 0 {
-            lists.push(None);
+            levels.push(None);
             continue;
         }
-        let mut levels = Vec::new();
-        for d in 1..=max_depth {
+        let level = |d| {
             let p = members
                 .iter()
-                .find(|p| p.0.depth == d && (!p.0.label.is_empty() || p.0.label_pic.is_some()));
-            levels.push(match p {
+                .find(|p| p.0.depth == d && label_key(p.0).is_some());
+            match p {
                 Some(&(p, left)) => p.level(left),
                 None => ListLevel::Label {
                     label: Vec::new(),
@@ -1045,61 +1077,139 @@ pub fn list_levels<'a>(
                     width: 0.0,
                     size: 10.0,
                 },
+            }
+        };
+        levels.push(Some((1..=max_depth).map(level).collect()));
+    }
+    // The lists in lists: each with the levels of the list around it, and
+    // its own from its first label.
+    let mut path = Vec::with_capacity(paras.len());
+    let mut open: Vec<OpenList> = Vec::new();
+    for (p, &s) in paras.iter().zip(&segment) {
+        let Some((p, left)) = p.filter(|p| p.0.depth > 0) else {
+            open.clear();
+            path.push(Vec::new());
+            continue;
+        };
+        if open.first().is_none_or(|o| o.id != s) {
+            open.clear();
+            open.push(OpenList {
+                id: s,
+                ..OpenList::default()
             });
         }
-        lists.push(Some(levels));
+        open.truncate(p.depth);
+        if p.depth > 1 && open.len() == p.depth && open[p.depth - 1].starts_another(p) {
+            open.pop();
+        }
+        while open.len() < p.depth {
+            let around = levels[open[open.len() - 1].id].clone();
+            open.push(OpenList {
+                id: levels.len(),
+                ..OpenList::default()
+            });
+            levels.push(around);
+        }
+        let list = &mut open[p.depth - 1];
+        if p.depth > 1
+            && list.kind.is_none()
+            && let Some(key) = label_key(p)
+        {
+            list.kind = Some(key);
+            list.last = label_value(&p.label, None);
+            list.prev = Some(label_body(&p.label));
+            if let Some(level) = levels[list.id]
+                .as_mut()
+                .and_then(|l| l.get_mut(p.depth - 1))
+            {
+                *level = p.level(left);
+            }
+        }
+        path.push(open.iter().map(|o| o.id).collect());
     }
-    (segment, lists)
+    Lists {
+        segment,
+        levels,
+        path,
+    }
 }
 
 /// The lists open around the paragraphs being written.
 #[derive(Default)]
 pub struct Nesting {
-    /// The list (see [`list_levels`]) and how many levels are open.
-    current: Option<usize>,
-    open: usize,
+    /// The lists (see [`list_levels`]), and whether the item open in each
+    /// has a label.
+    open: Vec<(usize, bool)>,
 }
 
 impl Nesting {
-    /// Opens and closes lists for a paragraph of list `segment` at depth
-    /// `depth` (0: outside lists), a new item if it is `labelled`; the
-    /// list's style is `style`.
+    /// Opens and closes lists for a paragraph in the lists `path`, a new
+    /// item if it is `labelled`; `styles`: the lists' styles.
     pub fn to(
         &mut self,
         out: &mut String,
-        segment: usize,
-        depth: usize,
+        path: &[usize],
         labelled: bool,
-        style: Option<&str>,
+        styles: &[Option<String>],
     ) {
-        if self.current != Some(segment) {
-            self.close(out);
-            self.current = Some(segment);
+        let same = self
+            .open
+            .iter()
+            .zip(path)
+            .take_while(|(o, p)| o.0 == **p)
+            .count();
+        self.close_to(out, same);
+        let depth = path.len();
+        if depth > 0 && self.open.len() == depth && labelled {
+            let last = &mut self.open[depth - 1].1;
+            out.push_str(end_of_item(*last));
+            out.push_str("<text:list-item>");
+            *last = true;
         }
-        while self.open > depth {
-            out.push_str("</text:list-item></text:list>");
-            self.open -= 1;
-        }
-        if depth > 0 && self.open == depth && labelled {
-            out.push_str("</text:list-item><text:list-item>");
-        }
-        while self.open < depth {
-            match (style, self.open) {
-                (Some(ls), 0) => {
-                    let _ = write!(out, "<text:list text:style-name=\"{ls}\"><text:list-item>");
+        while self.open.len() < depth {
+            let k = self.open.len();
+            let style = styles[path[k]].as_deref();
+            let around = k.checked_sub(1).and_then(|k| styles[path[k]].as_deref());
+            match style.filter(|_| style != around) {
+                Some(s) => {
+                    let _ = write!(out, "<text:list text:style-name=\"{s}\">");
                 }
-                _ => out.push_str("<text:list><text:list-item>"),
+                None => out.push_str("<text:list>"),
             }
-            self.open += 1;
+            // A paragraph without a label (a quote's) starts no item, nor
+            // do the lists around a list that starts one.
+            let item = labelled && k + 1 == depth;
+            out.push_str(if item {
+                "<text:list-item>"
+            } else {
+                "<text:list-header>"
+            });
+            self.open.push((path[k], item));
+        }
+    }
+
+    /// Closes the lists open beyond the first `depth`.
+    fn close_to(&mut self, out: &mut String, depth: usize) {
+        while self.open.len() > depth
+            && let Some((_, item)) = self.open.pop()
+        {
+            out.push_str(end_of_item(item));
+            out.push_str("</text:list>");
         }
     }
 
     /// Closes the lists open.
     pub fn close(&mut self, out: &mut String) {
-        while self.open > 0 {
-            out.push_str("</text:list-item></text:list>");
-            self.open -= 1;
-        }
+        self.close_to(out, 0);
+    }
+}
+
+/// The end of a list's item, or of its header.
+fn end_of_item(item: bool) -> &'static str {
+    if item {
+        "</text:list-item>"
+    } else {
+        "</text:list-header>"
     }
 }
 
@@ -1305,14 +1415,12 @@ pub enum GridSlot<'a> {
     },
 }
 
-/// An empty cell, and a covered one.
-pub const EMPTY_CELL: &str =
-    "<table:table-cell office:value-type=\"string\"><text:p/></table:table-cell>";
+/// A covered cell.
 pub const COVERED_CELL: &str = "<table:covered-table-cell/>";
 
 /// A `table:table-cell` of style `style` spanning `columns` and `rows`
 /// (the covered cells after it are slots of their own), `body` its
-/// paragraphs.
+/// paragraphs (none for an empty cell).
 pub fn cell_xml(style: &str, columns: usize, rows: usize, body: &str) -> String {
     let mut spanned = String::new();
     if columns > 1 {
@@ -1321,11 +1429,7 @@ pub fn cell_xml(style: &str, columns: usize, rows: usize, body: &str) -> String 
     if rows > 1 {
         let _ = write!(spanned, " table:number-rows-spanned=\"{rows}\"");
     }
-    let body = if body.trim().is_empty() {
-        "<text:p/>"
-    } else {
-        body.trim_end()
-    };
+    let body = body.trim_end();
     format!(
         "<table:table-cell table:style-name=\"{style}\"{spanned} office:value-type=\"string\">{body}</table:table-cell>"
     )

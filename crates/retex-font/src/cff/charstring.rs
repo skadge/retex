@@ -7,9 +7,10 @@
 //!
 //! Supported: all path construction operators (including the flex family),
 //! hints (stems are counted to size the hint masks), local and global
-//! subroutines and the arithmetic/storage operators. The deprecated `seac`
-//! form of `endchar` (accented characters from Standard Encoding) is not
-//! supported and is reported as [`Error::Unsupported`].
+//! subroutines, the arithmetic/storage operators and the deprecated `seac`
+//! form of `endchar` (appendix C: an accented character made of two glyphs
+//! named by their codes in Standard Encoding), whose glyphs
+//! [`Context::standard_glyph`] finds.
 
 use super::Index;
 use crate::Error;
@@ -199,7 +200,7 @@ impl OutlineSink for NullSink {
 }
 
 /// Everything a charstring needs besides its own bytes.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub struct Context<'a> {
     /// The CFF data the subroutine INDEXes point into.
     pub data: &'a [u8],
@@ -211,6 +212,9 @@ pub struct Context<'a> {
     pub default_width_x: f64,
     /// `nominalWidthX` of the glyph's Private DICT.
     pub nominal_width_x: f64,
+    /// The charstring of the glyph of a code in Standard Encoding, for
+    /// accented characters.
+    pub standard_glyph: &'a dyn Fn(usize) -> Option<&'a [u8]>,
 }
 
 /// The subroutine number bias for an INDEX of `count` subroutines.
@@ -275,8 +279,8 @@ impl std::ops::DerefMut for Stack {
     }
 }
 
-struct Interp<'a, 's, S: OutlineSink + ?Sized> {
-    ctx: &'a Context<'a>,
+struct Interp<'a, 'c, 's, S: OutlineSink + ?Sized> {
+    ctx: &'c Context<'a>,
     sink: &'s mut S,
     stack: Stack,
     transient: [f64; 32],
@@ -286,6 +290,8 @@ struct Interp<'a, 's, S: OutlineSink + ?Sized> {
     width: Option<f64>,
     open: bool,
     done: bool,
+    /// Whether this is a glyph of an accented character.
+    component: bool,
     seed: u32,
     work: Work,
 }
@@ -311,6 +317,7 @@ pub fn interpret<S: OutlineSink + ?Sized>(
         width: None,
         open: false,
         done: false,
+        component: false,
         seed: 1,
         work: Work::glyph(),
     };
@@ -318,7 +325,7 @@ pub fn interpret<S: OutlineSink + ?Sized>(
     Ok(it.width.unwrap_or(ctx.default_width_x))
 }
 
-impl<S: OutlineSink + ?Sized> Interp<'_, '_, S> {
+impl<S: OutlineSink + ?Sized> Interp<'_, '_, '_, S> {
     fn push(&mut self, v: f64) -> Result<(), Error> {
         if self.stack.push(v) {
             Ok(())
@@ -572,9 +579,10 @@ impl<S: OutlineSink + ?Sized> Interp<'_, '_, S> {
                 }
                 11 => return Ok(()),
                 14 => {
-                    self.take_width(false, 0);
-                    if self.stack.len() >= 4 {
-                        return Err(Error::Unsupported("seac accented characters"));
+                    let accented = self.stack.len() >= 4;
+                    self.take_width(false, if accented { 4 } else { 0 });
+                    if accented {
+                        self.accented()?;
                     }
                     self.stack.clear();
                     self.open = false;
@@ -587,6 +595,32 @@ impl<S: OutlineSink + ?Sized> Interp<'_, '_, S> {
                 }
                 _ => return Err(Error::Malformed("reserved charstring operator")),
             }
+        }
+        Ok(())
+    }
+
+    /// `adx ady bchar achar endchar`: the glyph of code `bchar`, and that
+    /// of `achar` with its origin at (`adx`, `ady`).
+    fn accented(&mut self) -> Result<(), Error> {
+        if self.component {
+            return Err(Error::Malformed("an accented character of accented ones"));
+        }
+        let k = self.stack.len() - 4;
+        let (adx, ady) = (self.stack[k], self.stack[k + 1]);
+        let (base, accent) = (self.stack[k + 2], self.stack[k + 3]);
+        for (code, x, y) in [(base, 0.0, 0.0), (accent, adx, ady)] {
+            let glyph = (self.ctx.standard_glyph)(code as usize)
+                .ok_or(Error::Malformed("no glyph for an accented character"))?;
+            self.stack.clear();
+            (self.x, self.y) = (x, y);
+            (self.nstems, self.open, self.done) = (0, false, false);
+            // (The glyph's own width, if it has one, is not the
+            // character's.)
+            let width = self.width.take();
+            self.component = true;
+            self.run(glyph, 0)?;
+            self.component = false;
+            self.width = width;
         }
         Ok(())
     }
@@ -761,6 +795,7 @@ mod tests {
             local_subrs: &empty,
             default_width_x: 500.0,
             nominal_width_x: 100.0,
+            standard_glyph: &|_| None,
         };
         let mut b = BBoxes::default();
         let w = interpret(&ctx, code, &mut b).unwrap();
@@ -812,6 +847,52 @@ mod tests {
         assert_eq!(b.exact, Some([0.0, 0.0, 100.0, 75.0]));
     }
 
+    /// `endchar` with four operands: the base glyph, and the accent moved.
+    #[test]
+    fn accented_characters() {
+        // A box of 100 by 100 at (0, 0), its own width 7.
+        let mut glyph = Vec::new();
+        for v in [7, 0, 0] {
+            glyph.extend(n(v));
+        }
+        glyph.push(21);
+        for v in [100, 0, 0, 100] {
+            glyph.extend(n(v));
+        }
+        glyph.extend([5, 14]);
+        let accented = |codes: [i32; 2], width: &[i32]| {
+            let mut c = Vec::new();
+            for v in width.iter().chain(&[30, 200]).chain(&codes) {
+                c.extend(n(*v));
+            }
+            c.push(14);
+            c
+        };
+        // (Code 1 is an accented character itself.)
+        let own = accented([101, 194], &[]);
+        let empty = Index::default();
+        let ctx = Context {
+            data: &[],
+            global_subrs: &empty,
+            local_subrs: &empty,
+            default_width_x: 500.0,
+            nominal_width_x: 100.0,
+            standard_glyph: &|code| match code {
+                101 | 194 => Some(&glyph),
+                1 => Some(&own),
+                _ => None,
+            },
+        };
+        for (width, expected) in [(&[][..], 500.0), (&[50][..], 150.0)] {
+            let mut b = BBoxes::default();
+            let c = accented([101, 194], width);
+            assert_eq!(interpret(&ctx, &c, &mut b).unwrap(), expected);
+            assert_eq!(b.control, Some([0.0, 0.0, 130.0, 300.0]));
+        }
+        assert!(interpret(&ctx, &accented([101, 5], &[]), &mut NullSink).is_err());
+        assert!(interpret(&ctx, &accented([1, 194], &[]), &mut NullSink).is_err());
+    }
+
     /// Subroutine k calls subroutine k + 1 twenty times, up to subroutine 9.
     #[test]
     fn nested_subroutines_are_limited() {
@@ -825,6 +906,7 @@ mod tests {
             local_subrs: &Index::parse(&data, 0).unwrap(),
             default_width_x: 0.0,
             nominal_width_x: 0.0,
+            standard_glyph: &|_| None,
         };
         // The last levels alone are within the limit.
         assert!(interpret(&ctx, &[32 + 7, 10, 14], &mut NullSink).is_ok());
@@ -849,6 +931,7 @@ mod tests {
                 local_subrs: &empty,
                 default_width_x: 0.0,
                 nominal_width_x: 0.0,
+                standard_glyph: &|_| None,
             };
             let _ = interpret(&ctx, c, &mut NullSink);
         }

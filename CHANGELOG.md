@@ -5,6 +5,22 @@
 * EPUB, and HTML split into pages: in a document with end notes, the numbers
   of the notes start again at 1 in each chapter (on each page), where the
   notes are. They ran through the whole document (TeXCraft #274).
+* `--log-file=FILE` also writes every message of a build in full to a file,
+  while the terminal keeps its short list (#129).
+* ODP and PPTX (#128):
+  * Lists of the same depth in one text box keep their own labels. The items of
+    an enumeration after an itemization were bulleted, and the other way round.
+  * Tables have the row and cell colours of colortbl, and rows as high as
+    TeX's, also those with empty cells.
+  * A `quote` no longer starts with a dot.
+  * In ODP, text after a tab in an indented paragraph, such as the code of a
+    listing with line numbers, is at TeX's place, and a line that is a paragraph
+    of its own is neither justified nor broken.
+* SVG, ODP, PPTX and the other formats that convert pages: accented letters of
+  included PDF figures are no longer missing or replaced by others (fonts with
+  the encodings `WinAnsiEncoding` and `MacRomanEncoding`, or with an encoding
+  of their own in CFF format, and accented characters composed of two glyphs)
+  (#128).
 
 ## 2.15.0 (2026-12-29)
 

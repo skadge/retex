@@ -5,6 +5,8 @@
 //! are CIDs. The embedded programs give the outlines: Type 1 (`FontFile`),
 //! CFF (`FontFile3`, name-keyed or CID-keyed) and TrueType (`FontFile2`).
 
+mod encoding;
+
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -239,17 +241,24 @@ impl Font {
                 .map(|fd| load_program(pdf, fd, &base_font, warn))
                 .unwrap_or((Program::None, [0.001, 0.0, 0.0, 0.001, 0.0, 0.0]))
         };
-        // The encoding: the base (standard, or the program's own), then
-        // the differences.
-        let mut encoding: Vec<Option<String>> = (0..256)
-            .map(|c| retex_font::type1::standard_encoding_name(c).map(str::to_owned))
-            .collect();
-        if let Program::Type1 { .. } = program
-            && let Some(builtin) = builtin_encoding(pdf, fd.as_ref())
-        {
-            encoding = builtin;
-        }
-        match d.get(b"Encoding").and_then(|e| resolve(pdf, e)) {
+        // The encoding: the base (the one named, the program's own, or
+        // the standard one), then the differences.
+        let entry = d.get(b"Encoding").and_then(|e| resolve(pdf, e));
+        let base = match &entry {
+            Some(Object::Dict(ed)) => name_of(ed.get(b"BaseEncoding")),
+            e => name_of(e.as_ref()),
+        };
+        let builtin = || match &program {
+            Program::Type1 { .. } => builtin_encoding(pdf, fd.as_ref()),
+            Program::Cff { cff, .. } => cff.encoding(),
+            _ => None,
+        };
+        let mut encoding = base
+            .and_then(|n| encoding::named(&n))
+            .or_else(builtin)
+            .or_else(|| encoding::named("StandardEncoding"))
+            .unwrap_or_default();
+        match entry {
             Some(Object::Dict(ed)) => {
                 if let Some(Object::Array(diffs)) =
                     ed.get(b"Differences").and_then(|x| resolve(pdf, x))
@@ -590,7 +599,9 @@ pub fn name_unicode(n: &str) -> Option<String> {
         "dollar" => "$",
         "percent" => "%",
         "ampersand" => "&",
-        "quoteright" | "quotesingle" => "’",
+        "quoteright" => "’",
+        "quotesingle" => "'",
+        "grave" => "`",
         "parenleft" => "(",
         "parenright" => ")",
         "asterisk" => "*",
@@ -677,6 +688,52 @@ pub fn name_unicode(n: &str) -> Option<String> {
         "udieresis" => "ü",
         "Eacute" => "É",
         "Egrave" => "È",
+        "Ecircumflex" => "Ê",
+        "Edieresis" => "Ë",
+        "Acircumflex" => "Â",
+        "Atilde" => "Ã",
+        "Aring" => "Å",
+        "Icircumflex" => "Î",
+        "Idieresis" => "Ï",
+        "Iacute" => "Í",
+        "Igrave" => "Ì",
+        "Ntilde" => "Ñ",
+        "Oacute" => "Ó",
+        "Ograve" => "Ò",
+        "Ocircumflex" => "Ô",
+        "Otilde" => "Õ",
+        "Uacute" => "Ú",
+        "Ugrave" => "Ù",
+        "Ucircumflex" => "Û",
+        "Yacute" => "Ý",
+        "yacute" => "ý",
+        "ydieresis" => "ÿ",
+        "Ydieresis" => "Ÿ",
+        "Eth" => "Ð",
+        "eth" => "ð",
+        "Thorn" => "Þ",
+        "thorn" => "þ",
+        "Scaron" => "Š",
+        "scaron" => "š",
+        "Zcaron" => "Ž",
+        "zcaron" => "ž",
+        "florin" => "ƒ",
+        "perthousand" => "‰",
+        "trademark" => "™",
+        "guilsinglleft" => "‹",
+        "guilsinglright" => "›",
+        "cent" => "¢",
+        "currency" => "¤",
+        "brokenbar" => "¦",
+        "logicalnot" => "¬",
+        "ordfeminine" => "ª",
+        "ordmasculine" => "º",
+        "onesuperior" => "¹",
+        "twosuperior" => "²",
+        "threesuperior" => "³",
+        "onequarter" => "¼",
+        "onehalf" => "½",
+        "threequarters" => "¾",
         "Aacute" => "Á",
         "Agrave" => "À",
         "Adieresis" => "Ä",

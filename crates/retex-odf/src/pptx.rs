@@ -392,7 +392,7 @@ fn text_of(deck: &Deck, class: &str, styles: &mut Styles) -> Vec<Option<(String,
     for slide in &deck.slides {
         for f in slide.frames.iter().filter(|f| f.class == Some(class)) {
             for p in &f.paras {
-                let level = p.level.min(8);
+                let level = p.level().min(8);
                 while count.len() <= level {
                     count.push(HashMap::new());
                 }
@@ -791,7 +791,7 @@ impl Pptx {
                         },
                         Target::Para(f, k) => {
                             let spid = frame_ids[f];
-                            let lvl = slide.frames[f].paras[k].level.max(1);
+                            let lvl = slide.frames[f].paras[k].level().max(1);
                             let b = builds.text.entry(spid).or_insert((true, 1));
                             *b = (true, b.1.max(lvl));
                             Effect {
@@ -1193,10 +1193,9 @@ impl Pptx {
         // The margin and first line's indent, and the bullet.
         let level = f
             .lists
-            .get(p.list)
+            .get(p.lists.last().copied().unwrap_or(usize::MAX))
             .and_then(Option::as_ref)
-            .filter(|_| p.level > 0)
-            .and_then(|levels| levels.get(p.level - 1).or(levels.last()));
+            .and_then(|levels| levels.get(p.level() - 1).or(levels.last()));
         let (mut mar_l, mut indent, bullet) = match level {
             None => (p.margin.max(0.0), p.indent, "<a:buNone/>".to_owned()),
             Some(ListLevel::Image {
@@ -1253,8 +1252,8 @@ impl Pptx {
             }
             runs.push_str(&self.runs(line, f.x + mar_l, &mut tabs, styles));
         }
-        let lvl = if p.level > 0 {
-            format!(" lvl=\"{}\"", (p.level - 1).min(8))
+        let lvl = if p.level() > 0 {
+            format!(" lvl=\"{}\"", (p.level() - 1).min(8))
         } else {
             String::new()
         };
@@ -1343,18 +1342,9 @@ impl Pptx {
                 }
             }
         }
-        let size = t
-            .rows
-            .iter()
-            .flat_map(|r| &r.cells)
-            .find_map(|s| match s {
-                Slot::Cell(c) => c.lines.first().and_then(|l| l.spans.spans.first()),
-                _ => None,
-            })
-            .map_or(10.0, |s| s.run.size);
         let empty_para = format!(
             "<a:p><a:endParaRPr lang=\"en-US\" sz=\"{}\"/></a:p>",
-            centipoints(size)
+            centipoints(t.text_size())
         );
         let mut grid = String::new();
         for w in &t.columns {
@@ -1380,16 +1370,23 @@ impl Pptx {
                             let runs = self.runs(&line.spans, 0.0, &mut tabs, styles);
                             let _ = write!(
                                 body,
-                                "<a:p><a:pPr marL=\"{}\" marR=\"{}\" algn=\"{}\"><a:buNone/></a:pPr>{runs}</a:p>",
+                                "<a:p><a:pPr marL=\"{}\" marR=\"{}\" algn=\"{}\">{}<a:buNone/></a:pPr>{runs}</a:p>",
                                 emu(line.margin_left.max(0.0)),
                                 emu(line.margin_right.max(0.0)),
-                                align(line.align)
+                                align(line.align),
+                                line.height.map_or(String::new(), |h| format!(
+                                    "<a:lnSpc><a:spcPts val=\"{}\"/></a:lnSpc>",
+                                    centipoints(h)
+                                ))
                             );
                         }
                         if body.is_empty() {
                             body.clone_from(&empty_para);
                         }
-                        (body, cell_props(&cell.rules, cell.middle))
+                        (
+                            body,
+                            cell_props(&cell.rules, cell.middle, cell.background.as_deref()),
+                        )
                     }
                     _ => {
                         if h[r][c] {
@@ -1404,7 +1401,7 @@ impl Pptx {
                             left: Rule::None,
                             right: Rule::None,
                         };
-                        (empty_para.clone(), cell_props(&none, false))
+                        (empty_para.clone(), cell_props(&none, false, None))
                     }
                 };
                 // CT_TableCell: txBody, tcPr.
@@ -1514,9 +1511,15 @@ fn pic(
 }
 
 /// A table cell's properties: no margins, its vertical alignment, TeX's
-/// rules as its lines (`lnL`, `lnR`, `lnT`, `lnB`, in this order), no
-/// fill.
-fn cell_props(rules: &Rules, middle: bool) -> String {
+/// rules as its lines (`lnL`, `lnR`, `lnT`, `lnB`, in this order), its
+/// background (`#rrggbb`).
+fn cell_props(rules: &Rules, middle: bool, background: Option<&str>) -> String {
+    let fill = background.map_or("<a:noFill/>".to_owned(), |c| {
+        format!(
+            "<a:solidFill><a:srgbClr val=\"{}\"/></a:solidFill>",
+            c.trim_start_matches('#').to_ascii_uppercase()
+        )
+    });
     let line = |tag: &str, r: Rule| match r {
         Rule::None => format!("<a:{tag} w=\"0\"><a:noFill/></a:{tag}>"),
         Rule::Single(w) => format!(
@@ -1530,7 +1533,7 @@ fn cell_props(rules: &Rules, middle: bool) -> String {
         ),
     };
     format!(
-        "<a:tcPr marL=\"0\" marR=\"0\" marT=\"0\" marB=\"0\" anchor=\"{}\">{}{}{}{}<a:noFill/></a:tcPr>",
+        "<a:tcPr marL=\"0\" marR=\"0\" marT=\"0\" marB=\"0\" anchor=\"{}\">{}{}{}{}{fill}</a:tcPr>",
         if middle { "ctr" } else { "b" },
         line("lnL", rules.left),
         line("lnR", rules.right),

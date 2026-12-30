@@ -298,6 +298,50 @@ impl Cff {
         self.string(*self.charset.get(gid as usize)?)
     }
 
+    /// The glyph names of the font's own encoding, by code (name-keyed
+    /// fonts only; `None` for the predefined Expert encoding, or if it
+    /// cannot be read).
+    pub fn encoding(&self) -> Option<Vec<Option<String>>> {
+        if self.is_cid {
+            return None;
+        }
+        let offset = match self.top.int(op::ENCODING).unwrap_or(0) {
+            0 => {
+                let name = |c| crate::type1::standard_encoding_name(c).map(str::to_owned);
+                return Some((0..256).map(name).collect());
+            }
+            1 => return None,
+            o => usize::try_from(o).ok()?,
+        };
+        let mut out = vec![None; 256];
+        let mut r = Reader::at(&self.data, offset).ok()?;
+        let format = r.u8().ok()?;
+        // Glyphs in order, from the one after .notdef.
+        let mut gid = 1u16;
+        for _ in 0..r.u8().ok()? {
+            let first = r.u8().ok()?;
+            let left = match format & 0x7f {
+                0 => 0,
+                1 => r.u8().ok()?,
+                _ => return None,
+            };
+            for code in usize::from(first)..=usize::from(first) + usize::from(left) {
+                if let Some(slot) = out.get_mut(code) {
+                    *slot = self.glyph_name(gid).map(str::to_owned);
+                }
+                gid = gid.checked_add(1)?;
+            }
+        }
+        // The supplement: more codes, by name.
+        if format & 0x80 != 0 {
+            for _ in 0..r.u8().ok()? {
+                let code = r.u8().ok()?;
+                out[usize::from(code)] = self.string(r.u16().ok()?).map(str::to_owned);
+            }
+        }
+        Some(out)
+    }
+
     /// The Private DICT that applies to glyph `gid`.
     pub fn private_for(&self, gid: u16) -> &PrivateDict {
         if self.is_cid {
@@ -341,6 +385,12 @@ impl Cff {
             local_subrs: &p.subrs,
             default_width_x: p.default_width_x,
             nominal_width_x: p.nominal_width_x,
+            standard_glyph: &|code| {
+                let name = crate::type1::standard_encoding_name(code)?;
+                let gid =
+                    (0..self.num_glyphs() as u16).find(|&g| self.glyph_name(g) == Some(name))?;
+                self.charstring(gid)
+            },
         };
         charstring::interpret(&ctx, cs, sink)
     }
@@ -449,4 +499,54 @@ pub(crate) fn parse_fd_select(data: &[u8], offset: usize, n: usize) -> Result<Ve
         _ => return Err(Error::Malformed("unknown FDSelect format")),
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A font of three empty glyphs (`.notdef`, `space`, `exclam`: the
+    /// charset is the predefined one) with the encoding `data`.
+    fn font(data: &[u8]) -> Cff {
+        let build = |encoding: usize, glyphs: usize| {
+            let mut out = vec![1, 0, 4, 4];
+            write_index(&mut out, &[b"F"]);
+            let mut top = Vec::new();
+            dict::write_int5(&mut top, encoding as i32);
+            top.push(op::ENCODING as u8);
+            dict::write_int5(&mut top, glyphs as i32);
+            top.push(op::CHAR_STRINGS as u8);
+            write_index(&mut out, &[&top]);
+            write_index(&mut out, &[]);
+            write_index(&mut out, &[]);
+            let at = out.len();
+            out.extend(data);
+            let glyphs = out.len();
+            write_index(&mut out, &[&[14], &[14], &[14]]);
+            (out, at, glyphs)
+        };
+        // (The offsets do not change the dictionary's size.)
+        let (_, encoding, glyphs) = build(0, 0);
+        Cff::parse(&build(encoding, glyphs).0).unwrap()
+    }
+
+    #[test]
+    fn own_encodings() {
+        let codes = |data: &[u8]| -> Vec<(usize, String)> {
+            let e = font(data).encoding().unwrap();
+            e.into_iter()
+                .enumerate()
+                .filter_map(|(c, n)| Some((c, n?)))
+                .collect()
+        };
+        let named = |c: usize, n: &str| (c, n.to_owned());
+        let both = [named(65, "space"), named(66, "exclam")];
+        // Codes, a range of codes, codes and a supplement (string 2 is
+        // `exclam`).
+        assert_eq!(codes(&[0, 2, 65, 66]), both);
+        assert_eq!(codes(&[1, 1, 65, 1]), both);
+        assert_eq!(codes(&[0x80, 1, 65, 1, 66, 0, 2]), both);
+        // Cut short.
+        assert!(font(&[1, 200]).encoding().is_none_or(|e| e.len() == 256));
+    }
 }

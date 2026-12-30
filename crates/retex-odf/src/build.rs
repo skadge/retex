@@ -35,8 +35,8 @@ use crate::inlines::{
     unique_anchors,
 };
 use crate::para::{
-    Grid, GridSlot, Hole, Para, Part, TEXT_NESTED, alt, background, hundredth, item_value, lines,
-    list_level, list_levels, padding, para_parts, rules,
+    Grid, GridSlot, Hole, Lists, Para, Part, TEXT_NESTED, alt, background, hundredth, item_value,
+    lines, list_level, list_levels, padding, para_parts, rules,
 };
 use crate::picture::{cut_group, draws, float_picture, only_rules, region_picture};
 use crate::references::{reference, references};
@@ -3967,9 +3967,13 @@ fn render(
         .iter()
         .map(|c| c.para.as_ref().map(|p| (p, c.left)))
         .collect();
-    let (segment, levels) = list_levels(&paras);
+    // (The lists in lists get theirs from `Tree::item_style`.)
+    let Lists {
+        segment, levels, ..
+    } = list_levels(&paras);
     let list_styles: Vec<Option<ListId>> = levels
         .iter()
+        .take(segment.last().map_or(0, |s| s + 1))
         .map(|levels| {
             let levels = levels.as_ref()?;
             let levels = levels.iter().map(|l| list_level(l, &mut store.fonts));

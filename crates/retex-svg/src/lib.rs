@@ -2243,14 +2243,14 @@ impl Writer<'_> {
                 }
                 o => {
                     let adj = num(o).unwrap_or(0.0);
-                    if adj <= -150.0 && !spaced.is_empty() && !spaced.ends_with(' ') {
+                    // In a monospaced font, a space per glyph width (from a half).
+                    let w = mono.map_or(f64::MAX, |w| w / 1000.0);
+                    let least = mono.map_or(150.0, |w| (w / 2.0).max(150.0));
+                    if adj <= -least && !spaced.is_empty() && !spaced.ends_with(' ') {
                         if self.editable {
                             xs.push(advance / (size * th).max(1e-9));
                             text.push(' ');
                         }
-                        // In a monospaced font, a space per glyph width:
-                        // the spaces of verbatim text.
-                        let w = mono.map_or(f64::MAX, |w| w / 1000.0);
                         let n = ((-adj / 1000.0 / w).round() as usize).clamp(1, 64);
                         for j in 0..n {
                             spaced.push(' ');

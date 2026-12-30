@@ -501,3 +501,115 @@ int ticks ;                              /* remark */
     assert!(slide(4).contains("<a:tab "), "{}", slide(4));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Lists of one depth with their own labels, a quote without one, the
+/// colours of tables and the height of their empty cells, the tab stops of
+/// an indented line (#128).
+#[test]
+fn slides_keep_labels_colours_and_empty_cells() {
+    if !have("beamer.cls") || !have("listings.sty") || !have("colortbl.sty") {
+        eprintln!("skipped: beamer, listings or colortbl is not installed");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("retex-odp-labels-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("t.tex"),
+        r"\documentclass[xcolor=table]{beamer}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\scriptsize,numbers=left,numberstyle=\tiny,columns=fixed}
+\begin{document}
+\begin{frame}{Lists}
+  \begin{itemize}
+    \item a \begin{itemize}\item bullet\end{itemize}
+    \item b \begin{enumerate}\item number\end{enumerate}
+  \end{itemize}
+  \begin{quote}quoted\end{quote}
+\end{frame}
+\begin{frame}{Table}
+  \begin{tabular}{cc}
+    \rowcolor[rgb]{1,0,0}red & \\
+    & plain
+  \end{tabular}
+\end{frame}
+\begin{frame}[fragile]{Code}
+\begin{lstlisting}
+code ;
+\end{lstlisting}
+\end{frame}
+\end{document}
+",
+    )
+    .unwrap();
+    let convert = |format: &str, part: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args([
+                "-interaction=nonstopmode",
+                &format!("--output-format={format}"),
+                "t.tex",
+            ])
+            .env("RETEX_CACHE", dir.join("cache"))
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let data = std::fs::read(dir.join(format!("t.{format}")))
+            .unwrap_or_else(|_| panic!("no file: {}", String::from_utf8_lossy(&out.stderr)));
+        let files = retex_odf::unzip(&data).expect("a ZIP package");
+        let file = files.iter().find(|f| f.0 == part).unwrap();
+        String::from_utf8(file.1.clone()).unwrap()
+    };
+    let content = convert("odp", "content.xml");
+    let style = |name: &str| {
+        let def = content
+            .split(&format!("style:name=\"{name}\""))
+            .nth(1)
+            .unwrap();
+        // (A list's style ends with its own element.)
+        let end = def.find("</style:style>").unwrap();
+        def[..def.find("</text:list-style>").map_or(end, |e| e.min(end))].to_owned()
+    };
+    // The value of the last `attr` before `text`.
+    let last = |attr: &str, text: &str| {
+        let before = &content[..content.find(&format!(">{text}")).unwrap()];
+        let v = before.rsplit(&format!("{attr}=\"")).next().unwrap();
+        v[..v.find('"').unwrap()].to_owned()
+    };
+    // The second level of the list of `number`, whose style is its own.
+    let list = style(&last("<text:list text:style-name", "number"));
+    let level = list.split("text:level=\"2\"").nth(1).unwrap();
+    assert!(level.starts_with(" style:num-format=\"1\""), "{list}");
+    let list = style(&last("<text:list text:style-name", "bullet"));
+    let level = list.split("text:level=\"2\"").nth(1).unwrap();
+    assert!(!level.starts_with(" style:num-format"), "{list}");
+    // The quote is in no list.
+    let quoted = &content[..content.find(">quoted").unwrap()];
+    let frame = &quoted[quoted.rfind("<draw:text-box>").unwrap()..];
+    assert_eq!(
+        frame.matches("<text:list-item>").count(),
+        frame.matches("</text:list-item>").count(),
+        "{frame}"
+    );
+    // The row's colour, also of its empty cell, which has the size of the
+    // table's text and no paragraph.
+    assert!(content.contains("draw:fill=\"solid\" draw:fill-color=\"#ff0000\""));
+    let table = content.split("<table:table>").nth(1).unwrap();
+    let empty = &table[..table.find("\"string\"></table:table-cell>").unwrap()];
+    let name = empty.rsplit("table:style-name=\"").next().unwrap();
+    let def = style(&name[..name.find('"').unwrap()]);
+    assert!(
+        def.contains("#ff0000") && def.contains("fo:font-size="),
+        "{def}"
+    );
+    // The code starts at the paragraph's margin, which tabs are from.
+    let para = style(&last("<text:p text:style-name", "code"));
+    let stop = para.split("style:position=\"").nth(1).unwrap();
+    let stop: f64 = stop[..stop.find("pt").unwrap()].parse().unwrap();
+    assert!(stop.abs() < 2.0, "{para}");
+    assert!(para.contains("fo:text-align=\"start\""), "{para}");
+
+    let slide = convert("pptx", "ppt/slides/slide2.xml");
+    let cells = slide.matches("<a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></a:tcPr>");
+    assert_eq!(cells.count(), 2, "{slide}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
