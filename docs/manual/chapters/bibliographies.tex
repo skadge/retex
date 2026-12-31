@@ -117,7 +117,8 @@ to \TeX's search path, before those of \var{TEXINPUTS} or
 \opt{--texinputs}; when neither is set, the default path comes after
 them. A project that keeps a Beamer theme or a class in a folder of its
 own is built so by latexmk, Overleaf and retex alike. The
-same is read for \var{BIBINPUTS}, the databases of BibTeX and biber, and
+same is read for \var{LUAINPUTS}, the files that Lua code loads with
+\texttt{require}, for \var{BIBINPUTS}, the databases of BibTeX and biber,
 for \var{BSTINPUTS}, the styles of BibTeX, for \var{TEXFONTS}, the font
 files that a document names (\texttt{\textbackslash setmainfont\{Own.otf\}}), and as an
 assignment to the environment:

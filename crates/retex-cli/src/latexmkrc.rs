@@ -3,7 +3,7 @@
 //! `$biber`), so that a project set up for latexmk
 //! (`$makeindex = 'texindy -L french -C utf8 %O -o %D %S';`) gets the
 //! same index and bibliography with retex, and the search paths
-//! `TEXINPUTS`, `BIBINPUTS`, `BSTINPUTS` and `TEXFONTS` that
+//! `TEXINPUTS`, `LUAINPUTS`, `BIBINPUTS`, `BSTINPUTS` and `TEXFONTS` that
 //! `ensure_path('TEXINPUTS', './style//');` or an assignment to
 //! `$ENV{'TEXINPUTS'}` sets.
 //!
@@ -78,9 +78,15 @@ pub fn setting(doc_dir: &Path, name: &str) -> Option<Setting> {
     found.filter(|s| !s.template.trim_start().starts_with("internal "))
 }
 
-/// The search paths a configuration file can set: for TeX, for BibTeX and
-/// biber, and for the fonts of every format.
-pub const SEARCH_PATHS: [&str; 4] = ["TEXINPUTS", "BIBINPUTS", "BSTINPUTS", "TEXFONTS"];
+/// The search paths a configuration file can set: for TeX, for Lua files,
+/// for BibTeX and biber, and for the fonts of every format.
+pub const SEARCH_PATHS: [&str; 5] = [
+    "TEXINPUTS",
+    "LUAINPUTS",
+    "BIBINPUTS",
+    "BSTINPUTS",
+    "TEXFONTS",
+];
 
 /// A search path after the configuration files ([`search_path`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

@@ -862,6 +862,59 @@ fn latexmkrc_search_paths_of_the_bibliography() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The `latexmkrc`'s `LUAINPUTS` finds the Lua files of a project's folder,
+/// for `require` and `kpse.find_file`.
+#[test]
+fn latexmkrc_search_path_of_lua_files() {
+    let dir = std::env::temp_dir().join(format!("retex-latexmkrc-lua-{}", std::process::id()));
+    setup(&dir);
+    std::fs::create_dir_all(dir.join("scripts/more")).unwrap();
+    std::fs::write(
+        dir.join("scripts/more/ownmodule.lua"),
+        "texio.write_nl('log', '[own module]')\nreturn {}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("l.tex"),
+        "\\directlua{\n\
+         texio.write_nl('log', '[found ' .. tostring(kpse.find_file('ownmodule', 'lua')) .. ']')\n\
+         pcall(require, 'ownmodule')}\n\\csname end\\endcsname\n",
+    )
+    .unwrap();
+    let build = |rc: &str, options: &[&str]| {
+        std::fs::write(dir.join("latexmkrc"), rc).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_retex"))
+            .args(["-fmt=mini", "-interaction=nonstopmode", "--no-aux-dir"])
+            .args(options)
+            .arg("l.tex")
+            .env("RETEX_CACHE", &dir)
+            .env_remove("LUAINPUTS")
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        (
+            std::fs::read_to_string(dir.join("l.log")).unwrap_or_default(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    let (log, err) = build("", &[]);
+    assert!(log.contains("[found nil]"), "{log}\n{err}");
+    let sep = if cfg!(windows) { ";" } else { ":" };
+    let set = "ensure_path('LUAINPUTS', './scripts//');\n";
+    for rc in [
+        set.to_owned(),
+        format!("$ENV{{'LUAINPUTS'}} = './scripts//{sep}' . $ENV{{'LUAINPUTS'}};\n"),
+    ] {
+        let (log, err) = build(&rc, &[]);
+        assert!(log.contains("[own module]"), "{rc}{log}\n{err}");
+        assert!(!log.contains("[found nil]"), "{rc}{log}\n{err}");
+        assert!(!err.contains("does not read"), "{err}");
+    }
+    let (log, _) = build(set, &["--no-latexmkrc"]);
+    assert!(log.contains("[found nil]"), "{log}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The `latexmkrc`'s `TEXFONTS` finds the fonts of a project's folder.
 #[test]
 fn latexmkrc_search_path_of_the_fonts() {

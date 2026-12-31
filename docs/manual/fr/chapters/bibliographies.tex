@@ -126,7 +126,8 @@ dossiers au chemin de recherche de \TeX{}, avant ceux de \var{TEXINPUTS}
 ou de \opt{--texinputs} ; quand aucun des deux n'est donné, le chemin par
 défaut vient après eux. Un projet qui garde un thème Beamer ou une classe
 dans un dossier à lui est ainsi compilé de la même façon par latexmk,
-Overleaf et retex. Il en va de même pour \var{BIBINPUTS}, les bases de
+Overleaf et retex. Il en va de même pour \var{LUAINPUTS}, les fichiers que
+le code Lua charge avec \texttt{require}, pour \var{BIBINPUTS}, les bases de
 données de BibTeX et de biber, pour \var{BSTINPUTS}, les styles de
 BibTeX, et pour \var{TEXFONTS}, les fichiers de polices qu'un document nomme
 (\texttt{\textbackslash setmainfont\{Own.otf\}}), ainsi que pour une affectation à l'environnement :

@@ -123,8 +123,9 @@ carpetas a la ruta de búsqueda de \TeX{}, antes que las de
 \var{TEXINPUTS} o \opt{--texinputs}; si no se da ninguna de las dos, la
 ruta por defecto va después. Un proyecto que guarda un tema de Beamer o
 una clase en una carpeta propia se compila así igual con latexmk,
-Overleaf y retex. Lo mismo se lee para \var{BIBINPUTS}, las bases de
-datos de BibTeX y biber, y para \var{BSTINPUTS}, los estilos de BibTeX,
+Overleaf y retex. Lo mismo se lee para \var{LUAINPUTS}, los archivos que el
+código Lua carga con \texttt{require}, para \var{BIBINPUTS}, las bases de
+datos de BibTeX y biber, para \var{BSTINPUTS}, los estilos de BibTeX,
 para \var{TEXFONTS}, los archivos de fuentes que nombra un documento
 (\texttt{\textbackslash setmainfont\{Own.otf\}}), y también como asignación al entorno:
 \begin{source}
