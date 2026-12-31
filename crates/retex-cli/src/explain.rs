@@ -13,6 +13,7 @@
 mod boxes;
 mod braces;
 mod commands;
+mod entries;
 mod files;
 mod fonts;
 mod math;

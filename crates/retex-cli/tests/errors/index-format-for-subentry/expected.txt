@@ -1,0 +1,29 @@
+error: undefined command \indigenous, from \index{communities|indigenous}
+  --> main.tex:5:26
+  |
+5 | Peoples\index{communities|indigenous} and
+  |                          ^
+  │ in \index, the text after | names a command that formats the page number: here \indigenous
+  │ also at ./main.tex:8
+  │ help: for a subentry, write ! instead of |: \index{communities!indigenous}
+  │       for a format of your own, define it: \newcommand{\indigenous}[1]{\textbf{#1}}
+
+error: undefined command \wrong, from \index{ranges|(wrong}
+  --> main.tex:8:62
+  |
+8 | Again\index{communities|indigenous}, and a range\index{ranges|(wrong}.\index{ranges|)wrong}
+  |                                                              ^
+  │ in \index, the text after | names a command that formats the page number: here \wrong
+  │ help: for a format of your own, define it: \newcommand{\wrong}[1]{\textbf{#1}}
+
+note: Writing index file main.idx  main.tex:3
+error: undefined command \agricultural, from \index{robotics|agricultural}
+  --> main.tex:6:22
+  |
+6 | robots\index{robotics|agricultural} in fields\index{fields|textbf}.
+  |                      ^
+  │ in \index, the text after | names a command that formats the page number: here \agricultural
+  │ help: for a subentry, write ! instead of |: \index{robotics!agricultural}
+  │       for a format of your own, define it: \newcommand{\agricultural}[1]{\textbf{#1}}
+
+retex: wrote main.pdf with 3 errors (3 pages, 9 KB) in <time> s, 3 passes; log in .retex/main-<hash>/main.log

@@ -19,6 +19,9 @@
   * The functions of a feature see luaotfload's own lookups and the steps
     added before in `resources.sequences`, so that a `position` computed from
     that list is right.
+* `\index{entry|word}` for `\index{entry!word}`: the error is at the `\index`
+  in the document, and says what to write. It was at the generated index and
+  advised to change the order of the packages (#132).
 * A glyph that a substitution deletes before a possible hyphenation does not
   come back when the line is broken there.
 * The glyph `descriptions` of a font's data in Lua have the glyphs' names.

@@ -1,0 +1,11 @@
+note: Writing index file main.idx  main.tex:4
+error: undefined command \indigenous, from \index{communities|indigenous}
+  --> main.tex:6:26
+  |
+6 | Peoples\index{communities|indigenous} and other\index{people!others|see{communities}}.
+  |                          ^
+  │ in \index, the text after | names a command that formats the page number: here \indigenous
+  │ help: for a subentry, write ! instead of |: \index{communities!indigenous}
+  │       for a format of your own, define it: \newcommand{\indigenous}[1]{\textbf{#1}}
+
+retex: wrote main.pdf with 1 error (2 pages, 9 KB) in <time> s, 3 passes; log in .retex/main-<hash>/main.log

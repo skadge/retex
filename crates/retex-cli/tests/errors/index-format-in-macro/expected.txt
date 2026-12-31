@@ -1,0 +1,11 @@
+note: Writing index file main.idx  main.tex:3
+error: undefined command \scholar (in main.ind)
+  --> .retex/main-<hash>/main.ind:3:23
+  |
+3 |   \item Ada Lovelace, \scholar{1}
+  |                       ^^^^^^^^
+  │ main.ind is written during the build from the document's entries, one of which has \scholar
+  │ help: look for |scholar in the \index entries: the text after | names a command that formats
+  │       the page number, and a subentry takes ! instead
+
+retex: wrote main.pdf with 1 error (2 pages, 6 KB) in <time> s, 3 passes; log in .retex/main-<hash>/main.log

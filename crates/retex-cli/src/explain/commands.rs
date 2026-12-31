@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use super::entries::{index_format, is_generated};
 use super::files::edit_distance;
 use super::source::{find_after, find_line, line_of, locate, marked_cs};
 use super::{Context, State, loaded, rewrite};
@@ -239,6 +240,31 @@ pub(super) fn undefined_command(d: &mut Diagnostic, ctx: &Context, _: &mut State
         .unwrap_or_default();
     if name.is_empty() {
         rewrite(d, "undefined command");
+        return true;
+    }
+    if index_format(d, ctx, &name) {
+        return true;
+    }
+    if !in_document && let Some(file) = d.file.clone().filter(|f| is_generated(f)) {
+        // The name comes from an entry of the document.
+        let short = Path::new(&file)
+            .file_name()
+            .map_or_else(|| file.clone().into(), |n| n.to_string_lossy());
+        rewrite(d, format!("undefined command {name} (in {short})"));
+        d.notes.push(format!(
+            "{short} is written during the build from the document's entries, one of which has {name}"
+        ));
+        d.help
+            .push(match package_of(name.trim_start_matches('\\')) {
+                Some(pkg) => format!("{name} is defined by the {pkg} package, which is not loaded"),
+                // An `\index` that a macro writes.
+                None if file.ends_with(".ind") => format!(
+                    "look for |{} in the \\index entries: the text after | names a command that \
+                 formats the page number, and a subentry takes ! instead",
+                    name.trim_start_matches('\\')
+                ),
+                None => format!("look for {name} in the entries"),
+            });
         return true;
     }
     if !in_document {

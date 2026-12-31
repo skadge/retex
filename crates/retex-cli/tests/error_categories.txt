@@ -63,6 +63,14 @@ includesvg-typo
   error files: SVG image `diagarm.svg` not found
 indented-full-width-table
   warning layout: table wider than the text by 15.0pt
+index-format-for-subentry
+  error commands: undefined command \indigenous, from \index{communities|indigenous}
+  error commands: undefined command \wrong, from \index{ranges|(wrong}
+  error commands: undefined command \agricultural, from \index{robotics|agricultural}
+index-format-hyperref
+  error commands: undefined command \indigenous, from \index{communities|indigenous}
+index-format-in-macro
+  error commands: undefined command \scholar (in main.ind)
 item-outside-list
   error structure: \item outside a list
 label-defined-twice
