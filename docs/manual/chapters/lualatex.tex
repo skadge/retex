@@ -141,6 +141,10 @@ the request; \texttt{-liga} leaves them on. Glyphs are named by glyph
 name, by character or by code point; a name the font lacks drops the
 entry, and a string such as \texttt{"0x0020"} names no glyph. An
 interword space counts as the glyph \texttt{space} in chained rules.
+In the \texttt{lookups} of a rule, a number applies that lookup to the glyph
+at its position in \texttt{current}, \texttt{0} deletes the glyph and
+\texttt{false} keeps it. When \texttt{current} has several positions, those
+without a value are deleted too.
 Each font resolves the names against its own glyphs, so one feature can
 serve the roman and the italic of a family.
 
@@ -153,7 +157,12 @@ steps of one feature, and that take the fields they do not set from it.
 the data of the font file (\texttt{descriptions}, \texttt{metadata},
 \texttt{resources}), after the functions \texttt{valid}, which leaves out
 the feature unless it returns a true value, and \texttt{initialize}, which
-can change the specification. They are called once for each font file. \texttt{features = \{ latn = \{ dflt = true \} \}} limits a feature to
+can change the specification. They are called once for each font file,
+except the \texttt{initialize} of a step of a \texttt{dataset}, which is
+called for the next files only if it returns \texttt{true}. The
+\texttt{resources.\allowbreak sequences} that they read list the lookups in
+the order that \texttt{position} counts, with the steps added before.
+\texttt{features = \{ latn = \{ dflt = true \} \}} limits a feature to
 a script and a language, and \texttt{nocheck = true} applies it to
 characters that the font lacks. The \texttt{initializers} of features and
 \texttt{fonts.\allowbreak handlers.\allowbreak otf.\allowbreak enhancers} are not supported.

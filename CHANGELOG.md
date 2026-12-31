@@ -13,6 +13,14 @@
     A feature whose `valid` returned false was applied.
   * `features` limits them to scripts and languages, and `nocheck` applies
     them to characters that the font lacks.
+  * In the rules of a `chainsubstitution`, `0` deletes a glyph and `false`
+    keeps it. `0` did nothing, and `false` deleted the glyph when the rule had
+    a single lookup.
+  * The functions of a feature see luaotfload's own lookups and the steps
+    added before in `resources.sequences`, so that a `position` computed from
+    that list is right.
+* A glyph that a substitution deletes before a possible hyphenation does not
+  come back when the line is broken there.
 * The glyph `descriptions` of a font's data in Lua have the glyphs' names.
 
 ## 2.15.1 (2026-12-30)

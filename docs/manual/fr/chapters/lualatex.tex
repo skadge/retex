@@ -157,7 +157,11 @@ Les glyphes sont désignés par leur nom de glyphe, par leur caractère ou
 par leur point de code. Un nom absent de la police supprime l'entrée, et
 une chaîne telle que \texttt{"0x0020"} ne désigne aucun glyphe. Une
 espace intermot compte comme le glyphe \texttt{space} dans les règles
-chaînées. Chaque police résout les noms d'après ses propres glyphes, de
+chaînées. Dans les \texttt{lookups} d'une règle, un nombre applique le
+\emph{lookup} correspondant au glyphe placé à cette position de
+\texttt{current}, \texttt{0} supprime le glyphe et \texttt{false} le
+conserve. Lorsque \texttt{current} a plusieurs positions, celles qui n'ont pas
+de valeur sont aussi supprimées. Chaque police résout les noms d'après ses propres glyphes, de
 sorte qu'une même fonctionnalité peut servir au romain et à l'italique
 d'une famille.
 
@@ -172,7 +176,12 @@ appelée avec les données du fichier de police (\texttt{descriptions},
 \texttt{metadata}, \texttt{resources}), après les fonctions \texttt{valid},
 qui écarte la fonctionnalité si elle ne renvoie pas une valeur vraie, et
 \texttt{initialize}, qui peut modifier la spécification. Ces appels ont lieu
-une fois par fichier de police.
+une fois par fichier de police, sauf celui de la fonction
+\texttt{initialize} d'une étape d'un \texttt{dataset}, qui n'est répété pour
+les fichiers suivants que si elle renvoie \texttt{true}. La liste
+\texttt{resources.\allowbreak sequences} que ces fonctions lisent contient les
+\emph{lookups} dans l'ordre que compte \texttt{position}, avec les étapes
+ajoutées auparavant.
 \texttt{features = \{ latn = \{ dflt = true \} \}} limite une fonctionnalité à
 une écriture et à une langue, et \texttt{nocheck = true} l'applique aux
 caractères absents de la police. Les \texttt{initializers} des

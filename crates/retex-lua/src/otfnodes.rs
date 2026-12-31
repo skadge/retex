@@ -808,6 +808,9 @@ fn shape_disc_run(
     // For each discretionary whose region the pre-break text extends to
     // the left, where it would start otherwise (a character index).
     let mut pulled: Vec<Option<usize>> = Vec::with_capacity(k);
+    // For each discretionary, where the characters before it end that have
+    // a glyph when the line breaks there.
+    let mut kept: Vec<usize> = Vec::with_capacity(k);
     for (&a, lists) in starts.iter().zip(&run.lists) {
         let b = a + lists[2].len();
         // In node mode, glyphs before the discretionary that the text
@@ -827,6 +830,7 @@ fn shape_disc_run(
             .unwrap_or(a)
             .min(a);
         let mut cut = a;
+        let mut kept_end = a;
         if lf.request.mode == retex_font::Mode::Node && from < a && !lists[0].is_empty() {
             let mut src: Vec<u32> = uchars[from..a].to_vec();
             src.extend(lists[0].iter().map(|&p| chr(e, p)));
@@ -841,6 +845,8 @@ fn shape_disc_run(
                     .collect()
             };
             let broken = glyphs(&items, from);
+            let ends = broken.iter().filter(|g| g.0 < a).map(|g| g.0 + g.1);
+            kept_end = ends.max().unwrap_or(from);
             let unbroken: Vec<_> = glyphs(&u, 0)
                 .into_iter()
                 .filter(|&(c, k, _)| c >= from && c + k <= a)
@@ -907,6 +913,7 @@ fn shape_disc_run(
                 .max()
                 .unwrap_or(0)
         }));
+        kept.push(kept_end);
         regions.push((lo, hi, a, b));
     }
     // Two discretionaries that share only a kern are neighbours: a ligature
@@ -956,6 +963,9 @@ fn shape_disc_run(
             .min()
             .unwrap_or(usrc.len())
             .max(b);
+        // Characters before the break that a substitution deletes in the
+        // broken text too are not the pre-break text's.
+        let ca = if kept[first] <= ca { a } else { ca };
         // Pre-break and post-break texts are shaped on their own; in node
         // mode the glyphs outside add a kern at the boundary.
         let mut psrc = usrc[ca..a].to_vec();

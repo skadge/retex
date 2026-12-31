@@ -1,0 +1,116 @@
+Q step 1 in EBGaramond-Regular: 34 of 120
+Q step 2 in EBGaramond-Regular: 35 of 121
+Q step 1 in EBGaramond-Regular: 36 of 122
+Q step 2 in EBGaramond-Regular: 37 of 123
+Q sequences 1 rot13 gsub_single
+Q sequences 2 collapse gsub_ligature
+Q sequences 3 collapse gsub_ligature
+Q sequences 4 tquo gsub_ligature
+Q sequences 5 tlig gsub_ligature
+Q sequences 6 tlig gsub_single
+Q sequences 7 trep gsub_single
+Q sequences 34 again gsub_contextchain
+Q sequences 35 again gsub_contextchain
+Q sequences 36 once gsub_contextchain
+Q sequences 37 once gsub_contextchain
+Q sequences 50 !!?? gsub_ligature
+Q sequences 51 !!?? gsub_ligature
+Q sequences 125 kerns gpos_pair
+Q b {0} abbce = ace
+Q b {false} abbce = abbce
+Q b {nil} abbce = abbce
+Q b {9} abbce = abbce
+Q b {-1} abbce = abbce
+Q b {true} abbce = abbce
+Q b {1} abbce = axxce
+Q b {2} abbce = abye
+Q bc {0,0} abcde = ade
+Q bc {false,false} abcde = abcde
+Q bc {0,nil} abcde = ade
+Q bc {nil,0} abcde = ade
+Q bc {false,0} abcde = abde
+Q bc {0,false} abcde = acde
+Q bc {false,1} abcde = abxde
+Q bc {1,false} abcde = axcde
+Q bc {0,1} abcde = axde
+Q bc {1,0} abcde = axde
+Q bc {nil,1} abcde = axde
+Q bc {1,nil} abcde = axde
+Q bc {1,1} abcde = axxde
+Q bc {false,nil} abcde = abde
+Q bc {nil,nil} abcde = abcde
+Q bc {9,1} abcde = abxde
+Q bc {1,9} abcde = axcde
+Q bc {9,nil} abcde = abde
+Q bc {2,false} abcde = ayde
+Q bc {false,2} abcde = abze
+Q bc {2,0} abcde = ayde
+Q bc {0,2} abcde = aze
+Q bc {2,nil} abcde = ayde
+Q bc {nil,2} abcde = aze
+Q bc {3,false} abcde = amncde
+Q bc {3,0} abcde = amnde
+Q bc {0,3} abcde = aopde
+Q bc {false,3} abcde = abopde
+Q bc {3,1} abcde = amnxde
+Q bc {3,3} abcde = amnopde
+Q bcd {0,1,0} abcdea = axea
+Q bcd {false,1,false} abcdea = abxdea
+Q bcd {0,false,1} abcdea = acxea
+Q bcd {1,0,1} abcdea = axxea
+Q bcd {false,0,false} abcdea = abdea
+Q bcd {nil,false,1} abcdea = acxea
+Q bcd {false,false,1} abcdea = abcxea
+Q bcd {1,nil,1} abcdea = axxea
+Q bcd {false,1,nil} abcdea = abxea
+Q bcd {0,0,0} abcdea = aea
+Q bcd {1,1,nil} abcdea = axxea
+Q bcd {1,false,false} abcdea = axcdea
+Q bcd {2,false,1} abcdea = aydea
+Q bcd {2,false,false} abcdea = aydea
+Q bcd {2,0,false} abcdea = ayea
+Q bcd {2,1,false} abcdea = ayxea
+Q bcd {0,2,1} abcdea = azea
+Q bcd {false,false,2} abcdea = abcdea
+Q bcd {0,3,0} abcdea = aopea
+Q bcd {3,false,2} abcdea = amncdea
+Q bcd {2,nil,nil} abcdea = aya
+Q bcde {false,2,false,0} abcdeae = abzee
+Q b {0} abce = ace
+Q b {0} abce = ace
+Q bc {0,false} abcde = acde
+Q bc {0,false} abcbcbce = accce
+Q cb {false,0} acbcbcbe = accce
+Q bb {false,0} abbbbbe = abbbe
+Q bc {0,1} abc\-de = ax[-||]de
+Q bc {0,1} a\-bcde = a[-||]xde
+Q bc {1,0} abc\-de = ax[-||]de
+Q bc {1,0} a\-bcde = a[-||]xde
+Q bc {0,0} abc\-de = a[-||]de
+Q bc {0,0} a\-bcde = a[-||]de
+Q bc {1,false} abc\-de = axc[-||]de
+Q bc {1,false} a\-bcde = a[-||]xcde
+Q bc {false,0} abc\-de = ab[-||]de
+Q bc {false,0} a\-bcde = a[-||]bde
+Q bc {0,false} abc\-de = ac[-||]de
+Q bc {0,false} a\-bcde = a[-||]cde
+Q again = poſsibleſin
+Q once = poſsibleſin
+Q step 1 in TeXGyrePagella-Regular: 16 of 119
+Q step 2 in TeXGyrePagella-Regular: 17 of 120
+Q sequences 1 rot13 gsub_single
+Q sequences 2 collapse gsub_ligature
+Q sequences 3 collapse gsub_ligature
+Q sequences 4 tquo gsub_ligature
+Q sequences 5 tlig gsub_ligature
+Q sequences 6 tlig gsub_single
+Q sequences 7 trep gsub_single
+Q sequences 16 again gsub_contextchain
+Q sequences 17 again gsub_contextchain
+Q sequences 36 once gsub_contextchain
+Q sequences 37 once gsub_contextchain
+Q sequences 38 !!?? gsub_ligature
+Q sequences 39 !!?? gsub_ligature
+Q sequences 124 kerns gpos_pair
+Q again, second file = poſsibleſin
+Q once, second file = poſsibleſin

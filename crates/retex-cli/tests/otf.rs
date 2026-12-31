@@ -795,6 +795,25 @@ fn added_features_in_steps() {
     );
 }
 
+/// The glyphs that the rules of chained substitutions added with
+/// `fonts.handlers.otf.addfeature` delete, keep and substitute, and the
+/// lookups that `initialize` sees in the font's data
+/// (`otf-addchains.tex`), as in lualatex (`otf-addchains.expected`) (#131).
+#[test]
+fn added_chains_and_sequences() {
+    for f in ["EBGaramond-Regular.otf", "texgyrepagella-regular.otf"] {
+        if !have_font(f) {
+            eprintln!("{f} not installed; skipped");
+            return;
+        }
+    }
+    let got = showboxes("otf-addchains", |l| l.starts_with("Q "));
+    compare(
+        &got,
+        &std::fs::read_to_string(data("otf-addchains.expected")).unwrap(),
+    );
+}
+
 /// Arabic text in node mode in both directions, and the marks and
 /// characters missing from a font in both modes (`otf-arabic.tex`), as
 /// lualatex shapes them (`otf-arabic.expected`).

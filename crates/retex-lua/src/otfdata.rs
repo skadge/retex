@@ -273,6 +273,16 @@ fn of_file(
     Ok(t)
 }
 
+/// The table `name` of the file of `lf`, if [`of_file`] has built it.
+fn existing(lua: &Lua, lf: &LoadedFont, name: &str) -> mlua::Result<Option<Table>> {
+    let harf = lf.request.mode == retex_font::Mode::Harf;
+    let key = format!("{name} {harf} {:p}", Arc::as_ptr(&lf.file));
+    match lua.named_registry_value::<Option<Table>>(FILES_KEY)? {
+        Some(tables) => tables.raw_get(key),
+        None => Ok(None),
+    }
+}
+
 /// `shared.rawdata.metadata`: names and global metrics in font units.
 fn metadata(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
     let file = &lf.file;
@@ -906,6 +916,106 @@ fn gpos_type(kind: u16) -> &'static str {
     }
 }
 
+/// The lookups that luaotfload puts before a font's own (observed).
+const BUILTIN_BEFORE: [(&str, &str); 7] = [
+    ("rot13", "gsub_single"),
+    ("collapse", "gsub_ligature"),
+    ("collapse", "gsub_ligature"),
+    ("tquo", "gsub_ligature"),
+    ("tlig", "gsub_ligature"),
+    ("tlig", "gsub_single"),
+    ("trep", "gsub_single"),
+];
+
+/// Those after a font's own substitutions; `anum` is in some fonts only
+/// (see [`retex_font::builtin_after`]).
+const BUILTIN_AFTER: [(&str, &str); 4] = [
+    ("anum", "gsub_single"),
+    ("anum", "gsub_single"),
+    ("!!??", "gsub_ligature"),
+    ("!!??", "gsub_ligature"),
+];
+
+/// A sequence that is not from the font's file, without its coverage.
+fn extra_sequence(
+    lua: &Lua,
+    name: &str,
+    kind: &str,
+    systems: Option<&retex_font::AddedSystems>,
+) -> mlua::Result<Table> {
+    let any = || vec![("*".to_owned(), "*".to_owned())];
+    let systems = systems.map_or_else(any, |s| {
+        s.iter()
+            .flat_map(|(s, ls)| ls.iter().map(|l| (s.clone(), l.clone())))
+            .collect()
+    });
+    let s = sequence(lua, "", 0, 0, kind, 0, &[(name.to_owned(), systems)])?;
+    s.set("name", name)?;
+    s.set("index", Value::Nil)?;
+    s.set("chain", i32::from(kind == "gsub_contextchain"))?;
+    let step = lua.create_table()?;
+    step.set("coverage", lua.create_table()?)?;
+    step.set("index", 1)?;
+    s.set("steps", vec![step])?;
+    s.set("nofsteps", 1)?;
+    Ok(s)
+}
+
+/// The sequences added to the file of `lf`, in the order in which they
+/// were added, each with its `position`: `{ sequence, position }`.
+fn added_sequences(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
+    of_file(lua, lf, "added", |lua| lua.create_table())
+}
+
+/// Puts an added sequence at its position among the substitutions, or
+/// among the kerns, which follow them (observed).
+fn insert_sequence(sequences: &Table, added: &Table) -> mlua::Result<()> {
+    let s: Table = added.raw_get(1)?;
+    let is_gsub = |s: &Table| Ok::<_, mlua::Error>(s.get::<String>("type")?.starts_with("gsub"));
+    let len = sequences.raw_len();
+    let mut gsub = 0;
+    while gsub < len && is_gsub(&sequences.raw_get(gsub + 1)?)? {
+        gsub += 1;
+    }
+    let position = added.raw_get(2)?;
+    let at = if is_gsub(&s)? {
+        retex_font::added_index(position, gsub)
+    } else {
+        gsub + retex_font::added_index(position, len - gsub)
+    };
+    sequences.raw_insert(at as i64 + 1, s)
+}
+
+/// Adds a step of an added feature to the `sequences` of the file of `lf`,
+/// for those who read them from now on.
+pub(crate) fn add_sequence(
+    lua: &Lua,
+    lf: &LoadedFont,
+    step: &retex_font::AddedStep,
+) -> mlua::Result<()> {
+    use retex_font::{AddedFeature as F, AddedLookup as L};
+    let kind = match &step.feature {
+        F::Kern(_) => "gpos_pair",
+        F::Lookup(L::Substitution(_)) => "gsub_single",
+        F::Lookup(L::Alternate(_)) => "gsub_alternate",
+        F::Lookup(L::Multiple(_)) => "gsub_multiple",
+        F::Lookup(L::Ligature(_)) => "gsub_ligature",
+        F::Chain { .. } => "gsub_contextchain",
+    };
+    let added = lua.create_table()?;
+    added.raw_set(
+        1,
+        extra_sequence(lua, &step.name, kind, step.systems.as_ref())?,
+    )?;
+    added.raw_set(2, step.position)?;
+    added_sequences(lua, lf)?.push(&added)?;
+    // The resources that exist already get it now.
+    if let Some(r) = existing(lua, lf, "resources")? {
+        insert_sequence(&r.get("sequences")?, &added)?;
+    }
+    Ok(())
+}
+
 /// `resources`: the CID ordering, the layout features and sequences, the
 /// glyphs with several characters (`duplicates`), the variation
 /// sequences (`variants`), the marks and the glyph names (`unicodes`).
@@ -949,6 +1059,14 @@ fn build_resources(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
     let features = lua.create_table()?;
     let sequences = lua.create_table()?;
     let mut index = 0;
+    // Luaotfload's own lookups are before and after the font's, but for
+    // HarfBuzz.
+    let node = lf.request.mode != retex_font::Mode::Harf;
+    if node {
+        for (name, kind) in BUILTIN_BEFORE {
+            sequences.push(extra_sequence(lua, name, kind, None)?)?;
+        }
+    }
     if let Some(gsub) = &file.gsub {
         let lf_feats = lookup_features(gsub);
         let all = lua.create_table()?;
@@ -1029,6 +1147,12 @@ fn build_resources(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
         }
         features.set("gsub", all)?;
     }
+    if node {
+        let skip = BUILTIN_AFTER.len() - retex_font::builtin_after(file);
+        for (name, kind) in &BUILTIN_AFTER[skip..] {
+            sequences.push(extra_sequence(lua, name, kind, None)?)?;
+        }
+    }
     if let Some(gpos) = &file.gpos {
         let lf_feats = lookup_features(gpos);
         let all = lua.create_table()?;
@@ -1063,6 +1187,11 @@ fn build_resources(lua: &Lua, lf: &LoadedFont) -> mlua::Result<Table> {
         features.set("gpos", all)?;
     }
     r.set("features", features)?;
+    if node {
+        for step in added_sequences(lua, lf)?.sequence_values::<Table>() {
+            insert_sequence(&sequences, &step?)?;
+        }
+    }
     r.set("sequences", sequences)?;
     // duplicates: the first code of a glyph with the others.
     let duplicates = lua.create_table()?;

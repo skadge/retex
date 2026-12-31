@@ -144,7 +144,7 @@ fonts.handlers.otf.addfeature = fonts.handlers.otf.addfeature or function(name, 
       end
     end
   end
-  local feature = { name = name, steps = steps, number = native.features_added() }
+  local feature = { name = name, spec = spec, steps = steps, number = native.features_added() }
   for i, f in ipairs(added) do
     if f.name == name then added[i], feature = feature, nil break end
   end
@@ -153,23 +153,27 @@ end
 -- The steps to add to a font file that has the definitions up to number
 -- `has`: calls the functions of the others, in luaotfload's order
 -- (observed), with the file's data, which `rawdata` returns.
-native.set_added_features(function(rawdata, has)
-  local out = {}
+native.set_added_features(function(rawdata, has, record)
   for _, feature in ipairs(added) do
     for _, step in ipairs(feature.number > has and feature.steps or {}) do
       local name = step.name or feature.name
       local valid, initialize = step.valid, step.initialize
       if type(valid) ~= "function" or valid(rawdata(), step, name) then
-        if type(initialize) == "function" then initialize(step, rawdata()) end
+        if type(initialize) == "function" then
+          local again = initialize(step, rawdata())
+          -- That of a step of a dataset is called for the next files only
+          -- if it returns true (observed).
+          if step ~= feature.spec and not again then step.initialize = false end
+        end
         local data = step.data
         if type(data) == "function" then data = data(rawdata()) end
         if type(data) == "table" then
-          out[#out + 1] = { name = name, spec = step, data = data }
+          -- The functions of the next steps see this one in the data.
+          record(name, step, data)
         end
       end
     end
   end
-  return out
 end)
 local initialized = false
 luaotfload.main = native.quietly(function()
@@ -1269,6 +1273,34 @@ fn glyph_sets(rule: &mlua::Table, key: &str) -> mlua::Result<Vec<Vec<retex_font:
     Ok(out)
 }
 
+/// The `lookups` of a chain rule: what to do at each of the `n` positions
+/// of its `current` (see `retex_font::ChainRule`).
+fn chain_actions(lookups: &Value, n: usize) -> mlua::Result<Vec<retex_font::ChainAction>> {
+    use retex_font::ChainAction as A;
+    let Value::Table(lookups) = lookups else {
+        return Ok(vec![A::Keep; n]);
+    };
+    let values = (1..=n)
+        .map(|k| lookups.raw_get::<Value>(k))
+        .collect::<mlua::Result<Vec<_>>>()?;
+    let nil = if n > 1 && values.iter().any(|v| !v.is_nil()) {
+        A::Delete
+    } else {
+        A::Keep
+    };
+    Ok(values
+        .iter()
+        .map(|v| match v {
+            Value::Nil => nil,
+            Value::Integer(0) => A::Delete,
+            Value::Number(x) if *x == 0.0 => A::Delete,
+            Value::Integer(k) if *k >= 1 => A::Apply(*k as usize - 1),
+            Value::Number(x) if *x >= 1.0 && x.fract() == 0.0 => A::Apply(*x as usize - 1),
+            _ => A::Keep,
+        })
+        .collect())
+}
+
 /// The feature that `fonts.handlers.otf.addfeature` defines with `spec`
 /// (its `type`, and the `lookups` of a chained substitution) and its data;
 /// `None` for a type retex does not support.
@@ -1326,25 +1358,12 @@ fn added_feature(
                 for r in rs.sequence_values::<Value>() {
                     let Value::Table(r) = r? else { continue };
                     let current = glyph_sets(&r, "current")?;
-                    // One lookup index per position of `current`, nil for
-                    // none.
-                    let mut idx = vec![None; current.len()];
-                    if let Value::Table(ls) = r.get::<Value>("lookups")? {
-                        for (k, slot) in idx.iter_mut().enumerate() {
-                            *slot = match ls.raw_get::<Value>(k + 1)? {
-                                Value::Integer(n) if n >= 1 => Some(n as usize - 1),
-                                Value::Number(n) if n >= 1.0 && n.fract() == 0.0 => {
-                                    Some(n as usize - 1)
-                                }
-                                _ => None,
-                            };
-                        }
-                    }
+                    let actions = chain_actions(&r.get("lookups")?, current.len())?;
                     rules.push(retex_font::ChainRule {
                         before: glyph_sets(&r, "before")?,
                         current,
                         after: glyph_sets(&r, "after")?,
-                        lookups: idx,
+                        actions,
                     });
                 }
             }
@@ -1387,6 +1406,20 @@ fn added_systems(spec: &mlua::Table) -> mlua::Result<Option<retex_font::AddedSys
     Ok(Some(out))
 }
 
+/// Whether Lua takes `v` as true.
+fn truthy(v: &Value) -> bool {
+    !matches!(v, Value::Nil | Value::Boolean(false))
+}
+
+/// The `position` of a specification, 1 for `prepend`.
+fn added_position(spec: &mlua::Table) -> mlua::Result<Option<i64>> {
+    Ok(match spec.get::<Value>("position")? {
+        Value::Integer(p) => Some(p),
+        Value::Number(p) => Some(p as i64),
+        _ => truthy(&spec.get("prepend")?).then_some(1),
+    })
+}
+
 /// The features added with `fonts.handlers.otf.addfeature` after definition
 /// number `has`, for the file of `font`, whose data their functions get.
 fn added_steps(
@@ -1399,32 +1432,31 @@ fn added_steps(
         let resources = crate::otfdata::resources(lua, &lf)?;
         crate::otfdata::rawdata(lua, &lf, resources)
     })?;
-    let steps: mlua::Function = lua.named_registry_value(ADDED_FEATURES_KEY)?;
-    let truthy = |v: &Value| !matches!(v, Value::Nil | Value::Boolean(false));
-    let mut out = Vec::new();
-    for step in steps
-        .call::<mlua::Table>((rawdata, has))?
-        .sequence_values::<mlua::Table>()
-    {
-        let step = step?;
-        let spec: mlua::Table = step.get("spec")?;
-        let Some(feature) = added_feature(&spec, &step.get("data")?)? else {
-            continue;
-        };
-        let position = match spec.get::<Value>("position")? {
-            Value::Integer(p) => Some(p),
-            Value::Number(p) => Some(p as i64),
-            _ => truthy(&spec.get("prepend")?).then_some(1),
-        };
-        out.push(retex_font::AddedStep {
-            name: step.get("name")?,
-            position,
-            systems: added_systems(&spec)?,
-            nocheck: truthy(&spec.get("nocheck")?),
-            feature,
-        });
-    }
-    Ok(out)
+    let out = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let (lf, steps) = (font.clone(), out.clone());
+    let record = lua.create_function(
+        move |lua, (name, spec, data): (String, mlua::Table, mlua::Table)| {
+            let Some(feature) = added_feature(&spec, &data)? else {
+                return Ok(());
+            };
+            let step = retex_font::AddedStep {
+                name,
+                position: added_position(&spec)?,
+                systems: added_systems(&spec)?,
+                nocheck: truthy(&spec.get("nocheck")?),
+                feature,
+            };
+            if retex_font::applies_to(&step, &lf.file) {
+                crate::otfdata::add_sequence(lua, &lf, &step)?;
+                steps.borrow_mut().push(step);
+            }
+            Ok(())
+        },
+    )?;
+    let add: mlua::Function = lua.named_registry_value(ADDED_FEATURES_KEY)?;
+    add.call::<()>((rawdata, has, record))?;
+    let steps = out.take();
+    Ok(steps)
 }
 
 /// The fontloader's parameters of font `lf` (unrounded): those of its

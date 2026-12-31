@@ -151,6 +151,10 @@ lascia attive. I glifi si indicano con il nome del glifo, con il
 carattere o con il code point; un nome che manca al font elimina la voce,
 e una stringa come \texttt{"0x0020"} non indica alcun glifo. Uno spazio
 tra parole conta come il glifo \texttt{space} nelle regole concatenate.
+Nei \texttt{lookups} di una regola, un numero applica quel lookup al glifo
+nella posizione corrispondente di \texttt{current}, \texttt{0} elimina il
+glifo e \texttt{false} lo conserva. Se \texttt{current} ha più posizioni,
+vengono eliminate anche quelle senza valore.
 Ogni font risolve i nomi rispetto ai propri glifi, perciò una stessa
 funzionalità può servire il tondo e il corsivo di una famiglia.
 
@@ -164,7 +168,11 @@ restituisce i dati. Viene chiamata con i dati del file del font
 (\texttt{descriptions}, \texttt{metadata}, \texttt{resources}), dopo le
 funzioni \texttt{valid}, che esclude la funzionalità se non restituisce un
 valore vero, e \texttt{initialize}, che può modificare la specifica. Le
-chiamate avvengono una volta per file di font.
+chiamate avvengono una volta per file di font, tranne quella della funzione
+\texttt{initialize} di un passo di un \texttt{dataset}, che si ripete per i
+file successivi solo se la funzione restituisce \texttt{true}. L'elenco
+\texttt{resources.\allowbreak sequences} che leggono contiene i lookup
+nell'ordine contato da \texttt{position}, con i passi aggiunti in precedenza.
 \texttt{features = \{ latn = \{ dflt = true \} \}} limita una funzionalità a
 una scrittura e a una lingua, e \texttt{nocheck = true} la applica ai
 caratteri che mancano al font. Gli \texttt{initializers} delle funzionalità e

@@ -23,6 +23,8 @@
 //!   `prepend` is position 1, unless there is a `position`. So of two
 //!   features that are prepended, the second runs first, also in one
 //!   `dataset`. (retex applies `tlig` before all of them.)
+//!   A step that names no glyph of the font is not in the list. The
+//!   functions of a step see the earlier ones in the font's `sequences`.
 //! * **Files.** Loading a font in node or base mode adds to its file the
 //!   features defined since the file's previous font. Fonts loaded before
 //!   do not change. A feature defined again after a font of the file is
@@ -47,16 +49,17 @@
 //!   formed, whatever the order of the data.
 //! * **Chained substitution** (`chainsubstitution`): `data.rules`, tried
 //!   in order at each glyph, each with `before`, `current` and `after`
-//!   (lists of glyph sets) and `lookups`, the index into the feature's
-//!   `lookups` (substitution, alternate, multiple or ligature) of the
-//!   lookup to apply at each position of `current` (`nil` for none). An
-//!   empty set matches nothing. Interword spaces count as the glyph
-//!   `space`. A lookup applies at its position like a nested `GSUB`
-//!   lookup; a ligature there may take glyphs beyond `current`. A rule
-//!   whose `current` has several positions but only one lookup replaces
-//!   the whole of `current` instead: the glyphs at the other positions
-//!   are dropped, and a ligature at the lookup's position only takes
-//!   glyphs of `current`.
+//!   (lists of glyph sets) and `lookups`, what to do at each position of
+//!   `current`: the index into the feature's `lookups` (substitution,
+//!   alternate, multiple or ligature) of the lookup to apply, 0 to delete
+//!   the glyph, `false` (or an index that has no lookup) to keep it. With
+//!   several positions `nil` deletes the glyph too, unless all are `nil`;
+//!   with one it keeps it. An empty set matches nothing. Interword spaces
+//!   count as the glyph `space`. The positions are those of the glyphs as
+//!   the earlier ones leave them: after a ligature the next position is
+//!   the glyph after it. A ligature may take glyphs beyond `current`.
+//!   (Deleting the last glyph of a list is an error in luaotfload, which
+//!   then shapes nothing; here it is deleted.)
 //! * **Base mode** applies added ligatures and single substitutions
 //!   through TeX's ligature and character tables; retex applies the
 //!   added substitution features in node mode only.
@@ -108,9 +111,19 @@ pub struct ChainRule {
     pub current: Vec<Vec<GlyphKey>>,
     /// Glyph sets after `current`.
     pub after: Vec<Vec<GlyphKey>>,
-    /// For each position of `current`, the index of the lookup to apply
-    /// there (0-based), if any.
-    pub lookups: Vec<Option<usize>>,
+    /// What to do at each position of `current`.
+    pub actions: Vec<ChainAction>,
+}
+
+/// What a chain rule does with a glyph of its `current`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChainAction {
+    /// The glyph stays.
+    Keep,
+    /// The glyph is removed.
+    Delete,
+    /// The lookup of this index (0-based) applies.
+    Apply(usize),
 }
 
 /// An added lookup resolved against a font: glyph ids.
@@ -130,7 +143,7 @@ pub(crate) struct Rule {
     pub before: Vec<HashSet<G>>,
     pub current: Vec<HashSet<G>>,
     pub after: Vec<HashSet<G>>,
-    pub lookups: Vec<Option<usize>>,
+    pub actions: Vec<ChainAction>,
 }
 
 /// An added substitution feature resolved against a font, with the
@@ -186,6 +199,18 @@ impl AddedStep {
 /// `tlig` and `trep`, among others), which positions count (observed).
 const BUILTIN_BEFORE: usize = 7;
 
+/// The number of lookups that luaotfload has after a font's own (observed:
+/// two for `!!??`, and before them two for `anum` in a font with the
+/// script `arab`).
+pub fn builtin_after(font: &OpenTypeFont) -> usize {
+    let arab = |scripts: &[crate::layout::common::Script]| {
+        scripts.iter().any(|s| s.tag == crate::sfnt::Tag(*b"arab"))
+    };
+    let has = font.gsub.as_ref().is_some_and(|t| arab(&t.scripts))
+        || font.gpos.as_ref().is_some_and(|t| arab(&t.scripts));
+    if has { 4 } else { 2 }
+}
+
 /// A lookup of a font, or a feature added to it.
 #[derive(Debug, Clone, PartialEq)]
 enum Item {
@@ -193,9 +218,14 @@ enum Item {
     Added(AddedStep),
 }
 
-/// The features added to a font file, among the font's `GSUB` lookups.
+/// The features added to a font file: the substitutions among the font's
+/// `GSUB` lookups, and the kerns, which positions of substitutions do not
+/// count (observed).
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct AddedSteps(Vec<Item>);
+pub(crate) struct AddedSteps {
+    items: Vec<Item>,
+    kerns: Vec<AddedStep>,
+}
 
 impl AddedSteps {
     /// The lookups of `font` that a feature uses, in the order of its list.
@@ -209,34 +239,49 @@ impl AddedSteps {
         used.sort_unstable();
         used.dedup();
         let builtin = std::iter::repeat_n(0, BUILTIN_BEFORE);
-        AddedSteps(builtin.chain(used).map(Item::Font).collect())
+        let after = std::iter::repeat_n(u16::MAX, builtin_after(font));
+        AddedSteps {
+            items: builtin.chain(used).chain(after).map(Item::Font).collect(),
+            kerns: Vec::new(),
+        }
     }
 
     /// Adds a step at its position in the list, which the earlier ones are
     /// part of.
     pub(crate) fn add(&mut self, step: AddedStep) {
-        let end = self.0.len();
-        let at = step
-            .position
-            .and_then(|p| usize::try_from(p).ok())
-            .map_or(end, |p| p.saturating_sub(1).min(end));
-        self.0.insert(at, Item::Added(step));
+        if matches!(step.feature, AddedFeature::Kern(_)) {
+            self.kerns.push(step);
+            return;
+        }
+        let at = added_index(step.position, self.items.len());
+        self.items.insert(at, Item::Added(step));
     }
 
     /// The steps in the order they apply, each with the `GSUB` lookup of
     /// the font it runs before (`u16::MAX`: after all).
     pub(crate) fn iter(&self) -> impl Iterator<Item = (u16, &AddedStep)> {
-        self.0.iter().enumerate().filter_map(|(k, item)| {
+        let kerns = self.kerns.iter().map(|step| (u16::MAX, step));
+        let items = self.items.iter().enumerate().filter_map(|(k, item)| {
             let Item::Added(step) = item else {
                 return None;
             };
-            let next = self.0[k..].iter().find_map(|i| match i {
+            let next = self.items[k..].iter().find_map(|i| match i {
                 Item::Font(l) => Some(*l),
                 Item::Added(_) => None,
             });
             Some((next.unwrap_or(u16::MAX), step))
-        })
+        });
+        items.chain(kerns)
     }
+}
+
+/// Where a feature with this `position` goes in a list of `len` lookups
+/// (0-based): 0 is the same as 1, a negative number or one past the end
+/// the same as none.
+pub fn added_index(position: Option<i64>, len: usize) -> usize {
+    position
+        .and_then(|p| usize::try_from(p).ok())
+        .map_or(len, |p| p.saturating_sub(1).min(len))
 }
 
 /// The added substitution features a font request turns on, resolved
@@ -371,6 +416,33 @@ impl<'a> Resolver<'a> {
     }
 }
 
+/// Whether a step does something in `font`: luaotfload leaves out those
+/// that name none of its glyphs and the chained rules without an action
+/// (observed), which positions do not count.
+pub fn applies_to(step: &AddedStep, font: &OpenTypeFont) -> bool {
+    let mut r = Resolver::new(font);
+    r.nocheck = step.nocheck;
+    match &step.feature {
+        AddedFeature::Kern(pairs) => pairs
+            .iter()
+            .any(|(a, b, _)| r.glyph(a).is_some() && r.glyph(b).is_some()),
+        AddedFeature::Lookup(l) => match r.lookup(l) {
+            Lookup::Single(m) => !m.is_empty(),
+            Lookup::Alternate(m) | Lookup::Multiple(m) => !m.is_empty(),
+            Lookup::Ligature(m) => !m.is_empty(),
+        },
+        AddedFeature::Chain { lookups, rules } => rules.iter().any(|rule| {
+            let acts = |a: &ChainAction| match a {
+                ChainAction::Keep => false,
+                ChainAction::Delete => true,
+                ChainAction::Apply(l) => *l < lookups.len(),
+            };
+            rule.actions.iter().any(acts)
+                && rule.current.first().is_some_and(|s| !r.set(s).is_empty())
+        }),
+    }
+}
+
 /// The added substitution features of `steps` that `request` turns on,
 /// resolved against `font`; `None` when there are none (and always in base
 /// and HarfBuzz modes).
@@ -406,7 +478,7 @@ pub(crate) fn compile(
                         before: rule.before.iter().map(|s| r.set(s)).collect(),
                         current: rule.current.iter().map(|s| r.set(s)).collect(),
                         after: rule.after.iter().map(|s| r.set(s)).collect(),
-                        lookups: rule.lookups.clone(),
+                        actions: rule.actions.clone(),
                     })
                     .filter(|rule| !rule.current.is_empty())
                     .collect(),
@@ -502,50 +574,47 @@ impl crate::shape::Run<'_> {
         i: usize,
     ) -> Option<usize> {
         let rule = rules.iter().find(|r| self.chain_matches(r, i))?;
-        let n = rule.current.len();
-        // The lookups that apply, by position in `current`.
-        let active: Vec<(usize, &Lookup)> = rule
-            .lookups
-            .iter()
-            .take(n)
-            .enumerate()
-            .filter_map(|(k, li)| Some((k, lookups.get((*li)?)?)))
-            .collect();
-        // The glyphs of `current` are adjacent: added lookups skip none.
-        if let [(k, l)] = active.as_slice()
-            && n > 1
-        {
-            // One lookup for several glyphs: they become what the lookup
-            // makes of the glyph at its position.
-            let (k, l) = (*k, *l);
-            let cluster = self.slots[i].cluster;
-            self.slots.drain(i..i + k);
-            let left = n - k;
-            let len = self.slots.len();
-            let consumed = self.added_at(l, alt, i, i + left);
-            let produced = (self.slots.len() + consumed + 1).saturating_sub(len);
-            let rest = left - 1 - consumed;
-            let at = i + produced;
-            self.slots.drain(at..(at + rest).min(self.slots.len()));
-            // The result stands for the characters of all of `current`
-            // (a discretionary inside them goes with it).
-            for s in &mut self.slots[i..at] {
-                s.cluster = cluster;
-            }
-            return Some(at);
-        }
-        let mut delta: isize = 0;
-        for (k, l) in active {
-            let p = (i + k).checked_add_signed(delta)?;
-            if p >= self.hi.saturating_add_signed(delta) || p >= self.slots.len() {
+        let slots = self.slots.len();
+        // The position, and the end of what is left of `current`.
+        let (mut p, mut end) = (i, i + rule.current.len());
+        // The cluster of the glyphs deleted before `p`: the next glyph of
+        // `current` stands for their characters too (a discretionary
+        // among them goes with it).
+        let mut deleted = None;
+        for action in &rule.actions {
+            if p >= self.slots.len() {
                 break;
             }
+            if let ChainAction::Delete = action {
+                deleted = deleted.or(Some(self.slots[p].cluster));
+                self.slots.remove(p);
+                end = end.saturating_sub(1).max(p);
+                continue;
+            }
+            if let Some(cluster) = deleted.take() {
+                self.slots[p].cluster = cluster;
+            }
             let len = self.slots.len();
-            let hi = self.hi.saturating_add_signed(delta);
-            self.added_at(l, alt, p, hi);
-            delta += self.slots.len() as isize - len as isize;
+            let ChainAction::Apply(l) = *action else {
+                p += 1;
+                continue;
+            };
+            let Some(l) = lookups.get(l) else {
+                p += 1;
+                continue;
+            };
+            let limit = (self.hi + len).saturating_sub(slots);
+            let consumed = self.added_at(l, alt, p, limit);
+            end = (end + self.slots.len()).saturating_sub(len);
+            p = (p + 1 + self.slots.len() + consumed).saturating_sub(len);
+            // Observed: only a lookup ends the rule at the end of
+            // `current`, so that after a ligature the last positions can be
+            // glyphs beyond it.
+            if p >= end {
+                break;
+            }
         }
-        Some((i + n).saturating_add_signed(delta).max(i + 1))
+        Some(end.max(p))
     }
 
     /// Whether `rule` matches with its first `current` glyph at slot `i`.

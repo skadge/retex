@@ -154,7 +154,11 @@ petición; \texttt{-liga} las deja activadas. Los glifos se designan por
 su nombre de glifo, por carácter o por punto de código; un nombre que
 la fuente no tiene elimina la entrada, y una cadena como
 \texttt{"0x0020"} no designa ningún glifo. Un espacio entre palabras
-cuenta como el glifo \texttt{space} en las reglas encadenadas. Cada
+cuenta como el glifo \texttt{space} en las reglas encadenadas. En los
+\texttt{lookups} de una regla, un número aplica esa búsqueda al glifo situado
+en su posición de \texttt{current}, \texttt{0} elimina el glifo y
+\texttt{false} lo conserva. Cuando \texttt{current} tiene varias posiciones,
+las que no tienen valor también se eliminan. Cada
 fuente resuelve los nombres con sus propios glifos, de modo que una
 misma característica puede servir para la redonda y la cursiva de una
 familia.
@@ -169,7 +173,11 @@ puede ser una función que devuelve los datos. Se llama con los datos del
 archivo de la fuente (\texttt{descriptions}, \texttt{metadata},
 \texttt{resources}), después de las funciones \texttt{valid}, que excluye la
 característica si no devuelve un valor verdadero, e \texttt{initialize}, que
-puede cambiar la especificación. Se llaman una vez por archivo de fuente.
+puede cambiar la especificación. Se llaman una vez por archivo de fuente,
+salvo la función \texttt{initialize} de un paso de un \texttt{dataset}, que
+se llama para los archivos siguientes solo si devuelve \texttt{true}. La lista
+\texttt{resources.\allowbreak sequences} que leen contiene las búsquedas en el
+orden que cuenta \texttt{position}, con los pasos añadidos antes.
 \texttt{features = \{ latn = \{ dflt = true \} \}} limita una
 característica a una escritura y una lengua, y \texttt{nocheck = true} la
 aplica a caracteres que la fuente no tiene. Los \texttt{initializers} de las

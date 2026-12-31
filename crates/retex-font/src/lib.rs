@@ -71,7 +71,10 @@ pub mod vf;
 pub mod vmetrics;
 pub mod work;
 
-pub use added::{AddedFeature, AddedLookup, AddedStep, AddedSystems, ChainRule};
+pub use added::{
+    AddedFeature, AddedLookup, AddedStep, AddedSystems, ChainAction, ChainRule, added_index,
+    applies_to, builtin_after,
+};
 pub use font::OpenTypeFont;
 pub use loader::{FontLoader, GlyphKey, KernPair, LoadedFont};
 pub use request::{FeatureValue, FontRequest, FontSource, Mode, Style};

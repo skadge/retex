@@ -152,7 +152,11 @@ Anforderung; \texttt{-liga} lässt sie eingeschaltet. Glyphen werden
 Name, den die Schrift nicht kennt, entfernt den Eintrag, und eine
 Zeichenkette wie \texttt{"0x0020"} benennt keine Glyphe. Ein
 Wortzwischenraum zählt in verketteten Regeln als die Glyphe
-\texttt{space}. Jede Schrift löst die Namen gegen ihre eigenen Glyphen
+\texttt{space}. In den \texttt{lookups} einer Regel wendet eine Zahl den
+betreffenden Lookup auf die Glyphe an dieser Stelle von \texttt{current} an,
+\texttt{0} löscht die Glyphe, und \texttt{false} behält sie. Hat
+\texttt{current} mehrere Stellen, werden auch die ohne Wert gelöscht.
+Jede Schrift löst die Namen gegen ihre eigenen Glyphen
 auf, sodass ein Feature für die aufrechte und die kursive Schrift einer
 Familie dienen kann.
 
@@ -166,7 +170,12 @@ Daten zurückgibt. Sie wird mit den Daten der Schriftdatei aufgerufen
 (\texttt{descriptions}, \texttt{metadata}, \texttt{resources}), nach den
 Funktionen \texttt{valid}, ohne deren wahren Rückgabewert das Feature
 entfällt, und \texttt{initialize}, die die Spezifikation ändern kann. Der
-Aufruf erfolgt einmal je Schriftdatei.
+Aufruf erfolgt einmal je Schriftdatei; nur \texttt{initialize} in einem
+Schritt eines \texttt{dataset} wird für weitere Dateien nur dann aufgerufen,
+wenn die Funktion \texttt{true} zurückgibt. Die Liste
+\texttt{resources.\allowbreak sequences}, die sie lesen, enthält die Lookups in
+der Reihenfolge, die \texttt{position} zählt, mit den zuvor hinzugefügten
+Schritten.
 \texttt{features = \{ latn = \{ dflt = true \} \}} beschränkt ein Feature auf
 ein Schriftsystem und eine Sprache, und \texttt{nocheck = true} wendet es
 auf Zeichen an, die der Schrift fehlen. Die \texttt{initializers} von
