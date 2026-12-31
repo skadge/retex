@@ -214,7 +214,9 @@ TeX Live 2026: ~/.cache/retex/texlive/2026 (from --tl: retex's own tree)
 \end{option}
 \begin{option}{--no-aux-dir}
   Écrit les fichiers auxiliaires à côté du document au lieu de
-  \file{.retex/<job>-<hash>/} (\cref{sec:aux-dir}).
+  \file{.retex/<job>-<hash>/} (\cref{sec:aux-dir}). Cela comprend les
+  fichiers que le document écrit avec \cs{newwrite}, \cs{openout} et
+  \cs{write} (\cref{sec:openout}).
 \end{option}
 \begin{option}{--no-latexmkrc}
   Ignore le fichier \file{latexmkrc} situé à côté du document, dont les

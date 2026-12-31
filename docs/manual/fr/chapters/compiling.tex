@@ -102,8 +102,7 @@ autres fichiers produits par une exécution de \LaTeX{} (le journal,
 vont dans un répertoire caché à côté du document,
 \file{.retex/<job>-<hash>/}, où \meta{job} est le nom de la tâche et où
 \meta{hash} distingue des documents de même nom situés dans des
-répertoires différents. Les fichiers que le document ouvre lui-même en
-écriture (\cs{newwrite}, \cs{openout}) y vont aussi. Les fichiers auxiliaires restent ainsi hors du
+répertoires différents. Les fichiers auxiliaires restent ainsi hors du
 répertoire des sources, et la ligne de résumé indique où se trouve le
 journal.
 \begin{shell}
@@ -115,6 +114,30 @@ comme le fait lualatex. C'est aussi le cas avec \opt{-output-directory}
 (tout va dans ce répertoire), avec \opt{-shell-escape} (les programmes
 que lance le document s'attendent à les y trouver) et dans le mode de
 compatibilité.
+
+\subsection{Fichiers écrits avec \texorpdfstring{\cs{newwrite} et \cs{openout}}{\textbackslash newwrite et \textbackslash openout}}
+\label{sec:openout}
+\index{newwrite@\cs{newwrite}}\index{openout@\cs{openout}}%
+\index{write@\cs{write}}
+
+Un fichier que le document ouvre lui-même en écriture compte parmi les
+fichiers auxiliaires. Avec ces lignes dans \file{paper.tex}, retex écrit
+\file{.retex/<job>-<hash>/paper.notes}, alors que lualatex écrit
+\file{paper.notes} à côté du document.
+\begin{shell}
+\newwrite\notes
+\immediate\openout\notes=\jobname.notes
+\immediate\write\notes{A line of text}
+\immediate\closeout\notes
+\end{shell}
+Le document peut relire ce fichier avec \cs{input} ou \cs{openin}, comme
+avec lualatex. Lorsqu'un autre programme ou un \file{Makefile} a besoin
+du fichier, \opt{--no-aux-dir} l'écrit à côté du document, avec les
+autres fichiers auxiliaires.
+\begin{shell}
+retex --no-aux-dir paper.tex
+\end{shell}
+\opt{-output-directory=DIR} l'écrit dans \meta{DIR}, avec le PDF.
 
 \subsection{Les erreurs n'interrompent pas la compilation}
 

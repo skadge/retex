@@ -100,8 +100,7 @@ archivos que produce una ejecución de \LaTeX{} (el registro,
 van a un directorio oculto junto al documento,
 \file{.retex/<job>-<hash>/}, donde \meta{job} es el nombre del trabajo y
 \meta{hash} distingue documentos del mismo nombre situados en
-directorios distintos. Los archivos que el propio documento abre para
-escribir (\cs{newwrite}, \cs{openout}) también van ahí. Los archivos auxiliares quedan fuera del
+directorios distintos. Los archivos auxiliares quedan fuera del
 directorio de las fuentes, y la línea de resumen indica dónde está el
 registro:
 \begin{shell}
@@ -112,6 +111,30 @@ registro:
 como lualatex; lo mismo hacen \opt{-output-directory} (todo va a ese
 directorio), \opt{-shell-escape} (los programas que ejecuta el documento
 esperan encontrarlos allí) y el modo de compatibilidad.
+
+\subsection{Archivos escritos con \texorpdfstring{\cs{newwrite} y \cs{openout}}{\textbackslash newwrite y \textbackslash openout}}
+\label{sec:openout}
+\index{newwrite@\cs{newwrite}}\index{openout@\cs{openout}}%
+\index{write@\cs{write}}
+
+Un archivo que el propio documento abre para escribir cuenta como
+archivo auxiliar. Con estas líneas en \file{paper.tex}, retex escribe
+\file{.retex/<job>-<hash>/paper.notes}, mientras que lualatex escribe
+\file{paper.notes} junto al documento:
+\begin{shell}
+\newwrite\notes
+\immediate\openout\notes=\jobname.notes
+\immediate\write\notes{A line of text}
+\immediate\closeout\notes
+\end{shell}
+El documento puede volver a leer el archivo con \cs{input} o
+\cs{openin}, como con lualatex. Cuando otro programa o un
+\file{Makefile} necesita el archivo, \opt{--no-aux-dir} lo escribe junto
+al documento, con los demás archivos auxiliares:
+\begin{shell}
+retex --no-aux-dir paper.tex
+\end{shell}
+\opt{-output-directory=DIR} lo escribe en \meta{DIR}, con el PDF.
 
 \subsection{Los errores no detienen la compilación}
 

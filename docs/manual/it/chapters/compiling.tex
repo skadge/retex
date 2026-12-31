@@ -99,8 +99,7 @@ altri file prodotti da un'esecuzione di \LaTeX{} (il log, \file{.aux},
 \file{.toc}, \file{.bbl}, \file{.idx}, \file{.out}\dots) vanno in una
 directory nascosta accanto al documento, \file{.retex/<job>-<hash>/},
 dove \meta{job} è il nome del job e \meta{hash} distingue documenti con
-lo stesso nome in directory diverse. Vi finiscono anche i file che il
-documento stesso apre in scrittura (\cs{newwrite}, \cs{openout}). I file ausiliari restano fuori dalla
+lo stesso nome in directory diverse. I file ausiliari restano fuori dalla
 directory dei sorgenti, e la riga di riepilogo indica dove si trova il
 log:
 \begin{shell}
@@ -111,6 +110,30 @@ log:
 lualatex; lo stesso vale per \opt{-output-directory} (tutto va in quella
 directory), per \opt{-shell-escape} (i programmi eseguiti dal documento
 si aspettano di trovarli lì) e per la modalità di compatibilità.
+
+\subsection{File scritti con \texorpdfstring{\cs{newwrite} e \cs{openout}}{\textbackslash newwrite e \textbackslash openout}}
+\label{sec:openout}
+\index{newwrite@\cs{newwrite}}\index{openout@\cs{openout}}%
+\index{write@\cs{write}}
+
+Un file che il documento stesso apre in scrittura conta come file
+ausiliario. Con queste righe in \file{paper.tex}, retex scrive
+\file{.retex/<job>-<hash>/paper.notes}, mentre lualatex scrive
+\file{paper.notes} accanto al documento:
+\begin{shell}
+\newwrite\notes
+\immediate\openout\notes=\jobname.notes
+\immediate\write\notes{A line of text}
+\immediate\closeout\notes
+\end{shell}
+Il documento può rileggere il file con \cs{input} o \cs{openin}, come
+con lualatex. Quando un altro programma o un \file{Makefile} ha bisogno
+del file, \opt{--no-aux-dir} lo scrive accanto al documento, insieme
+agli altri file ausiliari:
+\begin{shell}
+retex --no-aux-dir paper.tex
+\end{shell}
+\opt{-output-directory=DIR} lo scrive in \meta{DIR}, con il PDF.
 
 \subsection{Gli errori non fermano la compilazione}
 

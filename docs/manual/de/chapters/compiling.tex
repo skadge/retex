@@ -100,9 +100,7 @@ Die übrigen Dateien eines \LaTeX-Laufs (das Protokoll, \file{.aux},
 \file{.toc}, \file{.bbl}, \file{.idx}, \file{.out}\dots) landen in einem
 versteckten Verzeichnis neben dem Dokument, \file{.retex/<job>-<hash>/};
 dabei ist \meta{job} der Name des Jobs, und \meta{hash} unterscheidet
-gleichnamige Dokumente in verschiedenen Verzeichnissen. Auch die
-Dateien, die das Dokument selbst zum Schreiben öffnet (\cs{newwrite},
-\cs{openout}), kommen dorthin. Die Hilfsdateien
+gleichnamige Dokumente in verschiedenen Verzeichnissen. Die Hilfsdateien
 bleiben so aus dem Quellverzeichnis heraus, und die Zusammenfassung
 gibt an, wo das Protokoll liegt:
 \begin{shell}
@@ -113,6 +111,30 @@ Mit \opt{--no-aux-dir} bleiben die Hilfsdateien wie bei lualatex neben
 dem Dokument, ebenso mit \opt{-output-directory} (alles geht in dieses
 Verzeichnis), \opt{-shell-escape} (Programme, die das Dokument aufruft,
 erwarten die Dateien dort) und im Kompatibilitätsmodus.
+
+\subsection{Mit \texorpdfstring{\cs{newwrite} und \cs{openout}}{\textbackslash newwrite und \textbackslash openout} geschriebene Dateien}
+\label{sec:openout}
+\index{newwrite@\cs{newwrite}}\index{openout@\cs{openout}}%
+\index{write@\cs{write}}
+
+Eine Datei, die das Dokument selbst zum Schreiben öffnet, zählt zu den
+Hilfsdateien. Mit diesen Zeilen in \file{paper.tex} schreibt retex
+\file{.retex/<job>-<hash>/paper.notes}, während lualatex
+\file{paper.notes} neben das Dokument schreibt:
+\begin{shell}
+\newwrite\notes
+\immediate\openout\notes=\jobname.notes
+\immediate\write\notes{A line of text}
+\immediate\closeout\notes
+\end{shell}
+Das Dokument kann die Datei wie bei lualatex mit \cs{input} oder
+\cs{openin} wieder einlesen. Wenn ein anderes Programm oder ein
+\file{Makefile} die Datei braucht, schreibt \opt{--no-aux-dir} sie
+zusammen mit den übrigen Hilfsdateien neben das Dokument:
+\begin{shell}
+retex --no-aux-dir paper.tex
+\end{shell}
+\opt{-output-directory=DIR} schreibt sie mit dem PDF nach \meta{DIR}.
 
 \subsection{Fehler halten den Build nicht an}
 
