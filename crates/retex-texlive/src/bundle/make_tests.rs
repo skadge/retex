@@ -196,6 +196,136 @@ fn a_lock_of_other_revisions_fails_before_fetching() {
     std::fs::remove_dir_all(&d).unwrap();
 }
 
+/// A container `NAME.tar.xz` with these files.
+fn container(files: &[(&str, &str)]) -> Vec<u8> {
+    let mut b = tar::Builder::new(Vec::new());
+    for (name, text) in files {
+        let mut h = tar::Header::new_gnu();
+        h.set_size(text.len() as u64);
+        h.set_mode(0o644);
+        h.set_cksum();
+        b.append_data(&mut h, name, text.as_bytes()).unwrap();
+    }
+    xz(&b.into_inner().unwrap()).unwrap()
+}
+
+/// A locked revision that the repository no longer has: the licence files
+/// and the sources come from the kept containers of that revision, and a
+/// missing one is an error.
+#[test]
+fn licences_and_sources_of_a_locked_revision() {
+    let d = temp("locked-licences");
+    let repo = Repository::new(concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/repo"));
+    let tlpdb =
+        String::from_utf8(repo::unxz(&repo.get("tlpkg/texlive.tlpdb.xz").unwrap()).unwrap())
+            .unwrap();
+    let packages: BTreeSet<String> = ["hyphen-base", "kpathsea", "old"].map(str::to_owned).into();
+    std::fs::write(d.join("GPL-2.0.txt"), "GPL").unwrap();
+    let containers = d.join("containers");
+    std::fs::create_dir_all(&containers).unwrap();
+    let head = "name old\ncategory Package\nrevision 7\nrelocated 1\ncatalogue-license gpl2\n";
+    let run = container(&[
+        ("tex/latex/old/old.sty", "\\relax\n"),
+        (
+            "tlpkg/tlpobj/old.tlpobj",
+            &format!("{head}runfiles size=1\n RELOC/tex/latex/old/old.sty\n"),
+        ),
+    ]);
+    std::fs::write(containers.join("old.r7.tar.xz"), &run).unwrap();
+    // The database has revision 8.
+    let sum = "0".repeat(128);
+    let tlpdb = format!(
+        "{}\n\n{}containersize 1\ncontainerchecksum {sum}\ndoccontainersize 1\n\
+         doccontainerchecksum {sum}\ndocfiles size=1\n RELOC/doc/latex/old/COPYING\n\
+         srccontainersize 1\nsrccontainerchecksum {sum}\n\
+         srcfiles size=1\n RELOC/source/latex/old/old.dtx\n\
+         runfiles size=1\n RELOC/tex/latex/old/old.sty\n\n",
+        tlpdb.trim_end(),
+        head.replace("revision 7", "revision 8")
+    );
+    let fetcher = Fetcher {
+        repository: repo.clone(),
+        containers: Some(containers.clone()),
+    };
+    let lock_of = |name: &str| {
+        let e = entry::parse(&tlpdb).remove(name).unwrap();
+        let (revision, container_sha512) = match name {
+            "old" => (7, sha512_hex(&run)),
+            _ => (e.revision, e.run.checksum),
+        };
+        crate::bundle::lock::Locked {
+            name: name.to_owned(),
+            revision,
+            container_sha512,
+        }
+    };
+    let lock = Lock {
+        name: "test".into(),
+        year: 2025,
+        packages: packages.iter().map(|p| lock_of(p)).collect(),
+        ..Lock::default()
+    };
+    let make = || {
+        make(&Input {
+            name: "test",
+            year: 2025,
+            tlpdb: &tlpdb,
+            tlpdb_url: repo.base(),
+            repository_tlpdb: None,
+            packages: &packages,
+            exclude: &[],
+            licences: &d,
+            source: Source::Repository,
+            fetcher: &fetcher,
+            out: &d.join("out"),
+            locked: Some(&lock),
+            sizes: false,
+        })
+    };
+    let e = make().unwrap_err();
+    assert!(e.contains("lacks old.doc.r7.tar.xz"), "{e}");
+    let doc = |revision: u32| {
+        container(&[
+            ("doc/latex/old/COPYING", "terms"),
+            (
+                "tlpkg/tlpobj/old.doc.tlpobj",
+                &format!("name old.doc\nrevision {revision}\n"),
+            ),
+        ])
+    };
+    std::fs::write(containers.join("old.doc.r7.tar.xz"), doc(8)).unwrap();
+    let e = make().unwrap_err();
+    assert!(e.contains("is not revision 7"), "{e}");
+    std::fs::write(containers.join("old.doc.r7.tar.xz"), doc(7)).unwrap();
+    let e = make().unwrap_err();
+    assert!(e.contains("lacks old.source.r7.tar.xz"), "{e}");
+    let source = container(&[
+        ("source/latex/old/old.dtx", "%"),
+        (
+            "tlpkg/tlpobj/old.source.tlpobj",
+            "name old.source\nrevision 7\n",
+        ),
+    ]);
+    std::fs::write(containers.join("old.source.r7.tar.xz"), &source).unwrap();
+    let made = make().unwrap();
+    let old = made.packages.iter().find(|p| p.name == "old").unwrap();
+    assert!(
+        old.licence_files
+            .contains(&"LICENSES/old/COPYING".to_owned()),
+        "{:?}",
+        old.licence_files
+    );
+    let archive = std::fs::read(&made.archive).unwrap();
+    let root = crate::bundle::read::extract(&archive, None, &d.join("cache"))
+        .unwrap()
+        .root;
+    assert_eq!(
+        std::fs::read(root.join("sources/old.source.r7.tar.xz")).unwrap(),
+        source
+    );
+    std::fs::remove_dir_all(&d).unwrap();
+}
+
 /// A package without a `catalogue-license`: the licences of its files
 /// come from `files.toml`, and a file that it does not name is `unknown`.
 #[test]

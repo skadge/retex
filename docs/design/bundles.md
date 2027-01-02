@@ -411,6 +411,11 @@ TeX Catalogue's, marks the files that state no terms (six of
 hyphen-base): they are recorded under TeX Live's general statement,
 `LICENSE.TL`. Older versions of retex ignore the `[[files]]` tables.
 
+**A locked revision that the repository no longer has.** The entry in a
+package's run-time container lists neither documentation nor sources. Its
+licence files and sources are taken from the kept containers
+(`--containers`) of the locked revision, and a missing one is an error.
+
 ## 5. The archive
 
 ### Layout

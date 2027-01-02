@@ -84,6 +84,34 @@ impl Fetcher {
         let data = std::fs::read(dir.join(format!("{name}{kind}.r{revision}.tar.xz"))).ok()?;
         (sha512_hex(&data) == checksum).then_some(data)
     }
+
+    /// The documentation or source container of `name` at a locked
+    /// `revision` that the package database no longer describes, from the
+    /// directory of kept containers. The lock has no checksum for it: its
+    /// own entry must be of that revision, and the checksum of the archive
+    /// covers what is taken from it.
+    fn kept_of_revision(&self, name: &str, kind: &str, revision: u32) -> Result<Vec<u8>, String> {
+        let file = format!("{name}{kind}.r{revision}.tar.xz");
+        let data = self
+            .containers
+            .as_ref()
+            .and_then(|dir| std::fs::read(dir.join(&file)).ok())
+            .ok_or_else(|| {
+                format!(
+                    "the repository has another revision of `{name}`, and the directory of \
+                     containers (--containers) lacks {file}"
+                )
+            })?;
+        let of_revision = unpack(&data)?.1.is_some_and(|t| {
+            t.lines()
+                .any(|l| l.strip_prefix("revision ") == Some(revision.to_string().as_str()))
+        });
+        if of_revision {
+            Ok(data)
+        } else {
+            Err(format!("{file} is not revision {revision} of `{name}`"))
+        }
+    }
 }
 
 /// What to make.
@@ -597,6 +625,28 @@ fn make_in(
             (Source::Installed(_), Some(r)) => r.get(name),
             _ => Some(&entry),
         };
+        // A locked revision that the database no longer has: its entry, from
+        // the run-time container, lists neither documentation nor sources.
+        // The database's says whether the package has them.
+        let moved = match (&input.source, entries.get(name)) {
+            (Source::Repository, Some(now)) if now.revision != entry.revision => Some(now),
+            _ => None,
+        };
+        if let Some(now) = moved
+            && now.docfiles.iter().any(|f| entry::is_licence_file(f))
+        {
+            let data = input
+                .fetcher
+                .kept_of_revision(name, ".doc", entry.revision)
+                .map_err(|e| format!("`{name}`'s documentation: {e}"))?;
+            let (docs, _) = unpack(&data).map_err(|e| format!("`{name}`: {e}"))?;
+            for (f, d) in docs.iter().filter(|(f, _)| entry::is_licence_file(f)) {
+                let base = f.rsplit('/').next().unwrap_or(f);
+                let dest = format!("LICENSES/{name}/{base}");
+                put(&stage.join(&dest), d)?;
+                report.licence_files.push(dest);
+            }
+        }
         let own: Vec<&String> = catalog
             .map(|c| {
                 c.docfiles
@@ -650,6 +700,18 @@ fn make_in(
                 .get(name, ".source", c.revision, &src.checksum)
                 .map_err(|e| format!("`{name}`'s sources: {e}"))?;
             let dest = format!("sources/{name}.source.r{}.tar.xz", c.revision);
+            put(&stage.join(&dest), &data)?;
+            sources.push(dest);
+        }
+        if let Some(now) = moved
+            && now.src.is_some()
+            && entry.licence.iter().any(|l| needs_source(l))
+        {
+            let data = input
+                .fetcher
+                .kept_of_revision(name, ".source", entry.revision)
+                .map_err(|e| format!("`{name}`'s sources: {e}"))?;
+            let dest = format!("sources/{name}.source.r{}.tar.xz", entry.revision);
             put(&stage.join(&dest), &data)?;
             sources.push(dest);
         }

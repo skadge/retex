@@ -27,6 +27,9 @@
 * A glyph that a substitution deletes before a possible hyphenation does not
   come back when the line is broken there.
 * The glyph `descriptions` of a font's data in Lua have the glyphs' names.
+* `retex bundle --locked` and `--relock` keep the licence files and the sources
+  of a package whose locked revision TeX Live no longer has. They were left out
+  without a warning.
 
 ## 2.15.1 (2026-12-30)
 
