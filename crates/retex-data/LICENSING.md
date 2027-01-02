@@ -43,10 +43,11 @@ from the terms in their headers:
 
 Six files of hyphen-base state no terms: `language.def`,
 `language.us.def`, `language.dat.lua`, `language.us.lua`,
-`dumyhyph.tex` and `zerohyph.tex`. They are recorded under TeX Live's
-general statement, `LICENSES/LICENSE.TL` (identifier `tex-live`), which
-says that, to the best of its editors' knowledge, all software in TeX
-Live is freely redistributable. The copies of `language.dat`,
+`dumyhyph.tex` and `zerohyph.tex`. They are recorded as public domain on
+the answer of Karl Berry, for TeX Live, that in his view nothing in them can be
+copyrighted and that TeX Live will add statements to them
+(<https://tug.org/pipermail/tex-live/2027-January/052906.html>,
+quoted in `LICENSES/Public-Domain.txt`). The copies of `language.dat`,
 `language.def` and `language.dat.lua` in `texmf-var/`, to which
 `retex bundle` adds TeX Live's list of languages, are recorded as the
 files they start with.

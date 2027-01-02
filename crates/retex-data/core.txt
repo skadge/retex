@@ -69,6 +69,9 @@ exclude *.eps
 # Bitmap fonts for dvips (retex embeds outlines), and the Washington
 # Cyrillic fonts of amsfonts (the rare OT2 encoding, by download).
 exclude fonts/pk/ fonts/type1/public/amsfonts/cyrillic/
+# The two fonts of pdftex for its fake spaces, which retex does not write.
+# dummy-space.pfb has no published source, which its package's GPL asks for.
+exclude fonts/type1/public/pdftex/ fonts/tfm/public/pdftex/
 # Latin Modern's Type 1 fonts and TFM metrics (8.6 MB compressed): the
 # OpenType fonts are kept. Documents with \usepackage[T1]{fontenc} get
 # them by download.

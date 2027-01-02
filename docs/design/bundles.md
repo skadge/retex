@@ -264,6 +264,10 @@ versions that caption keeps and beamer's EPS icons saved about 0.2 MB.
 `soul` is not there: it loads `ectt1000.tfm` of the package `ec`, whose
 licence allows redistribution of all its files together only.
 
+Update (2026.4.0): the same packages and revisions, without the two fonts
+of `pdftex` for its fake spaces, which retex does not write.
+`dummy-space.pfb` has no published source.
+
 ### The format
 
 The archive holds no format. retex's `lualatex.fmt` (10 318 617 bytes,
@@ -406,10 +410,12 @@ file's header). `retex bundle` copies
 these entries to `[[files]]` tables of the manifest, and the
 identifiers to the package's `licence`. A shipped file that no entry
 names gets the licence `unknown` and a warning; `cargo xtask
-bundle-check` fails on it. The identifier `tex-live`, which is not the
-TeX Catalogue's, marks the files that state no terms (six of
-hyphen-base): they are recorded under TeX Live's general statement,
-`LICENSE.TL`. Older versions of retex ignore the `[[files]]` tables.
+bundle-check` fails on it. Six files of hyphen-base state no terms. Until
+2026.3.0 they were recorded under TeX Live's general statement
+(`LICENSE.TL`, identifier `tex-live`), which refers to each package for
+its terms. Since 2026.4.0 they are recorded as public domain, on the
+answer of TeX Live's maintainer that `Public-Domain.txt` quotes. Older
+versions of retex ignore the `[[files]]` tables.
 
 **A locked revision that the repository no longer has.** The entry in a
 package's run-time container lists neither documentation nor sources. Its

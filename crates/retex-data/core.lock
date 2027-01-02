@@ -4,11 +4,11 @@ format = 1
 name = "core"
 year = 2026
 tlpdb-url = "https://mirrors.ctan.org/systems/texlive/tlnet"
-tlpdb-sha512 = "a3867789b204ace02775fa1bdf807c4453c3bb782b285eafd953e25f58d70b772084663301cef5152b325467b80fbab14b43c098cf4f73083c7ce5f6003cb5be"
-exclude = ["fonts/afm/", "*.pfm", "scripts/", "doc/", "source/", "fonts/source/", "tex/context/", "*latexrelease.sty", "*fontloader-reference.lua", "*fontloader-2023-12-28.lua", "*luaotfload-characters.lua", "*_1995-04-05.sty", "*_1995-10-09.sty", "*_2005-10-03.sty", "*_2007-04-11.sty", "*_2007-04-16.sty", "*_2010-01-09.sty", "*_2010-01-14.sty", "*_2011-11-01.sty", "*_2011-11-10.sty", "*_2019-09-01.sty", "*_2020-07-29.sty", "*_2020-10-26.sty", "*.eps", "fonts/pk/", "fonts/type1/public/amsfonts/cyrillic/", "fonts/type1/public/lm/", "fonts/tfm/public/lm/"]
-tar-sha256 = "8da0a34a8367165247aa3e30d0792a9bf532301eaaba224d658d120d8b899841"
-archive-sha256 = "60c0928599245f5cff8c4e6d3849b6f2ed3ae306a3472f6683cd7da1823a92b7"
-archive-bytes = 10269072
+tlpdb-sha512 = "0d99bb5396ed8e6c26b838877e391db8802cbbb890348f5488369fcdb8f30046b0550141363a4ce6a44c5c919c1423a603f354fed8b9d52c1bfaf9ab5ae9593e"
+exclude = ["fonts/afm/", "*.pfm", "scripts/", "doc/", "source/", "fonts/source/", "tex/context/", "*latexrelease.sty", "*fontloader-reference.lua", "*fontloader-2023-12-28.lua", "*luaotfload-characters.lua", "*_1995-04-05.sty", "*_1995-10-09.sty", "*_2005-10-03.sty", "*_2007-04-11.sty", "*_2007-04-16.sty", "*_2010-01-09.sty", "*_2010-01-14.sty", "*_2011-11-01.sty", "*_2011-11-10.sty", "*_2019-09-01.sty", "*_2020-07-29.sty", "*_2020-10-26.sty", "*.eps", "fonts/pk/", "fonts/type1/public/amsfonts/cyrillic/", "fonts/type1/public/pdftex/", "fonts/tfm/public/pdftex/", "fonts/type1/public/lm/", "fonts/tfm/public/lm/"]
+tar-sha256 = "e403c81509068b2322463d41ffe1e1bcbe6c530d7d5cab5a215492a1deba001b"
+archive-sha256 = "48e7f199271294465a479430f4b2d79390d1e8f3981919ba0747dc9c9b6e4e1a"
+archive-bytes = 10256984
 
 [[package]]
 name = "adjustbox"

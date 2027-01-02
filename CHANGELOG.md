@@ -27,6 +27,11 @@
 * A glyph that a substitution deletes before a possible hyphenation does not
   come back when the line is broken there.
 * The glyph `descriptions` of a font's data in Lua have the glyphs' names.
+* The bundle `core` (retex-data 2026.4.0) leaves out the two fonts of
+  `pdftex` for its fake spaces, which retex does not read; one of them has no
+  published source. Its manifest records the six files of `hyphen-base` that
+  state no terms as public domain, on the answer of TeX Live's maintainer.
+  The packages and their revisions are those of 2026.3.0.
 * `retex bundle --locked` and `--relock` keep the licence files and the sources
   of a package whose locked revision TeX Live no longer has. They were left out
   without a warning.

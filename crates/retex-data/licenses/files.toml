@@ -34,9 +34,9 @@ paths = ["texmf-dist/tex/generic/hyphen/hypht1.tex"]
 
 [[files]]
 package = "hyphen-base"
-licence = "tex-live"
-licence-files = ["LICENSE.TL"]
-basis = "the file states no terms; TeX Live's general statement"
+licence = "pd"
+licence-files = ["Public-Domain.txt"]
+basis = "the file states no terms; answer of Karl Berry for TeX Live, https://tug.org/pipermail/tex-live/2027-January/052906.html"
 paths = ["texmf-dist/tex/generic/config/language.dat.lua", "texmf-dist/tex/generic/config/language.def", "texmf-dist/tex/generic/config/language.us.def", "texmf-dist/tex/generic/config/language.us.lua", "texmf-dist/tex/generic/hyphen/dumyhyph.tex", "texmf-dist/tex/generic/hyphen/zerohyph.tex", "texmf-var/tex/generic/config/language.dat.lua", "texmf-var/tex/generic/config/language.def"]
 
 [[files]]
